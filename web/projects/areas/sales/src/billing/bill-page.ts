@@ -46,8 +46,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * in force at the period's end moved since, `rateNow`) and "Monto", the correction's reason under its line; the extras it bills.
  * The actions its status and the reader's codes allow: "Corregir" (UC-BIL-007), "Reconstruir" (UC-BIL-008) and "Descartar"
  * (UC-BIL-011) for `billing.prepare` while it is a draft or reviewed; "Revisar" (UC-BIL-009 A1) for `billing.review` on a draft,
- * barred with its reason to whoever generated or changed it (BR-BIL-009); a refused review is said as the page's error. "Emitir" is
- * slice 21b's (UC-BIL-010).
+ * barred with its reason to whoever generated or changed it (BR-BIL-009); a refused review is said as the page's error. "Emitir"
+ * (UC-BIL-010) for `billing.emit` on a reviewed one: its sale is made and certified; a refusal is said the same way.
  */
 @Component({
   selector: 'bba-billing-bill-page',
@@ -114,6 +114,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   data-testid="discard-bill"
                   [label]="'sales.billing.bill.discard' | translate"
                   (clicked)="discard(b)"
+                />
+              }
+              @if (canEmit && b.status === 'REVISADA') {
+                <bba-button
+                  variant="filled"
+                  icon="receipt_long"
+                  data-testid="emit-bill"
+                  [label]="'sales.billing.bill.emit' | translate"
+                  [loading]="emitting()"
+                  (clicked)="emit(b)"
                 />
               }
               @if (canReview && b.status === 'BORRADOR') {
@@ -360,10 +370,12 @@ export class BillPage {
 
   protected readonly canPrepare = this.session.can('billing.prepare');
   protected readonly canReview = this.session.can('billing.review');
+  protected readonly canEmit = this.session.can('billing.emit');
   protected readonly canReadSales = this.session.can('sale.read');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly pageError = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly reviewing = signal(false);
+  protected readonly emitting = signal(false);
   private generation = 0;
 
   protected readonly bill = computed(() => {
@@ -552,6 +564,35 @@ export class BillPage {
       this.pageError.set({ key: errorKey(failure.code), params: failure.params });
     } finally {
       this.reviewing.set(false);
+      await this.reload();
+    }
+  }
+
+  /** UC-BIL-010: this pre-invoice alone, with the version on screen; a refused result is the page's error, not a toast. */
+  protected async emit(bill: BillResponse): Promise<void> {
+    if (this.emitting()) return;
+    const confirmed = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'sales.billing.bill.emitTitle',
+        message: 'sales.billing.bill.emitMessage',
+        params: { contract: bill.contract.reference, total: formatMoney(bill.total) },
+        confirmLabel: 'sales.billing.bill.emitConfirm',
+        icon: 'receipt_long'
+      })
+    );
+    if (!confirmed) return;
+    this.emitting.set(true);
+    this.pageError.set(null);
+    try {
+      const answer = await firstValueFrom(this.api.emitBillingBills({ bills: [{ id: bill.id, version: bill.version }] }));
+      const result = answer.results.find((item) => item.id === bill.id);
+      if (result?.error) this.pageError.set({ key: errorKey(result.error.code), params: result.error.params });
+      else this.toast.success('sales.billing.bill.emitted', { number: result?.sale?.number ?? '' });
+    } catch (error) {
+      const failure = toApiError(error);
+      this.pageError.set({ key: errorKey(failure.code), params: failure.params });
+    } finally {
+      this.emitting.set(false);
       await this.reload();
     }
   }

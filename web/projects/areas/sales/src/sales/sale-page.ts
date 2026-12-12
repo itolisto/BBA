@@ -737,6 +737,8 @@ export class SalePage {
       { label: this.t('sale.costCenter'), value: ref(s.costCenter) },
       { label: this.t('sale.businessLine'), value: ref(s.businessLine) },
       { label: this.t('sale.project'), value: ref(s.project) },
+      // Slice 21b (BR-BIL-012): the service contract the sale names, from batch billing or typed on "Nueva factura".
+      ...(s.contract ? [{ label: this.t('sale.contract'), value: s.contract.reference, mono: true }] : []),
       {
         label: this.t('sale.vat'),
         value: s.vatExempt

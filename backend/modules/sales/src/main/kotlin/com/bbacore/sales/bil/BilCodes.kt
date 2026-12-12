@@ -27,10 +27,7 @@ internal class BilPermissionCatalog : PermissionCatalog {
     override val permissions = BilPermission.entries
 }
 
-/**
- * Registry: ERROR_CODES.md, "BIL": the codes slice 21a raises. `BIL_RATE_CHANGED` (UC-BIL-010) stays "planned" until slice 21b
- * declares it.
- */
+/** Registry: ERROR_CODES.md, "BIL": the codes slices 21a and 21b raise. */
 internal enum class BilErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
@@ -48,6 +45,9 @@ internal enum class BilErrorCode(
 
     /** BR-BIL-008, BR-PRL-023: a day of the period is not `VALIDADO` in payroll; `params.from`, `params.to`. */
     BIL_HOURS_NOT_VALIDATED(409),
+
+    /** BR-BIL-010 (slice 21b): a line's rate in force is not the pre-invoice's any more; `params.line` (1-based), `params.rate` (cents). */
+    BIL_RATE_CHANGED(409),
 
     /** BR-BIL-009, BR-APR-002: the reviewer generated or changed the pre-invoice. */
     BIL_REVIEWER_IS_AUTHOR(403),

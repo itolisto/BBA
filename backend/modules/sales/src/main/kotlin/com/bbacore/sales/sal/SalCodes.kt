@@ -83,6 +83,12 @@ internal enum class SalErrorCode(
     /** BR-INT-006: no FEL certifier is configured, so no sale is issued or voided. No `Retry-After`. */
     SAL_CERTIFIER_NOT_CONFIGURED(503),
 
+    /**
+     * BR-BIL-012 (slice 21b): the contract is not the `INSTITUCIONAL` customer's own contract in force on the sale's date, or a line names
+     * a line of another contract, out of force or with no rate; `params.contract` (its reference), `params.line` (1-based, for a line).
+     */
+    SAL_CONTRACT_NOT_IN_FORCE(422),
+
     /** BR-SAL-004: the balance plus the sale's total is above the credit limit; `params.limit`, `balance`, `total` (cents). */
     SAL_CREDIT_LIMIT_EXCEEDED(422),
 

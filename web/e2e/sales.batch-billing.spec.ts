@@ -261,3 +261,47 @@ test('TC-BIL-009-01 A pre-invoice reviewed on screen', async ({ page, browser })
     await discardSeptember(page);
   }
 });
+
+// Slice 21b (UC-BIL-010): a reviewed pre-invoice emitted on screen becomes a credit sale naming its contract. The sale is voided
+// afterwards by another person (an administrator), which gives the period back, so the demo month is billable again.
+// The sale date is the invoice date and a sale is refused after five days (the DTE window, BR-TAX-004): the demo's September 30th is
+// long past, so this spec waits for a demo contract with a period that ended within five days of the run (a risk of slice 21b).
+test.fixme('TC-BIL-010-01 A pre-invoice emitted on screen', async ({ page, browser }) => {
+  await signIn(page, USERS.sales);
+  const id = await generateSeptember(page);
+  const reviewer = await personPage(browser, USERS.salesReviewer);
+  const admin = await personPage(browser, USERS.admin);
+  let saleId: string | null = null;
+  try {
+    await reviewer.goto(`/ventas/facturacion-masiva/${id}`);
+    await reviewer.getByTestId('review-bill').click();
+    await confirmDialog(reviewer, 'Revisar');
+    await expect(reviewer.getByTestId('bill-status')).toHaveText('Revisada');
+
+    await page.goto(`/ventas/facturacion-masiva/${id}`);
+    await page.getByTestId('emit-bill').click();
+    await confirmDialog(page, 'Emitir');
+    await expect(page.getByTestId('bill-status')).toHaveText('Emitida');
+    const emitted = await bill(page, id);
+    const named = (await (await page.request.get(`/api/v1/billing/bills/${id}`)).json()) as { sale: { id: string } };
+    saleId = named.sale.id;
+
+    // The sale's page names the contract, and its total is the pre-invoice's.
+    await page.goto(`/ventas/${saleId}`);
+    await expect(page.getByText(CONTRACT).first()).toBeVisible();
+    const sold = (await (await page.request.get(`/api/v1/sales/${saleId}`)).json()) as { total: number; contract: { reference: string } };
+    expect(sold.total).toBe(emitted.total);
+    expect(sold.contract.reference).toBe(CONTRACT);
+  } finally {
+    if (saleId) {
+      const read = await admin.request.get(`/api/v1/sales/${saleId}`);
+      const { version } = (await read.json()) as { version: number };
+      await admin.request.post(`/api/v1/sales/${saleId}/void`, {
+        headers: await headers(admin, { 'If-Match': `"${version}"`, 'Idempotency-Key': crypto.randomUUID() }),
+        data: { reason: 'Prueba de la emision de pre-facturas' }
+      });
+    }
+    await reviewer.context().close();
+    await admin.context().close();
+  }
+});

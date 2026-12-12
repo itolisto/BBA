@@ -147,6 +147,21 @@ export function reviewable(bill: Pick<BillResponse, 'status' | 'generatedBy' | '
   return bill.status === 'BORRADOR' && !authoredBy(bill, me);
 }
 
+/** What an emitter may tick on the list and emit on a page (UC-BIL-010): a reviewed pre-invoice. */
+export function emittable(bill: Pick<BillResponse, 'status'>): boolean {
+  return bill.status === 'REVISADA';
+}
+
+/** The most pre-invoices one emission request carries (UC-BIL-010 E2): a larger selection is sent in several requests. */
+export const EMIT_CHUNK = 100;
+
+/** [items] cut into pieces of at most [size], in order. */
+export function chunks<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
 /** One line's edit in the correction dialog: the hours typed (thousandths, null when not a number) and the reason. */
 export interface LineEdit {
   readonly lineNo: number;

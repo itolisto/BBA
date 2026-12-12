@@ -38,7 +38,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
-import { BILL_STATUSES, BILL_TONE, type BillStatus, authoredBy, reviewable } from '../billing-rules';
+import { BILL_STATUSES, BILL_TONE, type BillStatus, EMIT_CHUNK, authoredBy, chunks, emittable, reviewable } from '../billing-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: BillResponse[]; hasNext: boolean };
 
@@ -157,18 +157,49 @@ interface Refusal {
         </p>
       }
 
-      @if (canReview) {
+      @if (canReview || canEmit) {
         <div class="review-bar">
-          <bba-button
-            variant="filled"
-            icon="task_alt"
-            data-testid="review-selected"
-            [label]="'sales.billing.bills.reviewSelected' | translate: { count: selected().size }"
-            [disabled]="selected().size === 0"
-            [loading]="reviewing()"
-            (clicked)="reviewSelected()"
-          />
+          @if (canReview) {
+            <bba-button
+              variant="filled"
+              icon="task_alt"
+              data-testid="review-selected"
+              [label]="'sales.billing.bills.reviewSelected' | translate: { count: reviewCount() }"
+              [disabled]="reviewCount() === 0"
+              [loading]="reviewing()"
+              (clicked)="reviewSelected()"
+            />
+          }
+          @if (canEmit) {
+            <bba-button
+              variant="filled"
+              icon="receipt_long"
+              data-testid="emit-selected"
+              [label]="'sales.billing.bills.emitSelected' | translate: { count: emitCount() }"
+              [disabled]="emitCount() === 0"
+              [loading]="emitting()"
+              (clicked)="emitSelected()"
+            />
+          }
         </div>
+      }
+      @if (emission(); as done) {
+        <bba-banner tone="success" data-testid="emit-done">
+          <p class="line">{{ 'sales.billing.bills.emitted' | translate: { count: done.emitted } }}</p>
+          @if (done.numbers.length > 0) {
+            <p class="line mono">{{ done.numbers.join(', ') }}</p>
+          }
+        </bba-banner>
+      }
+      @if (emitRefusals().length > 0) {
+        <bba-banner tone="warning" data-testid="emit-refusals">
+          <p class="line">{{ 'sales.billing.bills.notEmitted' | translate }}</p>
+          <ul class="skipped">
+            @for (refusal of emitRefusals(); track refusal.id) {
+              <li>{{ refusal.label }}: {{ refusal.key | translate: refusal.params }}</li>
+            }
+          </ul>
+        </bba-banner>
       }
       @if (refusals().length > 0) {
         <bba-banner tone="warning" data-testid="review-refusals">
@@ -209,7 +240,7 @@ interface Refusal {
               >
                 <thead>
                   <tr>
-                    @if (canReview) {
+                    @if (canReview || canEmit) {
                       <th scope="col" class="tick">
                         <bba-checkbox
                           [label]="'sales.billing.bills.selectAll' | translate"
@@ -233,7 +264,7 @@ interface Refusal {
                 <tbody>
                   @for (bill of data.items; track bill.id) {
                     <tr data-testid="bill-row" [attr.data-id]="bill.id" [attr.data-status]="bill.status">
-                      @if (canReview) {
+                      @if (canReview || canEmit) {
                         <td class="tick">
                           @if (mayTick(bill)) {
                             <bba-checkbox
@@ -361,6 +392,7 @@ export class BillsTab implements OnInit {
   private readonly destroy = inject(DestroyRef);
 
   protected readonly canReview = this.session.can('billing.review');
+  protected readonly canEmit = this.session.can('billing.emit');
   protected readonly canPrepare = this.session.can('billing.prepare');
   private readonly me = computed(() => this.session.me()?.user.id ?? null);
 
@@ -386,6 +418,10 @@ export class BillsTab implements OnInit {
   protected readonly toControl = new FormControl('', { nonNullable: true });
   protected readonly selected = signal<ReadonlySet<string>>(new Set());
   protected readonly reviewing = signal(false);
+  protected readonly emitting = signal(false);
+  protected readonly emitRefusals = signal<Refusal[]>([]);
+  /** The last emission's answer: how many pre-invoices became sales and the numbers of those sales (UC-BIL-010). */
+  protected readonly emission = signal<{ emitted: number; numbers: string[] } | null>(null);
   protected readonly refusals = signal<Refusal[]>([]);
   private generation = 0;
 
@@ -452,8 +488,20 @@ export class BillsTab implements OnInit {
   }
 
   protected mayTick(bill: BillResponse): boolean {
-    return reviewable(bill, this.me());
+    return (this.canReview && reviewable(bill, this.me())) || (this.canEmit && emittable(bill));
   }
+
+  /** The ticked drafts a review takes and the ticked reviewed ones an emission takes (the two buttons share the ticks). */
+  private ticked(): BillResponse[] {
+    return (this.ready()?.items ?? []).filter((bill) => this.selected().has(bill.id));
+  }
+
+  protected readonly reviewCount = computed(
+    () => (this.ready()?.items ?? []).filter((bill) => this.selected().has(bill.id) && reviewable(bill, this.me())).length
+  );
+  protected readonly emitCount = computed(
+    () => (this.ready()?.items ?? []).filter((bill) => this.selected().has(bill.id) && emittable(bill)).length
+  );
 
   protected mine(bill: BillResponse): boolean {
     return authoredBy(bill, this.me());
@@ -500,7 +548,7 @@ export class BillsTab implements OnInit {
   /** UC-BIL-009: the ticked drafts with the versions on screen, each reviewed on its own; the refused ones listed with their reason. */
   protected async reviewSelected(): Promise<void> {
     if (this.reviewing()) return;
-    const items = (this.ready()?.items ?? []).filter((bill) => this.selected().has(bill.id));
+    const items = this.ticked().filter((bill) => reviewable(bill, this.me()));
     if (items.length === 0) return;
     const total = items.reduce((sum, bill) => sum + bill.total, 0);
     const confirmed = await firstValueFrom(
@@ -537,6 +585,62 @@ export class BillsTab implements OnInit {
       this.toast.error(errorKey(failure.code), failure.params);
     } finally {
       this.reviewing.set(false);
+      void this.reload();
+      void this.loadBatches();
+    }
+  }
+
+  /**
+   * UC-BIL-010: the ticked reviewed pre-invoices with the versions on screen, in requests of at most 100, each one emitted on its own
+   * transaction; the sales' numbers are listed and each one not emitted with its reason.
+   */
+  protected async emitSelected(): Promise<void> {
+    if (this.emitting()) return;
+    const items = this.ticked().filter((bill) => emittable(bill));
+    if (items.length === 0) return;
+    const total = items.reduce((sum, bill) => sum + bill.total, 0);
+    const confirmed = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'sales.billing.bills.emitTitle',
+        message: 'sales.billing.bills.emitMessage',
+        params: { count: items.length, total: formatMoney(total) },
+        confirmLabel: 'sales.billing.bills.emitConfirm',
+        icon: 'receipt_long'
+      })
+    );
+    if (!confirmed) return;
+    this.emitting.set(true);
+    this.emitRefusals.set([]);
+    this.emission.set(null);
+    const byId = new Map(items.map((bill) => [bill.id, bill]));
+    const refused: Refusal[] = [];
+    const numbers: string[] = [];
+    let emitted = 0;
+    try {
+      for (const piece of chunks(items, EMIT_CHUNK)) {
+        const answer = await firstValueFrom(this.api.emitBillingBills({ bills: piece.map((bill) => ({ id: bill.id, version: bill.version })) }));
+        for (const result of answer.results) {
+          if (result.error) {
+            refused.push({
+              id: result.id,
+              label: byId.get(result.id)?.contract.reference ?? result.id,
+              key: errorKey(result.error.code),
+              params: result.error.params
+            });
+          } else {
+            emitted += 1;
+            if (result.sale) numbers.push(result.sale.number);
+          }
+        }
+      }
+    } catch (error) {
+      const failure = toApiError(error);
+      this.toast.error(errorKey(failure.code), failure.params);
+    } finally {
+      this.emitRefusals.set(refused);
+      if (emitted > 0) this.emission.set({ emitted, numbers });
+      this.selected.set(new Set());
+      this.emitting.set(false);
       void this.reload();
       void this.loadBatches();
     }

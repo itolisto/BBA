@@ -26,6 +26,7 @@ import com.bbacore.sales.api.FelLookup
 import com.bbacore.sales.api.FelTimeoutException
 import com.bbacore.sales.api.FelUnreachableException
 import com.bbacore.sales.api.FixedAssetSales
+import com.bbacore.sales.bil.EmittedBills
 import com.bbacore.sales.pos.CashSessions
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
@@ -53,6 +54,7 @@ internal class SaleFelRecorder(
     private val stock: StockEntries,
     private val cashSessions: CashSessions,
     private val fixedAssets: ObjectProvider<FixedAssetSales>,
+    private val emittedBills: EmittedBills,
     private val issuers: SaleIssuerSnapshot,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -335,6 +337,9 @@ internal class SaleFelRecorder(
         reason: String,
         person: UUID,
     ): Pair<List<String>, Instant> {
+        // Slice 21b (BR-BIL-011): the pre-invoice this sale emitted is annulled in this very transaction, locked after the sale and
+        // before the customer (its emission locks them in that order); nothing happens for another sale.
+        emittedBills.voided(row.id, person, reason)
         if (row.condition == SaleCondition.CREDITO) checkNotNull(customers.lock(row.customerId)) { "a foreign key" }
         row.cashSessionId?.let { cashSessions.share(it) }
         // Slice 19c (BR-AST-017): an asset sale's disposal entries are reversed and its assets given back in this very transaction,

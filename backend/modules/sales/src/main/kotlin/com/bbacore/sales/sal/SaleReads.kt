@@ -6,6 +6,7 @@ import com.bbacore.inventory.api.Products
 import com.bbacore.ledger.api.Postings
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.Dimensions
+import com.bbacore.partners.api.CustomerContracts
 import com.bbacore.partners.api.Customers
 import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.tenant.TenantContext
@@ -90,6 +91,8 @@ internal class SaleRow(
     val kind: SaleKind = SaleKind.VENTA,
     val advanceApplied: Long = 0,
     val advanceBase: Long = 0,
+    /** Slice 21b (BR-BIL-012): the service contract the sale names. */
+    val contractId: UUID? = null,
 ) {
     /**
      * "The balance of a sale" (UseCase-SAL.md, BR-SAL-017): a live credit sale's total less what its posted receipts [collected]
@@ -123,6 +126,8 @@ internal class SaleLineRow(
     /** Slice 14f (BR-SAL-034): the line's share of the advances applied, IVA included, and of their base. */
     val advanceShare: Long = 0,
     val advanceBase: Long = 0,
+    /** Slice 21b (BR-BIL-012): the contract line the line sells. */
+    val contractLineId: UUID? = null,
 )
 
 /**
@@ -143,6 +148,7 @@ internal class SaleReads(
     private val cashSessions: CashSessions,
     private val coSignatures: CoSignatures,
     private val advances: SaleAdvances,
+    private val contracts: CustomerContracts,
 ) {
     fun find(
         id: UUID,
@@ -160,7 +166,8 @@ internal class SaleReads(
         jdbc
             .sql(
                 "SELECT line_no, product_id, product_kind, description, quantity, list_price, unit_price, amount, discount, base, vat, " +
-                    "cost, price_cosignature_id, fixed_asset_id, asset_code, advance_share, advance_base FROM sale_line " +
+                    "cost, price_cosignature_id, fixed_asset_id, asset_code, advance_share, advance_base, " +
+                    "contract_line_id FROM sale_line " +
                     "WHERE tenant_id = :tenant AND sale_id = :sale ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("sale", saleId)
@@ -183,6 +190,7 @@ internal class SaleReads(
                     assetCode = rs.getString("asset_code"),
                     advanceShare = rs.getLong("advance_share"),
                     advanceBase = rs.getLong("advance_base"),
+                    contractLineId = rs.getObject("contract_line_id", UUID::class.java),
                 )
             }.list()
 
@@ -205,7 +213,11 @@ internal class SaleReads(
                         it,
                     )
                 }?.let { SaleAuthorization(SalePerson(it.cosignerId, people[it.cosignerId]), it.reason, it.createdAt) }
+        // Slice 21b (BR-BIL-012): the contract the sale names and each line's contract line, from partners.
+        val contract = row.contractId?.let { contracts.contracts(listOf(it))[it] }
+        val contractLines = contracts.lines(stored.mapNotNull { it.contractLineId }.distinct())
         return responses(listOf(row), permissions).single().copy(
+            contract = contract?.let { SaleContractRef(it.id, it.reference) },
             discountAuthorization = authorization(row.discountCosignatureId),
             lines =
                 stored.map { line ->
@@ -232,6 +244,7 @@ internal class SaleReads(
                         cost = if (costs) line.cost else null,
                         priceAuthorization = authorization(line.priceCosignatureId),
                         advanceShare = line.advanceShare,
+                        contractLine = line.contractLineId?.let { id -> contractLines[id]?.let { SaleContractLineRef(id, it.number) } },
                     )
                 },
             // Slice 14f (BR-SAL-034): a sale's applied advances, or the sales that apply an advance.
@@ -442,6 +455,7 @@ internal class SaleReads(
             kind = SaleKind.valueOf(rs.getString("kind")),
             advanceApplied = rs.getLong("advance_applied"),
             advanceBase = rs.getLong("advance_base"),
+            contractId = rs.getObject("contract_id", UUID::class.java),
         )
 
     companion object {
@@ -469,6 +483,6 @@ internal class SaleReads(
                 "total, base_total, vat_total, goods_base, services_base, " +
                 "line_count, notes, fel_uuid, fel_series, fel_number, fel_certified_at, fel_reject_code, fel_cancel_refusal_code, " +
                 "fel_cancelled_at, entry_id, cost_entry_id, void_reason, void_requested_at, void_requested_by, voided_at, voided_by, " +
-                "version, created_at, created_by, updated_at, updated_by, quote_id, asset_sale, kind, advance_applied, advance_base"
+                "version, created_at, created_by, updated_at, updated_by, quote_id, asset_sale, kind, advance_applied, advance_base, contract_id"
     }
 }
