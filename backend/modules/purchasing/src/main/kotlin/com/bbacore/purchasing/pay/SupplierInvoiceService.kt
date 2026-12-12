@@ -17,6 +17,7 @@ import com.bbacore.inventory.api.StockDocument
 import com.bbacore.inventory.api.StockDocumentType
 import com.bbacore.inventory.api.StockEntries
 import com.bbacore.inventory.api.StockEntryLine
+import com.bbacore.inventory.api.StockLateCostLine
 import com.bbacore.inventory.api.productNotForPurchase
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.AccountHolds
@@ -60,6 +61,7 @@ import com.bbacore.purchasing.api.BulkInvoiceRefused
 import com.bbacore.purchasing.api.ExpenseInvoiceCommand
 import com.bbacore.purchasing.api.FixedAssetIntake
 import com.bbacore.purchasing.api.InvoiceDteType
+import com.bbacore.purchasing.imp.ImportControlPanel
 import com.bbacore.purchasing.pur.LineBilling
 import com.bbacore.purchasing.pur.LineKind
 import com.bbacore.purchasing.pur.OrderStatus
@@ -151,6 +153,7 @@ internal class SupplierInvoiceService(
         val rate: java.math.BigDecimal?,
         val rateDate: LocalDate?,
         val importFileId: UUID?,
+        val lateCost: Boolean,
         val total: Long,
         val baseTotal: Long,
         val vatTotal: Long,
@@ -864,7 +867,7 @@ internal class SupplierInvoiceService(
             } else {
                 null
             }
-        checkImportFile(command, supplier, errors)
+        val late = checkImportFile(command, supplier, errors)
         val priced =
             packed.map { line ->
                 val amount = line.amountAt(converted?.rate)
@@ -964,15 +967,15 @@ internal class SupplierInvoiceService(
                             "business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, " +
                             "idp, line_count, notes, isr_mode, isr_base, status, entry_id, current_round_id, differences_fingerprint, " +
                             "posted_at, posted_by, support_file_id, advance_id, independent_of_advance, advance_applied, advance_isr, " +
-                            "currency, rate, rate_id, rate_date, import_file_id, cited_invoice_id, created_at, created_by, updated_at, " +
-                            "updated_by) " +
+                            "currency, rate, rate_id, rate_date, import_file_id, late_cost, cited_invoice_id, created_at, created_by, " +
+                            "updated_at, updated_by) " +
                             "VALUES (:id, " +
                             ":tenant, :number, " +
                             ":supplier, :supplierNit, :supplierName, :dteType, :series, :dteNumber, :authorization, :date, :due, :stock, " +
                             ":branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, :idp, " +
                             ":lineCount, :notes, :isrMode, :isrBase, :status, " +
                             ":entry, :round, :fingerprint, :postedAt, :postedBy, :support, :advance, :independent, :applied, " +
-                            ":advanceIsr, :currency, :fxRate, :fxRateId, :fxRateDate, :importFile, :cited, :now, :user, :now, :user)",
+                            ":advanceIsr, :currency, :fxRate, :fxRateId, :fxRateDate, :importFile, :late, :cited, :now, :user, :now, :user)",
                     ).params(
                         mapOf(
                             "id" to id,
@@ -1020,6 +1023,7 @@ internal class SupplierInvoiceService(
                             "fxRateId" to converted?.id,
                             "fxRateDate" to converted?.rateDate,
                             "importFile" to command.importFileId,
+                            "late" to late,
                             "cited" to command.citedInvoiceId,
                             "now" to now.toSqlTimestamp(),
                             "user" to session.userId,
@@ -1140,7 +1144,9 @@ internal class SupplierInvoiceService(
                     isrBase,
                 )
             }
-        val prepared = preparePosting(postLines, total, vatTotal, idp, supplier, application) // E10, E11, E16
+        // Slice 16e-a (BR-PUR-024): a cost after the file's close is split before its entry posts, under the products' locks.
+        val latePlan = if (late) lateCostPlan(checkNotNull(command.importFileId), command.branchId, baseTotal) else null
+        val prepared = preparePosting(postLines, total, vatTotal, idp, supplier, application, latePlan) // E10, E11, E16
 
         // Step 9: the number, then the entry.
         val number = numbers.next(SERIES, command.invoiceDate.year)
@@ -1148,6 +1154,7 @@ internal class SupplierInvoiceService(
 
         // Step 10: the invoice and its lines (the balance trigger raises supplier_balance by its payable part), then the order.
         insertInvoice(number, InvoiceStatus.CONTABILIZADA, entry.id, null, null, application)
+        latePlan?.let { insertLateSplit(id, checkNotNull(command.importFileId), it, session) }
         withholdApplication(id, supplier.id, command.invoiceDate, isrBase, application, session) // BR-PAY-046
         createAssets(id, number, command.invoiceDate, postLines, session) // BR-AST-005 (slice 19a stage 2)
         val newOrderStatus = compared?.statusIfPosted
@@ -1155,6 +1162,15 @@ internal class SupplierInvoiceService(
 
         // Step 11: the stock, in product id order.
         stockIn(id, number, command.branchId, stockDate, postLines, session)
+        latePlan?.let { plan ->
+            stock.lateCost(
+                StockDocument(StockDocumentType.SUPPLIER_INVOICE, id, number),
+                command.branchId,
+                stockDate,
+                plan.rows.filter { it.stockPart > 0 }.map { StockLateCostLine(it.productId, it.stockPart) },
+                session.userId,
+            )
+        }
 
         // Step 12.
         auditRecord(number, InvoiceStatus.CONTABILIZADA, entry.number, newOrderStatus, application)
@@ -1196,6 +1212,8 @@ internal class SupplierInvoiceService(
         val application: Application?,
         /** Slice 16b (BR-PUR-016): the account the role ADVANCES names, debited by the import lines; null when there is none. */
         val importAccount: UUID? = null,
+        /** Slice 16e-a (BR-PUR-024): the split of a cost after the close, whose debits replace the import lines'; null for any other. */
+        val late: LatePlan? = null,
     ) {
         /** BR-PAY-032: the payables credit, the total less the applied part (0, and no line, when the advance pays it whole). */
         val payable: Long get() = total - (application?.applied ?: 0L)
@@ -1213,6 +1231,7 @@ internal class SupplierInvoiceService(
         idp: Long,
         supplier: SupplierTerms,
         application: Application?,
+        late: LatePlan? = null,
     ): Prepared {
         // E10 on the payable part (BR-PAY-032, slice 14c-1 part b): what an advance pays was owed nothing.
         val payable = total - (application?.applied ?: 0L)
@@ -1247,8 +1266,8 @@ internal class SupplierInvoiceService(
                     mapOf("field" to kind.field, "account" to accounts.find(listOf(account)).getValue(account).code),
                 )
             }
-        val importAccount = if (lines.any { it.kind == LineKind.IMPORTACION }) roleAccount(ROLE_ADVANCES) else null // E11
-        return Prepared(lines, total, vatTotal, items, vatAccount, payablesAccount, idp, idpAccount, application, importAccount)
+        val importAccount = if (late == null && lines.any { it.kind == LineKind.IMPORTACION }) roleAccount(ROLE_ADVANCES) else null // E11
+        return Prepared(lines, total, vatTotal, items, vatAccount, payablesAccount, idp, idpAccount, application, importAccount, late)
     }
 
     /**
@@ -1279,20 +1298,33 @@ internal class SupplierInvoiceService(
             businessLineId = businessLine,
             projectId = header.projectId,
         )
+        val late = prepared.late
         val lines =
-            prepared.lines.map {
-                if (it.kind == LineKind.INVENTARIO) {
-                    // BR-DIM-002 as revised (D3b): the item's business line on its line, else the invoice's.
-                    val item = prepared.items.getValue(checkNotNull(it.productId))
-                    posting(checkNotNull(item.inventoryAccountId), it.base, 0, it.description, item.businessLineId ?: header.businessLineId)
-                } else if (it.kind == LineKind.IMPORTACION) {
-                    // BR-PUR-016, a-52 a: the merchandise and every cost of an import are debited to the import cost account until
-                    // the import's close allocates them (slice 16d).
-                    posting(checkNotNull(prepared.importAccount), it.base, 0, it.description)
+            (
+                if (late != null) {
+                    lateDebits(late, { a, d, c, text, line -> posting(a, d, c, text, line) }, header)
                 } else {
-                    posting(checkNotNull(it.accountId), it.base, 0, it.description)
+                    prepared.lines.map {
+                        if (it.kind == LineKind.INVENTARIO) {
+                            // BR-DIM-002 as revised (D3b): the item's business line on its line, else the invoice's.
+                            val item = prepared.items.getValue(checkNotNull(it.productId))
+                            posting(
+                                checkNotNull(item.inventoryAccountId),
+                                it.base,
+                                0,
+                                it.description,
+                                item.businessLineId ?: header.businessLineId,
+                            )
+                        } else if (it.kind == LineKind.IMPORTACION) {
+                            // BR-PUR-016, a-52 a: the merchandise and every cost of an import are debited to the import cost account until
+                            // the import's close allocates them (slice 16d).
+                            posting(checkNotNull(prepared.importAccount), it.base, 0, it.description)
+                        } else {
+                            posting(checkNotNull(it.accountId), it.base, 0, it.description)
+                        }
+                    }
                 }
-            } + listOfNotNull(prepared.idpAccount?.let { posting(it, prepared.idp, 0, null) }) +
+            ) + listOfNotNull(prepared.idpAccount?.let { posting(it, prepared.idp, 0, null) }) +
                 listOfNotNull(prepared.vatAccount?.let { posting(it, prepared.vatTotal, 0, null) }) +
                 listOfNotNull(posting(prepared.payablesAccount, 0, prepared.payable, null).takeIf { prepared.payable > 0 }) +
                 advanceLines(prepared.application, number)
@@ -1309,6 +1341,21 @@ internal class SupplierInvoiceService(
             ),
         )
     }
+
+    /**
+     * BR-PUR-024: a cost after the close debits each product's inventory account with the part its stock holds (with the item's
+     * business line, as an inventory line does) and the account of the role COST_OF_SALES with the part already sold, with the
+     * invoice's dimensions.
+     */
+    private fun lateDebits(
+        plan: LatePlan,
+        posting: (UUID, Long, Long, String?, UUID?) -> PostingLine,
+        header: Header,
+    ): List<PostingLine> =
+        plan.rows.filter { it.stockPart > 0 }.map {
+            val item = plan.items.getValue(it.productId)
+            posting(checkNotNull(item.inventoryAccountId), it.stockPart, 0, DESCRIPTION_LATE, item.businessLineId ?: header.businessLineId)
+        } + listOfNotNull(plan.costAccount?.let { posting(it, plan.soldTotal, 0, DESCRIPTION_LATE, header.businessLineId) })
 
     /**
      * BR-PAY-032, BR-PAY-046 (slice 14c-1 part b): after the payables credit (always the entry's first credit, the line a payment
@@ -1418,13 +1465,23 @@ internal class SupplierInvoiceService(
         // One instant for the exits' date and voided_at: the database compares them (supplier_invoice_stock_agrees).
         val instant = clock.instant()
         val today = instant.atZone(BusinessDate.ZONE).toLocalDate()
-        val moved = stock.purchaseVoid(StockDocument(StockDocumentType.SUPPLIER_INVOICE, id, row.number), today, session.userId)
+        val moved =
+            stock.purchaseVoid(StockDocument(StockDocumentType.SUPPLIER_INVOICE, id, row.number), today, session.userId) +
+                // Slice 16e-a (BR-PUR-024): a cost after the close takes its late costs back, refused if the stock moved since.
+                (
+                    if (row.lateCost) {
+                        stock.lateCostVoid(StockDocument(StockDocumentType.SUPPLIER_INVOICE, id, row.number), today, session.userId)
+                    } else {
+                        emptyList()
+                    }
+                )
         if (moved.isNotEmpty()) {
             // E5: the first line of a product whose stock moved since.
             val productIds = moved.map { it.productId }.toSet()
-            val line = lines(id).first { it.productId in productIds }
-            val code = moved.first { it.productId == line.productId }.code
-            throw ApiException(PayErrorCode.PAY_STOCK_MOVED, mapOf("line" to line.lineNo, "product" to code))
+            // A cost after the close has no product on its lines: the line is the first, the product the first moved.
+            val line = lines(id).firstOrNull { it.productId in productIds }
+            val code = moved.first { line == null || it.productId == line.productId }.code
+            throw ApiException(PayErrorCode.PAY_STOCK_MOVED, mapOf("line" to (line?.lineNo ?: 1), "product" to code))
         }
         val now = instant.toSqlTimestamp()
         val updated =
@@ -2069,12 +2126,13 @@ internal class SupplierInvoiceService(
         command: InvoiceCommand,
         supplier: SupplierTerms,
         errors: MutableList<FieldError>,
-    ) {
-        val fileId = command.importFileId ?: return
+    ): Boolean {
+        val fileId = command.importFileId ?: return false
         val file =
             jdbc
-                .sql("SELECT number, supplier_id, status, rate FROM import_file WHERE tenant_id = :tenant AND id = :id FOR SHARE")
-                .param("tenant", TenantContext.require())
+                .sql(
+                    "SELECT number, supplier_id, status, rate, branch_id FROM import_file WHERE tenant_id = :tenant AND id = :id FOR SHARE",
+                ).param("tenant", TenantContext.require())
                 .param("id", fileId)
                 .query { rs, _ ->
                     arrayOf<Any?>(
@@ -2082,16 +2140,23 @@ internal class SupplierInvoiceService(
                         rs.getObject("supplier_id", UUID::class.java),
                         rs.getString("status"),
                         rs.getBigDecimal("rate"),
+                        rs.getObject("branch_id", UUID::class.java),
                     )
                 }.optional()
                 .orElse(null)
         if (file == null) {
             errors += FieldError(IMPORT_FILE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
-            return
+            return false
         }
         if (file[1] != supplier.id || command.currency != USD) {
             errors += FieldError(IMPORT_FILE_ID, FieldErrorCode.REFERENCE_NOT_ALLOWED)
-            return
+            return false
+        }
+        // Slice 16e-a (BR-PUR-024, a-65 b): a closed file takes a cost document, never merchandise, at the file's branch; the close is
+        // not changed (c-37 a), the document's own entry splits the cost between the stock left and the cost of sales.
+        if (file[2] == "CERRADO" && command.lines.none { it.rubro == RUBRO_MERCHANDISE }) {
+            if (command.branchId != file[4]) errors += FieldError(BRANCH_ID, FieldErrorCode.REFERENCE_NOT_ALLOWED)
+            return true
         }
         if (file[2] != "ABIERTO") {
             throw ApiException(PurErrorCode.PUR_IMPORT_STATUS_INVALID, mapOf("status" to file[2], "file" to file[0]))
@@ -2112,6 +2177,122 @@ internal class SupplierInvoiceService(
             merchandise.forEach { (index, line) ->
                 if (line.productId !in inFile) errors += FieldError("lines[$index].productId", FieldErrorCode.REFERENCE_NOT_ALLOWED)
             }
+        }
+        return false
+    }
+
+    /** One row of a cost after the close's split: a line of the file, its share, the stock in hand and the part that stock holds. */
+    private class LateRow(
+        val lineNo: Int,
+        val productId: UUID,
+        val share: Long,
+        val onHand: Long,
+        val stockPart: Long,
+    ) {
+        val soldPart: Long get() = share - stockPart
+    }
+
+    /** BR-PUR-024: the split, the products' accounts and the account of the cost of sales (null when nothing was sold). */
+    private class LatePlan(
+        val rows: List<LateRow>,
+        val items: Map<UUID, com.bbacore.inventory.api.ItemPostingAccounts>,
+        val costAccount: UUID?,
+    ) {
+        val soldTotal: Long get() = rows.sumOf { it.soldPart }
+    }
+
+    /**
+     * BR-PUR-024 (a-65 b, slice 16e-a): the cost of a document after the close, [costs] cents, spread over the closed file's lines by
+     * each line's base as BR-PUR-020 does, then each share split between the stock still on hand at [branchId] (the lesser of the
+     * quantity in stock and the quantity the close brought, over that quantity, half up) and the cost of sales (the rest). The
+     * products are locked in id order and the stock read under those locks, before the entry posts; the database proves it again
+     * (`import_late_cost_guard`, `import_late_cost_agrees`).
+     */
+    private fun lateCostPlan(
+        fileId: UUID,
+        branchId: UUID,
+        costs: Long,
+    ): LatePlan {
+        class FileLine(
+            val lineNo: Int,
+            val productId: UUID,
+            val quantity: Long,
+            val base: Long,
+        )
+        val lines =
+            jdbc
+                .sql(
+                    "SELECT line_no, product_id, quantity, base_gtq FROM import_file_line " +
+                        "WHERE tenant_id = :tenant AND file_id = :file AND base_gtq IS NOT NULL ORDER BY line_no",
+                ).param("tenant", TenantContext.require())
+                .param("file", fileId)
+                .query { rs, _ ->
+                    FileLine(
+                        rs.getInt("line_no"),
+                        rs.getObject("product_id", UUID::class.java),
+                        rs.getLong("quantity"),
+                        rs.getLong("base_gtq"),
+                    )
+                }.list()
+        check(lines.isNotEmpty()) { "a closed file has its lines allocated" }
+        val ids = lines.map { it.productId }
+        val onHand = stock.onHand(branchId, ids)
+        val items = itemAccounts.posting(ids, null)
+        val shares = ImportControlPanel.allocate(lines.map { it.base }, costs)
+        val rows =
+            lines.mapIndexed { index, line ->
+                val share = shares[index]
+                val held = onHand.getValue(line.productId)
+                val counted = java.math.BigInteger.valueOf(minOf(held, line.quantity))
+                val twice = java.math.BigInteger.valueOf(2)
+                val stockPart =
+                    (twice * java.math.BigInteger.valueOf(share) * counted + java.math.BigInteger.valueOf(line.quantity))
+                        .divide(twice * java.math.BigInteger.valueOf(line.quantity))
+                        .toLong()
+                LateRow(line.lineNo, line.productId, share, held, stockPart)
+            }
+        if (rows.any { it.stockPart > 0 && items[it.productId]?.inventoryAccountId == null }) {
+            throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_INVENTORY)) // E11
+        }
+        val costAccount = if (rows.sumOf { it.soldPart } > 0) roleAccount(ROLE_COST_OF_SALES) else null
+        // The entry holds 500 lines at most: a debit per product with a part in stock, one for the sold part, the payables' credit.
+        if (rows.count { it.stockPart > 0 } + (if (costAccount != null) 1 else 0) + 1 > MAX_ENTRY_LINES) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = listOf(FieldError(IMPORT_FILE_ID, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to MAX_ENTRY_LINES - 2))),
+            )
+        }
+        return LatePlan(rows, items, costAccount)
+    }
+
+    private fun insertLateSplit(
+        invoiceId: UUID,
+        fileId: UUID,
+        plan: LatePlan,
+        session: CurrentSession,
+    ) {
+        val now = clock.instant().toSqlTimestamp()
+        plan.rows.forEach { row ->
+            jdbc
+                .sql(
+                    "INSERT INTO import_late_cost (tenant_id, invoice_id, file_id, line_no, product_id, share, on_hand, stock_part, " +
+                        "sold_part, created_at, created_by) VALUES (:tenant, :invoice, :file, :lineNo, :product, :share, :onHand, " +
+                        ":stockPart, :soldPart, :now, :user)",
+                ).params(
+                    mapOf(
+                        "tenant" to TenantContext.require(),
+                        "invoice" to invoiceId,
+                        "file" to fileId,
+                        "lineNo" to row.lineNo,
+                        "product" to row.productId,
+                        "share" to row.share,
+                        "onHand" to row.onHand,
+                        "stockPart" to row.stockPart,
+                        "soldPart" to row.soldPart,
+                        "now" to now,
+                        "user" to session.userId,
+                    ),
+                ).update()
         }
     }
 
@@ -2326,6 +2507,7 @@ internal class SupplierInvoiceService(
             rate = rs.getBigDecimal("rate"),
             rateDate = rs.getObject("rate_date", LocalDate::class.java),
             importFileId = rs.getObject("import_file_id", UUID::class.java),
+            lateCost = rs.getBoolean("late_cost"),
             total = rs.getLong("total"),
             baseTotal = rs.getLong("base_total"),
             vatTotal = rs.getLong("vat_total"),
@@ -2630,6 +2812,10 @@ internal class SupplierInvoiceService(
         private const val ORIGIN_LOCAL = "LOCAL"
         private const val RATE_SCALE = 6
         private const val ROLE_ADVANCES = "ADVANCES"
+        private const val ROLE_COST_OF_SALES = "COST_OF_SALES"
+        private const val BRANCH_ID = "branchId"
+        private const val MAX_ENTRY_LINES = 500
+        private const val DESCRIPTION_LATE = "Costo posterior de importación"
         private const val IMPORT_FILE_ID = "importFileId"
         private const val RUBRO_MERCHANDISE = "MERCADERIA"
         private const val USD = "USD"
@@ -2705,7 +2891,7 @@ internal class SupplierInvoiceService(
             "id, number, status, supplier_id, supplier_nit, supplier_name, dte_type, dte_type_inferred, dte_series, dte_number, " +
                 "dte_authorization, invoice_date, due_date, stock_date, branch_id, " +
                 "cost_center_id, business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, currency, rate, rate_date, " +
-                "import_file_id, " +
+                "import_file_id, late_cost, " +
                 "total, base_total, " +
                 "vat_total, idp, line_count, notes, isr_mode, isr_base, entry_id, void_reason, voided_at, voided_by, current_round_id, " +
                 "differences_fingerprint, " +

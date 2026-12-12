@@ -1,4 +1,4 @@
 allprojects {
     group = "com.bbacore"
-    version = "0.200.39"
+    version = "0.200.41"
 }

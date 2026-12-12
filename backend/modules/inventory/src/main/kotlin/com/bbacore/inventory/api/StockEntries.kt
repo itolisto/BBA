@@ -47,6 +47,12 @@ data class StockReturnLine(
     val quantity: Long,
 )
 
+/** One late cost (slice 16e-a): [value] cents added to the stock value of [productId], with no quantity. */
+data class StockLateCostLine(
+    val productId: UUID,
+    val value: Long,
+)
+
 /** A product whose stock moved since a document's entry, so the document's stock cannot be undone (BR-INV-012). */
 data class StockMovedSince(
     val productId: UUID,
@@ -158,4 +164,40 @@ interface StockEntries {
         date: LocalDate,
         actor: UUID,
     )
+
+    /**
+     * BR-PUR-024 (slice 16e-a): the quantity in stock at [branchId] of each of [productIds] (0 for one with no movement there), the
+     * products locked `FOR NO KEY UPDATE` in id order first, as every stock writer locks them, and each checked to still be a
+     * `PRODUCTO` (`INV_PRODUCT_KIND_CHANGED`). The caller reads it before it posts, so what it splits is what the movements then meet.
+     */
+    fun onHand(
+        branchId: UUID,
+        productIds: List<UUID>,
+    ): Map<UUID, Long>
+
+    /**
+     * BR-PUR-024 (a-65 b): a `COSTO_POSTERIOR` movement per line at [branchId], dated [date], naming [document] (a `SUPPLIER_INVOICE`):
+     * a value only, no quantity, raising the stock value of the product (so its average cost) where the stock holds some. Written in
+     * product id order under the products' locks; `INV_MOVEMENT_BEFORE_LAST` answers a date before the product's last movement.
+     */
+    fun lateCost(
+        document: StockDocument,
+        branchId: UUID,
+        date: LocalDate,
+        lines: List<StockLateCostLine>,
+        actor: UUID,
+    )
+
+    /**
+     * BR-PUR-024: takes the value of [document]'s `COSTO_POSTERIOR` movements back with `ANULACION_COSTO_POSTERIOR` movements dated
+     * [date], each of its `COSTO_POSTERIOR`'s value (the trigger takes it), as [purchaseVoid] does for a purchase: refused, writing
+     * nothing, when a movement of another document follows a late cost, other than one of a document whose movements there are all
+     * undone, or when the stock no longer stands as the late cost left it; the answer is then those products, in id order; empty
+     * when the values came out (or the document had no late cost).
+     */
+    fun lateCostVoid(
+        document: StockDocument,
+        date: LocalDate,
+        actor: UUID,
+    ): List<StockMovedSince>
 }

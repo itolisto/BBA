@@ -20,6 +20,8 @@ internal enum class SalPermission(
     RECEIPT_VOID(SalPermissions.RECEIPT_VOID),
     CUSTOMER_NOTE_CREATE(SalPermissions.CUSTOMER_NOTE_CREATE),
     CUSTOMER_NOTE_APPROVE(SalPermissions.CUSTOMER_NOTE_APPROVE),
+    SALE_NOTE_CREATE(SalPermissions.SALE_NOTE_CREATE),
+    SALE_NOTE_AUTHORIZE(SalPermissions.SALE_NOTE_AUTHORIZE),
     PRICE_OVERRIDE_APPROVE(SalPermissions.PRICE_OVERRIDE_APPROVE),
     PRICE_OVERRIDE_READ(SalPermissions.PRICE_OVERRIDE_READ),
     SALE_APPROVE(SalPermissions.SALE_APPROVE),
@@ -38,6 +40,10 @@ internal object SalPermissions {
     /** Slice 15c (BR-SAL-036): who requests, withdraws a customer regularisation note, and who approves, rejects and voids one. */
     const val CUSTOMER_NOTE_CREATE = "customer_note.create"
     const val CUSTOMER_NOTE_APPROVE = "customer_note.approve"
+
+    /** Slice 15d (BR-SAL-002): who requests and withdraws a fiscal credit or debit note, and who authorises or rejects one. */
+    const val SALE_NOTE_CREATE = "sale_note.create"
+    const val SALE_NOTE_AUTHORIZE = "sale_note.authorize"
     const val SALE_APPROVE = "sale.approve"
     const val SALE_CREATE = "sale.create"
     const val SALE_READ = "sale.read"
@@ -235,6 +241,30 @@ internal enum class SalErrorCode(
 
     /** BR-SAL-001: today is after the sale's cancellation deadline; `params.until` (ISO date). */
     SAL_VOID_WINDOW_CLOSED(422),
+
+    /** BR-TAX-003, BR-SAL-002: the note's date is more than 60 days after its sale's (UC-SAL-036 E5); `params.deadline` (ISO date). */
+    SAL_SALE_NOTE_WINDOW_CLOSED(409),
+
+    /** BR-SAL-044: the note is above what the sale (or a line of it) still carries (UC-SAL-036 E6); `params.available` (cents), `params.line` for a line. */
+    SAL_SALE_NOTE_ABOVE_SALE(422),
+
+    /** BR-SAL-044: a total annulment is the sale's whole open total, lines left out (UC-SAL-036 E7); `params.open` (cents). */
+    SAL_SALE_NOTE_ANNULMENT_TOTAL(422),
+
+    /**
+     * BR-SAL-002, BR-SAL-041: no note on this sale; `params.reason`: `ASSET_SALE`, `FINAL_CONSUMER`, `ADVANCE`, `REJECTED`,
+     * `ANNULLED`, `NOT_CERTIFIED`, `DEBIT_NOT_BUILT` (UC-SAL-036 E4, UC-SAL-037).
+     */
+    SAL_SALE_NOTE_NOT_ALLOWED(409),
+
+    /** BR-SAL-040: the refund form is not allowed here; `params.reason`: `NOT_CREDIT`, `FORM_NOT_BUILT`, `ABOVE_BALANCE` (UC-SAL-036 E8, UC-SAL-038 E6). */
+    SAL_SALE_NOTE_REFUND_NOT_ALLOWED(422),
+
+    /** BR-SAL-039: a returned quantity above what the line sold less the earlier notes' (UC-SAL-036 E9); `params.line`, `params.available` (thousandths). */
+    SAL_SALE_NOTE_RETURN_ABOVE_SOLD(422),
+
+    /** BR-SAL-002: not allowed in the note's state (UC-SAL-038..041); `params.status`. */
+    SAL_SALE_NOTE_STATUS_INVALID(409),
     ;
 
     override val code: String get() = name

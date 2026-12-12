@@ -509,6 +509,128 @@ class ExpenseReportApiTest : AbstractApiTest() {
         assertEquals("LIQUIDADO", a.advanceRow(advance)["status"])
     }
 
+    /**
+     * A copy of the payment [from] as a new pending payment, its round and one copy of its first line per entry of [lines], as SQL
+     * for the owner: [payment] and each of [lines] are JSON objects of the columns they change.
+     */
+    private fun forged(
+        c: PayCompany,
+        from: String,
+        payment: String,
+        vararg lines: String,
+    ): Array<String> {
+        val id = UUID.randomUUID()
+        val round = UUID.randomUUID()
+        val number = "PAG-${c.today().year}-9${(10_000..99_999).random()}"
+        val base =
+            """{"id":"$id","number":"$number","current_round_id":"$round","status":"PENDIENTE_APROBACION","version":1,"entry_id":null,""" +
+                """"void_reason":null,"voided_at":null,"voided_by":null,"bank_lot":null,"reference_set_at":null,"reference_set_by":null,""" +
+                """"reference":"${(10_000_000..99_999_999).random()}"}"""
+        fun clone(
+            table: String,
+            source: String,
+            overrides: String,
+        ) = "DO \$do\$ DECLARE cols text; BEGIN " +
+            "SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position) INTO cols FROM information_schema.columns " +
+            "WHERE table_schema = 'public' AND table_name = '$table' AND is_generated = 'NEVER'; " +
+            "EXECUTE format('INSERT INTO $table (%s) SELECT %s FROM jsonb_populate_record(NULL::$table, (SELECT to_jsonb(x) || %L::jsonb " +
+            "FROM $table x WHERE $source))', cols, cols, '$overrides'); END \$do\$"
+        return arrayOf(
+            "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) " +
+                "VALUES ('$round', '${c.tenant}', 'PAYMENT', '$id', 1, now())",
+            "INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at) " +
+                "SELECT '${c.tenant}', '$round', 'SUBMIT', created_by, now() FROM supplier_payment WHERE id = '$from'",
+            clone("supplier_payment", "x.id = ''$from''", payment.replace("{", base.dropLast(1) + ",").takeIf { payment != "{}" } ?: base),
+            *lines
+                .map { clone("supplier_payment_line", "x.payment_id = ''$from'' AND x.line_no = 1", it.replace("{", "{\"payment_id\":\"$id\",")) }
+                .toTypedArray(),
+        )
+    }
+
+    @Test
+    fun `TC-PAY-046-03 the database keeps an employee's payment to its own advances and its own employee`() {
+        val a = desk()
+        val c = a.c
+        val paid = a.paidAdvance(500_000)
+        val source = c.query("SELECT p.id FROM supplier_payment p JOIN supplier_payment_line l ON l.payment_id = p.id WHERE l.advance_id = ?::uuid", paid)
+            .single()["id"]
+            .toString()
+
+        fun refused(
+            vararg sql: String,
+            expect: String,
+        ) {
+            val message = c.ownerError(*sql)
+            assertNotNull(message, "refused: ${sql.lastOrNull()}")
+            assertTrue(message!!.contains(expect), "'$expect' in: $message")
+        }
+
+        fun line(advance: String) = """{"line_no":1,"advance_id":"$advance"}"""
+        // The control: the same forgery, kept to its rules, commits (it proves the harness, so each refusal below is its clause's).
+        val fresh = a.newAdvance(500_000)
+        assertEquals(null, c.ownerError(*forged(c, source, "{}", line(fresh))), "a payment of the employee's own advance commits")
+        // A supplier's payment pays no employee's advance (BR-PAY-044); a payment of another employee's advance is refused too.
+        val forSupplier = a.newAdvance(500_000)
+        refused(
+            *forged(
+                c,
+                source,
+                """{"payee_kind":"SUPPLIER","supplier_id":"${c.supplier}","employee_id":null}""",
+                line(forSupplier),
+            ),
+            expect = "each line pays an invoice of its supplier, an advance",
+        )
+        val other = UUID.randomUUID()
+        val grantor = c.idOf(a.grantor)
+        c.owner(
+            "INSERT INTO employee (id, tenant_id, code, name, cui, bank_name, bank_account_type, bank_account_number, status, " +
+                "created_by, updated_by) VALUES ('$other', '${c.tenant}', 'EMP-2026-000002', 'Otra persona', '1234567890102', 'Banco', " +
+                "'AHORRO', '54321', 'ACTIVO', '$grantor', '$grantor')",
+        )
+        val others =
+            a.grantor
+                .post(
+                    EMPLOYEE_ADVANCES,
+                    """{"employeeId":"$other","branchId":"${c.b1}","advanceDate":"${c.today()}","amount":500000,"purpose":"Otra"}""",
+                    key(),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+        refused(*forged(c, source, "{}", line(others)), expect = "each line pays an invoice of its supplier, an advance")
+        // An employee is paid by advance (and adjustment) lines only, at least one advance: an invoice line beside it is refused.
+        val invoice = c.recorded()
+        val withInvoice = a.newAdvance(500_000)
+        refused(
+            *forged(
+                c,
+                source,
+                """{"line_count":2}""",
+                """{"line_no":1,"kind":"APLICACION","advance_id":null,"invoice_id":"$invoice"}""",
+                """{"line_no":2,"advance_id":"$withInvoice"}""",
+            ),
+            expect = "an employee is paid by advance and adjustment lines only",
+        )
+        // The payee: by ACH an employee needs bank details verified by another person (these are not); a deactivated one is refused.
+        val ach = a.newAdvance(500_000)
+        refused(
+            *forged(c, source, """{"method":"ACH","reference":"REF-ACH-1"}""", line(ach)),
+            expect = "an employee payee is active and, by ACH or electronic payment, has verified bank details",
+        )
+        val inactive = a.newAdvance(500_000)
+        refused(
+            "UPDATE employee SET status = 'INACTIVO', status_reason = 'baja', status_changed_at = now(), status_changed_by = created_by, " +
+                "updated_at = now(), updated_by = created_by, version = version + 1 WHERE id = '${a.employee}'",
+            *forged(c, source, "{}", line(inactive)),
+            expect = "an employee payee is active",
+        )
+        // An employee advance settled by no posted report is refused (advance_guard's new transition, advance_agrees' new branch).
+        refused(
+            "UPDATE advance SET status = 'LIQUIDADO', updated_at = now(), updated_by = created_by, version = version + 1 " +
+                "WHERE id = '$paid'",
+            expect = "posted expense reports settle it",
+        )
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+    }
+
     private companion object {
         const val REPORTS = "/api/v1/expense-reports"
         const val EMPLOYEE_ADVANCES = "/api/v1/employee-advances"

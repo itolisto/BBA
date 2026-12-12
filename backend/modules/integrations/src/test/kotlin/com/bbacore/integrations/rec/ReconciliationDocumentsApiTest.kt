@@ -428,11 +428,11 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
         // Every path is tried before any assertion, so a hold that still refuses shows each path it stops.
         val answers = voids.mapValues { (_, void) -> void().let { it.andReturn().response.status to it.body() } }
         assertEquals(voids.keys.associateWith { 200 }, answers.mapValues { it.value.first }, answers.toString())
-        // A sale after its closed month is undone only by a credit note (BR-JRN-019, a-12): its period refuses before its match.
+        // A sale after its issue month is undone only by a credit note (a-12, BR-SAL-001): its window refuses before its period.
         voider
             .post("/api/v1/sales/$sale/void", reason, ifMatch(version("sale", sale)) + key())
-            .expectError(409, "JRN_PERIOD_CLOSED")
-            .andExpect(jsonPath("$.params.month").value(11))
+            .expectError(422, "SAL_VOID_WINDOW_CLOSED")
+            .andExpect(jsonPath("$.params.until").value("2026-11-30"))
         assertEquals("CERTIFICADO", c.query("SELECT fel_status FROM sale WHERE id = ?::uuid", sale).single()["fel_status"])
 
         // Each entry voided by a reversal of today; November's matches and its close stay as they were.

@@ -23,7 +23,7 @@ import java.util.UUID
  * documents of `purchasing`, `sales` and `treasury` meet. TC-JRN-001-55: a document dated in a closed month posts today and keeps its
  * own date (BR-JRN-018); one recorded from a bank statement line stays in its month and is refused once it closes (point 1).
  * TC-JRN-004-38: a document's void whose month is closed is reversed today (BR-JRN-019), a sale's refused (a-12: only by a credit
- * note). The reconciled ones: TC-TRE-013-18. A
+ * note, its window ending with its month). The reconciled ones: TC-TRE-013-18. A
  * depreciation run and an opening load of stock are tested in their modules (TC-AST-009-02, TC-INV-022-07); a cash deposit, and a
  * return or a correction recorded without a line, are dated today and cannot be late.
  *
@@ -203,11 +203,12 @@ class ClosedMonthDocumentsApiTest : BankDocumentsTestBase() {
         // Every path is tried before any assertion, so a refusal shows each path it stops.
         val answers = documents.mapValues { (_, it) -> it.second().let { a -> a.andReturn().response.status to a.body() } }
         assertEquals(documents.keys.associateWith { 200 }, answers.mapValues { it.value.first }, answers.toString())
-        // A sale after its closed month is undone only by a credit note (BR-JRN-019, a-12): refused, still certified and posted.
+        // A sale after its issue month is undone only by a credit note (a-12, BR-SAL-001): the window ends with November, so it is
+        // refused before its closed period, still certified and posted.
         val saleVoid = void("/api/v1/sales/$sale/void", "sale", sale)()
         assertEquals(
-            listOf(409, "JRN_PERIOD_CLOSED", 11),
-            listOf(saleVoid.andReturn().response.status, saleVoid.read<String>("$.code"), saleVoid.read<Int>("$.params.month")),
+            listOf(422, "SAL_VOID_WINDOW_CLOSED", "2026-11-30"),
+            listOf(saleVoid.andReturn().response.status, saleVoid.read<String>("$.code"), saleVoid.read<String>("$.params.until")),
         )
         assertEquals("CERTIFICADO", c.query("SELECT fel_status FROM sale WHERE id = ?::uuid", sale).single()["fel_status"])
         assertEquals(setOf("COST", "MAIN"), c.entriesOf(sale).filterValues { it[2] == "POSTED" && it[3] == null }.keys)

@@ -5,6 +5,7 @@ import com.bbacore.inventory.api.StockDocumentType
 import com.bbacore.inventory.api.StockEntries
 import com.bbacore.inventory.api.StockEntryLine
 import com.bbacore.inventory.api.StockExitLine
+import com.bbacore.inventory.api.StockLateCostLine
 import com.bbacore.inventory.api.StockMovedSince
 import com.bbacore.inventory.api.StockReturnLine
 import com.bbacore.inventory.api.productNotForSale
@@ -77,6 +78,91 @@ internal class JdbcStockEntries(
         lines.sortedBy { it.productId }.forEach { line ->
             insert(document, line.productId, branchId, date, KIND_IMPORT, line.quantity, line.value, actor, now)
         }
+    }
+
+    override fun onHand(
+        branchId: UUID,
+        productIds: List<UUID>,
+    ): Map<UUID, Long> {
+        if (productIds.isEmpty()) return emptyMap()
+        lock(productIds, goods = true)
+        val held =
+            jdbc
+                .sql(
+                    "SELECT product_id, quantity FROM stock_balance WHERE tenant_id = :tenant AND branch_id = :branch " +
+                        "AND product_id = ANY(:ids)",
+                ).param("tenant", TenantContext.require())
+                .param("branch", branchId)
+                .param("ids", SqlArrayValue("uuid", *productIds.distinct().toTypedArray()))
+                .query { rs, _ -> rs.getObject("product_id", UUID::class.java) to rs.getLong("quantity") }
+                .list()
+                .toMap()
+        return productIds.distinct().associateWith { held[it] ?: 0L }
+    }
+
+    override fun lateCost(
+        document: StockDocument,
+        branchId: UUID,
+        date: LocalDate,
+        lines: List<StockLateCostLine>,
+        actor: UUID,
+    ) {
+        check(document.type == StockDocumentType.SUPPLIER_INVOICE)
+        if (lines.isEmpty()) return
+        val codes = lock(lines.map { it.productId }, goods = true)
+        codes.keys.forEach { requireNotBefore(it, codes.getValue(it), branchId, date) }
+        val now = clock.instant()
+        lines.sortedBy { it.productId }.forEach { line ->
+            insert(document, line.productId, branchId, date, LATE_COST, 0, line.value, actor, now)
+        }
+    }
+
+    override fun lateCostVoid(
+        document: StockDocument,
+        date: LocalDate,
+        actor: UUID,
+    ): List<StockMovedSince> {
+        check(document.type == StockDocumentType.SUPPLIER_INVOICE)
+        val tenant = TenantContext.require()
+        // The document's late costs by product (one each: the split has one row per product), as BR-PUR-024 wrote them.
+        val entries =
+            jdbc
+                .sql(
+                    "SELECT product_id, branch_id, sequence, value_in, balance_quantity, balance_value FROM stock_movement " +
+                        "WHERE tenant_id = :tenant AND document_type = '$SUPPLIER_INVOICE' AND document_id = :id " +
+                        "AND kind = '$LATE_COST' ORDER BY product_id, branch_id, sequence DESC",
+                ).param("tenant", tenant)
+                .param("id", document.id)
+                .query { rs, _ ->
+                    Entry(
+                        rs.getObject("product_id", UUID::class.java),
+                        rs.getObject("branch_id", UUID::class.java),
+                        rs.getLong("sequence"),
+                        0L,
+                        rs.getLong("value_in"),
+                        rs.getLong("balance_quantity"),
+                        rs.getLong("balance_value"),
+                    )
+                }.list()
+        if (entries.isEmpty()) return emptyList()
+        val codes = lock(entries.map { it.productId })
+        val moved =
+            entries
+                .groupBy { it.productId to it.branchId }
+                .filter { (key, group) ->
+                    !balancesAgree(tenant, key.first, key.second, group) || movedSince(tenant, key, group, document)
+                }.keys
+                .map { it.first }
+                .distinct()
+                .sorted()
+        if (moved.isNotEmpty()) return moved.map { StockMovedSince(it, codes.getValue(it)) }
+        entries.map { it.productId to it.branchId }.distinct().forEach { (product, branch) ->
+            requireNotBefore(product, codes.getValue(product), branch, date)
+        }
+        val now = clock.instant()
+        // The trigger takes each undo's value from the late cost it mirrors: the value sent is 0.
+        entries.forEach { insert(document, it.productId, it.branchId, date, LATE_COST_UNDO, 0, 0, actor, now) }
+        return emptyList()
     }
 
     override fun purchaseVoid(
@@ -183,6 +269,7 @@ internal class JdbcStockEntries(
                     "OR m.document_id IS DISTINCT FROM :id) " +
                     "AND NOT ((m.document_type IS NOT DISTINCT FROM '$SUPPLIER_INVOICE' AND " +
                     "(SELECT count(*) FILTER (WHERE x.kind = '$KIND_IN') = count(*) FILTER (WHERE x.kind = '$KIND_OUT') " +
+                    "AND count(*) FILTER (WHERE x.kind = '$LATE_COST') = count(*) FILTER (WHERE x.kind = '$LATE_COST_UNDO') " +
                     "FROM stock_movement x WHERE x.tenant_id = m.tenant_id AND x.document_type = '$SUPPLIER_INVOICE' " +
                     "AND x.document_id = m.document_id AND x.product_id = m.product_id AND x.branch_id = m.branch_id)) " +
                     "OR (m.document_type IS NOT DISTINCT FROM '$SALE' AND " +
@@ -584,7 +671,7 @@ internal class JdbcStockEntries(
             .param("kind", kind)
             .param("quantityIn", if (inflow) quantity else 0L)
             .param("quantityOut", if (inflow) 0L else quantity)
-            .param("valueIn", if (inflow) value else 0L)
+            .param("valueIn", if (inflow || kind == LATE_COST) value else 0L)
             .param("type", document.type.name)
             .param("document", document.id)
             .param("number", document.number)
@@ -598,6 +685,8 @@ internal class JdbcStockEntries(
         const val KIND_IN = "COMPRA"
         const val KIND_OUT = "ANULACION_COMPRA"
         const val KIND_IMPORT = "IMPORTACION"
+        const val LATE_COST = "COSTO_POSTERIOR"
+        const val LATE_COST_UNDO = "ANULACION_COSTO_POSTERIOR"
         const val SALE = "SALE"
         const val SALE_OUT = "VENTA"
         const val SALE_RETURN = "ANULACION_VENTA"

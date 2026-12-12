@@ -34,10 +34,16 @@ internal enum class CustomerStatementKind {
 
     /** An abono's void: a charge on the date of the void. */
     NOTE_ABONO_VOID,
+
+    /** Slice 15d: an authorised credit note refunded to the balance, a credit of its total on its date. */
+    SALE_NOTE,
+
+    /** A credit note's cancellation: a charge on the date it is cancelled. */
+    SALE_NOTE_VOID,
 }
 
-/** The document a movement belongs to: a sale, a receipt (a return is shown on its receipt), or (15c) a customer note. */
-internal enum class CustomerStatementDocument { SALE, RECEIPT, NOTE }
+/** The document a movement belongs to: a sale, a receipt (a return is shown on its receipt), or (15c) a customer note, or (15d) a sale's fiscal note. */
+internal enum class CustomerStatementDocument { SALE, RECEIPT, NOTE, SALE_NOTE }
 
 internal data class StatementCustomerRef(
     val id: UUID,
