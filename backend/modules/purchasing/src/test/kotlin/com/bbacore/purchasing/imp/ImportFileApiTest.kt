@@ -1106,6 +1106,10 @@ class ImportFileApiTest : AbstractApiTest() {
                 "document_type, document_id, document_number) SELECT '$t', product_id, branch_id, movement_date, " +
                 "'ANULACION_COSTO_POSTERIOR', 0, 0, 0, 1, 'SUPPLIER_INVOICE', '$plain', document_number FROM stock_movement WHERE document_id = '$id'",
         )
+        // The close's own agreement leaves a cost after the close out (it still agrees with the close's documents), and the late-cost
+        // agreement has nothing to say of a document that is not one.
+        c.owner("SELECT import_file_close_agrees('$t', '$file')")
+        c.owner("SELECT import_late_cost_agrees('$t', '$plain')")
         // A cost document of another branch than its file's is refused whoever writes it.
         broken(
             "of a closed file's supplier, at its branch",

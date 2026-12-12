@@ -43,6 +43,7 @@ import {
   SUPPORT_EXTENSIONS,
   SUPPORT_MAX,
   SUPPORT_TYPES,
+  loadDimensionOptions,
   loadProducts,
   productOptions,
   supplierOptions,
@@ -172,6 +173,25 @@ type Line = ReturnType<typeof newLine>;
                 [hint]="'purchasing.imports.document.importFileHint' | translate"
               />
             </div>
+            @if (afterClose()) {
+              <div class="form-row">
+                <bba-combobox
+                  class="branch"
+                  data-testid="document-cost-center"
+                  [label]="'purchasing.imports.document.costCenter' | translate"
+                  [control]="costCenterId"
+                  [options]="costCenterOptions()"
+                  [hint]="'purchasing.imports.document.dimensionsHint' | translate"
+                />
+                <bba-combobox
+                  class="branch"
+                  data-testid="document-business-line"
+                  [label]="'purchasing.imports.document.businessLine' | translate"
+                  [control]="businessLineId"
+                  [options]="businessLineOptions()"
+                />
+              </div>
+            }
             <div class="form-row">
               <bba-combobox
                 class="branch"
@@ -517,6 +537,10 @@ export class ImportDocumentPage implements OnInit {
   protected readonly supplierId = new FormControl<string | null>(null, Validators.required);
   protected readonly importFileId = new FormControl<string | null>(null);
   protected readonly branchId = new FormControl<string | null>(null, Validators.required);
+  protected readonly costCenterId = new FormControl<string | null>(null);
+  protected readonly businessLineId = new FormControl<string | null>(null);
+  protected readonly costCenterOptions = signal<ComboOption[]>([]);
+  protected readonly businessLineOptions = signal<ComboOption[]>([]);
   protected readonly dteSeries = new FormControl('', {
     nonNullable: true,
     validators: [Validators.required, Validators.maxLength(DTE_LENGTH), dteText]
@@ -585,10 +609,23 @@ export class ImportDocumentPage implements OnInit {
         this.session.can('product.read') ? loadProducts(this.inventory) : Promise.resolve([])
       ]);
       this.choices.set({ state: 'ready', suppliers: supplierOptions(suppliers), branches, products: productOptions(products) });
+      await this.loadDimensions();
       if (this.lines.length === 0) this.addLine();
       await this.prefill();
     } catch (error) {
       this.choices.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /** The cost centres and business lines a cost after a file's close may name (BR-PUR-024): for who reads the dimensions. */
+  private async loadDimensions(): Promise<void> {
+    if (!this.session.can('dimension.read')) return;
+    try {
+      const options = await loadDimensionOptions(this.dimensions);
+      this.costCenterOptions.set([...(options['cost-centers'] ?? [])]);
+      this.businessLineOptions.set([...(options['business-lines'] ?? [])]);
+    } catch {
+      // The pickers stay empty: the document may still go with the account's own refusal.
     }
   }
 
@@ -797,6 +834,8 @@ export class ImportDocumentPage implements OnInit {
             invoiceDate: value.invoiceDate,
             notes: value.notes,
             supportFileId: this.support()?.id ?? null,
+            costCenterId: this.afterClose() ? this.costCenterId.value : null,
+            businessLineId: this.afterClose() ? this.businessLineId.value : null,
             lines: this.draftLines()
           })
         )

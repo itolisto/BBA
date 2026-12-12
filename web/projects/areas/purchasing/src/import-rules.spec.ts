@@ -363,6 +363,26 @@ describe('the import document', () => {
     expect('supportFileId' in body).toBe(false);
   });
 
+  it('sends the dimensions of a cost after the close only when they are chosen', () => {
+    const draft = {
+      supplierId: ID,
+      branchId: ID2,
+      importFileId: ID,
+      dteSeries: 'A',
+      dteNumber: '1',
+      invoiceDate: '2026-12-10',
+      notes: '',
+      supportFileId: null,
+      lines: [{ rubro: 'SEGURO' as const, productId: null, quantity: '1', unitPriceUsd: '1' }]
+    };
+    const bare = importDocumentBody({ ...draft, costCenterId: null, businessLineId: null });
+    expect('costCenterId' in bare).toBe(false);
+    expect('businessLineId' in bare).toBe(false);
+    const dimensioned = importDocumentBody({ ...draft, costCenterId: ID, businessLineId: ID2 });
+    expect(dimensioned.costCenterId).toBe(ID);
+    expect(dimensioned.businessLineId).toBe(ID2);
+  });
+
   it('limits a file document merchandise to the file products and warns while the DUCA is missing', () => {
     const options = [{ value: ID }, { value: ID2 }];
     expect(merchandiseProducts(options, null)).toHaveLength(2);

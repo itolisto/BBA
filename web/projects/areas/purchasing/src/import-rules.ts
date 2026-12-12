@@ -445,6 +445,9 @@ export interface DraftImportDocument {
   readonly invoiceDate: string;
   readonly notes: string;
   readonly supportFileId: string | null;
+  /** A cost after a file's close is dimensioned by the document (BR-PUR-024): the sold part's line carries them. */
+  readonly costCenterId?: string | null;
+  readonly businessLineId?: string | null;
   readonly lines: readonly DraftImportDocumentLine[];
 }
 
@@ -473,6 +476,8 @@ export function importDocumentBody(draft: DraftImportDocument): SupplierInvoiceR
     vatCredit: false,
     ...(draft.importFileId ? { importFileId: draft.importFileId } : {}),
     ...(draft.supportFileId ? { supportFileId: draft.supportFileId } : {}),
+    ...(draft.costCenterId ? { costCenterId: draft.costCenterId } : {}),
+    ...(draft.businessLineId ? { businessLineId: draft.businessLineId } : {}),
     ...(notes ? { notes } : {}),
     lines
   };
