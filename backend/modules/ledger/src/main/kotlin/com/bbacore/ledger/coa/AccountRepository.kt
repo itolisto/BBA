@@ -197,6 +197,20 @@ internal class AccountRepository(
             .optional()
             .isPresent
 
+    /**
+     * UC-COA-005: the status of [id] read with the account locked `FOR SHARE`, which conflicts with an inactivation's `FOR NO KEY UPDATE`
+     * (UC-COA-008): a child created under a parent being inactivated waits for it and then sees it inactive (BR-COA-009). Null when no
+     * account of the tenant has [id].
+     */
+    fun lockedStatus(id: UUID): String? =
+        jdbc
+            .sql("SELECT status FROM account WHERE tenant_id = :tenantId AND id = :id FOR SHARE")
+            .param("tenantId", TenantContext.require())
+            .param("id", id)
+            .query(String::class.java)
+            .optional()
+            .orElse(null)
+
     /** The system role that names [id], or null (BR-COA-007). */
     fun systemRoleOf(id: UUID): String? =
         jdbc

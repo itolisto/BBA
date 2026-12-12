@@ -154,7 +154,10 @@ internal class AccountService(
                     fieldErrors = listOf(FieldError("parentId", FieldErrorCode.REFERENCE_NOT_FOUND)),
                 )
         if (parent.role != AccountRole.GROUP) throw ApiException(CoaErrorCode.COA_PARENT_NOT_GROUP) // E1
-        if (parent.status != AccountStatus.ACTIVE) throw ApiException(CoaErrorCode.COA_PARENT_INACTIVE) // E2
+        // E2: the parent is read again under a shared lock, so an inactivation in flight is waited for (BR-COA-009), not met at the insert.
+        if (parent.status != AccountStatus.ACTIVE || accounts.lockedStatus(parent.id) != AccountStatus.ACTIVE.name) {
+            throw ApiException(CoaErrorCode.COA_PARENT_INACTIVE)
+        }
 
         // Step 7: the parent's code followed by the digits of the next level (E3), and no account with it or below it (E4).
         val length = NEXT_LENGTH.getValue(parent.code.length)
