@@ -38,6 +38,8 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/compras/pagos', { estado: 'PENDIENTE_APROBACION' });
     case 'SAT_PAYMENT_APPROVAL':
       return link('/compras/pagos-sat', { estado: 'PENDIENTE_APROBACION' });
+    case 'IMPORT_CLOSE_APPROVAL':
+      return link('/compras/importaciones', { estado: 'CIERRE_SOLICITADO' });
     case 'BUDGET_APPROVAL':
       return link('/reportes/presupuestos', { estado: 'EN_APROBACION' });
     case 'STOCK_TRANSFER_APPROVAL':

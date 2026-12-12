@@ -65,7 +65,7 @@ class BanguatRateJobTest : AbstractApiTest() {
     private fun today(): LocalDate = BusinessDate.today(clock)
 
     @Test
-    fun `TC-INT-010-06 a fetched rate is stored for each company as BANGUAT by the system`() {
+    fun `TC-INT-010-11 a fetched rate is stored for each company as BANGUAT by the system`() {
         val a = TestTenants.create()
         val b = TestTenants.create()
         val stub = Stub(BanguatRate(today(), BigDecimal("7.62635")))
@@ -84,7 +84,7 @@ class BanguatRateJobTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-INT-010-07 a date that already has a rate, typed or voided, is left alone`() {
+    fun `TC-INT-010-12 a date that already has a rate, typed or voided, is left alone`() {
         val a = TestTenants.create()
         TestTenants.asOwner(a) { c ->
             c.createStatement().use {
@@ -103,7 +103,7 @@ class BanguatRateJobTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-INT-010-08 a failed fetch or a reply that is not a rate writes nothing`() {
+    fun `TC-INT-010-13 a failed fetch or a reply that is not a rate writes nothing`() {
         val a = TestTenants.create()
         assertNull(checkNotNull(job(Stub(null), a).run()).rate)
         val refused =
@@ -121,7 +121,7 @@ class BanguatRateJobTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-INT-010-09 Banguat's reply is read, and a doctype or a malformed reply is not`() {
+    fun `TC-INT-010-14 Banguat's reply is read, and a doctype or a malformed reply is not`() {
         val reply =
             """<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body>
             <TipoCambioDiaResponse xmlns="http://www.banguat.gob.gt/variables/ws/"><TipoCambioDiaResult><CambioDolar><VarDolar>
@@ -138,7 +138,7 @@ class BanguatRateJobTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-INT-010-10 the stored rate serves a document of its date`() {
+    fun `TC-INT-010-15 the stored rate serves a document of its date`() {
         val a = TestTenants.create()
         checkNotNull(job(Stub(BanguatRate(today(), BigDecimal("7.5"))), a).run())
         val found = tenantTransaction.execute(a) { service.on(today(), "USD") }

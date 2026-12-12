@@ -40,6 +40,8 @@ internal object RepCodes {
     const val SUPPLIER_INVOICE_APPROVE = "supplier_invoice.approve"
     const val PAYMENT_READ = "payment.read"
     const val PAYMENT_APPROVE = "payment.approve"
+    const val IMPORT_FILE_READ = "import_file.read"
+    const val IMPORT_FILE_APPROVE = "import_file.approve"
     const val STOCK_READ = "stock.read"
     const val STOCK_COST_READ = "stock_cost.read"
     const val PERIOD_READ = "period.read"
@@ -127,6 +129,9 @@ internal enum class Part(
 
     /** Slice 14a (BR-PAY-027): the payments to SAT another holder of `payment.approve` decides. */
     SAT_PAYMENT_APPROVAL(setOf(RepCodes.PAYMENT_APPROVE, RepCodes.PAYMENT_READ)),
+
+    /** Slice 16e (BR-PUR-019): the import files whose close another holder of `import_file.approve` than its requester decides. */
+    IMPORT_CLOSE_APPROVAL(setOf(RepCodes.IMPORT_FILE_APPROVE, RepCodes.IMPORT_FILE_READ)),
 
     /** Slice 18c (BR-REP-016): the budget versions in approval another holder of `budget.approve` decides. */
     BUDGET_APPROVAL(setOf(RepPermissions.BUDGET_APPROVE, RepPermissions.BUDGET_READ)),

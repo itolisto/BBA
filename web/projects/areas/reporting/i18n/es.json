@@ -382,6 +382,7 @@
         "SUPPLIER_INVOICE_AUTHORIZATION": "Facturas de proveedor por autorizar",
         "PAYMENT_APPROVAL": "Pagos por aprobar",
         "SAT_PAYMENT_APPROVAL": "Pagos a SAT por aprobar",
+        "IMPORT_CLOSE_APPROVAL": "Cierres de importación por aprobar",
         "BUDGET_APPROVAL": "Presupuestos por aprobar",
         "STOCK_TRANSFER_APPROVAL": "Traslados por autorizar",
         "STOCK_ADJUSTMENT_APPROVAL": "Ajustes de inventario por autorizar",

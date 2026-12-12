@@ -189,3 +189,14 @@
 | Enforced by | UC-PUR-032 (TC-PUR-032-01..06), designed and built 2026-12-12 (slice 12h) |
 | Related / Conflicts | BR-INV-028 (revised: shown to this reader too), BR-PUR-008, BR-PUR-001, BR-PAY-008, BR-TAX-001 |
 | Last reviewed | 2026-12-12 (slice 12h) |
+
+### BR-PUR-024: A cost that arrives after an import's close
+| Field | Value |
+|---|---|
+| Statement | A cost document (a supplier invoice of the file's supplier whose lines are all `IMPORTACION` cost rubros, never merchandise, in the file's currency or in quetzales) may be recorded on a `CERRADO` file (c-37 a: the close itself is never changed). Its own entry splits each cost line between the stock still on hand and the cost of sales (a-65 b): the cost is spread over the file's lines by each line's GTQ base as BR-PUR-020 does; each line's share goes to the product's inventory account for the part of the line's imported quantity still on hand at the file's branch (the lesser of the stock and the imported quantity, over the imported quantity, half up, the cents that remain to the largest remainders) and the rest to the account of the role `COST_OF_SALES`; the part kept in stock raises the product's stock value at the file's branch with a movement of kind `COSTO_POSTERIOR` (value only, no quantity). The document is not part of the close's figures: the close's agreement and the control panel count only the documents of an open file. The document's void is refused while the file is closed (BR-PUR-019). |
+| Source | The approved list `16-v231.md` (a-65 b, "Stage 16e only"; c-37 a); `V20261212000000__reg_v231_codes.sql` (the kinds `COSTO_POSTERIOR` and `ANULACION_COSTO_POSTERIOR` with the document type `SUPPLIER_INVOICE`: the document's own entry carries the split); the standing decision of 2026-12-11. a-65 is unanswered: provisional, to the accountant. |
+| Status | Draft |
+| Enforced by | **Designed, not built** (slice 16e, the lane that wrote it ran out of room before the database and service parts: see `docs-owed/laneC-16e.md`). |
+| Related / Conflicts | BR-PUR-016, BR-PUR-019, BR-PUR-020, BR-PUR-022, BR-INV-011, BR-PAY-012. No conflict found (registry searched 2026-12-12). |
+| Last reviewed | 2026-12-12 (slice 16e, new, design only) |
+
