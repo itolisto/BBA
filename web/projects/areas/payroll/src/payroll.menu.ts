@@ -34,6 +34,23 @@ export const PAYROLL_MENU: MenuGroup = {
       group: 'payroll'
     },
     {
+      id: 'payroll-contributions',
+      label: 'payroll.menu.contributions',
+      icon: 'payments',
+      route: '/nomina/cuotas',
+      permission: 'payroll.read',
+      anyOf: ['payroll.pay'],
+      group: 'payroll'
+    },
+    {
+      id: 'payroll-reports',
+      label: 'payroll.menu.reports',
+      icon: 'description',
+      route: '/nomina/reportes',
+      permission: 'payroll.read',
+      group: 'payroll'
+    },
+    {
       id: 'attendance',
       label: 'payroll.menu.attendance',
       icon: 'event',

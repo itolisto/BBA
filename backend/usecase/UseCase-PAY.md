@@ -4632,7 +4632,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 
 **Goal:** A balance owed to or by a supplier that no invoice carries is put right by a note that another person approves.
 
-**Description:** Slice 14d-2 (BR-PAY-051, BR-NUM-002 as widened, conflict #29). The note is `CARGO` (the supplier owes the company) or `ABONO` (the company owes the supplier), for a local supplier, with a branch, an account (as an adjustment line's, BR-PAY-043), the dimensions the account requires, an amount and a reason; it takes its number `REG-YYYY-NNNNNN` and one approval round (`SUPPLIER_REGULARISATION`, one step) and posts nothing until approved.
+**Description:** Slice 14d-2 (BR-PAY-051, BR-NUM-002 as widened, conflict #31). The note is `CARGO` (the supplier owes the company) or `ABONO` (the company owes the supplier), for a local supplier, with a branch, an account (as an adjustment line's, BR-PAY-043), the dimensions the account requires, an amount and a reason; it takes its number `REG-YYYY-NNNNNN` and one approval round (`SUPPLIER_REGULARISATION`, one step) and posts nothing until approved.
 
 | Field | Value |
 |---|---|

@@ -397,7 +397,7 @@
 | Source | The list 14-rest-v231's build stage 11 (2026-12-11; gap G-23; V231 c-69 c, c-84 a), taken under the user's standing decision of 2026-12-11 (local suppliers only, a branch required, the one-step round; the permissions and the supplier-side accounts provisional, to the accountant) |
 | Status | Draft |
 | Enforced by | UC-PAY-054..059 (TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01); database (migration `pay_supplier_regularisation`: `supplier_regularisation_guard`, `supplier_regularisation_agrees`, the checks of the table, `supplier_regularisation_balance_tg`; TC-PAY-054-20) |
-| Related / Conflicts | BR-PAY-052, BR-PAY-049, BR-PAY-043, BR-APR-002, BR-APR-007, BR-JRN-014, BR-NUM-002 (conflict #29). Conflict #30 |
+| Related / Conflicts | BR-PAY-052, BR-PAY-049, BR-PAY-043, BR-APR-002, BR-APR-007, BR-JRN-014, BR-NUM-002 (conflict #31). Conflict #32 |
 | Last reviewed | 2026-12-12 |
 
 ### BR-PAY-052: A regularisation note's offsets and its application in a payment
@@ -407,5 +407,5 @@
 | Source | The list 14-rest-v231's build stage 11 (2026-12-11; gap G-23; V231 c-84 a), under the user's standing decision of 2026-12-11 |
 | Status | Draft |
 | Enforced by | UC-PAY-008, UC-PAY-009 (revised), UC-PAY-053, UC-PAY-059 (TC-PAY-008-50..53); database (migration `pay_supplier_regularisation`: `supplier_payment_lines_agree`, `supplier_payment_entry_agrees`, `supplier_payment_check`, `supplier_regularisation_agrees`, `supplier_credit_note_offset_agrees`) |
-| Related / Conflicts | BR-PAY-051, BR-PAY-049, BR-PAY-006, BR-PAY-018, BR-PAY-043. Conflict #30 |
+| Related / Conflicts | BR-PAY-051, BR-PAY-049, BR-PAY-006, BR-PAY-018, BR-PAY-043. Conflict #32 |
 | Last reviewed | 2026-12-12 |

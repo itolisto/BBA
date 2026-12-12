@@ -1110,7 +1110,8 @@
       "ISR_ANUAL": "ISR por pagar anual",
       "ISR_TRIMESTRAL": "ISR pagos trimestrales",
       "ISO": "ISO por pagar",
-      "IVA_FACTURAS_ESPECIALES": "IVA facturas especiales"
+      "IVA_FACTURAS_ESPECIALES": "IVA facturas especiales",
+      "ISR_ASALARIADOS": "ISR de asalariados"
     },
     "refundStatus": {
       "CONTABILIZADO": "Contabilizado",
