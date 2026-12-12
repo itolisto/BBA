@@ -141,8 +141,9 @@ test.describe('UC-COA-001 List account families', () => {
     // and since slice 15b stage 4 the provisional 112040111 (an asset) and 421010105 (a-32), and since slice 20b the provisional
     // "Servicios de seguridad" 411020112 (income), the demo's service item's sales account, and since slice 14f the provisional
     // "Anticipos de clientes" 211020111 (a liability, a-63 a), and since slice 14d-1 the provisional "Saldos a favor con proveedores"
-    // 112040112 (an asset, BR-PAY-049; the main count before it is as its lanes left it).
-    await expect(catalogue).toContainText('373 cuentas · 260 de movimiento');
+    // 112040112 (an asset, BR-PAY-049), and since slice 20g the provisional "Cuota IRTRA por pagar" 211020112 (a liability, role
+    // IRTRA_PAYABLE; the Activo drawer is unchanged).
+    await expect(catalogue).toContainText('374 cuentas · 261 de movimiento');
     await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('127 cuentas · 89 de movimiento');
   });
 });

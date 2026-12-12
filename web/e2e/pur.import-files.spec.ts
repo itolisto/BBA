@@ -169,7 +169,8 @@ test.describe('UC-PUR-022 Open an import file; UC-PUR-020 List; UC-PUR-024 Recor
       expect(withDuca.rate).not.toBeNull();
 
       // TC-PUR-025-01: the person who recorded it may not void it; another one does, with a reason.
-      await expect(page.getByTestId('void-duca')).toBeDisabled();
+      // `bba-button` is a custom element: the disabled state is its inner button's.
+      await expect(page.getByTestId('void-duca').getByRole('button')).toBeDisabled();
       await expect(page.getByTestId('void-barred')).toBeVisible();
       await finance.goto(`/compras/importaciones/${fileId}`);
       await finance.getByTestId('void-duca').click();

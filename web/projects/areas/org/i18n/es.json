@@ -26,6 +26,7 @@
         "COT": "Cotización",
         "CMP": "Compra",
         "BAJ": "Partida de baja de activo fijo",
+        "CI": "Asiento de cierre del ejercicio",
         "CO": "Partida de compras",
         "DEP": "Partida de depreciación",
         "DI": "Partida de diario",

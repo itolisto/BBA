@@ -9,7 +9,7 @@ export interface Text {
 
 /**
  * The subject types the engine runs today (UC-APR-001); one not listed shows its raw code. Since slice 13a's merge also the reopening
- * of a period, since slice 19b an asset's movement, since slice 18c a budget version, since slice 17-adj a stock adjustment, and since slice 15c a customer's regularisation note.
+ * of a period, since slice 19b an asset's movement, since slice 18c a budget version, since slice 17-adj a stock adjustment, since slice 15c a customer's regularisation note, and since slice 20d a payroll run.
  */
 export const SUBJECT_TYPES = [
   'SUPPLIER',
@@ -24,6 +24,7 @@ export const SUBJECT_TYPES = [
   'EXPENSE_REPORT',
   'PERIOD_REOPEN',
   'YEAR_CLOSE',
+  'PAYROLL',
   'FIXED_ASSET_MOVEMENT',
   'BUDGET',
   'STOCK_ADJUSTMENT',
