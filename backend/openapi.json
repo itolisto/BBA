@@ -8026,7 +8026,12 @@
             "type" : "integer"
           },
           "balance" : {
-            "description" : "total - applied while EMITIDA, else 0",
+            "description" : "total - applied - credited while EMITIDA, else 0",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "credited" : {
+            "description" : "The authorised credit notes' sum (UC-SAL-036 A3)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -8063,7 +8068,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "applied", "balance", "customer", "description", "felStatus", "id", "number", "saleDate", "status", "total" ],
+        "required" : [ "applied", "balance", "credited", "customer", "description", "felStatus", "id", "number", "saleDate", "status", "total" ],
         "type" : "object"
       },
       "CustomerBatchCounts" : {
