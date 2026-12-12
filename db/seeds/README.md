@@ -109,7 +109,7 @@ Not carried over from the prototype, on purpose:
 
 ## Suppliers
 
-`080_demo_suppliers.sql` gives the first company six synthetic suppliers (made-up names and NITs, not the prototype's), so the list, the tray and the supplier's page have something in each status. Each is requested by `compras@`, validated by `revisor@` and approved by `logistica@`, as segregation of duties needs (BR-APR-002); the codes come from the company's `PRV` series. The second company has none: its browser tests create their own suppliers there, since a supplier is never deleted.
+`080_demo_suppliers.sql` gives the first company six synthetic suppliers (made-up names and NITs, not the prototype's), so the list, the tray and the supplier's page have something in each status. Each is requested by `compras@`, validated by `revisor@` and approved by `logistica@`, as segregation of duties needs (BR-APR-002); the codes come from the company's `PRV` series. The second company has none: its browser tests create their own suppliers there, since a supplier is never deleted. Since slice 14b-5 (2026-12-12) a supplier paid other than by cheque carries `bank_code` `BI` (`org.api.BankInstitutions`, provisional codes); `scripts/demo-data.py` pays the transfer supplier ELECTRONICO, the paying account being at the same bank, in place of TRANSFERENCIA.
 
 ## The practice company
 
@@ -148,7 +148,7 @@ Exposure: the AWS demo (ADR-0022, plain HTTP) loads every seed, so it shows thes
 
 ## Bank accounts
 
-`100_demo_bank_accounts.sql` gives the first company two bank accounts, one on each of the V41 bank accounts the prototype's system map and chart name (`MAP41` BANCO 111020101, Banco Industrial; 111020102, BAC in quetzales), with made-up numbers. The second company has none: its browser tests create their own on other accounts of the chart.
+`100_demo_bank_accounts.sql` gives the first company two bank accounts, one on each of the V41 bank accounts the prototype's system map and chart name (`MAP41` BANCO 111020101, Banco Industrial; 111020102, BAC in quetzales), with made-up numbers. The second company has none: its browser tests create their own on other accounts of the chart. Since slice 14b-5 each carries its bank's `bank_code`, `BI` and `BAC`, which a payment's destination-bank check reads (BR-PAY-042).
 
 ## The cash-flow rubros and their map (slice 18e)
 
