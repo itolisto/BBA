@@ -52,7 +52,7 @@ internal class JdbcCustomers(
             .sql(
                 "SELECT id, code, legal_name, nit, status, final_consumer, credit_enabled, credit_limit, credit_days, vat_exempt, " +
                     "exemption_document, exemption_valid_until, receivables_account_id, sales_account_id, vat_debit_account_id, " +
-                    "default_branch_id, cost_center_id, business_line_id, project_id, segment, id_kind " +
+                    "default_branch_id, cost_center_id, business_line_id, project_id, segment, id_kind, vat_withholding_agent " +
                     "FROM customer WHERE tenant_id = :tenant AND id = :id" +
                     lock,
             ).param("tenant", TenantContext.require())
@@ -80,6 +80,7 @@ internal class JdbcCustomers(
                     projectId = rs.getObject("project_id", UUID::class.java),
                     segment = rs.getString("segment"),
                     idKind = rs.getString("id_kind"),
+                    vatWithholdingAgent = rs.getBoolean("vat_withholding_agent"),
                 )
             }.optional()
             .orElse(null)

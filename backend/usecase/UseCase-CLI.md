@@ -198,6 +198,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `fiscalVerified` | Boolean: "Perfil fiscal verificado (RTU)" (BR-CLI-010, BR-CLI-011) |
 | `creditEnabled`, `creditLimit`, `creditDays` | Boolean; cents; days (both 0 for a cash customer, BR-CLI-003) |
 | `vatExempt`, `exemptionDocument`, `exemptionValidUntil` | Boolean; text; ISO date (`null` both when not exempt, BR-SAL-007) |
+| `vatWithholdingAgent` | Slice 14f: Boolean, "Agente de retención de IVA" (false by default): only its receipts withhold IVA (BR-CLI-017, BR-SAL-035); a change in place, never a new round |
 | `associate` | Boolean, read only since T-AR: `segment` is `SOCIO` (the associate discount at the till of slice 12d, BR-SAL-024); kept until the segment discount (T-PRICE) replaces its readers. Not in the request body (`UNKNOWN_FIELD`) |
 | `receivablesAccount`, `salesAccount`, `vatDebitAccount` | `{ id, code, name, status }` or `null` (the system account of the role applies, BR-COA-007) |
 | `defaultBranch`, `costCenter`, `businessLine`, `project` | `{ id, code, name, active }` or `null` |
@@ -420,7 +421,7 @@ The request body of UC-CLI-003 and UC-CLI-004 holds the same fields but `code`, 
 
 **Postconditions (Success):** A customer in PENDIENTE_VALIDACION with its code; round 1 `OPEN` with the `SUBMIT` step by the requester; an `audit_event` `customer.create` with the code, the legal name, the NIT and (T-AR) the id kind and the segment.
 
-**Rules:** BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-012, BR-CLI-013, BR-SAL-007, BR-NUM-002, BR-APR-005
+**Rules:** BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-012, BR-CLI-013, BR-CLI-017, BR-SAL-007, BR-NUM-002, BR-APR-005
 
 **Prototype:** `bba29ClientForm` L6989, `bba29RenderClientForm29` L6990-6991, `bba29SaveClient` L6993, `newClient29` L6985. Deliberate differences: rows of "Prototype parity".
 
@@ -552,7 +553,7 @@ The request body of UC-CLI-003 and UC-CLI-004 holds the same fields but `code`, 
 
 **Postconditions (Success):** The customer changed, `version` one higher; when a round starts, status PENDIENTE_VALIDACION and a new `OPEN` round with the editor's `SUBMIT`; an `audit_event` `customer.update` with the code and the changed fields before and after, and `restartsApproval` true or false.
 
-**Rules:** BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-004, BR-CLI-007, BR-CLI-011, BR-CLI-012, BR-CLI-013, BR-SAL-007, BR-APR-002, BR-APR-005
+**Rules:** BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-004, BR-CLI-007, BR-CLI-011, BR-CLI-012, BR-CLI-013, BR-CLI-017, BR-SAL-007, BR-APR-002, BR-APR-005
 
 **Prototype:** `bba29ClientForm` L6989, `bba29SaveClient` L6993, `sensitive29` L6975. Deliberate differences: rows of "Prototype parity".
 
@@ -669,7 +670,8 @@ The request body of UC-CLI-003 and UC-CLI-004 holds the same fields but `code`, 
 | TC-CLI-004-11 | A stopped customer keeps its stop | An inactive and a blocked customer | Change `creditLimit`; change `phone` | `409 CLI_STATUS_INVALID` with `params.status`; then `200`, still stopped | Only UC-CLI-009 lifts a stop | api |
 | TC-CLI-004-12 | The merged record is checked | An active cash customer (limit 0, days 0); an exempt customer | `{ "creditEnabled": true }`; `{ "creditEnabled": true, "creditLimit": 100000, "creditDays": 15 }`; on the exempt one `{ "exemptionDocument": null }`; `{ "vatExempt": false }` | `400 OUT_OF_RANGE` on `creditLimit` and `creditDays`; `200` PENDIENTE_VALIDACION; `400 REQUIRED` on `exemptionDocument`; `200` with both exemption fields `null` | BR-CLI-003, BR-SAL-007 on PATCH | api |
 | TC-CLI-004-14 | The legal name clears the fiscal mark in place | Active customers with `fiscalVerified` true; an inactive one | `legalName` changed; `legalName` with `"fiscalVerified": true`; `tradeName` changed; `legalName` on the inactive one | `200` still ACTIVO, round 1, `fiscalVerified` false, `restartsApproval` false; `200` PENDIENTE_VALIDACION, round 2, `fiscalVerified` true; `200`, `fiscalVerified` true; `200` still INACTIVO, `fiscalVerified` false | BR-CLI-011 as revised 2026-11-24 | api |
-| TC-CLI-004-13 | The consumer final | The company's consumer final | `{ "phone": "2300-0000" }`; `{ "nit": "1234567" }`; `{ "creditEnabled": true, "creditLimit": 100, "creditDays": 1 }`; `{ "salesAccountId": "…", "legalName": "X" }`; `{ "segment": "SOCIO", "employeeCode": "E-9" }` (T-AR) | `200` still ACTIVO with no round; `409 CLI_FINAL_CONSUMER_FIXED` with `params.fields` `["nit"]`, then the three credit fields, then both, then `segment` and `employeeCode` | Nothing changed by the refusals | api |
+| TC-CLI-004-13 | The consumer final | The company's consumer final | `{ "phone": "2300-0000" }`; `{ "nit": "1234567" }`; `{ "creditEnabled": true, "creditLimit": 100, "creditDays": 1 }`; `{ "salesAccountId": "…", "legalName": "X" }`; `{ "segment": "SOCIO", "employeeCode": "E-9" }` (T-AR); `{ "vatWithholdingAgent": true }` (slice 14f) | `200` still ACTIVO with no round; `409 CLI_FINAL_CONSUMER_FIXED` with `params.fields` `["nit"]`, then the three credit fields, then both, then `segment` and `employeeCode`, then `vatWithholdingAgent` | Nothing changed by the refusals | api |
+| TC-CLI-004-16 | The withholding agent mark (BR-CLI-017; slice 14f) | An active customer | `{ "vatWithholdingAgent": true }`; `{ "vatWithholdingAgent": "si" }` | `200` still `ACTIVO`, the same round, `vatWithholdingAgent` true; `400 VALIDATION_FAILED` | The audit event's `after` names the mark with `restartsApproval` false; the column true | api |
 | TC-CLI-004-15 | A change of segment, code or id kind (T-AR) | An `ANTERIOR` customer on credit and two on cash; a `SOCIO`; an active `PERSONA` on a NIT of 8 digits | `ANTERIOR` again; `INSTITUCIONAL`; back to `ANTERIOR`; credit on for a cash `ANTERIOR` (refused), with `INSTITUCIONAL` (`200`); a new limit on the credit one (`200`, still `ANTERIOR`); a trade name on a `SOCIO` with no code, as the migration leaves one (`200`), then `SOCIO` sent again (`employeeCode` `REQUIRED`); `PUBLICO` alone on the credit one, then with `creditEnabled` false; `SOCIO` without a code, with another's code; `employeeCode` `null` on the `SOCIO`; `idKind` `CUI` alone; with a CUI; `customerType` `EMPRESA` while on the CUI | `200` same version; `200` PENDIENTE_VALIDACION, round 2; `400 NOT_ALLOWED_VALUE` on `segment`; `400 NOT_ALLOWED_VALUE` on `creditEnabled`, then `200` with limit 0; `400 REQUIRED`, `400 NOT_UNIQUE` on `employeeCode`; `400 REQUIRED`; `400 INVALID_FORMAT` on `nit`; `200` PENDIENTE_VALIDACION; `400 NOT_ALLOWED_VALUE` on `idKind` | The audit event carries the segment | api |
 
 ### UC-CLI-005: Validate a customer

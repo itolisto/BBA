@@ -83,6 +83,7 @@ class CustomerApiTest : CustomerTestBase() {
             "vatExempt",
             "exemptionDocument",
             "exemptionValidUntil",
+            "vatWithholdingAgent",
             "associate",
             "receivablesAccount",
             "salesAccount",
@@ -562,6 +563,32 @@ class CustomerApiTest : CustomerTestBase() {
     }
 
     @Test
+    fun `TC-CLI-004-16 the withholding agent mark is a change in place, audited (BR-CLI-017)`() {
+        val c = Company()
+        val id = c.active()
+        val round = c.roundId(id)
+        val before = c.version(id).toInt()
+        c.assistant
+            .get("$path/$id")
+            .andExpect(jsonPath("$.vatWithholdingAgent").value(false))
+        c
+            .patch(id, """{"vatWithholdingAgent":true}""")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("ACTIVO"))
+            .andExpect(jsonPath("$.vatWithholdingAgent").value(true))
+            .andExpect(jsonPath("$.version").value(before + 1))
+        assertEquals(round, c.roundId(id), "not a sensitive change (BR-CLI-004)")
+        val event = auditEvents(c.tenant, "customer.update").single()
+        assertTrue(event.after!!.contains("vatWithholdingAgent"), event.after)
+        assertTrue(event.after!!.contains("\"restartsApproval\": false"), event.after)
+        assertEquals(
+            true,
+            c.query("SELECT vat_withholding_agent FROM customer WHERE id = ?", UUID.fromString(id)).single()["vat_withholding_agent"],
+        )
+        c.assistant.patch("$path/$id", """{"vatWithholdingAgent":"si"}""", "\"${before + 1}\"").expectError(400, "VALIDATION_FAILED")
+    }
+
+    @Test
     fun `TC-CLI-004-03 each sensitive field restarts`() {
         val c = Company()
         val chart = c.chart("RECEIVABLES" to "112010102", "SALES" to "411010101", "VAT_DEBIT" to "211020201")
@@ -825,6 +852,11 @@ class CustomerApiTest : CustomerTestBase() {
             .patch(id, """{"segment":"SOCIO","employeeCode":"E-9"}""")
             .expectError(409, "CLI_FINAL_CONSUMER_FIXED")
             .andExpect(jsonPath("$.params.fields").value(contains("segment", "employeeCode")))
+        // Slice 14f (BR-CLI-017): the consumer final is never a withholding agent.
+        c
+            .patch(id, """{"vatWithholdingAgent":true}""")
+            .expectError(409, "CLI_FINAL_CONSUMER_FIXED")
+            .andExpect(jsonPath("$.params.fields").value(contains("vatWithholdingAgent")))
         assertEquals(version, c.version(id), "nothing changed by the refusals")
         assertEquals(1, auditEvents(c.tenant, "customer.update").size)
         assertEquals(0, c.query("SELECT 1 FROM approval_round WHERE subject_id = ?", UUID.fromString(id)).size)

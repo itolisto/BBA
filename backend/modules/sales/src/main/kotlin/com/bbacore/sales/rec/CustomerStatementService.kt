@@ -175,17 +175,20 @@ internal class CustomerStatementService(
                 "WHERE s.tenant_id = :tenant AND s.customer_id = :customer AND s.condition = 'CREDITO' AND s.fel_status <> 'RECHAZADO' " +
                 "AND s.status = 'ANULADA' AND (s.voided_at $GT BETWEEN :from AND :to " +
                 "UNION ALL " +
-                "SELECT r.receipt_date, r.created_at, 'RECEIPT', 'RECEIPT', r.id, r.number, r.reference, NULL, 0, r.amount " +
+                // Slice 14f (BR-SAL-035): a receipt credits its applications' sum, the money received plus the IVA withheld.
+                "SELECT r.receipt_date, r.created_at, 'RECEIPT', 'RECEIPT', r.id, r.number, r.reference, NULL, 0, " +
+                "r.amount + r.vat_withheld " +
                 "FROM receipt r " +
                 "WHERE r.tenant_id = :tenant AND r.customer_id = :customer AND r.receipt_date BETWEEN :from AND :to " +
                 "UNION ALL " +
-                "SELECT (r.voided_at $GT, r.voided_at, 'RECEIPT_VOID', 'RECEIPT', r.id, r.number, r.reference, NULL, r.amount, 0 " +
+                "SELECT (r.voided_at $GT, r.voided_at, 'RECEIPT_VOID', 'RECEIPT', r.id, r.number, r.reference, NULL, " +
+                "r.amount + r.vat_withheld, 0 " +
                 "FROM receipt r WHERE r.tenant_id = :tenant AND r.customer_id = :customer AND r.status = 'ANULADO' " +
                 "AND (r.voided_at $GT BETWEEN :from AND :to " +
                 "UNION ALL " +
                 "SELECT x.day, x.at, CASE WHEN x.now_returned THEN 'CHEQUE_RETURN' ELSE 'CHEQUE_RETURN_VOID' END, 'RECEIPT', r.id, " +
-                "r.number, r.reference, NULL, CASE WHEN x.now_returned THEN r.amount ELSE 0 END, " +
-                "CASE WHEN x.now_returned THEN 0 ELSE r.amount END " +
+                "r.number, r.reference, NULL, CASE WHEN x.now_returned THEN r.amount + r.vat_withheld ELSE 0 END, " +
+                "CASE WHEN x.now_returned THEN 0 ELSE r.amount + r.vat_withheld END " +
                 "FROM receipt r CROSS JOIN LATERAL (" +
                 "SELECT e.day, max(e.at) AS at, ${returned("e.day")} AS now_returned, ${returned("e.day - 1")} AS was_returned FROM (" +
                 "SELECT t.return_date AS day, t.created_at AS at FROM receipt_return t " +

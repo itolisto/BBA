@@ -56,7 +56,9 @@
       "CASH_DIFFERENCE": "Diferencias de caja",
       "CASH_SHORTAGE_RECEIVABLE": "Faltantes de caja por cobrar a cajeros",
       "CASH_OVERAGE": "Sobrantes de caja",
-      "CASH_IN_TRANSIT": "Depósitos en tránsito"
+      "CASH_IN_TRANSIT": "Depósitos en tránsito",
+      "CUSTOMER_ADVANCES": "Anticipos de clientes",
+      "VAT_WITHHELD_RECEIVED": "IVA retenido por clientes"
     },
     "list": {
       "title": "Facturas de venta",

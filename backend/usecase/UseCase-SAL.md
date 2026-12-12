@@ -1982,7 +1982,9 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-SAL-017, BR-SAL-022, BR-APR-005
+**Revision 14f stage 1** (2026-12-11, BR-SAL-035): the receipt carries `vatWithheld` (cents, 0 when none) beside `amount`, and each application its `vatWithheld` `{ amount, certificateNumber, certificateDate }` or `null`; the page shows "IVA retenido" on the header and on each line that withholds (slice 14f stage 4).
+
+**Rules:** BR-SAL-017, BR-SAL-022, BR-SAL-035, BR-APR-005
 
 **Prototype:** none: the prototype keeps the receipt (`S.cobros`, L1080-1085) and shows it nowhere. Deliberate differences: the parity table "Registrar cobro".
 
@@ -2054,7 +2056,7 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 
 **Goal:** The treasurer or the accountant records what a customer paid, applied to the customer's certified credit sales, and it is in the books and in the customer's balance at once.
 
-**Description:** Records a receipt of a customer, in any status (BR-SAL-017: a customer sent back to approval still owes), received in cash (`EFECTIVO`, into the `CASH` role's account) or by `TRANSFERENCIA`, `DEPOSITO` or `CHEQUE` into an active bank account of the company in GTQ with its reference (BR-SAL-018; a bank form needs `bank.read`), dated today or earlier, for an amount applied in full to 1 to 50 of the customer's `CERTIFICADO` credit sales, each up to its balance (partial allowed; no overpayment, no advance; BR-SAL-017). The page proposes the oldest due date first; the user may change every amount. In one transaction it takes the next `REC` number of the receipt date's year (BR-NUM-002), posts its entry `IN` through `ledger.api.Postings` (BR-SAL-019): the debit of the amount on the cash or bank account, and a credit per sale on the receivables account that sale's entry debited, with that sale's dimensions; marks the bank account as having movements (BR-TRE-008); and lowers the customer's balance by the amount (C-005). It needs no approval. **7d** (built 2026-11-26, `UseCase-POS.md`; its test cases are UC-POS-003's, TC-POS-003-05 and TC-POS-003-09): an `EFECTIVO` receipt names the branch where the cash is received (`branchId`) and needs the recorder's open cash session there, which counts it (BR-POS-004, E12); the receipt is stored with the session and its entry is unchanged (BR-SAL-019). So from 7d the treasurer records cash receipts through its own open session (`TESORERIA` gains `cash.operate`, the user's decision 2026-11-26), as `CONTADOR`, `ADMIN` and the new `CAJERO` do. **What it cannot record:** a customer that withholds IVA or ISR (an agente de retención, question a-09) pays less than the invoice; the receipt records the money received only, and the withheld part stays as the sale's balance until withholdings are designed ("Module Overview").
+**Description:** Records a receipt of a customer, in any status (BR-SAL-017: a customer sent back to approval still owes), received in cash (`EFECTIVO`, into the `CASH` role's account) or by `TRANSFERENCIA`, `DEPOSITO` or `CHEQUE` into an active bank account of the company in GTQ with its reference (BR-SAL-018; a bank form needs `bank.read`), dated today or earlier, for an amount applied in full to 1 to 50 of the customer's `CERTIFICADO` credit sales, each up to its balance (partial allowed; no overpayment, no advance; BR-SAL-017). The page proposes the oldest due date first; the user may change every amount. In one transaction it takes the next `REC` number of the receipt date's year (BR-NUM-002), posts its entry `IN` through `ledger.api.Postings` (BR-SAL-019): the debit of the amount on the cash or bank account, and a credit per sale on the receivables account that sale's entry debited, with that sale's dimensions; marks the bank account as having movements (BR-TRE-008); and lowers the customer's balance by the amount (C-005). It needs no approval. **7d** (built 2026-11-26, `UseCase-POS.md`; its test cases are UC-POS-003's, TC-POS-003-05 and TC-POS-003-09): an `EFECTIVO` receipt names the branch where the cash is received (`branchId`) and needs the recorder's open cash session there, which counts it (BR-POS-004, E12); the receipt is stored with the session and its entry is unchanged (BR-SAL-019). So from 7d the treasurer records cash receipts through its own open session (`TESORERIA` gains `cash.operate`, the user's decision 2026-11-26), as `CONTADOR`, `ADMIN` and the new `CAJERO` do. **Since slice 14f stage 1** (2026-12-11, BR-SAL-035, the 14f list taken under the user's standing decision of 2026-12-11; a-39 a, c-88 b, provisional): a customer marked an IVA withholding agent (BR-CLI-017) pays a sale less the IVA it withholds; each application may carry that withholding (`vatWithheld`: from 1 cent to the sale's IVA, with the certificate's number and date), the application's amount being what it settles of the sale's balance, withholding included, so the amount received plus the IVA withheld equals the applications' sum; at most one live receipt withholds a sale. **What it cannot record:** the ISR a customer withholds (question a-09) stays as the sale's balance.
 
 **7b-2 changes to built use cases** (their test cases are here, so those use cases keep their built status while 7b-2 is designed, the precedent of UC-SAL-003 and UC-PAY-008):
 
@@ -2076,16 +2078,18 @@ The api tests live in `integrations` (`integrations.sal`), beside the sales' own
 
 **Postconditions (Success):**
 
-- A receipt `CONTABILIZADO` with its number (the next of `REC` for the receipt date's year), applications, amount, form, bank account, `debit_account_id` and reference.
+- A receipt `CONTABILIZADO` with its number (the next of `REC` for the receipt date's year), applications, amount, form, bank account, `debit_account_id` and reference; since slice 14f its `vat_withheld` and `vat_withheld_account_id`, and each application's withholding with its certificate.
 - Its entry `POSTED`: type `IN`, origin `SALES`, document `RECEIPT`, purpose `MAIN`, the next number of `IN` for the receipt date's year, `reference` the REC number.
-- Each sale's balance lower by its application; `customer_balance` lower by the amount; for a bank form, the bank account's `has_movements` set.
-- An `audit_event` `receipt.record` (INFO) with the number, the customer's code, the receipt date, the form, the bank account's name, the reference, the amount, the entry's number and the sales' numbers with their amounts (at most 50); and the ledger's `journal_entry.post`.
+- Each sale's balance lower by its application; `customer_balance` lower by the applications' sum (the amount, plus since slice 14f the IVA withheld); for a bank form, the bank account's `has_movements` set.
+- An `audit_event` `receipt.record` (INFO) with the number, the customer's code, the receipt date, the form, the bank account's name, the reference, the amount, since 14f `vatWithheld`, the entry's number and the sales' numbers with their amounts (at most 50; since 14f each with its `vatWithheld`, `certificateNumber` and `certificateDate` when it withholds); and the ledger's `journal_entry.post`.
 
-**Rules:** BR-TRE-018, BR-SAL-011, BR-SAL-017, BR-SAL-018, BR-SAL-019, BR-CLI-005, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-JRN-016, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-POS-004
+**Rules:** BR-SAL-035, BR-CLI-017, BR-TRE-018, BR-SAL-011, BR-SAL-017, BR-SAL-018, BR-SAL-019, BR-CLI-005, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-JRN-016, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-POS-004
 
 **Prototype:** `formCobro` L1904-1931 with `registrarCobro` L1049-1087, unreachable from the live screen. Deliberate differences: the parity table "Registrar cobro".
 
-**Lock order:** the sales named `FOR NO KEY UPDATE` in id order → the customer (`Customers.lock`) → (7d, `EFECTIVO`) the recorder's open cash session at the branch `FOR SHARE` → the bank account (`markUsed` on its first movement, else `FOR SHARE`) → the `REC` counter → `Postings.post` ("Entities", "The receipts", "Lock order").
+**Lock order:** the sales named `FOR NO KEY UPDATE` in id order → the customer (`Customers.lock`) → (7d, `EFECTIVO`) the recorder's open cash session at the branch `FOR SHARE` → the bank account (`markUsed` on its first movement, else `FOR SHARE`) → the `REC` counter → `Postings.post` ("Entities", "The receipts", "Lock order"). Slice 14f adds no lock: the agent mark is read under the customer's lock, the live withholdings of the sales under the sales' locks (every receipt writer and a return's void take them first), and the role `VAT_WITHHELD_RECEIVED`'s account with the other accounts.
+
+**Revision 14f stage 1** (2026-12-11, BR-SAL-035): step 3 checks each withholding's shape and that the amount plus the IVA withheld equals the applications' sum (E2, E5); step 4, under the sales' and the customer's locks, that the customer is marked an agent (E14), that each withholding is at most its sale's IVA (E16) and its certificate dated on or after its sale (E3), and that no other live receipt withholds the sale (E15); step 7 reads the role `VAT_WITHHELD_RECEIVED`'s account (E8); step 9 posts the withholding's line 2. The form suggests 15 % of a sale's IVA when its total is at least Q2,500.00 (BR-TAX-011's dated parameters) and shows the field only for an agent (slice 14f stage 4).
 
 **Revision 14b stage 1** (2026-12-11, BR-TRE-018): a receipt into a bank account by `TRANSFERENCIA` or `DEPOSITO` claims its reference in the bank reference registry (`treasury.api.BankReferences`, BR-TRE-018) on that account as that kind, after the bank account is locked and before the counter (E13). A receipt by `CHEQUE` claims nothing: its number is the drawer bank's, and two customers' cheques may share one.
 
@@ -2101,7 +2105,7 @@ The api tests live in `integrations` (`integrations.sal`), beside the sales' own
 | 6 | System | For each application, reads under the sale's lock the applications of its `CONTABILIZADO` receipts (`receipt_application_sale_idx`) and checks the amount is not above the sale's balance (E7, BR-SAL-017) |
 | 7 | System | Resolves the debit account (BR-SAL-018): for `EFECTIVO` the `CASH` role's account (`SystemAccounts.accountFor`, E8); for a bank form the bank account (`BankAccounts.find`): the company's, active, in GTQ (E3); on its first movement `markUsed(id, ledgerAccountId)`, else read again `FOR SHARE` and checked active and on the same ledger account (BR-TRE-008); its ledger account is the debit account |
 | 8 | System | Takes the next `REC` number of the receipt date's year (`NumberSequences.next`, BR-NUM-002) |
-| 9 | System | Posts the entry through `Postings.post` with UC-JRN-001's checks: accounts posting and active, the dimensions each line requires and their state, but the active and the required-dimension checks of the copied credit lines (BR-JRN-016); the period of the receipt date open under a shared lock; the next `IN` number of the year (BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-PER-004, BR-NUM-001). The entry:<br>- dated the receipt date; `reference` the REC number; `concept` "Cobro {REC} · {razón social}", plus " · {forma} {referencia}" for a bank form, cut at 200 characters;<br>- line 1 the debit of the amount on the debit account, with no dimension (description "{forma} · {referencia}", or "Efectivo");<br>- lines 2 to n + 1 the credits of the applications in line order, each on the account and with the branch, cost centre, business line and project of line 1 of its sale's entry (`Postings.lines`: the receivables account the sale debited, the sale's `debit_account_id`) (description "Abono a factura {VTA}"); none filled in (BR-DIM-002) |
+| 9 | System | Posts the entry through `Postings.post` with UC-JRN-001's checks: accounts posting and active, the dimensions each line requires and their state, but the active and the required-dimension checks of the copied credit lines (BR-JRN-016); the period of the receipt date open under a shared lock; the next `IN` number of the year (BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-PER-004, BR-NUM-001). The entry:<br>- dated the receipt date; `reference` the REC number; `concept` "Cobro {REC} · {razón social}", plus " · {forma} {referencia}" for a bank form, cut at 200 characters;<br>- line 1 the debit of the amount on the debit account, with no dimension (description "{forma} · {referencia}", or "Efectivo");<br>- since slice 14f, when the receipt withholds IVA, line 2 the debit of the sum withheld on the role `VAT_WITHHELD_RECEIVED`'s account, with no dimension (description "IVA retenido por el cliente"), and the credits below start at line 3;<br>- lines 2 to n + 1 (3 to n + 2 with a withholding) the credits of the applications in line order, each on the account and with the branch, cost centre, business line and project of line 1 of its sale's entry (`Postings.lines`: the receivables account the sale debited, the sale's `debit_account_id`) (description "Abono a factura {VTA}"); none filled in (BR-DIM-002) |
 | 10 | System | Inserts the receipt `CONTABILIZADO` with its entry, debit account and applications (the balance trigger lowers `customer_balance`); inserts the `audit_event` `receipt.record`; stores the answer for the `Idempotency-Key`. Commits |
 | 11 | System | Answers `201` with the receipt (and its `applications`), `Location` and `ETag` |
 | 12 | Web | Shows "Se registró el cobro {REC} por {Q} con la partida {IN}." and opens the receipt's page |
@@ -2122,7 +2126,7 @@ Every refusal saves nothing and takes no number.
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | Every field error in one answer:<br>- `REQUIRED`: `customerId`, `receiptDate`, `form`, `amount`, `applications`; `applications[n].saleId`, `applications[n].amount`; `bankAccountId` and `reference` for `TRANSFERENCIA`, `DEPOSITO` or `CHEQUE`.<br>- `INVALID_FORMAT`: a date, a UUID, `reference` with a character outside letters, digits, dashes, slashes and spaces.<br>- `TOO_LONG`: `reference` over 40, `notes` over 500.<br>- `OUT_OF_RANGE`: `receiptDate` after today with `params.max`, or before 2026-01-01 with `params.min`; `applications` empty or over 50; `amount` or an application's `amount` below 1 or above 1 000 000 000 000; the applications' total above 1 000 000 000 000 on `applications` with `params.maxTotal` (the largest journal line, BR-JRN-012).<br>- `NOT_ALLOWED_VALUE`: `form` outside the four; `bankAccountId` on an `EFECTIVO` receipt; `currency` other than `GTQ`; 7d: `branchId` on a bank form.
-- 7d: `REQUIRED` on `branchId` for `EFECTIVO`.<br>- `NOT_UNIQUE`: the second application naming a sale already named.<br>- `UNKNOWN_FIELD`: `number`, `status`, `debitAccountId`, `lineNo` or an unknown field |
+- 7d: `REQUIRED` on `branchId` for `EFECTIVO`.<br>- `NOT_UNIQUE`: the second application naming a sale already named.<br>- `UNKNOWN_FIELD`: `number`, `status`, `debitAccountId`, `lineNo` or an unknown field.<br>- Slice 14f, on `applications[n].vatWithheld.*`: `REQUIRED` on `amount`, `certificateNumber` and `certificateDate`; `TOO_LONG` on `certificateNumber` over 30 (trimmed, one line); `OUT_OF_RANGE` on `amount` below 1 or above the application's amount (`params.max`), on `certificateDate` after the receipt date or today (`params.max`); `UNKNOWN_FIELD` inside it |
 | 2 | Web | Shows each error under its field and line |
 
 **E3: A reference cannot be used** (at Steps 4, 5 and 7) `VALIDATION_FAILED` (BR-SAL-017, BR-SAL-018, BR-TRE-008)
@@ -2130,7 +2134,7 @@ Every refusal saves nothing and takes no number.
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | Each answers on its field:<br>- `REFERENCE_NOT_FOUND`: an id that is not a customer, sale or bank account of the company.<br>- `REFERENCE_NOT_ALLOWED`: a sale of another customer, or a `CONTADO` sale, on `applications[n].saleId`; a bank account in another currency on `bankAccountId` (none can exist until increment 10).<br>- `REFERENCE_INACTIVE`: an inactive bank account, or one found inactive or on another ledger account once locked, on `bankAccountId`.
-- 7d: `REFERENCE_NOT_FOUND` or `REFERENCE_INACTIVE` on `branchId` for a branch that is not the company's or is inactive (an `EFECTIVO` receipt).<br>- `OUT_OF_RANGE`: a receipt date before the latest sale date of its applications, on `receiptDate` with `params.min` that date.<br>Nothing is saved |
+- 7d: `REFERENCE_NOT_FOUND` or `REFERENCE_INACTIVE` on `branchId` for a branch that is not the company's or is inactive (an `EFECTIVO` receipt).<br>- `OUT_OF_RANGE`: a receipt date before the latest sale date of its applications, on `receiptDate` with `params.min` that date; since slice 14f a withholding's certificate dated before its sale, on `applications[n].vatWithheld.certificateDate` with `params.min` the sale's date.<br>Nothing is saved |
 | 2 | Web | The pickers offer the customer's open credit sales and active bank accounts only; the date picker's minimum follows the chosen sales |
 
 **E4: A bank form without `bank.read`** (at Step 3) `AUTH_FORBIDDEN` (BR-SAL-018, BR-APR-005)
@@ -2144,7 +2148,7 @@ Every refusal saves nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The body's `amount` differs from the sum of its applications: above it, the rest would be an advance; below it, more is applied than was received. Answers `422` with `params.amount` and `params.applied` (cents); nothing is saved |
+| 1 | System | The body's `amount` plus the IVA its applications withhold (since slice 14f) differs from the sum of its applications: above it, the rest would be an advance; below it, more is applied than was received. Answers `422` with `params.amount`, `params.applied` and `params.vatWithheld` (cents); nothing is saved |
 | 2 | Web | The page refuses to send while "Por aplicar" is not 0, so this is a defence; it says the received amount must be applied in full |
 
 **E6: A sale cannot be collected** (at Step 4) `SAL_SALE_NOT_COLLECTABLE` (BR-SAL-011, BR-SAL-017)
@@ -2165,7 +2169,7 @@ Every refusal saves nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An `EFECTIVO` receipt while the `CASH` role names no account. Answers `422` with `params.role` `CASH`; nothing is saved |
+| 1 | System | An `EFECTIVO` receipt while the `CASH` role names no account; since slice 14f a receipt that withholds IVA while the role `VAT_WITHHELD_RECEIVED` names none. Answers `422` with `params.role` `CASH` or `VAT_WITHHELD_RECEIVED`; nothing is saved |
 | 2 | Web | Says the system account is missing and, for a user with `account.update`, points to "Cuentas del sistema" (UC-COA-007) |
 
 **E9: The posting is refused** (at Step 9) `JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED` (BR-PER-004, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-016)
@@ -2199,6 +2203,27 @@ Every refusal saves nothing and takes no number.
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | A transfer's or a deposit's reference is held on the bank account, as the same kind, by another live document of any module: `409` with `params.documentType` and `params.documentId`; nothing is saved and no number is taken |
+
+**E14: Not a withholding agent** (at Step 4, since slice 14f) `SAL_VAT_WITHHOLDING_NOT_AGENT` (BR-SAL-035, BR-CLI-017)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A receipt withholds IVA while its customer, read under its lock, is not marked a withholding agent: `422`; nothing is saved and no number is taken |
+| 2 | Web | The field shows only for an agent, so this is a defence; it says the customer must be marked an agent on its page |
+
+**E15: The sale's IVA already withheld** (at Step 4, since slice 14f) `SAL_VAT_WITHHOLDING_TAKEN` (BR-SAL-035)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another live (`CONTABILIZADO`) receipt withholds the IVA of a sale named with a withholding, read under the sale's lock: `409` with `params.line` (1-based), `params.sale` (its number), `params.receiptId` and `params.receipt` (its number); nothing is saved |
+| 2 | Web | Names the receipt that withholds it; the person records the receipt without the withholding, or voids that receipt first |
+
+**E16: Above the sale's IVA** (at Step 4, since slice 14f) `SAL_VAT_WITHHOLDING_ABOVE_VAT` (BR-SAL-035)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A withholding above its sale's IVA (`vat_total`): `422` with `params.line`, `params.sale` and `params.vat` (cents); nothing is saved |
+| 2 | Web | Marks the line and shows the sale's IVA |
 
 #### Alternative Flows
 
@@ -2239,8 +2264,9 @@ Every refusal saves nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | A customer that is an agente de retención paid the invoice less the IVA or ISR it withheld, and handed over its certificate |
-| 2 | User | Records the money received only. The withheld part cannot be recorded yet (a-09, "Module Overview"): the sale stays partly open by it, in "Con saldo" and in the aging, until customer withholdings are designed |
+| 1 | User | A customer marked an IVA withholding agent (BR-CLI-017) paid the invoice less the IVA it withheld, and handed over its certificate |
+| 2 | User | Since slice 14f: types the money received as the amount and, on the sale's line, "IVA retenido por el cliente" (the form suggests 15 % of the sale's IVA from a total of Q2,500.00) with the certificate's number and date; the line applies the money and the withholding together, so the sale is settled by both |
+| 3 | System | Posts line 2, the debit of the IVA withheld on the role `VAT_WITHHELD_RECEIVED`'s account (BR-SAL-019); the receipt's void or its cheque's return frees the withholding for another receipt (BR-SAL-035). The ISR a customer withholds still cannot be recorded (a-09): the sale stays partly open by it |
 
 **A7: The database keeps the receipt, its applications and its entry** (at Step 10) [api]
 
@@ -2260,7 +2286,7 @@ Every refusal saves nothing and takes no number.
 - `reference` (1 to 40 of `[A-Za-z0-9-/ ]`, trimmed; required for the three bank forms, optional for `EFECTIVO`).
 - `amount` (cents, the amount received; must equal the applications' sum).
 - `currency` (optional, `GTQ` only); `notes` (optional, up to 500).
-- `applications` (1 to 50): each `{ saleId, amount }`. They are numbered by their order in the array.
+- `applications` (1 to 50): each `{ saleId, amount }`, and since slice 14f an optional `vatWithheld` `{ amount, certificateNumber, certificateDate }` (the IVA the customer withheld from that sale, BR-SAL-035; `amount` must then equal the applications' sum less the withholdings). They are numbered by their order in the array.
 
 **Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
 
@@ -2276,7 +2302,7 @@ Every refusal saves nothing and takes no number.
 
 **Sample Response** `201`, `Location: /api/v1/receipts/{id}`, `ETag: "1"`: the receipt with `number` `REC-2026-000001`, `status` `CONTABILIZADO`, `amount` 1400000, `applicationCount` 2, `debitAccount` `111020101`, `entry` `{ "number": "IN-2026-000004", "status": "POSTED" }`, and its `applications` (UC-SAL-008's sample). The entry: line 1 debits `111020101` 1400000; line 2 credits the receivables account `VTA-2026-000001`'s entry debited 1100000, line 3 that of `VTA-2026-000007` 300000, each with its sale's dimensions.
 
-**Error codes:** `VALIDATION_FAILED` (400), `SAL_RECEIPT_UNAPPLIED` (422), `SAL_SALE_NOT_COLLECTABLE` (409), `SAL_RECEIPT_ABOVE_BALANCE` (422), `SAL_SYSTEM_ACCOUNT_MISSING` (422), `POS_SESSION_REQUIRED` (409, 7d), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `SAL_RECEIPT_UNAPPLIED` (422), `SAL_SALE_NOT_COLLECTABLE` (409), `SAL_RECEIPT_ABOVE_BALANCE` (422), `SAL_SYSTEM_ACCOUNT_MISSING` (422), `SAL_VAT_WITHHOLDING_NOT_AGENT` (422, 14f), `SAL_VAT_WITHHOLDING_TAKEN` (409, 14f), `SAL_VAT_WITHHOLDING_ABOVE_VAT` (422, 14f), `TRE_REFERENCE_DUPLICATE` (409, 14b), `POS_SESSION_REQUIRED` (409, 7d), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -2306,6 +2332,10 @@ Every refusal saves nothing and takes no number.
 | TC-SAL-009-20 | A customer collected in full can be stopped (UC-CLI-008) | A customer with one certified credit sale of 1 100 000 | The commercial manager deactivates it; a receipt of 1 100 000; deactivates it again | `409 CLI_HAS_BALANCE` with `params.balance` 1100000; `201`; `200` `INACTIVO` | The answer comes through `partners.api.CustomerHolds` from C-005 | api |
 | TC-SAL-009-21 | The sale's balance, `open` and `receipts` (UC-SAL-001, UC-SAL-002) | Three certified credit sales of one customer: one collected in full, one in part, one not; a cash sale; a voided receipt of the third; a reader with `receipt.read` (the treasurer) and one without (the seller) | `GET /sales?customerId=…`; `open=true`; `open=false`; `open=x`; `GET /sales/{id}` of the second as each reader | `200`; `400 QUERY_PARAM_INVALID` with `param` `open` | `balance` 0, the rest and the total; `open=true` the second and third, `open=false` the first and the cash sale; `receipts` of the second with its receipts, newest first, for the treasurer and `null` for the seller; the third's voided receipt listed with `ANULADO` and not subtracted; the sale's `version` unchanged by the receipts | api |
 | TC-SAL-009-22 | A transfer's or deposit's reference once per bank account (E13, BR-TRE-018) | A live receipt by `TRANSFERENCIA` `T-88` into account A | A receipt by `TRANSFERENCIA` `t-8 8` into A (the same key); by `DEPOSITO` `T-88` into A; by `CHEQUE` `T-88` twice; void the first, then `TRANSFERENCIA` `T-88` into A | `409 TRE_REFERENCE_DUPLICATE`; `201`; `201` twice; `200`, `201` | No number taken on the refusal | api |
+| TC-SAL-009-23 | A withholding agent's receipt (A6, BR-SAL-035; slice 14f) | A customer marked an agent; a certified credit sale of 300 000; the role `VAT_WITHHELD_RECEIVED` on 112020106 | Cash `amount` 296000, the sale's application of 300000 withholding 4000 with certificate ` CR-77 ` | `201` | `vatWithheld` 4000; the application's withholding with `CR-77` trimmed; the entry total 300000: line 1 Dr cash 296000, line 2 Dr 112020106 4000, line 3 Cr receivables 300000; the sale's balance 0; `customer_balance` 300000 lower, no drift; the statement of account credits 300000; a receipt without a withholding keeps one debit and one credit; the audit event names the withholding and its certificate | api |
+| TC-SAL-009-24 | What a withholding refuses (E2, E3, E5, E8, E14, E16) | An agent's sale and a non-agent's; the role first naming no account | With no role; for the non-agent; above the sale's IVA; `amount` not less the withholding; a certificate before the sale; after the receipt; a withholding above the application; no certificate number; an unknown field inside; then the sale's whole IVA | `422 SAL_SYSTEM_ACCOUNT_MISSING` (`VAT_WITHHELD_RECEIVED`); `422 SAL_VAT_WITHHOLDING_NOT_AGENT`; `422 SAL_VAT_WITHHOLDING_ABOVE_VAT` with `vat`; `422 SAL_RECEIPT_UNAPPLIED` with `vatWithheld`; `400 OUT_OF_RANGE` (`min`), `OUT_OF_RANGE`, `OUT_OF_RANGE`, `REQUIRED`, `UNKNOWN_FIELD` on `applications[0].vatWithheld.*`; `201` | Nothing saved by the refusals | api |
+| TC-SAL-009-25 | One live withholding per sale (E15) | An agent's sale of 300 000 with a receipt of 100 000 withholding 4000 | A receipt of 200 000 withholding 1000; the same without it | `409 SAL_VAT_WITHHOLDING_TAKEN` with `line`, `receiptId` and `receipt`; `201` | The sale's balance 0; no drift | api |
+| TC-SAL-009-26 | The database keeps the withholding (A7) | An agent's sales; a live withholding on one; the role named | As the owner role: a receipt with an account and no withholding; an application withholding with no certificate; above its amount; the withholding's account not the role's, or none; a non-agent's; the amount plus the withholding not the sum; the receipt's withholding not the applications'; a certificate before its sale or after the receipt; a second live withholding of a sale; above the sale's IVA; line 2 on another account; the entry's total without the withholding (a receipt written as the application writes it passes first) | Each refused at once or at commit | The refusing check's own text (`receipt_vat_withheld_account_ck`, `receipt_application_vat_certificate_ck`, `receipt_application_vat_withheld_ck`, `receipt_insert_check`, `receipt_applications_agree`, `sale_receipts_hold`, `receipt_entry_agrees`); the application role cannot update the new columns | api |
 
 ### UC-SAL-010: Void a receipt
 
@@ -2463,6 +2493,7 @@ Every refusal saves nothing and takes no number.
 | TC-SAL-010-09 | The recorder cannot void it (E9, BR-APR-007) | A posted receipt recorded by a person holding `receipt.create` and `receipt.void` | The recorder voids it; then the finance manager | `422 JRN_VOID_BY_AUTHOR` with `document` `RECEIPT`; then `200` | After the refusal the receipt, its entry, the sales' balances and `customer_balance` unchanged, no `RV` number taken | api |
 | TC-SAL-010-10 | The database refuses the recorder's void (BR-APR-007) | A posted receipt | As the owner role, the void's `UPDATE` (`ANULADO`, reason, time, version + 1) with `voided_by` = `created_by`; the same with another user id | The first refused naming BR-APR-007; the second gets past the guard (rolled back) | `receipt_guard` | api |
 | TC-SAL-010-08 | The journal does not void it alone (UC-JRN-004) | A posted receipt | `POST /journal-entries/{its entry}/void` with `journal.void` | `409 JRN_ENTRY_BELONGS_TO_DOCUMENT` with `documentType` `RECEIPT` and `documentId` | The entry and the receipt unchanged | api |
+| TC-SAL-010-12 | A void frees the withholding (BR-SAL-035; slice 14f) | An agent's receipt of 100 000 withholding 4000 | Void it; then a receipt of 300 000 withholding 3000 | `200`; `201` | `customer_balance` 100000 higher (the applications' sum); the reversal mirrors the three lines; no drift | api |
 | TC-SAL-010-11 | At once: the last balance, a receipt's void and a new receipt, a receipt and the sale's void (security review, 2026-11-25) | Three rounds of: a sale of 100 000 collected 60 000; a sale of 80 000 collected in full by R1; a certified sale of 50 000 | Two receipts of 40 000 on the first at once (two people); R1's void and a new receipt of 80 000 at once; a receipt of the third and its void (UC-SAL-004) at once | One `201` and one `422 SAL_RECEIPT_ABOVE_BALANCE` with `balance` 0; the void `200` always and the new receipt `201` or `422 SAL_RECEIPT_ABOVE_BALANCE`; exactly one of the receipt `201` and the void `200` | After each pair: no sale's posted receipts above its total, no posted receipt on a sale that is not `EMITIDA`/`CERTIFICADO`, `customer_balance_drift()` empty | api |
 
 ### UC-SAL-011: Record a returned cheque
@@ -2660,6 +2691,8 @@ The changes of 10a-2 to the built UC-SAL-001, UC-SAL-002, UC-SAL-004, UC-SAL-006
 | TC-SAL-011-14 | The database keeps the return | A returned receipt | As the owner role, each refused at commit or at once: a return of a receipt that is not `CHEQUE` or not `CONTABILIZADO`; a second live return; the receipt set `DEVUELTO` without a live return, or `CONTABILIZADO` while one lives; an `ANULADO` set on a `DEVUELTO` receipt; the return's amount, date or accounts changed; a delete; its entry voided alone; an entry whose debit lines are not copies of the receipt's credit lines (another account or other dimensions), or whose credit is not the receipt's `debit_account_id`; an update of `customer_balance` by the application role | The database refuses each | The guards and the deferred checks name the failure; no delete grant | api |
 | TC-SAL-011-15 | The journal does not void it (UC-JRN-003, UC-JRN-004) | A return's entry | `GET /journal-entries/{its entry}`; `POST /journal-entries/{it}/void` with `journal.void` | `200` with `document` `{ RECEIPT_RETURN, … }`; `409 JRN_ENTRY_BELONGS_TO_DOCUMENT` with `documentType` `RECEIPT_RETURN` | The entry and the return unchanged | api |
 | TC-SAL-011-16 | What each reader sees (UC-SAL-008, UC-TRE-021) | A return recorded from a line; the treasurer, the accountant (`receipt.read` without `bank.read`) | `GET /receipts/{id}` as each; the statement's book items (UC-TRE-021) as the treasurer | `200` each | The treasurer's `return` carries `statementLine`, the accountant's no `statementLine` key and no `bankAccount` (the receipt's rule); both see `reconciliation`; the book item's `document` `{ RECEIPT_RETURN, id }`, `bankReference` the cheque number and `party` the customer (through `BookItemDetails`) | api |
+| TC-SAL-011-19 | A return mirrors the withholding (BR-SAL-022, BR-SAL-035; slice 14f) | An agent's cheque receipt of 296 000 applying 300 000 with 4000 withheld | The return; then a cash receipt of 300 000 withholding 3000 | `200`; `201` | The return's amount 296000; its entry total 300000: line 1 Cr bank 296000, line 2 Cr 112020106 4000, line 3 Dr receivables 300000; `customer_balance` 300000 higher; no drift | api |
+| TC-SAL-011-20 | The database keeps a return's withholding (slice 14f) | An agent's cheque receipt withholding 4000 | As the owner role, a return whose line 2 credits another account; one without line 2; then one as the application writes it | Refused twice; passes | `receipt_return_agrees`' texts; the balance 100000 higher; no drift | api |
 | TC-SAL-011-17 | A stopped customer owes again (A3) | A customer whose one sale is collected by a cheque receipt, then deactivated (UC-CLI-008) | The return | `200` | `customer_balance` back to the sale's total while `INACTIVO`; reactivated (UC-CLI-009) it is collected again (UC-SAL-009) | api |
 | TC-SAL-011-18 | A return from the bank's debit line on screen (A1; added with the web stage of 10b, the 10a-2 carry-over) | A certified credit sale the spec issues as the seller; a cheque receipt of it the spec records as the treasurer into "BAC Monetaria quetzales"; a statement of that account with a line of the receipt's amount below zero | On the statement's page, "Cheque devuelto" on the line; the receipt proposed; a reason; "Registrar cheque devuelto" | The notice with the receipt's and the entry's numbers; the line under "Conciliadas"; the receipt "Devuelto" with its return; the sale owes its total again | In `finally` the statement is discarded whole (its match removed), then the finance manager voids the return, the receipt and the sale | e2e |
 
@@ -2762,6 +2795,13 @@ Every refusal changes nothing and takes no number.
 | 1 | System | The return's entry has a line in a live match of a `CERRADO` statement: `Postings.voidFor` asks treasury's `EntryVoidHolds` after locking the entry. Answers `409` with `params.year` and `params.month`, and `params.bankAccountId` and `params.statementId` only for `bank.read`. The database refuses it too. Since slice 13b (BR-TRE-013 as revised by conflict #14, the user 2026-12-08) only while the reversal would fall on or before that statement's month end: a void across the entry's closed month is dated today (BR-JRN-019), so a closed statement of a month before it keeps its match and the void goes through, the line's claim released (TC-JRN-004-38) |
 | 2 | Web | Says the bank reconciliation of that month must be reopened first (UC-TRE-024) |
 
+**E12: The sale's IVA withheld again since** (at Step 4, since slice 14f) `SAL_VAT_WITHHOLDING_TAKEN` (BR-SAL-035)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The returned receipt withheld a sale's IVA and another live receipt withholds it now (read under the sale's lock, after E8 and E7): `409` with `params.line`, `params.sale`, `params.receiptId` and `params.receipt`; nothing changes |
+| 2 | Web | Names the receipt; that receipt's void comes first |
+
 **E11: Waited too long for a lock** (at Steps 4 and 5) [api] `SERVICE_UNAVAILABLE`
 
 | Step | Actor/System | Action |
@@ -2813,6 +2853,7 @@ Every refusal changes nothing and takes no number.
 | TC-SAL-012-09 | Body and versions (E3, E5) | A returned receipt at version 2 | No reason; 501 characters; an extra field; `If-Match: "1"`; no `If-Match` | `400` (`REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`); `412` with `current` 2; `428` | Unchanged | api |
 | TC-SAL-012-10 | Tenant isolation | A returned receipt of tenant A | A void as a finance manager of B | `404 RESOURCE_NOT_FOUND` | Nothing changes in either tenant | api |
 | TC-SAL-012-11 | At once (the races) | A returned receipt R of a sale of 100 000; another returned receipt S of a certified sale within its window | R's return void and a new receipt of 100 000 on the sale at once; S's return void and S's sale's void (UC-SAL-004) at once | Exactly one of the void `200` and the receipt `201`, the other `422 SAL_RECEIPT_ABOVE_BALANCE`; either the void `200` and then the sale's void `409 SAL_HAS_COLLECTIONS`, or the sale's void request and then the return's void `409 SAL_SALE_NOT_COLLECTABLE` | No deadlock; no sale's posted receipts above its total; `customer_balance_drift()` empty | api |
+| TC-SAL-012-13 | A newer withholding refuses the return's void (E12; slice 14f) | An agent's sale of 600 000; a cheque receipt applying 300 000 withholding 4000, returned; a cash receipt of 100 000 withholding 3000 | Void the return; void the cash receipt; void the return | `409 SAL_VAT_WITHHOLDING_TAKEN` with `receiptId` the cash receipt; `200`; `200` | The receipt `DEVUELTO` after the refusal, `CONTABILIZADO` at the end; no drift | api |
 | TC-SAL-012-12 | Returned again (A2) | A return voided | A second return (UC-SAL-011); `GET /receipts/{id}` | `200`; `200` | `returns` two, newest first, the first `ANULADA` with its reversal; one live return at a time (as the owner role a second live one is refused) | api |
 
 ### UC-SAL-013: List the price changes at sale

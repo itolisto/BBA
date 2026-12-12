@@ -175,6 +175,9 @@ internal enum class TreErrorCode(
     /** BR-TRE-012: who closed the reconciliation cannot reopen it (UC-TRE-024). */
     TRE_REOPEN_BY_CLOSER(422),
 
+    /** BR-TRE-014 as revised (slice 14f): the commission plus the IVA withheld leave the bank nothing (UC-TRE-015 E10). */
+    TRE_SETTLEMENT_VAT_WITHHELD_TOO_HIGH(422),
+
     /** BR-TRE-009: a running balance does not follow from the line before (UC-TRE-009). */
     TRE_STATEMENT_BALANCE_CHAIN(422),
 

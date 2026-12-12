@@ -872,13 +872,20 @@
       "ApplicationRequest" : {
         "properties" : {
           "amount" : {
-            "description" : "Cents, up to the sale's balance",
+            "description" : "Cents, up to the sale's balance, the IVA withheld included",
             "format" : "int64",
             "type" : "integer"
           },
           "saleId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "vatWithheld" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/VatWithholdingRequest"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
         "required" : [ "amount", "saleId" ],
@@ -4043,6 +4050,11 @@
             "description" : "The payout line (above zero) of an imported statement",
             "format" : "uuid",
             "type" : "string"
+          },
+          "vatWithheld" : {
+            "description" : "Slice 14f: cents, 0 or more (absent or null is 0), the IVA the processor withheld; the fee plus it below gross",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           }
         },
         "required" : [ "bankAccountId", "concept", "date", "fee", "gross", "processor", "processorReference", "statementLineId" ],
@@ -4115,7 +4127,7 @@
             } ]
           },
           "net" : {
-            "description" : "Cents: what the bank received, gross less fee",
+            "description" : "Cents: what the bank received, gross less fee less the IVA withheld",
             "format" : "int64",
             "type" : "integer"
           },
@@ -4154,6 +4166,11 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "vatWithheld" : {
+            "description" : "Slice 14f (BR-TRE-014), cents: the IVA the processor withheld (Dr VAT_WITHHELD_RECEIVED); 0 when none",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "version" : {
             "format" : "int64",
             "type" : "integer"
@@ -4174,7 +4191,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "bankAccount", "concept", "createdAt", "date", "entry", "fee", "gross", "id", "net", "processor", "processorReference", "statementLine", "status", "updatedAt", "version" ],
+        "required" : [ "bankAccount", "concept", "createdAt", "date", "entry", "fee", "gross", "id", "net", "processor", "processorReference", "statementLine", "status", "updatedAt", "vatWithheld", "version" ],
         "type" : "object"
       },
       "CashAndBanksTile" : {
@@ -7246,6 +7263,10 @@
           },
           "vatExempt" : {
             "type" : [ "boolean", "null" ]
+          },
+          "vatWithholdingAgent" : {
+            "description" : "BR-CLI-017: an IVA withholding agent; default false; not a sensitive change",
+            "type" : [ "boolean", "null" ]
           }
         },
         "type" : "object"
@@ -7443,12 +7464,16 @@
           "vatExempt" : {
             "type" : "boolean"
           },
+          "vatWithholdingAgent" : {
+            "description" : "BR-CLI-017 (slice 14f): an IVA withholding agent; its receipts may discount the IVA it withholds",
+            "type" : "boolean"
+          },
           "version" : {
             "format" : "int64",
             "type" : "integer"
           }
         },
-        "required" : [ "associate", "code", "createdAt", "creditDays", "creditEnabled", "creditLimit", "customerType", "finalConsumer", "fiscalVerified", "id", "idKind", "legalName", "nit", "segment", "status", "updatedAt", "vatExempt", "version" ],
+        "required" : [ "associate", "code", "createdAt", "creditDays", "creditEnabled", "creditLimit", "customerType", "finalConsumer", "fiscalVerified", "id", "idKind", "legalName", "nit", "segment", "status", "updatedAt", "vatExempt", "vatWithholdingAgent", "version" ],
         "type" : "object"
       },
       "CustomerRound" : {
@@ -19212,7 +19237,7 @@
         "description" : "The part of a receipt applied to one sale",
         "properties" : {
           "amount" : {
-            "description" : "Cents",
+            "description" : "Cents applied to the sale's balance, the IVA withheld included",
             "format" : "int64",
             "type" : "integer"
           },
@@ -19222,6 +19247,13 @@
           },
           "sale" : {
             "$ref" : "#/components/schemas/ReceiptSaleRef"
+          },
+          "vatWithheld" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/VatWithholdingView"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
         "required" : [ "amount", "lineNo", "sale" ],
@@ -19339,7 +19371,7 @@
       "ReceiptRequest" : {
         "properties" : {
           "amount" : {
-            "description" : "Cents: the amount received, equal to the sum of the applications",
+            "description" : "Cents: the money received; with the IVA withheld (slice 14f) it equals the sum of the applications",
             "format" : "int64",
             "type" : "integer"
           },
@@ -19391,7 +19423,7 @@
       "ReceiptResponse" : {
         "properties" : {
           "amount" : {
-            "description" : "Cents",
+            "description" : "Cents: the money received (the entry's line 1)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -19498,6 +19530,11 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "vatWithheld" : {
+            "description" : "Slice 14f (BR-SAL-035), cents: the IVA its applications withhold (line 2, Dr VAT_WITHHELD_RECEIVED); 0 when none",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "version" : {
             "format" : "int64",
             "type" : "integer"
@@ -19517,7 +19554,7 @@
             } ]
           }
         },
-        "required" : [ "amount", "applicationCount", "createdAt", "createdBy", "currency", "customer", "entry", "form", "id", "number", "receiptDate", "recordedBy", "status", "updatedAt", "version" ],
+        "required" : [ "amount", "applicationCount", "createdAt", "createdBy", "currency", "customer", "entry", "form", "id", "number", "receiptDate", "recordedBy", "status", "updatedAt", "vatWithheld", "version" ],
         "type" : "object"
       },
       "ReceiptReturnLineRef" : {
@@ -24920,7 +24957,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -25370,6 +25407,46 @@
           }
         },
         "required" : [ "balance", "earned", "taken" ],
+        "type" : "object"
+      },
+      "VatWithholdingRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents: 1 up to the sale's IVA and the application's amount",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "certificateDate" : {
+            "description" : "The certificate's date: from the sale's date to the receipt's date, never after today",
+            "format" : "date",
+            "type" : "string"
+          },
+          "certificateNumber" : {
+            "description" : "The withholding certificate's number",
+            "maxLength" : 30,
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "certificateDate", "certificateNumber" ],
+        "type" : "object"
+      },
+      "VatWithholdingView" : {
+        "description" : "Slice 14f (BR-SAL-035): the IVA a withholding agent withheld from one sale, with its certificate",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "certificateDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "certificateNumber" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "certificateDate", "certificateNumber" ],
         "type" : "object"
       },
       "VoidBankMovementRequest" : {
@@ -41875,7 +41952,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED" ],
             "type" : "string"
           }
         } ],

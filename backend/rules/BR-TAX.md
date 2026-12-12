@@ -109,12 +109,12 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 ### BR-TAX-011: IVA withholding agents
 | Field | Value |
 |---|---|
-| Statement | A taxpayer designated as IVA withholding agent withholds the percentage the law sets for its category from each purchase, gives the supplier a pre-numbered certificate, and files within the first fifteen business days of the following month. |
-| Source | Prototype: not implemented (text note L5932). Law: Decreto 20-2006 arts. 5-10 (SAT copy 2022-08-23, PARTIAL: Decreto 17-2025 may amend it); Reglamento IVA arts. 44, 49 (SAT copy 2024-05-27) |
+| Statement | A taxpayer designated as IVA withholding agent withholds the percentage the law sets for its category from each purchase, gives the supplier a pre-numbered certificate, and files within the first fifteen business days of the following month. Since slice 14f the company records the IVA its customers withhold from it (BR-SAL-035): the screen suggests 15 % of a sale's IVA when the sale's total is at least Q2,500.00, dated parameters from 2026-01-01 in `tax.api.WithholdingParameters` (`vatWithholdingSuggested`, `vatWithholdingRateBp`), provisional; the company's own withholding as an agent is not built. |
+| Source | Prototype: not implemented (text note L5932). Law: Decreto 20-2006 arts. 5-10 (SAT copy 2022-08-23, PARTIAL: Decreto 17-2025 may amend it); Reglamento IVA arts. 44, 49 (SAT copy 2024-05-27). V231 `vatCandidates122` L26696 (the 15 % and the Q2,500 threshold on the customer's side). The 14f list (a-39 a, provisional), the 14f list taken under the user's standing decision of 2026-12-11, decision 4 |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | Whether the launch tenant is a contribuyente especial (agent at 15 %) is unknown: question for the accountant. Purchases below Q2,500.00 are not retained except for the agents of arts. 2-4 |
-| Last reviewed | 2026-11-09 |
+| Enforced by | The suggestion's parameters: `tax.api.WithholdingParameters` (slice 14f stage 1, 2026-12-11; `WithholdingParametersTest`), shown by UC-SAL-009's form (slice 14f stage 4) |
+| Related / Conflicts | Whether the launch tenant is a contribuyente especial (agent at 15 %) is unknown: question for the accountant. Purchases below Q2,500.00 are not retained except for the agents of arts. 2-4. BR-SAL-035 (the customer's side), a-39 (the rate by agent category, to the accountant) |
+| Last reviewed | 2026-12-11 (slice 14f stage 1: the customer side's suggestion); 2026-11-09 |
 
 ### BR-TAX-012: ISR withholding on employment income
 | Field | Value |

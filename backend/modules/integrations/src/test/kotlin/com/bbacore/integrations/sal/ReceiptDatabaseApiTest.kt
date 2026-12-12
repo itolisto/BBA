@@ -170,7 +170,10 @@ class ReceiptDatabaseApiTest : SaleTestBase() {
         refused("DELETE FROM receipt WHERE id = '$posted'")
 
         // Applications and totals; what a sale's posted receipts hold.
-        refused(*forge(listOf(open to 1_000L), header = mapOf("amount" to "1001")), expect = "its amount is not its applications' sum")
+        refused(
+            *forge(listOf(open to 1_000L), header = mapOf("amount" to "1001")),
+            expect = "its amount plus the IVA withheld is not its applications' sum",
+        )
         refused(*forge(listOf(open to 1_000L), header = mapOf("application_count" to "2")), expect = "but application_count is 2")
         refused(*forge(listOf(otherSale to 1_000L)), expect = "collects a credit sale of its customer")
         refused(*forge(listOf(cash to 1_000L)), expect = "collects a credit sale of its customer")

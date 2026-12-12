@@ -88,6 +88,9 @@ internal enum class CustomerField(
 
     EXEMPTION_DOCUMENT("exemptionDocument", "exemption_document", CustomerFieldKind.TEXT, max = 60, sensitive = true),
     EXEMPTION_VALID_UNTIL("exemptionValidUntil", "exemption_valid_until", CustomerFieldKind.DATE, sensitive = true),
+
+    /** BR-CLI-017 (slice 14f): designated by SAT an IVA withholding agent; audited, not a sensitive change (BR-CLI-004). */
+    VAT_WITHHOLDING_AGENT("vatWithholdingAgent", "vat_withholding_agent", CustomerFieldKind.BOOLEAN, default = false),
     RECEIVABLES_ACCOUNT(
         "receivablesAccountId",
         "receivables_account_id",
@@ -188,6 +191,8 @@ internal data class CustomerResponse(
     val vatExempt: Boolean,
     val exemptionDocument: String?,
     val exemptionValidUntil: LocalDate?,
+    @field:Schema(description = "BR-CLI-017 (slice 14f): an IVA withholding agent; its receipts may discount the IVA it withholds")
+    val vatWithholdingAgent: Boolean,
     @field:Schema(
         description =
             "Read only, derived: `segment` is SOCIO (BR-SAL-024's associate discount at the till); kept until the segment " +
@@ -274,6 +279,8 @@ internal data class CustomerRequest(
     val vatExempt: Boolean?,
     val exemptionDocument: String?,
     val exemptionValidUntil: LocalDate?,
+    @field:Schema(description = "BR-CLI-017: an IVA withholding agent; default false; not a sensitive change")
+    val vatWithholdingAgent: Boolean?,
     val receivablesAccountId: UUID?,
     val salesAccountId: UUID?,
     val vatDebitAccountId: UUID?,

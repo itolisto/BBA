@@ -96,6 +96,7 @@ internal class ReceiptService(
         val reference: String?,
         val currency: String,
         val amount: Long,
+        val vatWithheld: Long,
         val applicationCount: Int,
         val notes: String?,
         val entryId: UUID,
@@ -114,6 +115,7 @@ internal class ReceiptService(
         val lineNo: Int,
         val saleId: UUID,
         val amount: Long,
+        val vatWithheld: VatWithholdingView?,
     )
 
     /** A sale as a receipt sees it. */
@@ -127,6 +129,7 @@ internal class ReceiptService(
         val saleDate: LocalDate,
         val dueDate: LocalDate,
         val total: Long,
+        val vatTotal: Long,
         val felSeries: String?,
         val felNumber: String?,
         val entryId: UUID,
@@ -239,10 +242,14 @@ internal class ReceiptService(
         if (!command.form.bank && PosPermissions.CASH_OPERATE !in session.permissions) {
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PosPermissions.CASH_OPERATE))
         }
-        // Step 3, E5 (BR-SAL-017): the amount received is applied in full, no more and no less.
+        // Step 3, E5 (BR-SAL-017 as revised by 14f): the amount received plus the IVA withheld is applied in full, no more, no less.
         val applied = command.applications.sumOf { it.amount }
-        if (applied != command.amount) {
-            throw ApiException(SalErrorCode.SAL_RECEIPT_UNAPPLIED, mapOf("amount" to command.amount, "applied" to applied))
+        val withheld = command.applications.sumOf { it.vatWithheld?.amount ?: 0L }
+        if (applied != command.amount + withheld) {
+            throw ApiException(
+                SalErrorCode.SAL_RECEIPT_UNAPPLIED,
+                mapOf("amount" to command.amount, "applied" to applied, "vatWithheld" to withheld),
+            )
         }
 
         // Step 4: the sales, locked in id order; each the company's, of the customer and on credit (E3).
@@ -302,6 +309,8 @@ internal class ReceiptService(
                 fieldErrors = listOf(FieldError(RECEIPT_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to latest.toString()))),
             )
         }
+        // Slice 14f (BR-SAL-035): the IVA a customer withholds, under the sales' and the customer's locks.
+        if (withheld > 0) checkWithholdings(command, sales, customer.vatWithholdingAgent)
 
         // Step 6, E7 (BR-SAL-017): each application within its sale's balance, read under the sales' locks.
         val collected = collections.collected(sales.keys)
@@ -337,6 +346,15 @@ internal class ReceiptService(
                 bank.ledgerAccountId
             }
 
+        // Slice 14f (BR-SAL-035, E8): the account the IVA withheld is debited to, read with the other accounts.
+        val withholdingAccount =
+            if (withheld == 0L) {
+                null
+            } else {
+                systemAccounts.accountFor(ROLE_VAT_WITHHELD)
+                    ?: throw ApiException(SalErrorCode.SAL_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_VAT_WITHHELD))
+            }
+
         val now = clock.instant()
         val id = UuidV7.generate(now)
         // Since slice 14b (E16, BR-TRE-018): a transfer's or a deposit's reference once per bank account and kind of voucher; a
@@ -350,8 +368,9 @@ internal class ReceiptService(
         // Step 8: the number.
         val number = numbers.next(SERIES, command.receiptDate.year)
 
-        // Step 9 (BR-SAL-019, BR-JRN-016): the debit of the amount with no dimension, then a credit per application copying line 1 of
-        // its sale's entry (the receivables account the sale debited and the sale's dimensions).
+        // Step 9 (BR-SAL-019, BR-JRN-016): the debit of the amount with no dimension, (14f) the debit of the IVA withheld with none,
+        // then a credit per application copying line 1 of its sale's entry (the receivables account the sale debited and the sale's
+        // dimensions).
         val formText = if (command.form.bank) "${command.form.name} · ${command.reference}" else CASH_DESCRIPTION
         val credits =
             command.applications.map { application ->
@@ -383,7 +402,12 @@ internal class ReceiptService(
                     concept = concept,
                     reference = number,
                     lines =
-                        listOf(PostingLine(accountId = debitAccount, debit = command.amount, credit = 0, description = formText)) + credits,
+                        listOf(PostingLine(accountId = debitAccount, debit = command.amount, credit = 0, description = formText)) +
+                            listOfNotNull(
+                                withholdingAccount?.let {
+                                    PostingLine(accountId = it, debit = withheld, credit = 0, description = WITHHOLDING_DESCRIPTION)
+                                },
+                            ) + credits,
                     actor = session.userId,
                 ),
             )
@@ -393,10 +417,10 @@ internal class ReceiptService(
         jdbc
             .sql(
                 "INSERT INTO receipt (id, tenant_id, number, customer_id, receipt_date, form, bank_account_id, debit_account_id, " +
-                    "reference, amount, application_count, notes, entry_id, cash_session_id, created_at, created_by, updated_at, " +
-                    "updated_by) " +
-                    "VALUES (:id, :tenant, :number, :customer, :date, :form, :bank, :debit, :reference, :amount, :count, :notes, :entry, " +
-                    ":cashSession, :now, :user, :now, :user)",
+                    "reference, amount, vat_withheld, vat_withheld_account_id, application_count, notes, entry_id, cash_session_id, " +
+                    "created_at, created_by, updated_at, updated_by) " +
+                    "VALUES (:id, :tenant, :number, :customer, :date, :form, :bank, :debit, :reference, :amount, :withheld, " +
+                    ":withholdingAccount, :count, :notes, :entry, :cashSession, :now, :user, :now, :user)",
             ).params(
                 mapOf(
                     "id" to id,
@@ -409,6 +433,8 @@ internal class ReceiptService(
                     "debit" to debitAccount,
                     "reference" to command.reference,
                     "amount" to command.amount,
+                    "withheld" to withheld,
+                    "withholdingAccount" to withholdingAccount,
                     "count" to command.applications.size,
                     "notes" to command.notes,
                     "entry" to entry.id,
@@ -420,13 +446,17 @@ internal class ReceiptService(
         command.applications.forEachIndexed { index, application ->
             jdbc
                 .sql(
-                    "INSERT INTO receipt_application (tenant_id, receipt_id, line_no, sale_id, amount) " +
-                        "VALUES (:tenant, :receipt, :lineNo, :sale, :amount)",
+                    "INSERT INTO receipt_application (tenant_id, receipt_id, line_no, sale_id, amount, vat_withheld, " +
+                        "vat_certificate_number, vat_certificate_date) " +
+                        "VALUES (:tenant, :receipt, :lineNo, :sale, :amount, :withheld, :certificate, :certificateDate)",
                 ).param("tenant", tenant)
                 .param("receipt", id)
                 .param("lineNo", index + 1)
                 .param("sale", application.saleId)
                 .param("amount", application.amount)
+                .param("withheld", application.vatWithheld?.amount ?: 0L)
+                .param("certificate", application.vatWithheld?.certificateNumber)
+                .param("certificateDate", application.vatWithheld?.certificateDate)
                 .update()
         }
         audit.write(
@@ -445,10 +475,22 @@ internal class ReceiptService(
                         "bankAccount" to bank?.name,
                         "reference" to command.reference,
                         "amount" to command.amount,
+                        "vatWithheld" to withheld,
                         "entry" to entry.number,
                         "cashSession" to cashSession?.number,
                         "sales" to
-                            command.applications.map { mapOf("sale" to sales.getValue(it.saleId).number, "amount" to it.amount) },
+                            command.applications.map { application ->
+                                mapOf("sale" to sales.getValue(application.saleId).number, "amount" to application.amount) +
+                                    (
+                                        application.vatWithheld?.let {
+                                            mapOf(
+                                                "vatWithheld" to it.amount,
+                                                "certificateNumber" to it.certificateNumber,
+                                                "certificateDate" to it.certificateDate.toString(),
+                                            )
+                                        } ?: emptyMap()
+                                    )
+                            },
                     ),
             ),
         )
@@ -513,6 +555,71 @@ internal class ReceiptService(
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
 
+    /**
+     * Slice 14f (BR-SAL-035), UC-SAL-009 E14..E16 and E3: only a withholding agent's receipt withholds; each withholding at most its
+     * sale's IVA, its certificate dated on or after the sale; no other live receipt withholding the same sale (read under the sales'
+     * locks, which every receipt writer and a return's void take first; `sale_receipts_hold` is the backstop at commit).
+     */
+    private fun checkWithholdings(
+        command: ReceiptCommand,
+        sales: Map<UUID, SaleRow>,
+        agent: Boolean,
+    ) {
+        if (!agent) throw ApiException(SalErrorCode.SAL_VAT_WITHHOLDING_NOT_AGENT)
+        val errors = mutableListOf<FieldError>()
+        command.applications.forEachIndexed { index, application ->
+            val withholding = application.vatWithheld ?: return@forEachIndexed
+            val sale = sales.getValue(application.saleId)
+            if (withholding.amount > sale.vatTotal) {
+                throw ApiException(
+                    SalErrorCode.SAL_VAT_WITHHOLDING_ABOVE_VAT,
+                    mapOf("line" to index + 1, "sale" to sale.number, "vat" to sale.vatTotal),
+                )
+            }
+            if (withholding.certificateDate.isBefore(sale.saleDate)) {
+                errors +=
+                    FieldError(
+                        "$APPLICATIONS[$index].$VAT_WITHHELD.$CERTIFICATE_DATE",
+                        FieldErrorCode.OUT_OF_RANGE,
+                        mapOf("min" to sale.saleDate.toString()),
+                    )
+            }
+        }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        val taken = takenWithholdings(command.applications.filter { it.vatWithheld != null }.map { it.saleId })
+        command.applications.forEachIndexed { index, application ->
+            val receipt = taken[application.saleId] ?: return@forEachIndexed
+            throw ApiException(
+                SalErrorCode.SAL_VAT_WITHHOLDING_TAKEN,
+                mapOf(
+                    "line" to index + 1,
+                    "sale" to sales.getValue(application.saleId).number,
+                    "receiptId" to receipt.first,
+                    "receipt" to receipt.second,
+                ),
+            )
+        }
+    }
+
+    /** The live (`CONTABILIZADO`) receipt that withholds each of [saleIds], if any: its id and number, by sale. */
+    private fun takenWithholdings(saleIds: Collection<UUID>): Map<UUID, Pair<UUID, String>> =
+        if (saleIds.isEmpty()) {
+            emptyMap()
+        } else {
+            jdbc
+                .sql(
+                    "SELECT x.sale_id, r.id, r.number FROM receipt_application x " +
+                        "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id " +
+                        "WHERE x.tenant_id = :tenant AND x.sale_id = ANY(:sales) AND x.vat_withheld > 0 " +
+                        "AND r.status = 'CONTABILIZADO' ORDER BY x.sale_id, r.id",
+                ).param("tenant", TenantContext.require())
+                .param("sales", SqlArrayValue("uuid", *saleIds.distinct().toTypedArray()))
+                .query { rs, _ ->
+                    rs.getObject("sale_id", UUID::class.java) to (rs.getObject("id", UUID::class.java) to rs.getString("number"))
+                }.list()
+                .toMap()
+        }
+
     /** The sales among [ids], locked `FOR NO KEY UPDATE` in id order; an id that is not a sale of the tenant is missing. */
     private fun lockSales(ids: Collection<UUID>): Map<UUID, SaleRow> = saleRows(ids, lock = true)
 
@@ -523,8 +630,8 @@ internal class ReceiptService(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT id, number, customer_id, condition, status, fel_status, sale_date, due_date, total, fel_series, fel_number, " +
-                    "entry_id, debit_account_id FROM sale WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id" +
+                "SELECT id, number, customer_id, condition, status, fel_status, sale_date, due_date, total, vat_total, fel_series, " +
+                    "fel_number, entry_id, debit_account_id FROM sale WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id" +
                     if (lock) " FOR NO KEY UPDATE" else "",
             ).param("tenant", TenantContext.require())
             .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
@@ -539,6 +646,7 @@ internal class ReceiptService(
                     saleDate = rs.getObject("sale_date", LocalDate::class.java),
                     dueDate = rs.getObject("due_date", LocalDate::class.java),
                     total = rs.getLong("total"),
+                    vatTotal = rs.getLong("vat_total"),
                     felSeries = rs.getString("fel_series"),
                     felNumber = rs.getString("fel_number"),
                     entryId = rs.getObject("entry_id", UUID::class.java),
@@ -551,12 +659,25 @@ internal class ReceiptService(
     private fun applications(receiptId: UUID): List<StoredApplication> =
         jdbc
             .sql(
-                "SELECT line_no, sale_id, amount FROM receipt_application WHERE tenant_id = :tenant AND receipt_id = :receipt " +
-                    "ORDER BY line_no",
+                "SELECT line_no, sale_id, amount, vat_withheld, vat_certificate_number, vat_certificate_date FROM receipt_application " +
+                    "WHERE tenant_id = :tenant AND receipt_id = :receipt ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("receipt", receiptId)
-            .query { rs, _ -> StoredApplication(rs.getInt("line_no"), rs.getObject("sale_id", UUID::class.java), rs.getLong("amount")) }
-            .list()
+            .query { rs, _ ->
+                StoredApplication(
+                    lineNo = rs.getInt("line_no"),
+                    saleId = rs.getObject("sale_id", UUID::class.java),
+                    amount = rs.getLong("amount"),
+                    vatWithheld =
+                        rs.getLong("vat_withheld").takeIf { it > 0 }?.let {
+                            VatWithholdingView(
+                                amount = it,
+                                certificateNumber = rs.getString("vat_certificate_number"),
+                                certificateDate = rs.getObject("vat_certificate_date", LocalDate::class.java),
+                            )
+                        },
+                )
+            }.list()
 
     private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
 
@@ -585,6 +706,7 @@ internal class ReceiptService(
             reference = rs.getString("reference"),
             currency = rs.getString("currency"),
             amount = rs.getLong("amount"),
+            vatWithheld = rs.getLong("vat_withheld"),
             applicationCount = rs.getInt("application_count"),
             notes = rs.getString("notes"),
             entryId = rs.getObject("entry_id", UUID::class.java),
@@ -629,6 +751,7 @@ internal class ReceiptService(
                                 felStatus = sale.felStatus,
                             ),
                         amount = application.amount,
+                        vatWithheld = application.vatWithheld,
                     )
                 },
         )
@@ -682,6 +805,7 @@ internal class ReceiptService(
                 debitAccount = account?.let { ReceiptAccountRef(it.id, it.code, it.name) },
                 reference = row.reference,
                 amount = row.amount,
+                vatWithheld = row.vatWithheld,
                 applicationCount = row.applicationCount,
                 notes = row.notes,
                 entry = ReceiptEntryRef(entry.id, entry.number, entry.status),
@@ -715,14 +839,18 @@ internal class ReceiptService(
         const val RECEIPT_DATE = "receiptDate"
         const val APPLICATIONS = "applications"
         const val SALE_ID = "saleId"
+        const val VAT_WITHHELD = "vatWithheld"
+        const val CERTIFICATE_DATE = "certificateDate"
         const val CURRENCY = "GTQ"
         private const val ROLE_CASH = "CASH"
+        private const val ROLE_VAT_WITHHELD = "VAT_WITHHELD_RECEIVED"
+        private const val WITHHOLDING_DESCRIPTION = "IVA retenido por el cliente"
         private const val CASH_DESCRIPTION = "Efectivo"
         private const val MAX_CONCEPT = 200
 
         private const val COLUMNS =
             "id, number, status, customer_id, receipt_date, form, bank_account_id, debit_account_id, reference, currency, amount, " +
-                "application_count, notes, entry_id, cash_session_id, void_reason, voided_at, voided_by, version, created_at, " +
-                "created_by, updated_at, updated_by"
+                "vat_withheld, application_count, notes, entry_id, cash_session_id, void_reason, voided_at, voided_by, version, " +
+                "created_at, created_by, updated_at, updated_by"
     }
 }
