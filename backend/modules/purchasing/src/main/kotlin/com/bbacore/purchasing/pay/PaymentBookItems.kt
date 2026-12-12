@@ -2,6 +2,7 @@ package com.bbacore.purchasing.pay
 
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
+import com.bbacore.partners.api.Employees
 import com.bbacore.partners.api.Suppliers
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.treasury.api.BookItemDetail
@@ -23,6 +24,7 @@ import java.util.UUID
 internal class PaymentBookItems(
     private val jdbc: JdbcClient,
     private val suppliers: Suppliers,
+    private val employees: Employees,
 ) : BookItemDetails {
     override fun details(documents: Collection<DocumentRef>): Map<DocumentRef, BookItemDetail> =
         supplierPayments(documents) + sat(documents) + refunds(documents)
@@ -67,7 +69,8 @@ internal class PaymentBookItems(
         val payments =
             jdbc
                 .sql(
-                    "SELECT id, supplier_id, reference, bank_lot FROM supplier_payment WHERE tenant_id = :tenant AND id = ANY(:ids) " +
+                    "SELECT id, supplier_id, employee_id, reference, " +
+                        "bank_lot FROM supplier_payment WHERE tenant_id = :tenant AND id = ANY(:ids) " +
                         "ORDER BY id",
                 ).param("tenant", TenantContext.require())
                 .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
@@ -75,20 +78,28 @@ internal class PaymentBookItems(
                     PaymentItem(
                         rs.getObject("id", UUID::class.java),
                         rs.getObject("supplier_id", UUID::class.java),
+                        rs.getObject("employee_id", UUID::class.java),
                         rs.getString("reference"),
                         rs.getString("bank_lot"),
                     )
                 }.list()
-        val names = suppliers.find(payments.map { it.supplierId }.distinct()).mapValues { it.value.legalName }
+        val names = suppliers.find(payments.mapNotNull { it.supplierId }.distinct()).mapValues { it.value.legalName }
+        // Since slice 14c-2 an employee's payment shows the employee's name.
+        val employeeNames = employees.byIds(payments.mapNotNull { it.employeeId }.distinct()).mapValues { it.value.name }
         return payments.associate { payment ->
             DocumentRef(DocumentType.SUPPLIER_PAYMENT, payment.id) to
-                BookItemDetail(payment.reference, names[payment.supplierId], payment.lot)
+                BookItemDetail(
+                    payment.reference,
+                    payment.supplierId?.let { names[it] } ?: payment.employeeId?.let { employeeNames[it] },
+                    payment.lot,
+                )
         }
     }
 
     private class PaymentItem(
         val id: UUID,
-        val supplierId: UUID,
+        val supplierId: UUID?,
+        val employeeId: UUID?,
         val reference: String?,
         val lot: String?,
     )

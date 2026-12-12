@@ -978,7 +978,7 @@
             "type" : "array"
           },
           "subjectType" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE" ],
             "type" : "string"
           },
           "submitPermissions" : {
@@ -1009,7 +1009,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE" ],
             "type" : "string"
           }
         },
@@ -10805,6 +10805,77 @@
         "required" : [ "id", "number" ],
         "type" : "object"
       },
+      "EmployeeAdvanceRequest" : {
+        "description" : "The body of an employee advance",
+        "properties" : {
+          "advanceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "purpose" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "advanceDate", "amount", "branchId", "employeeId", "purpose" ],
+        "type" : "object"
+      },
+      "EmployeeAdvanceResponse" : {
+        "description" : "An employee advance (UC-PAY-029 as revised by slice 14c-2, BR-PAY-044)",
+        "properties" : {
+          "advanceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balance" : {
+            "description" : "What it still holds: its amount once paid, less the invoices, refunds and expense report that settle it",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employee" : {
+            "$ref" : "#/components/schemas/EmployeePaymentEmployee"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "purpose" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_PAGO", "PAGADO", "LIQUIDADO", "CANCELADO" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "advanceDate", "amount", "balance", "branchId", "employee", "id", "number", "purpose", "status", "version" ],
+        "type" : "object"
+      },
       "EmployeeListResponse" : {
         "properties" : {
           "items" : {
@@ -10840,6 +10911,134 @@
           }
         },
         "required" : [ "employeeCode", "fileId", "items" ],
+        "type" : "object"
+      },
+      "EmployeePaymentAdvance" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "id", "number" ],
+        "type" : "object"
+      },
+      "EmployeePaymentEmployee" : {
+        "description" : "The employee a payment or an advance is for",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "EmployeePaymentRequest" : {
+        "description" : "The body of a payment to an employee",
+        "properties" : {
+          "advanceIds" : {
+            "description" : "The EMPLEADO advances it pays, each whole (1 to 20)",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "method" : {
+            "enum" : [ "CHEQUE", "ACH", "ELECTRONICO" ],
+            "type" : "string"
+          },
+          "notes" : {
+            "type" : [ "string", "null" ]
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "advanceIds", "bankAccountId", "employeeId", "method", "paymentDate" ],
+        "type" : "object"
+      },
+      "EmployeePaymentResponse" : {
+        "description" : "A payment to an employee (UC-PAY-006..011 as revised by slice 14c-2, BR-PAY-044): only advances, each paid whole",
+        "properties" : {
+          "advances" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EmployeePaymentAdvance"
+            },
+            "type" : "array"
+          },
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "bankAmount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employee" : {
+            "$ref" : "#/components/schemas/EmployeePaymentEmployee"
+          },
+          "entry" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceEntryRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "method" : {
+            "enum" : [ "CHEQUE", "TRANSFERENCIA", "ACH", "ELECTRONICO" ],
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_APROBACION", "CONTABILIZADO", "RECHAZADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "advances", "bankAccountId", "bankAmount", "employee", "id", "method", "number", "paymentDate", "status", "version" ],
         "type" : "object"
       },
       "EmployeeRequest" : {
@@ -11038,7 +11237,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "SUPPLIER_REGULARISATION", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN", "PAYROLL_PAYMENT", "PAYROLL_CONTRIBUTION_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE", "SALE_NOTE" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN", "PAYROLL_PAYMENT", "PAYROLL_CONTRIBUTION_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE", "SALE_NOTE" ],
             "type" : "string"
           }
         },
@@ -11603,6 +11802,323 @@
           }
         },
         "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "ExpenseReportAdvanceRef" : {
+        "description" : "The employee advance a report settles (BR-PAY-045)",
+        "properties" : {
+          "advanceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "amount" : {
+            "description" : "Cents: the advance's amount",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balance" : {
+            "description" : "Cents: what the advance holds now, receipts of a posted report taken off (`advance_balance`)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employee" : {
+            "$ref" : "#/components/schemas/ExpenseReportEmployeeRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`ANT-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_PAGO", "PAGADO", "LIQUIDADO", "CANCELADO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "advanceDate", "amount", "balance", "employee", "id", "number", "status" ],
+        "type" : "object"
+      },
+      "ExpenseReportEmployeeRef" : {
+        "description" : "The employee an advance was given to (BR-PAY-044)",
+        "properties" : {
+          "code" : {
+            "description" : "`EMP-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "ExpenseReportLineRequest" : {
+        "description" : "A receipt in the body of UC-PAY-043",
+        "properties" : {
+          "accountId" : {
+            "description" : "A posting account that no system role, subledger group, bank account or item names (BR-PAY-043's)",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "amount" : {
+            "description" : "Cents, 1 to 1 000 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "description" : {
+            "maxLength" : 200,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "documentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "documentRef" : {
+            "maxLength" : 60,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "issuerName" : {
+            "maxLength" : 120,
+            "minLength" : 1,
+            "type" : [ "string", "null" ]
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "accountId", "amount", "branchId", "description", "documentDate", "documentRef" ],
+        "type" : "object"
+      },
+      "ExpenseReportLineResponse" : {
+        "description" : "A receipt of an expense report (BR-PAY-047)",
+        "properties" : {
+          "account" : {
+            "$ref" : "#/components/schemas/InvoiceAccountRef"
+          },
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branch" : {
+            "$ref" : "#/components/schemas/InvoiceDimensionRef"
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "description" : {
+            "maxLength" : 200,
+            "type" : "string"
+          },
+          "documentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "documentRef" : {
+            "description" : "The receipt's number or series, 1 to 60 characters",
+            "type" : "string"
+          },
+          "issuerName" : {
+            "type" : [ "string", "null" ]
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "project" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "account", "amount", "branch", "description", "documentDate", "documentRef", "lineNo" ],
+        "type" : "object"
+      },
+      "ExpenseReportReasonRequest" : {
+        "description" : "The body of UC-PAY-045 and UC-PAY-046",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 1,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "ExpenseReportRequest" : {
+        "description" : "The body of UC-PAY-043",
+        "properties" : {
+          "advanceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lines" : {
+            "description" : "0 to 100 receipts; none when invoices and refunds alone settled the advance",
+            "items" : {
+              "$ref" : "#/components/schemas/ExpenseReportLineRequest"
+            },
+            "type" : "array"
+          },
+          "reportDate" : {
+            "description" : "Not before the advance's date, not after today in Guatemala",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "advanceId", "lines", "reportDate" ],
+        "type" : "object"
+      },
+      "ExpenseReportResponse" : {
+        "description" : "An expense report of an employee advance (UC-PAY-041..046; BR-PAY-047, slice 14c-2)",
+        "properties" : {
+          "advance" : {
+            "$ref" : "#/components/schemas/ExpenseReportAdvanceRef"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "decidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoicePerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "entry" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceEntryRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "invoices" : {
+            "description" : "UC-PAY-042: the posted invoices that apply the advance, whatever supplier issued them",
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceInvoiceRef"
+            },
+            "type" : "array"
+          },
+          "kind" : {
+            "enum" : [ "ANTICIPO_EMPLEADO" ],
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ExpenseReportLineResponse"
+            },
+            "type" : "array"
+          },
+          "number" : {
+            "description" : "`GAS-YYYY-NNNNNN` (BR-NUM-002), the year of the report's date",
+            "type" : "string"
+          },
+          "refunded" : {
+            "description" : "Cents: what posted refunds returned of the advance",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reportDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reversal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceReversalRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "round" : {
+            "$ref" : "#/components/schemas/PaymentRoundRef"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_APROBACION", "CONTABILIZADO", "RECHAZADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "submittedBy" : {
+            "$ref" : "#/components/schemas/InvoicePerson"
+          },
+          "total" : {
+            "description" : "Cents: the receipts' sum; 0 for a report with none, which only settles an advance emptied by invoices and refunds",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoicePerson"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "advance", "createdAt", "createdBy", "id", "invoices", "kind", "lines", "number", "refunded", "reportDate", "round", "status", "submittedBy", "total", "updatedAt", "version" ],
         "type" : "object"
       },
       "ExtraBillRef" : {
@@ -16397,6 +16913,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseExpenseReportResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ExpenseReportResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseExtraServiceResponse" : {
         "properties" : {
           "items" : {
@@ -17553,7 +18084,7 @@
             "type" : [ "string", "null" ]
           },
           "kind" : {
-            "enum" : [ "APERTURA", "TRASPASO_SALIDA", "TRASPASO_ENTRADA", "COMPRA", "ANULACION_COMPRA", "VENTA", "ANULACION_VENTA", "ANULACION_APERTURA", "AJUSTE_ENTRADA", "AJUSTE_SALIDA", "DEVOLUCION_COMPRA", "ANULACION_DEVOLUCION_COMPRA" ],
+            "enum" : [ "APERTURA", "TRASPASO_SALIDA", "TRASPASO_ENTRADA", "COMPRA", "ANULACION_COMPRA", "VENTA", "ANULACION_VENTA", "ANULACION_APERTURA", "AJUSTE_ENTRADA", "AJUSTE_SALIDA", "DEVOLUCION_COMPRA", "ANULACION_DEVOLUCION_COMPRA", "IMPORTACION", "COSTO_POSTERIOR", "ANULACION_COSTO_POSTERIOR" ],
             "type" : "string"
           },
           "quantityIn" : {
@@ -20396,7 +20927,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_APPROVAL", "PAYROLL_RUN_TO_PAY", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
+            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "EXPENSE_REPORT_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_APPROVAL", "PAYROLL_RUN_TO_PAY", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
             "type" : "string"
           },
           "since" : {
@@ -39304,6 +39835,264 @@
         "tags" : [ "INT" ]
       }
     },
+    "/api/v1/employee-advances" : {
+      "post" : {
+        "operationId" : "createEmployeeAdvance",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EmployeeAdvanceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JsonNode"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-047: Record an advance to an employee, waiting for its payment",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/employee-advances/{id}" : {
+      "get" : {
+        "operationId" : "getEmployeeAdvance",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmployeeAdvanceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-048: See an employee advance with its balance",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/employee-payments" : {
+      "post" : {
+        "operationId" : "prepareEmployeePayment",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EmployeePaymentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JsonNode"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-060: Prepare a payment of employee advances, for another person to approve",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/employee-payments/{id}" : {
+      "get" : {
+        "operationId" : "getEmployeePayment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmployeePaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-061: See a payment to an employee",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/employee-payments/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveEmployeePayment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmployeePaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-062: Approve a payment to an employee, which posts its entry",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/employee-payments/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectEmployeePayment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/JsonNode"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmployeePaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-063: Reject a payment to an employee",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/employee-payments/{id}/void" : {
+      "post" : {
+        "operationId" : "voidEmployeePayment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/JsonNode"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmployeePaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-064: Void a payment to an employee, not one the caller prepared",
+        "tags" : [ "PAY" ]
+      }
+    },
     "/api/v1/employees" : {
       "get" : {
         "operationId" : "listEmployees",
@@ -39747,6 +40536,297 @@
         },
         "summary" : "UC-INT-018: Void a stored exchange rate, by another person, so it can be typed again",
         "tags" : [ "INT" ]
+      }
+    },
+    "/api/v1/expense-reports" : {
+      "get" : {
+        "operationId" : "listExpenseReports",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "advanceId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE_APROBACION", "CONTABILIZADO", "RECHAZADO", "ANULADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Report date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Report date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Part of the GAS number, any case",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`reportDate`, `number`, `total`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseExpenseReportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-041: List the expense reports of employee advances",
+        "tags" : [ "PAY" ]
+      },
+      "post" : {
+        "operationId" : "createExpenseReport",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ExpenseReportRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ExpenseReportResponse"
+                }
+              }
+            },
+            "description" : "The report, pending approval",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PAY-043: Submit an expense report of an employee advance, for another person to approve",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/expense-reports/{id}" : {
+      "get" : {
+        "operationId" : "getExpenseReport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ExpenseReportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-042: See an expense report with its receipts and what else settles its advance",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/expense-reports/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveExpenseReport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ExpenseReportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-044: Approve an expense report, which posts its entry and settles its advance",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/expense-reports/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectExpenseReport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ExpenseReportReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ExpenseReportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-045: Reject an expense report",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/expense-reports/{id}/void" : {
+      "post" : {
+        "operationId" : "voidExpenseReport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ExpenseReportReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ExpenseReportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-046: Void a posted expense report, not one the caller submitted; its advance is open again",
+        "tags" : [ "PAY" ]
       }
     },
     "/api/v1/fiscal-years" : {

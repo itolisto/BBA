@@ -164,8 +164,10 @@ internal class TreasuryTrayService(
                 branch(
                     TrayKind.SUPPLIER_PAYMENT,
                     "'SUPPLIER_PAYMENT', p.id, p.number COLLATE \"C\", p.payment_date, 'SALIDA', p.bank_amount, p.bank_account_id, " +
-                        "NULL::uuid, s.legal_name, ${LIVE_PENDING.format("p.status", "p.status")}, p.status, p.id " +
-                        "FROM supplier_payment p JOIN supplier s ON s.tenant_id = p.tenant_id AND s.id = p.supplier_id " +
+                        "NULL::uuid, coalesce(s.legal_name, e.code), ${LIVE_PENDING.format("p.status", "p.status")}, p.status, p.id " +
+                        // Since slice 14c-2 a payment may be an employee's: the party is its supplier's name or the employee's code.
+                        "FROM supplier_payment p LEFT JOIN supplier s ON s.tenant_id = p.tenant_id AND s.id = p.supplier_id " +
+                        "LEFT JOIN employee e ON e.tenant_id = p.tenant_id AND e.id = p.employee_id " +
                         "WHERE p.tenant_id = :tenant AND p.payment_date BETWEEN :from AND :to",
                 ),
                 branch(

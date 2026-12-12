@@ -162,6 +162,11 @@ class PendingApiTest : AbstractApiTest() {
         c.openRound("IMPORT_CLOSE", c.userId(i))
         c.openRound("STOCK_TRANSFER", c.userId(l))
         c.openRound("STOCK_ADJUSTMENT", c.userId(r))
+        // Slice 14c-2: an expense report's round, seen by a holder of its approval and of advance.read, never by its submitter.
+        val e = c.client("expense_report.approve", "advance.read")
+        val f = c.client("expense_report.approve", "advance.read")
+        val noRead = c.client("expense_report.approve")
+        c.openRound("EXPENSE_REPORT", c.userId(e))
         assertEquals(0L to 1L, p.count("PAYMENT_APPROVAL"))
         assertEquals(1L to 1L, q.count("PAYMENT_APPROVAL"))
         assertEquals(0L to 1L, p.count("SAT_PAYMENT_APPROVAL"), "the preparer of the payment to SAT")
@@ -172,6 +177,9 @@ class PendingApiTest : AbstractApiTest() {
         assertEquals(1L to 1L, m.count("STOCK_TRANSFER_APPROVAL"))
         assertEquals(0L to 1L, r.count("STOCK_ADJUSTMENT_APPROVAL"), "the requester")
         assertEquals(1L to 1L, s.count("STOCK_ADJUSTMENT_APPROVAL"))
+        assertEquals(0L to 1L, e.count("EXPENSE_REPORT_APPROVAL"), "the submitter of the report")
+        assertEquals(1L to 1L, f.count("EXPENSE_REPORT_APPROVAL"))
+        assertEquals(emptyList<Any>(), noRead.lines().filter { it["kind"] == "EXPENSE_REPORT_APPROVAL" }, "without advance.read")
     }
 
     @Test
@@ -395,6 +403,7 @@ class PendingApiTest : AbstractApiTest() {
                                 "SAT_PAYMENT_APPROVAL",
                                 "IMPORT_CLOSE_APPROVAL",
                                 "SUPPLIER_REGULARISATION_APPROVAL",
+                                "EXPENSE_REPORT_APPROVAL",
                                 "BUDGET_APPROVAL",
                                 "FIXED_ASSET_MOVEMENT_APPROVAL",
                                 "STOCK_ADJUSTMENT_APPROVAL",

@@ -16,6 +16,7 @@ internal class PurchasingExportPart : ExportPart {
             "import_file",
             "import_file_advance",
             "import_file_line",
+            "import_late_cost",
             "isr_withholding",
             "purchase_order",
             "purchase_order_line",
@@ -32,5 +33,7 @@ internal class PurchasingExportPart : ExportPart {
             "supplier_payment",
             "supplier_payment_line",
             "supplier_regularisation",
+            "expense_report",
+            "expense_report_line",
         )
 }

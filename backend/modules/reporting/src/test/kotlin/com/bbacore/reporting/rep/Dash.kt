@@ -128,6 +128,8 @@ internal object Profiles {
             "stock_cost.read",
             "stock_transfer.read",
             "supplier_invoice.read",
+            "expense_report.approve",
+            "advance.read",
             "supplier_regularisation.approve",
         )
     val AUDITOR =
@@ -198,6 +200,8 @@ internal object Profiles {
             "supplier.review",
             "supplier_invoice.approve",
             "supplier_invoice.read",
+            "expense_report.approve",
+            "advance.read",
             "supplier_regularisation.approve",
         )
 }

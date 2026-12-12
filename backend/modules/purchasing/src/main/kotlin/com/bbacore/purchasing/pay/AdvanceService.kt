@@ -10,6 +10,7 @@ import com.bbacore.ledger.api.Accounts
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.Dimensions
+import com.bbacore.partners.api.Employees
 import com.bbacore.partners.api.Suppliers
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -47,6 +48,7 @@ import java.util.UUID
 internal class AdvanceService(
     private val jdbc: JdbcClient,
     private val suppliers: Suppliers,
+    private val employees: Employees,
     private val dimensions: Dimensions,
     private val accounts: Accounts,
     private val numbers: NumberSequences,
@@ -93,6 +95,8 @@ internal class AdvanceService(
         val status: AdvanceStatus,
         val accountId: UUID?,
         val version: Long,
+        /** Slice 14c-2: the employee of an `EMPLEADO` advance (BR-PAY-044), null for the other kinds. */
+        val employeeId: UUID? = null,
         /** c-27 a: the order the advance is for; an invoice applies it only when it bills that order (slice 14c-1 part b). */
         val purchaseOrderId: UUID? = null,
     )
@@ -105,7 +109,7 @@ internal class AdvanceService(
         request: ListRequest,
         filter: AdvanceFilter,
     ): ListResponse<AdvanceResponse> {
-        val conditions = mutableListOf("a.tenant_id = :tenant")
+        val conditions = mutableListOf("a.tenant_id = :tenant", "a.kind <> 'EMPLEADO'") // an employee's advance is served apart
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
         filter.supplierId?.let {
             conditions += "a.supplier_id = :supplier"
@@ -330,6 +334,103 @@ internal class AdvanceService(
         return get(id)
     }
 
+    // ---- UC-PAY-029 as revised by slice 14c-2 -------------------------------------------------------------------------------------
+
+    /**
+     * An employee advance (kind `EMPLEADO`, BR-PAY-044): the employee shared-locked (active), the branch shared, the ANT number; the
+     * advance waits for its payment as any other. Served apart from the supplier advances (`EmployeeAdvanceController`).
+     */
+    @Transactional
+    fun createForEmployee(
+        command: EmployeeAdvanceCommand,
+        session: CurrentSession,
+    ): EmployeeAdvanceResponse {
+        val tenant = TenantContext.require()
+        val errors = mutableListOf<FieldError>()
+        val employee = employees.share(command.employeeId)
+        if (employee == null) errors += FieldError("employeeId", FieldErrorCode.REFERENCE_NOT_FOUND)
+        val branch = dimensions.find(DimensionKind.BRANCH, listOf(command.branchId), forShare = true)[command.branchId]
+        when {
+            branch == null -> errors += FieldError(BRANCH_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
+            !branch.active -> errors += FieldError(BRANCH_ID, FieldErrorCode.REFERENCE_INACTIVE)
+        }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        checkNotNull(employee)
+        checkNotNull(branch)
+        if (employee.status != "ACTIVO") {
+            throw ApiException(PayErrorCode.PAY_EMPLOYEE_NOT_ACTIVE, mapOf("employee" to employee.code, "status" to employee.status))
+        }
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        val number = numbers.next(SERIES, command.advanceDate.year)
+        jdbc
+            .sql(
+                "INSERT INTO advance (id, tenant_id, number, kind, employee_id, branch_id, advance_date, currency, amount, purpose, " +
+                    "created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, 'EMPLEADO', :employee, :branch, " +
+                    ":date, 'GTQ', :amount, :purpose, :now, :user, :now, :user)",
+            ).params(
+                mapOf(
+                    "id" to id,
+                    "tenant" to tenant,
+                    "number" to number,
+                    "employee" to employee.id,
+                    "branch" to branch.id,
+                    "date" to command.advanceDate,
+                    "amount" to command.amount,
+                    "purpose" to command.purpose,
+                    "now" to now.toSqlTimestamp(),
+                    "user" to session.userId,
+                ),
+            ).update()
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "advance.create",
+                entityType = ENTITY,
+                entityId = id,
+                after =
+                    mapOf(
+                        "number" to number,
+                        "kind" to AdvanceKind.EMPLEADO.name,
+                        "status" to AdvanceStatus.PENDIENTE_PAGO.name,
+                        "employee" to employee.code,
+                        "branch" to branch.code,
+                        "advanceDate" to command.advanceDate.toString(),
+                        "amount" to command.amount,
+                        "purpose" to command.purpose,
+                    ),
+            ),
+        )
+        return getEmployeeAdvance(id)
+    }
+
+    /** An employee advance by id, with its balance. */
+    @Transactional(readOnly = true)
+    fun getEmployeeAdvance(id: UUID): EmployeeAdvanceResponse =
+        jdbc
+            .sql(
+                "SELECT a.id, a.number, a.status, a.amount, a.advance_date, a.purpose, a.employee_id, a.branch_id, a.version, " +
+                    "advance_balance(a.tenant_id, a.id) AS balance FROM advance a WHERE a.tenant_id = :tenant AND a.id = :id " +
+                    "AND a.kind = 'EMPLEADO'",
+            ).param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ ->
+                val employee = checkNotNull(employees.find(rs.getObject("employee_id", UUID::class.java))) { "a foreign key" }
+                EmployeeAdvanceResponse(
+                    id = rs.getObject("id", UUID::class.java),
+                    number = rs.getString("number"),
+                    status = AdvanceStatus.valueOf(rs.getString("status")),
+                    employee = EmployeePaymentEmployee(employee.id, employee.code, employee.name),
+                    branchId = rs.getObject("branch_id", UUID::class.java),
+                    advanceDate = rs.getObject("advance_date", LocalDate::class.java),
+                    amount = rs.getLong("amount"),
+                    balance = rs.getLong("balance"),
+                    purpose = rs.getString("purpose"),
+                    version = rs.getLong("version"),
+                )
+            }.optional()
+            .orElseThrow { ApiException(GenericErrorCode.RESOURCE_NOT_FOUND) }
+
     // ---- UC-PAY-040 ---------------------------------------------------------------------------------------------------------------
 
     /** UC-PAY-040. The step and flow numbers are the use case's. */
@@ -378,7 +479,8 @@ internal class AdvanceService(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT id, number, kind, supplier_id, branch_id, advance_date, amount, status, account_id, version, purchase_order_id " +
+                "SELECT id, number, kind, supplier_id, employee_id, branch_id, advance_date, amount, status, account_id, version, " +
+                    "purchase_order_id " +
                     "FROM advance " +
                     "WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE",
             ).param("tenant", TenantContext.require())
@@ -395,6 +497,7 @@ internal class AdvanceService(
                     status = AdvanceStatus.valueOf(rs.getString("status")),
                     accountId = rs.getObject("account_id", UUID::class.java),
                     version = rs.getLong("version"),
+                    employeeId = rs.getObject("employee_id", UUID::class.java),
                     purchaseOrderId = rs.getObject("purchase_order_id", UUID::class.java),
                 )
             }.list()
@@ -496,6 +599,18 @@ internal class AdvanceService(
         session: CurrentSession,
     ) = update(advance.id, advance.version, "status = 'PENDIENTE_PAGO'", emptyMap(), session)
 
+    /** BR-PAY-047: the locked employee [advance] settled by an approved expense report (`PAGADO` to `LIQUIDADO`). */
+    fun markSettled(
+        advance: Locked,
+        session: CurrentSession,
+    ) = update(advance.id, advance.version, "status = 'LIQUIDADO'", emptyMap(), session)
+
+    /** BR-PAY-047: the locked employee [advance] open again, its report voided (`LIQUIDADO` back to `PAGADO`). */
+    fun markReopened(
+        advance: Locked,
+        session: CurrentSession,
+    ) = update(advance.id, advance.version, "status = 'PAGADO'", emptyMap(), session)
+
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
 
     private class OrderRow(
@@ -539,8 +654,10 @@ internal class AdvanceService(
         lock: Boolean,
     ): Row? =
         jdbc
-            .sql("SELECT $COLUMNS FROM advance a WHERE a.tenant_id = :tenant AND a.id = :id" + if (lock) " FOR NO KEY UPDATE" else "")
-            .param("tenant", TenantContext.require())
+            .sql(
+                "SELECT $COLUMNS FROM advance a WHERE a.tenant_id = :tenant AND a.id = :id AND a.kind <> 'EMPLEADO'" +
+                    if (lock) " FOR NO KEY UPDATE" else "",
+            ).param("tenant", TenantContext.require())
             .param("id", id)
             .query { rs, _ -> row(rs) }
             .optional()

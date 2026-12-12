@@ -159,6 +159,13 @@ enum class DocumentType(
     SUPPLIER_REGULARISATION(PostingOrigin.PURCHASING),
 
     /**
+     * An employee advance's expense report (UC-PAY-044, slice 14c-2; BR-PAY-047): its entry `CO`, posted when another person approves it,
+     * debits each receipt's account and credits the account the advance lives on (the proof is the migration
+     * `pay_employee_advance_expense_report`). A report with no receipts posts nothing. Voided by UC-PAY-046.
+     */
+    EXPENSE_REPORT(PostingOrigin.PURCHASING),
+
+    /**
      * An import file's DUCA (UC-PUR-024, slice 16c): its entry `CO` debits the DAI to the account of the role `ADVANCES` and the IVA
      * to the credit account and credits the role `DUCA_PAYABLE`'s for their sum, each line with the file's branch (BR-PUR-017; the
      * proof is the migration `pur_import_file`). Voided by UC-PUR-025.
