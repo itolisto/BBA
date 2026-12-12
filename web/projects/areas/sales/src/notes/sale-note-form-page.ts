@@ -51,6 +51,7 @@ import {
   annulmentFits,
   annulmentReturnsStock,
   cashNoteOffered,
+  noteReasonsFor,
   creditNoteOffered,
   type NoteRefund,
   REFERENCE_PATTERN,
@@ -202,7 +203,9 @@ export class SaleNoteFormPage implements OnInit {
 
   protected readonly reasonLength = NOTE_REASON_LENGTH;
   protected readonly formatMoney = formatMoney;
-  protected readonly reasonOptions: SelectOption[] = SALE_NOTE_REASONS.map((value) => ({ value, label: this.label(`noteReason.${value}`, value) }));
+  protected readonly reasonOptions = computed<SelectOption[]>(() =>
+    noteReasonsFor(this.sale()?.kind).map((value) => ({ value, label: this.label(`noteReason.${value}`, value) }))
+  );
 
   private readonly groupChanges = toSignal(this.group.valueChanges.pipe(startWith(null)));
 
@@ -241,7 +244,10 @@ export class SaleNoteFormPage implements OnInit {
   protected readonly open = computed(() => {
     const sale = this.sale();
     if (!sale) return 0;
-    return sale.condition === 'CONTADO' ? this.rooms().reduce((sum, room) => sum + room.availableAmount, 0) : openBalance(sale, this.notes());
+    if (sale.condition !== 'CONTADO') return openBalance(sale, this.notes());
+    const rooms = this.rooms().reduce((sum, room) => sum + room.availableAmount, 0);
+    // A customer's advance also holds what its applications took (UC-SAL-036 A3): its balance is the ceiling.
+    return sale.kind === 'ANTICIPO' ? Math.min(rooms, sale.advanceBalance ?? rooms) : rooms;
   });
   protected readonly dateMin = computed(() => this.sale()?.saleDate ?? null);
   protected readonly dateMax = computed(() => {
@@ -342,6 +348,7 @@ export class SaleNoteFormPage implements OnInit {
       if (generation !== this.generation) return;
       for (const _line of sale.lines ?? []) this.lines.push(newLine());
       this.noteDate.setValue(noteDateMax(sale.saleDate, this.today));
+      if (!noteReasonsFor(sale.kind).includes(this.reasonKind.value as SaleNoteReasonKind)) this.reasonKind.setValue('DESCUENTO');
       this.detail.set({ state: 'ready', sale, notes });
       this.reference.setValue('');
       this.bankAccountId.setValue(null);

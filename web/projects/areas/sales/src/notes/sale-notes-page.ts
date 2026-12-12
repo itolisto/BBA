@@ -89,6 +89,13 @@ const SIZE = 50;
             [label]="'sales.saleNotes.new' | translate"
             (clicked)="create()"
           />
+          <bba-button
+            variant="outlined"
+            icon="receipt"
+            data-testid="new-debit-note"
+            [label]="'sales.saleNotes.newDebit' | translate"
+            (clicked)="createDebit()"
+          />
         }
       </div>
     </bba-page-header>
@@ -439,6 +446,10 @@ export class SaleNotesPage implements OnInit {
     this.to.setValue('', { emitEvent: false });
     this.searchKey.update((key) => key + 1);
     this.navigate({ tipo: null, estado: null, venta: null, cliente: null, sucursal: null, desde: null, hasta: null, q: null, pagina: null });
+  }
+
+  protected createDebit(): void {
+    void this.router.navigate(['/ventas/notas-de-credito-y-debito/nueva-debito']);
   }
 
   protected create(): void {

@@ -70,7 +70,7 @@ internal class JdbcSaleLineFacts(
      * the lines that name their sale line's product. A note counts while it is `AUTORIZADA`; a note cancelled with its goods kept in
      * stock (`stock_kept`, BR-SAL-043) counts for its goods and their cost only: the stock came back and its cost entry stands, but
      * its revenue entry was reversed. The cost is what the returned goods' movements took back in (`DEVOLUCION_VENTA`). A debit note
-     * adds no goods and is not built yet (stage 5).
+     * adds no goods; its lines' base counts as a negative credit (stage 5).
      */
     private fun notes(
         from: LocalDate,
@@ -79,15 +79,18 @@ internal class JdbcSaleLineFacts(
     ): List<NoteSums> {
         val branch = if (branchId == null) "" else "AND n.branch_id = :branch "
         val live = "n.type = 'NCV' AND (n.status = 'AUTORIZADA' OR (n.status = 'ANULADA' AND n.stock_kept)) "
+        val liveLines = "n.type IN ('NCV', 'NDV') AND (n.status = 'AUTORIZADA' OR (n.status = 'ANULADA' AND n.stock_kept)) "
         val range = "n.note_date BETWEEN :from AND :to "
         val lines =
             jdbc
                 .sql(
                     "SELECT l.product_id, l.product_kind, sum(nl.quantity_returned) AS quantity, " +
-                        "coalesce(sum(nl.base) FILTER (WHERE n.status = 'AUTORIZADA'), 0) AS base " +
+                        // Stage 5: a debit note raises the sales' base of its lines (a negative credit), and returns no goods.
+                        "coalesce(sum(CASE n.type WHEN 'NDV' THEN -nl.base ELSE nl.base END) FILTER (WHERE n.status = 'AUTORIZADA'), 0) " +
+                        "AS base " +
                         "FROM sale_note n JOIN sale_note_line nl ON nl.tenant_id = n.tenant_id AND nl.note_id = n.id " +
                         "JOIN sale_line l ON l.tenant_id = nl.tenant_id AND l.sale_id = nl.sale_id AND l.line_no = nl.sale_line_no " +
-                        "WHERE n.tenant_id = :tenant AND $live AND $range $branch AND l.product_id IS NOT NULL " +
+                        "WHERE n.tenant_id = :tenant AND $liveLines AND $range $branch AND l.product_id IS NOT NULL " +
                         "GROUP BY l.product_id, l.product_kind ORDER BY l.product_id, l.product_kind",
                 ).param("tenant", TenantContext.require())
                 .param("from", from)

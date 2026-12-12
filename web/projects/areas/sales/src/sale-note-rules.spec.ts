@@ -9,6 +9,11 @@ import {
   cashNoteOffered,
   creditNoteOffered,
   creditTotal,
+  debitBody,
+  debitDueDate,
+  debitNoteOffered,
+  debitTotal,
+  debitableLines,
   estimatedCredit,
   lineInputOf,
   linePath,
@@ -18,6 +23,7 @@ import {
   noteDateMax,
   noteDeadline,
   noteOffers,
+  noteReasonsFor,
   noteSearchOf,
   openBalance,
   rowOfRefusal,
@@ -150,6 +156,11 @@ describe('lineRooms (BR-SAL-044, BR-SAL-039)', () => {
     expect(rooms[1]).toMatchObject({ takenAmount: 10_000, takenQuantity: 0, availableAmount: 40_000, availableQuantity: 1000 });
   });
 
+  it('gives a debit note no room: it raises what is owed and takes nothing from a line', () => {
+    const [room] = lineRooms([SERVICE], [{ type: 'NDV', status: 'AUTORIZADA', lines: [{ saleLineNo: 2, amount: 20_000, quantityReturned: 0 }] }]);
+    expect(room).toMatchObject({ takenAmount: 0, availableAmount: 50_000 });
+  });
+
   it('never goes below zero', () => {
     const [room] = lineRooms([SERVICE], [{ status: 'AUTORIZADA', lines: [{ saleLineNo: 2, amount: 60_000, quantityReturned: 0 }] }]);
     expect(room.availableAmount).toBe(0);
@@ -256,6 +267,14 @@ describe('noteBody (UC-SAL-036)', () => {
     expect(cashNoteOffered({ ...cashSale, felStatus: 'PENDIENTE' }, true)).toBe(false);
   });
 
+  it("offers a note on a customer's advance, for an error or a discount only (UC-SAL-036 A3)", () => {
+    const advance = { status: 'EMITIDA', felStatus: 'CERTIFICADO', condition: 'CONTADO', kind: 'ANTICIPO', assetSale: false } as const;
+    expect(cashNoteOffered(advance, true)).toBe(true);
+    expect(noteReasonsFor('ANTICIPO')).toEqual(['DESCUENTO', 'ERROR']);
+    expect(noteReasonsFor('VENTA')).toEqual(['DEVOLUCION', 'DESCUENTO', 'ERROR', 'ANULACION']);
+    expect(noteReasonsFor(undefined)).toHaveLength(4);
+  });
+
   it('leaves out a line with nothing or zero typed', () => {
     expect(noteBody(header, [{ saleLineNo: 1, kind: 'SERVICIO', quantity: null, amount: 0 }]).body.lines).toEqual([]);
   });
@@ -313,5 +332,60 @@ describe('a refusal names its line', () => {
   it('reads an API field path of a line', () => {
     expect(linePath('lines[2].amount')).toEqual({ index: 2, field: 'amount' });
     expect(linePath('reason')).toEqual({ index: null, field: 'reason' });
+  });
+});
+
+describe('the debit note (UC-SAL-037, BR-SAL-041)', () => {
+  const sale = {
+    status: 'EMITIDA',
+    felStatus: 'CERTIFICADO',
+    kind: 'VENTA',
+    assetSale: false,
+    advanceApplied: 0,
+    receiver: { idKind: 'NIT' }
+  } as const;
+
+  it('offers a certified sale, cash or credit, that is no advance, asset sale or consumer final', () => {
+    expect(debitNoteOffered(sale, true)).toBe(true);
+    expect(debitNoteOffered(sale, false)).toBe(false);
+    expect(debitNoteOffered({ ...sale, kind: 'ANTICIPO' }, true)).toBe(false);
+    expect(debitNoteOffered({ ...sale, assetSale: true }, true)).toBe(false);
+    expect(debitNoteOffered({ ...sale, advanceApplied: 100 }, true)).toBe(false);
+    expect(debitNoteOffered({ ...sale, receiver: { idKind: 'CF' } }, true)).toBe(false);
+    expect(debitNoteOffered({ ...sale, felStatus: 'PENDIENTE' }, true)).toBe(false);
+  });
+
+  it('charges only the lines that carry a credit', () => {
+    const lines = [
+      { lineNo: 1, base: 8_929, vat: 1_071 },
+      { lineNo: 2, base: 0, vat: 0 }
+    ] as unknown as Parameters<typeof debitableLines>[0]['lines'];
+    expect(debitableLines({ lines })).toEqual([{ lineNo: 1, net: 10_000 }]);
+  });
+
+  it('sends the lines with an amount, with their rows, and sums them', () => {
+    const drafts = [
+      { saleLineNo: 1, amount: 500 },
+      { saleLineNo: 2, amount: null },
+      { saleLineNo: 3, amount: 250 }
+    ];
+    const { body, rows } = debitBody({ saleId: ID, reasonKind: 'ERROR', reason: '  Precio mal digitado ', noteDate: '2026-12-01' }, drafts);
+    expect(body).toEqual({
+      saleId: ID,
+      reasonKind: 'ERROR',
+      reason: 'Precio mal digitado',
+      noteDate: '2026-12-01',
+      lines: [
+        { saleLineNo: 1, amount: 500 },
+        { saleLineNo: 3, amount: 250 }
+      ]
+    });
+    expect(rows).toEqual([0, 2]);
+    expect(debitTotal(drafts)).toBe(750);
+  });
+
+  it('is due on its date plus the customer credit days', () => {
+    expect(debitDueDate('2026-12-01', 30)).toBe('2026-12-31');
+    expect(debitDueDate('2026-12-01', 0)).toBe('2026-12-01');
   });
 });

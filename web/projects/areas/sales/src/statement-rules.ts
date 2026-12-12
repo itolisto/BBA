@@ -24,6 +24,9 @@ export const CUSTOMER_MOVEMENT_KINDS: readonly CustomerMovementKind[] = [
   'NOTE_ABONO_VOID',
   'SALE_NOTE',
   'SALE_NOTE_VOID',
+  // Slice 15d stage 5: the debit note, a receivable of its own.
+  'DEBIT_NOTE',
+  'DEBIT_NOTE_VOID',
   'PAYROLL_DEDUCTION',
   'PAYROLL_DEDUCTION_RELEASE'
 ];
@@ -90,6 +93,7 @@ export function documentRoute(movement: Pick<CustomerStatementMovement, 'documen
     case 'NOTE':
       return ['/ventas/notas-de-cargo-y-abono', movement.documentId];
     case 'SALE_NOTE':
+    case 'DEBIT_NOTE':
       return ['/ventas/notas-de-credito-y-debito', movement.documentId];
     default:
       return ['/ventas', movement.documentId];

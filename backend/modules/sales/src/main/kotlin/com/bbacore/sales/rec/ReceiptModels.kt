@@ -2,6 +2,7 @@ package com.bbacore.sales.rec
 
 import com.bbacore.platform.api.list.PageInfo
 import com.bbacore.sales.sal.FelStatus
+import com.bbacore.sales.sal.SaleNoteStatus
 import com.bbacore.sales.sal.SaleStatus
 import com.bbacore.treasury.api.VoucherKind
 import com.fasterxml.jackson.annotation.JsonInclude
@@ -60,6 +61,8 @@ internal class ApplicationCommand(
     val vatWithheld: VatWithholdingCommand? = null,
     /** Slice 15c (BR-SAL-017 as revised): the cargo collected, a customer note of kind CARGO that is posted. */
     val customerNoteId: UUID? = null,
+    /** Slice 15d stage 5 (BR-SAL-041): the debit note collected, an NDV authorised and certified. */
+    val saleNoteId: UUID? = null,
 )
 
 /** Slice 14f (BR-SAL-035): the IVA a withholding agent withheld from one sale, with its certificate. */
@@ -176,6 +179,24 @@ internal data class ReceiptNoteRef(
     val status: CustomerNoteStatus,
 )
 
+@Schema(description = "Slice 15d stage 5 (BR-SAL-041): the debit note an application collects, with its balance now")
+internal data class ReceiptDebitNoteRef(
+    val id: UUID,
+    val number: String,
+    val noteDate: LocalDate,
+    val dueDate: LocalDate,
+    @field:Schema(description = "Cents") val total: Long,
+    @field:Schema(description = "Cents: its total less what its posted receipts collected, now") val balance: Long,
+    val status: SaleNoteStatus,
+)
+
+@Schema(description = "The part of a receipt applied to one debit note (slice 15d stage 5); numbered with the sales' lines")
+internal data class ReceiptDebitApplicationView(
+    val lineNo: Int,
+    val note: ReceiptDebitNoteRef,
+    @field:Schema(description = "Cents applied to the debit note's balance") val amount: Long,
+)
+
 @Schema(description = "The part of a receipt applied to one cargo (slice 15c); numbered with the sales' lines")
 internal data class ReceiptNoteApplicationView(
     val lineNo: Int,
@@ -241,6 +262,10 @@ internal data class ReceiptResponse(
     val applications: List<ReceiptApplicationView>? = null,
     @field:Schema(description = "Slice 15c, UC-SAL-008 and the writes only: the applications to cargos in order; null in the list")
     val noteApplications: List<ReceiptNoteApplicationView>? = null,
+    @field:Schema(
+        description = "Slice 15d stage 5, UC-SAL-008 and the writes only: the applications to debit notes in order; null in the list",
+    )
+    val debitApplications: List<ReceiptDebitApplicationView>? = null,
     @field:Schema(description = "10a-2: the live return of a DEVUELTO receipt (UC-SAL-011), else null")
     @field:JsonProperty("return")
     val liveReturn: ReceiptReturnView? = null,
@@ -348,9 +373,11 @@ internal data class ReceiptRequest(
 )
 
 internal data class ApplicationRequest(
-    @field:Schema(description = "The credit sale collected; exactly one of `saleId` and `customerNoteId`") val saleId: UUID?,
+    @field:Schema(description = "The credit sale collected; exactly one of `saleId`, `customerNoteId` and `saleNoteId`") val saleId: UUID?,
     @field:Schema(description = "Slice 15c (BR-SAL-017 as revised): the posted cargo collected instead of a sale")
     val customerNoteId: UUID? = null,
+    @field:Schema(description = "Slice 15d stage 5 (BR-SAL-041): the authorised, certified debit note collected instead of a sale")
+    val saleNoteId: UUID? = null,
     @field:Schema(description = "Cents, up to the document's balance, the IVA withheld included") val amount: Long,
     @field:Schema(description = "Slice 14f (BR-SAL-035): only for a withholding agent's sale, at most one live per sale")
     val vatWithheld: VatWithholdingRequest?,

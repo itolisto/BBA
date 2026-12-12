@@ -72,6 +72,8 @@ internal class ReceiptReturnService(
     private val collections: SaleCollections,
     /** Since slice 15c: the cargos a receipt collected (BR-SAL-036). */
     private val noteRows: CustomerNoteRows,
+    /** Since slice 15d stage 5: the debit notes a receipt collected, locked before the sales. */
+    private val debitRows: DebitNoteRows,
     private val feeHolds: FeeNoteHolds,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -98,6 +100,7 @@ internal class ReceiptReturnService(
         val lineNo: Int,
         val saleId: UUID?,
         val noteId: UUID?,
+        val debitId: UUID?,
         val amount: Long,
         val vatWithheld: Long,
     )
@@ -147,6 +150,7 @@ internal class ReceiptReturnService(
         }
         // Step 4: its sales in id order, the customer, the receipt's bank account FOR SHARE (it has movements since the receipt).
         val applications = applications(receiptId)
+        val debitNotes = debitRows.lock(applications.mapNotNull { it.debitId })
         val sales = lockSales(applications.mapNotNull { it.saleId })
         val notes = noteRows.lock(applications.mapNotNull { it.noteId })
         val customer = checkNotNull(customers.lock(receipt.customerId)) { "a receipt's customer exists (a foreign key)" }
@@ -209,10 +213,10 @@ internal class ReceiptReturnService(
                     credit = 0,
                     description =
                         "Cheque devuelto, " +
-                            if (application.saleId != null) {
-                                "factura ${sales.getValue(application.saleId).number}"
-                            } else {
-                                "nota ${notes.getValue(checkNotNull(application.noteId)).number}"
+                            when {
+                                application.saleId != null -> "factura ${sales.getValue(application.saleId).number}"
+                                application.debitId != null -> "nota de débito ${debitNotes.getValue(application.debitId).number}"
+                                else -> "nota ${notes.getValue(checkNotNull(application.noteId)).number}"
                             },
                     branchId = credit.branchId,
                     costCenterId = credit.costCenterId,
@@ -305,6 +309,10 @@ internal class ReceiptReturnService(
                             applications.mapNotNull { a ->
                                 a.noteId?.let { mapOf("note" to notes.getValue(it).number, "amount" to a.amount) }
                             },
+                        "debitNotes" to
+                            applications.mapNotNull { a ->
+                                a.debitId?.let { mapOf("note" to debitNotes.getValue(it).number, "amount" to a.amount) }
+                            },
                     ),
             ),
         )
@@ -333,8 +341,33 @@ internal class ReceiptReturnService(
         // Step 4: its sales in id order, each a live certified sale (E8) whose balance, read under its lock, takes its application
         // again (E7); then the customer.
         val applications = applications(receiptId)
+        val debitNotes = debitRows.lock(applications.mapNotNull { it.debitId })
         val sales = lockSales(applications.mapNotNull { it.saleId })
         val notes = noteRows.lock(applications.mapNotNull { it.noteId })
+        // Slice 15d stage 5 (BR-SAL-041): a debit note is collected again only while authorised and certified, and within its balance
+        // (the database's receipt_check and sale_note_holds are the backstop).
+        val debitCollected = debitRows.collected(debitNotes.keys)
+        applications.forEach { application ->
+            val debit = application.debitId?.let { debitNotes.getValue(it) } ?: return@forEach
+            if (!debit.collectable) {
+                throw ApiException(
+                    SalErrorCode.SAL_SALE_NOT_COLLECTABLE,
+                    mapOf(
+                        "line" to application.lineNo,
+                        "sale" to debit.number,
+                        "status" to debit.status,
+                        "felStatus" to debit.felStatus?.name,
+                    ),
+                )
+            }
+            val balance = debit.total - (debitCollected[debit.id] ?: 0)
+            if (application.amount > balance) {
+                throw ApiException(
+                    SalErrorCode.SAL_RECEIPT_ABOVE_BALANCE,
+                    mapOf("line" to application.lineNo, "note" to debit.number, "balance" to balance, "amount" to application.amount),
+                )
+            }
+        }
         // Slice 15c: a cargo is collected again only while posted (the database's receipt_check is the backstop).
         applications.forEach { application ->
             val note = application.noteId?.let { notes.getValue(it) } ?: return@forEach
@@ -533,7 +566,7 @@ internal class ReceiptReturnService(
     private fun applications(receiptId: UUID): List<Application> =
         jdbc
             .sql(
-                "SELECT line_no, sale_id, customer_note_id, amount, vat_withheld FROM receipt_application " +
+                "SELECT line_no, sale_id, customer_note_id, sale_note_id, amount, vat_withheld FROM receipt_application " +
                     "WHERE tenant_id = :tenant AND receipt_id = :receipt ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("receipt", receiptId)
@@ -542,6 +575,7 @@ internal class ReceiptReturnService(
                     rs.getInt("line_no"),
                     rs.getObject("sale_id", UUID::class.java),
                     rs.getObject("customer_note_id", UUID::class.java),
+                    rs.getObject("sale_note_id", UUID::class.java),
                     rs.getLong("amount"),
                     rs.getLong("vat_withheld"),
                 )

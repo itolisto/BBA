@@ -401,6 +401,7 @@ internal class ReceiptController(
                         MAX_APPLICATIONS,
                         SALE_ID,
                         CUSTOMER_NOTE_ID,
+                        SALE_NOTE_ID,
                         AMOUNT,
                         VAT_WITHHELD,
                     )?.also { if (it.isEmpty()) extra += applicationsOutOfRange() }
@@ -411,15 +412,26 @@ internal class ReceiptController(
                 // Slice 15c (BR-SAL-017 as revised): the target is a sale or a cargo, exactly one of the two.
                 val sale = application.optionalUuid(SALE_ID)
                 val note = application.optionalUuid(CUSTOMER_NOTE_ID)
+                val debit = application.optionalUuid(SALE_NOTE_ID)
                 val applied = application.integer(AMOUNT, 1, MAX_AMOUNT)
-                val target = sale ?: note
-                if (sale == null && note == null) extra += FieldError("$APPLICATIONS[$index].$SALE_ID", FieldErrorCode.REQUIRED)
-                if (sale != null && note != null) {
+                val target = sale ?: note ?: debit
+                val named = listOfNotNull(sale, note, debit).size
+                if (named == 0) extra += FieldError("$APPLICATIONS[$index].$SALE_ID", FieldErrorCode.REQUIRED)
+                if (named > 1) {
                     extra += FieldError("$APPLICATIONS[$index].$CUSTOMER_NOTE_ID", FieldErrorCode.NOT_ALLOWED_VALUE)
                 }
                 if (target != null && !seen.add(target)) {
                     extra +=
-                        FieldError("$APPLICATIONS[$index].${if (sale != null) SALE_ID else CUSTOMER_NOTE_ID}", FieldErrorCode.NOT_UNIQUE)
+                        FieldError(
+                            "$APPLICATIONS[$index].${if (sale != null) {
+                                SALE_ID
+                            } else if (note != null) {
+                                CUSTOMER_NOTE_ID
+                            } else {
+                                SALE_NOTE_ID
+                            }}",
+                            FieldErrorCode.NOT_UNIQUE,
+                        )
                 }
                 // Slice 14f (BR-SAL-035): an optional withholding, 1 cent up to the application's amount, with its certificate
                 // dated on or before the receipt and today (its sale's date is the service's check, under the sale's lock).
@@ -451,15 +463,15 @@ internal class ReceiptController(
                         }
                     }
                 // The IVA withheld is a sale's alone (BR-SAL-035).
-                if (note != null && sentWithholding) {
+                if ((note != null || debit != null) && sentWithholding) {
                     extra += FieldError("$APPLICATIONS[$index].$VAT_WITHHELD", FieldErrorCode.NOT_ALLOWED_VALUE)
                 }
-                if ((sale == null) != (note == null) &&
+                if (named == 1 &&
                     applied != null &&
                     (!sentWithholding || withholding != null) &&
-                    (note == null || !sentWithholding)
+                    (sale != null || !sentWithholding)
                 ) {
-                    ApplicationCommand(sale, applied, withholding, note)
+                    ApplicationCommand(sale, applied, withholding, note, debit)
                 } else {
                     null
                 }
@@ -549,6 +561,7 @@ internal class ReceiptController(
         const val MAX_CERTIFICATE = 30
         const val SALE_ID = "saleId"
         const val CUSTOMER_NOTE_ID = "customerNoteId"
+        const val SALE_NOTE_ID = "saleNoteId"
         const val REASON = "reason"
         const val STATEMENT_LINE_ID = "statementLineId"
         const val DATE = "date"

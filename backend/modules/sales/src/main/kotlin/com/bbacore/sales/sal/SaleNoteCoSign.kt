@@ -48,7 +48,7 @@ internal class SaleNoteCoSign(
         val total = subject.integer(SaleNoteCoSignBounds.TOTAL, 1, SaleService.MAX_TOTAL)
         subject.validate()
         val errors = mutableListOf<FieldError>()
-        val refund = SaleNoteRefund.entries.firstOrNull { it.name == form }
+        val refund = SaleNoteRefund.entries.firstOrNull { it.name == form && it != SaleNoteRefund.NINGUNO }
         if (refund == null) errors += FieldError("subject.${SaleNoteCoSignBounds.REFUND_FORM}", FieldErrorCode.NOT_ALLOWED_VALUE)
         val sale = reads.find(checkNotNull(saleId), lock = false)
         if (sale == null) {

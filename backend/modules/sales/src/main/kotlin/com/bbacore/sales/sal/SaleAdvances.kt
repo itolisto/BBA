@@ -24,9 +24,11 @@ internal class AdvanceRow(
     val baseTotal: Long,
     val vatTotal: Long,
     val used: AdvanceUse,
+    /** The authorised credit notes' total on the advance (slice 15d stage 5, UC-SAL-036 A3, BR-SAL-033). */
+    val credited: Long = 0,
 ) {
-    /** The open balance: the total less the live applications (those of a sale still EMITIDA). */
-    val balance: Long get() = total - used.amount
+    /** The open balance: the total less the live applications (those of a sale still EMITIDA) and the authorised credit notes. */
+    val balance: Long get() = total - used.amount - credited
 }
 
 /** The live applications' sums of one advance, cents. */
@@ -55,7 +57,8 @@ internal data class CustomerAdvanceResponse(
     @field:Schema(description = "The advance line's description") val description: String,
     @field:Schema(description = "IVA included") val total: Long,
     @field:Schema(description = "The live applications' sum") val applied: Long,
-    @field:Schema(description = "total - applied while EMITIDA, else 0") val balance: Long,
+    @field:Schema(description = "The authorised credit notes' sum (UC-SAL-036 A3)") val credited: Long,
+    @field:Schema(description = "total - applied - credited while EMITIDA, else 0") val balance: Long,
 )
 
 internal data class CustomerAdvanceCustomer(
@@ -102,6 +105,7 @@ internal class SaleAdvances(
                     )
                 }.list()
         val used = used(rows.map { it[0] as UUID })
+        val credited = credited(rows.map { it[0] as UUID })
         return rows.associate {
             val id = it[0] as UUID
             id to
@@ -116,8 +120,24 @@ internal class SaleAdvances(
                     it[7] as Long,
                     it[8] as Long,
                     used[id] ?: NONE,
+                    credited[id] ?: 0,
                 )
         }
+    }
+
+    /** The authorised credit notes' totals of [advanceIds] (UC-SAL-036 A3); an advance with none is absent. */
+    fun credited(advanceIds: Collection<UUID>): Map<UUID, Long> {
+        if (advanceIds.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT n.sale_id, sum(n.total) AS total FROM sale_note n " +
+                    "WHERE n.tenant_id = :tenant AND n.sale_id IN (:ids) AND n.type = 'NCV' AND n.status = 'AUTORIZADA' " +
+                    "GROUP BY n.sale_id ORDER BY n.sale_id",
+            ).param("tenant", TenantContext.require())
+            .param("ids", advanceIds.distinct())
+            .query { rs, _ -> rs.getObject("sale_id", UUID::class.java) to rs.getLong("total") }
+            .list()
+            .toMap()
     }
 
     /** The live applications' sums of [advanceIds] (those of a sale still EMITIDA); an advance with none is absent. */
@@ -182,7 +202,7 @@ internal class SaleAdvances(
             conditions += "s.sale_date <= :to"
             params["to"] = it
         }
-        val open = "(s.status = 'EMITIDA' AND s.total > coalesce(u.amount, 0))"
+        val open = "(s.status = 'EMITIDA' AND s.total > coalesce(u.amount, 0) + coalesce(c.amount, 0))"
         filter.open?.let { conditions += if (it) open else "NOT $open" }
         val direction = if (request.sort.first().descending) " DESC" else " ASC"
         val order =
@@ -198,17 +218,20 @@ internal class SaleAdvances(
             jdbc
                 .sql(
                     "SELECT s.id, s.number, s.customer_id, s.sale_date, s.status, s.fel_status, s.total, l.description, " +
-                        "coalesce(u.amount, 0) AS applied FROM sale s " +
+                        "coalesce(u.amount, 0) AS applied, coalesce(c.amount, 0) AS credited FROM sale s " +
                         "JOIN sale_line l ON l.tenant_id = s.tenant_id AND l.sale_id = s.id AND l.line_no = 1 " +
                         "LEFT JOIN LATERAL (SELECT sum(a.amount) AS amount FROM sale_advance_application a " +
                         "JOIN sale f ON f.tenant_id = a.tenant_id AND f.id = a.sale_id " +
                         "WHERE a.tenant_id = s.tenant_id AND a.advance_sale_id = s.id AND f.status = 'EMITIDA') u ON true " +
+                        "LEFT JOIN LATERAL (SELECT sum(n.total) AS amount FROM sale_note n " +
+                        "WHERE n.tenant_id = s.tenant_id AND n.sale_id = s.id AND n.type = 'NCV' AND n.status = 'AUTORIZADA') c ON true " +
                         "WHERE ${conditions.joinToString(" AND ")} ORDER BY $order LIMIT :limit OFFSET :offset",
                 ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ ->
                     val status = SaleStatus.valueOf(rs.getString("status"))
                     val total = rs.getLong("total")
                     val applied = rs.getLong("applied")
+                    val credited = rs.getLong("credited")
                     PartialAdvance(
                         rs.getObject("id", UUID::class.java),
                         rs.getString("number"),
@@ -219,7 +242,8 @@ internal class SaleAdvances(
                         rs.getString("description"),
                         total,
                         applied,
-                        if (status == SaleStatus.EMITIDA) total - applied else 0,
+                        credited,
+                        if (status == SaleStatus.EMITIDA) total - applied - credited else 0,
                     )
                 }.list()
         val page = rows.take(request.size)
@@ -237,6 +261,7 @@ internal class SaleAdvances(
                     it.description,
                     it.total,
                     it.applied,
+                    it.credited,
                     it.balance,
                 )
             },
@@ -254,6 +279,7 @@ internal class SaleAdvances(
         val description: String,
         val total: Long,
         val applied: Long,
+        val credited: Long,
         val balance: Long,
     )
 

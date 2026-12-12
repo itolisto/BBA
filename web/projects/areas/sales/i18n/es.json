@@ -223,6 +223,7 @@
       "applicationBase": "Base",
       "applicationVat": "IVA",
       "creditNote": "Crear nota de crédito",
+      "debitNote": "Crear nota de débito",
       "notes": "Notas de la factura"
     },
     "form": {
@@ -1181,6 +1182,8 @@
         "NOTE_ABONO_VOID": "Anulación de nota de abono",
         "SALE_NOTE": "Nota de crédito",
         "SALE_NOTE_VOID": "Anulación de nota de crédito",
+        "DEBIT_NOTE": "Nota de débito",
+        "DEBIT_NOTE_VOID": "Anulación de nota de débito",
         "PAYROLL_DEDUCTION": "Descuento de nómina",
         "PAYROLL_DEDUCTION_RELEASE": "Descuento de nómina devuelto"
       },
@@ -1656,7 +1659,8 @@
       "DEVOLUCION": "Devolución de mercadería",
       "DESCUENTO": "Descuento posterior",
       "ERROR": "Corrección de un error",
-      "ANULACION": "Anulación de la factura"
+      "ANULACION": "Anulación de la factura",
+      "AJUSTE": "Ajuste de la factura"
     },
     "noteLineKind": {
       "PRODUCTO": "Bien",
@@ -1665,7 +1669,8 @@
     "refundForm": {
       "SALDO": "Al saldo de la factura",
       "EFECTIVO": "En efectivo",
-      "BANCO": "Por el banco"
+      "BANCO": "Por el banco",
+      "NINGUNO": "No aplica (nota de débito)"
     },
     "documentType": {
       "SALE": "Factura",
@@ -1677,7 +1682,8 @@
       "ASSET_SALE": "es una venta de activos fijos",
       "ADVANCE": "es un anticipo",
       "STOCK_RETURN_NOT_BUILT": "la devolución de bienes aún no está disponible",
-      "DEBIT_NOT_BUILT": "la nota de débito aún no está disponible",
+      "FINAL_CONSUMER": "es una factura de consumidor final",
+      "REJECTED": "la factura fue rechazada",
       "NOT_CREDIT": "la factura es al contado",
       "NOT_PAID": "la factura al crédito no se reintegra en efectivo ni por el banco",
       "NOT_CASH_SALE": "la factura no se cobró en efectivo",
@@ -1853,6 +1859,7 @@
       "title": "Notas de crédito y débito",
       "subtitle": "Las notas fiscales sobre las facturas de venta.",
       "new": "Nueva nota de crédito",
+      "newDebit": "Nueva nota de débito",
       "search": "Buscar por número",
       "status": "Estado",
       "anyStatus": "Todos los estados",
@@ -1906,6 +1913,7 @@
       "bookDate": "Fecha en el libro",
       "receiver": "Receptor",
       "refundForm": "Forma de reintegro",
+      "dueDate": "Vence el",
       "reference": "Referencia del reintegro",
       "stockKept": "Mercadería devuelta",
       "stockKeptValue": "Quedó en existencia: la nota se anuló sin poder sacarla (ya se vendió)",
@@ -1982,10 +1990,29 @@
       "refundForm": "Forma de reintegro",
       "refundSaldo": "Al saldo de la factura",
       "reason": "Explicación",
+      "debitTitle": "Nueva nota de débito",
+      "debitSubtitle": "Cobra de más lo que la factura quedó corta. Se solicita aquí y otra persona la autoriza.",
+      "debitSaleOption": "{{number}} · {{date}} · total Q {{total}}",
+      "noDebitSales": "El cliente no tiene facturas certificadas que admitan una nota de débito.",
+      "debitSaleInfo": "Factura {{number}} de {{receiver}} del {{date}}: total Q {{total}}.",
+      "debitNotOffered": "Esta factura no admite una nota de débito: debe estar certificada, y no ser de consumidor final, de activos fijos ni un anticipo.",
+      "debitCollection": "Cobro",
+      "debitCollectionText": "Una cuenta por cobrar propia, con vencimiento según los días de crédito del cliente.",
+      "toCharge": "Se cobra de más",
+      "amountToCharge": "Monto a cobrar, con IVA",
+      "debitTotal": "Total de la nota de débito",
+      "debitDone": "Nota de débito {{number}} solicitada por Q {{total}}. Otra persona debe autorizarla.",
+      "debitConfirm": {
+        "title": "Solicitar la nota de débito",
+        "message": "Se solicitará una nota de débito sobre la factura {{sale}} de {{customer}} por Q {{total}} ({{reason}}).",
+        "warning": "No se contabiliza hasta que otra persona la autorice; entonces el cliente la debe y se cobra con un recibo.",
+        "confirm": "Solicitar"
+      },
       "hint": {
         "DEVOLUCION": "Escriba la cantidad devuelta de cada bien, o el monto de cada servicio.",
         "DESCUENTO": "Escriba el monto que se descuenta de cada línea, con IVA.",
         "ERROR": "Escriba el monto que se corrige en cada línea, con IVA.",
+        "AJUSTE": "Escriba el monto que se ajusta en cada línea, con IVA.",
         "ANULACION": "Acredita todo el saldo de la factura; los bienes vuelven a la existencia."
       },
       "lines": "Líneas de la factura",

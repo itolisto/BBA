@@ -75,7 +75,7 @@
                 data-testid="note-reason-kind"
                 [label]="'sales.noteForm.reasonKind' | translate"
                 [control]="reasonKind"
-                [options]="reasonOptions"
+                [options]="reasonOptions()"
                 [hint]="reasonHint()"
               />
               <bba-date-input

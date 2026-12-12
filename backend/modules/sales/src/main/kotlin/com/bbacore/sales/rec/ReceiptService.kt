@@ -38,6 +38,7 @@ import com.bbacore.sales.sal.SalErrorCode
 import com.bbacore.sales.sal.SalPermissions
 import com.bbacore.sales.sal.SaleCollections
 import com.bbacore.sales.sal.SaleCondition
+import com.bbacore.sales.sal.SaleNoteStatus
 import com.bbacore.sales.sal.SaleStatus
 import com.bbacore.tax.api.WithholdingParameters
 import com.bbacore.treasury.api.BankAccounts
@@ -78,6 +79,8 @@ internal class ReceiptService(
     private val collections: SaleCollections,
     /** Since slice 15c: the cargos a receipt may collect (BR-SAL-017 as revised). */
     private val noteRows: CustomerNoteRows,
+    /** Since slice 15d stage 5: the debit notes a receipt may collect (BR-SAL-041), locked before the sales. */
+    private val debitRows: DebitNoteRows,
     private val cashSessions: CashSessions,
     private val dimensions: Dimensions,
     private val returnReads: ReceiptReturnReads,
@@ -120,6 +123,7 @@ internal class ReceiptService(
         val lineNo: Int,
         val saleId: UUID?,
         val noteId: UUID?,
+        val debitId: UUID?,
         val amount: Long,
         val vatWithheld: VatWithholdingView?,
     )
@@ -258,7 +262,9 @@ internal class ReceiptService(
             )
         }
 
-        // Step 4: the sales, locked in id order; each the company's, of the customer and on credit (E3).
+        // Slice 15d stage 5 (UseCase-SAL.md, "Lock order"): the debit notes first, in id order, as their authorisation takes the
+        // note before its sale; then the sales, locked in id order; each the company's, of the customer and on credit (E3).
+        val debits = debitRows.lock(command.applications.mapNotNull { it.saleNoteId })
         val sales = lockSales(command.applications.mapNotNull { it.saleId })
         // Slice 15c: then the cargos, in id order (the sales come first, as everywhere); each the customer's and a cargo.
         val notes = noteRows.lock(command.applications.mapNotNull { it.customerNoteId })
@@ -271,12 +277,19 @@ internal class ReceiptService(
                     sale.customerId != command.customerId || sale.condition != SaleCondition.CREDITO ->
                         errors += FieldError("$APPLICATIONS[$index].$SALE_ID", FieldErrorCode.REFERENCE_NOT_ALLOWED)
                 }
-            } else {
+            } else if (application.customerNoteId != null) {
                 val note = notes[application.customerNoteId]
                 when {
                     note == null -> errors += FieldError("$APPLICATIONS[$index].$CUSTOMER_NOTE_ID", FieldErrorCode.REFERENCE_NOT_FOUND)
                     note.customerId != command.customerId || note.kind != CustomerNoteKind.CARGO ->
                         errors += FieldError("$APPLICATIONS[$index].$CUSTOMER_NOTE_ID", FieldErrorCode.REFERENCE_NOT_ALLOWED)
+                }
+            } else {
+                val debit = debits[application.saleNoteId]
+                when {
+                    debit == null -> errors += FieldError("$APPLICATIONS[$index].$SALE_NOTE_ID", FieldErrorCode.REFERENCE_NOT_FOUND)
+                    debit.customerId != command.customerId || debit.type != "NDV" ->
+                        errors += FieldError("$APPLICATIONS[$index].$SALE_NOTE_ID", FieldErrorCode.REFERENCE_NOT_ALLOWED)
                 }
             }
         }
@@ -329,8 +342,18 @@ internal class ReceiptService(
                 )
             }
         }
-        // Step 4, E3: not dated before the latest of its sales and cargos.
-        val latest = (sales.values.map { it.saleDate } + notes.values.map { it.noteDate }).max()
+        // Slice 15d stage 5 (BR-SAL-041): a debit note is collected only while authorised and certified, as a sale is.
+        command.applications.forEachIndexed { index, application ->
+            val debit = application.saleNoteId?.let { debits.getValue(it) } ?: return@forEachIndexed
+            if (!debit.collectable) {
+                throw ApiException(
+                    SalErrorCode.SAL_SALE_NOT_COLLECTABLE,
+                    mapOf("line" to index + 1, "sale" to debit.number, "status" to debit.status, "felStatus" to debit.felStatus?.name),
+                )
+            }
+        }
+        // Step 4, E3: not dated before the latest of its sales, cargos and debit notes.
+        val latest = (sales.values.map { it.saleDate } + notes.values.map { it.noteDate } + debits.values.map { it.noteDate }).max()
         if (command.receiptDate.isBefore(latest)) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,
@@ -343,8 +366,18 @@ internal class ReceiptService(
         // Step 6, E7 (BR-SAL-017): each application within its sale's balance, read under the sales' locks.
         val collected = collections.collected(sales.keys)
         val noteCollected = noteRows.collected(notes.keys)
+        val debitCollected = debitRows.collected(debits.keys)
         command.applications.forEachIndexed { index, application ->
-            if (application.saleId != null) {
+            if (application.saleNoteId != null) {
+                val debit = debits.getValue(application.saleNoteId)
+                val balance = debit.total - (debitCollected[debit.id] ?: 0)
+                if (application.amount > balance) {
+                    throw ApiException(
+                        SalErrorCode.SAL_RECEIPT_ABOVE_BALANCE,
+                        mapOf("line" to index + 1, "note" to debit.number, "balance" to balance, "amount" to application.amount),
+                    )
+                }
+            } else if (application.saleId != null) {
                 val sale = sales.getValue(application.saleId)
                 val balance = sale.balance(collected[sale.id] ?: 0)
                 if (application.amount > balance) {
@@ -416,7 +449,15 @@ internal class ReceiptService(
             command.applications.map { application ->
                 // Slice 15c: a cargo's entry debits its receivables account on line 1 (BR-SAL-036), as a sale's does.
                 val (label, entryId, accountId) =
-                    if (application.saleId != null) {
+                    if (application.saleNoteId != null) {
+                        // Slice 15d stage 5: a debit note's entry debits its receivables account on line 1 (BR-SAL-041), as a sale's does.
+                        val debit = debits.getValue(application.saleNoteId)
+                        Triple(
+                            "nota ${debit.number}",
+                            checkNotNull(debit.entryId) { "an authorised debit note has its entry" },
+                            checkNotNull(debit.receivableAccountId) { "an authorised debit note names its receivables account" },
+                        )
+                    } else if (application.saleId != null) {
                         val sale = sales.getValue(application.saleId)
                         Triple("factura ${sale.number}", sale.entryId, sale.debitAccountId)
                     } else {
@@ -499,15 +540,24 @@ internal class ReceiptService(
             jdbc
                 .sql(
                     "INSERT INTO receipt_application (tenant_id, receipt_id, line_no, document_type, sale_id, customer_note_id, " +
-                        "amount, vat_withheld, vat_certificate_number, vat_certificate_date) " +
-                        "VALUES (:tenant, :receipt, :lineNo, :documentType, :sale, :note, :amount, :withheld, :certificate, " +
+                        "sale_note_id, amount, vat_withheld, vat_certificate_number, vat_certificate_date) " +
+                        "VALUES (:tenant, :receipt, :lineNo, :documentType, :sale, :note, :debit, :amount, :withheld, :certificate, " +
                         ":certificateDate)",
                 ).param("tenant", tenant)
                 .param("receipt", id)
                 .param("lineNo", index + 1)
-                .param("documentType", if (application.saleId != null) "SALE" else "CUSTOMER_NOTE")
-                .param("sale", application.saleId)
+                .param(
+                    "documentType",
+                    if (application.saleId != null) {
+                        "SALE"
+                    } else if (application.saleNoteId != null) {
+                        "SALE_NOTE"
+                    } else {
+                        "CUSTOMER_NOTE"
+                    },
+                ).param("sale", application.saleId)
                 .param("note", application.customerNoteId)
+                .param("debit", application.saleNoteId)
                 .param("amount", application.amount)
                 .param("withheld", application.vatWithheld?.amount ?: 0L)
                 .param("certificate", application.vatWithheld?.certificateNumber)
@@ -538,6 +588,8 @@ internal class ReceiptService(
                                 mapOf(
                                     if (application.saleId != null) {
                                         "sale" to sales.getValue(application.saleId).number
+                                    } else if (application.saleNoteId != null) {
+                                        "debitNote" to debits.getValue(application.saleNoteId).number
                                     } else {
                                         "note" to notes.getValue(checkNotNull(application.customerNoteId)).number
                                     },
@@ -576,6 +628,7 @@ internal class ReceiptService(
         }
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version)) // E6
         val voidApplications = applications(id)
+        debitRows.lock(voidApplications.mapNotNull { it.debitId })
         lockSales(voidApplications.mapNotNull { it.saleId })
         noteRows.lock(voidApplications.mapNotNull { it.noteId })
         checkNotNull(customers.lock(row.customerId)) { "a foreign key" }
@@ -731,7 +784,7 @@ internal class ReceiptService(
     private fun applications(receiptId: UUID): List<StoredApplication> =
         jdbc
             .sql(
-                "SELECT line_no, sale_id, customer_note_id, amount, vat_withheld, vat_certificate_number, " +
+                "SELECT line_no, sale_id, customer_note_id, sale_note_id, amount, vat_withheld, vat_certificate_number, " +
                     "vat_certificate_date FROM receipt_application " +
                     "WHERE tenant_id = :tenant AND receipt_id = :receipt ORDER BY line_no",
             ).param("tenant", TenantContext.require())
@@ -741,6 +794,7 @@ internal class ReceiptService(
                     lineNo = rs.getInt("line_no"),
                     saleId = rs.getObject("sale_id", UUID::class.java),
                     noteId = rs.getObject("customer_note_id", UUID::class.java),
+                    debitId = rs.getObject("sale_note_id", UUID::class.java),
                     amount = rs.getLong("amount"),
                     vatWithheld =
                         rs.getLong("vat_withheld").takeIf { it > 0 }?.let {
@@ -805,7 +859,27 @@ internal class ReceiptService(
         val collected = collections.collected(sales.keys)
         val notes = noteRows.find(stored.mapNotNull { it.noteId })
         val noteCollected = noteRows.collected(notes.keys)
+        val debits = debitRows.find(stored.mapNotNull { it.debitId })
+        val debitCollected = debitRows.collected(debits.keys)
         return responses(listOf(row), permissions).single().copy(
+            debitApplications =
+                stored.filter { it.debitId != null }.map { application ->
+                    val debit = debits.getValue(checkNotNull(application.debitId))
+                    ReceiptDebitApplicationView(
+                        lineNo = application.lineNo,
+                        note =
+                            ReceiptDebitNoteRef(
+                                id = debit.id,
+                                number = debit.number,
+                                noteDate = debit.noteDate,
+                                dueDate = debit.dueDate ?: debit.noteDate,
+                                total = debit.total,
+                                balance = if (debit.collectable) debit.total - (debitCollected[debit.id] ?: 0) else 0,
+                                status = SaleNoteStatus.valueOf(debit.status),
+                            ),
+                        amount = application.amount,
+                    )
+                },
             // 10a-2 (UC-SAL-008): every return of the receipt, newest first.
             returns = returnReads.views(returnReads.of(listOf(row.id), liveOnly = false), permissions).map { it.second },
             noteApplications =
@@ -934,6 +1008,7 @@ internal class ReceiptService(
         const val APPLICATIONS = "applications"
         const val SALE_ID = "saleId"
         const val CUSTOMER_NOTE_ID = "customerNoteId"
+        const val SALE_NOTE_ID = "saleNoteId"
         const val VAT_WITHHELD = "vatWithheld"
         const val CERTIFICATE_DATE = "certificateDate"
         const val CURRENCY = "GTQ"

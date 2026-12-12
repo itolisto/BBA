@@ -50,7 +50,7 @@ internal data class SalesBookRow(
     val bookedOn: LocalDate,
     @field:Schema(description = "A reversal row: the cancellation, in this month, of a DTE an earlier month's book declared (BR-JRN-019)")
     val reversal: Boolean,
-    @field:Schema(allowableValues = ["FACT", "NCRE"]) val dteType: String,
+    @field:Schema(allowableValues = ["FACT", "NCRE", "NDEB"]) val dteType: String,
     val dteSeries: String,
     val dteNumber: String,
     @field:Schema(description = "The internal VTA number") val number: String,
@@ -257,7 +257,7 @@ internal class SalesBookService(
                 "CASE WHEN s.vat_exempt THEN 0 ELSE (SELECT coalesce(sum(x.base), 0) FROM sale_note_line x JOIN sale_line l " +
                 "ON l.tenant_id = x.tenant_id AND l.sale_id = x.sale_id AND l.line_no = x.sale_line_no " +
                 "WHERE x.tenant_id = n.tenant_id AND x.note_id = n.id AND l.product_kind = 'SERVICIO') END::bigint, " +
-                "n.vat, n.total, 'NCRE', n.book_date, false, n.fel_status = 'ANULADO' " +
+                "n.vat, n.total, CASE n.type WHEN 'NDV' THEN 'NDEB' ELSE 'NCRE' END, n.book_date, false, n.fel_status = 'ANULADO' " +
                 "FROM sale_note n JOIN sale s ON s.tenant_id = n.tenant_id AND s.id = n.sale_id " +
                 "WHERE n.tenant_id = :tenant AND n.book_date IS NOT NULL AND n.book_date BETWEEN :first AND :last"
 

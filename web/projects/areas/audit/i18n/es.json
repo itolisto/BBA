@@ -762,6 +762,8 @@
       "receiptReturn": "Devolución de cheque",
       "bankMovement": "Movimiento bancario del cargo",
       "customerNotes": "Notas de cliente",
+      "debitNotes": "Notas de débito",
+      "debitNote": "Nota de débito",
       "amount": "Monto",
       "vatWithheld": "IVA retenido por el cliente",
       "vatWithholdingAgent": "Agente de retención de IVA",

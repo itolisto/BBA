@@ -41,6 +41,12 @@ internal enum class CustomerStatementKind {
     /** A credit note's cancellation: a charge on the date it is cancelled. */
     SALE_NOTE_VOID,
 
+    /** Slice 15d stage 5 (BR-SAL-041): an authorised debit note, a charge of its total on its date. */
+    DEBIT_NOTE,
+
+    /** A debit note's cancellation: a credit on the date it is cancelled. */
+    DEBIT_NOTE_VOID,
+
     /** Slice 20f (BR-PRL-034): a payroll run's deduction, a credit on the day it was applied; the run's number, the pay period as reference. */
     PAYROLL_DEDUCTION,
 
@@ -49,7 +55,7 @@ internal enum class CustomerStatementKind {
 }
 
 /** The document a movement belongs to: a sale, a receipt (a return is shown on its receipt), or (15c) a customer note, or (15d) a sale's fiscal note. */
-internal enum class CustomerStatementDocument { SALE, RECEIPT, NOTE, SALE_NOTE }
+internal enum class CustomerStatementDocument { SALE, RECEIPT, NOTE, SALE_NOTE, DEBIT_NOTE }
 
 internal data class StatementCustomerRef(
     val id: UUID,
