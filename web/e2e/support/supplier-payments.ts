@@ -37,7 +37,7 @@ export async function preparePayment(
   page: Page,
   lines: readonly { invoiceId: string; amount: number }[],
   reference: string | null = freshReference(),
-  method: 'TRANSFERENCIA' | 'ACH' | 'ELECTRONICO' = 'TRANSFERENCIA'
+  method: 'ACH' | 'ELECTRONICO' = 'ELECTRONICO'
 ): Promise<PaymentJson> {
   const answer = await page.request.post('/api/v1/supplier-payments', {
     data: {

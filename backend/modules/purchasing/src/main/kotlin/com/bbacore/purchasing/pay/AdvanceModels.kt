@@ -18,8 +18,14 @@ internal enum class AdvanceKind { PROVEEDOR, IMPORTACION, EMPLEADO }
  */
 internal enum class AdvanceStatus { PENDIENTE_PAGO, PAGADO, LIQUIDADO, CANCELADO }
 
-/** What a supplier payment's line pays (BR-PAY-006 as revised, slice 14c-1): an invoice, or an advance whole. */
-internal enum class PaymentLineKind { APLICACION, ANTICIPO }
+/**
+ * What a supplier payment's line pays (BR-PAY-006 as revised, slice 14c-1): an invoice, or an advance whole; since slice 14b-5
+ * (BR-PAY-043) `AJUSTE`, a treasury adjustment, a debit or a credit on an account the preparer names.
+ */
+internal enum class PaymentLineKind { APLICACION, ANTICIPO, AJUSTE }
+
+/** BR-PAY-043: the side of an adjustment line of a payment. */
+internal enum class AdjustmentSide { DEBITO, CREDITO }
 
 @Schema(description = "The purchase order an advance is for (c-27 a)")
 internal data class AdvanceOrderRef(

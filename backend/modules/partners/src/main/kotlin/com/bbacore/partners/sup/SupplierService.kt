@@ -734,6 +734,7 @@ internal class SupplierService(
                 currency = v[SupplierField.CURRENCY] as String,
                 paymentMethod = v[SupplierField.PAYMENT_METHOD] as String,
                 bankName = v[SupplierField.BANK_NAME] as String?,
+                bankCode = v[SupplierField.BANK_CODE] as String?,
                 bankAccountType = v[SupplierField.BANK_ACCOUNT_TYPE] as String,
                 bankAccountNumber = v[SupplierField.BANK_ACCOUNT_NUMBER] as String?,
                 beneficiary = v[SupplierField.BENEFICIARY] as String?,

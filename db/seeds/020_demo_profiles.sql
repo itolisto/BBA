@@ -561,6 +561,12 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'advance_refund.void'),
   ('AUDITOR', 'advance.read');
 
+-- The payment settings' code (slice 14b-5, decision 4 of the 14-rest list, taken under the user's standing decision of
+-- 2026-12-11): payment_setting.update for ADMIN and CONTADOR (UC-PAY-039). Its own statement.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('ADMIN', 'payment_setting.update'),
+  ('CONTADOR', 'payment_setting.update');
+
 -- The cash-flow planning codes (slice 14g, taken under the user's standing decision of 2026-12-11): cash_flow_plan.read for
 -- ADMIN, TESORERIA, CONTADOR and FIN_GER; cash_flow_plan.update for ADMIN, TESORERIA and FIN_GER (UC-TRE-036..043, UC-REP-027).
 INSERT INTO seed_profile_permission (profile_code, permission) VALUES

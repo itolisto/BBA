@@ -87,6 +87,7 @@ internal class JdbcSuppliers(
             paymentMethod = rs.getString("payment_method"),
             paymentAccountId = rs.getObject("payment_account_id", UUID::class.java),
             bankName = rs.getString("bank_name"),
+            bankCode = rs.getString("bank_code"),
             bankAccountType = rs.getString("bank_account_type"),
             bankAccountNumber = rs.getString("bank_account_number"),
             beneficiary = rs.getString("beneficiary"),
@@ -99,6 +100,6 @@ internal class JdbcSuppliers(
         const val TERMS =
             "id, code, legal_name, nit, status, vat_regime, isr_regime, isr_withholding_mode, isr_paid_directly, credit_limit, " +
                 "credit_days, suggested_cost_center_id, debit_account_id, vat_credit_account_id, payables_account_id, payment_method, " +
-                "payment_account_id, bank_name, bank_account_type, bank_account_number, beneficiary, bank_verified, origin, fiscal_verified"
+                "payment_account_id, bank_name, bank_code, bank_account_type, bank_account_number, beneficiary, bank_verified, origin, fiscal_verified"
     }
 }

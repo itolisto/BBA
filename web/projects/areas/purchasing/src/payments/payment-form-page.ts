@@ -10,7 +10,7 @@ import {
   Validators
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import type { AdvanceResponse, BankAccountResponse, SupplierInvoiceResponse, SupplierResponse } from '@bba/api';
+import type { AccountResponse, AdvanceResponse, BankAccountResponse, SupplierInvoiceResponse, SupplierResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
@@ -50,8 +50,14 @@ import {
   type PaymentMethod,
   CHEQUE_LENGTH,
   REFERENCE_LENGTH,
+  ADJUSTMENT_DESCRIPTION_MAX,
+  ADJUSTMENT_DESCRIPTION_MIN,
+  type DraftAdjustment,
+  MAX_PAYMENT_ADJUSTMENTS,
+  adjustmentsNet,
   availableOf,
   bankAmountOf,
+  destinationBankFault,
   payableAdvances,
   defaultBankAccount,
   defaultMethod,
@@ -133,6 +139,14 @@ function newLine(invoice: SupplierInvoiceResponse, amount: number | null = null)
 
 type Line = ReturnType<typeof newLine>;
 
+/** BR-PAY-043: one adjustment row of the form. */
+type AdjustmentRow = FormGroup<{
+  accountId: FormControl<string | null>;
+  side: FormControl<string | null>;
+  description: FormControl<string>;
+  amount: FormControl<number | null>;
+}>;
+
 /**
  * "Registrar pago" (UC-PAY-008, `/compras/pagos/nuevo`, `?proveedor=` from a supplier's page or a row of "Cuentas por pagar"):
  * the active supplier with its info line and whether its bank details are verified, its open invoices oldest due date first with
@@ -191,6 +205,8 @@ export class PaymentFormPage implements OnInit {
   protected readonly advances = signal<readonly AdvanceResponse[]>([]);
   protected readonly chosenAdvances = signal<ReadonlySet<string>>(new Set());
   protected readonly canAdvances = this.session.can('advance.read');
+  /** The adjustment panel needs the chart of accounts to name an account (`account.read`). */
+  protected readonly canAdjust = this.session.can('account.read');
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
   private readonly key = new IdempotencyKey();
@@ -210,6 +226,17 @@ export class PaymentFormPage implements OnInit {
   protected readonly beneficiary = new FormControl({ value: '', disabled: true }, { nonNullable: true });
   protected readonly notes = new FormControl('', { nonNullable: true, validators: Validators.maxLength(PAYMENT_NOTES_LENGTH) });
   protected readonly lines = new FormArray<Line>([]);
+  /** BR-PAY-043 (slice 14b-5): the adjustment lines the preparer adds; at most 30. */
+  protected readonly adjustments = new FormArray<AdjustmentRow>([]);
+  protected readonly accountOptions = signal<ComboOption[]>([]);
+  protected readonly accountsFailed = signal(false);
+  protected readonly maxAdjustments = MAX_PAYMENT_ADJUSTMENTS;
+  protected readonly adjustmentDescriptionMin = ADJUSTMENT_DESCRIPTION_MIN;
+  protected readonly adjustmentDescriptionMax = ADJUSTMENT_DESCRIPTION_MAX;
+  protected readonly sideOptions: SelectOption[] = [
+    { value: 'DEBITO', label: this.t('paymentForm.side.DEBITO') },
+    { value: 'CREDITO', label: this.t('paymentForm.side.CREDITO') }
+  ];
   protected readonly form = new FormGroup({
     supplierId: this.supplierId,
     bankAccountId: this.bankAccountId,
@@ -217,7 +244,8 @@ export class PaymentFormPage implements OnInit {
     reference: this.reference,
     paymentDate: this.paymentDate,
     notes: this.notes,
-    lines: this.lines
+    lines: this.lines,
+    adjustments: this.adjustments
   });
 
   protected readonly referenceLength = REFERENCE_LENGTH;
@@ -292,7 +320,8 @@ export class PaymentFormPage implements OnInit {
       total,
       isr,
       advances: advances.reduce((sum, advance) => sum + advance.amount, 0),
-      net: bankAmountOf(total, isr, advances),
+      adjustments: adjustmentsNet(this.adjustmentDrafts()),
+      net: bankAmountOf(total, isr, advances, this.adjustmentDrafts()),
       count: chosen.length + advances.length,
       invoices: chosen.length,
       minDate: minimumPaymentDate([...chosen.map((row) => row.invoice.invoiceDate), ...advanceDates])
@@ -318,6 +347,61 @@ export class PaymentFormPage implements OnInit {
   protected readonly nothingToPay = computed(() => {
     this.formChanges();
     return this.lines.length === 0 && this.advances().length === 0;
+  });
+
+  /** The adjustment rows as drafts (BR-PAY-043). */
+  private adjustmentDrafts(): DraftAdjustment[] {
+    return this.adjustments.controls.map((row) => {
+      const value = row.getRawValue();
+      return { accountId: value.accountId, side: value.side as 'DEBITO' | 'CREDITO', description: value.description, amount: value.amount };
+    });
+  }
+
+  protected addAdjustment(): void {
+    if (this.adjustments.length >= MAX_PAYMENT_ADJUSTMENTS) return;
+    this.adjustments.push(
+      new FormGroup({
+        accountId: new FormControl<string | null>(null, Validators.required),
+        side: new FormControl<string | null>('DEBITO', Validators.required),
+        description: new FormControl('', {
+          nonNullable: true,
+          validators: [Validators.required, Validators.minLength(ADJUSTMENT_DESCRIPTION_MIN), Validators.maxLength(ADJUSTMENT_DESCRIPTION_MAX)]
+        }),
+        amount: new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(MAX_PAYMENT_TOTAL)])
+      })
+    );
+    if (this.accountOptions().length === 0) void this.loadAccounts();
+  }
+
+  protected removeAdjustment(index: number): void {
+    this.adjustments.removeAt(index);
+  }
+
+  /** Posting accounts that are active, for who may read the chart; the API refuses the ones an adjustment cannot use (E17). */
+  protected async loadAccounts(): Promise<void> {
+    this.accountsFailed.set(false);
+    try {
+      const items: AccountResponse[] = [];
+      for (let page = 1; ; page++) {
+        const answer = await firstValueFrom(this.coa.listAccounts({ query: { page, size: PAGE_SIZE } }));
+        items.push(...answer.items);
+        if (!answer.page.hasNext) break;
+      }
+      this.accountOptions.set(
+        items
+          .filter((account) => account.role === 'POSTING' && account.status === 'ACTIVE')
+          .map((account) => ({ value: account.id, code: account.code, label: account.name }))
+      );
+    } catch {
+      this.accountsFailed.set(true);
+    }
+  }
+
+  /** BR-PAY-042: why the payee's bank and the paying account's do not fit the method (the API decides, UC-PAY-008 E18). */
+  protected readonly destinationFault = computed(() => {
+    this.formChanges();
+    const bank = this.choices()?.banks.find((account) => account.id === this.bankAccountId.value);
+    return destinationBankFault(this.method.value, bank?.bankCode, this.supplier()?.bankCode);
   });
 
   /** UC-PAY-008: the ISR columns and totals show once an open invoice is a subject of withholding. */
@@ -629,7 +713,8 @@ export class PaymentFormPage implements OnInit {
           ...(subject ? { isrAmount: row.controls.isrAmount.value, isrReason: this.adjusted(row) ? row.controls.isrReason.value : '' } : {})
         };
       }),
-      this.chosenAdvanceLines()
+      this.chosenAdvanceLines(),
+      this.adjustmentDrafts()
     );
     const text = JSON.stringify(body);
     if (this.sentBody !== null && this.sentBody !== text) this.key.renew();

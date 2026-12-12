@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { SupplierPaymentResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
@@ -25,6 +26,7 @@ import {
   StatusTagComponent,
   TableComponent,
   type ToggleOption,
+  dialogSize,
   formatDate,
   formatMoney
 } from '@bba/ui';
@@ -32,6 +34,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
 import { dateFilterOf, idFilterOf, orderPageOf } from '../order-rules';
 import { loadSuppliers, supplierOptions } from '@bba/widgets';
+import { PaymentSettingsDialog } from './payment-settings-dialog';
 import {
   ALL_STATUSES,
   DEFAULT_PAYMENT_SORT,
@@ -82,6 +85,15 @@ const PAGE_SIZE = 200;
   template: `
     <bba-page-header [title]="'purchasing.payments.title' | translate" [subtitle]="'purchasing.payments.subtitle' | translate">
       <div actions>
+        @if (canSettings) {
+          <bba-button
+            variant="text"
+            icon="settings"
+            data-testid="payment-settings"
+            [label]="'purchasing.paymentSettings.open' | translate"
+            (clicked)="settings()"
+          />
+        }
         @if (canPrepare && canRecord) {
           <!-- UC-PAY-003 A6 (slice 14b stage 2): record a supplier's document and prepare its payment on one screen. -->
           <bba-button
@@ -311,6 +323,8 @@ export class PaymentsPage implements OnInit {
   private readonly session = inject(SessionStore);
 
   protected readonly canPrepare = this.session.can('payment.prepare');
+  protected readonly canSettings = this.session.can('payment_setting.update');
+  private readonly dialog = inject(MatDialog);
   protected readonly canRecord = this.session.can('supplier_invoice.post');
   /** UC-PAY-006 step 2: who approves payments lands on "Por aprobar". */
   private readonly approver = this.session.can('payment.approve');
@@ -448,6 +462,11 @@ export class PaymentsPage implements OnInit {
 
   protected invoiceAndPay(): void {
     void this.router.navigate(['/compras/pagos/registrar-y-pagar']);
+  }
+
+  /** UC-PAY-038, UC-PAY-039: the account groups an adjustment may not use. */
+  protected settings(): void {
+    this.dialog.open(PaymentSettingsDialog, { ...dialogSize('sm'), autoFocus: 'first-tabbable' });
   }
 
   protected create(): void {

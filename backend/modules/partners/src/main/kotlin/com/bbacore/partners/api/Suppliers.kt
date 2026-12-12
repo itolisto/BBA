@@ -44,6 +44,8 @@ data class SupplierTerms(
     val paymentAccountId: UUID? = null,
     /** The bank details a payment is sent to (UC-PAY-007's `payee`), each null when not set. */
     val bankName: String? = null,
+    /** A code of `org.api.BankInstitutions` (BR-PAY-042, slice 14b-5); null until set. */
+    val bankCode: String? = null,
     val bankAccountType: String = "MONETARIA",
     val bankAccountNumber: String? = null,
     val beneficiary: String? = null,

@@ -86,6 +86,7 @@
     "fields": {
       "name": "Nombre",
       "bankName": "Banco",
+      "bankCode": "Banco de la lista",
       "accountType": "Tipo",
       "accountNumber": "Número de cuenta",
       "currency": "Moneda",

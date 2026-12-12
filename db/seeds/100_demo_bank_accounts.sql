@@ -20,12 +20,12 @@ BEGIN
     RAISE EXCEPTION 'seed 100: run 040_demo_chart.sql first';
   END IF;
 
-  INSERT INTO bank_account (tenant_id, name, bank_name, account_type, account_number, ledger_account_id)
-  SELECT t, v.name, v.bank_name, v.account_type, v.account_number, a.id
+  INSERT INTO bank_account (tenant_id, name, bank_name, bank_code, account_type, account_number, ledger_account_id)
+  SELECT t, v.name, v.bank_name, v.bank_code, v.account_type, v.account_number, a.id
   FROM (VALUES
-    ('111020101', 'BI Monetaria principal', 'Banco Industrial', 'MONETARIA', '000-123456-7'),
-    ('111020102', 'BAC Monetaria quetzales', 'BAC Credomatic', 'MONETARIA', '900-112233-4')
-  ) AS v (ledger_code, name, bank_name, account_type, account_number)
+    ('111020101', 'BI Monetaria principal', 'Banco Industrial', 'BI', 'MONETARIA', '000-123456-7'),
+    ('111020102', 'BAC Monetaria quetzales', 'BAC Credomatic', 'BAC', 'MONETARIA', '900-112233-4')
+  ) AS v (ledger_code, name, bank_name, bank_code, account_type, account_number)
   JOIN account a ON a.tenant_id = t AND a.code = v.ledger_code
   ORDER BY v.ledger_code
   ON CONFLICT (tenant_id, ledger_account_id) WHERE active DO NOTHING;
