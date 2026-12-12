@@ -356,6 +356,11 @@
       "cash_flow_setting": {
         "update": "Reserva mínima de caja modificada"
       },
+      "payroll_payment": {
+        "create": "Planilla pagada",
+        "export": "Archivo del banco de la planilla descargado",
+        "void": "Pago de planilla anulado"
+      },
       "company_export": {
         "download": "Respaldo de datos descargado",
         "request": "Respaldo de datos solicitado"
@@ -428,6 +433,7 @@
       "cash_flow_commitment": "Compromiso de flujo de caja",
       "cash_flow_expected_date": "Fecha esperada de cobro o pago",
       "cash_flow_setting": "Configuración del flujo de caja",
+      "payroll_payment": "Pago de planilla",
       "company_export": "Respaldo de datos"
     },
     "record": {

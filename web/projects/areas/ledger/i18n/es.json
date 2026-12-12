@@ -630,6 +630,7 @@
       "SUPPLIER_INVOICE": "Factura de proveedor",
       "SUPPLIER_PAYMENT": "Pago a proveedor",
       "SAT_PAYMENT": "Pago a SAT",
+      "PAYROLL_PAYMENT": "Pago de planilla",
       "ADVANCE_REFUND": "Reintegro de anticipo",
       "IMPORT_DUCA": "DUCA de importación",
       "SALE": "Venta",

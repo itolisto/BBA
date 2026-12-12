@@ -34,6 +34,7 @@ describe('pendingLink (UC-REP-004 "The lines")', () => {
     ['STOCK_ADJUSTMENT_APPROVAL', '/inventario/ajustes', { estado: 'PENDIENTE' }],
     ['PAYROLL_NOVELTIES_TO_VALIDATE', '/nomina/asistencia', {}],
     ['PAYROLL_RUN_APPROVAL', '/nomina/planillas', { estado: 'EN_APROBACION' }],
+    ['PAYROLL_RUN_TO_PAY', '/nomina/planillas', { estado: 'APROBADA' }],
     ['CASH_CLOSE_REVIEW', '/ventas/caja/sesiones', { estado: 'EN_REVISION' }],
     ['BILLING_TO_REVIEW', '/ventas/facturacion-masiva', { vista: 'pre-facturas', estado: 'BORRADOR' }],
     ['PERIOD_CLOSE_DUE', '/contabilidad/periodos', {}],

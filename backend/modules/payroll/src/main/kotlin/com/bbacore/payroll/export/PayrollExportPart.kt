@@ -14,6 +14,7 @@ internal class PayrollExportPart : ExportPart {
             "attendance_row",
             "payroll_employee",
             "payroll_novelty",
+            "payroll_payment",
             "payroll_period",
             "payroll_post_assignment",
             "payroll_run",

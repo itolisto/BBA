@@ -37,6 +37,17 @@ internal class JdbcEmployees(
 
     override fun lock(id: UUID): EmployeeRef? = one(id, " FOR NO KEY UPDATE")
 
+    override fun lockAll(ids: Collection<UUID>): Map<UUID, EmployeeRef> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql("SELECT $COLUMNS FROM employee WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE")
+            .param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.toSet().toTypedArray()))
+            .query { rs, _ -> refOf(rs) }
+            .list()
+            .associateBy { it.id }
+    }
+
     override fun idsMatching(text: String): Set<UUID> =
         jdbc
             .sql(

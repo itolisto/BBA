@@ -158,6 +158,13 @@ enum class DocumentType(
      * UC-PRL-025.
      */
     PAYROLL_RUN(PostingOrigin.PAYROLL),
+
+    /**
+     * A payroll run's payment (UC-PRL-026, slice 20e): its entry `EG` debits `SALARIES_PAYABLE` per the dimensions the run's entry
+     * credited it with and credits the bank's ledger account for the run's net with no dimension (BR-PRL-033; the proof is the
+     * migration `prl_payroll_payment`). Voided by UC-PRL-029.
+     */
+    PAYROLL_PAYMENT(PostingOrigin.PAYROLL),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */

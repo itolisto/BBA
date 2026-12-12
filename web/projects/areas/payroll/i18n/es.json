@@ -511,7 +511,11 @@
         "discard": "Descartar",
         "approve": "Aprobar",
         "reject": "Rechazar",
-        "void": "Anular"
+        "void": "Anular",
+        "pay": "Pagar planilla",
+        "bankFile": "Archivo del banco",
+        "payslips": "Boletas",
+        "voidPayment": "Anular pago"
       },
       "recompute": {
         "title": "Recalcular la planilla",
@@ -551,7 +555,35 @@
       "approved": "Planilla aprobada y contabilizada.",
       "rejected": "Planilla rechazada.",
       "discarded": "Planilla descartada.",
-      "voidedToast": "Planilla anulada."
+      "voidedToast": "Planilla anulada.",
+      "payments": "Pagos de la planilla",
+      "pay": {
+        "title": "Pagar planilla",
+        "intro": "Se paga la planilla {{number}} por su neto de {{net}} desde una cuenta bancaria, en una sola partida. Los datos bancarios de todos los empleados deben estar verificados.",
+        "bank": "Cuenta bancaria",
+        "date": "Fecha del pago",
+        "confirm": "Pagar",
+        "status": "Estado",
+        "recordedBy": "Registró",
+        "statuses": {
+          "PAGADO": "Pagado",
+          "ANULADO": "Anulado"
+        }
+      },
+      "voidPayment": {
+        "title": "Anular el pago",
+        "message": "Se anula el pago de la planilla {{number}} y se revierte su partida; la planilla vuelve a aprobada. Quien registró el pago no puede anularlo.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular pago"
+      },
+      "paidToast": "Planilla pagada.",
+      "paymentVoidedToast": "Pago anulado."
+    },
+    "payslips": {
+      "title": "Boletas de pago · {{number}}",
+      "print": "Imprimir",
+      "paidOn": "pagada el {{date}}",
+      "signature": "Recibí conforme (firma)"
     }
   }
 }

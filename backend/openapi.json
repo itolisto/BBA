@@ -10238,7 +10238,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "IMPORT_DUCA", "PAYROLL_RUN" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "IMPORT_DUCA", "PAYROLL_RUN", "PAYROLL_PAYMENT", "YEAR_CLOSE" ],
             "type" : "string"
           }
         },
@@ -18050,6 +18050,20 @@
         "required" : [ "excludedPrefixes", "version" ],
         "type" : "object"
       },
+      "PayrollPaymentRequest" : {
+        "properties" : {
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "bankAccountId", "date" ],
+        "type" : "object"
+      },
       "PayrollPeriodAttendanceResponse" : {
         "properties" : {
           "novelties" : {
@@ -18408,6 +18422,13 @@
           "number" : {
             "type" : "string"
           },
+          "payments" : {
+            "description" : "The run's payments, oldest first: at most one `PAGADO` (BR-PRL-033)",
+            "items" : {
+              "$ref" : "#/components/schemas/RunPaymentResponse"
+            },
+            "type" : "array"
+          },
           "pendingKeys" : {
             "description" : "The legal parameters this computation used that are still `PENDIENTE` de revisión (BR-PRL-038)",
             "items" : {
@@ -18480,7 +18501,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "deductions", "employeeCount", "employees", "employerCost", "entryPreview", "frequency", "gross", "id", "kind", "lineCount", "net", "number", "pendingKeys", "periodEnd", "periodId", "periodKind", "periodMonth", "periodStart", "preparedBy", "provisions", "stale", "status", "validatedAt", "validatedBy", "version" ],
+        "required" : [ "deductions", "employeeCount", "employees", "employerCost", "entryPreview", "frequency", "gross", "id", "kind", "lineCount", "net", "number", "payments", "pendingKeys", "periodEnd", "periodId", "periodKind", "periodMonth", "periodStart", "preparedBy", "provisions", "stale", "status", "validatedAt", "validatedBy", "version" ],
         "type" : "object"
       },
       "PayrollSettingsRequest" : {
@@ -18558,6 +18579,53 @@
         "required" : [ "aguinaldoBp", "bono14Bp", "defaultFrequency", "hourDivisor", "severanceBp", "vacationBp", "version" ],
         "type" : "object"
       },
+      "PayslipsResponse" : {
+        "properties" : {
+          "frequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "paymentDate" : {
+            "description" : "The payment's date when paid, else null",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "payslips" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RunEmployeeResponse"
+            },
+            "type" : "array"
+          },
+          "periodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodMonth" : {
+            "type" : "string"
+          },
+          "periodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "frequency", "kind", "number", "payslips", "periodEnd", "periodMonth", "periodStart", "runId", "status" ],
+        "type" : "object"
+      },
       "PendingBatch" : {
         "description" : "A batch of received DTEs with alerts (UC-INT-003's `counts.alert`)",
         "properties" : {
@@ -18601,7 +18669,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_APPROVAL", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
+            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_APPROVAL", "PAYROLL_RUN_TO_PAY", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
             "type" : "string"
           },
           "since" : {
@@ -23039,6 +23107,68 @@
           }
         },
         "required" : [ "amount", "concept" ],
+        "type" : "object"
+      },
+      "RunPaymentResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents: the run's whole net",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "bankAccountName" : {
+            "type" : [ "string", "null" ]
+          },
+          "entryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "entryNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "recordedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "recordedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "recordedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "PAGADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "voidedByName" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "amount", "bankAccountId", "entryId", "id", "paymentDate", "recordedAt", "recordedBy", "status" ],
         "type" : "object"
       },
       "SalaryItem" : {
@@ -39751,6 +39881,177 @@
           }
         },
         "summary" : "UC-PRL-024: Discard a draft payroll run",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/payment" : {
+      "post" : {
+        "operationId" : "payPayrollRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PayrollPaymentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "The run, now paid, with its payment",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-026: Pay an approved payroll run from a bank account",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/payment/bank-file" : {
+      "get" : {
+        "operationId" : "exportPayrollBankFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/csv" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "One row per employee with a net above 0: account, account type, name, amount, reference"
+          }
+        },
+        "summary" : "UC-PRL-027: The payment's bank file, as CSV",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/payment/void" : {
+      "post" : {
+        "operationId" : "voidPayrollPayment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PayrollRunReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-029: Void a payroll run's payment",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/payslips" : {
+      "get" : {
+        "operationId" : "getPayrollPayslips",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A labour file's id: only that employee's payslip",
+          "in" : "query",
+          "name" : "employeeId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayslipsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-028: The payslips of a payroll run, to print and sign",
         "tags" : [ "PRL" ]
       }
     },

@@ -51,6 +51,9 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/nomina/asistencia');
     case 'PAYROLL_RUN_APPROVAL':
       return link('/nomina/planillas', { estado: 'EN_APROBACION' });
+    // Slice 20e (UC-PRL-026): the approved runs waiting for their payment.
+    case 'PAYROLL_RUN_TO_PAY':
+      return link('/nomina/planillas', { estado: 'APROBADA' });
     case 'CASH_CLOSE_REVIEW':
       return link('/ventas/caja/sesiones', { estado: 'EN_REVISION' });
     case 'BILLING_TO_REVIEW':

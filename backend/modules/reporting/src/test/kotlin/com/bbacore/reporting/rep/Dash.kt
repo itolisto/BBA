@@ -166,6 +166,7 @@ internal object Profiles {
             "payment.approve",
             "payment.read",
             "payroll.approve",
+            "payroll.pay",
             "payroll.read",
             "payroll.validate",
             "period.close",
