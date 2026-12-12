@@ -519,6 +519,8 @@ The endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated request"
 | TC-ORG-005-03 | The database's guards | A `READY` export and a `PENDING` one | As the owner role: delete; change the requester; change a counter without the version; change a ready export's counts; go back to `PENDING`; expire it holding its file; make it `READY` with no file; a bad SHA-256; change a failed one | Each refused | The guard's own text or the check's name; the second `PENDING` row refused by the unique index | api |
 | TC-ORG-005-04 | The schema is covered | The live schema | Every table with `tenant_id` against the `ExportPart`s | None unclaimed, none claimed that is not a tenant table | The failure names the tables | architecture |
 | TC-ORG-005-05 | A whole export of two companies | Two companies with a branch each | The engine writes the first | One CSV per exported table plus the manifest; progress ends complete | No file holds the other company's id or names; every CSV header has `tenant_id` and no secret-like column | architecture |
+| TC-ORG-005-07 | A retry lets go of an earlier attempt's file | A `PENDING` export and an `ATTACHED` file of its purpose and owner that the row does not name (a crashed attempt's) | The recovery pass runs the job | The orphan file is `RELEASED`; the export is `READY` on another file; exactly one attached file is left for it | | api |
+| TC-ORG-005-08 | An export whose job failed without saying so | A `PENDING` export whose job is `FAILED` (the handler died before it could mark the row) | A new request; the recovery pass; a new request | `409 ORG_EXPORT_RUNNING`; the first export becomes `FAILED`; `202` | | api |
 | TC-ORG-005-06 | The administrator exports on screen | Signed in as the administrator | "Exportar datos" on "Configuración y respaldos"; wait; "Descargar" | The row goes from "En preparación" to "Listo"; the download starts | The button is disabled while one is preparing | e2e |
 
 ### UC-ORG-006: List the company's exports
@@ -701,7 +703,8 @@ None.
 | TC-ORG-008-02 | A failing handler | The handler raises an `ApiException` | Run; poll | `FAILED` with the code and its params | `result` empty | api |
 | TC-ORG-008-03 | Only the creator | A job of one user | Another user of the company; a user of another company; a random id; the creator | `404`; `404`; `404`; `200` | | api |
 | TC-ORG-008-04 | The lease | A job `RUNNING` with a live lease, then an expired one | The worker's pass | The first is left alone; the second runs again | The result shows attempt 2 | api |
-| TC-ORG-008-05 | The database's guards | A finished and an open job | As the owner role: change a finished job; delete; change the type; a bad status; no version bump; an error code without `FAILED`; a result before success; a finish time without an end state; a lease on a `QUEUED` job | Each refused | The guard's own text or the check's name | api |
+| TC-ORG-008-06 | A worker that lost its lease writes nothing | A job whose attempt is overtaken while its handler runs | The worker's pass | The handler's progress is refused; the job stays `RUNNING` at attempt 2 with no result | | api |
+| TC-ORG-008-05 | The database's guards | A finished and an open job | As the owner role: change a finished job; delete; change the type; no version bump; an error code without `FAILED`; a result before success; a finish time without an end state; a lease on a `QUEUED` job; a lease missing on a `RUNNING` job; a state that goes back or skips; the attempt number going down; a job not written `QUEUED`; a bad type; a negative progress | Each refused | The guard's own text or the check's name | api |
 
 ---
 
