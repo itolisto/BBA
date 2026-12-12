@@ -109,6 +109,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'cash.configure'),
   ('ADMIN', 'cash.operate'),
   ('ADMIN', 'cash.read'),
+  ('ADMIN', 'company.export'),
   ('ADMIN', 'company.update'),
   ('ADMIN', 'customer.approve'),
   ('ADMIN', 'customer.block'),

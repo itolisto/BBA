@@ -27,8 +27,7 @@
         "creditDebitNotes": "Notas de crédito / débito",
         "imports": "Importaciones",
         "payroll": "Nómina y Operación de Guardias",
-        "purchaseHistory": "Consultas y reportes",
-        "settingsBackups": "Configuración y respaldos"
+        "purchaseHistory": "Consultas y reportes"
       }
     },
     "myAccount": {

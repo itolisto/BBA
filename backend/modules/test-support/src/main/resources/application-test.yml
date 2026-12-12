@@ -27,6 +27,11 @@ bba:
     # so their schedules and the start-up catch-up are off; tests run one company's pass by hand (ledger.api.PeriodJob.runFor).
     jobs:
       enabled: false
+  jobs:
+    # Tests run a company's jobs by hand (Jobs.runPending), so no thread starts them and no pass sweeps the shared database.
+    kick: false
+    recovery:
+      enabled: false
   invoice-support:
     # The release of uncited supports sweeps every company of the shared database: tests run it by hand.
     cleanup:

@@ -1,0 +1,28 @@
+package com.bbacore.purchasing.export
+
+import com.bbacore.platform.api.export.ExportPart
+import org.springframework.stereotype.Component
+
+/** The tables of `purchasing` in the company's data export (ADR-0026, UC-ORG-005). */
+@Component
+internal class PurchasingExportPart : ExportPart {
+    override val module = "purchasing"
+
+    override val tables =
+        setOf(
+            "advance",
+            "advance_refund",
+            "isr_withholding",
+            "purchase_order",
+            "purchase_order_line",
+            "purchase_order_revision",
+            "purchase_order_revision_line",
+            "sat_payment",
+            "sat_payment_line",
+            "supplier_balance",
+            "supplier_invoice",
+            "supplier_invoice_line",
+            "supplier_payment",
+            "supplier_payment_line",
+        )
+}

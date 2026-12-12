@@ -243,6 +243,9 @@ The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014)
 |---|---|---|---|---|---|
 | `ORG_ESTABLISHMENT_CODE_TAKEN` | 409 | Another FEL establishment of the company has the code | `code` | BR-ORG-003 | UC-ORG-003 |
 | `ORG_ESTABLISHMENT_IN_USE` | 409 | An establishment an active branch points to cannot be made inactive | `branches` (their number) | BR-ORG-003 | UC-ORG-004 |
+| `ORG_EXPORT_EXPIRED` | 410 | The export's seven days have passed and its file is gone | none | BR-ORG-005 | UC-ORG-007 |
+| `ORG_EXPORT_NOT_READY` | 409 | The export is still being prepared or failed: there is no file to download | none | BR-ORG-004 | UC-ORG-007 |
+| `ORG_EXPORT_RUNNING` | 409 | An export of the company is already being prepared | none | BR-ORG-004 | UC-ORG-005 |
 
 ### PAY
 

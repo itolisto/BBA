@@ -314,6 +314,8 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Clave de idempotencia | `idempotencyKey` | Header `Idempotency-Key` (ADR-0009) |
 | Permiso / perfil | `permission` / `profile` | Code `<resource>.<action>`; registry `backend/PERMISSIONS.md` |
 | Perfil del sistema / perfil personalizado | `profile.origin` `SEEDED` / `CUSTOM` (`based_on_id`, `active`) | A seeded profile never changes; a custom one is a copy the company's administrator makes of another profile under a code of its own, edits, deactivates and reactivates (slice 23b, BR-AUTH-012, BR-AUTH-013) |
+| Respaldo de datos (de la empresa) | `companyExport` (`company_export`, `company.export`) | A ZIP of CSV files, one per table of the company, with a `manifest.json`, built by a background job and kept seven days on the file store (slice 23d, BR-ORG-004, BR-ORG-005, ADR-0026) |
+| Tarea en segundo plano | `job` (`job`, `Jobs`, `JobHandler`) | Work that outlasts a request: queued with the request, run by a worker after the commit, followed at `GET /api/v1/jobs/{id}` (slice 23d, UC-ORG-008, ADR-0026) |
 | Tarea (proceso largo) | `job` | Async operation polled at `/api/v1/jobs/{id}` |
 | Aprobación / plan de autorización | `approval` / `approvalPlan` | 3 steps in the prototype; here each subject type's own steps, amount tiers and segregation, as the engine runs them (UC-APR-001, slice 23a) |
 | Perfil de la empresa | `companyProfile`; table `company_profile` | The company's legal name, trade name, NIT, fiscal address and DTE email, one per company (UC-ORG-001, BR-ORG-002); the tenant's name stays `auth`'s |

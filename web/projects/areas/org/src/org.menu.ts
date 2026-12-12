@@ -20,13 +20,21 @@ export const ORG_MENU: MenuGroup = {
       permission: 'numbering.read'
     },
     {
-      // UC-ORG-001..004: V231 has no slot for it (its "Configuración y respaldos" waits for slice 23d), so it names its group.
+      // UC-ORG-001..004: V231 has no slot for it, so it names its group.
       id: 'company',
       label: 'org.menu.company',
       icon: 'domain',
       route: '/organizacion/empresa',
       permission: 'company.update',
       group: 'settings'
+    },
+    {
+      // UC-ORG-005..007 (slice 23d): V231's "Configuración y respaldos", in place of its "Próximamente".
+      id: 'settings-backups',
+      label: 'org.menu.backups',
+      icon: 'folder',
+      route: '/organizacion/respaldos',
+      permission: 'company.export'
     }
   ]
 };

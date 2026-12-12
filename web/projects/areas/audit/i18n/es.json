@@ -323,6 +323,10 @@
       },
       "cash_flow_setting": {
         "update": "Reserva mínima de caja modificada"
+      },
+      "company_export": {
+        "download": "Respaldo de datos descargado",
+        "request": "Respaldo de datos solicitado"
       }
     },
     "entity": {
@@ -386,7 +390,8 @@
       "billing_bill": "Pre-factura",
       "cash_flow_commitment": "Compromiso de flujo de caja",
       "cash_flow_expected_date": "Fecha esperada de cobro o pago",
-      "cash_flow_setting": "Configuración del flujo de caja"
+      "cash_flow_setting": "Configuración del flujo de caja",
+      "company_export": "Respaldo de datos"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -629,7 +634,9 @@
       "slipReference": "Boleta",
       "creditedAmount": "Monto acreditado",
       "difference": "Diferencia",
-      "confirmationDate": "Fecha de confirmación"
+      "confirmationDate": "Fecha de confirmación",
+      "jobId": "Tarea (identificador)",
+      "downloadedCount": "Descargas"
     },
     "detail": {
       "after": "Después",

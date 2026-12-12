@@ -1,0 +1,22 @@
+package com.bbacore.payroll.export
+
+import com.bbacore.platform.api.export.ExportPart
+import org.springframework.stereotype.Component
+
+/** The tables of `payroll` in the company's data export (ADR-0026, UC-ORG-005). */
+@Component
+internal class PayrollExportPart : ExportPart {
+    override val module = "payroll"
+
+    override val tables =
+        setOf(
+            "attendance_import",
+            "attendance_row",
+            "payroll_employee",
+            "payroll_novelty",
+            "payroll_period",
+            "payroll_post_assignment",
+            "payroll_salary",
+            "payroll_settings",
+        )
+}
