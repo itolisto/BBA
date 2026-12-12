@@ -63,7 +63,18 @@ internal class SaleCashFlowItems(
                 .param("id", id)
                 .query(Long::class.java)
                 .single()
-        return CashFlowOpenItem(sale.number, sale.dueDate, (sale.total - paid).coerceAtLeast(0))
+        // Slice 15c: what the posted abonos applied to the sale counts as collected too (BR-SAL-036).
+        val abonos =
+            jdbc
+                .sql(
+                    "SELECT coalesce(sum(a.amount), 0) FROM customer_note_application a " +
+                        "JOIN customer_note n ON n.tenant_id = a.tenant_id AND n.id = a.note_id " +
+                        "WHERE a.tenant_id = :tenant AND a.sale_id = :id AND n.status = 'CONTABILIZADA'",
+                ).param("tenant", tenant)
+                .param("id", id)
+                .query(Long::class.java)
+                .single()
+        return CashFlowOpenItem(sale.number, sale.dueDate, (sale.total - paid - abonos).coerceAtLeast(0))
     }
 
     override fun live(

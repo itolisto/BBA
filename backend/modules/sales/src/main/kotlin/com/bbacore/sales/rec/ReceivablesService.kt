@@ -181,25 +181,24 @@ internal class ReceivablesService(
     fun openSales(
         asOf: LocalDate,
         customerId: UUID,
-    ): List<StatementOpenDocument> {
-        val template = aggregate(customerId)
-        val widened = template.replace(OPEN_SELECT, "SELECT s.id, s.number, s.sale_date, s.due_date, s.total, $OPEN_SELECT_TAIL")
-        check(widened != template) { "the aging's open rows no longer start with their expected select" }
-        return jdbc
-            .sql("$widened SELECT id, number, sale_date, due_date, total, balance, days FROM open ORDER BY due_date, number, id")
-            .params(params(asOf, customerId))
+    ): List<StatementOpenDocument> =
+        jdbc
+            .sql(
+                "${aggregate(customerId)} SELECT id, number, doc_date, due_date, total, balance, days, doc_type FROM open " +
+                    "ORDER BY due_date, number, id",
+            ).params(params(asOf, customerId))
             .query { rs, _ ->
                 StatementOpenDocument(
                     id = rs.getObject("id", UUID::class.java),
                     number = rs.getString("number"),
-                    date = rs.getObject("sale_date", LocalDate::class.java),
+                    date = rs.getObject("doc_date", LocalDate::class.java),
                     dueDate = rs.getObject("due_date", LocalDate::class.java),
                     total = rs.getLong("total"),
                     balance = rs.getLong("balance"),
                     daysPastDue = maxOf(0, rs.getInt("days")),
+                    documentType = CustomerStatementDocument.valueOf(rs.getString("doc_type")),
                 )
             }.list()
-    }
 
     private fun params(
         asOf: LocalDate,
@@ -210,6 +209,7 @@ internal class ReceivablesService(
         AGGREGATE_TEMPLATE
             .replace("SALE_FILTER", if (customerId != null) "AND s.customer_id = :customer " else "")
             .replace("RECEIPT_FILTER", if (customerId != null) "AND r.customer_id = :customer " else "")
+            .replace("NOTE_FILTER", if (customerId != null) "AND n.customer_id = :customer " else "")
 
     private fun item(rs: ResultSet) =
         ReceivablesItem(
@@ -235,10 +235,6 @@ internal class ReceivablesService(
         /** The report's name in the `report.export` event (UC-SAL-006 A4). */
         const val REPORT = "RECEIVABLES_AGING"
 
-        /** The head of the `open` rows' select, widened by [openSales] with the sale's own columns. */
-        private const val OPEN_SELECT_TAIL = "s.customer_id, s.total - coalesce(pd.amount, 0) AS balance,"
-        private const val OPEN_SELECT = "SELECT $OPEN_SELECT_TAIL"
-
         /**
          * The customers with a balance at `:asOf`, one row each: their credit sales with a balance at `:asOf` (the total less the
          * applications of the receipts dated on or before `:asOf` and posted, or voided after it; BR-SAL-021; 10a-2: and not returned
@@ -249,7 +245,8 @@ internal class ReceivablesService(
          */
         const val AGGREGATE_TEMPLATE =
             "WITH paid AS (" +
-                "SELECT x.sale_id, sum(x.amount) AS amount FROM receipt_application x " +
+                "SELECT doc_id, sum(amount) AS amount FROM (" +
+                "SELECT coalesce(x.sale_id, x.customer_note_id) AS doc_id, x.amount FROM receipt_application x " +
                 "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id " +
                 "WHERE x.tenant_id = :tenant AND r.receipt_date <= :asOf RECEIPT_FILTER" +
                 "AND (r.status IN ('CONTABILIZADO', 'DEVUELTO') " +
@@ -257,14 +254,31 @@ internal class ReceivablesService(
                 "AND NOT EXISTS (SELECT 1 FROM receipt_return t WHERE t.tenant_id = r.tenant_id AND t.receipt_id = r.id " +
                 "AND t.return_date <= :asOf " +
                 "AND (t.status = 'REGISTRADA' OR (t.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
-                "GROUP BY x.sale_id" +
+                "UNION ALL " +
+                // Slice 15c (BR-SAL-036, BR-SAL-021 as revised): what the abonos applied, from their note date until their void.
+                "SELECT coalesce(a.sale_id, a.customer_note_id), a.amount FROM customer_note_application a " +
+                "JOIN customer_note n ON n.tenant_id = a.tenant_id AND n.id = a.note_id " +
+                "WHERE a.tenant_id = :tenant AND n.note_date <= :asOf NOTE_FILTER" +
+                "AND (n.status = 'CONTABILIZADA' " +
+                "OR (n.status = 'ANULADA' AND (n.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
+                ") y GROUP BY doc_id" +
                 "), open AS (" +
-                "SELECT s.customer_id, s.total - coalesce(pd.amount, 0) AS balance, :asOf - s.due_date AS days FROM sale s " +
-                "LEFT JOIN paid pd ON pd.sale_id = s.id " +
+                "SELECT s.customer_id, s.id, s.number, s.sale_date AS doc_date, s.due_date, s.total, " +
+                "s.total - coalesce(pd.amount, 0) AS balance, :asOf - s.due_date AS days, 'SALE' AS doc_type FROM sale s " +
+                "LEFT JOIN paid pd ON pd.doc_id = s.id " +
                 "WHERE s.tenant_id = :tenant AND s.condition = 'CREDITO' AND s.sale_date <= :asOf AND s.fel_status <> 'RECHAZADO' " +
                 "AND (s.status = 'EMITIDA' OR (s.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf) " +
                 "AND s.total - coalesce(pd.amount, 0) > 0 " +
                 "SALE_FILTER" +
+                "UNION ALL " +
+                // Slice 15c (BR-SAL-036): a posted cargo is an open document of its amount, due on its date.
+                "SELECT n.customer_id, n.id, n.number, n.note_date, n.due_date, n.amount, n.amount - coalesce(pd.amount, 0), " +
+                ":asOf - n.due_date, 'NOTE' FROM customer_note n LEFT JOIN paid pd ON pd.doc_id = n.id " +
+                "WHERE n.tenant_id = :tenant AND n.kind = 'CARGO' AND n.note_date <= :asOf " +
+                "AND (n.status = 'CONTABILIZADA' OR " +
+                "(n.status = 'ANULADA' AND (n.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
+                "AND n.amount - coalesce(pd.amount, 0) > 0 " +
+                "NOTE_FILTER" +
                 "), agg AS (" +
                 "SELECT customer_id, count(*) AS sale_count, sum(balance) AS total, " +
                 "coalesce(sum(balance) FILTER (WHERE days <= 0), 0) AS current_, " +

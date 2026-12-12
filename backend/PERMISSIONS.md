@@ -276,6 +276,8 @@ From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment
 
 | Code | Meaning |
 |---|---|
+| `customer_note.approve` | Approve, reject or void a customer regularisation note (UC-SAL-030, UC-SAL-031, UC-SAL-033; slice 15c): approving posts its entry; never its requester, and a void is never by its requester or its approver (BR-SAL-036, BR-APR-007) |
+| `customer_note.create` | Request a customer regularisation note, a cargo or an abono, or a returned cheque's fee, and withdraw one's own pending note (UC-SAL-029, UC-SAL-032; slice 15c); the lists and pages need `receipt.read` (BR-SAL-036) |
 | `price_override.approve` | Co-sign, on a seller's screen, a sale line priced off its list price or a manual discount (UC-AUTH-015's purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT`, BR-SAL-023; slice 12d). Held by the co-signer, never checked on the session that asks |
 | `price_override.read` | Read the price changes at sale and who authorised them (UC-SAL-013; slice 12d) |
 | `receipt.create` | Record a receipt of a customer, which posts its entry and lowers the sales' balances (UC-SAL-009); a bank form needs `bank.read` too |
@@ -522,6 +524,15 @@ The payment settings' code (slice 14b-5, decision 4 of the 14-rest list, taken u
 |---|---|---|
 | `CONTADOR` | `payment_setting.update` | Provisional (standing decision of 2026-12-11, to report) |
 | `ADMIN` | `payment_setting.update` | Provisional (standing decision of 2026-12-11, to report) |
+
+The customer regularisation notes' codes (slice 15c, the 15c list, decision 5, taken under the user's standing decision of 2026-12-11): `customer_note.create` requests and withdraws a note and `customer_note.approve` approves, rejects and voids one (UC-SAL-029..033; the lists and pages need `receipt.read`, which these profiles hold).
+
+| Profile | Adds | Status |
+|---|---|---|
+| `CONTADOR` | `customer_note.create`, `customer_note.approve` | Provisional (standing decision of 2026-12-11, to report) |
+| `TESORERIA` | `customer_note.create` | Provisional (standing decision of 2026-12-11, to report) |
+| `FIN_GER` | `customer_note.approve` | Provisional (standing decision of 2026-12-11, to report) |
+| `ADMIN` | `customer_note.create`, `customer_note.approve` | Provisional (standing decision of 2026-12-11, to report) |
 
 ## Not ported
 

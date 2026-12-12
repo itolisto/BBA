@@ -15,6 +15,8 @@ dependencies {
     implementation(project(":modules:org"))
     implementation(project(":modules:tax"))
     implementation(project(":modules:numbering"))
+    // A customer note is requested, approved or rejected through the approval engine (approval.api.Approvals, BR-SAL-036, slice 15c).
+    implementation(project(":modules:approval"))
     implementation(project(":modules:ledger"))
     implementation(project(":modules:partners"))
     implementation(project(":modules:inventory"))

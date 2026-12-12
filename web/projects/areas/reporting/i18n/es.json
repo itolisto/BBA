@@ -509,6 +509,7 @@
         "STOCK_TRANSFER": "Traslados por autorizar",
         "BUDGET": "Presupuestos en aprobación",
         "STOCK_ADJUSTMENT": "Ajustes de inventario por autorizar",
+        "CUSTOMER_NOTE": "Notas de cliente por aprobar",
         "PAYROLL": "Planillas en aprobación"
       },
       "openedSince": "La más antigua desde el {{date}}",

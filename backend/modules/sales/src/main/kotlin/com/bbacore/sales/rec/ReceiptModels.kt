@@ -52,11 +52,14 @@ internal class ReceiptFilter(
 
 /** One application of UC-SAL-009's body, numbered by its place. */
 internal class ApplicationCommand(
-    val saleId: UUID,
-    /** Cents applied to the sale's balance, the IVA withheld included (BR-SAL-017 as revised, slice 14f). */
+    /** The credit sale collected, or null when the application collects a cargo ([customerNoteId]): exactly one of the two. */
+    val saleId: UUID?,
+    /** Cents applied to the document's balance, the IVA withheld included (BR-SAL-017 as revised, slice 14f). */
     val amount: Long,
-    /** Slice 14f (BR-SAL-035): the IVA the customer withheld from this sale, with its certificate; null when none. */
+    /** Slice 14f (BR-SAL-035): the IVA the customer withheld from this sale, with its certificate; null when none (never on a cargo). */
     val vatWithheld: VatWithholdingCommand? = null,
+    /** Slice 15c (BR-SAL-017 as revised): the cargo collected, a customer note of kind CARGO that is posted. */
+    val customerNoteId: UUID? = null,
 )
 
 /** Slice 14f (BR-SAL-035): the IVA a withholding agent withheld from one sale, with its certificate. */
@@ -162,6 +165,24 @@ internal data class ReceiptSaleRef(
     val felStatus: FelStatus,
 )
 
+@Schema(description = "Slice 15c (BR-SAL-017 as revised): the cargo an application collects, with its balance now")
+internal data class ReceiptNoteRef(
+    val id: UUID,
+    val number: String,
+    val noteDate: LocalDate,
+    val dueDate: LocalDate,
+    @field:Schema(description = "Cents") val amount: Long,
+    @field:Schema(description = "Cents: its amount less what its posted receipts and abonos collected, now") val balance: Long,
+    val status: CustomerNoteStatus,
+)
+
+@Schema(description = "The part of a receipt applied to one cargo (slice 15c); numbered with the sales' lines")
+internal data class ReceiptNoteApplicationView(
+    val lineNo: Int,
+    val note: ReceiptNoteRef,
+    @field:Schema(description = "Cents applied to the cargo's balance") val amount: Long,
+)
+
 @Schema(description = "The part of a receipt applied to one sale")
 internal data class ReceiptApplicationView(
     val lineNo: Int,
@@ -216,8 +237,10 @@ internal data class ReceiptResponse(
     val voidReason: String?,
     val voidedAt: Instant?,
     val voidedBy: ReceiptPerson?,
-    @field:Schema(description = "UC-SAL-008 and the writes only: the applications in order; null in the list")
+    @field:Schema(description = "UC-SAL-008 and the writes only: the applications to sales in order; null in the list")
     val applications: List<ReceiptApplicationView>? = null,
+    @field:Schema(description = "Slice 15c, UC-SAL-008 and the writes only: the applications to cargos in order; null in the list")
+    val noteApplications: List<ReceiptNoteApplicationView>? = null,
     @field:Schema(description = "10a-2: the live return of a DEVUELTO receipt (UC-SAL-011), else null")
     @field:JsonProperty("return")
     val liveReturn: ReceiptReturnView? = null,
@@ -325,8 +348,10 @@ internal data class ReceiptRequest(
 )
 
 internal data class ApplicationRequest(
-    val saleId: UUID,
-    @field:Schema(description = "Cents, up to the sale's balance, the IVA withheld included") val amount: Long,
+    @field:Schema(description = "The credit sale collected; exactly one of `saleId` and `customerNoteId`") val saleId: UUID?,
+    @field:Schema(description = "Slice 15c (BR-SAL-017 as revised): the posted cargo collected instead of a sale")
+    val customerNoteId: UUID? = null,
+    @field:Schema(description = "Cents, up to the document's balance, the IVA withheld included") val amount: Long,
     @field:Schema(description = "Slice 14f (BR-SAL-035): only for a withholding agent's sale, at most one live per sale")
     val vatWithheld: VatWithholdingRequest?,
 )

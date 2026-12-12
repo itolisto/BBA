@@ -22,6 +22,8 @@ internal class SalesExportPart : ExportPart {
             "cash_shortage_repayment",
             "cash_terminal",
             "customer_balance",
+            "customer_note",
+            "customer_note_application",
             "quote",
             "quote_line",
             "receipt",
