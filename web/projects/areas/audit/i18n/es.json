@@ -191,6 +191,12 @@
         "invite": "Usuario invitado",
         "update": "Usuario modificado"
       },
+      "profile": {
+        "create": "Perfil copiado",
+        "deactivate": "Perfil desactivado",
+        "reactivate": "Perfil reactivado",
+        "update": "Perfil modificado"
+      },
       "purchase_order": {
         "approve": "Orden de compra autorizada",
         "cancel": "Orden de compra cancelada",
@@ -329,6 +335,7 @@
       "bank_account": "Cuenta bancaria",
       "bank_movement": "Movimiento bancario",
       "card_settlement": "Liquidación de tarjetas",
+      "basedOn": "Copiado de",
       "branch": "Sucursal",
       "business_line": "Línea de negocio",
       "cash_deposit": "Depósito de caja",
@@ -344,6 +351,7 @@
       "payroll_employee": "Expediente laboral",
       "payroll_settings": "Política de nómina",
       "product": "Artículo",
+      "profile": "Perfil",
       "product_import": "Importación de artículos",
       "project": "Proyecto",
       "purchase_order": "Orden de compra",
@@ -459,6 +467,7 @@
       "advanceReleased": "Aplicación de anticipo devuelta",
       "advance": "Anticipo",
       "accountChosen": "Cuenta elegida por quien preparó",
+      "added": "Permisos agregados",
       "active": "Activo",
       "address": "Dirección",
       "annulled": "Anulados en la SAT",
@@ -537,6 +546,7 @@
       "paymentAccountId": "PAGO · Cuenta bancaria",
       "paymentMethod": "Método de pago",
       "paymentReference": "Referencia del pago",
+      "permissions": "Permisos",
       "phone": "Teléfono",
       "position": "Fila del lote",
       "previousInvoice": "Factura anterior",
@@ -545,6 +555,7 @@
       "profileId": "Perfil (identificador)",
       "project": "Proyecto",
       "quoteReference": "Referencia de cotización",
+      "removed": "Permisos quitados",
       "reason": "Motivo",
       "receivedIn": "Recibido en",
       "receiverNit": "NIT del receptor",

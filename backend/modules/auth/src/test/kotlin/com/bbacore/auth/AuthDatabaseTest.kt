@@ -94,8 +94,6 @@ class AuthDatabaseTest : AuthApiTest() {
                 "SELECT count(*) FROM auth_link_token",
                 "SELECT count(*) FROM auth_password_history",
                 "SELECT count(*) FROM auth_identity",
-                "INSERT INTO profile (tenant_id, code, name) VALUES ('$tenant', 'ADMIN', 'x')",
-                "INSERT INTO profile_permission (tenant_id, profile_id, permission) VALUES ('$tenant', '$user', 'probe.read')",
                 "DELETE FROM auth_session",
                 "DELETE FROM auth_refresh_token",
                 "UPDATE tenant SET name = 'x'",
@@ -344,5 +342,124 @@ class AuthDatabaseTest : AuthApiTest() {
         assertEquals(null, directory.findIdentity("%"))
         assertEquals(emptyList<Membership>(), directory.listMemberships(other.identityId))
         assertEquals(emptyList<Membership>(), directory.listMemberships(UUID.randomUUID()))
+    }
+
+    /** TC-AUTH-016-07: what `profile_guard`, `profile_permission_guard` and `app_user_profile_active_guard` refuse (BR-AUTH-012). */
+    @Test
+    fun `the database refuses what a company's own profiles may not do (BR-AUTH-012)`() {
+        val tenant = TestTenants.create()
+        val seeded = TestUsers.createProfile(tenant, "SEMBRADO", "probe.read")
+        val custom = UUID.randomUUID()
+        val inactive = UUID.randomUUID()
+        val actor = TestUsers.addUser(TestUsers.createPerson(), tenant, seeded)
+
+        fun insertCustom(
+            id: UUID,
+            code: String,
+            active: Boolean,
+        ) = "INSERT INTO profile (id, tenant_id, code, name, origin, based_on_id, active, created_by, updated_by) " +
+            "VALUES ('$id', '$tenant', '$code', 'Copia', 'CUSTOM', '$seeded', $active, '$actor', '$actor')"
+        TestTenants.asOwner(tenant) { c ->
+            c.createStatement().use {
+                it.executeUpdate(insertCustom(custom, "COPIA", true))
+                it.executeUpdate(insertCustom(inactive, "APAGADA", false))
+                it.executeUpdate(
+                    "INSERT INTO profile_permission (tenant_id, profile_id, permission) VALUES ('$tenant', '$custom', 'probe.read')",
+                )
+            }
+        }
+        val holder = TestUsers.addUser(TestUsers.createPerson(), tenant, custom)
+
+        // The application role: each statement in a savepoint of its own, as above.
+        fun asApp(
+            statement: String,
+            expect: String,
+        ) = tenantTransaction.execute(tenant) {
+            jdbc.sql("SAVEPOINT attempt").update()
+            val message = refusal { jdbc.sql(statement).update() }
+            jdbc.sql("ROLLBACK TO SAVEPOINT attempt").update()
+            assertTrue(message.contains(expect), "$statement: $message")
+        }
+        asApp(
+            insertCustom(UUID.randomUUID(), "OTRA", true).replace("'CUSTOM'", "'SEEDED'").replace("'$seeded', true", "NULL, true"),
+            "only inserts custom",
+        )
+        asApp("UPDATE profile SET name = 'x', version = version + 1 WHERE id = '$seeded'", "a seeded profile never changes")
+        asApp("UPDATE profile SET name = 'x', version = version + 2 WHERE id = '$custom'", "version goes up by one")
+        asApp(
+            "UPDATE profile SET active = false, version = version + 1 WHERE id = '$custom'",
+            "a profile with an active user is not deactivated",
+        )
+        asApp(
+            "INSERT INTO profile_permission (tenant_id, profile_id, permission) VALUES ('$tenant', '$seeded', 'probe.write')",
+            "a seeded profile never change",
+        )
+        asApp("DELETE FROM profile_permission WHERE profile_id = '$seeded'", "a seeded profile never change")
+        // No grant at all: a profile is never deleted, its code, origin and base never updated, nor a permission row.
+        asApp("DELETE FROM profile WHERE id = '$custom'", "permission denied")
+        asApp("UPDATE profile SET code = 'NUEVO' WHERE id = '$custom'", "permission denied")
+        asApp("UPDATE profile SET origin = 'SEEDED' WHERE id = '$custom'", "permission denied")
+        asApp("UPDATE profile_permission SET permission = 'probe.write' WHERE profile_id = '$custom'", "permission denied")
+
+        // The clauses that hold for the owner too.
+        fun asOwner(
+            expect: String,
+            vararg statements: String,
+        ) {
+            val message = TestTenants.ownerAttempt(tenant, *statements)
+            assertTrue(message != null && message.contains(expect), "${statements.toList()}: $message")
+        }
+        asOwner(
+            "id, tenant, code, origin and base never change",
+            "UPDATE profile SET code = 'NUEVO', version = version + 1 WHERE id = '$custom'",
+        )
+        asOwner(
+            "id, tenant, code, origin and base never change",
+            "UPDATE profile SET based_on_id = '$custom', version = version + 1 WHERE id = '$custom'",
+        )
+        asOwner("version goes up by one", "UPDATE profile SET name = 'x' WHERE id = '$custom'")
+        asOwner(
+            "a profile with an active user is not deactivated",
+            "UPDATE profile SET active = false, version = version + 1 WHERE id = '$custom'",
+        )
+        asOwner("profile: a row is never deleted", "DELETE FROM profile WHERE id = '$inactive'")
+        asOwner(
+            "profile_origin_ck",
+            insertCustom(UUID.randomUUID(), "RARA", true).replace("'CUSTOM'", "'OTRO'").replace("'$seeded', true", "NULL, true"),
+        )
+        // A seeded profile has no base; a custom one has one, and it is one of the same company's.
+        asOwner(
+            "profile_based_on_ck",
+            insertCustom(UUID.randomUUID(), "SEMBRADA", true).replace("'CUSTOM'", "'SEEDED'"),
+        )
+        val foreign = TestUsers.createProfile(TestTenants.create(), "AJENO", "probe.read")
+        asOwner("profile_based_on_fk", insertCustom(UUID.randomUUID(), "DEOTRA", true).replace("'$seeded'", "'$foreign'"))
+        asOwner("profile_custom_code_ck", insertCustom(UUID.randomUUID(), "AB", true))
+        asOwner("profile_custom_code_ck", insertCustom(UUID.randomUUID(), "A".repeat(31), true))
+        asOwner("profile_based_on_ck", insertCustom(UUID.randomUUID(), "SINBASE", true).replace("'$seeded', true", "NULL, true"))
+        asOwner(
+            "a permission row is inserted or deleted, never updated",
+            "UPDATE profile_permission SET permission = 'probe.write' WHERE profile_id = '$custom'",
+        )
+        asOwner("an active user is never on an inactive profile", "UPDATE app_user SET profile_id = '$inactive' WHERE id = '$holder'")
+        asOwner(
+            "an active user is never on an inactive profile",
+            "UPDATE app_user SET active = false WHERE id = '$holder'",
+            "UPDATE app_user SET profile_id = '$inactive' WHERE id = '$holder'",
+            "UPDATE app_user SET active = true WHERE id = '$holder'",
+        )
+        // The owner may still write a seeded profile (the seeds do), and a deactivation once no active user holds the profile.
+        assertEquals(
+            null,
+            TestTenants.ownerAttempt(tenant, "UPDATE profile SET name = 'Sembrado', version = version + 1 WHERE id = '$seeded'"),
+        )
+        assertEquals(
+            null,
+            TestTenants.ownerAttempt(
+                tenant,
+                "UPDATE app_user SET active = false WHERE id = '$holder'",
+                "UPDATE profile SET active = false, version = version + 1 WHERE id = '$custom'",
+            ),
+        )
     }
 }

@@ -18,6 +18,13 @@ enum class ProbePermission(
 ) : PermissionCode {
     PROBE_READ("probe.read"),
     PROBE_WRITE("probe.write"),
+
+    // The codes whose needs `NeededPermissions` enforces (BR-AUTH-012), declared here because `auth` cannot see their modules.
+    RECEIPT_CREATE("receipt.create"),
+    RECEIPT_READ("receipt.read"),
+    SALE_READ("sale.read"),
+    PO_APPROVE("purchase_order.approve"),
+    PO_APPROVE_UNLIMITED("purchase_order.approve_unlimited"),
 }
 
 @Component

@@ -18717,8 +18717,34 @@
         "required" : [ "active", "basePrice", "code", "consumable", "createdAt", "id", "kind", "lowBranches", "minimum", "name", "purchasable", "purchasePresentation", "sellable", "unit", "unitsPerPresentation", "updatedAt", "version" ],
         "type" : "object"
       },
+      "ProfileCopyRequest" : {
+        "properties" : {
+          "code" : {
+            "description" : "3 to 30 characters: A-Z, digits and `_`, starting with a letter",
+            "pattern" : "^[A-Z][A-Z0-9_]{2,29}$",
+            "type" : "string"
+          },
+          "copyOf" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 120,
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "copyOf", "name" ],
+        "type" : "object"
+      },
       "ProfileResponse" : {
         "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "basedOnId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "code" : {
             "type" : "string"
           },
@@ -18727,6 +18753,9 @@
             "type" : "string"
           },
           "name" : {
+            "type" : "string"
+          },
+          "origin" : {
             "type" : "string"
           },
           "permissions" : {
@@ -18738,9 +18767,29 @@
           "userCount" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         },
-        "required" : [ "code", "id", "name", "permissions", "userCount" ],
+        "required" : [ "active", "code", "id", "name", "origin", "permissions", "userCount", "version" ],
+        "type" : "object"
+      },
+      "ProfileUpdateRequest" : {
+        "properties" : {
+          "name" : {
+            "maxLength" : 120,
+            "type" : "string"
+          },
+          "permissions" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "name", "permissions" ],
         "type" : "object"
       },
       "ProfileView" : {
@@ -37626,6 +37675,174 @@
           }
         },
         "summary" : "UC-AUTH-014: List the profiles and what they grant",
+        "tags" : [ "AUTH" ]
+      },
+      "post" : {
+        "operationId" : "copyProfile",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProfileCopyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description" : "The new custom profile",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-AUTH-016: Copy a profile as one of the company's own",
+        "tags" : [ "AUTH" ]
+      }
+    },
+    "/api/v1/profiles/{id}" : {
+      "put" : {
+        "operationId" : "updateProfile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProfileUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AUTH-017: Change a custom profile's name and codes",
+        "tags" : [ "AUTH" ]
+      }
+    },
+    "/api/v1/profiles/{id}/deactivate" : {
+      "post" : {
+        "operationId" : "deactivateProfile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AUTH-018: Deactivate a custom profile no active user holds",
+        "tags" : [ "AUTH" ]
+      }
+    },
+    "/api/v1/profiles/{id}/reactivate" : {
+      "post" : {
+        "operationId" : "reactivateProfile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AUTH-019: Reactivate a custom profile",
         "tags" : [ "AUTH" ]
       }
     },

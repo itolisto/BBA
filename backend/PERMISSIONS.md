@@ -62,6 +62,7 @@ New with the users and profiles use cases (increment 1, 2026-11-20); the prototy
 | Code | Meaning |
 |---|---|
 | `profile.read` | Read the company's profiles and what each grants (UC-AUTH-014) |
+| `profile.update` | Copy a profile as one of the company's own, change a custom profile's name and codes, deactivate and reactivate it (UC-AUTH-016..019, slice 23b, c-137 b); ADMIN only. It lets ADMIN grant a custom profile only the codes ADMIN holds (BR-AUTH-013), `audit.export` among them |
 | `user.create` | Invite a person to the company, and send the invitation again (UC-AUTH-007, UC-AUTH-009) |
 | `user.read` | Read the company's users (UC-AUTH-005, UC-AUTH-006) |
 | `user.update` | Change a user's name, profile or active flag (UC-AUTH-008) |

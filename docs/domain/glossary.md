@@ -313,6 +313,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Bitácora | `auditLog` | Table `audit_event` (ADR-0010) |
 | Clave de idempotencia | `idempotencyKey` | Header `Idempotency-Key` (ADR-0009) |
 | Permiso / perfil | `permission` / `profile` | Code `<resource>.<action>`; registry `backend/PERMISSIONS.md` |
+| Perfil del sistema / perfil personalizado | `profile.origin` `SEEDED` / `CUSTOM` (`based_on_id`, `active`) | A seeded profile never changes; a custom one is a copy the company's administrator makes of another profile under a code of its own, edits, deactivates and reactivates (slice 23b, BR-AUTH-012, BR-AUTH-013) |
 | Tarea (proceso largo) | `job` | Async operation polled at `/api/v1/jobs/{id}` |
 | Aprobación / plan de autorización | `approval` / `approvalPlan` | 3 steps in the prototype; here each subject type's own steps, amount tiers and segregation, as the engine runs them (UC-APR-001, slice 23a) |
 | Perfil de la empresa | `companyProfile`; table `company_profile` | The company's legal name, trade name, NIT, fiscal address and DTE email, one per company (UC-ORG-001, BR-ORG-002); the tenant's name stays `auth`'s |
