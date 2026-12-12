@@ -9,6 +9,9 @@ internal class LineFigures(
     val discount: Long,
     val base: Long,
     val vat: Long,
+    /** Slice 14f (BR-SAL-034): the line's share of the advances applied, IVA included, and of their base. */
+    val advanceShare: Long = 0,
+    val advanceBase: Long = 0,
 )
 
 /** The arithmetic of a sale (BR-SAL-005, BR-SAL-006), in exact integers: cents and thousandths (ADR-0005). */
@@ -43,38 +46,61 @@ internal object SaleMoney {
         discount: Long,
         rateBp: Int,
         exempt: Boolean,
+        advance: Long = 0,
+        advanceBase: Long = 0,
     ): List<LineFigures> {
         val subtotal = amounts.sum()
         require(discount in 0..subtotal) { "the discount is checked against the subtotal first" }
+        val shares = allocate(amounts, discount)
+        // Slice 14f (BR-SAL-034, BR-SAL-005 as widened): the advances applied shared among the lines' nets after the discount, by the
+        // same rule, and their base among those shares; each line's net is its amount less both shares.
+        val afterDiscount = amounts.indices.map { amounts[it] - shares[it] }
+        require(advance in 0..afterDiscount.sum() && advanceBase in 0..advance) { "the advance is checked against the net first" }
+        val advanceShares = allocate(afterDiscount, advance)
+        val advanceBases = allocate(advanceShares, advanceBase)
+        return amounts.indices.map { index ->
+            val net = afterDiscount[index] - advanceShares[index]
+            val base = if (exempt) net else baseOf(net, rateBp)
+            LineFigures(amounts[index], shares[index], base, net - base, advanceShares[index], advanceBases[index])
+        }
+    }
+
+    /**
+     * BR-SAL-006's allocation: [total] shared among [weights] in proportion, each share rounded half up, the difference on the line
+     * with the largest weight (the first of equals), no share above its weight (what does not fit moves to the next largest with
+     * room).
+     */
+    fun allocate(
+        weights: List<Long>,
+        total: Long,
+    ): List<Long> {
+        val sum = weights.sum()
+        require(total in 0..sum) { "a total up to the weights' sum always fits" }
         val shares =
-            amounts
+            weights
                 .map {
-                    if (subtotal == 0L) {
+                    if (sum == 0L) {
                         0L
                     } else {
                         BigDecimal
-                            .valueOf(discount)
+                            .valueOf(total)
                             .multiply(BigDecimal.valueOf(it))
-                            .divide(BigDecimal.valueOf(subtotal), 0, RoundingMode.HALF_UP)
+                            .divide(BigDecimal.valueOf(sum), 0, RoundingMode.HALF_UP)
                             .toLong()
                     }
                 }.toMutableList()
-        // The largest amount first, the first of equals before the later ones.
-        val order = amounts.indices.sortedWith(compareByDescending<Int> { amounts[it] }.thenBy { it })
-        var rest = discount - shares.sum()
+        // The largest weight first, the first of equals before the later ones.
+        val order = weights.indices.sortedWith(compareByDescending<Int> { weights[it] }.thenBy { it })
+        var rest = total - shares.sum()
         for (index in order) {
             if (rest == 0L) break
-            val room = if (rest > 0) amounts[index] - shares[index] else shares[index]
+            val room = if (rest > 0) weights[index] - shares[index] else shares[index]
             val moved = minOf(room, kotlin.math.abs(rest))
             shares[index] += if (rest > 0) moved else -moved
             rest += if (rest > 0) -moved else moved
         }
-        check(rest == 0L) { "a discount up to the subtotal always fits" }
-        return amounts.indices.map { index ->
-            val net = amounts[index] - shares[index]
-            val base = if (exempt) net else baseOf(net, rateBp)
-            LineFigures(amounts[index], shares[index], base, net - base)
-        }
+        check(rest == 0L) { "a total up to the weights' sum always fits" }
+        return shares
     }
 
     /** round half up(net × 10 000 / (10 000 + rate)), exact for a net up to 10^12 cents. */

@@ -35,6 +35,33 @@ internal enum class PrlErrorCode(
 
     /** BR-PRL-023 (slice 20c): the validator imported, corrected or recorded something of the period. */
     PRL_VALIDATOR_IS_CONTRIBUTOR(403),
+
+    /** BR-PRL-030 (slice 20d): the approver or rejecter validated the period's novedades; the preparer is the engine's bar. */
+    PRL_APPROVER_IS_VALIDATOR(403),
+
+    /** BR-PRL-030 (slice 20d): the period's novedades are not validated (now, or any more: a draft computed on a validation since reopened). */
+    PRL_NOVELTIES_NOT_VALIDATED(409),
+
+    /** BR-PRL-030 (slice 20d): whoever validated the period's novedades prepares neither a run of it nor its recomputation. */
+    PRL_PREPARER_IS_VALIDATOR(403),
+
+    /** BR-PRL-030 (slice 20d): a live ordinary run of the period and frequency exists; `params.run`. */
+    PRL_RUN_EXISTS(409),
+
+    /** BR-PRL-030 (slice 20d): no active labour file of the frequency is paid in the period. */
+    PRL_RUN_EMPTY(422),
+
+    /** BR-PRL-032 (slice 20d): the run is paid; its payment is voided first. */
+    PRL_RUN_PAID(409),
+
+    /** BR-PRL-030 (slice 20d): the action is not allowed in the run's status; `params.status`. */
+    PRL_RUN_STATUS_INVALID(409),
+
+    /** BR-PRL-031 (slice 20d): a system role the entry posts to names no account; `params.role`. */
+    PRL_SYSTEM_ACCOUNT_MISSING(422),
+
+    /** BR-PRL-031 (slice 20d): the run's entry would hold more lines than an entry may (500); `params.lines`, `params.maximum`. */
+    PRL_ENTRY_TOO_LARGE(422),
     ;
 
     override val code: String get() = name

@@ -221,6 +221,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <dt class="text-caption">{{ 'sales.receipt.amount' | translate }}</dt>
                   <dd class="amount" data-testid="receipt-amount">Q {{ money(r.amount) }}</dd>
                 </div>
+                @if (r.vatWithheld > 0) {
+                  <div>
+                    <dt class="text-caption">{{ 'sales.receipt.vatWithheld' | translate }}</dt>
+                    <dd data-testid="receipt-vat-withheld">Q {{ money(r.vatWithheld) }}</dd>
+                  </div>
+                }
               </dl>
             </bba-card>
           </div>
@@ -262,7 +268,20 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <td class="cell-nowrap hide-xs">{{ date(application.sale.dueDate) }}</td>
                     <td class="num cell-nowrap hide-xs">{{ money(application.sale.total) }}</td>
                     <td class="num cell-nowrap" data-testid="line-balance">{{ money(application.sale.balance) }}</td>
-                    <td class="num cell-nowrap" data-testid="line-amount">{{ money(application.amount) }}</td>
+                    <td class="num cell-nowrap" data-testid="line-amount">
+                      {{ money(application.amount) }}
+                      @if (application.vatWithheld; as withheld) {
+                        <span class="caption text-secondary withheld" data-testid="line-vat-withheld">{{
+                          'sales.receiptPage.lineWithheld'
+                            | translate
+                              : {
+                                  amount: money(withheld.amount),
+                                  certificate: withheld.certificateNumber,
+                                  date: date(withheld.certificateDate)
+                                }
+                        }}</span>
+                      }
+                    </td>
                   </tr>
                 }
               </tbody>
@@ -270,7 +289,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <tr class="totals">
                   <th scope="row" colspan="2" class="total-label">{{ 'sales.receiptPage.total' | translate }}</th>
                   <td class="hide-xs" colspan="3"></td>
-                  <td class="num cell-nowrap" data-testid="applications-total">Q {{ money(r.amount) }}</td>
+                  <td class="num cell-nowrap" data-testid="applications-total">Q {{ money(r.amount + r.vatWithheld) }}</td>
                 </tr>
               </tfoot>
             </bba-table>
@@ -385,6 +404,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     .amount {
       font-variant-numeric: tabular-nums;
       font-weight: var(--font-weight-semibold);
+    }
+    .withheld {
+      display: block;
+      white-space: normal;
     }
     .link {
       color: var(--text-primary);

@@ -54,9 +54,9 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
 
   test('UC-AUTH-004 a screen not built is greyed out, says "Próximamente" and opens nothing', async ({ page }) => {
     await signIn(page, USERS.admin);
-    // 12d built the pricing group's screens and 19a the fixed assets'; Planilla is still to come.
-    await head(page, 'payroll').click();
-    const soon = page.locator('[data-soon="payroll"]');
+    // 12d built the pricing group's screens, 19a the fixed assets' and 20d the payroll's runs; the integrations' centre is still to come.
+    await head(page, 'integrations').click();
+    const soon = page.locator('[data-soon="integrations-centre"]');
     await expect(soon).toContainText('Próximamente');
     await expect(soon).toHaveAttribute('aria-disabled', 'true');
     await expect(soon).not.toHaveAttribute('href');
@@ -65,20 +65,11 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await soon.click({ force: true });
     await expect(page).toHaveURL(url);
 
-    // Tab from the group's heading skips the entry below it, which is not focusable: it reaches "Empleados" (slice 14b stage 4, ours
-    // with no V231 entry), "Expedientes" and "Reglas Guatemala" (slice 20a, V231's tabs of the payroll view) and "Asistencia y
-    // novedades" (slice 20c, which closes the group), then the next heading.
-    await head(page, 'payroll').focus();
+    // Tab from the group's heading skips the entries below it, which are not focusable: it reaches "DTE recibidos (SAT)" (slice 10b,
+    // ours with no V231 slot, after the two "Próximamente").
+    await head(page, 'integrations').focus();
     await page.keyboard.press('Tab');
-    await expect(page.locator('[data-group="payroll"] [data-menu="employees"]')).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(page.locator('[data-group="payroll"] [data-menu="labour-files"]')).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(page.locator('[data-group="payroll"] [data-menu="legal-rules"]')).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(page.locator('[data-group="payroll"] [data-menu="attendance"]')).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(head(page, 'integrations')).toBeFocused();
+    await expect(page.locator('[data-group="integrations"] [data-menu="received-dtes"]')).toBeFocused();
   });
 
   test('UC-AUTH-004 the menu of every user holds "Por atender", and "Próximamente" only for one with a permission', async ({ page }) => {

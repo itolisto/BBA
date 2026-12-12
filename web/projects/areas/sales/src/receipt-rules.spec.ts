@@ -17,7 +17,12 @@ import {
   referenceValid,
   linesOnAmountChange,
   nextSpreadMode,
-  spreadOldestFirst
+  spreadOldestFirst,
+  suggestedVatWithholding,
+  VAT_WITHHOLDING_MIN_TOTAL,
+  VAT_WITHHOLDING_RATE_BP,
+  vatWithholdingCap,
+  withholdingProblem
 } from './receipt-rules';
 import { collectable, collected, isPaid, saleListQuery } from './sale-rules';
 
@@ -71,10 +76,10 @@ describe('linesOnAmountChange (UC-SAL-009 step 1, parity P1)', () => {
 
 describe('applicationSummary (UC-SAL-009 E5)', () => {
   it('says what is applied, what is not and how many sales take an amount', () => {
-    expect(applicationSummary(1_400_000, [1_100_000, 300_000, null])).toEqual({ applied: 1_400_000, unapplied: 0, count: 2 });
-    expect(applicationSummary(50_000, [40_000])).toEqual({ applied: 40_000, unapplied: 10_000, count: 1 });
-    expect(applicationSummary(30_000, [40_000])).toEqual({ applied: 40_000, unapplied: -10_000, count: 1 });
-    expect(applicationSummary(null, [])).toEqual({ applied: 0, unapplied: 0, count: 0 });
+    expect(applicationSummary(1_400_000, [1_100_000, 300_000, null])).toEqual({ applied: 1_400_000, withheld: 0, unapplied: 0, count: 2 });
+    expect(applicationSummary(50_000, [40_000])).toEqual({ applied: 40_000, withheld: 0, unapplied: 10_000, count: 1 });
+    expect(applicationSummary(30_000, [40_000])).toEqual({ applied: 40_000, withheld: 0, unapplied: -10_000, count: 1 });
+    expect(applicationSummary(null, [])).toEqual({ applied: 0, withheld: 0, unapplied: 0, count: 0 });
   });
 });
 
@@ -275,5 +280,84 @@ describe('agingSeries (UC-SAL-006, the chart "Antigüedad")', () => {
     expect(series.values).toEqual([500000, 0, 250000, 10000, 100000, 200000]);
     expect(series.color).toEqual(['chart-seq-1', 'chart-seq-2', 'chart-seq-3', 'chart-seq-4', 'chart-seq-5', 'chart-seq-5']);
     expect(series.color).toBe(AGING_COLORS);
+  });
+});
+
+describe('the IVA a withholding agent withholds (UC-SAL-009 A6, E16; BR-SAL-035; slice 14f stage 4)', () => {
+  it('caps it at 15 % of the sale IVA, half up, and suggests it from Q2,500.00', () => {
+    expect(VAT_WITHHOLDING_RATE_BP).toBe(1500);
+    expect(VAT_WITHHOLDING_MIN_TOTAL).toBe(250_000);
+    // TC-SAL-009-23: a sale of Q3,000.00 carries Q321.43 of IVA.
+    expect(vatWithholdingCap(32_143)).toBe(4_821);
+    expect(vatWithholdingCap(10)).toBe(2);
+    expect(vatWithholdingCap(0)).toBe(0);
+    expect(suggestedVatWithholding({ total: 300_000, vat: 32_143 })).toBe(4_821);
+    expect(suggestedVatWithholding({ total: 249_999, vat: 26_786 })).toBeNull();
+    expect(suggestedVatWithholding({ total: 250_000, vat: 26_786 })).toBe(4_018);
+    expect(suggestedVatWithholding({ total: 300_000, vat: 0 })).toBeNull();
+  });
+
+  it('spreads the money as the balance less the withholding and applies both', () => {
+    const sales = [
+      { id: 'a', balance: 300_000, collectable: true, withheld: 4_000 },
+      { id: 'b', balance: 100_000, collectable: true, withheld: 0 }
+    ];
+    expect(spreadOldestFirst(296_000, sales)).toEqual([300_000, null]);
+    expect(spreadOldestFirst(346_000, sales)).toEqual([300_000, 50_000]);
+    expect(spreadOldestFirst(100_000, sales)).toEqual([104_000, null]);
+    expect(linesOnAmountChange('sale', 296_000, sales, 'a')).toEqual([300_000, null]);
+    expect(linesOnAmountChange('sale', 500_000, sales, 'a')).toEqual([300_000, null]);
+  });
+
+  it('counts the withholding of an applied line only: received + withheld = applied (E5)', () => {
+    expect(applicationSummary(296_000, [300_000, null], [4_000, 1_000])).toEqual({
+      applied: 300_000,
+      withheld: 4_000,
+      unapplied: 0,
+      count: 1
+    });
+    expect(applicationSummary(300_000, [300_000], [4_000]).unapplied).toBe(4_000);
+  });
+
+  it('sends the withholding with its certificate trimmed, only on an applied line with an amount (TC-SAL-009-23)', () => {
+    const { body } = receiptBody(
+      {
+        customerId: ID,
+        receiptDate: '2026-12-11',
+        form: 'EFECTIVO',
+        bankAccountId: null,
+        branchId: ID,
+        reference: '',
+        amount: 296_000,
+        notes: ''
+      },
+      [
+        { saleId: 'a', amount: 300_000, vatWithheld: { amount: 4_000, certificateNumber: ' CR-77 ', certificateDate: '2026-12-10' } },
+        { saleId: 'b', amount: 50_000, vatWithheld: { amount: null, certificateNumber: '', certificateDate: '' } },
+        { saleId: 'c', amount: null, vatWithheld: { amount: 900, certificateNumber: 'X', certificateDate: '2026-12-10' } }
+      ]
+    );
+    expect(body.applications).toEqual([
+      { saleId: 'a', amount: 300_000, vatWithheld: { amount: 4_000, certificateNumber: 'CR-77', certificateDate: '2026-12-10' } },
+      { saleId: 'b', amount: 50_000 }
+    ]);
+  });
+
+  it('says what a typed withholding lacks before sending (E2, E3, E16)', () => {
+    const sale = { saleDate: '2026-12-01', vat: 32_143 };
+    const ok = { amount: 4_000, certificateNumber: 'CR-77', certificateDate: '2026-12-05' };
+    expect(withholdingProblem(ok, sale, 300_000, '2026-12-11')).toBeNull();
+    expect(withholdingProblem({ ...ok, amount: null }, sale, 300_000, '2026-12-11')).toBeNull();
+    expect(withholdingProblem({ ...ok, amount: 4_822 }, sale, 300_000, '2026-12-11')).toEqual({
+      field: 'amount',
+      key: 'withheldAboveCap',
+      params: { max: 4_821 }
+    });
+    expect(withholdingProblem(ok, sale, 3_000, '2026-12-11')?.key).toBe('withheldAboveApplied');
+    expect(withholdingProblem({ ...ok, certificateNumber: '  ' }, sale, 300_000, '2026-12-11')?.key).toBe('certificateRequired');
+    expect(withholdingProblem({ ...ok, certificateNumber: 'X'.repeat(31) }, sale, 300_000, '2026-12-11')?.key).toBe('certificateInvalid');
+    expect(withholdingProblem({ ...ok, certificateDate: '' }, sale, 300_000, '2026-12-11')?.key).toBe('certificateDateRequired');
+    expect(withholdingProblem({ ...ok, certificateDate: '2026-11-30' }, sale, 300_000, '2026-12-11')?.key).toBe('certificateBeforeSale');
+    expect(withholdingProblem({ ...ok, certificateDate: '2026-12-12' }, sale, 300_000, '2026-12-11')?.key).toBe('certificateAfterReceipt');
   });
 });

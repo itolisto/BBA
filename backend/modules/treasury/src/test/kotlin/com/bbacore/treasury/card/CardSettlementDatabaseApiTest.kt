@@ -14,7 +14,7 @@ import java.util.UUID
  */
 class CardSettlementDatabaseApiTest : CardTestBase() {
     @Test
-    fun `TC-TRE-015-08 the database keeps the settlement and its entry`() {
+    fun `TC-TRE-015-08 and TC-TRE-015-13 the database keeps the settlement, its withholding and its entry`() {
         val k = Card()
         val c = k.c
         val t = c.tenant
@@ -43,7 +43,10 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
             line: UUID,
             gross: Long,
             fee: Long,
-            net: Long = gross - fee,
+            withheld: Long = 0,
+            net: Long = gross - fee - withheld,
+            withheldAccount: UUID? = c.account("112020106").takeIf { withheld > 0 },
+            withheldLine: UUID? = withheldAccount,
             receivable: UUID = k.receivable,
             bankLine: UUID = c.account("111020101"),
             entryOf: UUID? = null,
@@ -58,15 +61,23 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
             val lines =
                 listOfNotNull(
                     "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) " +
-                        "VALUES ('$t', '$entry', 1, '$bankLine', ${gross - fee}, 0)",
+                        "VALUES ('$t', '$entry', 1, '$bankLine', $net, 0)",
                     if (fee > 0) {
                         "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) " +
                             "VALUES ('$t', '$entry', 2, '${k.feeAccount}', $fee, 0)"
                     } else {
                         null
                     },
+                    // Slice 14f: the IVA the processor withheld, after the commission.
+                    if (withheld > 0) {
+                        "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) " +
+                            "VALUES ('$t', '$entry', ${if (fee > 0) 3 else 2}, '$withheldLine', $withheld, 0)"
+                    } else {
+                        null
+                    },
                     "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) " +
-                        "VALUES ('$t', '$entry', ${if (fee > 0) 3 else 2}, '${k.receivable}', 0, $gross)",
+                        "VALUES ('$t', '$entry', ${2 + (if (fee > 0) 1 else 0) + (if (withheld > 0) 1 else 0)}, " +
+                        "'${k.receivable}', 0, $gross)",
                 )
             val number = "IN-2026-${"%06d".format(counter("IN") + 1)}"
             return listOfNotNull(
@@ -79,9 +90,11 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
                     "'LIQ-F', now(), '$user', now(), '$user', 'CARD_SETTLEMENT', '$settlement', 'MAIN')",
                 *lines.toTypedArray(),
                 "INSERT INTO card_settlement (id, tenant_id, bank_account_id, settlement_date, processor, processor_reference, gross, " +
-                    "fee, net, concept, statement_line_id, receivable_account_id, fee_account_id, entry_id, created_by, updated_by) " +
+                    "fee, net, concept, statement_line_id, receivable_account_id, fee_account_id, vat_withheld, vat_withheld_account_id, " +
+                    "entry_id, created_by, updated_by) " +
                     "VALUES ('$settlement', '$t', '${c.bi}', '2026-11-04', 'VisaNet', 'LIQ-F', $gross, $fee, $net, 'Liquidación', " +
-                    "'$line', '$receivable', ${value(k.feeAccount.takeIf { fee > 0 })}, '${entryOf ?: entry}', '$user', '$user')",
+                    "'$line', '$receivable', ${value(k.feeAccount.takeIf { fee > 0 })}, $withheld, ${value(withheldAccount)}, " +
+                    "'${entryOf ?: entry}', '$user', '$user')",
                 // The match's and the line's own guards refuse a match of another (sub)transaction first; with them off (in this
                 // transaction only), the settlement's own xmin test is what refuses it.
                 if (savepoint) "ALTER TABLE bank_match DISABLE TRIGGER USER" else null,
@@ -170,12 +183,38 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
         // A settlement without its line's claim: its agreement refuses it at commit (no document recorded from a line without it).
         refused(*forge(c.lineId(s, 10_000), 10_000, 0, claim = false), expect = "holds its payout line's claim")
 
+        // TC-TRE-015-13 (slice 14f, BR-TRE-014 as revised): the IVA the processor withheld. With no role named, the guard refuses it.
+        refused(*forge(c.lineId(s, 8_000), 8_600, 300, withheld = 300), expect = "the account VAT_WITHHELD_RECEIVED names")
+        k.role("VAT_WITHHELD_RECEIVED", c.account("112020106"))
+        refused(
+            *forge(c.lineId(s, 8_000), 8_600, 300, withheld = 300, withheldAccount = c.account("112020101")),
+            expect = "the account VAT_WITHHELD_RECEIVED names",
+        )
+        refused(
+            *forge(c.lineId(s, 8_000), 8_600, 300, withheld = 300, withheldAccount = null, withheldLine = c.account("112020106")),
+            expect = "card_settlement_vat_withheld_account_ck",
+        )
+        refused(*forge(c.lineId(s, 10_000), 10_300, 0, withheld = 200, net = 10_000), expect = "card_settlement_net_ck")
+        refused(*forge(c.lineId(s, 10_000), 10_000, 0, withheld = 10_000, net = 10_000), expect = "card_settlement_amounts_ck")
+        refused(
+            *forge(c.lineId(s, 8_000), 8_600, 300, withheld = 300, withheldLine = c.account("112020101")),
+            expect = "then the IVA withheld to VAT_WITHHELD_RECEIVED",
+        )
+        // As the application writes them, with and without a commission, they pass.
+        assertNull(k.owner(*forge(c.lineId(s, 8_000), 8_600, 300, withheld = 300)))
+        assertNull(k.owner(*forge(c.lineId(s, 7_000), 7_100, 0, withheld = 100)))
+
         // The update guard: only a void changes it, not by its recorder; no delete.
         refused("UPDATE card_settlement SET gross = gross + 1, version = version + 1 WHERE id = '$recorded'", expect = "the only change is")
         refused(
             "UPDATE card_settlement SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = '$user', " +
                 "updated_at = now(), " +
                 "updated_by = '$user', gross = gross + 1, version = version + 1 WHERE id = '$recorded'",
+            expect = "a void changes only",
+        )
+        refused(
+            "UPDATE card_settlement SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = '$user', " +
+                "updated_at = now(), updated_by = '$user', vat_withheld = 1, version = version + 1 WHERE id = '$recorded'",
             expect = "a void changes only",
         )
         assertTrue(k.owner("DELETE FROM card_settlement WHERE id = '$recorded'") != null, "no delete")

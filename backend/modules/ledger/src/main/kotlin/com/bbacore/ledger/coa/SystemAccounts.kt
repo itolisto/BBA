@@ -146,6 +146,67 @@ internal enum class SystemRole {
     CASH_IN_TRANSIT,
 
     /**
+     * What a customer advance credits with its base and an applied advance debits back (slice 14f stage 3, slice 14f; provisional
+     * on a-63: the demo names 211020111 "Anticipos de clientes (provisional)", a sub-account under 2110201). A liability: the advance's
+     * IVA was charged on its own invoice.
+     */
+    CUSTOMER_ADVANCES,
+
+    /**
+     * What the IVA withheld from the company debits: a customer's withholding at the receipt that discounts it (BR-SAL-035) and a card
+     * processor's on a settlement (BR-TRE-014), slice 14f; provisional on a-39 a and c-50 a: V41's 112020106 "IVA Retenciones".
+     */
+    VAT_WITHHELD_RECEIVED,
+
+    /** What a payroll run debits with the salary pay: the salary, the relief, the overtime and the double hours, less the absences (BR-PRL-031; provisional on a-71 a: V41's 612010101). */
+    PAYROLL_SALARIES,
+
+    /** What a payroll run debits with the month's severance provision, the expense (BR-PRL-029, BR-PRL-031; provisional on a-71 a: 612010103). */
+    PAYROLL_SEVERANCE,
+
+    /** What a payroll run debits with the month's vacation provision, the expense (BR-PRL-029, BR-PRL-031; provisional on a-71 a: 612010104). */
+    PAYROLL_VACATION,
+
+    /** What a payroll run debits with the aguinaldo provision, the expense, and the shortfall of an aguinaldo run (BR-PRL-029, BR-PRL-036; provisional on a-71 a: 612010105). */
+    PAYROLL_AGUINALDO,
+
+    /** What a payroll run debits with the Bono 14 provision, the expense, and the shortfall of a Bono 14 run (BR-PRL-029, BR-PRL-036; provisional on a-71 a: 612010106). */
+    PAYROLL_BONO14,
+
+    /** What a payroll run debits with the incentive bonus of Decreto 37-2001 (BR-TAX-022, BR-PRL-031; provisional on a-71 a: 612010107). */
+    PAYROLL_INCENTIVE_BONUS,
+
+    /** What a payroll run debits with the employer's IGSS, INTECAP and IRTRA (BR-PRL-027, BR-PRL-031; provisional on a-71 a: 612010108). */
+    PAYROLL_EMPLOYER_CONTRIBUTIONS,
+
+    /** What a payroll run credits with the net pay and its payment debits (BR-PRL-031, BR-PRL-033; provisional on a-71 a: V41's 211030101). */
+    SALARIES_PAYABLE,
+
+    /** What a payroll run credits with the worker's IGSS share (BR-PRL-027; provisional on a-71 a: V41's 211020103), paid by a contribution payment (UC-PRL-030). */
+    IGSS_EMPLOYEE_PAYABLE,
+
+    /** What a payroll run credits with the employer's IGSS and INTECAP (BR-PRL-027, BR-TAX-019; provisional on a-71 a: V41's 211020104). */
+    IGSS_EMPLOYER_PAYABLE,
+
+    /** What a payroll run credits with IRTRA's 1 % (BR-TAX-018; provisional on a-71 a: the new 211020112 "Cuota IRTRA por pagar (provisional)", as IRTRA is paid to another payee). */
+    IRTRA_PAYABLE,
+
+    /** What a payroll run credits with the ISR withheld on salaries (BR-PRL-028; provisional on a-72 a: V41's 211020203), paid to SAT by slice 14h's tax payment. */
+    ISR_SALARIES_WITHHELD,
+
+    /** What a payroll run credits with the aguinaldo provision and an aguinaldo run debits (BR-PRL-029, BR-PRL-036; provisional on a-71 a: 231010201). */
+    PROVISION_AGUINALDO,
+
+    /** What a payroll run credits with the Bono 14 provision and a Bono 14 run debits (BR-PRL-029, BR-PRL-036; provisional on a-71 a: 231010202). */
+    PROVISION_BONO14,
+
+    /** What a payroll run credits with the severance provision (BR-PRL-029; provisional on a-71 a: 231010203), consumed at termination by a manual entry until the settlement slice. */
+    PROVISION_SEVERANCE,
+
+    /** What a payroll run credits with the vacation provision and debits with the vacation pay taken (BR-PRL-029; provisional on a-71 a: 231010204). */
+    PROVISION_VACATION,
+
+    /**
      * Where a fiscal year's closing entry takes the net result (BR-JRN-020, slice 22; c-56 a, provisional on a-55: V41's 311040101
      * "Ganancia del Ejercicio"). The move from it to 311020101 "Resultados Acumulados" stays a manual entry.
      */

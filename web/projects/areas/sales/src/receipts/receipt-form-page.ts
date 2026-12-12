@@ -54,8 +54,12 @@ import {
   receiptBody,
   referenceValid,
   type SpreadMode,
+  WITHHOLDING_CERTIFICATE_LENGTH,
   linesOnAmountChange,
-  nextSpreadMode
+  nextSpreadMode,
+  suggestedVatWithholding,
+  vatWithholdingCap,
+  withholdingProblem
 } from '../receipt-rules';
 import { FEL_TONE, dteOf } from '../sale-rules';
 import { myOpenSessions } from '../cash/cash-choices';
@@ -101,15 +105,31 @@ function withinBalance(balance: number) {
     control.value !== null && control.value > balance ? serverError('sales.collect.aboveBalance', { balance: formatMoney(balance) }) : null;
 }
 
-/** One open sale of the customer and the amount typed for it; a sale that cannot be collected now has no amount (UC-SAL-009 E6). */
-function newLine(sale: SaleResponse, amount: number | null = null) {
+/** A withholding never above the rate's share of its sale's IVA (BR-SAL-035, UC-SAL-009 E16), said with that cap. */
+function withinCap(cap: number) {
+  return (control: AbstractControl<number | null>): ValidationErrors | null =>
+    control.value !== null && control.value > cap ? serverError('sales.collect.withheldAboveCap', { max: formatMoney(cap) }) : null;
+}
+
+/**
+ * One open sale of the customer and the amount typed for it; a sale that cannot be collected now has no amount (UC-SAL-009 E6).
+ * Slice 14f (A6): for a withholding agent's sale, the IVA the customer withheld with its certificate's number and date; the amount
+ * starts at the suggestion (15 % of the sale's IVA from a total of Q2,500.00) and never goes above that cap.
+ */
+function newLine(sale: SaleResponse, amount: number | null = null, agent = false) {
   const collectable = collectableNow(sale);
+  const cap = vatWithholdingCap(sale.vat);
   return new FormGroup({
     sale: new FormControl<SaleResponse>(sale, { nonNullable: true }),
     amount: new FormControl<number | null>(
       { value: collectable ? amount : null, disabled: !collectable },
       { validators: [positive, withinBalance(sale.balance)] }
-    )
+    ),
+    withheld: new FormControl<number | null>(collectable && agent ? suggestedVatWithholding(sale) : null, {
+      validators: [positive, withinCap(cap)]
+    }),
+    certificateNumber: new FormControl('', { nonNullable: true, validators: Validators.maxLength(WITHHOLDING_CERTIFICATE_LENGTH) }),
+    certificateDate: new FormControl('', { nonNullable: true })
   });
 }
 
@@ -214,6 +234,7 @@ export class ReceiptFormPage implements OnInit {
   });
 
   protected readonly referenceLength = RECEIPT_REFERENCE_LENGTH;
+  protected readonly certificateLength = WITHHOLDING_CERTIFICATE_LENGTH;
   protected readonly notesLength = RECEIPT_NOTES_LENGTH;
   protected readonly formatMoney = formatMoney;
 
@@ -230,6 +251,12 @@ export class ReceiptFormPage implements OnInit {
     const id = this.customerId.value;
     return this.choices()?.customers.find((item) => item.id === id) ?? null;
   });
+
+  /**
+   * Slice 14f stage 4 (A6, BR-CLI-017): the customer is marked an IVA withholding agent, so each sale's line offers "IVA retenido por
+   * el cliente"; for any other customer the page sends none (E14).
+   */
+  protected readonly agent = computed(() => this.customer()?.vatWithholdingAgent === true);
 
   /** UC-SAL-009 step 1: the customer's NIT, status and "Saldo CxC" (the API sends the balance with `sale.read`). */
   protected readonly customerInfo = computed(() => {
@@ -276,10 +303,12 @@ export class ReceiptFormPage implements OnInit {
     this.groupChanges();
     const rows = this.lines.controls.map((row) => row.getRawValue());
     const chosen = rows.filter((row) => row.amount !== null && row.amount > 0);
+    const agent = this.agent();
     return {
       ...applicationSummary(
         this.amount.value,
-        rows.map((row) => row.amount)
+        rows.map((row) => row.amount),
+        rows.map((row) => (agent ? row.withheld : null))
       ),
       minDate: minimumReceiptDate(chosen.map((row) => row.sale.saleDate))
     };
@@ -291,7 +320,7 @@ export class ReceiptFormPage implements OnInit {
     // The amount received fills the lines as spreadMode says (UC-SAL-009 step 1, parity P1): oldest due date first until the user
     // types a line's amount, on the `&venta=` sale when the page came from one; a typed line is never overwritten.
     this.amount.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => {
-      if (!this.prefilling) this.fill(linesOnAmountChange(this.spreadMode, this.amount.value, this.openSales(), this.chosenSale));
+      if (!this.prefilling) this.respread();
     });
     this.formChanged();
     void this.start();
@@ -376,9 +405,15 @@ export class ReceiptFormPage implements OnInit {
       }
       if (this.customerId.value !== customer) return;
       this.lines.clear();
+      const agent = this.agent();
       for (const sale of items) {
         const kept = keep?.get(sale.id) ?? null;
-        this.lines.push(newLine(sale, kept === null ? null : Math.min(kept, sale.balance)));
+        const row = newLine(sale, kept === null ? null : Math.min(kept, sale.balance), agent);
+        // Slice 14f (A6): a withholding typed settles part of the sale, so the amount received is spread again (not by hand).
+        row.controls.withheld.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => {
+          if (!this.prefilling) this.respread();
+        });
+        this.lines.push(row);
       }
       if (keep === null) this.prefill();
       this.sales.set({ state: 'ready' });
@@ -395,10 +430,12 @@ export class ReceiptFormPage implements OnInit {
     if (row) {
       // The amount received is that sale's balance, shown in its field; only that sale takes it (not the oldest first).
       const balance = row.controls.sale.value.balance;
+      // Slice 14f (A6): an agent's suggested withholding settles part of it, so the money received is the rest.
+      const withheld = this.agent() ? Math.max(0, Math.min(balance, row.controls.withheld.value ?? 0)) : 0;
       this.spreadMode = nextSpreadMode('saleChosen');
       this.chosenSale = id;
       this.prefilling = true;
-      this.amount.setValue(balance);
+      this.amount.setValue(balance - withheld);
       this.prefilling = false;
       for (const line of this.lines.controls) {
         if (line.controls.amount.enabled) line.controls.amount.setValue(line === row ? balance : null);
@@ -420,12 +457,61 @@ export class ReceiptFormPage implements OnInit {
     this.spreadMode = nextSpreadMode('lineTyped');
   }
 
+  /** The amount received over the lines as [spreadMode] says; nothing when the user typed a line (parity P1). */
+  private respread(): void {
+    this.fill(linesOnAmountChange(this.spreadMode, this.amount.value, this.openSales(), this.chosenSale));
+  }
+
   private openSales() {
+    const agent = this.agent();
     return this.lines.controls.map((row) => ({
       id: row.controls.sale.value.id,
       balance: row.controls.sale.value.balance,
-      collectable: row.controls.amount.enabled
+      collectable: row.controls.amount.enabled,
+      withheld: agent ? (row.controls.withheld.value ?? 0) : 0
     }));
+  }
+
+  /** "Sugerido Q 48.21 · hasta Q 48.21" under a withholding: the suggestion from Q2,500.00 and the cap (A6, E16). */
+  protected withheldHint(sale: SaleResponse): string {
+    const cap = vatWithholdingCap(sale.vat);
+    const suggested = suggestedVatWithholding(sale);
+    return suggested === null
+      ? this.t('collect.withheldHintCap', { max: formatMoney(cap) })
+      : this.t('collect.withheldHint', { suggested: formatMoney(suggested), max: formatMoney(cap) });
+  }
+
+  /**
+   * Slice 14f (A6, E2, E3, E16): each applied line's withholding checked before sending, its error on its field: at most the cap and
+   * the line's amount, with the certificate's number (1 to 30) and its date between the sale's and the receipt's. True when all hold.
+   */
+  private checkWithholdings(): boolean {
+    if (!this.agent()) return true;
+    let ok = true;
+    for (const row of this.lines.controls) {
+      const value = row.getRawValue();
+      if (value.amount === null || value.amount <= 0) continue;
+      const problem = withholdingProblem(
+        { amount: value.withheld, certificateNumber: value.certificateNumber, certificateDate: value.certificateDate },
+        value.sale,
+        value.amount,
+        this.receiptDate.value
+      );
+      if (!problem) continue;
+      const params: Record<string, unknown> = { ...(problem.params ?? {}) };
+      if (typeof params['max'] === 'number' && problem.field === 'amount') params['max'] = formatMoney(params['max'] as number);
+      if (typeof params['date'] === 'string') params['date'] = formatDate(params['date'] as string);
+      const control =
+        problem.field === 'amount'
+          ? row.controls.withheld
+          : problem.field === 'certificateNumber'
+            ? row.controls.certificateNumber
+            : row.controls.certificateDate;
+      control.setErrors(serverError(`sales.collect.${problem.key}`, params));
+      control.markAsTouched();
+      ok = false;
+    }
+    return ok;
   }
 
   private fill(amounts: (number | null)[] | null): void {
@@ -471,7 +557,8 @@ export class ReceiptFormPage implements OnInit {
     this.group.updateValueAndValidity({ emitEvent: false });
     this.group.markAllAsTouched();
     const summary = this.summary();
-    if (this.group.invalid) {
+    const withholdingsOk = this.checkWithholdings();
+    if (this.group.invalid || !withholdingsOk) {
       this.failure.set({ key: 'sales.collect.invalid', params: {} });
       return;
     }
@@ -535,7 +622,16 @@ export class ReceiptFormPage implements OnInit {
         amount: this.amount.value ?? 0,
         notes: this.notes.value
       },
-      this.lines.controls.map((row) => ({ saleId: row.controls.sale.value.id, amount: row.controls.amount.value }))
+      this.lines.controls.map((row) => {
+        const value = row.getRawValue();
+        return {
+          saleId: value.sale.id,
+          amount: row.controls.amount.enabled ? value.amount : null,
+          vatWithheld: this.agent()
+            ? { amount: value.withheld, certificateNumber: value.certificateNumber, certificateDate: value.certificateDate }
+            : null
+        };
+      })
     );
     const text = JSON.stringify(body);
     if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
@@ -586,17 +682,48 @@ export class ReceiptFormPage implements OnInit {
         return;
       }
       case 'SAL_RECEIPT_UNAPPLIED':
-        this.failure.set({ key: errorKey(error.code), params: { amount: money('amount'), applied: money('applied') } });
+        this.failure.set({
+          key: errorKey(error.code),
+          params: { amount: money('amount'), applied: money('applied'), vatWithheld: money('vatWithheld') ?? formatMoney(0) }
+        });
         return;
+      case 'SAL_VAT_WITHHOLDING_NOT_AGENT':
+        // E14 (slice 14f): the customer is not an active, approved agent (its mark waits for approval, or it is stopped).
+        this.failure.set({
+          key: errorKey(error.code),
+          params,
+          ...(this.session.can('customer.read') && this.customerId.value
+            ? { link: { route: ['/socios/clientes', this.customerId.value], label: 'sales.collect.openCustomer' } }
+            : {})
+        });
+        return;
+      case 'SAL_VAT_WITHHOLDING_TAKEN':
+      case 'SAL_VAT_WITHHOLDING_ABOVE_RATE': {
+        // E15: another live receipt withholds the sale's IVA; E16: above the rate's share of its IVA. The line's field says it.
+        const row = this.rowOf(Number(params['line']) - 1);
+        const figures = { ...params, max: money('max'), vat: money('vat') };
+        if (row) {
+          row.controls.withheld.setErrors(
+            serverError(
+              error.code === 'SAL_VAT_WITHHOLDING_TAKEN' ? 'sales.collect.withheldTaken' : 'sales.collect.withheldAboveCap',
+              figures
+            )
+          );
+          row.controls.withheld.markAsTouched();
+        }
+        this.failure.set({ key: errorKey(error.code), params: figures });
+        return;
+      }
       case 'POS_SESSION_REQUIRED':
         // 7d (E12): no open cash session of the recorder at the branch (closed in another tab): "Caja" opens one.
         this.failure.set({ key: errorKey(error.code), params, link: { route: ['/ventas/caja'], label: 'sales.collect.openDesk' } });
         return;
       case 'SAL_SYSTEM_ACCOUNT_MISSING':
-        // E8: the CASH role names no account; who may set it is pointed to "Cuentas del sistema" (UC-COA-007).
+        // E8: the CASH role (or, since slice 14f, VAT_WITHHELD_RECEIVED) names no account; who may set it is pointed to "Cuentas del
+        // sistema" (UC-COA-007).
         this.failure.set({
-          key: 'sales.collect.cashMissing',
-          params,
+          key: params['role'] === undefined || params['role'] === 'CASH' ? 'sales.collect.cashMissing' : errorKey(error.code),
+          params: { ...params, role: this.label(`role.${String(params['role'])}`, String(params['role'])) },
           ...(this.session.can('account.update')
             ? { link: { route: ['/contabilidad/cuentas-del-sistema'], label: 'sales.collect.systemAccounts' } }
             : {})
@@ -641,7 +768,13 @@ export class ReceiptFormPage implements OnInit {
   private controlOf(path: string): AbstractControl | null {
     const { line, field } = applicationPath(path);
     if (line === null) return field === 'applications' ? null : this.group.get(field);
-    return this.rowOf(line)?.controls.amount ?? null;
+    const row = this.rowOf(line);
+    if (!row) return null;
+    // Slice 14f: a withholding's fields have their own controls on the line.
+    if (field === 'vatWithheld.certificateNumber') return row.controls.certificateNumber;
+    if (field === 'vatWithheld.certificateDate') return row.controls.certificateDate;
+    if (field.startsWith('vatWithheld')) return row.controls.withheld;
+    return row.controls.amount;
   }
 
   /** The row of the page a sent application (0-based) came from, or null. */

@@ -14,6 +14,10 @@ import {
   lineProofKey,
   listPriceOf,
   previewEntry,
+  advanceBaseOf,
+  advanceSaleBody,
+  applicableAdvances,
+  proposedAdvance,
   priceChangeKindOf,
   priceChangeSortOf,
   proposedDimensions,
@@ -489,5 +493,112 @@ describe('T-AR: the counter by segment (BR-CLI-013, BR-SAL-004)', () => {
     expect(counterCreditAllowed({ ...associate, segment: 'ANTERIOR' })).toBe(false);
     expect(counterCreditAllowed({ ...associate, segment: 'INSTITUCIONAL' })).toBe(false);
     expect(counterCreditAllowed(null)).toBe(false);
+  });
+});
+
+describe("a customer's advance and its application (UC-SAL-003 A18, A19; BR-SAL-033, BR-SAL-034; slice 14f stage 4)", () => {
+  const header = {
+    customerId: ID,
+    saleDate: '2026-12-11',
+    branchId: BRANCH,
+    costCenterId: null,
+    businessLineId: null,
+    projectId: null,
+    condition: 'CONTADO' as const,
+    bankAccountId: null,
+    discount: 0,
+    notes: ''
+  };
+  const account = (code: string) => ({ id: code, code, name: code });
+
+  it('applies Q112.00 of a Q224.00 sale: total Q112.00, base Q100.00, the line credited Q200.00 (TC-SAL-003-78)', () => {
+    const base = advanceBaseOf(11_200, false, 1200);
+    expect(base).toBe(10_000);
+    const totals = saleTotals([{ kind: 'SERVICIO', quantity: '1', unitPrice: 22_400 }], 0, false, 1200, { amount: 11_200, base });
+    expect(totals).toMatchObject({
+      subtotal: 22_400,
+      total: 11_200,
+      base: 10_000,
+      vat: 1_200,
+      advanceApplied: 11_200,
+      advanceBase: 10_000
+    });
+    expect(totals.lines[0]).toEqual({ amount: 22_400, discount: 0, base: 10_000, vat: 1_200, advanceShare: 11_200, advanceBase: 10_000 });
+    const preview = previewEntry([{ name: 'Servicio', sales: account('411') }], totals, {
+      debit: account('112'),
+      vat: account('211'),
+      advances: account('2110')
+    });
+    expect(preview.map((line) => [line.account?.code, line.debit, line.credit])).toEqual([
+      ['112', 11_200, 0],
+      ['2110', 10_000, 0],
+      ['411', 0, 20_000],
+      ['211', 0, 1_200]
+    ]);
+  });
+
+  it('shares a whole advance over two lines as the discount: Q74.67 and Q37.33 (TC-SAL-003-79)', () => {
+    const totals = saleTotals(
+      [
+        { kind: 'PRODUCTO', quantity: '2', unitPrice: 11_200 },
+        { kind: 'PRODUCTO', quantity: '1', unitPrice: 11_200 }
+      ],
+      0,
+      false,
+      1200,
+      { amount: 11_200, base: 10_000 }
+    );
+    expect(totals.lines.map((line) => line?.advanceShare)).toEqual([7_467, 3_733]);
+    expect(totals.total).toBe(22_400);
+  });
+
+  it('keeps the figures of a sale with no advance', () => {
+    const lines = [{ kind: 'PRODUCTO' as const, quantity: '1', unitPrice: 5_000 }];
+    expect(saleTotals(lines, 0, false, 1200, null)).toEqual(saleTotals(lines, 0, false, 1200));
+    expect(saleTotals(lines, 0, false, 1200).advanceApplied).toBe(0);
+  });
+
+  it('proposes the lesser of the balance and what the sale still owes, leaving 1 cent (A19 step 4)', () => {
+    expect(proposedAdvance(11_200, 22_400, 0)).toBe(11_200);
+    expect(proposedAdvance(11_200, 11_200, 0)).toBe(11_199);
+    expect(proposedAdvance(11_200, 22_400, 20_000)).toBe(2_399);
+    expect(proposedAdvance(11_200, 1, 0)).toBeNull();
+  });
+
+  it('offers only the certified, live advances with a balance dated on or before the sale (E30)', () => {
+    const advance = { id: 'a', saleDate: '2026-12-10', status: 'EMITIDA', felStatus: 'CERTIFICADO', balance: 100 };
+    const advances = [
+      advance,
+      { ...advance, id: 'pending', felStatus: 'PENDIENTE' },
+      { ...advance, id: 'later', saleDate: '2026-12-12' },
+      { ...advance, id: 'used', balance: 0 },
+      { ...advance, id: 'void', status: 'ANULADA' }
+    ];
+    expect(applicableAdvances(advances, '2026-12-11').map((item) => item.id)).toEqual(['a']);
+  });
+
+  it('sends the applications only when there are some', () => {
+    const lines = [{ productId: ID, description: '', quantity: '1', unitPrice: 22_400 }];
+    expect(saleBody({ ...header, advanceApplications: [{ advanceSaleId: BRANCH, amount: 11_200 }] }, lines).advanceApplications).toEqual([
+      { advanceSaleId: BRANCH, amount: 11_200 }
+    ]);
+    expect(saleBody({ ...header, advanceApplications: [] }, lines)).not.toHaveProperty('advanceApplications');
+    expect(saleBody(header, lines)).not.toHaveProperty('kind');
+  });
+
+  it('sends an advance as kind ANTICIPO, cash, with its one line and nothing it refuses (TC-SAL-003-77)', () => {
+    const body = advanceSaleBody(
+      { ...header, condition: 'CREDITO', discount: 500, discountCosignatureId: ID, quoteId: ID, card: true, paymentReference: 'VOU-1' },
+      { description: ' Anticipo contrato ', amount: 11_200 }
+    );
+    expect(body).toEqual({
+      customerId: ID,
+      saleDate: '2026-12-11',
+      branchId: BRANCH,
+      condition: 'CONTADO',
+      receivedIn: { kind: 'CARD', reference: 'VOU-1' },
+      kind: 'ANTICIPO',
+      lines: [{ description: 'Anticipo contrato', amount: 11_200 }]
+    });
   });
 });

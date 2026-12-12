@@ -17,6 +17,9 @@ enum class PostingOrigin {
 
     /** Since slice 22 (ADR-0016 amendment 6): a document the ledger itself owns, the year-end closing entry (`CI`, BR-JRN-020). */
     LEDGER,
+
+    /** Since slice 20d (ADR-0016 amendment 6): a payroll run's entry `PL`; since 20e and 20g its payments' entries `EG`. */
+    PAYROLL,
 }
 
 /** The kind of document an entry belongs to, and the origin that posts it. */
@@ -140,6 +143,14 @@ enum class DocumentType(
      * (BR-JRN-020; the proof is the migration `jrn_year_close`). Voided by UC-JRN-006.
      */
     YEAR_CLOSE(PostingOrigin.LEDGER, copiesAllLines = true),
+
+    /**
+     * An approved payroll run (UC-PRL-022, slice 20d; ADR-0016 amendment 6): its entry `PL`, dated the period's last day, debits the
+     * salary, bonus, employer contribution and provision-expense roles and credits the payables, the withholdings and the provisions,
+     * grouped by account and dimensions with no partner (BR-PRL-031; the proof is the migration `prl_payroll_run`). Voided by
+     * UC-PRL-025.
+     */
+    PAYROLL_RUN(PostingOrigin.PAYROLL),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */

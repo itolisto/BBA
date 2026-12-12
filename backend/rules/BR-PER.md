@@ -102,7 +102,7 @@
 ### BR-PER-012: December does not close without its year's closing entry
 | Field | Value |
 |---|---|
-| Statement | A blocking close check of December, `PER_YEAR_CLOSE_MISSING`, fails while some result account of the year has a balance and no closing entry stands (BR-JRN-020); a person's close is then refused (`PER_DOCUMENTS_PENDING`) and the month's forced close records it as closed with what was pending (BR-PER-007). Every other month passes it. The request of the closing does not meet this check itself, but meets December's others (`PER_YEAR_CLOSE_CHECKS_FAILED`). |
+| Statement | A blocking close check of December, `PER_YEAR_CLOSE_MISSING`, fails while some result account of the year has a balance and no closing entry stands (BR-JRN-020); a person's close is then refused (`PER_DOCUMENTS_PENDING`) and the month's forced close records it as closed with what was pending (BR-PER-007). Every other month passes it, and December passes it before 31 December of its year, when the closing cannot yet be requested (a December closed earlier is reopened to close its year, BR-PER-013). The request of the closing does not meet this check itself, but meets December's others (`PER_YEAR_CLOSE_CHECKS_FAILED`). |
 | Source | The user's c-20 c restricted by c-130 a, c-56 a and c-131 a (2026-12-07), the 22 list; the standing decision of 2026-12-11. The accountant's a-55 (the account of the year's result) is open: 311040101 is provisional |
 | Status | Draft |
 | Enforced by | UC-PER-003 (the check list), UC-PER-006, UC-PER-012 (TC-PER-012-03); `ledger.per.YearCloseCheck`; UC-PER-010, UC-PER-011 (slice 22) |

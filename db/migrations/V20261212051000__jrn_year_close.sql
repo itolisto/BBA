@@ -20,7 +20,7 @@
 --    line, at most one on the year result account), and a void of the entry alone refused (BR-JRN-014).
 -- 5. `journal_entry_line_account_guard` (its eighth definition, after V20261207150200__jrn_entry_partner): a closing line is
 --    exempt from the active-account, active-dimension and required-dimension checks, as a reversal's are, because it copies
---    balances (BR-JRN-020; conflict #21 of this slice), and a new last block refuses a result-account line dated in a year with a
+--    balances (BR-JRN-020; conflict #23 of this slice), and a new last block refuses a result-account line dated in a year with a
 --    standing closing (BR-JRN-021).
 -- 6. `account_status_guard` (its second definition, after V20261212050000__coa_account_inactivation): the zero-balance test adds the
 --    closing columns, since 311040101 carries its balance there.

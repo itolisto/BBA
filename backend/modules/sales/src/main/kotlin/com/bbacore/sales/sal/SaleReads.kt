@@ -86,6 +86,10 @@ internal class SaleRow(
     val quoteId: UUID? = null,
     /** Slice 19c (BR-AST-017): a sale of fixed assets. */
     val assetSale: Boolean = false,
+    /** Slice 14f (BR-SAL-033, BR-SAL-034): VENTA or ANTICIPO; the advances a sale applies, IVA included, and their base. */
+    val kind: SaleKind = SaleKind.VENTA,
+    val advanceApplied: Long = 0,
+    val advanceBase: Long = 0,
 ) {
     /**
      * "The balance of a sale" (UseCase-SAL.md, BR-SAL-017): a live credit sale's total less what its posted receipts [collected]
@@ -116,6 +120,9 @@ internal class SaleLineRow(
     /** Slice 19c: the asset of an asset line and its code as the sale copied it. */
     val fixedAssetId: UUID? = null,
     val assetCode: String? = null,
+    /** Slice 14f (BR-SAL-034): the line's share of the advances applied, IVA included, and of their base. */
+    val advanceShare: Long = 0,
+    val advanceBase: Long = 0,
 )
 
 /**
@@ -135,6 +142,7 @@ internal class SaleReads(
     private val collections: SaleCollections,
     private val cashSessions: CashSessions,
     private val coSignatures: CoSignatures,
+    private val advances: SaleAdvances,
 ) {
     fun find(
         id: UUID,
@@ -152,7 +160,8 @@ internal class SaleReads(
         jdbc
             .sql(
                 "SELECT line_no, product_id, product_kind, description, quantity, list_price, unit_price, amount, discount, base, vat, " +
-                    "cost, price_cosignature_id, fixed_asset_id, asset_code FROM sale_line WHERE tenant_id = :tenant AND sale_id = :sale ORDER BY line_no",
+                    "cost, price_cosignature_id, fixed_asset_id, asset_code, advance_share, advance_base FROM sale_line " +
+                    "WHERE tenant_id = :tenant AND sale_id = :sale ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("sale", saleId)
             .query { rs, _ ->
@@ -172,6 +181,8 @@ internal class SaleReads(
                     priceCosignatureId = rs.getObject("price_cosignature_id", UUID::class.java),
                     fixedAssetId = rs.getObject("fixed_asset_id", UUID::class.java),
                     assetCode = rs.getString("asset_code"),
+                    advanceShare = rs.getLong("advance_share"),
+                    advanceBase = rs.getLong("advance_base"),
                 )
             }.list()
 
@@ -220,8 +231,11 @@ internal class SaleReads(
                         vat = line.vat,
                         cost = if (costs) line.cost else null,
                         priceAuthorization = authorization(line.priceCosignatureId),
+                        advanceShare = line.advanceShare,
                     )
                 },
+            // Slice 14f (BR-SAL-034): a sale's applied advances, or the sales that apply an advance.
+            advanceApplications = if (row.kind == SaleKind.ANTICIPO) advances.appliedBy(row.id) else advances.applicationsOf(row.id),
             voidableUntil = if (row.felStatus == FelStatus.CERTIFICADO) parameters.dteCancellationDeadline(row.saleDate) else null,
             // 7b-2: the receipts for who handles the money (receipt.read); the sales profiles see the balance only.
             receipts = if (SalPermissions.RECEIPT_READ in permissions) collections.receiptsOf(row.id) else null,
@@ -245,6 +259,7 @@ internal class SaleReads(
         val collected = collections.collected(rows.filter { it.condition == SaleCondition.CREDITO }.map { it.id })
         val sessions = cashSessions.refs(rows.mapNotNull { it.cashSessionId }.distinct())
         val quotes = quoteNumbers(rows.mapNotNull { it.quoteId }.distinct())
+        val used = advances.used(rows.filter { it.kind == SaleKind.ANTICIPO }.map { it.id })
         val people =
             actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidRequestedBy } + rows.mapNotNull { it.voidedBy }).toSet())
         return rows.map { row ->
@@ -310,6 +325,16 @@ internal class SaleReads(
                 balance = row.balance(collected[row.id] ?: 0),
                 lineCount = row.lineCount,
                 assetSale = row.assetSale,
+                kind = row.kind,
+                advanceApplied = row.advanceApplied,
+                advanceBalance =
+                    if (row.kind != SaleKind.ANTICIPO) {
+                        null
+                    } else if (row.status == SaleStatus.EMITIDA) {
+                        row.total - (used[row.id]?.amount ?: 0)
+                    } else {
+                        0
+                    },
                 notes = row.notes,
                 fel =
                     SaleFelView(
@@ -414,6 +439,9 @@ internal class SaleReads(
             updatedBy = rs.getObject("updated_by", UUID::class.java),
             quoteId = rs.getObject("quote_id", UUID::class.java),
             assetSale = rs.getBoolean("asset_sale"),
+            kind = SaleKind.valueOf(rs.getString("kind")),
+            advanceApplied = rs.getLong("advance_applied"),
+            advanceBase = rs.getLong("advance_base"),
         )
 
     companion object {
@@ -441,6 +469,6 @@ internal class SaleReads(
                 "total, base_total, vat_total, goods_base, services_base, " +
                 "line_count, notes, fel_uuid, fel_series, fel_number, fel_certified_at, fel_reject_code, fel_cancel_refusal_code, " +
                 "fel_cancelled_at, entry_id, cost_entry_id, void_reason, void_requested_at, void_requested_by, voided_at, voided_by, " +
-                "version, created_at, created_by, updated_at, updated_by, quote_id, asset_sale"
+                "version, created_at, created_by, updated_at, updated_by, quote_id, asset_sale, kind, advance_applied, advance_base"
     }
 }

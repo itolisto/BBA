@@ -12,6 +12,11 @@ dependencies {
     implementation(project(":modules:audit"))
     implementation(project(":modules:org"))
     implementation(project(":modules:tax"))
+    // The run posts its entry through ledger.api.Postings, takes its number from numbering and its approval round from approval
+    // (UC-PRL-017..025). The edges numbering and approval are a change to backend/CLAUDE.md's table first (docs-owed/laneD-20d.md).
+    implementation(project(":modules:ledger"))
+    implementation(project(":modules:numbering"))
+    implementation(project(":modules:approval"))
     implementation(project(":modules:partners"))
 
     testImplementation(project(":modules:test-support"))

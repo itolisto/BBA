@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** Slice 14a stage 1: BR-TAX-009 (the c-48 a scale, provisional) and BR-TAX-025 (the due date, provisional on a-62). Pure unit tests. */
+/** Slice 14a stage 1 and 14f: BR-TAX-009, BR-TAX-011 (the IVA agents' suggestion, provisional) (the c-48 a scale, provisional) and BR-TAX-025 (the due date, provisional on a-62). Pure unit tests. */
 class WithholdingParametersTest {
     private val calendar = DatedLegalCalendar()
     private val parameters = DatedWithholdingParameters(calendar)
@@ -55,6 +55,17 @@ class WithholdingParametersTest {
     fun `BR-TAX-009 the largest invoice the database allows does not overflow`() {
         // Q500,000,000,000.00 (5e13 cents): Q1,500.00 plus 7 % of the rest.
         assertEquals(3_499_999_940_000L, parameters.isrSuggested(50_000_000_000_000L, day))
+    }
+
+    @Test
+    fun `BR-TAX-011 an agent's IVA withholding is suggested at 15 percent of the IVA from a total of Q2,500`() {
+        // Q2,500.00 with Q267.86 of IVA: 15 % is 4,017.9 cents, half up 4,018.
+        assertEquals(4_018L, parameters.vatWithholdingSuggested(250_000L, 26_786L, day))
+        assertEquals(0L, parameters.vatWithholdingSuggested(249_999L, 26_785L, day), "below the threshold")
+        assertEquals(0L, parameters.vatWithholdingSuggested(300_000L, 0L, day), "an exempt sale")
+        assertEquals(0L, parameters.vatWithholdingSuggested(300_000L, 32_143L, LocalDate.of(2025, 12, 31)), "before the first row")
+        assertEquals(1_500L, parameters.vatWithholdingRateBp(day))
+        assertEquals(0L, parameters.vatWithholdingRateBp(LocalDate.of(2025, 12, 31)))
     }
 
     @Test

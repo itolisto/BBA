@@ -35,6 +35,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'equity-changes',
       'purchase-book',
       'sales-book',
+      // 14f stage 4 (UC-REP-026): "Retenciones de IVA recibidas".
+      'vat-withheld',
       'result-by-region',
       'result-by-business-line',
       // 11a-2 (UC-REP-005, UC-REP-006): the board and the control centre, after the result by dimension.
@@ -62,6 +64,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'legal-rules',
       // 20c (UC-PRL-010): "Asistencia y novedades", after them.
       'attendance',
+      // 20d (UC-PRL-017..025): "Planillas", in place of the "Próximamente" of the same id.
+      'payroll',
       'purchase-orders',
       'supplier-invoices',
       // 17-rest (UC-INV-037..039): the purchase reports, "Historial de compras" in place of its "Próximamente".

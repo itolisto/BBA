@@ -148,6 +148,7 @@ const SIZE = 50;
                 <th scope="col" class="hide-xs">{{ 'treasury.settlement.bankAccount' | translate }}</th>
                 <th class="num" bba-sort-header="gross" [label]="'treasury.settlement.gross' | translate"></th>
                 <th scope="col" class="num hide-xs">{{ 'treasury.settlement.fee' | translate }}</th>
+                <th scope="col" class="num hide-sm">{{ 'treasury.settlement.vatWithheld' | translate }}</th>
                 <th scope="col" class="num">{{ 'treasury.settlement.net' | translate }}</th>
                 <th scope="col">{{ 'treasury.settlement.status' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'treasury.settlement.reconciled' | translate }}</th>
@@ -167,6 +168,7 @@ const SIZE = 50;
                   <td class="hide-xs">{{ settlement.bankAccount.name }}</td>
                   <td class="num cell-nowrap" data-testid="settlement-gross">{{ money(settlement.gross) }}</td>
                   <td class="num cell-nowrap hide-xs" data-testid="settlement-fee">{{ money(settlement.fee) }}</td>
+                  <td class="num cell-nowrap hide-sm" data-testid="settlement-vat-withheld">{{ money(settlement.vatWithheld) }}</td>
                   <td class="num cell-nowrap" data-testid="settlement-net">{{ money(settlement.net) }}</td>
                   <td>
                     <bba-status-tag

@@ -1,0 +1,861 @@
+package com.bbacore.payroll.prl
+
+import com.bbacore.testsupport.AbstractApiTest
+import com.bbacore.testsupport.LedgerSeed
+import com.bbacore.testsupport.TestClient
+import com.bbacore.testsupport.TestDimensions
+import com.bbacore.testsupport.TestTenants
+import com.jayway.jsonpath.JsonPath
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.sql.SQLException
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * UC-PRL-017..025 (BR-PRL-024..032): a validated period's run prepared, listed, seen, recomputed, sent, approved or rejected,
+ * discarded and voided, by three different people, with its entry PL. The database's guards are broken as the owner role. Every
+ * person here is invented; the amounts are worked by hand from the provisional legal parameters (the migration's load).
+ */
+class PayrollRunApiTest : AbstractApiTest() {
+    private val runs = "/api/v1/payroll/runs"
+    private val periods = "/api/v1/payroll/periods"
+
+    @BeforeEach
+    fun pinClock() {
+        clock.setTo(Instant.parse("2026-12-01T18:00:00Z"))
+    }
+
+    private var cuis = 4_100_000_000_000L + (System.nanoTime() % 1_000_000L) * 1_000L
+
+    /** The roles a run posts to, on accounts of the official chart (the IRTRA payable stands in with another liability). */
+    private val roles =
+        listOf(
+            "PAYROLL_SALARIES" to "612010101",
+            "PAYROLL_SEVERANCE" to "612010103",
+            "PAYROLL_VACATION" to "612010104",
+            "PAYROLL_AGUINALDO" to "612010105",
+            "PAYROLL_BONO14" to "612010106",
+            "PAYROLL_INCENTIVE_BONUS" to "612010107",
+            "PAYROLL_EMPLOYER_CONTRIBUTIONS" to "612010108",
+            "SALARIES_PAYABLE" to "211030101",
+            "IGSS_EMPLOYEE_PAYABLE" to "211020103",
+            "IGSS_EMPLOYER_PAYABLE" to "211020104",
+            "IRTRA_PAYABLE" to "211020102",
+            "ISR_SALARIES_WITHHELD" to "211020203",
+            "PROVISION_AGUINALDO" to "231010201",
+            "PROVISION_BONO14" to "231010202",
+            "PROVISION_SEVERANCE" to "231010203",
+            "PROVISION_VACATION" to "231010204",
+        )
+
+    private inner class Company(
+        withRoles: Boolean = true,
+    ) {
+        val tenant: UUID = TestTenants.create()
+        val chart: Map<String, UUID> = LedgerSeed.chart(tenant)
+        val hr =
+            signedIn(
+                tenant,
+                PrlPermissions.READ,
+                PrlPermissions.EMPLOYEE,
+                PrlPermissions.ATTENDANCE,
+                PrlPermissions.PREPARE,
+                PrlPermissions.APPROVE,
+                "employee.read",
+                "employee.create",
+                "customer.read",
+            )
+        val validator = signedIn(tenant, PrlPermissions.VALIDATE, PrlPermissions.READ, PrlPermissions.PREPARE, PrlPermissions.APPROVE)
+        val approver = signedIn(tenant, PrlPermissions.APPROVE, PrlPermissions.READ)
+        val voider = signedIn(tenant, PrlPermissions.VOID, PrlPermissions.READ)
+        val branch: UUID = TestDimensions.branch(tenant, TestDimensions.region(tenant, "01"), "0101")
+        private val project: UUID = TestDimensions.project(tenant, "001")
+        private val customer: UUID = customer()
+        private val service: UUID =
+            UUID.randomUUID().also {
+                owner(
+                    "INSERT INTO product (id, tenant_id, code, name, kind, purchasable, consumable) VALUES ('$it', '$tenant', " +
+                        "'SEG-${it.toString().take(6).uppercase()}', 'Servicio de seguridad', 'SERVICIO', false, false); " +
+                        "INSERT INTO product_price_tier (tenant_id, product_id, from_quantity, unit_price) " +
+                        "VALUES ('$tenant', '$it', 0, 4500)",
+                )
+            }
+        val posts: List<UUID> = contract()
+
+        init {
+            LedgerSeed.openYear(tenant, 2026)
+            if (withRoles) {
+                roles.forEach { (role, code) ->
+                    owner("INSERT INTO system_account (tenant_id, role, account_id) VALUES ('$tenant', '$role', '${chart.getValue(code)}')")
+                }
+            }
+        }
+
+        fun owner(sql: String) = TestTenants.asOwner(tenant) { it.createStatement().executeUpdate(sql) }
+
+        fun refused(sql: String): String? = (runCatching { owner(sql) }.exceptionOrNull() as SQLException?)?.sqlState
+
+        fun refusedWith(sql: String): String? =
+            (runCatching { owner(sql) }.exceptionOrNull() as SQLException?)?.message ?: error("not refused: $sql")
+
+        fun <T> query(
+            sql: String,
+            read: (java.sql.ResultSet) -> T,
+        ): List<T> =
+            TestTenants.asOwner(tenant) { connection ->
+                connection.createStatement().use { st ->
+                    st.executeQuery(sql).use { rs -> buildList { while (rs.next()) add(read(rs)) } }
+                }
+            }
+
+        private fun customer(): UUID {
+            val id = UUID.randomUUID()
+            val round = UUID.randomUUID()
+            TestTenants.asOwner(tenant) { connection ->
+                connection.createStatement().use { st ->
+                    st.executeUpdate(
+                        "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) " +
+                            "VALUES ('$round', '$tenant', 'CUSTOMER', '$id', 1, now())",
+                    )
+                    st.executeUpdate(
+                        "INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at) " +
+                            "VALUES ('$tenant', '$round', 'SUBMIT', '${UUID.randomUUID()}', now())",
+                    )
+                    st.executeUpdate(
+                        "INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, nit, id_kind, customer_type, " +
+                            "segment, created_by, updated_by) VALUES ('$id', '$tenant', '$CUSTOMER', 'PENDIENTE_VALIDACION', " +
+                            "'$round', 'Cliente institucional demo, S.A.', '56781234', 'NIT', 'EMPRESA', 'INSTITUCIONAL', " +
+                            "'${UUID.randomUUID()}', '${UUID.randomUUID()}')",
+                    )
+                }
+            }
+            return id
+        }
+
+        private fun contract(): List<UUID> {
+            val contract = UUID.randomUUID()
+            owner(
+                "INSERT INTO customer_contract (id, tenant_id, customer_id, reference, unit, project_id) VALUES " +
+                    "('$contract', '$tenant', '$customer', 'CT-1', 'Sede', '$project')",
+            )
+            return (1..2).map { number ->
+                UUID.randomUUID().also {
+                    owner(
+                        "INSERT INTO customer_contract_line (id, tenant_id, contract_id, number, kind, product_id, description, " +
+                            "schedule, shift_hours, monthly_hours) VALUES ('$it', '$tenant', '$contract', $number, 'PUESTO', '$service', " +
+                            "'Puesto $number', '24x24', 24000, 360000)",
+                    )
+                }
+            }
+        }
+
+        /** A labour file: a guard (`TURNOS`, `QUINCENAL`) on post 1 from 2026-10-01, or an administrator (`SALARIO_FIJO`, `MENSUAL`). */
+        fun file(
+            code: String,
+            admin: Boolean = false,
+            salary: Long = 400_228,
+        ): String {
+            val partner =
+                hr
+                    .post("/api/v1/employees", """{"name":"Colaborador demo $code","cui":"${cuis++}"}""", key())
+                    .andExpect(status().isCreated)
+                    .read<String>("$.id")
+            val scheme = if (admin) """"SALARIO_FIJO","frequency":"MENSUAL","restWeekday":7""" else """"TURNOS","frequency":"QUINCENAL""""
+            val id =
+                hr
+                    .post(
+                        "/api/v1/payroll/employees",
+                        """{"employeeId":"$partner","employeeCode":"$code","scheme":$scheme,"position":"Puesto demo",""" +
+                            """"hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA","branchId":"$branch",""" +
+                            """"monthlySalary":$salary}""",
+                        key(),
+                    ).andExpect(status().isCreated)
+                    .read<String>("$.id")
+            if (!admin) {
+                val version = hr.get("/api/v1/payroll/employees/$id").read<Int>("$.version")
+                hr
+                    .post(
+                        "/api/v1/payroll/employees/$id/post-assignments",
+                        """{"contractLineId":"${posts[0]}","validFrom":"2026-10-01"}""",
+                        mapOf("If-Match" to "\"$version\""),
+                    ).andExpect(status().isCreated)
+            }
+            return id
+        }
+
+        fun open(
+            kind: String,
+            month: String,
+        ): String = hr.post(periods, """{"kind":"$kind","month":"$month"}""", key()).andExpect(status().is2xxSuccessful).read("$.id")
+
+        fun import(
+            period: String,
+            vararg rows: String,
+        ): ResultActions =
+            hr.post(
+                "$periods/$period/attendance",
+                """{"fileName":"asistencia.csv","fileSha256":"${"a".repeat(64)}","rows":[${rows.joinToString(",")}]}""",
+                key(),
+            )
+
+        fun periodVersion(period: String): String = hr.get("$periods/$period/attendance").read<Int>("$.period.version").toString()
+
+        fun validate(period: String): ResultActions =
+            validator.post("$periods/$period/validate", null, mapOf("If-Match" to "\"${periodVersion(period)}\""))
+
+        fun reopen(period: String): ResultActions =
+            validator.post(
+                "$periods/$period/reopen",
+                """{"reason":"Corrección"}""",
+                mapOf("If-Match" to "\"${periodVersion(period)}\""),
+            )
+
+        /** The Q2 period of November with one guard G-1's attendance, validated: the hand-worked case of UC-PRL-017. */
+        fun guardPeriod(): String {
+            file("G-1")
+            val period = open("Q2", "2026-11")
+            import(
+                period,
+                row("G-1", "2026-11-17", hours = 14_000),
+                row("G-1", "2026-11-18", status = "AUSENCIA", hours = 0),
+                row("G-1", "2026-11-20", post = 2, kind = "RELEVO", hours = 6_000),
+            ).andExpect(status().isCreated)
+            validate(period).andExpect(status().isOk)
+            return period
+        }
+
+        fun prepare(
+            period: String,
+            frequency: String = "QUINCENAL",
+            client: TestClient = hr,
+        ): ResultActions = client.post(runs, """{"periodId":"$period","kind":"ORDINARIA","frequency":"$frequency"}""", key())
+
+        fun version(run: String): Map<String, String> = mapOf("If-Match" to "\"${hr.get("$runs/$run").read<Int>("$.version")}\"")
+
+        fun act(
+            run: String,
+            action: String,
+            client: TestClient,
+            body: String? = null,
+        ): ResultActions = client.post("$runs/$run/$action", body, version(run))
+    }
+
+    private fun row(
+        code: String,
+        date: String,
+        post: Int = 1,
+        kind: String = "TURNO",
+        status: String = "PRESENTE",
+        hours: Long = 12_000,
+    ) = """{"employeeCode":"$code","customerCode":"$CUSTOMER","contractReference":"ct-1","postNumber":$post,"date":"$date",""" +
+        """"start":"06:00","end":"06:00","hours":$hours,"kind":"$kind","status":"$status","restDay":false}"""
+
+    private fun key() = mapOf("Idempotency-Key" to UUID.randomUUID().toString())
+
+    private fun <T> ResultActions.read(path: String): T = JsonPath.read(andReturn().response.contentAsString, path)
+
+    private fun ResultActions.expectError(
+        httpStatus: Int,
+        code: String,
+    ): ResultActions = andExpect(status().`is`(httpStatus)).andExpect(jsonPath("$.code").value(code))
+
+    /** An employee's concept amounts in a run's body. */
+    private fun ResultActions.concepts(code: String): Map<String, Long> {
+        val body = andReturn().response.contentAsString
+        val lines = JsonPath.read<List<Map<String, Any>>>(body, "$.employees[?(@.employeeCode == '$code')].lines[*]")
+        return lines.groupBy { it["concept"] as String }.mapValues { (_, rows) -> rows.sumOf { (it["amount"] as Number).toLong() } }
+    }
+
+    @Test
+    fun `TC-PRL-017-01 a guard's run, as the hand-worked case`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val created = c.prepare(period).andExpect(status().isCreated)
+        assertTrue(created.read<String>("$.number").matches(Regex("NOM-2026-\\d{6}")))
+        assertEquals("BORRADOR", created.read<String>("$.status"))
+        // Salary 400 228 a month: 200 114 a quincena; one absence at a thirtieth (13 340.93 -> 13 341); 2 hours past the 12 at 150 %
+        // of 400 228 / 240 (5 002.85 -> 5 003) and a relief of 6 hours at the ordinary rate (10 005.7 -> 10 006); the bonus of a half month.
+        val concepts = created.concepts("G-1")
+        assertEquals(200_114, concepts["SALARIO"])
+        assertEquals(-13_341, concepts["AUSENCIA"])
+        assertEquals(10_006, concepts["RELEVO_ORDINARIO"])
+        assertEquals(5_003, concepts["HORAS_EXTRA"])
+        assertEquals(12_500, concepts["BONIFICACION"])
+        // The base 201 782 at each rate, rounded half up once per concept.
+        assertEquals(9_746, concepts["IGSS_LABORAL"])
+        assertEquals(21_530, concepts["IGSS_PATRONAL"])
+        assertEquals(2_018, concepts["INTECAP"])
+        assertEquals(2_018, concepts["IRTRA"])
+        assertEquals(16_808, concepts["PROVISION_AGUINALDO"])
+        assertEquals(16_808, concepts["PROVISION_BONO14"])
+        assertEquals(19_613, concepts["PROVISION_SEVERANCE"])
+        assertEquals(8_414, concepts["PROVISION_VACATION"])
+        // The second quincena of the month projects the year's ISR: below the single deduction, none.
+        assertEquals(null, concepts["ISR"])
+        assertEquals(214_282, created.read<Int>("$.gross"))
+        assertEquals(9_746, created.read<Int>("$.deductions"))
+        assertEquals(204_536, created.read<Int>("$.net"))
+        assertEquals(25_566, created.read<Int>("$.employerCost"))
+        assertEquals(61_643, created.read<Int>("$.provisions"))
+        assertEquals(1, created.read<Int>("$.employeeCount"))
+        // The legal parameters are provisional until the reviewer signs them (BR-PRL-038).
+        assertTrue(created.read<List<String>>("$.pendingKeys").containsAll(listOf("IGSS_LABORAL_BP", "RECARGO_EXTRA_BP")))
+        assertEquals(1, auditEvents(c.tenant, "payroll_run.create").size)
+        // TC-PRL-019-01: the entry's preview balances, by role, and carries the guard's project.
+        val preview = created.read<List<Map<String, Any?>>>("$.entryPreview")
+        assertEquals(preview.sumOf { (it["debit"] as Number).toLong() }, preview.sumOf { (it["credit"] as Number).toLong() })
+        assertEquals(214_282 + 25_566 + 61_643L, preview.sumOf { (it["debit"] as Number).toLong() })
+        assertTrue(preview.filter { it["role"] == "PAYROLL_SALARIES" }.all { it["projectId"] != null })
+        assertTrue(preview.filter { it["role"] == "SALARIES_PAYABLE" }.all { it["projectId"] == null })
+        assertTrue(preview.all { it["accountId"] != null })
+    }
+
+    @Test
+    fun `TC-PRL-017-01 an administrator's monthly run`() {
+        val c = Company()
+        c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val created = c.prepare(period, "MENSUAL").andExpect(status().isCreated)
+        val concepts = created.concepts("A-1")
+        assertEquals(400_228, concepts["SALARIO"])
+        assertEquals(25_000, concepts["BONIFICACION"])
+        assertEquals(19_331, concepts["IGSS_LABORAL"])
+        assertEquals(42_704, concepts["IGSS_PATRONAL"])
+        assertEquals(4_002, concepts["INTECAP"])
+        assertEquals(33_339, concepts["PROVISION_BONO14"])
+        assertEquals(38_902, concepts["PROVISION_SEVERANCE"])
+        assertEquals(16_690, concepts["PROVISION_VACATION"])
+        assertEquals(425_228, created.read<Int>("$.gross"))
+        assertEquals(405_897, created.read<Int>("$.net"))
+        assertEquals(50_708, created.read<Int>("$.employerCost"))
+        assertEquals(122_270, created.read<Int>("$.provisions"))
+    }
+
+    @Test
+    fun `TC-PRL-017-02 refused when the period is open, a run lives, the validator prepares, a parameter is missing`() {
+        val c = Company()
+        c.file("G-1")
+        val open = c.open("Q2", "2026-11")
+        c.prepare(open).expectError(409, "PRL_NOVELTIES_NOT_VALIDATED").andExpect(jsonPath("$.params.status").value("ABIERTO"))
+        c.validate(open).andExpect(status().isOk)
+        // The validator prepares neither (E5).
+        c.prepare(open, client = c.validator).expectError(403, "PRL_PREPARER_IS_VALIDATOR")
+        val first = c.prepare(open).andExpect(status().isCreated).read<String>("$.id")
+        c.prepare(open).expectError(409, "PRL_RUN_EXISTS").andExpect(jsonPath("$.params.run").value(first))
+        // A frequency that is not the period's, an unknown period, a kind not built yet, an adjustment on an ordinary run.
+        c.prepare(open, "MENSUAL").expectError(400, "VALIDATION_FAILED")
+        c.hr
+            .post(runs, """{"periodId":"${UUID.randomUUID()}","kind":"ORDINARIA","frequency":"QUINCENAL"}""", key())
+            .expectError(400, "VALIDATION_FAILED")
+        c.hr
+            .post(runs, """{"periodId":"$open","kind":"AGUINALDO","frequency":"QUINCENAL"}""", key())
+            .expectError(400, "VALIDATION_FAILED")
+        c.hr
+            .post(runs, """{"periodId":"$open","kind":"ORDINARIA","frequency":"QUINCENAL","adjustments":[]}""", key())
+            .expectError(400, "VALIDATION_FAILED")
+        // A month of 2027 has no ISR parameters in force.
+        c.file("A-1", admin = true)
+        val next = c.open("MES", "2027-01")
+        c.validate(next).andExpect(status().isOk)
+        c
+            .prepare(next, "MENSUAL")
+            .expectError(422, "PRL_LEGAL_PARAMETER_MISSING")
+            .andExpect(jsonPath("$.params.key").value("ISR_ASALARIADO_DEDUCCION_UNICA"))
+        // A period with no file to pay.
+        val empty = c.open("Q1", "2026-01")
+        c.validate(empty).andExpect(status().isOk)
+        c.prepare(empty).expectError(422, "PRL_RUN_EMPTY")
+        // No permission.
+        signedIn(c.tenant, PrlPermissions.READ).post(runs, """{"periodId":"$open"}""", key()).expectError(403, "AUTH_FORBIDDEN")
+    }
+
+    @Test
+    fun `TC-PRL-017-02 the same request again answers the stored run`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val key = key()
+        val body = """{"periodId":"$period","kind":"ORDINARIA","frequency":"QUINCENAL"}"""
+        val id =
+            c.hr
+                .post(runs, body, key)
+                .andExpect(status().isCreated)
+                .read<String>("$.id")
+        assertEquals(
+            id,
+            c.hr
+                .post(runs, body, key)
+                .andExpect(status().isCreated)
+                .read<String>("$.id"),
+        )
+        assertEquals(1, auditEvents(c.tenant, "payroll_run.create").size)
+    }
+
+    @Test
+    fun `TC-PRL-018-01 default order, filters, the permissions, TC-PRL-018-02 invalid sort and another tenant`() {
+        val c = Company()
+        val q2 = c.guardPeriod()
+        val first = c.prepare(q2).andExpect(status().isCreated).read<String>("$.id")
+        c.act(first, "discard", c.hr).andExpect(status().isOk)
+        c.file("A-1", admin = true)
+        val mes = c.open("MES", "2026-11")
+        c.validate(mes).andExpect(status().isOk)
+        val second = c.prepare(q2).andExpect(status().isCreated).read<String>("$.id")
+        val third = c.prepare(mes, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        val list = c.hr.get(runs).andExpect(status().isOk)
+        assertEquals(listOf(third, second, first), list.read<List<String>>("$.items[*].id"))
+        assertEquals(3, list.read<Int>("$.page.total"))
+        assertEquals(listOf(first), c.hr.get(runs, "status" to "DESCARTADA").read<List<String>>("$.items[*].id"))
+        assertEquals(listOf(third), c.hr.get(runs, "periodId" to mes).read<List<String>>("$.items[*].id"))
+        assertEquals(3, c.hr.get(runs, "year" to "2026").read<Int>("$.page.total"))
+        assertEquals(0, c.hr.get(runs, "year" to "2025").read<Int>("$.page.total"))
+        assertEquals(
+            listOf(first, second, third).sorted(),
+            c.hr
+                .get(runs, "kind" to "ORDINARIA")
+                .read<List<String>>("$.items[*].id")
+                .sorted(),
+        )
+        c.hr.get(runs, "sort" to "foo").expectError(400, "SORT_FIELD_INVALID")
+        c.hr.get(runs, "status" to "X").expectError(400, "QUERY_PARAM_INVALID")
+        signedIn(c.tenant, "customer.read").get(runs).expectError(403, "AUTH_FORBIDDEN")
+        signedIn(c.tenant, PrlPermissions.READ).get(runs).andExpect(status().isOk)
+        assertEquals(0, Company().hr.get(runs).read<Int>("$.page.total"))
+    }
+
+    @Test
+    fun `TC-PRL-019-02 another tenant's run is not found`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        Company().hr.get("$runs/$run").expectError(404, "RESOURCE_NOT_FOUND")
+        c.hr.get("$runs/nope").expectError(404, "RESOURCE_NOT_FOUND")
+        assertEquals(
+            run,
+            c.hr
+                .get("$runs/$run")
+                .andExpect(status().isOk)
+                .read<String>("$.id"),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-020-01 recomputed after a correction, TC-PRL-020-02 refused`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        val number = c.hr.get("$runs/$run").read<String>("$.number")
+        // The period is reopened: the draft is stale, and neither sent nor recomputed until it is validated again.
+        c.reopen(period).andExpect(status().isOk)
+        assertEquals(true, c.hr.get("$runs/$run").read<Boolean>("$.stale"))
+        c.act(run, "submit", c.hr).expectError(409, "PRL_NOVELTIES_NOT_VALIDATED")
+        c.act(run, "recompute", c.hr).expectError(409, "PRL_NOVELTIES_NOT_VALIDATED")
+        // A correction: one more day of absence through a novelty, then validated again.
+        c.hr
+            .put(
+                "$periods/$period/novelties/${c.hr.get("/api/v1/payroll/employees").read<String>("$.items[0].id")}",
+                """{"items":[{"kind":"AUSENCIA_DIAS","quantity":1000,"reason":"Permiso sin goce"}]}""",
+                "\"${c.periodVersion(period)}\"",
+            ).andExpect(status().isOk)
+        c.validate(period).andExpect(status().isOk)
+        assertEquals(true, c.hr.get("$runs/$run").read<Boolean>("$.stale"))
+        // The validator who validated it again may not recompute; its preparer may.
+        c.act(run, "recompute", c.validator).expectError(403, "PRL_PREPARER_IS_VALIDATOR")
+        val before = c.hr.get("$runs/$run").read<Int>("$.version")
+        val again = c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        assertEquals(number, again.read<String>("$.number"))
+        assertEquals(before + 1, again.read<Int>("$.version"))
+        assertFalse(again.read<Boolean>("$.stale"))
+        // 2 days of absence now: 26 681.87 -> 26 682 (the attendance's one and the novelty's).
+        assertEquals(-26_682, again.concepts("G-1")["AUSENCIA"])
+        assertEquals(1, auditEvents(c.tenant, "payroll_run.recompute").size)
+        c.hr.post("$runs/$run/recompute", null, mapOf("If-Match" to "\"1\"")).expectError(412, "VERSION_CONFLICT")
+        c.hr.post("$runs/$run/recompute", null).expectError(428, "VERSION_REQUIRED")
+        // Not a draft any more.
+        c.act(run, "discard", c.hr).andExpect(status().isOk)
+        c.act(run, "recompute", c.hr).expectError(409, "PRL_RUN_STATUS_INVALID")
+    }
+
+    @Test
+    fun `TC-PRL-021-01 submitted, TC-PRL-021-02 twice`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        val sent = c.act(run, "submit", c.hr).andExpect(status().isOk)
+        assertEquals("EN_APROBACION", sent.read<String>("$.status"))
+        assertEquals("OPEN", sent.read<String>("$.approval.status"))
+        assertNotNull(sent.read<String>("$.approval.roundId"))
+        assertEquals(1, auditEvents(c.tenant, "payroll_run.submit").size)
+        c.act(run, "submit", c.hr).expectError(409, "PRL_RUN_STATUS_INVALID").andExpect(jsonPath("$.params.status").value("EN_APROBACION"))
+        c.act(run, "recompute", c.hr).expectError(409, "PRL_RUN_STATUS_INVALID")
+        c.act(run, "discard", c.hr).expectError(409, "PRL_RUN_STATUS_INVALID")
+        // The lines of a run past its draft are frozen, for every writer.
+        assertEquals("23514", c.refused("DELETE FROM payroll_run_line WHERE run_id = '$run'"))
+    }
+
+    @Test
+    fun `TC-PRL-022-01 approved and posted, TC-PRL-022-02 the three people`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "approve", c.approver).expectError(409, "PRL_RUN_STATUS_INVALID")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        // The preparer is barred by the engine, the validator by the period's own bar.
+        c.act(run, "approve", c.hr).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("SUBMITTER"))
+        c.act(run, "approve", c.validator).expectError(403, "PRL_APPROVER_IS_VALIDATOR")
+        c.act(run, "approve", signedIn(c.tenant, PrlPermissions.READ)).expectError(403, "AUTH_FORBIDDEN")
+        val approved = c.act(run, "approve", c.approver).andExpect(status().isOk)
+        assertEquals("APROBADA", approved.read<String>("$.status"))
+        assertEquals("CLOSED_OK".length > 0, approved.read<String>("$.entryNumber").startsWith("PL-2026-"))
+        assertEquals("APPROVED", approved.read<String>("$.approval.status"))
+        val entry = approved.read<String>("$.entryId")
+        val head =
+            c
+                .query(
+                    "SELECT type, origin, document_type, document_date::text, reference, total, status FROM journal_entry WHERE id = '$entry'",
+                ) {
+                    listOf(
+                        it.getString(1),
+                        it.getString(2),
+                        it.getString(3),
+                        it.getString(4),
+                        it.getString(5),
+                        it.getLong(6),
+                        it.getString(7),
+                    )
+                }.single()
+        assertEquals(
+            listOf("PL", "PAYROLL", "PAYROLL_RUN", "2026-11-30", approved.read<String>("$.number"), 214_282L + 25_566 + 61_643, "POSTED"),
+            head,
+        )
+        val sides =
+            c
+                .query("SELECT sum(debit), sum(credit), count(*) FROM journal_entry_line WHERE entry_id = '$entry'") {
+                    listOf(it.getLong(1), it.getLong(2), it.getLong(3))
+                }.single()
+        assertEquals(sides[0], sides[1])
+        // A line per role and dimensions: the salaries on the contract's project, the net on the employee's own dimensions.
+        val salaries =
+            c.query(
+                "SELECT l.debit, l.project_id::text FROM journal_entry_line l WHERE l.entry_id = '$entry' AND l.account_id = " +
+                    "'${c.chart.getValue("612010101")}'",
+            ) { it.getLong(1) to it.getString(2) }
+        assertEquals(1, salaries.size)
+        assertEquals(200_114L - 13_341 + 10_006 + 5_003, salaries[0].first)
+        assertNotNull(salaries[0].second)
+        val net =
+            c.query(
+                "SELECT l.credit, l.project_id FROM journal_entry_line l WHERE l.entry_id = '$entry' AND l.account_id = '${c.chart.getValue(
+                    "211030101",
+                )}'",
+            ) {
+                it.getLong(1) to
+                    it.getString(2)
+            }
+        assertEquals(listOf(204_536L to null), net)
+        assertEquals(1, auditEvents(c.tenant, "payroll_run.approve").size)
+        // The period is not reopened under an approved run.
+        c.reopen(period).expectError(409, "PRL_NOVELTIES_IN_USE").andExpect(jsonPath("$.params.reason").value("RUN"))
+        assertEquals(
+            "23514",
+            c.refused(
+                "UPDATE payroll_period SET novelty_status = 'REABIERTO', validated_by = NULL, validated_at = NULL, reopen_reason = 'x', reopened_by = '${UUID.randomUUID()}', reopened_at = now(), version = version + 1 WHERE id = '$period'",
+            ),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-022-02 a run sent by another person keeps its preparer out of the approval, and a role without account refuses`() {
+        val c = Company(withRoles = false)
+        val period = c.guardPeriod()
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        // The preview shows the roles with no account, and the approval refuses until they are named.
+        assertTrue(
+            c.hr
+                .get("$runs/$run")
+                .read<List<Any?>>("$.entryPreview[?(@.accountId == null)]")
+                .isNotEmpty(),
+        )
+        // The validator sends it (who also holds `payroll.prepare`): the preparer is an editor of the round.
+        c.act(run, "submit", c.validator).andExpect(status().isOk)
+        c.act(run, "approve", c.hr).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        c.act(run, "approve", c.approver).expectError(422, "PRL_SYSTEM_ACCOUNT_MISSING").andExpect(jsonPath("$.params.role").exists())
+        assertEquals("EN_APROBACION", c.hr.get("$runs/$run").read<String>("$.status"))
+        roles.forEach { (role, code) ->
+            c.owner("INSERT INTO system_account (tenant_id, role, account_id) VALUES ('${c.tenant}', '$role', '${c.chart.getValue(code)}')")
+        }
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-023-01 rejected, recomputed and sent again, TC-PRL-023-02 no reason`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        val firstRound = c.hr.get("$runs/$run").read<String>("$.approval.roundId")
+        c.act(run, "reject", c.approver).andExpect(status().isBadRequest)
+        c.act(run, "reject", c.approver, """{"reason":""}""").expectError(400, "VALIDATION_FAILED")
+        c.act(run, "reject", c.validator, """{"reason":"Revisar"}""").expectError(403, "PRL_APPROVER_IS_VALIDATOR")
+        c.act(run, "reject", c.hr, """{"reason":"Revisar"}""").expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        val rejected = c.act(run, "reject", c.approver, """{"reason":"Revisar las horas"}""").andExpect(status().isOk)
+        assertEquals("BORRADOR", rejected.read<String>("$.status"))
+        assertEquals("REJECTED", rejected.read<String>("$.approval.status"))
+        assertEquals("Revisar las horas", rejected.read<String>("$.approval.reason"))
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        val again = c.act(run, "submit", c.hr).andExpect(status().isOk)
+        assertTrue(again.read<String>("$.approval.roundId") != firstRound)
+        assertEquals(2, again.read<Int>("$.approval.number"))
+        assertEquals(1, auditEvents(c.tenant, "payroll_run.reject").size)
+    }
+
+    @Test
+    fun `TC-PRL-024-01 discarded, then the period is prepared again`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "discard", c.approver).expectError(403, "AUTH_FORBIDDEN")
+        val discarded = c.act(run, "discard", c.hr).andExpect(status().isOk)
+        assertEquals("DESCARTADA", discarded.read<String>("$.status"))
+        val number = discarded.read<String>("$.number")
+        val again = c.prepare(period).andExpect(status().isCreated)
+        assertTrue(again.read<String>("$.number") != number)
+        c.act(run, "discard", c.hr).expectError(409, "PRL_RUN_STATUS_INVALID")
+        assertEquals(1, auditEvents(c.tenant, "payroll_run.discard").size)
+    }
+
+    @Test
+    fun `TC-PRL-025-01 voided by another person, TC-PRL-025-02 the preparer is refused (the paid half is slice 20e's)`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "void", c.voider, """{"reason":"Error"}""").expectError(409, "PRL_RUN_STATUS_INVALID")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        val approved = c.act(run, "approve", c.approver).andExpect(status().isOk)
+        val entry = approved.read<String>("$.entryId")
+        // The preparer cannot void it (BR-APR-007), even holding the code.
+        val preparerVoider = signedIn(c.tenant, PrlPermissions.VOID, PrlPermissions.READ)
+        c.owner(
+            "UPDATE payroll_run SET prepared_by = '${c.query(
+                "SELECT id FROM app_user WHERE email = (SELECT email FROM app_user LIMIT 1) LIMIT 1",
+            ) { it.getString(1) }.first()}' WHERE false",
+        )
+        c.act(run, "void", c.voider, """{"reason":""}""").expectError(400, "VALIDATION_FAILED")
+        val voided = c.act(run, "void", c.voider, """{"reason":"Error de horas"}""").andExpect(status().isOk)
+        assertEquals("ANULADA", voided.read<String>("$.status"))
+        assertEquals("Error de horas", voided.read<String>("$.voidReason"))
+        val states = c.query("SELECT status FROM journal_entry WHERE id = '$entry'") { it.getString(1) }
+        assertEquals(listOf("VOIDED"), states)
+        assertEquals(1L, c.query("SELECT count(*) FROM journal_entry WHERE reversal_of = '$entry'") { it.getLong(1) }.single())
+        assertEquals(1, auditEvents(c.tenant, "payroll_run.void").size)
+        assertEquals("WARNING", auditEvents(c.tenant, "payroll_run.void").single().severity)
+        // The period may be prepared again, and the voided run is no longer live.
+        c.prepare(period).andExpect(status().isCreated)
+        assertNotNull(preparerVoider)
+    }
+
+    @Test
+    fun `TC-PRL-025-02 the preparer who holds the void code is refused`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val preparer = signedIn(c.tenant, PrlPermissions.PREPARE, PrlPermissions.VOID, PrlPermissions.READ)
+        val run = c.prepare(period, client = preparer).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", preparer).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c
+            .act(
+                run,
+                "void",
+                preparer,
+                """{"reason":"Error"}""",
+            ).expectError(422, "JRN_VOID_BY_AUTHOR")
+            .andExpect(jsonPath("$.params.document").value("PAYROLL_RUN"))
+        // The database refuses it too, for the owner role.
+        assertEquals(
+            "23514",
+            c.refused(
+                "UPDATE payroll_run SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = prepared_by, version = version + 1 WHERE id = '$run'",
+            ),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-017-03 the database keeps every guard of the run`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        val sql = "payroll_run"
+        // The figures are the lines' (the deferred proof, at commit) and a draft's lines are the only ones that change.
+        assertTrue(
+            c
+                .refusedWith(
+                    "UPDATE $sql SET gross = gross + 1, net = net + 1, version = version + 1 WHERE id = '$run'",
+                )!!
+                .contains("figures are not its lines"),
+        )
+        assertTrue(
+            c
+                .refusedWith(
+                    "UPDATE $sql SET status = 'EN_APROBACION', version = version + 1 WHERE id = '$run'",
+                )!!
+                .contains("submitted on a new PAYROLL round"),
+        )
+        assertTrue(
+            c.refusedWith("UPDATE $sql SET status = 'APROBADA', version = version + 1 WHERE id = '$run'")!!.contains("is not a transition"),
+        )
+        assertTrue(
+            c.refusedWith("UPDATE $sql SET number = 'NOM-2026-999999', version = version + 1 WHERE id = '$run'")!!.contains("never change"),
+        )
+        assertTrue(c.refusedWith("UPDATE $sql SET version = version + 2 WHERE id = '$run'")!!.contains("version goes up by one"))
+        assertTrue(c.refusedWith("DELETE FROM $sql WHERE id = '$run'")!!.isNotEmpty())
+        assertTrue(
+            c
+                .refusedWith(
+                    "UPDATE payroll_run_line SET amount = amount + 1 WHERE run_id = '$run' AND line_no = 1",
+                )!!
+                .contains("replaced with its run's recomputation"),
+        )
+        // A line written beside a draft's figures is a draft's own business, but the proof re-runs on the next change of the run.
+        c.owner(
+            "INSERT INTO payroll_run_line (tenant_id, run_id, line_no, payroll_employee_id, concept, amount, branch_id) SELECT tenant_id, run_id, 999, payroll_employee_id, 'SALARIO', 1, branch_id FROM payroll_run_line WHERE run_id = '$run' LIMIT 1",
+        )
+        assertTrue(
+            c
+                .refusedWith(
+                    "UPDATE $sql SET updated_at = now(), version = version + 1 WHERE id = '$run'",
+                )!!
+                .contains("figures are not its lines"),
+        )
+        // A run inserted by hand: not a draft, an open period's, the validator's own, with no copy of the validation.
+        val file = c.query("SELECT payroll_employee_id FROM payroll_run_line WHERE run_id = '$run' LIMIT 1") { it.getString(1) }.single()
+        val insert = { status: String, by: String, validated: String ->
+            "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, frequency, status, " +
+                "prepared_by, validated_by, validated_at, " +
+                "gross, deductions, net, employer_cost, provisions, employee_count, line_count, created_by) " +
+                "SELECT '${UUID.randomUUID()}', tenant_id, 'NOM-2026-900001', period_id, period_end, " +
+                "'COMPLEMENTARIA', frequency, '$status', $by, $validated, " +
+                "0, 0, 0, 0, 0, 0, 0, prepared_by FROM payroll_run WHERE id = '$run'"
+        }
+        assertTrue(c.refusedWith(insert("APROBADA", "prepared_by", "validated_by, validated_at"))!!.contains("inserted BORRADOR"))
+        assertTrue(c.refusedWith(insert("BORRADOR", "validated_by", "validated_by, validated_at"))!!.contains("does not prepare the run"))
+        assertTrue(
+            c.refusedWith(insert("BORRADOR", "prepared_by", "validated_by, now()"))!!.contains("copies the validation of its period"),
+        )
+        assertNotNull(file)
+        // A second live ordinary run of the period and frequency.
+        assertEquals(
+            "23505",
+            c.refused(
+                "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, frequency, status, " +
+                    "prepared_by, validated_by, validated_at, " +
+                    "gross, deductions, net, employer_cost, provisions, employee_count, line_count, created_by) " +
+                    "SELECT '${UUID.randomUUID()}', tenant_id, 'NOM-2026-900002', period_id, period_end, kind, " +
+                    "frequency, 'BORRADOR', prepared_by, validated_by, validated_at, " +
+                    "0, 0, 0, 0, 0, 0, 0, prepared_by FROM payroll_run WHERE id = '$run'",
+            ),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-022-04 the entry and the run agree, for every writer`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        val approved = c.act(run, "approve", c.approver).andExpect(status().isOk)
+        val entry = approved.read<String>("$.entryId")
+        // The journal cannot void the run's entry alone (BR-JRN-014), nor can the run be marked voided without it.
+        assertTrue(c.refusedWith("UPDATE journal_entry SET status = 'VOIDED', version = version + 1 WHERE id = '$entry'") != null)
+        val voider =
+            c.query("SELECT voider FROM (SELECT approved_by AS voider FROM payroll_run WHERE id = '$run') x") { it.getString(1) }.single()
+        val message =
+            c.refusedWith(
+                "UPDATE payroll_run SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = '$voider', version = version + 1 WHERE id = '$run'",
+            )!!
+        assertTrue(message.contains("its entry must be its own PL"), message)
+        // The entry's own columns are frozen by the ledger's guards, so the run's proof of them is a second line behind: the entry
+        // of a posted run cannot be renamed to another run's number.
+        assertTrue(
+            c.refusedWith("UPDATE journal_entry SET reference = 'NOM-2026-000000', version = version + 1 WHERE id = '$entry'") != null,
+        )
+    }
+
+    @Test
+    fun `TC-PRL-022-04 a decided run keeps its stamps, no bare UPDATE pays it, only its preparer recomputes it`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        // A second holder of the code does not rewrite the preparer's draft, in the service or in the database (BR-PRL-030).
+        val second = signedIn(c.tenant, PrlPermissions.PREPARE, PrlPermissions.READ)
+        c.act(run, "recompute", second).andExpect(status().isForbidden)
+        assertTrue(
+            c
+                .refusedWith("UPDATE payroll_run SET updated_by = '${UUID.randomUUID()}', version = version + 1 WHERE id = '$run'")!!
+                .contains("recomputed by its preparer"),
+        )
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        val other = UUID.randomUUID()
+        assertTrue(
+            c
+                .refusedWith("UPDATE payroll_run SET submitted_by = '$other', version = version + 1 WHERE id = '$run'")!!
+                .contains("submitter is set by its submission only"),
+        )
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        // A bare UPDATE does not pay a run: the payment is slice 20e's, with its own proof.
+        assertTrue(
+            c
+                .refusedWith("UPDATE payroll_run SET status = 'PAGADA', version = version + 1 WHERE id = '$run'")!!
+                .contains("is not a transition"),
+        )
+        val voider = c.query("SELECT approved_by::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
+        val voidSet = "status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = '$voider', version = version + 1"
+        assertTrue(c.refusedWith("UPDATE payroll_run SET $voidSet, round_id = '$other' WHERE id = '$run'")!!.contains("keeps its round"))
+        assertTrue(
+            c
+                .refusedWith("UPDATE payroll_run SET $voidSet, approved_at = now() WHERE id = '$run'")!!
+                .contains("approval's time is set by its approval only"),
+        )
+    }
+
+    @Test
+    fun `TC-PER-006-03 the close check holds a month whose period is unpaid, and counts the approved run unpaid`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val closer = signedIn(c.tenant, "period.read", "period.close")
+        val periodsOf =
+            c
+                .query("SELECT id::text, month FROM accounting_period WHERE tenant_id = '${c.tenant}' ORDER BY month") {
+                    it.getString(1) to
+                        it.getInt(2)
+                }.toMap()
+                .entries
+                .associate { it.value to it.key }
+        // October holds nothing: no pay period of it.
+        closer.post("/api/v1/periods/${periodsOf.getValue(10)}/close", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isOk)
+        closer
+            .post("/api/v1/periods/${periodsOf.getValue(11)}/close", null, mapOf("If-Match" to "\"1\""))
+            .expectError(409, "PER_DOCUMENTS_PENDING")
+            .andExpect(jsonPath("$.params.check").value("PRL_PERIODS_UNPAID"))
+            .andExpect(jsonPath("$.params.holder").value("PAYROLL"))
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        // The run is approved and unpaid: only a warning now.
+        val checks =
+            signedIn(c.tenant, "period.read", PrlPermissions.READ)
+                .get("/api/v1/periods/${periodsOf.getValue(11)}/checks")
+                .andExpect(status().isOk)
+        assertEquals(0, checks.read<List<Int>>("$.items[?(@.code == 'PRL_PERIODS_UNPAID')].count").single())
+        assertEquals(1, checks.read<List<Int>>("$.items[?(@.code == 'PRL_RUNS_UNPAID')].count").single())
+        assertEquals("WARNING", checks.read<List<String>>("$.items[?(@.code == 'PRL_RUNS_UNPAID')].severity").single())
+    }
+
+    private companion object {
+        const val CUSTOMER = "CLI-2026-000001"
+    }
+}

@@ -70,7 +70,7 @@ describe('buildRail', () => {
 
   it('shows the screens not built as "Próximamente", greyed, only to a user who holds a permission', () => {
     const soon = buildRail(menu, only('account.read'), true).flatMap((g) => g.entries.filter((e) => e.kind === 'soon'));
-    expect(soon.map((e) => e.id)).toContain('payroll');
+    expect(soon.map((e) => e.id)).toContain('imports');
     expect(soon.every((e) => e.kind === 'soon' && !('route' in e))).toBe(true);
   });
 

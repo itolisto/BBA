@@ -672,7 +672,8 @@ internal class YearCloseService(
 
 /**
  * BR-PER-012 (slice 22): December's close needs the year's closing entry. A blocking check that fails for December of a year with a
- * result account at a balance (the stored balances, a cheap read) and no `CONTABILIZADO` closing; every other month passes. A
+ * result account at a balance (the stored balances, a cheap read) and no `CONTABILIZADO` closing, from the day the closing may be
+ * requested (31 December, UC-PER-010 E2: before it the closing cannot exist, so the check holds nothing); every other month passes. A
  * person's close is refused (`PER_DOCUMENTS_PENDING`); the forced close of a month two back records it (BR-PER-007), after which the
  * closing needs December reopened (BR-PER-009).
  */
@@ -680,12 +681,14 @@ internal class YearCloseService(
 @Transactional(propagation = Propagation.MANDATORY)
 internal class YearCloseCheck(
     private val jdbc: JdbcClient,
+    private val clock: Clock,
 ) : PeriodCloseChecks {
     override fun checks(
         period: PeriodRef,
         lock: Boolean,
     ): List<CloseCheck> {
-        val missing = if (period.month == 12 && !closed(period.year) && hasResult(period.year)) 1L else 0L
+        val requestable = !BusinessDate.today(clock).isBefore(LocalDate.of(period.year, 12, 31))
+        val missing = if (period.month == 12 && requestable && !closed(period.year) && hasResult(period.year)) 1L else 0L
         return listOf(CloseCheck(CODE, CheckSeverity.BLOCKING, missing, "YEAR_CLOSE", "period.read"))
     }
 

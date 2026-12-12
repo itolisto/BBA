@@ -99,8 +99,7 @@ class ControlsApiTest : AbstractApiTest() {
         assertNotNull(periods[9]["closedAt"])
         assertNull(periods[10]["closedAt"])
         // Since slice 13a a month closed without pending answers `holds` null (UC-REP-006).
-        // December holds one: the year has a result account at a balance and no closing entry (BR-PER-012, slice 22).
-        assertEquals(List<Long?>(10) { null } + listOf(2L, 1L), periods.map { (it["holds"] as Number?)?.toLong() })
+        assertEquals(List<Long?>(10) { null } + listOf(2L, 0L), periods.map { (it["holds"] as Number?)?.toLong() })
         val november = c.periods.getValue(2026).getValue(11)
         val version = c.query("SELECT version FROM accounting_period WHERE id = ?", november).single()["version"] as Number
         c
@@ -311,10 +310,20 @@ class ControlsApiTest : AbstractApiTest() {
         assertEquals("${today.minusDays(90)}", JsonPath.read(body, "$.dteBatches.since"))
         val rounds = JsonPath.read<List<Map<String, Any?>>>(body, "$.approvalRounds")
         assertEquals(
-            listOf("SUPPLIER", "CUSTOMER", "PURCHASE_ORDER", "PAYMENT", "SAT_PAYMENT", "STOCK_TRANSFER", "BUDGET", "STOCK_ADJUSTMENT"),
+            listOf(
+                "SUPPLIER",
+                "CUSTOMER",
+                "PURCHASE_ORDER",
+                "PAYMENT",
+                "SAT_PAYMENT",
+                "STOCK_TRANSFER",
+                "BUDGET",
+                "STOCK_ADJUSTMENT",
+                "PAYROLL",
+            ),
             rounds.map { it["subject"] },
         )
-        assertEquals(listOf(2, 0, 0, 1, 0, 1, 0, 1), rounds.map { it["open"] })
+        assertEquals(listOf(2, 0, 0, 1, 0, 1, 0, 1, 0), rounds.map { it["open"] })
         val oldest = c.query("SELECT min(opened_at) AS at FROM approval_round WHERE subject_type = 'SUPPLIER' AND status = 'OPEN'")
         assertEquals((oldest.single()["at"] as java.sql.Timestamp).toInstant().toString(), rounds[0]["oldestOpenedAt"])
         assertNull(rounds[1]["oldestOpenedAt"])

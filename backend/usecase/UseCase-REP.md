@@ -570,6 +570,12 @@ Four flags of slice 18b for ASTRA's accountant (the 18b list's "Accountant flags
 | UC-REP-027 | The cash flow, historical and projected ("Flujo de caja histórico y proyectado") | `GET /api/v1/reports/cash-flow-projection` | `cash_flow_plan.read` (each flow behind a figure by its source's code) | BR-TRE-024, BR-TRE-017, BR-TRE-021, BR-TRE-022, BR-TRE-023, BR-REP-008 |
 | UC-REP-028 | The flows behind a projected figure | `GET /api/v1/reports/cash-flow-projection/items` | `cash_flow_plan.read` (each flow by its source's code) | BR-TRE-024, BR-REP-008 |
 
+### Tax Use Cases (slice 14f)
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-REP-026 | IVA withheld from the company ("Retenciones de IVA recibidas") | `GET /api/v1/reports/vat-withheld` | `report.read` | BR-SAL-035, BR-TRE-014, BR-APR-005 |
+
 ---
 
 ## Use Cases
@@ -2650,6 +2656,96 @@ Beyond the common error flows of `UseCase-FIN.md`:
 | TC-REP-025-05 | A deposit in transit and its confirmation (slice 14e) | A deposit in transit of 40 000 never credited | The tray as `cash.read`; then `bankAccountId` of its intended bank | The deposit `TRASPASO` with no bank, its confirmation `SALIDA` 40 000; the bank filter lists the deposit alone (its destination) | | api |
 | TC-REP-025-06 | A credited deposit's confirmation (slice 14e) | A deposit in transit of 25 000 credited in full from a statement line | `kind=CASH_DEPOSIT_CONFIRMATION`; `bankAccountId`; a holder of `bank.read` alone | `ENTRADA` 25 000 on the bank credited; under the bank, the deposit (its destination) and the confirmation; none for `bank.read` alone | | api |
 
+### UC-REP-026: IVA withheld from the company ("Retenciones de IVA recibidas")
+
+**Goal:** The accountant sees, prints and downloads the IVA the company's customers and card processors withheld from it in a month, to claim it against the month's IVA with each certificate.
+
+**Description:** Read only (slice 14f stage 4, 2026-12-11; gap G-40; BR-SAL-035, BR-TRE-014; the 14f list taken under the user's standing decision of 2026-12-11). For one month, two sources in one list:
+
+- **Receipts** (`RECEIPT`): each application of a live receipt (`CONTABILIZADO`) dated in the month that withholds IVA (`receipt_application.vat_withheld > 0`, BR-SAL-035): the receipt's date and REC number, the customer's legal name and NIT (or CUI, as the customer's `nit` holds it), the sale (its VTA number) and the certificate's number and date. A voided or returned receipt freed its withholding and is no row.
+- **Card settlements** (`CARD_SETTLEMENT`): each live settlement (`REGISTRADA`) dated in the month with a withholding (`card_settlement.vat_withheld > 0`, BR-TRE-014): its date, the processor and its reference. A settlement has no certificate.
+
+The date is the document's own (the receipt's, the settlement's), never its entry's: a document of a closed month posted later (BR-JRN-018) stays in its own month, as the books read their documents. Totals by source and in all close the month. Served by `reporting`, which reads `receipt`, `receipt_application`, `sale`, `customer` and `card_settlement` directly (backend/CLAUDE.md, "Modules").
+
+| Field | Value |
+|---|---|
+| Primary Actor | Books reader |
+| Trigger | Opens "Retenciones de IVA recibidas" (Contabilidad), or changes the month |
+
+**Preconditions:** Permission `report.read`.
+
+**Postconditions (Success):** none; a read (a CSV download writes `report.export`).
+
+**Rules:** BR-SAL-035, BR-TRE-014, BR-APR-005
+
+**Prototype:** none: V231 marks the agent (`agenteRetencion`) and suggests the withholding on a receipt (`vatCandidates122` L26696) but lists no withholding received; ours (the 14f list, "Retenciones de IVA recibidas" under Contabilidad > Impuestos).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Retenciones de IVA recibidas"; the current month is chosen |
+| 2 | Web | Sends `GET /api/v1/reports/vat-withheld?month=2026-12` |
+| 3 | System | Validates the month. In one read-only snapshot reads the month's withholding receipts, the receipt's own `vat_withheld > 0` matching the partial `receipt_vat_withheld_idx` (no plan measured: a month holds few rows), and its settlements through `card_settlement_date_idx`, in one `UNION ALL` |
+| 4 | System | Answers `200` with `month`, `items` (by date, receipts before settlements on a day, then the reference, the document and the application's line) and `totals` |
+| 5 | Web | Shows the pickers "Año" and "Mes" (`?anio=&mes=`), a strip with the totals "Cobros", "Liquidaciones de tarjeta" and "Total", and the table: Fecha, Origen, Documento, Agente, NIT, Factura, Constancia, Fecha constancia, IVA retenido; "Imprimir" and "Descargar CSV" |
+
+#### Error Flows
+
+**E1: Invalid month** (at Step 3) [api] `QUERY_PARAM_INVALID` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `400` with `params.param` `month` when it is missing, not `YYYY-MM`, before January 2026 or after the current month in `America/Guatemala`; an unknown parameter names itself |
+
+#### Alternative Flows
+
+**A1: CSV** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Descargar CSV" sends the same request with `Accept: text/csv` |
+| 2 | System | Answers `retenciones-iva-recibidas-<YYYY-MM>.csv` in the common format, the rows and three total rows, and writes `report.export` (`report` `vat-withheld`, `year`, `month`) in the read's transaction |
+
+**A2: An empty month** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Sin retenciones de IVA en el mes." with the totals at 0 |
+
+#### API Endpoint
+
+`GET /api/v1/reports/vat-withheld`: synchronous, read-only, not paged (a month holds few rows: an agent's receipts and a processor's payouts).
+
+- **Parameters:** `month` (`YYYY-MM`, required). No filter, sort or page.
+- **Row:** `{ source, date, documentId, reference, party, partyTaxId, sale: { id, number } | null, certificateNumber, certificateDate, amount }`; `source` `RECEIPT` or `CARD_SETTLEMENT`; `reference` the receipt's number or the processor's reference; `party` the customer's legal name or the processor; the last four `null` for a settlement.
+- **`totals`:** `{ receipts, cardSettlements, total }` (cents).
+- **Counts:** none; the totals sum the month's rows the answer carries.
+
+**Sample Response** `200`
+
+```json
+{ "month": "2026-12",
+  "items": [ { "source": "RECEIPT", "date": "2026-12-08", "documentId": "0193…", "reference": "REC-2026-000012", "party": "Corporación Ejemplo, S.A.",
+               "partyTaxId": "1234567", "sale": { "id": "0193…", "number": "VTA-2026-000101" }, "certificateNumber": "CR-001",
+               "certificateDate": "2026-12-08", "amount": 180 },
+             { "source": "CARD_SETTLEMENT", "date": "2026-12-08", "documentId": "0193…", "reference": "LIQ-77", "party": "VisaNet",
+               "partyTaxId": null, "sale": null, "certificateNumber": null, "certificateDate": null, "amount": 300 } ],
+  "totals": { "receipts": 180, "cardSettlements": 300, "total": 480 } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-026-01 | The month's withholdings by source | An agent customer; in December a receipt withholding 1.80 and one withholding 1.50 voided; one of November; a card settlement withholding 3.00 | `GET ?month=2026-12`; `?month=2026-11`; the CSV | The receipt's row then the settlement's; totals 1.80, 3.00 and 4.80; November's row alone in November | The certificate, the sale and the processor's reference; the CSV holds both rows and the total; one `report.export` | api |
+| TC-REP-026-02 | The month, the permission and another company | | `month` 2026-13, 2025-12, 2027-01, 2026-1, `diciembre`, missing; `page=1`; a user without `report.read`; another company | `400 QUERY_PARAM_INVALID` naming `month` (then `page`); `403`; no rows | | api |
+| TC-REP-026-03 | The page | The demo's accountant; whatever the month holds | "Retenciones de IVA recibidas" from the menu | The totals strip as the API's answer; its first row, or "Sin retenciones de IVA en el mes." | "Descargar CSV" downloads `retenciones-iva-recibidas-<YYYY-MM>.csv` | e2e |
+
+---
+
 ### UC-REP-027: The cash flow, historical and projected ("Flujo de caja histórico y proyectado")
 
 **Goal:** The treasurer sees the cash of the past months, then the cash expected week by week or month by month, by rubro, against the minimum reserve, and tries scenarios.
@@ -2792,19 +2888,20 @@ Beyond the common error flows of `UseCase-FIN.md`:
 | UC-REP-025 | Implemented, 2026-12-11 (slice 14g stage 2: `reporting.rep`, `TreasuryTray.kt` (`TreasuryTrayService`), `TreasuryPlanningController`; TC-REP-025-01..03 and, since the merge of slice 14e, TC-REP-025-05 and TC-REP-025-06 in `rep.TreasuryTrayApiTest`); web implemented 2026-12-11 (stage 3: the `treasury` area's "Bandeja de Tesorería", `planning/tray-page.ts`, route `/tesoreria/bandeja`, menu entry `treasury-tray`; e2e `treasury.cash-flow-plan.spec.ts`). Designed 2026-12-11, slice 14g |
 | UC-REP-027 | Implemented, 2026-12-11 (slice 14g stage 2: `reporting.rep`, `CashFlowProjection.kt` (`CashFlowProjectionService`), `TreasuryPlanningController`; TC-REP-027-01..07 in `rep.CashFlowProjectionApiTest`; the volume plan in `rep.CashFlowProjectionPlanTest`); web implemented 2026-12-11 (stage 3: the `treasury` area's "Flujo de caja histórico y proyectado", `planning/projection-page.ts` with `commitment-dialog.ts` and `plan-dialogs.ts`, route `/tesoreria/flujo-de-caja`, rail entry `cash-flow` in place of its "Próximamente"; e2e `treasury.cash-flow-plan.spec.ts`). Designed 2026-12-11, slice 14g |
 | UC-REP-028 | Implemented, 2026-12-11 (slice 14g stage 2: `reporting.rep`, `CashFlowProjectionService.items`, `TreasuryPlanningController`; TC-REP-028-01, TC-REP-028-02 in `rep.CashFlowProjectionApiTest`); web implemented 2026-12-11 (stage 3: the `treasury` area's "Flujo de caja histórico y proyectado", `planning/projection-page.ts` with `commitment-dialog.ts` and `plan-dialogs.ts`, route `/tesoreria/flujo-de-caja`, rail entry `cash-flow` in place of its "Próximamente"; e2e `treasury.cash-flow-plan.spec.ts`). Designed 2026-12-11, slice 14g, split from UC-REP-027 |
+| UC-REP-026 | Implemented (backend and web), 2026-12-11 (slice 14f stage 4: `reporting.rep`, `VatWithheldReport.kt` (`VatWithheldService`, `VatWithheldExport`, `VatWithheldController`), `RepQuery.yearMonth`; TC-REP-026-01, TC-REP-026-02 in `rep.VatWithheldApiTest`; the page `/reportes/retenciones-iva-recibidas`, `vat-withheld/`, TC-REP-026-03 in `rep.vat-withheld.spec.ts`) |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-REP-001, UC-REP-002, UC-REP-005, UC-REP-006, UC-REP-007, UC-REP-008, UC-REP-009, UC-REP-010..016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-023, UC-REP-024, UC-REP-025, UC-REP-027, UC-REP-028 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-REP-001..009, UC-REP-010..016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-023, UC-REP-024, UC-REP-025, UC-REP-027, UC-REP-028 |
+| `AUTH_FORBIDDEN` | 403 | UC-REP-001, UC-REP-002, UC-REP-005, UC-REP-006, UC-REP-007, UC-REP-008, UC-REP-009, UC-REP-010..016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-023, UC-REP-024, UC-REP-025, UC-REP-026, UC-REP-027, UC-REP-028 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-REP-001..009, UC-REP-010..016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-023, UC-REP-024, UC-REP-025, UC-REP-026, UC-REP-027, UC-REP-028 |
 | `INT_ROW_MISMATCH` | 422 | UC-REP-001 (TC-REP-001-12: `field` `dteType`, raised by UC-INT-004) |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | UC-REP-001 (TC-REP-001-08: `dteType` `FPEQ`, raised by UC-PAY-003) |
 | `VALIDATION_FAILED` | 400 | UC-REP-001 (TC-REP-001-07, raised by UC-PAY-003); UC-REP-012, UC-REP-013, UC-REP-024 |
 | `FIN_EXPORT_TOO_LARGE` | 422 | UC-REP-001 |
 | `PAGE_SIZE_INVALID` | 400 | UC-REP-001, UC-REP-025 |
-| `QUERY_PARAM_INVALID` | 400 | UC-REP-001..009, UC-REP-010, UC-REP-016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-025, UC-REP-027, UC-REP-028 |
+| `QUERY_PARAM_INVALID` | 400 | UC-REP-001..009, UC-REP-010, UC-REP-016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-025, UC-REP-026, UC-REP-027, UC-REP-028 |
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-REP-004 (TC-REP-004-02: the step a count leaves out, raised by UC-SUP-006); UC-REP-015 E1, UC-REP-024 E1 |
 | `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` | 422 | UC-REP-013 |
 | `REP_BUDGET_EMPTY` | 422 | UC-REP-014 |
@@ -2828,7 +2925,7 @@ Slice 18b adds no code: its five boards refuse only a parameter (`QUERY_PARAM_IN
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `report.read` | UC-REP-020, UC-REP-021 (with `stock_cost.read`, T-PRICE stage 3); UC-REP-001, UC-REP-002, and their CSV downloads; since slice 18b UC-REP-008, UC-REP-009 and UC-REP-018 (and its CSV), each part also by its own code (BR-REP-008), and in UC-REP-003 `results` and `byLine`; UC-REP-005, UC-REP-006, UC-REP-007 (since slice 11b, the card "Ventas y resultado por mes" of "Inicio ejecutivo" and of the board); the tiles `results` and `liquidity` of UC-REP-003, and in it `cashAndBanks` (with `bank.read`) and `inventory` before today (with `stock.read` and `stock_cost.read`); UC-REP-016 with `budget.read` (slice 18d) | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
+| `report.read` | UC-REP-026 and its CSV (slice 14f); UC-REP-020, UC-REP-021 (with `stock_cost.read`, T-PRICE stage 3); UC-REP-001, UC-REP-002, and their CSV downloads; since slice 18b UC-REP-008, UC-REP-009 and UC-REP-018 (and its CSV), each part also by its own code (BR-REP-008), and in UC-REP-003 `results` and `byLine`; UC-REP-005, UC-REP-006, UC-REP-007 (since slice 11b, the card "Ventas y resultado por mes" of "Inicio ejecutivo" and of the board); the tiles `results` and `liquidity` of UC-REP-003, and in it `cashAndBanks` (with `bank.read`) and `inventory` before today (with `stock.read` and `stock_cost.read`); UC-REP-016 with `budget.read` (slice 18d) | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 | `budget.read` | UC-REP-010, UC-REP-011 (and its CSV), UC-COA-003's card amount; the `BUDGET` subject of UC-REP-006 (slice 18c); UC-REP-016 (with `report.read`, and its CSV), UC-REP-005's `budget` and UC-REP-007's `budget` (slice 18d) | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `budget.prepare` | UC-REP-012, UC-REP-013, UC-REP-014, UC-REP-023 (the draft's creator only, BR-REP-016) | `ADMIN`, `CONTADOR` |
 | `budget.approve` | UC-REP-015, UC-REP-024; the discard of another person's draft (UC-REP-023); UC-REP-004's line `BUDGET_APPROVAL` (with `budget.read`) | `ADMIN`, `FIN_GER` |

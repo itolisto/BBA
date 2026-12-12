@@ -45,6 +45,14 @@
 -- employee advances live from their payment to their settlement; provisional until the accountant answers a-52.
 -- Since slice 14e (2026-12-11, BR-POS-015, a-46 a): CASH_IN_TRANSIT names V41's 111020115 "Depositos en transito", where a cash
 -- session's deposit waits for treasury's confirmation from the bank's statement line; provisional until the accountant answers a-46.
+-- Since slice 14f (2026-12-11, BR-SAL-035, the advance of slice 14f stage 3, a-63 a, a-39 a): CUSTOMER_ADVANCES, the advance a customer pays with its own
+-- FEL invoice until a later sale applies it, names 211020111 "Anticipos de clientes (provisional)" under 2110201 CUENTAS POR PAGAR (V41
+-- ends that group at 211020110), a company sub-account added here as 613010108 is (not V231's 211020101 "Anticipos y Varios por
+-- pagar", which a role would close to its other uses, nor the chart's 112010104 "Clientes anticipos", an asset); and
+-- VAT_WITHHELD_RECEIVED, the IVA a withholding agent customer or a card processor withholds, names V41's 112020106 "IVA Retenciones".
+-- Both provisional until the accountant answers a-63 and a-39.
+-- Since slice 20d (2026-12-12, BR-PRL-031, a-71 a): the sixteen payroll roles, on V41's 6120101xx, 211030101, 2110201xx, 2310102xx
+-- accounts and the provisional 211020112 (IRTRA); provisional until the accountant answers a-71.
 -- Since slice 22 (2026-12-12, BR-JRN-020, c-56 a): YEAR_RESULT names V41's 311040101 "Ganancia del Ejercicio", where the year-end closing entry
 -- takes the year's result; provisional until the accountant answers a-55.
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
@@ -107,6 +115,20 @@ BEGIN
     WHERE parent.tenant_id = t AND parent.code = '4210101'
     ON CONFLICT (tenant_id, code) DO NOTHING;
 
+    INSERT INTO account (tenant_id, code, name, parent_id, role)
+    SELECT t, '211020111', 'Anticipos de clientes (provisional)', parent.id, 'POSTING'
+    FROM account parent
+    WHERE parent.tenant_id = t AND parent.code = '2110201'
+    ON CONFLICT (tenant_id, code) DO NOTHING;
+
+    -- Since slice 20d (2026-12-12, a-71 a): IRTRA is paid to another payee than IGSS, so its payable is a new provisional account
+    -- beside 211020104; every other payroll role names a V41 account.
+    INSERT INTO account (tenant_id, code, name, parent_id, role)
+    SELECT t, '211020112', 'Cuota IRTRA por pagar (provisional)', parent.id, 'POSTING'
+    FROM account parent
+    WHERE parent.tenant_id = t AND parent.code = '2110201'
+    ON CONFLICT (tenant_id, code) DO NOTHING;
+
     INSERT INTO system_account (tenant_id, role, account_id)
     SELECT t, v.role, a.id
     FROM (VALUES
@@ -124,6 +146,13 @@ BEGIN
       ('ISR_WITHHELD', '211020204'),
       ('ADVANCES', '112040105'),
       ('CASH_IN_TRANSIT', '111020115'),
+      ('CUSTOMER_ADVANCES', '211020111'), ('VAT_WITHHELD_RECEIVED', '112020106'),
+      ('PAYROLL_SALARIES', '612010101'), ('PAYROLL_SEVERANCE', '612010103'), ('PAYROLL_VACATION', '612010104'),
+      ('PAYROLL_AGUINALDO', '612010105'), ('PAYROLL_BONO14', '612010106'), ('PAYROLL_INCENTIVE_BONUS', '612010107'),
+      ('PAYROLL_EMPLOYER_CONTRIBUTIONS', '612010108'), ('SALARIES_PAYABLE', '211030101'), ('IGSS_EMPLOYEE_PAYABLE', '211020103'),
+      ('IGSS_EMPLOYER_PAYABLE', '211020104'), ('IRTRA_PAYABLE', '211020112'), ('ISR_SALARIES_WITHHELD', '211020203'),
+      ('PROVISION_AGUINALDO', '231010201'), ('PROVISION_BONO14', '231010202'), ('PROVISION_SEVERANCE', '231010203'),
+      ('PROVISION_VACATION', '231010204'),
       ('YEAR_RESULT', '311040101')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code

@@ -1,0 +1,83 @@
+<bba-report-header
+  [title]="'reporting.vatWithheld.title' | translate"
+  [range]="periodText()"
+  [csv]="loader.data ? csv() : null"
+/>
+
+<div class="filters no-print" role="search">
+  <bba-select class="year" data-testid="year" [label]="'reporting.common.year' | translate" [control]="year" [options]="years()" />
+  <bba-select class="month" data-testid="month" [label]="'reporting.vatWithheld.month' | translate" [control]="month" [options]="months()" />
+</div>
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.common.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (loader.data; as answer) {
+      @let totals = answer.totals;
+      <dl class="summary" data-testid="vat-withheld-totals">
+        <div>
+          <dt>{{ 'reporting.vatWithheld.receipts' | translate }}</dt>
+          <dd data-testid="total-receipts">{{ formatMoney(totals.receipts) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'reporting.vatWithheld.cardSettlements' | translate }}</dt>
+          <dd data-testid="total-card-settlements">{{ formatMoney(totals.cardSettlements) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'reporting.vatWithheld.total' | translate }}</dt>
+          <dd data-testid="total">{{ formatMoney(totals.total) }}</dd>
+        </div>
+      </dl>
+      @if (answer.items.length === 0) {
+        <bba-empty-state
+          data-testid="vat-withheld-empty"
+          icon="receipt_long"
+          [title]="'reporting.vatWithheld.emptyTitle' | translate"
+          [body]="'reporting.vatWithheld.emptyBody' | translate"
+        />
+      } @else {
+        <bba-table data-testid="vat-withheld" [label]="('reporting.vatWithheld.title' | translate) + ', ' + periodText()">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'reporting.vatWithheld.date' | translate }}</th>
+              <th scope="col">{{ 'reporting.vatWithheld.source' | translate }}</th>
+              <th scope="col">{{ 'reporting.vatWithheld.document' | translate }}</th>
+              <th scope="col" class="party">{{ 'reporting.vatWithheld.party' | translate }}</th>
+              <th scope="col">{{ 'reporting.vatWithheld.nit' | translate }}</th>
+              <th scope="col">{{ 'reporting.vatWithheld.sale' | translate }}</th>
+              <th scope="col">{{ 'reporting.vatWithheld.certificate' | translate }}</th>
+              <th scope="col">{{ 'reporting.vatWithheld.certificateDate' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.vatWithheld.amount' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of answer.items; track row.documentId + (row.sale?.id ?? '')) {
+              <tr [attr.data-reference]="row.reference">
+                <td class="cell-nowrap">{{ formatDate(row.date) }}</td>
+                <td class="cell-nowrap" data-testid="row-source">{{ 'reporting.vatWithheld.sources.' + row.source | translate }}</td>
+                <td class="mono cell-nowrap">{{ row.reference }}</td>
+                <th scope="row" class="party">{{ row.party }}</th>
+                <td class="mono cell-nowrap">{{ row.partyTaxId ?? '—' }}</td>
+                <td class="mono cell-nowrap">{{ row.sale?.number ?? '—' }}</td>
+                <td class="mono cell-nowrap" data-testid="row-certificate">{{ row.certificateNumber ?? '—' }}</td>
+                <td class="cell-nowrap">{{ row.certificateDate ? formatDate(row.certificateDate) : '—' }}</td>
+                <td class="num cell-nowrap" data-testid="row-amount">{{ formatMoney(row.amount) }}</td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr class="footer" data-testid="vat-withheld-footer">
+              <th scope="row" colspan="8">{{ 'reporting.vatWithheld.footer' | translate }}</th>
+              <td class="num cell-nowrap">{{ formatMoney(totals.total) }}</td>
+            </tr>
+          </tfoot>
+        </bba-table>
+      }
+    }
+  }
+}

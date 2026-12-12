@@ -17,6 +17,15 @@ internal enum class FelStatus { PENDIENTE, CERTIFICADO, RECHAZADO, ANULACION_PEN
 /** BR-SAL-004: on credit (a receivable) or for cash. */
 internal enum class SaleCondition { CONTADO, CREDITO }
 
+/** Slice 14f stage 3 (BR-SAL-033): a sale, or a customer's advance with its own invoice. */
+internal enum class SaleKind { VENTA, ANTICIPO }
+
+/** Slice 14f stage 3 (BR-SAL-034): an advance a sale applies, IVA included, cents. */
+internal class AdvanceApplicationCommand(
+    val advanceSaleId: UUID,
+    val amount: Long,
+)
+
 /** UC-SAL-001 filters. */
 internal class SaleFilter(
     val customerId: UUID?,
@@ -94,6 +103,10 @@ internal class SaleCommand(
     val quoteId: UUID? = null,
     /** Slice 19c (BR-AST-017): the lines are assets (each names its `fixedAssetId`). */
     val assetSale: Boolean = false,
+    /** Slice 14f stage 3 (BR-SAL-033): an advance has one line, its description and amount (one unit at that price). */
+    val kind: SaleKind = SaleKind.VENTA,
+    /** Slice 14f stage 3 (BR-SAL-034): the advances the sale applies, 0 to 10, each once. */
+    val advanceApplications: List<AdvanceApplicationCommand> = emptyList(),
 )
 
 internal data class SaleCustomerRef(
@@ -245,6 +258,24 @@ internal data class SaleLineView(
     val cost: Long?,
     @field:Schema(description = "Slice 12d: the supervisor's co-signature of a price off the list price (BR-SAL-023); else null")
     val priceAuthorization: SaleAuthorization? = null,
+    @field:Schema(
+        description =
+            "Slice 14f (BR-SAL-034): cents, IVA included, the line's share of the advances the sale applies; the line's net is its " +
+                "amount less its discount and this share",
+    )
+    val advanceShare: Long = 0,
+)
+
+@Schema(description = "Slice 14f (BR-SAL-034): an advance a sale applies, or a sale that applies an advance; cents")
+internal data class SaleAdvanceApplicationView(
+    @field:Schema(description = "The advance (on a sale) or the sale that applies it (on an advance)") val saleId: UUID,
+    @field:Schema(description = "VTA-YYYY-NNNNNN") val number: String,
+    val saleDate: LocalDate,
+    @field:Schema(description = "The other sale's status: an application is live while the applying sale is EMITIDA")
+    val status: SaleStatus,
+    @field:Schema(description = "IVA included") val amount: Long,
+    val base: Long,
+    val vat: Long,
 )
 
 /** UC-SAL-001..004: the sale's shape. `lines` and `voidableUntil` only on a single sale (UC-SAL-002 and the writes). */
@@ -301,7 +332,7 @@ internal data class SaleResponse(
     @field:Schema(description = "Cents") val base: Long,
     @field:Schema(description = "Cents") val vat: Long,
     @field:Schema(description = "Cents: the bases of the PRODUCTO and ACTIVO_FIJO lines") val goodsBase: Long,
-    @field:Schema(description = "Cents: the bases of the SERVICIO lines") val servicesBase: Long,
+    @field:Schema(description = "Cents: the bases of the SERVICIO lines and of an advance's line (slice 14f)") val servicesBase: Long,
     @field:Schema(
         description = "Cents: a live credit sale's total less what its posted receipts collected (BR-SAL-017); 0 for cash or annulled",
     )
@@ -328,6 +359,26 @@ internal data class SaleResponse(
     val voidedBy: SalePerson?,
     @field:Schema(description = "UC-SAL-002 and the writes only: who co-signed a MANUAL discount (BR-SAL-023)")
     val discountAuthorization: SaleAuthorization? = null,
+    @field:Schema(description = "Slice 14f (BR-SAL-033): VENTA, or ANTICIPO for a customer's advance with its own invoice")
+    val kind: SaleKind = SaleKind.VENTA,
+    @field:Schema(
+        description =
+            "Slice 14f (BR-SAL-034): cents, IVA included, the advances the sale applies; its DTE and `total` are for the balance, " +
+                "`subtotal - discount - advanceApplied`",
+    )
+    val advanceApplied: Long = 0,
+    @field:Schema(
+        description =
+            "Slice 14f (BR-SAL-033): an advance's open balance, its total less its live applications (0 once voided); null on a sale",
+    )
+    val advanceBalance: Long? = null,
+    @field:Schema(
+        description =
+            "UC-SAL-002 and the writes only (slice 14f): on a sale the advances it applies, in order; on an advance the sales that " +
+                "apply it, oldest first; null in the list",
+    )
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val advanceApplications: List<SaleAdvanceApplicationView>? = null,
     @field:Schema(description = "UC-SAL-002 and the writes only: the lines in order")
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val lines: List<SaleLineView>? = null,
@@ -373,7 +424,21 @@ internal data class SaleRequest(
     val notes: String?,
     @field:Schema(description = "15a: the quote the sale converts, ABIERTA and for this customer (BR-SAL-031)")
     val quoteId: UUID?,
+    @field:Schema(
+        description =
+            "Slice 14f (BR-SAL-033): default VENTA; ANTICIPO is a customer's advance: CONTADO, one line `{ description, amount }`, " +
+                "no discount, quote or advance applied",
+        allowableValues = ["VENTA", "ANTICIPO"],
+    )
+    val kind: String?,
+    @field:Schema(description = "Slice 14f (BR-SAL-034): 1 to 10 advances of the customer the sale applies, each once")
+    val advanceApplications: List<AdvanceApplicationRequest>?,
     val lines: List<SaleLineRequest>,
+)
+
+internal data class AdvanceApplicationRequest(
+    @field:Schema(description = "An EMITIDA, CERTIFICADO advance of the sale's customer dated on or before it") val advanceSaleId: UUID,
+    @field:Schema(description = "Cents, IVA included; at most the advance's open balance") val amount: Long,
 )
 
 internal data class ReceivedInRequest(
@@ -403,6 +468,8 @@ internal data class SaleLineRequest(
     val unitPrice: Long?,
     @field:Schema(description = "Slice 12d: the co-signature (UC-AUTH-015, `PRICE_OVERRIDE`) of a price off the list (BR-SAL-023)")
     val priceCosignatureId: UUID?,
+    @field:Schema(description = "Slice 14f (BR-SAL-033): an advance's line only, cents IVA included, with its required `description`")
+    val amount: Long?,
 )
 
 internal data class VoidSaleRequest(

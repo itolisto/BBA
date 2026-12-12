@@ -53,7 +53,17 @@ internal class ReceiptFilter(
 /** One application of UC-SAL-009's body, numbered by its place. */
 internal class ApplicationCommand(
     val saleId: UUID,
+    /** Cents applied to the sale's balance, the IVA withheld included (BR-SAL-017 as revised, slice 14f). */
     val amount: Long,
+    /** Slice 14f (BR-SAL-035): the IVA the customer withheld from this sale, with its certificate; null when none. */
+    val vatWithheld: VatWithholdingCommand? = null,
+)
+
+/** Slice 14f (BR-SAL-035): the IVA a withholding agent withheld from one sale, with its certificate. */
+internal class VatWithholdingCommand(
+    val amount: Long,
+    val certificateNumber: String,
+    val certificateDate: LocalDate,
 )
 
 /** UC-SAL-009's body, parsed. */
@@ -156,7 +166,16 @@ internal data class ReceiptSaleRef(
 internal data class ReceiptApplicationView(
     val lineNo: Int,
     val sale: ReceiptSaleRef,
+    @field:Schema(description = "Cents applied to the sale's balance, the IVA withheld included") val amount: Long,
+    @field:Schema(description = "Slice 14f (BR-SAL-035): the IVA the customer withheld from this sale, or null")
+    val vatWithheld: VatWithholdingView? = null,
+)
+
+@Schema(description = "Slice 14f (BR-SAL-035): the IVA a withholding agent withheld from one sale, with its certificate")
+internal data class VatWithholdingView(
     @field:Schema(description = "Cents") val amount: Long,
+    val certificateNumber: String,
+    val certificateDate: LocalDate,
 )
 
 /** UC-SAL-007..010: the receipt's shape. `applications` only on a single receipt (UC-SAL-008 and the writes). */
@@ -182,7 +201,11 @@ internal data class ReceiptResponse(
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val debitAccount: ReceiptAccountRef?,
     val reference: String?,
-    @field:Schema(description = "Cents") val amount: Long,
+    @field:Schema(description = "Cents: the money received (the entry's line 1)") val amount: Long,
+    @field:Schema(
+        description = "Slice 14f (BR-SAL-035), cents: the IVA its applications withhold (line 2, Dr VAT_WITHHELD_RECEIVED); 0 when none",
+    )
+    val vatWithheld: Long,
     val applicationCount: Int,
     val notes: String?,
     val entry: ReceiptEntryRef,
@@ -293,7 +316,9 @@ internal data class ReceiptRequest(
         description = "Letters, digits, dashes, slashes and spaces; required for a bank form, optional for EFECTIVO",
     )
     val reference: String?,
-    @field:Schema(description = "Cents: the amount received, equal to the sum of the applications") val amount: Long,
+    @field:Schema(
+        description = "Cents: the money received; with the IVA withheld (slice 14f) it equals the sum of the applications",
+    ) val amount: Long,
     @field:Schema(allowableValues = ["GTQ"]) val currency: String?,
     @field:Schema(maxLength = 500) val notes: String?,
     val applications: List<ApplicationRequest>,
@@ -301,7 +326,16 @@ internal data class ReceiptRequest(
 
 internal data class ApplicationRequest(
     val saleId: UUID,
-    @field:Schema(description = "Cents, up to the sale's balance") val amount: Long,
+    @field:Schema(description = "Cents, up to the sale's balance, the IVA withheld included") val amount: Long,
+    @field:Schema(description = "Slice 14f (BR-SAL-035): only for a withholding agent's sale, at most one live per sale")
+    val vatWithheld: VatWithholdingRequest?,
+)
+
+internal data class VatWithholdingRequest(
+    @field:Schema(description = "Cents: 1 up to the sale's IVA and the application's amount") val amount: Long,
+    @field:Schema(maxLength = 30, description = "The withholding certificate's number") val certificateNumber: String,
+    @field:Schema(description = "The certificate's date: from the sale's date to the receipt's date, never after today")
+    val certificateDate: LocalDate,
 )
 
 internal data class VoidReceiptRequest(

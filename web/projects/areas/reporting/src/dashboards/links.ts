@@ -46,6 +46,11 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/activos-fijos/movimientos', { estado: 'PENDIENTE' });
     case 'STOCK_ADJUSTMENT_APPROVAL':
       return link('/inventario/ajustes', { estado: 'PENDIENTE' });
+    // Slice 20d (UC-PRL-016, UC-PRL-022): the periods to validate and the runs to approve.
+    case 'PAYROLL_NOVELTIES_TO_VALIDATE':
+      return link('/nomina/asistencia');
+    case 'PAYROLL_RUN_APPROVAL':
+      return link('/nomina/planillas', { estado: 'EN_APROBACION' });
     case 'CASH_CLOSE_REVIEW':
       return link('/ventas/caja/sesiones', { estado: 'EN_REVISION' });
     case 'BILLING_TO_REVIEW':
@@ -129,6 +134,8 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
       return link('/reportes/presupuestos', { estado: 'EN_APROBACION' });
     case 'STOCK_ADJUSTMENT':
       return link('/inventario/ajustes', { estado: 'PENDIENTE' });
+    case 'PAYROLL':
+      return link('/nomina/planillas', { estado: 'EN_APROBACION' });
   }
 }
 
