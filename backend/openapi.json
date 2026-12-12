@@ -7070,6 +7070,67 @@
         "required" : [ "month", "statementId", "year" ],
         "type" : "object"
       },
+      "CostProposalView" : {
+        "description" : "The proposed price of an item for a supplier's order line (UC-PUR-030)",
+        "properties" : {
+          "factor" : {
+            "description" : "Units per presentation",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lastNetCost" : {
+            "description" : "Cents per base unit, net of IVA: the item's last net purchase (BR-INV-028); null when never bought",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "lastPurchaseDate" : {
+            "description" : "The date of that purchase's invoice; null when never bought",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "presentation" : {
+            "description" : "The presentation the line would copy (BR-PUR-008)",
+            "example" : "CAJA",
+            "type" : "string"
+          },
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "proposedPrice" : {
+            "description" : "Cents per presentation, IVA included when `vatAdded`; null when never bought",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "vatAdded" : {
+            "description" : "Whether IVA was added: the supplier's regime is GENERAL_12 and a rate is in force on the order date",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "factor", "presentation", "productId", "vatAdded" ],
+        "type" : "object"
+      },
+      "CostProposalsResponse" : {
+        "description" : "The proposed prices of some items for one supplier on one date (UC-PUR-030)",
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CostProposalView"
+            },
+            "type" : "array"
+          },
+          "supplierId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "date", "items", "supplierId" ],
+        "type" : "object"
+      },
       "CoverageContract" : {
         "properties" : {
           "contract" : {
@@ -10032,6 +10093,9 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "filtered" : {
+            "type" : "boolean"
+          },
           "from" : {
             "type" : "string"
           },
@@ -10056,7 +10120,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "closingEquity", "from", "movements", "openingEquity", "periodResult", "preliminary", "to" ],
+        "required" : [ "closingEquity", "filtered", "from", "movements", "openingEquity", "periodResult", "preliminary", "to" ],
         "type" : "object"
       },
       "EstablishmentBranch" : {
@@ -11163,6 +11227,9 @@
           "accountTo" : {
             "type" : [ "string", "null" ]
           },
+          "filtered" : {
+            "type" : "boolean"
+          },
           "from" : {
             "format" : "date",
             "type" : "string"
@@ -11181,13 +11248,16 @@
             "type" : "string"
           }
         },
-        "required" : [ "from", "items", "page", "to" ],
+        "required" : [ "filtered", "from", "items", "page", "to" ],
         "type" : "object"
       },
       "GeneralLedgerResponse" : {
         "properties" : {
           "account" : {
             "$ref" : "#/components/schemas/LedgerAccount"
+          },
+          "filtered" : {
+            "type" : "boolean"
           },
           "from" : {
             "format" : "date",
@@ -11214,7 +11284,7 @@
             "$ref" : "#/components/schemas/LedgerTotals"
           }
         },
-        "required" : [ "account", "from", "items", "opening", "page", "to", "totals" ],
+        "required" : [ "account", "filtered", "from", "items", "opening", "page", "to", "totals" ],
         "type" : "object"
       },
       "GenerateRequest" : {
@@ -11612,6 +11682,9 @@
               "type" : "null"
             } ]
           },
+          "filtered" : {
+            "type" : "boolean"
+          },
           "from" : {
             "type" : "string"
           },
@@ -11632,7 +11705,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "from", "preliminary", "result", "sections", "to" ],
+        "required" : [ "filtered", "from", "preliminary", "result", "sections", "to" ],
         "type" : "object"
       },
       "InventoryBookResponse" : {
@@ -13209,11 +13282,37 @@
         "required" : [ "code", "id", "name", "status" ],
         "type" : "object"
       },
+      "LedgerDimension" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "name" ],
+        "type" : "object"
+      },
       "LedgerLine" : {
         "properties" : {
           "balance" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "branch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LedgerDimension"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LedgerDimension"
+            }, {
+              "type" : "null"
+            } ]
           },
           "credit" : {
             "format" : "int64",
@@ -23141,6 +23240,26 @@
         "required" : [ "dateColumn", "dateFormat", "decimalSeparator" ],
         "type" : "object"
       },
+      "StatementGroup" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "compare" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Compared"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "key" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "key" ],
+        "type" : "object"
+      },
       "StatementImportResult" : {
         "description" : "What an import wrote (UC-TRE-009)",
         "properties" : {
@@ -23349,6 +23468,12 @@
             }, {
               "type" : "null"
             } ]
+          },
+          "groups" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StatementGroup"
+            },
+            "type" : [ "array", "null" ]
           },
           "key" : {
             "type" : "string"
@@ -37935,6 +38060,55 @@
         "tags" : [ "PUR" ]
       }
     },
+    "/api/v1/purchase-orders/cost-proposals" : {
+      "get" : {
+        "description" : "Needs `purchase_order.create` and `supplier_invoice.read` (BR-PUR-023, BR-INV-028 as revised).",
+        "operationId" : "proposePurchaseCosts",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "supplierId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeated, 1 to 50 products",
+          "in" : "query",
+          "name" : "productId",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "The order's date; today when absent",
+          "in" : "query",
+          "name" : "date",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CostProposalsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-030: The proposed price of items for a supplier's order lines",
+        "tags" : [ "PUR" ]
+      }
+    },
     "/api/v1/purchase-orders/open-for-invoice" : {
       "get" : {
         "operationId" : "listOrdersOpenForInvoice",
@@ -39800,6 +39974,38 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "description" : "Only the lines of the branches of this region (BR-FIN-016)",
+          "in" : "query",
+          "name" : "regionId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this branch (BR-FIN-016)",
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this cost centre (BR-FIN-016)",
+          "in" : "query",
+          "name" : "costCenterId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this business line (BR-FIN-016)",
+          "in" : "query",
+          "name" : "businessLineId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -39903,6 +40109,38 @@
             "minimum" : 1,
             "type" : "integer"
           }
+        }, {
+          "description" : "Only the lines of the branches of this region (BR-FIN-016)",
+          "in" : "query",
+          "name" : "regionId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this branch (BR-FIN-016)",
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this cost centre (BR-FIN-016)",
+          "in" : "query",
+          "name" : "costCenterId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this business line (BR-FIN-016)",
+          "in" : "query",
+          "name" : "businessLineId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -39972,6 +40210,38 @@
             "minimum" : 1,
             "type" : "integer"
           }
+        }, {
+          "description" : "Only the lines of the branches of this region (BR-FIN-016)",
+          "in" : "query",
+          "name" : "regionId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this branch (BR-FIN-016)",
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this cost centre (BR-FIN-016)",
+          "in" : "query",
+          "name" : "costCenterId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this business line (BR-FIN-016)",
+          "in" : "query",
+          "name" : "businessLineId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -40020,6 +40290,38 @@
           "in" : "query",
           "name" : "compareTo",
           "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of the branches of this region (BR-FIN-016)",
+          "in" : "query",
+          "name" : "regionId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this branch (BR-FIN-016)",
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this cost centre (BR-FIN-016)",
+          "in" : "query",
+          "name" : "costCenterId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this business line (BR-FIN-016)",
+          "in" : "query",
+          "name" : "businessLineId",
+          "schema" : {
+            "format" : "uuid",
             "type" : "string"
           }
         } ],
