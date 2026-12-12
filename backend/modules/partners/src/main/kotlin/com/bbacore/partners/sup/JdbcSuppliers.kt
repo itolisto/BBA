@@ -102,6 +102,6 @@ internal class JdbcSuppliers(
             "id, code, legal_name, nit, status, vat_regime, isr_regime, isr_withholding_mode, isr_paid_directly, credit_limit, " +
                 "credit_days, suggested_cost_center_id, debit_account_id, vat_credit_account_id, payables_account_id, payment_method, " +
                 "payment_account_id, bank_name, bank_code, bank_account_type, bank_account_number, beneficiary, bank_verified, origin, " +
-                    "fiscal_verified, foreign_tax_id"
+                "fiscal_verified, foreign_tax_id"
     }
 }
