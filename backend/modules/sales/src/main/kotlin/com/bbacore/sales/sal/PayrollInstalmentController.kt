@@ -92,7 +92,7 @@ internal class PayrollInstalmentController(
     @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = PayrollPlanRequest::class))])
     fun set(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-        @Parameter(description = "The sale's version", required = true)
+        @Parameter(description = "The plan's version (the item's version)", required = true)
         @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,

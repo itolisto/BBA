@@ -167,23 +167,20 @@ internal class JdbcStoreCreditDeductions(
     }
 
     /**
-     * The customers of [ids] locked in id order (`Customers.lock`, the first lock of every receivable writer: a credit sale or a receipt
-     * checks the balance under it), then the sales `FOR NO KEY UPDATE` in id order, in one statement.
+     * The sales of [ids] `FOR NO KEY UPDATE` in id order, then their customers in id order (`Customers.lock`): the order of the receipts,
+     * the cheque returns and a sale's void, which lock the sale and then the customer (a deadlock otherwise). The balance trigger of a
+     * deduction then runs under both.
      */
     private fun lockSales(ids: List<UUID>) {
         jdbc
-            .sql("SELECT DISTINCT customer_id FROM sale WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY customer_id")
+            .sql("SELECT id, customer_id FROM sale WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE")
             .param("tenant", TenantContext.require())
             .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
-            .query(UUID::class.java)
+            .query { rs, _ -> rs.getObject("customer_id", UUID::class.java) }
             .list()
             .filterNotNull()
+            .distinct()
+            .sorted()
             .forEach { customers.lock(it) }
-        jdbc
-            .sql("SELECT id FROM sale WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE")
-            .param("tenant", TenantContext.require())
-            .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
-            .query(UUID::class.java)
-            .list()
     }
 }

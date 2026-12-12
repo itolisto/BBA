@@ -480,6 +480,8 @@ $$;
 -- payroll_run_entry_agrees, from V20261212040000__prl_payroll_run (its only definition: V20261212076000, V20261213030000 and
 -- V20261213040000 call it and do not restate it). Added: the receivable credit lines are exempt from the dimensions test and proved
 -- apart, and the deductions' own agreement is run.
+-- A run in a status other than APROBADA, PAGADA or ANULADA returns before the deductions' agreement; sale_payroll_deduction_row_check
+-- refuses a live deduction on such a run at commit, so the agreement's "none unless approved" branch is for direct callers.
 -- The proof is per deducted group: exactly one credit line has its account, dimensions and sum. It does not forbid a further
 -- credit line on a receivable account with the same dimensions and another amount: the entry's balance and total bound it, and the
 -- line guard exempts only the lines this function proves (a recorded limit of the check).

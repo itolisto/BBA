@@ -291,7 +291,7 @@ The database keeps the rules for every writer (migration `V20261207233000__sal_q
 
 What it adds to the modules around it: `sales` implements `payroll.api.StoreCreditDeductions` (`due(employeeCodes, periodEnd)`, `apply`, `release`) and `payroll.api.AttendanceHolds` (`UseCase-BIL.md`), and its part of `partners.api.ContractReferences` (a sale or a pre-invoice naming a contract or a line, and a line's last billed period); it reads the `ACTIVO` labour files by employee code through `payroll.api.EmployeeFiles` (`activeByCodes`: the code, the file and its pay frequency) for UC-SAL-047, and the contracts through `partners.api.CustomerContracts`.
 
-**Lock order (20f):** a payroll run's approval locks the run, then (in `apply`) the customers in id order, then the sales `FOR NO KEY UPDATE` in id order, then the customers' balance rows through the trigger (the receipt's void takes the customers first too); UC-SAL-048 locks the sale `FOR NO KEY UPDATE`, then its plan; UC-SAL-004 locks the sale first, then reads its live deductions.
+**Lock order (20f):** a payroll run's approval locks the run, then (in `apply` and `release`) the sales `FOR NO KEY UPDATE` in id order, then their customers in id order, then the customers' balance rows through the trigger (the receipts, the cheque returns and a sale's void take the sale and then the customer: the same order); UC-SAL-048 locks the sale `FOR NO KEY UPDATE`, then its plan; UC-SAL-004 locks the sale first, then reads its live deductions.
 
 **Slice 15c (2026-12-12): the customer regularisation note** (owner `sales.rec`; BR-SAL-036, BR-SAL-037):
 

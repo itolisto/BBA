@@ -120,6 +120,9 @@ CREATE TRIGGER sale_payroll_plan_no_truncate_tg BEFORE TRUNCATE ON sale_payroll_
 -- A deduction is written once, for a live certified credit sale of a SOCIO with a plan, by a run of the sale's pay period (the run is
 -- EN_APROBACION when the row is inserted, and APROBADA at commit: sale_payroll_deduction_row_check and the run's agreement,
 -- V20261213500100); it changes only by its release, once, never to be undone.
+-- Recorded limits (db-reviewer 2026-12-12): the database does not bound a sale's live deductions by its plan's instalments nor each amount
+-- by the instalment arithmetic (the application's, UC-SAL-047); its cap is the sale's total, through sale_receipts_hold. A run's
+-- DESCUENTO_TIENDA lines are tied to its deductions by their sum, not per employee or per sale.
 CREATE FUNCTION sale_payroll_deduction_guard() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp

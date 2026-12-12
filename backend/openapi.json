@@ -49989,7 +49989,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "The sale's version",
+          "description" : "The plan's version (the item's version)",
           "in" : "header",
           "name" : "If-Match",
           "required" : true,
