@@ -193,6 +193,8 @@ const PAGE_SIZE = 200;
                     <!-- Slice 14h: a month's withholdings say how many; another tax says which (BR-PAY-030). -->
                     @if (payment.kind === 'IMPUESTO') {
                       {{ label('satTaxType.' + payment.taxType, payment.taxType ?? '') }}
+                    } @else if (payment.kind === 'DUCA') {
+                      <span data-testid="sat-lines">{{ label('satKind.DUCA', 'DUCA') }}</span>
                     } @else {
                       <span data-testid="sat-lines">{{
                         'purchasing.sat.withholdingsCount' | translate: { count: payment.lineCount }

@@ -1031,7 +1031,8 @@
         "JRN_PERIOD_MISSING": "No hay período contable abierto para la fecha del pago: se podrá aprobar cuando se abra, o puede rechazarlo y preparar otro con otra fecha."
       },
       "subtitleTax": "{{type}} de {{month}} · pago del {{date}}",
-      "taxLine": "Impuesto que paga"
+      "taxLine": "Impuesto que paga",
+      "ducaFile": "Expediente de importación"
     },
     "satForm": {
       "title": "Nuevo pago a SAT",
@@ -1072,6 +1073,15 @@
       "accountHint": "La del tipo de impuesto, o la de otro impuesto si se paga ahí.",
       "monthAfterPayment": "El mes del impuesto no puede ser posterior al mes del pago.",
       "amountPositive": "El monto debe ser mayor que cero.",
+      "duca": "DUCA por pagar",
+      "ducaHint": "Las DUCA vigentes que ningún pago a SAT tiene pendiente o contabilizado.",
+      "noDucas": "No hay DUCA por pagar a SAT.",
+      "ducaTotal": "Expediente {{file}}: se pagan Q {{total}} (DAI más IVA), con cargo a la cuenta {{account}}.",
+      "confirmDuca": {
+        "title": "¿Enviar el pago de la DUCA a aprobación?",
+        "message": "DUCA {{duca}} del expediente {{file}}: Q {{total}}, desde {{bank}} por BancaSAT.",
+        "warning": "Un gerente financiero debe aprobarlo; se contabiliza solo cuando lo apruebe. Mientras tanto la DUCA no se puede anular."
+      },
       "confirmTax": {
         "title": "¿Enviar el pago a SAT a aprobación?",
         "message": "{{type}} de {{month}}: Q {{total}}, desde {{bank}} por BancaSAT.",
@@ -1118,7 +1128,8 @@
     },
     "satKind": {
       "ISR_RETENCIONES": "Retenciones ISR",
-      "IMPUESTO": "Otros impuestos"
+      "IMPUESTO": "Otros impuestos",
+      "DUCA": "DUCA de importación"
     },
     "satTaxType": {
       "IVA": "IVA por pagar",
@@ -1447,6 +1458,9 @@
         "duca": "DUCA",
         "voidDuca": "Anular DUCA",
         "voidBarred": "Otra persona debe anularla: usted la registró.",
+        "voidPaid": "No se puede anular: el pago a SAT {{payment}} la tiene pendiente o contabilizada. Anule o rechace ese pago primero.",
+        "payDuca": "Pagar a SAT",
+        "ducaPayment": "Pago a SAT {{payment}}",
         "noDucaCard": "El expediente no tiene DUCA vigente.",
         "ducaHistory": "DUCAs anuladas",
         "advances": "Anticipos",

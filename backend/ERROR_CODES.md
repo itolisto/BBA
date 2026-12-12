@@ -425,6 +425,7 @@ The codes of the use cases UC-PUR-001..009 (purchase orders, increment 6b); UC-P
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `PUR_DUCA_EXISTS` | 409 | The file already has a live DUCA, or the DUCA number is a live one's of the company | `reason` (`FILE`, `NUMBER`), `file` | BR-PUR-017 | UC-PUR-024 |
+| `PUR_DUCA_PAID` | 409 | A payment to SAT of kind `DUCA`, pending or posted, holds the DUCA: it is not voided, and a second payment of it is refused | `duca`, `payment` | BR-PUR-017 | UC-PUR-025, UC-PAY-020 |
 | `PUR_DUCA_IN_USE` | 409 | The DUCA's void is refused while a live invoice of its file bills merchandise at the rate it fixed | `invoice`, `duca` | BR-PUR-017 | UC-PUR-025 |
 | `PUR_DUCA_STATUS_INVALID` | 409 | The DUCA is not `CONTABILIZADA` | `status` | BR-PUR-017 | UC-PUR-025 |
 | `PUR_IMPORT_ADVANCE_ATTACHED` | 409 | The advance is already attached to a file | `advance` | BR-PUR-021 | UC-PUR-026 |

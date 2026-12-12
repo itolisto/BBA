@@ -636,6 +636,7 @@
       "description": "Descripción o relación comercial",
       "discount": "Descuento",
       "dteNumber": "Número del DTE",
+      "duca": "DUCA",
       "dueDiligenceDone": "Due diligence completada",
       "email": "Correo",
       "entry": "Partida",

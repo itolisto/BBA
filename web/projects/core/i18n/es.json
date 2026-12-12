@@ -312,6 +312,7 @@
       "TRE_BANK_ACCOUNT_HAS_MOVEMENTS": "La cuenta bancaria ya tiene movimientos, pagos a proveedores, ventas de contado, cobros contabilizados, depósitos de caja, liquidaciones de tarjetas o estados de cuenta: su cuenta contable no se puede cambiar.",
       "TRE_BANK_ACCOUNT_INACTIVE": "La cuenta bancaria está inactiva y nunca tuvo movimientos: no recibe estados de cuenta. Actívela primero.",
       "PUR_DUCA_EXISTS": "El expediente ya tiene una DUCA vigente, o ese número de DUCA ya es de otra DUCA vigente de la empresa.",
+      "PUR_DUCA_PAID": "La DUCA tiene un pago a SAT pendiente o contabilizado: anule o rechace ese pago primero.",
       "PUR_DUCA_IN_USE": "No se puede anular la DUCA: una factura vigente del expediente factura mercadería al tipo de cambio que ella fijó.",
       "PUR_DUCA_STATUS_INVALID": "La DUCA ya no está contabilizada: la acción no está permitida.",
       "PUR_IMPORT_ADVANCE_ATTACHED": "El anticipo ya está asociado a un expediente de importación.",
