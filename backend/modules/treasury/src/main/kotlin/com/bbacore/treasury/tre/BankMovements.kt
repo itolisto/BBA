@@ -35,6 +35,7 @@ import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.treasury.api.BankMovementHolds
 import com.bbacore.treasury.api.BankReferences
 import com.bbacore.treasury.api.VoucherKind
 import com.bbacore.treasury.rec.LineClaims
@@ -49,6 +50,7 @@ import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.servlet.http.HttpServletRequest
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -233,6 +235,8 @@ internal class BankMovementService(
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
+    /** Since slice 15c: what an upper module holds against a void (BR-SAL-037); none in a module's own tests. */
+    private val holds: ObjectProvider<BankMovementHolds>,
 ) {
     private class Row(
         val id: UUID,
@@ -469,6 +473,7 @@ internal class BankMovementService(
             throw ApiException(TreErrorCode.TRE_MOVEMENT_STATUS_INVALID, mapOf("status" to row.status.name)) // E3
         }
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version)) // E6
+        holds.orderedStream().forEach { it.refuseVoid(id) } // E10, BR-SAL-037: a live fee note names it
         val voided = postings.voidFor(DocumentRef(DocumentType.BANK_MOVEMENT, id), reason, session.userId) // E4: a closed period
         check(voided.size == 1) { "a registered movement has exactly one live entry (the database checks it at commit)" }
         // BR-TRE-016: a movement recorded from a line frees it (the claim's row locked, never the line).

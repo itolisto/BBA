@@ -957,7 +957,7 @@ none.
 
 **Postconditions (Success):** The movement `ANULADO` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `RV` (UC-JRN-004's postconditions); an `audit_event` `bank_movement.void` and the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-TRE-006, BR-TRE-013, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007
+**Rules:** BR-TRE-006, BR-SAL-037, BR-TRE-013, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007
 
 **Prototype:** none (see "Prototype parity"). The sale's void (`anularVenta` L1018) is the prototype's one document that reverses its entries.
 
@@ -1036,6 +1036,13 @@ none.
 | 1 | System | A line of the movement's entry (its bank account's, or for a transfer either one's) is in a live match of a `CERRADO` statement: `Postings.voidFor` asks treasury's `EntryVoidHolds` after locking the entry and refuses. Answers `409` with `params.year` and `params.month`, and `params.bankAccountId` and `params.statementId` only for a holder of `bank.read` (the user's rule "bank detail only with bank.read", fix round of 10a); nothing changes and no number is taken. The database refuses it too (treasury's guard on `journal_entry`). Matched in an `ABIERTO` statement, the void goes on and that match then names a voided entry (UC-TRE-011 A2). Tested under UC-TRE-013 (TC-TRE-013-06). Since slice 13b (BR-TRE-013 as revised by conflict #14, the user 2026-12-08) it refuses only while the reversal would fall on or before that statement's month end: a void across the entry's closed month is dated today (BR-JRN-019), so a closed statement of a month before it keeps its match and the void goes through, the reversal an unmatched book item of its own month (TC-TRE-013-18) |
 | 2 | Web | Says the month's reconciliation must be reopened first (UC-TRE-024), with a link to it |
 
+**E10: A fee note names the movement** (at Step 4, since slice 15c) `SAL_CUSTOMER_NOTE_FEE_HELD` (BR-SAL-037)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A live customer note (the returned cheque's fee, `PENDIENTE` or `CONTABILIZADA`) names the movement: the module that holds it (`treasury.api.BankMovementHolds`, implemented by `sales`) refuses once the movement is locked, before the entry is voided. `409` with `params.note` and `params.status`; nothing changes. The database refuses it too (`bank_movement_fee_hold_tg`). The choice is to refuse, not to withdraw the note's round: the person withdraws or voids the note first |
+| 2 | Web | Names the note |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -1058,7 +1065,7 @@ none.
 
 **Sample Response** `200`, `ETag: "2"`: the movement with `"status": "ANULADO"`, `voidReason`, `voidedAt`, `voidedBy`, `entry.status` `VOIDED` and `reversal` `{ "number": "RV-2026-000004" }`.
 
-**Error codes:** `TRE_MOVEMENT_STATUS_INVALID` (409), `TRE_ENTRY_RECONCILED` (409, 10a), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `TRE_MOVEMENT_STATUS_INVALID` (409), `TRE_ENTRY_RECONCILED` (409, 10a), `SAL_CUSTOMER_NOTE_FEE_HELD` (409, 15c), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -1071,6 +1078,7 @@ none.
 | TC-TRE-008-05 | Body and versions | A deposit at version 1 | No reason; `"   "`; 201 characters; an extra field; `If-Match: "2"`; no header | `400` (`REQUIRED`, `REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`); `412` with `current` 1; `428` | Movement unchanged | api |
 | TC-TRE-008-06 | Tenant isolation and no permission | A deposit of tenant A | `POST` as a user of B with `bank_movement.void`; as the treasurer (`bank_movement.create` only) | `404 RESOURCE_NOT_FOUND`; `403 AUTH_FORBIDDEN` with `bank_movement.void` | Nothing changes | api |
 | TC-TRE-008-07 | The recorder cannot void it (E8, BR-APR-007) | A deposit recorded by the finance manager (`bank_movement.create` and `bank_movement.void`) | The finance manager voids it; then another person with `bank_movement.void` | `422 JRN_VOID_BY_AUTHOR` with `document` `BANK_MOVEMENT`; then `200` | After the refusal the movement `REGISTRADO` at version 1, its entry `POSTED`, no `bank_movement.void` | api |
+| TC-TRE-008-09 | A fee note names the movement (E10; slice 15c) | A bank debit note a pending fee note names | The movement's void; the note posted, again; as the owner role, the void's `UPDATE` | `409 SAL_CUSTOMER_NOTE_FEE_HELD` twice; refused at commit with "a live customer note" | The movement `REGISTRADO`, its entry live | api |
 | TC-TRE-008-08 | The database refuses the recorder's void (BR-APR-007) | A recorded deposit | As the owner role, the void's `UPDATE` (`ANULADO`, reason, time, version + 1) with `voided_by` = `created_by`; the same with another user id | The first refused naming BR-APR-007; the second gets past the guard (rolled back) | `bank_movement_guard` | api |
 
 ### Bank statements and their reconciliation (increment 10a)
@@ -3808,6 +3816,7 @@ Fix round of increment 10a built 2026-11-27 (the security review and the parity 
 | `TRE_CASH_FLOW_ACCOUNT_IS_CASH` | 422 | UC-TRE-030 |
 | `TRE_COMMITMENT_STATUS_INVALID` | 409 | UC-TRE-038, UC-TRE-039 |
 | `TRE_ENTRY_RECONCILED` | 409 | UC-TRE-008, UC-TRE-018 (and the voids of other modules: UC-PAY-010, UC-SAL-004, UC-SAL-010, UC-POS-006, UC-JRN-004) |
+| `SAL_CUSTOMER_NOTE_FEE_HELD` | 409 | UC-TRE-008 (E10; raised by `sales` through `BankMovementHolds`, slice 15c) |
 | `TRE_LINE_AMOUNT_MISMATCH` | 422 | UC-TRE-012, UC-TRE-015 |
 | `TRE_LINE_STATUS_INVALID` | 409 | UC-TRE-011, UC-TRE-012, UC-TRE-015, UC-TRE-025 |
 | `TRE_MATCH_ITEM_INVALID` | 422 | UC-TRE-011 |

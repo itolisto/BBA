@@ -400,6 +400,7 @@ internal class ReceiptController(
                         APPLICATIONS,
                         MAX_APPLICATIONS,
                         SALE_ID,
+                        CUSTOMER_NOTE_ID,
                         AMOUNT,
                         VAT_WITHHELD,
                     )?.also { if (it.isEmpty()) extra += applicationsOutOfRange() }
@@ -407,9 +408,19 @@ internal class ReceiptController(
         val seen = mutableSetOf<UUID>()
         val parsed =
             applications?.mapIndexed { index, application ->
-                val sale = application.uuid(SALE_ID)
+                // Slice 15c (BR-SAL-017 as revised): the target is a sale or a cargo, exactly one of the two.
+                val sale = application.optionalUuid(SALE_ID)
+                val note = application.optionalUuid(CUSTOMER_NOTE_ID)
                 val applied = application.integer(AMOUNT, 1, MAX_AMOUNT)
-                if (sale != null && !seen.add(sale)) extra += FieldError("$APPLICATIONS[$index].$SALE_ID", FieldErrorCode.NOT_UNIQUE)
+                val target = sale ?: note
+                if (sale == null && note == null) extra += FieldError("$APPLICATIONS[$index].$SALE_ID", FieldErrorCode.REQUIRED)
+                if (sale != null && note != null) {
+                    extra += FieldError("$APPLICATIONS[$index].$CUSTOMER_NOTE_ID", FieldErrorCode.NOT_ALLOWED_VALUE)
+                }
+                if (target != null && !seen.add(target)) {
+                    extra +=
+                        FieldError("$APPLICATIONS[$index].${if (sale != null) SALE_ID else CUSTOMER_NOTE_ID}", FieldErrorCode.NOT_UNIQUE)
+                }
                 // Slice 14f (BR-SAL-035): an optional withholding, 1 cent up to the application's amount, with its certificate
                 // dated on or before the receipt and today (its sale's date is the service's check, under the sale's lock).
                 val sentWithholding = raw?.get(index)?.get(VAT_WITHHELD)?.takeUnless { it.isNull } != null
@@ -439,8 +450,16 @@ internal class ReceiptController(
                             if (withheld != null && number != null && date != null) VatWithholdingCommand(withheld, number, date) else null
                         }
                     }
-                if (sale != null && applied != null && (!sentWithholding || withholding != null)) {
-                    ApplicationCommand(sale, applied, withholding)
+                // The IVA withheld is a sale's alone (BR-SAL-035).
+                if (note != null && sentWithholding) {
+                    extra += FieldError("$APPLICATIONS[$index].$VAT_WITHHELD", FieldErrorCode.NOT_ALLOWED_VALUE)
+                }
+                if ((sale == null) != (note == null) &&
+                    applied != null &&
+                    (!sentWithholding || withholding != null) &&
+                    (note == null || !sentWithholding)
+                ) {
+                    ApplicationCommand(sale, applied, withholding, note)
                 } else {
                     null
                 }
@@ -529,6 +548,7 @@ internal class ReceiptController(
         const val CERTIFICATE_DATE = "certificateDate"
         const val MAX_CERTIFICATE = 30
         const val SALE_ID = "saleId"
+        const val CUSTOMER_NOTE_ID = "customerNoteId"
         const val REASON = "reason"
         const val STATEMENT_LINE_ID = "statementLineId"
         const val DATE = "date"

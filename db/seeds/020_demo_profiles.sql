@@ -92,6 +92,8 @@ INSERT INTO seed_profile (code, name) VALUES
 CREATE TEMP TABLE seed_profile_permission (profile_code text NOT NULL, permission text NOT NULL) ON COMMIT DROP;
 INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   -- ADMIN
+  ('ADMIN', 'customer_note.approve'),
+  ('ADMIN', 'customer_note.create'),
   ('ADMIN', 'numbering.read'),
   ('ADMIN', 'account.create'),
   ('ADMIN', 'account.read'),
@@ -246,6 +248,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   -- CONTADOR
   ('CONTADOR', 'cash.operate'),
   ('CONTADOR', 'cash.read'),
+  ('CONTADOR', 'customer_note.approve'),
+  ('CONTADOR', 'customer_note.create'),
   ('CONTADOR', 'product.read'),
   ('CONTADOR', 'stock.read'),
   ('CONTADOR', 'stock_cost.read'),
@@ -283,6 +287,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   -- TESORERIA
   ('TESORERIA', 'cash.operate'),
   ('TESORERIA', 'cash.read'),
+  ('TESORERIA', 'customer_note.create'),
   ('TESORERIA', 'dte_import.read'),
   ('TESORERIA', 'account.read'),
   ('TESORERIA', 'bank.read'),
@@ -304,6 +309,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('TESORERIA', 'supplier_invoice.read'),
   -- FIN_GER
   ('FIN_GER', 'cash.read'),
+  ('FIN_GER', 'customer_note.approve'),
   ('FIN_GER', 'product.read'),
   ('FIN_GER', 'stock.read'),
   ('FIN_GER', 'stock_cost.read'),
