@@ -20,6 +20,8 @@ import { InvoiceAndPayPage } from './payments/invoice-and-pay-page';
 import { PaymentFormPage } from './payments/payment-form-page';
 import { PaymentPage } from './payments/payment-page';
 import { PaymentsPage } from './payments/payments-page';
+import { RegularisationPage } from './regularisations/regularisation-page';
+import { RegularisationsPage } from './regularisations/regularisations-page';
 import { SatPaymentFormPage } from './sat/sat-payment-form-page';
 import { SatPaymentPage } from './sat/sat-payment-page';
 import { SatPaymentsPage } from './sat/sat-payments-page';
@@ -69,5 +71,8 @@ export const PURCHASING_ROUTES: Routes = [
   { path: 'importaciones/nuevo', component: ImportFormPage, canActivate: [requirePermission('import_file.create')] },
   { path: 'importaciones/documento', component: ImportDocumentPage, canActivate: [requirePermission('supplier_invoice.post')] },
   { path: 'importaciones/:id', component: ImportPage, canActivate: [requirePermission('import_file.read')] },
-  { path: 'importaciones/:id/editar', component: ImportFormPage, canActivate: [requirePermission('import_file.create')] }
+  { path: 'importaciones/:id/editar', component: ImportFormPage, canActivate: [requirePermission('import_file.create')] },
+  // Slice 14d-2: the supplier's regularisation notes (UC-PAY-054..059).
+  { path: 'regularizaciones', component: RegularisationsPage, canActivate: canReadInvoices },
+  { path: 'regularizaciones/:id', component: RegularisationPage, canActivate: canReadInvoices }
 ];

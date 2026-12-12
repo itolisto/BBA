@@ -29,7 +29,7 @@ describe('pendingLink (UC-REP-004 "The lines")', () => {
     ['PAYMENT_APPROVAL', '/compras/pagos', { estado: 'PENDIENTE_APROBACION' }],
     ['SAT_PAYMENT_APPROVAL', '/compras/pagos-sat', { estado: 'PENDIENTE_APROBACION' }],
     ['IMPORT_CLOSE_APPROVAL', '/compras/importaciones', { estado: 'CIERRE_SOLICITADO' }],
-    ['SUPPLIER_REGULARISATION_APPROVAL', '/compras/pagos', {}],
+    ['SUPPLIER_REGULARISATION_APPROVAL', '/compras/regularizaciones', { estado: 'PENDIENTE_APROBACION' }],
     ['EXPENSE_REPORT_APPROVAL', '/compras/anticipos', {}],
     ['BUDGET_APPROVAL', '/reportes/presupuestos', { estado: 'EN_APROBACION' }],
     ['STOCK_TRANSFER_APPROVAL', '/inventario/traslados', { estado: 'PENDIENTE' }],
@@ -100,6 +100,7 @@ describe('the control centre and the tiles', () => {
       query: { estado: 'PENDIENTE_REVISION,PENDIENTE_AUTORIZACION' }
     });
     expect(approvalLink('PAYMENT')).toEqual({ route: '/compras/pagos', query: { estado: 'PENDIENTE_APROBACION' } });
+    expect(approvalLink('SUPPLIER_REGULARISATION')).toEqual({ route: '/compras/regularizaciones', query: { estado: 'PENDIENTE_APROBACION' } });
     expect(approvalLink('STOCK_TRANSFER')).toEqual({ route: '/inventario/traslados', query: { estado: 'PENDIENTE' } });
     expect(approvalLink('PERIOD_REOPEN')).toEqual({ route: '/contabilidad/periodos', query: {} });
     expect(approvalLink('FIXED_ASSET_MOVEMENT')).toEqual({ route: '/activos-fijos/movimientos', query: { estado: 'PENDIENTE' } });

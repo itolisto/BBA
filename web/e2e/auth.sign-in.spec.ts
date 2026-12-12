@@ -84,6 +84,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'sat-payments',
       // 14c-1 stage d (UC-PAY-027): "Anticipos", closing Cuentas por pagar.
       'advances',
+      // 14d-2 (UC-PAY-057): "Regularizaciones", in Cuentas por pagar after "Anticipos".
+      'supplier-regularisations',
       'sale-invoices',
       // 15a (UC-SAL-020): "Cotizaciones".
       'quotes',

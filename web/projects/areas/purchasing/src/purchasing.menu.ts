@@ -63,6 +63,15 @@ export const PURCHASING_MENU: MenuGroup = {
       route: '/compras/anticipos',
       permission: 'advance.read',
       group: 'payables'
+    },
+    {
+      // Slice 14d-2 (UC-PAY-057): the regularisation notes, in "Cuentas por pagar" after "Anticipos".
+      id: 'supplier-regularisations',
+      label: 'purchasing.menu.supplierRegularisations',
+      icon: 'balance',
+      route: '/compras/regularizaciones',
+      permission: 'supplier_invoice.read',
+      group: 'payables'
     }
   ]
 };

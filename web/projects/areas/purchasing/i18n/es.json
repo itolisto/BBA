@@ -8,7 +8,8 @@
       "supplierPayments": "Pagos a proveedores",
       "isrWithholdings": "Retenciones ISR",
       "satPayments": "Pagos a SAT",
-      "advances": "Anticipos"
+      "advances": "Anticipos",
+      "supplierRegularisations": "Regularizaciones"
     },
     "list": {
       "title": "Órdenes de compra",
@@ -618,7 +619,11 @@
       "withholding": "Retención",
       "adjusted": "Ajustado",
       "dueOn": "Vence el {{date}}",
-      "afterApproval": "Se crea al aprobar"
+      "afterApproval": "Se crea al aprobar",
+      "note": {
+        "REGULARIZACION": "Regularización pagada",
+        "COMPENSACION": "Compensación"
+      }
     },
     "payee": {
       "beneficiary": "Beneficiario",
@@ -800,6 +805,13 @@
         "UNKNOWN": "El banco del proveedor o el de la cuenta de pago no tiene código de la lista; este método no se puede usar.",
         "SAME": "Un pago ACH debe ir a un banco distinto del de la cuenta de pago.",
         "DIFFERENT": "Un pago electrónico debe ir al mismo banco de la cuenta de pago."
+      },
+      "notes": {
+        "NEEDS_INVOICE": "Una compensación o un abono necesita al menos una factura en el mismo pago.",
+        "TOO_MANY_OFFSETS": "Un pago admite como máximo {{max}} compensaciones.",
+        "ABOVE_OPEN": "Una nota se usa por más de lo que tiene disponible.",
+        "regularisations": "Regularizaciones pagadas",
+        "offsets": "Compensaciones"
       }
     },
     "common": {
@@ -1520,6 +1532,127 @@
           "confirm": "Contabilizar"
         },
         "done": "Documento {{number}} contabilizado en la partida {{entry}}."
+      }
+    },
+    "regularisationStatus": {
+      "PENDIENTE_APROBACION": "Pendiente de aprobación",
+      "CONTABILIZADA": "Contabilizada",
+      "RECHAZADA": "Rechazada",
+      "ANULADA": "Anulada"
+    },
+    "regularisationKind": {
+      "CARGO": "Cargo",
+      "ABONO": "Abono"
+    },
+    "regularisation": {
+      "number": "Número",
+      "kind": "Tipo",
+      "supplier": "Proveedor",
+      "date": "Fecha",
+      "branch": "Sucursal",
+      "account": "Cuenta",
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "project": "Proyecto",
+      "amount": "Monto",
+      "reason": "Motivo",
+      "open": "Disponible",
+      "held": "Retenido por pagos",
+      "entry": "Partida",
+      "statusColumn": "Estado"
+    },
+    "regularisations": {
+      "title": "Regularizaciones",
+      "subtitle": "Saldos con un proveedor que ninguna factura lleva; otra persona los aprueba",
+      "new": "Nueva regularización",
+      "status": "Estado de la regularización",
+      "search": "Buscar por número o motivo",
+      "anyKind": "Cargo o abono",
+      "from": "Desde",
+      "to": "Hasta",
+      "loading": "Cargando las regularizaciones…",
+      "emptyTitle": "Todavía no hay regularizaciones",
+      "emptyBody": "Una regularización ajusta lo que un proveedor debe a la empresa (cargo) o lo que la empresa le debe (abono). Registre la primera con «Nueva regularización».",
+      "emptyBodyReader": "Cuando se registre una regularización aparecerá aquí."
+    },
+    "regularisationDialog": {
+      "title": "Nueva regularización",
+      "intro": "No contabiliza nada hasta que otra persona la apruebe.",
+      "cancel": "Cancelar",
+      "save": "Enviar a aprobación",
+      "done": "Se registró la regularización {{number}}; espera la aprobación de otra persona.",
+      "accountHint": "Una cuenta de detalle activa que ningún rol del sistema, auxiliar o banco use.",
+      "amountInvalid": "El monto debe ser mayor que cero y no pasar de Q 10,000,000,000.00.",
+      "dateInvalid": "La fecha debe estar entre el 01/01/2026 y hoy.",
+      "kindHint": {
+        "CARGO": "El proveedor debe a la empresa: queda como saldo deudor del proveedor.",
+        "ABONO": "La empresa debe al proveedor: se suma a lo que se le debe."
+      }
+    },
+    "regularisationPage": {
+      "loading": "Cargando la regularización…",
+      "back": "Volver a las regularizaciones",
+      "subtitle": "{{kind}} · {{supplier}}",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "void": "Anular",
+      "barred": "Usted pidió esta regularización: debe decidirla otra persona.",
+      "voidBarred": "Usted pidió esta regularización: debe anularla otra persona.",
+      "voidHeld": "Un pago pendiente o contabilizado usa esta regularización: anule o rechace primero el pago.",
+      "data": "Datos de la regularización",
+      "approval": "Aprobación",
+      "timeline": "Aprobación de la regularización",
+      "stageRequested": "Solicitud",
+      "stageApproval": "Aprobación",
+      "waiting": "Espera la aprobación de un gerente financiero",
+      "accounting": "Partida y saldo",
+      "noEntry": "Sin partida: se contabiliza al aprobarse.",
+      "reversal": "Reversión",
+      "sideAccount": "Cuenta del proveedor",
+      "trail": "Solicitada por {{name}} el {{created}}.",
+      "rejected": "Rechazada el {{date}} por {{name}}. Motivo: {{reason}}",
+      "voided": "Anulada el {{date}} por {{name}}, con la reversión {{reversal}}. Motivo: {{reason}}",
+      "confirm": {
+        "approve": {
+          "title": "¿Aprobar la regularización {{number}}?",
+          "messageCARGO": "Cargo de Q {{amount}} a {{supplier}}, con fecha {{date}}: queda como saldo deudor del proveedor.",
+          "messageABONO": "Abono de Q {{amount}} a {{supplier}}, con fecha {{date}}: se suma a lo que la empresa le debe.",
+          "warning": "Al aprobarla, la regularización se contabiliza ahora.",
+          "confirm": "Aprobar"
+        },
+        "reject": {
+          "title": "¿Rechazar la regularización {{number}}?",
+          "message": "No se contabiliza nada y la regularización queda cerrada; habrá que pedir otra si hace falta.",
+          "reason": "Motivo del rechazo",
+          "confirm": "Rechazar"
+        },
+        "void": {
+          "title": "¿Anular la regularización {{number}}?",
+          "message": "Se reversará su partida {{entry}} y el saldo del proveedor volverá a lo que era. La regularización seguirá visible como anulada.",
+          "warning": "La anulación no se puede deshacer.",
+          "reason": "Motivo de la anulación",
+          "confirm": "Anular"
+        }
+      },
+      "done": {
+        "approved": "Se aprobó y contabilizó la regularización {{number}} con la partida {{entry}}.",
+        "rejected": "Se rechazó la regularización.",
+        "voided": "Se anuló la regularización."
+      },
+      "advice": {
+        "JRN_PERIOD_CLOSED": "El período {{period}} está cerrado: la regularización se podrá aprobar cuando se abra, o puede rechazarla y pedir otra con otra fecha.",
+        "JRN_PERIOD_MISSING": "No hay período contable abierto para la fecha de la regularización: se podrá aprobar cuando se abra, o puede rechazarla y pedir otra con otra fecha."
+      }
+    },
+    "paymentNotes": {
+      "loading": "Buscando regularizaciones y notas de crédito del proveedor…",
+      "title": "Regularizaciones y notas de crédito",
+      "hint": "Un cargo o el saldo deudor de una nota de crédito se compensa: el banco paga menos. Un abono se paga: el banco paga más. Ambos van junto con al menos una factura.",
+      "pick": "{{number}} · {{use}} · disponible Q {{open}} · {{date}}",
+      "amount": "Monto a usar",
+      "use": {
+        "OFFSET": "Compensación",
+        "PAYMENT": "Regularización"
       }
     }
   }

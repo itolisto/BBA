@@ -4703,6 +4703,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 | TC-PAY-054-01 | Requested, approved by another, posted | Company with the roles | Request, approve by the requester (refused), by an approver | `201`, `422 APR_SEGREGATION_OF_DUTIES`, `200` | status, entry lines, C-004, drift | api |
 | TC-PAY-054-02 | A CARGO posts a debit balance | As above | Request and approve a CARGO | Entry Dr 112040110 Cr account; C-004 unchanged | lines, balance | api |
 | TC-PAY-054-03 | Validation and the account | As above | Bad bodies | `400` / `422` | field errors, codes | api |
+| TC-PAY-054-04 | On screen: request a note (slice W1) | The accountant; the seeded supplier, branch and an expense account | "Nueva regularización" on "Regularizaciones": a CARGO of Q250.00 with its reason | The note's page, pending approval | The number `REG-`, the status, the amount, no entry; the list's row | e2e |
 
 ### UC-PAY-055: Approve a supplier's regularisation note, which posts it
 
@@ -4749,6 +4750,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-055-01 | Approve twice, with a stale version | A posted note | Approve again; approve a pending note at a stale version | `409 PAY_REGULARISATION_STATUS_INVALID`, `412 VERSION_CONFLICT` | status | api |
+| TC-PAY-055-02 | On screen: approve a note (slice W1) | A pending CARGO requested by the accountant | The finance manager approves on the note's page | `CONTABILIZADA` with its entry | The entry's link, open Q300.00, held Q0.00 | e2e |
 
 ### UC-PAY-056: Reject a supplier's regularisation note
 
@@ -4788,6 +4790,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 |---|---|---|---|---|---|---|
 | TC-PAY-056-01 | A rejected note posts nothing | A pending note | Reject, then approve | `200`, then `409` | status, no entry, balance | api |
 | TC-PAY-056-02 | The requester cannot reject its own note; another supplier's note is outside the aging | Two suppliers | Reject by the requester; the aging and the statement of the first | `422`, one note only | totals, open documents | api |
+| TC-PAY-056-03 | On screen: reject a note with a reason (slice W1) | A pending ABONO | The finance manager rejects with a reason | `RECHAZADA` | The reason in the banner, no actions left | e2e |
 
 ### UC-PAY-057: List the supplier's regularisation notes
 
@@ -4827,6 +4830,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 |---|---|---|---|---|---|---|
 | TC-PAY-057-01 | Filters | Three notes | Kind, status, offsettable, bad kind, bad sort | `200` / `400` | ids | api |
 | TC-PAY-057-02 | The default order and a tie | Three notes of one date | The list, sorted by number | Newest number first, then by number | ids | api |
+| TC-PAY-057-03 | On screen: the list's filters (slice W1) | A pending CARGO and a pending ABONO | `?tipo=CARGO`, `?estado=PENDIENTE_APROBACION&tipo=ABONO`, `?estado=CONTABILIZADA&tipo=ABONO` | Only the notes that match | The rows | e2e |
 
 ### UC-PAY-058: See a supplier's regularisation note
 
@@ -4902,10 +4906,12 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-059-01 | A void by another person | A posted note | Void by the requester, by an approver, again | `422`, `200`, `409` | status, entry, balance | api |
+| TC-PAY-059-02 | On screen: void a posted note (slice W1) | A posted CARGO requested by the accountant | The finance manager voids it with a reason; the accountant opens another posted note | `ANULADA` with its reversal; no void offered to the requester | The banner's reason, the reversal's link; no button for the accountant | e2e |
 | TC-PAY-008-50 | A payment holds the note | A posted ABONO | Void while a payment is pending, posted, then voided | `409 PAY_NOTE_HELD`, then `200` | open, balance | api |
 | TC-PAY-008-51 | A payment offsets a CARGO note | A posted CARGO | A payment with an offset | The bank amount is lowered; Cr 112040110 | lines, balance | api |
 | TC-PAY-008-52 | What an offset needs | Notes and an invoice | Offsets with no invoice, above the open, of the wrong kind, bringing the bank to nothing | `422`, `400` | codes, field errors | api |
 | TC-PAY-008-53 | A payment offsets a credit note's debit balance | A credit note on a paid invoice | A payment with a `creditNoteId` offset | The note is held, then free | lines, drift | api |
+| TC-PAY-008-54 | On screen: the payment form offers a posted note (slice W1) | A posted CARGO of the seeded supplier | "Nuevo pago a proveedor", the supplier picked, the note ticked | The panel "Regularizaciones y notas de crédito" with the note, its amount at the open Q70.00 | The panel and the amount | e2e |
 | TC-PAY-030-10 | The statement shows an ABONO note and its void | A posted note | The statement of the day | `REGULARISATION`, `REGULARISATION_VOID`, closing on C-004 | movements | api |
 | TC-PAY-054-20 | The database's guards | | Owner SQL breaks | refused with the guard's text | messages | api |
 
@@ -4952,7 +4958,7 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-005 | Implemented (backend and web); slice 11b (designed 2026-12-01, web built 2026-12-01, stage 2): the chart "Antigüedad" of the buckets from `totals` (step 5), a `bba-card` under the tiles and outside their `.no-print` row, so it prints with the report; drawn only when the answer has rows; the title "Antigüedad de {proveedor}" with a supplier filter; the series built by `agingSeries` (`invoice-rules.ts`); e2e TC-PAY-005-08 in `web/e2e/pay.supplier-invoices.spec.ts` (the second seeded supplier's invoice dated 75 days back, 45 days overdue); print (A3, TC-PAY-005-07) added 2026-11-23; the payments' clause and "Pagar" built 2026-11-23 (increment 6c-2) |
 | UC-PAY-006 | Implemented (backend and web) 2026-11-23 (increment 6c-2) |
 | UC-PAY-007 | Implemented (backend and web) 2026-11-23 (increment 6c-2; the payee only for `payment.prepare` and `payment.approve`, user decision 2026-11-23) |
-| UC-PAY-008 | Implemented (backend and web) 2026-11-23 (increment 6c-2); cheque numbers as digits and the replay without payee (A5) 2026-11-24; the ISR on the form ("ISR sugerido", "ISR a retener", "Motivo", "Aplicado", "ISR retenido", "Neto al banco"; an invoice with ISR paid whole by "Pagar saldo" only) web implemented 2026-12-10 (slice 14a stage 4; e2e TC-PAY-008-21 written, not run); the `ANTICIPO` line (A7, E15, E16), backend 2026-12-11 (slice 14c-1 stage a; TC-PAY-008-24, TC-PAY-008-25); the advance lines ("Anticipos por pagar", "Anticipos" and "Neto al banco"; a payment of advances alone) and the list's "Neto al banco", web 2026-12-11 (slice 14c-1 stage d; e2e TC-PAY-008-26) |
+| UC-PAY-008 | Implemented (backend and web) 2026-11-23 (increment 6c-2); cheque numbers as digits and the replay without payee (A5) 2026-11-24; the ISR on the form ("ISR sugerido", "ISR a retener", "Motivo", "Aplicado", "ISR retenido", "Neto al banco"; an invoice with ISR paid whole by "Pagar saldo" only) web implemented 2026-12-10 (slice 14a stage 4; e2e TC-PAY-008-21 written, not run); the `ANTICIPO` line (A7, E15, E16), backend 2026-12-11 (slice 14c-1 stage a; TC-PAY-008-24, TC-PAY-008-25); the advance lines ("Anticipos por pagar", "Anticipos" and "Neto al banco"; a payment of advances alone) and the list's "Neto al banco", web 2026-12-11 (slice 14c-1 stage d; e2e TC-PAY-008-26); the panel of regularisation notes and credit notes to spend (offsets and `REGULARIZACION` lines, BR-PAY-052) implemented (web) 2026-12-12, slice 14d-2 web (e2e TC-PAY-008-54) |
 | UC-PAY-009 | Implemented (backend and web) 2026-11-23 (increment 6c-2; BR-JRN-015, user decision 2026-11-23); the payee's fingerprint (E11) and the required-dimension exemption 2026-11-24; the advance's debit and its payment (E14..E16), backend 2026-12-11 (slice 14c-1 stage a; TC-PAY-009-21..24) |
 | UC-PAY-010 | Implemented (backend and web) 2026-11-23 (increment 6c-2); E9, whoever recorded it cannot void it (BR-APR-007, `JRN_VOID_BY_AUTHOR`, application and database), built 2026-11-25, committed 41155f2 ; E10, a payment matched in a closed bank reconciliation (BR-TRE-013, `TRE_ENTRY_RECONCILED`), designed with increment 10a (2026-11-26), backend built 2026-11-26 (10a stage 1, through `ledger.api.EntryVoidHolds`), tested under UC-TRE-013 (TC-TRE-013-09); E10's refusal (`TRE_ENTRY_RECONCILED`) links to the month's reconciliation for `bank.read` (web, 2026-11-27); the advance given back (E12), backend 2026-12-11 (slice 14c-1 stage a; TC-PAY-010-16, TC-PAY-010-17) |
 | UC-PAY-011 | Implemented (backend and web) 2026-11-23 (increment 6c-2; the reject action, its own id as every action here) |
@@ -4988,12 +4994,12 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-051 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-051-01); web not built |
 | UC-PAY-052 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-051-01); web not built |
 | UC-PAY-053 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-053-01, TC-PAY-004-30); web not built |
-| UC-PAY-054 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
-| UC-PAY-055 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
-| UC-PAY-056 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
-| UC-PAY-057 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
-| UC-PAY-058 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
-| UC-PAY-059 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
+| UC-PAY-054 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-054-04) |
+| UC-PAY-055 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-055-02) |
+| UC-PAY-056 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-056-03) |
+| UC-PAY-057 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-057-03) |
+| UC-PAY-058 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-057-03) |
+| UC-PAY-059 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-059-02) |
 | UC-PAY-041 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-041-01); web not built |
 | UC-PAY-042 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-041-01 reads the page); web not built |
 | UC-PAY-043 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-043-01, TC-PAY-043-02); web not built |
