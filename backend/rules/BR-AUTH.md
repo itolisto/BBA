@@ -92,9 +92,9 @@ Not adopted yet, from ADR-0006's list of candidates: TOTP MFA for sensitive prof
 | Statement | A user cannot deactivate their own user or change their own profile, and no change may leave a company without at least one active user, who has accepted the invitation, whose profile grants `user.update`. |
 | Source | Proposed with increment 1 of the roadmap and approved by the user (2026-11-20). With profiles assigned and not edited (user decision 2026-11-20), a company with no one able to manage users could not recover without platform staff, who have no tools yet |
 | Status | Draft |
-| Enforced by | UC-AUTH-008 (E4, E5) |
-| Related / Conflicts | BR-APR-005, BR-APR-006 |
-| Last reviewed | 2026-11-20 |
+| Enforced by | UC-AUTH-008 (E4, E5), UC-AUTH-017 (E7, since slice 23b: an edit of a custom profile) |
+| Related / Conflicts | BR-APR-005, BR-APR-006, BR-AUTH-012 |
+| Last reviewed | 2026-12-11 (slice 23b: Enforced by, UC-AUTH-017); 2026-11-20 |
 
 ### BR-AUTH-010: A supervisor's co-signature, and its limits
 | Field | Value |
@@ -115,3 +115,24 @@ Not adopted yet, from ADR-0006's list of candidates: TOTP MFA for sensitive prof
 | Enforced by | UC-AUTH-015 (step 8); its consumption by UC-SAL-003 (step 8, E22, E23; TC-SAL-003-36), and who authorised a sale shown by UC-SAL-002 and UC-SAL-013 and the database (`sale_cosignature_tg` reads each proof through `co_signature_use`), slice 12d stage 3 |
 | Related / Conflicts | BR-AUTH-010, BR-SAL-023. ADR-0006 as amended 2026-12-07 (the re-authentication candidate adopted in part) |
 | Last reviewed | 2026-12-07 |
+
+### BR-AUTH-012: A company's own profiles
+| Field | Value |
+|---|---|
+| Statement | A company's profiles are the seeded ones, which never change, and the custom profiles it copies from a seeded or a custom one under a code of its own (3 to 30 characters: A-Z, digits and `_`, starting with a letter; never a code already in the company, never changed). A custom profile grants only codes the backend declares, and holds with each code the codes it needs (`receipt.create` and `receipt.void` need `sale.read` and `receipt.read`; `purchase_order.approve_unlimited` needs `purchase_order.approve`). It is renamed, edited and deactivated by its company's administrator, deactivated only while no active user (active or pending) holds it, never deleted; an inactive profile is assigned to nobody, and no user is reactivated onto one. A code the backend declares later, and a stored code it does not declare, never reach a custom profile by themselves: a copy takes the declared codes of its source at the moment of the copy. Every change is audited CRITICAL and reaches the profile's users at once. |
+| Source | User, 2026-12-07 (c-137 b: the administrator copies a seeded profile and edits the copy; seeded profiles never change). The list's decisions 1 to 5 of slice 23b, taken under the standing decision of 2026-12-11: one code `profile.update` for ADMIN only; a copy of a custom profile is allowed; the dependency table of codes; new codes never reach copies; custom codes chosen by the administrator. Claude's choices (Draft): the table of needs is only the three pairs the registry already assumes, kept in `auth` (`NeededPermissions`); no `permission_code` table in the database (the registry of declared codes is checked by the service in the transaction), so that a code another module declares the same day is not refused by the database |
+| Status | Draft |
+| Enforced by | UC-AUTH-016 (E3), UC-AUTH-017 (E3, E5, E6), UC-AUTH-018 (E2, E3), UC-AUTH-019, UC-AUTH-007 and UC-AUTH-008 as revised (`AUTH_PROFILE_INACTIVE`); database: `profile_guard` (only custom profiles inserted, a seeded one never written by the application, no delete, id, tenant, code, origin and base never change, version up by one, no deactivation while an active user holds it), `profile_permission_guard` (a seeded profile's codes never written by the application, a permission row never updated), `app_user_profile_active_guard` (an active user never on an inactive profile), `V20261212060100__auth_custom_profiles`. The owner role (migrations, seeds, fixtures) may write a seeded profile and its codes |
+| Related / Conflicts | BR-APR-005 (revised by the user's decision c-137 b), BR-APR-006 (a profile with no codes grants nothing), BR-AUTH-009 (an edit that removes `user.update` from the last administrators is refused), BR-AUTH-013 |
+| Last reviewed | 2026-12-11 (slice 23b) |
+
+### BR-AUTH-013: No escalation through a profile
+| Field | Value |
+|---|---|
+| Statement | Whoever copies or edits a profile grants only codes they hold themselves, read inside the transaction after the locks: a copy needs every code it copies, an edit every code it adds (a code the profile already holds stays whoever edits it, and removing is always allowed). Holding `profile.update` does not by itself let anyone give a profile a code they lack. A profile never changes who may segregate what: segregation of duties stays per person (BR-APR-002, BR-APR-007), whatever a profile holds. No authorization keys on a profile's code. |
+| Source | User, 2026-12-07 (c-137 b: a custom profile is a copy, never holding a code its creator lacks); the 23b list's rule BR-AUTH-013, taken under the standing decision of 2026-12-11. Claude's choice (Draft): the check on codes added rather than on the whole set, so that a restricted editor may still rename or trim a profile |
+| Status | Draft |
+| Enforced by | UC-AUTH-016 (E4, TC-AUTH-016-03), UC-AUTH-017 (E4, TC-AUTH-017-03); the service reads the editor's codes again after the company's user-change lock and the profile's row lock |
+| Related / Conflicts | BR-AUTH-012, BR-APR-002, BR-APR-005, BR-APR-007 |
+| Last reviewed | 2026-12-11 (slice 23b) |
+

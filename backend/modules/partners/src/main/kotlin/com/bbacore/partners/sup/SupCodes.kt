@@ -33,6 +33,9 @@ internal enum class SupErrorCode(
     /** BR-SUP-002: the supplier has open orders or unposted invoices of its orders (waiting or rejected); `params.orders`, `params.waitingInvoices`. */
     SUP_HAS_OPEN_ORDERS(409),
 
+    /** BR-SUP-002 (slice 16c): the supplier has import files open or with their close requested; `params.imports`. */
+    SUP_HAS_OPEN_IMPORTS(409),
+
     /** BR-SUP-006: the supplier lacks what validation needs; `params.missing` lists it. */
     SUP_NOT_QUALIFIED(422),
 

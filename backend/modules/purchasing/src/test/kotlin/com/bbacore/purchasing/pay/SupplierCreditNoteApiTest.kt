@@ -118,6 +118,9 @@ class SupplierCreditNoteApiTest : AbstractApiTest() {
         assertEquals(emptyList<Map<String, Any?>>(), c.drift(), "the supplier's stored balance agrees with the invoices and notes")
         val movement = c.query("SELECT kind, quantity_out, value_out FROM stock_movement WHERE document_id = ?::uuid", id).single()
         assertEquals(listOf("DEVOLUCION_COMPRA", 4_000L, 4_000L), movement.values.toList())
+        // The kardex (UC-INV-003) reads the new kind by name.
+        val kardex = signedIn(c.tenant, "stock.read").get("/api/v1/products/${a.product}/movements", "branchId" to c.b1.toString())
+        assertEquals(listOf("DEVOLUCION_COMPRA", "COMPRA"), kardex.andExpect(status().isOk).read<List<String>>("$.items[*].kind"))
     }
 
     @Test
@@ -379,7 +382,7 @@ class SupplierCreditNoteApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PAY-003-90 a debit note cites a posted invoice of the supplier, with expense lines only`() {
+    fun `TC-PAY-003-95 a debit note cites a posted invoice of the supplier, with expense lines only`() {
         val a = Desk()
         val c = a.c
         val invoice = c.recorded(c.body(lines = listOf(c.expense(112_000))))

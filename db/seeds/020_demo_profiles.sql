@@ -109,6 +109,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'cash.configure'),
   ('ADMIN', 'cash.operate'),
   ('ADMIN', 'cash.read'),
+  ('ADMIN', 'company.export'),
   ('ADMIN', 'company.update'),
   ('ADMIN', 'customer.approve'),
   ('ADMIN', 'customer.block'),
@@ -191,6 +192,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'supplier_invoice.void'),
   -- Users and profiles (UC-AUTH-005..009, UC-AUTH-014), ADMIN only (user decision 2026-11-20).
   ('ADMIN', 'profile.read'),
+  ('ADMIN', 'profile.update'),
   ('ADMIN', 'user.create'),
   ('ADMIN', 'user.read'),
   ('ADMIN', 'user.update'),
@@ -561,6 +563,21 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'advance_refund.void'),
   ('AUDITOR', 'advance.read');
 
+-- The import files' codes (slice 16c, the 16 list's Design, taken under the user's standing decision of 2026-12-11):
+-- import_file.read for ADMIN, COMPRAS_AUX, COMPRAS_REV, LOG_GER, CONTADOR, FIN_GER and AUDITOR; import_file.create for ADMIN,
+-- COMPRAS_AUX and LOG_GER (UC-PUR-020..026; 16d adds import_file.close and import_file.approve). Its own statement.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('ADMIN', 'import_file.read'),
+  ('ADMIN', 'import_file.create'),
+  ('COMPRAS_AUX', 'import_file.read'),
+  ('COMPRAS_AUX', 'import_file.create'),
+  ('COMPRAS_REV', 'import_file.read'),
+  ('LOG_GER', 'import_file.read'),
+  ('LOG_GER', 'import_file.create'),
+  ('CONTADOR', 'import_file.read'),
+  ('FIN_GER', 'import_file.read'),
+  ('AUDITOR', 'import_file.read');
+
 -- The payment settings' code (slice 14b-5, decision 4 of the 14-rest list, taken under the user's standing decision of
 -- 2026-12-11): payment_setting.update for ADMIN and CONTADOR (UC-PAY-039). Its own statement.
 INSERT INTO seed_profile_permission (profile_code, permission) VALUES
@@ -598,7 +615,7 @@ BEGIN
     INSERT INTO profile_permission (tenant_id, profile_id, permission)
     SELECT t, p.id, s.permission
     FROM seed_profile_permission s
-    JOIN profile p ON p.tenant_id = t AND p.code = s.profile_code
+    JOIN profile p ON p.tenant_id = t AND p.code = s.profile_code AND p.origin = 'SEEDED'
     ON CONFLICT (tenant_id, profile_id, permission) DO NOTHING;
   END LOOP;
 END

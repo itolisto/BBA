@@ -152,6 +152,12 @@ internal enum class SystemRole {
     SUPPLIER_DEBIT_BALANCES,
 
     /**
+     * What an import file's DUCA credits for the DAI and the IVA it declares until SAT is paid (BR-PUR-017, slice 16c; provisional on
+     * a-53 a: V41's 211020208 "Impuestos arancelarios").
+     */
+    DUCA_PAYABLE,
+
+    /**
      * What a customer advance credits with its base and an applied advance debits back (slice 14f stage 3, slice 14f; provisional
      * on a-63: the demo names 211020111 "Anticipos de clientes (provisional)", a sub-account under 2110201). A liability: the advance's
      * IVA was charged on its own invoice.

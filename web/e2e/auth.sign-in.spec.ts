@@ -66,6 +66,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       // 20d (UC-PRL-017..025): "Planillas", in place of the "Próximamente" of the same id.
       'payroll',
       'purchase-orders',
+      // 16c (UC-PUR-020): "Importaciones", in place of its "Próximamente"; the rail's id is `imports`.
+      'imports',
       'supplier-invoices',
       // 17-rest (UC-INV-037..039): the purchase reports, "Historial de compras" in place of its "Próximamente".
       'replenishment',
@@ -138,10 +140,14 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'number-series',
       // 23a (UC-ORG-001..004): "Empresa", under Configuración.
       'company',
+      // 23d (UC-ORG-005..007): "Configuración y respaldos", in place of its "Próximamente".
+      'settings-backups',
       'users',
       // 23a (UC-APR-001): "Planes de autorización", under Configuración.
       'approval-plans',
-      'audit-log'
+      'audit-log',
+      // 23c (UC-INT-016): "SAT / FEL / DTE", the FEL queue, for sale.read.
+      'fel-queue'
     ];
     expect(await menuIds(page)).toEqual([...built].sort());
   });

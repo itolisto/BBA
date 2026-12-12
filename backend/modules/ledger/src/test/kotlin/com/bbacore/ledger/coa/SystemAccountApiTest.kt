@@ -46,6 +46,7 @@ class SystemAccountApiTest : CoaApiTest() {
             "ADVANCES",
             "CASH_IN_TRANSIT",
             "SUPPLIER_DEBIT_BALANCES",
+            "DUCA_PAYABLE",
             "CUSTOMER_ADVANCES",
             "VAT_WITHHELD_RECEIVED",
             "PAYROLL_SALARIES",

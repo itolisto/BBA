@@ -63,6 +63,7 @@ import com.bbacore.purchasing.api.InvoiceDteType
 import com.bbacore.purchasing.pur.LineBilling
 import com.bbacore.purchasing.pur.LineKind
 import com.bbacore.purchasing.pur.OrderStatus
+import com.bbacore.purchasing.pur.PurErrorCode
 import com.bbacore.purchasing.pur.PurPermissions
 import com.bbacore.purchasing.pur.orderBilling
 import com.bbacore.purchasing.pur.pendingRevisionOf
@@ -149,6 +150,7 @@ internal class SupplierInvoiceService(
         val currency: String,
         val rate: java.math.BigDecimal?,
         val rateDate: LocalDate?,
+        val importFileId: UUID?,
         val total: Long,
         val baseTotal: Long,
         val vatTotal: Long,
@@ -852,6 +854,7 @@ internal class SupplierInvoiceService(
             } else {
                 null
             }
+        checkImportFile(command, supplier, errors)
         val priced =
             packed.map { line ->
                 val amount = line.amountAt(converted?.rate)
@@ -951,14 +954,15 @@ internal class SupplierInvoiceService(
                             "business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, " +
                             "idp, line_count, notes, isr_mode, isr_base, status, entry_id, current_round_id, differences_fingerprint, " +
                             "posted_at, posted_by, support_file_id, advance_id, independent_of_advance, advance_applied, advance_isr, " +
-                            "currency, rate, rate_id, rate_date, cited_invoice_id, created_at, created_by, updated_at, updated_by) " +
+                            "currency, rate, rate_id, rate_date, import_file_id, cited_invoice_id, created_at, created_by, updated_at, " +
+                            "updated_by) " +
                             "VALUES (:id, " +
                             ":tenant, :number, " +
                             ":supplier, :supplierNit, :supplierName, :dteType, :series, :dteNumber, :authorization, :date, :due, :stock, " +
                             ":branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, :idp, " +
                             ":lineCount, :notes, :isrMode, :isrBase, :status, " +
                             ":entry, :round, :fingerprint, :postedAt, :postedBy, :support, :advance, :independent, :applied, " +
-                            ":advanceIsr, :currency, :fxRate, :fxRateId, :fxRateDate, :cited, :now, :user, :now, :user)",
+                            ":advanceIsr, :currency, :fxRate, :fxRateId, :fxRateDate, :importFile, :cited, :now, :user, :now, :user)",
                     ).params(
                         mapOf(
                             "id" to id,
@@ -1005,6 +1009,7 @@ internal class SupplierInvoiceService(
                             "fxRate" to converted?.rate,
                             "fxRateId" to converted?.id,
                             "fxRateDate" to converted?.rateDate,
+                            "importFile" to command.importFileId,
                             "cited" to command.citedInvoiceId,
                             "now" to now.toSqlTimestamp(),
                             "user" to session.userId,
@@ -2044,6 +2049,62 @@ internal class SupplierInvoiceService(
         if (assetLines.isNotEmpty()) assetIntake().created(AssetInvoice(id, number, invoiceDate, assetLines), session.userId)
     }
 
+    /**
+     * UC-PAY-003 as revised (slice 16c, BR-PUR-022): an import document's file is the supplier's, open and in US dollars, held
+     * `FOR SHARE` after the supplier and the rate (so its cancel, its DUCA's void and a change of its lines wait for this invoice, and
+     * the database's `supplier_invoice_import_agrees` proves it again); merchandise is recorded once the file's DUCA fixed its rate
+     * (a-64 a) and names products of the file's lines.
+     */
+    private fun checkImportFile(
+        command: InvoiceCommand,
+        supplier: SupplierTerms,
+        errors: MutableList<FieldError>,
+    ) {
+        val fileId = command.importFileId ?: return
+        val file =
+            jdbc
+                .sql("SELECT number, supplier_id, status, rate FROM import_file WHERE tenant_id = :tenant AND id = :id FOR SHARE")
+                .param("tenant", TenantContext.require())
+                .param("id", fileId)
+                .query { rs, _ ->
+                    arrayOf<Any?>(
+                        rs.getString("number"),
+                        rs.getObject("supplier_id", UUID::class.java),
+                        rs.getString("status"),
+                        rs.getBigDecimal("rate"),
+                    )
+                }.optional()
+                .orElse(null)
+        if (file == null) {
+            errors += FieldError(IMPORT_FILE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
+            return
+        }
+        if (file[1] != supplier.id || command.currency != USD) {
+            errors += FieldError(IMPORT_FILE_ID, FieldErrorCode.REFERENCE_NOT_ALLOWED)
+            return
+        }
+        if (file[2] != "ABIERTO") {
+            throw ApiException(PurErrorCode.PUR_IMPORT_STATUS_INVALID, mapOf("status" to file[2], "file" to file[0]))
+        }
+        val merchandise = command.lines.withIndex().filter { it.value.rubro == RUBRO_MERCHANDISE }
+        if (merchandise.isNotEmpty() && file[3] == null) {
+            throw ApiException(PurErrorCode.PUR_IMPORT_RATE_MISSING, mapOf("file" to file[0]))
+        }
+        if (merchandise.isNotEmpty()) {
+            val inFile =
+                jdbc
+                    .sql("SELECT product_id FROM import_file_line WHERE tenant_id = :tenant AND file_id = :file")
+                    .param("tenant", TenantContext.require())
+                    .param("file", fileId)
+                    .query(UUID::class.java)
+                    .list()
+                    .toSet()
+            merchandise.forEach { (index, line) ->
+                if (line.productId !in inFile) errors += FieldError("lines[$index].productId", FieldErrorCode.REFERENCE_NOT_ALLOWED)
+            }
+        }
+    }
+
     private fun roleAccount(role: String): UUID =
         systemAccounts.accountFor(role) ?: throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to role)) // E11
 
@@ -2254,6 +2315,7 @@ internal class SupplierInvoiceService(
             currency = rs.getString("currency"),
             rate = rs.getBigDecimal("rate"),
             rateDate = rs.getObject("rate_date", LocalDate::class.java),
+            importFileId = rs.getObject("import_file_id", UUID::class.java),
             total = rs.getLong("total"),
             baseTotal = rs.getLong("base_total"),
             vatTotal = rs.getLong("vat_total"),
@@ -2487,6 +2549,7 @@ internal class SupplierInvoiceService(
                 currency = row.currency,
                 rate = row.rate?.setScale(RATE_SCALE)?.toPlainString(),
                 rateDate = row.rateDate,
+                importFileId = row.importFileId,
                 total = row.total,
                 base = row.baseTotal,
                 vat = row.vatTotal,
@@ -2557,6 +2620,8 @@ internal class SupplierInvoiceService(
         private const val ORIGIN_LOCAL = "LOCAL"
         private const val RATE_SCALE = 6
         private const val ROLE_ADVANCES = "ADVANCES"
+        private const val IMPORT_FILE_ID = "importFileId"
+        private const val RUBRO_MERCHANDISE = "MERCADERIA"
         private const val USD = "USD"
         private const val ATTACHED = "ATTACHED"
         private const val SUPPORT_FILE_ID = "supportFileId"
@@ -2630,6 +2695,7 @@ internal class SupplierInvoiceService(
             "id, number, status, supplier_id, supplier_nit, supplier_name, dte_type, dte_type_inferred, dte_series, dte_number, " +
                 "dte_authorization, invoice_date, due_date, stock_date, branch_id, " +
                 "cost_center_id, business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, currency, rate, rate_date, " +
+                "import_file_id, " +
                 "total, base_total, " +
                 "vat_total, idp, line_count, notes, isr_mode, isr_base, entry_id, void_reason, voided_at, voided_by, current_round_id, " +
                 "differences_fingerprint, " +

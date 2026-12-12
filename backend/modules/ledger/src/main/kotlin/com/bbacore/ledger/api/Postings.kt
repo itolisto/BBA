@@ -136,6 +136,13 @@ enum class DocumentType(
     SUPPLIER_CREDIT_NOTE(PostingOrigin.PURCHASING),
 
     /**
+     * An import file's DUCA (UC-PUR-024, slice 16c): its entry `CO` debits the DAI to the account of the role `ADVANCES` and the IVA
+     * to the credit account and credits the role `DUCA_PAYABLE`'s for their sum, each line with the file's branch (BR-PUR-017; the
+     * proof is the migration `pur_import_file`). Voided by UC-PUR-025.
+     */
+    IMPORT_DUCA(PostingOrigin.PURCHASING),
+
+    /**
      * An approved payroll run (UC-PRL-022, slice 20d; ADR-0016 amendment 6): its entry `PL`, dated the period's last day, debits the
      * salary, bonus, employer contribution and provision-expense roles and credits the payables, the withholdings and the provisions,
      * grouped by account and dimensions with no partner (BR-PRL-031; the proof is the migration `prl_payroll_run`). Voided by

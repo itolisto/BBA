@@ -209,6 +209,8 @@ internal data class SupplierInvoiceResponse(
         String? = null,
     @field:Schema(description = "The date of the stored rate it converted at; null for GTQ", type = "string", format = "date")
     val rateDate: LocalDate? = null,
+    @field:Schema(description = "The import file of an import document (slice 16c); null for any other")
+    val importFileId: UUID? = null,
     @field:Schema(description = "Quetzal cents, IVA and IDP included: base + vat + idp") val total: Long,
     @field:Schema(description = "Cents") val base: Long,
     @field:Schema(description = "Cents") val vat: Long,
@@ -362,6 +364,12 @@ internal data class SupplierInvoiceRequest(
                 "one is open and no advanceId is given (UC-PAY-003 E24); default false",
     )
     val independentOfAdvance: Boolean?,
+    @field:Schema(
+        description =
+            "UC-PAY-003 as revised (slice 16c): the open import file of the supplier the document belongs to (USD import documents " +
+                "only); merchandise lines name the file's products and need its DUCA recorded first (BR-PUR-022)",
+    )
+    val importFileId: UUID?,
     @field:Schema(minLength = 1, maxLength = 50) val lines: List<SupplierInvoiceLineRequest>,
 )
 
@@ -448,6 +456,8 @@ internal class InvoiceCommand(
     val citedInvoiceId: UUID? = null,
     /** Slice 16b (BR-PAY-009): `GTQ`, or `USD` for an `EXTERIOR` supplier's import document (c-102 a). */
     val currency: String = "GTQ",
+    /** Slice 16c (UC-PAY-003 as revised): the open import file of the supplier the USD import document belongs to. */
+    val importFileId: UUID? = null,
 ) {
     /** The lines' amounts, IVA included, without the IDP (in the invoice's currency). */
     val linesTotal: Long get() = lines.sumOf { it.amount }

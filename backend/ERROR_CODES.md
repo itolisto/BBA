@@ -87,6 +87,13 @@ The codes of the fixed assets (slice 19a, the user's approved 19 list, 2026-12-0
 | `AUTH_OWN_USER_CHANGE` | 422 | A user tried to change their own profile or active flag | `field` | BR-AUTH-009 | UC-AUTH-008 |
 | `AUTH_PASSWORD_INCORRECT` | 422 | The current password typed outside sign-in is wrong (counted against the address's password-check limit) | none | BR-AUTH-008 | UC-AUTH-010, UC-AUTH-013 |
 | `AUTH_PASSWORD_REUSED` | 422 | The new password is one of the person's last passwords | `history` (how many are kept) | BR-AUTH-002 | UC-AUTH-012, UC-AUTH-013 |
+| `AUTH_PERMISSION_NEEDS` | 422 | A code the profile would hold lacks the code it needs, or a code another still needs would be removed | `code`, `needs` | BR-AUTH-012 | UC-AUTH-017 |
+| `AUTH_PERMISSION_NOT_HELD` | 403 | The editor grants a code they do not hold (a copy copies it, an edit adds it) | `code` | BR-AUTH-013 | UC-AUTH-016, UC-AUTH-017 |
+| `AUTH_PERMISSION_UNKNOWN` | 422 | A code the backend does not declare | `code` | BR-AUTH-012 | UC-AUTH-017 |
+| `AUTH_PROFILE_CODE_TAKEN` | 409 | The code of the new profile is already one of the company's | `code` | BR-AUTH-012 | UC-AUTH-016 |
+| `AUTH_PROFILE_INACTIVE` | 422 | An inactive profile cannot be assigned, nor a user reactivated onto it | `profileId` | BR-AUTH-012 | UC-AUTH-007, UC-AUTH-008 |
+| `AUTH_PROFILE_IN_USE` | 409 | The profile has active users: it cannot be deactivated | `userCount` | BR-AUTH-012 | UC-AUTH-018 |
+| `AUTH_PROFILE_SEEDED` | 409 | A seeded profile never changes | none | BR-AUTH-012 | UC-AUTH-017..019 |
 | `AUTH_SESSION_EXPIRED` | 401 | Refresh refused: 4 h idle or 8 h absolute limit reached, or the token family was revoked | none | ADR-0006 | UC-AUTH-002 |
 | `AUTH_UNAUTHENTICATED` | 401 | No valid session | none | | every endpoint |
 | `AUTH_USER_NOT_PENDING` | 409 | The invitation cannot be sent again: the person already accepted, or the user is inactive | `status` | BR-AUTH-007 | UC-AUTH-009 |
@@ -239,6 +246,9 @@ The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014)
 |---|---|---|---|---|---|
 | `ORG_ESTABLISHMENT_CODE_TAKEN` | 409 | Another FEL establishment of the company has the code | `code` | BR-ORG-003 | UC-ORG-003 |
 | `ORG_ESTABLISHMENT_IN_USE` | 409 | An establishment an active branch points to cannot be made inactive | `branches` (their number) | BR-ORG-003 | UC-ORG-004 |
+| `ORG_EXPORT_EXPIRED` | 410 | The export's seven days have passed and its file is gone | none | BR-ORG-005 | UC-ORG-007 |
+| `ORG_EXPORT_NOT_READY` | 409 | The export is still being prepared or failed: there is no file to download | none | BR-ORG-004 | UC-ORG-007 |
+| `ORG_EXPORT_RUNNING` | 409 | An export of the company is already being prepared | none | BR-ORG-004 | UC-ORG-005 |
 
 ### PAY
 
@@ -282,7 +292,7 @@ The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; mo
 | `PAY_REFERENCE_METHOD` | 422 | Only an ACH or electronic supplier payment's reference is completed after posting; a cheque's number and a transfer's reference never change (slice 14b) | `method` | BR-PAY-029 | UC-PAY-025 (E7) |
 | `PAY_REFUND_ABOVE_BALANCE` | 422 | A refund above the advance's open balance (slice 14c-1) | `available` (cents) | BR-PAY-031 | UC-PAY-033 (E6) |
 | `PAY_REFUND_STATUS_INVALID` | 409 | The action is not allowed in the refund's status: void one that is voided (slice 14c-1) | `status` | BR-PAY-031 | UC-PAY-034 (E3) |
-| `PAY_RETURN_ABOVE_LINE` | 422 | A credit note's line returns or lowers more than the invoice's line still holds, with the live notes before it (slice 14d-1) | `line` (1-based in the note), `available` (thousandths for a return, cents for an amount) | BR-PAY-049 | UC-PAY-050 (E5, E6) |
+| `PAY_RETURN_ABOVE_LINE` | 422 | A credit note's line returns or lowers more than the invoice's line still holds, with the live notes before it (slice 14d-1) | `line` (1-based in the note), `available` (thousandths for a return, cents for an amount) | BR-PAY-049 | UC-PAY-050 (E5) |
 | `PAY_SAT_ACCOUNT_NOT_ALLOWED` | 422 | The account a payment to SAT of another tax would debit is not one that a tax role of BR-TAX-026 names (slice 14h) | `accountId` | BR-PAY-030 | UC-PAY-020 (E12) |
 | `PAY_SAT_NOTHING_PENDING` | 422 | The month has no `PENDIENTE_SAT` withholding to pay to SAT (slice 14a) | `month` (`YYYY-MM`) | BR-PAY-027 | UC-PAY-020 (E4) |
 | `PAY_SAT_PAYMENT_STATUS_INVALID` | 409 | The action is not allowed in the payment to SAT's status (approve or reject one that is not pending, void or complete the reference of one that is not posted) (slice 14a) | `status` | BR-PAY-027, BR-PAY-029 | UC-PAY-021, UC-PAY-022, UC-PAY-023, UC-PAY-024 |
@@ -394,6 +404,13 @@ The codes of the use cases UC-PUR-001..009 (purchase orders, increment 6b); UC-P
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
+| `PUR_DUCA_EXISTS` | 409 | The file already has a live DUCA, or the DUCA number is a live one's of the company | `reason` (`FILE`, `NUMBER`), `file` | BR-PUR-017 | UC-PUR-024 |
+| `PUR_DUCA_IN_USE` | 409 | The DUCA's void is refused while a live invoice of its file bills merchandise at the rate it fixed | `invoice`, `duca` | BR-PUR-017 | UC-PUR-025 |
+| `PUR_DUCA_STATUS_INVALID` | 409 | The DUCA is not `CONTABILIZADA` | `status` | BR-PUR-017 | UC-PUR-025 |
+| `PUR_IMPORT_ADVANCE_ATTACHED` | 409 | The advance is already attached to a file | `advance` | BR-PUR-021 | UC-PUR-026 |
+| `PUR_IMPORT_NOT_EMPTY` | 409 | The file has a DUCA, a live invoice or an attached advance, so it is not cancelled and its lines do not change | `file` | BR-PUR-015 | UC-PUR-023 |
+| `PUR_IMPORT_RATE_MISSING` | 422 | No stored rate of US dollars for the DUCA's date or the 7 days before it, or merchandise recorded before the file's DUCA fixes its rate | `date` or `file` | BR-PUR-017, BR-PUR-022 | UC-PUR-024, UC-PAY-003 |
+| `PUR_IMPORT_STATUS_INVALID` | 409 | The action is not allowed in the import file's status | `status`, `file` | BR-PUR-015 | UC-PUR-023..026, UC-PAY-003 |
 | `PUR_NOT_DRAFT_CREATOR` | 403 | Only the person who created a draft purchase order may change, submit or cancel it; only the person who proposed a revision may withdraw it | none | BR-PUR-002; BR-PUR-010 for a revision | UC-PUR-004, UC-PUR-005, UC-PUR-009, UC-PUR-015 |
 | `PUR_ORDER_HAS_WAITING_INVOICE` | 409 | A supplier invoice billing the order waits for its authorisation, so the order cannot be cancelled | `invoice` (its number) | BR-PUR-002 | UC-PUR-009 |
 | `PUR_ORDER_STATUS_INVALID` | 409 | The action is not allowed in the purchase order's status | `status` | BR-PUR-002; BR-PUR-010 for a revision | UC-PUR-004..009, UC-PUR-011 |
@@ -437,6 +454,7 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 | `SAL_CUSTOMER_NOT_ACTIVE` | 422 | The sale's customer is not `ACTIVO` | `customer` (code), `status` | BR-CLI-001 | UC-SAL-003 |
 | `SAL_EXEMPTION_EXPIRED` | 422 | The customer is exempt from IVA and its exemption's validity ended before the sale's date | `validUntil` (ISO date) | BR-SAL-007 | UC-SAL-003 |
 | `SAL_FEL_CANCEL_REFUSED` | 422 | The certifier refused to cancel the sale's DTE; the sale stays certified | `felCode` (the certifier's code) | BR-SAL-001, BR-SAL-012 | UC-SAL-004 |
+| `SAL_FEL_ISSUER_INCOMPLETE` | 409 | With a real FEL certifier configured, the company has no profile or the sale's branch no active establishment, so the DTE cannot name its issuer; nothing is saved | `missing` (list of `ISSUER`, `ESTABLISHMENT`) | BR-INT-013, BR-ORG-003 | UC-SAL-003 |
 | `SAL_FEL_PENDING` | 409 | The sale is still pending certification and the certifier holds no DTE for it yet, so it cannot be voided | none | BR-SAL-012 | UC-SAL-004 |
 | `SAL_FINAL_CONSUMER_LIMIT` | 422 | A sale to the consumer final (`CF`) at or above the limit in force on its date | `limit`, `total` (cents) | BR-TAX-004 | UC-SAL-003 |
 | `SAL_HAS_COLLECTIONS` | 409 | Collections are applied to the sale (its balance is below its total), so it cannot be voided until they are voided; from 7b-2 a posted receipt | `balance`, `total` (cents) | BR-SAL-009 | UC-SAL-004 (designed with 7b-1, live with 7b-2) |
@@ -480,6 +498,7 @@ The codes of UC-SUP-001..009, since slice T-SUP UC-SUP-020..031, and since slice
 | `SUP_EMPLOYEE_BANK_SELF_VERIFY` | 422 | Neither the employee's own user nor whoever last set or changed the employee's bank details verifies them; another person does | `reason` (`self`: the user linked to the employee; `setBy`: who set them), `setBy` (the user id, with `setBy`) | BR-SUP-023, BR-APR-002 | UC-SUP-014 (E5), slice 14b stage 4 |
 | `SUP_EMPLOYEE_STATUS_INVALID` | 409 | The action is not allowed in the employee's status: a verification of an inactive employee, or a change to the status it has | `status` | BR-SUP-023 | UC-SUP-014 (E2), UC-SUP-015 (E3), slice 14b stage 4 |
 | `SUP_HAS_BALANCE` | 409 | The supplier has a payables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `balance` (cents) | BR-SUP-002 | UC-SUP-008 (E5) |
+| `SUP_HAS_OPEN_IMPORTS` | 409 | The supplier has import files open or with their close requested, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `imports` (count) | BR-SUP-002 | UC-SUP-008 (E7), slice 16c |
 | `SUP_HAS_OPEN_ORDERS` | 409 | The supplier has open purchase orders or invoices of its orders neither posted nor discarded (waiting for authorisation, or their differences rejected: user decision 2026-12-08), so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `orders`, `waitingInvoices` (counts; the second counts the rejected invoices too) | BR-SUP-002 | UC-SUP-008 (E6), slice T-SUP |
 | `SUP_NOT_QUALIFIED` | 422 | The supplier lacks what validation needs, at validation or again at final approval | `missing` (list of `FISCAL_VERIFIED`, `LEGAL_DOCS`, `DUE_DILIGENCE`, `CONFLICT_OF_INTEREST`, `BANK_VERIFIED`, `DEBIT_ACCOUNT`) | BR-SUP-006 | UC-SUP-005, UC-SUP-006 (E5) |
 | `SUP_STATUS_INVALID` | 409 | The action is not allowed in the supplier's status | `status` | BR-SUP-003 | UC-SUP-005..009; UC-SUP-029 (E5: the third party's supplier is not `ACTIVO`) |

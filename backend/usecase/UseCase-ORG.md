@@ -13,7 +13,7 @@ Not written yet, with where each belongs:
 - The certifier's use of an establishment (a DTE carries its branch's establishment, a sale from a branch with none refused): the INFILE connector, slice 23e. Until then the certifier stays simulated (c-57 a) and no establishment reaches it.
 - `org.api` read of the profile or the establishments: with its first caller, the connector (23e).
 - Creating a company: the onboarding plan (c-58 b), which fills this profile. The demo companies, the Asociación Solidarista included, are seeds (`db/seeds/README.md`, "The Asociación Solidarista": a demo seed, not a company-creation feature; its members' savings and loans are not designed).
-- "IVA %", the ISR regime, the rates and the threshold of V136's "Configuración y respaldos": legal parameters (ADR-0012, `tax`). "Margen objetivo Junta %": slice 18 (T6). Backups: slice 23d.
+- "IVA %", the ISR regime, the rates and the threshold of V136's "Configuración y respaldos": legal parameters (ADR-0012, `tax`). "Margen objetivo Junta %": slice 18 (T6). The server export of the company's data: slice 23d, UC-ORG-005..007; V231's browser-side "Exportar respaldo" is replaced by it.
 
 ## Entities
 
@@ -21,6 +21,8 @@ Not written yet, with where each belongs:
 |---|---|---|
 | `company_profile` | tenant, RLS (owner `org`) | One row per company, unique `tenant_id`: `legal_name` (1 to 200), `trade_name` (optional, 1 to 200), `nit` (digits and an optional final `K`, no leading zero, BR-SUP-007's form), `fiscal_address` (1 to 300), `dte_email` (optional, at most 254), standard columns. No row until the first save (UC-ORG-002) |
 | `fel_establishment` | tenant, RLS (owner `org`) | `code` (integer 1 to 999, unique in the company, never changed), `name` (1 to 120), `address` (1 to 300), `department` (optional, one of `branch.department`'s 22 codes, `UseCase-DIM.md`, "Entities"), `active`, standard columns. Never deleted |
+| `company_export` | tenant, RLS (owner `org`) | One row per export asked for (slice 23d, UC-ORG-005): `job_id` (the `job` of `platform`), `requested_by`, `status` (`PENDING`, `READY`, `FAILED`, `EXPIRED`), and once `READY` the `file_id` on the file store, `sha256`, `size_bytes`, `table_count`, `row_count`, `expires_at` (seven days), `downloaded_count`, standard columns. One `PENDING` per company (a partial unique index). Never deleted; no company data inside. `company_export_guard` keeps the states forward, an expired row without its file and a ready row's file and counts |
+| `job` | tenant, RLS (owner `platform`, ADR-0026) | Read by UC-ORG-008: `type`, `status` (`QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`), progress, result, error code and params, the lease. Written by the worker only |
 | `branch.establishment_id` | (UC-DIM's `branch`) | Nullable; a composite foreign key `(tenant_id, establishment_id)` to `fel_establishment (tenant_id, id)`, with its index |
 
 `fel_establishment_guard` refuses a change of the id, the tenant or the code, a version that does not go up by one, and a deactivation while an active branch points to the establishment. `branch_establishment_guard` refuses an active branch on an inactive establishment, whether the pointer is set or the branch is reactivated.
@@ -45,6 +47,7 @@ Not written yet, with where each belongs:
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-ORG-001 | Get the company profile and its establishments | `GET /api/v1/company` | any session | BR-ORG-002, BR-ORG-003 |
+| UC-ORG-008 | Follow a background job | `GET /api/v1/jobs/{id}` | any session (the job's creator) | BR-ORG-004 |
 
 ### Administrator Use Cases
 
@@ -53,12 +56,15 @@ Not written yet, with where each belongs:
 | UC-ORG-002 | Change the company profile | `PATCH /api/v1/company` | `company.update` | BR-ORG-002, BR-APR-005 |
 | UC-ORG-003 | Add an FEL establishment | `POST /api/v1/company/establishments` | `company.update` | BR-ORG-003, BR-APR-005 |
 | UC-ORG-004 | Change an establishment | `PATCH /api/v1/company/establishments/{id}` | `company.update` | BR-ORG-003, BR-APR-005 |
+| UC-ORG-005 | Ask for the company's data | `POST /api/v1/company/exports` | `company.export` | BR-ORG-004, BR-ORG-005, BR-APR-005 |
+| UC-ORG-006 | List the company's exports | `GET /api/v1/company/exports` | `company.export` | BR-ORG-004, BR-APR-005 |
+| UC-ORG-007 | Download an export | `POST /api/v1/company/exports/{id}/download` | `company.export` | BR-ORG-004, BR-ORG-005, BR-APR-005 |
 
 ---
 
 ## Use Cases
 
-All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated request"; their failures (`AUTH_UNAUTHENTICATED`, `CSRF_TOKEN_INVALID`, `AUTH_FORBIDDEN`) are not described again.
+The endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated request"; their failures (`AUTH_UNAUTHENTICATED`, `CSRF_TOKEN_INVALID`, `AUTH_FORBIDDEN`) are not described again.
 
 ### UC-ORG-001: Get the company profile and its establishments
 
@@ -440,6 +446,266 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | TC-ORG-004-09 | Nothing changes and invalid body | Version 1 | `{}`; `{ "active": "no", "name": null }` | `200` version 1, no event; `400` | `INVALID_FORMAT` on `active`, `REQUIRED` on `name` | api |
 | TC-ORG-004-10 | The database's guards | Establishment 1 with an active branch; establishment 2 inactive | As the owner role: deactivate 1; point an active branch to 2; reactivate an inactive branch on 2 | Each refused | BR-ORG-003 holds without the application | api |
 
+### UC-ORG-005: Ask for the company's data
+
+**Goal:** The administrator asks for a copy of the company's own data, as a ZIP of CSV files, to keep or to move elsewhere.
+
+**Description:** Slice 23d, ADR-0026 (Proposed), decided under the standing decision of 2026-12-11. The request answers at once with `202` and the export's job; a worker builds the file after the commit (UC-ORG-008 follows it). One export per company at a time (BR-ORG-004). The file holds one CSV per table of the company's data and a `manifest.json` (schema version, date, company, per table the row count and a SHA-256); it never holds credentials, tokens, sessions, mail or job rows, and no other company's rows (BR-ORG-004). The tables are declared by the module that owns them (`ExportPart`); a test fails for a table nobody claimed. Every column is exported as the database stores it: money in integer cents, quantities in thousandths, dates in ISO form, instants in UTC.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator |
+| Trigger | Clicks "Exportar datos" on "Configuración y respaldos" |
+
+**Preconditions:** Permission `company.export`; no export of the company is `PENDING`.
+
+**Postconditions (Success):** A `company_export` row `PENDING` and its job `QUEUED`; an `audit_event` `company_export.request`, CRITICAL. After the job: the row `READY` with the file on the file store (purpose `company-export`, ADR-0019 amendment 3), its size, SHA-256, table and row counts, and an expiry seven days on (BR-ORG-005).
+
+**Rules:** BR-ORG-004, BR-ORG-005, BR-APR-005
+
+**Prototype:** V231's "Configuración y respaldos" has a local "Exportar respaldo" of the browser's data; the server export replaces it.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Administrator | Clicks "Exportar datos" and confirms |
+| 2 | Web | Sends `POST /api/v1/company/exports` with an `Idempotency-Key` |
+| 3 | System | Checks the permission and that no export of the company is `PENDING` (E2) |
+| 4 | System | In one transaction: enqueues the job, inserts the `company_export` row and the `audit_event` |
+| 5 | System | After the commit the worker takes the job (UC-ORG-008): reads every table in one REPEATABLE READ read-only snapshot bound to the company, writes the ZIP, stores it and marks the row `READY` |
+| 6 | System | Answers `202` with `Location: /api/v1/jobs/{jobId}` and the export |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `company.export` |
+
+**E2: One export is already being prepared** (at Step 3) `ORG_EXPORT_RUNNING` (BR-ORG-004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409`; nothing is written. Two requests at once: the partial unique index lets one in and the other gets the same answer |
+
+**E3: The export fails** (at Step 5) (BR-ORG-004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The row becomes `FAILED` (which frees the company to ask again) and the job `FAILED` with its error code; nothing is stored |
+
+#### Alternative Flows
+
+**A1: The application stops while the job runs** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The job's lease runs out (ten minutes without progress); the recovery pass (at start-up and every five minutes) takes it again and builds the file from the start |
+
+#### API Endpoint
+
+`POST /api/v1/company/exports`: no body. **`Idempotency-Key` required**; a replay answers the same `202`. Answers `202` with `Location: /api/v1/jobs/{jobId}` and `{ id, jobId, status, requestedBy, createdAt, expiresAt, sizeBytes, tableCount, rowCount, sha256, downloadedCount, progressDone, progressTotal }`.
+
+**Error codes:** `ORG_EXPORT_RUNNING` (409), `IDEMPOTENCY_IN_PROGRESS` (409), `IDEMPOTENCY_KEY_REUSED` (422), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401)
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-ORG-005-01 | The request, the job, the file | Companies A and B, each with a branch | A's administrator requests; the worker runs; downloads | `202` and `Location`; the job `SUCCEEDED`; the export `READY`; a link to a ZIP | The ZIP holds `manifest.json` and `branch.csv` with A's branch; no file holds B's id or branch; no `auth_*`, `job`, `outgoing_email` or `co_signature` file; no column named like a secret; one CRITICAL `company_export.request` and one `company_export.download` | api |
+| TC-ORG-005-02 | One at a time, and the permission | An export `PENDING` | A second request; a user with `company.update` only; a request after the first ran | `409 ORG_EXPORT_RUNNING`; `403`; `202` | Nothing written by the refused ones | api |
+| TC-ORG-005-03 | The database's guards | A `READY` export and a `PENDING` one | As the owner role: delete; change the requester; change a counter without the version; change a ready export's counts; go back to `PENDING`; truncate; expire it holding its file; make it `READY` with no file; a bad SHA-256; change a failed one | Each refused | The guard's own text or the check's name; the second `PENDING` row refused by the unique index | api |
+| TC-ORG-005-04 | The schema is covered | The live schema | Every table with `tenant_id` against the `ExportPart`s | None unclaimed, none claimed that is not a tenant table | The failure names the tables | architecture |
+| TC-ORG-005-05 | A whole export of two companies | Two companies with a branch each | The engine writes the first | One CSV per exported table plus the manifest; progress ends complete | No file holds the other company's id or names; every CSV header has `tenant_id` and no secret-like column; a branch named `=HYPERLINK(...)` is written with an apostrophe in front and no cell starts with an unneutralised formula; the manifest has its `csv` note | architecture |
+| TC-ORG-005-07 | A retry lets go of an earlier attempt's file | A `PENDING` export and an `ATTACHED` file of its purpose and owner that the row does not name (a crashed attempt's) | The recovery pass runs the job | The orphan file is `RELEASED`; the export is `READY` on another file; exactly one attached file is left for it | | api |
+| TC-ORG-005-08 | An export whose job failed without saying so | A `PENDING` export whose job is `FAILED` (the handler died before it could mark the row) | A new request; the recovery pass; a new request | `409 ORG_EXPORT_RUNNING`; the first export becomes `FAILED`; `202` | | api |
+| TC-ORG-005-06 | The administrator exports on screen | Signed in as the administrator | "Exportar datos" on "Configuración y respaldos"; wait; "Descargar" | The row goes from "En preparación" to "Listo"; the download starts | The button is disabled while one is preparing | e2e |
+
+### UC-ORG-006: List the company's exports
+
+**Goal:** The administrator sees the exports of the company, their state and progress.
+
+**Description:** A paged list, newest first (`sort=createdAt` or `-createdAt`, default `-createdAt`, ties by id), with each export's state (`PENDING`, `READY`, `FAILED`, `EXPIRED`) and, while `PENDING`, its job's progress (tables done and total).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator |
+| Trigger | Opens "Configuración y respaldos" |
+
+**Preconditions:** Permission `company.export`.
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-ORG-004, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/company/exports`, again every few seconds while one is `PENDING` |
+| 2 | System | Reads the company's exports with their jobs' progress and answers the page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `company.export` |
+
+**E2: Invalid query** (at Step 2) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter or a sort field other than `createdAt`: `400` |
+
+#### Alternative Flows
+
+None.
+
+#### API Endpoint
+
+`GET /api/v1/company/exports?page=&size=&sort=`: a paged list (`API_CONVENTIONS.md`, section 5), sortable by `createdAt`.
+
+**Error codes:** `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401)
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-ORG-006-01 | Default order, sort and isolation | Three exports of A (one `FAILED`), one of B | `GET`; `?sort=createdAt`; `?sort=state`; as B | Newest first; oldest first; `400 SORT_FIELD_INVALID`; only B's own | Ties by id; the `FAILED` one is listed | api |
+
+### UC-ORG-007: Download an export
+
+**Goal:** The administrator downloads the file of a ready export.
+
+**Description:** Answers a presigned link to the ZIP on the file store, valid fifteen minutes and served as an attachment (ADR-0019). Each request is counted and audited (CRITICAL `company_export.download`), because the file is the company's whole data. After seven days the export is `EXPIRED`, its file released and deleted by the nightly purge (BR-ORG-005).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator |
+| Trigger | Clicks "Descargar" on a ready export |
+
+**Preconditions:** Permission `company.export`; the export is `READY` and within its seven days.
+
+**Postconditions (Success):** `downloaded_count` one higher; an `audit_event` `company_export.download`, CRITICAL.
+
+**Rules:** BR-ORG-004, BR-ORG-005, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/company/exports/{id}/download` |
+| 2 | System | Locks the export, checks it is `READY` and not past its expiry |
+| 3 | System | Signs the link, raises the counter and inserts the `audit_event` |
+| 4 | System | Answers `200` with `{ url, expiresAt }`; the web opens the link |
+
+#### Error Flows
+
+**E1: Unknown or another company's** (at Step 2) [api] `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404` |
+
+**E2: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `company.export` |
+
+**E3: Past its seven days** (at Step 2) `ORG_EXPORT_EXPIRED` (BR-ORG-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `410`, also for an export already `EXPIRED`; the web offers a new export |
+
+**E4: Not ready** (at Step 2) `ORG_EXPORT_NOT_READY` (BR-ORG-004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` for a `PENDING` or `FAILED` export |
+
+#### Alternative Flows
+
+None.
+
+#### API Endpoint
+
+`POST /api/v1/company/exports/{id}/download`: no body; a `POST` because it counts and audits. Answers `200` `{ url, expiresAt }`.
+
+**Error codes:** `ORG_EXPORT_NOT_READY` (409), `ORG_EXPORT_EXPIRED` (410), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401)
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-ORG-007-01 | Not ready, unknown, another company's | A `PENDING` export; B's administrator | Download; a random id; B downloads A's | `409 ORG_EXPORT_NOT_READY`; `404`; `404`; after the job `200` | The link is signed | api |
+| TC-ORG-007-02 | The seven days | A `READY` export | Six days on, the pass runs; two days more, download; the pass runs; download | `READY` still; `410 ORG_EXPORT_EXPIRED`; `EXPIRED` with no file; `410` | The file's register row is `RELEASED`; the download counter and the audit events as before | api |
+
+### UC-ORG-008: Follow a background job
+
+**Goal:** Whoever started a background job follows its state.
+
+**Description:** `API_CONVENTIONS.md`, section 9, built with slice 23d (ADR-0026): any use case that can outlast a request enqueues a job in its own transaction and answers `202` with `Location: /api/v1/jobs/{id}`. The poll answers `{ id, type, status, progress: { done, total }, result, error: { code, params }, createdAt, finishedAt }`. `status` is `QUEUED`, `RUNNING`, `SUCCEEDED` or `FAILED`; a failed job carries the error code its handler raised. Only the person who started the job reads it; any other id, another company's or another person's, answers `404`. The first job type is `COMPANY_EXPORT`. A job a crash left is taken again once its lease (ten minutes without progress) ran out, so a handler must be safe to run twice.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Any signed-in user, for a job they started |
+| Trigger | The web polls the `Location` of a `202` |
+
+**Preconditions:** A session; the job was started by this person.
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-ORG-004
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/jobs/{id}` |
+| 2 | System | Reads the job of the company made by this person |
+| 3 | System | Answers `200` with its state |
+
+#### Error Flows
+
+**E1: Not found** (at Step 2) [api] `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown id, another company's, another person's or not a UUID: `404` |
+
+#### Alternative Flows
+
+None.
+
+#### API Endpoint
+
+`GET /api/v1/jobs/{id}`: any session (the job's creator).
+
+**Error codes:** `RESOURCE_NOT_FOUND` (404), `AUTH_UNAUTHENTICATED` (401)
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-ORG-008-01 | Queued, run, succeeded | A job of a test handler | Poll; run the worker; poll | `QUEUED`; `SUCCEEDED` with progress 1 of 2 and the result | `error` empty; nothing left to run | api |
+| TC-ORG-008-02 | A failing handler | The handler raises an `ApiException` | Run; poll | `FAILED` with the code and its params | `result` empty | api |
+| TC-ORG-008-03 | Only the creator | A job of one user | Another user of the company; a user of another company; a random id; the creator | `404`; `404`; `404`; `200` | | api |
+| TC-ORG-008-04 | The lease | A job `RUNNING` with a live lease, then an expired one | The worker's pass | The first is left alone; the second runs again | The result shows attempt 2 | api |
+| TC-ORG-008-06 | A worker that lost its lease writes nothing | A job whose attempt is overtaken while its handler runs | The worker's pass | The handler's progress is refused; the job stays `RUNNING` at attempt 2 with no result | | api |
+| TC-ORG-008-05 | The database's guards | A finished and an open job | As the owner role: change a finished job; delete; change the type; no version bump; an error code without `FAILED`; a result before success; a finish time without an end state; a lease on a `QUEUED` job; a lease missing on a `RUNNING` job; a state that goes back or skips; the attempt number going down; a job not written `QUEUED`; a bad type; a negative progress; truncate | Each refused | The guard's own text or the check's name | api |
+
 ---
 
 ## Implementation Status
@@ -450,6 +716,10 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | UC-ORG-002 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
 | UC-ORG-003 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
 | UC-ORG-004 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
+| UC-ORG-005 | Implemented (backend 2026-12-11, slice 23d; the web the same day). Not measured: the export of a company at production volume (each table streams with a fetch size, so memory does not grow with the company; its time is unmeasured) |
+| UC-ORG-006 | Implemented (backend 2026-12-11, slice 23d; the web the same day) |
+| UC-ORG-007 | Implemented (backend 2026-12-11, slice 23d; the web the same day) |
+| UC-ORG-008 | Implemented (backend 2026-12-11, slice 23d; the web the same day) |
 
 Web (stage 2): "Empresa" in the area `org` (`/organizacion/empresa`, menu Configuración, entry `company` behind `company.update`), the establishment dialog, and the branch dialog's picker "Establecimiento FEL" (UC-DIM-003, TC-DIM-003-15). Decision 4: the printed heading of the books and statements (`reporting`'s `bba-report-header`) names the company by its legal name and NIT, read from UC-ORG-001 when the user prints, and by its name in the system while the profile was never saved or cannot be read; the CSVs do not change, and the other printed screens (`bba-print-header` of `ui`: stock, payables, receivables, reconciliation) keep the name in the system.
 
@@ -457,15 +727,19 @@ Web (stage 2): "Empresa" in the area `org` (`/organizacion/empresa`, menu Config
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-ORG-002..004 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-ORG-001..004 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-ORG-002..004 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-ORG-003 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-ORG-003 |
+| `AUTH_FORBIDDEN` | 403 | UC-ORG-002..007 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-ORG-001..008 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-ORG-002..005, UC-ORG-007 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-ORG-003, UC-ORG-005 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-ORG-003, UC-ORG-005 |
 | `ORG_ESTABLISHMENT_CODE_TAKEN` | 409 | UC-ORG-003 |
 | `ORG_ESTABLISHMENT_IN_USE` | 409 | UC-ORG-004 |
-| `QUERY_PARAM_INVALID` | 400 | UC-ORG-001 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-ORG-004 |
+| `ORG_EXPORT_EXPIRED` | 410 | UC-ORG-007 |
+| `ORG_EXPORT_NOT_READY` | 409 | UC-ORG-007 |
+| `ORG_EXPORT_RUNNING` | 409 | UC-ORG-005 |
+| `QUERY_PARAM_INVALID` | 400 | UC-ORG-001, UC-ORG-006 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-ORG-004, UC-ORG-007, UC-ORG-008 |
+| `SORT_FIELD_INVALID` | 400 | UC-ORG-006 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-ORG-004 |
 | `VALIDATION_FAILED` | 400 | UC-ORG-002..004 |
 | `VERSION_CONFLICT` | 412 | UC-ORG-002, UC-ORG-004 |
@@ -477,5 +751,7 @@ Web (stage 2): "Empresa" in the area `org` (`/organizacion/empresa`, menu Config
 |---|---|---|
 | any session | UC-ORG-001 (each establishment's branches only with `dimension.read`) | every profile |
 | `company.update` | UC-ORG-002, UC-ORG-003, UC-ORG-004 | `ADMIN` |
+| `company.export` | UC-ORG-005, UC-ORG-006, UC-ORG-007 | `ADMIN` |
+| any session | UC-ORG-008 (the job's creator only) | every profile |
 
-Audit actions written by this module's package `org.org`: `company.update` (entity type `company_profile`), `establishment.create`, `establishment.update` (entity type `fel_establishment`), all INFO. A branch's pointer travels in UC-DIM-003's `dimension.update` as `establishmentId`.
+Audit actions written by this module's package `org.org`: `company.update` (entity type `company_profile`), `establishment.create`, `establishment.update` (entity type `fel_establishment`), all INFO; and, package `org.export` (slice 23d), `company_export.request` and `company_export.download` (entity type `company_export`), both CRITICAL. A branch's pointer travels in UC-DIM-003's `dimension.update` as `establishmentId`.

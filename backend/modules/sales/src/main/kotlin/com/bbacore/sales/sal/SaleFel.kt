@@ -53,6 +53,7 @@ internal class SaleFelRecorder(
     private val stock: StockEntries,
     private val cashSessions: CashSessions,
     private val fixedAssets: ObjectProvider<FixedAssetSales>,
+    private val issuers: SaleIssuerSnapshot,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -62,6 +63,8 @@ internal class SaleFelRecorder(
         val row = checkNotNull(reads.find(saleId, lock = false))
         val lines = reads.lines(saleId)
         val names = products.find(lines.mapNotNull { it.productId }.distinct())
+        // The issuer and the establishment the sale recorded at its issue, never read again from the profile (ADR-0018 amendment 3).
+        val (issuer, establishment) = issuers.recorded(saleId)
         return FelDocument(
             reference = row.id,
             number = row.number,
@@ -90,6 +93,8 @@ internal class SaleFelRecorder(
                 },
             total = row.total,
             vat = row.vatTotal,
+            issuer = issuer,
+            establishment = establishment,
         )
     }
 

@@ -130,6 +130,7 @@ internal class PayablesService(
         AGGREGATE_TEMPLATE
             .replace("SUPPLIER_FILTER", if (supplierId != null) "AND i.supplier_id = :supplier " else "")
             .replace("PAYMENT_FILTER", if (supplierId != null) "AND p.supplier_id = :supplier " else "")
+            .replace("NOTE_FILTER", if (supplierId != null) "AND n.supplier_id = :supplier " else "")
 
     private fun item(rs: ResultSet) =
         PayablesItem(
@@ -153,7 +154,8 @@ internal class PayablesService(
 
     private companion object {
         /** The head of the `open` rows' select, widened by [openInvoices] with the invoice's own columns. */
-        const val OPEN_SELECT_TAIL = "i.supplier_id, i.total - i.advance_applied - coalesce(nt.amount, 0) - coalesce(pd.amount, 0) AS balance,"
+        const val OPEN_SELECT_TAIL =
+            "i.supplier_id, i.total - i.advance_applied - coalesce(nt.amount, 0) - coalesce(pd.amount, 0) AS balance,"
         const val OPEN_SELECT = "SELECT $OPEN_SELECT_TAIL"
 
         /**
@@ -176,7 +178,8 @@ internal class PayablesService(
                 // then (a note voided after `:asOf` still counts), so a past date reads the notes as of that date.
                 "), noted AS (" +
                 "SELECT n.cited_invoice_id AS invoice_id, sum(n.applied_to_invoice) AS amount FROM supplier_credit_note n " +
-                "WHERE n.tenant_id = :tenant AND n.note_date <= :asOf AND (n.status = 'CONTABILIZADA' " +
+                "WHERE n.tenant_id = :tenant AND n.note_date <= :asOf NOTE_FILTER" +
+                "AND (n.status = 'CONTABILIZADA' " +
                 "OR (n.status = 'ANULADA' AND (n.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
                 "GROUP BY n.cited_invoice_id" +
                 "), open AS (" +

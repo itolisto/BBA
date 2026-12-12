@@ -1,5 +1,6 @@
 package com.bbacore.platform.api.files
 
+import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -37,6 +38,30 @@ interface FileStorage {
         policies: Map<String, FilePolicy>,
     ): Map<String, StoredFile>
 
+    /**
+     * Writes a file the server built (ADR-0019 amendment 3): the register's row, the object, then the attach, in three steps with no
+     * connection held across the upload. Never inside a transaction; [tenant] is the company's, as a job has no session. [name] is the
+     * part's name (`^[a-z][a-z0-9-]{0,29}$`). A failed write deletes the row and answers `SERVICE_UNAVAILABLE`.
+     */
+    fun put(
+        tenant: UUID,
+        purpose: String,
+        ownerId: UUID,
+        askedBy: UUID,
+        name: String,
+        contentType: String,
+        path: Path,
+    ): StoredFile
+
+    /**
+     * Marks `RELEASED` every attached file of [purpose] made for [ownerId], in the caller's transaction: what an earlier attempt of a job
+     * left before it died (ADR-0019 amendment 3).
+     */
+    fun releaseOwned(
+        purpose: String,
+        ownerId: UUID,
+    )
+
     /** Marks attached files `RELEASED`, in the caller's transaction; the nightly housekeeping deletes them. */
     fun release(fileIds: Collection<UUID>)
 
@@ -73,6 +98,9 @@ interface FileStorage {
 
         /** Since slice T-SUP (ADR-0019 as amended 2026-12-08): its first bytes are `%PDF-`. */
         const val PDF = "application/pdf"
+
+        /** A zip the server built (the company export); served as an attachment, like a PDF. */
+        const val ZIP = "application/zip"
     }
 }
 

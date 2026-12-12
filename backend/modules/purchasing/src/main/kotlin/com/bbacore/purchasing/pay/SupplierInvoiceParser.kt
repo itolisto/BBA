@@ -47,6 +47,7 @@ internal class SupplierInvoiceParser(
                 SUPPORT_FILE_ID,
                 ADVANCE_ID,
                 INDEPENDENT_OF_ADVANCE,
+                IMPORT_FILE_ID,
                 CITED_INVOICE_ID,
             )
         val extra = mutableListOf<FieldError>()
@@ -125,6 +126,8 @@ internal class SupplierInvoiceParser(
         // BR-PAY-032 (slice 14c-1 part b): the advance the invoice applies, or its statement that it is independent of the supplier's
         // open advances (N-13 a); never both. Whether the supplier has one open is the service's, under the supplier's lock.
         val advance = fields.optionalUuid(ADVANCE_ID)
+        // Slice 16c (UC-PAY-003 as revised): the import file a USD import document belongs to; the service checks it.
+        val importFile = fields.optionalUuid(IMPORT_FILE_ID)
         val independent =
             body?.get(INDEPENDENT_OF_ADVANCE)?.takeUnless { it.isNull }?.let {
                 if (!it.isBoolean) {
@@ -261,6 +264,7 @@ internal class SupplierInvoiceParser(
             advanceId = advance,
             independentOfAdvance = independent ?: false,
             currency = currency,
+            importFileId = importFile,
             citedInvoiceId = cited,
         )
     }
@@ -290,6 +294,7 @@ internal class SupplierInvoiceParser(
         const val CITED_INVOICE_ID = "citedInvoiceId"
         const val ADVANCE_ID = "advanceId"
         const val INDEPENDENT_OF_ADVANCE = "independentOfAdvance"
+        const val IMPORT_FILE_ID = "importFileId"
         const val KIND = "kind"
         const val ORDER_LINE_NO = "orderLineNo"
         const val PRODUCT_ID = "productId"
