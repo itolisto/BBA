@@ -7,6 +7,10 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.inventory.api.StockDocument
+import com.bbacore.inventory.api.StockDocumentType
+import com.bbacore.inventory.api.StockEntries
+import com.bbacore.inventory.api.StockReturnLine
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
@@ -38,6 +42,7 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigInteger
 import java.sql.ResultSet
 import java.time.Clock
 import java.time.Instant
@@ -69,6 +74,7 @@ internal class SaleNoteService(
     private val numbers: NumberSequences,
     private val postings: Postings,
     private val systemAccounts: SystemAccounts,
+    private val stock: StockEntries,
     private val customers: Customers,
     private val parameters: SalesParameters,
     private val audit: AuditWriter,
@@ -126,8 +132,12 @@ internal class SaleNoteService(
         val productKind: String,
         val net: Long,
         val taken: Long,
+        /** Thousandths the line sold, and the goods the live notes (pending or authorised) already take back (BR-SAL-039). */
+        val quantity: Long,
+        val returned: Long,
     ) {
         val available: Long get() = net - taken
+        val remaining: Long get() = quantity - returned
     }
 
     // ---- UC-SAL-034, UC-SAL-035 ---------------------------------------------------------------------------------------------------
@@ -257,14 +267,20 @@ internal class SaleNoteService(
         val annulment = command.reasonKind == SaleNoteReason.ANULACION
         val chosen: List<SaleNoteLineCommand> =
             if (annulment) {
-                // A2 (E7): the whole open total takes no lines; each line's rest is credited.
+                // A2 (E7): the whole open total takes no lines; each line's rest is credited, and each goods line's rest comes back.
                 if (command.lines.isNotEmpty()) {
                     throw ApiException(
                         SalErrorCode.SAL_SALE_NOTE_ANNULMENT_TOTAL,
                         mapOf("open" to rooms.values.sumOf { it.available }),
                     )
                 }
-                rooms.values.filter { it.available > 0 }.map { SaleNoteLineCommand(it.lineNo, it.available, 0) }
+                // A goods line whose money and units are not both left cannot be annulled whole (BR-SAL-039, BR-SAL-044).
+                if (rooms.values.any { it.productKind == SaleService.PRODUCT && (it.available > 0) != (it.remaining > 0) }) {
+                    throw ApiException(SalErrorCode.SAL_SALE_NOTE_ANNULMENT_TOTAL, mapOf("open" to rooms.values.sumOf { it.available }))
+                }
+                rooms.values
+                    .filter { it.available > 0 }
+                    .map { SaleNoteLineCommand(it.lineNo, it.available, if (it.productKind == SaleService.PRODUCT) it.remaining else 0) }
             } else {
                 command.lines
             }
@@ -279,20 +295,49 @@ internal class SaleNoteService(
             }
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
-        // Stage 2 returns no stock: a goods line credited as a return, or annulled, waits for stage 3 (BR-SAL-039).
-        if (chosen.any { it.quantityReturned > 0 } ||
-            (
-                (annulment || command.reasonKind == SaleNoteReason.DEVOLUCION) &&
-                    chosen.any { rooms.getValue(it.saleLineNo).productKind == SaleService.PRODUCT }
-            )
-        ) {
-            throw ApiException(SalErrorCode.SAL_SALE_NOTE_NOT_ALLOWED, mapOf("reason" to "STOCK_RETURN_NOT_BUILT"))
-        }
+        // Stage 3 (BR-SAL-039): a goods line under a return takes back its quantity and credits that share of its net, half up (the
+        // line's rest when it takes back every unit left); under an annulment the rest of both; every other line takes back no goods
+        // and credits the amount asked.
         val priced =
             chosen.mapIndexed { index, line ->
-                val amount = checkNotNull(line.amount) { "the controller requires an amount in stage 2" }
                 val room = rooms.getValue(line.saleLineNo)
-                if (amount > room.available) { // E6, BR-SAL-044
+                val goods = room.productKind == SaleService.PRODUCT && command.reasonKind in GOODS_REASONS
+                val at = "$LINES[$index]"
+                if (goods && !annulment && line.quantityReturned <= 0) {
+                    throw ApiException(
+                        GenericErrorCode.VALIDATION_FAILED,
+                        fieldErrors = listOf(FieldError("$at.$QUANTITY_RETURNED", FieldErrorCode.REQUIRED)),
+                    )
+                }
+                if (!goods && line.quantityReturned > 0) {
+                    throw ApiException(
+                        GenericErrorCode.VALIDATION_FAILED,
+                        fieldErrors = listOf(FieldError("$at.$QUANTITY_RETURNED", FieldErrorCode.NOT_ALLOWED_VALUE)),
+                    )
+                }
+                if (goods && line.quantityReturned > room.remaining) { // E9, BR-SAL-039
+                    throw ApiException(
+                        SalErrorCode.SAL_SALE_NOTE_RETURN_ABOVE_SOLD,
+                        mapOf("line" to line.saleLineNo, "available" to room.remaining, "index" to index),
+                    )
+                }
+                val amount =
+                    if (goods && !annulment) {
+                        if (line.quantityReturned ==
+                            room.remaining
+                        ) {
+                            room.available
+                        } else {
+                            shareOf(room.net, line.quantityReturned, room.quantity)
+                        }
+                    } else {
+                        line.amount
+                            ?: throw ApiException(
+                                GenericErrorCode.VALIDATION_FAILED,
+                                fieldErrors = listOf(FieldError("$at.$AMOUNT", FieldErrorCode.REQUIRED)),
+                            )
+                    }
+                if (amount < 1 || amount > room.available) { // E6, BR-SAL-044
                     throw ApiException(
                         SalErrorCode.SAL_SALE_NOTE_ABOVE_SALE,
                         mapOf("line" to line.saleLineNo, "available" to room.available, "index" to index),
@@ -384,7 +429,10 @@ internal class SaleNoteService(
                         "noteDate" to command.noteDate.toString(),
                         "total" to total,
                         "refundForm" to SaleNoteRefund.SALDO.name,
-                        "lines" to priced.map { mapOf("saleLine" to it.saleLineNo, "amount" to it.amount) },
+                        "lines" to
+                            priced.map {
+                                mapOf("saleLine" to it.saleLineNo, "amount" to it.amount, "quantityReturned" to it.quantityReturned)
+                            },
                         "reason" to command.reason,
                     ),
             ),
@@ -436,6 +484,11 @@ internal class SaleNoteService(
             }
         val receivable = sale.debitAccountId
 
+        // Step 5b (BR-SAL-039): the goods come back into stock at the cost their exit took, the products locked in id order before
+        // anything posts (the lock order of the sale's own exit).
+        val now = clock.instant()
+        val returned = returnStock(row, sale, now.atZone(BusinessDate.ZONE).toLocalDate(), session.userId)
+
         // Step 6: the entry (BR-SAL-038, BR-JRN-016): the base to returns, the IVA to the IVA debit account, the total credited to the
         // receivable account the sale's entry debited (a copied line), each with the note's branch and dimensions.
         fun line(
@@ -472,13 +525,33 @@ internal class SaleNoteService(
                     actor = session.userId,
                 ),
             )
-        val now = clock.instant()
+        // The cost entry of the returned goods: each line's inventory account debited and its cost account credited, as the sale's own
+        // cost entry named them, at the value the stock took (BR-SAL-039, BR-JRN-016).
+        val costLines = costLines(row, sale, returned)
+        val costEntry =
+            if (costLines.isEmpty()) {
+                null
+            } else {
+                postings.post(
+                    PostingCommand(
+                        document = DocumentRef(DocumentType.SALE_NOTE, id),
+                        purpose = PostingPurpose.COST,
+                        type = ENTRY_TYPE,
+                        date = row.noteDate,
+                        concept = "Costo de la nota de crédito ${row.number} · ${customer.legalName}".take(MAX_CONCEPT),
+                        reference = row.number,
+                        lines = costLines,
+                        actor = session.userId,
+                    ),
+                )
+            }
         setStatus(
             row,
-            "status = 'AUTORIZADA', fel_status = 'PENDIENTE', entry_id = :entry, returns_account_id = :returns, " +
+            "status = 'AUTORIZADA', fel_status = 'PENDIENTE', entry_id = :entry, cost_entry_id = :cost, returns_account_id = :returns, " +
                 "vat_account_id = :vat, receivable_account_id = :receivable, authorised_by = :user, authorised_at = :now",
             mapOf(
                 "entry" to entry.id,
+                "cost" to costEntry?.id,
                 "returns" to returns,
                 "vat" to vatAccount,
                 "receivable" to receivable,
@@ -591,6 +664,12 @@ internal class SaleNoteService(
         }
         // The sale, then the period held shared to the end of this transaction (a close waits; a closed month refuses, BR-JRN-019).
         reads.find(row.saleId, lock = true)
+        // Step 6 (BR-SAL-043): goods that came back and were sold since cannot go out again: refused now, the products locked (before
+        // the ledger's locks, as every stock writer takes them).
+        stock.saleNoteReturnVoidable(
+            StockDocument(StockDocumentType.SALE_NOTE, id, row.number),
+            now.atZone(BusinessDate.ZONE).toLocalDate(),
+        )
         postings.checkVoid(DocumentRef(DocumentType.SALE_NOTE, id), keepDate = true)
         setStatus(
             row,
@@ -630,6 +709,113 @@ internal class SaleNoteService(
         rateBp: Int,
     ): Long = if (vatExempt) amount else (2 * amount * 10_000 + (10_000 + rateBp)) / (2 * (10_000 + rateBp))
 
+    /** What a goods line's return was worth (cents), as the stock took it. */
+    private class Returned(
+        val saleLineNo: Int,
+        val value: Long,
+    )
+
+    /**
+     * BR-SAL-039: puts the goods of the note's lines back into the branch's stock through [StockEntries.saleNoteReturn], each against
+     * the exit of its own sale line (the line's place among the sale's goods lines of its product), in the note's line order.
+     */
+    private fun returnStock(
+        row: Row,
+        sale: SaleRow,
+        date: LocalDate,
+        actor: UUID,
+    ): List<Returned> {
+        val taken =
+            jdbc
+                .sql(
+                    "SELECT sale_line_no, quantity_returned FROM sale_note_line " +
+                        "WHERE tenant_id = :tenant AND note_id = :note AND quantity_returned > 0 ORDER BY line_no",
+                ).param("tenant", TenantContext.require())
+                .param("note", row.id)
+                .query { rs, _ -> rs.getInt("sale_line_no") to rs.getLong("quantity_returned") }
+                .list()
+        if (taken.isEmpty()) return emptyList()
+        val lines = reads.lines(sale.id)
+        val goods = lines.filter { it.productKind == SaleService.PRODUCT && it.productId != null }.groupBy { it.productId }
+        val returns =
+            taken.map { (lineNo, quantity) ->
+                val product = checkNotNull(lines.first { it.lineNo == lineNo }.productId) { "a goods line names its product" }
+                StockReturnLine(product, goods.getValue(product).indexOfFirst { it.lineNo == lineNo }, quantity)
+            }
+        val values =
+            stock.saleNoteReturn(
+                StockDocument(StockDocumentType.SALE_NOTE, row.id, row.number),
+                StockDocument(StockDocumentType.SALE, sale.id, sale.number),
+                row.branchId,
+                date,
+                returns,
+                actor,
+            )
+        return taken.mapIndexed { index, (lineNo, _) -> Returned(lineNo, values[index]) }
+    }
+
+    /**
+     * The lines of the note's COST entry, two per returned line worth something, in the note's line order: the inventory account
+     * debited and the cost account credited, those of the sale's own cost entry for that sale line (its pair `2r - 1`, `2r`, r being
+     * the line's place among the sale's lines with a cost), with its dimensions. None when the returns are worth nothing.
+     */
+    private fun costLines(
+        row: Row,
+        sale: SaleRow,
+        returned: List<Returned>,
+    ): List<PostingLine> {
+        val worth = returned.filter { it.value > 0 }
+        if (worth.isEmpty()) return emptyList()
+        val saleEntry =
+            postings
+                .lines(
+                    checkNotNull(sale.costEntryId) { "a sale with returned value has its cost entry" },
+                ).associateBy { it.lineNo }
+        val ranked = reads.lines(sale.id).filter { (it.cost ?: 0) > 0 }.map { it.lineNo }
+        return worth.flatMap { part ->
+            val rank = ranked.indexOf(part.saleLineNo) + 1
+            check(rank > 0) { "a returned line with value has a cost" }
+            val inventory = saleEntry.getValue(2 * rank)
+            val cost = saleEntry.getValue(2 * rank - 1)
+            listOf(
+                PostingLine(
+                    inventory.accountId,
+                    part.value,
+                    0,
+                    "Nota ${row.number} · devolución de línea ${part.saleLineNo}".take(MAX_LINE_TEXT),
+                    inventory.branchId,
+                    inventory.costCenterId,
+                    inventory.businessLineId,
+                    inventory.projectId,
+                ),
+                PostingLine(
+                    cost.accountId,
+                    0,
+                    part.value,
+                    "Nota ${row.number} · costo de línea ${part.saleLineNo}".take(MAX_LINE_TEXT),
+                    cost.branchId,
+                    cost.costCenterId,
+                    cost.businessLineId,
+                    cost.projectId,
+                ),
+            )
+        }
+    }
+
+    /** [quantity] of a line's [total] thousandths of its [net], half up in exact integers: what a part of the goods credits (BR-SAL-039). */
+    private fun shareOf(
+        net: Long,
+        quantity: Long,
+        total: Long,
+    ): Long =
+        BigInteger
+            .valueOf(net)
+            .multiply(BigInteger.valueOf(quantity))
+            .multiply(BigInteger.TWO)
+            .add(BigInteger.valueOf(total))
+            .divide(BigInteger.valueOf(total).multiply(BigInteger.TWO))
+            .toLong()
+
     /** Why no note may be made on [sale] (BR-SAL-002, BR-SAL-044), or null. */
     private fun notAllowed(sale: SaleRow): String? =
         when {
@@ -646,16 +832,19 @@ internal class SaleNoteService(
         val taken =
             jdbc
                 .sql(
-                    "SELECT x.sale_line_no, sum(x.amount) AS amount FROM sale_note_line x " +
+                    "SELECT x.sale_line_no, sum(x.amount) AS amount, sum(x.quantity_returned) AS quantity FROM sale_note_line x " +
                         "JOIN sale_note t ON t.tenant_id = x.tenant_id AND t.id = x.note_id " +
                         "WHERE x.tenant_id = :tenant AND x.sale_id = :sale AND t.status IN ('PENDIENTE', 'AUTORIZADA') " +
                         "GROUP BY x.sale_line_no ORDER BY x.sale_line_no",
                 ).param("tenant", TenantContext.require())
                 .param("sale", saleId)
-                .query { rs, _ -> rs.getInt("sale_line_no") to rs.getLong("amount") }
+                .query { rs, _ -> rs.getInt("sale_line_no") to (rs.getLong("amount") to rs.getLong("quantity")) }
                 .list()
                 .toMap()
-        return reads.lines(saleId).map { LineRoom(it.lineNo, it.productKind, it.base + it.vat, taken[it.lineNo] ?: 0) }
+        return reads.lines(saleId).map {
+            val took = taken[it.lineNo]
+            LineRoom(it.lineNo, it.productKind, it.base + it.vat, took?.first ?: 0, it.quantity, took?.second ?: 0)
+        }
     }
 
     /** What the sale's pending credit notes would take from its balance (their request counts before they are authorised). */
@@ -874,6 +1063,11 @@ internal class SaleNoteService(
         const val NOTE_DATE = "noteDate"
         const val LINES = "lines"
         const val SALE_LINE_NO = "saleLineNo"
+        const val QUANTITY_RETURNED = "quantityReturned"
+        const val AMOUNT = "amount"
+
+        /** The reasons under which a goods line takes its goods back (BR-SAL-039); a discount or an error credits money only. */
+        private val GOODS_REASONS = setOf(SaleNoteReason.DEVOLUCION, SaleNoteReason.ANULACION)
         private const val MAX_CONCEPT = 200
         private const val MAX_LINE_TEXT = 200
         private const val COLUMNS =

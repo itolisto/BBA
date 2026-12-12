@@ -15,6 +15,9 @@ enum class StockDocumentType {
 
     /** A supplier's credit note (UC-PAY-050, slice 14d-1): its `DEVOLUCION_COMPRA` returns and their `ANULACION_DEVOLUCION_COMPRA` undo (BR-PAY-049). */
     SUPPLIER_CREDIT_NOTE,
+
+    /** A sale's credit note (UC-SAL-036, slice 15d stage 3): its `DEVOLUCION_VENTA` returns and their `ANULACION_DEVOLUCION_VENTA` undo (BR-SAL-039). */
+    SALE_NOTE,
 }
 
 /** The document a movement belongs to: its type, its id and the number the kardex shows. */
@@ -163,6 +166,45 @@ interface StockEntries {
         document: StockDocument,
         date: LocalDate,
         actor: UUID,
+    )
+
+    /**
+     * BR-SAL-039 (slice 15d stage 3, c-99 b): a `DEVOLUCION_VENTA` movement per line at [branchId], dated [date], naming [document] (a
+     * `SALE_NOTE`) and, for the `VENTA` it returns, [sale] (the credited `SALE`), in product id order (lines of one product in their
+     * given order). Each comes back at the value its `VENTA` left with, not the average (BR-INV-001 as refined): the trigger takes it.
+     * Answers each line's value (cents) in the order of [lines]. An inflow: only `INV_MOVEMENT_BEFORE_LAST` refuses it, checked under
+     * the products' locks. The caller has checked each line's quantity against the sale line and its earlier returns, under the
+     * sale's lock; [StockReturnLine.ordinal] is the sale line's place among the sale's goods lines of that product.
+     */
+    fun saleNoteReturn(
+        document: StockDocument,
+        sale: StockDocument,
+        branchId: UUID,
+        date: LocalDate,
+        lines: List<StockReturnLine>,
+        actor: UUID,
+    ): List<Long>
+
+    /**
+     * BR-SAL-043: takes the goods of [document]'s `DEVOLUCION_VENTA` movements out again with `ANULACION_DEVOLUCION_VENTA` movements
+     * dated [date], each of its return's quantity and value (the trigger takes the value), in product id order and, for one product,
+     * newest return first. Refused, writing nothing, with `INV_INSUFFICIENT_STOCK` when the goods were sold since or
+     * `INV_RETURN_STOCK_VALUE` when the stock holds less value than the return, and `INV_MOVEMENT_BEFORE_LAST`, checked under the
+     * products' locks. Nothing happens when the note returned no stock.
+     */
+    fun saleNoteReturnVoid(
+        document: StockDocument,
+        date: LocalDate,
+        actor: UUID,
+    )
+
+    /**
+     * What [saleNoteReturnVoid] would refuse, checked without writing (UC-SAL-041 step 6): the products locked as it locks them, so the
+     * answer holds until the end of the caller's transaction, and the same three refusals.
+     */
+    fun saleNoteReturnVoidable(
+        document: StockDocument,
+        date: LocalDate,
     )
 
     /**

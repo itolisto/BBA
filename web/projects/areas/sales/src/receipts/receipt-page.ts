@@ -35,6 +35,7 @@ import {
   returnOffered,
   returnVoidBarred
 } from '../receipt-rules';
+import { FeeDialog, type FeeDialogData, type FeeDialogResult } from '../notes/fee-dialog';
 import { ReturnDialog, type ReturnDialogData, type ReturnDialogResult } from './return-dialog';
 import { FEL_TONE } from '../sale-rules';
 
@@ -99,6 +100,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   data-testid="return-receipt"
                   [label]="'sales.receiptPage.returnAction' | translate"
                   (clicked)="openReturn(r, 'record')"
+                />
+              }
+              @if (feeOffered(r)) {
+                <bba-button
+                  variant="outlined"
+                  icon="request_quote"
+                  data-testid="charge-fee"
+                  [label]="'sales.receiptPage.feeAction' | translate"
+                  (clicked)="openFee(r)"
                 />
               }
               @if (canVoid && r.status === 'DEVUELTO' && r.return) {
@@ -473,6 +483,7 @@ export class ReceiptPage {
   protected readonly canSales = this.session.can('sale.read');
   protected readonly canCustomers = this.session.can('customer.read');
   private readonly canReturn = this.session.can('receipt.return');
+  private readonly canFee = this.session.can('customer_note.create') && this.session.can('bank.read');
   protected readonly canBlock = this.session.can('customer.block');
   protected readonly canBank = this.session.can('bank.read');
   private readonly dialog = inject(MatDialog);
@@ -549,6 +560,21 @@ export class ReceiptPage {
 
   protected returnOffered(r: ReceiptResponse): boolean {
     return returnOffered(r, this.canReturn);
+  }
+
+  /** UC-SAL-029 A1: the fee of a returned cheque, for a holder of `customer_note.create` and `bank.read`, on a receipt with a live return and a bank account. */
+  protected feeOffered(r: ReceiptResponse): boolean {
+    return this.canFee && r.status === 'DEVUELTO' && !!r.return && !!r.bankAccount;
+  }
+
+  /** "Cargar comisión al cliente": the dialog requests the cargo; its page opens when it is requested. */
+  protected async openFee(r: ReceiptResponse): Promise<void> {
+    const saved = await firstValueFrom(
+      this.dialog.open<FeeDialog, FeeDialogData, FeeDialogResult>(FeeDialog, { ...dialogSize('md'), data: { receipt: r } }).afterClosed()
+    );
+    if (!saved) return;
+    this.toast.success('sales.fee.done', { number: saved.number });
+    void this.router.navigate(['/ventas/notas-de-cargo-y-abono', saved.id]);
   }
 
   protected returnTone(status: ReturnStatus) {
