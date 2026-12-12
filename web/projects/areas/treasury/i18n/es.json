@@ -1152,7 +1152,7 @@
       "edit": "Editar",
       "close": "Cerrar fondo",
       "closeBlock": {
-        "balance": "El fondo se cierra con saldo en libros cero: retire primero el saldo con una partida.",
+        "balance": "El fondo se cierra con saldo en libros cero: mientras tenga saldo no puede cerrarse.",
         "open": "El fondo tiene comprobantes abiertos: repóngalos o descártelos antes de cerrarlo."
       },
       "data": "Datos",

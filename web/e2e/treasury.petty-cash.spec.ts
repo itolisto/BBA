@@ -1,12 +1,13 @@
 import { type Page, expect, test } from '@playwright/test';
 import { openMenuEntry } from './support/menu';
-import { closeFund, createFund, freeAccount } from './support/petty-cash';
+import { closeFund, createFund, freeAccount, sharedFund } from './support/petty-cash';
 import { confirmDialog, pick } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 
-// Slice 14c-3, the screens of the petty-cash funds (UC-TRE-032..035, BR-TRE-019). What a spec creates it closes in `finally`, while
-// the fund's ledger balance is 0 (support/petty-cash.ts).
+// Slice 14c-3, the screens of the petty-cash funds (UC-TRE-032..035, BR-TRE-019). A fund keeps its cash account even closed, so
+// only the two specs about creating and closing a fund make their own (what they create they close in `finally`, while its ledger
+// balance is 0); the others read the shared active fund (support/petty-cash.ts).
 
 const idOf = (page: Page): string => page.url().split('?')[0].split('/').pop()!;
 
@@ -42,27 +43,18 @@ test.describe('UC-TRE-034 Create a petty-cash fund', () => {
 test.describe('UC-TRE-032 List the petty-cash funds', () => {
   test('TC-TRE-032-02 the list shows the active funds and opens a fund', async ({ page }) => {
     await signIn(page, USERS.admin);
-    let fundId: string | null = null;
-    try {
-      const fund = await createFund(page, `Caja chica lista e2e ${Date.now()}`, 300_000);
-      fundId = fund.id;
-      await page.goto('/tesoreria/cajas-chicas');
-      const row = page.getByTestId('funds').locator(`tr[data-id="${fund.id}"]`);
-      await expect(row).toBeVisible();
-      await expect(row.getByTestId('fund-status')).toHaveText('Activo');
-      await expect(row.getByTestId('fund-amount')).toHaveText('3,000.00');
-      await row.getByTestId('fund-link').click();
-      await expect(page).toHaveURL(new RegExp(`/tesoreria/cajas-chicas/${fund.id}$`));
-
-      // Once closed, the fund leaves the default list and shows under "Cerrado".
-      await closeFund(page, fund.id);
-      await page.goto('/tesoreria/cajas-chicas');
-      await expect(page.getByTestId('funds').locator(`tr[data-id="${fund.id}"]`)).toHaveCount(0);
-      await page.goto('/tesoreria/cajas-chicas?estado=CERRADO');
-      await expect(page.getByTestId('funds').locator(`tr[data-id="${fund.id}"]`)).toBeVisible();
-    } finally {
-      await closeFund(page, fundId);
-    }
+    const fund = await sharedFund(page);
+    await page.goto('/tesoreria/cajas-chicas');
+    const row = page.getByTestId('funds').locator(`tr[data-id="${fund.id}"]`);
+    await expect(row).toBeVisible();
+    await expect(row.getByTestId('fund-status')).toHaveText('Activo');
+    await expect(row.getByTestId('fund-amount')).toHaveText('3,000.00');
+    // Closed funds are not in the default list: they show under "Cerrado".
+    await page.goto('/tesoreria/cajas-chicas?estado=CERRADO');
+    await expect(page.getByTestId('funds').locator(`tr[data-id="${fund.id}"]`)).toHaveCount(0);
+    await page.goto('/tesoreria/cajas-chicas');
+    await row.getByTestId('fund-link').click();
+    await expect(page).toHaveURL(new RegExp(`/tesoreria/cajas-chicas/${fund.id}$`));
   });
 });
 
@@ -70,29 +62,23 @@ test.describe('UC-TRE-033 See a petty-cash fund', () => {
   test('TC-TRE-033-02 the fund page shows its position and the actions of who may', async ({ page, browser }) => {
     await signIn(page, USERS.admin);
     const treasury = await personPage(browser, USERS.treasury);
-    let fundId: string | null = null;
-    try {
-      const fund = await createFund(page, `Caja chica página e2e ${Date.now()}`, 200_000);
-      fundId = fund.id;
-      await page.goto(`/tesoreria/cajas-chicas/${fund.id}`);
-      await expect(page.getByTestId('fund-position')).toBeVisible();
-      await expect(page.getByTestId('fund-open-vouchers')).toHaveText('0.00');
-      await expect(page.getByTestId('fund-lacks')).toHaveText('2,000.00');
-      await expect(page.getByTestId('fund-vouchers')).toHaveCount(0);
-      // The administrator configures; with nothing open the fund is not replenished, but it may be restored.
-      await expect(page.getByTestId('edit-fund')).toBeVisible();
-      await expect(page.getByTestId('close-fund')).toBeEnabled();
-      await expect(page.getByTestId('replenish')).toHaveCount(0);
-      await expect(page.getByTestId('restore')).toBeVisible();
+    const fund = await sharedFund(page);
+    await page.goto(`/tesoreria/cajas-chicas/${fund.id}`);
+    await expect(page.getByTestId('fund-position')).toBeVisible();
+    await expect(page.getByTestId('fund-open-vouchers')).toHaveText('0.00');
+    await expect(page.getByTestId('fund-lacks')).toHaveText('3,000.00');
+    await expect(page.getByTestId('fund-vouchers')).toHaveCount(0);
+    // The administrator configures; with nothing open the fund is not replenished, but it may be restored.
+    await expect(page.getByTestId('edit-fund')).toBeVisible();
+    await expect(page.getByTestId('close-fund').locator('button')).toBeEnabled();
+    await expect(page.getByTestId('replenish')).toHaveCount(0);
+    await expect(page.getByTestId('restore')).toBeVisible();
 
-      // The treasurer reads the fund and records vouchers, but does not configure it.
-      await treasury.goto(`/tesoreria/cajas-chicas/${fund.id}`);
-      await expect(treasury.getByTestId('new-voucher')).toBeVisible();
-      await expect(treasury.getByTestId('edit-fund')).toHaveCount(0);
-      await expect(treasury.getByTestId('close-fund')).toHaveCount(0);
-    } finally {
-      await closeFund(page, fundId);
-    }
+    // The treasurer reads the fund and records vouchers, but does not configure it.
+    await treasury.goto(`/tesoreria/cajas-chicas/${fund.id}`);
+    await expect(treasury.getByTestId('new-voucher')).toBeVisible();
+    await expect(treasury.getByTestId('edit-fund')).toHaveCount(0);
+    await expect(treasury.getByTestId('close-fund')).toHaveCount(0);
   });
 });
 
