@@ -1,6 +1,7 @@
 package com.bbacore.platform.export
 
 import com.bbacore.platform.api.export.CompanyExporter
+import com.bbacore.platform.api.export.Csv
 import com.bbacore.platform.api.export.ExportClaims
 import com.bbacore.platform.api.export.ExportPart
 import com.bbacore.platform.api.export.ExportSummary
@@ -123,6 +124,11 @@ internal class CompanyExporterImpl(
                                 mapOf(
                                     "schemaVersion" to 1,
                                     "generatedAt" to clock.instant().toString(),
+                                    "csv" to
+                                        "UTF-8, comma-separated, CRLF; numbers, booleans, dates and instants as the database prints " +
+                                        "them; every other cell quoted, and a text cell that starts with = + - or @ (after blanks), " +
+                                        "a tab or a line break has an apostrophe in front so a spreadsheet never runs it as a " +
+                                        "formula: remove it when loading the file back",
                                     "company" to company,
                                     "tables" to
                                         counts.map { (table, entry) ->
@@ -197,7 +203,7 @@ internal class CompanyExporterImpl(
             "SELECT ${plan.columns.joinToString(", ") { "\"$it\"" }} FROM \"${plan.table}\" WHERE tenant_id = ? " +
                 "ORDER BY ${plan.orderBy.joinToString(", ") { "\"$it\"" }}"
         val writer = BufferedWriter(OutputStreamWriter(out, StandardCharsets.UTF_8))
-        writer.write(plan.columns.joinToString(",") { csv(it) })
+        writer.write(plan.columns.joinToString(","))
         writer.write("\r\n")
         var count = 0L
         connection.prepareStatement(select).use { statement ->
@@ -208,7 +214,7 @@ internal class CompanyExporterImpl(
                 while (rs.next()) {
                     for (index in 1..plan.columns.size) {
                         if (index > 1) writer.write(",")
-                        value(rs, index, types[index - 1])?.let { writer.write(csv(it)) }
+                        value(rs, index, types[index - 1])?.let { writer.write(if (types[index - 1] in PLAIN) it else Csv.text(it)) }
                     }
                     writer.write("\r\n")
                     count++
@@ -232,14 +238,6 @@ internal class CompanyExporterImpl(
             else -> rs.getString(index)
         }
 
-    /** RFC 4180: a value with a comma, a quote or a line break is quoted; an empty string is `""`, so it differs from null. */
-    private fun csv(value: String): String =
-        if (value.isEmpty() || value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
-            "\"" + value.replace("\"", "\"\"") + "\""
-        } else {
-            value
-        }
-
     /** The zip entry's digest stream must not close the zip. */
     private class NonClosing(
         private val zip: ZipOutputStream,
@@ -259,6 +257,30 @@ internal class CompanyExporterImpl(
 
     private companion object {
         const val FETCH_SIZE = 2_000
+
+        /**
+         * Column types written as the database prints them, unquoted: numbers (a negative amount starts with `-` and is a number, not a
+         * formula), booleans, dates and instants. Every other value is a text cell: quoted, and neutralised when a spreadsheet could run
+         * it as a formula (`Csv.text`), so such a cell carries a leading apostrophe, which a re-import removes (said in the manifest).
+         */
+        val PLAIN =
+            setOf(
+                Types.BIGINT,
+                Types.INTEGER,
+                Types.SMALLINT,
+                Types.TINYINT,
+                Types.NUMERIC,
+                Types.DECIMAL,
+                Types.DOUBLE,
+                Types.FLOAT,
+                Types.REAL,
+                Types.BIT,
+                Types.BOOLEAN,
+                Types.DATE,
+                Types.TIME,
+                Types.TIMESTAMP,
+                Types.TIMESTAMP_WITH_TIMEZONE,
+            )
 
         /** Rows between two reports of progress: renews the job's lease while one large table is written. */
         const val HEARTBEAT_ROWS = 20_000L

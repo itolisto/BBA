@@ -109,6 +109,7 @@ class JobApiTest : AuthApiTest() {
         }
         refused("a finished job never changes", "UPDATE job SET progress_done = 5, version = version + 1 WHERE id = '$id'")
         refused("a row is never deleted", "DELETE FROM job WHERE id = '$id'")
+        refused("never truncated", "TRUNCATE job, company_export")
         refused("id, tenant, type and creator never change", "UPDATE job SET type = 'OTRO', version = version + 1 WHERE id = '$id'")
         val open = enqueue(client)
         refused("bumps the version by one", "UPDATE job SET status = 'RUNNING', claimed_until = now() WHERE id = '$open'")

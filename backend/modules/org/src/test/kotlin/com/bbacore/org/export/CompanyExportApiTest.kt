@@ -262,6 +262,7 @@ class CompanyExportApiTest : AbstractApiTest() {
             assertTrue(message != null && message.contains(expect), "${sql.toList()}: $message")
         }
         refused("a row is never deleted", "DELETE FROM company_export WHERE id = '$id'")
+        refused("never truncated", "TRUNCATE company_export")
         refused(
             "id, tenant, job and requester never change",
             "UPDATE company_export SET requested_by = gen_random_uuid(), version = version + 1 WHERE id = '$id'",

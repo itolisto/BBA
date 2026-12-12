@@ -57,7 +57,10 @@ class ExportCoverageTest : AbstractIntegrationTest() {
     fun `TC-ORG-005-05 a whole export of two companies holds only the asked company's rows and no secret`() {
         val tenant = TestTenants.create("Empresa Uno")
         val other = TestTenants.create("Empresa Dos")
-        TestDimensions.branch(tenant, TestDimensions.region(tenant, "01"), "0101", "Sucursal Uno")
+        val region = TestDimensions.region(tenant, "01")
+        TestDimensions.branch(tenant, region, "0101", "Sucursal Uno")
+        // A text cell a spreadsheet would run as a formula (the security review of 2026-12-11).
+        TestDimensions.branch(tenant, region, "0102", "=HYPERLINK(\"http://x\")")
         TestDimensions.branch(other, TestDimensions.region(other, "02"), "0201", "Sucursal Dos")
         val target = Files.createTempFile("export-coverage-", ".zip")
         try {
@@ -84,6 +87,9 @@ class ExportCoverageTest : AbstractIntegrationTest() {
                 files.keys,
             )
             assertTrue(files.getValue("branch.csv").contains("Sucursal Uno"))
+            assertTrue(files.getValue("branch.csv").contains("\"'=HYPERLINK(\"\"http://x\"\")\""), "a formula-looking cell is neutralised")
+            assertFalse(files.getValue("branch.csv").contains(",\"=HYPERLINK"), "no cell starts with an unneutralised formula")
+            assertTrue(files.getValue("manifest.json").contains("csv"))
             assertFalse(files.values.any { it.contains(other.toString()) || it.contains("Sucursal Dos") || it.contains("Empresa Dos") })
             val secret = Regex("hash|token|secret|password|proof|passwd")
             files.filterKeys { it.endsWith(".csv") }.forEach { (name, text) ->

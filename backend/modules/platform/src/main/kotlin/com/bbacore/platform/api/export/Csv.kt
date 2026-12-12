@@ -26,11 +26,7 @@ class Csv {
             null -> ""
             is Cell -> cell.text
             is Number -> cell.toString()
-            else -> {
-                val value = cell.toString()
-                val safe = if (startsFormula(value)) "'$value" else value
-                "\"" + safe.replace("\"", "\"\"") + "\""
-            }
+            else -> text(cell.toString())
         }
 
     fun toBytes(): ByteArray = BOM + text.toString().toByteArray(StandardCharsets.UTF_8)
@@ -59,6 +55,15 @@ class Csv {
         val MEDIA_TYPE: MediaType = MediaType("text", "csv", StandardCharsets.UTF_8)
         private val BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
         private const val FORMULA_STARTS = "=+-@"
+
+        /**
+         * One text cell in its final form: quoted, its quotes doubled, with an apostrophe in front when a spreadsheet could read it as a
+         * formula ([startsFormula]). The one place that does it: the reports' CSV and the company's export both go through it.
+         */
+        fun text(value: String): String {
+            val safe = if (startsFormula(value)) "'$value" else value
+            return "\"" + safe.replace("\"", "\"\"") + "\""
+        }
 
         /**
          * Whether a spreadsheet could read [value] as a formula: its first character after any leading blanks is one of

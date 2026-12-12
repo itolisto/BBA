@@ -109,3 +109,4 @@ $$;
 
 CREATE TRIGGER company_export_guard_tg BEFORE INSERT OR UPDATE ON company_export FOR EACH ROW EXECUTE FUNCTION company_export_guard();
 CREATE TRIGGER company_export_no_delete_tg BEFORE DELETE ON company_export FOR EACH ROW EXECUTE FUNCTION refuse_delete();
+CREATE TRIGGER company_export_no_truncate_tg BEFORE TRUNCATE ON company_export FOR EACH STATEMENT EXECUTE FUNCTION refuse_truncate();
