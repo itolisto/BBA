@@ -114,18 +114,20 @@ class ImportFileApiTest : AbstractApiTest() {
         rubro: String = "MERCADERIA",
         product: UUID = c.p1,
         quantity: Long = 1000,
+        unitPrice: Long = 10_000,
+        extra: String = "",
     ): ResultActions {
         val line =
             if (rubro == "MERCADERIA") {
                 """{"kind":"IMPORTACION","rubro":"MERCADERIA","productId":"$product",""" +
-                    """"description":"Mercadería","quantity":$quantity,"unitPrice":10000}"""
+                    """"description":"Mercadería","quantity":$quantity,"unitPrice":$unitPrice}"""
             } else {
                 """{"kind":"IMPORTACION","rubro":"$rubro","description":"Costo","quantity":1000,"unitPrice":2500}"""
             }
         val body =
             """{"supplierId":"$exporter","dteType":"NOFEL","dteSeries":"A1","dteNumber":"${System.nanoTime()}",""" +
                 """"invoiceDate":"${c.today()}",""" +
-                """"branchId":"${c.b1}","vatCredit":false,"currency":"USD",""" + (file?.let { """"importFileId":"$it",""" } ?: "") +
+                """"branchId":"${c.b1}","vatCredit":false,"currency":"USD",""" + extra + (file?.let { """"importFileId":"$it",""" } ?: "") +
                 """"supportFileId":"${support(exporter)}","lines":[$line]}"""
         return c.accountant.post(INVOICES, body, key())
     }
@@ -809,14 +811,17 @@ class ImportFileApiTest : AbstractApiTest() {
     private val transfers = "/api/v1/stock-transfers"
 
     /** The product's stock moved out of the file's branch to the second one, at the average cost: what the close brought is then sold. */
-    private fun Desk.transferOut(quantity: Long) {
+    private fun Desk.transferOut(
+        quantity: Long,
+        product: UUID = c.p1,
+    ) {
         val requester = signedIn(c.tenant, "stock_transfer.create", "stock_transfer.read", "stock.read")
         val approver = signedIn(c.tenant, "stock_transfer.approve", "stock_transfer.read", "stock.read")
         val id =
             requester
                 .post(
                     transfers,
-                    """{"originBranchId":"${c.b1}","destinationBranchId":"${c.b2}","productId":"${c.p1}","quantity":$quantity}""",
+                    """{"originBranchId":"${c.b1}","destinationBranchId":"${c.b2}","productId":"$product","quantity":$quantity}""",
                     key(),
                 ).andExpect(status().isCreated)
                 .read<String>("$.id")
@@ -952,6 +957,162 @@ class ImportFileApiTest : AbstractApiTest() {
         d.c.void(id).andExpect(status().isOk)
         assertEquals("VOIDED", d.c.entryOf(id)["status"])
         assertTrue(d.c.drift().isEmpty())
+    }
+
+    /** A closed file of two products with unequal bases: 10 units for US$ 1000 and 3 units for US$ 333.33. */
+    private fun Desk.closedTwo(): String {
+        rate("7.65")
+        val body =
+            """{"supplierId":"$exporter","branchId":"${c.b1}","fileDate":"${c.today()}","shipmentRef":"BL-2","lines":[""" +
+                """{"productId":"${c.p1}","quantity":10000,"amountUsd":100000},""" +
+                """{"productId":"${c.p2}","quantity":3000,"amountUsd":33333}]}"""
+        val file = open(body)
+        duca(file, dai = 50_000, iva = 120_000).andExpect(status().isCreated)
+        val reviewer = signedIn(c.tenant, "supplier_invoice.read", "supplier_invoice.post")
+        listOf(
+            invoice(file, "MERCADERIA", c.p1, quantity = 10_000),
+            invoice(file, "MERCADERIA", c.p2, quantity = 3_000, unitPrice = 11_111),
+            invoice(file, "FLETE_INTERNACIONAL"),
+        ).forEach {
+            val id = it.andExpect(status().isCreated).read<String>("$.id")
+            reviewer.post("/api/v1/supplier-invoices/$id/support/review", "", ifMatch(c.version(id))).andExpect(status().isOk)
+        }
+        val tick =
+            """{"rubrosReviewed":["SEGURO","AGENTE_ADUANERO","TRANSPORTE_LOCAL","IMPUESTOS_NO_RECUPERABLES","OTROS_COSTOS"]}"""
+        buyer.patch("$files/$file", tick, "\"${version(file)}\"").andExpect(status().isOk)
+        signedIn(c.tenant, "import_file.read", "import_file.close")
+            .post("$files/$file/close", "", ifMatch(version(file)))
+            .andExpect(status().isOk)
+        signedIn(c.tenant, "import_file.read", "import_file.approve")
+            .post("$files/$file/close/approve", "", ifMatch(version(file)))
+            .andExpect(status().isOk)
+        c.role("COST_OF_SALES", "511010101")
+        return file
+    }
+
+    @Test
+    fun `TC-PAY-003-97 a cost after the close of two lines spreads by base and splits half up, as the database recomputes it`() {
+        val d = desk()
+        val file = d.closedTwo()
+        // 6 of the first line's 10 units stay, 2 of the second's 3: 0.6 and 2/3 of each share, half up.
+        d.transferOut(4_000, d.c.p1)
+        d.transferOut(1_000, d.c.p2)
+        // A cost of US$ 25 at 7.65 (19125 cents), spread over two bases that leave cents to the remainders.
+        val id = d.lateCost(file)
+        val lines = d.c.query("SELECT line_no, quantity, base_gtq FROM import_file_line WHERE file_id = ?::uuid ORDER BY line_no", file)
+        val cost = (d.c.query("SELECT base_total FROM supplier_invoice WHERE id = ?::uuid", id).single()["base_total"] as Number).toLong()
+        val shares = ImportControlPanel.allocate(lines.map { (it["base_gtq"] as Number).toLong() }, cost)
+        assertEquals(cost, shares.sum())
+        val split =
+            d.c.query(
+                "SELECT line_no, share, on_hand, stock_part, sold_part FROM import_late_cost WHERE invoice_id = ?::uuid ORDER BY line_no",
+                id,
+            )
+        assertEquals(2, split.size)
+        val held = listOf(6_000L, 2_000L)
+        split.forEachIndexed { index, row ->
+            val quantity = (lines[index]["quantity"] as Number).toLong()
+            val kept = (2 * shares[index] * minOf(held[index], quantity) + quantity) / (2 * quantity)
+            assertEquals(shares[index], (row["share"] as Number).toLong(), "share of line ${index + 1}")
+            assertEquals(held[index], (row["on_hand"] as Number).toLong())
+            assertEquals(kept, (row["stock_part"] as Number).toLong(), "stock part of line ${index + 1}")
+            assertEquals(shares[index] - kept, (row["sold_part"] as Number).toLong())
+        }
+        assertTrue(split.sumOf { (it["sold_part"] as Number).toLong() } > 0, "a sold part reaches the cost of sales")
+        // The entry is the split: a debit per product with stock, one for the sold parts, the credit of the whole.
+        val entry = d.c.entryLines(d.c.entryOf(id)["id"])
+        assertEquals(cost, entry.sumOf { (it["debit"] as Number).toLong() })
+        assertEquals(cost, entry.sumOf { (it["credit"] as Number).toLong() })
+        assertEquals(listOf(Codes.INVENTORY, Codes.INVENTORY, "511010101", Codes.OTHER_PAYABLES), entry.map { it["code"] })
+        assertTrue(d.c.drift().isEmpty())
+        d.c.void(id).andExpect(status().isOk)
+        assertTrue(d.c.drift().isEmpty())
+    }
+
+    @Test
+    fun `TC-PAY-003-98 the cost of sales line carries the invoice's dimensions when the account requires them`() {
+        val d = desk()
+        val file = d.closed()
+        d.transferOut(4_000)
+        val account = d.c.account("511010101")
+        d.c.owner(
+            "UPDATE account SET require_cost_center = true, require_business_line = true, version = version + 1 WHERE id = '$account'",
+        )
+        // With no dimension on the invoice the ledger refuses the cost of sales line, as it does any line.
+        d.invoice(file, "SEGURO").expectError(422, "JRN_LINE_DIMENSION_REQUIRED")
+        val line = d.c.businessLine("21")
+        val extra = """"costCenterId":"${d.c.cc}","businessLineId":"$line","""
+        val id = d.invoice(file, "SEGURO", extra = extra).andExpect(status().isCreated).read<String>("$.id")
+        val sold = d.c.entryLines(d.c.entryOf(id)["id"]).single { it["code"] == "511010101" }
+        assertEquals(d.c.cc, sold["cost_center_id"])
+        assertEquals(line, sold["business_line_id"])
+    }
+
+    @Test
+    fun `TC-PUR-024-91 the database refuses a split row that is not its file's, a late flag changed and an undo with nothing to undo`() {
+        val d = desk()
+        val c = d.c
+        val file = d.closedTwo()
+        d.transferOut(4_000, c.p1)
+        val id = d.invoice(file, "SEGURO").andExpect(status().isCreated).read<String>("$.id")
+        val t = c.tenant
+
+        fun broken(
+            fragment: String,
+            vararg sql: String,
+        ) {
+            val message = c.ownerError(*sql)
+            assertTrue(message?.contains(fragment) == true, "expected '$fragment' for: ${sql.toList()}, got: $message")
+        }
+        val noDelete = "ALTER TABLE import_late_cost DISABLE TRIGGER import_late_cost_no_delete_tg"
+        val columns = "tenant_id, invoice_id, file_id, line_no, product_id, share, on_hand, stock_part, sold_part, created_at, created_by"
+
+        // A row written again is checked as a new one: the product, the file and the stock on hand are the file's and the stock's.
+        fun rewrite(change: String) =
+            "WITH gone AS (DELETE FROM import_late_cost WHERE invoice_id = '$id' AND line_no = 1 RETURNING *) " +
+                "INSERT INTO import_late_cost ($columns) SELECT $change FROM gone"
+
+        val same = "tenant_id, invoice_id, file_id, line_no, product_id, share, on_hand, stock_part, sold_part, created_at, created_by"
+        broken("on-hand quantity is the stock at the file's branch", noDelete, rewrite(same.replace(" on_hand,", " on_hand + 1,")))
+        broken("is one line of the file, of its product", noDelete, rewrite(same.replace(" product_id,", " '${c.p2}',")))
+        broken("belongs to a posted cost document of its file", noDelete, rewrite(same.replace(" file_id,", " '${UUID.randomUUID()}',")))
+        // The late flag is written once with the document, and a late document names its file.
+        broken("is not a change of BR-PAY-011", "UPDATE supplier_invoice SET late_cost = false, version = version + 1 WHERE id = '$id'")
+        broken(
+            "supplier_invoice_late_cost_ck",
+            "ALTER TABLE supplier_invoice DISABLE TRIGGER supplier_invoice_guard_tg",
+            "UPDATE supplier_invoice SET import_file_id = NULL WHERE id = '$id'",
+        )
+        // The agreement's own clauses, called as the commit calls them.
+        val agrees = "SELECT import_late_cost_agrees('$t', '$id')"
+        broken(
+            "its split has one row for each line of the file",
+            noDelete,
+            "DELETE FROM import_late_cost WHERE invoice_id = '$id' AND line_no = 2",
+            agrees,
+        )
+        broken(
+            "a voided cost after the close takes each late cost back",
+            "ALTER TABLE supplier_invoice DISABLE TRIGGER supplier_invoice_guard_tg",
+            "UPDATE supplier_invoice SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = '${UUID.randomUUID()}' WHERE id = '$id'",
+            agrees,
+        )
+        // The stock refuses an undo of a late cost its invoice never had.
+        val plain = c.query("SELECT id FROM supplier_invoice WHERE import_file_id = ?::uuid AND NOT late_cost LIMIT 1", file).first()["id"]
+        broken(
+            "mirrors its invoice's latest COSTO_POSTERIOR not yet undone",
+            "INSERT INTO stock_movement (tenant_id, product_id, branch_id, movement_date, kind, quantity_in, quantity_out, value_in, " +
+                "value_out, " +
+                "document_type, document_id, document_number) SELECT '$t', product_id, branch_id, movement_date, " +
+                "'ANULACION_COSTO_POSTERIOR', 0, 0, 0, 1, 'SUPPLIER_INVOICE', '$plain', document_number FROM stock_movement WHERE document_id = '$id'",
+        )
+        // A cost document of another branch than its file's is refused whoever writes it.
+        broken(
+            "of a closed file's supplier, at its branch",
+            "ALTER TABLE supplier_invoice DISABLE TRIGGER supplier_invoice_guard_tg",
+            "UPDATE supplier_invoice SET branch_id = '${c.b2}' WHERE id = '$id'",
+        )
+        assertTrue(c.drift().isEmpty())
     }
 
     @Test

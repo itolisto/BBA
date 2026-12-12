@@ -661,6 +661,8 @@ export class ImportDocumentPage implements OnInit {
 
   protected addLine(): Line {
     const row = newLine();
+    // A closed file takes no merchandise (BR-PUR-024): a new line starts as a cost.
+    if (this.afterClose()) row.controls.rubro.setValue(COST_RUBROS[0]);
     // A cost names no product (BR-PUR-016): the field is dropped and not required.
     row.controls.rubro.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((rubro) => {
       const goods = rubro === MERCHANDISE;

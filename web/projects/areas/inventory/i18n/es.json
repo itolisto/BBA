@@ -37,6 +37,7 @@
       "AJUSTE_SALIDA": "Ajuste de inventario: salida",
       "DEVOLUCION_COMPRA": "Devolución de compra",
       "ANULACION_DEVOLUCION_COMPRA": "Anulación de devolución de compra",
+      "IMPORTACION": "Ingreso por importación",
       "COSTO_POSTERIOR": "Costo posterior de importación",
       "ANULACION_COSTO_POSTERIOR": "Anulación de costo posterior"
     },
