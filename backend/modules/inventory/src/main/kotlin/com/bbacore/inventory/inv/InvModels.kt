@@ -39,6 +39,10 @@ internal enum class MovementKind {
     DEVOLUCION_COMPRA,
     ANULACION_DEVOLUCION_COMPRA,
 
+    /** A sale's credit note's return of sold goods and its undo (BR-SAL-039, slice 15d stage 3), written by `StockEntries`. */
+    DEVOLUCION_VENTA,
+    ANULACION_DEVOLUCION_VENTA,
+
     /** An import file's close brings its merchandise into stock at its landed cost (BR-PUR-019, slice 16d). */
     IMPORTACION,
 
