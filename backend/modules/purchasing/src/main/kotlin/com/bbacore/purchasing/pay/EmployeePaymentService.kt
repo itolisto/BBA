@@ -1,0 +1,578 @@
+package com.bbacore.purchasing.pay
+
+import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.Subject
+import com.bbacore.approval.api.SubjectType
+import com.bbacore.audit.api.AuditActor
+import com.bbacore.audit.api.AuditEvent
+import com.bbacore.audit.api.AuditSeverity
+import com.bbacore.audit.api.AuditWriter
+import com.bbacore.kernel.UuidV7
+import com.bbacore.ledger.api.DocumentRef
+import com.bbacore.ledger.api.DocumentType
+import com.bbacore.ledger.api.PostingCommand
+import com.bbacore.ledger.api.PostingLine
+import com.bbacore.ledger.api.PostingPurpose
+import com.bbacore.ledger.api.Postings
+import com.bbacore.ledger.api.SystemAccounts
+import com.bbacore.ledger.api.refuseVoidByAuthor
+import com.bbacore.numbering.api.NumberSequences
+import com.bbacore.partners.api.EmployeeRef
+import com.bbacore.partners.api.Employees
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
+import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.security.CurrentSession
+import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.treasury.api.BankAccounts
+import com.bbacore.treasury.api.BankReferences
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * UC-PAY-006..011 as revised by slice 14c-2 (BR-PAY-044): a payment to an employee. It lives in the supplier payments' table
+ * (`payee_kind` `EMPLOYEE`) but is served apart, so a supplier payment's answers never meet a payment with no supplier. It holds only
+ * `ANTICIPO` lines, each paying one `EMPLEADO` advance whole (BR-PAY-045); the employee must be active and, for an ACH or electronic
+ * payment, have bank details another person verified (BR-SUP-023); the payee's fingerprint is the employee's bank details
+ * (BR-PAY-020). The approval, by another person through the engine's one-step round (BR-APR-002), posts Dr each advance's account,
+ * Cr the bank. Lock order (UseCase-PAY.md): the employee, then the advances in id order. `FONDO` and `AJUSTE` lines are not built
+ * (14c-3 and backlog).
+ */
+@Service
+internal class EmployeePaymentService(
+    private val jdbc: JdbcClient,
+    private val employees: Employees,
+    private val bankAccounts: BankAccounts,
+    private val approvals: Approvals,
+    private val numbers: NumberSequences,
+    private val postings: Postings,
+    private val systemAccounts: SystemAccounts,
+    private val bankReferences: BankReferences,
+    private val advances: AdvanceService,
+    private val payments: SupplierPaymentService,
+    private val audit: AuditWriter,
+    private val clock: Clock,
+) {
+    private class Row(
+        val id: UUID,
+        val number: String,
+        val status: PaymentStatus,
+        val employeeId: UUID,
+        val bankAccountId: UUID,
+        val bankLedgerAccountId: UUID,
+        val method: PaymentMethod,
+        val reference: String?,
+        val paymentDate: LocalDate,
+        val bankAmount: Long,
+        val roundId: UUID,
+        val entryId: UUID?,
+        val fingerprint: String?,
+        val version: Long,
+        val createdBy: UUID,
+    )
+
+    /** UC-PAY-006 as revised: one employee payment, with the advances it pays. */
+    @Transactional(readOnly = true)
+    fun get(id: UUID): EmployeePaymentResponse = response(find(id, lock = false) ?: throw notFound())
+
+    /** UC-PAY-008 as revised, in the transaction of the idempotent request. */
+    @Transactional
+    fun prepare(
+        command: EmployeePaymentCommand,
+        session: CurrentSession,
+    ): EmployeePaymentResponse {
+        val errors = mutableListOf<FieldError>()
+        // The employee, locked; then the advances in id order (the order of every payment writer).
+        val employee = employees.lock(command.employeeId)
+        if (employee == null) errors += FieldError(EMPLOYEE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
+        val advanceRows = advances.lockAll(command.advanceIds)
+        command.advanceIds.forEachIndexed { index, advanceId ->
+            if (advanceId !in advanceRows) errors += FieldError("advanceIds[$index]", FieldErrorCode.REFERENCE_NOT_FOUND)
+        }
+        val bank = bankAccounts.find(listOf(command.bankAccountId), forShare = true)[command.bankAccountId]
+        when {
+            bank == null -> errors += FieldError(BANK_ACCOUNT_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
+            !bank.active -> errors += FieldError(BANK_ACCOUNT_ID, FieldErrorCode.REFERENCE_INACTIVE)
+            bank.currency != SupplierPaymentService.CURRENCY_GTQ ->
+                errors +=
+                    FieldError(
+                        BANK_ACCOUNT_ID,
+                        FieldErrorCode.NOT_ALLOWED_VALUE,
+                        mapOf(
+                            "allowed" to listOf(SupplierPaymentService.CURRENCY_GTQ),
+                        ),
+                    )
+        }
+        if (command.method == PaymentMethod.TRANSFERENCIA) {
+            errors += FieldError(METHOD, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to ALLOWED_METHODS.map { it.name }))
+        }
+        if (command.method == PaymentMethod.CHEQUE && command.reference == null) errors += FieldError(REFERENCE, FieldErrorCode.REQUIRED)
+        val latest = advanceRows.values.maxOfOrNull { it.advanceDate }
+        if (latest != null && command.paymentDate.isBefore(latest)) {
+            errors += FieldError(PAYMENT_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to latest.toString()))
+        }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        checkNotNull(employee)
+        checkNotNull(bank)
+        checkEmployee(employee, command.method)
+        checkAdvances(advanceRows.values, employee.id, own = null)
+        val advancesAccount = advancesAccountFor(advanceRows.values)
+        payments.checkAdvanceAccounts(advanceRows.values, advancesAccount)
+        payments.checkDestination(command.method, bank.bankCode, employee.bankCode)
+        if (command.method == PaymentMethod.CHEQUE) {
+            payments
+                .chequeHolder(
+                    command.bankAccountId,
+                    SupplierPaymentService.keyOf(command.method, checkNotNull(command.reference)),
+                )?.let {
+                    throw ApiException(PayErrorCode.PAY_CHEQUE_DUPLICATE, mapOf("payment" to it))
+                }
+        }
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        SupplierPaymentService.voucherKindOf(command.method)?.let { kind ->
+            command.reference?.let {
+                bankReferences.claim(
+                    bank.id,
+                    kind,
+                    it,
+                    DocumentRef(DocumentType.SUPPLIER_PAYMENT, id),
+                    session.userId,
+                )
+            }
+        }
+        val number = numbers.next(SupplierPaymentService.SERIES, command.paymentDate.year)
+        val round = approvals.submit(Subject(SubjectType.PAYMENT, id), session.userId)
+        val tenant = TenantContext.require()
+        val ordered = advanceRows.values.sortedBy { it.number }
+        val bankAmount = ordered.sumOf { it.amount }
+        jdbc
+            .sql(
+                "INSERT INTO supplier_payment (id, tenant_id, number, payee_kind, employee_id, bank_account_id, bank_ledger_account_id, " +
+                    "method, reference, payment_date, total, isr_total, bank_amount, line_count, notes, current_round_id, " +
+                    "payee_fingerprint, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, 'EMPLOYEE', " +
+                    ":employee, :bank, :ledger, :method, :reference, :date, 0, 0, :bankAmount, :lineCount, :notes, :round, :payee, " +
+                    ":now, :user, :now, :user)",
+            ).params(
+                mapOf(
+                    "id" to id,
+                    "tenant" to tenant,
+                    "number" to number,
+                    "employee" to employee.id,
+                    "bank" to bank.id,
+                    "ledger" to bank.ledgerAccountId,
+                    "method" to command.method.name,
+                    "reference" to command.reference,
+                    "date" to command.paymentDate,
+                    "bankAmount" to bankAmount,
+                    "lineCount" to ordered.size,
+                    "notes" to command.notes,
+                    "round" to round.id,
+                    "payee" to fingerprintOf(employee),
+                    "now" to now.toSqlTimestamp(),
+                    "user" to session.userId,
+                ),
+            ).update()
+        ordered.forEachIndexed { index, advance ->
+            jdbc
+                .sql(
+                    "INSERT INTO supplier_payment_line (tenant_id, payment_id, line_no, kind, advance_id, amount, isr_suggested, " +
+                        "isr_amount) VALUES (:tenant, :payment, :lineNo, 'ANTICIPO', :advance, :amount, 0, 0)",
+                ).param("tenant", tenant)
+                .param("payment", id)
+                .param("lineNo", index + 1)
+                .param("advance", advance.id)
+                .param("amount", advance.amount)
+                .update()
+        }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "supplier_payment.prepare",
+                entityType = ENTITY,
+                entityId = id,
+                after =
+                    mapOf(
+                        "number" to number,
+                        "status" to PaymentStatus.PENDIENTE_APROBACION.name,
+                        "employee" to employee.code,
+                        "bankAccount" to bank.name,
+                        "method" to command.method.name,
+                        "reference" to command.reference,
+                        "paymentDate" to command.paymentDate.toString(),
+                        "bankAmount" to bankAmount,
+                        "advances" to ordered.map { mapOf("advance" to it.number, "amount" to it.amount) },
+                    ),
+            ),
+        )
+        return get(id)
+    }
+
+    /** UC-PAY-009 as revised. */
+    @Transactional
+    fun approve(
+        id: UUID,
+        expectedVersion: Long,
+        session: CurrentSession,
+    ): EmployeePaymentResponse {
+        val row = pending(id, expectedVersion)
+        approvals.approve(row.roundId, session.userId)
+        val advanceIds = linesOf(id)
+        val employee = checkNotNull(employees.lock(row.employeeId)) { "a foreign key" }
+        val advanceRows = advances.lockAll(advanceIds)
+        checkEmployee(employee, row.method)
+        checkAdvances(advanceRows.values, employee.id, own = id)
+        val advancesAccount = advancesAccountFor(advanceRows.values)
+        payments.checkAdvanceAccounts(advanceRows.values, advancesAccount)
+        // BR-PAY-020: the employee's bank details are still those the payment was prepared for.
+        if (row.fingerprint == null || row.fingerprint != fingerprintOf(employee)) throw ApiException(PayErrorCode.PAY_PAYEE_CHANGED)
+        val bank = checkNotNull(bankAccounts.markUsed(row.bankAccountId, row.bankLedgerAccountId, session.userId)) { "a foreign key" }
+        if (!bank.active) throw ApiException(PayErrorCode.PAY_BANK_ACCOUNT_INACTIVE)
+        if (bank.ledgerAccountId != row.bankLedgerAccountId) throw ApiException(PayErrorCode.PAY_BANK_ACCOUNT_CHANGED)
+        payments.checkDestination(row.method, bank.bankCode, employee.bankCode)
+        val ordered = advanceRows.values.sortedBy { it.number }
+        val debits =
+            ordered.map {
+                PostingLine(
+                    accountId = it.accountId ?: checkNotNull(advancesAccount),
+                    debit = it.amount,
+                    credit = 0,
+                    description = "Anticipo ${it.number}",
+                    branchId = it.branchId,
+                )
+            }
+        val credit =
+            PostingLine(
+                accountId = row.bankLedgerAccountId,
+                debit = 0,
+                credit = row.bankAmount,
+                description = listOfNotNull(row.method.name, row.reference).joinToString(" · "),
+            )
+        val entry =
+            postings.post(
+                PostingCommand(
+                    document = DocumentRef(DocumentType.SUPPLIER_PAYMENT, id),
+                    purpose = PostingPurpose.MAIN,
+                    type = SupplierPaymentService.ENTRY_TYPE,
+                    date = row.paymentDate,
+                    concept = "Pago ${row.number} · ${employee.name} · ${row.method.name}".take(MAX_CONCEPT),
+                    reference = row.number,
+                    lines = debits + credit,
+                    actor = session.userId,
+                ),
+            )
+        setStatus(row, "status = 'CONTABILIZADO', entry_id = :entry", mapOf("entry" to entry.id), session)
+        advanceRows.values.forEach { advances.markPaid(it, it.accountId ?: checkNotNull(advancesAccount), session) }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "supplier_payment.approve",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after =
+                    mapOf(
+                        "number" to row.number,
+                        "status" to PaymentStatus.CONTABILIZADO.name,
+                        "bankAmount" to row.bankAmount,
+                        "advances" to ordered.map { it.number },
+                        "entry" to entry.number,
+                        "payee" to
+                            mapOf(
+                                "beneficiary" to employee.name,
+                                "bankName" to employee.bankName,
+                                "bankAccountNumber" to SupplierPaymentService.masked(employee.bankAccountNumber),
+                            ),
+                    ),
+            ),
+        )
+        return get(id)
+    }
+
+    /** UC-PAY-011 as revised. */
+    @Transactional
+    fun reject(
+        id: UUID,
+        expectedVersion: Long,
+        reason: String,
+        session: CurrentSession,
+    ): EmployeePaymentResponse {
+        val row = pending(id, expectedVersion)
+        approvals.reject(row.roundId, session.userId, reason)
+        setStatus(row, "status = 'RECHAZADO'", emptyMap(), session)
+        bankReferences.release(DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), session.userId)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "supplier_payment.reject",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after = mapOf("number" to row.number, "status" to PaymentStatus.RECHAZADO.name, "reason" to reason),
+                severity = AuditSeverity.WARNING,
+            ),
+        )
+        return get(id)
+    }
+
+    /** UC-PAY-010 as revised: by another person than its preparer; the advances go back to waiting for payment. */
+    @Transactional
+    fun void(
+        id: UUID,
+        expectedVersion: Long,
+        reason: String,
+        session: CurrentSession,
+    ): EmployeePaymentResponse {
+        val row = find(id, lock = true) ?: throw notFound()
+        refuseVoidByAuthor(DocumentType.SUPPLIER_PAYMENT, row.createdBy, session.userId)
+        if (row.status != PaymentStatus.CONTABILIZADO) {
+            throw ApiException(PayErrorCode.PAY_PAYMENT_STATUS_INVALID, mapOf("status" to row.status.name))
+        }
+        if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
+        checkNotNull(employees.lock(row.employeeId)) { "a foreign key" }
+        val advanceRows = advances.lockAll(linesOf(id))
+        advanceRows.values.sortedBy { it.id }.forEach { advance ->
+            if (advance.status != AdvanceStatus.PAGADO) {
+                throw ApiException(
+                    PayErrorCode.PAY_ADVANCE_STATUS_INVALID,
+                    mapOf("status" to advance.status.name, "advance" to advance.number),
+                )
+            }
+            // No void while an invoice applies the advance, a refund returns part of it or an expense report holds it.
+            (advances.applyingInvoice(advance.id) ?: advances.liveRefund(advance.id) ?: liveReport(advance.id))?.let {
+                throw ApiException(PayErrorCode.PAY_ADVANCE_IN_USE, mapOf("advance" to advance.number, "document" to it))
+            }
+        }
+        val voided = postings.voidFor(DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), reason, session.userId)
+        check(voided.size == 1) { "a posted payment has exactly one live entry (the database checks it at commit)" }
+        advanceRows.values.forEach { advances.markUnpaid(it, session) }
+        if (row.method != PaymentMethod.CHEQUE) bankReferences.release(DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), session.userId)
+        setStatus(row, "status = 'ANULADO', void_reason = :reason, voided_at = :now, voided_by = :user", mapOf("reason" to reason), session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "supplier_payment.void",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("number" to row.number, "status" to row.status.name, "entry" to voided.single().number),
+                after =
+                    mapOf(
+                        "number" to row.number,
+                        "status" to PaymentStatus.ANULADO.name,
+                        "reason" to reason,
+                        "reversal" to voided.single().reversalNumber,
+                    ),
+            ),
+        )
+        return get(id)
+    }
+
+    // ---- helpers ------------------------------------------------------------------------------------------------------------------
+
+    /** The number of a live expense report of [advanceId]: a payment cannot be voided under it (BR-PAY-047). */
+    private fun liveReport(advanceId: UUID): String? =
+        jdbc
+            .sql(
+                "SELECT number FROM expense_report WHERE tenant_id = :tenant AND advance_id = :advance " +
+                    "AND status IN ('PENDIENTE_APROBACION', 'CONTABILIZADO') ORDER BY number LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("advance", advanceId)
+            .query(String::class.java)
+            .optional()
+            .orElse(null)
+
+    /** BR-PAY-044: the employee is active and, for an electronic method, has bank details another person verified. */
+    private fun checkEmployee(
+        employee: EmployeeRef,
+        method: PaymentMethod,
+    ) {
+        if (employee.status != EMPLOYEE_ACTIVE) {
+            throw ApiException(PayErrorCode.PAY_EMPLOYEE_NOT_ACTIVE, mapOf("employee" to employee.code, "status" to employee.status))
+        }
+        if (method.electronic && !(employee.bankVerified && employee.bankCode != null)) {
+            throw ApiException(PayErrorCode.PAY_BANK_NOT_VERIFIED, mapOf("method" to method.name))
+        }
+    }
+
+    /** BR-PAY-045: each advance is the employee's own, still waiting for payment and named by no other payment pending approval. */
+    private fun checkAdvances(
+        rows: Collection<AdvanceService.Locked>,
+        employeeId: UUID,
+        own: UUID?,
+    ) {
+        rows.sortedBy { it.number }.forEach { advance ->
+            if (advance.kind != AdvanceKind.EMPLEADO || advance.employeeId != employeeId) {
+                throw ApiException(
+                    PayErrorCode.PAY_ADVANCE_NOT_ALLOWED,
+                    mapOf("reason" to if (advance.kind != AdvanceKind.EMPLEADO) "KIND" else "EMPLOYEE", "advance" to advance.number),
+                )
+            }
+            if (advance.status != AdvanceStatus.PENDIENTE_PAGO) {
+                throw ApiException(
+                    PayErrorCode.PAY_ADVANCE_STATUS_INVALID,
+                    mapOf(
+                        "status" to advance.status.name,
+                        "advance" to advance.number,
+                    ),
+                )
+            }
+            advances.pendingPayment(advance.id, except = own)?.let {
+                throw ApiException(PayErrorCode.PAY_ADVANCE_IN_USE, mapOf("advance" to advance.number, "document" to it))
+            }
+        }
+    }
+
+    /** The account of the role ADVANCES, read shared, when some advance has none yet (fixed at its first payment). */
+    private fun advancesAccountFor(rows: Collection<AdvanceService.Locked>): UUID? =
+        if (rows.any { it.accountId == null }) {
+            systemAccounts.accountForShare(ROLE_ADVANCES)
+                ?: throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_ADVANCES))
+        } else {
+            null
+        }
+
+    /** BR-PAY-020: the payee as UC-PAY-007 shows it, the employee's name and bank details. */
+    private fun fingerprintOf(employee: EmployeeRef): String =
+        SupplierPaymentService.fingerprintOf(
+            PaymentPayee(
+                beneficiary = employee.name,
+                bankName = employee.bankName,
+                bankCode = employee.bankCode,
+                bankAccountType = employee.bankAccountType.orEmpty(),
+                bankAccountNumber = employee.bankAccountNumber,
+                bankVerified = employee.bankVerified,
+                paymentMethod = PaymentMethod.CHEQUE,
+            ),
+        )
+
+    private fun pending(
+        id: UUID,
+        expectedVersion: Long,
+    ): Row {
+        val row = find(id, lock = true) ?: throw notFound()
+        if (row.status != PaymentStatus.PENDIENTE_APROBACION) {
+            throw ApiException(PayErrorCode.PAY_PAYMENT_STATUS_INVALID, mapOf("status" to row.status.name))
+        }
+        if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
+        return row
+    }
+
+    private fun setStatus(
+        row: Row,
+        assignments: String,
+        params: Map<String, Any?>,
+        session: CurrentSession,
+    ) {
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE supplier_payment SET $assignments, updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = :status",
+                ).params(
+                    params +
+                        mapOf(
+                            "now" to clock.instant().toSqlTimestamp(),
+                            "user" to session.userId,
+                            "tenant" to TenantContext.require(),
+                            "id" to row.id,
+                            "version" to row.version,
+                            "status" to row.status.name,
+                        ),
+                ).update()
+        check(updated == 1) { "the payment was locked, so the conditional update must find it" }
+    }
+
+    private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    private fun linesOf(id: UUID): List<UUID> =
+        jdbc
+            .sql(
+                "SELECT advance_id FROM supplier_payment_line WHERE tenant_id = :tenant AND payment_id = :id AND kind = 'ANTICIPO' " +
+                    "ORDER BY line_no",
+            ).param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ -> rs.getObject("advance_id", UUID::class.java) }
+            .list()
+
+    private fun find(
+        id: UUID,
+        lock: Boolean,
+    ): Row? =
+        jdbc
+            .sql(
+                "SELECT id, number, status, employee_id, bank_account_id, bank_ledger_account_id, method, reference, payment_date, " +
+                    "bank_amount, current_round_id, entry_id, payee_fingerprint, version, created_by FROM supplier_payment " +
+                    "WHERE tenant_id = :tenant AND id = :id AND payee_kind = 'EMPLOYEE'" + if (lock) " FOR NO KEY UPDATE" else "",
+            ).param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ ->
+                Row(
+                    id = rs.getObject("id", UUID::class.java),
+                    number = rs.getString("number"),
+                    status = PaymentStatus.valueOf(rs.getString("status")),
+                    employeeId = rs.getObject("employee_id", UUID::class.java),
+                    bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
+                    bankLedgerAccountId = rs.getObject("bank_ledger_account_id", UUID::class.java),
+                    method = PaymentMethod.valueOf(rs.getString("method")),
+                    reference = rs.getString("reference"),
+                    paymentDate = rs.getObject("payment_date", LocalDate::class.java),
+                    bankAmount = rs.getLong("bank_amount"),
+                    roundId = rs.getObject("current_round_id", UUID::class.java),
+                    entryId = rs.getObject("entry_id", UUID::class.java),
+                    fingerprint = rs.getString("payee_fingerprint"),
+                    version = rs.getLong("version"),
+                    createdBy = rs.getObject("created_by", UUID::class.java),
+                )
+            }.optional()
+            .orElse(null)
+
+    private fun response(row: Row): EmployeePaymentResponse {
+        val employee = checkNotNull(employees.find(row.employeeId)) { "a foreign key" }
+        val ids = linesOf(row.id)
+        val numbers =
+            jdbc
+                .sql("SELECT id, number, amount FROM advance WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY number, id")
+                .param("tenant", TenantContext.require())
+                .param(
+                    "ids",
+                    org.springframework.jdbc.support
+                        .SqlArrayValue("uuid", *ids.toTypedArray()),
+                ).query { rs, _ ->
+                    EmployeePaymentAdvance(rs.getObject("id", UUID::class.java), rs.getString("number"), rs.getLong("amount"))
+                }.list()
+        val entry = row.entryId?.let { postings.states(listOf(it))[it] }
+        return EmployeePaymentResponse(
+            id = row.id,
+            number = row.number,
+            status = row.status,
+            employee = EmployeePaymentEmployee(employee.id, employee.code, employee.name),
+            bankAccountId = row.bankAccountId,
+            method = row.method,
+            reference = row.reference,
+            paymentDate = row.paymentDate,
+            bankAmount = row.bankAmount,
+            advances = numbers,
+            entry = entry?.let { InvoiceEntryRef(it.id, it.number, it.status) },
+            version = row.version,
+        )
+    }
+
+    companion object {
+        const val ENTITY = "supplier_payment"
+        const val EMPLOYEE_ID = "employeeId"
+        const val BANK_ACCOUNT_ID = "bankAccountId"
+        const val METHOD = "method"
+        const val REFERENCE = "reference"
+        const val PAYMENT_DATE = "paymentDate"
+        private const val EMPLOYEE_ACTIVE = "ACTIVO"
+        private const val ROLE_ADVANCES = "ADVANCES"
+        private const val MAX_CONCEPT = 200
+        val ALLOWED_METHODS = listOf(PaymentMethod.CHEQUE, PaymentMethod.ACH, PaymentMethod.ELECTRONICO)
+    }
+}

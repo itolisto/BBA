@@ -259,6 +259,7 @@ class ControlsApiTest : AbstractApiTest() {
                     "PAYMENT",
                     "SAT_PAYMENT",
                     "SUPPLIER_REGULARISATION",
+                    "EXPENSE_REPORT",
                     "STOCK_TRANSFER",
                     "BUDGET",
                     "STOCK_ADJUSTMENT",
@@ -336,6 +337,7 @@ class ControlsApiTest : AbstractApiTest() {
                 "PAYMENT",
                 "SAT_PAYMENT",
                 "SUPPLIER_REGULARISATION",
+                "EXPENSE_REPORT",
                 "STOCK_TRANSFER",
                 "BUDGET",
                 "STOCK_ADJUSTMENT",
@@ -343,7 +345,7 @@ class ControlsApiTest : AbstractApiTest() {
             ),
             rounds.map { it["subject"] },
         )
-        assertEquals(listOf(2, 0, 0, 1, 0, 0, 1, 0, 1, 0), rounds.map { it["open"] })
+        assertEquals(listOf(2, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0), rounds.map { it["open"] })
         val oldest = c.query("SELECT min(opened_at) AS at FROM approval_round WHERE subject_type = 'SUPPLIER' AND status = 'OPEN'")
         assertEquals((oldest.single()["at"] as java.sql.Timestamp).toInstant().toString(), rounds[0]["oldestOpenedAt"])
         assertNull(rounds[1]["oldestOpenedAt"])

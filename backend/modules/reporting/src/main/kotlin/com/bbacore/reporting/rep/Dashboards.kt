@@ -43,6 +43,7 @@ internal object RepCodes {
     const val IMPORT_FILE_READ = "import_file.read"
     const val IMPORT_FILE_APPROVE = "import_file.approve"
     const val SUPPLIER_REGULARISATION_APPROVE = "supplier_regularisation.approve"
+    const val EXPENSE_REPORT_APPROVE = "expense_report.approve"
     const val STOCK_READ = "stock.read"
     const val STOCK_COST_READ = "stock_cost.read"
     const val PERIOD_READ = "period.read"
@@ -137,6 +138,9 @@ internal enum class Part(
     /** Slice 14d-2 (BR-PAY-051): the regularisation notes another holder of `supplier_regularisation.approve` decides. */
     SUPPLIER_REGULARISATION_APPROVAL(setOf(RepCodes.SUPPLIER_REGULARISATION_APPROVE, RepCodes.SUPPLIER_INVOICE_READ)),
 
+    /** Slice 14c-2 (BR-PAY-047): the expense reports another holder of `expense_report.approve` decides (UC-REP-004 "Liquidaciones por aprobar"). */
+    EXPENSE_REPORT_APPROVAL(setOf(RepCodes.EXPENSE_REPORT_APPROVE, RepCodes.ADVANCE_READ)),
+
     /** Slice 18c (BR-REP-016): the budget versions in approval another holder of `budget.approve` decides. */
     BUDGET_APPROVAL(setOf(RepPermissions.BUDGET_APPROVE, RepPermissions.BUDGET_READ)),
     STOCK_TRANSFER_APPROVAL(setOf(RepCodes.STOCK_TRANSFER_APPROVE, RepCodes.STOCK_TRANSFER_READ)),
@@ -186,6 +190,7 @@ internal enum class Part(
     ROUNDS_PAYMENT(setOf(RepCodes.PAYMENT_READ)),
     ROUNDS_SAT_PAYMENT(setOf(RepCodes.PAYMENT_READ)),
     ROUNDS_SUPPLIER_REGULARISATION(setOf(RepCodes.SUPPLIER_INVOICE_READ)),
+    ROUNDS_EXPENSE_REPORT(setOf(RepCodes.ADVANCE_READ)),
     ROUNDS_STOCK_TRANSFER(setOf(RepCodes.STOCK_TRANSFER_READ)),
 
     /** Slice 18c: the budget versions in approval. */
