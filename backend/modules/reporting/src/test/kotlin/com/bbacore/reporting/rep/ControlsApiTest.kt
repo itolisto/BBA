@@ -232,7 +232,17 @@ class ControlsApiTest : AbstractApiTest() {
                 JsonPath.read<List<String>>(body, "$.approvalRounds[*].subject")
         }
         val subjects =
-            listOf("SUPPLIER", "CUSTOMER", "PURCHASE_ORDER", "PAYMENT", "SAT_PAYMENT", "SUPPLIER_REGULARISATION", "STOCK_TRANSFER", "BUDGET", "STOCK_ADJUSTMENT")
+            listOf(
+                "SUPPLIER",
+                "CUSTOMER",
+                "PURCHASE_ORDER",
+                "PAYMENT",
+                "SAT_PAYMENT",
+                "SUPPLIER_REGULARISATION",
+                "STOCK_TRANSFER",
+                "BUDGET",
+                "STOCK_ADJUSTMENT",
+            )
         assertEquals(sections - "bankStatements" to subjects, shown(*Profiles.CONTADOR), "CONTADOR")
         assertEquals(
             // dteBatches since slice T-SUP (dte_import.read for TESORERIA, the user's answers of 2026-12-08).

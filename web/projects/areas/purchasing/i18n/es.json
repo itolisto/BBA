@@ -604,7 +604,9 @@
     },
     "paymentLineKind": {
       "APLICACION": "Aplicación a factura",
-      "ANTICIPO": "Anticipo"
+      "ANTICIPO": "Anticipo",
+      "REGULARIZACION": "Aplicación a regularización de proveedor",
+      "COMPENSACION": "Compensación con nota"
     },
     "paymentLine": {
       "advance": "Anticipo {{number}}",
@@ -821,7 +823,9 @@
         "ADVANCE_APPLICATION": "Aplicación de anticipo",
         "ADVANCE_APPLICATION_VOID": "Anulación de aplicación de anticipo",
         "CREDIT_NOTE": "Nota de crédito de proveedor",
-        "CREDIT_NOTE_VOID": "Anulación de nota de crédito"
+        "CREDIT_NOTE_VOID": "Anulación de nota de crédito",
+        "REGULARISATION": "Regularización de proveedor",
+        "REGULARISATION_VOID": "Anulación de regularización de proveedor"
       },
       "csv": "Descargar CSV",
       "from": "Desde",

@@ -85,6 +85,7 @@ enum class SubjectType(
      */
     SUPPLIER_REGULARISATION(setOf(1)),
 
+    /**
      * A customer's regularisation note, a cargo or an abono: approved or rejected in one step by another holder of
      * `customer_note.approve`, withdrawn by its requester while pending (BR-SAL-036, ADR-0017 amendment 5 as extended again and
      * amendment 13; slice 15c).
