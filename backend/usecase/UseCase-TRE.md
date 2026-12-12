@@ -3816,6 +3816,7 @@ Fix round of increment 10a built 2026-11-27 (the security review and the parity 
 | `TRE_CASH_FLOW_ACCOUNT_IS_CASH` | 422 | UC-TRE-030 |
 | `TRE_COMMITMENT_STATUS_INVALID` | 409 | UC-TRE-038, UC-TRE-039 |
 | `TRE_ENTRY_RECONCILED` | 409 | UC-TRE-008, UC-TRE-018 (and the voids of other modules: UC-PAY-010, UC-SAL-004, UC-SAL-010, UC-POS-006, UC-JRN-004) |
+| `SAL_CUSTOMER_NOTE_FEE_HELD` | 409 | UC-TRE-008 (E10; raised by `sales` through `BankMovementHolds`, slice 15c) |
 | `TRE_LINE_AMOUNT_MISMATCH` | 422 | UC-TRE-012, UC-TRE-015 |
 | `TRE_LINE_STATUS_INVALID` | 409 | UC-TRE-011, UC-TRE-012, UC-TRE-015, UC-TRE-025 |
 | `TRE_MATCH_ITEM_INVALID` | 422 | UC-TRE-011 |

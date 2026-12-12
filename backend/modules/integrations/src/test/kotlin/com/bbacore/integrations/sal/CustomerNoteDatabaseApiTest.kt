@@ -188,7 +188,7 @@ class CustomerNoteDatabaseApiTest : SaleTestBase() {
         assertEquals(1, c.drift().size)
         c.owner("UPDATE customer_balance SET balance = balance - 1 WHERE customer_id = '${c.credit}'")
         assertEquals(emptyList<Map<String, Any?>>(), c.drift())
-        // customer_note_holds: a cargo annulled with a posted receipt applied (the function the receipt's and the note's checks call).
+        // customer_note_holds (called by customer_note_check on the note's own change): the direct call only gets past customer_note_agrees.
         val user = UUID.randomUUID()
         c.refused(
             "has a receipt or an abono applied",

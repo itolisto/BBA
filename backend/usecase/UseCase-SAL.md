@@ -4212,7 +4212,7 @@ Every refusal changes nothing.
 | TC-SAL-030-06 | The counter account turned unusable (E8), the month closed (E7) | A pending cargo whose counter account is deactivated, then named by a role; a note dated in a month closed since | Approve | `422 SAL_CUSTOMER_NOTE_ACCOUNT_NOT_ALLOWED`; the entry dated today (BR-JRN-018) | No number taken on the first | api |
 | TC-SAL-030-07 | Two at once | A pending cargo | Two approvals at once, by two people | One `200`, one `409` or `412` | One entry | api |
 | TC-SAL-030-08 | A receipt at once (the lock order) | A posted cargo; a pending abono on it | The abono's approval and a receipt of the cargo at once, many times | Both end; the balances agree | No deadlock, no balance below zero | api |
-| TC-SAL-030-09 | The database refuses (owner role) | None | As the owner role: a note `CONTABILIZADA` with its round `OPEN`; with the approver the creator; a posted note with no entry; an entry whose lines do not agree | Each refused at commit | `customer_note_guard`, `customer_note_check`, `customer_note_agrees` | api |
+| TC-SAL-030-09 | The database keeps the note and its decision (owner role) | A pending note, a posted one, an abono with an application | As the owner role: a column other than the decision's changed; the version not raised by one; `CONTABILIZADA` without its round approved by the updater; `RETIRADA` without its round withdrawn by the requester; a status outside the transitions; a void by the requester; an application deleted or changed | Each refused | The texts of `customer_note_guard` ("only the status and the decision's columns change", "version goes up by one", "CONTABILIZADA only with its round approved by the updater", "RETIRADA only with its round withdrawn by its requester", "is not a change of BR-SAL-036", "voided by a person who neither requested nor approved it", "an application is written once with its note") | api |
 | TC-SAL-030-10 | Permission, tenancy (E1, E2) | A note of company A | A holder without the code; company B | `403`; `404` | | api |
 | TC-SAL-030-11 | A sale with a posted abono is not voided | A posted abono on a credit sale | The sale's void; as the owner role, its cancellation asked | `409 SAL_HAS_COLLECTIONS`; refused at commit | `sale_note_applications_tg` over `sale_receipts_hold`: "has a posted receipt or abono" | api |
 | TC-SAL-030-12 | The ledger's line guard keeps its debit side | A pending note; a posted cargo | As the owner role: its entry copied onto the pending note with the receivables account inactive; the same over a counter account deactivated since | Refused at commit | "a manual entry uses active posting accounts"; "a cargo credits an active posting account no system role names and no bank account uses" | api |
@@ -4617,6 +4617,7 @@ A customer's receivable documents are its credit sales and, since slice 15c, its
 | `SAL_CUSTOMER_NOTE_ACCOUNT_NOT_ALLOWED` | 422 | UC-SAL-029, UC-SAL-030 (15c) |
 | `SAL_CUSTOMER_NOTE_ABOVE_BALANCE` | 422 | UC-SAL-029, UC-SAL-030 (15c) |
 | `SAL_CUSTOMER_NOTE_APPLIED` | 409 | UC-SAL-033 (15c) |
+| `SAL_CUSTOMER_NOTE_FEE_HELD` | 409 | UC-SAL-012 (E13), UC-TRE-008 (E10) (15c) |
 | `SAL_CUSTOMER_NOTE_FINAL_CONSUMER` | 422 | UC-SAL-029 (15c) |
 | `SAL_CUSTOMER_NOTE_STATUS_INVALID` | 409 | UC-SAL-029..033, UC-SAL-009, UC-SAL-012 (15c) |
 | `SAL_FEE_MOVEMENT_INVALID` | 422 | UC-SAL-029 (15c) |
