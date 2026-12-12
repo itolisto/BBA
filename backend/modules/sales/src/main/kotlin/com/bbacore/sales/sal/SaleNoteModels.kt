@@ -102,6 +102,10 @@ internal data class SaleNoteResponse(
     val entryNumber: String?,
     @field:Schema(description = "The last day the note can be cancelled, the end of its own month (BR-SAL-043); null unless certified")
     val voidableUntil: LocalDate?,
+    @field:Schema(
+        description = "A cancelled note whose returned goods stayed in stock because they were sold since (BR-SAL-043): for review",
+    )
+    val stockKept: Boolean,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID,

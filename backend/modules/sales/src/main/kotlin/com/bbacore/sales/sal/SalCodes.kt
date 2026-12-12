@@ -191,6 +191,12 @@ internal enum class SalErrorCode(
     /** BR-SAL-009: a posted receipt applies to the sale (7b-2); `params.balance`, `params.total` (cents). */
     SAL_HAS_COLLECTIONS(409),
 
+    /**
+     * BR-SAL-043 (slice 15d): a live note, or a cancelled one that kept its returned goods in stock, stands on the sale, so it
+     * cannot be voided; `params.notes` (the notes' numbers).
+     */
+    SAL_HAS_NOTES(409),
+
     /** BR-SAL-017: an application is above the sale's open balance (UC-SAL-009); `params.line`, `sale`, `balance`, `amount`. */
     SAL_RECEIPT_ABOVE_BALANCE(422),
 

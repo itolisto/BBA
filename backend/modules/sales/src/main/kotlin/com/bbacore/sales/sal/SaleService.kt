@@ -1063,6 +1063,18 @@ internal class SaleService(
         if (collected > 0) {
             throw ApiException(SalErrorCode.SAL_HAS_COLLECTIONS, mapOf("balance" to row.balance(collected), "total" to row.total))
         }
+        // E20 (slice 15d, BR-SAL-043): a note that stands on the sale: authorised, or cancelled with its returned goods kept in
+        // stock; read under the sale's lock. A refund to the balance is also caught above, by the collections.
+        val notes =
+            jdbc
+                .sql(
+                    "SELECT number FROM sale_note WHERE tenant_id = :tenant AND sale_id = :id " +
+                        "AND (status = 'AUTORIZADA' OR (status = 'ANULADA' AND stock_kept)) ORDER BY number",
+                ).param("tenant", TenantContext.require())
+                .param("id", id)
+                .query(String::class.java)
+                .list()
+        if (notes.isNotEmpty()) throw ApiException(SalErrorCode.SAL_HAS_NOTES, mapOf("notes" to notes))
         // E19 (slice 14f, BR-SAL-034): an advance a live sale applies, read under the advance's lock, which a sale applying it takes.
         if (row.kind == SaleKind.ANTICIPO) {
             val live = advances.appliedBy(id).filter { it.status == SaleStatus.EMITIDA }

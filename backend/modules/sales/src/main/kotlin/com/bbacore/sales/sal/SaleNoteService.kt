@@ -112,6 +112,7 @@ internal class SaleNoteService(
         val felCertifiedAt: Instant?,
         val bookDate: LocalDate?,
         val felRejectCode: String?,
+        val stockKept: Boolean,
         val felCancelRefusalCode: String?,
         val felCancelledAt: Instant?,
         val rejectionReason: String?,
@@ -832,9 +833,12 @@ internal class SaleNoteService(
         val taken =
             jdbc
                 .sql(
-                    "SELECT x.sale_line_no, sum(x.amount) AS amount, sum(x.quantity_returned) AS quantity FROM sale_note_line x " +
+                    "SELECT x.sale_line_no, coalesce(sum(x.amount) FILTER (WHERE t.status <> 'ANULADA'), 0) AS amount, " +
+                        "sum(x.quantity_returned) AS quantity FROM sale_note_line x " +
                         "JOIN sale_note t ON t.tenant_id = x.tenant_id AND t.id = x.note_id " +
-                        "WHERE x.tenant_id = :tenant AND x.sale_id = :sale AND t.status IN ('PENDIENTE', 'AUTORIZADA') " +
+                        // BR-SAL-043: a cancelled note whose goods stayed in stock still counts its returned quantities.
+                        "WHERE x.tenant_id = :tenant AND x.sale_id = :sale AND " +
+                        "(t.status IN ('PENDIENTE', 'AUTORIZADA') OR (t.status = 'ANULADA' AND t.stock_kept)) " +
                         "GROUP BY x.sale_line_no ORDER BY x.sale_line_no",
                 ).param("tenant", TenantContext.require())
                 .param("sale", saleId)
@@ -951,6 +955,7 @@ internal class SaleNoteService(
             felCertifiedAt = rs.instantOrNull("fel_certified_at"),
             bookDate = rs.getObject("book_date", LocalDate::class.java),
             felRejectCode = rs.getString("fel_reject_code"),
+            stockKept = rs.getBoolean("stock_kept"),
             felCancelRefusalCode = rs.getString("fel_cancel_refusal_code"),
             felCancelledAt = rs.instantOrNull("fel_cancelled_at"),
             rejectionReason = rs.getString("rejection_reason"),
@@ -1041,6 +1046,7 @@ internal class SaleNoteService(
                 entryNumber = row.entryId?.let { entries[it]?.number },
                 voidableUntil =
                     if (row.felStatus == FelStatus.CERTIFICADO) row.noteDate.withDayOfMonth(row.noteDate.lengthOfMonth()) else null,
+                stockKept = row.stockKept,
                 version = row.version,
                 createdAt = row.createdAt,
                 createdBy = row.createdBy,
@@ -1075,6 +1081,6 @@ internal class SaleNoteService(
                 "note_date, branch_id, cost_center_id, business_line_id, project_id, base, vat, total, refund_form, current_round_id, " +
                 "authorised_by, authorised_at, entry_id, fel_status, fel_uuid, fel_series, fel_number, fel_certified_at, book_date, " +
                 "fel_reject_code, fel_cancel_refusal_code, fel_cancelled_at, rejection_reason, void_reason, void_requested_by, " +
-                "voided_at, voided_by, version, created_at, created_by, updated_at, updated_by"
+                "voided_at, voided_by, stock_kept, version, created_at, created_by, updated_at, updated_by"
     }
 }

@@ -26006,6 +26006,10 @@
             "enum" : [ "PENDIENTE", "AUTORIZADA", "RECHAZADA", "RETIRADA", "ANULADA" ],
             "type" : "string"
           },
+          "stockKept" : {
+            "description" : "A cancelled note whose returned goods stayed in stock because they were sold since (BR-SAL-043): for review",
+            "type" : "boolean"
+          },
           "total" : {
             "description" : "Cents",
             "format" : "int64",
@@ -26053,7 +26057,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "base", "branchId", "createdAt", "createdBy", "customerId", "fel", "id", "lines", "noteDate", "number", "reason", "reasonKind", "receiverIdKind", "receiverName", "receiverNit", "refundForm", "saleId", "saleNumber", "status", "total", "type", "updatedAt", "vat", "version" ],
+        "required" : [ "base", "branchId", "createdAt", "createdBy", "customerId", "fel", "id", "lines", "noteDate", "number", "reason", "reasonKind", "receiverIdKind", "receiverName", "receiverNit", "refundForm", "saleId", "saleNumber", "status", "stockKept", "total", "type", "updatedAt", "vat", "version" ],
         "type" : "object"
       },
       "SalePerson" : {

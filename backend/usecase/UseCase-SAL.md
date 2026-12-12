@@ -1641,6 +1641,12 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 | 1 | System | Beside E6, under the sale's lock (an applying sale locks its advances first): an advance some `EMITIDA` sale applies: `409` with `params.sales` (their numbers); nothing changes and the certifier is not asked. The applying sale's void frees it; the database's `sale_advance_holds` refuses a void request on an applied advance too (TC-SAL-003-81). Tested by TC-SAL-003-78 |
 | 2 | Web | Says which invoices apply the advance |
 
+**E20: A note stands on the sale** (at Step 4, since slice 15d) `SAL_HAS_NOTES` (BR-SAL-043)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Beside E6, under the sale's lock: a note of the sale `AUTORIZADA`, or `ANULADA` with `stock_kept` (its returned goods stay in stock, so the sale's own exit cannot be returned): `409` with `params.notes` (their numbers); nothing changes and the certifier is not asked. A note's void frees it (a kept one never does: a correcting amount-only note is the path) |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -4783,7 +4789,7 @@ Departures of the web, for the user:
 
 **E5: What the sale left** [api] the sale was voided meanwhile: `SAL_SALE_NOTE_NOT_ALLOWED` (409); a receipt took the balance: `SAL_SALE_NOTE_REFUND_NOT_ALLOWED` `ABOVE_BALANCE` (422, `available`).
 
-**E6: The certifier rejects**: the note is cancelled by the system with `fel.status` `RECHAZADO`, its entries reversed, the returned goods out of stock again and the balance given back (still `200`); when the goods were sold meanwhile the stock refuses (`INV_INSUFFICIENT_STOCK`, `INV_RETURN_STOCK_VALUE` or `INV_MOVEMENT_BEFORE_LAST`) and the whole answer is rolled back: the note stays pending with its error and the worker retries (BR-SAL-043; known gap: no way out from the application until the stock allows it).
+**E6: The certifier rejects**: the note is cancelled by the system with `fel.status` `RECHAZADO`, its entries reversed, the returned goods out of stock again and the balance given back (still `200`); when the goods were sold meanwhile the stock refuses (`INV_INSUFFICIENT_STOCK`, `INV_RETURN_STOCK_VALUE` or `INV_MOVEMENT_BEFORE_LAST`) and the worker ends the note in a new transaction as `ANULADA` / `RECHAZADO` with `stockKept` true: its main entry reversed and the balance given back, the returned stock and its cost entry left standing, the returned quantities still counted against the sale's lines (BR-SAL-043 terminal outcome, provisional; a cancellation asked by a person is refused first with `fel.cancelRefusalCode` `STOCK_SOLD`).
 
 **E7: The stock refuses the return** [api] `INV_MOVEMENT_BEFORE_LAST` (409) when the product's last movement at the branch is later than the day of the authorisation (the clock of the authorisation never is, so only a movement dated later by hand).
 
@@ -4809,6 +4815,9 @@ Departures of the web, for the user:
 | TC-SAL-038-14 | Each line returns against its own exit; the annulment takes every unit | A sale with the same product on lines 1 and 3 and another product on line 2 | A return of line 3; then a total annulment | The return's source is the second exit of the product; the annulment's lines are the rest of lines 1 and 2; four cost lines | The stock of both products back; nothing left to credit | api |
 | TC-SAL-038-15 | A note on services only | A service sale | A discount note, authorised | No stock movement, no COST entry | | api |
 | TC-SAL-038-16 | The certifier's rejection | The simulated certifier rejecting | The authorisation of a return | The note `ANULADA` / `RECHAZADO` in the same transaction, the goods out again, both entries reversed | The stock as before | api |
+| TC-SAL-038-19 | A rejection after the goods were resold keeps the stock | A return authorised while the certifier is down; the shelf emptied; the certifier then rejecting | The worker runs | `ANULADA` / `RECHAZADO`, `stockKept` true; main entry voided, cost entry posted, balance restored, no month hold | The returned quantity still counted (a second return above the sold quantity refused `SAL_SALE_NOTE_RETURN_ABOVE_SOLD`); an amount-only note accepted | api |
+| TC-SAL-041-07 | A cancellation after the goods were resold is refused first | An authorised and certified return; the shelf emptied | A void asked while the certifier is down, then the worker | The note stays `AUTORIZADA` / `CERTIFICADO` with `fel.cancelRefusalCode` `STOCK_SOLD` | No retry loop | api |
+| TC-SAL-038-20 | The database: the flag is for a cancelled note | Owner SQL | `stock_kept` set on an authorised note; cleared on a cancelled one (guard); the flag off on a kept note with its returns standing | Each refused with the check's own text (`is not a change of BR-SAL-002`, `its returns are undone exactly when it is cancelled`); not broken apart: the flag on a note with no returns and `sale_note_stock_kept_ck` (shadowed by earlier checks) and the kept note's cost entry staying posted (a void needs its whole reversal, `journal_entry_void_ck`) | | api (database) |
 | TC-SAL-038-17 | The database: a return is of its own exit | A goods sale with a return | Owner SQL: a return naming no exit or another kind, above the exit, of a voided sale; an undo of another quantity; the sale's `ANULACION_VENTA` while the return stands | Each refused with the check's text | | api (database) |
 | TC-SAL-038-18 | The database: the returns agree with the note | An authorised return | Owner SQL: a line's quantity or the authorisation's day changed, an undo of an authorised note, the cost entry removed or its line's account changed, a cost entry on a valueless note, a movement of a pending note or of no note | Each refused by `sale_note_entry_agrees` or the movement's trigger with its text | | api (database) |
 
@@ -4919,7 +4928,7 @@ Departures of the web, for the user:
 
 #### Error Flows
 
-**E1: No permission** `AUTH_FORBIDDEN` (403). **E2: Stale** `VERSION_CONFLICT` (412). **E3: The requester or the authoriser** `JRN_VOID_BY_AUTHOR` (422, BR-APR-007). **E4: After its month** [api] `SAL_VOID_WINDOW_CLOSED` (422, `params.until`). **E5: Not authorised, or already cancelled** `SAL_SALE_NOTE_STATUS_INVALID` (409). **E6: The certifier refuses**: the note stands (`200`, `fel.cancelRefusalCode`).
+**E1: No permission** `AUTH_FORBIDDEN` (403). **E2: Stale** `VERSION_CONFLICT` (412). **E3: The requester or the authoriser** `JRN_VOID_BY_AUTHOR` (422, BR-APR-007). **E4: After its month** [api] `SAL_VOID_WINDOW_CLOSED` (422, `params.until`). **E5: Not authorised, or already cancelled** `SAL_SALE_NOTE_STATUS_INVALID` (409). **E6: The certifier refuses**: the note stands (`200`, `fel.cancelRefusalCode`). **E7: The returned goods were sold since** (BR-SAL-043 terminal outcome): refused before the certifier is asked, the note stands (`200`, `fel.cancelRefusalCode` `STOCK_SOLD`); when the certifier's own cancellation arrives after that, the worker ends the note `ANULADA` / `ANULADO` with `stockKept` true, as UC-SAL-038 E6 does for a rejection.
 
 #### API Endpoint
 
@@ -4938,6 +4947,7 @@ Departures of the web, for the user:
 | TC-SAL-041-05 | Goods sold since stay (E: `INV_INSUFFICIENT_STOCK`) | The same, then the shelf emptied by another sale | The cancellation | `422 INV_INSUFFICIENT_STOCK`, checked at the request | The note, its entries and its movements as they were | api |
 | TC-SAL-041-06 | A note's returned goods and a purchase's void (BR-INV-012) | A purchase of a product, a sale after it, a return of the sale's goods by a note | The purchase's void; then the note cancelled, the sale voided and the purchase's void again | `409 PAY_STOCK_MOVED` while the return stands; `200` once every movement after the purchase is undone | The stock as before the purchase | api |
 | TC-SAL-004-18 | A sale with a live note is not voided | An authorised note | The sale's void; the note cancelled; the sale's void | `409 SAL_HAS_COLLECTIONS`; `200`; `200` | | api |
+| TC-SAL-004-19 | A note that kept its goods holds the sale (E20) | A credit sale, a return authorised, the goods sold again, the certifier rejecting the note | The sale's void | `409 SAL_HAS_NOTES` with `params.notes` | The sale stays `CERTIFICADO`; the certifier is not asked | api |
 
 ### Revision, slice 15c (2026-12-12): a receipt applies to receivable documents
 

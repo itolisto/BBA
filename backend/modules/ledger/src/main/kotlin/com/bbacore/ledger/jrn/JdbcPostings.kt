@@ -5,6 +5,7 @@ import com.bbacore.ledger.api.EntryState
 import com.bbacore.ledger.api.PostedEntry
 import com.bbacore.ledger.api.PostedLine
 import com.bbacore.ledger.api.PostingCommand
+import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.Postings
 import com.bbacore.ledger.api.VoidedEntry
 import com.bbacore.platform.api.tenant.TenantContext
@@ -59,6 +60,17 @@ internal class JdbcPostings(
         actor: UUID,
     ): List<VoidedEntry> =
         journal.liveEntriesOf(document).map { journal.reverse(it, expectedVersion = null, reason = reason, actor = actor) }
+
+    override fun voidPurposes(
+        document: DocumentRef,
+        purposes: Set<PostingPurpose>,
+        reason: String,
+        actor: UUID,
+    ): List<VoidedEntry> =
+        journal
+            .liveEntriesOf(document)
+            .filter { entry -> purposes.any { it.name == entry.document?.purpose } }
+            .map { journal.reverse(it, expectedVersion = null, reason = reason, actor = actor) }
 
     override fun checkVoid(
         document: DocumentRef,
