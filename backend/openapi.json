@@ -7241,6 +7241,287 @@
         "required" : [ "balance", "billed" ],
         "type" : "object"
       },
+      "ContributionConcept" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "concept" : {
+            "description" : "`IGSS_LABORAL`, `IGSS_PATRONAL`, `INTECAP` or `IRTRA`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "concept" ],
+        "type" : "object"
+      },
+      "ContributionDueItem" : {
+        "properties" : {
+          "concepts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ContributionConcept"
+            },
+            "type" : "array"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "IGSS", "IRTRA" ],
+            "type" : "string"
+          },
+          "left" : {
+            "description" : "Cents: owed less paid",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "owed" : {
+            "description" : "Cents: what the month's approved runs owe of the kind",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "paid" : {
+            "description" : "Cents: what a live payment covers (its amount), else 0",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "paymentId" : {
+            "description" : "The live payment, when there is one",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "paymentNumber" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "concepts", "dueDate", "kind", "left", "owed", "paid" ],
+        "type" : "object"
+      },
+      "ContributionDueResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ContributionDueItem"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "items", "month" ],
+        "type" : "object"
+      },
+      "ContributionPaymentItem" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "bankAccountName" : {
+            "type" : [ "string", "null" ]
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "entryNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "IGSS", "IRTRA" ],
+            "type" : "string"
+          },
+          "month" : {
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "recordedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "recordedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "PAGADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "bankAccountId", "dueDate", "id", "kind", "month", "number", "paymentDate", "recordedBy", "status", "version" ],
+        "type" : "object"
+      },
+      "ContributionPaymentListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ContributionPaymentItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ContributionPaymentResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents: what the month's approved runs owed of the kind when it was paid",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "bankAccountName" : {
+            "type" : [ "string", "null" ]
+          },
+          "concepts" : {
+            "description" : "What each concept owes, while the payment stands; empty once voided: the runs may have changed since",
+            "items" : {
+              "$ref" : "#/components/schemas/ContributionConcept"
+            },
+            "type" : "array"
+          },
+          "dueDate" : {
+            "description" : "The 20th of the next month (BR-TAX-017): shown, never enforced",
+            "format" : "date",
+            "type" : "string"
+          },
+          "entryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "entryNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "IGSS", "IRTRA" ],
+            "type" : "string"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "recordedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "recordedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "recordedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "runs" : {
+            "description" : "The runs it covers, while it stands",
+            "items" : {
+              "$ref" : "#/components/schemas/ContributionRun"
+            },
+            "type" : "array"
+          },
+          "status" : {
+            "enum" : [ "PAGADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "voidedByName" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "amount", "bankAccountId", "concepts", "dueDate", "entryId", "id", "kind", "month", "number", "paymentDate", "recordedAt", "recordedBy", "runs", "status", "version" ],
+        "type" : "object"
+      },
+      "ContributionRequest" : {
+        "properties" : {
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "IGSS", "IRTRA" ],
+            "type" : "string"
+          },
+          "month" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "bankAccountId", "date", "kind", "month" ],
+        "type" : "object"
+      },
+      "ContributionRun" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents: this run's lines of the kind's concepts",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "number", "runId" ],
+        "type" : "object"
+      },
       "ControlPeriod" : {
         "description" : "A period of the year and what holds its close now (BR-PER-005, BR-PER-008)",
         "properties" : {
@@ -10757,7 +11038,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN", "PAYROLL_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN", "PAYROLL_PAYMENT", "PAYROLL_CONTRIBUTION_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE" ],
             "type" : "string"
           }
         },
@@ -12496,6 +12777,97 @@
         "required" : [ "dteNumber", "dteSeries", "id", "number" ],
         "type" : "object"
       },
+      "IgssReportResponse" : {
+        "properties" : {
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/IgssRow"
+            },
+            "type" : "array"
+          },
+          "totals" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/IgssTotals"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "month", "rows" ],
+        "type" : "object"
+      },
+      "IgssRow" : {
+        "properties" : {
+          "base" : {
+            "description" : "Cents: the base of BR-PRL-027, the salary, relief, vacation, overtime and double pay less the absences",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employer" : {
+            "description" : "The employer's share",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "fileId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "igssNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "intecap" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "irtra" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "worker" : {
+            "description" : "The worker's share",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "base", "employeeCode", "employer", "fileId", "intecap", "irtra", "worker" ],
+        "type" : "object"
+      },
+      "IgssTotals" : {
+        "properties" : {
+          "base" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employer" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "intecap" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "irtra" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "worker" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "base", "employer", "intecap", "irtra", "worker" ],
+        "type" : "object"
+      },
       "ImportAdvanceAttachRequest" : {
         "description" : "UC-PUR-026: attach an import advance of the file's supplier",
         "properties" : {
@@ -14089,6 +14461,38 @@
         "required" : [ "expiresAt", "file", "uploadId" ],
         "type" : "object"
       },
+      "IsrCertificateMonth" : {
+        "properties" : {
+          "aguinaldoBono14" : {
+            "description" : "The aguinaldo and the Bono 14 paid",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bonus" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "earnings" : {
+            "description" : "Cents: salary, relief, overtime, double pay, vacation and adjustments, less the absences",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "igss" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "isr" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "aguinaldoBono14", "bonus", "earnings", "igss", "isr", "month" ],
+        "type" : "object"
+      },
       "IsrCertificateRequest" : {
         "description" : "The body of UC-PAY-017: both fields, or both null to clear the certificate",
         "properties" : {
@@ -14102,6 +14506,41 @@
             "type" : [ "string", "null" ]
           }
         },
+        "type" : "object"
+      },
+      "IsrCertificateResponse" : {
+        "properties" : {
+          "cui" : {
+            "type" : [ "string", "null" ]
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "fileId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "months" : {
+            "items" : {
+              "$ref" : "#/components/schemas/IsrCertificateMonth"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "nit" : {
+            "type" : [ "string", "null" ]
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/IsrCertificateMonth"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "employeeCode", "fileId", "months", "totals", "year" ],
         "type" : "object"
       },
       "IsrPendingMonth" : {
@@ -14130,6 +14569,55 @@
           }
         },
         "required" : [ "count", "dueDate", "month", "overdue", "total" ],
+        "type" : "object"
+      },
+      "IsrReportResponse" : {
+        "properties" : {
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/IsrRow"
+            },
+            "type" : "array"
+          },
+          "taxType" : {
+            "description" : "The tax type of 14h's payment to SAT that pays it",
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "month", "rows", "taxType", "total" ],
+        "type" : "object"
+      },
+      "IsrRow" : {
+        "properties" : {
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "fileId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "isr" : {
+            "description" : "Cents withheld in the month's approved runs",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "nit" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "employeeCode", "fileId", "isr" ],
         "type" : "object"
       },
       "IsrWithholdingList" : {
@@ -18924,6 +19412,80 @@
           }
         },
         "required" : [ "excludedPrefixes", "version" ],
+        "type" : "object"
+      },
+      "PayrollFigures" : {
+        "properties" : {
+          "absence" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "adjustment" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "aguinaldo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bono14" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bonus" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "deductions" : {
+            "description" : "The IGSS, the ISR and the store deductions",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "doubleTime" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "gross" : {
+            "description" : "Every earning above",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "igss" : {
+            "description" : "The worker's IGSS",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "isr" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "net" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "overtime" : {
+            "description" : "Overtime, shown apart as BR-PRL-015 asks",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "relief" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "salary" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "storeDeduction" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vacation" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "absence", "adjustment", "aguinaldo", "bono14", "bonus", "deductions", "doubleTime", "gross", "igss", "isr", "net", "overtime", "relief", "salary", "storeDeduction", "vacation" ],
         "type" : "object"
       },
       "PayrollPaymentRequest" : {
@@ -24138,6 +24700,85 @@
           }
         },
         "required" : [ "amount", "bankAccountId", "entryId", "id", "paymentDate", "recordedAt", "recordedBy", "status" ],
+        "type" : "object"
+      },
+      "SalaryBookEmployee" : {
+        "properties" : {
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "fileId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "igssNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "position" : {
+            "type" : "string"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SalaryBookRow"
+            },
+            "type" : "array"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/PayrollFigures"
+          }
+        },
+        "required" : [ "employeeCode", "fileId", "position", "rows", "totals" ],
+        "type" : "object"
+      },
+      "SalaryBookResponse" : {
+        "properties" : {
+          "employees" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SalaryBookEmployee"
+            },
+            "type" : "array"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/PayrollFigures"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "employees", "totals", "year" ],
+        "type" : "object"
+      },
+      "SalaryBookRow" : {
+        "properties" : {
+          "figures" : {
+            "$ref" : "#/components/schemas/PayrollFigures"
+          },
+          "periodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "runKind" : {
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "type" : "string"
+          },
+          "runNumber" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "figures", "periodEnd", "periodStart", "runId", "runKind", "runNumber" ],
         "type" : "object"
       },
       "SalaryItem" : {
@@ -40615,6 +41256,231 @@
         "tags" : [ "PAY" ]
       }
     },
+    "/api/v1/payroll/contribution-payments" : {
+      "get" : {
+        "operationId" : "listPayrollContributions",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "items" : {
+              "enum" : [ "IGSS", "IRTRA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PAGADO", "ANULADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "`YYYY-MM`",
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "pattern" : "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`month`, `kind` or `number`, `-` for descending; default `-month`, then `kind`, then id",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ContributionPaymentListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-031: List the contribution payments (payroll.read or payroll.pay)",
+        "tags" : [ "PRL" ]
+      },
+      "post" : {
+        "operationId" : "payPayrollContribution",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ContributionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ContributionPaymentResponse"
+                }
+              }
+            },
+            "description" : "The payment, posted",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-030: Pay a month's IGSS (with INTECAP) or IRTRA",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/contribution-payments/due" : {
+      "get" : {
+        "operationId" : "getPayrollContributionsDue",
+        "parameters" : [ {
+          "description" : "`YYYY-MM`",
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "pattern" : "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ContributionDueResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-043: What a month owes of IGSS and IRTRA",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/contribution-payments/{id}" : {
+      "get" : {
+        "operationId" : "getPayrollContribution",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ContributionPaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-042: See a contribution payment",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/contribution-payments/{id}/void" : {
+      "post" : {
+        "operationId" : "voidPayrollContribution",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The payment's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PayrollRunReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ContributionPaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-032: Void a contribution payment",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/employees" : {
       "get" : {
         "operationId" : "listLabourFiles",
@@ -41404,6 +42270,131 @@
           }
         },
         "summary" : "UC-PRL-015: Validate a period's novedades",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/reports/igss" : {
+      "get" : {
+        "operationId" : "getPayrollIgss",
+        "parameters" : [ {
+          "description" : "`YYYY-MM`",
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "pattern" : "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IgssReportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-034: The month's IGSS payroll, per employee",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/reports/isr" : {
+      "get" : {
+        "operationId" : "getPayrollIsr",
+        "parameters" : [ {
+          "description" : "`YYYY-MM`",
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "pattern" : "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IsrReportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-035: The ISR withheld on salaries in a month",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/reports/isr-certificate" : {
+      "get" : {
+        "operationId" : "getPayrollIsrCertificate",
+        "parameters" : [ {
+          "description" : "A labour file's id",
+          "in" : "query",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "maximum" : 2100,
+            "minimum" : 2000,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IsrCertificateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-044: An employee's yearly ISR certificate",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/reports/salary-book" : {
+      "get" : {
+        "operationId" : "getPayrollSalaryBook",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "maximum" : 2100,
+            "minimum" : 2000,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SalaryBookResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-033: The salary book of a year, per employee and run",
         "tags" : [ "PRL" ]
       }
     },

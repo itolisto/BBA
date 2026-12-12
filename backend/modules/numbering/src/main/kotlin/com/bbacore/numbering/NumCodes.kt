@@ -56,6 +56,7 @@ internal val SERIES_TYPES: List<String> =
         "NRC",
         "OC",
         "PAG",
+        "PCS",
         "PL",
         "PRV",
         "PSA",
