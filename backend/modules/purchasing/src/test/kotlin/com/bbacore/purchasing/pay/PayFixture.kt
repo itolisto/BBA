@@ -90,7 +90,7 @@ internal class PayCompany(
 
     /** The bank accounts: `111020101` active, `111020102` active, `111020103` inactive. */
     val bank: UUID = bankAccount(Codes.BANK, "BI Monetaria", true)
-    val otherBank: UUID = bankAccount(Codes.OTHER_BANK, "BAC Monetaria", true)
+    val otherBank: UUID = bankAccount(Codes.OTHER_BANK, "BAC Monetaria", true, "BAC")
     val closedBank: UUID = bankAccount(Codes.CLOSED_BANK, "BAC Dólares", false)
 
     /** The purchasing company's active supplier: GENERAL_12, UTILIDADES, no withholding, 30 credit days, no limit. */
@@ -136,11 +136,15 @@ internal class PayCompany(
         ledger: String,
         name: String,
         active: Boolean,
+        bankCode: String? = "BI",
     ): UUID {
         val id = UUID.randomUUID()
         owner(
-            "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id, active) " +
-                "VALUES ('$id', '$tenant', '$name', 'Banco', 'MONETARIA', '${++codes}', '${account(ledger)}', $active)",
+            "INSERT INTO bank_account (id, tenant_id, name, bank_name, bank_code, account_type, account_number, " +
+                "ledger_account_id, active) " +
+                "VALUES ('$id', '$tenant', '$name', 'Banco', ${bankCode?.let { "'$it'" } ?: "NULL"}, 'MONETARIA', '${++codes}', '${account(
+                    ledger,
+                )}', $active)",
         )
         return id
     }
@@ -165,6 +169,7 @@ internal class PayCompany(
         beneficiary: String? = null,
         origin: String = "LOCAL",
         fiscalVerified: Boolean = true,
+        bankCode: String? = "BI",
     ): UUID {
         val id = UUID.randomUUID()
         val round = UUID.randomUUID()
@@ -179,7 +184,7 @@ internal class PayCompany(
                 "isr_regime, vat_regime, " +
                 "isr_withholding_mode, isr_paid_directly, usual_purchase_type, currency, payment_method, bank_account_type, " +
                 "credit_limit, " +
-                "credit_days, payables_account_id, vat_credit_account_id, debit_account_id, bank_name, bank_account_number, " +
+                "credit_days, payables_account_id, vat_credit_account_id, debit_account_id, bank_name, bank_code, bank_account_number, " +
                 "beneficiary, bank_verified, fiscal_verified, legal_docs_reviewed, due_diligence_done, conflict_of_interest_reviewed, " +
                 "created_by, updated_by) " +
                 "VALUES ('$id', '$tenant', 'PRV-2026-${"%06d".format(n)}', 'PENDIENTE_VALIDACION', '$round', 'Proveedor $n, S.A.', " +
@@ -187,7 +192,9 @@ internal class PayCompany(
                 (if (origin == "LOCAL") "'${2000 + n}', 'LOCAL', 'GT', NULL, " else "NULL, 'EXTERIOR', 'US', 'EXT$n', ") +
                 "'$isrRegime', '${if (origin == "LOCAL") vatRegime else "NO_APLICA"}', '$mode', $paidDirectly, 'INVENTARIO', 'GTQ', " +
                 "'$method', 'MONETARIA', " +
-                "$creditLimit, $creditDays, ${ref(payables)}, ${ref(vat)}, ${ref(debit)}, 'Banco Industrial', '000-654321-$n', " +
+                "$creditLimit, $creditDays, ${ref(
+                    payables,
+                )}, ${ref(vat)}, ${ref(debit)}, 'Banco Industrial', ${bankCode?.let { "'$it'" } ?: "NULL"}, '000-654321-$n', " +
                 "${beneficiary?.let { "'$it'" } ?: "NULL"}, $bankVerified, $fiscalVerified, true, true, true, " +
                 "'${UUID.randomUUID()}', '${UUID.randomUUID()}')",
         )

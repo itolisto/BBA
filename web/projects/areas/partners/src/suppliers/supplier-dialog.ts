@@ -22,6 +22,7 @@ import {
   SelectComponent,
   SwitchComponent
 } from '@bba/ui';
+import { BANK_INSTITUTIONS } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { partnerFieldErrorKey } from '../common/field-errors';
@@ -67,7 +68,7 @@ type TextField =
   | 'creditDays';
 type BoolField =
   'legalDocsReviewed' | 'dueDiligenceDone' | 'conflictOfInterestReviewed' | 'fiscalVerified' | 'bankVerified' | 'isrPaidDirectly';
-type CodeField = 'isrRegime' | 'vatRegime' | 'isrWithholdingMode' | 'usualPurchaseType' | 'currency' | 'paymentMethod' | 'bankAccountType';
+type CodeField = 'isrRegime' | 'vatRegime' | 'isrWithholdingMode' | 'usualPurchaseType' | 'currency' | 'paymentMethod' | 'bankAccountType' | 'bankCode';
 type RefField =
   'suggestedCostCenterId' | 'debitAccountId' | 'vatCreditAccountId' | 'payablesAccountId' | 'isrWithheldAccountId' | 'paymentAccountId';
 
@@ -78,7 +79,9 @@ const CODES: Record<CodeField, readonly string[]> = {
   usualPurchaseType: ['INVENTARIO', 'ACTIVO', 'GASTO'],
   currency: ['GTQ', 'USD'],
   paymentMethod: ['TRANSFERENCIA', 'ACH', 'CHEQUE', 'ELECTRONICO'],
-  bankAccountType: ['MONETARIA', 'AHORRO']
+  bankAccountType: ['MONETARIA', 'AHORRO'],
+  /** BR-PAY-042: the list of banks, the codes of `@bba/widgets`' `BANK_INSTITUTIONS`. */
+  bankCode: BANK_INSTITUTIONS.map((bank) => bank.code)
 };
 /** BR-SUP-008 as revised by slice T-SUP: CHEQUE, 0 days, GTQ; the two regimes have no default ("Por verificar"), both required. */
 const DEFAULTS: Record<CodeField, string | null> = {
@@ -88,7 +91,8 @@ const DEFAULTS: Record<CodeField, string | null> = {
   usualPurchaseType: 'INVENTARIO',
   currency: 'GTQ',
   paymentMethod: 'CHEQUE',
-  bankAccountType: 'MONETARIA'
+  bankAccountType: 'MONETARIA',
+  bankCode: null
 };
 /** The codes a supplier must have chosen (BR-SUP-008): `REQUIRED` from the API when left "Por verificar". */
 const REQUIRED_CODES: readonly CodeField[] = ['isrRegime', 'vatRegime'];
@@ -362,6 +366,7 @@ const PAGE_SIZE = 200;
                 [maxLength]="limit('bankName')"
                 name="bankName"
               />
+              <bba-select [label]="'partners.fields.bankCode' | translate" [control]="code('bankCode')" [options]="options.bankCode" />
               <bba-select
                 [label]="'partners.fields.bankAccountType' | translate"
                 [control]="code('bankAccountType')"
@@ -828,6 +833,7 @@ export class SupplierDialog implements OnInit {
       currency: s.currency,
       paymentMethod: s.paymentMethod,
       bankAccountType: s.bankAccountType,
+      bankCode: s.bankCode ?? null,
       suggestedCostCenterId: s.suggestedCostCenter?.id ?? null,
       debitAccountId: s.debitAccount?.id ?? null,
       vatCreditAccountId: s.vatCreditAccount?.id ?? null,

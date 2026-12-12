@@ -16,6 +16,8 @@ data class BankAccountRef(
     val ledgerAccountId: UUID,
     val active: Boolean,
     val hasMovements: Boolean,
+    /** A code of `org.api.BankInstitutions` (BR-PAY-042, slice 14b-5); null until set. */
+    val bankCode: String? = null,
 )
 
 /**

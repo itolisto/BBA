@@ -1470,6 +1470,10 @@
             "description" : "Change only",
             "type" : [ "boolean", "null" ]
           },
+          "bankCode" : {
+            "description" : "A code of the list of banks (BR-PAY-042)",
+            "type" : [ "string", "null" ]
+          },
           "bankName" : {
             "maxLength" : 80,
             "type" : [ "string", "null" ]
@@ -1501,6 +1505,10 @@
           },
           "active" : {
             "type" : "boolean"
+          },
+          "bankCode" : {
+            "description" : "A code of the list of banks (BR-PAY-042); null until set",
+            "type" : [ "string", "null" ]
           },
           "bankName" : {
             "type" : "string"
@@ -16419,6 +16427,41 @@
         "required" : [ "asOf", "items", "page", "totals" ],
         "type" : "object"
       },
+      "PaymentAdjustmentView" : {
+        "description" : "An adjustment line of a payment (BR-PAY-043, slice 14b-5)",
+        "properties" : {
+          "account" : {
+            "$ref" : "#/components/schemas/InvoiceAccountRef"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "description" : {
+            "maxLength" : 200,
+            "minLength" : 5,
+            "type" : "string"
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "side" : {
+            "enum" : [ "DEBITO", "CREDITO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "account", "description", "side" ],
+        "type" : "object"
+      },
       "PaymentAdvanceRef" : {
         "description" : "The advance an `ANTICIPO` line pays whole (BR-PAY-045, slice 14c-1)",
         "properties" : {
@@ -16462,6 +16505,10 @@
           },
           "active" : {
             "type" : "boolean"
+          },
+          "bankCode" : {
+            "description" : "A code of the list of banks (BR-PAY-042); null until set",
+            "type" : [ "string", "null" ]
           },
           "bankName" : {
             "type" : "string"
@@ -16521,8 +16568,15 @@
         "type" : "object"
       },
       "PaymentLineView" : {
-        "description" : "A line of a payment: the part applied to one invoice, or (since slice 14c-1) an advance paid whole (UC-PAY-007)",
+        "description" : "A line of a payment: the part applied to one invoice, an advance paid whole (since slice 14c-1) or an adjustment (since slice 14b-5) (UC-PAY-007)",
         "properties" : {
+          "adjustment" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PaymentAdjustmentView"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "advance" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/PaymentAdvanceRef"
@@ -16562,7 +16616,7 @@
           },
           "kind" : {
             "description" : "`APLICACION` pays an invoice, `ANTICIPO` an advance whole (since slice 14c-1)",
-            "enum" : [ "APLICACION", "ANTICIPO" ],
+            "enum" : [ "APLICACION", "ANTICIPO", "AJUSTE" ],
             "type" : "string"
           },
           "lineNo" : {
@@ -16608,6 +16662,10 @@
           "bankAccountType" : {
             "enum" : [ "MONETARIA", "AHORRO" ],
             "type" : "string"
+          },
+          "bankCode" : {
+            "description" : "A code of the list of banks (BR-PAY-042); null until set",
+            "type" : [ "string", "null" ]
           },
           "bankName" : {
             "type" : [ "string", "null" ]
@@ -16669,6 +16727,46 @@
           }
         },
         "required" : [ "number", "status", "stepCount" ],
+        "type" : "object"
+      },
+      "PaymentSettingsRequest" : {
+        "properties" : {
+          "excludedPrefixes" : {
+            "description" : "Account code prefixes, 1 to 9 digits each, at most 20; each different",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "excludedPrefixes" ],
+        "type" : "object"
+      },
+      "PaymentSettingsResponse" : {
+        "description" : "The payment settings: the account groups an adjustment line may not use",
+        "properties" : {
+          "excludedPrefixes" : {
+            "description" : "Account code prefixes, 1 to 9 digits each, at most 20; 111, 112, 113, 211, 221 and 231 by default (c-49 a)",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "description" : "0 for a company that never set it; send it as If-Match to change it",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "excludedPrefixes", "version" ],
         "type" : "object"
       },
       "PayrollPeriodAttendanceResponse" : {
@@ -24715,6 +24813,47 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "SupplierPaymentAdjustmentRequest" : {
+        "description" : "An adjustment line of the preparation's body (BR-PAY-043)",
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "amount" : {
+            "description" : "Cents, 1 to 1 000 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "description" : {
+            "maxLength" : 200,
+            "minLength" : 5,
+            "type" : "string"
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "side" : {
+            "enum" : [ "DEBITO", "CREDITO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "accountId", "amount", "description", "side" ],
+        "type" : "object"
+      },
       "SupplierPaymentLineRequest" : {
         "description" : "A line of the preparation's body",
         "properties" : {
@@ -24745,7 +24884,7 @@
           },
           "kind" : {
             "description" : "Absent means `APLICACION`; `ANTICIPO` pays an advance whole (BR-PAY-045, slice 14c-1)",
-            "enum" : [ "APLICACION", "ANTICIPO" ],
+            "enum" : [ "APLICACION", "ANTICIPO", "AJUSTE" ],
             "type" : [ "string", "null" ]
           }
         },
@@ -24773,6 +24912,14 @@
       "SupplierPaymentRequest" : {
         "description" : "The body of UC-PAY-008",
         "properties" : {
+          "adjustments" : {
+            "description" : "BR-PAY-043: at most 30 adjustment lines, the preparer's, which the approver sees",
+            "items" : {
+              "$ref" : "#/components/schemas/SupplierPaymentAdjustmentRequest"
+            },
+            "maxLength" : 30,
+            "type" : [ "array", "null" ]
+          },
           "bankAccountId" : {
             "format" : "uuid",
             "type" : "string"
@@ -24782,6 +24929,7 @@
             "type" : [ "string", "null" ]
           },
           "lines" : {
+            "description" : "Invoices and advances; with `adjustments` at most 80 lines (the table holds 100)",
             "items" : {
               "$ref" : "#/components/schemas/SupplierPaymentLineRequest"
             },
@@ -25063,6 +25211,10 @@
             "enum" : [ "MONETARIA", "AHORRO" ],
             "type" : [ "string", "null" ]
           },
+          "bankCode" : {
+            "description" : "A code of the list of banks (BR-PAY-042)",
+            "type" : [ "string", "null" ]
+          },
           "bankName" : {
             "type" : [ "string", "null" ]
           },
@@ -25198,6 +25350,10 @@
           "bankAccountType" : {
             "enum" : [ "MONETARIA", "AHORRO" ],
             "type" : "string"
+          },
+          "bankCode" : {
+            "description" : "A code of the list of banks (BR-PAY-042); null until set",
+            "type" : [ "string", "null" ]
           },
           "bankName" : {
             "type" : [ "string", "null" ]
@@ -35436,6 +35592,61 @@
           }
         },
         "summary" : "UC-PAY-005: See the payables aged by supplier",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/payment-settings" : {
+      "get" : {
+        "operationId" : "getPaymentSettings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentSettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-038: See the payment settings (the account groups an adjustment may not use)",
+        "tags" : [ "PAY" ]
+      },
+      "put" : {
+        "operationId" : "setPaymentSettings",
+        "parameters" : [ {
+          "description" : "The settings' version as UC-PAY-038 gave it, quoted; `\"0\"` when never set",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PaymentSettingsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentSettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-039: Change the payment settings",
         "tags" : [ "PAY" ]
       }
     },

@@ -1,5 +1,6 @@
 package com.bbacore.partners.sup
 
+import com.bbacore.org.api.BankInstitutions
 import com.bbacore.partners.api.SupplierAccount
 import com.bbacore.partners.common.RoundView
 import com.bbacore.platform.api.error.FieldError
@@ -143,6 +144,16 @@ internal enum class SupplierField(
         bankDetail = true,
     ),
     BANK_NAME("bankName", "bank_name", FieldKind.TEXT, max = 80, sensitive = true, bankDetail = true),
+
+    // Slice 14b-5 (BR-PAY-042, BR-SUP-001 as widened): the bank chosen from the list; a change is a bank detail like the name.
+    BANK_CODE(
+        "bankCode",
+        "bank_code",
+        FieldKind.CODE,
+        allowed = BankInstitutions.all.map { it.code },
+        sensitive = true,
+        bankDetail = true,
+    ),
     BANK_ACCOUNT_TYPE(
         "bankAccountType",
         "bank_account_type",
@@ -295,6 +306,8 @@ internal data class SupplierResponse(
     @field:Schema(allowableValues = ["TRANSFERENCIA", "ACH", "CHEQUE", "ELECTRONICO"])
     val paymentMethod: String,
     val bankName: String?,
+    @field:Schema(description = "A code of the list of banks (BR-PAY-042); null until set")
+    val bankCode: String?,
     @field:Schema(allowableValues = ["MONETARIA", "AHORRO"])
     val bankAccountType: String,
     val bankAccountNumber: String?,
@@ -382,6 +395,8 @@ internal data class SupplierRequest(
     @field:Schema(allowableValues = ["TRANSFERENCIA", "ACH", "CHEQUE", "ELECTRONICO"])
     val paymentMethod: String?,
     val bankName: String?,
+    @field:Schema(description = "A code of the list of banks (BR-PAY-042)")
+    val bankCode: String?,
     @field:Schema(allowableValues = ["MONETARIA", "AHORRO"])
     val bankAccountType: String?,
     val bankAccountNumber: String?,

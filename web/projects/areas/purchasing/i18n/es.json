@@ -701,6 +701,17 @@
       "netOf": "Neto al banco: Q {{net}}",
       "linesWithAdvances": "Facturas y anticipos que paga"
     },
+    "paymentSettings": {
+      "open": "Ajustes de pago",
+      "loading": "Cargando los ajustes…",
+      "title": "Ajustes de pago",
+      "prefixes": "Grupos de cuentas que un ajuste no puede usar",
+      "hint": "Prefijos del código de cuenta separados por comas, de 1 a 9 dígitos (por ejemplo 111, 211).",
+      "save": "Guardar",
+      "cancel": "Cancelar",
+      "invalid": "Escriba hasta 20 prefijos distintos de 1 a 9 dígitos, separados por comas.",
+      "conflict": "Otra persona cambió los ajustes; se muestran los vigentes. Revíselos y guarde de nuevo."
+    },
     "paymentForm": {
       "title": "Registrar pago a proveedor",
       "subtitle": "Un gerente financiero lo aprueba; se contabiliza solo entonces",
@@ -762,7 +773,26 @@
       "advancesHint": "Un anticipo se paga completo: marque los que este pago entrega al proveedor.",
       "advancePick": "{{number}} · {{kind}} · Q {{amount}} · {{date}}",
       "appliedInvoices": "Aplicado a facturas",
-      "advancesTotal": "Anticipos"
+      "advancesTotal": "Anticipos",
+      "adjustments": "Ajustes",
+      "adjustmentsHint": "Cargos o abonos de tesorería sobre una cuenta contable, hasta {{max}}; el aprobador los ve.",
+      "adjustmentAccount": "Cuenta",
+      "adjustmentSide": "Lado",
+      "adjustmentDescription": "Descripción",
+      "adjustmentAmount": "Monto",
+      "addAdjustment": "Agregar ajuste",
+      "removeAdjustment": "Quitar ajuste",
+      "accountsFailed": "No se pudo leer el catálogo de cuentas.",
+      "adjustmentsNet": "Ajustes (cargos menos abonos)",
+      "side": {
+        "DEBITO": "Cargo",
+        "CREDITO": "Abono"
+      },
+      "destinationBank": {
+        "UNKNOWN": "El banco del proveedor o el de la cuenta de pago no tiene código de la lista; este método no se puede usar.",
+        "SAME": "Un pago ACH debe ir a un banco distinto del de la cuenta de pago.",
+        "DIFFERENT": "Un pago electrónico debe ir al mismo banco de la cuenta de pago."
+      }
     },
     "common": {
       "tooLargeToPrint": "Hay demasiadas filas para imprimir desde aquí. Use los filtros para reducirlas."

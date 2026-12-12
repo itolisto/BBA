@@ -141,6 +141,9 @@
         "terminate": "Expediente laboral dado de baja",
         "assign_post": "Puesto asignado a un guardia"
       },
+      "payment_setting": {
+        "update": "Grupos de cuentas excluidos de los ajustes de pago cambiados"
+      },
       "payroll_settings": {
         "update": "Política de nómina cambiada"
       },
@@ -343,6 +346,7 @@
       "item_class": "Clase de artículos",
       "journal_entry": "Partida",
       "payroll_employee": "Expediente laboral",
+      "payment_setting": "Ajustes de pago",
       "payroll_settings": "Política de nómina",
       "product": "Artículo",
       "product_import": "Importación de artículos",

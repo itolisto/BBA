@@ -28,6 +28,7 @@ internal data class PaymentBankAccountRef(
     val bankName: String,
     val accountNumber: String,
     val active: Boolean,
+    @field:Schema(description = "A code of the list of banks (BR-PAY-042); null until set") val bankCode: String? = null,
 )
 
 @Schema(description = "The payment's approval round (ADR-0017); `stepCount` is 1")
@@ -71,12 +72,28 @@ internal data class PaymentAdvanceRef(
     val purpose: String,
 )
 
-@Schema(description = "A line of a payment: the part applied to one invoice, or (since slice 14c-1) an advance paid whole (UC-PAY-007)")
+@Schema(description = "An adjustment line of a payment (BR-PAY-043, slice 14b-5)")
+internal data class PaymentAdjustmentView(
+    val account: InvoiceAccountRef,
+    val side: AdjustmentSide,
+    @field:Schema(minLength = 5, maxLength = 200) val description: String,
+    val branchId: UUID?,
+    val costCenterId: UUID?,
+    val businessLineId: UUID?,
+    val projectId: UUID?,
+)
+
+@Schema(
+    description =
+        "A line of a payment: the part applied to one invoice, an advance paid whole (since slice 14c-1) or an adjustment " +
+            "(since slice 14b-5) (UC-PAY-007)",
+)
 internal data class PaymentLineView(
     val lineNo: Int,
     @field:Schema(description = "`APLICACION` pays an invoice, `ANTICIPO` an advance whole (since slice 14c-1)") val kind: PaymentLineKind,
     @field:Schema(description = "Null on an `ANTICIPO` line") val invoice: PaymentInvoiceRef?,
     @field:Schema(description = "Null on an `APLICACION` line") val advance: PaymentAdvanceRef?,
+    @field:Schema(description = "Set exactly on an `AJUSTE` line") val adjustment: PaymentAdjustmentView? = null,
     @field:Schema(description = "Cents: the gross applied to the invoice") val amount: Long,
     @field:Schema(description = "Cents: BR-TAX-009 on the invoice's base at the payment date, as stored at preparation (BR-PAY-026)")
     val isrSuggested: Long,
@@ -94,6 +111,7 @@ internal data class PaymentLineView(
 internal data class PaymentPayee(
     @field:Schema(description = "The supplier's beneficiary, or its legal name when it has none") val beneficiary: String,
     val bankName: String?,
+    @field:Schema(description = "A code of the list of banks (BR-PAY-042); null until set") val bankCode: String? = null,
     @field:Schema(allowableValues = ["MONETARIA", "AHORRO"]) val bankAccountType: String,
     val bankAccountNumber: String?,
     @field:Schema(description = "BR-PAY-015") val bankVerified: Boolean,
@@ -159,6 +177,18 @@ internal data class SupplierPaymentLineRequest(
     val isrReason: String? = null,
 )
 
+@Schema(description = "An adjustment line of the preparation's body (BR-PAY-043)")
+internal data class SupplierPaymentAdjustmentRequest(
+    val accountId: UUID,
+    val side: AdjustmentSide,
+    @field:Schema(minLength = 5, maxLength = 200) val description: String,
+    @field:Schema(description = "Cents, 1 to 1 000 000 000 000") val amount: Long,
+    val branchId: UUID? = null,
+    val costCenterId: UUID? = null,
+    val businessLineId: UUID? = null,
+    val projectId: UUID? = null,
+)
+
 @Schema(description = "The body of UC-PAY-008")
 internal data class SupplierPaymentRequest(
     val supplierId: UUID,
@@ -175,7 +205,15 @@ internal data class SupplierPaymentRequest(
         LocalDate,
     @field:Schema(allowableValues = ["GTQ"]) val currency: String?,
     @field:Schema(maxLength = 500) val notes: String?,
-    @field:Schema(minLength = 1, maxLength = 50) val lines: List<SupplierPaymentLineRequest>,
+    @field:Schema(
+        minLength = 1,
+        maxLength = 50,
+        description = "Invoices and advances; with `adjustments` at most 80 lines (the table holds 100)",
+    ) val lines: List<SupplierPaymentLineRequest>,
+    @field:Schema(
+        maxLength = 30,
+        description = "BR-PAY-043: at most 30 adjustment lines, the preparer's, which the approver sees",
+    ) val adjustments: List<SupplierPaymentAdjustmentRequest>? = null,
 )
 
 @Schema(description = "The body of UC-PAY-025")
@@ -203,6 +241,18 @@ internal data class PaymentLineCommand(
     val advanceId: UUID? = null,
 )
 
+/** A valid adjustment of the preparation's body (BR-PAY-043). */
+internal data class PaymentAdjustmentCommand(
+    val accountId: UUID,
+    val side: AdjustmentSide,
+    val description: String,
+    val amount: Long,
+    val branchId: UUID? = null,
+    val costCenterId: UUID? = null,
+    val businessLineId: UUID? = null,
+    val projectId: UUID? = null,
+)
+
 /** A valid body of UC-PAY-008. */
 internal class PaymentCommand(
     val supplierId: UUID,
@@ -213,6 +263,7 @@ internal class PaymentCommand(
     val paymentDate: LocalDate,
     val notes: String?,
     val lines: List<PaymentLineCommand>,
+    val adjustments: List<PaymentAdjustmentCommand> = emptyList(),
 )
 
 /** The filters of UC-PAY-006, already checked by the controller. */

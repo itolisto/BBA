@@ -22,6 +22,7 @@ internal enum class PayPermission(
     PAYMENT_PREPARE(PayPermissions.PAYMENT_PREPARE),
     PAYMENT_READ(PayPermissions.PAYMENT_READ),
     PAYMENT_REFERENCE_UPDATE(PayPermissions.PAYMENT_REFERENCE_UPDATE),
+    PAYMENT_SETTING_UPDATE(PayPermissions.PAYMENT_SETTING_UPDATE),
     PAYMENT_VOID(PayPermissions.PAYMENT_VOID),
 }
 
@@ -36,6 +37,7 @@ internal object PayPermissions {
     const val PAYMENT_PREPARE = "payment.prepare"
     const val PAYMENT_READ = "payment.read"
     const val PAYMENT_REFERENCE_UPDATE = "payment_reference.update"
+    const val PAYMENT_SETTING_UPDATE = "payment_setting.update"
     const val PAYMENT_VOID = "payment.void"
 }
 
@@ -53,6 +55,14 @@ internal enum class PayErrorCode(
      * `invoice` (number), `balance`, `pending`, `amount` (cents).
      */
     PAY_AMOUNT_ABOVE_BALANCE(422),
+
+    /**
+     * BR-PAY-043 (slice 14b-5): an adjustment line's account cannot take it; `params.line` (the adjustment's 1-based position in
+     * `adjustments`) and `params.reason`: `NOT_POSTING`, `INACTIVE`, `SYSTEM_ROLE` (a system role, a subledger group or an item's
+     * account), `HELD` (a bank account's, a bank movement's other side or an item's), `GROUP` (a group the payment settings exclude).
+     * UC-PAY-008 E17, UC-PAY-009 E17.
+     */
+    PAY_ADJUSTMENT_ACCOUNT_NOT_ALLOWED(422),
 
     /**
      * BR-PAY-045 (slice 14c-1): the supplier has an open advance and the invoice neither applies one nor says it is independent of
@@ -83,6 +93,9 @@ internal enum class PayErrorCode(
     /** BR-PAY-006: the payment's bank account was deactivated since it was prepared. */
     PAY_BANK_ACCOUNT_INACTIVE(422),
 
+    /** BR-PAY-018, BR-PAY-043: the bank amount (the total less the ISR plus the advances and the adjustment debits less the credits) is not above 0. */
+    PAY_BANK_AMOUNT_NOT_POSITIVE(422),
+
     /** BR-PAY-015: an electronic payment for a supplier whose bank details are not verified; `params.method`. */
     PAY_BANK_NOT_VERIFIED(422),
 
@@ -91,6 +104,13 @@ internal enum class PayErrorCode(
      * when two preparations raced and the index refused the second.
      */
     PAY_CHEQUE_DUPLICATE(409),
+
+    /**
+     * BR-PAY-042 (slice 14b-5): the payee's bank and the paying account's do not fit the method; `params.method` (`ACH` or
+     * `ELECTRONICO`) and `params.reason`: `UNKNOWN` (either bank has no code), `SAME` (an ACH to the paying account's own bank),
+     * `DIFFERENT` (an electronic payment to another bank). UC-PAY-008 E18, UC-PAY-009 E18.
+     */
+    PAY_DESTINATION_BANK(422),
 
     /** BR-PAY-003: the balance plus the invoice's total is above the credit limit; `params.limit`, `balance`, `total` (cents). */
     PAY_CREDIT_LIMIT_EXCEEDED(422),

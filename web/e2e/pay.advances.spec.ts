@@ -66,7 +66,7 @@ async function payAdvance(treasury: Page, finance: Page, advance: AdvanceJson): 
     data: {
       supplierId: await supplierId(treasury),
       bankAccountId: await payingBankId(treasury),
-      method: 'TRANSFERENCIA',
+      method: 'ELECTRONICO',
       reference: freshReference(),
       paymentDate: todayGT(),
       lines: [{ kind: 'ANTICIPO', advanceId: advance.id, amount: advance.amount }]

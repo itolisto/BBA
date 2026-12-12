@@ -423,6 +423,8 @@ none.
 
 **Description:** Creates the bank account with its bank, type, number, name and ledger account. The ledger account must be a posting, active asset account (family 1) of the company that no other bank account names (BR-TRE-002). The currency is quetzales.
 
+
+**Revision 14b-5** (2026-12-11; BR-PAY-042): the body may carry `bankCode`, a code of the list of banks (`org.api.BankInstitutions`: `BI`, `BAC`, `GYT`, `INTERNACIONAL`, `BANRURAL`, `BANTRAB`, `PROMERICA`, `AGROMERCANTIL`, `VIVIBANCO`, `CITIBANK`, `INTERBANCO`, `AZTECA`; provisional, to the treasurer), kept beside the free-text `bankName`; an unknown code is `VALIDATION_FAILED` (`NOT_ALLOWED_VALUE`). Without a code the account cannot pay a supplier by `ACH` or `ELECTRONICO`.
 | Field | Value |
 |---|---|
 | Primary Actor | Finance manager |
@@ -520,6 +522,8 @@ none.
 
 **Description:** Changes any of the name, bank, type, number, ledger account and the active flag. The currency is not changeable (quetzales only, BR-TRE-002) and is refused as an unknown field. A bank account is never deleted: it is deactivated (BR-TRE-003) and stays in the list. The same rules as at creation apply to a ledger account that is changed. The movements already posted to the old ledger account stay there: the link is only the pointer to read them.
 
+
+**Revision 14b-5** (2026-12-11; BR-PAY-042): `bankCode` is changeable as `bankName` is (null clears it); the response carries it.
 | Field | Value |
 |---|---|
 | Primary Actor | Finance manager |

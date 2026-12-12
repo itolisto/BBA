@@ -54,14 +54,14 @@ BEGIN
     INSERT INTO supplier (id, tenant_id, code, status, current_round_id, legal_name, trade_name, nit, products, contact_name,
       email, phone, legal_docs_reviewed, due_diligence_done, conflict_of_interest_reviewed, fiscal_verified, bank_verified,
       isr_regime, vat_regime, isr_withholding_mode, usual_purchase_type, credit_limit, credit_days, currency, payment_method,
-      bank_name, bank_account_type, bank_account_number, beneficiary, created_by, updated_by)
+      bank_name, bank_code, bank_account_type, bank_account_number, beneficiary, created_by, updated_by)
     VALUES (sid, t, format('PRV-%s-%s', yr, lpad(num::text, 6, '0')), 'PENDIENTE_VALIDACION', rid, s.legal_name, s.trade_name,
       s.nit, s.products, 'Contacto ' || coalesce(s.trade_name, s.legal_name), 'ventas' || s.ord || '@proveedor.example.test',
       '2200-000' || s.ord, true, true, true, true, s.payment_method <> 'CHEQUE',
       CASE WHEN s.ord = 6 THEN 'OPCIONAL_SIMPLIFICADO' ELSE 'UTILIDADES' END, 'GENERAL_12',
       CASE WHEN s.ord = 6 THEN 'AUTO' ELSE 'NO_APLICA' END,
       'INVENTARIO', 2500000, 30, 'GTQ', s.payment_method, CASE WHEN s.payment_method <> 'CHEQUE' THEN 'Banco Industrial' END,
-      'MONETARIA', CASE WHEN s.payment_method <> 'CHEQUE' THEN '000-' || s.ord || '00000-1' END,
+      CASE WHEN s.payment_method <> 'CHEQUE' THEN 'BI' END, 'MONETARIA', CASE WHEN s.payment_method <> 'CHEQUE' THEN '000-' || s.ord || '00000-1' END,
       CASE WHEN s.payment_method <> 'CHEQUE' THEN s.legal_name END, assistant, assistant);
 
     CONTINUE WHEN s.final_status = 'PENDIENTE_VALIDACION';
