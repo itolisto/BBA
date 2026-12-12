@@ -3344,6 +3344,7 @@ Designed 2026-12-11 with slice 14g (G-08 c-90 c, §5d; the approved list `14efg-
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-TRE-032-01 | The list by status | A fund | `GET ?status=ACTIVO` | `200` | one fund | api |
+| TC-TRE-032-02 | On screen: the funds' list and its status (slice W2) | A fund of Q3,000.00; the administrator | "Fondos de caja chica"; the fund's row; the fund closed | The active funds by default, the closed ones under "Cerrado"; the row opens the fund's page | The row, its status, its amount, the URL | e2e |
 
 ### UC-TRE-033: See a petty-cash fund
 
@@ -3382,6 +3383,7 @@ Designed 2026-12-11 with slice 14g (G-08 c-90 c, §5d; the approved list `14efg-
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-TRE-033-01 | A fund's page | A fund | `GET` | `200` | status `ACTIVO`, balance 0, the account | api |
+| TC-TRE-033-02 | On screen: the fund's page (slice W2) | A fund of Q2,000.00 with nothing in its box; the administrator and the treasurer | The fund's page | Its position and what it lacks; "Editar" and "Cerrar fondo" for the administrator, "Nuevo comprobante" for the treasurer, no "Reponer" without open vouchers | The position, the actions each person sees | e2e |
 
 ### UC-TRE-034: Create a petty-cash fund
 
@@ -3422,6 +3424,7 @@ Designed 2026-12-11 with slice 14g (G-08 c-90 c, §5d; the approved list `14efg-
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-TRE-034-01 | A fund is created; a bank account's, a role's and a second fund's account are refused | The V41 chart | The bodies | `201`, `400` | status `ACTIVO`, audit event, the refusals | api |
+| TC-TRE-034-02 | On screen: create a fund (slice W2) | The administrator; a free cash account of the pool | "Nuevo fondo" on "Fondos de caja chica" | The fund's page, active, with its amount and a ledger balance of 0 | The status, the amount, the balance | e2e |
 
 ### UC-TRE-035: Change a petty-cash fund or close it
 
@@ -3462,6 +3465,7 @@ Designed 2026-12-11 with slice 14g (G-08 c-90 c, §5d; the approved list `14efg-
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-TRE-035-01 | A fund changes, and closes only empty and with nothing open | Funds with a voucher open and a balance | The patches | `200`, `409`, `422` | codes, a closed fund final | api |
+| TC-TRE-035-02 | On screen: change the amount and close an empty fund (slice W2) | A fund with nothing in its box | "Editar", then "Cerrar fondo" | The new amount; the fund closed with no action left | The amount, the status, the note | e2e |
 
 ### UC-TRE-036: List commitments
 
@@ -3941,10 +3945,10 @@ Fix round of increment 10a built 2026-11-27 (the security review and the parity 
 | UC-TRE-029 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, "Editar" in the tab "Rubros": name, activity and active; the code is shown, not editable) |
 | UC-TRE-030 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, "Asignar rubro" and "Cambiar" in the map, the version of the account's mapping (0 when it has none) as `If-Match`) |
 | UC-TRE-031 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, "Quitar" in the map, with a confirmation) |
-| UC-TRE-032 | Backend implemented 2026-12-12 (slice 14c-3: package `treasury.tre`, `PettyCashFundService`; TC-TRE-034-01); web not built |
-| UC-TRE-033 | Backend implemented 2026-12-12 (slice 14c-3: package `treasury.tre`, `PettyCashFundService`; TC-TRE-034-01); web not built |
-| UC-TRE-034 | Backend implemented 2026-12-12 (slice 14c-3: package `treasury.tre`, `PettyCashFundService`; TC-TRE-034-01); web not built |
-| UC-TRE-035 | Backend implemented 2026-12-12 (slice 14c-3: package `treasury.tre`, `PettyCashFundService`; TC-TRE-034-01, TC-TRE-035-01); web not built |
+| UC-TRE-032 | Backend implemented 2026-12-12 (slice 14c-3: package `treasury.tre`, `PettyCashFundService`; TC-TRE-034-01); web implemented 2026-12-12 (slice 14c-3 web, lane W2: "Fondos de caja chica"; e2e TC-TRE-032-02) |
+| UC-TRE-033 | Backend implemented 2026-12-12 (slice 14c-3: package `treasury.tre`, `PettyCashFundService`; TC-TRE-034-01); web implemented 2026-12-12 (slice 14c-3 web, lane W2: the fund's page; e2e TC-TRE-033-02) |
+| UC-TRE-034 | Backend implemented 2026-12-12 (slice 14c-3: package `treasury.tre`, `PettyCashFundService`; TC-TRE-034-01); web implemented 2026-12-12 (slice 14c-3 web, lane W2: "Nuevo fondo"; e2e TC-TRE-034-02) |
+| UC-TRE-035 | Backend implemented 2026-12-12 (slice 14c-3: package `treasury.tre`, `PettyCashFundService`; TC-TRE-034-01, TC-TRE-035-01); web implemented 2026-12-12 (slice 14c-3 web, lane W2: the fund's edit and close; e2e TC-TRE-035-02) |
 | UC-TRE-036 | Implemented, 2026-12-11 (slice 14g stage 1: package `treasury.flow`, migration `V20261211240000__tre_cash_flow_planning`, `treasury.api.CashFlowOpenItems` answered by `sales` and `purchasing`); web implemented 2026-12-11 (stage 3: the `treasury` area's "Flujo de caja histórico y proyectado", `planning/projection-page.ts` with `commitment-dialog.ts` and `plan-dialogs.ts`, route `/tesoreria/flujo-de-caja`, rail entry `cash-flow` in place of its "Próximamente"; e2e `treasury.cash-flow-plan.spec.ts`) |
 | UC-TRE-037 | Implemented, 2026-12-11 (slice 14g stage 1: package `treasury.flow`, migration `V20261211240000__tre_cash_flow_planning`, `treasury.api.CashFlowOpenItems` answered by `sales` and `purchasing`); web implemented 2026-12-11 (stage 3: the `treasury` area's "Flujo de caja histórico y proyectado", `planning/projection-page.ts` with `commitment-dialog.ts` and `plan-dialogs.ts`, route `/tesoreria/flujo-de-caja`, rail entry `cash-flow` in place of its "Próximamente"; e2e `treasury.cash-flow-plan.spec.ts`) |
 | UC-TRE-038 | Implemented, 2026-12-11 (slice 14g stage 1: package `treasury.flow`, migration `V20261211240000__tre_cash_flow_planning`, `treasury.api.CashFlowOpenItems` answered by `sales` and `purchasing`); web implemented 2026-12-11 (stage 3: the `treasury` area's "Flujo de caja histórico y proyectado", `planning/projection-page.ts` with `commitment-dialog.ts` and `plan-dialogs.ts`, route `/tesoreria/flujo-de-caja`, rail entry `cash-flow` in place of its "Próximamente"; e2e `treasury.cash-flow-plan.spec.ts`) |

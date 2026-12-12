@@ -133,8 +133,8 @@ const SIZE = 50;
                   <th scope="row" class="cell-nowrap">
                     <a class="mono link" data-testid="expense-report-link" [routerLink]="['/compras/liquidaciones', report.id]">{{ report.number }}</a>
                   </th>
-                  <td>{{ report.advance.employee.name }}</td>
-                  <td class="mono hide-xs">{{ report.advance.number }}</td>
+                  <td>{{ report.advance?.employee?.name ?? report.fund?.name }}</td>
+                  <td class="mono hide-xs">{{ report.advance?.number ?? ('purchasing.expenseReports.pettyCash' | translate) }}</td>
                   <td class="num cell-nowrap" data-testid="expense-report-total">{{ money(report.total) }}</td>
                   <td>
                     <bba-status-tag data-testid="expense-report-status" [tone]="tone(report.status)" [label]="statusLabel(report.status)" />

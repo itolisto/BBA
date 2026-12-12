@@ -1,8 +1,10 @@
 package com.bbacore.purchasing.pay
 
 import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.RoundStatus
 import com.bbacore.approval.api.Subject
 import com.bbacore.approval.api.SubjectType
+import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
@@ -23,6 +25,9 @@ import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.list.ListRequest
+import com.bbacore.platform.api.list.ListResponse
+import com.bbacore.platform.api.list.PageInfo
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
@@ -31,9 +36,12 @@ import com.bbacore.treasury.api.BankReferences
 import com.bbacore.treasury.api.PettyCashFundRef
 import com.bbacore.treasury.api.PettyCashFunds
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.sql.ResultSet
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -52,6 +60,7 @@ internal class EmployeePaymentService(
     private val employees: Employees,
     private val bankAccounts: BankAccounts,
     private val approvals: Approvals,
+    private val actors: ActorDirectory,
     private val numbers: NumberSequences,
     private val postings: Postings,
     private val systemAccounts: SystemAccounts,
@@ -594,29 +603,126 @@ internal class EmployeePaymentService(
                     "WHERE tenant_id = :tenant AND id = :id AND payee_kind = 'EMPLOYEE'" + if (lock) " FOR NO KEY UPDATE" else "",
             ).param("tenant", TenantContext.require())
             .param("id", id)
-            .query { rs, _ ->
-                Row(
-                    id = rs.getObject("id", UUID::class.java),
-                    number = rs.getString("number"),
-                    status = PaymentStatus.valueOf(rs.getString("status")),
-                    employeeId = rs.getObject("employee_id", UUID::class.java),
-                    bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
-                    bankLedgerAccountId = rs.getObject("bank_ledger_account_id", UUID::class.java),
-                    method = PaymentMethod.valueOf(rs.getString("method")),
-                    reference = rs.getString("reference"),
-                    paymentDate = rs.getObject("payment_date", LocalDate::class.java),
-                    bankAmount = rs.getLong("bank_amount"),
-                    roundId = rs.getObject("current_round_id", UUID::class.java),
-                    entryId = rs.getObject("entry_id", UUID::class.java),
-                    fingerprint = rs.getString("payee_fingerprint"),
-                    version = rs.getLong("version"),
-                    createdBy = rs.getObject("created_by", UUID::class.java),
-                )
-            }.optional()
+            .query { rs, _ -> rowOf(rs) }
+            .optional()
             .orElse(null)
 
-    private fun response(row: Row): EmployeePaymentResponse {
-        val employee = checkNotNull(employees.find(row.employeeId)) { "a foreign key" }
+    private fun response(row: Row): EmployeePaymentResponse = responses(listOf(row)).single()
+
+    /** The rows' answers, the employees, rounds and people read together for the page. */
+    private fun responses(rows: List<Row>): List<EmployeePaymentResponse> {
+        val people = employees.byIds(rows.map { it.employeeId }.distinct())
+        val rounds = approvals.summaries(rows.map { it.roundId })
+        val names =
+            actors.namesOf(
+                (rows.map { it.createdBy } + rounds.values.mapNotNull { it.closedBy }).toSet(),
+            )
+        return rows.map { row ->
+            val round = checkNotNull(rounds[row.roundId]) { "a payment's round exists (a foreign key)" }
+            val decided = round.status == RoundStatus.APPROVED || round.status == RoundStatus.REJECTED
+            responseOf(
+                row,
+                checkNotNull(people[row.employeeId]) { "a foreign key" },
+                PaymentRoundRef(
+                    number = round.number,
+                    status = round.status.name,
+                    stepCount = round.stepCount,
+                    submittedBy = round.submittedBy,
+                    closedBy = round.closedBy,
+                    rejectionReason = round.reason,
+                ),
+                InvoicePerson(row.createdBy, names[row.createdBy]),
+                if (decided) round.closedBy?.let { InvoicePerson(it, names[it]) } else null,
+                if (decided) round.closedAt else null,
+            )
+        }
+    }
+
+    /** UC-PAY-069. */
+    @Transactional(readOnly = true)
+    fun list(
+        request: ListRequest,
+        filter: EmployeePaymentFilter,
+    ): ListResponse<EmployeePaymentResponse> {
+        val conditions = mutableListOf("p.tenant_id = :tenant", "p.payee_kind = 'EMPLOYEE'")
+        val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
+        filter.employeeId?.let {
+            conditions += "p.employee_id = :employee"
+            params["employee"] = it
+        }
+        if (filter.statuses.isNotEmpty()) {
+            conditions += "p.status = ANY(:statuses)"
+            params["statuses"] =
+                SqlArrayValue(
+                    "text",
+                    *filter.statuses
+                        .distinct()
+                        .map { it.name }
+                        .toTypedArray(),
+                )
+        }
+        filter.from?.let {
+            conditions += "p.payment_date >= :from"
+            params["from"] = it
+        }
+        filter.to?.let {
+            conditions += "p.payment_date <= :to"
+            params["to"] = it
+        }
+        filter.q?.let { text ->
+            conditions += "(p.number ILIKE :q ESCAPE '\\' OR p.reference ILIKE :q ESCAPE '\\' OR p.employee_id = ANY(:matching))"
+            params["q"] = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            params["matching"] = SqlArrayValue("uuid", *employees.idsMatching(text).toTypedArray())
+        }
+        val order =
+            request.sort.joinToString(", ") { key ->
+                val direction = if (key.descending) " DESC" else " ASC"
+                when (key.field) {
+                    "paymentDate" -> "p.payment_date$direction, p.number$direction"
+                    "number" -> "p.number$direction"
+                    "bankAmount" -> "p.bank_amount$direction"
+                    else -> error("not a sortable field: ${key.field}")
+                }
+            } + ", p.id" + if (request.sort.first().descending) " DESC" else " ASC"
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT p.id, p.number, p.status, p.employee_id, p.bank_account_id, p.bank_ledger_account_id, p.method, p.reference, " +
+                        "p.payment_date, p.bank_amount, p.current_round_id, p.entry_id, p.payee_fingerprint, p.version, p.created_by " +
+                        "FROM supplier_payment p WHERE ${conditions.joinToString(" AND ")} ORDER BY $order LIMIT :limit OFFSET :offset",
+                ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
+                .query { rs, _ -> rowOf(rs) }
+                .list()
+        return ListResponse(responses(rows.take(request.size)), PageInfo(size = request.size, hasNext = rows.size > request.size))
+    }
+
+    private fun rowOf(rs: ResultSet): Row =
+        Row(
+            id = rs.getObject("id", UUID::class.java),
+            number = rs.getString("number"),
+            status = PaymentStatus.valueOf(rs.getString("status")),
+            employeeId = rs.getObject("employee_id", UUID::class.java),
+            bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
+            bankLedgerAccountId = rs.getObject("bank_ledger_account_id", UUID::class.java),
+            method = PaymentMethod.valueOf(rs.getString("method")),
+            reference = rs.getString("reference"),
+            paymentDate = rs.getObject("payment_date", LocalDate::class.java),
+            bankAmount = rs.getLong("bank_amount"),
+            roundId = rs.getObject("current_round_id", UUID::class.java),
+            entryId = rs.getObject("entry_id", UUID::class.java),
+            fingerprint = rs.getString("payee_fingerprint"),
+            version = rs.getLong("version"),
+            createdBy = rs.getObject("created_by", UUID::class.java),
+        )
+
+    private fun responseOf(
+        row: Row,
+        employee: EmployeeRef,
+        round: PaymentRoundRef,
+        preparedBy: InvoicePerson,
+        decidedBy: InvoicePerson?,
+        decidedAt: Instant?,
+    ): EmployeePaymentResponse {
         val ids = linesOf(row.id)
         val numbers =
             jdbc
@@ -645,6 +751,10 @@ internal class EmployeePaymentService(
             advances = numbers,
             funds = fundLines.map { EmployeePaymentFund(it.first, fundNames.getValue(it.first), it.second) },
             entry = entry?.let { InvoiceEntryRef(it.id, it.number, it.status) },
+            round = round,
+            preparedBy = preparedBy,
+            decidedBy = decidedBy,
+            decidedAt = decidedAt,
             version = row.version,
         )
     }

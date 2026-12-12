@@ -166,13 +166,12 @@ export class EmployeeAdvanceDialog implements OnInit {
     this.failure.set(null);
     this.dialogRef.disableClose = true;
     try {
-      // The contract types the 201 answer as a bare JSON node (recorded as a gap): it is the advance's page.
-      const saved = (await firstValueFrom(
+      const saved = await firstValueFrom(
         this.api.createEmployeeAdvance(
           { header: { 'Idempotency-Key': this.key.current() } },
           employeeAdvanceBody({ employeeId: v.employeeId!, branchId: v.branchId!, advanceDate: v.advanceDate, amount: v.amount!, purpose: v.purpose })
         )
-      )) as unknown as EmployeeAdvanceResponse;
+      );
       this.dialogRef.close(saved);
     } catch (error) {
       const failure = toApiError(error);

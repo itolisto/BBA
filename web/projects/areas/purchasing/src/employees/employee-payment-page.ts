@@ -23,6 +23,9 @@ import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ADVISED_REFUSALS, type ActionOptions, confirmAndRun, shapedParams } from '../doc-actions';
+
+/** The refusals' cents, those of a petty-cash fund's (`available`) included (BR-PAY-048). */
+const FUND_MONEY = ['total', 'amount', 'balance', 'open', 'available'];
 import { PAYMENT_REASON_LENGTH, PAYMENT_TONE } from '../payment-rules';
 import { employeePaymentActionsOf } from './expense-rules';
 
@@ -74,6 +77,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="check_circle"
                   data-testid="approve"
                   [label]="'purchasing.employeePaymentPage.approve' | translate"
+                  [disabled]="barred(actions().approve)"
                   (clicked)="approve(p)"
                 />
               }
@@ -84,6 +88,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="cancel"
                   data-testid="reject"
                   [label]="'purchasing.employeePaymentPage.reject' | translate"
+                  [disabled]="barred(actions().reject)"
                   (clicked)="reject(p)"
                 />
               }
@@ -94,10 +99,14 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="block"
                   data-testid="void-employee-payment"
                   [label]="'purchasing.employeePaymentPage.void' | translate"
+                  [disabled]="barred(actions().void)"
                   (clicked)="voidPayment(p)"
                 />
               }
             </div>
+            @if (barredNote(); as key) {
+              <p class="text-secondary" data-testid="barred">{{ key | translate }}</p>
+            }
           }
 
           <div class="sections">
@@ -187,16 +196,29 @@ export class EmployeePaymentPage {
     const p = this.payment();
     return p ? (PAYMENT_TONE[p.status] ?? 'neutral') : 'neutral';
   });
-  protected readonly actions = computed(() => employeePaymentActionsOf(this.payment() ?? { status: 'RECHAZADO' }, (code) => this.session.can(code)));
+  private readonly me = computed(() => this.session.me()?.user.id ?? null);
+  protected readonly actions = computed(() =>
+    employeePaymentActionsOf(this.payment() ?? { status: 'RECHAZADO', preparedBy: { id: '', name: null } }, this.me(), (code) =>
+      this.session.can(code)
+    )
+  );
   protected readonly anyAction = computed(() => {
     const a = this.actions();
     return a.approve.show || a.reject.show || a.void.show;
+  });
+  protected readonly barredNote = computed(() => {
+    const a = this.actions();
+    if ([a.approve, a.reject].some((action) => action.show && action.barred)) return 'purchasing.employeePaymentPage.barred';
+    return a.void.show && a.void.barred ? 'purchasing.employeePaymentPage.voidBarred' : null;
   });
   protected readonly data = computed<KeyValueItem[]>(() => {
     const p = this.payment()!;
     return [
       { label: this.t('employeePayment.employee'), value: `${p.employee.code} ${p.employee.name}` },
-      { label: this.t('employeePayment.advances'), value: p.advances.map((advance) => `${advance.number} (Q ${formatMoney(advance.amount)})`).join(', ') },
+      { label: this.t('employeePayment.advances'), value: p.advances.map((advance) => `${advance.number} (Q ${formatMoney(advance.amount)})`).join(', ') || null },
+      { label: this.t('employeePayment.funds'), value: p.funds.map((fund) => `${fund.name} (Q ${formatMoney(fund.amount)})`).join(', ') || null },
+      { label: this.t('employeePayment.preparedBy'), value: p.preparedBy.name ?? null },
+      { label: this.t('employeePayment.decidedBy'), value: p.decidedBy?.name ?? null },
       { label: this.t('employeePayment.method'), value: this.t(`method.${p.method}`) },
       { label: this.t('employeePayment.reference'), value: p.reference ?? this.t('employeePaymentPage.noReference') },
       { label: this.t('employeePayment.date'), value: formatDate(p.paymentDate) }
@@ -220,8 +242,12 @@ export class EmployeePaymentPage {
     return formatMoney(cents);
   }
 
+  protected barred(action: { show: boolean; barred?: boolean }): boolean {
+    return action.show && !!action.barred;
+  }
+
   protected back(): void {
-    void this.router.navigate(['/compras/anticipos-empleados']);
+    void this.router.navigate(['/compras/pagos-empleados']);
   }
 
   protected async reload(): Promise<void> {
@@ -292,13 +318,13 @@ export class EmployeePaymentPage {
     done: (saved: EmployeePaymentResponse) => { key: string; params: Record<string, unknown> }
   ): Promise<void> {
     this.advice.set(null);
-    const answer = await confirmAndRun(this.confirm, options, (error) => shapedParams(error));
+    const answer = await confirmAndRun(this.confirm, options, (error) => shapedParams(error, FUND_MONEY));
     if (answer.saved) {
       const text = done(answer.saved);
       this.toast.success(text.key, text.params);
       this.load.set({ state: 'ready', payment: answer.saved });
     } else if (answer.refused && ADVISED_REFUSALS.includes(answer.refused.code)) {
-      this.advice.set({ key: `purchasing.employeePaymentPage.advice.${answer.refused.code}`, params: shapedParams(answer.refused) });
+      this.advice.set({ key: `purchasing.employeePaymentPage.advice.${answer.refused.code}`, params: shapedParams(answer.refused, FUND_MONEY) });
     }
     await this.reload();
   }

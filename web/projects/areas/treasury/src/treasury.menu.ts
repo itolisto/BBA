@@ -68,6 +68,15 @@ export const TREASURY_MENU: MenuGroup = {
       permission: 'payment.read',
       anyOf: ['advance.read', 'receipt.read', 'cash.read', 'bank.read'],
       group: 'treasury'
+    },
+    // Slice 14c-3 (UC-TRE-032): V231 has no slot for the petty-cash funds, so the entry names its group.
+    {
+      id: 'petty-cash-funds',
+      label: 'treasury.menu.pettyCashFunds',
+      icon: 'savings',
+      route: '/tesoreria/cajas-chicas',
+      permission: 'petty_cash.read',
+      group: 'treasury'
     }
   ]
 };

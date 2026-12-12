@@ -26,6 +26,9 @@ import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ADVISED_REFUSALS, type ActionOptions, confirmAndRun, shapedParams } from '../doc-actions';
+
+/** The refusals' cents, those of a petty-cash fund's (`available`) included (BR-PAY-048). */
+const FUND_MONEY = ['total', 'amount', 'balance', 'open', 'available'];
 import { paymentTimeline } from '../payment-rules';
 import { EXPENSE_REASON_LENGTH, EXPENSE_REPORT_TONE, balanceLeft, expenseReportActionsOf } from './expense-rules';
 
@@ -72,7 +75,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         @if (report(); as r) {
           <bba-page-header
             [title]="r.number"
-            [subtitle]="'purchasing.expenseReportPage.subtitle' | translate: { employee: r.advance.employee.name, advance: r.advance.number }"
+            [subtitle]="
+              r.advance
+                ? ('purchasing.expenseReportPage.subtitle' | translate: { employee: r.advance.employee.name, advance: r.advance.number })
+                : ('purchasing.expenseReportPage.subtitleFund' | translate: { fund: r.fund?.name ?? '' })
+            "
           >
             <div meta>
               <bba-status-tag data-testid="expense-report-status" [tone]="tone()" [label]="statusLabel(r.status)" />
@@ -183,10 +190,17 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dt class="text-caption">{{ 'purchasing.expenseReport.total' | translate }}</dt>
                     <dd class="amount" data-testid="expense-report-total">Q {{ money(r.total) }}</dd>
                   </div>
-                  <div>
-                    <dt class="text-caption">{{ 'purchasing.expenseReport.advanceBalance' | translate }}</dt>
-                    <dd class="amount" data-testid="advance-balance">Q {{ money(r.advance.balance) }}</dd>
-                  </div>
+                  @if (r.advance; as advance) {
+                    <div>
+                      <dt class="text-caption">{{ 'purchasing.expenseReport.advanceBalance' | translate }}</dt>
+                      <dd class="amount" data-testid="advance-balance">Q {{ money(advance.balance) }}</dd>
+                    </div>
+                  } @else if (r.fund; as fund) {
+                    <div>
+                      <dt class="text-caption">{{ 'purchasing.expenseReport.fundBalance' | translate }}</dt>
+                      <dd class="amount" data-testid="fund-balance">Q {{ money(fund.balance) }}</dd>
+                    </div>
+                  }
                   <div>
                     <dt class="text-caption">{{ 'purchasing.expenseReport.refunded' | translate }}</dt>
                     <dd class="amount" data-testid="expense-report-refunded">Q {{ money(r.refunded) }}</dd>
@@ -214,6 +228,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <td class="cell-nowrap">{{ line.lineNo }}</td>
                     <td>
                       {{ line.description }}
+                      @if (line.voucher; as voucher) {
+                        <span class="text-secondary" data-testid="line-voucher"> · {{ 'purchasing.expenseReportPage.voucherNo' | translate: { n: voucher.voucherNo } }}</span>
+                      }
                       @if (line.issuerName) {
                         <span class="text-secondary"> · {{ line.issuerName }}</span>
                       }
@@ -335,7 +352,7 @@ export class ExpenseReportPage {
   /** What the receipts leave of the advance's balance while the report waits (BR-PAY-047). */
   protected readonly left = computed(() => {
     const r = this.report();
-    return r ? balanceLeft(r.advance.balance, [{ amount: r.total }]) : 0;
+    return r?.advance ? balanceLeft(r.advance.balance, [{ amount: r.total }]) : 0;
   });
   protected readonly absLeft = computed(() => Math.abs(this.left()));
   protected readonly barredNote = computed(() => {
@@ -346,10 +363,19 @@ export class ExpenseReportPage {
 
   protected readonly data = computed<KeyValueItem[]>(() => {
     const r = this.report()!;
+    // A petty-cash fund's report (BR-PAY-048) names its fund and no advance.
+    const subject: KeyValueItem[] = r.advance
+      ? [
+          { label: this.t('expenseReport.employee'), value: `${r.advance.employee.code} ${r.advance.employee.name}` },
+          { label: this.t('expenseReport.advance'), value: r.advance.number, mono: true },
+          { label: this.t('expenseReport.advanceAmount'), value: `Q ${formatMoney(r.advance.amount)}` }
+        ]
+      : [
+          { label: this.t('expenseReport.fund'), value: r.fund?.name ?? null },
+          { label: this.t('expenseReport.fundAmount'), value: r.fund ? `Q ${formatMoney(r.fund.amount)}` : null }
+        ];
     return [
-      { label: this.t('expenseReport.employee'), value: `${r.advance.employee.code} ${r.advance.employee.name}` },
-      { label: this.t('expenseReport.advance'), value: r.advance.number, mono: true },
-      { label: this.t('expenseReport.advanceAmount'), value: `Q ${formatMoney(r.advance.amount)}` },
+      ...subject,
       { label: this.t('expenseReport.date'), value: formatDate(r.reportDate) },
       { label: this.t('expenseReport.submittedBy'), value: r.submittedBy.name ?? null }
     ];
@@ -476,13 +502,13 @@ export class ExpenseReportPage {
     done: (saved: ExpenseReportResponse) => { key: string; params: Record<string, unknown> }
   ): Promise<void> {
     this.advice.set(null);
-    const answer = await confirmAndRun(this.confirm, options, (error) => shapedParams(error));
+    const answer = await confirmAndRun(this.confirm, options, (error) => shapedParams(error, FUND_MONEY));
     if (answer.saved) {
       const text = done(answer.saved);
       this.toast.success(text.key, text.params);
       this.load.set({ state: 'ready', report: answer.saved });
     } else if (answer.refused && ADVISED_REFUSALS.includes(answer.refused.code)) {
-      this.advice.set({ key: `purchasing.expenseReportPage.advice.${answer.refused.code}`, params: shapedParams(answer.refused) });
+      this.advice.set({ key: `purchasing.expenseReportPage.advice.${answer.refused.code}`, params: shapedParams(answer.refused, FUND_MONEY) });
     }
     await this.reload();
   }
@@ -491,8 +517,8 @@ export class ExpenseReportPage {
     return {
       number: r.number,
       total: formatMoney(r.total),
-      employee: r.advance.employee.name,
-      advance: r.advance.number,
+      employee: r.advance?.employee.name ?? r.fund?.name ?? '',
+      advance: r.advance?.number ?? r.fund?.name ?? '',
       date: formatDate(r.reportDate)
     };
   }

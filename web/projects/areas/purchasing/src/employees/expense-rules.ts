@@ -8,7 +8,7 @@ import type {
   ExpenseReportResponse
 } from '@bba/api';
 import type { StatusTone } from '@bba/ui';
-import { type DocActionState, HIDDEN_ACTION, authorBarred, sortIn, statusesOf } from '../list-rules';
+import { type DocActionState, authorBarred, sortIn, statusesOf } from '../list-rules';
 import { dateFilterOf, idFilterOf, orderPageOf, searchOf } from '../order-rules';
 
 /**
@@ -218,7 +218,10 @@ export const EMPLOYEE_PAYMENT_METHODS: readonly EmployeePaymentRequest['method']
 /** The header of UC-PAY-060 as the form fills it. */
 export interface DraftEmployeePayment {
   readonly employeeId: string;
-  readonly advanceId: string;
+  /** The advance it pays whole (UC-PAY-060), or none when it only restores a fund. */
+  readonly advanceId?: string;
+  /** The petty-cash fund it restores for an amount in cents (BR-PAY-048), or none. */
+  readonly fund?: { readonly fundId: string; readonly amount: number };
   readonly bankAccountId: string;
   readonly method: EmployeePaymentRequest['method'];
   readonly reference: string;
@@ -232,7 +235,8 @@ export function employeePaymentBody(draft: DraftEmployeePayment): EmployeePaymen
   const notes = draft.notes.trim();
   return {
     employeeId: draft.employeeId,
-    advanceIds: [draft.advanceId],
+    ...(draft.advanceId ? { advanceIds: [draft.advanceId] } : {}),
+    ...(draft.fund ? { funds: [{ fundId: draft.fund.fundId, amount: draft.fund.amount }] } : {}),
     bankAccountId: draft.bankAccountId,
     method: draft.method,
     paymentDate: draft.paymentDate,
@@ -242,9 +246,10 @@ export function employeePaymentBody(draft: DraftEmployeePayment): EmployeePaymen
 }
 
 /**
- * UC-PAY-062, UC-PAY-063: "Aprobar" and "Rechazar" on a pending payment for who holds `payment.approve`; UC-PAY-064: "Anular" on a
- * posted one for who holds `payment.void`. The answer names no preparer, so nothing is disabled here: `APR_SEGREGATION_OF_DUTIES`
- * and `JRN_VOID_BY_AUTHOR` are said in the dialog.
+ * UC-PAY-062, UC-PAY-063: "Aprobar" and "Rechazar" on a pending payment for who holds `payment.approve`, disabled for who prepared
+ * it (BR-APR-002); UC-PAY-064: "Anular" on a posted one for who holds `payment.void`, disabled for who prepared it (BR-APR-007).
+ * Since UC-PAY-069 the answer names its preparer (`preparedBy`). A restoring payment's approval is also refused to the fund's
+ * custodian (`PAY_FUND_CUSTODIAN_APPROVAL`, BR-PAY-048): the API says it in the dialog.
  */
 export interface EmployeePaymentActions {
   readonly approve: DocActionState;
@@ -253,13 +258,96 @@ export interface EmployeePaymentActions {
 }
 
 export function employeePaymentActionsOf(
-  payment: Pick<EmployeePaymentResponse, 'status'>,
+  payment: Pick<EmployeePaymentResponse, 'status' | 'preparedBy'>,
+  me: string | null,
   can: (permission: string) => boolean
 ): EmployeePaymentActions {
-  const decide: DocActionState = payment.status === 'PENDIENTE_APROBACION' && can('payment.approve') ? { show: true, barred: false } : HIDDEN_ACTION;
+  const decide = authorBarred(payment.status === 'PENDIENTE_APROBACION', 'payment.approve', payment.preparedBy.id, me, can);
   return {
     approve: decide,
     reject: decide,
-    void: payment.status === 'CONTABILIZADO' && can('payment.void') ? { show: true, barred: false } : HIDDEN_ACTION
+    void: authorBarred(payment.status === 'CONTABILIZADO', 'payment.void', payment.preparedBy.id, me, can)
   };
+}
+
+export const EMPLOYEE_ADVANCE_STATUSES: readonly EmployeeAdvanceStatus[] = ['PENDIENTE_PAGO', 'PAGADO', 'LIQUIDADO', 'CANCELADO'];
+
+export const EMPLOYEE_ADVANCE_TONE: Readonly<Record<EmployeeAdvanceStatus, StatusTone>> = {
+  PENDIENTE_PAGO: 'warning',
+  PAGADO: 'info',
+  LIQUIDADO: 'success',
+  CANCELADO: 'neutral'
+};
+
+/** UC-PAY-068: `advanceDate`, `number` and `amount`; the date newest first by default. */
+export const EMPLOYEE_ADVANCE_SORTS = ['-advanceDate', 'advanceDate', '-number', 'number', '-amount', 'amount'] as const;
+export const DEFAULT_EMPLOYEE_ADVANCE_SORT = '-advanceDate';
+
+export const EMPLOYEE_PAYMENT_STATUSES: readonly EmployeePaymentStatus[] = ['PENDIENTE_APROBACION', 'CONTABILIZADO', 'RECHAZADO', 'ANULADO'];
+
+export const EMPLOYEE_PAYMENT_TONE: Readonly<Record<EmployeePaymentStatus, StatusTone>> = {
+  PENDIENTE_APROBACION: 'warning',
+  CONTABILIZADO: 'success',
+  RECHAZADO: 'danger',
+  ANULADO: 'neutral'
+};
+
+/** UC-PAY-069: `paymentDate`, `number` and `bankAmount`; the date newest first by default. */
+export const EMPLOYEE_PAYMENT_SORTS = ['-paymentDate', 'paymentDate', '-number', 'number', '-bankAmount', 'bankAmount'] as const;
+export const DEFAULT_EMPLOYEE_PAYMENT_SORT = '-paymentDate';
+
+/** The state of the two lists as the URL holds it (`?estado=&empleado=&desde=&hasta=&q=&orden=&pagina=`). */
+export interface EmployeeListUrl {
+  readonly estado?: string;
+  readonly empleado?: string;
+  readonly desde?: string;
+  readonly hasta?: string;
+  readonly q?: string;
+  readonly orden?: string;
+  readonly pagina?: string;
+}
+
+export interface EmployeeListQuery<S extends string> {
+  status?: S[];
+  employeeId?: string;
+  from?: string;
+  to?: string;
+  q?: string;
+  sort: string;
+  page: number;
+  size: number;
+}
+
+function employeeListQuery<S extends string>(
+  all: readonly S[],
+  sorts: readonly string[],
+  fallback: string,
+  url: EmployeeListUrl,
+  size: number
+): EmployeeListQuery<S> {
+  const status = statusesOf(all, url.estado);
+  const employee = idFilterOf(url.empleado);
+  const from = dateFilterOf(url.desde);
+  const to = dateFilterOf(url.hasta);
+  const q = searchOf(url.q);
+  return {
+    ...(status.length > 0 ? { status } : {}),
+    ...(employee ? { employeeId: employee } : {}),
+    ...(from ? { from } : {}),
+    ...(to && !(from && from > to) ? { to } : {}),
+    ...(q ? { q } : {}),
+    sort: sortIn(sorts, fallback, url.orden),
+    page: orderPageOf(url.pagina),
+    size
+  };
+}
+
+/** UC-PAY-068's query for the URL's state; a malformed value is left out, an inverted range keeps only its start. */
+export function employeeAdvanceListQuery(url: EmployeeListUrl, size: number): EmployeeListQuery<EmployeeAdvanceStatus> {
+  return employeeListQuery(EMPLOYEE_ADVANCE_STATUSES, EMPLOYEE_ADVANCE_SORTS, DEFAULT_EMPLOYEE_ADVANCE_SORT, url, size);
+}
+
+/** UC-PAY-069's query for the URL's state, as UC-PAY-068's. */
+export function employeePaymentListQuery(url: EmployeeListUrl, size: number): EmployeeListQuery<EmployeePaymentStatus> {
+  return employeeListQuery(EMPLOYEE_PAYMENT_STATUSES, EMPLOYEE_PAYMENT_SORTS, DEFAULT_EMPLOYEE_PAYMENT_SORT, url, size);
 }
