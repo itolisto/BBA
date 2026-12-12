@@ -376,6 +376,9 @@ The codes of payroll (slice 20, module `payroll`, enum `PrlErrorCode`), declared
 | `PRL_APPROVER_IS_VALIDATOR` | 403 | The approver of a run validated its period's novedades: three people act on a run | none | BR-PRL-030 | UC-PRL-022 (E4) |
 | `PRL_ATTENDANCE_ROW_INVALID` | 422 | Rows of an attendance file, or a correction, cannot be taken; nothing is written | `rows` (list of `{row, issue}`, `issue` one of `UNKNOWN_EMPLOYEE`, `UNKNOWN_POST`, `NOT_ASSIGNED`, `DUPLICATE`, `HOURS_OUT_OF_RANGE`, `OUT_OF_PERIOD`) | BR-PRL-022 | UC-PRL-011 (E4), UC-PRL-013 (E4) |
 | `PRL_BANK_NOT_VERIFIED` | 422 | Employees of the run have no verified bank details (the partner's flag, which a change of the details clears): at the payment, and again at the bank file of a paid run (slice 20e) | `employees` (their codes, at most 100) | BR-PRL-033 | UC-PRL-026 (E4), UC-PRL-027 (E3) |
+| `PRL_CONTRIBUTION_EXISTS` | 409 | A live payment of the kind and month exists | `payment` (its number) | BR-PRL-035 | UC-PRL-030 (E4; built, slice 20g) |
+| `PRL_CONTRIBUTION_NOTHING_DUE` | 422 | The month's approved runs owe nothing of the kind | none | BR-PRL-035 | UC-PRL-030 (E3; built, slice 20g) |
+| `PRL_CONTRIBUTION_STATUS_INVALID` | 409 | The contribution payment is not `PAGADO`, so it is not voided again | `status` | BR-PRL-035 | UC-PRL-032 (built, slice 20g) |
 | `PRL_EMPLOYEE_FILE_EXISTS` | 409 | The employee already has a labour file, or another file has the employee code | `field` (`employeeId` or `employeeCode`) | BR-PRL-019 | UC-PRL-003 (E4) |
 | `PRL_EMPLOYEE_NOT_ACTIVE` | 409 | The employee is not `ACTIVO` (opening a file), or the labour file is `BAJA` (a change, a salary, a termination, an assignment) | `status` | BR-PRL-019 | UC-PRL-003 (E3), UC-PRL-006 (E3), UC-PRL-007 (E3), UC-PRL-008 (E3), UC-PRL-009 (E3) |
 | `PRL_ENTRY_TOO_LARGE` | 422 | The run's entry would hold more lines than an entry may (500: one per role, branch, cost centre, business line and project); a payment's entry holds a line per branch, cost centre and business line the run's lines carry, and the bank's | `lines`, `maximum` | BR-PRL-031, BR-JRN-001 | UC-PRL-022 (E7), UC-PRL-026 |
@@ -385,6 +388,7 @@ The codes of payroll (slice 20, module `payroll`, enum `PrlErrorCode`), declared
 | `PRL_PERIOD_STATUS_INVALID` | 409 | The action is not allowed in the period's novelty status (a `VALIDADO` period is frozen) | `status` | BR-PRL-023 | UC-PRL-011 (E3), UC-PRL-013 (E3), UC-PRL-014 (E3), UC-PRL-015 (E3), UC-PRL-016 (E3) |
 | `PRL_POST_NOT_IN_FORCE` | 422 | The contract line is not a `PUESTO` in force on the date, of an `INSTITUCIONAL` customer's contract | none | BR-PRL-022 | UC-PRL-008 (E4) |
 | `PRL_PREPARER_IS_VALIDATOR` | 403 | The preparer of a run validated its period's novedades | none | BR-PRL-030 | UC-PRL-017 (E5), UC-PRL-020 |
+| `PRL_RUN_CONTRIBUTIONS_PAID` | 409 | A live contribution payment covers the run's month for a kind the run has concepts of: its approval or void waits for the payment's void | `payment` (its number), `kind` | BR-PRL-035 | UC-PRL-020, UC-PRL-024 (slice 20g) |
 | `PRL_RUN_EMPTY` | 422 | The period has no labour file to pay (or, in a recomputation, none is left); also a run whose net is 0, which has nothing to pay (UC-PRL-026) | none | BR-PRL-024, BR-PRL-033 | UC-PRL-017 (E6), UC-PRL-020, UC-PRL-026 (E5) |
 | `PRL_RUN_EXISTS` | 409 | A live `ORDINARIA` run of the period and frequency exists | `run` (its id) | BR-PRL-030 | UC-PRL-017 (E3) |
 | `PRL_RUN_PAID` | 409 | The run is paid; a correction is a `COMPLEMENTARIA` run | none | BR-PRL-032 | UC-PRL-025 (E3) |
@@ -392,10 +396,6 @@ The codes of payroll (slice 20, module `payroll`, enum `PrlErrorCode`), declared
 | `PRL_SALARY_BELOW_MINIMUM` | 422 | The monthly salary is below the minimum wage of the file's work centre and activity in force on its date | `minimum` (cents), `key` | BR-PRL-020, BR-PRL-017 | UC-PRL-003 (E6), UC-PRL-006 (E6), UC-PRL-007 (E4) |
 | `PRL_SYSTEM_ACCOUNT_MISSING` | 422 | A system role the run's entry posts to names no account (`SALARIES_PAYABLE` too, at its payment) | `role` | BR-TRE-005, BR-PRL-031 | UC-PRL-022 (E5), UC-PRL-026 |
 | `PRL_VALIDATOR_IS_CONTRIBUTOR` | 403 | The validator imported, corrected or recorded something of the period | none | BR-PRL-023 | UC-PRL-015 (E4) |
-| `PRL_CONTRIBUTION_EXISTS` | 409 | A live payment of the kind and month exists | `payment` (its number) | BR-PRL-035 | UC-PRL-030 (E4; built, slice 20g) |
-| `PRL_CONTRIBUTION_NOTHING_DUE` | 422 | The month's approved runs owe nothing of the kind | none | BR-PRL-035 | UC-PRL-030 (E3; built, slice 20g) |
-| `PRL_CONTRIBUTION_STATUS_INVALID` | 409 | The contribution payment is not `PAGADO`, so it is not voided again | `status` | BR-PRL-035 | UC-PRL-032 (built, slice 20g) |
-| `PRL_RUN_CONTRIBUTIONS_PAID` | 409 | A live contribution payment covers the run's month for a kind the run has concepts of: its approval or void waits for the payment's void | `payment` (its number), `kind` | BR-PRL-035 | UC-PRL-020, UC-PRL-024 (slice 20g) |
 
 ### PRL (planned)
 
