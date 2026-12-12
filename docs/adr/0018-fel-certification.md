@@ -77,7 +77,7 @@ The part of the real certifier that needs neither the contract nor credentials (
 - **Credentials as a reference.** `fel_certifier_setting` (owner `integrations`: `tenant_id`, `provider` `INFILE`, `secret_ref`, `active`) holds a reference to the secret store entry, resolved at call time; credentials are never in the database, a log or the company export (the table is listed as never exported, ADR-0026). The application role reads it only; its endpoint and grants wait for the contract.
 - **Still needs the contract:** INFILE's request and answer mapping for `certify`, `cancel` and `find`, its signing step and error codes, the contingency (BR-INT-002) and its SAT report, the verification of the Draft parameters and of the establishment code range, and the test-environment run (a-11, c-57).
 
-### Amendment 4 (2026-12-12, slice 15d; Proposed, taken under the standing decision of 2026-12-11, to confirm)
+### Amendment 4 (2026-12-12, slice 15d; accepted by the user, 2026-12-12, as built; taken first under the standing decision of 2026-12-11)
 
 The credit and debit notes of a sale in the certifier (BR-SAL-038..044):
 

@@ -29,7 +29,7 @@ Accepted by the user on the question page (c-14, option a). Until the `legal_par
 
 ## Amendment 1 (2026-12-11): rows load pending the reviewer's signature (Provisional)
 
-- **Status:** Proposed, provisional (slice 20a, the 20-21 list taken under the user's standing decision of 2026-12-11; c-55 a). Needs the user's acceptance.
+- **Status:** Accepted (the user, 2026-12-12, as built), provisional (slice 20a, the 20-21 list taken under the user's standing decision of 2026-12-11; c-55 a): the rows stay `PENDIENTE` until the reviewer signs.
 - **Context.** Payroll (slice 20) is the first reader that needs the table, and the labour reviewer and the accountant have signed no row yet (c-15 and c-55 unanswered beyond their recommendation). "No parameter row without a signed citation" would leave payroll without its rates.
 - **Decision.**
   1. The table is built now (`V20261211170000__tax_legal_parameter`, owner `tax`): `key`, `valid_from`, `valid_to` (null: open-ended), `value` (bigint: cents, basis points or thousandths, named by `unit`: `CENTS`, `BP`, `THOUSANDTHS`), `rule_id`, `citation`, and the review: `review` (`PENDIENTE` or `FIRMADO`), with `reviewed_by` (a person's name, text) and `reviewed_on` once signed. No `tenant_id` and no RLS (ADR-0004's exception named here); the application role only reads it. Two rows of one key never overlap in time: a constraint trigger refuses it at commit (an exclusion constraint would need the `btree_gist` extension, which no migration creates).

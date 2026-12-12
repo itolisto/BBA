@@ -1,8 +1,8 @@
 # ADR-0026: Background jobs and the company's data export
 
-- **Status:** Proposed
+- **Status:** Accepted (the user, 2026-12-12, as built)
 - **Date:** 2026-12-11
-- **Deciders:** Mauricio Flores (the choices below are the recommended options taken under the standing decision of 2026-12-11; Accepted at the user's explicit decision)
+- **Deciders:** Mauricio Flores (the choices below were the recommended options taken under the standing decision of 2026-12-11; accepted by the user on 2026-12-12, as built)
 
 ## Context
 

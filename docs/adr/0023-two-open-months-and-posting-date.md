@@ -259,7 +259,7 @@ cheaper alternative at the end of point 1 is not built.
    months by a person, every check passing (each month's bank reconciliation and depreciation done first), and a plain deploy
    after it turns the jobs on (`infra/aws-demo/README.md`). A forgotten step leaves the jobs on, never off.
 
-## Amendment 4 (Proposed, slice 22, 2026-12-12; for the user's acceptance)
+## Amendment 4 (Accepted, the user 2026-12-12, as built; written as Proposed with slice 22)
 
 The year-end closing entry (BR-JRN-020, ADR-0016 amendment 7) adds three rules to the period model, provisional on the accountant's a-55; their statements are in `backend/rules/`:
 
