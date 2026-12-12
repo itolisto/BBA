@@ -423,6 +423,8 @@ none.
 
 **Description:** Creates the bank account with its bank, type, number, name and ledger account. The ledger account must be a posting, active asset account (family 1) of the company that no other bank account names (BR-TRE-002). The currency is quetzales.
 
+
+**Revision 14b-5** (2026-12-11; BR-PAY-042): the body may carry `bankCode`, a code of the list of banks (`org.api.BankInstitutions`: `BI`, `BAC`, `GYT`, `INTERNACIONAL`, `BANRURAL`, `BANTRAB`, `PROMERICA`, `AGROMERCANTIL`, `VIVIBANCO`, `CITIBANK`, `INTERBANCO`, `AZTECA`; provisional, to the treasurer), kept beside the free-text `bankName`; an unknown code is `VALIDATION_FAILED` (`NOT_ALLOWED_VALUE`). Without a code the account cannot pay a supplier by `ACH` or `ELECTRONICO`.
 | Field | Value |
 |---|---|
 | Primary Actor | Finance manager |
@@ -520,6 +522,8 @@ none.
 
 **Description:** Changes any of the name, bank, type, number, ledger account and the active flag. The currency is not changeable (quetzales only, BR-TRE-002) and is refused as an unknown field. A bank account is never deleted: it is deactivated (BR-TRE-003) and stays in the list. The same rules as at creation apply to a ledger account that is changed. The movements already posted to the old ledger account stay there: the link is only the pointer to read them.
 
+
+**Revision 14b-5** (2026-12-11; BR-PAY-042): `bankCode` is changeable as `bankName` is (null clears it); the response carries it.
 | Field | Value |
 |---|---|
 | Primary Actor | Finance manager |
@@ -1948,7 +1952,9 @@ Designed 2026-11-26 from the list the user approved that day, built 2026-11-26 (
 
 **Postconditions (Success):** A settlement `REGISTRADA`; its entry `POSTED` with origin `TREASURY`, document `CARD_SETTLEMENT`, purpose `MAIN`, type `IN`, `reference` the processor's reference; the bank account marked as having movements (BR-TRE-008); a match of the payout line and the entry's line 1, the line `CONCILIADA`, the statement's version one higher; an `audit_event` `card_settlement.create` (INFO) with the bank account, the processor, its reference, gross, commission, net and the entry's number, the ledger's `journal_entry.post`, and `bank_match.create`.
 
-**Rules:** BR-TRE-014, BR-TRE-015, BR-TRE-016, BR-TRE-008, BR-COA-007, BR-JRN-013, BR-APR-005
+**Rules:** BR-TRE-014, BR-TRE-015, BR-TRE-016, BR-TRE-008, BR-COA-007, BR-JRN-013, BR-SAL-035, BR-APR-005
+
+**Revision 14f stage 2** (2026-12-11, BR-TRE-014 as revised; c-50 a provisional): the body may carry `vatWithheld`, the IVA the processor withheld; the net is the gross less the commission less it (E10 when nothing is left, checked before the line's amount, E8); step 4 reads the role `VAT_WITHHELD_RECEIVED`'s account when it is above 0 (E6 with that role); the entry debits it after the commission's line (or as line 2) and credits the gross last; the response and UC-TRE-016/017 carry `vatWithheld`, and a void (UC-TRE-018) reverses its line with the others. The dialog suggests 15 % of the IVA inside the gross (slice 14f stage 4).
 
 **Prototype:** none: card sales post to `112010103` "Tarjetas por liquidar - POS" (`postSale38` L10972-10974) and nothing ever settles them (prototype-scout 2026-11-26).
 
@@ -2024,6 +2030,13 @@ Designed 2026-11-26 from the list the user approved that day, built 2026-11-26 (
 |---|---|---|
 | 1 | System | As UC-TRE-003 E5: a replay answers the stored `201`, with no second settlement or entry |
 
+**E10: The withholding leaves the bank nothing** (at Step 4, since slice 14f) `TRE_SETTLEMENT_VAT_WITHHELD_TOO_HIGH` (BR-TRE-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The commission plus the IVA withheld is not below the gross: `422` with `params.gross`, `params.fee`, `params.vatWithheld` and `params.max` (the gross less the commission less 1); nothing is saved |
+| 2 | Web | Marks "IVA retenido" with the highest it allows |
+
 #### Alternative Flows
 
 **A1: No commission** (at Step 5)
@@ -2034,7 +2047,7 @@ Designed 2026-11-26 from the list the user approved that day, built 2026-11-26 (
 
 #### API Endpoint
 
-`POST /api/v1/card-settlements`: synchronous. **`Idempotency-Key` required** (it posts an entry). Body: `bankAccountId`, `date`, `processor` (1 to 80, trimmed), `processorReference` (1 to 30, trimmed), `gross`, `fee` (cents), `concept` (1 to 200), `statementLineId` (required: the payout line; `bankAccountId` must be its statement's), and optionally `branchId`, `costCenterId`, `businessLineId`, `projectId`. `@RequiresPermission("bank_movement.create")` and the service requires `bank.reconcile` (E1).
+`POST /api/v1/card-settlements`: synchronous. **`Idempotency-Key` required** (it posts an entry). Body: `bankAccountId`, `date`, `processor` (1 to 80, trimmed), `processorReference` (1 to 30, trimmed), `gross`, `fee` (cents), since slice 14f `vatWithheld` (cents, 0 or more, optional: absent or `null` is 0; the IVA the processor withheld, BR-TRE-014 as revised), `concept` (1 to 200), `statementLineId` (required: the payout line; `bankAccountId` must be its statement's), and optionally `branchId`, `costCenterId`, `businessLineId`, `projectId`. `@RequiresPermission("bank_movement.create")` and the service requires `bank.reconcile` (E1).
 
 **Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
 
@@ -2048,7 +2061,7 @@ Designed 2026-11-26 from the list the user approved that day, built 2026-11-26 (
 
 **Sample Response** `201`, `Location: /api/v1/card-settlements/{id}`, `ETag: "1"`: the settlement's shape with `net` 1206250, `status` `REGISTRADA`, `entry` `{ "number": "IN-2026-000052", "status": "POSTED" }`, `statementLine` `{ id, statementId }` and `match` `{ id, statementId, year: 2026, month: 11 }`.
 
-**Error codes:** `VALIDATION_FAILED` (400), `TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE` (422), `TRE_SYSTEM_ACCOUNT_MISSING` (422), `TRE_LINE_AMOUNT_MISMATCH` (422), `TRE_LINE_STATUS_INVALID` (409), `TRE_STATEMENT_STATUS_INVALID` (409), `TRE_STATEMENT_PREVIOUS_OPEN` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE` (422), `TRE_SYSTEM_ACCOUNT_MISSING` (422), `TRE_SETTLEMENT_VAT_WITHHELD_TOO_HIGH` (422, 14f), `TRE_LINE_AMOUNT_MISMATCH` (422), `TRE_LINE_STATUS_INVALID` (409), `TRE_STATEMENT_STATUS_INVALID` (409), `TRE_STATEMENT_PREVIOUS_OPEN` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -2063,7 +2076,11 @@ Designed 2026-11-26 from the list the user approved that day, built 2026-11-26 (
 | TC-TRE-015-07 | Replay, isolation, permission | Tenants A and B | The same key and body twice; another body with that key; as B on A's bank account and line; as the auditor; as a user with `bank_movement.create` and not `bank.reconcile` | The stored `201`, one settlement, one match; `422 IDEMPOTENCY_KEY_REUSED`; `400` with `REFERENCE_NOT_FOUND` on `bankAccountId` and `statementLineId`; `403` with `bank_movement.create`; `403` with `bank.reconcile` | | api |
 | TC-TRE-015-08 | The database keeps the settlement and its entry | A recorded settlement | As the owner role: a settlement with no `statement_line_id`, or whose net is not its line's amount; whose net is not gross less fee; whose entry names another document, or debits another account on line 1, or credits another than the role's; a change of the gross; a delete; its entry voided alone; its match written in a savepoint, with the match's and the line's guards off (the settlement's own test that the match is of its transaction, `xmin`, owed from stage 2); a settlement of a line that gave a live bank movement (BR-TRE-016, fix round of 10a); (10a-2) a settlement without its line's claim | The database refuses each | The checks, the guard and the deferred agreement checks name the failure; no delete grant. Since 10a-2 the forge writes the payout line's claim as `StatementPostings` does (without it the forge itself fails at commit), and a settlement of a line that gave a live movement (the movement's match removed first) meets the line's live claim, `bank_statement_line_claim_line_uq` (the guard's pairwise check, which refused it before, is removed) | api |
 | TC-TRE-015-09 | A voided settlement frees its line (BR-TRE-016) | A settlement voided (its match removed by the void); then a deposit recorded from its line and its match removed | A movement from the line; a settlement from it | `201`; `409 TRE_LINE_STATUS_INVALID` `POSTED` with `documentType` `BANK_MOVEMENT` | A line whose settlement lives refuses a movement (`POSTED`, `CARD_SETTLEMENT`), TC-TRE-015-05 | api |
+| TC-TRE-015-11 | The IVA withheld (BR-TRE-014 as revised; slice 14f) | Card sales of 2 000 000; payout lines of 1 186 161 and 49 000; the role `VAT_WITHHELD_RECEIVED` first naming no account | Gross 1 250 000, fee 43 750, `vatWithheld` 20 089 (15 % of the IVA inside); the role named, the same; gross 50 000, fee 0, `vatWithheld` 1 000 | `422 TRE_SYSTEM_ACCOUNT_MISSING` with `role` `VAT_WITHHELD_RECEIVED`; `201` with `net` 1 186 161 and `vatWithheld` 20 089; `201` | Lines bank 1 186 161 Dr, fees 43 750 Dr, 112020106 20 089 Dr, receivables 1 250 000 Cr; without a fee the withholding is line 2; the row keeps the role's account; the audit event names it | api |
+| TC-TRE-015-12 | What the withholding refuses (E2, E8, E10) | A payout line of 10 000 | Gross 10 000, fee 500, `vatWithheld` 9 500; `vatWithheld` -1; `"x"`; 100 (the net 9 900 not the line's); `null` | `422 TRE_SETTLEMENT_VAT_WITHHELD_TOO_HIGH` with `max` 9 499; `400 OUT_OF_RANGE`; `400 INVALID_FORMAT`; `422 TRE_LINE_AMOUNT_MISMATCH` with `amount` 9 900; `201` with `vatWithheld` 0 | Nothing saved by the refusals | api |
+| TC-TRE-015-13 | The database keeps the withholding (slice 14f) | A statement with pending payout lines | As the owner role: a withholding with the role naming no account, or on another account; with no account; the net not the gross less both; the commission and the withholding not below the gross; the entry's withholding line on another account; a void that changes the withholding; then as the application writes it, with and without a commission | Each refused; the last two pass | The refusing check's own text (`card_settlement_guard`, `card_settlement_vat_withheld_account_ck`, `card_settlement_net_ck`, `card_settlement_amounts_ck`, `card_settlement_entry_agrees`); in TC-TRE-015-08's test | api |
 | TC-TRE-015-10 | The balance only for `report.read` (fix round of 10a) | 70 000 of card sales; a payout line of 100 000 | A settlement of 100 000 by a holder of `report.read`, and by one without | `422 TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE` with `available` 70 000; the same with `gross` only | | api |
+| TC-TRE-015-14 | The IVA withheld on screen (E10; slice 14f stage 4) | A card sale of the seeded cashier at the counter; its payout line the gross less Q1.75 and 15 % of the IVA inside the gross | From the line, the processor and the gross; "Usar sugerido"; "Registrar" | Before it the whole difference reads as the commission and the suggestion is offered; after it "IVA retenido" filled, the commission Q1.75; the settlement's page and the list show the IVA withheld beside the commission | The finance manager voids the settlement and the sale, the session is closed and the statement discarded, in `finally` | e2e |
 
 ### UC-TRE-016: List card settlements
 
@@ -2319,6 +2336,7 @@ none.
 | TC-TRE-018-02 | Void and its reversal | A settlement of gross 1 250 000 at version 1 | `POST` with a reason, `If-Match: "1"` | `200`, `ETag: "2"` | `ANULADA`; the entry `VOIDED` with an `RV` reversal on its date mirroring its three lines; the card receivable's balance up by 1250000; `card_settlement.void`, `journal_entry.void`, `journal_entry.post` | api |
 | TC-TRE-018-03 | The recorder, the state, the period | A settlement recorded by the finance manager; a voided one; one in a closed period; one voided by two requests at once | Void each (the first by its recorder, then by another person) | `422 JRN_VOID_BY_AUTHOR` with `document` `CARD_SETTLEMENT`, then `200`; `409 TRE_CARD_SETTLEMENT_STATUS_INVALID`; `409 JRN_PERIOD_CLOSED` for November while October and November are closed, then `200` with November open, the reversal dated today (slice 13b, BR-JRN-019); one `200` and one `409` or `412` | No number taken by the refusals; one reversal; as the owner role the guard refuses `voided_by` equal to `created_by` | api |
 | TC-TRE-018-04 | Reconciled (E8, BR-TRE-013) | A settlement matched in November's statement; November closed; then reopened | Void it; reopen (UC-TRE-024) and void it | `409 TRE_ENTRY_RECONCILED` with the statement's ids and month; then `200` | After the refusal the settlement, its entry, its match and the `RV` counter unchanged; after the void the match is removed (stage 2, the caller's decision: the design said it names a voided entry and November's close is refused, UC-TRE-013 E7) and November closes with the payout line outstanding; `bankAccountId` and `statementId` only for a voider with `bank.read`, the month to all (fix round of 10a) | api |
+| TC-TRE-018-06 | A void mirrors the withholding (slice 14f) | A settlement of 100 000, fee 3 000, `vatWithheld` 2 000 | The void | `200` `ANULADA` | The reversal mirrors the four lines; the card receivable 100 000 higher | api |
 | TC-TRE-018-05 | Body, versions, isolation, permission | A settlement of tenant A at version 1 | No reason; 501 characters; `If-Match: "2"`; no header; as B; as the treasurer | `400` twice; `412`; `428`; `404`; `403` with `bank_movement.void` | Unchanged | api |
 
 ### UC-TRE-019: See a bank statement

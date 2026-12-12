@@ -217,7 +217,18 @@ internal class PayrollPeriodService(
     ): PayrollPeriodResponse {
         val period = locked(id, expectedVersion)
         if (period.status != NoveltyStatus.VALIDADO) throw statusInvalid(period) // E3
-        // E4: runs come with 20d (`RUN`); a live pre-invoice over the period's days, from 21a (`BILL`).
+        // E4: a run past its draft (20d, `RUN`; the database refuses it too, `payroll_period_reopen_guard`); a live pre-invoice over
+        // the period's days, from 21a (`BILL`).
+        val running =
+            jdbc
+                .sql(
+                    "SELECT count(*) FROM payroll_run WHERE tenant_id = :tenant AND period_id = :id " +
+                        "AND status IN ('EN_APROBACION', 'APROBADA', 'PAGADA')",
+                ).param("tenant", TenantContext.require())
+                .param("id", id)
+                .query(Long::class.java)
+                .single()
+        if (running > 0) throw ApiException(PrlErrorCode.PRL_NOVELTIES_IN_USE, mapOf("reason" to "RUN"))
         if (holds.orderedStream().anyMatch { it.holds(period.startDate, period.endDate) }) {
             throw ApiException(PrlErrorCode.PRL_NOVELTIES_IN_USE, mapOf("reason" to "BILL"))
         }

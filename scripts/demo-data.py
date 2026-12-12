@@ -42,6 +42,10 @@ the result):
     logistics manager (its AJ entry), and a supplier change (two AB-004 out, two AB-003 in) left waiting for the presenter.
   * Slice 18c: the current year's budget, version 1 approved by the finance manager, and a modification raising December's
     messenger services waiting for the finance manager's decision (live, from "Por atender").
+  * Slice 14f: the foundation's advance of Q5,600.00 with its own invoice (received on the BAC account), half of it applied
+    by a later credit sale whose invoice is for the balance; and a new IVA withholding agent customer, requested by the sales
+    assistant with the mark, validated and approved by two other people (BR-CLI-004), whose receipt withholds 15 % of its
+    sale's IVA with the certificate (BR-SAL-035): a row of "Retenciones de IVA recibidas" (UC-REP-026).
   * `docs/demo/out/`: the December bank statement (CSV), the SAT received-DTE file (CSV) written from what was
     recorded, and a sample product photo (PNG), for the presenter to import or upload live. No product has a photo
     after the load: the photo is a live act (manual, section 16).
@@ -60,6 +64,7 @@ import json
 import os
 import struct
 import sys
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -207,6 +212,8 @@ def main():
     ventas = Session("ventas")
     cajero = Session("cajero")
     supervisor = Session("supervisor")  # the store supervisor (slice 15b, D8): reviews the cashier's closes
+    revisor_ventas = Session("revisorventas")  # validates a customer (VENTAS_REV, UC-CLI-005)
+    comercial = Session("comercial")  # approves it (COM_GER, UC-CLI-006)
 
     accounts = {}
     page = 1
@@ -477,6 +484,57 @@ def main():
     made["receipts"] = (r1["number"], s1_total, r2["number"], s2_total)
     print("receipts: %s %s, %s %s" % (r1["number"], q(s1_total), r2["number"], q(s2_total)))
 
+    def certified(sale_id):
+        """The simulated certifier answers after the commit (ADR-0018): an advance is applied, and a sale collected, once certified."""
+        for _ in range(40):
+            shown = ventas.get("/sales/" + sale_id)
+            if shown["felStatus"] == "CERTIFICADO":
+                return shown
+            time.sleep(0.25)
+        sys.exit("sale %s was not certified" % sale_id)
+
+    # ---- 5b. Slice 14f: a customer's advance and its application (BR-SAL-033, BR-SAL-034) -----------------------------
+    # The foundation pays Q5,600.00 ahead by transfer: an invoice of its own (kind ANTICIPO, one line, its base on
+    # CUSTOMER_ADVANCES, seed 070; the foundation is IVA-exempt, so no IVA). A later credit sale (Q3,000.00 less its 3 %
+    # segment discount) applies half of it: its invoice is for the balance only.
+    # Issued by the administrator: a sale received on a bank account needs bank.read, which the sales assistant lacks (UC-SAL-003).
+    customer_advance = admin.post("/sales", {
+        "customerId": fundacion, "saleDate": TODAY.isoformat(), "branchId": branches["0101"], "costCenterId": cost_centres["02"],
+        "businessLineId": lines_of_business["05"], "condition": "CONTADO", "kind": "ANTICIPO",
+        "receivedIn": {"kind": "BANK_ACCOUNT", "bankAccountId": bac, "reference": "TRF-ANT-%s" % TODAY.strftime("%d%m")},
+        "lines": [{"description": "Anticipo de servicios de limpieza, enero", "amount": money(5600)}]})
+    certified(customer_advance["id"])
+    advance_sale = ventas.post("/sales", {
+        "customerId": fundacion, "saleDate": TODAY.isoformat(), "branchId": branches["0101"], "costCenterId": cost_centres["02"],
+        "businessLineId": lines_of_business["05"], "condition": "CREDITO",
+        "lines": [{"productId": products["SV-001"], "quantity": 120 * 1000}],
+        "advanceApplications": [{"advanceSaleId": customer_advance["id"], "amount": money(2800)}]})
+    balance = ventas.get("/sales/" + customer_advance["id"])["advanceBalance"]
+    made["customer_advance"] = (customer_advance["number"], customer_advance["total"], advance_sale["number"],
+                                advance_sale["advanceApplied"], advance_sale["total"], balance)
+    print("advance: %s %s; %s applies %s, invoiced %s; advance balance %s" % (
+        customer_advance["number"], q(customer_advance["total"]), advance_sale["number"], q(advance_sale["advanceApplied"]),
+        q(advance_sale["total"]), q(balance)))
+
+    # ---- 5c. Slice 14f: an IVA withholding agent's receipt (BR-CLI-017, BR-SAL-035) -------------------------------------
+    # The mark is sensitive (BR-CLI-004): the customer is requested with it and approved by two other people before its receipt.
+    agent = ventas.post("/customers", {"legalName": "Distribuidora Agente Ejemplo, S.A.", "nit": "9081726", "customerType": "EMPRESA",
+                                       "fiscalVerified": True, "segment": "INSTITUCIONAL", "vatWithholdingAgent": True,
+                                       "creditEnabled": True, "creditLimit": money(50000), "creditDays": 30})
+    agent = revisor_ventas.act("/customers/%s/validate" % agent["id"], version=agent["version"])
+    agent = comercial.act("/customers/%s/approve" % agent["id"], version=agent["version"])
+    agent_sale = sale(ventas, agent["id"], TODAY.isoformat(), [("SV-001", 300)])
+    agent_sale = certified(agent_sale["id"])
+    vat_withheld = (agent_sale["vat"] * 1500 + 5000) // 10000  # 15 % of its IVA, half up: the agents' rate (BR-TAX-011, a-39 a)
+    agent_receipt = tesoreria.post("/receipts", {
+        "customerId": agent["id"], "receiptDate": TODAY.isoformat(), "form": "TRANSFERENCIA", "bankAccountId": bac,
+        "reference": "TRF-AG-%s" % TODAY.strftime("%d%m"), "amount": agent_sale["total"] - vat_withheld,
+        "applications": [{"saleId": agent_sale["id"], "amount": agent_sale["total"],
+                          "vatWithheld": {"amount": vat_withheld, "certificateNumber": "CR-%s-0001" % TODAY.strftime("%Y%m"),
+                                          "certificateDate": TODAY.isoformat()}}]})
+    made["agent_receipt"] = (agent["code"], agent_sale["number"], agent_receipt["number"], vat_withheld)
+    print("withholding agent %s: %s collected by %s, IVA withheld %s" % (agent["code"], agent_sale["number"], agent_receipt["number"], q(vat_withheld)))
+
     # ---- 6. Supplier invoices and payments over the last months ------------------------------------------------------
     price = {"AB-001": 2.69, "AB-002": 2.97, "AB-003": 6.94, "AB-004": 8.74, "AB-005": 20.72}  # unit price with IVA, from the costs
     serial = [1000]
@@ -513,7 +571,8 @@ def main():
     cheque_seq = [20100]
 
     def pay(supplier, account, date, invoices, method=None):
-        method = method or ("TRANSFERENCIA" if supplier == sup_economica else "CHEQUE")
+        # Since slice 14b-5 a new payment is not by TRANSFERENCIA: the supplier's bank is the paying account's, so it is electronic.
+        method = method or ("ELECTRONICO" if supplier == sup_economica else "CHEQUE")
         cheque_seq[0] += 1
         reference = str(cheque_seq[0]) if method == "CHEQUE" else "TRF-%d" % cheque_seq[0]
         payment = tesoreria.post("/supplier-payments", {
@@ -760,7 +819,7 @@ def main():
         "amount": money(5000), "purpose": "Anticipo para la compra de insumos de limpieza de diciembre"})
     cheque_seq[0] += 1
     advance_payment = tesoreria.post("/supplier-payments", {
-        "supplierId": sup_economica, "bankAccountId": bi, "method": "TRANSFERENCIA", "reference": "TRF-%d" % cheque_seq[0],
+        "supplierId": sup_economica, "bankAccountId": bi, "method": "ELECTRONICO", "reference": "TRF-%d" % cheque_seq[0],
         "paymentDate": TODAY.isoformat(), "lines": [{"kind": "ANTICIPO", "advanceId": advance["id"], "amount": advance["amount"]}]})
     advance_payment = finanzas.act("/supplier-payments/%s/approve" % advance_payment["id"])
     applying = invoice(sup_economica, TODAY.isoformat(), expense("Insumos de limpieza contra anticipo", money(3360)),
@@ -1097,7 +1156,8 @@ def summary(admin, made, today):
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
     for key in ("sales", "quotes", "session1", "repayment", "mixed_sale", "transit", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
-                "price_batch", "practice", "tar", "asset_movements", "asset_sale", "isr", "advance", "budget", "stock_adjustments"):
+                "price_batch", "practice", "tar", "asset_movements", "asset_sale", "isr", "advance", "customer_advance", "agent_receipt",
+                "budget", "stock_adjustments"):
         print(key, "=", made.get(key))
     # Track T-AR: the customers by segment, and the clean-up's proposal (UC-CLI-013).
     by_segment = {}

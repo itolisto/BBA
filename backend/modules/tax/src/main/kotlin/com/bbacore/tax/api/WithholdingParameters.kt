@@ -23,4 +23,20 @@ interface WithholdingParameters {
      * following month ([LegalCalendar.businessDay]). It only warns; nothing is blocked by it.
      */
     fun isrDueDate(withholdingDate: LocalDate): LocalDate
+
+    /**
+     * BR-TAX-011, BR-SAL-035 (slice 14f, provisional on a-39 a): the IVA a withholding agent is suggested to withhold from a sale of
+     * [total] cents with [vat] cents of IVA, dated [date]: 15 % of the IVA, rounded half up to the cent, when the total is at least
+     * Q2,500.00, else 0; 0 before the first row on record (2026-01-01). The suggestion is editable: the receipt takes any amount
+     * from 1 cent to the sale's IVA. Also the 15 % a card settlement suggests on the IVA inside its gross (BR-TRE-014, c-50 a), through
+     * [vatWithholdingRateBp].
+     */
+    fun vatWithholdingSuggested(
+        total: Long,
+        vat: Long,
+        date: LocalDate,
+    ): Long
+
+    /** BR-TAX-011 (provisional on a-39 a): the rate of the IVA withheld by an agent in force at [date], in basis points; 0 before it. */
+    fun vatWithholdingRateBp(date: LocalDate): Long
 }

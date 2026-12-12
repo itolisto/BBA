@@ -14,7 +14,7 @@ import java.util.UUID
 /** UC-SAL-003 (slice 23e, BR-INT-013, ADR-0018 amendment 3): the INFILE switch that refuses to start, and the setting table. */
 class InfileFelCertifierTest : AbstractApiTest() {
     @Test
-    fun `TC-SAL-003-78 bba fel certifier infile refuses to start, and unset adds no certifier`() {
+    fun `TC-SAL-003-86 bba fel certifier infile refuses to start, and unset adds no certifier`() {
         ApplicationContextRunner()
             .withUserConfiguration(InfileFelCertifier::class.java)
             .withPropertyValues("bba.fel.certifier=infile")
@@ -36,7 +36,7 @@ class InfileFelCertifierTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-SAL-003-78 the setting table holds a reference to the secret store and nothing writes it yet`() {
+    fun `TC-SAL-003-86 the setting table holds a reference to the secret store and nothing writes it yet`() {
         val tenant = TestTenants.create()
         val other = TestTenants.create()
         val privileges =

@@ -29,7 +29,7 @@ internal class JdbcSaleLineFacts(
         val spec =
             jdbc
                 .sql(
-                    "SELECT l.product_id, l.product_kind, sum(l.quantity) AS quantity, sum(l.base) AS base, " +
+                    "SELECT l.product_id, l.product_kind, sum(l.quantity) AS quantity, sum(l.base + l.advance_base) AS base, " +
                         "coalesce(sum(l.cost), 0) AS cost, count(*) AS lines, " +
                         "count(*) FILTER (WHERE l.product_kind = 'PRODUCTO' AND coalesce(l.cost, 0) = 0 AND l.quantity > 0) AS no_cost " +
                         "FROM sale s JOIN sale_line l ON l.tenant_id = s.tenant_id AND l.sale_id = s.id " +

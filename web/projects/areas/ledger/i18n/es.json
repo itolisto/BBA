@@ -279,7 +279,9 @@
           "JRN_BALANCE_DIFFERENCES": "Diferencias en la verificación de saldos",
           "PUR_INVOICES_WAITING": "Facturas de proveedor por autorizar",
           "AST_DEPRECIATION_MISSING": "Activos fijos sin la depreciación del mes",
-          "POS_DEPOSITS_IN_TRANSIT": "Depósitos de caja en tránsito sin confirmar"
+          "POS_DEPOSITS_IN_TRANSIT": "Depósitos de caja en tránsito sin confirmar",
+          "PRL_PERIODS_UNPAID": "Períodos de nómina sin planilla aprobada",
+          "PRL_RUNS_UNPAID": "Planillas aprobadas sin pagar"
         },
         "oldestDays": "El más antiguo lleva {{days}} día(s) en tránsito al cierre del mes."
       }
@@ -432,6 +434,78 @@
           "name": "Depósitos en tránsito",
           "use": "Depósito de caja enviado al banco hasta que tesorería lo confirma con el estado de cuenta (provisional)"
         },
+        "CUSTOMER_ADVANCES": {
+          "name": "Anticipos de clientes",
+          "use": "Anticipo que el cliente paga con su factura de anticipo, hasta que una venta posterior lo aplica (provisional)"
+        },
+        "VAT_WITHHELD_RECEIVED": {
+          "name": "IVA retenido por clientes",
+          "use": "IVA que retiene un cliente agente de retención o el procesador de tarjetas, por acreditar (provisional)"
+        },
+        "PAYROLL_SALARIES": {
+          "name": "Sueldos y salarios",
+          "use": "Gasto de la planilla por sueldos, relevos y horas, menos ausencias (provisional)"
+        },
+        "PAYROLL_SEVERANCE": {
+          "name": "Indemnización (gasto)",
+          "use": "Gasto de la provisión mensual de indemnización de la planilla (provisional)"
+        },
+        "PAYROLL_VACATION": {
+          "name": "Vacaciones (gasto)",
+          "use": "Gasto de la provisión mensual de vacaciones de la planilla (provisional)"
+        },
+        "PAYROLL_AGUINALDO": {
+          "name": "Aguinaldo (gasto)",
+          "use": "Gasto de la provisión de aguinaldo y diferencia de su planilla (provisional)"
+        },
+        "PAYROLL_BONO14": {
+          "name": "Bono 14 (gasto)",
+          "use": "Gasto de la provisión de Bono 14 y diferencia de su planilla (provisional)"
+        },
+        "PAYROLL_INCENTIVE_BONUS": {
+          "name": "Bonificación incentivo",
+          "use": "Gasto de la bonificación incentivo del Decreto 37-2001 en la planilla (provisional)"
+        },
+        "PAYROLL_EMPLOYER_CONTRIBUTIONS": {
+          "name": "Cuotas patronales",
+          "use": "Gasto de las cuotas patronales de IGSS, INTECAP e IRTRA de la planilla (provisional)"
+        },
+        "SALARIES_PAYABLE": {
+          "name": "Sueldos por pagar",
+          "use": "Líquido de la planilla por pagar hasta que tesorería la paga (provisional)"
+        },
+        "IGSS_EMPLOYEE_PAYABLE": {
+          "name": "IGSS laboral por pagar",
+          "use": "Cuota laboral del IGSS retenida en la planilla (provisional)"
+        },
+        "IGSS_EMPLOYER_PAYABLE": {
+          "name": "IGSS patronal por pagar",
+          "use": "Cuota patronal del IGSS y del INTECAP de la planilla (provisional)"
+        },
+        "IRTRA_PAYABLE": {
+          "name": "Cuota IRTRA por pagar",
+          "use": "Cuota del IRTRA de la planilla, que se paga aparte del IGSS (provisional)"
+        },
+        "ISR_SALARIES_WITHHELD": {
+          "name": "ISR de sueldos retenido",
+          "use": "ISR retenido en la planilla, por pagar a SAT (provisional)"
+        },
+        "PROVISION_AGUINALDO": {
+          "name": "Provisión de aguinaldo",
+          "use": "Provisión mensual del aguinaldo que la planilla acredita (provisional)"
+        },
+        "PROVISION_BONO14": {
+          "name": "Provisión de Bono 14",
+          "use": "Provisión mensual del Bono 14 que la planilla acredita (provisional)"
+        },
+        "PROVISION_SEVERANCE": {
+          "name": "Provisión de indemnización",
+          "use": "Provisión mensual de la indemnización que la planilla acredita (provisional)"
+        },
+        "PROVISION_VACATION": {
+          "name": "Provisión de vacaciones",
+          "use": "Provisión mensual de vacaciones que la planilla acredita y las vacaciones gozadas debitan (provisional)"
+        },
         "ISR_PAYABLE": {
           "name": "ISR por pagar",
           "use": "Pago a SAT del ISR por pagar (provisional)"
@@ -495,7 +569,7 @@
     },
     "fx": {
       "title": "Tipo de cambio · Banguat",
-      "subtitle": "Quetzales por US$1 de cada fecha: la referencia de Banguat o una fuente documentada. Un tipo de cambio se registra una vez y no se modifica.",
+      "subtitle": "Quetzales por US$1 de cada fecha: la referencia de Banguat o una fuente documentada. Un tipo de cambio se registra una vez; se corrige anulándolo.",
       "official": "Abrir fuente oficial (Banguat, pestaña nueva)",
       "record": "Registrar tipo de cambio",
       "recorded": "Tipo de cambio registrado.",
@@ -524,6 +598,21 @@
       "noteRequired": "Nota de la fuente (obligatoria)",
       "noteHint": "Una línea, hasta 500 caracteres. Por ejemplo, el banco y el documento de donde se tomó.",
       "recordedBy": "Registrado por",
+      "status": "Estado",
+      "statuses": {
+        "ACTIVE": "Vigente",
+        "VOIDED": "Anulado"
+      },
+      "voidAction": "Anular",
+      "voidedBy": "Anulado por {{name}}",
+      "void": {
+        "title": "¿Anular el tipo de cambio del {{date}}?",
+        "message": "El tipo de cambio Q {{rate}} deja de valer y la fecha podrá recibir otro. Lo anula otra persona que quien lo registró, y solo si ningún documento se convirtió con él.",
+        "warning": "Un documento ya contabilizado conserva el tipo de cambio que citó.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular",
+        "toast": "Tipo de cambio del {{date}} anulado."
+      },
       "unknownUser": "Usuario desconocido",
       "currency": "Moneda",
       "usd": "Dólar estadounidense (US$)",

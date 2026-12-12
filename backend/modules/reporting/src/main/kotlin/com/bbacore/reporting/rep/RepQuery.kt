@@ -43,6 +43,16 @@ internal class RepQuery(
         return value
     }
 
+    /** UC-REP-026 E1: [name] as `YYYY-MM`, a month from January 2026 to the current one in Guatemala. */
+    fun yearMonth(
+        name: String,
+        clock: Clock,
+    ): YearMonth {
+        val value = month(name)
+        if (value.isBefore(FIRST_BOOK_MONTH) || value.isAfter(YearMonth.from(BusinessDate.today(clock)))) throw invalid(name)
+        return value
+    }
+
     fun page(): Int = one(PAGE)?.let { it.toIntOrNull()?.takeIf { n -> n in 1..ListSpec.MAX_PAGE } ?: throw invalid(PAGE) } ?: 1
 
     fun size(): Int {

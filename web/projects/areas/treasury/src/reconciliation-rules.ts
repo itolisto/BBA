@@ -353,9 +353,43 @@ export function lineWindowEmpty(window: { readonly min: string; readonly max: st
   return window.min > window.max;
 }
 
-/** UC-TRE-015 step 1: the commission is the gross less the line's amount, which is the net; null until the gross is typed. */
-export function settlementFee(gross: number | null, net: number): number | null {
-  return gross === null ? null : gross - net;
+/**
+ * UC-TRE-015 step 1: the commission is the gross less the line's amount, which is the net, less (since slice 14f, BR-TRE-014 as
+ * revised) the IVA the processor withheld; null until the gross is typed.
+ */
+export function settlementFee(gross: number | null, net: number, vatWithheld = 0): number | null {
+  return gross === null ? null : gross - net - vatWithheld;
+}
+
+/**
+ * Slice 14f stage 4 (UC-TRE-015, BR-TRE-014 as revised): the IVA rate a card's gross carries and the share of that IVA a card
+ * processor withholds, both in basis points. They mirror the backend's dated parameters (the IVA rate of BR-TAX-001 and the IVA
+ * agents' rate of BR-TAX-011, 15 % from 2026-01-01), provisional on the accountant's answers (c-50 a, a-39); the server decides and
+ * only refuses a withholding that leaves the bank nothing (E10).
+ */
+export const SETTLEMENT_VAT_RATE_BP = 1200;
+export const SETTLEMENT_VAT_WITHHOLDING_RATE_BP = 1500;
+
+/** a × b / c rounded half up, for non-negative integers (BigInt: amounts reach 10^12 cents). */
+function mulDivHalfUp(a: number, b: number, c: number): number {
+  const product = BigInt(a) * BigInt(b);
+  const divisor = BigInt(c);
+  return Number((product * 2n + divisor) / (2n * divisor));
+}
+
+/** The IVA inside a gross that includes it: gross − round half up(gross / 1.12). */
+export function vatInsideGross(gross: number): number {
+  if (!Number.isInteger(gross) || gross <= 0) return 0;
+  return gross - mulDivHalfUp(gross, 10_000, 10_000 + SETTLEMENT_VAT_RATE_BP);
+}
+
+/**
+ * The IVA withheld the dialog suggests (UC-TRE-015, slice 14f stage 4): 15 % of the IVA inside the gross, rounded half up; null
+ * until a gross above 0 is typed. A suggestion only: the person types what the processor's statement says.
+ */
+export function suggestedSettlementVatWithheld(gross: number | null): number | null {
+  if (gross === null || !Number.isInteger(gross) || gross <= 0) return null;
+  return mulDivHalfUp(vatInsideGross(gross), SETTLEMENT_VAT_WITHHOLDING_RATE_BP, 10_000);
 }
 
 /** A line carried from an earlier statement (UC-TRE-020 `carried`): it belongs to another statement of the account. */

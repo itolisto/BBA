@@ -1,0 +1,62 @@
+package com.bbacore.payroll.prl
+
+import com.bbacore.ledger.api.CheckSeverity
+import com.bbacore.ledger.api.CloseCheck
+import com.bbacore.ledger.api.PeriodCloseChecks
+import com.bbacore.ledger.api.PeriodRef
+import com.bbacore.platform.api.tenant.TenantContext
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+
+/**
+ * BR-PER-008, BR-PRL-037 (slice 20d): a month does not close while a pay period of it that has labour files to pay is not `VALIDADO` or
+ * has no approved ordinary run (`PRL_PERIODS_UNPAID`, BLOCKING); an approved run still unpaid is `PRL_RUNS_UNPAID` (WARNING, from
+ * slice 20e's payment). A month with no pay period holds nothing: BR-PRL-037's "for each frequency with active labour files" is read
+ * over the periods that exist (a decision under the standing decision of 2026-12-11), or every month of a company that has not
+ * started its payroll in the system would be held.
+ *
+ * Locks. With `lock` the close holds the month's period row `FOR NO KEY UPDATE`; a run's approval posts through `Postings`, which
+ * holds that row shared, so an approval in flight is counted or waits. Nothing else is locked: the payroll periods are read in one
+ * statement each.
+ */
+@Component
+@Transactional(propagation = Propagation.MANDATORY)
+internal class PayrollPeriodChecks(
+    private val jdbc: JdbcClient,
+) : PeriodCloseChecks {
+    override fun checks(
+        period: PeriodRef,
+        lock: Boolean,
+    ): List<CloseCheck> {
+        val tenant = TenantContext.require()
+        val unpaid =
+            jdbc
+                .sql(
+                    "SELECT count(*) FROM payroll_period p WHERE p.tenant_id = :tenant AND p.period_month = :month " +
+                        "AND EXISTS (SELECT 1 FROM payroll_employee f WHERE f.tenant_id = p.tenant_id " +
+                        "AND f.frequency = CASE p.kind WHEN 'MES' THEN 'MENSUAL' ELSE 'QUINCENAL' END " +
+                        "AND f.hire_date <= p.end_date AND (f.termination_date IS NULL OR f.termination_date >= p.start_date)) " +
+                        "AND (p.novelty_status <> 'VALIDADO' OR NOT EXISTS (SELECT 1 FROM payroll_run r WHERE r.tenant_id = p.tenant_id " +
+                        "AND r.period_id = p.id AND r.kind = 'ORDINARIA' AND r.status IN ('APROBADA', 'PAGADA')))",
+                ).param("tenant", tenant)
+                .param("month", period.startsOn)
+                .query(Long::class.java)
+                .single()
+        val unpaidRuns =
+            jdbc
+                .sql(
+                    "SELECT count(*) FROM payroll_run r WHERE r.tenant_id = :tenant AND r.status = 'APROBADA' " +
+                        "AND r.period_end >= :start AND r.period_end <= :end",
+                ).param("tenant", tenant)
+                .param("start", period.startsOn)
+                .param("end", period.endsOn)
+                .query(Long::class.java)
+                .single()
+        return listOf(
+            CloseCheck("PRL_PERIODS_UNPAID", CheckSeverity.BLOCKING, unpaid, "PAYROLL", PrlPermissions.READ),
+            CloseCheck("PRL_RUNS_UNPAID", CheckSeverity.WARNING, unpaidRuns, "PAYROLL", PrlPermissions.READ),
+        )
+    }
+}

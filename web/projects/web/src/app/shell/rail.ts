@@ -73,6 +73,8 @@ export const RAIL: readonly RailGroupDefinition[] = [
     icon: 'bar_chart',
     entries: [
       'received-dtes',
+      // Slice 14f stage 4 (UC-REP-026): the IVA withheld from the company, the 14f list's "Contabilidad > Impuestos".
+      'vat-withheld',
       'fx-rates',
       'new-entry',
       'journal-book',
@@ -181,8 +183,7 @@ interface SoonEntry {
 export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
   imports: { label: 'web.menu.soon.imports', icon: 'local_shipping' },
   'purchase-history': { label: 'web.menu.soon.purchaseHistory', icon: 'history' },
-  'credit-debit-notes': { label: 'web.menu.soon.creditDebitNotes', icon: 'swap_horiz' },
-  payroll: { label: 'web.menu.soon.payroll', icon: 'badge' }
+  'credit-debit-notes': { label: 'web.menu.soon.creditDebitNotes', icon: 'swap_horiz' }
 };
 
 /**

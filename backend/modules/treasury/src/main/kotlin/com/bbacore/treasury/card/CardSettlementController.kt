@@ -182,6 +182,7 @@ internal class CardSettlementController(
                 PROCESSOR_REFERENCE,
                 GROSS,
                 FEE,
+                VAT_WITHHELD,
                 CONCEPT,
                 *CardSettlementService.DIMENSION_FIELD.values.toTypedArray(),
             )
@@ -199,6 +200,10 @@ internal class CardSettlementController(
         if (gross != null && fee != null && fee >= gross) {
             extra += FieldError(FEE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0, "max" to gross - 1))
         }
+        // Slice 14f (BR-TRE-014 as revised): the IVA the processor withheld, 0 when absent or null; its bound against the gross less
+        // the commission is UC-TRE-015 E10 (TRE_SETTLEMENT_VAT_WITHHELD_TOO_HIGH), answered by the service.
+        val vatWithheld =
+            if (body?.get(VAT_WITHHELD)?.isNull == false) fields.integer(VAT_WITHHELD, 0, MAX_AMOUNT) else 0L
         val concept = fields.string(CONCEPT, required = true, maxLength = CONCEPT_LENGTH, trim = true, singleLine = true)
         val dimensions =
             CardSettlementService.DIMENSION_FIELD
@@ -218,6 +223,7 @@ internal class CardSettlementController(
             processorReference = checkNotNull(reference),
             gross = checkNotNull(gross),
             fee = checkNotNull(fee),
+            vatWithheld = checkNotNull(vatWithheld),
             concept = checkNotNull(concept),
             dimensions = dimensions,
         )
@@ -260,6 +266,7 @@ internal class CardSettlementController(
         const val DATE = "date"
         const val GROSS = "gross"
         const val FEE = "fee"
+        const val VAT_WITHHELD = "vatWithheld"
         const val CONCEPT = "concept"
         const val REASON = "reason"
         const val REASON_LENGTH = 500

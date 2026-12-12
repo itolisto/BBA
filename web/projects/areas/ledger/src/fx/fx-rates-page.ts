@@ -20,6 +20,7 @@ import {
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
+  ConfirmDialogService,
   ToastService,
   dialogSize,
   formatDate,
@@ -27,7 +28,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
-import { BANGUAT_PAGE, DEFAULT_RATE_SORT, RATE_SOURCES, dateOf, formatRate, rateListQuery, sourceOf } from './fx-rules';
+import { BANGUAT_PAGE, DEFAULT_RATE_SORT, RATE_SOURCES, VOID_REASON_LENGTH, dateOf, formatRate, rateListQuery, sourceOf } from './fx-rules';
 import { RateDialog } from './rate-dialog';
 
 type Load =
@@ -145,6 +146,10 @@ type Load =
                 <th scope="col">{{ 'ledger.fx.source' | translate }}</th>
                 <th scope="col">{{ 'ledger.fx.note' | translate }}</th>
                 <th scope="col">{{ 'ledger.fx.recordedBy' | translate }}</th>
+                <th scope="col">{{ 'ledger.fx.status' | translate }}</th>
+                @if (canRecord) {
+                  <th scope="col"><span class="sr-only">{{ 'ledger.fx.voidAction' | translate }}</span></th>
+                }
               </tr>
             </thead>
             <tbody>
@@ -160,6 +165,28 @@ type Load =
                     {{ rate.createdByName ?? ('ledger.fx.unknownUser' | translate) }}
                     <span class="caption text-secondary block">{{ instant(rate.createdAt) }}</span>
                   </td>
+                  <td data-testid="rate-status">
+                    <bba-status-tag [tone]="rate.status === 'ACTIVE' ? 'success' : 'neutral'" [label]="statusLabel(rate.status)" />
+                    @if (rate.status === 'VOIDED') {
+                      <span class="caption text-secondary block">
+                        {{ 'ledger.fx.voidedBy' | translate: { name: rate.voidedByName ?? ('ledger.fx.unknownUser' | translate) } }}
+                        · {{ rate.voidReason }}
+                      </span>
+                    }
+                  </td>
+                  @if (canRecord) {
+                    <td class="cell-nowrap">
+                      @if (rate.status === 'ACTIVE') {
+                        <bba-button
+                          variant="text"
+                          icon="block"
+                          data-testid="rate-void"
+                          [label]="'ledger.fx.voidAction' | translate"
+                          (clicked)="voidRate(rate)"
+                        />
+                      }
+                    </td>
+                  }
                 </tr>
               }
             </tbody>
@@ -210,6 +237,7 @@ export class FxRatesPage implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
+  private readonly confirm = inject(ConfirmDialogService);
 
   protected readonly canRecord = this.session.can('exchange_rate.create');
   protected readonly banguat = BANGUAT_PAGE;
@@ -263,6 +291,32 @@ export class FxRatesPage implements OnInit {
     return text === key ? source : text;
   }
 
+  protected statusLabel(status: string): string {
+    const key = `ledger.fx.statuses.${status}`;
+    const text = this.translate.instant(key) as string;
+    return text === key ? status : text;
+  }
+
+  /** UC-INT-018: "Anular" with a reason of one line; the version on screen is the `If-Match`; a refusal is said in the dialog. */
+  protected async voidRate(rate: ExchangeRateResponse): Promise<void> {
+    const done = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'ledger.fx.void.title',
+        message: 'ledger.fx.void.message',
+        warning: 'ledger.fx.void.warning',
+        params: { date: formatDate(rate.rateDate), rate: formatRate(rate.rate) },
+        tone: 'warn',
+        confirmLabel: 'ledger.fx.void.confirm',
+        icon: 'block',
+        reason: { label: 'ledger.fx.void.reason', maxLength: VOID_REASON_LENGTH, singleLine: true },
+        action: (reason) =>
+          firstValueFrom(this.api.voidExchangeRate({ path: { id: rate.id }, header: { 'If-Match': `"${rate.version}"` } }, { reason }))
+      })
+    );
+    if (done) this.toast.success('ledger.fx.void.toast', { date: formatDate(rate.rateDate) });
+    await Promise.all([this.reload(), this.loadLatest()]);
+  }
+
   /** A date reaches the URL only when it is complete and real, or when the box is emptied. */
   private dateChanged(name: 'desde' | 'hasta', value: string): void {
     if (value === '' || dateOf(value)) this.navigate({ [name]: value === '' ? null : value, pagina: null });
@@ -301,8 +355,9 @@ export class FxRatesPage implements OnInit {
   protected async loadLatest(): Promise<void> {
     if (this.latest().state !== 'ready') this.latest.set({ state: 'loading' });
     try {
-      const answer = await firstValueFrom(this.api.listExchangeRates({ query: { size: 1 } }));
-      this.latest.set({ state: 'ready', rate: answer.items[0] ?? null });
+      // Voided rates are listed too: the tile shows the newest rate still in force.
+      const answer = await firstValueFrom(this.api.listExchangeRates({ query: { size: 20 } }));
+      this.latest.set({ state: 'ready', rate: answer.items.find((item) => item.status === 'ACTIVE') ?? null });
     } catch (error) {
       this.latest.set({ state: 'error', error: toApiError(error) });
     }

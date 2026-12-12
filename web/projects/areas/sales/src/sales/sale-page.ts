@@ -89,6 +89,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             >
               <div meta class="tags">
                 <bba-status-tag data-testid="sale-status" [tone]="tone()" [label]="label('felStatus.' + s.felStatus, s.felStatus)" />
+                @if (s.kind === 'ANTICIPO') {
+                  <!-- Slice 14f (UC-SAL-002, A18): a customer's advance with its own invoice. -->
+                  <bba-status-tag data-testid="sale-kind" tone="info" [label]="'sales.page.advanceTag' | translate" />
+                }
                 @if (paid()) {
                   <bba-status-tag data-testid="sale-paid" tone="info" [label]="'sales.paid' | translate" />
                 }
@@ -239,6 +243,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dt class="text-caption">{{ 'sales.sale.total' | translate }}</dt>
                     <dd class="amount" data-testid="sale-total">Q {{ money(s.total) }}</dd>
                   </div>
+                  @if (s.kind === 'ANTICIPO' && s.advanceBalance !== null && s.advanceBalance !== undefined) {
+                    <div>
+                      <dt class="text-caption">{{ 'sales.page.advanceBalance' | translate }}</dt>
+                      <dd class="amount" data-testid="advance-balance">Q {{ money(s.advanceBalance) }}</dd>
+                    </div>
+                  }
                   @if (s.condition === 'CREDITO') {
                     <div>
                       <dt class="text-caption">{{ 'sales.sale.balance' | translate }}</dt>
@@ -302,6 +312,52 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               </bba-card>
             }
 
+            @if (s.kind === 'ANTICIPO' || (s.advanceApplications ?? []).length > 0) {
+              <!--
+                Slice 14f (UC-SAL-002): a sale's "Anticipos aplicados", each advance with its amount, base and IVA; an advance's sales
+                that apply it, each with its status (a voided one no longer takes its balance).
+              -->
+              <bba-card
+                data-testid="sale-advance-applications"
+                [heading]="(s.kind === 'ANTICIPO' ? 'sales.page.advanceAppliedBy' : 'sales.page.advancesApplied') | translate"
+              >
+                @if ((s.advanceApplications ?? []).length === 0) {
+                  <p class="text-secondary note" data-testid="no-advance-applications">
+                    {{ 'sales.page.noAdvanceApplications' | translate }}
+                  </p>
+                } @else {
+                  <bba-table [label]="(s.kind === 'ANTICIPO' ? 'sales.page.advanceAppliedBy' : 'sales.page.advancesApplied') | translate">
+                    <thead>
+                      <tr>
+                        <th scope="col">{{ 'sales.page.applicationNumber' | translate }}</th>
+                        <th scope="col" class="hide-xs">{{ 'sales.page.applicationDate' | translate }}</th>
+                        <th scope="col" class="hide-xs">{{ 'sales.page.applicationStatus' | translate }}</th>
+                        <th scope="col" class="num">{{ 'sales.page.applicationAmount' | translate }}</th>
+                        <th scope="col" class="num hide-xs">{{ 'sales.page.applicationBase' | translate }}</th>
+                        <th scope="col" class="num hide-xs">{{ 'sales.page.applicationVat' | translate }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (application of s.advanceApplications ?? []; track application.saleId) {
+                        <tr [attr.data-number]="application.number">
+                          <th scope="row" class="cell-nowrap receipt">
+                            <a class="mono link" data-testid="application-link" [routerLink]="['/ventas', application.saleId]">{{
+                              application.number
+                            }}</a>
+                          </th>
+                          <td class="cell-nowrap hide-xs">{{ date(application.saleDate) }}</td>
+                          <td class="hide-xs">{{ label('saleStatus.' + application.status, application.status) }}</td>
+                          <td class="num cell-nowrap" data-testid="application-amount">{{ money(application.amount) }}</td>
+                          <td class="num cell-nowrap hide-xs" data-testid="application-base">{{ money(application.base) }}</td>
+                          <td class="num cell-nowrap hide-xs" data-testid="application-vat">{{ money(application.vat) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </bba-table>
+                }
+              </bba-card>
+            }
+
             <bba-card [heading]="'sales.page.lines' | translate">
               <bba-table data-testid="sale-lines" [label]="'sales.page.lines' | translate">
                 <thead>
@@ -312,6 +368,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <th scope="col" class="num">{{ 'sales.line.unitPrice' | translate }}</th>
                     <th scope="col" class="num">{{ 'sales.line.amount' | translate }}</th>
                     <th scope="col" class="num">{{ 'sales.line.discount' | translate }}</th>
+                    @if (showAdvanceShare()) {
+                      <th scope="col" class="num">{{ 'sales.line.advanceShare' | translate }}</th>
+                    }
                     <th scope="col" class="num">{{ 'sales.line.base' | translate }}</th>
                     <th scope="col" class="num">{{ 'sales.line.vat' | translate }}</th>
                     @if (showCost()) {
@@ -357,6 +416,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <td class="num cell-nowrap">{{ money(line.unitPrice) }}</td>
                       <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
                       <td class="num cell-nowrap" data-testid="line-discount">{{ money(line.discount) }}</td>
+                      @if (showAdvanceShare()) {
+                        <td class="num cell-nowrap" data-testid="line-advance-share">{{ money(line.advanceShare) }}</td>
+                      }
                       <td class="num cell-nowrap" data-testid="line-base">{{ money(line.base) }}</td>
                       <td class="num cell-nowrap" data-testid="line-vat">{{ money(line.vat) }}</td>
                       @if (showCost()) {
@@ -413,6 +475,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <dt>{{ (s.vatExempt ? 'sales.totals.vatExempt' : 'sales.totals.vat') | translate: { rate: rate(s.vatRate) } }}</dt>
                   <dd data-testid="total-vat">Q {{ money(s.vat) }}</dd>
                 </div>
+                @if (s.advanceApplied > 0) {
+                  <div>
+                    <dt>{{ 'sales.totals.advanceApplied' | translate }}</dt>
+                    <dd data-testid="total-advance-applied">− Q {{ money(s.advanceApplied) }}</dd>
+                  </div>
+                }
                 <div class="grand">
                   <dt>{{ 'sales.totals.total' | translate }}</dt>
                   <dd data-testid="total-total">Q {{ money(s.total) }}</dd>
@@ -600,6 +668,8 @@ export class SalePage {
   });
   /** The cost column only when the API sends a cost (`stock_cost.read`) on some line. */
   protected readonly showCost = computed(() => (this.sale()?.lines ?? []).some((line) => line.cost !== null && line.cost !== undefined));
+  /** Slice 14f (A19): the lines' advance share, only on a sale that applies advances. */
+  protected readonly showAdvanceShare = computed(() => (this.sale()?.advanceApplied ?? 0) > 0);
   protected readonly reversals = computed(() => {
     const s = this.sale();
     if (!s) return [];
@@ -628,6 +698,8 @@ export class SalePage {
     const ref = (value: SaleDimensionRef | null | undefined) =>
       value ? `${value.code} ${value.name}${value.active ? '' : ` (${this.t('page.inactive')})`}` : null;
     return [
+      // Slice 14f (UC-SAL-002): "Venta" or "Anticipo".
+      { label: this.t('page.kind'), value: this.label(`kind.${s.kind}`, s.kind) },
       { label: this.t('sale.customer'), value: `${s.customer.code} ${s.customer.legalName}` },
       { label: this.t('sale.receiver'), value: `${s.receiver.name} · ${s.receiver.idKind === 'CUI' ? 'CUI' : 'NIT'} ${s.receiver.nit}` },
       { label: this.t('sale.date'), value: formatDate(s.saleDate) },

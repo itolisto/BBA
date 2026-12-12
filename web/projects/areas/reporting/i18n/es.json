@@ -21,7 +21,8 @@
       "cashFlowStatement": "Flujo de efectivo",
       "purchaseHistory": "Historial de compras",
       "replenishment": "Reabastecimiento",
-      "purchasesBySupplier": "Compras por proveedor"
+      "purchasesBySupplier": "Compras por proveedor",
+      "vatWithheld": "Retenciones de IVA recibidas"
     },
     "month": {
       "1": "Enero",
@@ -378,6 +379,8 @@
         "BUDGET_APPROVAL": "Presupuestos por aprobar",
         "STOCK_TRANSFER_APPROVAL": "Traslados por autorizar",
         "STOCK_ADJUSTMENT_APPROVAL": "Ajustes de inventario por autorizar",
+        "PAYROLL_NOVELTIES_TO_VALIDATE": "Períodos de nómina con novedades por validar",
+        "PAYROLL_RUN_APPROVAL": "Planillas por aprobar",
         "CASH_CLOSE_REVIEW": "Cierres de caja por revisar",
         "BILLING_TO_REVIEW": "Pre-facturas por revisar",
         "SALE_FEL_PENDING": "Ventas pendientes de certificar",
@@ -498,7 +501,8 @@
         "SUPPLIER_INVOICE": "Facturas de proveedor por autorizar",
         "STOCK_TRANSFER": "Traslados por autorizar",
         "BUDGET": "Presupuestos en aprobación",
-        "STOCK_ADJUSTMENT": "Ajustes de inventario por autorizar"
+        "STOCK_ADJUSTMENT": "Ajustes de inventario por autorizar",
+        "PAYROLL": "Planillas en aprobación"
       },
       "openedSince": "La más antigua desde el {{date}}",
       "reopenUntil": "Reabierto hasta el {{date}}",
@@ -912,6 +916,30 @@
       "totals": "TOTALES · {{count}} proveedores",
       "noMatchTitle": "Sin coincidencias",
       "noMatchBody": "Ningún proveedor cargado coincide con la búsqueda."
+    },
+    "vatWithheld": {
+      "title": "Retenciones de IVA recibidas",
+      "period": "IVA RETENIDO A LA EMPRESA · {{from}} AL {{to}}",
+      "month": "Mes",
+      "receipts": "Cobros",
+      "cardSettlements": "Liquidaciones de tarjeta",
+      "total": "Total",
+      "date": "Fecha",
+      "source": "Origen",
+      "document": "Documento",
+      "party": "Agente retenedor",
+      "nit": "NIT / CUI",
+      "sale": "Factura",
+      "certificate": "Constancia",
+      "certificateDate": "Fecha constancia",
+      "amount": "IVA retenido",
+      "footer": "TOTAL IVA RETENIDO",
+      "sources": {
+        "RECEIPT": "Cobro",
+        "CARD_SETTLEMENT": "Liquidación de tarjeta"
+      },
+      "emptyTitle": "Sin retenciones de IVA en el mes.",
+      "emptyBody": "Ningún cobro ni liquidación de tarjeta del mes registra IVA retenido; los totales están en cero."
     }
   }
 }

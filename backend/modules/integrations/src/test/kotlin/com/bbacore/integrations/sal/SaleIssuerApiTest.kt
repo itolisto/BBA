@@ -27,7 +27,7 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * UC-SAL-003 E29 and BR-INT-013 (slice 23e): with a real certifier, the issuer and the branch's establishment are checked before
+ * UC-SAL-003 E31 and BR-INT-013 (slice 23e): with a real certifier, the issuer and the branch's establishment are checked before
  * anything is posted, recorded on the sale, and the DTE built again on each attempt is the one recorded. A stand-in certifier whose
  * `real` is true takes the place of the simulated one (switched off by the empty setting), since INFILE's own cannot be built yet.
  */
@@ -85,7 +85,7 @@ class SaleIssuerApiTest : AbstractApiTest() {
         )
 
     @Test
-    fun `TC-SAL-003-77 a real certifier needs the issuer and the establishment, and the sale records them`() {
+    fun `TC-SAL-003-85 a real certifier needs the issuer and the establishment, and the sale records them`() {
         val c = company()
         // No profile, no establishment: both are missing, nothing is saved and no number is taken.
         c
@@ -144,7 +144,7 @@ class SaleIssuerApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-SAL-003-77 a retry sends the document as it was recorded, not the profile as it is now`() {
+    fun `TC-SAL-003-85 a retry sends the document as it was recorded, not the profile as it is now`() {
         val c = company()
         profile(c)
         establishment(c)

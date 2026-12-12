@@ -28,6 +28,7 @@ internal class SalesExportPart : ExportPart {
             "receipt_application",
             "receipt_return",
             "sale",
+            "sale_advance_application",
             "sale_line",
         )
 

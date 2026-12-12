@@ -1,0 +1,167 @@
+package com.bbacore.payroll.prl
+
+import com.bbacore.approval.api.RoundStatus
+import com.bbacore.platform.api.list.PageInfo
+import io.swagger.v3.oas.annotations.media.Schema
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** BR-PRL-030, BR-PRL-036: what a run computes; `AGUINALDO` and `BONO14` come with slice 20h. */
+internal enum class RunKind { ORDINARIA, COMPLEMENTARIA, AGUINALDO, BONO14 }
+
+/** BR-PRL-030: a run's states. `PAGADA` and the way back are slice 20e's payment. */
+internal enum class RunStatus { BORRADOR, EN_APROBACION, APROBADA, PAGADA, ANULADA, DESCARTADA }
+
+/** UC-PRL-017's body. [adjustments] only on a `COMPLEMENTARIA` run (and then required). */
+internal data class PayrollRunRequest(
+    val periodId: UUID,
+    val kind: RunKind,
+    val frequency: PayFrequency,
+    val adjustments: List<RunAdjustmentRequest>? = null,
+)
+
+/** One adjustment of a complementary run: a positive amount for one labour file, with its reason (BR-PRL-030). */
+internal data class RunAdjustmentRequest(
+    @field:Schema(description = "The labour file's id")
+    val employeeId: UUID,
+    @field:Schema(description = "Cents, above 0")
+    val amount: Long,
+    val reason: String,
+)
+
+/** UC-PRL-023's and UC-PRL-025's body. */
+internal data class PayrollRunReasonRequest(
+    val reason: String,
+)
+
+/** UC-PRL-018: a run in the list. */
+internal data class PayrollRunItem(
+    val id: UUID,
+    val number: String,
+    val periodId: UUID,
+    @field:Schema(description = "`YYYY-MM`")
+    val periodMonth: String,
+    val periodKind: PayrollPeriodKind,
+    val periodStart: LocalDate,
+    val periodEnd: LocalDate,
+    val kind: RunKind,
+    val frequency: PayFrequency,
+    val status: RunStatus,
+    val preparedBy: UUID,
+    val preparedByName: String?,
+    @field:Schema(description = "Cents: every earning, the absences negative")
+    val gross: Long,
+    @field:Schema(description = "Cents: the worker's IGSS, the ISR and the store deductions")
+    val deductions: Long,
+    val net: Long,
+    @field:Schema(description = "Cents: the employer's IGSS, INTECAP and IRTRA")
+    val employerCost: Long,
+    @field:Schema(description = "Cents: the four monthly provisions")
+    val provisions: Long,
+    val employeeCount: Int,
+    val lineCount: Int,
+    @field:Schema(description = "A draft whose period was reopened or validated again since it was computed: recompute it (BR-PRL-030)")
+    val stale: Boolean,
+    val entryNumber: String?,
+    val version: Long,
+)
+
+internal data class PayrollRunListResponse(
+    val items: List<PayrollRunItem>,
+    val page: PageInfo,
+)
+
+/** One concept of one employee in a run (BR-PRL-026): [quantity] in thousandths of a day or an hour when the concept has one. */
+internal data class RunLineResponse(
+    val concept: String,
+    val quantity: Long?,
+    @field:Schema(description = "Cents; the absence is negative")
+    val amount: Long,
+    val projectId: UUID?,
+    val adjustReason: String?,
+)
+
+/** One employee of a run with their concepts and totals. */
+internal data class RunEmployeeResponse(
+    @field:Schema(description = "The labour file's id")
+    val fileId: UUID,
+    val employeeCode: String,
+    val name: String?,
+    val position: String,
+    val gross: Long,
+    val deductions: Long,
+    val net: Long,
+    @field:Schema(description = "The salary or the file changed since the last approved run (BR-PRL-020)")
+    val salaryChanged: Boolean,
+    val lines: List<RunLineResponse>,
+)
+
+/** One line the run's entry PL posts or would post, grouped by account and dimensions (BR-PRL-031). */
+internal data class EntryPreviewLine(
+    @field:Schema(description = "The system role the account comes from")
+    val role: String,
+    @field:Schema(description = "Null while the role names no account: the approval refuses until UC-COA-007 names it")
+    val accountId: UUID?,
+    val debit: Long,
+    val credit: Long,
+    val branchId: UUID?,
+    val costCenterId: UUID?,
+    val businessLineId: UUID?,
+    val projectId: UUID?,
+)
+
+/** The run's approval round (ADR-0017, BR-PRL-030). */
+internal data class RunApprovalResponse(
+    val roundId: UUID,
+    val number: Int,
+    val status: RoundStatus,
+    val submittedBy: UUID?,
+    val submittedByName: String?,
+    val closedBy: UUID?,
+    val closedByName: String?,
+    val closedAt: Instant?,
+    val reason: String?,
+)
+
+/** UC-PRL-019: a run whole, with its employees, its entry's preview and its flags. */
+internal data class PayrollRunResponse(
+    val id: UUID,
+    val number: String,
+    val periodId: UUID,
+    val periodMonth: String,
+    val periodKind: PayrollPeriodKind,
+    val periodStart: LocalDate,
+    val periodEnd: LocalDate,
+    val kind: RunKind,
+    val frequency: PayFrequency,
+    val status: RunStatus,
+    val preparedBy: UUID,
+    val preparedByName: String?,
+    @field:Schema(description = "Who validated the period's novedades this computation rests on")
+    val validatedBy: UUID,
+    val validatedByName: String?,
+    val validatedAt: Instant,
+    val approvedBy: UUID?,
+    val approvedByName: String?,
+    val approvedAt: Instant?,
+    val entryId: UUID?,
+    val entryNumber: String?,
+    val voidReason: String?,
+    val voidedBy: UUID?,
+    val voidedAt: Instant?,
+    val gross: Long,
+    val deductions: Long,
+    val net: Long,
+    val employerCost: Long,
+    val provisions: Long,
+    val employeeCount: Int,
+    val lineCount: Int,
+    @field:Schema(description = "The legal parameters this computation used that are still `PENDIENTE` de revisión (BR-PRL-038)")
+    val pendingKeys: List<String>,
+    val stale: Boolean,
+    val approval: RunApprovalResponse?,
+    val employees: List<RunEmployeeResponse>,
+    val entryPreview: List<EntryPreviewLine>,
+    val version: Long,
+)

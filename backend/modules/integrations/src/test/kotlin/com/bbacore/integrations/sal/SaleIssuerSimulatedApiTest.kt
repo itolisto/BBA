@@ -5,10 +5,10 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-/** UC-SAL-003 E29, BR-INT-013 (slice 23e): with the simulated certifier nothing is refused, and the sale records what it finds. */
+/** UC-SAL-003 E31, BR-INT-013 (slice 23e): with the simulated certifier nothing is refused, and the sale records what it finds. */
 class SaleIssuerSimulatedApiTest : SaleTestBase() {
     @Test
-    fun `TC-SAL-003-77 the simulated certifier needs neither the profile nor the establishment`() {
+    fun `TC-SAL-003-85 the simulated certifier needs neither the profile nor the establishment`() {
         assertFalse(certifier.real)
         val c = company()
         val bare = c.issued()

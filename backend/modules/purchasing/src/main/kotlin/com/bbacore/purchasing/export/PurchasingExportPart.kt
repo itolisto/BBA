@@ -17,6 +17,7 @@ internal class PurchasingExportPart : ExportPart {
             "purchase_order_line",
             "purchase_order_revision",
             "purchase_order_revision_line",
+            "payment_setting",
             "sat_payment",
             "sat_payment_line",
             "supplier_balance",

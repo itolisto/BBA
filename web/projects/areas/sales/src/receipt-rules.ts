@@ -130,24 +130,36 @@ export function collectableNow(sale: Pick<SaleResponse, 'status' | 'felStatus'>)
   return sale.status === 'EMITIDA' && sale.felStatus === 'CERTIFICADO';
 }
 
-/** One open sale on the record page: its balance and whether it can be collected now. */
+/**
+ * One open sale on the record page: its balance, whether it can be collected now and (slice 14f, A6) the IVA its customer withheld
+ * from it as typed on its line (0 or absent when none), which settles that much of the sale without money.
+ */
 export interface OpenSale {
   readonly id: string;
   readonly balance: number;
   readonly collectable: boolean;
+  readonly withheld?: number;
+}
+
+/** The part of a sale's balance its withholding settles: what is typed, never below 0 nor above the balance. */
+function withheldOf(sale: OpenSale): number {
+  return Math.max(0, Math.min(sale.balance, Math.trunc(sale.withheld ?? 0)));
 }
 
 /**
  * "Aplicar a las más antiguas" (UC-SAL-009 step 1): [amount] spread over [sales] in their order (oldest due date first), each up to
  * its balance; a sale that cannot be collected now gets nothing. What does not fit stays unapplied, and the page refuses to send it.
+ * Since slice 14f (A6) a sale's withholding settles part of it: the money it takes is its balance less the withholding, and its
+ * application is that money plus the withholding (BR-SAL-035).
  */
 export function spreadOldestFirst(amount: number, sales: readonly OpenSale[]): (number | null)[] {
   let rest = Math.max(0, Math.trunc(amount));
   return sales.map((sale) => {
     if (!sale.collectable || rest <= 0 || sale.balance <= 0) return null;
-    const applied = Math.min(rest, sale.balance);
+    const withheld = withheldOf(sale);
+    const applied = Math.min(rest, sale.balance - withheld);
     rest -= applied;
-    return applied;
+    return applied + withheld > 0 ? applied + withheld : null;
   });
 }
 
@@ -185,17 +197,89 @@ export function linesOnAmountChange(
   if (mode === 'hand') return null;
   if (mode === 'oldest') return spreadOldestFirst(amount ?? 0, sales);
   const received = Math.max(0, Math.trunc(amount ?? 0));
-  return sales.map((sale) => (sale.id === chosen && sale.collectable && received > 0 ? Math.min(received, sale.balance) : null));
+  return sales.map((sale) => {
+    if (sale.id !== chosen || !sale.collectable || received <= 0) return null;
+    const withheld = withheldOf(sale);
+    return Math.min(received, sale.balance - withheld) + withheld;
+  });
 }
 
-/** "Aplicado", "Por aplicar" and how many sales take an amount; "Por aplicar" must be 0 to send (BR-SAL-017, UC-SAL-009 E5). */
+/**
+ * "Aplicado", "IVA retenido", "Por aplicar" and how many sales take an amount; "Por aplicar" must be 0 to send (BR-SAL-017,
+ * UC-SAL-009 E5). Since slice 14f (A6, BR-SAL-035) the money received plus the IVA withheld on the applied lines equals what is
+ * applied: [withheld] holds each line's withholding (null when none), counted only on a line that takes an amount.
+ */
 export function applicationSummary(
   amount: number | null,
-  applied: readonly (number | null)[]
-): { applied: number; unapplied: number; count: number } {
-  const chosen = applied.filter((value): value is number => value !== null && value > 0);
-  const total = chosen.reduce((sum, value) => sum + value, 0);
-  return { applied: total, unapplied: (amount ?? 0) - total, count: chosen.length };
+  applied: readonly (number | null)[],
+  withheld: readonly (number | null)[] = []
+): { applied: number; withheld: number; unapplied: number; count: number } {
+  let total = 0;
+  let retained = 0;
+  let count = 0;
+  applied.forEach((value, index) => {
+    if (value === null || value <= 0) return;
+    total += value;
+    count++;
+    const line = withheld[index];
+    if (line !== null && line !== undefined && line > 0) retained += line;
+  });
+  return { applied: total, withheld: retained, unapplied: (amount ?? 0) + retained - total, count };
+}
+
+/**
+ * Slice 14f stage 4 (UC-SAL-009 A6, E16; BR-SAL-035, BR-TAX-011): the share of a sale's IVA an IVA withholding agent withholds, in
+ * basis points, and the sale total from which the form suggests it. Both mirror the backend's dated parameters (the IVA agents' rate
+ * in force, 15 % from 2026-01-01, and the threshold of Q2,500.00), provisional on the accountant's answer (a-39); the server decides
+ * and refuses a withholding above the rate's share (E16).
+ */
+export const VAT_WITHHOLDING_RATE_BP = 1500;
+export const VAT_WITHHOLDING_MIN_TOTAL = 250_000;
+/** UC-SAL-009 E2: the certificate's number, trimmed, 1 to 30 characters on one line. */
+export const WITHHOLDING_CERTIFICATE_LENGTH = 30;
+
+/** The most a receipt may withhold from a sale of [vat] IVA (E16): the rate's share of it, rounded half up, never above it. */
+export function vatWithholdingCap(vat: number): number {
+  if (!Number.isInteger(vat) || vat <= 0) return 0;
+  const share = (BigInt(vat) * BigInt(VAT_WITHHOLDING_RATE_BP) * 2n + 10_000n) / 20_000n;
+  return Math.min(vat, Number(share));
+}
+
+/** The withholding the form suggests for a sale (A6): the cap, from a total of Q2,500.00; null below it or without IVA. */
+export function suggestedVatWithholding(sale: { readonly total: number; readonly vat: number }): number | null {
+  if (sale.total < VAT_WITHHOLDING_MIN_TOTAL) return null;
+  const cap = vatWithholdingCap(sale.vat);
+  return cap > 0 ? cap : null;
+}
+
+/** A withholding as typed on a sale's line: the amount (cents), the certificate's number and its ISO date. */
+export interface DraftWithholding {
+  readonly amount: number | null;
+  readonly certificateNumber: string;
+  readonly certificateDate: string;
+}
+
+/** Why a typed withholding cannot be sent, the field it concerns and the key of its text, or null when it can (A6, E2, E3, E16). */
+export function withholdingProblem(
+  withholding: DraftWithholding,
+  sale: { readonly saleDate: string; readonly vat: number },
+  applied: number,
+  receiptDate: string
+): { field: 'amount' | 'certificateNumber' | 'certificateDate'; key: string; params?: Record<string, number | string> } | null {
+  const amount = withholding.amount;
+  if (amount === null || amount <= 0) return null;
+  const cap = vatWithholdingCap(sale.vat);
+  if (amount > cap) return { field: 'amount', key: 'withheldAboveCap', params: { max: cap } };
+  if (amount > applied) return { field: 'amount', key: 'withheldAboveApplied', params: { max: applied } };
+  const number = withholding.certificateNumber.trim();
+  if (number === '') return { field: 'certificateNumber', key: 'certificateRequired' };
+  if (number.length > WITHHOLDING_CERTIFICATE_LENGTH || /[\r\n]/.test(number))
+    return { field: 'certificateNumber', key: 'certificateInvalid', params: { max: WITHHOLDING_CERTIFICATE_LENGTH } };
+  const date = withholding.certificateDate;
+  if (date === '') return { field: 'certificateDate', key: 'certificateDateRequired' };
+  if (date < sale.saleDate) return { field: 'certificateDate', key: 'certificateBeforeSale', params: { date: sale.saleDate } };
+  if (date > receiptDate) return { field: 'certificateDate', key: 'certificateAfterReceipt', params: { date: receiptDate } };
+  return null;
 }
 
 /** The earliest date the receipt may take (UC-SAL-009 E3): 2026-01-01, or the latest date of the sales it collects. */
@@ -223,10 +307,11 @@ export interface ReceiptDraftHeader {
   readonly notes: string;
 }
 
-/** One sale of the page and the amount typed for it (cents, or null when empty). */
+/** One sale of the page and the amount typed for it (cents, or null when empty), and (slice 14f) what its customer withheld. */
 export interface ReceiptDraftLine {
   readonly saleId: string;
   readonly amount: number | null;
+  readonly vatWithheld?: DraftWithholding | null;
 }
 
 /**
@@ -240,7 +325,21 @@ export function receiptBody(header: ReceiptDraftHeader, lines: readonly ReceiptD
   lines.forEach((line, index) => {
     if (line.amount === null || line.amount < 1) return;
     rows.push(index);
-    applications.push({ saleId: line.saleId, amount: line.amount });
+    const withheld = line.vatWithheld;
+    applications.push({
+      saleId: line.saleId,
+      amount: line.amount,
+      // Slice 14f (A6): the withholding with its certificate, its number trimmed; absent when none is typed.
+      ...(withheld && withheld.amount !== null && withheld.amount > 0
+        ? {
+            vatWithheld: {
+              amount: withheld.amount,
+              certificateNumber: withheld.certificateNumber.trim(),
+              certificateDate: withheld.certificateDate
+            }
+          }
+        : {})
+    });
   });
   const reference = header.reference.trim();
   const notes = header.notes.trim();

@@ -11,7 +11,9 @@ import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.UuidV7
+import com.bbacore.ledger.api.AccountHolds
 import com.bbacore.ledger.api.Accounts
+import com.bbacore.ledger.api.ControlledAccounts
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
 import com.bbacore.ledger.api.PostingCommand
@@ -84,6 +86,10 @@ internal class SupplierPaymentService(
     private val bankReconciliations: BankReconciliations,
     /** Since slice 14c-1: the advances an `ANTICIPO` line pays (BR-PAY-045). */
     private val advances: AdvanceService,
+    /** Since slice 14b-5: an adjustment line's account (BR-PAY-043) and the company's excluded groups. */
+    private val holds: List<AccountHolds>,
+    private val controlled: List<ControlledAccounts>,
+    private val paymentSettings: PaymentSettingsService,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -132,10 +138,23 @@ internal class SupplierPaymentService(
         val isrReason: String? = null,
         val kind: PaymentLineKind = PaymentLineKind.APLICACION,
         val advanceId: UUID? = null,
+        /** Set exactly on an `AJUSTE` line (since slice 14b-5). */
+        val adjustment: StoredAdjustment? = null,
     ) {
         /** The invoice of an `APLICACION` line. */
         val invoice: UUID get() = checkNotNull(invoiceId) { "an APLICACION line names its invoice" }
     }
+
+    /** BR-PAY-043: what an `AJUSTE` line names besides its amount. */
+    private class StoredAdjustment(
+        val accountId: UUID,
+        val side: AdjustmentSide,
+        val description: String,
+        val branchId: UUID?,
+        val costCenterId: UUID?,
+        val businessLineId: UUID?,
+        val projectId: UUID?,
+    )
 
     /** BR-PAY-026: what a line of a payment being prepared withholds. */
     private class LineIsr(
@@ -291,8 +310,9 @@ internal class SupplierPaymentService(
         }
         // An ANTICIPO line's advance, as an invoice, dated on or before the payment (BR-PAY-045); its amount the advance's whole.
         val latest =
-            (applied.map { invoices.getValue(checkNotNull(it.invoiceId)).invoiceDate } + advanceRows.values.map { it.advanceDate }).max()
-        if (command.paymentDate.isBefore(latest)) {
+            (applied.map { invoices.getValue(checkNotNull(it.invoiceId)).invoiceDate } + advanceRows.values.map { it.advanceDate })
+                .maxOrNull()
+        if (latest != null && command.paymentDate.isBefore(latest)) {
             errors += FieldError(PAYMENT_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to latest.toString()))
         }
         command.lines.forEachIndexed { index, line ->
@@ -318,7 +338,10 @@ internal class SupplierPaymentService(
                     line.kind,
                     line.advanceId,
                 )
-            }
+            } + adjustmentLines(command.adjustments, command.lines.size)
+        // BR-PAY-042 (E18): the method against the two banks' codes; BR-PAY-043 (E17): the adjustment accounts, read shared.
+        checkDestination(command.method, bank.bankCode, supplier.bankCode)
+        checkAdjustments(stored.mapNotNull { it.adjustment })
         checkIsr(stored, supplier, invoices, own = null) // E12, E13
 
         // Step 7: what each invoice still has available, under its lock (E5).
@@ -354,7 +377,8 @@ internal class SupplierPaymentService(
         // BR-PAY-006, BR-PAY-045: the total is what the payment applies to payables; the bank pays it less the ISR, plus the advances.
         val total = applied.sumOf { it.amount }
         val isrTotal = isr.sumOf { it.amount }
-        val bankAmount = total - isrTotal + command.lines.filter { it.kind == PaymentLineKind.ANTICIPO }.sumOf { it.amount }
+        val bankAmount = total - isrTotal + bankDelta(stored)
+        if (bankAmount <= 0) throw ApiException(PayErrorCode.PAY_BANK_AMOUNT_NOT_POSITIVE) // E19
         try {
             jdbc
                 .sql(
@@ -377,7 +401,7 @@ internal class SupplierPaymentService(
                         "total" to total,
                         "isrTotal" to isrTotal,
                         "bankAmount" to bankAmount,
-                        "lineCount" to command.lines.size,
+                        "lineCount" to stored.size,
                         "notes" to command.notes,
                         "round" to round.id,
                         // BR-PAY-020: the payee the preparer saw, which the approval must still find.
@@ -392,22 +416,31 @@ internal class SupplierPaymentService(
             if (duplicate.message.orEmpty().contains(CHEQUE_INDEX)) throw ApiException(PayErrorCode.PAY_CHEQUE_DUPLICATE)
             throw duplicate
         }
-        command.lines.forEachIndexed { index, line ->
+        stored.forEach { line ->
+            val adjustment = line.adjustment
             jdbc
                 .sql(
                     "INSERT INTO supplier_payment_line (tenant_id, payment_id, line_no, kind, invoice_id, advance_id, amount, " +
-                        "isr_suggested, isr_amount, isr_reason) VALUES (:tenant, :payment, :lineNo, :kind, :invoice, :advance, :amount, " +
-                        ":suggested, :isr, :reason)",
+                        "isr_suggested, isr_amount, isr_reason, account_id, side, description, branch_id, cost_center_id, " +
+                        "business_line_id, project_id) VALUES (:tenant, :payment, :lineNo, :kind, :invoice, :advance, :amount, " +
+                        ":suggested, :isr, :reason, :account, :side, :description, :branch, :costCenter, :businessLine, :project)",
                 ).param("tenant", tenant)
                 .param("payment", id)
-                .param("lineNo", index + 1)
+                .param("lineNo", line.lineNo)
                 .param("kind", line.kind.name)
                 .param("invoice", line.invoiceId)
                 .param("advance", line.advanceId)
                 .param("amount", line.amount)
-                .param("suggested", isr[index].suggested)
-                .param("isr", isr[index].amount)
-                .param("reason", isr[index].reason)
+                .param("suggested", line.isrSuggested)
+                .param("isr", line.isrAmount)
+                .param("reason", line.isrReason)
+                .param("account", adjustment?.accountId)
+                .param("side", adjustment?.side?.name)
+                .param("description", adjustment?.description)
+                .param("branch", adjustment?.branchId)
+                .param("costCenter", adjustment?.costCenterId)
+                .param("businessLine", adjustment?.businessLineId)
+                .param("project", adjustment?.projectId)
                 .update()
         }
         audit.write(
@@ -431,6 +464,12 @@ internal class SupplierPaymentService(
                         "advances" to
                             command.lines.mapNotNull { line ->
                                 line.advanceId?.let { mapOf("advance" to advanceRows.getValue(it).number, "amount" to line.amount) }
+                            },
+                        "adjustments" to
+                            stored.mapNotNull { line ->
+                                line.adjustment?.let {
+                                    mapOf("side" to it.side.name, "amount" to line.amount, "description" to it.description)
+                                }
                             },
                         "invoices" to
                             command.lines.mapIndexedNotNull { index, it ->
@@ -485,6 +524,8 @@ internal class SupplierPaymentService(
                 null
             }
         checkAdvanceAccounts(advanceRows.values, advancesAccount)
+        // BR-PAY-043 (E17): the adjustments' accounts again, read shared until the posting.
+        checkAdjustments(lines.mapNotNull { it.adjustment })
         // BR-PAY-020: the payee is still the one the payment was prepared for (E11). A payment prepared before the fingerprint was
         // kept has none: it is refused too (fails closed), so it is rejected and prepared again.
         val payee = payeeOf(supplier)
@@ -495,6 +536,7 @@ internal class SupplierPaymentService(
         val bank = checkNotNull(bankAccounts.markUsed(row.bankAccountId, row.bankLedgerAccountId, session.userId)) { "a foreign key" }
         if (!bank.active) throw ApiException(PayErrorCode.PAY_BANK_ACCOUNT_INACTIVE)
         if (bank.ledgerAccountId != row.bankLedgerAccountId) throw ApiException(PayErrorCode.PAY_BANK_ACCOUNT_CHANGED)
+        checkDestination(row.method, bank.bankCode, supplier.bankCode) // E18, BR-PAY-042
         checkAvailable(lines, invoices, own = id)
         // BR-PAY-026: the fiscal profile, the whole-payment condition and the ISR account, again under the locks (E12, E13).
         checkIsr(lines, supplier, invoices, own = id)
@@ -503,8 +545,22 @@ internal class SupplierPaymentService(
         // Step 7: the entry. Each debit copies the credit line of its invoice's entry: its payables account and its dimensions
         // (BR-PAY-018, BR-JRN-015); then one credit per line with ISR on the account of the role ISR_WITHHELD, with no dimension;
         // the bank last, for the total less the ISR.
+        val creditAdjustments = lines.filter { it.adjustment?.side == AdjustmentSide.CREDITO }
         val postingLines =
-            lines.map { line ->
+            (lines - creditAdjustments.toSet()).map { line ->
+                // BR-PAY-043: an adjustment copies nothing; the entry line is the line's own, with its dimensions.
+                line.adjustment?.let { adjustment ->
+                    return@map PostingLine(
+                        accountId = adjustment.accountId,
+                        debit = line.amount,
+                        credit = 0,
+                        description = adjustment.description,
+                        branchId = adjustment.branchId,
+                        costCenterId = adjustment.costCenterId,
+                        businessLineId = adjustment.businessLineId,
+                        projectId = adjustment.projectId,
+                    )
+                }
                 // BR-PAY-045: an ANTICIPO line debits the advance's account with its branch (the payment's check proves it).
                 line.advanceId?.let { advanceId ->
                     val advance = advanceRows.getValue(advanceId)
@@ -537,6 +593,19 @@ internal class SupplierPaymentService(
                         debit = 0,
                         credit = line.isrAmount,
                         description = "Retención ISR factura ${invoices.getValue(line.invoice).number}",
+                    )
+                } +
+                creditAdjustments.map { line ->
+                    val adjustment = checkNotNull(line.adjustment)
+                    PostingLine(
+                        accountId = adjustment.accountId,
+                        debit = 0,
+                        credit = line.amount,
+                        description = adjustment.description,
+                        branchId = adjustment.branchId,
+                        costCenterId = adjustment.costCenterId,
+                        businessLineId = adjustment.businessLineId,
+                        projectId = adjustment.projectId,
                     )
                 } +
                 PostingLine(
@@ -856,6 +925,110 @@ internal class SupplierPaymentService(
             .associateBy { it.id }
     }
 
+    /** BR-PAY-043: the adjustment lines in the order the entry needs, after the [before] lines of the body: debits, then credits. */
+    private fun adjustmentLines(
+        adjustments: List<PaymentAdjustmentCommand>,
+        before: Int,
+    ): List<StoredLine> =
+        (adjustments.filter { it.side == AdjustmentSide.DEBITO } + adjustments.filter { it.side == AdjustmentSide.CREDITO })
+            .mapIndexed { index, it ->
+                StoredLine(
+                    before + index + 1,
+                    null,
+                    it.amount,
+                    kind = PaymentLineKind.AJUSTE,
+                    adjustment =
+                        StoredAdjustment(
+                            it.accountId,
+                            it.side,
+                            it.description,
+                            it.branchId,
+                            it.costCenterId,
+                            it.businessLineId,
+                            it.projectId,
+                        ),
+                )
+            }
+
+    /**
+     * BR-PAY-018, BR-PAY-043, BR-PAY-045: what the bank is paid beyond the total less the ISR: the advances and the adjustment debits
+     * less the adjustment credits.
+     */
+    private fun bankDelta(lines: List<StoredLine>): Long =
+        lines.sumOf {
+            when {
+                it.kind == PaymentLineKind.ANTICIPO || it.adjustment?.side == AdjustmentSide.DEBITO -> it.amount
+                it.adjustment?.side == AdjustmentSide.CREDITO -> -it.amount
+                else -> 0L
+            }
+        }
+
+    /**
+     * BR-PAY-042 (UC-PAY-008 E18, UC-PAY-009 E18): an ACH needs the payee's bank code to differ from the paying account's, an
+     * ELECTRONICO payment needs the same code, and a bank with no code fits neither; a cheque has no destination bank.
+     */
+    private fun checkDestination(
+        method: PaymentMethod,
+        bankCode: String?,
+        payeeCode: String?,
+    ) {
+        if (method != PaymentMethod.ACH && method != PaymentMethod.ELECTRONICO) return
+        val reason =
+            when {
+                bankCode == null || payeeCode == null -> "UNKNOWN"
+                method == PaymentMethod.ACH && bankCode == payeeCode -> "SAME"
+                method == PaymentMethod.ELECTRONICO && bankCode != payeeCode -> "DIFFERENT"
+                else -> null
+            }
+        if (reason != null) throw ApiException(PayErrorCode.PAY_DESTINATION_BANK, mapOf("method" to method.name, "reason" to reason))
+    }
+
+    /**
+     * BR-PAY-043 (UC-PAY-008 E17, UC-PAY-009 E17): each adjustment's account, read `FOR SHARE` until the posting, is an active
+     * posting account that no system role, subledger group, bank account or item names, outside the company's excluded groups
+     * (read shared too), and the dimensions it requires are given. The ledger exempts a payment's debits from the active and
+     * required-dimension checks (BR-JRN-015), so the database proves them again at the approval for an adjustment debit.
+     */
+    private fun checkAdjustments(adjustments: List<StoredAdjustment>) {
+        if (adjustments.isEmpty()) return
+        val ids = adjustments.map { it.accountId }.distinct()
+        val found = accounts.find(ids, forShare = true)
+        val excluded = paymentSettings.excludedPrefixesShared()
+        val held =
+            ids.filter { id -> holds.any { it.holder(EXPENSE_HOLD_ROLE, id) != null } }.toSet() +
+                controlled.flatMap { it.controlledAmong(ids) }
+        val errors = mutableListOf<FieldError>()
+        adjustments.forEachIndexed { index, adjustment ->
+            val account = found[adjustment.accountId]
+            if (account == null) {
+                errors += FieldError("$ADJUSTMENTS[$index].accountId", FieldErrorCode.REFERENCE_NOT_FOUND)
+                return@forEachIndexed
+            }
+            val reason =
+                when {
+                    account.role != "POSTING" -> "NOT_POSTING"
+                    account.status != "ACTIVE" -> "INACTIVE"
+                    account.systemRoles.isNotEmpty() || account.subledgerGroup -> "SYSTEM_ROLE"
+                    account.id in held -> "HELD"
+                    excluded.any { account.code.startsWith(it) } -> "GROUP"
+                    else -> null
+                }
+            if (reason != null) {
+                throw ApiException(PayErrorCode.PAY_ADJUSTMENT_ACCOUNT_NOT_ALLOWED, mapOf("line" to index + 1, "reason" to reason))
+            }
+            if ("COST_CENTER" in account.requiredDimensions && adjustment.costCenterId == null) {
+                errors += FieldError("$ADJUSTMENTS[$index].costCenterId", FieldErrorCode.REQUIRED)
+            }
+            if ("BUSINESS_LINE" in account.requiredDimensions && adjustment.businessLineId == null) {
+                errors += FieldError("$ADJUSTMENTS[$index].businessLineId", FieldErrorCode.REQUIRED)
+            }
+            if ("PROJECT" in account.requiredDimensions && adjustment.projectId == null) {
+                errors += FieldError("$ADJUSTMENTS[$index].projectId", FieldErrorCode.REQUIRED)
+            }
+        }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+    }
+
     /** BR-PAY-014, BR-PAY-015: the supplier, read under its lock, is ACTIVO, with verified bank details for an electronic method. */
     private fun checkSupplier(
         supplier: SupplierTerms,
@@ -1168,7 +1341,8 @@ internal class SupplierPaymentService(
     private fun lines(paymentId: UUID): List<StoredLine> =
         jdbc
             .sql(
-                "SELECT line_no, invoice_id, amount, isr_suggested, isr_amount, isr_reason, kind, advance_id FROM supplier_payment_line " +
+                "SELECT line_no, invoice_id, amount, isr_suggested, isr_amount, isr_reason, kind, advance_id, account_id, side, " +
+                    "description, branch_id, cost_center_id, business_line_id, project_id FROM supplier_payment_line " +
                     "WHERE tenant_id = :tenant AND payment_id = :payment ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("payment", paymentId)
@@ -1182,6 +1356,17 @@ internal class SupplierPaymentService(
                     rs.getString("isr_reason"),
                     PaymentLineKind.valueOf(rs.getString("kind")),
                     rs.getObject("advance_id", UUID::class.java),
+                    rs.getObject("account_id", UUID::class.java)?.let {
+                        StoredAdjustment(
+                            it,
+                            AdjustmentSide.valueOf(rs.getString("side")),
+                            rs.getString("description"),
+                            rs.getObject("branch_id", UUID::class.java),
+                            rs.getObject("cost_center_id", UUID::class.java),
+                            rs.getObject("business_line_id", UUID::class.java),
+                            rs.getObject("project_id", UUID::class.java),
+                        )
+                    },
                 )
             }.list()
 
@@ -1240,6 +1425,7 @@ internal class SupplierPaymentService(
         val stored = lines(row.id)
         val invoices = invoiceRows(stored.mapNotNull { it.invoiceId }, lock = false)
         val advanceRefs = advanceRefs(stored.mapNotNull { it.advanceId })
+        val adjustmentAccounts = accounts.find(stored.mapNotNull { it.adjustment?.accountId }.distinct())
         val paid = invoicePaid(jdbc, invoices.keys)
         val withheld = withholdingsOf(row.id)
         val payee =
@@ -1256,6 +1442,19 @@ internal class SupplierPaymentService(
                         lineNo = line.lineNo,
                         kind = line.kind,
                         advance = line.advanceId?.let { advanceRefs.getValue(it) },
+                        adjustment =
+                            line.adjustment?.let { adjustment ->
+                                val account = adjustmentAccounts.getValue(adjustment.accountId)
+                                PaymentAdjustmentView(
+                                    account = InvoiceAccountRef(account.id, account.code, account.name),
+                                    side = adjustment.side,
+                                    description = adjustment.description,
+                                    branchId = adjustment.branchId,
+                                    costCenterId = adjustment.costCenterId,
+                                    businessLineId = adjustment.businessLineId,
+                                    projectId = adjustment.projectId,
+                                )
+                            },
                         invoice =
                             invoice?.let {
                                 PaymentInvoiceRef(
@@ -1309,7 +1508,7 @@ internal class SupplierPaymentService(
                 number = row.number,
                 status = row.status,
                 supplier = InvoiceSupplierRef(supplier.id, supplier.code, supplier.legalName, supplier.nit, supplier.status),
-                bankAccount = PaymentBankAccountRef(bank.id, bank.name, bank.bankName, bank.accountNumber, bank.active),
+                bankAccount = PaymentBankAccountRef(bank.id, bank.name, bank.bankName, bank.accountNumber, bank.active, bank.bankCode),
                 bankLedgerAccount = InvoiceAccountRef(account.id, account.code, account.name),
                 method = row.method,
                 reference = row.reference,
@@ -1363,6 +1562,7 @@ internal class SupplierPaymentService(
         private const val WITHHOLDING_PAID_SAT = "PAGADA_SAT"
         private const val ROLE_ISR_WITHHELD = "ISR_WITHHELD"
         private const val ROLE_ADVANCES = "ADVANCES"
+        private const val ADJUSTMENTS = "adjustments"
         private const val MAX_CONCEPT = 200
         private const val CHEQUE_INDEX = "supplier_payment_cheque_uq"
 
@@ -1403,6 +1603,7 @@ internal class SupplierPaymentService(
             PaymentPayee(
                 beneficiary = terms.beneficiary?.takeIf { it.isNotBlank() } ?: terms.legalName,
                 bankName = terms.bankName,
+                bankCode = terms.bankCode,
                 bankAccountType = terms.bankAccountType,
                 bankAccountNumber = terms.bankAccountNumber,
                 bankVerified = terms.bankVerified,

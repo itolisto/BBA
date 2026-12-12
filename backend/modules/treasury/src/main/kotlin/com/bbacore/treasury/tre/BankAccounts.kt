@@ -11,6 +11,7 @@ import com.bbacore.ledger.api.AccountHolds
 import com.bbacore.ledger.api.AccountRef
 import com.bbacore.ledger.api.Accounts
 import com.bbacore.ledger.api.ControlledAccounts
+import com.bbacore.org.api.BankInstitutions
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -190,6 +191,9 @@ internal enum class TreErrorCode(
     /** BR-TRE-012: who closed the reconciliation cannot reopen it (UC-TRE-024). */
     TRE_REOPEN_BY_CLOSER(422),
 
+    /** BR-TRE-014 as revised (slice 14f): the commission plus the IVA withheld leave the bank nothing (UC-TRE-015 E10). */
+    TRE_SETTLEMENT_VAT_WITHHELD_TOO_HIGH(422),
+
     /** BR-TRE-009: a running balance does not follow from the line before (UC-TRE-009). */
     TRE_STATEMENT_BALANCE_CHAIN(422),
 
@@ -238,6 +242,7 @@ internal data class BankAccountResponse(
     val id: UUID,
     val name: String,
     val bankName: String,
+    @field:Schema(description = "A code of the list of banks (BR-PAY-042); null until set") val bankCode: String?,
     val accountType: BankAccountType,
     val accountNumber: String,
     @field:Schema(description = "`GTQ` only for now (BR-TRE-002)") val currency: String,
@@ -257,6 +262,7 @@ internal data class BankAccountResponse(
 internal data class BankAccountRequest(
     @field:Schema(maxLength = 80) val name: String?,
     @field:Schema(maxLength = 80) val bankName: String?,
+    @field:Schema(description = "A code of the list of banks (BR-PAY-042)") val bankCode: String? = null,
     val accountType: BankAccountType?,
     @field:Schema(maxLength = 30, pattern = "^[0-9]([0-9 -]*[0-9])?$") val accountNumber: String?,
     @field:Schema(description = "Create only; `GTQ`") val currency: String?,
@@ -272,6 +278,7 @@ internal class BankAccountValues(
     val accountNumber: String? = null,
     val ledgerAccountId: UUID? = null,
     val active: Boolean? = null,
+    val bankCode: String? = null,
 )
 
 // ---- service ----------------------------------------------------------------------------------------------------------------
@@ -294,6 +301,7 @@ internal class BankAccountService(
         val id: UUID,
         val name: String,
         val bankName: String,
+        val bankCode: String?,
         val accountType: BankAccountType,
         val accountNumber: String,
         val currency: String,
@@ -376,14 +384,14 @@ internal class BankAccountService(
         try {
             jdbc
                 .sql(
-                    "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id, " +
-                        "created_at, " +
-                        "created_by, updated_at, updated_by) VALUES (:id, :tenant, :name, :bank, :type, :number, :ledger, :now, :user, " +
-                        ":now, :user)",
+                    "INSERT INTO bank_account (id, tenant_id, name, bank_name, bank_code, account_type, account_number, " +
+                        "ledger_account_id, created_at, created_by, updated_at, updated_by) " +
+                        "VALUES (:id, :tenant, :name, :bank, :bankCode, :type, :number, :ledger, :now, :user, :now, :user)",
                 ).param("id", id)
                 .param("tenant", TenantContext.require())
                 .param("name", values.name)
                 .param("bank", values.bankName)
+                .param("bankCode", values.bankCode)
                 .param("type", values.accountType?.name)
                 .param("number", values.accountNumber)
                 .param("ledger", ledgerAccountId)
@@ -403,6 +411,7 @@ internal class BankAccountService(
                     mapOf(
                         "name" to values.name,
                         "bankName" to values.bankName,
+                        "bankCode" to values.bankCode,
                         "accountNumber" to values.accountNumber,
                         "ledgerAccount" to accounts.find(listOf(ledgerAccountId))[ledgerAccountId]?.code,
                     ),
@@ -425,6 +434,7 @@ internal class BankAccountService(
             listOfNotNull(
                 values.name?.takeIf { it != row.name }?.let { Triple("name", "name", it) },
                 values.bankName?.takeIf { it != row.bankName }?.let { Triple("bankName", "bank_name", it) },
+                values.bankCode?.takeIf { it != row.bankCode }?.let { Triple("bankCode", "bank_code", it) },
                 values.accountType?.takeIf { it != row.accountType }?.let { Triple("accountType", "account_type", it.name) },
                 values.accountNumber?.takeIf { it != row.accountNumber }?.let { Triple("accountNumber", "account_number", it) },
                 values.ledgerAccountId?.takeIf { it != row.ledgerAccountId }?.let { Triple("ledgerAccountId", "ledger_account_id", it) },
@@ -484,6 +494,7 @@ internal class BankAccountService(
             mapOf(
                 "name" to row.name,
                 "bankName" to row.bankName,
+                "bankCode" to row.bankCode,
                 "accountType" to row.accountType.name,
                 "accountNumber" to row.accountNumber,
                 "ledgerAccountId" to row.ledgerAccountId,
@@ -580,6 +591,7 @@ internal class BankAccountService(
             id = rs.getObject("id", UUID::class.java),
             name = rs.getString("name"),
             bankName = rs.getString("bank_name"),
+            bankCode = rs.getString("bank_code"),
             accountType = BankAccountType.valueOf(rs.getString("account_type")),
             accountNumber = rs.getString("account_number"),
             currency = rs.getString("currency"),
@@ -618,6 +630,7 @@ internal class BankAccountService(
                 id = row.id,
                 name = row.name,
                 bankName = row.bankName,
+                bankCode = row.bankCode,
                 accountType = row.accountType,
                 accountNumber = row.accountNumber,
                 currency = row.currency,
@@ -644,9 +657,8 @@ internal class BankAccountService(
         private const val TAKEN_BY_ACTIVE_OR_USED = "(active OR has_movements) AND ledger_account_id = :value"
         private const val TAKEN_BY_USED = "has_movements AND ledger_account_id = :value"
         private const val COLUMNS =
-            "id, name, bank_name, account_type, account_number, currency, ledger_account_id, active, has_movements, version, created_at, " +
-                "created_by, " +
-                "updated_at, updated_by"
+            "id, name, bank_name, bank_code, account_type, account_number, currency, ledger_account_id, active, has_movements, " +
+                "version, created_at, created_by, updated_at, updated_by"
         private val ACCENTS = mapOf('á' to 'a', 'é' to 'e', 'í' to 'i', 'ó' to 'o', 'ú' to 'u', 'ü' to 'u')
 
         fun fold(text: String): String = text.lowercase().map { ACCENTS[it] ?: it }.joinToString("")
@@ -825,9 +837,9 @@ internal class BankAccountController(
     ): BankAccountValues {
         val accepted =
             if (create) {
-                arrayOf(NAME, BANK_NAME, ACCOUNT_TYPE, ACCOUNT_NUMBER, CURRENCY, LEDGER_ACCOUNT_ID)
+                arrayOf(NAME, BANK_NAME, BANK_CODE, ACCOUNT_TYPE, ACCOUNT_NUMBER, CURRENCY, LEDGER_ACCOUNT_ID)
             } else {
-                arrayOf(NAME, BANK_NAME, ACCOUNT_TYPE, ACCOUNT_NUMBER, LEDGER_ACCOUNT_ID, ACTIVE)
+                arrayOf(NAME, BANK_NAME, BANK_CODE, ACCOUNT_TYPE, ACCOUNT_NUMBER, LEDGER_ACCOUNT_ID, ACTIVE)
             }
         val fields = JsonBody.of(body, *accepted)
         val extra = mutableListOf<FieldError>()
@@ -844,6 +856,22 @@ internal class BankAccountController(
             }
         val name = text(NAME, 80)
         val bankName = text(BANK_NAME, 80)
+        val bankCode =
+            (if (fields.has(BANK_CODE)) fields.string(BANK_CODE, required = true, maxLength = 20, trim = true) else null)?.also {
+                if (!BankInstitutions.isKnown(it)) {
+                    extra +=
+                        FieldError(
+                            BANK_CODE,
+                            FieldErrorCode.NOT_ALLOWED_VALUE,
+                            mapOf(
+                                "allowed" to
+                                    BankInstitutions.all.map { b ->
+                                        b.code
+                                    },
+                            ),
+                        )
+                }
+            }
         val accountNumber = text(ACCOUNT_NUMBER, 30, NUMBER_FORMAT)
         val type =
             (if (create || fields.has(ACCOUNT_TYPE)) fields.string(ACCOUNT_TYPE, required = true, maxLength = 20) else null)?.let { value ->
@@ -872,7 +900,7 @@ internal class BankAccountController(
             throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
         }
         if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
-        return BankAccountValues(name, bankName, type, accountNumber, ledger, active)
+        return BankAccountValues(name, bankName, type, accountNumber, ledger, active, bankCode)
     }
 
     private fun answer(account: BankAccountResponse): ResponseEntity<BankAccountResponse> =
@@ -887,6 +915,7 @@ internal class BankAccountController(
         const val ACTIVE = "active"
         const val NAME = "name"
         const val BANK_NAME = "bankName"
+        const val BANK_CODE = "bankCode"
         const val ACCOUNT_TYPE = "accountType"
         const val ACCOUNT_NUMBER = "accountNumber"
         const val CURRENCY = "currency"

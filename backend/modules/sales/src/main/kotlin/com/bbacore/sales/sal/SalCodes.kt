@@ -64,6 +64,22 @@ internal class SalPermissionCatalog : PermissionCatalog {
 internal enum class SalErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
+    /**
+     * BR-SAL-034 (slice 14f): an application above the advance's open balance (UC-SAL-003 E29); `params.line` (1-based),
+     * `params.advance` (its number), `params.available` (cents).
+     */
+    SAL_ADVANCE_ABOVE_BALANCE(422),
+
+    /** BR-SAL-034 (slice 14f): an advance a live sale applies is not voided (UC-SAL-004 E19); `params.sales` (their numbers). */
+    SAL_ADVANCE_APPLIED(409),
+
+    /**
+     * BR-SAL-033, BR-SAL-034 (slice 14f): the advance cannot be applied to this sale (UC-SAL-003 E30); `params.reason` `OTHER_CUSTOMER`,
+     * `NOT_CERTIFIED`, `LATER_DATE` or `ADVANCE_SALE` (the sale is itself an advance), `params.line` and `params.advance` but for
+     * `ADVANCE_SALE`.
+     */
+    SAL_ADVANCE_NOT_APPLICABLE(422),
+
     /** BR-INT-006: no FEL certifier is configured, so no sale is issued or voided. No `Retry-After`. */
     SAL_CERTIFIER_NOT_CONFIGURED(503),
 
@@ -156,6 +172,21 @@ internal enum class SalErrorCode(
 
     /** BR-SAL-014, BR-SAL-015, BR-SAL-018, BR-COA-007: a system role the sale's or the receipt's posting needs names no account; `params.role`. */
     SAL_SYSTEM_ACCOUNT_MISSING(422),
+
+    /**
+     * BR-SAL-035 (slice 14f): a withholding above the IVA agents' rate in force times the sale's IVA (UC-SAL-009 E16); `params.line`,
+     * `params.sale`, `params.vat` (cents), `params.rateBp`, `params.max` (cents).
+     */
+    SAL_VAT_WITHHOLDING_ABOVE_RATE(422),
+
+    /** BR-SAL-035 (slice 14f): a receipt withholds IVA for a customer not marked a withholding agent (UC-SAL-009 E14). */
+    SAL_VAT_WITHHOLDING_NOT_AGENT(422),
+
+    /**
+     * BR-SAL-035 (slice 14f): another live receipt already withholds the sale's IVA (UC-SAL-009 E15; UC-SAL-012 E12, a returned
+     * cheque's withholding that would come back beside a newer one); `params.line`, `params.sale`, `params.receiptId`, `params.receipt`.
+     */
+    SAL_VAT_WITHHOLDING_TAKEN(409),
 
     /** BR-SAL-001: today is after the sale's cancellation deadline; `params.until` (ISO date). */
     SAL_VOID_WINDOW_CLOSED(422),

@@ -199,6 +199,7 @@ The company's profile and its FEL establishments (UC-ORG-002..004, slice 23a, th
 | `payment.read` | Read supplier payments (UC-PAY-006, UC-PAY-007), and the payables aged by supplier (UC-PAY-005); since slice 15a, with `supplier_invoice.read`, a supplier's statement of account (UC-PAY-030); since slice 14h the kinds of payment to SAT and the tax types with their accounts (UC-PAY-026) |
 | `payment.void` | Void a posted supplier payment, which reverses its entry (UC-PAY-010) |
 | `payment_reference.update` | Give or change the bank reference of a posted payment until its entry is first matched in a bank reconciliation: a payment to SAT's BancaSAT reference (UC-PAY-024, slice 14a) and an ACH or electronic supplier payment's reference and lot (UC-PAY-025, slice 14b) |
+| `payment_setting.update` | Change the payment settings: the account groups an adjustment line of a supplier payment may not use (UC-PAY-039, slice 14b-5; BR-PAY-043) |
 
 ### PER
 
@@ -499,6 +500,13 @@ The cash-flow planning codes (slice 14g, the 14g list's permissions, taken under
 | `TESORERIA` | `cash_flow_plan.read`, `cash_flow_plan.update` | Provisional (standing decision of 2026-12-11, to report) |
 | `CONTADOR` | `cash_flow_plan.read` | Provisional (standing decision of 2026-12-11, to report) |
 | `FIN_GER` | `cash_flow_plan.read`, `cash_flow_plan.update` | Provisional (standing decision of 2026-12-11, to report) |
+
+The payment settings' code (slice 14b-5, decision 4 of the 14-rest list, taken under the user's standing decision of 2026-12-11): `payment_setting.update` to `CONTADOR` and `ADMIN`; reading them needs `payment.read`.
+
+| Profile | Adds | Status |
+|---|---|---|
+| `CONTADOR` | `payment_setting.update` | Provisional (standing decision of 2026-12-11, to report) |
+| `ADMIN` | `payment_setting.update` | Provisional (standing decision of 2026-12-11, to report) |
 
 ## Not ported
 

@@ -1,5 +1,12 @@
 import type { BankAccountResponse, DteRowResponse, SupplierPaymentResponse } from '@bba/api';
 import {
+  PAYMENT_METHODS,
+  adjustmentComplete,
+  adjustmentsNet,
+  bankAmountOf,
+  destinationBankFault,
+  parsePrefixes,
+  prefixesText,
   availableOf,
   defaultBankAccount,
   defaultMethod,
@@ -86,6 +93,8 @@ describe('the defaults of the prepare page', () => {
     expect(methodAllowed('CHEQUE', false)).toBe(true);
     expect(defaultMethod({ paymentMethod: 'ACH', bankVerified: true })).toBe('ACH');
     expect(defaultMethod({ paymentMethod: 'ACH', bankVerified: false })).toBe('CHEQUE');
+    expect(defaultMethod({ paymentMethod: 'TRANSFERENCIA', bankVerified: true })).toBe('ELECTRONICO');
+    expect(defaultMethod({ paymentMethod: 'TRANSFERENCIA', bankVerified: false })).toBe('CHEQUE');
   });
 
   it("offers active GTQ bank accounts and proposes the one on the supplier's payment ledger account, or the bank role's", () => {
@@ -329,5 +338,68 @@ describe('the DTEs offered on "Registrar factura y pagar" (UC-PAY-003 A6, slice 
   it("gives no IVA credit on a small taxpayer's DTE or one SAT gives with no IVA", () => {
     expect(dtePrefill(row({ dteType: 'FPEQ' }), ID)).toMatchObject({ vatCredit: false, vatCreditOff: 'SMALL_TAXPAYER' });
     expect(dtePrefill(row({ vat: 0 }), ID)).toMatchObject({ vatCredit: false, vatCreditOff: 'FILE_VAT_ZERO' });
+  });
+});
+
+describe('adjustment lines (BR-PAY-043)', () => {
+  const debit = { accountId: ID, side: 'DEBITO' as const, description: 'Comisión bancaria', amount: 2_000 };
+  const credit = { accountId: ID, side: 'CREDITO' as const, description: 'Descuento obtenido', amount: 500 };
+
+  it('adds the debits and takes off the credits in the bank amount', () => {
+    expect(adjustmentsNet([debit, credit])).toBe(1_500);
+    expect(bankAmountOf(10_000, 300, [], [debit, credit])).toBe(11_200);
+    expect(bankAmountOf(10_000, 300, [])).toBe(9_700);
+  });
+
+  it('counts a row only when it is complete', () => {
+    expect(adjustmentComplete(debit)).toBe(true);
+    expect(adjustmentComplete({ ...debit, accountId: null })).toBe(false);
+    expect(adjustmentComplete({ ...debit, amount: null })).toBe(false);
+    expect(adjustmentComplete({ ...debit, description: 'corto' + ' ' })).toBe(true);
+    expect(adjustmentComplete({ ...debit, description: 'abc' })).toBe(false);
+    expect(adjustmentsNet([{ ...debit, amount: null }])).toBe(0);
+  });
+
+  it('sends the complete rows after the lines and none when there is none', () => {
+    const header = { supplierId: ID, bankAccountId: BANK, method: 'CHEQUE' as const, reference: '123', paymentDate: '2026-12-11', notes: '' };
+    const line = { invoiceId: ID, amount: 10_000 };
+    expect(paymentBody(header, [line], [], [debit, { ...credit, description: 'x' }]).body.adjustments).toEqual([
+      { accountId: ID, side: 'DEBITO', description: 'Comisión bancaria', amount: 2_000 }
+    ]);
+    expect(paymentBody(header, [line]).body.adjustments).toBeUndefined();
+  });
+});
+
+describe('the destination bank (BR-PAY-042)', () => {
+  it('asks another bank for an ACH and the same one for an electronic payment', () => {
+    expect(destinationBankFault('ACH', 'BI', 'BI')).toBe('SAME');
+    expect(destinationBankFault('ACH', 'BI', 'BAC')).toBeNull();
+    expect(destinationBankFault('ELECTRONICO', 'BI', 'BAC')).toBe('DIFFERENT');
+    expect(destinationBankFault('ELECTRONICO', 'BI', 'BI')).toBeNull();
+  });
+
+  it('says UNKNOWN when either bank has no code, and has nothing to say for a cheque', () => {
+    expect(destinationBankFault('ACH', null, 'BI')).toBe('UNKNOWN');
+    expect(destinationBankFault('ELECTRONICO', 'BI', undefined)).toBe('UNKNOWN');
+    expect(destinationBankFault('CHEQUE', null, null)).toBeNull();
+  });
+
+  it('no longer offers TRANSFERENCIA on a new payment', () => {
+    expect(PAYMENT_METHODS).toEqual(['CHEQUE', 'ACH', 'ELECTRONICO']);
+  });
+});
+
+describe('the payment settings prefixes (UC-PAY-039)', () => {
+  it('reads digits separated by commas', () => {
+    expect(parsePrefixes('111, 211,221')).toEqual(['111', '211', '221']);
+    expect(parsePrefixes('')).toEqual([]);
+    expect(prefixesText(['111', '211'])).toBe('111, 211');
+  });
+
+  it('refuses letters, repeats, 10 digits and more than 20', () => {
+    expect(parsePrefixes('11a')).toBeNull();
+    expect(parsePrefixes('111,111')).toBeNull();
+    expect(parsePrefixes('1234567890')).toBeNull();
+    expect(parsePrefixes(Array.from({ length: 21 }, (_, i) => String(i + 1)).join(','))).toBeNull();
   });
 });
