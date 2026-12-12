@@ -48,6 +48,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 internal class PurchaseOrderController(
     private val orders: PurchaseOrderService,
     private val revisions: PurchaseOrderRevisionService,
+    private val proposals: PurchaseCostProposals,
     private val idempotency: Idempotency,
     private val clock: Clock,
 ) {
@@ -143,6 +144,51 @@ internal class PurchaseOrderController(
         if (values == null || values.size != 1) throw invalid(SUPPLIER_ID)
         val supplier = JsonBody.parseUuid(values[0]) ?: throw invalid(SUPPLIER_ID)
         return ListResponse.ofAll(orders.openForInvoice(supplier))
+    }
+
+    @RequiresPermission(PurPermissions.PURCHASE_ORDER_CREATE)
+    @GetMapping("/cost-proposals")
+    @Operation(
+        operationId = "proposePurchaseCosts",
+        summary = "UC-PUR-032: The proposed price of items for a supplier's order lines",
+        description = "Needs `purchase_order.create` and `supplier_invoice.read` (BR-PUR-023, BR-INV-028 as revised).",
+    )
+    @Parameter(name = SUPPLIER_ID, `in` = ParameterIn.QUERY, required = true, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(
+        name = PRODUCT_ID,
+        `in` = ParameterIn.QUERY,
+        required = true,
+        description = "Repeated, 1 to 50 products",
+        array = ArraySchema(schema = Schema(type = "string", format = "uuid")),
+    )
+    @Parameter(
+        name = DATE,
+        `in` = ParameterIn.QUERY,
+        description = "The order's date; today when absent",
+        schema = Schema(type = "string", format = "date"),
+    )
+    fun costProposals(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): CostProposalsResponse {
+        request.parameterMap.keys
+            .sorted()
+            .firstOrNull { it != SUPPLIER_ID && it != PRODUCT_ID && it != DATE }
+            ?.let { throw invalid(it) }
+        val suppliers = request.parameterMap[SUPPLIER_ID]
+        if (suppliers == null || suppliers.size != 1) throw invalid(SUPPLIER_ID)
+        val supplier = JsonBody.parseUuid(suppliers[0]) ?: throw invalid(SUPPLIER_ID)
+        val dates = request.parameterMap[DATE]
+        if (dates != null && dates.size != 1) throw invalid(DATE)
+        val date =
+            dates?.get(0)?.let {
+                if (!DATE_FORMAT.matches(it)) throw invalid(DATE)
+                runCatching { LocalDate.parse(it) }.getOrNull() ?: throw invalid(DATE)
+            } ?: BusinessDate.today(clock)
+        val sent = request.parameterMap[PRODUCT_ID]
+        if (sent == null || sent.isEmpty() || sent.size > MAX_LINES) throw invalid(PRODUCT_ID)
+        val products = sent.map { JsonBody.parseUuid(it) ?: throw invalid(PRODUCT_ID) }
+        return proposals.of(supplier, date, products, session)
     }
 
     @RequiresPermission(PurPermissions.PURCHASE_ORDER_READ)
@@ -650,6 +696,7 @@ internal class PurchaseOrderController(
         const val LINES = "lines"
         const val KIND = "kind"
         const val PRODUCT_ID = "productId"
+        const val DATE = "date"
         const val DESCRIPTION = "description"
         const val QUANTITY = "quantity"
         const val UNIT_PRICE = "unitPrice"

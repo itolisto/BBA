@@ -48,6 +48,7 @@ internal enum class PendingKind {
     STOCK_ADJUSTMENT_APPROVAL,
     PAYROLL_NOVELTIES_TO_VALIDATE,
     PAYROLL_RUN_APPROVAL,
+    PAYROLL_RUN_TO_PAY,
     CASH_CLOSE_REVIEW,
     BILLING_TO_REVIEW,
     PERIOD_CLOSE_DUE,
@@ -161,6 +162,11 @@ internal class PendingService(
                         val (count, waiting) = noveltiesToValidate(session.userId)
                         PendingLine(kind, count, waiting, null, null)
                     }
+                    PendingKind.PAYROLL_RUN_TO_PAY -> {
+                        // Slice 20e (UC-REP-004): the approved runs not yet paid, for whoever may pay (`payroll.pay`); any holder may pay one.
+                        val approved = runsToPay()
+                        PendingLine(kind, approved, approved, null, null)
+                    }
                     PendingKind.BILLING_TO_REVIEW -> {
                         // BR-BIL-009: the drafts the person neither generated nor changed, from `sales.api` (no lock).
                         val counted = billsToReview.count(session.userId)
@@ -231,6 +237,13 @@ internal class PendingService(
             .single()
 
     /** The periods with imported attendance or novedades not yet validated that the person did not contribute to, and every such period. */
+    private fun runsToPay(): Long =
+        jdbc
+            .sql(RUNS_TO_PAY_SQL)
+            .param("tenant", TenantContext.require())
+            .query(Long::class.java)
+            .single()
+
     private fun noveltiesToValidate(me: UUID): Pair<Long, Long> =
         jdbc
             .sql(NOVELTIES_TO_VALIDATE_SQL)
@@ -315,6 +328,9 @@ internal class PendingService(
                 "WHERE p.tenant_id = :tenant AND p.novelty_status <> 'VALIDADO' AND " +
                 "(EXISTS (SELECT 1 FROM attendance_import i WHERE i.tenant_id = p.tenant_id AND i.period_id = p.id) " +
                 "OR EXISTS (SELECT 1 FROM payroll_novelty n WHERE n.tenant_id = p.tenant_id AND n.period_id = p.id))"
+
+        /** The approved payroll runs, through `payroll_run`'s tenant and status index (slice 20e). */
+        const val RUNS_TO_PAY_SQL = "SELECT count(*) FROM payroll_run WHERE tenant_id = :tenant AND status = 'APROBADA'"
 
         /** `cash_session_review_idx (tenant_id, close_date) WHERE status = 'EN_REVISION'`. */
         const val CASH_REVIEW_SQL =

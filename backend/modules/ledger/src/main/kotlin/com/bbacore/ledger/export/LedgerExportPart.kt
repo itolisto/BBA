@@ -21,5 +21,7 @@ internal class LedgerExportPart : ExportPart {
             "period_reopen_request",
             "period_setting",
             "system_account",
+            "year_close",
+            "year_close_part",
         )
 }

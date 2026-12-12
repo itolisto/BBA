@@ -51,6 +51,9 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/nomina/asistencia');
     case 'PAYROLL_RUN_APPROVAL':
       return link('/nomina/planillas', { estado: 'EN_APROBACION' });
+    // Slice 20e (UC-PRL-026): the approved runs waiting for their payment.
+    case 'PAYROLL_RUN_TO_PAY':
+      return link('/nomina/planillas', { estado: 'APROBADA' });
     case 'CASH_CLOSE_REVIEW':
       return link('/ventas/caja/sesiones', { estado: 'EN_REVISION' });
     case 'BILLING_TO_REVIEW':
@@ -124,6 +127,9 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
       return link('/inventario/traslados', { estado: 'PENDIENTE' });
     case 'PERIOD_REOPEN':
       return link('/contabilidad/periodos');
+    case 'YEAR_CLOSE':
+      // Slice 22: the closing of a year (the control centre does not count it yet; the periods screen's December check names it).
+      return link('/contabilidad/cierre-del-ejercicio');
     case 'FIXED_ASSET_MOVEMENT':
       // Slice 19b: "Traslados y bajas", its tab "Por autorizar".
       return link('/activos-fijos/movimientos', { estado: 'PENDIENTE' });

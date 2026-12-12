@@ -179,3 +179,13 @@
 | Enforced by | UC-PUR-026; database: `import_file_advance_guard` (the table's own checks; one live attachment per advance). No api test yet.; UC-PUR-021 (the advances shown), UC-PUR-031 |
 | Related / Conflicts | BR-PAY-045, BR-PAY-032 (an invoice of a file applies no advance, not built in 16c: `supplier_invoice_foreign_ck` still keeps `advance_id` null on a USD invoice). No conflict found. |
 | Last reviewed | 2026-12-11 (slice 16c, new) |
+
+### BR-PUR-023: A proposed purchase price
+| Field | Value |
+|---|---|
+| Statement | The proposal for an INVENTARIO line of a purchase order is the item's last net purchase (BR-INV-028, from any supplier and branch) per base unit, times the units of the item's purchase presentation (BR-PUR-008), plus IVA at the rate in force on the order's date (BR-TAX-001) when the supplier's IVA regime is `GENERAL_12`, rounded half up to the cent: the price per presentation, IVA included, as the order states it. An item never bought has none. It is a suggestion only: the person's typed price is the order's, and the approval level reads it (BR-PUR-001). The average cost is never proposed. A reader of the proposal needs `purchase_order.create` and `supplier_invoice.read`, the cost being an invoice's own price. An ACTIVO_FIJO or GASTO line has none. |
+| Source | Prototype V231 `costoReferencia` L25946, `sugerirCosto` L21661 and the line form L21661-21671 (review 2026-12-08, section 2.12); the standing decision of 2026-12-11 for the IVA regimes and the permission pair (list 12h) |
+| Status | Draft |
+| Enforced by | UC-PUR-032 (TC-PUR-032-01..06), designed and built 2026-12-12 (slice 12h) |
+| Related / Conflicts | BR-INV-028 (revised: shown to this reader too), BR-PUR-008, BR-PUR-001, BR-PAY-008, BR-TAX-001 |
+| Last reviewed | 2026-12-12 (slice 12h) |

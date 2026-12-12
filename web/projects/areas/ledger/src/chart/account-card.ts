@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormControl, FormGroup } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { AccountPatchRequest, BudgetVersionListResponse, DimensionRef } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
@@ -17,12 +18,14 @@ import {
   StatusTagComponent,
   SwitchComponent,
   ToastService,
+  dialogSize,
   formatCount,
   formatMoney
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
+import { AccountStatusDialogComponent, type AccountStatusDialogData } from './account-status-dialog';
 import type { Account } from './chart-tree';
 
 /** The four control settings (UC-COA-004, BR-COA-004). */
@@ -106,6 +109,7 @@ export class AccountCardComponent {
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
   private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly form = new FormGroup({
     budgetable: new FormControl(false, { nonNullable: true }),
@@ -132,6 +136,21 @@ export class AccountCardComponent {
     () => this.session.can('account.create') && this.account().role === 'GROUP' && this.account().status === 'ACTIVE'
   );
   protected readonly posting = computed(() => this.account().role === 'POSTING');
+
+  /** UC-COA-008 and UC-COA-009: "Inactivar" and "Reactivar", for who holds `account.update`. */
+  protected changeStatus(action: 'deactivate' | 'reactivate'): void {
+    this.dialog
+      .open<AccountStatusDialogComponent, AccountStatusDialogData, Account>(AccountStatusDialogComponent, {
+        ...dialogSize('sm'),
+        data: { account: this.account(), action }
+      })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (!saved) return;
+        this.changed.emit(saved);
+        this.toast.success(action === 'deactivate' ? 'ledger.status.deactivated' : 'ledger.status.reactivated', { code: saved.code });
+      });
+  }
   /** UC-COA-003 A1: the year's budget for this account (UC-REP-010 with `accountId`), or null when the card shows none. */
   protected readonly budget = signal<BudgetVersionListResponse | null>(null);
   private budgetGeneration = 0;

@@ -221,10 +221,12 @@ internal data class SupplierInvoiceResponse(
     @field:Schema(description = "BR-PAY-041: a NOFEL invoice's support and its review; null on a DTE") val support: InvoiceSupport?,
     @field:Schema(
         description =
-            "Cents: what the supplier is owed for it, the total less the advance it applies (BR-PAY-032); while it waits, the total " +
+            "Cents: what the supplier is owed for it, the total less the advance it applies (BR-PAY-032) and its credit notes " +
+                "(BR-PAY-049); while it waits, the total " +
                 "(its advance applies when it posts)",
     )
     val payable: Long,
+    @field:Schema(description = "BR-PAY-049: cents the live credit notes took off the payable part (0 when none)") val creditApplied: Long,
     @field:Schema(description = "BR-PAY-032: the advance it applies; null when none") val advance: InvoiceAdvance?,
     @field:Schema(
         description =
@@ -322,6 +324,10 @@ internal data class SupplierInvoiceRequest(
     val dteType: InvoiceDteType,
     @field:Schema(description = "BR-PAY-041: a NOFEL's confirmed support (UC-PAY-036's `id`); required with NOFEL, refused otherwise")
     val supportFileId: UUID?,
+    @field:Schema(
+        description = "BR-PAY-050: an NDEB debit note's cited invoice, a posted invoice of the supplier; required with NDEB only",
+    )
+    val citedInvoiceId: UUID?,
     @field:Schema(maxLength = 20, pattern = "^[A-Za-z0-9-]+$") val dteSeries: String,
     @field:Schema(maxLength = 20, pattern = "^[A-Za-z0-9-]+$") val dteNumber: String,
     val dteAuthorization: UUID?,
@@ -446,6 +452,8 @@ internal class InvoiceCommand(
     val advanceId: UUID? = null,
     /** N-13 a: the invoice applies none of the supplier's open advances on purpose; required while one is open (E24). */
     val independentOfAdvance: Boolean = false,
+    /** BR-PAY-050 (slice 14d-1): an `NDEB` debit note's cited invoice, a posted invoice of the supplier; null on every other type. */
+    val citedInvoiceId: UUID? = null,
     /** Slice 16b (BR-PAY-009): `GTQ`, or `USD` for an `EXTERIOR` supplier's import document (c-102 a). */
     val currency: String = "GTQ",
     /** Slice 16c (UC-PAY-003 as revised): the open import file of the supplier the USD import document belongs to. */

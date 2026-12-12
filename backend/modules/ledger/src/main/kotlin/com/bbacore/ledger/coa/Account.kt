@@ -56,6 +56,9 @@ internal class Account(
     val role: AccountRole,
     @Enumerated(EnumType.STRING)
     val status: AccountStatus,
+    /** BR-COA-009: why the account was inactivated; null while active and for an account the seed inactivated. */
+    @Column(name = "status_reason", insertable = false, updatable = false)
+    val statusReason: String?,
     val currency: String,
     @Enumerated(EnumType.STRING)
     @Column(insertable = false, updatable = false)

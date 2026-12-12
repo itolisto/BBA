@@ -12,6 +12,36 @@
 
   <bba-key-value [items]="facts()" />
 
+  @if (account().status === 'INACTIVE' && account().statusReason; as why) {
+    <p class="note" data-testid="status-reason">
+      <span class="text-overline">{{ 'ledger.status.reasonHeading' | translate }}</span>
+      <span>{{ why }}</span>
+    </p>
+  }
+  @if (canUpdate()) {
+    @if (account().status === 'ACTIVE') {
+      <bba-button
+        class="new-sub"
+        variant="outlined"
+        size="sm"
+        icon="block"
+        data-testid="deactivate-account"
+        [label]="'ledger.status.deactivate' | translate"
+        (clicked)="changeStatus('deactivate')"
+      />
+    } @else {
+      <bba-button
+        class="new-sub"
+        variant="outlined"
+        size="sm"
+        icon="check_circle"
+        data-testid="reactivate-account"
+        [label]="'ledger.status.reactivate' | translate"
+        (clicked)="changeStatus('reactivate')"
+      />
+    }
+  }
+
   @if (budget(); as b) {
     <!-- UC-COA-003 A1 (BR-REP-017): the annual budget in force, read only; a budget changes only through a version. -->
     <div class="budget" data-testid="account-budget">

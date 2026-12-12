@@ -215,7 +215,9 @@
       "quantityInvalid": "Escriba una cantidad mayor que cero, con hasta tres decimales.",
       "inBaseUnit": "En unidades",
       "inUnits": "En unidades sueltas.",
-      "packHint": "{{presentation}} de {{factor}} · {{units}} unidades"
+      "packHint": "{{presentation}} de {{factor}} · {{units}} unidades",
+      "referenceCost": "Costo de referencia sin IVA: Q {{amount}} por {{unit}}",
+      "proposedPrice": "Precio propuesto con IVA a partir de la última compra: escriba otro para cambiarlo."
     },
     "invoices": {
       "title": "Facturas de proveedor",
@@ -817,7 +819,9 @@
         "PAYMENT": "Pago",
         "PAYMENT_VOID": "Anulación de pago",
         "ADVANCE_APPLICATION": "Aplicación de anticipo",
-        "ADVANCE_APPLICATION_VOID": "Anulación de aplicación de anticipo"
+        "ADVANCE_APPLICATION_VOID": "Anulación de aplicación de anticipo",
+        "CREDIT_NOTE": "Nota de crédito de proveedor",
+        "CREDIT_NOTE_VOID": "Anulación de nota de crédito"
       },
       "csv": "Descargar CSV",
       "from": "Desde",

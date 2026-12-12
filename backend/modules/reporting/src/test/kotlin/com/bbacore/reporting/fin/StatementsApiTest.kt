@@ -132,11 +132,11 @@ class StatementsApiTest : ReportApiTest() {
         val lines = csv.trim().split("\r\n")
 
         assertEquals(
-            "\"Código\",\"Cuenta\",\"Inicial deudor\",\"Inicial acreedor\",\"Debe\",\"Haber\",\"Final deudor\",\"Final acreedor\"",
+            "\"Código\",\"Cuenta\",\"Inicial deudor\",\"Inicial acreedor\",\"Debe\",\"Haber\",\"Cierre deudor\",\"Cierre acreedor\",\"Final deudor\",\"Final acreedor\"",
             lines.first(),
         )
         // Cash in 2026: opens with 600.00, debits 15 300.00, credits 2 300.00, closes at 13 600.00.
-        assertTrue(lines.any { it.startsWith("\"$CASH\",\"Caja Tienda\",600.00,0.00,15300.00,2300.00,13600.00,0.00") }, csv)
+        assertTrue(lines.any { it.startsWith("\"$CASH\",\"Caja Tienda\",600.00,0.00,15300.00,2300.00,0.00,0.00,13600.00,0.00") }, csv)
         assertTrue(lines.last().startsWith("\"\",\"Totales\","), lines.last())
         val export = w.exports().single()
         assertTrue(export.contains("trial-balance") && export.contains("2026-01") && export.contains("csv"), export)

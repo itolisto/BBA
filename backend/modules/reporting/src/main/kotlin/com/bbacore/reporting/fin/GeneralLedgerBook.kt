@@ -4,6 +4,7 @@ import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.list.Cursor
 import com.bbacore.platform.api.list.PageInfo
 import com.bbacore.platform.api.tenant.TenantContext
+import com.fasterxml.jackson.annotation.JsonInclude
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
@@ -41,6 +42,9 @@ internal data class GeneralLedgerBookResponse(
     val accountTo: String?,
     val items: List<LedgerBlock>,
     val page: PageInfo,
+    /** True when a dimension filter was applied (BR-FIN-016); absent from an unfiltered answer. */
+    @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    val filtered: Boolean = false,
 )
 
 /**
@@ -64,9 +68,11 @@ internal class GeneralLedgerBookService(
         accountTo: String?,
         cursor: String?,
         size: Int,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): GeneralLedgerBookResponse {
-        val accounts = accountsOf(from, to, accountFrom, accountTo)
-        val scope = "general-ledger-book|$from|$to|${accountFrom ?: "-"}|${accountTo ?: "-"}"
+        data.requireExists(filter)
+        val accounts = accountsOf(from, to, accountFrom, accountTo, filter)
+        val scope = "general-ledger-book|$from|$to|${accountFrom ?: "-"}|${accountTo ?: "-"}|${filter.scope()}"
         val after = cursor?.let { decode(it, scope) }
         val start =
             when {
@@ -87,7 +93,7 @@ internal class GeneralLedgerBookService(
             left -= minOf(estimate, left.toLong()).toInt()
             if (left == 0) break
         }
-        val lines = linesOf(picked, from, to)
+        val lines = linesOf(picked, from, to, filter)
         val statuses = statusesOf(picked.map { it.balance.account.id })
         val blocks = mutableListOf<LedgerBlock>()
         var cutKey: Key? = null
@@ -110,7 +116,7 @@ internal class GeneralLedgerBookService(
                 cutKey != null -> encode(scope, cutKey)
                 else -> encode(scope, Key(last!!.balance.account.code, true, null, null, null, null))
             }
-        return GeneralLedgerBookResponse(from, to, accountFrom, accountTo, blocks, PageInfo(size, more, next))
+        return GeneralLedgerBookResponse(from, to, accountFrom, accountTo, blocks, PageInfo(size, more, next), !filter.isEmpty)
     }
 
     /** Every block of the range whole, for the CSV, refusing more lines than the export allows (E2). */
@@ -120,11 +126,13 @@ internal class GeneralLedgerBookService(
         to: LocalDate,
         accountFrom: String?,
         accountTo: String?,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): List<LedgerBlock> {
-        val accounts = accountsOf(from, to, accountFrom, accountTo)
-        refuseOver(accounts.map { it.account.id }, from, to)
+        data.requireExists(filter)
+        val accounts = accountsOf(from, to, accountFrom, accountTo, filter)
+        refuseOver(accounts.map { it.account.id }, from, to, filter)
         val picked = accounts.map { Pick(it, limit = Int.MAX_VALUE - 1, key = null) }
-        val lines = linesOf(picked, from, to)
+        val lines = linesOf(picked, from, to, filter)
         val statuses = statusesOf(picked.map { it.balance.account.id })
         return picked.map { block(it, lines[it.balance.account.id].orEmpty(), cut = false, statuses = statuses) }
     }
@@ -138,9 +146,11 @@ internal class GeneralLedgerBookService(
         to: LocalDate,
         accountFrom: String?,
         accountTo: String?,
+        filter: DimensionFilter,
     ): List<PostingBalance> =
         data
-            .balancesBetween(from, to)
+            .balancesBetween(from, to, filter)
+            .map { it.withClosing() }
             .filter { inCodes(it.account.code, accountFrom, accountTo) }
             .filter { it.opening.net != 0L || it.range.debit != 0L || it.range.credit != 0L }
             .sortedBy { it.account.code }
@@ -189,23 +199,26 @@ internal class GeneralLedgerBookService(
         picked: List<Pick>,
         from: LocalDate,
         to: LocalDate,
+        filter: DimensionFilter,
     ): Map<UUID, List<LedgerLine>> {
         if (picked.isEmpty()) return emptyMap()
         // An account read from its start begins after (the day before `from`, 0, 0): every line of the range is after it.
         val keys = picked.map { pick -> pick.key?.let { it to postingOrder(it.date!!, it.number!!) } }
-        return jdbc
-            .sql(LINES_SQL)
-            .param("tenant", TenantContext.require())
-            .param("from", from)
-            .param("to", to)
-            .param("accounts", SqlArrayValue("uuid", *picked.map { it.balance.account.id }.toTypedArray()))
-            .param("limits", SqlArrayValue("int4", *picked.map { it.limit + 1 }.toTypedArray()))
-            .param(
-                "afterDates",
-                SqlArrayValue("text", *keys.map { (it?.first?.date ?: from.minusDays(1)).toString() }.toTypedArray()),
-            ).param("afterSeqs", SqlArrayValue("int8", *keys.map { it?.second ?: 0L }.toTypedArray()))
-            .param("afterLines", SqlArrayValue("int4", *keys.map { it?.first?.lineNo ?: 0 }.toTypedArray()))
-            .query { row, _ ->
+        return filter
+            .bind(
+                jdbc
+                    .sql(LINES_SQL.replace(FILTER_MARK, filter.conditions()))
+                    .param("tenant", TenantContext.require())
+                    .param("from", from)
+                    .param("to", to)
+                    .param("accounts", SqlArrayValue("uuid", *picked.map { it.balance.account.id }.toTypedArray()))
+                    .param("limits", SqlArrayValue("int4", *picked.map { it.limit + 1 }.toTypedArray()))
+                    .param(
+                        "afterDates",
+                        SqlArrayValue("text", *keys.map { (it?.first?.date ?: from.minusDays(1)).toString() }.toTypedArray()),
+                    ).param("afterSeqs", SqlArrayValue("int8", *keys.map { it?.second ?: 0L }.toTypedArray()))
+                    .param("afterLines", SqlArrayValue("int4", *keys.map { it?.first?.lineNo ?: 0 }.toTypedArray())),
+            ).query { row, _ ->
                 row.getObject("account_id", UUID::class.java) to
                     LedgerLine(
                         entryId = row.getObject("entry_id", UUID::class.java),
@@ -216,6 +229,8 @@ internal class GeneralLedgerBookService(
                         debit = row.getLong("debit"),
                         credit = row.getLong("credit"),
                         balance = 0,
+                        branch = row.ledgerDimension("branch_code", "branch_name"),
+                        businessLine = row.ledgerDimension("line_code", "line_name"),
                     )
             }.list()
             .groupBy({ it.first }, { it.second })
@@ -250,17 +265,20 @@ internal class GeneralLedgerBookService(
         accounts: List<UUID>,
         from: LocalDate,
         to: LocalDate,
+        filter: DimensionFilter,
     ) {
         if (accounts.isEmpty()) return
         val lines =
-            jdbc
-                .sql(COUNT_SQL)
-                .param("tenant", TenantContext.require())
-                .param("accounts", SqlArrayValue("uuid", *accounts.toTypedArray()))
-                .param("from", from)
-                .param("to", to)
-                .param("limit", csvMaxLines + 1)
-                .query(Long::class.java)
+            filter
+                .bind(
+                    jdbc
+                        .sql(COUNT_SQL.replace(FILTER_MARK, filter.conditions()))
+                        .param("tenant", TenantContext.require())
+                        .param("accounts", SqlArrayValue("uuid", *accounts.toTypedArray()))
+                        .param("from", from)
+                        .param("to", to)
+                        .param("limit", csvMaxLines + 1),
+                ).query(Long::class.java)
                 .single()
         if (lines > csvMaxLines) throw ApiException(FinErrorCode.FIN_EXPORT_TOO_LARGE, mapOf("max" to csvMaxLines))
     }
@@ -339,8 +357,11 @@ internal class GeneralLedgerBookService(
          * verdict).
          */
         const val COUNT_SQL =
-            "SELECT count(*) FROM (SELECT 1 FROM journal_entry_line WHERE tenant_id = :tenant AND account_id = ANY(:accounts) " +
-                "AND entry_date BETWEEN :from AND :to LIMIT :limit) AS counted"
+            "SELECT count(*) FROM (SELECT 1 FROM journal_entry_line l WHERE l.tenant_id = :tenant AND l.account_id = ANY(:accounts) " +
+                "AND l.entry_date BETWEEN :from AND :to /*filter*/ LIMIT :limit) AS counted"
+
+        /** Where the dimension filter's conditions (BR-FIN-016) go in [COUNT_SQL] and [LINES_SQL]. */
+        private const val FILTER_MARK = "/*filter*/"
 
         /** The stored line counts of the range's months by account (C-002, `account_period_balance`'s primary key). */
         const val LINE_COUNTS_SQL =
@@ -354,13 +375,17 @@ internal class GeneralLedgerBookService(
          * range of `journal_entry_line_account_book_idx` (`LATERAL ... LIMIT`), which holds the whole order.
          */
         const val LINES_SQL =
-            "SELECT k.account_id, x.entry_id, x.entry_number, x.entry_date, x.line_no, x.description, x.debit, x.credit " +
+            "SELECT k.account_id, x.entry_id, x.entry_number, x.entry_date, x.line_no, x.description, x.debit, x.credit, " +
+                "x.branch_code, x.branch_name, x.line_code, x.line_name " +
                 "FROM unnest(:accounts, :limits, CAST(:afterDates AS date[]), :afterSeqs, :afterLines) WITH ORDINALITY " +
                 "AS k(account_id, lim, after_date, after_seq, after_line, ord) " +
                 "CROSS JOIN LATERAL (SELECT l.entry_id, l.entry_number, l.entry_date, l.posting_seq, l.line_no, " +
-                "coalesce(l.description, e.concept) AS description, l.debit, l.credit " +
+                "coalesce(l.description, e.concept) AS description, l.debit, l.credit, " +
+                "br.code AS branch_code, br.name AS branch_name, bl.code AS line_code, bl.name AS line_name " +
                 "FROM journal_entry_line l JOIN journal_entry e ON e.tenant_id = l.tenant_id AND e.id = l.entry_id " +
-                "WHERE l.tenant_id = :tenant AND l.account_id = k.account_id AND l.entry_date BETWEEN :from AND :to " +
+                "LEFT JOIN branch br ON br.tenant_id = l.tenant_id AND br.id = l.branch_id " +
+                "LEFT JOIN business_line bl ON bl.tenant_id = l.tenant_id AND bl.id = l.business_line_id " +
+                "WHERE l.tenant_id = :tenant AND l.account_id = k.account_id AND l.entry_date BETWEEN :from AND :to /*filter*/ " +
                 "AND (l.entry_date, l.posting_seq, l.line_no) > (k.after_date, k.after_seq, k.after_line) " +
                 "ORDER BY l.entry_date, l.posting_seq, l.line_no LIMIT k.lim) x " +
                 "ORDER BY k.ord, x.entry_date, x.posting_seq, x.line_no"

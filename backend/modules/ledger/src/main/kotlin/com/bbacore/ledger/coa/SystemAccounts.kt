@@ -146,6 +146,12 @@ internal enum class SystemRole {
     CASH_IN_TRANSIT,
 
     /**
+     * What a supplier's credit note debits for the part that does not lower an invoice's payable: the supplier's debit balance, owed back
+     * to the company (BR-PAY-049, slice 14d-1; provisional, a new company account 112040112 under 1120401 until the accountant answers).
+     */
+    SUPPLIER_DEBIT_BALANCES,
+
+    /**
      * What an import file's DUCA credits for the DAI and the IVA it declares until SAT is paid (BR-PUR-017, slice 16c; provisional on
      * a-53 a: V41's 211020208 "Impuestos arancelarios").
      */
@@ -211,6 +217,12 @@ internal enum class SystemRole {
 
     /** What a payroll run credits with the vacation provision and debits with the vacation pay taken (BR-PRL-029; provisional on a-71 a: 231010204). */
     PROVISION_VACATION,
+
+    /**
+     * Where a fiscal year's closing entry takes the net result (BR-JRN-020, slice 22; c-56 a, provisional on a-55: V41's 311040101
+     * "Ganancia del Ejercicio"). The move from it to 311020101 "Resultados Acumulados" stays a manual entry.
+     */
+    YEAR_RESULT,
 }
 
 /** The account a role names, as the list shows it. */

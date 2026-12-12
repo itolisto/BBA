@@ -80,3 +80,13 @@
 | Related / Conflicts | BR-JRN-017, BR-COA-004 (the other control settings, on posting accounts only), BR-SUP-023 (the employee record) |
 | Last reviewed | 2026-12-11 (the employee kind, slice 14b stage 4, as 12e's text foresaw); 2026-12-07 |
 
+### BR-COA-009: Inactivating an account
+| Field | Value |
+|---|---|
+| Statement | A posting account of families 1 to 3 is inactivated only when its balance over every dated line, later dates included, is zero; one of families 4 to 6 may be inactivated at any time. A grouping account is inactivated only when every sub-account is inactive. An account is not inactivated while a system role, an item, a catalogue node (its accounts or its sales account for a branch), a bank account, a supplier's or customer's own account or an asset class names it. An account is never deleted, re-coded or rebalanced, and it stays in every report with its status. An inactive account is reactivated only under an active parent. Both acts need a reason (1 to 500 characters), are audited CRITICAL and are done with `account.update`. |
+| Source | c-109 c (user, 2026-12-07) and the B4 adoption of 2026-12-01; the holds are the card's recommendation (drafts `D-reports-admin`, "inactivar una cuenta"); the group rule is Claude's (slice T1-inact list, 2026-12-11, taken under the standing decision of 2026-12-11) |
+| Status | Draft |
+| Enforced by | UC-COA-008 (E3..E6), UC-COA-009 (E3); database: `account_status_guard` (`V20261212075000__coa_account_inactivation`: the balance, the group, the parent) and `account_system_role_guard` (a role's account stays active); `ledger.api.AccountInactivationHolds` (`treasury`, `inventory`, `partners`, `assets`); UC-COA-002, UC-COA-003 and UC-FIN-001, UC-FIN-003, UC-FIN-004, UC-FIN-005, UC-FIN-010 (the status shown, "Inactiva") |
+| Related / Conflicts | BR-JRN-011 (Confirmed, applied unchanged: an inactive account takes no new line; the copied lines of BR-JRN-015 and BR-JRN-016 and a reversal's may still land on it), BR-COA-007 (a role's account stays active), BR-COA-001 (the "estatus A/B" field now changes here), BR-COA-006 (a sub-account under an inactive parent), BR-REP-014 (a budget line on an inactive account is refused). A supplier invoice waiting for the authorisation of its differences holds no account (BR-PAY-021): its line's account inactivated since refuses its authorisation, accepted. Provisional: none |
+| Last reviewed | 2026-12-12 (slice T1-inact) |
+

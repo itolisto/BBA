@@ -27,7 +27,7 @@ One deployable, about 20 Gradle modules (decision and reasons: ADR-0013). Module
 | `partners` | SUP, CLI | base, org, tax, numbering, approval, ledger |
 | `inventory` | INV | base, org, tax, numbering, approval, ledger, partners |
 | `treasury` | TRE | base, org, ledger |
-| `payroll` | PRL | base, org, tax, numbering, approval, ledger, partners |
+| `payroll` | PRL | base, org, tax, numbering, approval, ledger, partners, treasury |
 | `purchasing` | PUR, PAY | base, org, tax, numbering, approval, ledger, partners, inventory, treasury |
 | `sales` | SAL, BIL, POS | base, org, tax, numbering, approval, ledger, partners, inventory, treasury, payroll |
 | `assets` | AST | base, org, tax, numbering, approval, ledger, purchasing, sales |

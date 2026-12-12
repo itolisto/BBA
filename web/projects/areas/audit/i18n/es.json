@@ -53,6 +53,8 @@
     "action": {
       "account": {
         "create": "Cuenta creada",
+        "deactivate": "Cuenta inactivada",
+        "reactivate": "Cuenta reactivada",
         "update": "Cuenta modificada"
       },
       "advance": {
@@ -167,6 +169,12 @@
         "reopen_request": "Reapertura solicitada",
         "reopen_reject": "Reapertura rechazada"
       },
+      "year_close": {
+        "approve": "Cierre del ejercicio contabilizado",
+        "reject": "Cierre del ejercicio rechazado",
+        "request": "Cierre del ejercicio solicitado",
+        "void": "Cierre del ejercicio anulado"
+      },
       "product.create": "Artículo creado",
       "product.update": "Artículo modificado",
       "product_import.chunk": "Artículos importados",
@@ -229,6 +237,10 @@
           "reject": "Revisión de orden de compra rechazada",
           "withdraw": "Revisión de orden de compra retirada"
         }
+      },
+      "supplier_credit_note": {
+        "record": "Nota de crédito de proveedor registrada y contabilizada",
+        "void": "Nota de crédito de proveedor anulada"
       },
       "supplier_invoice": {
         "record": "Factura de proveedor registrada",
@@ -351,6 +363,11 @@
       "cash_flow_setting": {
         "update": "Reserva mínima de caja modificada"
       },
+      "payroll_payment": {
+        "create": "Planilla pagada",
+        "export": "Archivo del banco de la planilla descargado",
+        "void": "Pago de planilla anulado"
+      },
       "company_export": {
         "download": "Respaldo de datos descargado",
         "request": "Respaldo de datos solicitado"
@@ -396,6 +413,8 @@
       "stock_transfer": "Traslado",
       "supplier": "Proveedor",
       "system_account": "Cuenta del sistema",
+      "supplier_credit_note": "Nota de crédito de proveedor",
+      "year_close": "Cierre del ejercicio",
       "supplier_invoice": "Factura de proveedor",
       "supplier_payment": "Pago a proveedor",
       "sat_payment": "Pago a SAT",
@@ -422,6 +441,7 @@
       "cash_flow_commitment": "Compromiso de flujo de caja",
       "cash_flow_expected_date": "Fecha esperada de cobro o pago",
       "cash_flow_setting": "Configuración del flujo de caja",
+      "payroll_payment": "Pago de planilla",
       "company_export": "Respaldo de datos"
     },
     "record": {
@@ -489,16 +509,19 @@
         "PROVISION_BONO14": "Cuenta del sistema: Provisión de Bono 14",
         "PROVISION_SEVERANCE": "Cuenta del sistema: Provisión de indemnización",
         "PROVISION_VACATION": "Cuenta del sistema: Provisión de vacaciones",
+        "YEAR_RESULT": "Cuenta del sistema: Ganancia del ejercicio",
         "ISR_PAYABLE": "Cuenta del sistema: ISR por pagar",
         "ISR_ANNUAL_PAYABLE": "Cuenta del sistema: ISR por pagar anual",
         "ISR_PREPAYMENT": "Cuenta del sistema: ISR pagos trimestrales",
         "ISO_PAYABLE": "Cuenta del sistema: ISO por pagar",
         "VAT_SPECIAL_WITHHELD": "Cuenta del sistema: IVA facturas especiales",
-        "ADVANCES": "Cuenta del sistema: Anticipos"
+        "ADVANCES": "Cuenta del sistema: Anticipos",
+        "SUPPLIER_DEBIT_BALANCES": "Cuenta del sistema: Saldos a favor con proveedores"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",
       "yearNumber": "Ejercicio {{year}}",
+      "supplierCreditNoteNumber": "Nota de crédito de proveedor {{number}}",
       "supplierInvoiceNumber": "Factura de proveedor {{number}}",
       "supplierPaymentNumber": "Pago {{number}}",
       "satPaymentNumber": "Pago a SAT {{number}}",

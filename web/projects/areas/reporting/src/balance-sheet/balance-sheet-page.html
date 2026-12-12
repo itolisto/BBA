@@ -76,6 +76,9 @@
                   <th scope="row">
                     <span class="mono code">{{ row.code }}</span
                     >{{ row.name }}
+                    @if (row.accountStatus === 'INACTIVE') {
+                      <span class="text-caption" data-testid="inactive-account">({{ 'reporting.accountInactive' | translate }})</span>
+                    }
                   </th>
                   <ng-container *ngTemplateOutlet="figures; context: { amount: row.amount, compare: row.compare, report }" />
                 </tr>
@@ -107,6 +110,9 @@
                   <th scope="row">
                     <span class="mono code">{{ row.code }}</span
                     >{{ row.name }}
+                    @if (row.accountStatus === 'INACTIVE') {
+                      <span class="text-caption" data-testid="inactive-account">({{ 'reporting.accountInactive' | translate }})</span>
+                    }
                   </th>
                   <ng-container *ngTemplateOutlet="figures; context: { amount: row.amount, compare: row.compare, report }" />
                 </tr>

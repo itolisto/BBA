@@ -123,8 +123,12 @@ class PayrollRunVolumeTest : AbstractApiTest() {
                 val partner =
                     JsonPath.read<String>(
                         hr
-                            .post("/api/v1/employees", """{"name":"Colaborador demo $code","cui":"${cui++}"}""", key())
-                            .andExpect(status().isCreated)
+                            .post(
+                                "/api/v1/employees",
+                                """{"name":"Colaborador demo $code","cui":"${cui++}","bankName":"Banco demo",""" +
+                                    """"bankAccountType":"MONETARIA","bankAccountNumber":"00$cui"}""",
+                                key(),
+                            ).andExpect(status().isCreated)
                             .andReturn()
                             .response.contentAsString,
                         "$.id",
@@ -280,6 +284,46 @@ class PayrollRunVolumeTest : AbstractApiTest() {
         approver.post("/api/v1/payroll/runs/$run/approve", null, ifMatch()).andExpect(status().isOk)
         val approveMs = ms(approved)
 
+        // The payment: every employee's bank details locked and read, the entry EG built from the run's lines, the proofs at commit.
+        val bank = UUID.randomUUID()
+        TestTenants.asOwner(tenant) { connection ->
+            connection.createStatement().use { st ->
+                st.executeUpdate(
+                    "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id) " +
+                        "SELECT '$bank', '$tenant', 'Cuenta de planilla', 'Banco', 'MONETARIA', '123456789', a.id FROM account a " +
+                        "WHERE a.tenant_id = '$tenant' AND a.code = '111020101'",
+                )
+                st.executeUpdate(
+                    "UPDATE employee SET bank_verified = true, updated_by = '${UUID.randomUUID()}', updated_at = now(), " +
+                        "version = version + 1 WHERE tenant_id = '$tenant'",
+                )
+            }
+        }
+        val payer = signedIn(tenant, PrlPermissions.PAY, PrlPermissions.READ)
+        val paid = System.nanoTime()
+        payer
+            .post(
+                "/api/v1/payroll/runs/$run/payment",
+                """{"bankAccountId":"$bank","date":"2026-12-01"}""",
+                mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+            ).andExpect(status().isCreated)
+        val payMs = ms(paid)
+        val fileStarted = System.nanoTime()
+        val bankFile = payer.getWith("/api/v1/payroll/runs/$run/payment/bank-file", mapOf("Accept" to "text/csv")).andExpect(status().isOk)
+        val bankFileMs = ms(fileStarted)
+        assertEquals(
+            employees + 1,
+            bankFile
+                .andReturn()
+                .response.contentAsString
+                .trim()
+                .split("\r\n")
+                .size,
+        )
+        val slipsStarted = System.nanoTime()
+        hr.get("/api/v1/payroll/runs/$run/payslips").andExpect(status().isOk)
+        val payslipsMs = ms(slipsStarted)
+
         File("build/payroll-run-volume.txt").apply { parentFile.mkdirs() }.writeText(
             "files: $employees, attendance rows: ${rows.size}\n" +
                 "setup (600 employees, files and posts through the API): $setupMs ms\n" +
@@ -289,9 +333,13 @@ class PayrollRunVolumeTest : AbstractApiTest() {
                 "recompute: $recomputeMs ms\n" +
                 "read the run with its entry preview: $readMs ms\n" +
                 "submit: $submitMs ms\n" +
-                "approve (the entry PL and the deferred proofs): $approveMs ms\n",
+                "approve (the entry PL and the deferred proofs): $approveMs ms\n" +
+                "pay (the employees locked, the entry EG, its proofs): $payMs ms\n" +
+                "bank file (600 rows): $bankFileMs ms\n" +
+                "payslips (600): $payslipsMs ms\n",
         )
         assertTrue(prepareMs < 2_000, "the run of $employees guards took $prepareMs ms, the target is 2 000 ms")
+        assertTrue(payMs < 2_000, "the payment of $employees employees took $payMs ms, the target is 2 000 ms")
         assertTrue(recomputeMs < 2_000, "the recomputation of $employees guards took $recomputeMs ms, the target is 2 000 ms")
     }
 }

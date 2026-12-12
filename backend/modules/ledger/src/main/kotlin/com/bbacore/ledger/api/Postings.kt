@@ -15,6 +15,9 @@ enum class PostingOrigin {
     /** Since slice 12f (ADR-0016, amendment 4): an opening load of stock; since slice 17-adj, an approved stock adjustment. */
     INVENTORY,
 
+    /** Since slice 22 (ADR-0016 amendment 6): a document the ledger itself owns, the year-end closing entry (`CI`, BR-JRN-020). */
+    LEDGER,
+
     /** Since slice 20d (ADR-0016 amendment 6): a payroll run's entry `PL`; since 20e and 20g its payments' entries `EG`. */
     PAYROLL,
 }
@@ -36,6 +39,12 @@ enum class DocumentType(
      * deferred check proves the copy (migration `sal_receipt`).
      */
     val copiesCredits: Boolean = false,
+    /**
+     * BR-JRN-020: every line of this document's entry copies a balance (the year-end closing's), so the ledger does not refuse any of
+     * them for an account or a dimension value inactive now, or for a dimension the account requires now; the database's line guard
+     * keeps the same exemption through `journal_entry_line.closing`.
+     */
+    val copiesAllLines: Boolean = false,
 ) {
     BANK_MOVEMENT(PostingOrigin.TREASURY),
 
@@ -129,6 +138,13 @@ enum class DocumentType(
     ADVANCE_REFUND(PostingOrigin.PURCHASING),
 
     /**
+     * A supplier's credit note (UC-PAY-050, slice 14d-1; BR-PAY-049): its entry `CO` debits the payables account for what lowers the
+     * cited invoice's payable and the role `SUPPLIER_DEBIT_BALANCES` for the rest, and credits each returned or lowered line on its
+     * invoice's own entry line and the IVA (the proof is the migration `pay_supplier_credit_note`). Voided by UC-PAY-053.
+     */
+    SUPPLIER_CREDIT_NOTE(PostingOrigin.PURCHASING),
+
+    /**
      * An import file's DUCA (UC-PUR-024, slice 16c): its entry `CO` debits the DAI to the account of the role `ADVANCES` and the IVA
      * to the credit account and credits the role `DUCA_PAYABLE`'s for their sum, each line with the file's branch (BR-PUR-017; the
      * proof is the migration `pur_import_file`). Voided by UC-PUR-025.
@@ -143,12 +159,26 @@ enum class DocumentType(
     IMPORT_FILE(PostingOrigin.PURCHASING),
 
     /**
+     * One part of a fiscal year's closing entry (UC-PER-011, slice 22): its entry `CI`, dated 31 December, takes each result account's
+     * balance for the year, by dimension, to zero and the net to the `YEAR_RESULT` role's account, at most 499 result lines a part
+     * (BR-JRN-020; the proof is the migration `jrn_year_close`). Voided by UC-JRN-006.
+     */
+    YEAR_CLOSE(PostingOrigin.LEDGER, copiesAllLines = true),
+
+    /**
      * An approved payroll run (UC-PRL-022, slice 20d; ADR-0016 amendment 6): its entry `PL`, dated the period's last day, debits the
      * salary, bonus, employer contribution and provision-expense roles and credits the payables, the withholdings and the provisions,
      * grouped by account and dimensions with no partner (BR-PRL-031; the proof is the migration `prl_payroll_run`). Voided by
      * UC-PRL-025.
      */
     PAYROLL_RUN(PostingOrigin.PAYROLL),
+
+    /**
+     * A payroll run's payment (UC-PRL-026, slice 20e): its entry `EG` debits `SALARIES_PAYABLE` per the dimensions the run's entry
+     * credited it with and credits the bank's ledger account for the run's net with no dimension (BR-PRL-033; the proof is the
+     * migration `prl_payroll_payment`). Voided by UC-PRL-029.
+     */
+    PAYROLL_PAYMENT(PostingOrigin.PAYROLL),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */
