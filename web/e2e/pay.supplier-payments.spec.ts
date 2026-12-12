@@ -110,7 +110,7 @@ test.describe('UC-PAY-007 See a supplier payment', () => {
       await expect(data).toContainText(SUPPLIER);
       await expect(data).toContainText(PAYING_BANK);
       await expect(data).toContainText('111020101');
-      await expect(data).toContainText('Transferencia');
+      await expect(data).toContainText('Pago electrónico');
       await expect(data).toContainText(payment.reference!);
       await expect(treasury.getByTestId('payment-total')).toHaveText('Q 2,120.00');
 

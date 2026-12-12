@@ -488,6 +488,7 @@ internal class PayrollRunService(
         if (run.status != RunStatus.BORRADOR) throw statusInvalid(run) // E2
         versionCheck(run, expectedVersion)
         requireStamp(run, period)
+        checkEntrySize(PayrollRunEntry.build(entrySums(id)))
         val round = approvals.submit(Subject(SubjectType.PAYROLL, id), session.userId)
         // The preparer and the period's validator are barred from approving and rejecting the run (BR-PRL-030): the sender is barred by
         // the engine already, the others are noted as editors of the round, so "Por atender" counts only who may take the step.
@@ -567,12 +568,16 @@ internal class PayrollRunService(
         return get(id, session)
     }
 
-    private fun entryLines(run: Run): List<PostingLine> {
-        val groups = PayrollRunEntry.build(entrySums(run.id))
-        // A journal entry holds at most 500 lines: a run over many projects answers a code, never a database error.
+    /** A journal entry holds at most 500 lines: a run over many projects answers a code, at its submission and again at its approval. */
+    private fun checkEntrySize(groups: List<EntryGroup>) {
         if (groups.size > PayrollRunEntry.MAX_LINES) {
             throw ApiException(PrlErrorCode.PRL_ENTRY_TOO_LARGE, mapOf("lines" to groups.size, "maximum" to PayrollRunEntry.MAX_LINES))
         }
+    }
+
+    private fun entryLines(run: Run): List<PostingLine> {
+        val groups = PayrollRunEntry.build(entrySums(run.id))
+        checkEntrySize(groups)
         return groups.map { group ->
             PostingLine(
                 accountId =

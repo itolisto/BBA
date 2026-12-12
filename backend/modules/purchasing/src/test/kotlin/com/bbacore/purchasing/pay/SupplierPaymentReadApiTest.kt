@@ -208,10 +208,10 @@ class SupplierPaymentReadApiTest : AbstractApiTest() {
     fun `TC-PAY-007-03 the payee while pending`() {
         val d = desk()
         val c = d.c
-        val supplier = c.supplier(method = "TRANSFERENCIA", bankVerified = true, beneficiary = "Juan Pérez")
+        val supplier = c.supplier(method = "ELECTRONICO", bankVerified = true, beneficiary = "Juan Pérez")
         val id =
             d.prepared(
-                d.body(listOf(d.invoiceOf(50_000, supplier = supplier) to 1_000L), supplier = supplier, method = "TRANSFERENCIA"),
+                d.body(listOf(d.invoiceOf(50_000, supplier = supplier) to 1_000L), supplier = supplier, method = "ELECTRONICO"),
             )
         listOf(d.treasurer, d.manager).forEach { by ->
             val page = by.get("$PAYMENTS/$id")
@@ -220,7 +220,7 @@ class SupplierPaymentReadApiTest : AbstractApiTest() {
             assertEquals("MONETARIA", page.read<String>("$.payee.bankAccountType"))
             assertTrue(page.read<String>("$.payee.bankAccountNumber").startsWith("000-654321-"))
             assertTrue(page.read<Boolean>("$.payee.bankVerified"))
-            assertEquals("TRANSFERENCIA", page.read<String>("$.payee.paymentMethod"))
+            assertEquals("ELECTRONICO", page.read<String>("$.payee.paymentMethod"))
         }
         c.owner("UPDATE supplier SET beneficiary = NULL, version = version + 1 WHERE id = '$supplier'")
         val legal = d.manager.get("$PAYMENTS/$id")
@@ -246,10 +246,10 @@ class SupplierPaymentReadApiTest : AbstractApiTest() {
     fun `TC-PAY-007-05 the payee only for who prepares or approves payments`() {
         val d = desk()
         val c = d.c
-        val supplier = c.supplier(method = "TRANSFERENCIA", bankVerified = true)
+        val supplier = c.supplier(method = "ELECTRONICO", bankVerified = true)
         val id =
             d.prepared(
-                d.body(listOf(d.invoiceOf(50_000, supplier = supplier) to 1_000L), supplier = supplier, method = "TRANSFERENCIA"),
+                d.body(listOf(d.invoiceOf(50_000, supplier = supplier) to 1_000L), supplier = supplier, method = "ELECTRONICO"),
             )
         // CONTADOR and AUDITOR hold payment.read only.
         val page = d.reader.get("$PAYMENTS/$id").andExpect(status().isOk)

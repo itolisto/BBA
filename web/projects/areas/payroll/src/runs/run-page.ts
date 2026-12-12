@@ -88,7 +88,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           }
 
           <div class="actions" data-testid="run-actions">
-            @if (isDraft(r.status) && session.can('payroll.prepare')) {
+            @if (isDraft(r.status) && session.can('payroll.prepare') && r.preparedBy === session.me()?.user?.id) {
               <bba-button
                 variant="outlined"
                 icon="refresh"

@@ -26,6 +26,7 @@ import {
   formatInstant,
   formatMoney
 } from '@bba/ui';
+import { bankName } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { DeactivateDialog, type DeactivateDialogData } from './deactivate-dialog';
@@ -712,6 +713,7 @@ export class SupplierPage {
       { label: this.t('fields.currency'), value: this.t(`codes.currency.${s.currency}`) },
       { label: this.t('fields.paymentMethod'), value: this.t(`codes.paymentMethod.${s.paymentMethod}`) },
       { label: this.t('fields.bankName'), value: s.bankName ?? null },
+      { label: this.t('fields.bankCode'), value: s.bankCode ? bankName(s.bankCode) : null },
       { label: this.t('fields.bankAccountType'), value: this.t(`codes.bankAccountType.${s.bankAccountType}`) },
       { label: this.t('fields.bankAccountNumber'), value: s.bankAccountNumber ?? null, mono: true },
       { label: this.t('fields.beneficiary'), value: s.beneficiary ?? null },

@@ -1829,7 +1829,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 `POST /api/v1/payroll/runs/{id}/submit`: synchronous, no body. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_ENTRY_TOO_LARGE` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
 #### Test Cases
 
@@ -1898,7 +1898,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 |---|---|---|
 | 1 | System | A role the entry posts to names no account: `422`, `params.role`; else as `Postings.post` answers; nothing written. The preview (UC-PRL-019) shows the roles with no account |
 
-**E7: Too many lines** (at Step 3) `PRL_ENTRY_TOO_LARGE` (BR-PRL-031, BR-JRN-001)
+**E7: Too many lines** (at Step 3, and at the submission, UC-PRL-021) `PRL_ENTRY_TOO_LARGE` (BR-PRL-031, BR-JRN-001)
 
 | Step | Actor/System | Action |
 |---|---|---|
@@ -2091,7 +2091,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PRL-025-01 | Voided | An approved run | Void by another person | `200` | The entry reversed | api |
-| TC-PRL-025-02 | Refused | A paid run; the preparer | Void each | `409`, `403` | | api |
+| TC-PRL-025-02 | Refused | The preparer; a paid run (the paid half is slice 20e's, once a run can be paid) | Void each | `403`, `409` | | api |
 
 ---
 

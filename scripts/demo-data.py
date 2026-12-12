@@ -513,7 +513,8 @@ def main():
     cheque_seq = [20100]
 
     def pay(supplier, account, date, invoices, method=None):
-        method = method or ("TRANSFERENCIA" if supplier == sup_economica else "CHEQUE")
+        # Since slice 14b-5 a new payment is not by TRANSFERENCIA: the supplier's bank is the paying account's, so it is electronic.
+        method = method or ("ELECTRONICO" if supplier == sup_economica else "CHEQUE")
         cheque_seq[0] += 1
         reference = str(cheque_seq[0]) if method == "CHEQUE" else "TRF-%d" % cheque_seq[0]
         payment = tesoreria.post("/supplier-payments", {
@@ -760,7 +761,7 @@ def main():
         "amount": money(5000), "purpose": "Anticipo para la compra de insumos de limpieza de diciembre"})
     cheque_seq[0] += 1
     advance_payment = tesoreria.post("/supplier-payments", {
-        "supplierId": sup_economica, "bankAccountId": bi, "method": "TRANSFERENCIA", "reference": "TRF-%d" % cheque_seq[0],
+        "supplierId": sup_economica, "bankAccountId": bi, "method": "ELECTRONICO", "reference": "TRF-%d" % cheque_seq[0],
         "paymentDate": TODAY.isoformat(), "lines": [{"kind": "ANTICIPO", "advanceId": advance["id"], "amount": advance["amount"]}]})
     advance_payment = finanzas.act("/supplier-payments/%s/approve" % advance_payment["id"])
     applying = invoice(sup_economica, TODAY.isoformat(), expense("Insumos de limpieza contra anticipo", money(3360)),

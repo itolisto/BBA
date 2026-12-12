@@ -259,21 +259,22 @@ internal class SupplierPaymentController(
 
     /** UC-PAY-008 E2: every fault of the body in one answer (BR-PAY-006). */
     private fun parse(body: JsonNode?): PaymentCommand {
-        val fields = JsonBody.of(body, SUPPLIER_ID, BANK_ACCOUNT_ID, METHOD, REFERENCE, PAYMENT_DATE, CURRENCY, NOTES, LINES)
+        val fields = JsonBody.of(body, SUPPLIER_ID, BANK_ACCOUNT_ID, METHOD, REFERENCE, PAYMENT_DATE, CURRENCY, NOTES, LINES, ADJUSTMENTS)
         val extra = mutableListOf<FieldError>()
         val today = BusinessDate.today(clock)
         val supplier = fields.uuid(SUPPLIER_ID)
         val bank = fields.uuid(BANK_ACCOUNT_ID)
         val method =
             fields.string(METHOD, required = true, maxLength = MAX_METHOD)?.let { value ->
-                PaymentMethod.entries.firstOrNull { it.name == value }
+                // BR-PAY-042 (slice 14b-5): TRANSFERENCIA stays on legacy rows only; a new payment is a cheque, an ACH or electronic.
+                PaymentMethod.entries.firstOrNull { it.name == value && it != PaymentMethod.TRANSFERENCIA }
                     ?: null.also {
                         extra +=
                             FieldError(
                                 METHOD,
                                 FieldErrorCode.NOT_ALLOWED_VALUE,
                                 mapOf(
-                                    "allowed" to PaymentMethod.entries.map { m -> m.name },
+                                    "allowed" to PaymentMethod.entries.filter { m -> m != PaymentMethod.TRANSFERENCIA }.map { m -> m.name },
                                 ),
                             )
                     }
@@ -326,13 +327,16 @@ internal class SupplierPaymentController(
                 // nothing of an invoice or of the ISR.
                 val kind =
                     line.string(KIND, required = false, maxLength = MAX_METHOD)?.let { value ->
-                        PaymentLineKind.entries.firstOrNull { it.name == value }
+                        PaymentLineKind.entries.firstOrNull { it.name == value && it != PaymentLineKind.AJUSTE }
                             ?: null.also {
                                 extra +=
                                     FieldError(
                                         "$LINES[$index].$KIND",
                                         FieldErrorCode.NOT_ALLOWED_VALUE,
-                                        mapOf("allowed" to PaymentLineKind.entries.map { k -> k.name }),
+                                        mapOf(
+                                            "allowed" to
+                                                PaymentLineKind.entries.filter { k -> k != PaymentLineKind.AJUSTE }.map { k -> k.name },
+                                        ),
                                     )
                             }
                     } ?: if (raw?.get(index)?.get(KIND)?.isNull == false) null else PaymentLineKind.APLICACION
@@ -362,6 +366,60 @@ internal class SupplierPaymentController(
                     else -> invoice?.let { PaymentLineCommand(it, amount, isr, reason) }
                 }
             }
+        // BR-PAY-043: at most 30 adjustment lines, each an account, a side, a description of 5 to 200 characters and an amount.
+        val adjustmentNodes = body?.get(ADJUSTMENTS)
+        val adjustments = mutableListOf<PaymentAdjustmentCommand>()
+        if (adjustmentNodes != null && !adjustmentNodes.isNull) {
+            if (!adjustmentNodes.isArray || adjustmentNodes.size() > MAX_ADJUSTMENTS) {
+                extra += FieldError(ADJUSTMENTS, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0, "max" to MAX_ADJUSTMENTS))
+            } else {
+                fields
+                    .objects(
+                        ADJUSTMENTS,
+                        MAX_ADJUSTMENTS,
+                        ACCOUNT_ID,
+                        SIDE,
+                        DESCRIPTION,
+                        AMOUNT,
+                        BRANCH_ID,
+                        COST_CENTER_ID,
+                        BUSINESS_LINE_ID,
+                        PROJECT_ID,
+                    )?.forEachIndexed { index, item ->
+                        val side =
+                            item.string(SIDE, required = true, maxLength = MAX_METHOD)?.let { value ->
+                                AdjustmentSide.entries.firstOrNull { it.name == value }
+                                    ?: null.also {
+                                        extra +=
+                                            FieldError(
+                                                "$ADJUSTMENTS[$index].$SIDE",
+                                                FieldErrorCode.NOT_ALLOWED_VALUE,
+                                                mapOf("allowed" to AdjustmentSide.entries.map { it.name }),
+                                            )
+                                    }
+                            }
+                        val account = item.uuid(ACCOUNT_ID)
+                        val description =
+                            item.string(
+                                DESCRIPTION,
+                                required = true,
+                                minLength = MIN_DESCRIPTION,
+                                maxLength = MAX_DESCRIPTION,
+                                trim = true,
+                                singleLine = true,
+                            )
+                        val amount = item.integer(AMOUNT, 1, MAX_AMOUNT)
+                        val branch = item.optionalUuid(BRANCH_ID)
+                        val costCenter = item.optionalUuid(COST_CENTER_ID)
+                        val businessLine = item.optionalUuid(BUSINESS_LINE_ID)
+                        val project = item.optionalUuid(PROJECT_ID)
+                        if (side != null && account != null && description != null && amount != null) {
+                            adjustments +=
+                                PaymentAdjustmentCommand(account, side, description, amount, branch, costCenter, businessLine, project)
+                        }
+                    }
+            }
+        }
         // BR-JRN-012: the entry credits the bank with the total, and a journal line is at most 1 000 000 000 000 cents.
         if ((parsed?.filterNotNull()?.sumOf { it.amount } ?: 0) > MAX_AMOUNT) {
             extra += FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("maxTotal" to MAX_AMOUNT))
@@ -380,6 +438,7 @@ internal class SupplierPaymentController(
             paymentDate = checkNotNull(paymentDate),
             notes = notes,
             lines = checkNotNull(parsed).map { checkNotNull(it) },
+            adjustments = adjustments,
         )
     }
 
@@ -443,6 +502,17 @@ internal class SupplierPaymentController(
         const val MAX_NOTES = 500
         const val MAX_REASON = 500
         const val MAX_LINES = 50
+        const val MAX_ADJUSTMENTS = 30
+        const val MIN_DESCRIPTION = 5
+        const val MAX_DESCRIPTION = 200
+        const val ADJUSTMENTS = "adjustments"
+        const val ACCOUNT_ID = "accountId"
+        const val SIDE = "side"
+        const val DESCRIPTION = "description"
+        const val BRANCH_ID = "branchId"
+        const val COST_CENTER_ID = "costCenterId"
+        const val BUSINESS_LINE_ID = "businessLineId"
+        const val PROJECT_ID = "projectId"
         const val MAX_AMOUNT = 1_000_000_000_000L
         val REFERENCE_FORMAT = Regex("^[A-Za-z0-9/ -]+$")
         val DATE_FORMAT = Regex("^\\d{4}-\\d{2}-\\d{2}$")

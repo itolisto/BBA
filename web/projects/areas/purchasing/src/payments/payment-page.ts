@@ -233,13 +233,20 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                       <dd class="amount" data-testid="payment-advances">Q {{ money(advancesOf(p)) }}</dd>
                     </div>
                   }
+                  @if (adjustmentsOf(p) !== 0) {
+                    <!-- Slice 14b-5 (BR-PAY-043): the adjustment debits less the credits move the bank amount. -->
+                    <div>
+                      <dt class="text-caption">{{ 'purchasing.paymentForm.adjustmentsNet' | translate }}</dt>
+                      <dd class="amount" data-testid="payment-adjustments-total">Q {{ money(adjustmentsOf(p)) }}</dd>
+                    </div>
+                  }
                   @if (p.isrTotal > 0) {
                     <div>
                       <dt class="text-caption">{{ 'purchasing.paymentPage.isrWithheld' | translate }}</dt>
                       <dd class="amount" data-testid="payment-isr">Q {{ money(p.isrTotal) }}</dd>
                     </div>
                   }
-                  @if (p.isrTotal > 0 || advancesOf(p) > 0) {
+                  @if (p.isrTotal > 0 || advancesOf(p) > 0 || adjustmentsOf(p) !== 0) {
                     <div>
                       <dt class="text-caption">{{ 'purchasing.paymentPage.net' | translate }}</dt>
                       <dd class="amount" data-testid="payment-net">Q {{ money(p.bankAmount) }}</dd>
@@ -287,7 +294,7 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
               </thead>
               <tbody>
                 @for (line of p.lines ?? []; track line.lineNo) {
-                  <tr [attr.data-line]="line.lineNo" [attr.data-invoice]="line.invoice?.number" [attr.data-advance]="line.advance?.number">
+                  <tr [attr.data-line]="line.lineNo" [attr.data-invoice]="line.invoice?.number" [attr.data-advance]="line.advance?.number" [attr.data-adjustment]="line.adjustment ? line.lineNo : null">
                     @if (line.invoice; as invoice) {
                       <th scope="row" class="invoice">
                         @if (canInvoices) {
@@ -323,6 +330,15 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                       <td class="cell-nowrap hide-xs">{{ date(advance.advanceDate) }}</td>
                       <td class="cell-nowrap hide-xs">—</td>
                       <td class="num cell-nowrap hide-xs">{{ money(advance.amount) }}</td>
+                      <td class="num cell-nowrap" data-testid="line-balance">—</td>
+                    } @else if (line.adjustment; as adjustment) {
+                      <!-- Slice 14b-5 (BR-PAY-043): an AJUSTE line is a treasury debit or credit on an account the preparer named. -->
+                      <th scope="row" class="invoice">
+                        <span class="mono" data-testid="adjustment-account">{{ adjustment.account.code }} {{ adjustment.account.name }}</span>
+                        <span class="caption text-secondary" data-testid="adjustment-description">{{ adjustment.description }}</span>
+                      </th>
+                      <td class="cell-nowrap hide-xs" colspan="2">{{ 'purchasing.paymentForm.side.' + adjustment.side | translate }}</td>
+                      <td class="num cell-nowrap hide-xs">—</td>
                       <td class="num cell-nowrap" data-testid="line-balance">—</td>
                     }
                     <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
@@ -604,6 +620,13 @@ export class PaymentPage {
   /** Slice 14c-1: what the payment's ANTICIPO lines pay, outside `total` (the invoices' part, BR-PAY-045). */
   protected advancesOf(p: SupplierPaymentResponse): number {
     return (p.lines ?? []).filter((line) => !!line.advance).reduce((sum, line) => sum + line.amount, 0);
+  }
+
+  /** BR-PAY-043: the adjustment debits less the credits, what they add to the bank amount. */
+  protected adjustmentsOf(p: SupplierPaymentResponse): number {
+    return (p.lines ?? [])
+      .filter((line) => !!line.adjustment)
+      .reduce((sum, line) => sum + (line.adjustment!.side === 'DEBITO' ? line.amount : -line.amount), 0);
   }
 
   protected money(cents: number): string {

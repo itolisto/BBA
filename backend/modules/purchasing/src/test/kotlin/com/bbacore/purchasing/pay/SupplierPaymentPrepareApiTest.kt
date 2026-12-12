@@ -125,7 +125,7 @@ class SupplierPaymentPrepareApiTest : AbstractApiTest() {
     fun `TC-PAY-008-05 supplier not active`() {
         val d = desk()
         val c = d.c
-        val supplier = c.supplier(method = "TRANSFERENCIA", bankVerified = true)
+        val supplier = c.supplier(method = "ELECTRONICO", bankVerified = true)
         val invoice = d.invoiceOf(50_000, supplier = supplier)
         val editor = d.person("supplier.read", "supplier.update")
         val version = editor.get("/api/v1/suppliers/$supplier").read<Number>("$.version")
@@ -133,7 +133,7 @@ class SupplierPaymentPrepareApiTest : AbstractApiTest() {
             .patch("/api/v1/suppliers/$supplier", """{"bankAccountNumber":"000-999999-1","bankVerified":true}""", "\"$version\"")
             .andExpect(status().isOk)
             .also { assertEquals("PENDIENTE_VALIDACION", it.read<String>("$.status")) }
-        val body = d.body(listOf(invoice to 50_000L), supplier = supplier, method = "TRANSFERENCIA")
+        val body = d.body(listOf(invoice to 50_000L), supplier = supplier, method = "ELECTRONICO")
         d
             .prepare(body)
             .refused(422, "PAY_SUPPLIER_NOT_ACTIVE")
@@ -161,7 +161,7 @@ class SupplierPaymentPrepareApiTest : AbstractApiTest() {
         val c = d.c
         val supplier = c.supplier(bankVerified = false)
         val invoice = d.invoiceOf(50_000, supplier = supplier)
-        listOf("TRANSFERENCIA", "ACH", "ELECTRONICO").forEach { method ->
+        listOf("ACH", "ELECTRONICO").forEach { method ->
             d
                 .prepare(d.body(listOf(invoice to 10_000L), supplier = supplier, method = method))
                 .refused(422, "PAY_BANK_NOT_VERIFIED")
@@ -185,14 +185,14 @@ class SupplierPaymentPrepareApiTest : AbstractApiTest() {
                 .also { assertEquals(first.read<String>("$.number"), it.read<String>("$.params.payment"), same) }
         }
         d.prepare(d.body(listOf(invoice to 10_000L), reference = "123", bank = c.otherBank)).andExpect(status().isCreated)
-        val supplier = c.supplier(method = "TRANSFERENCIA", bankVerified = true)
+        val supplier = c.supplier(method = "ELECTRONICO", bankVerified = true)
         val theirs = d.invoiceOf(50_000, supplier = supplier)
         d
-            .prepare(d.body(listOf(theirs to 10_000L), supplier = supplier, method = "TRANSFERENCIA", reference = "000123"))
+            .prepare(d.body(listOf(theirs to 10_000L), supplier = supplier, method = "ELECTRONICO", reference = "000123"))
             .andExpect(status().isCreated)
         // A transfer's reference keeps its format and is not compared.
         d
-            .prepare(d.body(listOf(theirs to 10_000L), supplier = supplier, method = "TRANSFERENCIA", reference = "TRF 000123"))
+            .prepare(d.body(listOf(theirs to 10_000L), supplier = supplier, method = "ELECTRONICO", reference = "TRF 000123"))
             .andExpect(status().isCreated)
         d.reject(firstId).andExpect(status().isOk)
         val again = d.prepared(d.body(listOf(invoice to 10_000L), reference = "123"))

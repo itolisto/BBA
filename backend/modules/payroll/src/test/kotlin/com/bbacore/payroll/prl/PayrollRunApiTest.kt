@@ -630,7 +630,7 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-025-01 voided by another person, TC-PRL-025-02 the preparer and a paid run are refused`() {
+    fun `TC-PRL-025-01 voided by another person, TC-PRL-025-02 the preparer is refused (the paid half is slice 20e's)`() {
         val c = Company()
         val period = c.guardPeriod()
         val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
