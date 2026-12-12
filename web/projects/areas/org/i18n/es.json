@@ -3,7 +3,8 @@
     "menu": {
       "series": "Series de numeración",
       "dimensions": "Dimensiones y centros de costo",
-      "company": "Empresa"
+      "company": "Empresa",
+      "backups": "Configuración y respaldos"
     },
     "series": {
       "title": "Series de numeración",
@@ -255,6 +256,45 @@
           "message": "Ninguna sucursal activa podrá emitir con él. Puede reactivarlo después.",
           "confirm": "Inactivar"
         }
+      }
+    },
+    "backups": {
+      "title": "Configuración y respaldos",
+      "subtitle": "Una copia de los datos de la empresa para guardarla o llevarla a otro sistema",
+      "loading": "Cargando respaldos…",
+      "started": "El respaldo está en preparación.",
+      "export": {
+        "heading": "Exportar datos",
+        "note": "Genera un archivo ZIP con un CSV por cada tabla de la empresa y un archivo manifest.json con los conteos. No incluye contraseñas, sesiones ni correos pendientes. El archivo se conserva siete días.",
+        "start": "Exportar datos",
+        "running": "Hay un respaldo en preparación."
+      },
+      "confirm": {
+        "title": "¿Exportar los datos de la empresa?",
+        "message": "Se preparará un ZIP con todos los datos de la empresa. Puede tardar unos minutos y se descarga desde esta página.",
+        "warning": "El archivo contiene información confidencial de la empresa. Guárdelo en un lugar seguro.",
+        "confirm": "Exportar"
+      },
+      "list": {
+        "heading": "Respaldos",
+        "emptyTitle": "Aún no hay respaldos",
+        "emptyBody": "Use \"Exportar datos\" para generar el primero.",
+        "requested": "Solicitado",
+        "state": "Estado",
+        "tables": "Tablas",
+        "rows": "Filas",
+        "size": "Tamaño",
+        "expires": "Vence",
+        "downloads": "Descargas",
+        "actions": "Acciones",
+        "download": "Descargar",
+        "progress": "{{done}} de {{total}} tablas"
+      },
+      "states": {
+        "PENDING": "En preparación",
+        "READY": "Listo",
+        "FAILED": "Falló",
+        "EXPIRED": "Vencido"
       }
     }
   }

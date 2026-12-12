@@ -45,6 +45,9 @@ internal class SimulatedFelCertifier(
     @Value("\${bba.fel.simulated.store:}") store: String,
 ) : FelCertifier,
     SimulatedCertifier {
+    /** BR-INT-013: the simulated certifier needs no issuer and no establishment on the DTE. */
+    override val real: Boolean get() = false
+
     init {
         // Production fails closed: never a simulated certifier there, whatever the setting says.
         check(!environment.acceptsProfiles(Profiles.of("prod")) && environment.acceptsProfiles(Profiles.of("dev | test"))) {

@@ -64,9 +64,34 @@
       "save": "Guardar cambios"
     },
     "profiles": {
-      "intro": "Los perfiles se asignan a los usuarios; su contenido no se edita aquí.",
+      "code": "Código",
+      "codeHint": "De 3 a 30 caracteres: letras mayúsculas, números y guion bajo; empieza con letra. No se cambia después.",
+      "copied": "Se creó el perfil {{name}}. Ajuste sus permisos.",
+      "copy": "Copiar perfil",
+      "copyIntro": "La copia empieza con los permisos de «{{name}}» y solo puede dar permisos que usted tiene.",
+      "copyTitle": "Copiar perfil",
+      "deactivate": "Desactivar",
+      "deactivateConfirm": {
+        "title": "¿Desactivar el perfil {{name}}?",
+        "message": "Dejará de ofrecerse al invitar o editar usuarios. Solo se puede desactivar si ningún usuario activo lo tiene.",
+        "confirm": "Desactivar"
+      },
+      "deactivated": "Se desactivó el perfil {{name}}.",
+      "edit": "Editar",
+      "editTitle": "Editar perfil",
+      "inactive": "Inactivo",
+      "intro": "Los perfiles se asignan a los usuarios. Los del sistema no se editan: se copian, y la copia se ajusta a la empresa.",
       "loading": "Cargando los perfiles…",
+      "matrixIntro": "Marque lo que el perfil permite. Los permisos que usted no tiene no se pueden agregar.",
+      "name": "Nombre",
       "none": "Ninguno de sus permisos corresponde todavía a una pantalla construida.",
+      "origin": {
+        "SEEDED": "Del sistema",
+        "CUSTOM": "Personalizado"
+      },
+      "reactivate": "Reactivar",
+      "reactivated": "Se reactivó el perfil {{name}}.",
+      "saved": "Se guardó el perfil {{name}}.",
       "users": "usuarios: {{count}}"
     },
     "resources": {

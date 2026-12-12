@@ -27,6 +27,9 @@ class StubFelCertifier(
 ) : FelCertifier {
     private val numbers = AtomicInteger()
 
+    /** Not a real certifier (BR-INT-013): the asset company has no profile or establishment, and this stub needs none. */
+    override val real: Boolean get() = false
+
     /** The code the certifier rejects every DTE with (BR-SAL-013), or null to certify. */
     @Volatile var rejectWith: String? = null
 

@@ -90,6 +90,26 @@
 | Related / Conflicts | BR-INT-009 (the lines), BR-INV-017 (for purchase), BR-PUR-008 (a line in the base unit, Unidad, 1, which it already allows), BR-INT-005 (the record unchanged), BR-SUP-007 (the NIT's normalisation) |
 | Last reviewed | 2026-12-10 |
 
+### BR-INT-013: An issuer complete before a real certifier
+| Field | Value |
+|---|---|
+| Statement | With a real FEL certifier configured (one whose `FelCertifier.real` is true; the simulated certifier is not), a sale is refused locally, before anything is posted, when the company has no profile (its NIT, legal name and fiscal address) or the sale's branch has no active establishment (`SAL_FEL_ISSUER_INCOMPLETE` 409, `missing`). The sale records at its issue the company's issuer data and the branch's establishment, and the DTE the certifier gets is built from that record on every attempt, so a later change of the profile never changes what a retry sends. A real certifier is selected by `bba.fel.certifier`; `infile` is not buildable until INFILE's mapping exists, and the application refuses to start while it is selected. A company's credentials are never in the database, a log or an export: `fel_certifier_setting` holds a reference to the secret store (`secret_ref`) and is never exported. With no certifier configured, production still fails closed (BR-INT-006) |
+| Source | Slice 23e list (G-51), decisions 1 and 2 taken under the standing decision of 2026-12-11 (the issuer snapshotted on the sale; credentials as a secret reference only), and ADR-0018 amendment 3. Claude's choices (Draft): the snapshot holds the trade name, DTE email, establishment name and address as well as the NIT, legal name and code, so the document sent is the document recorded |
+| Status | Draft |
+| Enforced by | UC-SAL-003 (E31; TC-SAL-003-85), TC-SAL-003-86; database: `sale_issuer_snapshot_ck`, `sale_establishment_snapshot_ck`, `sale_guard` (whole-row compare freezes the snapshot), `fel_certifier_setting` checks; slice 23e, built 2026-12-11 |
+| Related / Conflicts | BR-INT-006 (only a configured certifier), BR-ORG-003 (the establishment), BR-ORG-002 (the profile), BR-SAL-010 (the sale's FEL states), BR-INT-001 (a DTE valid once the certifier authorises it); ADR-0018 amendment 3. Not built, waiting for the contract (a-11, c-57): INFILE's mapping and signing, the contingency (BR-INT-002), the verification of the Draft parameters and the establishment code range |
+| Last reviewed | 2026-12-11 (slice 23e) |
+
+### BR-INT-011: The integrations centre
+| Field | Value |
+|---|---|
+| Statement | The integrations centre and the FEL queue only read: they retry, certify and change nothing (the worker retries on its own, ADR-0018). Each figure comes from its owner's read, never a copy of its SQL. Each card is shown only to a holder of the code that reads its screen (FEL `sale.read`, received DTEs `dte_import.read`, bank statements `bank.read`; the Banguat card to any session) and is otherwise absent, never zero (BR-REP-008). A connection not configured shows "No conectado". The queue lists the sales `PENDIENTE`, `ANULACION_PENDIENTE` and those the certifier rejected whose sale date is on or after today less 30 days, the window and the figure of "Por atender" (BR-SAL-013). |
+| Source | User, 2026-12-07 (c-135 b: one read-only page with a figure set per connection) and the 23c list, decision 2 (the queue lists the last 30 days' rejections, counted as BR-SAL-013's "Por atender" does), taken under the standing decision of 2026-12-11. Claude's choices (Draft): serving the endpoints from `reporting` so that no module edge is added |
+| Status | Draft |
+| Enforced by | UC-INT-015 (A1, A2; TC-INT-015-01, TC-INT-015-02), UC-INT-016 (TC-INT-016-01, TC-INT-016-02), slice 23c, built 2026-12-11 |
+| Related / Conflicts | BR-REP-008 (a figure only for who may read its list), BR-SAL-010 (the sale's FEL states), BR-INT-006 (no certifier: "No conectado"), BR-INT-003 (the Banguat card's lookup) |
+| Last reviewed | 2026-12-11 (slice 23c) |
+
 ### BR-INT-014: Correcting a stored exchange rate
 | Field | Value |
 |---|---|

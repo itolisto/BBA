@@ -111,6 +111,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'cash.configure'),
   ('ADMIN', 'cash.operate'),
   ('ADMIN', 'cash.read'),
+  ('ADMIN', 'company.export'),
   ('ADMIN', 'company.update'),
   ('ADMIN', 'customer.approve'),
   ('ADMIN', 'customer.block'),
@@ -193,6 +194,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'supplier_invoice.void'),
   -- Users and profiles (UC-AUTH-005..009, UC-AUTH-014), ADMIN only (user decision 2026-11-20).
   ('ADMIN', 'profile.read'),
+  ('ADMIN', 'profile.update'),
   ('ADMIN', 'user.create'),
   ('ADMIN', 'user.read'),
   ('ADMIN', 'user.update'),
@@ -604,7 +606,7 @@ BEGIN
     INSERT INTO profile_permission (tenant_id, profile_id, permission)
     SELECT t, p.id, s.permission
     FROM seed_profile_permission s
-    JOIN profile p ON p.tenant_id = t AND p.code = s.profile_code
+    JOIN profile p ON p.tenant_id = t AND p.code = s.profile_code AND p.origin = 'SEEDED'
     ON CONFLICT (tenant_id, profile_id, permission) DO NOTHING;
   END LOOP;
 END

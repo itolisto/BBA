@@ -87,6 +87,13 @@ The codes of the fixed assets (slice 19a, the user's approved 19 list, 2026-12-0
 | `AUTH_OWN_USER_CHANGE` | 422 | A user tried to change their own profile or active flag | `field` | BR-AUTH-009 | UC-AUTH-008 |
 | `AUTH_PASSWORD_INCORRECT` | 422 | The current password typed outside sign-in is wrong (counted against the address's password-check limit) | none | BR-AUTH-008 | UC-AUTH-010, UC-AUTH-013 |
 | `AUTH_PASSWORD_REUSED` | 422 | The new password is one of the person's last passwords | `history` (how many are kept) | BR-AUTH-002 | UC-AUTH-012, UC-AUTH-013 |
+| `AUTH_PERMISSION_NEEDS` | 422 | A code the profile would hold lacks the code it needs, or a code another still needs would be removed | `code`, `needs` | BR-AUTH-012 | UC-AUTH-017 |
+| `AUTH_PERMISSION_NOT_HELD` | 403 | The editor grants a code they do not hold (a copy copies it, an edit adds it) | `code` | BR-AUTH-013 | UC-AUTH-016, UC-AUTH-017 |
+| `AUTH_PERMISSION_UNKNOWN` | 422 | A code the backend does not declare | `code` | BR-AUTH-012 | UC-AUTH-017 |
+| `AUTH_PROFILE_CODE_TAKEN` | 409 | The code of the new profile is already one of the company's | `code` | BR-AUTH-012 | UC-AUTH-016 |
+| `AUTH_PROFILE_INACTIVE` | 422 | An inactive profile cannot be assigned, nor a user reactivated onto it | `profileId` | BR-AUTH-012 | UC-AUTH-007, UC-AUTH-008 |
+| `AUTH_PROFILE_IN_USE` | 409 | The profile has active users: it cannot be deactivated | `userCount` | BR-AUTH-012 | UC-AUTH-018 |
+| `AUTH_PROFILE_SEEDED` | 409 | A seeded profile never changes | none | BR-AUTH-012 | UC-AUTH-017..019 |
 | `AUTH_SESSION_EXPIRED` | 401 | Refresh refused: 4 h idle or 8 h absolute limit reached, or the token family was revoked | none | ADR-0006 | UC-AUTH-002 |
 | `AUTH_UNAUTHENTICATED` | 401 | No valid session | none | | every endpoint |
 | `AUTH_USER_NOT_PENDING` | 409 | The invitation cannot be sent again: the person already accepted, or the user is inactive | `status` | BR-AUTH-007 | UC-AUTH-009 |
@@ -238,6 +245,9 @@ The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014)
 |---|---|---|---|---|---|
 | `ORG_ESTABLISHMENT_CODE_TAKEN` | 409 | Another FEL establishment of the company has the code | `code` | BR-ORG-003 | UC-ORG-003 |
 | `ORG_ESTABLISHMENT_IN_USE` | 409 | An establishment an active branch points to cannot be made inactive | `branches` (their number) | BR-ORG-003 | UC-ORG-004 |
+| `ORG_EXPORT_EXPIRED` | 410 | The export's seven days have passed and its file is gone | none | BR-ORG-005 | UC-ORG-007 |
+| `ORG_EXPORT_NOT_READY` | 409 | The export is still being prepared or failed: there is no file to download | none | BR-ORG-004 | UC-ORG-007 |
+| `ORG_EXPORT_RUNNING` | 409 | An export of the company is already being prepared | none | BR-ORG-004 | UC-ORG-005 |
 
 ### PAY
 
@@ -432,6 +442,7 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 | `SAL_CUSTOMER_NOT_ACTIVE` | 422 | The sale's customer is not `ACTIVO` | `customer` (code), `status` | BR-CLI-001 | UC-SAL-003 |
 | `SAL_EXEMPTION_EXPIRED` | 422 | The customer is exempt from IVA and its exemption's validity ended before the sale's date | `validUntil` (ISO date) | BR-SAL-007 | UC-SAL-003 |
 | `SAL_FEL_CANCEL_REFUSED` | 422 | The certifier refused to cancel the sale's DTE; the sale stays certified | `felCode` (the certifier's code) | BR-SAL-001, BR-SAL-012 | UC-SAL-004 |
+| `SAL_FEL_ISSUER_INCOMPLETE` | 409 | With a real FEL certifier configured, the company has no profile or the sale's branch no active establishment, so the DTE cannot name its issuer; nothing is saved | `missing` (list of `ISSUER`, `ESTABLISHMENT`) | BR-INT-013, BR-ORG-003 | UC-SAL-003 |
 | `SAL_FEL_PENDING` | 409 | The sale is still pending certification and the certifier holds no DTE for it yet, so it cannot be voided | none | BR-SAL-012 | UC-SAL-004 |
 | `SAL_FINAL_CONSUMER_LIMIT` | 422 | A sale to the consumer final (`CF`) at or above the limit in force on its date | `limit`, `total` (cents) | BR-TAX-004 | UC-SAL-003 |
 | `SAL_CUSTOMER_NOTE_ABOVE_BALANCE` | 422 | An abono's application is above its target's open balance (a credit sale's or a cargo's), read under the targets' locks at the request and again at the approval (slice 15c) | `line` (1-based), `document` (its number), `balance`, `amount` (cents) | BR-SAL-036 | UC-SAL-029 (E6), UC-SAL-030 (E5) |

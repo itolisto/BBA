@@ -101,6 +101,7 @@ internal class SaleService(
     private val cashSessions: CashSessions,
     private val coSignatures: CoSignatures,
     private val quotes: QuoteService,
+    private val issuers: SaleIssuerSnapshot,
     private val advances: SaleAdvances,
     private val fixedAssets: ObjectProvider<FixedAssetSales>,
     private val audit: AuditWriter,
@@ -258,6 +259,10 @@ internal class SaleService(
         if (countedInCash && PosPermissions.CASH_OPERATE !in session.permissions) {
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PosPermissions.CASH_OPERATE))
         }
+
+        // E31 (23e, BR-INT-013): with a real certifier, the issuer and the branch's establishment must be known before anything is
+        // locked or posted; the snapshot is written with the sale (ADR-0018 amendment 3).
+        val issuer = issuers.take(command.branchId)
 
         // Step 3a (15a, BR-SAL-031): the quote the sale converts, locked before the sale's own locks; E24, E25.
         val quoteNumber = command.quoteId?.let { quotes.lockForSale(it, command.customerId) }
@@ -803,8 +808,10 @@ internal class SaleService(
                     "exemption_document, vat_rate_bp, subtotal, discount, discount_kind, discount_segment, " +
                     "segment_rate_bp, discount_cosignature_id, " +
                     "total, base_total, vat_total, goods_base, services_base, " +
-                    "line_count, notes, entry_id, cost_entry_id, quote_id, asset_sale, kind, advance_applied, advance_base, created_at, " +
-                    "created_by, updated_at, updated_by) " +
+                    "line_count, notes, entry_id, cost_entry_id, quote_id, asset_sale, kind, advance_applied, advance_base, " +
+                    "issuer_nit, issuer_legal_name, issuer_trade_name, issuer_fiscal_address, issuer_dte_email, " +
+                    "establishment_code, establishment_name, establishment_address, " +
+                    "created_at, created_by, updated_at, updated_by) " +
                     "VALUES (:id, :tenant, :number, :customer, :receiverNit, :receiverIdKind, :receiverName, :saleDate, :dueDate, " +
                     ":stockDate, " +
                     ":branch, :costCenter, " +
@@ -813,7 +820,9 @@ internal class SaleService(
                     ":exempt, :exemption, " +
                     ":rate, :subtotal, :discount, :discountKind, :discountSegment, :segmentRate, :discountProof, :total, " +
                     ":base, :vat, :goods, :services, :lineCount, :notes, :entry, :costEntry, :quote, :assetSale, :kind, :advanceApplied, " +
-                    ":advanceBase, :now, :user, :now, :user)",
+                    ":advanceBase, :issuerNit, :issuerLegalName, :issuerTradeName, :issuerAddress, :issuerEmail, " +
+                    ":establishmentCode, :establishmentName, :establishmentAddress, " +
+                    ":now, :user, :now, :user)",
             ).params(
                 mapOf(
                     "id" to id,
@@ -850,6 +859,14 @@ internal class SaleService(
                     "kind" to command.kind.name,
                     "advanceApplied" to advanceApplied,
                     "advanceBase" to advanceBase,
+                    "issuerNit" to issuer.issuer?.nit,
+                    "issuerLegalName" to issuer.issuer?.legalName,
+                    "issuerTradeName" to issuer.issuer?.tradeName,
+                    "issuerAddress" to issuer.issuer?.fiscalAddress,
+                    "issuerEmail" to issuer.issuer?.dteEmail,
+                    "establishmentCode" to issuer.establishment?.code,
+                    "establishmentName" to issuer.establishment?.name,
+                    "establishmentAddress" to issuer.establishment?.address,
                     "debit" to debitAccount,
                     "exempt" to customer.vatExempt,
                     "exemption" to if (customer.vatExempt) customer.exemptionDocument else null,

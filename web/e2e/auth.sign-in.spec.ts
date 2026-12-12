@@ -138,10 +138,14 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'number-series',
       // 23a (UC-ORG-001..004): "Empresa", under Configuración.
       'company',
+      // 23d (UC-ORG-005..007): "Configuración y respaldos", in place of its "Próximamente".
+      'settings-backups',
       'users',
       // 23a (UC-APR-001): "Planes de autorización", under Configuración.
       'approval-plans',
-      'audit-log'
+      'audit-log',
+      // 23c (UC-INT-016): "SAT / FEL / DTE", the FEL queue, for sale.read.
+      'fel-queue'
     ];
     expect(await menuIds(page)).toEqual([...built].sort());
   });

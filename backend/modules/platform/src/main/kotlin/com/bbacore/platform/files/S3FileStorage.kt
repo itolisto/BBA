@@ -21,10 +21,13 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import software.amazon.awssdk.core.exception.SdkException
+import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException
 import software.amazon.awssdk.services.s3.model.S3Exception
 import software.amazon.awssdk.services.s3.presigner.S3Presigner
+import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -150,6 +153,71 @@ internal class S3FileStorage(
         return rows.associate { it.part to StoredFile(it.id, it.part, it.contentType, it.size) }
     }
 
+    /**
+     * ADR-0019 amendment 3: three steps, never a connection across the upload. The `PENDING` row commits first (so a crash leaves a row
+     * the purge deletes with whatever object it names), the object is written outside any transaction, and a second transaction
+     * attaches the row. A failed write deletes the row and its object.
+     */
+    @Transactional(propagation = Propagation.NEVER)
+    override fun put(
+        tenant: UUID,
+        purpose: String,
+        ownerId: UUID,
+        askedBy: UUID,
+        name: String,
+        contentType: String,
+        path: Path,
+    ): StoredFile {
+        val size = Files.size(path)
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        val key = "t/$tenant/$purpose/$ownerId/$id"
+        tenantTransaction.execute(tenant) {
+            jdbc
+                .sql(
+                    "INSERT INTO stored_file (id, tenant_id, upload_id, part, purpose, owner_id, object_key, content_type, size, " +
+                        "expires_at, created_by) VALUES (:id, :tenant, :upload, :part, :purpose, :owner, :key, :type, :size, :expires, :by)",
+                ).param("id", id)
+                .param("tenant", tenant)
+                .param("upload", UuidV7.generate(now))
+                .param("part", name)
+                .param("purpose", purpose)
+                .param("owner", ownerId)
+                .param("key", key)
+                .param("type", contentType)
+                .param("size", size)
+                .param("expires", now.plus(PUT_TTL).toSqlTimestamp())
+                .param("by", askedBy)
+                .update()
+        }
+        try {
+            s3.putObject({ it.bucket(bucket.name).key(ownKey(key, tenant)).contentType(contentType) }, RequestBody.fromFile(path))
+        } catch (failure: SdkException) {
+            log.warn("The file store did not take a written file: {}", failure.javaClass.simpleName)
+            deleteObject(key, tenant, id)
+            tenantTransaction.execute(tenant) {
+                jdbc
+                    .sql(
+                        "DELETE FROM stored_file WHERE tenant_id = :tenant AND id = :id AND status = 'PENDING'",
+                    ).param("tenant", tenant)
+                    .param("id", id)
+                    .update()
+            }
+            throw ApiException(GenericErrorCode.SERVICE_UNAVAILABLE, headers = mapOf("Retry-After" to "5"))
+        }
+        tenantTransaction.execute(tenant) {
+            jdbc
+                .sql(
+                    "UPDATE stored_file SET status = 'ATTACHED', updated_at = :now, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND id = :id AND status = 'PENDING'",
+                ).param("now", clock.instant().toSqlTimestamp())
+                .param("tenant", tenant)
+                .param("id", id)
+                .update()
+        }
+        return StoredFile(id, name, contentType, size)
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     override fun release(fileIds: Collection<UUID>) {
         if (fileIds.isEmpty()) return
@@ -161,6 +229,23 @@ internal class S3FileStorage(
             ).param("now", now)
             .param("tenant", TenantContext.require())
             .param("ids", fileIds)
+            .update()
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun releaseOwned(
+        purpose: String,
+        ownerId: UUID,
+    ) {
+        val now = clock.instant().toSqlTimestamp()
+        jdbc
+            .sql(
+                "UPDATE stored_file SET status = 'RELEASED', released_at = :now, updated_at = :now, version = version + 1 " +
+                    "WHERE tenant_id = :tenant AND purpose = :purpose AND owner_id = :owner AND status = 'ATTACHED'",
+            ).param("now", now)
+            .param("tenant", TenantContext.require())
+            .param("purpose", purpose)
+            .param("owner", ownerId)
             .update()
     }
 
@@ -292,7 +377,7 @@ internal class S3FileStorage(
             presigner.presignGetObject { request ->
                 request.signatureDuration(FileStorage.DOWNLOAD_TTL).getObjectRequest {
                     it.bucket(bucket.name).key(ownKey(key))
-                    if (contentType == FileStorage.PDF) it.responseContentDisposition(ATTACHMENT)
+                    if (contentType == FileStorage.PDF || contentType == FileStorage.ZIP) it.responseContentDisposition(ATTACHMENT)
                 }
             }
         return DownloadLink(signed.url().toString(), expiresAt)
@@ -355,6 +440,9 @@ internal class S3FileStorage(
 
         /** How long after its expiry an unconfirmed upload waits for the purge (see [purge]). */
         val PENDING_GRACE: Duration = Duration.ofHours(1)
+
+        /** A server-side write's row expires after this unless the write is attached (ADR-0019 amendment 3). */
+        val PUT_TTL: Duration = Duration.ofHours(1)
     }
 }
 

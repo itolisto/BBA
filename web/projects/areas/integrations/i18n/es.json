@@ -2,7 +2,83 @@
   "integrations": {
     "menu": {
       "receivedDtes": "Base única SAT/FEL",
-      "itemMap": "Equivalencias de proveedor"
+      "itemMap": "Equivalencias de proveedor",
+      "felQueue": "SAT / FEL / DTE"
+    },
+    "centre": {
+      "title": "Centro de integraciones",
+      "subtitle": "El estado de cada conexión: el certificador FEL, los DTE recibidos de la SAT, los extractos del banco y el Banguat",
+      "loading": "Cargando el estado de las conexiones…",
+      "notConnected": "No conectado",
+      "sources": {
+        "BANGUAT": "Banguat",
+        "MANUAL": "Manual"
+      },
+      "fel": {
+        "title": "Facturación electrónica (FEL)",
+        "connection": {
+          "NONE": "No conectado",
+          "SIMULATED": "Simulado",
+          "CONNECTED": "Conectado"
+        },
+        "pending": "Esperando al certificador",
+        "cancellation": "Anulación pendiente",
+        "rejected": "Rechazadas",
+        "rejectedCaption": "Últimos {{days}} días",
+        "open": "Ver la cola FEL"
+      },
+      "dte": {
+        "title": "DTE recibidos (SAT)",
+        "alerts": "{{count}} archivos con alertas en los últimos {{days}} días",
+        "none": "Todavía no se ha importado ningún archivo.",
+        "rows": "{{count}} filas",
+        "open": "Ver los archivos importados"
+      },
+      "statements": {
+        "title": "Extractos bancarios",
+        "none": "No hay cuentas bancarias activas.",
+        "noStatement": "Sin extractos",
+        "status": {
+          "ABIERTO": "Abierto",
+          "CERRADO": "Cerrado"
+        },
+        "open": "Ver la conciliación bancaria"
+      },
+      "banguat": {
+        "title": "Banguat",
+        "latest": "Último tipo de cambio",
+        "noRate": "Sin tipo de cambio en los últimos 7 días",
+        "fetch": "Última consulta automática",
+        "open": "Ver los tipos de cambio"
+      }
+    },
+    "queue": {
+      "title": "Cola FEL",
+      "subtitle": "Las ventas que esperan al certificador o que este rechazó en los últimos 30 días",
+      "loading": "Cargando la cola…",
+      "emptyTitle": "No hay ventas esperando al certificador",
+      "emptyBody": "Cuando una venta quede pendiente de certificar o el certificador la rechace, aparecerá aquí.",
+      "state": "Estado",
+      "anyState": "Todos los estados",
+      "sale": "Venta",
+      "date": "Fecha",
+      "receiver": "Receptor",
+      "total": "Total",
+      "attempts": "Intentos",
+      "lastError": "Último error",
+      "next": "Próximo intento",
+      "since": "Desde",
+      "states": {
+        "PENDIENTE": "Pendiente de certificar",
+        "ANULACION_PENDIENTE": "Anulación pendiente",
+        "RECHAZADO": "Rechazada"
+      },
+      "errors": {
+        "UNREACHABLE": "El certificador no respondió",
+        "TIMEOUT": "Tiempo de espera agotado",
+        "CERTIFIER_ERROR": "Error del certificador",
+        "RECORD_FAILED": "No se pudo registrar la respuesta"
+      }
     },
     "common": {
       "cancel": "Cancelar",

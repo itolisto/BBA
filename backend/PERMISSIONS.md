@@ -62,6 +62,7 @@ New with the users and profiles use cases (increment 1, 2026-11-20); the prototy
 | Code | Meaning |
 |---|---|
 | `profile.read` | Read the company's profiles and what each grants (UC-AUTH-014) |
+| `profile.update` | Copy a profile as one of the company's own, change a custom profile's name and codes, deactivate and reactivate it (UC-AUTH-016..019, slice 23b, c-137 b); ADMIN only. It lets ADMIN grant a custom profile only the codes ADMIN holds (BR-AUTH-013), `audit.export` among them |
 | `user.create` | Invite a person to the company, and send the invitation again (UC-AUTH-007, UC-AUTH-009) |
 | `user.read` | Read the company's users (UC-AUTH-005, UC-AUTH-006) |
 | `user.update` | Change a user's name, profile or active flag (UC-AUTH-008) |
@@ -178,6 +179,7 @@ The company's profile and its FEL establishments (UC-ORG-002..004, slice 23a, th
 
 | Code | Meaning |
 |---|---|
+| `company.export` | Ask for the company's data as a ZIP of CSV files, list the exports and download one (UC-ORG-005, UC-ORG-006, UC-ORG-007; slice 23d, ADR-0026) |
 | `company.update` | Change the company profile, add an FEL establishment and change one (UC-ORG-002, UC-ORG-003, UC-ORG-004) |
 
 ### PAY
@@ -417,7 +419,7 @@ The exchange-rate code (UC-INT-010, slice 16a, the approved list `16-v231.md`, s
 
 The cash-session codes (UC-POS-001..006, the user's decision 2026-11-26 with the 7d list; seeded with the build of 7d, 2026-11-26: the grants in the tables above and `CAJERO` are in `db/seeds/020_demo_profiles.sql`, the cashiers `cajero@example.test` and `cajero2@example.test` in `030_demo_users.sql`): `cash.read` goes to `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER` and `AUDITOR`; `cash.operate` to the new `CAJERO`, and to `VENTAS_AUX`, `CONTADOR` and `ADMIN`, who take cash today, and to `TESORERIA` (the user's decision 2026-11-26, so the treasurer records cash receipts through its own session). A deposit of another person's session is voided by a holder of both `cash.read` and `cash.operate` (`TESORERIA`, `CONTADOR`, `ADMIN`), never its author (UC-POS-006, BR-APR-007). `CAJERO` holds what the counter's pickers and the sale need (`sale.create`, `sale.read`, `customer.read`, `product.read`, `stock.read`, `account.read` for the entry's preview and the dimensions the sales account proposes, `dimension.read`). **Claude's choice, for the user:** `CAJERO` also holds `receipt.create`, so a customer paying an invoice in cash at the counter is collected into the drawer (the prototype gated its receipt with the legacy `caja`, which CAJERO held, L1898), and `receipt.read`, which `receipt.create` assumes (the assumed grants above); without `bank.read` the cashier records cash receipts only (UC-SAL-009 E4). Since 7d a cash sale in Caja or by card, and a cash receipt, need the author's open session (BR-POS-004), so `TESORERIA` records its cash receipts through its own open session (it holds `cash.operate` since the user's decision of 2026-11-26). A deposit from a session names a bank account from the list the server gives the session's cashier, without `bank.read` (UC-POS-004, BR-POS-002). **Fix round of 7d (2026-11-26):** `cash.configure` is new, for `ADMIN` only (seeded in `020_demo_profiles.sql`): a code of its own rather than `account.update` (UseCase-POS.md, UC-POS-009 "Description"). A close above the company's limit is reviewed by a holder of `cash.read` and `cash.operate` who neither opened nor counted the session (UC-POS-007, BR-POS-007), the same profiles that void another person's deposit. The administrator holds every code; BR-APR-007 still bars the cashier who issued a sale or recorded a receipt from voiding it.
 
-`company.update` (UC-ORG-002..004, slice 23a, the user's decision 2026-12-07) goes to `ADMIN` only, through "every code"; the profile and its establishments are read by any session (UC-ORG-001), each establishment's branches only with `dimension.read`. Seeded (`db/seeds/020_demo_profiles.sql`).
+`company.export` (UC-ORG-005..007, slice 23d, decided under the standing decision of 2026-12-11) goes to `ADMIN` only, through "every code": the company's own data leaves the system, so which profile may hold the code is a decision of the company (BR-ORG-004). Seeded (`db/seeds/020_demo_profiles.sql`). `company.update` (UC-ORG-002..004, slice 23a, the user's decision 2026-12-07) goes to `ADMIN` only, through "every code"; the profile and its establishments are read by any session (UC-ORG-001), each establishment's branches only with `dimension.read`. Seeded (`db/seeds/020_demo_profiles.sql`).
 
 `audit.export` (UC-AUD-003, slice 23a, the user's decision 2026-12-07) goes to `ADMIN` only, through "every code", until a company may build its own profiles (slice 23b); `AUDITOR` keeps `audit.read` without it. Seeded (`db/seeds/020_demo_profiles.sql`).
 

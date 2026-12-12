@@ -69,6 +69,13 @@ internal data class ProfileResponse(
     val permissions: List<String>,
     /** Users of the profile that are not inactive (active or pending). */
     val userCount: Long,
+    /** `SEEDED` (the system's, never changes) or `CUSTOM` (a company's copy, UC-AUTH-016). */
+    val origin: String,
+    /** The profile a custom one was copied from; null for a seeded one. */
+    val basedOnId: UUID?,
+    /** An inactive profile is assigned to nobody (BR-AUTH-012). */
+    val active: Boolean,
+    val version: Long,
 )
 
 internal data class InviteCommand(
@@ -110,7 +117,11 @@ internal class UserService(
 
     @Transactional(readOnly = true)
     fun profiles(): ListResponse<ProfileResponse> =
-        ListResponse.ofAll(users.profiles().map { ProfileResponse(it.id, it.code, it.name, it.permissions, it.userCount) })
+        ListResponse.ofAll(
+            users.profiles().map {
+                ProfileResponse(it.id, it.code, it.name, it.permissions, it.userCount, it.origin, it.basedOnId, it.active, it.version)
+            },
+        )
 
     /** UC-AUTH-007. The answer is the same whether or not a person already had the email (A1, BR-AUTH-004). */
     @Transactional
@@ -121,7 +132,11 @@ internal class UserService(
         val now = clock.instant()
         val email = normaliseEmail(command.email)
         if (users.emailInUse(email)) throw fieldError("email", FieldErrorCode.NOT_UNIQUE) // E1
-        if (!users.profileExists(command.profileId)) throw fieldError("profileId", FieldErrorCode.REFERENCE_NOT_FOUND) // E2
+        when (users.profileActiveShared(command.profileId)) { // E2
+            null -> throw fieldError("profileId", FieldErrorCode.REFERENCE_NOT_FOUND)
+            false -> throw ApiException(AuthErrorCode.AUTH_PROFILE_INACTIVE, mapOf("profileId" to command.profileId)) // E6, BR-AUTH-012
+            true -> Unit
+        }
         val (identityId, hasPassword) = people.ensureIdentity(email) // step 6
         val userId = UuidV7.generate(now)
         try {
@@ -156,10 +171,22 @@ internal class UserService(
         users.lockUserChanges()
         val user = users.findForUpdate(id) ?: throw notFound() // E2
         if (user.version != expectedVersion) throw versionConflict(user.version) // E1
-        if (patch.profileId != null &&
-            !users.profileExists(patch.profileId)
+        if (patch.profileId != null) {
+            when (users.profileActiveShared(patch.profileId)) {
+                null -> throw fieldError("profileId", FieldErrorCode.REFERENCE_NOT_FOUND)
+                false -> throw ApiException(AuthErrorCode.AUTH_PROFILE_INACTIVE, mapOf("profileId" to patch.profileId)) // BR-AUTH-012
+                true -> Unit
+            }
+        }
+        // A user reactivated onto the profile it kept: that profile must still be active (BR-AUTH-012).
+        val keptProfile = user.profile?.id
+        if (patch.active == true &&
+            !user.active &&
+            patch.profileId == null &&
+            keptProfile != null &&
+            users.profileActiveShared(keptProfile) == false
         ) {
-            throw fieldError("profileId", FieldErrorCode.REFERENCE_NOT_FOUND)
+            throw ApiException(AuthErrorCode.AUTH_PROFILE_INACTIVE, mapOf("profileId" to keptProfile))
         }
         val profileChanged = patch.profileId != null && patch.profileId != user.profile?.id
         val deactivated = patch.active == false && user.active

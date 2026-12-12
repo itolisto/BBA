@@ -17,9 +17,27 @@ data class FelItem(
     val total: Long,
 )
 
+/** The issuer of a DTE as it was when the sale was issued (ADR-0018 amendment 3, BR-INT-013): the company's profile, snapshotted on the sale. */
+data class FelIssuer(
+    val nit: String,
+    val legalName: String,
+    val tradeName: String?,
+    val fiscalAddress: String,
+    val dteEmail: String?,
+)
+
+/** The SAT establishment a DTE is issued from, as its branch had it when the sale was issued (BR-ORG-003, BR-INT-013). */
+data class FelEstablishment(
+    val code: Int,
+    val name: String,
+    val address: String,
+)
+
 /**
  * The DTE of a sale (type FACT) as `sales` sends it to the certifier (ADR-0018). [reference] is the sale's id, the issuer's reference
- * that makes a retry safe: `find` answers whether the certifier already holds a DTE for it.
+ * that makes a retry safe: `find` answers whether the certifier already holds a DTE for it. [issuer] and [establishment] are what the
+ * sale recorded at its issue, null for a sale issued before slice 23e or while the company had no profile or the branch no
+ * establishment (the simulated certifier needs neither); a real certifier refuses to send a document without them (BR-INT-013).
  */
 data class FelDocument(
     val reference: UUID,
@@ -34,6 +52,8 @@ data class FelDocument(
     val items: List<FelItem>,
     val total: Long,
     val vat: Long,
+    val issuer: FelIssuer? = null,
+    val establishment: FelEstablishment? = null,
 )
 
 /** The certifier's authorisation of a DTE (BR-INT-001). */
@@ -115,6 +135,13 @@ class FelTimeoutException(
  * `SAL_CERTIFIER_NOT_CONFIGURED` (BR-INT-006): `sales` never falls back to a simulated certifier.
  */
 interface FelCertifier {
+    /**
+     * Whether this is a real certifier, one that sends the DTE to SAT's certifier (BR-INT-013): `sales` then refuses, before posting,
+     * a sale whose issuer or whose branch's establishment is incomplete (`SAL_FEL_ISSUER_INCOMPLETE`). The simulated certifier says
+     * `false` and nothing changes for it.
+     */
+    val real: Boolean get() = true
+
     fun certify(document: FelDocument): FelCertification
 
     fun cancel(
