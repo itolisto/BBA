@@ -1490,7 +1490,7 @@
         "supplierHint": "Solo proveedores del exterior activos",
         "importFile": "Expediente",
         "noFile": "Sin expediente",
-        "importFileHint": "Los expedientes abiertos del proveedor; la mercadería de uno espera a su DUCA",
+        "importFileHint": "Los expedientes del proveedor; la mercadería de uno abierto espera a su DUCA, y uno cerrado solo recibe costos, en su sucursal",
         "date": "Fecha del documento",
         "notes": "Notas",
         "waitsForDuca": "El expediente aún no tiene DUCA: la mercadería no se puede registrar hasta entonces; los costos sí.",

@@ -53,6 +53,7 @@ import { firstValueFrom, startWith } from 'rxjs';
 import {
   FIRST_IMPORT_DATE,
   MAX_DOCUMENT_LINES,
+  COST_RUBROS,
   MERCHANDISE,
   RUBROS,
   documentLineAmount,
@@ -109,7 +110,8 @@ type Line = ReturnType<typeof newLine>;
  * "Documento de importación" (UC-PAY-003 as revised by slices 16b and 16c; `/compras/importaciones/documento`, `?expediente=` from a
  * file's page): the invoice of a supplier from abroad, in US dollars, a non-FEL document with its support (BR-PAY-041) and no IVA
  * credit. Every line is an import line (`IMPORTACION`) with its rubro: the merchandise names its product, a cost names none. The
- * document may belong to one of the supplier's open import files (`importFileId`): its merchandise is then limited to the file's
+ * document may belong to one of the supplier's import files (`importFileId`; a closed file takes a cost only, at its own branch, which
+ * posts its own entry and never changes the close, BR-PUR-024): its merchandise is then limited to the file's
  * products and waits for the file's DUCA, which fixes its rate (BR-PUR-022); a cost is recorded at any time. The document posts in
  * quetzales at the stored rate of its date (the API answers when there is none, `PAY_RATE_MISSING`); the web shows dollars only.
  * One `Idempotency-Key` per document, renewed after a refusal.
@@ -176,7 +178,7 @@ type Line = ReturnType<typeof newLine>;
                 data-testid="document-branch"
                 [label]="'purchasing.imports.branch' | translate"
                 [control]="branchId"
-                [options]="list('branches')"
+                [options]="branchChoices()"
               />
               <bba-field
                 class="dte"
@@ -281,7 +283,7 @@ type Line = ReturnType<typeof newLine>;
                         data-testid="line-rubro"
                         [label]="'purchasing.imports.rubro.name' | translate"
                         [control]="row.controls.rubro"
-                        [options]="rubroOptions"
+                        [options]="rubroChoices()"
                       />
                     </td>
                     <td>
@@ -539,8 +541,21 @@ export class ImportDocumentPage implements OnInit {
   private readonly lineChanges = toSignal(this.lines.valueChanges.pipe(startWith(null)));
 
   protected readonly fileOptions = computed<SelectOption[]>(() =>
-    this.openFiles().map((file) => ({ value: file.id, label: `${file.number}${file.shipmentRef ? ` · ${file.shipmentRef}` : ''}` }))
+    this.openFiles().map((file) => ({
+      value: file.id,
+      label: `${file.number}${file.shipmentRef ? ` · ${file.shipmentRef}` : ''}${file.status === 'CERRADO' ? ` · ${this.t('imports.states.CERRADO')}` : ''}`
+    }))
   );
+  /** BR-PUR-024: a closed file takes a cost only, at its own branch; the close never changes. */
+  protected readonly afterClose = computed(() => this.chosenFile()?.status === 'CERRADO');
+  protected readonly rubroChoices = computed(() =>
+    this.afterClose() ? this.rubroOptions.filter((option) => option.value !== MERCHANDISE) : this.rubroOptions
+  );
+  protected readonly branchChoices = computed(() => {
+    const file = this.chosenFile();
+    const branches = this.list('branches');
+    return file?.status === 'CERRADO' ? branches.filter((option) => option.value === file.branchId) : branches;
+  });
   /** BR-PUR-022: with a file chosen the merchandise is one of its products. */
   protected readonly productChoices = computed(() => {
     const choices = this.choices();
@@ -583,7 +598,7 @@ export class ImportDocumentPage implements OnInit {
     if (!id || !this.session.can('import_file.read')) return;
     try {
       const file = await firstValueFrom(this.api.getImportFile({ path: { id } }));
-      if (file.status !== 'ABIERTO') return;
+      if (file.status !== 'ABIERTO' && file.status !== 'CERRADO') return;
       this.supplierId.setValue(file.supplierId, { emitEvent: false });
       await this.supplierChanged(file.supplierId, file);
       this.importFileId.setValue(file.id, { emitEvent: false });
@@ -606,7 +621,7 @@ export class ImportDocumentPage implements OnInit {
     if (!id || !this.session.can('import_file.read')) return;
     try {
       const answer = await firstValueFrom(
-        this.api.listImportFiles({ query: { supplierId: id, status: ['ABIERTO'], sort: '-fileDate', size: 100 } })
+        this.api.listImportFiles({ query: { supplierId: id, status: ['ABIERTO', 'CERRADO'], sort: '-fileDate', size: 100 } })
       );
       if (this.supplierId.value === id) this.openFiles.set(answer.items);
     } catch {
@@ -625,7 +640,13 @@ export class ImportDocumentPage implements OnInit {
       const file = await firstValueFrom(this.api.getImportFile({ path: { id } }));
       if (this.importFileId.value !== id) return;
       this.chosenFile.set(file);
-      if (!this.branchId.value && this.list('branches').some((option) => option.value === file.branchId))
+      if (file.status === 'CERRADO') {
+        // A cost after the close: no merchandise, at the file's branch (BR-PUR-024).
+        for (const row of this.lines.controls) {
+          if (row.controls.rubro.value === MERCHANDISE) row.controls.rubro.setValue(COST_RUBROS[0]);
+        }
+        if (this.list('branches').some((option) => option.value === file.branchId)) this.branchId.setValue(file.branchId);
+      } else if (!this.branchId.value && this.list('branches').some((option) => option.value === file.branchId))
         this.branchId.setValue(file.branchId);
     } catch (error) {
       const failure = toApiError(error);

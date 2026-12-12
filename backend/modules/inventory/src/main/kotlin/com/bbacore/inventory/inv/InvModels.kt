@@ -38,6 +38,10 @@ internal enum class MovementKind {
     /** A supplier's credit note's return of purchased stock and its void (BR-PAY-049, slice 14d-1), written by `StockEntries`. */
     DEVOLUCION_COMPRA,
     ANULACION_DEVOLUCION_COMPRA,
+
+    /** A cost that arrives after an import's close and its void (BR-PUR-024, slice 16e-a): a value only, no quantity. */
+    COSTO_POSTERIOR,
+    ANULACION_COSTO_POSTERIOR,
 }
 
 @Schema(description = "A branch as inventory shows it")

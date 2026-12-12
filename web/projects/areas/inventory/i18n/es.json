@@ -36,7 +36,9 @@
       "AJUSTE_ENTRADA": "Ajuste de inventario: entrada",
       "AJUSTE_SALIDA": "Ajuste de inventario: salida",
       "DEVOLUCION_COMPRA": "Devolución de compra",
-      "ANULACION_DEVOLUCION_COMPRA": "Anulación de devolución de compra"
+      "ANULACION_DEVOLUCION_COMPRA": "Anulación de devolución de compra",
+      "COSTO_POSTERIOR": "Costo posterior de importación",
+      "ANULACION_COSTO_POSTERIOR": "Anulación de costo posterior"
     },
     "transferStatus": {
       "PENDIENTE": "Pendiente",
