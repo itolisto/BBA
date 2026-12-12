@@ -183,6 +183,52 @@ internal class ExchangeRateService(
         return created.response(actors.namesOf(setOfNotNull(created.createdBy)))
     }
 
+    /**
+     * UC-INT-010 A2 (BR-INT-015, ADR-0027): the rate Banguat's fetch brought, stored as `BANGUAT` by the system for the bound company
+     * unless its date already has a live rate (a typed one stays). True when it stored one. Called by [BanguatRateJob] in the
+     * company's own transaction.
+     */
+    @Transactional
+    fun recordFetched(fetched: BanguatRate): Boolean {
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        val inserted =
+            jdbc
+                .sql(
+                    "INSERT INTO exchange_rate (id, tenant_id, currency, rate_date, rate, source, source_note, created_at, " +
+                        "created_by, updated_at, updated_by) " +
+                        "SELECT :id, :tenant, 'USD', :date, :rate, 'BANGUAT', NULL, :now, NULL, :now, NULL " +
+                        // A date that ever had a rate, voided or not, is left alone: a person's void of one is final for the day.
+                        "WHERE NOT EXISTS (SELECT 1 FROM exchange_rate WHERE tenant_id = :tenant AND currency = 'USD' " +
+                        "AND rate_date = :date) " +
+                        "ON CONFLICT (tenant_id, currency, rate_date) WHERE status = 'ACTIVE' DO NOTHING",
+                ).param("id", id)
+                .param("tenant", TenantContext.require())
+                .param("date", fetched.date)
+                .param("rate", fetched.rate)
+                .param("now", now.toSqlTimestamp())
+                .update()
+        if (inserted == 0) return false
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.System,
+                action = "exchange_rate.create",
+                entityType = ENTITY,
+                entityId = id,
+                after =
+                    mapOf(
+                        "currency" to "USD",
+                        "rateDate" to fetched.date.toString(),
+                        "rate" to text(fetched.rate),
+                        "source" to RateSource.BANGUAT.name,
+                        "sourceNote" to null,
+                        "fetched" to true,
+                    ),
+            ),
+        )
+        return true
+    }
+
     /** `ledger.api.ExchangeRates` (BR-INT-003): one backward step of the unique key, within the window. */
     @Transactional(readOnly = true)
     override fun on(

@@ -1030,6 +1030,8 @@ The api tests live in `reporting`. They post through the modules' APIs (entries,
 
 **Revised with slices 20 and 21 (designed 2026-12-11):** the lines `PAYROLL_NOVELTIES_TO_VALIDATE` (`payroll.validate`, periods with rows or novedades not validated, whose contributors do not include the person; 20c's data, shown from 20d), `PAYROLL_RUN_APPROVAL` (`payroll.approve`), `PAYROLL_RUN_TO_PAY` (`payroll.pay`) and `BILLING_TO_REVIEW` (`billing.review`, 21a), read through the owners' `api` (BR-PRL-037).
 
+**Revision, slice 16e (2026-12-12):** "Por atender" gains the line `IMPORT_CLOSE_APPROVAL`, "Cierres de importación por aprobar" (UC-PUR-028), for a holder of `import_file.approve` and `import_file.read`: the import files `CIERRE_SOLICITADO` whose close round the person did not request, counted by the approval engine like the payments to SAT (`Approvals.open`, subject `IMPORT_CLOSE`); it opens "Importaciones" filtered on the state (`/compras/importaciones?estado=CIERRE_SOLICITADO`). Tests: PendingApiTest and DashboardGatesApiTest.
+
 **Revision, slice 14a (2026-12-10):** With slice 14a stage 3 "Por atender" gains the line `SAT_PAYMENT_APPROVAL`, "Pagos a SAT por aprobar" (UC-PAY-021), for a holder of `payment.approve`, the payments to SAT `PENDIENTE_APROBACION` that the person did not prepare; the control centre counts the open `SAT_PAYMENT` rounds among the rounds by subject.
 
 **Prototype:** none (no pending-work item on any screen; checked again for the two lines of slice 12c, 2026-12-07: V136's "Inicio", `homeExecutive` L6016-6038, counts neither invoices waiting for an authorisation nor revised orders). The Panel's "Alertas de stock" (`alertasStock` L1296-1303) is its nearest element (parity table "Panel de Control").

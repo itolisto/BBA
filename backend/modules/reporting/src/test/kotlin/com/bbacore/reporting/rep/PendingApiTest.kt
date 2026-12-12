@@ -157,12 +157,17 @@ class PendingApiTest : AbstractApiTest() {
         // (SupplierPaymentApproveApiTest, TransferApiTest, StockAdjustmentApprovalApiTest).
         c.openRound("PAYMENT", c.userId(p))
         c.openRound("SAT_PAYMENT", c.userId(p))
+        val i = c.client("import_file.read", "import_file.approve")
+        val j = c.client("import_file.read", "import_file.approve")
+        c.openRound("IMPORT_CLOSE", c.userId(i))
         c.openRound("STOCK_TRANSFER", c.userId(l))
         c.openRound("STOCK_ADJUSTMENT", c.userId(r))
         assertEquals(0L to 1L, p.count("PAYMENT_APPROVAL"))
         assertEquals(1L to 1L, q.count("PAYMENT_APPROVAL"))
         assertEquals(0L to 1L, p.count("SAT_PAYMENT_APPROVAL"), "the preparer of the payment to SAT")
         assertEquals(1L to 1L, q.count("SAT_PAYMENT_APPROVAL"))
+        assertEquals(0L to 1L, i.count("IMPORT_CLOSE_APPROVAL"), "the requester of the close")
+        assertEquals(1L to 1L, j.count("IMPORT_CLOSE_APPROVAL"))
         assertEquals(0L to 1L, l.count("STOCK_TRANSFER_APPROVAL"))
         assertEquals(1L to 1L, m.count("STOCK_TRANSFER_APPROVAL"))
         assertEquals(0L to 1L, r.count("STOCK_ADJUSTMENT_APPROVAL"), "the requester")
@@ -388,6 +393,7 @@ class PendingApiTest : AbstractApiTest() {
                             listOf(
                                 "PAYMENT_APPROVAL",
                                 "SAT_PAYMENT_APPROVAL",
+                                "IMPORT_CLOSE_APPROVAL",
                                 "BUDGET_APPROVAL",
                                 "FIXED_ASSET_MOVEMENT_APPROVAL",
                                 "STOCK_ADJUSTMENT_APPROVAL",
