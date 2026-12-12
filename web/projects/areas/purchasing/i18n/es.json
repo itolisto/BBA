@@ -11,7 +11,8 @@
       "advances": "Anticipos",
       "supplierRegularisations": "Regularizaciones",
       "employeeAdvances": "Anticipos a empleados",
-      "expenseReports": "Liquidaciones de gastos"
+      "expenseReports": "Liquidaciones de gastos",
+      "supplierCreditNotes": "Notas de crédito"
     },
     "list": {
       "title": "Órdenes de compra",
@@ -349,7 +350,8 @@
       "advanceIsr": "ISR retenido al aplicarlo: Q {{isr}}, por recuperar en el anticipo.",
       "independent": "Independiente del anticipo del proveedor",
       "openImportFile": "Ver el expediente",
-      "inImportFile": "Pertenece a un expediente de importación"
+      "inImportFile": "Pertenece a un expediente de importación",
+      "creditNote": "Registrar nota de crédito"
     },
     "differences": {
       "heading": "Diferencias con la orden",
@@ -1884,6 +1886,94 @@
         "rejected": "Se rechazó el pago.",
         "voided": "Se anuló el pago."
       }
+    },
+    "creditNoteStatus": {
+      "CONTABILIZADA": "Contabilizada",
+      "ANULADA": "Anulada"
+    },
+    "creditNoteLineKind": {
+      "DEVOLUCION": "Devolución",
+      "IMPORTE": "Rebaja de importe"
+    },
+    "creditNote": {
+      "date": "Fecha",
+      "number": "Número",
+      "supplier": "Proveedor",
+      "invoice": "Factura",
+      "total": "Total",
+      "statusColumn": "Estado",
+      "entry": "Partida",
+      "dte": "DTE",
+      "dteSeries": "Serie del DTE",
+      "dteNumber": "Número del DTE",
+      "authorization": "Autorización del DTE (opcional)",
+      "stockDate": "Fecha de salida de inventario",
+      "reason": "Motivo (opcional)",
+      "base": "Base",
+      "vat": "IVA",
+      "applied": "Aplicado a la factura",
+      "debit": "Saldo a favor de la empresa",
+      "lineNo": "No.",
+      "lineKind": "Tipo",
+      "description": "Descripción",
+      "quantity": "Cantidad",
+      "amount": "Monto"
+    },
+    "creditNotes": {
+      "title": "Notas de crédito",
+      "subtitle": "Lo que los proveedores acreditan sobre facturas ya contabilizadas.",
+      "status": "Estado",
+      "search": "Buscar por número",
+      "from": "Desde",
+      "to": "Hasta",
+      "loading": "Cargando las notas de crédito…",
+      "emptyTitle": "No hay notas de crédito",
+      "emptyBody": "Una nota de crédito se registra desde la página de una factura contabilizada."
+    },
+    "creditNotePage": {
+      "loading": "Cargando la nota de crédito…",
+      "back": "Volver a las notas de crédito",
+      "subtitle": "Nota de crédito de {{supplier}} sobre la factura {{invoice}}",
+      "void": "Anular",
+      "voidBarred": "Usted registró esta nota: debe anularla otra persona.",
+      "voided": "Anulada el {{date}} por {{name}}. Motivo: {{reason}}",
+      "data": "Datos de la nota",
+      "accounting": "Contabilidad",
+      "reversal": "Partida de reversión",
+      "lines": "Líneas de la nota",
+      "trail": "Registrada por {{name}} el {{created}}.",
+      "done": "Se anuló la nota de crédito {{number}}.",
+      "advice": {
+        "JRN_PERIOD_CLOSED": "El período {{period}} está cerrado: la nota se podrá anular cuando se abra.",
+        "JRN_PERIOD_MISSING": "No hay período contable abierto para la fecha de la anulación."
+      },
+      "confirm": {
+        "title": "¿Anular la nota de crédito {{number}}?",
+        "message": "Se reversará su partida {{entry}}, la factura {{invoice}} volverá a deber lo que la nota aplicó y los bienes devueltos regresarán al inventario a su costo.",
+        "warning": "La anulación no se puede deshacer. Quien registró la nota no puede anularla.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular"
+      }
+    },
+    "creditNoteForm": {
+      "title": "Registrar nota de crédito",
+      "subtitle": "Un proveedor acredita bienes devueltos o un importe rebajado sobre una factura contabilizada.",
+      "back": "Volver",
+      "loading": "Cargando la factura…",
+      "missingTitle": "Falta la factura",
+      "missingBody": "Abra una factura contabilizada y use «Registrar nota de crédito».",
+      "notPosted": "Esta factura no está contabilizada: solo se acredita una factura contabilizada.",
+      "invoice": "Factura que se acredita",
+      "lines": "Líneas que se acreditan",
+      "noLines": "La factura no tiene líneas de inventario ni de gasto que se puedan acreditar.",
+      "pick": "Línea {{no}}: {{description}} ({{kind}})",
+      "quantity": "Cantidad devuelta",
+      "amount": "Importe con IVA",
+      "document": "Documento de la nota",
+      "linesIncomplete": "Marque al menos una línea y escriba su cantidad o su importe.",
+      "cancel": "Cancelar",
+      "save": "Registrar nota de crédito",
+      "done": "Se registró la nota de crédito {{number}}."
     }
   }
 }

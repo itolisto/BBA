@@ -20,6 +20,9 @@ import { InvoiceAndPayPage } from './payments/invoice-and-pay-page';
 import { PaymentFormPage } from './payments/payment-form-page';
 import { PaymentPage } from './payments/payment-page';
 import { PaymentsPage } from './payments/payments-page';
+import { CreditNoteFormPage } from './credit-notes/credit-note-form-page';
+import { CreditNotePage } from './credit-notes/credit-note-page';
+import { CreditNotesPage } from './credit-notes/credit-notes-page';
 import { EmployeeAdvancePage } from './employees/employee-advance-page';
 import { EmployeeAdvancesPage } from './employees/employee-advances-page';
 import { EmployeePaymentFormPage } from './employees/employee-payment-form-page';
@@ -89,5 +92,9 @@ export const PURCHASING_ROUTES: Routes = [
   { path: 'pagos-empleados/:id', component: EmployeePaymentPage, canActivate: [requirePermission('payment.read')] },
   { path: 'liquidaciones', component: ExpenseReportsPage, canActivate: [requirePermission('advance.read')] },
   { path: 'liquidaciones/nueva', component: ExpenseReportFormPage, canActivate: [requirePermission('expense_report.create')] },
-  { path: 'liquidaciones/:id', component: ExpenseReportPage, canActivate: [requirePermission('advance.read')] }
+  { path: 'liquidaciones/:id', component: ExpenseReportPage, canActivate: [requirePermission('advance.read')] },
+  // Slice 14d-1: the suppliers' credit notes (UC-PAY-050..053).
+  { path: 'notas-de-credito', component: CreditNotesPage, canActivate: canReadInvoices },
+  { path: 'notas-de-credito/nueva', component: CreditNoteFormPage, canActivate: canPostInvoices },
+  { path: 'notas-de-credito/:id', component: CreditNotePage, canActivate: canReadInvoices }
 ];

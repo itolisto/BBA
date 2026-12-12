@@ -90,6 +90,15 @@ export const PURCHASING_MENU: MenuGroup = {
       route: '/compras/liquidaciones',
       permission: 'advance.read',
       group: 'payables'
+    },
+    {
+      // Slice 14d-1 (UC-PAY-051): the suppliers' credit notes, in "Cuentas por pagar".
+      id: 'supplier-credit-notes',
+      label: 'purchasing.menu.supplierCreditNotes',
+      icon: 'undo',
+      route: '/compras/notas-de-credito',
+      permission: 'supplier_invoice.read',
+      group: 'payables'
     }
   ]
 };
