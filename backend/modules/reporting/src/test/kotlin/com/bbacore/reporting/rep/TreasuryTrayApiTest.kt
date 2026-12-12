@@ -1,6 +1,7 @@
 package com.bbacore.reporting.rep
 
 import com.bbacore.reporting.rep.Dash.Companion.CAPITAL
+import com.bbacore.reporting.rep.Dash.Companion.CASH
 import com.bbacore.testsupport.AbstractApiTest
 import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -12,6 +13,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.UUID
 
 /**
  * UC-REP-025, the treasury tray (slice 14g, BR-TRE-025): each kind gated by its document's own read code. The clock is at
@@ -45,6 +47,101 @@ class TreasuryTrayApiTest : AbstractApiTest() {
                 .response.contentAsString,
             "$.id",
         )
+
+    /**
+     * Slice 14e: a deposit in transit of [amount] on [date] from a session and its confirmation, as rows of the owner with the
+     * triggers off, each row's entry a manual one: credited in full on [bank]'s account from a statement line of its own when
+     * [credited], else never credited (`NO_ACREDITADO`, borne by the company). The deposit's and the confirmation's ids.
+     */
+    private fun Dash.transitDeposit(
+        date: LocalDate,
+        amount: Long,
+        credited: Boolean = false,
+    ): Pair<UUID, UUID> {
+        val cashier = UUID.randomUUID()
+        val session = sessionInReview(cashier, UUID.randomUUID(), date)
+        val deposit = UUID.randomUUID()
+        val confirmation = UUID.randomUUID()
+        val sent = post(date.toString(), TRANSIT, CASH, amount)
+        val confirmed = post(date.toString(), if (credited) "111020101" else DIFFERENCE, TRANSIT, amount)
+        val statement = UUID.randomUUID()
+        val line = UUID.randomUUID()
+        val confirmationRow =
+            if (credited) {
+                "INSERT INTO cash_deposit_confirmation (id, tenant_id, cash_deposit_id, cashier_id, kind, statement_line_id, " +
+                    "bank_account_id, bank_ledger_account_id, confirmation_date, credited_amount, difference, entry_id, created_by) " +
+                    "VALUES ('$confirmation', '$tenant', '$deposit', '$cashier', 'ACREDITADO', '$line', '$bank', " +
+                    "'${id("111020101")}', '$date', $amount, 0, '$confirmed', '${UUID.randomUUID()}')"
+            } else {
+                "INSERT INTO cash_deposit_confirmation (id, tenant_id, cash_deposit_id, cashier_id, kind, confirmation_date, " +
+                    "credited_amount, difference, shortage_bearer, difference_account_id, reason, entry_id, created_by) VALUES " +
+                    "('$confirmation', '$tenant', '$deposit', '$cashier', 'NO_ACREDITADO', '$date', 0, ${-amount}, 'COMPANY', " +
+                    "'${id(DIFFERENCE)}', 'El banco no lo registró', '$confirmed', '${UUID.randomUUID()}')"
+            }
+        if (credited) {
+            owner(
+                "ALTER TABLE bank_statement DISABLE TRIGGER USER",
+                "ALTER TABLE bank_statement_line DISABLE TRIGGER USER",
+                "INSERT INTO bank_statement (id, tenant_id, bank_account_id, year, month, is_first, opening_balance) " +
+                    "VALUES ('$statement', '$tenant', '$bank', ${date.year}, ${date.monthValue}, true, 0)",
+                "INSERT INTO bank_statement_line (id, tenant_id, statement_id, bank_account_id, kind, batch_no, position, line_date, " +
+                    "amount, dedupe_key, source, created_by) VALUES ('$line', '$tenant', '$statement', '$bank', 'MOVIMIENTO', 1, 1, " +
+                    "'$date', $amount, '$date|$amount|BOL|1', 'MANUAL', '${UUID.randomUUID()}')",
+                "ALTER TABLE bank_statement_line ENABLE TRIGGER USER",
+                "ALTER TABLE bank_statement ENABLE TRIGGER USER",
+            )
+        }
+        owner(
+            "ALTER TABLE cash_deposit DISABLE TRIGGER USER",
+            "ALTER TABLE cash_deposit_confirmation DISABLE TRIGGER USER",
+            "INSERT INTO cash_deposit (id, tenant_id, cash_session_id, bank_account_id, debit_account_id, credit_account_id, " +
+                "deposit_date, amount, slip_reference, status, entry_id, created_by, in_transit) VALUES ('$deposit', '$tenant', " +
+                "'$session', '$bank', '${id(TRANSIT)}', '${id(CASH)}', '$date', $amount, 'BOL-TRANSITO', 'CONFIRMADO', '$sent', " +
+                "'$cashier', true)",
+            confirmationRow,
+            "ALTER TABLE cash_deposit_confirmation ENABLE TRIGGER USER",
+            "ALTER TABLE cash_deposit ENABLE TRIGGER USER",
+        )
+        return deposit to confirmation
+    }
+
+    @Test
+    fun `TC-REP-025-05 a deposit in transit moves cash within the company, its confirmation is the bank's side (slice 14e)`() {
+        val c = company()
+        val (deposit, confirmation) = c.transitDeposit(LocalDate.parse("2026-11-16"), 40_000)
+        val json = c.client("cash.read").get(PATH).json()
+        assertEquals(
+            listOf(deposit.toString(), confirmation.toString()),
+            JsonPath.read<List<String>>(json, "$.items[*].id"),
+            "same day: by kind, the deposit before its confirmation",
+        )
+        assertEquals(listOf("CASH_DEPOSIT", "CASH_DEPOSIT_CONFIRMATION"), JsonPath.read<List<String>>(json, "$.items[*].kind"))
+        // Never credited, the deposit's amount leaves the cash; the deposit itself is a transfer to the transit account, its
+        // intended bank named only as the destination, so it is listed under that bank but never as the bank's own.
+        assertEquals(listOf("TRASPASO", "SALIDA"), JsonPath.read<List<String>>(json, "$.items[*].direction"))
+        assertEquals(listOf(40_000L, 40_000L), JsonPath.read<List<Number>>(json, "$.items[*].amount").map { it.toLong() })
+        assertEquals(listOf("CONFIRMADO", "REGISTRADA"), JsonPath.read<List<String>>(json, "$.items[*].documentStatus"))
+        assertEquals(listOf(null, null), JsonPath.read<List<Map<String, Any?>>>(json, "$.items").map { it["bankAccount"] })
+        val underBank = c.client("cash.read").get(PATH, "bankAccountId" to c.bank.toString()).json()
+        assertEquals(listOf(deposit.toString()), JsonPath.read<List<String>>(underBank, "$.items[*].id"), "by its destination")
+    }
+
+    @Test
+    fun `TC-REP-025-06 a credited deposit's confirmation is the collection on the bank credited (slice 14e)`() {
+        val c = company()
+        val (deposit, confirmation) = c.transitDeposit(LocalDate.parse("2026-11-16"), 25_000, credited = true)
+        val json = c.client("cash.read").get(PATH, "kind" to "CASH_DEPOSIT_CONFIRMATION").json()
+        assertEquals(listOf(confirmation.toString()), JsonPath.read<List<String>>(json, "$.items[*].id"))
+        assertEquals("ENTRADA", JsonPath.read(json, "$.items[0].direction"))
+        assertEquals(25_000L, JsonPath.read<Number>(json, "$.items[0].amount").toLong())
+        assertEquals(c.bank.toString(), JsonPath.read(json, "$.items[0].bankAccount.id"))
+        assertEquals("CONTABILIZADO", JsonPath.read(json, "$.items[0].status"))
+        // Both under the bank: the deposit by its destination, the confirmation as the bank's own collection.
+        val underBank = c.client("cash.read").get(PATH, "bankAccountId" to c.bank.toString()).json()
+        assertEquals(listOf(deposit.toString(), confirmation.toString()), JsonPath.read<List<String>>(underBank, "$.items[*].id"))
+        // Not for a holder of bank.read alone: the confirmation is read as the deposits are (UC-POS-023's cash.read).
+        assertEquals(emptyList<String>(), JsonPath.read<List<String>>(c.client("bank.read").get(PATH).json(), "$.items[*].id"))
+    }
 
     @Test
     fun `TC-REP-025-01 every kind the session reads, newest first, with its direction, amount and status`() {
@@ -124,5 +221,11 @@ class TreasuryTrayApiTest : AbstractApiTest() {
 
     private companion object {
         const val PATH = "/api/v1/reports/treasury-tray"
+
+        /** V41's 111020115 "Depositos en transito", the demo's `CASH_IN_TRANSIT` (slice 14e). */
+        const val TRANSIT = "111020115"
+
+        /** A posting expense account standing for `CASH_DIFFERENCE` (a never-credited deposit's debit). */
+        const val DIFFERENCE = "613010101"
     }
 }

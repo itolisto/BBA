@@ -160,6 +160,8 @@ class CashFlowProjectionApiTest : AbstractApiTest() {
             .post("/api/v1/cash-flow/commitments/$cancelled/close", """{"status":"CANCELADO","reason":"No va"}""", ifMatch(1))
             .andExpect(status().isOk)
 
+        // Slice 14e: cash sent to the transit account (a deposit in transit, 111020115) is cash already held, never an inflow to come.
+        w.dash.post(today().toString(), "111020115", CASH, 4_000)
         val json = w.projection("grain" to "WEEK", "history" to "0")
         assertEquals("2026-11-17", JsonPath.read(json, "$.asOf"))
         assertEquals(13, JsonPath.read<List<Any>>(json, "$.periods").size)

@@ -941,6 +941,7 @@
       "RECEIPT": "Recibo de cobro",
       "RECEIPT_RETURN": "Cheque rechazado",
       "CASH_DEPOSIT": "Depósito de caja",
+      "CASH_DEPOSIT_CONFIRMATION": "Confirmación de depósito",
       "CASH_DEPOSIT_CORRECTION": "Corrección de depósito",
       "CASH_SHORTAGE_REPAYMENT": "Reposición de faltante",
       "CARD_SETTLEMENT": "Liquidación de tarjetas",

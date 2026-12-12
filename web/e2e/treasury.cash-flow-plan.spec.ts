@@ -1,5 +1,6 @@
 import { type APIRequestContext, type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
+import { recordMovement, voidAsFinance } from './support/bank-movements';
 import { openMenuEntry } from './support/menu';
 import { CREDIT_CUSTOMER, SALE_SERVICE, customerByName, issueSale, money, voidSales } from './support/sales';
 import { USERS, signIn } from './support/session';
@@ -53,18 +54,26 @@ async function setReserve(page: Page, minimumReserve: number | null): Promise<vo
 }
 
 test.describe('UC-REP-025 The treasury tray', () => {
-  test('TC-REP-025-04 the tray on screen', async ({ page }) => {
+  test('TC-REP-025-04 the tray on screen', async ({ page, browser }) => {
     await signIn(page, USERS.treasury);
-    await openMenuEntry(page, 'treasury-tray');
-    await expect(page).toHaveURL(/\/tesoreria\/bandeja/);
-    await expect(page.getByRole('heading', { name: 'Bandeja de Tesorería', level: 1 })).toBeVisible();
-    // The demo's year: every row links to its own document.
-    await page.getByLabel('Desde').fill('01/01/2026');
-    await expect(page).toHaveURL(/desde=2026-01-01/);
-    const rows = page.getByTestId('tray').locator('tbody tr');
-    await expect(rows.first()).toBeVisible();
-    const first = rows.first().getByTestId('tray-link');
-    await expect(first).toHaveAttribute('href', /\/(compras|ventas|tesoreria)\//);
+    // A deposit of the bank of today, the row the spec looks for; voided by the finance manager in `finally` (BR-TRE-006).
+    const reference = `BAND-${Date.now()}`;
+    try {
+      const movement = await recordMovement(page, reference, { amount: 123_400 });
+      await openMenuEntry(page, 'treasury-tray');
+      await expect(page).toHaveURL(/\/tesoreria\/bandeja/);
+      await expect(page.getByRole('heading', { name: 'Bandeja de Tesorería', level: 1 })).toBeVisible();
+      const row = page.getByTestId('tray').locator(`tbody tr[data-id="${movement.id}"]`);
+      await expect(row).toHaveAttribute('data-kind', 'BANK_MOVEMENT');
+      await expect(row.getByTestId('tray-amount')).toContainText('1,234.00');
+      await expect(row.getByTestId('tray-link')).toHaveAttribute('href', `/tesoreria/movimientos/${movement.id}`);
+      // The year from its first day: the filter goes to the URL.
+      await page.getByLabel('Desde').fill('01/01/2026');
+      await expect(page).toHaveURL(/desde=2026-01-01/);
+      await expect(row).toBeVisible();
+    } finally {
+      await voidAsFinance(browser, reference);
+    }
   });
 });
 
@@ -122,6 +131,7 @@ test.describe('UC-REP-027 The cash flow, historical and projected', () => {
       await page.getByTestId('edit-reserve').click();
       await page.getByRole('dialog').getByLabel('Reserva mínima').fill('999999999');
       await page.getByRole('dialog').getByTestId('save-reserve').click();
+      await expect(page.getByTestId('minimum-reserve')).toContainText('999,999,999.00');
       await expect(page.getByTestId('light')).toContainText(/Amarillo|Rojo/);
 
       // Cancelled, it leaves the planned list and is kept as "Cancelado" (TC-TRE-037-04).

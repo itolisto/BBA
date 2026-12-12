@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import type { CashFlowCommitmentResponse, ProjectionItem } from '@bba/api';
@@ -60,7 +60,7 @@ const DIALOG_STYLES = `
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ 'treasury.moveDate.title' | translate: { number: data.item.number } }}</h2>
-    <form (ngSubmit)="save()" novalidate>
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <p class="lead">{{ 'treasury.moveDate.lead' | translate: { due: date(data.item.dueDate), amount: money(data.item.amount) } }}</p>
         <div class="form-stack">
@@ -116,6 +116,7 @@ export class MoveDateDialog {
     nonNullable: true,
     validators: [Validators.required, Validators.maxLength(REASON_LENGTH)]
   });
+  protected readonly form = new FormGroup({ expected: this.expected, reason: this.reason });
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure>(null);
 
@@ -184,7 +185,7 @@ export class MoveDateDialog {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ 'treasury.reserve.title' | translate }}</h2>
-    <form (ngSubmit)="save()" novalidate>
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <p class="lead">{{ 'treasury.reserve.lead' | translate }}</p>
         @if (version() === null) {
@@ -224,6 +225,7 @@ export class ReserveDialog implements OnInit {
   protected readonly ref = inject<MatDialogRef<ReserveDialog, boolean>>(MatDialogRef);
   private readonly api = inject(TreApi);
   protected readonly amount = new FormControl<number | null>(null, { validators: [Validators.min(0)] });
+  protected readonly form = new FormGroup({ amount: this.amount });
   protected readonly version = signal<number | null>(null);
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure>(null);
@@ -282,7 +284,7 @@ export class ReserveDialog implements OnInit {
           | translate: { name: data.commitment.description }
       }}
     </h2>
-    <form (ngSubmit)="save()" novalidate>
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <div class="form-stack">
           @if (data.status === 'CUMPLIDO') {
@@ -350,6 +352,8 @@ export class CloseCommitmentDialog {
     nonNullable: true,
     validators: [Validators.required, Validators.maxLength(REASON_LENGTH)]
   });
+  // Each control is checked on its own by the kind of close (`save`), not through the group's validity.
+  protected readonly form = new FormGroup({ document: this.document, reason: this.reason });
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure>(null);
 

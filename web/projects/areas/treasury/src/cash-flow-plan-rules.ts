@@ -8,6 +8,7 @@ export const TRAY_KINDS = [
   'RECEIPT',
   'RECEIPT_RETURN',
   'CASH_DEPOSIT',
+  'CASH_DEPOSIT_CONFIRMATION',
   'CASH_DEPOSIT_CORRECTION',
   'CASH_SHORTAGE_REPAYMENT',
   'CARD_SETTLEMENT',
@@ -23,6 +24,7 @@ export const TRAY_KIND_CODE: Readonly<Record<TrayKind, string>> = {
   RECEIPT: 'receipt.read',
   RECEIPT_RETURN: 'receipt.read',
   CASH_DEPOSIT: 'cash.read',
+  CASH_DEPOSIT_CONFIRMATION: 'cash.read',
   CASH_DEPOSIT_CORRECTION: 'cash.read',
   CASH_SHORTAGE_REPAYMENT: 'cash.read',
   CARD_SETTLEMENT: 'bank.read',
@@ -55,6 +57,7 @@ export function trayLink(kind: string, linkId: string): string[] | null {
     case 'RECEIPT_RETURN':
       return ['/ventas/cobros', linkId];
     case 'CASH_DEPOSIT':
+    case 'CASH_DEPOSIT_CONFIRMATION':
     case 'CASH_DEPOSIT_CORRECTION':
     case 'CASH_SHORTAGE_REPAYMENT':
       return ['/ventas/caja', linkId];

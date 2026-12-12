@@ -25,6 +25,9 @@ internal enum class TrayKind(
     RECEIPT(RepCodes.RECEIPT_READ),
     RECEIPT_RETURN(RepCodes.RECEIPT_READ),
     CASH_DEPOSIT(RepCodes.CASH_READ),
+
+    /** Since slice 14e: the bank's credit (or its absence) of a deposit in transit, read as the deposits are (UC-POS-023). */
+    CASH_DEPOSIT_CONFIRMATION(RepCodes.CASH_READ),
     CASH_DEPOSIT_CORRECTION(RepCodes.CASH_READ),
     CASH_SHORTAGE_REPAYMENT(RepCodes.CASH_READ),
     CARD_SETTLEMENT(RepCodes.BANK_READ),
@@ -55,7 +58,9 @@ internal data class TrayRow(
     val status: TrayStatus,
     val documentStatus: String,
     @field:Schema(
-        description = "The receipt of a returned cheque; the cash session of a deposit, its correction or a repayment; else the id",
+        description =
+            "The receipt of a returned cheque; the cash session of a deposit, its confirmation, its correction or a repayment; " +
+                "else the id",
     )
     val linkId: UUID,
 )
@@ -70,8 +75,9 @@ internal class TrayFilter(
 
 /**
  * UC-REP-025: the treasury tray (slice 14g, BR-TRE-025). Read only: one `UNION ALL` of the kinds the session may read, each branch
- * on its document's date (through its table's date index, but for the deposits, their corrections and the cheque returns, which have
- * none: small tables, read by tenant), then the bank account and status filters, sorted by date (newest first), kind, number and id.
+ * on its document's date (through its table's date index, but for the deposits, their confirmations and corrections and the cheque
+ * returns, which have none: small tables, read by tenant), then the bank account and status filters, sorted by date (newest first),
+ * kind, number and id.
  */
 @Service
 internal class TreasuryTrayService(
@@ -191,11 +197,26 @@ internal class TreasuryTrayService(
                         "JOIN customer c ON c.tenant_id = r.tenant_id AND c.id = r.customer_id " +
                         "WHERE t.tenant_id = :tenant AND t.return_date BETWEEN :from AND :to",
                 ),
+                // A deposit moves cash within the company's cash: to the bank before slice 14e, to the transit account since
+                // (`in_transit`, which names the intended bank as its destination only: the bank holds nothing until the confirmation).
                 branch(
                     TrayKind.CASH_DEPOSIT,
-                    "'CASH_DEPOSIT', d.id, d.slip_reference COLLATE \"C\", d.deposit_date, 'TRASPASO', d.amount, d.bank_account_id, " +
-                        "NULL::uuid, NULL::text, CASE d.status WHEN 'ANULADO' THEN 'ANULADO' ELSE 'CONTABILIZADO' END, d.status, " +
+                    "'CASH_DEPOSIT', d.id, d.slip_reference COLLATE \"C\", d.deposit_date, 'TRASPASO', d.amount, " +
+                        "CASE WHEN d.in_transit THEN NULL ELSE d.bank_account_id END, " +
+                        "CASE WHEN d.in_transit THEN d.bank_account_id END, NULL::text, " +
+                        "CASE d.status WHEN 'ANULADO' THEN 'ANULADO' ELSE 'CONTABILIZADO' END, d.status, " +
                         "d.cash_session_id FROM cash_deposit d WHERE d.tenant_id = :tenant AND d.deposit_date BETWEEN :from AND :to",
+                ),
+                // Slice 14e (UC-POS-021): the collection the bank credits, on its account; never credited, the deposit's amount
+                // leaves the cash (the EG entry's debit to the difference). It writes no bank movement, so nothing is counted twice.
+                branch(
+                    TrayKind.CASH_DEPOSIT_CONFIRMATION,
+                    "'CASH_DEPOSIT_CONFIRMATION', c.id, d.slip_reference COLLATE \"C\", c.confirmation_date, " +
+                        "CASE c.kind WHEN 'ACREDITADO' THEN 'ENTRADA' ELSE 'SALIDA' END, " +
+                        "CASE c.kind WHEN 'ACREDITADO' THEN c.credited_amount ELSE d.amount END, c.bank_account_id, NULL::uuid, " +
+                        "NULL::text, CASE c.status WHEN 'ANULADA' THEN 'ANULADO' ELSE 'CONTABILIZADO' END, c.status, d.cash_session_id " +
+                        "FROM cash_deposit_confirmation c JOIN cash_deposit d ON d.tenant_id = c.tenant_id AND d.id = c.cash_deposit_id " +
+                        "WHERE c.tenant_id = :tenant AND c.confirmation_date BETWEEN :from AND :to",
                 ),
                 branch(
                     TrayKind.CASH_DEPOSIT_CORRECTION,

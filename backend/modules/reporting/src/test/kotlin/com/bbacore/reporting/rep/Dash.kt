@@ -532,25 +532,30 @@ internal class Dash(
         return round
     }
 
-    /** A cash session of [cashier] counted by [closedBy] and waiting for review, closed on [closeDate] (the owner, triggers off). */
+    /**
+     * A cash session of [cashier] counted by [closedBy] and waiting for review, closed on [closeDate] (the owner, triggers off); its
+     * id.
+     */
     fun sessionInReview(
         cashier: UUID,
         closedBy: UUID,
         closeDate: LocalDate = today(),
-    ) {
+    ): UUID {
         val k = ++n
+        val id = UUID.randomUUID()
         owner(
             "ALTER TABLE cash_session DISABLE TRIGGER USER",
             "INSERT INTO cash_session (id, tenant_id, number, branch_id, cashier_id, opening_date, opened_at, opening_float, status, " +
                 "cash_sales, cash_receipts, card_sales, deposits, expected_cash, counted_cash, difference, close_notes, " +
                 "closed_at, closed_by, " +
-                "close_date, created_by, updated_by) VALUES ('${UUID.randomUUID()}', '$tenant', 'CAJ-${closeDate.year}-${"%06d".format(
+                "close_date, created_by, updated_by) VALUES ('$id', '$tenant', 'CAJ-${closeDate.year}-${"%06d".format(
                     k,
                 )}', " +
                 "'$branch', '$cashier', '$closeDate', now(), 0, 'EN_REVISION', 10000, 0, 0, 0, 10000, 0, -10000, 'Faltante', now(), " +
                 "'$closedBy', '$closeDate', '$cashier', '$closedBy')",
             "ALTER TABLE cash_session ENABLE TRIGGER USER",
         )
+        return id
     }
 
     companion object {

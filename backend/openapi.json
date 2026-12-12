@@ -25751,11 +25751,11 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "SUPPLIER_PAYMENT", "SAT_PAYMENT", "ADVANCE_REFUND", "RECEIPT", "RECEIPT_RETURN", "CASH_DEPOSIT", "CASH_DEPOSIT_CORRECTION", "CASH_SHORTAGE_REPAYMENT", "CARD_SETTLEMENT", "BANK_MOVEMENT" ],
+            "enum" : [ "SUPPLIER_PAYMENT", "SAT_PAYMENT", "ADVANCE_REFUND", "RECEIPT", "RECEIPT_RETURN", "CASH_DEPOSIT", "CASH_DEPOSIT_CONFIRMATION", "CASH_DEPOSIT_CORRECTION", "CASH_SHORTAGE_REPAYMENT", "CARD_SETTLEMENT", "BANK_MOVEMENT" ],
             "type" : "string"
           },
           "linkId" : {
-            "description" : "The receipt of a returned cheque; the cash session of a deposit, its correction or a repayment; else the id",
+            "description" : "The receipt of a returned cheque; the cash session of a deposit, its confirmation, its correction or a repayment; else the id",
             "format" : "uuid",
             "type" : "string"
           },
@@ -40009,7 +40009,7 @@
           "name" : "kind",
           "schema" : {
             "items" : {
-              "enum" : [ "SUPPLIER_PAYMENT", "SAT_PAYMENT", "ADVANCE_REFUND", "RECEIPT", "RECEIPT_RETURN", "CASH_DEPOSIT", "CASH_DEPOSIT_CORRECTION", "CASH_SHORTAGE_REPAYMENT", "CARD_SETTLEMENT", "BANK_MOVEMENT" ],
+              "enum" : [ "SUPPLIER_PAYMENT", "SAT_PAYMENT", "ADVANCE_REFUND", "RECEIPT", "RECEIPT_RETURN", "CASH_DEPOSIT", "CASH_DEPOSIT_CONFIRMATION", "CASH_DEPOSIT_CORRECTION", "CASH_SHORTAGE_REPAYMENT", "CARD_SETTLEMENT", "BANK_MOVEMENT" ],
               "type" : "string"
             },
             "type" : "array"
