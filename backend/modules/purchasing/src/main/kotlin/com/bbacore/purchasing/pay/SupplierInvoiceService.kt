@@ -643,9 +643,16 @@ internal class SupplierInvoiceService(
         if (supplier.origin != ORIGIN_LOCAL && !(importOnly && document != null && document.currency == USD)) {
             throw ApiException(PayErrorCode.PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE) // E21
         }
-        // An import line is a US dollar line of a supplier from abroad (BR-PUR-022); a local supplier's costs of an import come with 16c.
-        // (A local supplier's USD document is the next check's, c-102 a; a supplier from abroad's GTQ one was refused above, E21.)
-        if (document != null && document.lines.any { it.kind == LineKind.IMPORTACION } && document.currency != USD) {
+        // An import line is a US dollar line of a supplier from abroad (BR-PUR-022), or, since slice 16f-b, a cost line in quetzales
+        // of a local supplier's document that names an import file, every line of it an import cost (BR-PUR-025: no merchandise, whose
+        // allocation base is dollars exact). (A local supplier's USD document is the next check's, c-102 a; a supplier from abroad's
+        // GTQ one was refused above, E21.)
+        val localCost =
+            document != null &&
+                document.currency != USD &&
+                document.importFileId != null &&
+                document.lines.all { it.kind == LineKind.IMPORTACION && it.rubro != null && it.rubro != RUBRO_MERCHANDISE }
+        if (document != null && document.lines.any { it.kind == LineKind.IMPORTACION } && document.currency != USD && !localCost) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,
                 fieldErrors =
@@ -2192,9 +2199,15 @@ internal class SupplierInvoiceService(
             errors += FieldError(IMPORT_FILE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
             return false
         }
-        if (file[1] != supplier.id || command.currency != USD) {
+        // A US dollar document is the file's own supplier's; a quetzal one (slice 16f-b, BR-PUR-025) is a local supplier's cost on
+        // an open file (acceptSupplier already refused any other), never a cost after the close.
+        val local = command.currency != USD
+        if (if (local) file[1] == supplier.id else file[1] != supplier.id) {
             errors += FieldError(IMPORT_FILE_ID, FieldErrorCode.REFERENCE_NOT_ALLOWED)
             return false
+        }
+        if (local && file[2] != "ABIERTO") {
+            throw ApiException(PurErrorCode.PUR_IMPORT_STATUS_INVALID, mapOf("status" to file[2], "file" to file[0]))
         }
         // Slice 16e-a (BR-PUR-024, a-65 b): a closed file takes a cost document, never merchandise, at the file's branch; the close is
         // not changed (c-37 a), the document's own entry splits the cost between the stock left and the cost of sales.

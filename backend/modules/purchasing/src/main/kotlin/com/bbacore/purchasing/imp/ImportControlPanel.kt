@@ -137,7 +137,7 @@ internal class ImportControlPanel(
         val billedLines =
             jdbc
                 .sql(
-                    "SELECT l.rubro, l.product_id, coalesce(sum(l.amount), 0) AS gtq, coalesce(sum(l.quantity), 0) AS quantity, " +
+                    "SELECT l.rubro, l.product_id, coalesce(sum(l.base), 0) AS gtq, coalesce(sum(l.quantity), 0) AS quantity, " +
                         "coalesce(sum(l.amount_foreign), 0) AS usd FROM supplier_invoice i " +
                         "JOIN supplier_invoice_line l ON l.tenant_id = i.tenant_id AND l.invoice_id = i.id " +
                         "WHERE i.tenant_id = :tenant AND i.import_file_id = :file AND i.status = 'CONTABILIZADA' AND l.rubro IS NOT NULL " +
