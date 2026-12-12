@@ -78,6 +78,9 @@
             }}</a>
           </bba-banner>
         }
+        @if (agent()) {
+          <bba-banner tone="info" data-testid="withholding-agent">{{ 'sales.collect.agentNote' | translate }}</bba-banner>
+        }
         @if (bankForm() && (choices()?.banks?.length ?? 0) === 0) {
           <bba-banner tone="warning" data-testid="no-bank">{{ 'sales.collect.noBankAccount' | translate }}</bba-banner>
         }
@@ -179,6 +182,40 @@
                           }
                         </td>
                       </tr>
+                      @if (agent() && row.controls.amount.enabled) {
+                        <tr class="withholding-row" [attr.data-withholding]="row.controls.sale.value.number">
+                          <td colspan="7">
+                            <fieldset class="withholding">
+                              <legend class="text-caption text-secondary">
+                                {{ 'sales.collect.withheldLegend' | translate: { sale: row.controls.sale.value.number } }}
+                              </legend>
+                              <bba-money-input
+                                class="withheld-amount"
+                                data-testid="line-withheld"
+                                [label]="'sales.collect.withheld' | translate"
+                                [ariaLabel]="'sales.collect.withheldFor' | translate: { sale: row.controls.sale.value.number }"
+                                [control]="row.controls.withheld"
+                                [hint]="withheldHint(row.controls.sale.value)"
+                              />
+                              <bba-field
+                                class="certificate"
+                                data-testid="line-certificate-number"
+                                [label]="'sales.collect.certificateNumber' | translate"
+                                [control]="row.controls.certificateNumber"
+                                [maxLength]="certificateLength"
+                              />
+                              <bba-date-input
+                                class="certificate"
+                                data-testid="line-certificate-date"
+                                [label]="'sales.collect.certificateDate' | translate"
+                                [control]="row.controls.certificateDate"
+                                [min]="row.controls.sale.value.saleDate"
+                                [max]="receiptDate.value"
+                              />
+                            </fieldset>
+                          </td>
+                        </tr>
+                      }
                     }
                   </tbody>
                   <tfoot>
@@ -186,6 +223,12 @@
                       <th scope="row" colspan="6">{{ 'sales.collect.applied' | translate }}</th>
                       <td class="num cell-nowrap" data-testid="applied-total">Q {{ formatMoney(summary().applied) }}</td>
                     </tr>
+                    @if (agent()) {
+                      <tr class="totals">
+                        <th scope="row" colspan="6">{{ 'sales.collect.withheldTotal' | translate }}</th>
+                        <td class="num cell-nowrap" data-testid="withheld-total">Q {{ formatMoney(summary().withheld) }}</td>
+                      </tr>
+                    }
                     <tr class="totals">
                       <th scope="row" colspan="6">{{ 'sales.collect.unapplied' | translate }}</th>
                       <td class="num cell-nowrap" data-testid="unapplied-total">Q {{ formatMoney(summary().unapplied) }}</td>

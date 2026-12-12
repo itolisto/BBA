@@ -110,11 +110,15 @@ internal class SupplierInvoiceParser(
                     else -> it.booleanValue()
                 }
             }
-        body?.get(CURRENCY)?.takeUnless { it.isNull }?.let {
-            if (!it.isString || it.stringValue() != CURRENCY_GTQ) {
-                extra += FieldError(CURRENCY, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(CURRENCY_GTQ)))
-            }
-        }
+        // Slice 16b (c-102 a): GTQ, or USD for a supplier from abroad's import document; the service checks it against the supplier.
+        val currency =
+            body?.get(CURRENCY)?.takeUnless { it.isNull }?.let {
+                if (!it.isString || it.stringValue() !in CURRENCIES) {
+                    null.also { extra += FieldError(CURRENCY, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to CURRENCIES)) }
+                } else {
+                    it.stringValue()
+                }
+            } ?: CURRENCY_GTQ
         val notes = fields.string(NOTES, required = false, maxLength = MAX_NOTES, trim = true)
         // BR-TAX-030 (slice 17-rest stage 5, provisional): the DTE's IDP, optional, 0 when absent or null.
         val idp = body?.get(IDP)?.takeUnless { it.isNull }?.let { fields.integer(IDP, 0, MAX_AMOUNT) } ?: 0L
@@ -135,9 +139,9 @@ internal class SupplierInvoiceParser(
         val billing = body?.get(PURCHASE_ORDER_ID)?.let { !it.isNull } ?: false
         val lineFields =
             if (billing) {
-                arrayOf(KIND, ORDER_LINE_NO, PRODUCT_ID, DESCRIPTION, ACCOUNT_ID, QUANTITY, UNIT_PRICE, IN_BASE_UNIT)
+                arrayOf(KIND, ORDER_LINE_NO, PRODUCT_ID, DESCRIPTION, ACCOUNT_ID, QUANTITY, UNIT_PRICE, IN_BASE_UNIT, RUBRO)
             } else {
-                arrayOf(KIND, PRODUCT_ID, DESCRIPTION, ACCOUNT_ID, QUANTITY, UNIT_PRICE, IN_BASE_UNIT)
+                arrayOf(KIND, PRODUCT_ID, DESCRIPTION, ACCOUNT_ID, QUANTITY, UNIT_PRICE, IN_BASE_UNIT, RUBRO)
             }
         val lines =
             if (raw != null && raw.isArray && raw.size() > MAX_LINES) {
@@ -171,16 +175,32 @@ internal class SupplierInvoiceParser(
                     if (value != null && !value.isNull) extra += FieldError("$path.$field", FieldErrorCode.NOT_ALLOWED_VALUE)
                 }
                 val inventory = kind == LineKind.INVENTARIO
+                val import = kind == LineKind.IMPORTACION
+                // BR-PUR-016: an import line names its rubro; the merchandise names its product, a cost none.
+                val rubro =
+                    if (import) {
+                        line.string(RUBRO, required = true, maxLength = MAX_KIND)?.let { value ->
+                            value.takeIf { it in RUBROS }
+                                ?: null.also {
+                                    extra +=
+                                        FieldError("$path.$RUBRO", FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to RUBROS.toList()))
+                                }
+                        }
+                    } else {
+                        null.also { refused(RUBRO) }
+                    }
                 val product =
                     when {
                         kind == null -> line.optionalUuid(PRODUCT_ID)
                         inventory -> line.uuid(PRODUCT_ID)
+                        import && rubro == RUBRO_MERCADERIA -> line.uuid(PRODUCT_ID)
+                        import && rubro == null -> line.optionalUuid(PRODUCT_ID)
                         else -> null.also { refused(PRODUCT_ID) }
                     }
                 val account =
                     when {
                         kind == null -> line.optionalUuid(ACCOUNT_ID)
-                        inventory -> null.also { refused(ACCOUNT_ID) }
+                        inventory || import -> null.also { refused(ACCOUNT_ID) }
                         else -> line.uuid(ACCOUNT_ID)
                     }
                 val description =
@@ -199,9 +219,20 @@ internal class SupplierInvoiceParser(
                     extra += FieldError(path, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_AMOUNT))
                 }
                 // BR-PUR-008 (slice 12c): an INVENTARIO line in the base unit instead of its card's presentation (decision 2).
-                val inBaseUnit = (line.patchBoolean(IN_BASE_UNIT) ?: false) && inventory
+                // An import line is always in the base unit (no presentation, factor 1).
+                val inBaseUnit = ((line.patchBoolean(IN_BASE_UNIT) ?: false) && inventory) || import
                 kind?.let { k ->
-                    InvoiceLineCommand(k, orderLineNo, product, description, account, quantity ?: 0, unitPrice ?: 0, inBaseUnit)
+                    InvoiceLineCommand(
+                        k,
+                        orderLineNo,
+                        product,
+                        description,
+                        account,
+                        quantity ?: 0,
+                        unitPrice ?: 0,
+                        inBaseUnit,
+                        rubro = rubro,
+                    )
                 }
             }
         try {
@@ -229,6 +260,7 @@ internal class SupplierInvoiceParser(
             idp = idp,
             advanceId = advance,
             independentOfAdvance = independent ?: false,
+            currency = currency,
             citedInvoiceId = cited,
         )
     }
@@ -267,6 +299,22 @@ internal class SupplierInvoiceParser(
         const val UNIT_PRICE = "unitPrice"
         const val IN_BASE_UNIT = "inBaseUnit"
         const val CURRENCY_GTQ = "GTQ"
+        val CURRENCIES = listOf("GTQ", "USD")
+        const val RUBRO = "rubro"
+        const val RUBRO_MERCADERIA = "MERCADERIA"
+
+        /** BR-PUR-016: the dated list of an import's rubros, in code (no user-added ones). */
+        val RUBROS =
+            linkedSetOf(
+                RUBRO_MERCADERIA,
+                "FLETE_INTERNACIONAL",
+                "SEGURO",
+                "DAI",
+                "AGENTE_ADUANERO",
+                "TRANSPORTE_LOCAL",
+                "IMPUESTOS_NO_RECUPERABLES",
+                "OTROS_COSTOS",
+            )
         const val MAX_DTE = 20
         const val MAX_NOTES = 500
         const val MAX_DESCRIPTION = 200

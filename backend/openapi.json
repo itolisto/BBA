@@ -394,6 +394,22 @@
         "required" : [ "at", "by", "kind" ],
         "type" : "object"
       },
+      "AdvanceApplicationRequest" : {
+        "properties" : {
+          "advanceSaleId" : {
+            "description" : "An EMITIDA, CERTIFICADO advance of the sale's customer dated on or before it",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "amount" : {
+            "description" : "Cents, IVA included; at most the advance's open balance",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "advanceSaleId", "amount" ],
+        "type" : "object"
+      },
       "AdvanceCancelRequest" : {
         "description" : "The body of UC-PAY-040",
         "properties" : {
@@ -872,13 +888,20 @@
       "ApplicationRequest" : {
         "properties" : {
           "amount" : {
-            "description" : "Cents, up to the sale's balance",
+            "description" : "Cents, up to the sale's balance, the IVA withheld included",
             "format" : "int64",
             "type" : "integer"
           },
           "saleId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "vatWithheld" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/VatWithholdingRequest"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
         "required" : [ "amount", "saleId" ],
@@ -903,7 +926,7 @@
             "type" : "array"
           },
           "subjectType" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "PAYROLL" ],
             "type" : "string"
           },
           "submitPermissions" : {
@@ -934,7 +957,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "PAYROLL" ],
             "type" : "string"
           }
         },
@@ -4051,6 +4074,11 @@
             "description" : "The payout line (above zero) of an imported statement",
             "format" : "uuid",
             "type" : "string"
+          },
+          "vatWithheld" : {
+            "description" : "Slice 14f: cents, 0 or more (absent or null is 0), the IVA the processor withheld; the fee plus it below gross",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           }
         },
         "required" : [ "bankAccountId", "concept", "date", "fee", "gross", "processor", "processorReference", "statementLineId" ],
@@ -4123,7 +4151,7 @@
             } ]
           },
           "net" : {
-            "description" : "Cents: what the bank received, gross less fee",
+            "description" : "Cents: what the bank received, gross less fee less the IVA withheld",
             "format" : "int64",
             "type" : "integer"
           },
@@ -4162,6 +4190,11 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "vatWithheld" : {
+            "description" : "Slice 14f (BR-TRE-014), cents: the IVA the processor withheld (Dr VAT_WITHHELD_RECEIVED); 0 when none",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "version" : {
             "format" : "int64",
             "type" : "integer"
@@ -4182,7 +4215,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "bankAccount", "concept", "createdAt", "date", "entry", "fee", "gross", "id", "net", "processor", "processorReference", "statementLine", "status", "updatedAt", "version" ],
+        "required" : [ "bankAccount", "concept", "createdAt", "date", "entry", "fee", "gross", "id", "net", "processor", "processorReference", "statementLine", "status", "updatedAt", "vatWithheld", "version" ],
         "type" : "object"
       },
       "CashAndBanksTile" : {
@@ -7332,6 +7365,71 @@
         "required" : [ "code", "id", "name", "status" ],
         "type" : "object"
       },
+      "CustomerAdvanceCustomer" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "legalName" ],
+        "type" : "object"
+      },
+      "CustomerAdvanceResponse" : {
+        "description" : "UC-SAL-026: a customer's advance with its open balance (BR-SAL-033); cents",
+        "properties" : {
+          "applied" : {
+            "description" : "The live applications' sum",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balance" : {
+            "description" : "total - applied while EMITIDA, else 0",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/CustomerAdvanceCustomer"
+          },
+          "description" : {
+            "description" : "The advance line's description",
+            "type" : "string"
+          },
+          "felStatus" : {
+            "enum" : [ "PENDIENTE", "CERTIFICADO", "RECHAZADO", "ANULACION_PENDIENTE", "ANULADO" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "VTA-YYYY-NNNNNN",
+            "type" : "string"
+          },
+          "saleDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "EMITIDA", "ANULADA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "IVA included",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "applied", "balance", "customer", "description", "felStatus", "id", "number", "saleDate", "status", "total" ],
+        "type" : "object"
+      },
       "CustomerBatchCounts" : {
         "properties" : {
           "active" : {
@@ -7754,6 +7852,10 @@
           },
           "vatExempt" : {
             "type" : [ "boolean", "null" ]
+          },
+          "vatWithholdingAgent" : {
+            "description" : "BR-CLI-017: an IVA withholding agent; default false; a sensitive change (BR-CLI-004)",
+            "type" : [ "boolean", "null" ]
           }
         },
         "type" : "object"
@@ -7951,12 +8053,16 @@
           "vatExempt" : {
             "type" : "boolean"
           },
+          "vatWithholdingAgent" : {
+            "description" : "BR-CLI-017 (slice 14f): an IVA withholding agent; its receipts may discount the IVA it withholds",
+            "type" : "boolean"
+          },
           "version" : {
             "format" : "int64",
             "type" : "integer"
           }
         },
-        "required" : [ "associate", "code", "createdAt", "creditDays", "creditEnabled", "creditLimit", "customerType", "finalConsumer", "fiscalVerified", "id", "idKind", "legalName", "nit", "segment", "status", "updatedAt", "vatExempt", "version" ],
+        "required" : [ "associate", "code", "createdAt", "creditDays", "creditEnabled", "creditLimit", "customerType", "finalConsumer", "fiscalVerified", "id", "idKind", "legalName", "nit", "segment", "status", "updatedAt", "vatExempt", "vatWithholdingAgent", "version" ],
         "type" : "object"
       },
       "CustomerRound" : {
@@ -9840,7 +9946,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "PAYROLL_RUN" ],
             "type" : "string"
           }
         },
@@ -9919,6 +10025,45 @@
         "required" : [ "id", "kind" ],
         "type" : "object"
       },
+      "EntryPreviewLine" : {
+        "properties" : {
+          "accountId" : {
+            "description" : "Null while the role names no account: the approval refuses until UC-COA-007 names it",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "credit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "debit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "role" : {
+            "description" : "The system role the account comes from",
+            "type" : "string"
+          }
+        },
+        "required" : [ "credit", "debit", "role" ],
+        "type" : "object"
+      },
       "EntryResponse" : {
         "properties" : {
           "concept" : {
@@ -9964,7 +10109,7 @@
             "type" : "string"
           },
           "origin" : {
-            "enum" : [ "MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS", "INVENTORY" ],
+            "enum" : [ "MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS", "INVENTORY", "PAYROLL" ],
             "type" : "string"
           },
           "partner" : {
@@ -10059,7 +10204,7 @@
             "type" : "string"
           },
           "origin" : {
-            "enum" : [ "MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS", "INVENTORY" ],
+            "enum" : [ "MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS", "INVENTORY", "PAYROLL" ],
             "type" : "string"
           },
           "partner" : {
@@ -10329,12 +10474,40 @@
           "sourceNote" : {
             "type" : [ "string", "null" ]
           },
+          "status" : {
+            "enum" : [ "ACTIVE", "VOIDED" ],
+            "type" : "string"
+          },
           "version" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "voidedByName" : {
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "createdAt", "currency", "id", "rate", "rateDate", "source", "version" ],
+        "required" : [ "createdAt", "currency", "id", "rate", "rateDate", "source", "status", "version" ],
+        "type" : "object"
+      },
+      "ExchangeRateVoidRequest" : {
+        "properties" : {
+          "reason" : {
+            "description" : "3 to 500 characters",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
         "type" : "object"
       },
       "ExtraBillRef" : {
@@ -11982,9 +12155,14 @@
             } ]
           },
           "amount" : {
-            "description" : "Cents: quantity x unit price / 1000, rounded half up",
+            "description" : "Quetzal cents: quantity x unit price / 1000, rounded half up; a US dollar line's amount x its rate, rounded half up",
             "format" : "int64",
             "type" : "integer"
+          },
+          "amountForeign" : {
+            "description" : "US dollar cents of a US dollar line (the unit price is in dollars too); null on a GTQ line",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           },
           "authorizedExcess" : {
             "description" : "Thousandths of the base unit its authorisation let it bill above its order line's pending (BR-PAY-022)",
@@ -12001,6 +12179,10 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "currency" : {
+            "enum" : [ "GTQ", "USD" ],
+            "type" : "string"
+          },
           "description" : {
             "type" : [ "string", "null" ]
           },
@@ -12010,7 +12192,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
             "type" : "string"
           },
           "lineNo" : {
@@ -12038,6 +12220,14 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "rate" : {
+            "description" : "Quetzales per dollar of a US dollar line (c-47 b), a decimal string; null on a GTQ line",
+            "type" : [ "string", "null" ]
+          },
+          "rubro" : {
+            "description" : "An `IMPORTACION` line's rubro (BR-PUR-016); null on any other",
+            "type" : [ "string", "null" ]
+          },
           "unitPrice" : {
             "description" : "Cents per presentation, IVA included",
             "format" : "int64",
@@ -12049,7 +12239,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "authorizedExcess", "base", "baseQuantity", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice", "vat" ],
+        "required" : [ "amount", "authorizedExcess", "base", "baseQuantity", "currency", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice", "vat" ],
         "type" : "object"
       },
       "InvoiceOrderRef" : {
@@ -13957,6 +14147,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseCustomerAdvanceResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CustomerAdvanceResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseCustomerBatchResponse" : {
         "properties" : {
           "items" : {
@@ -15444,7 +15649,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
             "type" : "string"
           },
           "lineNo" : {
@@ -15843,7 +16048,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
             "type" : "string"
           },
           "lineNo" : {
@@ -15937,7 +16142,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
             "type" : "string"
           },
           "lineNo" : {
@@ -16980,6 +17185,302 @@
         "required" : [ "reason" ],
         "type" : "object"
       },
+      "PayrollRunItem" : {
+        "properties" : {
+          "deductions" : {
+            "description" : "Cents: the worker's IGSS, the ISR and the store deductions",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employeeCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "employerCost" : {
+            "description" : "Cents: the employer's IGSS, INTECAP and IRTRA",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "entryNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "frequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : "string"
+          },
+          "gross" : {
+            "description" : "Cents: every earning, the absences negative",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "net" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "periodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "periodKind" : {
+            "enum" : [ "Q1", "Q2", "MES" ],
+            "type" : "string"
+          },
+          "periodMonth" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "periodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "preparedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "preparedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "provisions" : {
+            "description" : "Cents: the four monthly provisions",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "stale" : {
+            "description" : "A draft whose period was reopened or validated again since it was computed: recompute it (BR-PRL-030)",
+            "type" : "boolean"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "deductions", "employeeCount", "employerCost", "frequency", "gross", "id", "kind", "lineCount", "net", "number", "periodEnd", "periodId", "periodKind", "periodMonth", "periodStart", "preparedBy", "provisions", "stale", "status", "version" ],
+        "type" : "object"
+      },
+      "PayrollRunListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PayrollRunItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "PayrollRunReasonRequest" : {
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "PayrollRunRequest" : {
+        "properties" : {
+          "adjustments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RunAdjustmentRequest"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "frequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "type" : "string"
+          },
+          "periodId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "frequency", "kind", "periodId" ],
+        "type" : "object"
+      },
+      "PayrollRunResponse" : {
+        "properties" : {
+          "approval" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RunApprovalResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "approvedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "approvedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "approvedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "deductions" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employeeCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "employees" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RunEmployeeResponse"
+            },
+            "type" : "array"
+          },
+          "employerCost" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "entryId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "entryNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "entryPreview" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EntryPreviewLine"
+            },
+            "type" : "array"
+          },
+          "frequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : "string"
+          },
+          "gross" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "net" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "pendingKeys" : {
+            "description" : "The legal parameters this computation used that are still `PENDIENTE` de revisión (BR-PRL-038)",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "periodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "periodKind" : {
+            "enum" : [ "Q1", "Q2", "MES" ],
+            "type" : "string"
+          },
+          "periodMonth" : {
+            "type" : "string"
+          },
+          "periodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "preparedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "preparedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "provisions" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "stale" : {
+            "type" : "boolean"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "type" : "string"
+          },
+          "validatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "validatedBy" : {
+            "description" : "Who validated the period's novedades this computation rests on",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "validatedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "deductions", "employeeCount", "employees", "employerCost", "entryPreview", "frequency", "gross", "id", "kind", "lineCount", "net", "number", "pendingKeys", "periodEnd", "periodId", "periodKind", "periodMonth", "periodStart", "preparedBy", "provisions", "stale", "status", "validatedAt", "validatedBy", "version" ],
+        "type" : "object"
+      },
       "PayrollSettingsRequest" : {
         "properties" : {
           "aguinaldoBp" : {
@@ -17098,7 +17599,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
+            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_APPROVAL", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
             "type" : "string"
           },
           "since" : {
@@ -19042,7 +19543,7 @@
             "type" : [ "boolean", "null" ]
           },
           "kind" : {
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
             "type" : "string"
           },
           "productId" : {
@@ -19284,7 +19785,7 @@
           },
           "kind" : {
             "description" : "A new line's kind",
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
             "type" : [ "string", "null" ]
           },
           "lineNo" : {
@@ -20042,7 +20543,7 @@
         "description" : "The part of a receipt applied to one sale",
         "properties" : {
           "amount" : {
-            "description" : "Cents",
+            "description" : "Cents applied to the sale's balance, the IVA withheld included",
             "format" : "int64",
             "type" : "integer"
           },
@@ -20052,6 +20553,13 @@
           },
           "sale" : {
             "$ref" : "#/components/schemas/ReceiptSaleRef"
+          },
+          "vatWithheld" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/VatWithholdingView"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
         "required" : [ "amount", "lineNo", "sale" ],
@@ -20169,7 +20677,7 @@
       "ReceiptRequest" : {
         "properties" : {
           "amount" : {
-            "description" : "Cents: the amount received, equal to the sum of the applications",
+            "description" : "Cents: the money received; with the IVA withheld (slice 14f) it equals the sum of the applications",
             "format" : "int64",
             "type" : "integer"
           },
@@ -20221,7 +20729,7 @@
       "ReceiptResponse" : {
         "properties" : {
           "amount" : {
-            "description" : "Cents",
+            "description" : "Cents: the money received (the entry's line 1)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -20328,6 +20836,11 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "vatWithheld" : {
+            "description" : "Slice 14f (BR-SAL-035), cents: the IVA its applications withhold (line 2, Dr VAT_WITHHELD_RECEIVED); 0 when none",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "version" : {
             "format" : "int64",
             "type" : "integer"
@@ -20347,7 +20860,7 @@
             } ]
           }
         },
-        "required" : [ "amount", "applicationCount", "createdAt", "createdBy", "currency", "customer", "entry", "form", "id", "number", "receiptDate", "recordedBy", "status", "updatedAt", "version" ],
+        "required" : [ "amount", "applicationCount", "createdAt", "createdBy", "currency", "customer", "entry", "form", "id", "number", "receiptDate", "recordedBy", "status", "updatedAt", "vatWithheld", "version" ],
         "type" : "object"
       },
       "ReceiptReturnLineRef" : {
@@ -21342,6 +21855,131 @@
         "required" : [ "number", "openedAt", "status", "steps" ],
         "type" : "object"
       },
+      "RunAdjustmentRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, above 0",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "employeeId", "reason" ],
+        "type" : "object"
+      },
+      "RunApprovalResponse" : {
+        "properties" : {
+          "closedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "closedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "closedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "roundId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED", "WITHDRAWN" ],
+            "type" : "string"
+          },
+          "submittedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "submittedByName" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "number", "roundId", "status" ],
+        "type" : "object"
+      },
+      "RunEmployeeResponse" : {
+        "properties" : {
+          "deductions" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "fileId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "gross" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RunLineResponse"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "net" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "position" : {
+            "type" : "string"
+          },
+          "salaryChanged" : {
+            "description" : "The salary or the file changed since the last approved run (BR-PRL-020)",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "deductions", "employeeCode", "fileId", "gross", "lines", "net", "position", "salaryChanged" ],
+        "type" : "object"
+      },
+      "RunLineResponse" : {
+        "properties" : {
+          "adjustReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "amount" : {
+            "description" : "Cents; the absence is negative",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "concept" : {
+            "type" : "string"
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "quantity" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "amount", "concept" ],
+        "type" : "object"
+      },
       "SalaryItem" : {
         "properties" : {
           "kind" : {
@@ -21387,6 +22025,44 @@
           }
         },
         "required" : [ "monthlySalary", "reason", "validFrom" ],
+        "type" : "object"
+      },
+      "SaleAdvanceApplicationView" : {
+        "description" : "Slice 14f (BR-SAL-034): an advance a sale applies, or a sale that applies an advance; cents",
+        "properties" : {
+          "amount" : {
+            "description" : "IVA included",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "base" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "number" : {
+            "description" : "VTA-YYYY-NNNNNN",
+            "type" : "string"
+          },
+          "saleDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "saleId" : {
+            "description" : "The advance (on a sale) or the sale that applies it (on an advance)",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "The other sale's status: an application is live while the applying sale is EMITIDA",
+            "enum" : [ "EMITIDA", "ANULADA" ],
+            "type" : "string"
+          },
+          "vat" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "base", "number", "saleDate", "saleId", "status", "vat" ],
         "type" : "object"
       },
       "SaleAssetRef" : {
@@ -21547,6 +22223,11 @@
       },
       "SaleLineRequest" : {
         "properties" : {
+          "amount" : {
+            "description" : "Slice 14f (BR-SAL-033): an advance's line only, cents IVA included, with its required `description`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "description" : {
             "type" : [ "string", "null" ]
           },
@@ -21581,6 +22262,11 @@
       "SaleLineView" : {
         "description" : "One line of a sale (UC-SAL-002)",
         "properties" : {
+          "advanceShare" : {
+            "description" : "Slice 14f (BR-SAL-034): cents, IVA included, the line's share of the advances the sale applies; the line's net is its amount less its discount and this share",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "amount" : {
             "description" : "Cents",
             "format" : "int64",
@@ -21650,7 +22336,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "base", "discount", "lineNo", "listPrice", "quantity", "unitPrice", "vat" ],
+        "required" : [ "advanceShare", "amount", "base", "discount", "lineNo", "listPrice", "quantity", "unitPrice", "vat" ],
         "type" : "object"
       },
       "SalePerson" : {
@@ -21984,6 +22670,13 @@
       },
       "SaleRequest" : {
         "properties" : {
+          "advanceApplications" : {
+            "description" : "Slice 14f (BR-SAL-034): 1 to 10 advances of the customer the sale applies, each once",
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceApplicationRequest"
+            },
+            "type" : [ "array", "null" ]
+          },
           "branchId" : {
             "format" : "uuid",
             "type" : "string"
@@ -22023,6 +22716,11 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "kind" : {
+            "description" : "Slice 14f (BR-SAL-033): default VENTA; ANTICIPO is a customer's advance: CONTADO, one line `{ description, amount }`, no discount, quote or advance applied",
+            "enum" : [ "VENTA", "ANTICIPO" ],
+            "type" : [ "string", "null" ]
+          },
           "lines" : {
             "items" : {
               "$ref" : "#/components/schemas/SaleLineRequest"
@@ -22058,6 +22756,23 @@
       },
       "SaleResponse" : {
         "properties" : {
+          "advanceApplications" : {
+            "description" : "UC-SAL-002 and the writes only (slice 14f): on a sale the advances it applies, in order; on an advance the sales that apply it, oldest first; null in the list",
+            "items" : {
+              "$ref" : "#/components/schemas/SaleAdvanceApplicationView"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "advanceApplied" : {
+            "description" : "Slice 14f (BR-SAL-034): cents, IVA included, the advances the sale applies; its DTE and `total` are for the balance, `subtotal - discount - advanceApplied`",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "advanceBalance" : {
+            "description" : "Slice 14f (BR-SAL-033): an advance's open balance, its total less its live applications (0 once voided); null on a sale",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "assetSale" : {
             "description" : "Slice 19c (BR-AST-017): a sale of fixed assets (asset lines only, no discount, no quote, never in Caja, by card or at the counter: on credit or received on a bank account)",
             "type" : "boolean"
@@ -22194,6 +22909,11 @@
           "issuedBy" : {
             "$ref" : "#/components/schemas/SalePerson"
           },
+          "kind" : {
+            "description" : "Slice 14f (BR-SAL-033): VENTA, or ANTICIPO for a customer's advance with its own invoice",
+            "enum" : [ "VENTA", "ANTICIPO" ],
+            "type" : "string"
+          },
           "lineCount" : {
             "format" : "int32",
             "type" : "integer"
@@ -22263,7 +22983,7 @@
             "type" : [ "integer", "null" ]
           },
           "servicesBase" : {
-            "description" : "Cents: the bases of the SERVICIO lines",
+            "description" : "Cents: the bases of the SERVICIO lines and of an advance's line (slice 14f)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -22341,7 +23061,7 @@
             } ]
           }
         },
-        "required" : [ "assetSale", "balance", "base", "branch", "condition", "createdAt", "createdBy", "currency", "customer", "discount", "discountKind", "dueDate", "entry", "fel", "felStatus", "goodsBase", "id", "issuedBy", "lineCount", "number", "receiver", "saleDate", "servicesBase", "status", "stockDate", "subtotal", "total", "updatedAt", "vat", "vatExempt", "vatRate", "version" ],
+        "required" : [ "advanceApplied", "assetSale", "balance", "base", "branch", "condition", "createdAt", "createdBy", "currency", "customer", "discount", "discountKind", "dueDate", "entry", "fel", "felStatus", "goodsBase", "id", "issuedBy", "kind", "lineCount", "number", "receiver", "saleDate", "servicesBase", "status", "stockDate", "subtotal", "total", "updatedAt", "vat", "vatExempt", "vatRate", "version" ],
         "type" : "object"
       },
       "SaleReversalRef" : {
@@ -24635,7 +25355,7 @@
             "type" : [ "boolean", "null" ]
           },
           "kind" : {
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
             "type" : "string"
           },
           "orderLineNo" : {
@@ -24652,6 +25372,10 @@
             "description" : "Thousandths of the line's presentation (the item card's, BR-PUR-008), 1 to 1 000 000 000; the base quantity it gives (quantity x factor) is at most 1 000 000 000 too",
             "format" : "int64",
             "type" : "integer"
+          },
+          "rubro" : {
+            "description" : "Required for `IMPORTACION` (BR-PUR-016): MERCADERIA (with its productId) or a cost's rubro, refused otherwise",
+            "type" : [ "string", "null" ]
           },
           "unitPrice" : {
             "description" : "Cents per presentation, IVA included, 1 to 1 000 000 000 000",
@@ -24679,7 +25403,7 @@
             "type" : [ "string", "null" ]
           },
           "citedInvoiceId" : {
-            "description" : "BR-PAY-050: an NDEB debit note's cited invoice, a posted invoice of the supplier; required with NDEB, refused otherwise",
+            "description" : "BR-PAY-050: an NDEB debit note's cited invoice, a posted invoice of the supplier; required with NDEB only",
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
@@ -24688,7 +25412,8 @@
             "type" : [ "string", "null" ]
           },
           "currency" : {
-            "enum" : [ "GTQ" ],
+            "description" : "`GTQ` (default), or `USD` for an `EXTERIOR` supplier's import document (every line `IMPORTACION`, dteType `NOFEL`)",
+            "enum" : [ "GTQ", "USD" ],
             "type" : [ "string", "null" ]
           },
           "dteAuthorization" : {
@@ -24813,7 +25538,7 @@
             "type" : "integer"
           },
           "currency" : {
-            "enum" : [ "GTQ" ],
+            "enum" : [ "GTQ", "USD" ],
             "type" : "string"
           },
           "differences" : {
@@ -24961,6 +25686,15 @@
               "type" : "null"
             } ]
           },
+          "rate" : {
+            "description" : "Quetzales per dollar of a US dollar invoice (BR-PUR-022), a decimal string; null for GTQ",
+            "type" : [ "string", "null" ]
+          },
+          "rateDate" : {
+            "description" : "The date of the stored rate it converted at; null for GTQ",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
           "recordedBy" : {
             "$ref" : "#/components/schemas/InvoicePerson"
           },
@@ -25006,7 +25740,7 @@
             } ]
           },
           "total" : {
-            "description" : "Cents, IVA and IDP included: base + vat + idp",
+            "description" : "Quetzal cents, IVA and IDP included: base + vat + idp",
             "format" : "int64",
             "type" : "integer"
           },
@@ -26009,7 +26743,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -26524,6 +27258,157 @@
           }
         },
         "required" : [ "balance", "earned", "taken" ],
+        "type" : "object"
+      },
+      "VatWithheldResponse" : {
+        "description" : "UC-REP-026: the IVA withheld from the company in a month",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/VatWithheldRow"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "description" : "YYYY-MM",
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/VatWithheldTotals"
+          }
+        },
+        "required" : [ "items", "month", "totals" ],
+        "type" : "object"
+      },
+      "VatWithheldRow" : {
+        "description" : "One IVA withholding the company suffered in the month (UC-REP-026, BR-SAL-035, BR-TRE-014): an agent customer's on a live receipt's application to a sale, or a card processor's on a live settlement",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "certificateDate" : {
+            "description" : "The withholding certificate's date; null for a settlement",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "certificateNumber" : {
+            "description" : "The withholding certificate's number; null for a settlement",
+            "type" : [ "string", "null" ]
+          },
+          "date" : {
+            "description" : "The receipt's date, or the settlement's",
+            "format" : "date",
+            "type" : "string"
+          },
+          "documentId" : {
+            "description" : "The receipt's id, or the settlement's",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "party" : {
+            "description" : "The customer's legal name, or the card processor",
+            "type" : "string"
+          },
+          "partyTaxId" : {
+            "description" : "The customer's NIT or CUI; null for a settlement",
+            "type" : [ "string", "null" ]
+          },
+          "reference" : {
+            "description" : "The receipt's REC number, or the processor's reference of the settlement",
+            "type" : "string"
+          },
+          "sale" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/VatWithheldSale"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "source" : {
+            "enum" : [ "RECEIPT", "CARD_SETTLEMENT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "date", "documentId", "party", "reference", "source" ],
+        "type" : "object"
+      },
+      "VatWithheldSale" : {
+        "description" : "A sale a receipt's withholding is on (UC-REP-026)",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "VTA-YYYY-NNNNNN",
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "VatWithheldTotals" : {
+        "description" : "The month's totals by source (UC-REP-026)",
+        "properties" : {
+          "cardSettlements" : {
+            "description" : "Cents: the card settlements' withholdings",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "receipts" : {
+            "description" : "Cents: the receipts' withholdings",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "cardSettlements", "receipts", "total" ],
+        "type" : "object"
+      },
+      "VatWithholdingRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents: 1 up to the sale's IVA and the application's amount",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "certificateDate" : {
+            "description" : "The certificate's date: from the sale's date to the receipt's date, never after today",
+            "format" : "date",
+            "type" : "string"
+          },
+          "certificateNumber" : {
+            "description" : "The withholding certificate's number",
+            "maxLength" : 30,
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "certificateDate", "certificateNumber" ],
+        "type" : "object"
+      },
+      "VatWithholdingView" : {
+        "description" : "Slice 14f (BR-SAL-035): the IVA a withholding agent withheld from one sale, with its certificate",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "certificateDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "certificateNumber" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "certificateDate", "certificateNumber" ],
         "type" : "object"
       },
       "VoidBankMovementRequest" : {
@@ -31890,6 +32775,81 @@
         "tags" : [ "ORG" ]
       }
     },
+    "/api/v1/customer-advances" : {
+      "get" : {
+        "operationId" : "listCustomerAdvances",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Default `true`: the EMITIDA advances with a balance above 0; `false`: the others",
+          "in" : "query",
+          "name" : "open",
+          "schema" : {
+            "default" : true,
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Advance date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Advance date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`saleDate` (default) or `number`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseCustomerAdvanceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-026: List the customers' advances with their open balance",
+        "tags" : [ "SAL" ]
+      }
+    },
     "/api/v1/customer-batches" : {
       "get" : {
         "operationId" : "listCustomerBatches",
@@ -34221,6 +35181,52 @@
           }
         },
         "summary" : "UC-INT-010: Record a day's exchange rate, Banguat's or manual with its source",
+        "tags" : [ "INT" ]
+      }
+    },
+    "/api/v1/exchange-rates/{id}/void" : {
+      "post" : {
+        "operationId" : "voidExchangeRate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ExchangeRateVoidRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ExchangeRateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INT-018: Void a stored exchange rate, by another person, so it can be typed again",
         "tags" : [ "INT" ]
       }
     },
@@ -36654,6 +37660,397 @@
           }
         },
         "summary" : "UC-PRL-015: Validate a period's novedades",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs" : {
+      "get" : {
+        "operationId" : "listPayrollRuns",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "items" : {
+              "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "periodId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "year",
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`number` or `periodStart`, `-` for descending; default `-number`, then id",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-018: List payroll runs (payroll.read)",
+        "tags" : [ "PRL" ]
+      },
+      "post" : {
+        "operationId" : "preparePayrollRun",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PayrollRunRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "The run in draft",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-017: Prepare a payroll run",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}" : {
+      "get" : {
+        "operationId" : "getPayrollRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-019: See a payroll run (payroll.read)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/approve" : {
+      "post" : {
+        "operationId" : "approvePayrollRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-022: Approve a payroll run, which posts its entry PL",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/discard" : {
+      "post" : {
+        "operationId" : "discardPayrollRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-024: Discard a draft payroll run",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/recompute" : {
+      "post" : {
+        "operationId" : "recomputePayrollRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-020: Recompute a draft payroll run",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectPayrollRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PayrollRunReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-023: Reject a payroll run with a reason",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/submit" : {
+      "post" : {
+        "operationId" : "submitPayrollRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-021: Submit a payroll run for approval",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/void" : {
+      "post" : {
+        "operationId" : "voidPayrollRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PayrollRunReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-025: Void an approved, unpaid payroll run",
         "tags" : [ "PRL" ]
       }
     },
@@ -40649,6 +42046,35 @@
         "tags" : [ "FIN" ]
       }
     },
+    "/api/v1/reports/vat-withheld" : {
+      "get" : {
+        "operationId" : "getVatWithheld",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "example" : "2026-12",
+            "pattern" : "^\\d{4}-\\d{2}$",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VatWithheldResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-026: IVA withheld from the company in a month",
+        "tags" : [ "REP" ]
+      }
+    },
     "/api/v1/sale-price-changes" : {
       "get" : {
         "operationId" : "listSalePriceChanges",
@@ -43862,7 +45288,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION" ],
             "type" : "string"
           }
         } ],

@@ -92,6 +92,13 @@ describe('customer rules', () => {
     expect(normaliseCui('0101 23456-7890')).toBe('0101234567890');
   });
 
+  it('counts the IVA withholding agent mark as sensitive both ways (BR-CLI-017, BR-CLI-004; slice 14f)', () => {
+    expect(sensitiveChange({ vatWithholdingAgent: true })).toBe(true);
+    expect(sensitiveChange({ vatWithholdingAgent: false })).toBe(true);
+    expect(restartsApproval('ACTIVO', { vatWithholdingAgent: true })).toBe(true);
+    expect(stoppedSensitive('INACTIVO', { vatWithholdingAgent: false })).toBe(true);
+  });
+
   it('counts the fiscal mark switched on as sensitive, switched off as not', () => {
     expect(sensitiveChange({ fiscalVerified: true })).toBe(true);
     expect(sensitiveChange({ fiscalVerified: false })).toBe(false);

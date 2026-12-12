@@ -9,7 +9,7 @@ import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
 import { FinApi } from '@bba/api/fin';
 import { TreApi } from '@bba/api/tre';
-import { IdempotencyKey, SessionStore, fieldErrorKey, toApiError } from '@bba/core';
+import { IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -32,7 +32,8 @@ import {
   reconciliationError,
   lineWindowEmpty,
   reconciliationParams,
-  settlementFee
+  settlementFee,
+  suggestedSettlementVatWithheld
 } from '../reconciliation-rules';
 
 export interface SettlementDialogData {
@@ -55,7 +56,10 @@ export interface SettlementDialogData {
  * processor, the gross (the card sales settled) and the concept, and the commission is the gross less the net, never below zero. The
  * card sales pending settlement (the `CARD_RECEIVABLES` account's balance) are shown for who reads the reports and the chart; a gross
  * above them is refused by the server with what is available (E5). One `Idempotency-Key` for the dialog's life. Closes with the
- * settlement, matched with its line.
+ * settlement, matched with its line. Since slice 14f stage 4 (BR-TRE-014 as revised) an optional "IVA retenido", the IVA the processor
+ * withheld: the commission is then the gross less the net less it. The dialog suggests 15 % of the IVA inside the gross, as a hint
+ * with a button, never typed for the person (a settlement without one sends the body it always sent); a withholding that leaves the
+ * bank nothing is refused with the most it allows (E10), said on the field.
  */
 @Component({
   selector: 'bba-settlement-dialog',
@@ -119,15 +123,42 @@ export interface SettlementDialogData {
               [hint]="'treasury.settlementDialog.grossHint' | translate"
             />
           </div>
+          <div class="withheld">
+            <bba-money-input
+              data-testid="settlement-vat-withheld"
+              [label]="'treasury.settlement.vatWithheld' | translate"
+              [control]="form.controls.vatWithheld"
+              name="vatWithheld"
+              [hint]="'treasury.settlementDialog.vatWithheldHint' | translate"
+            />
+            @if (suggestion(); as suggested) {
+              <p class="text-secondary text-caption note" data-testid="settlement-vat-suggestion">
+                {{ 'treasury.settlementDialog.vatSuggestion' | translate: { amount: money(suggested) } }}
+                <bba-button
+                  variant="text"
+                  data-testid="use-vat-suggestion"
+                  [label]="'treasury.settlementDialog.useSuggestion' | translate"
+                  [disabled]="saving()"
+                  (clicked)="useSuggestion(suggested)"
+                />
+              </p>
+            }
+          </div>
           <dl class="fee" data-testid="settlement-fee">
             <dt>{{ 'treasury.settlement.fee' | translate }}</dt>
             <dd>{{ fee() === null ? '—' : 'Q ' + money(fee()) }}</dd>
+            @if (withheld() > 0) {
+              <dt>{{ 'treasury.settlement.vatWithheld' | translate }}</dt>
+              <dd data-testid="settlement-vat-withheld-total">Q {{ money(withheld()) }}</dd>
+            }
             <dt>{{ 'treasury.settlement.net' | translate }}</dt>
             <dd>Q {{ money(data.net) }}</dd>
           </dl>
           @if (feeNegative()) {
             <p class="form-error text-caption" role="alert" data-testid="settlement-gross-low">
-              {{ 'treasury.settlementDialog.grossBelowNet' | translate }}
+              {{
+                (withheld() > 0 ? 'treasury.settlementDialog.grossBelowNetWithheld' : 'treasury.settlementDialog.grossBelowNet') | translate
+              }}
             </p>
           }
           <bba-field
@@ -206,6 +237,12 @@ export interface SettlementDialogData {
       grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
       gap: var(--space-3) var(--space-4);
     }
+    .withheld {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+      max-width: 20rem;
+    }
     .fee {
       display: grid;
       grid-template-columns: auto auto;
@@ -272,6 +309,8 @@ export class SettlementDialog implements OnInit {
       validators: [Validators.required, Validators.maxLength(PROCESSOR_REFERENCE_LENGTH)]
     }),
     gross: new FormControl<number | null>(null, { validators: [Validators.required] }),
+    /** Slice 14f (BR-TRE-014 as revised): cents, 0 or more; empty is 0. */
+    vatWithheld: new FormControl<number | null>(null, { validators: [Validators.min(0)] }),
     concept: new FormControl(this.data.description.slice(0, CONCEPT_LENGTH), {
       nonNullable: true,
       validators: [Validators.required, Validators.maxLength(CONCEPT_LENGTH)]
@@ -285,7 +324,18 @@ export class SettlementDialog implements OnInit {
   private readonly gross = toSignal(this.form.controls.gross.valueChanges.pipe(startWith(this.form.controls.gross.value)), {
     initialValue: null
   });
-  protected readonly fee = computed(() => settlementFee(this.gross() ?? null, this.data.net));
+  private readonly vatWithheld = toSignal(
+    this.form.controls.vatWithheld.valueChanges.pipe(startWith(this.form.controls.vatWithheld.value)),
+    { initialValue: null }
+  );
+  /** The IVA withheld typed, 0 when empty (or negative: its own validator says so). */
+  protected readonly withheld = computed(() => Math.max(0, this.vatWithheld() ?? 0));
+  protected readonly fee = computed(() => settlementFee(this.gross() ?? null, this.data.net, this.withheld()));
+  /** Slice 14f stage 4: 15 % of the IVA inside the gross, offered while it differs from what is typed. */
+  protected readonly suggestion = computed(() => {
+    const suggested = suggestedSettlementVatWithheld(this.gross() ?? null);
+    return suggested !== null && suggested > 0 && suggested !== this.vatWithheld() ? suggested : null;
+  });
   protected readonly feeNegative = computed(() => (this.fee() ?? 0) < 0);
   /** The card sales pending settlement in cents; undefined while unknown (no `report.read` or `account.read`, or unread). */
   protected readonly available = signal<number | undefined>(undefined);
@@ -300,6 +350,11 @@ export class SettlementDialog implements OnInit {
 
   protected money(cents: number | null | undefined): string {
     return cents === null || cents === undefined ? '—' : formatMoney(cents);
+  }
+
+  protected useSuggestion(amount: number): void {
+    this.form.controls.vatWithheld.setValue(amount);
+    this.form.controls.vatWithheld.markAsTouched();
   }
 
   protected cancel(): void {
@@ -340,7 +395,8 @@ export class SettlementDialog implements OnInit {
       processor: value.processor.trim(),
       processorReference: value.processorReference.trim(),
       gross: value.gross!,
-      fee: value.gross! - this.data.net,
+      fee: this.fee()!,
+      ...(this.withheld() > 0 ? { vatWithheld: this.withheld() } : {}),
       concept: value.concept.trim(),
       ...(value.branchId ? { branchId: value.branchId } : {}),
       ...(value.costCenterId ? { costCenterId: value.costCenterId } : {}),
@@ -375,7 +431,16 @@ export class SettlementDialog implements OnInit {
         if (failure.code === 'TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE' && typeof failure.params['available'] === 'number') {
           this.available.set(failure.params['available']);
         }
-        this.failure.set(reconciliationError(failure));
+        if (failure.code === 'TRE_SETTLEMENT_VAT_WITHHELD_TOO_HIGH') {
+          // E10: the commission plus the withholding reaches the gross; the field says the most it allows.
+          const max = typeof failure.params['max'] === 'number' ? formatMoney(failure.params['max']) : '—';
+          const control = this.form.controls.vatWithheld;
+          control.setErrors({ server: { key: 'treasury.settlementDialog.vatWithheldTooHigh', params: { max } } });
+          control.markAsTouched();
+          this.failure.set({ key: errorKey(failure.code), params: { max } });
+        } else {
+          this.failure.set(reconciliationError(failure));
+        }
       }
       this.saving.set(false);
       this.dialogRef.disableClose = false;

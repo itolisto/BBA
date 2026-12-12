@@ -139,11 +139,22 @@ internal data class InvoiceLineView(
     @field:Schema(description = "Thousandths of the base unit: quantity x factor; what the stock and the order's billing count")
     val baseQuantity: Long,
     @field:Schema(description = "Cents per presentation, IVA included") val unitPrice: Long,
-    @field:Schema(description = "Cents: quantity x unit price / 1000, rounded half up") val amount: Long,
+    @field:Schema(
+        description = "Quetzal cents: quantity x unit price / 1000, rounded half up; a US dollar line's amount x its rate, rounded half up",
+    )
+    val amount: Long,
     @field:Schema(description = "Cents: the amount without IVA when it is credited, the whole amount otherwise") val base: Long,
     @field:Schema(description = "Cents") val vat: Long,
     @field:Schema(description = "Thousandths of the base unit its authorisation let it bill above its order line's pending (BR-PAY-022)")
     val authorizedExcess: Long,
+    @field:Schema(description = "An `IMPORTACION` line's rubro (BR-PUR-016); null on any other") val rubro: String? = null,
+    @field:Schema(allowableValues = ["GTQ", "USD"]) val currency: String = "GTQ",
+    @field:Schema(
+        description = "Quetzales per dollar of a US dollar line (c-47 b), a decimal string; null on a GTQ line",
+    ) val rate: String? =
+        null,
+    @field:Schema(description = "US dollar cents of a US dollar line (the unit price is in dollars too); null on a GTQ line")
+    val amountForeign: Long? = null,
 )
 
 @Schema(description = "The ISR withholding an invoice carries (BR-PAY-025)")
@@ -193,8 +204,12 @@ internal data class SupplierInvoiceResponse(
     val purchaseOrder: InvoiceOrderRef?,
     val vatCredit: Boolean,
     @field:Schema(description = "Basis points: 1200 is 12 %") val vatRate: Int,
-    @field:Schema(allowableValues = ["GTQ"]) val currency: String,
-    @field:Schema(description = "Cents, IVA and IDP included: base + vat + idp") val total: Long,
+    @field:Schema(allowableValues = ["GTQ", "USD"]) val currency: String,
+    @field:Schema(description = "Quetzales per dollar of a US dollar invoice (BR-PUR-022), a decimal string; null for GTQ") val rate:
+        String? = null,
+    @field:Schema(description = "The date of the stored rate it converted at; null for GTQ", type = "string", format = "date")
+    val rateDate: LocalDate? = null,
+    @field:Schema(description = "Quetzal cents, IVA and IDP included: base + vat + idp") val total: Long,
     @field:Schema(description = "Cents") val base: Long,
     @field:Schema(description = "Cents") val vat: Long,
     @field:Schema(
@@ -292,6 +307,10 @@ internal data class SupplierInvoiceLineRequest(
         description = "An INVENTARIO line in the base unit (`UNIDAD`, factor 1) instead of the card's presentation; default false",
     )
     val inBaseUnit: Boolean?,
+    @field:Schema(
+        description = "Required for `IMPORTACION` (BR-PUR-016): MERCADERIA (with its productId) or a cost's rubro, refused otherwise",
+    )
+    val rubro: String?,
 )
 
 @Schema(description = "The body of UC-PAY-003")
@@ -317,7 +336,11 @@ internal data class SupplierInvoiceRequest(
     val projectId: UUID?,
     val purchaseOrderId: UUID?,
     val vatCredit: Boolean,
-    @field:Schema(allowableValues = ["GTQ"]) val currency: String?,
+    @field:Schema(
+        description = "`GTQ` (default), or `USD` for an `EXTERIOR` supplier's import document (every line `IMPORTACION`, dteType `NOFEL`)",
+        allowableValues = ["GTQ", "USD"],
+    )
+    val currency: String?,
     @field:Schema(maxLength = 500) val notes: String?,
     @field:Schema(
         description =
@@ -367,8 +390,28 @@ internal data class InvoiceLineCommand(
     val inBaseUnit: Boolean = false,
     val presentation: String = "UNIDAD",
     val factor: Int = 1,
+    /** Slice 16b (BR-PUR-016): an `IMPORTACION` line's rubro, null on any other. */
+    val rubro: String? = null,
 ) {
+    /** The amount in the line's own currency: quantity x unit price / 1000, rounded half up. */
     val amount: Long get() = invoiceAmountOf(quantity, unitPrice)
+
+    /**
+     * BR-PUR-022, a-49 a: the quetzal amount, fixed at recording; [rate] null for a GTQ line. A US dollar line's amount (to the cent)
+     * x the rate, rounded half up to the cent, once per line: the rule `supplier_invoice_line.amount` generates.
+     */
+    fun amountAt(rate: java.math.BigDecimal?): Long =
+        if (rate ==
+            null
+        ) {
+            amount
+        } else {
+            java.math.BigDecimal
+                .valueOf(amount)
+                .multiply(rate)
+                .setScale(0, java.math.RoundingMode.HALF_UP)
+                .toLong()
+        }
 
     /** Thousandths of the base unit: what the stock, the order's pending and its billing count. */
     val baseQuantity: Long get() = quantity * factor
@@ -403,8 +446,11 @@ internal class InvoiceCommand(
     val independentOfAdvance: Boolean = false,
     /** BR-PAY-050 (slice 14d-1): an `NDEB` debit note's cited invoice, a posted invoice of the supplier; null on every other type. */
     val citedInvoiceId: UUID? = null,
+
+    /** Slice 16b (BR-PAY-009): `GTQ`, or `USD` for an `EXTERIOR` supplier's import document (c-102 a). */
+    val currency: String = "GTQ",
 ) {
-    /** The lines' amounts, IVA included, without the IDP. */
+    /** The lines' amounts, IVA included, without the IDP (in the invoice's currency). */
     val linesTotal: Long get() = lines.sumOf { it.amount }
 
     /** BR-PAY-009 and BR-TAX-030: what the supplier is owed, the DTE's total. */

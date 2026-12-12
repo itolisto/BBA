@@ -81,10 +81,11 @@ internal class SaleFelRecorder(
                         description = listOfNotNull(name, it.description).joinToString(" "),
                         quantity = it.quantity,
                         unitPrice = it.unitPrice,
-                        discount = it.discount,
+                        // Slice 14f (BR-SAL-034, a-63 a): the DTE is for the balance, so the advance applied is the item's discount too.
+                        discount = it.discount + it.advanceShare,
                         base = it.base,
                         vat = it.vat,
-                        total = it.amount - it.discount,
+                        total = it.amount - it.discount - it.advanceShare,
                     )
                 },
             total = row.total,

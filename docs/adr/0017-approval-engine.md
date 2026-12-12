@@ -202,3 +202,15 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 - **Unchanged.** `approval.api.Approvals` keeps its calls: `submit` at UC-PAY-020, `approve` at UC-PAY-021 and `reject` at UC-PAY-022. The engine checks only the order of the steps and segregation; the permissions stay with the subject module. Lock order as the Decision's: the payment (`If-Match`), then its round; the payment's withholdings after them (UseCase-PAY.md).
 - **Proof.** TC-PAY-021-09 breaks it as the owner role (a `SAT_PAYMENT` round with `step_count` 2, a `VALIDATE` step on one, a payment `CONTABILIZADO` with its round `OPEN`); TC-PAY-021-02 refuses the preparer, an administrator included. TC-PAY-009-09, TC-SUP-005-07, TC-INV-010-08, TC-PUR-007-08 and TC-CLI-005-07 keep passing unchanged.
 - **Consequences.** The plans screen (UC-APR-001) shows the plan. "Por atender" (UC-REP-004) gains "Pagos a SAT por aprobar" for `payment.approve`; the control centre (UC-REP-006) counts the open `SAT_PAYMENT` rounds among the rounds by subject.
+
+## Amendment 12 (2026-12-12)
+
+**Proposed** (slice 20d, lane D of the parity sprint; for the user's acceptance). The status of the ADR stays Accepted.
+
+**`PAYROLL` allows {1}.** A payroll run (BR-PRL-030) is prepared (the `SUBMIT` step, by its preparer with `payroll.prepare`) and approved or rejected straight after by a holder of `payroll.approve` who is neither its preparer nor the person who validated its period's novedades: three different people act on a run. The count does not depend on the amount, so the closed list holds it, as for `PAYMENT` and `SAT_PAYMENT`.
+
+- **The validator's bar is the subject's own.** The engine bars the submitter. The service refuses the validator with `PRL_APPROVER_IS_VALIDATOR` before the engine step and, so that "Por atender" (UC-REP-004) counts exactly who may take the step, a submission also notes the preparer and the period's validator as editors of the round (`recordEdit`), which the engine bars from approving and rejecting.
+- **One round per submission.** A rejected run goes back to `BORRADOR`, is recomputed and is sent again on a new round; a discarded one is `DESCARTADA`. `PAYROLL` is not in `approval_round_withdrawn_ck`.
+- **Where it is kept.** The registration migration `V20261212000000__reg_v231_codes` added the type to `approval_round_subject_type_ck`, `approval_round_step_count_ck` and `approval_subject_steps()`. Slice 20d's `payroll_run_guard` ties `EN_APROBACION` to an `OPEN` round of subject `PAYROLL` and of that run, and `APROBADA` to the `APPROVED` one.
+- **Proof.** TC-PRL-022-02 refuses the preparer (submitter or editor) and the validator; the owner-SQL test of the run's guard breaks the status and round ties.
+- **Consequences.** The plans screen (UC-APR-001) shows the plan; "Por atender" gains "Planillas por aprobar" for `payroll.approve` and "Novedades por validar" for `payroll.validate`; the control centre counts the open `PAYROLL` rounds among the rounds by subject.

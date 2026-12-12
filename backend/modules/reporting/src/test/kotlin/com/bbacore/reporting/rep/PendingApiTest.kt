@@ -409,6 +409,43 @@ class PendingApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-017-04 the payroll lines, novedades to validate and runs to approve`() {
+        val c = company()
+        val validator = c.client("payroll.validate", "payroll.read")
+        val importer = c.client("payroll.validate", "payroll.read")
+        val importerId = c.userId(importer)
+        val period = UUID.randomUUID()
+        c.owner(
+            "INSERT INTO payroll_period (id, tenant_id, kind, period_month, start_date, end_date, novelty_status, " +
+                "created_by, updated_by) VALUES ('$period', '${c.tenant}', 'Q1', '2026-11-01', '2026-11-01', '2026-11-15', 'ABIERTO', " +
+                "'${UUID.randomUUID()}', '${UUID.randomUUID()}')",
+            "UPDATE payroll_period SET contributors = ARRAY['$importerId'::uuid], version = version + 1 WHERE id = '$period'",
+        )
+        // The import's row count is proved at commit against its rows (a labour file's attendance, which this module cannot build):
+        // the fixture names none, so the proof is off for this one insert and on again whatever happens.
+        c.owner("ALTER TABLE attendance_import DISABLE TRIGGER attendance_import_count_tg")
+        try {
+            c.owner(
+                "INSERT INTO attendance_import (id, tenant_id, period_id, file_name, file_sha256, row_count, created_by) " +
+                    "VALUES ('${UUID.randomUUID()}', '${c.tenant}', '$period', 'asistencia.csv', '${"c".repeat(64)}', 1, '$importerId')",
+            )
+        } finally {
+            c.owner("ALTER TABLE attendance_import ENABLE TRIGGER attendance_import_count_tg")
+        }
+        // The validator is none of the period's contributors, the person who imported is: only the first may act (BR-PRL-023).
+        assertEquals(1L to 1L, validator.count("PAYROLL_NOVELTIES_TO_VALIDATE"))
+        assertEquals(0L to 1L, importer.count("PAYROLL_NOVELTIES_TO_VALIDATE"))
+        // A run sent for approval: its preparer is the submitter and its period's validator an editor of the round, both barred.
+        val preparer = c.client("payroll.prepare", "payroll.approve", "payroll.read")
+        val approver = c.client("payroll.approve", "payroll.read")
+        val periodValidator = c.client("payroll.approve", "payroll.read")
+        c.openRound("PAYROLL", c.userId(preparer), "EDIT" to c.userId(periodValidator))
+        assertEquals(0L to 1L, preparer.count("PAYROLL_RUN_APPROVAL"), "the preparer")
+        assertEquals(0L to 1L, periodValidator.count("PAYROLL_RUN_APPROVAL"), "the period's validator, an editor of the round")
+        assertEquals(1L to 1L, approver.count("PAYROLL_RUN_APPROVAL"))
+    }
+
+    @Test
     fun `TC-REP-004-12 the period lines`() {
         val c = company()
         val period = arrayOf("period.close", "period.reopen", "period.read")

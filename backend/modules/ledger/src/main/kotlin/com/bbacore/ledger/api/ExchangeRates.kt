@@ -19,6 +19,15 @@ interface ExchangeRates {
         currency: String = USD,
     ): ExchangeRate?
 
+    /**
+     * [on], the rate row locked `FOR SHARE`: the caller converts a document at it and keeps it live until its commit, so the void
+     * of that rate (UC-INT-018) waits for the document or finds it (BR-INT-014). Takes the caller's transaction.
+     */
+    fun share(
+        date: LocalDate,
+        currency: String,
+    ): ExchangeRate?
+
     companion object {
         const val USD = "USD"
 
@@ -35,3 +44,12 @@ data class ExchangeRate(
     val rate: BigDecimal,
     val source: String,
 )
+
+/**
+ * What an upper module has converted at a rate (BR-INT-014, slice 16b): implemented by `purchasing` (the foreign supplier invoices
+ * that cite the rate, and from slice 16c the import files). Asked by the void of a rate with the rate's row locked `FOR UPDATE`.
+ */
+interface ExchangeRateHolds {
+    /** The kind of the first live document that converted at [rateId] (for example `SUPPLIER_INVOICE`), null when none. */
+    fun usedBy(rateId: UUID): String?
+}

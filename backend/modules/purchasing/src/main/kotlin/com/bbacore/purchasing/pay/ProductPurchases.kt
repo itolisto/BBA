@@ -89,7 +89,7 @@ internal class ProductPurchaseService(
         val direction = if (descending) "DESC" else "ASC"
         val from =
             "FROM supplier_invoice_line l JOIN supplier_invoice i ON i.tenant_id = l.tenant_id AND i.id = l.invoice_id " +
-                "WHERE l.tenant_id = :tenant AND l.product_id = :product AND i.status = 'CONTABILIZADA'"
+                "WHERE l.tenant_id = :tenant AND l.product_id = :product AND l.kind = 'INVENTARIO' AND i.status = 'CONTABILIZADA'"
         val params = mapOf("tenant" to TenantContext.require(), "product" to productId)
         val rows =
             jdbc

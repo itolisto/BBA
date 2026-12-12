@@ -305,6 +305,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           {{ account.name }}</span
                         >
                       }
+                      @if (line.rubro; as rubro) {
+                        <span class="description text-secondary text-caption" data-testid="line-rubro">{{ rubroLabel(rubro) }}</span>
+                      }
                       @if (line.orderLineNo) {
                         <span class="description text-secondary text-caption">{{
                           'purchasing.invoiceLine.orderLine' | translate: { line: line.orderLineNo }
@@ -313,7 +316,14 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     </th>
                     <td class="num cell-nowrap" data-testid="line-quantity">{{ lineQuantity(line) }}</td>
                     <td class="num cell-nowrap">{{ money(line.unitPrice) }}</td>
-                    <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
+                    <td class="num cell-nowrap" data-testid="line-amount">
+                      {{ money(line.amount) }}
+                      @if (line.currency === 'USD') {
+                        <span class="description text-secondary text-caption" data-testid="line-foreign"
+                          >{{ 'purchasing.invoiceLine.foreign' | translate: { amount: usd(line.amountForeign), rate: line.rate } }}</span
+                        >
+                      }
+                    </td>
                     <td class="num cell-nowrap" data-testid="line-base">{{ money(line.base) }}</td>
                     <td class="num cell-nowrap" data-testid="line-vat">{{ money(line.vat) }}</td>
                   </tr>
@@ -545,6 +555,15 @@ export class InvoicePage {
 
   protected entryStatusLabel(status: string): string {
     return this.label(`entryStatus.${status}`, status);
+  }
+
+  protected rubroLabel(rubro: string): string {
+    return this.label(`rubro.${rubro}`, rubro);
+  }
+
+  /** A US dollar amount in cents, as "US$ 1,234.56". */
+  protected usd(cents: number | null | undefined): string {
+    return `US$ ${formatMoney(cents ?? 0)}`;
   }
 
   protected kindLabel(kind: string): string {

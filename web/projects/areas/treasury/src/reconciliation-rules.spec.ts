@@ -18,8 +18,12 @@ import {
   refundCandidates,
   refundFloor,
   returnCandidates,
+  settlementFee,
   settlementListQuery,
+  SETTLEMENT_VAT_WITHHOLDING_RATE_BP,
   statementListQuery,
+  suggestedSettlementVatWithheld,
+  vatInsideGross,
   viewOf
 } from './reconciliation-rules';
 
@@ -429,5 +433,25 @@ describe('an advance refund from a statement line (UC-PAY-033 A1, slice 14c-1 st
     expect(reconciliationError({ code: 'AUTH_FORBIDDEN', params: { permission: 'bank.reconcile' } }).key).not.toBe(
       'treasury.selectionProblem.NEEDS_APPROVER'
     );
+  });
+});
+
+describe('the IVA a card processor withholds (UC-TRE-015, BR-TRE-014 as revised; slice 14f stage 4)', () => {
+  it('suggests 15 % of the IVA inside the gross, half up (TC-TRE-015-11)', () => {
+    expect(SETTLEMENT_VAT_WITHHOLDING_RATE_BP).toBe(1500);
+    expect(vatInsideGross(1_250_000)).toBe(133_929);
+    expect(suggestedSettlementVatWithheld(1_250_000)).toBe(20_089);
+    expect(vatInsideGross(11_200)).toBe(1_200);
+    expect(suggestedSettlementVatWithheld(11_200)).toBe(180);
+    expect(suggestedSettlementVatWithheld(null)).toBeNull();
+    expect(suggestedSettlementVatWithheld(0)).toBeNull();
+  });
+
+  it('takes the withholding out of the commission: net = gross − fee − IVA withheld', () => {
+    expect(settlementFee(1_250_000, 1_186_161, 20_089)).toBe(43_750);
+    expect(settlementFee(50_000, 49_000, 1_000)).toBe(0);
+    expect(settlementFee(10_000, 9_500)).toBe(500);
+    expect(settlementFee(10_000, 9_500, 600)).toBe(-100);
+    expect(settlementFee(null, 9_500, 100)).toBeNull();
   });
 });

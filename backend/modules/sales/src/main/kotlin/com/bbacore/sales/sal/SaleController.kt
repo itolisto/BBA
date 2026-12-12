@@ -276,8 +276,20 @@ internal class SaleController(
                 NOTES,
                 LINES,
                 QUOTE_ID,
+                KIND,
+                ADVANCE_APPLICATIONS,
             )
         val extra = mutableListOf<FieldError>()
+        // Slice 14f (BR-SAL-033): VENTA by default, or ANTICIPO, a customer's advance with its own invoice.
+        val kind =
+            fields.string(KIND, required = false, maxLength = MAX_CODE)?.let { value ->
+                SaleKind.entries.firstOrNull { it.name == value }
+                    ?: SaleKind.VENTA.also {
+                        extra +=
+                            FieldError(KIND, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to SaleKind.entries.map { k -> k.name }))
+                    }
+            } ?: SaleKind.VENTA
+        val advance = kind == SaleKind.ANTICIPO
         val today = BusinessDate.today(clock)
         val customer = fields.uuid(CUSTOMER_ID)
         val saleDate =
@@ -347,6 +359,7 @@ internal class SaleController(
                         QUANTITY,
                         UNIT_PRICE,
                         PRICE_COSIGNATURE_ID,
+                        AMOUNT,
                     )?.also {
                         if (it.isEmpty()) {
                             extra +=
@@ -363,6 +376,21 @@ internal class SaleController(
                 val path = "$LINES[$index]"
                 val isAsset = assetLine.getOrNull(index) == true
                 val rawLine = raw?.get(index)
+                if (advance) {
+                    // Slice 14f (BR-SAL-033): an advance's one line is its description and amount, one unit at that price.
+                    val description =
+                        line.string(DESCRIPTION, required = true, maxLength = MAX_DESCRIPTION, trim = true, singleLine = true)
+                    val amount = part(rawLine?.get(AMOUNT), "$path.$AMOUNT", extra)
+                    listOf(PRODUCT_ID, FIXED_ASSET_ID, QUANTITY, UNIT_PRICE, PRICE_COSIGNATURE_ID)
+                        .filter { rawLine?.get(it)?.isNull == false }
+                        .forEach { extra += FieldError("$path.$it", FieldErrorCode.NOT_ALLOWED_VALUE) }
+                    return@mapIndexed if (description != null && amount != null) {
+                        SaleLineCommand(null, description, ADVANCE_QUANTITY, amount)
+                    } else {
+                        null
+                    }
+                }
+                if (rawLine?.get(AMOUNT)?.isNull == false) extra += FieldError("$path.$AMOUNT", FieldErrorCode.NOT_ALLOWED_VALUE)
                 if (isAsset) {
                     val asset = line.uuid(FIXED_ASSET_ID)
                     val description =
@@ -407,6 +435,20 @@ internal class SaleController(
                 }
                 if (product != null && quantity != null) SaleLineCommand(product, description, quantity, unitPrice, proof) else null
             }
+        // Slice 14f (BR-SAL-034): the advances applied, 1 to 10 when sent, each once; never on an advance (E30, the service's
+        // answer) nor on an asset sale.
+        val applications = advanceApplications(fields, body, extra)
+        if (advance) {
+            // BR-SAL-033: an advance is CONTADO, one line, with no discount, quote or asset.
+            if (condition == SaleCondition.CREDITO) extra += FieldError(CONDITION, FieldErrorCode.NOT_ALLOWED_VALUE)
+            if (discount > 0) extra += FieldError(DISCOUNT, FieldErrorCode.NOT_ALLOWED_VALUE)
+            if (discountProof != null) extra += FieldError(DISCOUNT_COSIGNATURE_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
+            if (quote != null) extra += FieldError(QUOTE_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
+            if (raw != null && raw.isArray && raw.size() > 1) {
+                extra += FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to 1))
+            }
+        }
+        if (assetSale && applications.isNotEmpty()) extra += FieldError(ADVANCE_APPLICATIONS, FieldErrorCode.NOT_ALLOWED_VALUE)
         // The discount against the subtotal when every price is sent; the service checks it again with the tier prices (A9).
         if (assetSale) {
             // BR-AST-017 and the user's decision of 2026-12-09: an asset sale takes no discount of any kind and no quote, and is never
@@ -450,7 +492,35 @@ internal class SaleController(
             paymentReference = paymentReference,
             discountCosignatureId = discountProof,
             quoteId = quote,
+            kind = kind,
+            advanceApplications = applications,
         )
+    }
+
+    /** Slice 14f (BR-SAL-034): `advanceApplications`, absent or `null` for none; 1 to 10 items `{ advanceSaleId, amount }`, each once. */
+    private fun advanceApplications(
+        fields: JsonBody,
+        body: JsonNode?,
+        extra: MutableList<FieldError>,
+    ): List<AdvanceApplicationCommand> {
+        val raw = body?.get(ADVANCE_APPLICATIONS)
+        if (raw == null || raw.isNull) return emptyList()
+        val items = fields.objects(ADVANCE_APPLICATIONS, MAX_ADVANCES, ADVANCE_SALE_ID, AMOUNT) ?: return emptyList()
+        if (items.isEmpty()) {
+            extra += FieldError(ADVANCE_APPLICATIONS, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_ADVANCES))
+            return emptyList()
+        }
+        val parsed =
+            items.mapIndexed { index, item ->
+                val id = item.uuid(ADVANCE_SALE_ID)
+                val amount = item.integer(AMOUNT, 1, MAX_TOTAL)
+                if (id != null && amount != null) AdvanceApplicationCommand(id, amount) else null
+            }
+        parsed
+            .withIndex()
+            .filter { (index, it) -> it != null && parsed.take(index).any { p -> p?.advanceSaleId == it.advanceSaleId } }
+            .forEach { extra += FieldError("$ADVANCE_APPLICATIONS[${it.index}].$ADVANCE_SALE_ID", FieldErrorCode.NOT_UNIQUE) }
+        return parsed.filterNotNull()
     }
 
     /**
@@ -673,6 +743,11 @@ internal class SaleController(
         const val DESCRIPTION = "description"
         const val QUANTITY = "quantity"
         const val UNIT_PRICE = "unitPrice"
+        const val AMOUNT = "amount"
+        const val ADVANCE_APPLICATIONS = "advanceApplications"
+        const val ADVANCE_SALE_ID = "advanceSaleId"
+        const val MAX_ADVANCES = 10
+        const val ADVANCE_QUANTITY = 1000L
         const val REASON = "reason"
         const val MAX_Q = 50
         const val MAX_CODE = 30

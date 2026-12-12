@@ -6,8 +6,11 @@ import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.ExchangeRate
+import com.bbacore.ledger.api.ExchangeRateHolds
 import com.bbacore.ledger.api.ExchangeRates
+import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.list.ListRequest
 import com.bbacore.platform.api.list.ListResponse
 import com.bbacore.platform.api.list.PageInfo
@@ -15,6 +18,7 @@ import com.bbacore.platform.api.persistence.instant
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -27,6 +31,9 @@ import java.util.UUID
 
 /** The source of a rate (BR-INT-003): Banguat's published reference, or another documented one. */
 internal enum class RateSource { BANGUAT, MANUAL }
+
+/** BR-INT-014: a rate is `ACTIVE` until it is voided. */
+internal enum class RateStatus { ACTIVE, VOIDED }
 
 /** What UC-INT-010 sends, checked by the controller. */
 internal class RateValues(
@@ -57,6 +64,11 @@ internal data class ExchangeRateResponse(
     val createdAt: Instant,
     val createdBy: UUID?,
     val createdByName: String?,
+    val status: RateStatus,
+    val voidedAt: Instant?,
+    val voidedBy: UUID?,
+    val voidedByName: String?,
+    val voidReason: String?,
 )
 
 /**
@@ -69,6 +81,7 @@ internal class ExchangeRateService(
     private val audit: AuditWriter,
     private val actors: ActorDirectory,
     private val clock: Clock,
+    private val holds: ObjectProvider<ExchangeRateHolds>,
 ) : ExchangeRates {
     /** UC-INT-009: one page plus one row, the newest date first by default (then the id). */
     @Transactional(readOnly = true)
@@ -126,7 +139,7 @@ internal class ExchangeRateService(
                     "INSERT INTO exchange_rate (id, tenant_id, currency, rate_date, rate, source, source_note, created_at, " +
                         "created_by, updated_at, updated_by) " +
                         "VALUES (:id, :tenant, :currency, :date, :rate, :source, :note, :now, :user, :now, :user) " +
-                        "ON CONFLICT (tenant_id, currency, rate_date) DO NOTHING",
+                        "ON CONFLICT (tenant_id, currency, rate_date) WHERE status = 'ACTIVE' DO NOTHING",
                 ).param("id", id)
                 .param("tenant", TenantContext.require())
                 .param("currency", values.currency)
@@ -178,7 +191,7 @@ internal class ExchangeRateService(
     ): ExchangeRate? =
         jdbc
             .sql(
-                "SELECT $COLUMNS FROM exchange_rate WHERE tenant_id = :tenant AND currency = :currency " +
+                "SELECT $COLUMNS FROM exchange_rate WHERE tenant_id = :tenant AND currency = :currency AND status = 'ACTIVE' " +
                     "AND rate_date BETWEEN :earliest AND :date ORDER BY rate_date DESC LIMIT 1",
             ).param("tenant", TenantContext.require())
             .param("currency", currency)
@@ -189,13 +202,92 @@ internal class ExchangeRateService(
             .map { ExchangeRate(it.id, it.currency, it.rateDate, it.rate, it.source.name) }
             .orElse(null)
 
+    /** `ledger.api.ExchangeRates.share`: [on]'s row locked `FOR SHARE` (BR-INT-014). */
+    @Transactional
+    override fun share(
+        date: LocalDate,
+        currency: String,
+    ): ExchangeRate? =
+        jdbc
+            .sql(
+                "SELECT $COLUMNS FROM exchange_rate WHERE tenant_id = :tenant AND currency = :currency AND status = 'ACTIVE' " +
+                    "AND rate_date BETWEEN :earliest AND :date ORDER BY rate_date DESC LIMIT 1 FOR SHARE",
+            ).param("tenant", TenantContext.require())
+            .param("currency", currency)
+            .param("earliest", date.minusDays(ExchangeRates.FALLBACK_DAYS))
+            .param("date", date)
+            .query { rs, _ -> stored(rs) }
+            .optional()
+            .map { ExchangeRate(it.id, it.currency, it.rateDate, it.rate, it.source.name) }
+            .orElse(null)
+
+    /**
+     * UC-INT-018 (BR-INT-014): the rate voided with its reason by another person than the one who typed it, while no document
+     * converted at it. The row is locked `FOR UPDATE` first, so an invoice citing it commits before this reads the holds or
+     * waits for this void and finds the rate voided; then it is retyped with UC-INT-010.
+     */
+    @Transactional
+    fun void(
+        id: UUID,
+        version: Long,
+        reason: String,
+        session: CurrentSession,
+    ): ExchangeRateResponse {
+        val locked =
+            jdbc
+                .sql("SELECT $COLUMNS FROM exchange_rate WHERE tenant_id = :tenant AND id = :id FOR UPDATE")
+                .param("tenant", TenantContext.require())
+                .param("id", id)
+                .query { rs, _ -> stored(rs) }
+                .optional()
+                .orElseThrow { ApiException(GenericErrorCode.RESOURCE_NOT_FOUND) }
+        if (locked.version != version) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to locked.version))
+        if (locked.status == RateStatus.VOIDED) throw ApiException(FxErrorCode.INT_RATE_VOIDED) // E3
+        refuseVoidByAuthor(EXCHANGE_RATE_DOCUMENT, locked.createdBy, session.userId) // E4
+        holds.orderedStream().map { it.usedBy(id) }.filter { it != null }.findFirst().ifPresent {
+            throw ApiException(FxErrorCode.INT_RATE_IN_USE, mapOf("document" to it)) // E5
+        }
+        val now = clock.instant()
+        jdbc
+            .sql(
+                "UPDATE exchange_rate SET status = 'VOIDED', voided_at = :now, voided_by = :user, void_reason = :reason, " +
+                    "version = version + 1, updated_at = :now, updated_by = :user WHERE tenant_id = :tenant AND id = :id",
+            ).param("now", now.toSqlTimestamp())
+            .param("user", session.userId)
+            .param("reason", reason)
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .update()
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "exchange_rate.void",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("status" to RateStatus.ACTIVE.name),
+                after =
+                    mapOf(
+                        "status" to RateStatus.VOIDED.name,
+                        "currency" to locked.currency,
+                        "rateDate" to locked.rateDate.toString(),
+                        "rate" to text(locked.rate),
+                        "reason" to reason,
+                    ),
+            ),
+        )
+        val voided = checkNotNull(byId(id))
+        return voided.response(actors.namesOf(setOfNotNull(voided.createdBy, voided.voidedBy)))
+    }
+
     private fun byDate(
         currency: String,
         date: LocalDate,
     ): StoredRate? =
         jdbc
-            .sql("SELECT $COLUMNS FROM exchange_rate WHERE tenant_id = :tenant AND currency = :currency AND rate_date = :date")
-            .param("tenant", TenantContext.require())
+            .sql(
+                "SELECT $COLUMNS FROM exchange_rate WHERE tenant_id = :tenant AND currency = :currency AND rate_date = :date " +
+                    "AND status = 'ACTIVE'",
+            ).param("tenant", TenantContext.require())
             .param("currency", currency)
             .param("date", date)
             .query { rs, _ -> stored(rs) }
@@ -221,6 +313,10 @@ internal class ExchangeRateService(
         val sourceNote: String?,
         val createdAt: Instant,
         val createdBy: UUID?,
+        val status: RateStatus,
+        val voidedAt: Instant?,
+        val voidedBy: UUID?,
+        val voidReason: String?,
     ) {
         fun response(names: Map<UUID, String>) =
             ExchangeRateResponse(
@@ -234,6 +330,11 @@ internal class ExchangeRateService(
                 createdAt = createdAt,
                 createdBy = createdBy,
                 createdByName = createdBy?.let(names::get),
+                status = status,
+                voidedAt = voidedAt,
+                voidedBy = voidedBy,
+                voidedByName = voidedBy?.let(names::get),
+                voidReason = voidReason,
             )
     }
 
@@ -248,12 +349,19 @@ internal class ExchangeRateService(
             sourceNote = rs.getString("source_note"),
             createdAt = rs.instant("created_at"),
             createdBy = rs.getObject("created_by", UUID::class.java),
+            status = RateStatus.valueOf(rs.getString("status")),
+            voidedAt = rs.getTimestamp("voided_at")?.toInstant(),
+            voidedBy = rs.getObject("voided_by", UUID::class.java),
+            voidReason = rs.getString("void_reason"),
         )
 
     companion object {
         const val RATE_DATE = "rateDate"
         const val ENTITY = "exchange_rate"
-        private const val COLUMNS = "id, version, currency, rate_date, rate, source, source_note, created_at, created_by"
+        private const val EXCHANGE_RATE_DOCUMENT = "EXCHANGE_RATE"
+        private const val COLUMNS =
+            "id, version, currency, rate_date, rate, source, source_note, created_at, created_by, " +
+                "status, voided_at, voided_by, void_reason"
 
         /** The wire's form of a rate: six places, as stored (API_CONVENTIONS.md, section 3). */
         fun text(rate: BigDecimal): String = rate.setScale(SCALE).toPlainString()

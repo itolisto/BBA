@@ -55,6 +55,8 @@ data class SupplierTerms(
     val origin: String = "LOCAL",
     /** "Perfil fiscal verificado": a payment that withholds ISR needs it (BR-PAY-026, slice 14a). */
     val fiscalVerified: Boolean = false,
+    /** An `EXTERIOR` supplier's tax id abroad, the identifier an import document copies where a local one copies the NIT (slice 16b). */
+    val foreignTaxId: String? = null,
 )
 
 /**

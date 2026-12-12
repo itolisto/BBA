@@ -183,6 +183,8 @@ internal class SupplierCreditNoteService(
         val invoice = invoiceHead(command.invoiceId, lock = true) ?: throw field(INVOICE_ID)
         val supplier = checkNotNull(suppliers.lock(invoice.supplierId)) { "a foreign key" }
         if (invoice.status != INVOICE_POSTED) throw cited("STATUS")
+        // Slice 16b's import documents of a supplier from abroad are in dollars at a fixed rate: no note on them (BR-PAY-049).
+        if (supplier.origin != "LOCAL") throw cited("SUPPLIER")
         val today = BusinessDate.today(clock)
         if (command.noteDate.isBefore(invoice.invoiceDate) || command.noteDate.isAfter(today)) {
             throw ApiException(

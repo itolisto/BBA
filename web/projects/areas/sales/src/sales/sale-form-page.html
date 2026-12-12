@@ -27,6 +27,7 @@
             }
           </bba-banner>
         }
+        <bba-radio-group data-testid="sale-kind" [label]="'sales.form.kind' | translate" [control]="kind" [options]="kindOptions()" />
         <div class="form-row">
           <bba-combobox
             class="customer"
@@ -46,7 +47,9 @@
             name="saleDate"
           />
         </div>
-        @if (finalConsumer()) {
+        @if (advanceToFinalConsumer()) {
+          <bba-banner tone="warning" data-testid="advance-final-consumer">{{ 'sales.form.advanceFinalConsumer' | translate }}</bba-banner>
+        } @else if (finalConsumer()) {
           <bba-banner [tone]="overLimit() ? 'warning' : 'info'" data-testid="final-consumer-note">{{
             'sales.form.finalConsumerNote' | translate: { limit: limitText }
           }}</bba-banner>
@@ -63,7 +66,13 @@
             [label]="'sales.sale.condition' | translate"
             [control]="condition"
             [options]="conditionOptions()"
-            [hint]="customer()?.creditEnabled ? null : ('sales.form.noCredit' | translate)"
+            [hint]="
+              advanceMode()
+                ? ('sales.form.advanceCash' | translate)
+                : customer()?.creditEnabled
+                  ? null
+                  : ('sales.form.noCredit' | translate)
+            "
           />
           @if (cash()) {
             <bba-select
@@ -135,105 +144,190 @@
         </div>
       </section>
 
-      <div class="table-wrap">
-        <table class="data-table lines" data-testid="form-lines">
-          <caption class="sr-only">
-            {{
-              'sales.page.lines' | translate
-            }}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col" class="num col-no">{{ 'sales.line.no' | translate }}</th>
-              <th scope="col" class="col-item">{{ 'sales.line.product' | translate }}</th>
-              <th scope="col" class="num col-quantity">{{ 'sales.line.quantity' | translate }}</th>
-              <th scope="col" class="num col-price">{{ 'sales.form.unitPrice' | translate }}</th>
-              <th scope="col" class="num col-figure">{{ 'sales.line.amount' | translate }}</th>
-              <th scope="col" class="num col-figure">{{ 'sales.line.discount' | translate }}</th>
-              <th scope="col" class="num col-figure">{{ 'sales.line.base' | translate }}</th>
-              <th scope="col" class="num col-figure">{{ 'sales.line.vat' | translate }}</th>
-              <th scope="col" class="actions col-actions">
-                <span class="sr-only">{{ 'sales.form.lineActions' | translate }}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of lines.controls; track row; let index = $index) {
-              <tr [attr.data-line]="index + 1">
-                <td class="num line-no">{{ index + 1 }}</td>
-                <td>
-                  <div class="item-stack">
-                    <bba-combobox
-                      data-testid="line-product"
-                      [label]="'sales.line.product' | translate"
-                      [control]="row.controls.productId"
-                      [options]="choiceList('productOptions')"
-                    />
-                    <bba-field
-                      data-testid="line-description"
-                      [label]="'sales.form.description' | translate"
-                      [control]="row.controls.description"
-                      [maxLength]="descriptionLength"
-                    />
-                    @if (stockHint(row); as stock) {
-                      <p class="hint text-secondary" data-testid="line-stock">{{ stock }}</p>
-                    } @else if (isService(row)) {
-                      <p class="hint text-secondary" data-testid="line-service">{{ 'sales.form.serviceNoStock' | translate }}</p>
-                    }
-                  </div>
-                </td>
-                <td>
-                  <bba-field
-                    data-testid="line-quantity"
-                    [label]="'sales.line.quantity' | translate"
-                    [control]="row.controls.quantity"
-                    inputMode="decimal"
-                  />
-                </td>
-                <td>
-                  <bba-money-input
-                    data-testid="line-price"
-                    [label]="'sales.line.unitPrice' | translate"
-                    [control]="row.controls.unitPrice"
-                  />
-                  @if (offList(row); as list) {
-                    <p class="hint text-secondary" data-testid="line-off-list">{{ 'sales.form.offList' | translate: { price: list } }}</p>
-                  }
-                </td>
-                <td class="num figure" data-testid="line-amount">{{ figure(index, 'amount') }}</td>
-                <td class="num figure" data-testid="line-discount">{{ figure(index, 'discount') }}</td>
-                <td class="num figure" data-testid="line-base">{{ figure(index, 'base') }}</td>
-                <td class="num figure" data-testid="line-vat">{{ figure(index, 'vat') }}</td>
-                <td class="actions">
-                  <bba-button
-                    variant="icon"
-                    icon="close"
-                    data-testid="remove-line"
-                    [ariaLabel]="'sales.form.removeLine' | translate: { line: index + 1 }"
-                    [disabled]="lines.length <= 1"
-                    (clicked)="removeLine(index)"
-                  />
-                </td>
+      @if (advanceMode()) {
+        <!-- Slice 14f stage 4 (UC-SAL-003 A18): an advance's one line, its description and its amount with IVA. -->
+        <section class="advance-line" data-testid="advance-line" [attr.aria-label]="'sales.form.advanceLine' | translate">
+          <div class="form-row">
+            <bba-field
+              class="advance-description"
+              data-testid="advance-description"
+              [label]="'sales.form.advanceDescription' | translate"
+              [control]="advanceDescription"
+              [maxLength]="descriptionLength"
+              name="advanceDescription"
+            />
+            <bba-money-input
+              class="advance-amount"
+              data-testid="advance-amount"
+              [label]="'sales.form.advanceAmount' | translate"
+              [control]="advanceAmount"
+              [hint]="'sales.form.advanceAmountHint' | translate"
+              name="advanceAmount"
+            />
+          </div>
+        </section>
+      } @else {
+        <div class="table-wrap">
+          <table class="data-table lines" data-testid="form-lines">
+            <caption class="sr-only">
+              {{
+                'sales.page.lines' | translate
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" class="num col-no">{{ 'sales.line.no' | translate }}</th>
+                <th scope="col" class="col-item">{{ 'sales.line.product' | translate }}</th>
+                <th scope="col" class="num col-quantity">{{ 'sales.line.quantity' | translate }}</th>
+                <th scope="col" class="num col-price">{{ 'sales.form.unitPrice' | translate }}</th>
+                <th scope="col" class="num col-figure">{{ 'sales.line.amount' | translate }}</th>
+                <th scope="col" class="num col-figure">{{ 'sales.line.discount' | translate }}</th>
+                <th scope="col" class="num col-figure">{{ 'sales.line.base' | translate }}</th>
+                <th scope="col" class="num col-figure">{{ 'sales.line.vat' | translate }}</th>
+                <th scope="col" class="actions col-actions">
+                  <span class="sr-only">{{ 'sales.form.lineActions' | translate }}</span>
+                </th>
               </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              @for (row of lines.controls; track row; let index = $index) {
+                <tr [attr.data-line]="index + 1">
+                  <td class="num line-no">{{ index + 1 }}</td>
+                  <td>
+                    <div class="item-stack">
+                      <bba-combobox
+                        data-testid="line-product"
+                        [label]="'sales.line.product' | translate"
+                        [control]="row.controls.productId"
+                        [options]="choiceList('productOptions')"
+                      />
+                      <bba-field
+                        data-testid="line-description"
+                        [label]="'sales.form.description' | translate"
+                        [control]="row.controls.description"
+                        [maxLength]="descriptionLength"
+                      />
+                      @if (stockHint(row); as stock) {
+                        <p class="hint text-secondary" data-testid="line-stock">{{ stock }}</p>
+                      } @else if (isService(row)) {
+                        <p class="hint text-secondary" data-testid="line-service">{{ 'sales.form.serviceNoStock' | translate }}</p>
+                      }
+                    </div>
+                  </td>
+                  <td>
+                    <bba-field
+                      data-testid="line-quantity"
+                      [label]="'sales.line.quantity' | translate"
+                      [control]="row.controls.quantity"
+                      inputMode="decimal"
+                    />
+                  </td>
+                  <td>
+                    <bba-money-input
+                      data-testid="line-price"
+                      [label]="'sales.line.unitPrice' | translate"
+                      [control]="row.controls.unitPrice"
+                    />
+                    @if (offList(row); as list) {
+                      <p class="hint text-secondary" data-testid="line-off-list">{{ 'sales.form.offList' | translate: { price: list } }}</p>
+                    }
+                  </td>
+                  <td class="num figure" data-testid="line-amount">{{ figure(index, 'amount') }}</td>
+                  <td class="num figure" data-testid="line-discount">{{ figure(index, 'discount') }}</td>
+                  <td class="num figure" data-testid="line-base">{{ figure(index, 'base') }}</td>
+                  <td class="num figure" data-testid="line-vat">{{ figure(index, 'vat') }}</td>
+                  <td class="actions">
+                    <bba-button
+                      variant="icon"
+                      icon="close"
+                      data-testid="remove-line"
+                      [ariaLabel]="'sales.form.removeLine' | translate: { line: index + 1 }"
+                      [disabled]="lines.length <= 1"
+                      (clicked)="removeLine(index)"
+                    />
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
 
-      <div class="below">
-        <bba-button
-          variant="text"
-          icon="add"
-          data-testid="add-line"
-          [label]="'sales.form.addLine' | translate"
-          [disabled]="lines.length >= maxLines"
-          (clicked)="addLine()"
-        />
-      </div>
+        <div class="below">
+          <bba-button
+            variant="text"
+            icon="add"
+            data-testid="add-line"
+            [label]="'sales.form.addLine' | translate"
+            [disabled]="lines.length >= maxLines"
+            (clicked)="addLine()"
+          />
+        </div>
+      }
+
+      @if (!advanceMode() && advanceRows.length > 0) {
+        <!-- Slice 14f stage 4 (UC-SAL-003 A19, UC-SAL-026): the customer's open advances the sale may apply. -->
+        <bba-card data-testid="sale-advances" [heading]="'sales.form.advancesTitle' | translate">
+          <p class="text-secondary note">{{ 'sales.form.advancesNote' | translate: { max: maxAdvances } }}</p>
+          <div class="table-wrap">
+            <table class="data-table advances">
+              <caption class="sr-only">
+                {{
+                  'sales.form.advancesTitle' | translate
+                }}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="col-pick">
+                    <span class="sr-only">{{ 'sales.form.advancePick' | translate }}</span>
+                  </th>
+                  <th scope="col">{{ 'sales.form.advanceNumber' | translate }}</th>
+                  <th scope="col" class="hide-xs">{{ 'sales.form.advanceDate' | translate }}</th>
+                  <th scope="col" class="hide-sm">{{ 'sales.form.advanceText' | translate }}</th>
+                  <th scope="col" class="num">{{ 'sales.form.advanceBalance' | translate }}</th>
+                  <th scope="col" class="num col-apply">{{ 'sales.form.advanceApplied' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of advanceRows.controls; track row.controls.advance.value.id) {
+                  <tr [attr.data-advance]="row.controls.advance.value.number">
+                    <td>
+                      <bba-checkbox
+                        data-testid="advance-pick"
+                        [label]="'sales.form.advancePickFor' | translate: { number: row.controls.advance.value.number }"
+                        [labelHidden]="true"
+                        [checked]="row.controls.amount.enabled"
+                        [disabled]="saving() || (!row.controls.amount.enabled && pickedAdvances() >= maxAdvances)"
+                        (checkedChange)="pickAdvance(row, $event)"
+                      />
+                    </td>
+                    <th scope="row" class="mono advance-number">{{ row.controls.advance.value.number }}</th>
+                    <td class="cell-nowrap hide-xs">{{ formatDate(row.controls.advance.value.saleDate) }}</td>
+                    <td class="hide-sm">{{ row.controls.advance.value.description }}</td>
+                    <td class="num cell-nowrap" data-testid="advance-balance">{{ formatMoney(row.controls.advance.value.balance) }}</td>
+                    <td>
+                      @if (row.controls.amount.enabled) {
+                        <bba-money-input
+                          data-testid="advance-apply"
+                          [label]="'sales.form.advanceAppliedFor' | translate: { number: row.controls.advance.value.number }"
+                          [control]="row.controls.amount"
+                        />
+                      } @else {
+                        <span class="text-secondary">—</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </bba-card>
+      }
 
       <div class="closing">
         <div class="closing-fields">
-          @if (segmentSaving(); as saving) {
+          @if (advanceMode()) {
+            <!-- A18: an advance takes no discount. -->
+          } @else if (segmentSaving(); as saving) {
             <p class="associate" data-testid="segment-discount">
               {{
                 'sales.form.segmentDiscount.' + saving.segment
@@ -322,8 +416,14 @@
             <dt>{{ (summary().exempt ? 'sales.totals.vatExempt' : 'sales.totals.vat') | translate: { rate: rateText() } }}</dt>
             <dd data-testid="form-vat">Q {{ formatMoney(summary().totals.vat) }}</dd>
           </div>
+          @if (summary().totals.advanceApplied > 0) {
+            <div>
+              <dt>{{ 'sales.totals.advanceApplied' | translate }}</dt>
+              <dd data-testid="form-advance-applied">− Q {{ formatMoney(summary().totals.advanceApplied) }}</dd>
+            </div>
+          }
           <div class="grand">
-            <dt>{{ 'sales.totals.total' | translate }}</dt>
+            <dt>{{ (summary().totals.advanceApplied > 0 ? 'sales.totals.balanceToInvoice' : 'sales.totals.total') | translate }}</dt>
             <dd data-testid="form-total">Q {{ formatMoney(summary().totals.total) }}</dd>
           </div>
         </dl>
@@ -331,7 +431,9 @@
 
       <bba-card [heading]="'sales.preview.title' | translate">
         @if (summary().preview.length === 0) {
-          <p class="text-secondary note" data-testid="preview-empty">{{ 'sales.preview.empty' | translate }}</p>
+          <p class="text-secondary note" data-testid="preview-empty">
+            {{ (advanceMode() ? 'sales.preview.emptyAdvance' : 'sales.preview.empty') | translate }}
+          </p>
         } @else {
           <div class="table-wrap">
             <table class="data-table preview" data-testid="entry-preview">
@@ -368,6 +470,9 @@
           </div>
           <p class="text-secondary text-caption note">
             {{ (summary().goods ? 'sales.preview.noteCost' : 'sales.preview.note') | translate }}
+            @if (summary().totals.advanceApplied > 0) {
+              {{ 'sales.preview.noteAdvance' | translate }}
+            }
           </p>
         }
       </bba-card>
