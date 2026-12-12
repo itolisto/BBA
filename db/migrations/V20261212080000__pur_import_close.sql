@@ -403,10 +403,10 @@ CREATE TRIGGER supplier_invoice_import_void_tg BEFORE UPDATE OF status ON suppli
   FOR EACH ROW WHEN (NEW.status = 'ANULADA' AND OLD.status <> 'ANULADA' AND NEW.import_file_id IS NOT NULL)
   EXECUTE FUNCTION supplier_invoice_import_void();
 
--- ---- the lookups of the agreement (BR-PUR-019): by the file the entry and the movements name ---------------------------------------
+-- ---- the lookups of the agreement (BR-PUR-019): by the file the entry and the movements name; one IMPORTACION per product and file ----
 
 CREATE INDEX journal_entry_import_file_idx ON journal_entry (tenant_id, document_id) WHERE document_type = 'IMPORT_FILE';
-CREATE INDEX stock_movement_import_file_idx ON stock_movement (tenant_id, document_id, product_id) WHERE document_type = 'IMPORT_FILE';
+CREATE UNIQUE INDEX stock_movement_import_file_uq ON stock_movement (tenant_id, document_id, product_id) WHERE document_type = 'IMPORT_FILE';
 
 -- ---- grants -----------------------------------------------------------------------------------------------------------------------
 
