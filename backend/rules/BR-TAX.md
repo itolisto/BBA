@@ -202,9 +202,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | Aguinaldo equals 100 % of the ordinary monthly salary for a year of continuous service (proportional for less), paid 50 % in the first half of December and 50 % in the second half of January, or 100 % in December. |
 | Source | Prototype: not computed (V41 account 231010201 only). Law: Decreto 76-78 arts. 1-2, 15 (Mintrab, VERIFIED); ISR exempt up to 100 % of the monthly ordinary salary, LAT art. 70 (SAT, VERIFIED); art. 15: no IGSS, IRTRA or INTECAP. Answered on the Decisiones page: b-14 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-14 a, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | UC-PRL-017 (designed, slice 20h: the `AGUINALDO` run, BR-PRL-036) |
+| Enforced by | UC-PRL-017 (built, slice 20h: the `AGUINALDO` run, BR-PRL-036) |
 | Related / Conflicts | BR-PRL-016, BR-PRL-013. Its amounts are rows of `legal_parameter` since slice 20a (ADR-0012 as amended 2026-12-11), loaded `PENDIENTE` until the reviewer signs them (c-55 a, BR-PRL-038); this file stays their home |
-| Last reviewed | 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
+| Last reviewed | 2026-12-12 (slice 20h: Enforced by, built); 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-021: Bono 14
 | Field | Value |
@@ -212,9 +212,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | Bono 14 equals 100 % of one month's pay computed on the average ordinary salary of the year ending in June, paid in the first half of July, and proportional for less than a year. |
 | Source | Prototype: not computed (V41 account 231010202 only). Law: Decreto 42-92 arts. 2-3 (Mintrab, VERIFIED); ISR exempt up to 100 % of monthly salary, LAT art. 70 (SAT, VERIFIED). Answered on the Decisiones page: b-15 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-15 a, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | UC-PRL-017 (designed, slice 20h: the `BONO14` run, BR-PRL-036) |
+| Enforced by | UC-PRL-017 (built, slice 20h: the `BONO14` run, BR-PRL-036) |
 | Related / Conflicts | Whether Bono 14 is subject to IGSS is pending (no explicit text found). BR-PRL-016, BR-PRL-013. Its amounts are rows of `legal_parameter` since slice 20a (ADR-0012 as amended 2026-12-11), loaded `PENDIENTE` until the reviewer signs them (c-55 a, BR-PRL-038); this file stays their home |
-| Last reviewed | 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
+| Last reviewed | 2026-12-12 (slice 20h: Enforced by, built); 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-022: Incentive bonus
 | Field | Value |
@@ -259,10 +259,10 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 ### BR-TAX-026: The tax payment types
 | Field | Value |
 |---|---|
-| Statement | The taxes a company pays to SAT besides the ISR it withholds from its suppliers are a dated list kept in `tax` (`tax.api.TaxPaymentTypes`), each type naming the system role (BR-COA-007) whose account its payment debits: `IVA` (`VAT_DEBIT`), `ISR_PAGAR` (`ISR_PAYABLE`), `ISR_ANUAL` (`ISR_ANNUAL_PAYABLE`), `ISR_TRIMESTRAL` (`ISR_PREPAYMENT`, an asset), `ISO` (`ISO_PAYABLE`) and `IVA_FACTURAS_ESPECIALES` (`VAT_SPECIAL_WITHHELD`), each in force from 2026-01-01. A type not in force on a payment's date cannot be paid (BR-PAY-030). Nothing computes a type's amount: the person types it (a-15, a-16 hold). Not in the list: the ISR withheld from salaries (211020203 "ISR empleados") waits for payroll (slice 20g), which will give it a role and a row; DAI is slice 16's DUCA, a kind of payment of its own; the ISR withheld from suppliers is the kind `ISR_RETENCIONES`, paid with its withholdings (BR-PAY-027). |
+| Statement | The taxes a company pays to SAT besides the ISR it withholds from its suppliers are a dated list kept in `tax` (`tax.api.TaxPaymentTypes`), each type naming the system role (BR-COA-007) whose account its payment debits: `IVA` (`VAT_DEBIT`), `ISR_PAGAR` (`ISR_PAYABLE`), `ISR_ANUAL` (`ISR_ANNUAL_PAYABLE`), `ISR_TRIMESTRAL` (`ISR_PREPAYMENT`, an asset), `ISO` (`ISO_PAYABLE`) `IVA_FACTURAS_ESPECIALES` (`VAT_SPECIAL_WITHHELD`) and, since slice 20g (2026-12-12), `ISR_ASALARIADOS` (`ISR_SALARIES_WITHHELD`, the ISR withheld from salaries, UC-PRL-035), each in force from 2026-01-01. A type not in force on a payment's date cannot be paid (BR-PAY-030). Nothing computes a type's amount: the person types it (a-15, a-16 hold). Not in the list: DAI is slice 16's DUCA, a kind of payment of its own; the ISR withheld from suppliers is the kind `ISR_RETENCIONES`, paid with its withholdings (BR-PAY-027). |
 | Source | The user, 2026-12-08 (N-9 b: the other taxes as kinds of 14a's payment to SAT; b1: their accounts closed to bank movements); list 14-v231 (2026-12-08) and the 14-rest list's build stage 3 (2026-12-11), taken under the user's standing decision of 2026-12-11. The types and their accounts are V231's `taxOptions152` L26461 (211020201, 211020202, 211020205, 112020103, 211020209, 211020206). **Provisional**, all of it: the accountant's N-9 (the account of each type, whether the quarterly ISR prepayment debits 112020103, whether IVA's payment needs the month's declaration figure) is unanswered; **not cited as law** (`backend/rules/README.md`, "Law-sourced rules"). |
 | Status | Draft (provisional, N-9) |
-| Enforced by | UC-PAY-026 (the list with each role's account on a date), UC-PAY-020 (E10 `PAY_SAT_TAX_TYPE_UNKNOWN`, E11 `PAY_SYSTEM_ACCOUNT_MISSING` with the type's role); unit tests `TaxPaymentTypesTest`; the database's `sat_payment_tax_type_ck` (the six codes) and `sat_payment_tax_line_agrees` (the six roles), slice 14h, built 2026-12-11 |
+| Enforced by | UC-PAY-026 (the list with each role's account on a date), UC-PAY-020 (E10 `PAY_SAT_TAX_TYPE_UNKNOWN`, E11 `PAY_SYSTEM_ACCOUNT_MISSING` with the type's role); unit tests `TaxPaymentTypesTest`; the database's `sat_payment_tax_type_ck` (the seven codes) and `sat_payment_tax_line_agrees` (the seven roles), slice 14h, built 2026-12-11, widened by slice 20g (`V20261213040100`) |
 | Related / Conflicts | BR-PAY-030 (the payment), BR-PAY-027 (the payment to SAT it widens), BR-COA-007 (the five roles), BR-TRE-005 (Confirmed; the roles' accounts closed to bank movements, widened by the user's N-9 b1). |
 | Last reviewed | 2026-12-11 |
 

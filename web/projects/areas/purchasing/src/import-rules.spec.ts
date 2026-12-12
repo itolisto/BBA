@@ -12,6 +12,7 @@ import {
   ducaVoidOf,
   duplicateProducts,
   importActionsOf,
+  importCloseOf,
   importDocumentBody,
   importFileBody,
   importFilePatch,
@@ -47,6 +48,7 @@ describe('importViewOf', () => {
     expect(importViewOf(undefined)).toBe('datos');
     expect(importViewOf('costos')).toBe('costos');
     expect(importViewOf('documentos')).toBe('documentos');
+    expect(importViewOf('control')).toBe('control');
     expect(importViewOf('otra')).toBe('datos');
   });
 });
@@ -377,5 +379,21 @@ describe('the import document', () => {
     expect(usdText(100)).toBe('1.00');
     const draft = draftLinesOf({ lines: [{ productId: ID, quantity: 10000, amountUsd: 25000 }] as never });
     expect(draft).toEqual([{ productId: ID, quantity: '10', amountUsd: '250.00' }]);
+  });
+});
+
+describe('importCloseOf', () => {
+  const all = () => true;
+  it('asks for the close on an open file for who holds the code', () => {
+    expect(importCloseOf({ status: 'ABIERTO' }, ID, all).request).toBe(true);
+    expect(importCloseOf({ status: 'ABIERTO' }, ID, () => false).request).toBe(false);
+    expect(importCloseOf({ status: 'CERRADO' }, ID, all)).toEqual({ request: false, decide: false, barred: false });
+  });
+
+  it('lets another person decide a requested close, never its requester', () => {
+    const requested = { status: 'CIERRE_SOLICITADO', closeRequestedBy: 'u-1' } as const;
+    expect(importCloseOf(requested, 'u-2', all)).toEqual({ request: false, decide: true, barred: false });
+    expect(importCloseOf(requested, 'u-1', all)).toEqual({ request: false, decide: false, barred: true });
+    expect(importCloseOf(requested, 'u-2', (code) => code === 'import_file.close').decide).toBe(false);
   });
 });

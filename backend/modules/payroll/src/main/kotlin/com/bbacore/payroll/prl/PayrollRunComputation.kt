@@ -1,6 +1,9 @@
 package com.bbacore.payroll.prl
 
 import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
+import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.tax.api.LegalParameter
 import com.bbacore.tax.api.LegalParameters
@@ -225,6 +228,195 @@ internal class PayrollRunComputation(
             }
         return Computation(rows, emptyList())
     }
+
+    /**
+     * UC-PRL-017 `AGUINALDO` and `BONO14` (BR-PRL-036, BR-TAX-020, BR-TAX-021): for each active labour file of [frequency] (or the
+     * [chosen] ones), what the benefit owes for the year ending at the period's end, less what live runs of the year already paid
+     * (an employee paid already is left out of a `FULL` run and of a `BONO14`, and refused in a half when [strict]); one payment
+     * line, and one provision line for the part of it the employee's provision does not cover. No IGSS, and no ISR line: the part
+     * above the exemption feeds the month-closing runs' projection (BR-PRL-028). The exemption row is read so that the run shows
+     * its flag when it is still pending (BR-PRL-038).
+     */
+    fun benefit(
+        period: PayrollPeriodService.Stored,
+        kind: RunKind,
+        part: AguinaldoPart?,
+        frequency: PayFrequency,
+        chosen: List<UUID>?,
+        strict: Boolean,
+        selfRun: UUID?,
+    ): Computation {
+        require(kind == RunKind.AGUINALDO || kind == RunKind.BONO14)
+        val aguinaldo = kind == RunKind.AGUINALDO
+        val effective = if (aguinaldo) checkNotNull(part) else AguinaldoPart.FULL
+        val end = period.endDate
+        val used = mutableListOf<LegalParameter>()
+        val exempt =
+            legal.find("AGUINALDO_BONO14_EXENTO_PCT", end)
+                ?: throw ApiException(
+                    PrlErrorCode.PRL_LEGAL_PARAMETER_MISSING,
+                    mapOf(
+                        "key" to "AGUINALDO_BONO14_EXENTO_PCT",
+                        "date" to "$end",
+                    ),
+                )
+        used += exempt
+        val all = files(period, frequency, selfRun)
+        val staff =
+            if (chosen == null) {
+                all
+            } else {
+                val byId = all.associateBy { it.id }
+                if (strict) {
+                    val missing = chosen.withIndex().filter { it.value !in byId }
+                    if (missing.isNotEmpty()) {
+                        throw ApiException(
+                            GenericErrorCode.VALIDATION_FAILED,
+                            fieldErrors =
+                                missing.map {
+                                    FieldError(
+                                        "employees[${it.index}].employeeId",
+                                        FieldErrorCode.REFERENCE_NOT_FOUND,
+                                    )
+                                },
+                        )
+                    }
+                }
+                chosen.mapNotNull { byId[it] }.distinct()
+            }
+        val ids = staff.map { it.id }
+        val history = salaryHistory(ids)
+        val year = LocalDate.of(end.year, 1, 1) to LocalDate.of(end.year, 12, 31)
+        val standing = standing(ids, kind, year, end, selfRun)
+        val payConcept = if (aguinaldo) PayrollCalculator.AGUINALDO_PAGO else PayrollCalculator.BONO14_PAGO
+        val provisionConcept = if (aguinaldo) PayrollCalculator.PROVISION_AGUINALDO else PayrollCalculator.PROVISION_BONO14
+        val rows = mutableListOf<RunLineRow>()
+        for (file in staff) {
+            val salaries = history[file.id].orEmpty()
+            val owed =
+                if (aguinaldo) {
+                    PayrollBenefits.aguinaldo(salaries, end, file.hireDate, file.terminationDate)
+                } else {
+                    PayrollBenefits.bono14(salaries, end, file.hireDate, file.terminationDate)
+                }
+            val state = standing[file.id] ?: Standing()
+            val refusal =
+                when {
+                    effective == AguinaldoPart.SECOND_HALF && state.firstHalfSettled == 0L -> "NO_FIRST_HALF"
+                    owed == 0L -> "NOTHING_DUE"
+                    effective != AguinaldoPart.SECOND_HALF && state.paid > 0 -> "ALREADY_PAID"
+                    else -> null
+                }
+            val payment = if (refusal == null) PayrollBenefits.payment(effective, owed, state.paid) else null
+            if (payment == null) {
+                // A chosen employee that cannot be paid is refused; the others of an all-employees run are left out.
+                if (chosen != null && strict) {
+                    throw ApiException(
+                        PrlErrorCode.PRL_BENEFIT_EMPLOYEE_INVALID,
+                        mapOf("employee" to file.id.toString(), "code" to file.code, "reason" to (refusal ?: "NOTHING_DUE")),
+                    )
+                }
+                continue
+            }
+            val short = PayrollBenefits.shortfall(payment, state.provisionAccrued - state.provisionDrawn)
+
+            fun row(
+                concept: String,
+                amount: Long,
+            ) = RunLineRow(
+                fileId = file.id,
+                concept = concept,
+                quantity = null,
+                amount = amount,
+                branchId = file.branchId,
+                costCentreId = file.costCentreId,
+                businessLineId = file.businessLineId,
+                projectId = file.projectId,
+            )
+            rows += row(payConcept, payment)
+            if (short > 0) rows += row(provisionConcept, short)
+        }
+        return Computation(
+            rows,
+            used
+                .filter { it.pending }
+                .map { it.key }
+                .distinct()
+                .sorted(),
+        )
+    }
+
+    /** What the live and approved runs hold for one employee: paid this year, first half settled, provision accrued and drawn. */
+    private class Standing(
+        val paid: Long = 0,
+        val firstHalfSettled: Long = 0,
+        val provisionAccrued: Long = 0,
+        val provisionDrawn: Long = 0,
+    )
+
+    /**
+     * One aggregate over the employees' payment and provision lines (BR-PRL-036): `paid` the year's payments of the kind in live
+     * runs, `firstHalfSettled` an aguinaldo's first half approved or paid, `provisionAccrued` the approved runs' provision lines up
+     * to the period's end (the monthly accruals and the true-ups), `provisionDrawn` every live run's payments of the kind: the
+     * provision's balance of the employee, read from the lines so the preview and the posting agree.
+     */
+    private fun standing(
+        ids: List<UUID>,
+        kind: RunKind,
+        year: Pair<LocalDate, LocalDate>,
+        end: LocalDate,
+        selfRun: UUID?,
+    ): Map<UUID, Standing> {
+        if (ids.isEmpty()) return emptyMap()
+        val aguinaldo = kind == RunKind.AGUINALDO
+        val live = "('BORRADOR', 'EN_APROBACION', 'APROBADA', 'PAGADA')"
+        val settled = "('APROBADA', 'PAGADA')"
+        return jdbc
+            .sql(
+                "SELECT l.payroll_employee_id, " +
+                    "coalesce(sum(l.amount) FILTER (WHERE l.concept = :pay AND r.kind = :kind AND r.status IN $live " +
+                    "AND r.period_end BETWEEN :yearStart AND :yearEnd), 0) AS paid, " +
+                    "coalesce(sum(l.amount) FILTER (WHERE l.concept = :pay AND r.kind = :kind AND r.aguinaldo_part = 'FIRST_HALF' " +
+                    "AND r.status IN $settled AND r.period_end BETWEEN :yearStart AND :yearEnd), 0) AS first_half, " +
+                    "coalesce(sum(l.amount) FILTER (WHERE l.concept = :provision AND r.status IN $settled AND r.period_end <= :end), 0) " +
+                    "AS accrued, " +
+                    "coalesce(sum(l.amount) FILTER (WHERE l.concept = :pay AND r.status IN $live), 0) AS drawn " +
+                    "FROM payroll_run_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
+                    "WHERE l.tenant_id = :tenant AND l.payroll_employee_id = ANY(:ids) AND l.concept IN (:pay, :provision) " +
+                    "AND r.id IS DISTINCT FROM CAST(:self AS uuid) GROUP BY l.payroll_employee_id ORDER BY l.payroll_employee_id",
+            ).param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
+            .param("kind", kind.name)
+            .param("pay", if (aguinaldo) PayrollCalculator.AGUINALDO_PAGO else PayrollCalculator.BONO14_PAGO)
+            .param("provision", if (aguinaldo) PayrollCalculator.PROVISION_AGUINALDO else PayrollCalculator.PROVISION_BONO14)
+            .param("yearStart", year.first)
+            .param("yearEnd", year.second)
+            .param("end", end)
+            .param("self", selfRun)
+            .query { rs, _ ->
+                rs.getObject("payroll_employee_id", UUID::class.java) to
+                    Standing(rs.getLong("paid"), rs.getLong("first_half"), rs.getLong("accrued"), rs.getLong("drawn"))
+            }.list()
+            .toMap()
+    }
+
+    /** The salary history of the labour files, oldest first, in one statement. */
+    private fun salaryHistory(ids: List<UUID>): Map<UUID, List<SalaryRow>> =
+        if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            jdbc
+                .sql(
+                    "SELECT payroll_employee_id, valid_from, monthly_salary FROM payroll_salary " +
+                        "WHERE tenant_id = :tenant AND payroll_employee_id = ANY(:ids) ORDER BY payroll_employee_id, valid_from",
+                ).param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
+                .query { rs, _ ->
+                    rs.getObject("payroll_employee_id", UUID::class.java) to
+                        SalaryRow(rs.getObject("valid_from", LocalDate::class.java), rs.getLong("monthly_salary"))
+                }.list()
+                .groupBy({ it.first }, { it.second })
+        }
 
     // ---- reads --------------------------------------------------------------------------------------------------------------
 

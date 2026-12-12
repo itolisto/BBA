@@ -80,6 +80,12 @@ enum class SubjectType(
     PAYROLL(setOf(1)),
 
     /**
+     * A supplier's regularisation note: requested by a holder of `supplier_regularisation.request` and approved or rejected in one step
+     * by another holder of `supplier_regularisation.approve` (BR-PAY-051, ADR-0017 amendment, slice 14d-2).
+     */
+    SUPPLIER_REGULARISATION(setOf(1)),
+
+    /**
      * A customer's regularisation note, a cargo or an abono: approved or rejected in one step by another holder of
      * `customer_note.approve`, withdrawn by its requester while pending (BR-SAL-036, ADR-0017 amendment 5 as extended again and
      * amendment 13; slice 15c).
@@ -88,10 +94,16 @@ enum class SubjectType(
 
     /**
      * A sale's fiscal credit note (UC-SAL-038, slice 15d): authorised or rejected in one step by another holder of
-     * `sale_note.authorize`, withdrawn by its requester while pending (BR-SAL-002, ADR-0017 amendment 15; a note authorised by a
+     * `sale_note.authorize`, withdrawn by its requester while pending (BR-SAL-002, ADR-0017 amendment 16; a note authorised by a
      * co-signature at the till has no round, stage 4).
      */
     SALE_NOTE(setOf(1)),
+
+    /**
+     * The close of an import file: requested by a holder of `import_file.close`, approved or rejected in one step by another holder
+     * of `import_file.approve` (BR-PUR-019, ADR-0017 amendment 14, slice 16d).
+     */
+    IMPORT_CLOSE(setOf(1)),
 }
 
 /** One object under approval. */

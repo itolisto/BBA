@@ -131,6 +131,9 @@
         "advance_attach": "Anticipo asociado a un expediente de importación",
         "advance_detach": "Anticipo desasociado de un expediente de importación",
         "cancel": "Expediente de importación cancelado",
+        "close": "Expediente de importación cerrado: costo de importación a las existencias",
+        "close_reject": "Cierre de un expediente de importación rechazado",
+        "close_request": "Cierre de un expediente de importación solicitado",
         "create": "Expediente de importación abierto",
         "update": "Expediente de importación modificado"
       },
@@ -276,6 +279,12 @@
         "reference": "Referencia bancaria de pago a proveedor registrada",
         "void": "Pago a proveedor anulado"
       },
+      "supplier_regularisation": {
+        "request": "Regularización de proveedor solicitada",
+        "approve": "Regularización de proveedor aprobada y contabilizada",
+        "reject": "Regularización de proveedor rechazada",
+        "void": "Regularización de proveedor anulada"
+      },
       "sat_payment": {
         "prepare": "Pago a SAT preparado y enviado a aprobación",
         "approve": "Pago a SAT aprobado y contabilizado",
@@ -380,6 +389,10 @@
       "cash_flow_setting": {
         "update": "Reserva mínima de caja modificada"
       },
+      "payroll_contribution": {
+        "create": "Cuotas de nómina pagadas",
+        "void": "Pago de cuotas de nómina anulado"
+      },
       "payroll_payment": {
         "create": "Planilla pagada",
         "export": "Archivo del banco de la planilla descargado",
@@ -433,6 +446,7 @@
       "supplier": "Proveedor",
       "system_account": "Cuenta del sistema",
       "supplier_credit_note": "Nota de crédito de proveedor",
+      "supplier_regularisation": "Regularización de proveedor",
       "year_close": "Cierre del ejercicio",
       "supplier_invoice": "Factura de proveedor",
       "supplier_payment": "Pago a proveedor",
@@ -460,6 +474,7 @@
       "cash_flow_commitment": "Compromiso de flujo de caja",
       "cash_flow_expected_date": "Fecha esperada de cobro o pago",
       "cash_flow_setting": "Configuración del flujo de caja",
+      "payroll_contribution_payment": "Pago de cuotas de nómina",
       "payroll_payment": "Pago de planilla",
       "company_export": "Respaldo de datos"
     },
@@ -543,6 +558,7 @@
       "supplierCreditNoteNumber": "Nota de crédito de proveedor {{number}}",
       "supplierInvoiceNumber": "Factura de proveedor {{number}}",
       "supplierPaymentNumber": "Pago {{number}}",
+      "supplierRegularisationNumber": "Regularización de proveedor {{number}}",
       "satPaymentNumber": "Pago a SAT {{number}}",
       "bankStatement": "Estado de cuenta {{account}} {{month}}/{{year}}",
       "bankMatch": "Conciliación {{account}} {{month}}/{{year}}",
@@ -573,6 +589,7 @@
       "added": "Permisos agregados",
       "active": "Activo",
       "address": "Dirección",
+      "aguinaldoPart": "Parte del aguinaldo",
       "annulled": "Anulados en la SAT",
       "approvalLevel": "Nivel de aprobación",
       "bankAccountNumber": "Número de cuenta",

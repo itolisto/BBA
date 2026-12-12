@@ -64,6 +64,7 @@ internal class ImportFileService(
     private val rates: ExchangeRates,
     private val systemAccounts: SystemAccounts,
     private val postings: Postings,
+    private val controlPanel: ImportControlPanel,
     private val numbers: NumberSequences,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -86,6 +87,9 @@ internal class ImportFileService(
         val cancelReason: String?,
         val cancelledAt: Instant?,
         val cancelledBy: UUID?,
+        val closeRequestedBy: UUID?,
+        val closeRequestedAt: Instant?,
+        val closeEntryId: UUID?,
         val totalUsd: Long,
         val lineCount: Int,
         val documentCount: Int,
@@ -954,6 +958,15 @@ internal class ImportFileService(
             cancelReason = row.cancelReason,
             cancelledAt = row.cancelledAt,
             cancelledBy = row.cancelledBy,
+            closeRequestedBy = row.closeRequestedBy,
+            closeRequestedAt = row.closeRequestedAt,
+            closeEntryId = row.closeEntryId,
+            control =
+                if (row.status == ImportFileStatus.ABIERTO || row.status == ImportFileStatus.CIERRE_SOLICITADO) {
+                    controlPanel.compute(row.id, BusinessDate.today(clock)).toResponse()
+                } else {
+                    null
+                },
             lines = lines,
             rubros = rubros,
             duca = all.firstOrNull { it.status == DucaStatus.CONTABILIZADA },
@@ -988,6 +1001,9 @@ internal class ImportFileService(
             cancelReason = rs.getString("cancel_reason"),
             cancelledAt = rs.instantOrNull("cancelled_at"),
             cancelledBy = rs.getObject("cancelled_by", UUID::class.java),
+            closeRequestedBy = rs.getObject("close_requested_by", UUID::class.java),
+            closeRequestedAt = rs.instantOrNull("close_requested_at"),
+            closeEntryId = rs.getObject("close_entry_id", UUID::class.java),
             totalUsd = rs.getLong("total_usd"),
             lineCount = rs.getInt("line_count"),
             documentCount = rs.getInt("document_count"),
@@ -1024,7 +1040,7 @@ internal class ImportFileService(
         const val COLUMNS =
             "f.id, f.number, f.supplier_id, s.code AS supplier_code, s.legal_name AS supplier_name, f.branch_id, b.code AS branch_code, " +
                 "f.file_date, f.eta, f.shipment_ref, f.rate, f.status, f.rubros_reviewed, f.closed_on, f.cancel_reason, f.cancelled_at, " +
-                "f.cancelled_by, " +
+                "f.cancelled_by, f.close_requested_by, f.close_requested_at, f.close_entry_id, " +
                 "(SELECT coalesce(sum(l.amount_usd), 0) FROM import_file_line l " +
                 "WHERE l.tenant_id = f.tenant_id AND l.file_id = f.id) AS total_usd, " +
                 "(SELECT count(*) FROM import_file_line l WHERE l.tenant_id = f.tenant_id AND l.file_id = f.id) AS line_count, " +

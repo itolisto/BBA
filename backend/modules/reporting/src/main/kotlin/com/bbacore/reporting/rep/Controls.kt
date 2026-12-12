@@ -282,6 +282,7 @@ internal class ControlsService(
                 SubjectType.PURCHASE_ORDER to Part.ROUNDS_PURCHASE_ORDER,
                 SubjectType.PAYMENT to Part.ROUNDS_PAYMENT,
                 SubjectType.SAT_PAYMENT to Part.ROUNDS_SAT_PAYMENT,
+                SubjectType.SUPPLIER_REGULARISATION to Part.ROUNDS_SUPPLIER_REGULARISATION,
                 SubjectType.STOCK_TRANSFER to Part.ROUNDS_STOCK_TRANSFER,
                 SubjectType.BUDGET to Part.ROUNDS_BUDGET,
                 SubjectType.STOCK_ADJUSTMENT to Part.ROUNDS_STOCK_ADJUSTMENT,

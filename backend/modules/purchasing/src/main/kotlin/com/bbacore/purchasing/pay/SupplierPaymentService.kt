@@ -140,9 +140,45 @@ internal class SupplierPaymentService(
         val advanceId: UUID? = null,
         /** Set exactly on an `AJUSTE` line (since slice 14b-5). */
         val adjustment: StoredAdjustment? = null,
+        /** Set on a `REGULARIZACION` line and on a `COMPENSACION` line that offsets a `CARGO` note (since slice 14d-2). */
+        val regularisationId: UUID? = null,
+        /** Set on a `COMPENSACION` line that offsets a credit note's debit balance (since slice 14d-2). */
+        val creditNoteId: UUID? = null,
     ) {
         /** The invoice of an `APLICACION` line. */
         val invoice: UUID get() = checkNotNull(invoiceId) { "an APLICACION line names its invoice" }
+
+        /** The note a `REGULARIZACION` or `COMPENSACION` line names. */
+        val noteId: UUID? get() = regularisationId ?: creditNoteId
+    }
+
+    /**
+     * BR-PAY-051, BR-PAY-052: a note a `REGULARIZACION` or `COMPENSACION` line names, read under its lock: a regularisation note or a
+     * credit note, with what the line copies from it (the account its entry debited, its branch, its entry).
+     */
+    private class NoteSource(
+        val id: UUID,
+        val credit: Boolean,
+        val number: String,
+        val supplierId: UUID,
+        val noteDate: LocalDate,
+        val status: String,
+        /** `CARGO` or `ABONO` for a regularisation note; null for a credit note. */
+        val noteKind: String?,
+        /** Cents: a regularisation note's amount, a credit note's debit balance. */
+        val capacity: Long,
+        /** A `CARGO` note's supplier-side account, a credit note's debit-balance account. */
+        val offsetAccountId: UUID?,
+        val branchId: UUID,
+        val entryId: UUID?,
+    )
+
+    private class NoteSources(
+        val regularisations: Map<UUID, NoteSource>,
+        val creditNotes: Map<UUID, NoteSource>,
+    ) {
+        fun of(line: StoredLine): NoteSource? =
+            line.regularisationId?.let { regularisations[it] } ?: line.creditNoteId?.let { creditNotes[it] }
     }
 
     /** BR-PAY-043: what an `AJUSTE` line names besides its amount. */
@@ -269,10 +305,29 @@ internal class SupplierPaymentService(
         command: PaymentCommand,
         session: CurrentSession,
     ): SupplierPaymentResponse {
-        // Step 4: the invoices, locked in id order; each the company's and of the supplier.
+        // Step 4 (since slice 14d-2): the notes the lines and the offsets name, locked in id order before the invoices (E20, E21);
+        // then the invoices, locked in id order; each the company's and of the supplier.
         val applied = command.lines.filter { it.kind == PaymentLineKind.APLICACION }
+        val sources =
+            lockSources(
+                command.lines.mapNotNull { it.regularisationId } + command.offsets.mapNotNull { it.regularisationId },
+                command.offsets.mapNotNull { it.creditNoteId },
+            )
         val invoices = lockInvoices(applied.map { checkNotNull(it.invoiceId) })
         val errors = mutableListOf<FieldError>()
+        command.lines.forEachIndexed { index, line ->
+            line.regularisationId?.let {
+                errors += sourceFault("lines[$index].regularisationId", sources.regularisations[it], command.supplierId, ABONO)
+            }
+        }
+        command.offsets.forEachIndexed { index, offset ->
+            offset.regularisationId?.let {
+                errors += sourceFault("offsets[$index].regularisationId", sources.regularisations[it], command.supplierId, CARGO)
+            }
+            offset.creditNoteId?.let {
+                errors += sourceFault("offsets[$index].creditNoteId", sources.creditNotes[it], command.supplierId, null)
+            }
+        }
         command.lines.forEachIndexed { index, line ->
             val invoice = line.invoiceId?.let { invoices[it] }
             when {
@@ -312,8 +367,10 @@ internal class SupplierPaymentService(
         }
         // An ANTICIPO line's advance, as an invoice, dated on or before the payment (BR-PAY-045); its amount the advance's whole.
         val latest =
-            (applied.map { invoices.getValue(checkNotNull(it.invoiceId)).invoiceDate } + advanceRows.values.map { it.advanceDate })
-                .maxOrNull()
+            (
+                applied.map { invoices.getValue(checkNotNull(it.invoiceId)).invoiceDate } + advanceRows.values.map { it.advanceDate } +
+                    (sources.regularisations.values + sources.creditNotes.values).map { it.noteDate }
+            ).maxOrNull()
         if (latest != null && command.paymentDate.isBefore(latest)) {
             errors += FieldError(PAYMENT_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to latest.toString()))
         }
@@ -339,11 +396,14 @@ internal class SupplierPaymentService(
                     isr[index].reason,
                     line.kind,
                     line.advanceId,
+                    regularisationId = line.regularisationId,
                 )
-            } + adjustmentLines(command.adjustments, command.lines.size)
+            } + adjustmentLines(command.adjustments, command.lines.size) +
+                offsetLines(command.offsets, command.lines.size + command.adjustments.size)
         // BR-PAY-042 (E18): the method against the two banks' codes; BR-PAY-043 (E17): the adjustment accounts, read shared.
         checkDestination(command.method, bank.bankCode, supplier.bankCode)
         checkAdjustments(stored.mapNotNull { it.adjustment })
+        checkNotes(stored, sources, own = null) // E20, E21, E22 (since slice 14d-2)
         checkIsr(stored, supplier, invoices, own = null) // E12, E13
 
         // Step 7: what each invoice still has available, under its lock (E5).
@@ -377,7 +437,7 @@ internal class SupplierPaymentService(
         val round = approvals.submit(Subject(SubjectType.PAYMENT, id), session.userId)
         val tenant = TenantContext.require()
         // BR-PAY-006, BR-PAY-045: the total is what the payment applies to payables; the bank pays it less the ISR, plus the advances.
-        val total = applied.sumOf { it.amount }
+        val total = stored.filter { it.kind == PaymentLineKind.APLICACION || it.kind == PaymentLineKind.REGULARIZACION }.sumOf { it.amount }
         val isrTotal = isr.sumOf { it.amount }
         val bankAmount = total - isrTotal + bankDelta(stored)
         if (bankAmount <= 0) throw ApiException(PayErrorCode.PAY_BANK_AMOUNT_NOT_POSITIVE) // E19
@@ -422,16 +482,19 @@ internal class SupplierPaymentService(
             val adjustment = line.adjustment
             jdbc
                 .sql(
-                    "INSERT INTO supplier_payment_line (tenant_id, payment_id, line_no, kind, invoice_id, advance_id, amount, " +
-                        "isr_suggested, isr_amount, isr_reason, account_id, side, description, branch_id, cost_center_id, " +
-                        "business_line_id, project_id) VALUES (:tenant, :payment, :lineNo, :kind, :invoice, :advance, :amount, " +
-                        ":suggested, :isr, :reason, :account, :side, :description, :branch, :costCenter, :businessLine, :project)",
+                    "INSERT INTO supplier_payment_line (tenant_id, payment_id, line_no, kind, invoice_id, advance_id, " +
+                        "regularisation_id, credit_note_id, amount, isr_suggested, isr_amount, isr_reason, account_id, side, " +
+                        "description, branch_id, cost_center_id, business_line_id, project_id) VALUES (:tenant, :payment, :lineNo, " +
+                        ":kind, :invoice, :advance, :regularisation, :creditNote, :amount, :suggested, :isr, :reason, :account, " +
+                        ":side, :description, :branch, :costCenter, :businessLine, :project)",
                 ).param("tenant", tenant)
                 .param("payment", id)
                 .param("lineNo", line.lineNo)
                 .param("kind", line.kind.name)
                 .param("invoice", line.invoiceId)
                 .param("advance", line.advanceId)
+                .param("regularisation", line.regularisationId)
+                .param("creditNote", line.creditNoteId)
                 .param("amount", line.amount)
                 .param("suggested", line.isrSuggested)
                 .param("isr", line.isrAmount)
@@ -473,6 +536,10 @@ internal class SupplierPaymentService(
                                     mapOf("side" to it.side.name, "amount" to line.amount, "description" to it.description)
                                 }
                             },
+                        "notes" to
+                            stored.mapNotNull { line ->
+                                sources.of(line)?.let { mapOf("kind" to line.kind.name, "note" to it.number, "amount" to line.amount) }
+                            },
                         "invoices" to
                             command.lines.mapIndexedNotNull { index, it ->
                                 val invoiceId = it.invoiceId ?: return@mapIndexedNotNull null
@@ -505,10 +572,13 @@ internal class SupplierPaymentService(
         approvals.approve(row.roundId, session.userId)
         // Step 5: the invoices in id order, then the supplier (E4, E5), then (since slice 14c-1) the advances in id order (E14).
         val lines = lines(id)
+        // Since slice 14d-2: the notes its lines name, locked before the invoices (the order of the preparation).
+        val sources = lockSources(lines.mapNotNull { it.regularisationId }, lines.mapNotNull { it.creditNoteId })
         val invoices = lockInvoices(lines.mapNotNull { it.invoiceId })
         val supplier = checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
         val advanceRows = advances.lockAll(lines.mapNotNull { it.advanceId })
         checkSupplier(supplier, row.method)
+        checkNotes(lines, sources, own = id) // E19, E20 (since slice 14d-2)
         checkAdvances(
             lines.map { PaymentLineCommand(it.invoiceId, it.amount, kind = it.kind, advanceId = it.advanceId) },
             advanceRows,
@@ -548,8 +618,9 @@ internal class SupplierPaymentService(
         // (BR-PAY-018, BR-JRN-015); then one credit per line with ISR on the account of the role ISR_WITHHELD, with no dimension;
         // the bank last, for the total less the ISR.
         val creditAdjustments = lines.filter { it.adjustment?.side == AdjustmentSide.CREDITO }
+        val offsets = lines.filter { it.kind == PaymentLineKind.COMPENSACION }
         val postingLines =
-            (lines - creditAdjustments.toSet()).map { line ->
+            (lines - creditAdjustments.toSet() - offsets.toSet()).map { line ->
                 // BR-PAY-043: an adjustment copies nothing; the entry line is the line's own, with its dimensions.
                 line.adjustment?.let { adjustment ->
                     return@map PostingLine(
@@ -561,6 +632,23 @@ internal class SupplierPaymentService(
                         costCenterId = adjustment.costCenterId,
                         businessLineId = adjustment.businessLineId,
                         projectId = adjustment.projectId,
+                    )
+                }
+                // BR-PAY-051: a REGULARIZACION line copies the credit line of its ABONO note's entry, the supplier-side line.
+                if (line.kind == PaymentLineKind.REGULARIZACION) {
+                    val note = checkNotNull(sources.of(line))
+                    val credit =
+                        postings.lines(checkNotNull(note.entryId)).firstOrNull { it.credit > 0 }
+                            ?: error("an ABONO note's entry credits its supplier-side account (BR-PAY-051)")
+                    return@map PostingLine(
+                        accountId = credit.accountId,
+                        debit = line.amount,
+                        credit = 0,
+                        description = "Regularización ${note.number}",
+                        branchId = credit.branchId,
+                        costCenterId = credit.costCenterId,
+                        businessLineId = credit.businessLineId,
+                        projectId = credit.projectId,
                     )
                 }
                 // BR-PAY-045: an ANTICIPO line debits the advance's account with its branch (the payment's check proves it).
@@ -608,6 +696,17 @@ internal class SupplierPaymentService(
                         costCenterId = adjustment.costCenterId,
                         businessLineId = adjustment.businessLineId,
                         projectId = adjustment.projectId,
+                    )
+                } +
+                // BR-PAY-052: an offset credits the account its source debited, with the source's branch alone.
+                offsets.map { line ->
+                    val note = checkNotNull(sources.of(line))
+                    PostingLine(
+                        accountId = checkNotNull(note.offsetAccountId) { "a posted note has the account its entry debited" },
+                        debit = 0,
+                        credit = line.amount,
+                        description = "Compensación ${note.number}",
+                        branchId = note.branchId,
                     )
                 } +
                 PostingLine(
@@ -695,6 +794,9 @@ internal class SupplierPaymentService(
     ): SupplierPaymentResponse {
         val row = pending(id, expectedVersion)
         approvals.reject(row.roundId, session.userId, reason) // E3
+        // Since slice 14d-2: the notes its lines name, locked before anything else is written (its deferred checks lock them).
+        val stored = lines(id)
+        lockSources(stored.mapNotNull { it.regularisationId }, stored.mapNotNull { it.creditNoteId })
         setStatus(row, "status = 'RECHAZADO'", emptyMap(), session)
         // BR-TRE-018: a rejection frees its reference, a cheque's number too (BR-PAY-016).
         bankReferences.release(DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), session.userId)
@@ -729,6 +831,9 @@ internal class SupplierPaymentService(
         }
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version)) // E6
         val stored = lines(id)
+        // Since slice 14d-2: the notes its lines name, locked first (the order of every payment writer), since the void's deferred
+        // checks lock them and a note's void locks the note, then the supplier.
+        lockSources(stored.mapNotNull { it.regularisationId }, stored.mapNotNull { it.creditNoteId })
         lockInvoices(stored.mapNotNull { it.invoiceId })
         checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
         // BR-PAY-045 (since slice 14c-1): the advances it paid, locked in id order after the supplier, each still paid by it.
@@ -927,6 +1032,203 @@ internal class SupplierPaymentService(
             .associateBy { it.id }
     }
 
+    /** BR-PAY-052: the offsets, the credit lines that follow the adjustments' (the entry's order), after the [before] lines. */
+    private fun offsetLines(
+        offsets: List<PaymentOffsetCommand>,
+        before: Int,
+    ): List<StoredLine> =
+        offsets.mapIndexed { index, it ->
+            StoredLine(
+                before + index + 1,
+                null,
+                it.amount,
+                kind = PaymentLineKind.COMPENSACION,
+                regularisationId = it.regularisationId,
+                creditNoteId = it.creditNoteId,
+            )
+        }
+
+    /**
+     * BR-PAY-051, BR-PAY-052: the notes [regularisations] and [creditNotes] name, locked `FOR NO KEY UPDATE` in id order, the
+     * regularisation notes first. Taken before the invoices and the supplier, as the credit note's void takes its own (note, then
+     * invoice, then supplier), so the two cannot deadlock.
+     */
+    private fun lockSources(
+        regularisations: Collection<UUID>,
+        creditNotes: Collection<UUID>,
+    ): NoteSources {
+        val tenant = TenantContext.require()
+        val regs =
+            if (regularisations.isEmpty()) {
+                emptyMap()
+            } else {
+                jdbc
+                    .sql(
+                        "SELECT id, number, supplier_id, kind, note_date, status, amount, side_account_id, branch_id, entry_id " +
+                            "FROM supplier_regularisation WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE",
+                    ).param("tenant", tenant)
+                    .param("ids", SqlArrayValue("uuid", *regularisations.distinct().toTypedArray()))
+                    .query { rs, _ ->
+                        NoteSource(
+                            id = rs.getObject("id", UUID::class.java),
+                            credit = false,
+                            number = rs.getString("number"),
+                            supplierId = rs.getObject("supplier_id", UUID::class.java),
+                            noteDate = rs.getObject("note_date", LocalDate::class.java),
+                            status = rs.getString("status"),
+                            noteKind = rs.getString("kind"),
+                            capacity = rs.getLong("amount"),
+                            offsetAccountId = rs.getObject("side_account_id", UUID::class.java),
+                            branchId = rs.getObject("branch_id", UUID::class.java),
+                            entryId = rs.getObject("entry_id", UUID::class.java),
+                        )
+                    }.list()
+                    .associateBy { it.id }
+            }
+        val credits =
+            if (creditNotes.isEmpty()) {
+                emptyMap()
+            } else {
+                jdbc
+                    .sql(
+                        "SELECT id, number, supplier_id, note_date, status, debit_amount, debit_account_id, branch_id, entry_id " +
+                            "FROM supplier_credit_note WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE",
+                    ).param("tenant", tenant)
+                    .param("ids", SqlArrayValue("uuid", *creditNotes.distinct().toTypedArray()))
+                    .query { rs, _ ->
+                        NoteSource(
+                            id = rs.getObject("id", UUID::class.java),
+                            credit = true,
+                            number = rs.getString("number"),
+                            supplierId = rs.getObject("supplier_id", UUID::class.java),
+                            noteDate = rs.getObject("note_date", LocalDate::class.java),
+                            status = rs.getString("status"),
+                            noteKind = null,
+                            capacity = rs.getLong("debit_amount"),
+                            offsetAccountId = rs.getObject("debit_account_id", UUID::class.java),
+                            branchId = rs.getObject("branch_id", UUID::class.java),
+                            entryId = rs.getObject("entry_id", UUID::class.java),
+                        )
+                    }.list()
+                    .associateBy { it.id }
+            }
+        return NoteSources(regs, credits)
+    }
+
+    /**
+     * UC-PAY-008 E3: a line's or an offset's note is missing (`REFERENCE_NOT_FOUND`), another supplier's or not of the kind the line
+     * spends, `ABONO` for a `REGULARIZACION` line and `CARGO` for an offset (`REFERENCE_NOT_ALLOWED`). Nothing for a source found.
+     */
+    private fun sourceFault(
+        field: String,
+        source: NoteSource?,
+        supplierId: UUID,
+        kind: String?,
+    ): List<FieldError> =
+        when {
+            source == null -> listOf(FieldError(field, FieldErrorCode.REFERENCE_NOT_FOUND))
+            source.supplierId != supplierId || (kind != null && source.noteKind != kind) ->
+                listOf(FieldError(field, FieldErrorCode.REFERENCE_NOT_ALLOWED))
+            else -> emptyList()
+        }
+
+    /** What each of [ids] is held for by pending and posted payments other than [own], the sum of their note lines. */
+    private fun heldByOthers(
+        ids: Collection<UUID>,
+        own: UUID?,
+    ): Map<UUID, Long> =
+        jdbc
+            .sql(
+                "SELECT coalesce(l.regularisation_id, l.credit_note_id) AS id, sum(l.amount) AS held FROM supplier_payment_line l " +
+                    "JOIN supplier_payment p ON p.tenant_id = l.tenant_id AND p.id = l.payment_id WHERE l.tenant_id = :tenant AND " +
+                    "(l.regularisation_id = ANY(:ids) OR l.credit_note_id = ANY(:ids)) AND p.id <> :own AND " +
+                    "p.status IN ('PENDIENTE_APROBACION', 'CONTABILIZADO') GROUP BY 1 ORDER BY 1",
+            ).param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
+            .param("own", own ?: NO_PAYMENT)
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getLong("held") }
+            .list()
+            .toMap()
+
+    /**
+     * BR-PAY-051, BR-PAY-052, under the notes' locks: an offset or an `ABONO` application rides on a payment that applies an invoice
+     * (`PAY_OFFSET_REQUIRES_INVOICE`), each note is `CONTABILIZADA` (`PAY_REGULARISATION_STATUS_INVALID`, or
+     * `PAY_CREDIT_NOTE_STATUS_INVALID`) and each line is at most what the note still holds open, less what the other pending and
+     * posted payments hold ([own], the payment being approved, aside; `PAY_OFFSET_ABOVE_OPEN`).
+     */
+    private fun checkNotes(
+        lines: List<StoredLine>,
+        sources: NoteSources,
+        own: UUID?,
+    ) {
+        val noted = lines.filter { it.noteId != null }
+        if (noted.isEmpty()) return
+        if (lines.none { it.kind == PaymentLineKind.APLICACION }) throw ApiException(PayErrorCode.PAY_OFFSET_REQUIRES_INVOICE)
+        val held = heldByOthers(noted.map { checkNotNull(it.noteId) }, own)
+        noted.forEach { line ->
+            val note = checkNotNull(sources.of(line)) { "a note a line names exists (a foreign key)" }
+            if (note.status != NOTE_POSTED) {
+                throw ApiException(
+                    if (note.credit) PayErrorCode.PAY_CREDIT_NOTE_STATUS_INVALID else PayErrorCode.PAY_REGULARISATION_STATUS_INVALID,
+                    mapOf("status" to note.status),
+                )
+            }
+            val open = note.capacity - (held[note.id] ?: 0L)
+            if (line.amount > open) {
+                throw ApiException(
+                    PayErrorCode.PAY_OFFSET_ABOVE_OPEN,
+                    mapOf("line" to line.lineNo, "source" to note.number, "open" to open, "amount" to line.amount),
+                )
+            }
+        }
+    }
+
+    /** UC-PAY-007: the notes the payment's `REGULARIZACION` and `COMPENSACION` lines name, as the page shows them. */
+    private fun noteRefs(stored: List<StoredLine>): Map<UUID, PaymentNoteRef> {
+        val regs = stored.mapNotNull { it.regularisationId }.distinct()
+        val credits = stored.mapNotNull { it.creditNoteId }.distinct()
+        if (regs.isEmpty() && credits.isEmpty()) return emptyMap()
+        val tenant = TenantContext.require()
+        val result = mutableMapOf<UUID, PaymentNoteRef>()
+        if (regs.isNotEmpty()) {
+            jdbc
+                .sql(
+                    "SELECT id, number, note_date, amount FROM supplier_regularisation WHERE tenant_id = :tenant AND id = ANY(:ids) " +
+                        "ORDER BY id",
+                ).param("tenant", tenant)
+                .param("ids", SqlArrayValue("uuid", *regs.toTypedArray()))
+                .query { rs, _ ->
+                    PaymentNoteRef(
+                        rs.getObject("id", UUID::class.java),
+                        "REGULARISATION",
+                        rs.getString("number"),
+                        rs.getObject("note_date", LocalDate::class.java),
+                        rs.getLong("amount"),
+                    )
+                }.list()
+                .forEach { result[it.id] = it }
+        }
+        if (credits.isNotEmpty()) {
+            jdbc
+                .sql(
+                    "SELECT id, number, note_date, debit_amount FROM supplier_credit_note WHERE tenant_id = :tenant AND id = ANY(:ids) " +
+                        "ORDER BY id",
+                ).param("tenant", tenant)
+                .param("ids", SqlArrayValue("uuid", *credits.toTypedArray()))
+                .query { rs, _ ->
+                    PaymentNoteRef(
+                        rs.getObject("id", UUID::class.java),
+                        "CREDIT_NOTE",
+                        rs.getString("number"),
+                        rs.getObject("note_date", LocalDate::class.java),
+                        rs.getLong("debit_amount"),
+                    )
+                }.list()
+                .forEach { result[it.id] = it }
+        }
+        return result
+    }
+
     /** BR-PAY-043: the adjustment lines in the order the entry needs, after the [before] lines of the body: debits, then credits. */
     private fun adjustmentLines(
         adjustments: List<PaymentAdjustmentCommand>,
@@ -960,7 +1262,7 @@ internal class SupplierPaymentService(
         lines.sumOf {
             when {
                 it.kind == PaymentLineKind.ANTICIPO || it.adjustment?.side == AdjustmentSide.DEBITO -> it.amount
-                it.adjustment?.side == AdjustmentSide.CREDITO -> -it.amount
+                it.adjustment?.side == AdjustmentSide.CREDITO || it.kind == PaymentLineKind.COMPENSACION -> -it.amount
                 else -> 0L
             }
         }
@@ -1344,8 +1646,9 @@ internal class SupplierPaymentService(
     private fun lines(paymentId: UUID): List<StoredLine> =
         jdbc
             .sql(
-                "SELECT line_no, invoice_id, amount, isr_suggested, isr_amount, isr_reason, kind, advance_id, account_id, side, " +
-                    "description, branch_id, cost_center_id, business_line_id, project_id FROM supplier_payment_line " +
+                "SELECT line_no, invoice_id, amount, isr_suggested, isr_amount, isr_reason, kind, advance_id, regularisation_id, " +
+                    "credit_note_id, account_id, side, description, branch_id, cost_center_id, business_line_id, project_id " +
+                    "FROM supplier_payment_line " +
                     "WHERE tenant_id = :tenant AND payment_id = :payment ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("payment", paymentId)
@@ -1370,6 +1673,8 @@ internal class SupplierPaymentService(
                             rs.getObject("project_id", UUID::class.java),
                         )
                     },
+                    regularisationId = rs.getObject("regularisation_id", UUID::class.java),
+                    creditNoteId = rs.getObject("credit_note_id", UUID::class.java),
                 )
             }.list()
 
@@ -1429,6 +1734,7 @@ internal class SupplierPaymentService(
         val invoices = invoiceRows(stored.mapNotNull { it.invoiceId }, lock = false)
         val advanceRefs = advanceRefs(stored.mapNotNull { it.advanceId })
         val adjustmentAccounts = accounts.find(stored.mapNotNull { it.adjustment?.accountId }.distinct())
+        val noteRefs = noteRefs(stored)
         val paid = invoicePaid(jdbc, invoices.keys)
         val withheld = withholdingsOf(row.id)
         val payee =
@@ -1445,6 +1751,7 @@ internal class SupplierPaymentService(
                         lineNo = line.lineNo,
                         kind = line.kind,
                         advance = line.advanceId?.let { advanceRefs.getValue(it) },
+                        note = line.noteId?.let { noteRefs.getValue(it) },
                         adjustment =
                             line.adjustment?.let { adjustment ->
                                 val account = adjustmentAccounts.getValue(adjustment.accountId)
@@ -1565,6 +1872,10 @@ internal class SupplierPaymentService(
         private const val WITHHOLDING_PAID_SAT = "PAGADA_SAT"
         private const val ROLE_ISR_WITHHELD = "ISR_WITHHELD"
         private const val ROLE_ADVANCES = "ADVANCES"
+        private const val ABONO = "ABONO"
+        private const val CARGO = "CARGO"
+        private const val NOTE_POSTED = "CONTABILIZADA"
+        private val NO_PAYMENT = UUID(0, 0)
         private const val ADJUSTMENTS = "adjustments"
         private const val MAX_CONCEPT = 200
         private const val CHEQUE_INDEX = "supplier_payment_cheque_uq"

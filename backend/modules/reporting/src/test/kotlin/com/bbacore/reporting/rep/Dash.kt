@@ -111,6 +111,8 @@ internal object Profiles {
             "cash.read",
             "fixed_asset.move",
             "fixed_asset.read",
+            "import_file.approve",
+            "import_file.read",
             "payment.approve",
             "payment.read",
             "period.close",
@@ -126,6 +128,7 @@ internal object Profiles {
             "stock_cost.read",
             "stock_transfer.read",
             "supplier_invoice.read",
+            "supplier_regularisation.approve",
         )
     val AUDITOR =
         arrayOf(
@@ -163,6 +166,8 @@ internal object Profiles {
             "customer.review",
             "dte_import.create",
             "dte_import.read",
+            "import_file.approve",
+            "import_file.read",
             "payment.approve",
             "payment.read",
             "payroll.approve",
@@ -193,6 +198,7 @@ internal object Profiles {
             "supplier.review",
             "supplier_invoice.approve",
             "supplier_invoice.read",
+            "supplier_regularisation.approve",
         )
 }
 

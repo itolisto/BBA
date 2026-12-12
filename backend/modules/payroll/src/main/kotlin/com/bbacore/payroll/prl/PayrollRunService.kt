@@ -41,6 +41,7 @@ import java.sql.ResultSet
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.MonthDay
 import java.time.YearMonth
 import java.util.UUID
 
@@ -64,6 +65,7 @@ internal class PayrollRunService(
     private val systemAccounts: SystemAccounts,
     private val employees: Employees,
     private val bankAccounts: BankAccounts,
+    private val contributionHolds: PayrollContributionHolds,
 ) {
     internal class Run(
         val id: UUID,
@@ -71,6 +73,7 @@ internal class PayrollRunService(
         val periodId: UUID,
         val periodEnd: LocalDate,
         val kind: RunKind,
+        val aguinaldoPart: AguinaldoPart?,
         val frequency: PayFrequency,
         val status: RunStatus,
         val preparedBy: UUID,
@@ -137,11 +140,22 @@ internal class PayrollRunService(
                 .optional()
                 .ifPresent { throw ApiException(PrlErrorCode.PRL_RUN_EXISTS, mapOf("run" to it.toString())) } // E3
         }
+        val part = if (request.kind == RunKind.AGUINALDO) request.aguinaldoPart ?: AguinaldoPart.FULL else null
+        if (request.kind == RunKind.AGUINALDO || request.kind == RunKind.BONO14) checkBenefitPeriod(request.kind, period) // E6
         val computed =
-            if (request.kind == RunKind.ORDINARIA) {
-                computation.ordinary(period, request.frequency, null)
-            } else {
-                adjustmentsOf(request, request.frequency)
+            when (request.kind) {
+                RunKind.ORDINARIA -> computation.ordinary(period, request.frequency, null)
+                RunKind.COMPLEMENTARIA -> adjustmentsOf(request, request.frequency)
+                RunKind.AGUINALDO, RunKind.BONO14 ->
+                    computation.benefit(
+                        period,
+                        request.kind,
+                        part,
+                        request.frequency,
+                        request.employees?.map { it.employeeId },
+                        strict = true,
+                        selfRun = null,
+                    )
             }
         if (computed.lines.isEmpty()) throw ApiException(PrlErrorCode.PRL_RUN_EMPTY)
         val id = UuidV7.generate(clock.instant())
@@ -149,17 +163,19 @@ internal class PayrollRunService(
         val now = clock.instant().toSqlTimestamp()
         jdbc
             .sql(
-                "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, frequency, status, prepared_by, " +
-                    "validated_by, validated_at, gross, deductions, net, employer_cost, provisions, employee_count, line_count, " +
-                    "pending_keys, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, :period, :end, :kind, " +
-                    ":frequency, 'BORRADOR', :user, :validatedBy, :validatedAt, :gross, :deductions, :net, :employer, :provisions, " +
-                    ":employees, :lines, :pending, :now, :user, :now, :user)",
+                "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, aguinaldo_part, frequency, status, " +
+                    "prepared_by, validated_by, validated_at, gross, deductions, net, employer_cost, provisions, employee_count, " +
+                    "line_count, pending_keys, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, :period, " +
+                    ":end, :kind, :part, :frequency, 'BORRADOR', :user, :validatedBy, :validatedAt, :gross, :deductions, :net, " +
+                    ":employer, " +
+                    ":provisions, :employees, :lines, :pending, :now, :user, :now, :user)",
             ).param("id", id)
             .param("tenant", TenantContext.require())
             .param("number", number)
             .param("period", period.id)
             .param("end", period.endDate)
             .param("kind", request.kind.name)
+            .param("part", part?.name)
             .param("frequency", request.frequency.name)
             .param("user", session.userId)
             .param("validatedBy", period.validatedBy)
@@ -175,10 +191,21 @@ internal class PayrollRunService(
                 action = "payroll_run.create",
                 entityType = ENTITY,
                 entityId = id,
-                after = auditFigures(number, request.kind, period, computed),
+                after = auditFigures(number, request.kind, period, computed, part),
             ),
         )
         return get(id, session)
+    }
+
+    /** BR-PRL-036: a benefit run hangs on the period that closes the benefit's year (30 November, 30 June). */
+    private fun checkBenefitPeriod(
+        kind: RunKind,
+        period: PayrollPeriodService.Stored,
+    ) {
+        val expected = if (kind == RunKind.AGUINALDO) MonthDay.of(11, 30) else MonthDay.of(6, 30)
+        if (MonthDay.from(period.endDate) != expected) {
+            throw ApiException(PrlErrorCode.PRL_BENEFIT_PERIOD_INVALID, mapOf("expected" to "$expected".removePrefix("--")))
+        }
     }
 
     private fun adjustmentsOf(
@@ -348,6 +375,7 @@ internal class PayrollRunService(
             periodStart = run.periodStart,
             periodEnd = run.periodEnd,
             kind = run.kind,
+            aguinaldoPart = run.aguinaldoPart,
             frequency = run.frequency,
             status = run.status,
             preparedBy = run.preparedBy,
@@ -479,10 +507,24 @@ internal class PayrollRunService(
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PrlPermissions.PREPARE))
         }
         val computed =
-            if (run.kind == RunKind.ORDINARIA) {
-                computation.ordinary(period, run.frequency, run.id)
-            } else {
-                computation.complementary(storedAdjustments(run.id))
+            when (run.kind) {
+                RunKind.ORDINARIA -> computation.ordinary(period, run.frequency, run.id)
+                RunKind.COMPLEMENTARIA -> computation.complementary(storedAdjustments(run.id))
+                RunKind.AGUINALDO, RunKind.BONO14 ->
+                    computation.benefit(
+                        period,
+                        run.kind,
+                        run.aguinaldoPart,
+                        run.frequency,
+                        // The employees chosen for a half are the ones the draft holds; an employee whose standing changed since drops out.
+                        if (run.aguinaldoPart == AguinaldoPart.FIRST_HALF || run.aguinaldoPart == AguinaldoPart.SECOND_HALF) {
+                            storedEmployees(run.id)
+                        } else {
+                            null
+                        },
+                        strict = false,
+                        selfRun = run.id,
+                    )
             }
         if (computed.lines.isEmpty()) throw ApiException(PrlErrorCode.PRL_RUN_EMPTY)
         jdbc
@@ -511,11 +553,20 @@ internal class PayrollRunService(
                 entityType = ENTITY,
                 entityId = id,
                 before = mapOf("number" to run.number, "gross" to run.gross, "net" to run.net, "lineCount" to run.lineCount),
-                after = auditFigures(run.number, run.kind, period, computed),
+                after = auditFigures(run.number, run.kind, period, computed, run.aguinaldoPart),
             ),
         )
         return get(id, session)
     }
+
+    private fun storedEmployees(runId: UUID): List<UUID> =
+        jdbc
+            .sql("SELECT DISTINCT payroll_employee_id FROM payroll_run_line WHERE tenant_id = :tenant AND run_id = :run ORDER BY 1")
+            .param("tenant", TenantContext.require())
+            .param("run", runId)
+            .query(UUID::class.java)
+            .list()
+            .filterNotNull()
 
     private fun storedAdjustments(runId: UUID): List<RunAdjustmentRequest> =
         jdbc
@@ -581,6 +632,7 @@ internal class PayrollRunService(
         versionCheck(run, expectedVersion)
         if (session.userId == run.validatedBy) throw ApiException(PrlErrorCode.PRL_APPROVER_IS_VALIDATOR) // E4
         requireStamp(run, period)
+        contributionHolds.refuse(run.id) // BR-PRL-035: a month whose contributions are paid takes no run with them
         // E3: the engine bars the one who sent it or edited it (the preparer).
         approvals.approve(checkNotNull(run.roundId), session.userId)
         val entry =
@@ -738,6 +790,8 @@ internal class PayrollRunService(
         if (run.status == RunStatus.PAGADA) throw ApiException(PrlErrorCode.PRL_RUN_PAID) // E3
         if (run.status != RunStatus.APROBADA) throw statusInvalid(run)
         versionCheck(run, expectedVersion)
+        if (run.aguinaldoPart == AguinaldoPart.FIRST_HALF) refuseWhileSecondHalfLive(run) // E4, BR-PRL-036
+        contributionHolds.refuse(run.id) // BR-PRL-035
         postings.voidFor(DocumentRef(DocumentType.PAYROLL_RUN, id), reason, session.userId)
         update(
             run,
@@ -757,6 +811,25 @@ internal class PayrollRunService(
             ),
         )
         return get(id, session)
+    }
+
+    /** A first half stays while a live second half of its year follows it (the period's lock, taken by [lockRun], serialises them). */
+    private fun refuseWhileSecondHalfLive(run: Run) {
+        jdbc
+            .sql(
+                "SELECT DISTINCT r2.id FROM payroll_run_line l JOIN payroll_run_line l2 ON l2.tenant_id = l.tenant_id " +
+                    "AND l2.payroll_employee_id = l.payroll_employee_id AND l2.concept = 'AGUINALDO_PAGO' " +
+                    "JOIN payroll_run r2 ON r2.tenant_id = l2.tenant_id AND r2.id = l2.run_id AND r2.id <> l.run_id " +
+                    "AND r2.kind = 'AGUINALDO' AND r2.aguinaldo_part = 'SECOND_HALF' " +
+                    "AND r2.status IN ('BORRADOR', 'EN_APROBACION', 'APROBADA', 'PAGADA') " +
+                    "AND extract(year FROM r2.period_end) = extract(year FROM CAST(:periodEnd AS date)) " +
+                    "WHERE l.tenant_id = :tenant AND l.run_id = :run AND l.concept = 'AGUINALDO_PAGO' ORDER BY r2.id LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("run", run.id)
+            .param("periodEnd", run.periodEnd)
+            .query(UUID::class.java)
+            .optional()
+            .ifPresent { throw ApiException(PrlErrorCode.PRL_BENEFIT_HALF_IN_USE, mapOf("run" to it.toString())) }
     }
 
     // ---- shared -------------------------------------------------------------------------------------------------------------
@@ -849,10 +922,12 @@ internal class PayrollRunService(
         kind: RunKind,
         period: PayrollPeriodService.Stored,
         computed: Computation,
+        part: AguinaldoPart? = null,
     ): Map<String, Any?> =
         mapOf(
             "number" to number,
             "kind" to kind.name,
+            "aguinaldoPart" to part?.name,
             "period" to "${period.month} ${period.kind}",
             "gross" to computed.gross,
             "deductions" to computed.deductions,
@@ -912,6 +987,7 @@ internal class PayrollRunService(
         periodStart = run.periodStart,
         periodEnd = run.periodEnd,
         kind = run.kind,
+        aguinaldoPart = run.aguinaldoPart,
         frequency = run.frequency,
         status = run.status,
         preparedBy = run.preparedBy,
@@ -949,6 +1025,7 @@ internal class PayrollRunService(
             periodId = rs.getObject("period_id", UUID::class.java),
             periodEnd = rs.getObject("period_end", LocalDate::class.java),
             kind = RunKind.valueOf(rs.getString("kind")),
+            aguinaldoPart = rs.getString("aguinaldo_part")?.let(AguinaldoPart::valueOf),
             frequency = PayFrequency.valueOf(rs.getString("frequency")),
             status = RunStatus.valueOf(rs.getString("status")),
             preparedBy = rs.getObject("prepared_by", UUID::class.java),
@@ -992,8 +1069,9 @@ internal class PayrollRunService(
         private const val ENTRY_TYPE = "PL"
         private const val MAX_CONCEPT = 200
         private const val SELECT =
-            "SELECT r.id, r.number, r.period_id, r.period_end, r.kind, r.frequency, r.status, r.prepared_by, r.validated_by, " +
-                "r.validated_at, r.submitted_by, r.round_id, r.approved_by, r.approved_at, r.entry_id, r.void_reason, r.voided_at, " +
+            "SELECT r.id, r.number, r.period_id, r.period_end, r.kind, r.aguinaldo_part, r.frequency, r.status, r.prepared_by, " +
+                "r.validated_by, r.validated_at, r.submitted_by, r.round_id, r.approved_by, r.approved_at, r.entry_id, r.void_reason, " +
+                "r.voided_at, " +
                 "r.voided_by, r.gross, r.deductions, r.net, r.employer_cost, r.provisions, r.employee_count, r.line_count, " +
                 "r.pending_keys, r.version, p.kind AS period_kind, p.period_month, p.start_date AS period_start, " +
                 "p.novelty_status AS period_status, p.validated_by AS period_validated_by, p.validated_at AS period_validated_at, " +

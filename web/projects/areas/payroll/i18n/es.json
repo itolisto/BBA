@@ -4,7 +4,97 @@
       "files": "Expedientes",
       "rules": "Reglas Guatemala",
       "attendance": "Asistencia y novedades",
-      "runs": "Planillas"
+      "runs": "Planillas",
+      "contributions": "Pagos de cuotas",
+      "reports": "Reportes de nómina"
+    },
+    "contributions": {
+      "title": "Pagos de cuotas",
+      "subtitle": "El IGSS (con INTECAP) y el IRTRA que deben las planillas aprobadas de un mes, y lo pagado.",
+      "month": "Mes",
+      "loading": "Cargando las cuotas del mes",
+      "dueTitle": "Cuotas del mes",
+      "paymentsTitle": "Pagos del mes",
+      "emptyTitle": "Sin pagos en el mes",
+      "emptyBody": "Cuando se pague el IGSS o el IRTRA del mes, el pago aparece aquí.",
+      "payAction": "Pagar",
+      "paidToast": "Pago {{number}} registrado.",
+      "voidedToast": "Pago anulado.",
+      "kind": {
+        "IGSS": "IGSS (con INTECAP)",
+        "IRTRA": "IRTRA"
+      },
+      "status": {
+        "PAGADO": "Pagado",
+        "ANULADO": "Anulado"
+      },
+      "columns": {
+        "number": "Número",
+        "kind": "Cuota",
+        "status": "Estado",
+        "dueDate": "Vence",
+        "owed": "Adeudado",
+        "paid": "Pagado",
+        "left": "Pendiente",
+        "paymentDate": "Fecha del pago",
+        "bank": "Cuenta bancaria",
+        "amount": "Monto",
+        "actions": "Acciones"
+      },
+      "pay": {
+        "title": "Pagar cuotas",
+        "intro": "Se pagan las cuotas de {{kind}} de {{month}} por {{amount}}, lo que deben las planillas aprobadas del mes, desde una cuenta bancaria y en una sola partida.",
+        "bank": "Cuenta bancaria",
+        "date": "Fecha del pago",
+        "confirm": "Pagar"
+      },
+      "void": {
+        "action": "Anular",
+        "title": "Anular el pago de cuotas",
+        "message": "Se anula el pago {{number}} y se revierte su partida. Quien lo registró no puede anularlo.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular pago"
+      }
+    },
+    "reports": {
+      "title": "Reportes de nómina",
+      "subtitle": "El libro de salarios, la planilla del IGSS, el ISR retenido y la constancia anual, de las planillas aprobadas.",
+      "report": "Reporte",
+      "year": "Año",
+      "month": "Mes",
+      "employee": "Empleado",
+      "download": "Descargar CSV",
+      "loading": "Cargando el reporte",
+      "pickTitle": "Elija un reporte",
+      "pickBody": "Elija el reporte, el periodo y, para la constancia, el empleado.",
+      "emptyTitle": "Sin datos",
+      "emptyBody": "No hay planillas aprobadas en ese periodo.",
+      "total": "Total",
+      "kind": {
+        "SALARY_BOOK": "Libro de salarios",
+        "IGSS": "Planilla del IGSS",
+        "ISR": "ISR de asalariados",
+        "CERTIFICATE": "Constancia de retención de ISR"
+      },
+      "columns": {
+        "employee": "Empleado",
+        "run": "Planilla",
+        "gross": "Devengado",
+        "igss": "IGSS laboral",
+        "isr": "ISR",
+        "net": "Líquido",
+        "igssNumber": "Número de IGSS",
+        "base": "Base",
+        "worker": "Cuota laboral",
+        "employer": "Cuota patronal",
+        "intecap": "INTECAP",
+        "irtra": "IRTRA",
+        "nit": "NIT",
+        "month": "Mes",
+        "earnings": "Sueldos y horas",
+        "bonus": "Bonificación",
+        "aguinaldo": "Aguinaldo y Bono 14"
+      }
     },
     "status": {
       "ACTIVO": "Activo",
@@ -503,7 +593,14 @@
         "reason": "Motivo",
         "addAdjustment": "Agregar ajuste",
         "removeAdjustment": "Quitar",
-        "save": "Preparar"
+        "save": "Preparar",
+        "aguinaldoHint": "El aguinaldo se prepara en el período que cierra su año, el último de noviembre. Paga el sueldo ordinario en proporción a los días servidos y descuenta la provisión de cada colaborador; lo que ella no cubre va al gasto.",
+        "bono14Hint": "El Bono 14 se prepara en el período que cierra su año, el último de junio. Paga el salario promedio ordinario del año en proporción a los días servidos.",
+        "part": "Parte del aguinaldo",
+        "partHint": "Completo paga a todos los que aún no cobraron. La mitad de diciembre y la mitad de enero se pagan a los colaboradores que usted elija.",
+        "employees": "Colaboradores",
+        "employeesRequired": "Elija al menos un colaborador.",
+        "noPeriods": "No hay períodos validados que cierren el año de este tipo."
       },
       "actions": {
         "recompute": "Recalcular",
@@ -577,7 +674,12 @@
         "confirm": "Anular pago"
       },
       "paidToast": "Planilla pagada.",
-      "paymentVoidedToast": "Pago anulado."
+      "paymentVoidedToast": "Pago anulado.",
+      "aguinaldoPart": {
+        "FULL": "Completo",
+        "FIRST_HALF": "Primera mitad (diciembre)",
+        "SECOND_HALF": "Segunda mitad (enero)"
+      }
     },
     "payslips": {
       "title": "Boletas de pago · {{number}}",

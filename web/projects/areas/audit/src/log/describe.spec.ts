@@ -55,6 +55,10 @@ describe('the words of an audit event', () => {
       key: 'audit.record.supplierCreditNoteNumber',
       params: { number: 'NCC-2026-000001' }
     });
+    expect(recordText('supplier_regularisation', { number: 'REG-2026-000001' })).toEqual({
+      key: 'audit.record.supplierRegularisationNumber',
+      params: { number: 'REG-2026-000001' }
+    });
     expect(recordText('customer_note', { number: 'NRC-2026-000001' })).toEqual({
       key: 'audit.record.customerNoteNumber',
       params: { number: 'NRC-2026-000001' }

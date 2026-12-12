@@ -62,6 +62,9 @@ test.describe('UC-AUTH-001 Sign in', () => {
       // 20a (UC-PRL-004, UC-PRL-002): "Expedientes" and "Reglas Guatemala", in Nómina after it.
       'labour-files',
       'legal-rules',
+      // 20g (UC-PRL-030, UC-PRL-033): "Pagos de cuotas" and "Reportes de nómina", after them.
+      'payroll-contributions',
+      'payroll-reports',
       // 20c (UC-PRL-010): "Asistencia y novedades", after them.
       'attendance',
       // 20d (UC-PRL-017..025): "Planillas", in place of the "Próximamente" of the same id.

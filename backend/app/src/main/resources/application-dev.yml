@@ -53,3 +53,8 @@ bba:
       # seeds open every month of the year, and a pass would close the old ones by force. On by default everywhere else; the AWS
       # demo, which also runs this profile, sets it in its own file (infra/aws-demo/scripts/box-install.sh).
       enabled: false
+  fx:
+    banguat:
+      # The Banguat fetch (UC-INT-010 A2, ADR-0027) is off on the local and e2e stacks: rates are typed. The AWS demo, which also runs
+      # this profile, keeps it off too (its story types its own rates).
+      enabled: false

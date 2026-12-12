@@ -73,6 +73,11 @@ bba:
     # once at start-up, and the warnings to close the previous month (08:00, UC-PER-003 A4).
     jobs:
       enabled: true
+  fx:
+    banguat:
+      # The day's reference rate of the US dollar fetched from Banguat (UC-INT-010 A2, ADR-0027): 07:00 and 15:00 America/Guatemala
+      # and at start-up. On by default (production); off on the local, e2e and test stacks (no outbound call there).
+      enabled: true
   jobs:
     # Background jobs (ADR-0026): a job goes to the worker threads right after its commit (`kick`), and org's recovery pass re-runs the
     # jobs a crash left (start-up and every five minutes). Both off in tests, which call Jobs.runPending themselves.

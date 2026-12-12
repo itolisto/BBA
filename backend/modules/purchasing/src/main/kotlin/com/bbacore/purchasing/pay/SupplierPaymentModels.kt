@@ -72,6 +72,15 @@ internal data class PaymentAdvanceRef(
     val purpose: String,
 )
 
+@Schema(description = "The note a `REGULARIZACION` or `COMPENSACION` line names (BR-PAY-051, BR-PAY-052, slice 14d-2)")
+internal data class PaymentNoteRef(
+    val id: UUID,
+    @field:Schema(allowableValues = ["REGULARISATION", "CREDIT_NOTE"]) val type: String,
+    @field:Schema(description = "`REG-YYYY-NNNNNN` or `NCC-YYYY-NNNNNN`") val number: String,
+    val noteDate: LocalDate,
+    @field:Schema(description = "Cents: a regularisation note's amount, a credit note's debit balance") val amount: Long,
+)
+
 @Schema(description = "An adjustment line of a payment (BR-PAY-043, slice 14b-5)")
 internal data class PaymentAdjustmentView(
     val account: InvoiceAccountRef,
@@ -90,10 +99,16 @@ internal data class PaymentAdjustmentView(
 )
 internal data class PaymentLineView(
     val lineNo: Int,
-    @field:Schema(description = "`APLICACION` pays an invoice, `ANTICIPO` an advance whole (since slice 14c-1)") val kind: PaymentLineKind,
+    @field:Schema(
+        description =
+            "`APLICACION` pays an invoice, `ANTICIPO` an advance whole (since slice 14c-1), `REGULARIZACION` an ABONO note and " +
+                "`COMPENSACION` offsets a debit balance (since slice 14d-2)",
+    ) val kind: PaymentLineKind,
     @field:Schema(description = "Null on an `ANTICIPO` line") val invoice: PaymentInvoiceRef?,
     @field:Schema(description = "Null on an `APLICACION` line") val advance: PaymentAdvanceRef?,
     @field:Schema(description = "Set exactly on an `AJUSTE` line") val adjustment: PaymentAdjustmentView? = null,
+    @field:Schema(description = "Set exactly on a `REGULARIZACION` or `COMPENSACION` line (since slice 14d-2)")
+    val note: PaymentNoteRef? = null,
     @field:Schema(description = "Cents: the gross applied to the invoice") val amount: Long,
     @field:Schema(description = "Cents: BR-TAX-009 on the invoice's base at the payment date, as stored at preparation (BR-PAY-026)")
     val isrSuggested: Long,
@@ -164,10 +179,15 @@ internal data class SupplierPaymentResponse(
 
 @Schema(description = "A line of the preparation's body")
 internal data class SupplierPaymentLineRequest(
-    @field:Schema(description = "Absent means `APLICACION`; `ANTICIPO` pays an advance whole (BR-PAY-045, slice 14c-1)")
-    val kind: PaymentLineKind?,
+    @field:Schema(
+        description =
+            "Absent means `APLICACION`; `ANTICIPO` pays an advance whole (BR-PAY-045, slice 14c-1); `REGULARIZACION` pays an `ABONO` " +
+                "regularisation note (BR-PAY-051, slice 14d-2)",
+    ) val kind: PaymentLineKind?,
     @field:Schema(description = "Required on an `APLICACION` line, refused on an `ANTICIPO` line") val invoiceId: UUID?,
     @field:Schema(description = "Required on an `ANTICIPO` line: a `PENDIENTE_PAGO` advance of the supplier") val advanceId: UUID?,
+    @field:Schema(description = "Required on a `REGULARIZACION` line: a posted `ABONO` note of the supplier with an open amount")
+    val regularisationId: UUID? = null,
     @field:Schema(description = "Cents, 1 to 1 000 000 000 000; an `ANTICIPO` line's is the advance's whole amount") val amount: Long,
     @field:Schema(
         description =
@@ -187,6 +207,13 @@ internal data class SupplierPaymentAdjustmentRequest(
     val costCenterId: UUID? = null,
     val businessLineId: UUID? = null,
     val projectId: UUID? = null,
+)
+
+@Schema(description = "An offset of the preparation's body (BR-PAY-052): one of the two ids, a debit balance the payment spends")
+internal data class SupplierPaymentOffsetRequest(
+    @field:Schema(description = "A posted `CARGO` regularisation note of the supplier") val regularisationId: UUID? = null,
+    @field:Schema(description = "A posted credit note of the supplier whose debit balance is open") val creditNoteId: UUID? = null,
+    @field:Schema(description = "Cents, 1 up to what the source still holds open") val amount: Long,
 )
 
 @Schema(description = "The body of UC-PAY-008")
@@ -214,6 +241,11 @@ internal data class SupplierPaymentRequest(
         maxLength = 30,
         description = "BR-PAY-043: at most 30 adjustment lines, the preparer's, which the approver sees",
     ) val adjustments: List<SupplierPaymentAdjustmentRequest>? = null,
+    @field:Schema(
+        maxLength = 20,
+        description =
+            "BR-PAY-052: at most 20 offsets of debit balances, which need a line applying an invoice and lower what the bank pays",
+    ) val offsets: List<SupplierPaymentOffsetRequest>? = null,
 )
 
 @Schema(description = "The body of UC-PAY-025")
@@ -239,6 +271,15 @@ internal data class PaymentLineCommand(
     val kind: PaymentLineKind = PaymentLineKind.APLICACION,
     /** Set exactly on an `ANTICIPO` line. */
     val advanceId: UUID? = null,
+    /** Set exactly on a `REGULARIZACION` line (since slice 14d-2). */
+    val regularisationId: UUID? = null,
+)
+
+/** A valid offset of the preparation's body (BR-PAY-052): exactly one of the two sources. */
+internal data class PaymentOffsetCommand(
+    val regularisationId: UUID?,
+    val creditNoteId: UUID?,
+    val amount: Long,
 )
 
 /** A valid adjustment of the preparation's body (BR-PAY-043). */
@@ -264,6 +305,7 @@ internal class PaymentCommand(
     val notes: String?,
     val lines: List<PaymentLineCommand>,
     val adjustments: List<PaymentAdjustmentCommand> = emptyList(),
+    val offsets: List<PaymentOffsetCommand> = emptyList(),
 )
 
 /** The filters of UC-PAY-006, already checked by the controller. */

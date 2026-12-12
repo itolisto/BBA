@@ -162,7 +162,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | Payroll applies the ISR withholding of BR-TAX-012, treats aguinaldo and Bono 14 as exempt up to 100 % of the monthly ordinary salary, and gives the worker the withholding certificate. |
 | Source | Prototype: not implemented (no salary ISR). Law: LAT arts. 70 and 78 (SAT, VERIFIED). Answered on the Decisiones page: b-25 a (2026-12-02) |
 | Status | Draft |
-| Enforced by | UC-PRL-035, UC-PRL-044 (designed, slice 20g; BR-PRL-028) |
+| Enforced by | UC-PRL-035, UC-PRL-044 (designed, slice 20g; BR-PRL-028); UC-PRL-017 (built, slice 20h: the benefit runs' excess feeds BR-PRL-028, none is withheld in the run itself) |
 | Related / Conflicts | BR-TAX-012 (the mechanism, for the accountant), BR-TAX-020, BR-TAX-021 |
 | Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Source; the answer covers only part of the statement, so it stays Draft); 2026-11-09 |
 
@@ -349,20 +349,20 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 ### BR-PRL-035: Contribution payments
 | Field | Value |
 |---|---|
-| Statement | A month's `IGSS` payment (the worker's and the employer's shares with INTECAP) and its `IRTRA` payment are each recorded by a holder of `payroll.pay` for what the month's approved runs owe less what was paid, never typed, one live per kind and month; each waits for a one-step approval by another holder of `payroll.approve`, which posts one EG entry debiting the liability and crediting the bank; a rejection carries a reason; it is voided by a holder of `payroll.void` other than its recorder, never while matched; its due date, the 20th of the next month, is shown and blocks nothing; the ISR on salaries is paid through slice 14h's SAT payment. |
-| Source | 20-21 list (2026-12-11), BR-TAX-017, BR-TAX-019; the one-step approval by another person is the coordinator's override at the list's review (2026-12-11), replacing the list's decision 8 (no approval round) |
+| Statement | A month's `IGSS` payment (the worker's and the employer's shares with INTECAP) and its `IRTRA` payment are each recorded by a holder of `payroll.pay` for exactly what the month's approved runs owe of the kind, never typed, one live per kind and month; it has no approval round: recording it posts one EG entry (each share debiting its liability account on the dimensions of the run lines that raised it, the bank credited with no dimension); it is voided by a holder of `payroll.void` other than its recorder (BR-APR-007), its entry reversed, never while matched in a closed reconciliation (BR-TRE-013); while a payment is live, a run of its month that holds the kind's concepts is neither approved nor voided, so the figures it paid stay the runs' (the correction is to void the payment, fix the run and pay again); its due date, the 20th of the next month, is shown and blocks nothing; the ISR on salaries is paid through slice 14h's SAT payment of type `ISR_ASALARIADOS`. |
+| Source | 20-21 list (2026-12-11), decision 8 (no approval round), BR-TAX-017, BR-TAX-019; the approval round that an earlier draft of this rule asked for (the coordinator's override at the list's review) was dropped when slice 20g was built, as the lane brief and the list say, and is reported to the coordinator (2026-12-12) |
 | Status | Draft |
-| Enforced by | UC-PRL-030, UC-PRL-031, UC-PRL-032, UC-PRL-042, UC-PRL-043, UC-PRL-045, UC-PRL-046 (designed, slice 20g) |
-| Related / Conflicts | BR-APR-001 (`PAYROLL_CONTRIBUTION` {1}), BR-APR-007, BR-TAX-017, BR-TAX-019, BR-TRE-013 |
-| Last reviewed | 2026-12-11 |
+| Enforced by | UC-PRL-030, UC-PRL-031, UC-PRL-032, UC-PRL-042, UC-PRL-043 (built, slice 20g) |
+| Related / Conflicts | BR-APR-007, BR-TAX-017, BR-TAX-019, BR-TAX-026, BR-TRE-013, BR-NUM-002 (series `PCS`, conflict #29) |
+| Last reviewed | 2026-12-12 |
 
 ### BR-PRL-036: Aguinaldo and Bono 14 runs
 | Field | Value |
 |---|---|
-| Statement | An `AGUINALDO` run in December pays 100 % of the monthly ordinary salary in proportion to the year's service (BR-TAX-020), and a `BONO14` run in July the average ordinary salary of the year ending in June (BR-TAX-021); each debits its provision and a shortfall goes to its expense role; neither is in the IGSS base; their part above the exemption feeds BR-PRL-028; the 50 % December and 50 % January split is a run for the employees chosen. |
-| Source | 20-21 list (2026-12-11), decision 10 |
+| Statement | An `AGUINALDO` run in December pays 100 % of the monthly ordinary salary in proportion to the year's service (BR-TAX-020), and a `BONO14` run in July the average ordinary salary of the year ending in June (BR-TAX-021); each debits its provision and a shortfall goes to its expense role; neither is in the IGSS base; their part above the exemption feeds BR-PRL-028; the 50 % December and 50 % January split is a run for the employees chosen. Built in slice 20h (provisional, every point to the accountant): the run hangs on the period that closes the benefit's year (ending 30 November for the aguinaldo, 30 June for Bono 14), the window is the 365 days ending there (366 across 29 February), terminated staff are prorated to their termination date, a shortfall of an employee's provision is a `PROVISION_*` line of the run, an employee is paid once a year per kind (the two halves aside), and the excess over the exemption is taxed through the month's closing ordinary run, never in the benefit run. |
+| Source | 20-21 list (2026-12-11), decision 10; slice 20h (2026-12-12), the period and the shortfall line |
 | Status | Draft (the labour reviewer: pendiente) |
-| Enforced by | UC-PRL-017 (designed, slice 20h) |
+| Enforced by | UC-PRL-017 (slice 20h: `PayrollRunComputation.benefit`, `PayrollBenefits`; V20261213030000's `payroll_run_benefit_ck`, `payroll_run_benefit_agrees` and the totals proof) |
 | Related / Conflicts | BR-TAX-020, BR-TAX-021, BR-PRL-029 |
 | Last reviewed | 2026-12-11 |
 

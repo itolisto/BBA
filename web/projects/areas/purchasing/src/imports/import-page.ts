@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
@@ -36,6 +37,7 @@ import {
   type ImportRubro,
   ducaVoidOf,
   importActionsOf,
+  importCloseOf,
   importViewOf,
   mayTick,
   oneLine,
@@ -59,6 +61,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 @Component({
   selector: 'bba-import-page',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     PageHeaderComponent,
     ButtonComponent,
@@ -106,15 +109,58 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               'purchasing.imports.page.cancelled' | translate: { date: instant(f.cancelledAt ?? ''), reason: f.cancelReason ?? '' }
             }}</bba-banner>
           }
-          @if (f.status === 'CIERRE_SOLICITADO' || f.status === 'CERRADO') {
+          @if (f.status === 'CIERRE_SOLICITADO') {
             <bba-banner tone="info" data-testid="closing-note">{{ 'purchasing.imports.page.closing' | translate }}</bba-banner>
+          }
+          @if (f.status === 'CERRADO') {
+            <bba-banner tone="success" data-testid="closed-note">{{
+              'purchasing.imports.page.closed' | translate: { date: date(f.closedOn ?? '') }
+            }}</bba-banner>
           }
           @if (f.status === 'ABIERTO' && !f.duca) {
             <bba-banner tone="info" data-testid="no-duca-note">{{ 'purchasing.imports.page.noDuca' | translate }}</bba-banner>
           }
 
-          @if (actions().edit || actions().cancel || actions().recordDuca || actions().attach || actions().document) {
+          @if (
+            actions().edit ||
+            actions().cancel ||
+            actions().recordDuca ||
+            actions().attach ||
+            actions().document ||
+            closing().request ||
+            closing().decide ||
+            closing().barred
+          ) {
             <div class="actions" data-testid="import-actions">
+              @if (closing().request) {
+                <bba-button
+                  variant="filled"
+                  icon="lock"
+                  data-testid="request-close"
+                  [label]="'purchasing.imports.page.requestClose' | translate"
+                  (clicked)="requestClose(f)"
+                />
+              }
+              @if (closing().decide) {
+                <bba-button
+                  variant="filled"
+                  icon="task_alt"
+                  data-testid="approve-close"
+                  [label]="'purchasing.imports.page.approveClose' | translate"
+                  (clicked)="approveClose(f)"
+                />
+                <bba-button
+                  variant="outlined"
+                  tone="warn"
+                  icon="block"
+                  data-testid="reject-close"
+                  [label]="'purchasing.imports.page.rejectClose' | translate"
+                  (clicked)="rejectClose(f)"
+                />
+              }
+              @if (closing().barred) {
+                <p class="text-secondary text-caption" data-testid="close-barred">{{ 'purchasing.imports.page.closeBarred' | translate }}</p>
+              }
               @if (actions().recordDuca) {
                 <bba-button
                   variant="filled"
@@ -369,6 +415,60 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   </bba-table>
                 </bba-card>
               }
+              @case ('control') {
+                @if (f.control; as c) {
+                  <bba-card [heading]="'purchasing.imports.control.checks' | translate">
+                    <bba-table data-testid="import-checks" [label]="'purchasing.imports.control.checks' | translate">
+                      <thead>
+                        <tr>
+                          <th scope="col">{{ 'purchasing.imports.control.check' | translate }}</th>
+                          <th scope="col">{{ 'purchasing.imports.control.result' | translate }}</th>
+                          <th scope="col">{{ 'purchasing.imports.control.detail' | translate }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (check of c.checks; track check.code) {
+                          <tr [attr.data-check]="check.code">
+                            <th scope="row">{{ label('imports.control.codes.' + check.code, check.code) }}</th>
+                            <td>
+                              <bba-status-tag
+                                data-testid="check-result"
+                                [tone]="check.passed ? 'success' : 'danger'"
+                                [label]="(check.passed ? 'purchasing.imports.control.passed' : 'purchasing.imports.control.failed') | translate"
+                              />
+                            </td>
+                            <td class="text-secondary">{{ check.detail.join(', ') }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </bba-table>
+                  </bba-card>
+                  <bba-card [heading]="'purchasing.imports.control.allocation' | translate">
+                    <p class="text-secondary hint">
+                      {{
+                        'purchasing.imports.control.allocationHint'
+                          | translate: { merchandise: money(c.merchandiseGtq), costs: money(c.costsGtq), date: date(c.closeDate) }
+                      }}
+                    </p>
+                    <ng-container *ngTemplateOutlet="allocation; context: { $implicit: c.allocation }" />
+                  </bba-card>
+                } @else {
+                  @if (f.status === 'CERRADO') {
+                    <bba-card [heading]="'purchasing.imports.control.allocation' | translate">
+                      <ng-container *ngTemplateOutlet="allocation; context: { $implicit: closedAllocation(f) }" />
+                      @if (f.closeEntryId && canJournal) {
+                        <p class="hint">
+                          <a class="link" data-testid="close-entry-link" [routerLink]="['/contabilidad/partidas', f.closeEntryId]">{{
+                            'purchasing.imports.control.entry' | translate
+                          }}</a>
+                        </p>
+                      }
+                    </bba-card>
+                  } @else {
+                    <p class="text-secondary none" data-testid="no-control">{{ 'purchasing.imports.control.none' | translate }}</p>
+                  }
+                }
+              }
               @default {
                 <bba-card [heading]="'purchasing.imports.page.documents' | translate">
                   @if (f.documents.length === 0) {
@@ -412,6 +512,29 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               }
             }
           </bba-tabs>
+
+          <ng-template #allocation let-rows>
+            <bba-table data-testid="import-allocation" [label]="'purchasing.imports.control.allocation' | translate">
+              <thead>
+                <tr>
+                  <th scope="col" class="num">{{ 'purchasing.imports.line.no' | translate }}</th>
+                  <th scope="col" class="num">{{ 'purchasing.imports.control.base' | translate }}</th>
+                  <th scope="col" class="num">{{ 'purchasing.imports.control.allocated' | translate }}</th>
+                  <th scope="col" class="num">{{ 'purchasing.imports.control.landed' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of rows; track row.lineNo) {
+                  <tr [attr.data-line]="row.lineNo">
+                    <td class="num">{{ row.lineNo }}</td>
+                    <td class="num cell-nowrap">Q {{ money(row.baseGtq) }}</td>
+                    <td class="num cell-nowrap">Q {{ money(row.allocated) }}</td>
+                    <td class="num cell-nowrap" data-testid="landed">Q {{ money(row.landedTotal) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </bba-table>
+          </ng-template>
 
           <p class="text-secondary text-caption trail" data-testid="trail">
             {{ 'purchasing.imports.page.trail' | translate: { created: instant(f.createdAt), updated: instant(f.updatedAt) } }}
@@ -491,6 +614,7 @@ export class ImportPage {
 
   protected readonly canAdvances = this.session.can('advance.read');
   protected readonly canInvoices = this.session.can('supplier_invoice.read');
+  protected readonly canJournal = this.session.can('journal.read');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly ticking = signal(false);
   protected readonly view = computed(() => importViewOf(this.vista()));
@@ -503,18 +627,26 @@ export class ImportPage {
     return f ? (IMPORT_TONE[f.status] ?? 'neutral') : 'neutral';
   });
   protected readonly actions = computed(() => importActionsOf(this.file()!, (permission) => this.session.can(permission)));
+  protected readonly closing = computed(() =>
+    importCloseOf(this.file()!, this.session.me()?.user.id ?? null, (permission) => this.session.can(permission))
+  );
   protected readonly annulled = computed(() => (this.file()?.ducas ?? []).filter((duca) => duca.status === 'ANULADA'));
   protected readonly tabs = computed<TabLink[]>(() => {
     const route = `/compras/importaciones/${this.id()}`;
     const view = this.view();
-    const tab = (id: 'datos' | 'costos' | 'documentos', key: string): TabLink => ({
+    const tab = (id: 'datos' | 'costos' | 'documentos' | 'control', key: string): TabLink => ({
       id,
       label: this.t(key),
       route,
       queryParams: { vista: id === 'datos' ? null : id },
       active: view === id
     });
-    return [tab('datos', 'imports.page.tabData'), tab('costos', 'imports.page.tabCosts'), tab('documentos', 'imports.page.tabDocuments')];
+    return [
+      tab('datos', 'imports.page.tabData'),
+      tab('costos', 'imports.page.tabCosts'),
+      tab('documentos', 'imports.page.tabDocuments'),
+      tab('control', 'imports.page.tabControl')
+    ];
   });
   protected readonly data = computed<KeyValueItem[]>(() => {
     const f = this.file()!;
@@ -687,6 +819,60 @@ export class ImportPage {
       })
     );
     if (confirmed) this.toast.success('purchasing.imports.done.cancelled', { number: file.number });
+    await this.reload();
+  }
+
+  /** What the close entered per line, from the closed file's own lines (UC-PUR-028). */
+  protected closedAllocation(file: ImportFileResponse) {
+    return file.lines.map((line) => ({
+      lineNo: line.lineNo,
+      baseGtq: line.baseGtq ?? 0,
+      allocated: line.allocated ?? 0,
+      landedTotal: line.landedTotal ?? 0
+    }));
+  }
+
+  /** UC-PUR-027: "Solicitar cierre"; the checks failing are said in the control tab, the page reads the file again. */
+  protected async requestClose(file: ImportFileResponse): Promise<void> {
+    await this.closeStep(file, 'close');
+  }
+
+  /** UC-PUR-028: "Aprobar cierre" by another person; the entry and the stock entry follow. */
+  protected async approveClose(file: ImportFileResponse): Promise<void> {
+    await this.closeStep(file, 'approve');
+  }
+
+  /** UC-PUR-029: "Rechazar cierre" with a reason; the file goes back to open. */
+  protected async rejectClose(file: ImportFileResponse): Promise<void> {
+    await this.closeStep(file, 'reject');
+  }
+
+  private async closeStep(file: ImportFileResponse, step: 'close' | 'approve' | 'reject'): Promise<void> {
+    const header = { 'If-Match': `"${file.version}"` };
+    const key = step === 'close' ? 'requestClose' : step === 'approve' ? 'approveClose' : 'rejectClose';
+    const done = step === 'close' ? 'closeRequested' : step === 'approve' ? 'closed' : 'closeRejected';
+    const reject = step === 'reject';
+    const confirmed = await firstValueFrom(
+      this.confirm.confirm({
+        title: `purchasing.imports.page.confirm.${key}.title`,
+        message: `purchasing.imports.page.confirm.${key}.message`,
+        warning: `purchasing.imports.page.confirm.${key}.warning`,
+        params: { number: file.number, supplier: file.supplierName },
+        tone: reject ? 'warn' : 'default',
+        confirmLabel: `purchasing.imports.page.confirm.${key}.confirm`,
+        icon: reject ? 'block' : 'lock',
+        ...(reject
+          ? { reason: { label: `purchasing.imports.page.confirm.${key}.reason`, maxLength: IMPORT_REASON_LENGTH, singleLine: true } }
+          : {}),
+        action: async (reason) => {
+          const path = { id: file.id };
+          if (step === 'close') await firstValueFrom(this.api.requestImportClose({ path, header }));
+          else if (step === 'approve') await firstValueFrom(this.api.approveImportClose({ path, header }));
+          else await firstValueFrom(this.api.rejectImportClose({ path, header }, { reason: oneLine(reason) }));
+        }
+      })
+    );
+    if (confirmed) this.toast.success(`purchasing.imports.done.${done}`, { number: file.number });
     await this.reload();
   }
 

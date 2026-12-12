@@ -140,10 +140,40 @@
 | Related / Conflicts | BR-JRN-018, BR-JRN-019, BR-APR-007, BR-INT-003, BR-INT-014, BR-COA-007, BR-PUR-016, BR-PUR-022. No conflict found. |
 | Last reviewed | 2026-12-11 (slice 16c, new) |
 
+### BR-PUR-018: The control panel of an import's close
+| Field | Value |
+|---|---|
+| Statement | An import file's close is refused while any of seven checks fails: (1) a live document of the file waits for the authorisation of its differences or has them rejected (BR-PAY-021); (2) an attached advance has an open balance and is not detached (BR-PUR-021); (3) a non-FEL document's support is not reviewed (BR-PAY-041; the FEL link of a local supplier's document is not built); (4) the merchandise invoiced is not the file's lines, product by product, in quantity and US dollars; (5) the DUCA is not recorded (recorded is enough: its payment is Treasury's, decision 3); (6) a cost rubro has no document, no DAI and no tick of reviewed (BR-PUR-016); (7) there is no capitalisable cost, or a document is dated after the close. Documents posted on credit count as cost (a-54, accountant). The checks run at the request and again at the approval, which also refuses when the control's fingerprint changed (`PUR_IMPORT_CLOSE_CHANGED`). A document voided or discarded does not count. |
+| Source | The approved list `16-v231.md` (BR-PUR-018, N-12 a, a-54); the standing decision of 2026-12-11. The reading of check 1 («is voided») as excluding a voided document is Claude's, provisional. |
+| Status | Draft |
+| Enforced by | UC-PUR-027, UC-PUR-028, UC-PUR-021 (the panel shown); `ImportControlPanel`; database: `import_file_close_agrees` proves the base of each line and the totals at commit. |
+| Related / Conflicts | BR-PUR-019, BR-PUR-020, BR-PUR-021, BR-PAY-021, BR-PAY-041. No conflict found. |
+| Last reviewed | 2026-12-12 (slice 16d, new) |
+
+### BR-PUR-019: The close of an import file
+| Field | Value |
+|---|---|
+| Statement | The close is requested by a holder of `import_file.close` and approved or rejected by another holder of `import_file.approve` (one step, subject `IMPORT_CLOSE`, BR-APR-002, c-104 b, R-10). A file in request changes nothing (no document, DUCA, advance, rubro or line) and is rejected back to `ABIERTO` or approved to `CERRADO`. The approval posts one `CO` entry, document `IMPORT_FILE`, dated the approval's business date: each line's landed total debited to its product's fixed inventory account (with the item's business line, the file's branch), the sum credited to the import cost account, the role `ADVANCES`'s; and enters one `IMPORTACION` stock movement per line, of its quantity and landed total, dated the same day (a-54 a). A closed file and its documents never change and its entry is never voided (c-37 a): a mistake is corrected by a new document. |
+| Source | The approved list `16-v231.md` (BR-PUR-019, c-104 b, R-10, a-54 a, c-37 a); the standing decision of 2026-12-11. The accounts are provisional (accountant). |
+| Status | Draft |
+| Enforced by | UC-PUR-027, UC-PUR-028, UC-PUR-029; database: `import_file_guard` (the transitions on a round of its own, the approver other than the requester), `import_file_line_update_guard`, `import_file_close_agrees` (deferred; the entry, the movements and the allocation at commit, on the file, the entry and the movement), `supplier_invoice_import_void_tg`. |
+| Related / Conflicts | BR-PUR-015, BR-PUR-018, BR-PUR-020, BR-APR-001, BR-APR-002, BR-INV-011 (its «Related»: an import's goods enter at the close, no statement change), BR-JRN-018. No conflict found. |
+| Last reviewed | 2026-12-12 (slice 16d, new) |
+
+### BR-PUR-020: The allocation of an import's costs
+| Field | Value |
+|---|---|
+| Statement | At the close the costs (every live cost invoice line in quetzales and the DUCA's DAI) are spread over the file's lines by each line's GTQ base, the merchandise as its live invoices booked it (a-50 a): each line takes the floor of its share, then the remaining cents go one at a time to the largest remainders, ties to the lower line (V231). A line's landed total is its base plus its share; the lines' sum is the merchandise plus the costs. IVA is never part of it (a-51 a). |
+| Source | The approved list `16-v231.md` (BR-PUR-020, a-50 a); the standing decision of 2026-12-11. |
+| Status | Draft |
+| Enforced by | UC-PUR-028; `ImportControlPanel.allocate`; database: `import_file_close_agrees` recomputes it. |
+| Related / Conflicts | BR-PUR-016, BR-PUR-019. No conflict found. |
+| Last reviewed | 2026-12-12 (slice 16d, new) |
+
 ### BR-PUR-021: An advance of the file
 | Field | Value |
 |---|---|
-| Statement | An import advance (`IMPORTACION`, paid, with a balance) of the file's supplier is attached whole to an `ABIERTO` file, to one file at a time; a leftover is detached with a reason and stays open for its partner (3.14 b, widening c-77 a). Applying it through the file's invoices and counting it in the control are not built in 16c (the list's N-11 a puts the liquidation in the supplier invoice; the 16c stage leaves `supplier_invoice_foreign_ck` as 16b made it). |
+| Statement | An import advance (`IMPORTACION`, paid, with a balance) of the file's supplier is attached whole to an `ABIERTO` file, to one file at a time; a leftover is detached with a reason and stays open for its partner (3.14 b, widening c-77 a). Counting it in the control is built in 16d (BR-PUR-018 check 2); applying it through the file's invoices is not built (the list's N-11 a puts the liquidation in the supplier invoice; `supplier_invoice_foreign_ck` stays as 16b made it). |
 | Source | The approved list `16-v231.md` (BR-PUR-021, 3.14 b, c-77 a); the standing decision of 2026-12-11. |
 | Status | Draft |
 | Enforced by | UC-PUR-026; database: `import_file_advance_guard` (the table's own checks; one live attachment per advance). No api test yet.; UC-PUR-021 (the advances shown), UC-PUR-031 |
@@ -159,3 +189,14 @@
 | Enforced by | UC-PUR-032 (TC-PUR-032-01..06), designed and built 2026-12-12 (slice 12h) |
 | Related / Conflicts | BR-INV-028 (revised: shown to this reader too), BR-PUR-008, BR-PUR-001, BR-PAY-008, BR-TAX-001 |
 | Last reviewed | 2026-12-12 (slice 12h) |
+
+### BR-PUR-024: A cost that arrives after an import's close
+| Field | Value |
+|---|---|
+| Statement | A cost document (a supplier invoice of the file's supplier whose lines are all `IMPORTACION` cost rubros, never merchandise, in the file's currency or in quetzales) may be recorded on a `CERRADO` file (c-37 a: the close itself is never changed). Its own entry splits each cost line between the stock still on hand and the cost of sales (a-65 b): the cost is spread over the file's lines by each line's GTQ base as BR-PUR-020 does; each line's share goes to the product's inventory account for the part of the line's imported quantity still on hand at the file's branch (the lesser of the stock and the imported quantity, over the imported quantity, half up, the cents that remain to the largest remainders) and the rest to the account of the role `COST_OF_SALES`; the part kept in stock raises the product's stock value at the file's branch with a movement of kind `COSTO_POSTERIOR` (value only, no quantity). The document is not part of the close's figures: the close's agreement and the control panel count only the documents of an open file. The document's void is refused while the file is closed (BR-PUR-019). |
+| Source | The approved list `16-v231.md` (a-65 b, "Stage 16e only"; c-37 a); `V20261212000000__reg_v231_codes.sql` (the kinds `COSTO_POSTERIOR` and `ANULACION_COSTO_POSTERIOR` with the document type `SUPPLIER_INVOICE`: the document's own entry carries the split); the standing decision of 2026-12-11. a-65 is unanswered: provisional, to the accountant. |
+| Status | Draft |
+| Enforced by | **Designed, not built** (slice 16e, the lane that wrote it ran out of room before the database and service parts: see `docs-owed/laneC-16e.md`). |
+| Related / Conflicts | BR-PUR-016, BR-PUR-019, BR-PUR-020, BR-PUR-022, BR-INV-011, BR-PAY-012. No conflict found (registry searched 2026-12-12). |
+| Last reviewed | 2026-12-12 (slice 16e, new, design only) |
+

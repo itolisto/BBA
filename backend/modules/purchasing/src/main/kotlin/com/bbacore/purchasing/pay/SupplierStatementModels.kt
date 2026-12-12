@@ -35,10 +35,19 @@ internal enum class SupplierStatementKind {
 
     /** The note given back by its void: a charge on the date of the void. */
     CREDIT_NOTE_VOID,
+
+    /**
+     * Slice 14d-2 (BR-PAY-051): an `ABONO` regularisation note, a charge of its amount on its date (the supplier is owed more); a
+     * `CARGO` note is a debit balance, shown in none of the statement's figures (C-004 counts payables only).
+     */
+    REGULARISATION,
+
+    /** An `ABONO` note's void: a credit on the Guatemala date of the void. */
+    REGULARISATION_VOID,
 }
 
 /** The document a movement belongs to. */
-internal enum class SupplierStatementDocument { SUPPLIER_INVOICE, SUPPLIER_PAYMENT }
+internal enum class SupplierStatementDocument { SUPPLIER_INVOICE, SUPPLIER_PAYMENT, SUPPLIER_REGULARISATION }
 
 internal data class StatementSupplierRef(
     val id: UUID,
