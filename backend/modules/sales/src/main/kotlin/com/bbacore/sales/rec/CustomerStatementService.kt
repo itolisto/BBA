@@ -147,6 +147,8 @@ internal class CustomerStatementService(
                 CustomerStatementKind.NOTE_CARGO_VOID to "Anulación de nota de cargo",
                 CustomerStatementKind.NOTE_ABONO to "Nota de abono",
                 CustomerStatementKind.NOTE_ABONO_VOID to "Anulación de nota de abono",
+                CustomerStatementKind.SALE_NOTE to "Nota de crédito",
+                CustomerStatementKind.SALE_NOTE_VOID to "Anulación de nota de crédito",
             )
 
         private const val GT = "AT TIME ZONE 'America/Guatemala')::date"
@@ -193,6 +195,17 @@ internal class CustomerStatementService(
                 "CASE n.kind WHEN 'CARGO' THEN n.amount ELSE 0 END FROM customer_note n " +
                 "WHERE n.tenant_id = :tenant AND n.customer_id = :customer AND n.status = 'ANULADA' " +
                 "AND (n.voided_at $GT BETWEEN :from AND :to " +
+                "UNION ALL " +
+                // Slice 15d (BR-SAL-040): an authorised credit note refunded to the balance credits its total on its date, its
+                // cancellation charges it back on its own.
+                "SELECT t.note_date, t.created_at, 'SALE_NOTE', 'SALE_NOTE', t.id, t.number, NULL, NULL, 0, t.total FROM sale_note t " +
+                "WHERE t.tenant_id = :tenant AND t.customer_id = :customer AND t.type = 'NCV' AND t.refund_form = 'SALDO' " +
+                "AND t.status IN ('AUTORIZADA', 'ANULADA') AND t.note_date BETWEEN :from AND :to " +
+                "UNION ALL " +
+                "SELECT (t.voided_at $GT, t.voided_at, 'SALE_NOTE_VOID', 'SALE_NOTE', t.id, t.number, NULL, NULL, t.total, 0 " +
+                "FROM sale_note t " +
+                "WHERE t.tenant_id = :tenant AND t.customer_id = :customer AND t.type = 'NCV' AND t.refund_form = 'SALDO' " +
+                "AND t.status = 'ANULADA' AND (t.voided_at $GT BETWEEN :from AND :to " +
                 "UNION ALL " +
                 "SELECT r.receipt_date, r.created_at, 'RECEIPT', 'RECEIPT', r.id, r.number, r.reference, NULL, 0, " +
                 "r.amount + r.vat_withheld " +

@@ -175,6 +175,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'sale.read'),
   ('ADMIN', 'sale.review'),
   ('ADMIN', 'sale.void'),
+  ('ADMIN', 'sale_note.authorize'),
+  ('ADMIN', 'sale_note.create'),
   ('ADMIN', 'dte_import.create'),
   ('ADMIN', 'dte_import.read'),
   ('ADMIN', 'sat.approve'),
@@ -277,6 +279,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'report.read'),
   ('CONTADOR', 'sale.create'),
   ('CONTADOR', 'sale.read'),
+  ('CONTADOR', 'sale_note.create'),
   ('CONTADOR', 'sat.import'),
   ('CONTADOR', 'sat.post'),
   ('CONTADOR', 'sat.read'),
@@ -348,6 +351,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'report.read'),
   ('FIN_GER', 'sale.read'),
   ('FIN_GER', 'sale.void'),
+  ('FIN_GER', 'sale_note.authorize'),
   ('FIN_GER', 'sat.approve'),
   ('FIN_GER', 'sat.read'),
   ('FIN_GER', 'supplier_invoice.read'),
@@ -388,6 +392,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('VENTAS_AUX', 'product.read'),
   ('VENTAS_AUX', 'sale.create'),
   ('VENTAS_AUX', 'sale.read'),
+  ('VENTAS_AUX', 'sale_note.create'),
   ('VENTAS_AUX', 'stock.read'),
   -- VENTAS_REV
   ('VENTAS_REV', 'customer.read'),
@@ -411,6 +416,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CAJERO', 'receipt.read'),
   ('CAJERO', 'sale.create'),
   ('CAJERO', 'sale.read'),
+  ('CAJERO', 'sale_note.create'),
   ('CAJERO', 'stock.read'),
   -- SUPERVISOR_TIENDA (slice 15b, D8, user 2026-12-10)
   ('SUPERVISOR_TIENDA', 'account.read'),
@@ -423,6 +429,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('SUPERVISOR_TIENDA', 'product.read'),
   ('SUPERVISOR_TIENDA', 'receipt.read'),
   ('SUPERVISOR_TIENDA', 'sale.read'),
+  ('SUPERVISOR_TIENDA', 'sale_note.authorize'),
   ('SUPERVISOR_TIENDA', 'stock.read'),
   -- The fixed-asset codes (the user's approved 19 list, decision 8, 2026-12-07; slice 19a stage 1).
   ('ADMIN', 'fixed_asset.import'),

@@ -493,7 +493,10 @@ internal class CashFlowProjectionService(
                 // Slice 15c (BR-SAL-036): the posted abonos applied to a sale count as collected.
                 "UNION ALL SELECT a.sale_id, a.amount FROM customer_note_application a " +
                 "JOIN customer_note n ON n.tenant_id = a.tenant_id AND n.id = a.note_id " +
-                "WHERE a.tenant_id = :tenant AND a.sale_id IS NOT NULL AND n.status = 'CONTABILIZADA') y GROUP BY y.sale_id) " +
+                "WHERE a.tenant_id = :tenant AND a.sale_id IS NOT NULL AND n.status = 'CONTABILIZADA' " +
+                // Slice 15d (BR-SAL-040): the authorised credit notes refunded to the balance count as collected too.
+                "UNION ALL SELECT t.sale_id, t.total FROM sale_note t WHERE t.tenant_id = :tenant AND t.status = 'AUTORIZADA' " +
+                "AND t.type = 'NCV' AND t.refund_form = 'SALDO') y GROUP BY y.sale_id) " +
                 "SELECT s.id, s.number, s.receiver_name AS party, s.due_date, s.debit_account_id AS account_id, " +
                 "s.total - coalesce(c.amount, 0) AS open FROM sale s LEFT JOIN collected c ON c.sale_id = s.id " +
                 "WHERE s.tenant_id = :tenant AND s.condition = 'CREDITO' AND s.status = 'EMITIDA' AND s.fel_status <> 'RECHAZADO' " +

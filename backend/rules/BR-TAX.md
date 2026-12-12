@@ -32,7 +32,7 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | A credit or debit note may be issued only within a configurable number of days after the original document, default 60. |
 | Source | Prototype default `creditDebitNoteDays` L2807, L3660; enforced L3082 (fiscal flow) and L3764 `noteEligible` (partner-notes flow). No law sets 60 days (see BR-TAX-007). Answered on the Decisiones page: a-02 a; conflict #3 decided (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: a-02 a; conflict #3 decided, on the Decisiones page; the accountant's review) |
-| Enforced by | none yet (gap: slice 15d stage 2 enforces it, a note's date at most 60 days after its sale's, `SAL_SALE_NOTE_WINDOW_CLOSED`) |
+| Enforced by | UC-SAL-036 (slice 15d stage 2, the gap closed: a note's date at most 60 days after its sale's, `SaleNoteService`, `SAL_SALE_NOTE_WINDOW_CLOSED`, TC-SAL-036-04) |
 | Related / Conflicts | BR-TAX-007 (conflict #3, decided by the user 2026-12-02, a-02 a: the system refuses a note after the window, so this rule wins; BR-TAX-007 stays as the law's IVA effect), BR-SAL-002 (BR-SAL-003 superseded by it) |
 | Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 

@@ -89,6 +89,17 @@ internal class SalePeriodChecks(
                 .param("last", period.endsOn)
                 .query(Long::class.java)
                 .single()
-        return listOf(CloseCheck("SAL_SALES_FEL_WAITING", CheckSeverity.BLOCKING, count, "SALE", SalPermissions.SALE_READ))
+        // Slice 15d (BR-SAL-043, BR-PER-005): a note waiting for its DTE or its cancellation holds its month as a sale does.
+        val notes =
+            jdbc
+                .sql(
+                    "SELECT count(*) FROM sale_note WHERE tenant_id = :tenant AND fel_status IN ('PENDIENTE', 'ANULACION_PENDIENTE') " +
+                        "AND note_date BETWEEN :first AND :last",
+                ).param("tenant", TenantContext.require())
+                .param("first", period.startsOn)
+                .param("last", period.endsOn)
+                .query(Long::class.java)
+                .single()
+        return listOf(CloseCheck("SAL_SALES_FEL_WAITING", CheckSeverity.BLOCKING, count + notes, "SALE", SalPermissions.SALE_READ))
     }
 }

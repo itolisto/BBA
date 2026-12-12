@@ -552,6 +552,14 @@ From prototype-scout, 2026-12-07 (V136; the last definition wins: `quoteAdd` is 
 | UC-SAL-031 | Reject a customer note (15c) | `POST /api/v1/customer-notes/{id}/reject` | `customer_note.approve` | BR-SAL-036, BR-APR-002 |
 | UC-SAL-032 | Withdraw a customer note (15c) | `POST /api/v1/customer-notes/{id}/withdraw` | `customer_note.create` | BR-SAL-036 |
 | UC-SAL-033 | Void a customer note (15c) | `POST /api/v1/customer-notes/{id}/void` | `customer_note.approve` | BR-SAL-036, BR-APR-007, BR-JRN-019 |
+| UC-SAL-034 | List the sales' fiscal notes (15d) | `GET /api/v1/sale-notes` | `sale.read` | BR-SAL-038, BR-APR-005 |
+| UC-SAL-035 | See a sale's fiscal note (15d) | `GET /api/v1/sale-notes/{id}` | `sale.read` | BR-SAL-038, BR-APR-005 |
+| UC-SAL-036 | Request a credit note on a sale (15d) | `POST /api/v1/sale-notes/credit` | `sale_note.create` | BR-SAL-002, BR-SAL-038, BR-SAL-040, BR-SAL-044, BR-TAX-003, BR-NUM-002 |
+| UC-SAL-037 | Request a debit note on a sale (15d, designed; refused in stages 1 to 3) | `POST /api/v1/sale-notes/debit` | `sale_note.create` | BR-SAL-002, BR-SAL-038, BR-SAL-041 |
+| UC-SAL-038 | Authorise a sale's note (15d) | `POST /api/v1/sale-notes/{id}/authorize` | `sale_note.authorize` | BR-SAL-002, BR-SAL-038, BR-SAL-040, BR-APR-002, BR-JRN-016 |
+| UC-SAL-039 | Reject a sale's note (15d) | `POST /api/v1/sale-notes/{id}/reject` | `sale_note.authorize` | BR-SAL-002, BR-APR-002 |
+| UC-SAL-040 | Withdraw a sale's note (15d) | `POST /api/v1/sale-notes/{id}/withdraw` | `sale_note.create` | BR-SAL-002 |
+| UC-SAL-041 | Cancel a sale's note within its month (15d) | `POST /api/v1/sale-notes/{id}/void` | `sale.void` | BR-SAL-043, BR-APR-007, BR-JRN-019 |
 | UC-SAL-046 | See a contract's sales (21b) | `GET /api/v1/customer-contracts/{id}/sales` | `sale.read` | BR-BIL-012, BR-APR-005 |
 | UC-SAL-047 | See the payroll instalments (20f) | `GET /api/v1/payroll-instalments` | `sale.read` | BR-PRL-034, BR-CLI-005, BR-APR-005 |
 
@@ -4462,6 +4470,7 @@ Departures of the web, for the user:
 | UC-SAL-046 | Backend implemented 2026-12-12 (slice 21b): api tests TC-SAL-046-01, 03 (without the `SOCIO` contract case: a contract of another segment cannot be written, BR-CLI-016) and 04; the contract card's "Facturado" and "Nueva factura"'s "Contrato del servicio" selector (UC-SAL-003 A16) are not built on the web; the sale's page shows its contract |
 | UC-SAL-047 | Designed (slice 21b / 20f, 2026-12-11) |
 | UC-SAL-027..033 | Backend implemented 2026-12-12 (slice 15c, stages 1 to 3; lane A of the parity sprint); the web (stage 4: "Notas de cargo y abono", the returned cheque's "Cargar comisión al cliente", the receipt form listing cargos) not built |
+| UC-SAL-034..041 | Backend implemented 2026-12-12 (slice 15d, stage 2; lane A3 of the parity sprint): credit notes (`NCV`) refunded to the balance of a credit sale, any reason but a goods return, with their certification (NCRE) in the simulator and their row in the sales book; UC-SAL-037 (the debit note) refuses with `DEBIT_NOT_BUILT`; the refund forms `EFECTIVO` and `BANCO`, the till's co-signature (A1), the advance (A3) and the goods return come in later stages; the web not built |
 | UC-SAL-048 | Designed (slice 21b / 20f, 2026-12-11) |
 
 **Slices 21b and 20f** (designed 2026-12-11 with the text of slices 20 and 21, the 20-21 list taken under the user's standing decision of 2026-12-11) change built use cases of this file, each marked in its text, their status above unchanged until built, with their test cases under the new ones: UC-SAL-003 (21b: A16, E28, a sale naming a contract, tested by TC-SAL-046-02, TC-SAL-046-03 and TC-BIL-010-02; 20f: A17, the default plan and the credit limit on the balance less deductions, TC-SAL-047-02, TC-SAL-047-03), UC-SAL-004 (21b: A5, the pre-invoice `ANULADA`, TC-BIL-010-05, TC-BIL-010-06; 20f: E18, TC-SAL-048-04), UC-SAL-006 and UC-SAL-025 (20f: the balance less deductions, the deductions as movements; TC-SAL-047-03, TC-SAL-047-04). The batch billing is `UseCase-BIL.md`.
@@ -4546,6 +4555,372 @@ Departures of the web, for the user:
 **Increment 7d** (point of sale and cash sessions, `UseCase-POS.md`): designed 2026-11-26, the list approved by the user that day, and built the same day (committed 0360216, a528811, 1e2e533). It changes built use cases of this file, each marked "7d" in its text, whose test cases live under UC-POS-002, UC-POS-003 and UC-POS-005 (UC-POS-003, "Description"): UC-SAL-001 and UC-SAL-002 (`receivedIn` `CARD`, `cashSession`, `cashTendered`, `change`), UC-SAL-003 (E18, A11, the card form, `cashTendered`), UC-SAL-004 and UC-SAL-010 (the void of a counted document, BR-POS-005), UC-SAL-007 and UC-SAL-008 (`cashSession`), UC-SAL-009 (`branchId`, E12). The backend and the web of 7d are built (2026-11-26, `UseCase-POS.md`, "Implementation Status", with the web's departures): "Nueva factura" offers "Caja" and "Tarjeta" only for `cash.operate`, proposes the branch of the user's open session, warns with "Ir a Caja" when the branch has none and shows "Efectivo recibido" and "Vuelto" for "Caja"; "Registrar cobro" offers "Efectivo" only for `cash.operate` with "Sucursal (caja)" from the recorder's open sessions; the sale's and the receipt's pages name their session (a link for `cash.read` or their own cashier), the sale's also the cash tendered and the change.
 
 **Slice 12d, stage 3** (built 2026-12-07; the user's approved list of 2026-12-07): `SaleCoSignPurposes.kt` (`SalePriceOverride`, `SaleDiscountCoSign`, the bound values `SaleCoSignBounds`), `SalePriceChanges.kt` (UC-SAL-013), `SaleService` (the list price at the branch, E21..E23, A12, the proofs consumed at step 8), `SaleReads` (the authorisations), `SaleMoney.associateDiscount`; `partners`' `customer.associate`. Migrations `V20261207140000__cli_customer_associate`, `V20261207140100__auth_co_signature_use` (auth's invoker function `co_signature_use`, the one way sales' SQL reads a proof) and `V20261207140200__sal_price_cosignature`; api tests `SalePriceCoSignApiTest` (in `integrations`, TC-SAL-003-34..39, TC-SAL-002-06, TC-SAL-013-01). The fixtures sell at the list price (a service per price), since a sale off it now needs a supervisor. As built, beside the design: a proof of another user or none answers `400 REFERENCE_NOT_FOUND` on its field (the design said "as not found"); a sale issued before 12d keeps a null `discount_kind`, read as `MANUAL` or `NONE`. The web, the seeds and the e2e specs are stage 4.
+
+### UC-SAL-034: List the sales' fiscal notes
+
+**Goal:** A seller or accountant follows the credit notes of the sales, with their state and the DTE's.
+
+**Description:** Designed and built with slice 15d stage 2 (2026-12-12, BR-SAL-038). The company's notes, newest first, with the filters `type`, `status` (repeatable), `saleId`, `customerId`, `branchId`, `from` and `to` (the note's date). Each row carries the sale, the customer, the totals, the DTE's state and, once authorised, the entry's number.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Seller, accountant, finance manager (holder of `sale.read`) |
+| Trigger | "Notas de crédito y débito" (web stage, not built in this slice) |
+
+**Preconditions:** Permission `sale.read`.
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-SAL-038, BR-APR-005
+
+**Counts:** none: an offset list with `hasNext`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/sale-notes?type=&status=&saleId=&customerId=&branchId=&from=&to=&sort=&page=&size=` |
+| 2 | System | Validates the query (E2) and, in one read-only transaction, reads the notes, sorted by `noteDate` (default descending), `number` or `total`, then by number and id, descending |
+| 3 | System | Answers `200` with `items` and `hasNext` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 1) `AUTH_FORBIDDEN` (BR-APR-005): `403` with `params.permission` = `sale.read`.
+
+**E2: A bad query** (at Step 2) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`: an unknown `type` or `status`, a value that is not a UUID or an ISO date, `from` after `to`, a page or size out of range: `400 QUERY_PARAM_INVALID`; an unknown sort field: `400 SORT_FIELD_INVALID`.
+
+#### API Endpoint
+
+`GET /api/v1/sale-notes`: synchronous. `@RequiresPermission("sale.read")`. Default sort `-noteDate`, whitelist `noteDate`, `number`, `total`.
+
+**Error codes:** `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `AUTH_FORBIDDEN` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-034-01 | The list, its filters and sorts, the bad query and the permission | Two notes on one sale, one authorised | No filter; `status`; `saleId` and `type`; `sort=total`; `sort=color`; `status=X`; a reader without `sale.read` | `200`; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID`; `403` | The default order; each filter; another company's note answers `404` | api |
+| TC-SAL-034-02 | On screen | The demo's notes | The accountant opens the list | The rows with their state tags | | e2e (web stage) |
+
+### UC-SAL-035: See a sale's fiscal note
+
+**Goal:** A reader sees one note whole: its sale, lines, DTE, round and entry.
+
+**Description:** Designed and built with slice 15d stage 2. Answers the note's fields: `number`, `type`, `status`, the sale (`saleId`, `saleNumber`), the customer and the receiver copied from the sale, `reasonKind` and `reason`, `noteDate`, `base`, `vat`, `total`, `refundForm`, the `lines` (`saleLineNo`, `quantityReturned`, `amount`, `base`, `vat`), `fel` (`status`, `series`, `number`, `uuid`, `certifiedAt`, `bookDate`, `rejectCode`, `cancelRefusalCode`), who requested, authorised, rejected and cancelled it and when, `entryId` and `entryNumber`, `voidableUntil` (the last day of the note's month while it is cancellable) and `version`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Holder of `sale.read` |
+| Trigger | A row of UC-SAL-034, or the link of a message |
+
+**Preconditions:** Permission `sale.read`; the note is the company's (another company's answers `404`, ADR-0004).
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-SAL-038, BR-APR-005
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/sale-notes/{id}` |
+| 2 | System | Reads the note, its lines and its entry |
+| 3 | System | Answers `200` with the note and `ETag` its version |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (403, BR-APR-005). **E2: Unknown or another company's** `RESOURCE_NOT_FOUND` (404).
+
+#### API Endpoint
+
+`GET /api/v1/sale-notes/{id}`: synchronous. `@RequiresPermission("sale.read")`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-035-01 | The page of an authorised note, and of another company's | An authorised note | `GET` as a reader; as company B | `200`; `404` | The sale, the entry number, the DTE (in TC-SAL-034-01) | api |
+
+### UC-SAL-036: Request a credit note on a sale
+
+**Goal:** A seller or accountant asks to credit part or all of a certified credit sale (a discount, a billing error, a total annulment), to be authorised by another person.
+
+**Description:** Designed with slice 15d, built in stage 2 (2026-12-12) for the refund form `SALDO` (the credit lowers what the sale owes, so only a credit sale, and at most its open balance, BR-SAL-040). The note takes the sale's customer, receiver, branch and dimensions, is dated today or up to 60 days after the sale and never before it (BR-TAX-003: the window is the sale's date plus 60 days), and credits lines of the sale for an amount each, IVA included, at most what the line carries after the earlier live notes (BR-SAL-044); the base and IVA are split at the sale's rate (BR-SAL-005). The reason kinds are `DESCUENTO`, `DEVOLUCION` and `ANULACION` (the whole open total, no lines). `DEVOLUCION` of goods, the sale of an asset, an advance and the refund forms `EFECTIVO` and `BANCO` come in later stages and answer their own refusals.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Holder of `sale_note.create` |
+| Trigger | "Nueva nota de crédito" on a sale's page (web stage) |
+
+**Preconditions:** Permission `sale_note.create`; the sale is `EMITIDA` and `CERTIFICADO`; an open period holds the note's date (checked at authorisation).
+
+**Postconditions (Success):** A `PENDIENTE` note with its number `NCV-<year>-<n>` and its approval round submitted by the requester; nothing posted, no balance changed; an audit event `sale_note.request`.
+
+**Rules:** BR-SAL-002, BR-SAL-038, BR-SAL-040, BR-SAL-044, BR-TAX-003, BR-NUM-002
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/sale-notes/credit` with `Idempotency-Key` and `{saleId, reasonKind, reason, noteDate, refundForm, lines[{saleLineNo, amount}]}` (no `lines` for `ANULACION`) |
+| 2 | System | Validates the body (E1), locks the sale then reads what its live notes already carry and its open balance (E3 to E7) |
+| 3 | System | Takes the next `NCV` number, splits each line at the sale's rate, writes the note with its lines and submits its round |
+| 4 | System | Answers `201` with the note and `ETag` `"1"` |
+
+#### Error Flows
+
+**E1: A bad body** (at Step 1) `VALIDATION_FAILED` (400): `reason` required and at most 500, `noteDate` not in the future nor before the sale's, `reasonKind` or `refundForm` not allowed, `lines` required (or forbidden for `ANULACION`), a line's `amount` above zero and `saleLineNo` once, an unknown field.
+
+**E2: No permission** `AUTH_FORBIDDEN` (403). A sale unknown or of another company: `400 VALIDATION_FAILED` on `saleId`.
+
+**E3: The sale takes no note** [api] `SAL_SALE_NOTE_NOT_ALLOWED` (409) with `params.reason`: `ANNULLED`, `NOT_CERTIFIED`, `ASSET_SALE`, `ADVANCE`, `STOCK_RETURN_NOT_BUILT` (a goods line, until stage 3), `DEBIT_NOT_BUILT` (UC-SAL-037).
+
+**E4: The refund form** [api] `SAL_SALE_NOTE_REFUND_NOT_ALLOWED` (422, BR-SAL-040) with `params.reason`: `NOT_CREDIT` (a cash sale), `FORM_NOT_BUILT` (`EFECTIVO`, `BANCO`), `ABOVE_BALANCE` (with `params.available`, the open balance less the pending notes).
+
+**E5: The window** [api] `SAL_SALE_NOTE_WINDOW_CLOSED` (409, BR-TAX-003) with `params.deadline`.
+
+**E6: Above the sale** [api] `SAL_SALE_NOTE_ABOVE_SALE` (422, BR-SAL-044) with `params.available` and `params.line`: a line, or the whole sale, carries less than asked after the live notes (pending and authorised).
+
+**E7: A total annulment** [api] `SAL_SALE_NOTE_ANNULMENT_TOTAL` (422, BR-SAL-044): the annulment is for the sale's whole open total; when the sale has a receipt applied the refusal is E4 `ABOVE_BALANCE`.
+
+#### API Endpoint
+
+`POST /api/v1/sale-notes/credit`: synchronous, idempotent. `@RequiresPermission("sale_note.create")`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `AUTH_FORBIDDEN` (403), `SAL_SALE_NOTE_NOT_ALLOWED` (409), `SAL_SALE_NOTE_REFUND_NOT_ALLOWED` (422), `SAL_SALE_NOTE_WINDOW_CLOSED` (409), `SAL_SALE_NOTE_ABOVE_SALE` (422), `SAL_SALE_NOTE_ANNULMENT_TOTAL` (422).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-036-01 | A note requested on a credit sale | A certified credit sale of Q1,000.00 | A discount of Q500.00 on line 1 | `201`, `PENDIENTE`, `NCV-<year>-`, `ETag` `"1"` | The split 44,643 + 5,357; no entry; the balance unchanged; one audit event | api |
+| TC-SAL-036-02 | The body (E1) | As above | Each bad body | `400 VALIDATION_FAILED` with the field | No note, no number consumed | api |
+| TC-SAL-036-03 | The sale it may be made on (E3, E4) | A cash sale, a voided sale | A note on each; `EFECTIVO`; the debit endpoint | `409`/`422` with their reasons | Nothing written | api |
+| TC-SAL-036-04 | The window, the lines and the balance (E4 to E6) | A sale 70 days old; a sale with a note of Q700; a sale part collected | Each | `409 WINDOW_CLOSED` with the deadline; `422 ABOVE_SALE` with `available`; `422 REFUND_NOT_ALLOWED` `ABOVE_BALANCE` | The available amounts | api |
+| TC-SAL-036-05 | A total annulment (E3, E4, E6) | A sale; a goods sale; a part-collected sale | `ANULACION` | `201` for the whole total; `ABOVE_SALE` for the second; `STOCK_RETURN_NOT_BUILT`; `REFUND_NOT_ALLOWED` | The total is the sale's open total | api |
+| TC-SAL-036-10 | The database keeps the lines | A pending note | Owner SQL: change or delete a line, add a stray one | Each refused with the check's text | | api (database) |
+| TC-SAL-036-11 | On screen | A certified credit sale | The seller requests a note | The note pending | | e2e (web stage) |
+
+### UC-SAL-037: Request a debit note on a sale
+
+**Goal:** A seller or accountant asks to charge more on a certified sale (a price or quantity understated).
+
+**Description:** Designed with slice 15d; **not built in stage 2**: the endpoint answers `409 SAL_SALE_NOTE_NOT_ALLOWED` with `params.reason` `DEBIT_NOT_BUILT` (the debit note is a receivable document of its own, stage 4). BR-SAL-041 gives its rules.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Holder of `sale_note.create` |
+| Trigger | "Nueva nota de débito" (web stage) |
+
+**Preconditions:** Permission `sale_note.create`.
+
+**Postconditions (Success):** Designed only.
+
+**Rules:** BR-SAL-002, BR-SAL-038, BR-SAL-041
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/sale-notes/debit` |
+| 2 | System | Stage 4: requests the note as UC-SAL-036 does, type `NDV` |
+
+#### Error Flows
+
+**E1: Not built** [api] `SAL_SALE_NOTE_NOT_ALLOWED` (409) `DEBIT_NOT_BUILT`. **E2: No permission** `AUTH_FORBIDDEN` (403).
+
+#### API Endpoint
+
+`POST /api/v1/sale-notes/debit`: `@RequiresPermission("sale_note.create")`.
+
+**Error codes:** `SAL_SALE_NOTE_NOT_ALLOWED` (409), `AUTH_FORBIDDEN` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-037-01 | Refused until stage 4 | A requester | Any body | `409 SAL_SALE_NOTE_NOT_ALLOWED` `DEBIT_NOT_BUILT` | (in TC-SAL-036-03) | api |
+
+### UC-SAL-038: Authorise a sale's note
+
+**Goal:** A second person (never the requester) authorises a pending note: the note posts, the sale's balance falls and the note is certified.
+
+**Description:** Designed with slice 15d, built in stage 2. In one transaction the system locks the sale then the customer, reads again what the sale and its collections left (E4, E5), posts the note's entry type `VE` dated by BR-JRN-018 (the base debited to `SALES_RETURNS`, the IVA to `VAT_DEBIT`, the total credited to the sale's receivable account, BR-SAL-038) and approves its one-step round. After the commit it asks the certifier for the NCRE once (the note row is its own queue, retried by the certification worker); an answer certifies it and sets its `bookDate` (ADR-0023); a rejection cancels it by the system and reverses its entry (BR-SAL-043); no answer leaves the DTE pending and holds the month (BR-PER-005).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Holder of `sale_note.authorize` (not the requester) |
+| Trigger | The note's page |
+
+**Preconditions:** Permission `sale_note.authorize`; the note `PENDIENTE` at the version of `If-Match`; an open period holds its date.
+
+**Postconditions (Success):** The note `AUTORIZADA` with its entry; the sale's balance and the customer's lowered by the total; `fel.status` `CERTIFICADO` (or `PENDIENTE`); audit `sale_note.authorize` (critical) and `sale_note.certify`.
+
+**Rules:** BR-SAL-002, BR-SAL-038, BR-SAL-040, BR-APR-002, BR-JRN-016
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/sale-notes/{id}/authorize` with `If-Match` |
+| 2 | System | Locks the sale and the customer, rereads the sale, its notes and balance, posts the entry, approves the round and writes the decision |
+| 3 | System | After the commit, asks the certifier; a certification is recorded in its own transaction |
+| 4 | System | Answers `200` with the note (its `ETag` the version after the DTE's answer) |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (403). **E2: Stale version** `VERSION_CONFLICT` (412). **E3: The requester** `APR_SEGREGATION_OF_DUTIES` (422, BR-APR-002; a holder of both codes included).
+
+**E4: The note is decided** [api] `SAL_SALE_NOTE_STATUS_INVALID` (409) with `params.status`.
+
+**E5: What the sale left** [api] the sale was voided meanwhile: `SAL_SALE_NOTE_NOT_ALLOWED` (409); a receipt took the balance: `SAL_SALE_NOTE_REFUND_NOT_ALLOWED` `ABOVE_BALANCE` (422, `available`).
+
+**E6: The certifier rejects**: the note is cancelled by the system with `fel.status` `RECHAZADO`, its entry reversed, the balance given back (still `200`).
+
+#### API Endpoint
+
+`POST /api/v1/sale-notes/{id}/authorize`: synchronous; `@RequiresPermission("sale_note.authorize")`; `If-Match`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `VERSION_CONFLICT` (412), `APR_SEGREGATION_OF_DUTIES` (422), `SAL_SALE_NOTE_STATUS_INVALID` (409), `SAL_SALE_NOTE_NOT_ALLOWED` (409), `SAL_SALE_NOTE_REFUND_NOT_ALLOWED` (422).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-038-01 | Authorising posts, lowers the balance and certifies | A pending note of Q500.00 | The authoriser | `200`, `AUTORIZADA`, `CERTIFICADO` | The entry's three lines; the sale's and the customer's balance down by Q500.00; no drift; the `bookDate`; `voidableUntil` the end of the month | api |
+| TC-SAL-038-02 | Who and in which state (E1 to E4) | A pending note | The requester; version 0; no code; twice; the requester an administrator | `403`; `412`; `403`; `409 STATUS_INVALID`; `422 APR_SEGREGATION_OF_DUTIES` | | api |
+| TC-SAL-038-03 | What the sale left (E5) | A note, then a receipt; a sale voided | Authorise | `422 ABOVE_BALANCE`; `409 NOT_ALLOWED` | The note stays pending | api |
+| TC-SAL-038-04 | The certifier's answers (E6) | The certifier down; then up; then rejecting | Authorise | `PENDIENTE` then `CERTIFICADO` by the worker; `ANULADA` `RECHAZADO` | The entry voided, the balance given back | api |
+| TC-SAL-038-05 | A waiting note holds its month | The certifier down | Authorise | The note counted by the month's close check | | api |
+| TC-SAL-038-10 | The database keeps the decision | Owner SQL | An authorisation without its round, a retirement, a cancellation by the requester or the authoriser, a changed reason | Each refused with the check's text | | api (database) |
+| TC-SAL-038-11 | The database keeps the entry and the balance | An authorised note | Owner SQL: an entry copied under another note; a sale's void while a note holds it | Each refused | | api (database) |
+| TC-SAL-038-12 | On screen | A pending note | The authoriser authorises | The tag `Certificada` | | e2e (web stage) |
+
+### UC-SAL-039: Reject a sale's note
+
+**Goal:** The authoriser declines a pending note with a reason.
+
+**Description:** Designed with slice 15d, built in stage 2. Rejects the note's round (one step) and sets the note `RECHAZADA` with the reason; nothing posts and the credit it held is free again.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Holder of `sale_note.authorize` (not the requester) |
+| Trigger | The note's page |
+
+**Preconditions:** Permission `sale_note.authorize`; the note `PENDIENTE`.
+
+**Postconditions (Success):** `RECHAZADA` with `rejectionReason`; audit `sale_note.reject`.
+
+**Rules:** BR-SAL-002, BR-APR-002
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/sale-notes/{id}/reject` with `If-Match` and `{reason}` |
+| 2 | System | Rejects the round, writes the decision, answers `200` |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (403). **E2: A missing reason** `VALIDATION_FAILED` (400). **E3: The requester** `APR_SEGREGATION_OF_DUTIES` (422). **E4: Decided** `SAL_SALE_NOTE_STATUS_INVALID` (409). **E5: Stale** `VERSION_CONFLICT` (412).
+
+#### API Endpoint
+
+`POST /api/v1/sale-notes/{id}/reject`: `@RequiresPermission("sale_note.authorize")`; `If-Match`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `VALIDATION_FAILED` (400), `APR_SEGREGATION_OF_DUTIES` (422), `SAL_SALE_NOTE_STATUS_INVALID` (409), `VERSION_CONFLICT` (412).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-039-01 | A note rejected | A pending note | The requester; an administrator who requested; an empty reason; the authoriser | `403`; `422`; `400`; `200` `RECHAZADA` | No entry | api |
+
+### UC-SAL-040: Withdraw a sale's note
+
+**Goal:** The requester takes back a note nobody has decided.
+
+**Description:** Designed with slice 15d, built in stage 2. Withdraws the round (ADR-0017 amendment 5, extended to `SALE_NOTE` by amendment 15) and sets the note `RETIRADA`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | The requester, holder of `sale_note.create` |
+| Trigger | The note's page |
+
+**Preconditions:** The note `PENDIENTE`; the actor requested it.
+
+**Postconditions (Success):** `RETIRADA`; audit `sale_note.withdraw`.
+
+**Rules:** BR-SAL-002
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/sale-notes/{id}/withdraw` with `If-Match` |
+| 2 | System | Withdraws the round, writes the decision, answers `200` |
+
+#### Error Flows
+
+**E1: Not its requester, or no permission** `AUTH_FORBIDDEN` (403). **E2: Decided** `SAL_SALE_NOTE_STATUS_INVALID` (409). **E3: Stale** `VERSION_CONFLICT` (412).
+
+#### API Endpoint
+
+`POST /api/v1/sale-notes/{id}/withdraw`: `@RequiresPermission("sale_note.create")`; `If-Match`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `SAL_SALE_NOTE_STATUS_INVALID` (409), `VERSION_CONFLICT` (412).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-040-01 | The requester withdraws | A pending note | An authoriser; an administrator who did not request it; the requester; then authorise | `403`; `403`; `200` `RETIRADA`; `409` | The credit is free again | api |
+
+### UC-SAL-041: Cancel a sale's note within its month
+
+**Goal:** Someone other than the note's requester and authoriser cancels an authorised note by the end of its own month (a-12), the certifier cancelling the DTE and the entry reversed.
+
+**Description:** Designed with slice 15d, built in stage 2. The cancellation is asked in one transaction (`fel.status` `ANULACION_PENDIENTE`, the reason kept) and answered by the certifier after the commit: cancelled, the note is `ANULADA` and its entry reversed (dated by BR-JRN-019) and the sale's balance given back; refused, the note stands with the certifier's code. A note whose DTE is still pending is cancelled by the certifier's rejection, not here.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Holder of `sale.void` who neither requested nor authorised the note |
+| Trigger | The note's page |
+
+**Preconditions:** Permission `sale.void`; the note `AUTORIZADA` and `CERTIFICADO`, within its month (E4).
+
+**Postconditions (Success):** The note `ANULADA`, `fel.status` `ANULADO`, its entry voided; audit `sale_note.void_request` and `sale_note.void`.
+
+**Rules:** BR-SAL-043, BR-APR-007, BR-JRN-019
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/sale-notes/{id}/void` with `If-Match` and `{reason}` |
+| 2 | System | Marks the cancellation requested, answers after asking the certifier |
+| 3 | System | On the certifier's answer reverses the entry and writes `ANULADA` |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (403). **E2: Stale** `VERSION_CONFLICT` (412). **E3: The requester or the authoriser** `JRN_VOID_BY_AUTHOR` (422, BR-APR-007). **E4: After its month** [api] `SAL_VOID_WINDOW_CLOSED` (422, `params.until`). **E5: Not authorised, or already cancelled** `SAL_SALE_NOTE_STATUS_INVALID` (409). **E6: The certifier refuses**: the note stands (`200`, `fel.cancelRefusalCode`).
+
+#### API Endpoint
+
+`POST /api/v1/sale-notes/{id}/void`: `@RequiresPermission("sale.void")`; `If-Match`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `VERSION_CONFLICT` (412), `JRN_VOID_BY_AUTHOR` (422), `SAL_VOID_WINDOW_CLOSED` (422), `SAL_SALE_NOTE_STATUS_INVALID` (409).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-041-01 | Cancelled within its month | An authorised note | A third person | `200` `ANULADA` `ANULADO` | The entry voided, the balance given back, no drift; a second cancellation `409`; the credit free again | api |
+| TC-SAL-041-02 | The certifier refuses; the author's bar (E3, E6) | An authorised note | The requester; the authoriser; the certifier refusing | `422`; `403`; `200` with the code, the note standing | The entry still posted; cancelled once the certifier answers | api |
+| TC-SAL-041-03 | After its month (E4) | An authorised note, the clock 40 days on | The cancellation | `422 SAL_VOID_WINDOW_CLOSED` | The note stands | api |
+| TC-SAL-004-18 | A sale with a live note is not voided | An authorised note | The sale's void; the note cancelled; the sale's void | `409 SAL_HAS_COLLECTIONS`; `200`; `200` | | api |
 
 ### Revision, slice 15c (2026-12-12): a receipt applies to receivable documents
 

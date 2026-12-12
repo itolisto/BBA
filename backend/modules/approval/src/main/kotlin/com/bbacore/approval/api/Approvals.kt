@@ -85,6 +85,13 @@ enum class SubjectType(
      * amendment 13; slice 15c).
      */
     CUSTOMER_NOTE(setOf(1)),
+
+    /**
+     * A sale's fiscal credit note (UC-SAL-038, slice 15d): authorised or rejected in one step by another holder of
+     * `sale_note.authorize`, withdrawn by its requester while pending (BR-SAL-002, ADR-0017 amendment 15; a note authorised by a
+     * co-signature at the till has no round, stage 4).
+     */
+    SALE_NOTE(setOf(1)),
 }
 
 /** One object under approval. */
@@ -206,7 +213,7 @@ interface Approvals {
 
     /**
      * Closes the open round [roundId] as WITHDRAWN (ADR-0017, amendment 5 as extended 2026-12-07): the subject ends without a decision.
-     * Only `SUPPLIER_INVOICE`, `PURCHASE_ORDER_REVISION` and `CUSTOMER_NOTE` rounds; segregation does not apply, the subject module decides who.
+     * Only `SUPPLIER_INVOICE`, `PURCHASE_ORDER_REVISION`, `CUSTOMER_NOTE` and `SALE_NOTE` rounds; segregation does not apply, the subject module decides who.
      */
     fun withdraw(
         roundId: UUID,

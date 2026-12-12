@@ -31,7 +31,11 @@ internal class SaleCollections(
                     "UNION ALL " +
                     "SELECT a.sale_id, a.amount FROM customer_note_application a " +
                     "JOIN customer_note n ON n.tenant_id = a.tenant_id AND n.id = a.note_id " +
-                    "WHERE a.tenant_id = :tenant AND a.sale_id = ANY(:ids) AND n.status = 'CONTABILIZADA') y " +
+                    "WHERE a.tenant_id = :tenant AND a.sale_id = ANY(:ids) AND n.status = 'CONTABILIZADA' " +
+                    "UNION ALL " +
+                    // Slice 15d (BR-SAL-040): an authorised credit note refunded to the balance lowers it like a receipt.
+                    "SELECT t.sale_id, t.total FROM sale_note t WHERE t.tenant_id = :tenant AND t.sale_id = ANY(:ids) " +
+                    "AND t.status = 'AUTORIZADA' AND t.type = 'NCV' AND t.refund_form = 'SALDO') y " +
                     "GROUP BY y.sale_id ORDER BY y.sale_id",
             ).param("tenant", TenantContext.require())
             .param("ids", SqlArrayValue("uuid", *saleIds.distinct().toTypedArray()))
@@ -71,8 +75,11 @@ internal class SaleCollections(
             "(condition = 'CREDITO' AND status = 'EMITIDA' AND total > coalesce((SELECT sum(x.amount) FROM receipt_application x " +
                 "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id WHERE x.tenant_id = sale.tenant_id " +
                 "AND x.sale_id = sale.id AND r.status = 'CONTABILIZADO'), 0) " +
-                "- coalesce((SELECT sum(a.amount) FROM customer_note_application a " +
+                "+ coalesce((SELECT sum(a.amount) FROM customer_note_application a " +
                 "JOIN customer_note n ON n.tenant_id = a.tenant_id AND n.id = a.note_id WHERE a.tenant_id = sale.tenant_id " +
-                "AND a.sale_id = sale.id AND n.status = 'CONTABILIZADA'), 0))"
+                "AND a.sale_id = sale.id AND n.status = 'CONTABILIZADA'), 0) " +
+                // Slice 15d (BR-SAL-040): the authorised credit notes refunded to the balance.
+                "+ coalesce((SELECT sum(t.total) FROM sale_note t WHERE t.tenant_id = sale.tenant_id AND t.sale_id = sale.id " +
+                "AND t.status = 'AUTORIZADA' AND t.type = 'NCV' AND t.refund_form = 'SALDO'), 0))"
     }
 }

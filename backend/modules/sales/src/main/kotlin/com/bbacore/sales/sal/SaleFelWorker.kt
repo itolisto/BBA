@@ -30,6 +30,7 @@ internal data class SaleFelRun(
 internal class SaleFelWorker(
     private val fel: SaleFel,
     private val recorder: SaleFelRecorder,
+    private val noteFel: SaleNoteFel,
     private val tenants: TenantDirectory,
     private val tenantTransaction: TenantTransaction,
     private val clock: Clock,
@@ -69,7 +70,15 @@ internal class SaleFelWorker(
         } catch (failure: RuntimeException) {
             log.error("FEL worker: company {}'s rows could not be claimed ({})", tenant, failure.javaClass.simpleName)
         }
-        return seen.size
+        // Slice 15d: the fiscal notes waiting for the certifier (each note is its own queue).
+        val notes =
+            try {
+                noteFel.runDue(tenant)
+            } catch (failure: RuntimeException) {
+                log.error("FEL worker: company {}'s notes could not be attempted ({})", tenant, failure.javaClass.simpleName)
+                0
+            }
+        return seen.size + notes
     }
 
     /** The rows done 90 days ago, in every company. */

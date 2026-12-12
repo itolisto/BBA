@@ -68,6 +68,17 @@
         "withdraw": "Nota de regularización de cliente retirada",
         "void": "Nota de regularización de cliente anulada"
       },
+      "sale_note": {
+        "request": "Nota de crédito de venta solicitada",
+        "authorize": "Nota de crédito de venta autorizada y contabilizada",
+        "certify": "Nota de crédito de venta certificada",
+        "reject": "Nota de crédito de venta rechazada",
+        "reject_fel": "Nota de crédito de venta rechazada por el certificador",
+        "withdraw": "Nota de crédito de venta retirada",
+        "void_request": "Anulación de nota de crédito pedida",
+        "void": "Nota de crédito de venta anulada",
+        "void_refused": "Anulación de nota de crédito rechazada por el certificador"
+      },
       "advance_refund": {
         "record": "Reintegro de anticipo registrado y contabilizado",
         "void": "Reintegro de anticipo anulado"
@@ -384,6 +395,7 @@
       "advance": "Anticipo",
       "advance_refund": "Reintegro de anticipo",
       "customer_note": "Nota de regularización de cliente",
+      "sale_note": "Nota de crédito de venta",
       "accounting_period": "Período contable",
       "app_user": "Usuario",
       "auth_session": "Sesión",
@@ -543,6 +555,7 @@
       "advanceNumber": "Anticipo {{number}}",
       "advanceRefundNumber": "Reintegro de anticipo {{number}}",
       "customerNoteNumber": "Nota de regularización {{number}}",
+      "saleNoteNumber": "Nota de crédito {{number}}",
       "importFileNumber": "Expediente {{number}}",
       "importDucaNumber": "DUCA {{number}}",
       "cashFlowCommitment": "Compromiso «{{description}}»",

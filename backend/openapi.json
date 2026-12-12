@@ -978,7 +978,7 @@
             "type" : "array"
           },
           "subjectType" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "CUSTOMER_NOTE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "CUSTOMER_NOTE", "SALE_NOTE" ],
             "type" : "string"
           },
           "submitPermissions" : {
@@ -1009,7 +1009,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "CUSTOMER_NOTE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "CUSTOMER_NOTE", "SALE_NOTE" ],
             "type" : "string"
           }
         },
@@ -8675,7 +8675,7 @@
             "type" : "string"
           },
           "documentType" : {
-            "enum" : [ "SALE", "RECEIPT", "NOTE" ],
+            "enum" : [ "SALE", "RECEIPT", "NOTE", "SALE_NOTE" ],
             "type" : "string"
           },
           "dueDate" : {
@@ -8683,7 +8683,7 @@
             "type" : [ "string", "null" ]
           },
           "kind" : {
-            "enum" : [ "SALE", "SALE_VOID", "RECEIPT", "RECEIPT_VOID", "CHEQUE_RETURN", "CHEQUE_RETURN_VOID", "NOTE_CARGO", "NOTE_CARGO_VOID", "NOTE_ABONO", "NOTE_ABONO_VOID" ],
+            "enum" : [ "SALE", "SALE_VOID", "RECEIPT", "RECEIPT_VOID", "CHEQUE_RETURN", "CHEQUE_RETURN_VOID", "NOTE_CARGO", "NOTE_CARGO_VOID", "NOTE_ABONO", "NOTE_ABONO_VOID", "SALE_NOTE", "SALE_NOTE_VOID" ],
             "type" : "string"
           },
           "number" : {
@@ -10757,7 +10757,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "IMPORT_DUCA", "PAYROLL_RUN", "PAYROLL_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "IMPORT_DUCA", "PAYROLL_RUN", "PAYROLL_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE", "SALE_NOTE" ],
             "type" : "string"
           }
         },
@@ -16048,6 +16048,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/ReceiptResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseSaleNoteResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SaleNoteResponse"
             },
             "type" : "array"
           },
@@ -24388,6 +24403,285 @@
         "required" : [ "advanceShare", "amount", "base", "discount", "lineNo", "listPrice", "quantity", "unitPrice", "vat" ],
         "type" : "object"
       },
+      "SaleNoteFelResponse" : {
+        "description" : "The DTE of a note (ADR-0018), as a sale's: absent until the note is authorised",
+        "properties" : {
+          "bookDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "cancelRefusalCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "cancelledAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "certifiedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "number" : {
+            "type" : [ "string", "null" ]
+          },
+          "rejectCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "series" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "CERTIFICADO", "RECHAZADO", "ANULACION_PENDIENTE", "ANULADO" ],
+            "type" : [ "string", "null" ]
+          },
+          "uuid" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "SaleNoteLineRequest" : {
+        "description" : "A sale line and its credit, IVA included, in cents; the goods it returns in thousandths (stage 3)",
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "quantityReturned" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "saleLineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "saleLineNo" ],
+        "type" : "object"
+      },
+      "SaleNoteLineResponse" : {
+        "description" : "A line of a note: the sale line it refers to, its credit (IVA included) and its split at the sale's rate",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, IVA included",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "base" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "quantityReturned" : {
+            "description" : "Thousandths of the goods returned, 0 for a service or an amount-only credit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "saleLineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "vat" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "base", "lineNo", "quantityReturned", "saleLineNo", "vat" ],
+        "type" : "object"
+      },
+      "SaleNoteReasonRequest" : {
+        "description" : "A reason of 1 to 500 characters",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "SaleNoteRequest" : {
+        "description" : "A note's request: the sale, why, when, how it is refunded and the lines (none for a total annulment)",
+        "properties" : {
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SaleNoteLineRequest"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "noteDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          },
+          "reasonKind" : {
+            "enum" : [ "DEVOLUCION", "DESCUENTO", "ERROR", "ANULACION" ],
+            "type" : "string"
+          },
+          "refundForm" : {
+            "enum" : [ "SALDO", "EFECTIVO", "BANCO" ],
+            "type" : "string"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "noteDate", "reason", "reasonKind", "refundForm", "saleId" ],
+        "type" : "object"
+      },
+      "SaleNoteResponse" : {
+        "description" : "UC-SAL-035: a sale's fiscal note with its lines, its DTE and its entry",
+        "properties" : {
+          "authorisedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "authorisedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "base" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "entryId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "entryNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "fel" : {
+            "$ref" : "#/components/schemas/SaleNoteFelResponse"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SaleNoteLineResponse"
+            },
+            "type" : "array"
+          },
+          "noteDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "reasonKind" : {
+            "enum" : [ "DEVOLUCION", "DESCUENTO", "ERROR", "ANULACION" ],
+            "type" : "string"
+          },
+          "receiverIdKind" : {
+            "type" : "string"
+          },
+          "receiverName" : {
+            "type" : "string"
+          },
+          "receiverNit" : {
+            "type" : "string"
+          },
+          "refundForm" : {
+            "enum" : [ "SALDO", "EFECTIVO", "BANCO" ],
+            "type" : "string"
+          },
+          "rejectionReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "saleNumber" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "AUTORIZADA", "RECHAZADA", "RETIRADA", "ANULADA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "type" : {
+            "enum" : [ "NCV", "NDV" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "vat" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidRequestedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "voidableUntil" : {
+            "description" : "The last day the note can be cancelled, the end of its own month (BR-SAL-043); null unless certified",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "base", "branchId", "createdAt", "createdBy", "customerId", "fel", "id", "lines", "noteDate", "number", "reason", "reasonKind", "receiverIdKind", "receiverName", "receiverNit", "refundForm", "saleId", "saleNumber", "status", "total", "type", "updatedAt", "vat", "version" ],
+        "type" : "object"
+      },
       "SalePerson" : {
         "properties" : {
           "id" : {
@@ -25175,7 +25469,7 @@
             "type" : "string"
           },
           "dteType" : {
-            "enum" : [ "FACT" ],
+            "enum" : [ "FACT", "NCRE" ],
             "type" : "string"
           },
           "exempt" : {
@@ -26106,7 +26400,7 @@
             "type" : "integer"
           },
           "documentType" : {
-            "enum" : [ "SALE", "RECEIPT", "NOTE" ],
+            "enum" : [ "SALE", "RECEIPT", "NOTE", "SALE_NOTE" ],
             "type" : "string"
           },
           "dueDate" : {
@@ -46063,6 +46357,387 @@
         },
         "summary" : "UC-REP-026: IVA withheld from the company in a month",
         "tags" : [ "REP" ]
+      }
+    },
+    "/api/v1/sale-notes" : {
+      "get" : {
+        "operationId" : "listSaleNotes",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "type",
+          "schema" : {
+            "items" : {
+              "enum" : [ "NCV", "NDV" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE", "AUTORIZADA", "RECHAZADA", "RETIRADA", "ANULADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "saleId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Note date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Note date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Part of the note's number, any case",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`noteDate`, `number`, `total`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseSaleNoteResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-034: List the sales' fiscal notes",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/sale-notes/credit" : {
+      "post" : {
+        "operationId" : "requestSaleCreditNote",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaleNoteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SaleNoteResponse"
+                }
+              }
+            },
+            "description" : "The requested note",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-SAL-036: Request a credit note on a sale (partial by line, or a total annulment) for another person to authorise",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/sale-notes/debit" : {
+      "post" : {
+        "operationId" : "requestSaleDebitNote",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/JsonNode"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JsonNode"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-037: Request a debit note on a sale (built in stage 5: refused until then, BR-SAL-041)",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/sale-notes/{id}" : {
+      "get" : {
+        "operationId" : "getSaleNote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SaleNoteResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-035: See a sale's fiscal note",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/sale-notes/{id}/authorize" : {
+      "post" : {
+        "operationId" : "authorizeSaleNote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SaleNoteResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-038: Authorise a pending note, which posts it and queues its DTE",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/sale-notes/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectSaleNote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaleNoteReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SaleNoteResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-039: Reject a pending note with a reason",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/sale-notes/{id}/void" : {
+      "post" : {
+        "operationId" : "voidSaleNote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaleNoteReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SaleNoteResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-041: Cancel an authorised note within its month: the certifier is asked, its entry reversed",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/sale-notes/{id}/withdraw" : {
+      "post" : {
+        "operationId" : "withdrawSaleNote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SaleNoteResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-040: Withdraw one's own pending note",
+        "tags" : [ "SAL" ]
       }
     },
     "/api/v1/sale-price-changes" : {
