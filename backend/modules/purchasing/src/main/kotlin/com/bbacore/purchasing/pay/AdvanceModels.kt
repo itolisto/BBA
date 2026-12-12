@@ -141,6 +141,15 @@ internal class AdvanceCommand(
     val purchaseOrderId: UUID?,
 )
 
+/** The filters of UC-PAY-068, already checked by the controller. */
+internal class EmployeeAdvanceFilter(
+    val employeeId: UUID?,
+    val statuses: List<AdvanceStatus>,
+    val from: LocalDate?,
+    val to: LocalDate?,
+    val q: String?,
+)
+
 /** The filters of UC-PAY-027, already checked by the controller. */
 internal class AdvanceFilter(
     val supplierId: UUID?,

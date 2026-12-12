@@ -324,6 +324,70 @@ class ExpenseReportApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PAY-068-01 the employee advances are listed by status and employee, with an invalid sort refused`() {
+        val a = desk()
+        val first = a.newAdvance(10_000)
+        val second = a.newAdvance(20_000)
+        a.paidAdvance(30_000)
+        val all = a.reader.get(EMPLOYEE_ADVANCES).andExpect(status().isOk)
+        assertEquals(3, all.read<List<Any>>("$.items").size)
+        assertEquals("EMP-2026-000001", all.read<List<String>>("$.items[*].employee.code").first())
+        // The default sort is `-advanceDate`, then number and id, descending: the newest number first on a tie.
+        val numbers = all.read<List<String>>("$.items[*].number")
+        assertEquals(numbers.sortedDescending(), numbers)
+        assertEquals(
+            setOf(first, second),
+            a.reader
+                .get(EMPLOYEE_ADVANCES, "status" to "PENDIENTE_PAGO", "employeeId" to a.employee.toString())
+                .read<List<String>>("$.items[*].id")
+                .toSet(),
+        )
+        assertEquals(
+            1,
+            a.reader
+                .get(EMPLOYEE_ADVANCES, "status" to "PAGADO")
+                .read<List<Any>>("$.items")
+                .size,
+        )
+        assertEquals(
+            3,
+            a.reader
+                .get(EMPLOYEE_ADVANCES, "q" to "Empleado de prueba")
+                .read<List<Any>>("$.items")
+                .size,
+        )
+        assertEquals(
+            0,
+            a.reader
+                .get(EMPLOYEE_ADVANCES, "employeeId" to UUID.randomUUID().toString())
+                .read<List<Any>>("$.items")
+                .size,
+        )
+        a.reader.get(EMPLOYEE_ADVANCES, "sort" to "bogus").refused(400, "SORT_FIELD_INVALID")
+        a.reader.get(EMPLOYEE_ADVANCES, "status" to "NOPE").refused(400, "QUERY_PARAM_INVALID")
+        a.payer.get(EMPLOYEE_ADVANCES).andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `TC-PAY-069-01 the payments to employees are listed with who prepared and who decided them`() {
+        val a = desk()
+        val advance = a.newAdvance(50_000)
+        val id = a.preparedPayment(advance)
+        val pending = a.grantor.get(EMPLOYEE_PAYMENTS, "status" to "PENDIENTE_APROBACION").andExpect(status().isOk)
+        assertEquals(listOf(id), pending.read<List<String>>("$.items[*].id"))
+        assertNotNull(pending.read<Any?>("$.items[0].preparedBy.id"))
+        assertNull(pending.read<Any?>("$.items[0].decidedBy"))
+        a.payer.post("$EMPLOYEE_PAYMENTS/$id/approve", null, ifMatch(a.paymentVersion(id))).andExpect(status().isOk)
+        val page = a.grantor.get("$EMPLOYEE_PAYMENTS/$id").andExpect(status().isOk)
+        assertNotNull(page.read<Any?>("$.decidedBy.id"))
+        assertTrue(page.read<String>("$.preparedBy.id") != page.read<String>("$.decidedBy.id"))
+        val posted = a.grantor.get(EMPLOYEE_PAYMENTS, "status" to "CONTABILIZADO", "q" to "Empleado")
+        assertEquals(listOf(id), posted.read<List<String>>("$.items[*].id"))
+        a.grantor.get(EMPLOYEE_PAYMENTS, "sort" to "bogus").refused(400, "SORT_FIELD_INVALID")
+        a.reader.get(EMPLOYEE_PAYMENTS).andExpect(status().isForbidden)
+    }
+
+    @Test
     fun `TC-PAY-062-01 the approval posts the entry and pays the advance, by another person only`() {
         val a = desk()
         val advance = a.newAdvance(50_000)

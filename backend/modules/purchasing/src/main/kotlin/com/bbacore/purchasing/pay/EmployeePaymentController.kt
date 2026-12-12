@@ -1,5 +1,6 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.kernel.SortKey
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -7,15 +8,23 @@ import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
 import com.bbacore.platform.api.idempotency.Created
 import com.bbacore.platform.api.idempotency.Idempotency
+import com.bbacore.platform.api.list.ListRequest
+import com.bbacore.platform.api.list.ListResponse
+import com.bbacore.platform.api.list.ListSpec
 import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.time.BusinessDate
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.enums.ParameterIn
+import io.swagger.v3.oas.annotations.headers.Header
+import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
@@ -49,6 +58,52 @@ private fun reasonOf(body: JsonNode?): String {
     return checkNotNull(reason)
 }
 
+private val DATE_FORMAT = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+private const val MAX_Q = 50
+private const val EMPLOYEE_ID = "employeeId"
+private const val STATUS = "status"
+private const val FROM = "from"
+private const val TO = "to"
+private const val Q = "q"
+
+private fun invalid(param: String) = ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to param))
+
+private fun single(
+    list: ListRequest,
+    name: String,
+): String? =
+    list.filter(name).let {
+        if (it.size > 1) throw invalid(name)
+        it.firstOrNull()
+    }
+
+private fun dateOf(
+    list: ListRequest,
+    name: String,
+): LocalDate? =
+    single(list, name)?.let {
+        if (!DATE_FORMAT.matches(it)) throw invalid(name)
+        runCatching { LocalDate.parse(it) }.getOrNull() ?: throw invalid(name)
+    }
+
+private fun uuidParam(
+    list: ListRequest,
+    name: String,
+): UUID? = single(list, name)?.let { JsonBody.parseUuid(it) ?: throw invalid(name) }
+
+private fun textParam(list: ListRequest): String? =
+    single(list, Q)?.let {
+        if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
+        it.trim().ifEmpty { null }
+    }
+
+private fun checkRange(
+    from: LocalDate?,
+    to: LocalDate?,
+) {
+    if (from != null && to != null && from.isAfter(to)) throw invalid(FROM)
+}
+
 /** UC-PAY-029 as revised by slice 14c-2: the advances to employees (BR-PAY-044). */
 @RestController
 @Tag(name = "PAY")
@@ -57,9 +112,75 @@ internal class EmployeeAdvanceController(
     private val idempotency: Idempotency,
     private val clock: Clock,
 ) {
+    // UC-PAY-068: offset paging, default `-advanceDate` (then number and id, descending).
+    private val listSpec =
+        ListSpec(
+            sortable = setOf("advanceDate", "number", "amount"),
+            defaultSort = listOf(SortKey("advanceDate", descending = true)),
+            filters = setOf(EMPLOYEE_ID, STATUS, FROM, TO, Q),
+        )
+
+    @RequiresPermission(PayPermissions.ADVANCE_READ)
+    @GetMapping(EMPLOYEE_ADVANCES)
+    @Operation(operationId = "listEmployeeAdvances", summary = "UC-PAY-068: List the advances to employees")
+    @Parameter(name = EMPLOYEE_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(name = STATUS, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = AdvanceStatus::class)))
+    @Parameter(
+        name = FROM,
+        `in` = ParameterIn.QUERY,
+        description = "Advance date, inclusive",
+        schema = Schema(type = "string", format = "date"),
+    )
+    @Parameter(
+        name = TO,
+        `in` = ParameterIn.QUERY,
+        description = "Advance date, inclusive",
+        schema = Schema(type = "string", format = "date"),
+    )
+    @Parameter(
+        name = Q,
+        `in` = ParameterIn.QUERY,
+        description = "Part of the ANT number, the purpose or the employee's code or name, any case",
+        schema = Schema(type = "string", maxLength = MAX_Q),
+    )
+    @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
+    @Parameter(
+        name = "size",
+        `in` = ParameterIn.QUERY,
+        schema = Schema(type = "integer", minimum = "1", maximum = "200", defaultValue = "50"),
+    )
+    @Parameter(
+        name = "sort",
+        `in` = ParameterIn.QUERY,
+        description = "`advanceDate`, `number`, `amount`, with `-` for descending",
+        schema = Schema(type = "string"),
+    )
+    fun list(request: HttpServletRequest): ListResponse<EmployeeAdvanceResponse> {
+        val list = listSpec.parse(request.parameterMap)
+        val statuses = list.filter(STATUS).map { value -> AdvanceStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
+        val from = dateOf(list, FROM)
+        val to = dateOf(list, TO)
+        checkRange(from, to)
+        return advances.listEmployees(list, EmployeeAdvanceFilter(uuidParam(list, EMPLOYEE_ID), statuses, from, to, textParam(list)))
+    }
+
     @RequiresPermission(PayPermissions.ADVANCE_CREATE)
     @PostMapping(EMPLOYEE_ADVANCES)
-    @Operation(operationId = "createEmployeeAdvance", summary = "UC-PAY-047: Record an advance to an employee, waiting for its payment")
+    @Operation(
+        operationId = "createEmployeeAdvance",
+        summary = "UC-PAY-047: Record an advance to an employee, waiting for its payment",
+        responses = [
+            ApiResponse(
+                responseCode = "201",
+                description = "The advance, waiting for its payment",
+                headers = [
+                    Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
+                    Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),
+                ],
+                content = [Content(schema = Schema(implementation = EmployeeAdvanceResponse::class))],
+            ),
+        ],
+    )
     @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = EmployeeAdvanceRequest::class))])
     fun create(
         @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
@@ -126,6 +247,58 @@ internal class EmployeePaymentController(
     private val idempotency: Idempotency,
     private val clock: Clock,
 ) {
+    // UC-PAY-069: offset paging, default `-paymentDate` (then number and id, descending).
+    private val listSpec =
+        ListSpec(
+            sortable = setOf("paymentDate", "number", "bankAmount"),
+            defaultSort = listOf(SortKey("paymentDate", descending = true)),
+            filters = setOf(EMPLOYEE_ID, STATUS, FROM, TO, Q),
+        )
+
+    @RequiresPermission(PayPermissions.PAYMENT_READ)
+    @GetMapping(EMPLOYEE_PAYMENTS)
+    @Operation(operationId = "listEmployeePayments", summary = "UC-PAY-069: List the payments to employees")
+    @Parameter(name = EMPLOYEE_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(name = STATUS, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = PaymentStatus::class)))
+    @Parameter(
+        name = FROM,
+        `in` = ParameterIn.QUERY,
+        description = "Payment date, inclusive",
+        schema = Schema(type = "string", format = "date"),
+    )
+    @Parameter(
+        name = TO,
+        `in` = ParameterIn.QUERY,
+        description = "Payment date, inclusive",
+        schema = Schema(type = "string", format = "date"),
+    )
+    @Parameter(
+        name = Q,
+        `in` = ParameterIn.QUERY,
+        description = "Part of the PAG number, the reference or the employee's code or name, any case",
+        schema = Schema(type = "string", maxLength = MAX_Q),
+    )
+    @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
+    @Parameter(
+        name = "size",
+        `in` = ParameterIn.QUERY,
+        schema = Schema(type = "integer", minimum = "1", maximum = "200", defaultValue = "50"),
+    )
+    @Parameter(
+        name = "sort",
+        `in` = ParameterIn.QUERY,
+        description = "`paymentDate`, `number`, `bankAmount`, with `-` for descending",
+        schema = Schema(type = "string"),
+    )
+    fun list(request: HttpServletRequest): ListResponse<EmployeePaymentResponse> {
+        val list = listSpec.parse(request.parameterMap)
+        val statuses = list.filter(STATUS).map { value -> PaymentStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
+        val from = dateOf(list, FROM)
+        val to = dateOf(list, TO)
+        checkRange(from, to)
+        return payments.list(list, EmployeePaymentFilter(uuidParam(list, EMPLOYEE_ID), statuses, from, to, textParam(list)))
+    }
+
     @RequiresPermission(PayPermissions.PAYMENT_READ)
     @GetMapping("$EMPLOYEE_PAYMENTS/{id}")
     @Operation(operationId = "getEmployeePayment", summary = "UC-PAY-061: See a payment to an employee")
@@ -138,6 +311,17 @@ internal class EmployeePaymentController(
     @Operation(
         operationId = "prepareEmployeePayment",
         summary = "UC-PAY-060: Prepare a payment of employee advances, for another person to approve",
+        responses = [
+            ApiResponse(
+                responseCode = "201",
+                description = "The payment, waiting for its approval",
+                headers = [
+                    Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
+                    Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),
+                ],
+                content = [Content(schema = Schema(implementation = EmployeePaymentResponse::class))],
+            ),
+        ],
     )
     @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = EmployeePaymentRequest::class))])
     fun prepare(

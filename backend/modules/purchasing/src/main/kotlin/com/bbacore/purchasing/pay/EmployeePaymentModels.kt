@@ -1,6 +1,7 @@
 package com.bbacore.purchasing.pay
 
 import io.swagger.v3.oas.annotations.media.Schema
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -44,6 +45,11 @@ internal data class EmployeePaymentResponse(
     val advances: List<EmployeePaymentAdvance>,
     val funds: List<EmployeePaymentFund>,
     val entry: InvoiceEntryRef?,
+    val round: PaymentRoundRef,
+    @field:Schema(description = "Who prepared it (the payment's recorder, who may not approve or void it, BR-APR-007)")
+    val preparedBy: InvoicePerson,
+    @field:Schema(description = "Who approved or rejected it; null while pending") val decidedBy: InvoicePerson?,
+    val decidedAt: Instant?,
     val version: Long,
 )
 
@@ -113,4 +119,13 @@ internal class EmployeeAdvanceCommand(
     val advanceDate: LocalDate,
     val amount: Long,
     val purpose: String,
+)
+
+/** The filters of UC-PAY-069, already checked by the controller. */
+internal class EmployeePaymentFilter(
+    val employeeId: UUID?,
+    val statuses: List<PaymentStatus>,
+    val from: LocalDate?,
+    val to: LocalDate?,
+    val q: String?,
 )

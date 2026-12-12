@@ -89,6 +89,11 @@ test.describe('UC-AUTH-001 Sign in', () => {
       // 14c-2 (UC-PAY-047, UC-PAY-041): "Anticipos a empleados" and "Liquidaciones de gastos", after "Regularizaciones".
       'employee-advances',
       'expense-reports',
+      // 14c-3 web (UC-PAY-069, UC-PAY-049, UC-TRE-032): "Pagos a empleados" and "Comprobantes de caja chica", in Cuentas por pagar,
+      // and "Fondos de caja chica", in Tesorería through `MenuEntry.group`.
+      'employee-payments',
+      'petty-cash-vouchers',
+      'petty-cash-funds',
       // 14d-1 (UC-PAY-051): "Notas de crédito", after them.
       'supplier-credit-notes',
       'sale-invoices',

@@ -83,6 +83,24 @@ export const PURCHASING_MENU: MenuGroup = {
       group: 'payables'
     },
     {
+      // Slice 14c-3 (UC-PAY-069): the payments to employees, which pay their advances and restore petty-cash funds.
+      id: 'employee-payments',
+      label: 'purchasing.menu.employeePayments',
+      icon: 'paid',
+      route: '/compras/pagos-empleados',
+      permission: 'payment.read',
+      group: 'payables'
+    },
+    {
+      // Slice 14c-3 (UC-PAY-049): the petty-cash vouchers the custodians record.
+      id: 'petty-cash-vouchers',
+      label: 'purchasing.menu.pettyCashVouchers',
+      icon: 'receipt',
+      route: '/compras/comprobantes-caja-chica',
+      permission: 'petty_cash.read',
+      group: 'payables'
+    },
+    {
       // Slice 14c-2 (UC-PAY-041): the expense reports that settle them.
       id: 'expense-reports',
       label: 'purchasing.menu.expenseReports',

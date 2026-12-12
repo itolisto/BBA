@@ -12,7 +12,9 @@
       "supplierRegularisations": "Regularizaciones",
       "employeeAdvances": "Anticipos a empleados",
       "expenseReports": "Liquidaciones de gastos",
-      "supplierCreditNotes": "Notas de crédito"
+      "supplierCreditNotes": "Notas de crédito",
+      "employeePayments": "Pagos a empleados",
+      "pettyCashVouchers": "Comprobantes de caja chica"
     },
     "list": {
       "title": "Órdenes de compra",
@@ -1709,7 +1711,10 @@
       "amount": "Monto",
       "invoice": "Factura",
       "invoiceDate": "Fecha de la factura",
-      "applied": "Aplicado al anticipo"
+      "applied": "Aplicado al anticipo",
+      "fund": "Fondo de caja chica",
+      "fundAmount": "Monto del fondo",
+      "fundBalance": "Saldo del fondo"
     },
     "expenseReports": {
       "title": "Liquidaciones de gastos",
@@ -1720,7 +1725,8 @@
       "to": "Hasta",
       "loading": "Cargando las liquidaciones…",
       "emptyTitle": "No hay liquidaciones de gastos",
-      "emptyBody": "Una liquidación se presenta desde la página de un anticipo a empleado ya pagado."
+      "emptyBody": "Una liquidación se presenta desde la página de un anticipo a empleado ya pagado.",
+      "pettyCash": "Caja chica"
     },
     "expenseReportPage": {
       "loading": "Cargando la liquidación…",
@@ -1776,7 +1782,9 @@
         "approved": "Se aprobó y contabilizó la liquidación {{number}} con la partida {{entry}}.",
         "rejected": "Se rechazó la liquidación.",
         "voided": "Se anuló la liquidación."
-      }
+      },
+      "voucherNo": "comprobante {{n}}",
+      "subtitleFund": "Reposición del fondo de caja chica {{fund}}"
     },
     "expenseReportForm": {
       "title": "Nueva liquidación",
@@ -1805,7 +1813,8 @@
       "amount": "Monto",
       "purpose": "Propósito",
       "number": "Anticipo",
-      "balance": "Saldo"
+      "balance": "Saldo",
+      "statusColumn": "Estado"
     },
     "employeeAdvanceDialog": {
       "title": "Nuevo anticipo a empleado",
@@ -1823,7 +1832,14 @@
       "how": "Se registra el anticipo, se paga desde su página, y el empleado lo liquida con comprobantes que otra persona aprueba.",
       "toReports": "Ver las liquidaciones de gastos",
       "readerTitle": "Solo lectura",
-      "readerBody": "Su perfil puede ver los anticipos pero no registrar uno nuevo."
+      "readerBody": "Su perfil puede ver los anticipos pero no registrar uno nuevo.",
+      "status": "Estado",
+      "search": "Buscar por número o empleado",
+      "from": "Desde",
+      "to": "Hasta",
+      "loading": "Cargando los anticipos…",
+      "emptyTitle": "No hay anticipos a empleados",
+      "emptyBody": "Un anticipo se registra con «Nuevo anticipo a empleado»."
     },
     "employeeAdvancePage": {
       "loading": "Cargando el anticipo…",
@@ -1843,7 +1859,12 @@
       "reference": "Referencia",
       "notes": "Notas (opcional)",
       "entry": "Partida",
-      "bankAmount": "Monto al banco"
+      "bankAmount": "Monto al banco",
+      "number": "Pago",
+      "statusColumn": "Estado",
+      "funds": "Fondos que restituye",
+      "preparedBy": "Preparado por",
+      "decidedBy": "Decidido por"
     },
     "employeePaymentForm": {
       "title": "Pagar anticipo a empleado",
@@ -1865,7 +1886,7 @@
     "employeePaymentPage": {
       "loading": "Cargando el pago…",
       "title": "Pago a empleado",
-      "back": "Volver a anticipos a empleados",
+      "back": "Volver a pagos a empleados",
       "subtitle": "Pago a {{employee}}",
       "approve": "Aprobar",
       "reject": "Rechazar",
@@ -1903,7 +1924,9 @@
         "approved": "Se aprobó y contabilizó el pago {{number}}.",
         "rejected": "Se rechazó el pago.",
         "voided": "Se anuló el pago."
-      }
+      },
+      "barred": "Quien preparó el pago no lo aprueba ni lo rechaza: lo decide otra persona.",
+      "voidBarred": "Quien preparó el pago no lo anula: lo anula otra persona."
     },
     "creditNoteStatus": {
       "CONTABILIZADA": "Contabilizada",
@@ -1992,6 +2015,136 @@
       "cancel": "Cancelar",
       "save": "Registrar nota de crédito",
       "done": "Se registró la nota de crédito {{number}}."
+    },
+    "voucherStatus": {
+      "ABIERTO": "Abierto",
+      "EN_REPOSICION": "En reposición",
+      "REPUESTO": "Repuesto",
+      "DESCARTADO": "Descartado"
+    },
+    "voucherKind": {
+      "RECIBO": "Recibo",
+      "FACTURA": "Factura"
+    },
+    "voucher": {
+      "date": "Fecha",
+      "number": "N.º",
+      "fund": "Fondo",
+      "document": "Documento",
+      "documentKind": "Tipo de documento",
+      "documentRef": "Número o serie del documento",
+      "issuer": "Emisor",
+      "issuerNit": "NIT del emisor",
+      "description": "Descripción",
+      "amount": "Monto",
+      "statusColumn": "Estado",
+      "account": "Cuenta de gasto",
+      "branch": "Sucursal",
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "project": "Proyecto"
+    },
+    "vouchers": {
+      "title": "Comprobantes de caja chica",
+      "subtitle": "Lo que el custodio gastó de cada fondo, a la espera de su reposición.",
+      "new": "Nuevo comprobante",
+      "status": "Estado",
+      "search": "Buscar por documento o descripción",
+      "loading": "Cargando los comprobantes…",
+      "emptyTitle": "No hay comprobantes",
+      "emptyBody": "El custodio de un fondo los registra al gastar de la caja.",
+      "ofFund": "Solo los comprobantes del fondo {{name}}.",
+      "allFunds": "Ver todos los fondos"
+    },
+    "voucherForm": {
+      "title": "Nuevo comprobante de caja chica",
+      "subtitle": "Lo que gastó de la caja, con su recibo o factura. No contabiliza: espera su reposición.",
+      "back": "Comprobantes",
+      "loading": "Cargando sus fondos…",
+      "noFundTitle": "No custodia ningún fondo activo",
+      "noFundBody": "Solo el custodio de un fondo registra sus comprobantes. Pida a tesorería que lo nombre custodio.",
+      "fund": "Fondo",
+      "fundAmount": "Monto autorizado",
+      "fundOpen": "Comprobantes abiertos",
+      "fundRoom": "Cabe todavía",
+      "document": "Documento",
+      "charge": "Se carga a",
+      "cancel": "Cancelar",
+      "save": "Registrar comprobante",
+      "done": "Comprobante {{number}} registrado."
+    },
+    "voucherPage": {
+      "loading": "Cargando el comprobante…",
+      "back": "Comprobantes",
+      "title": "Comprobante {{n}} · {{fund}}",
+      "discard": "Descartar",
+      "discardedNote": "{{by}} lo descartó el {{when}}: {{reason}}",
+      "inReport": "Está en el informe de reposición {{number}}.",
+      "openReport": "Ver informe",
+      "data": "Documento",
+      "charge": "Se carga a",
+      "confirm": {
+        "discard": {
+          "title": "¿Descartar el comprobante {{n}} de {{fund}}?",
+          "message": "El comprobante de Q {{amount}} deja de contar para el fondo y no se repone.",
+          "reason": "Motivo",
+          "confirm": "Descartar"
+        }
+      },
+      "done": {
+        "discarded": "Comprobante descartado."
+      }
+    },
+    "fundReportForm": {
+      "title": "Reponer caja chica",
+      "subtitle": "Los comprobantes abiertos del fondo se liquidan con un informe que aprueba otra persona.",
+      "back": "Fondo",
+      "loading": "Cargando el fondo y sus comprobantes…",
+      "missingTitle": "Falta el fondo",
+      "missingBody": "Abra esta pantalla desde la página de un fondo de caja chica.",
+      "closed": "El fondo está cerrado: ya no se repone.",
+      "ledgerBalance": "Saldo en libros",
+      "noneTitle": "No hay comprobantes abiertos",
+      "noneBody": "Cuando el custodio registre comprobantes podrá reponerlos aquí.",
+      "vouchers": "Comprobantes abiertos",
+      "truncated": "Se muestran los primeros {{max}} comprobantes; reponga estos y repita para el resto.",
+      "pickAll": "Elegir todos los comprobantes",
+      "pick": "Elegir el comprobante {{n}}",
+      "summary": "Informe",
+      "balanceAfter": "Saldo en libros después",
+      "below": "El fondo solo tiene Q {{available}} en libros y los comprobantes suman Q {{total}}.",
+      "cancel": "Cancelar",
+      "save": "Enviar a aprobación",
+      "done": "Informe {{number}} enviado a aprobación."
+    },
+    "fundRestoreForm": {
+      "title": "Restituir caja chica",
+      "subtitle": "Un pago al custodio por lo que falta para el monto autorizado, que aprueba otra persona.",
+      "back": "Fondo",
+      "loading": "Cargando el fondo…",
+      "missingTitle": "Falta el fondo",
+      "missingBody": "Abra esta pantalla desde la página de un fondo de caja chica.",
+      "full": "El fondo ya tiene su monto autorizado: no hay nada que restituir.",
+      "noEmployee": "Ningún empleado activo está vinculado al usuario {{name}}, custodio del fondo: sin él no se le puede pagar.",
+      "noEmployeeRead": "Para encontrar al empleado que es custodio ({{name}}) necesita el permiso de ver empleados.",
+      "payee": "Se paga a",
+      "lacks": "Falta para el monto",
+      "amount": "Monto a restituir",
+      "amountHint": "Hasta lo que falta para el monto autorizado.",
+      "amountAbove": "El fondo solo admite Q {{available}} más.",
+      "cancel": "Cancelar"
+    },
+    "employeePayments": {
+      "title": "Pagos a empleados",
+      "subtitle": "Los pagos que cubren anticipos a empleados y restituyen fondos de caja chica.",
+      "status": "Estado",
+      "search": "Buscar por número, referencia o empleado",
+      "from": "Desde",
+      "to": "Hasta",
+      "loading": "Cargando los pagos…",
+      "emptyTitle": "No hay pagos a empleados",
+      "emptyBody": "Un pago se prepara desde la página de un anticipo o de un fondo de caja chica.",
+      "concept": "Concepto"
     }
   }
 }
