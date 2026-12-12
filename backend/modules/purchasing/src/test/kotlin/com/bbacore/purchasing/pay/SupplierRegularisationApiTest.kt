@@ -483,6 +483,31 @@ class SupplierRegularisationApiTest : AbstractApiTest() {
         assertEquals(listOf(own), open)
     }
 
+    @Test
+    fun `TC-PAY-055-01 a note is approved once and at its version`() {
+        val a = Desk()
+        val id = a.requested("ABONO", 2_000)
+        val stale = a.version(id) + 7
+        a.approver.post("$NOTES/$id/approve", null, ifMatch(stale)).andExpect(status().isPreconditionFailed)
+        a.approve(id).andExpect(status().isOk)
+        a.approve(id).refused(409, "PAY_REGULARISATION_STATUS_INVALID").also {
+            assertEquals("CONTABILIZADA", it.read<String>("$.params.status"))
+        }
+    }
+
+    @Test
+    fun `TC-PAY-058-01 the page of a note carries what is open and refuses an unknown id`() {
+        val a = Desk()
+        val id = a.posted("CARGO", 3_000)
+        val page = a.get(id)
+        assertEquals(3_000L, page.read<Number>("$.open").toLong())
+        assertEquals(0L, page.read<Number>("$.held").toLong())
+        assertEquals("CARGO", page.read<String>("$.kind"))
+        a.c.reader
+            .get("$NOTES/${UUID.randomUUID()}")
+            .andExpect(status().isNotFound)
+    }
+
     companion object {
         const val NOTES = "/api/v1/supplier-regularisations"
         const val REQUEST = "supplier_regularisation.request"

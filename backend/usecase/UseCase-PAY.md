@@ -306,12 +306,12 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 | UC-PAY-051 | List the suppliers' credit notes | `GET /api/v1/supplier-credit-notes` | `supplier_invoice.read` | BR-PAY-049 |
 | UC-PAY-052 | See a supplier's credit note | `GET /api/v1/supplier-credit-notes/{id}` | `supplier_invoice.read` | BR-PAY-049 |
 | UC-PAY-053 | Void a supplier's credit note | `POST /api/v1/supplier-credit-notes/{id}/void` | `supplier_invoice.void` | BR-PAY-049, BR-APR-007, BR-JRN-019 |
-| UC-PAY-054 | Request a supplier's regularisation note | `POST /api/v1/supplier-regularisations` | `supplier_regularisation.request` | BR-PAY-051, BR-PAY-043, BR-NUM-002 |
-| UC-PAY-055 | Approve a supplier's regularisation note, which posts it | `POST /api/v1/supplier-regularisations/{id}/approve` | `supplier_regularisation.approve` | BR-PAY-051, BR-APR-002, BR-JRN-014 |
-| UC-PAY-056 | Reject a supplier's regularisation note | `POST /api/v1/supplier-regularisations/{id}/reject` | `supplier_regularisation.approve` | BR-PAY-051, BR-APR-002 |
+| UC-PAY-054 | Request a supplier's regularisation note | `POST /api/v1/supplier-regularisations` | `supplier_regularisation.request` | BR-PAY-051, BR-PAY-043 |
+| UC-PAY-055 | Approve a supplier's regularisation note, which posts it | `POST /api/v1/supplier-regularisations/{id}/approve` | `supplier_regularisation.approve` | BR-PAY-051 |
+| UC-PAY-056 | Reject a supplier's regularisation note | `POST /api/v1/supplier-regularisations/{id}/reject` | `supplier_regularisation.approve` | BR-PAY-051 |
 | UC-PAY-057 | List the supplier's regularisation notes | `GET /api/v1/supplier-regularisations` | `supplier_invoice.read` | BR-PAY-051, BR-PAY-052 |
 | UC-PAY-058 | See a supplier's regularisation note | `GET /api/v1/supplier-regularisations/{id}` | `supplier_invoice.read` | BR-PAY-051 |
-| UC-PAY-059 | Void a supplier's regularisation note | `POST /api/v1/supplier-regularisations/{id}/void` | `supplier_regularisation.void` | BR-PAY-051, BR-PAY-052, BR-APR-007, BR-JRN-019 |
+| UC-PAY-059 | Void a supplier's regularisation note | `POST /api/v1/supplier-regularisations/{id}/void` | `supplier_regularisation.void` | BR-PAY-051, BR-PAY-052 |
 | UC-PAY-034 | Void an advance's refund | `POST /api/v1/advance-refunds/{id}/void` | `advance_refund.void` | BR-PAY-031, BR-APR-007, BR-JRN-019, BR-TRE-013, BR-TRE-016, BR-TRE-018, BR-APR-005 |
 
 ### Treasurer or accountant Use Cases
@@ -4643,7 +4643,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 
 **Postconditions (Success):** A note `PENDIENTE_APROBACION` at version 1 with its round; one `audit_event` `supplier_regularisation.request`.
 
-**Rules:** BR-PAY-051, BR-PAY-043, BR-NUM-002
+**Rules:** BR-PAY-051, BR-PAY-043
 
 **Counts:** none.
 
@@ -4692,7 +4692,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 
 **Postconditions (Success):** The note `CONTABILIZADA` with its entry and supplier-side account; the round approved; one `audit_event` `supplier_regularisation.approve` (CRITICAL).
 
-**Rules:** BR-PAY-051, BR-APR-002, BR-JRN-014, BR-JRN-018
+**Rules:** BR-PAY-051
 
 **Counts:** none.
 
@@ -4721,7 +4721,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PAY-054-01 | See UC-PAY-054 | | | | | api |
+| TC-PAY-055-01 | Approve twice, with a stale version | A posted note | Approve again; approve a pending note at a stale version | `409 PAY_REGULARISATION_STATUS_INVALID`, `412 VERSION_CONFLICT` | status | api |
 
 ### UC-PAY-056: Reject a supplier's regularisation note
 
@@ -4738,7 +4738,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 
 **Postconditions (Success):** The note `RECHAZADA`; one `audit_event` `supplier_regularisation.reject`.
 
-**Rules:** BR-PAY-051, BR-APR-002
+**Rules:** BR-PAY-051
 
 **Counts:** none.
 
@@ -4760,6 +4760,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-056-01 | A rejected note posts nothing | A pending note | Reject, then approve | `200`, then `409` | status, no entry, balance | api |
+| TC-PAY-056-02 | The requester cannot reject its own note; another supplier's note is outside the aging | Two suppliers | Reject by the requester; the aging and the statement of the first | `422`, one note only | totals, open documents | api |
 
 ### UC-PAY-057: List the supplier's regularisation notes
 
@@ -4798,6 +4799,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-057-01 | Filters | Three notes | Kind, status, offsettable, bad kind, bad sort | `200` / `400` | ids | api |
+| TC-PAY-057-02 | The default order and a tie | Three notes of one date | The list, sorted by number | Newest number first, then by number | ids | api |
 
 ### UC-PAY-058: See a supplier's regularisation note
 
@@ -4834,7 +4836,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PAY-054-01 | The page after each step | | | | open, status | api |
+| TC-PAY-058-01 | The page of a note, its open amount and another company's id | A posted note | Get it; get an unknown id | `200` with `open`, `404` | open, held | api |
 
 ### UC-PAY-059: Void a supplier's regularisation note
 
@@ -4851,7 +4853,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 
 **Postconditions (Success):** The note `ANULADA`; its entry `VOIDED`; one `audit_event` `supplier_regularisation.void` (CRITICAL).
 
-**Rules:** BR-PAY-051, BR-PAY-052, BR-APR-007, BR-JRN-019
+**Rules:** BR-PAY-051, BR-PAY-052
 
 **Counts:** none.
 
@@ -4874,6 +4876,10 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 |---|---|---|---|---|---|---|
 | TC-PAY-059-01 | A void by another person | A posted note | Void by the requester, by an approver, again | `422`, `200`, `409` | status, entry, balance | api |
 | TC-PAY-008-50 | A payment holds the note | A posted ABONO | Void while a payment is pending, posted, then voided | `409 PAY_NOTE_HELD`, then `200` | open, balance | api |
+| TC-PAY-008-51 | A payment offsets a CARGO note | A posted CARGO | A payment with an offset | The bank amount is lowered; Cr 112040110 | lines, balance | api |
+| TC-PAY-008-52 | What an offset needs | Notes and an invoice | Offsets with no invoice, above the open, of the wrong kind, bringing the bank to nothing | `422`, `400` | codes, field errors | api |
+| TC-PAY-008-53 | A payment offsets a credit note's debit balance | A credit note on a paid invoice | A payment with a `creditNoteId` offset | The note is held, then free | lines, drift | api |
+| TC-PAY-030-10 | The statement shows an ABONO note and its void | A posted note | The statement of the day | `REGULARISATION`, `REGULARISATION_VOID`, closing on C-004 | movements | api |
 | TC-PAY-054-20 | The database's guards | | Owner SQL breaks | refused with the guard's text | messages | api |
 
 ## Implementation Status
@@ -4955,7 +4961,12 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-051 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-051-01); web not built |
 | UC-PAY-052 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-051-01); web not built |
 | UC-PAY-053 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-053-01, TC-PAY-004-30); web not built |
-| UC-PAY-054..059 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
+| UC-PAY-054 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
+| UC-PAY-055 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
+| UC-PAY-056 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
+| UC-PAY-057 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
+| UC-PAY-058 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
+| UC-PAY-059 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
 | UC-PAY-034 | Backend implemented 2026-12-11 (slice 14c-1 stage c; TC-PAY-034-01, TC-PAY-034-02; the payment's hold TC-PAY-010-19); web implemented 2026-12-11 (slice 14c-1 stage d: "Anular reintegro" on the refund's page, barred for its recorder; e2e TC-PAY-034-03) |
 
 Backend of increment 6c-2 built 2026-11-23 (the design committed the same day; the user's decisions after it: the copied values of a payment's debit lines are not refused for being inactive, BR-JRN-015; the payee only for `payment.prepare` and `payment.approve`; ADR-0017's note accepted as amendment 3): in `purchasing` the package `pay` (`SupplierPaymentController`, `SupplierPaymentService`, `SupplierPaymentModels`, `InvoicePayments`, and the changes to `SupplierInvoiceService`, `PayablesService` and `PayCodes`) and the migration `V20261123160200__pay_supplier_payment` (the two tables, the guards, the deferred checks, the journal-side trigger, the cheque index, `supplier_balance_write()` and `supplier_balance_drift()` replaced, the invoice's check extended); in `ledger` the migrations `V20261123160000__jrn_payment_types` (the origin `PURCHASING` posts `EG` for `SUPPLIER_PAYMENT`) and `V20261123160300__jrn_payment_line_exemption` (the line guard's exemption of BR-JRN-015), `DocumentType.SUPPLIER_PAYMENT` and `Postings.lines` with the dimension values; in `approval` the migration `V20261123160100__apr_payment_subject` and `SubjectType.PAYMENT`; in `treasury` the first `api`, `treasury.api.BankAccounts` (`JdbcBankAccounts`); in `partners` `Suppliers.lock` with the bank details and `Suppliers.terms` (the same read without a lock); `purchasing` depends on `treasury` as `implementation`; `payment.void` seeded for `FIN_GER` and `ADMIN`. The `api` tests `SupplierPaymentPrepareApiTest`, `SupplierPaymentApproveApiTest`, `SupplierPaymentVoidApiTest`, `SupplierPaymentReadApiTest` (UC-PAY-006, 007, 011) and `SupplierPaymentDatabaseApiTest` (TC-PAY-009-09), with `PaymentFixture`.
