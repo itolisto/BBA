@@ -496,6 +496,79 @@ class SupplierPaymentApproveApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PAY-009-32 the payee's bank code is part of the fingerprint (security review of 14b-5)`() {
+        // BR-PAY-020: an ACH payment to one bank (BAC, not the paying account's own) must not go to another (GYT) once approved
+        // again: both pass the destination check, so only the fingerprint sees the change.
+        val d = desk()
+        val c = d.c
+        val supplier = c.supplier(method = "ACH", bankVerified = true, bankCode = "BAC")
+        val id = d.prepared(d.body(listOf(d.invoiceOf(10_000, supplier = supplier) to 10_000L), supplier = supplier, method = "ACH"))
+        val editor = d.person("supplier.read", "supplier.update")
+        val reviewer = d.person("supplier.read", "supplier.review")
+        val approver = d.person("supplier.read", "supplier.approve")
+        val path = "/api/v1/suppliers/$supplier"
+        val version = { editor.get(path).read<Number>("$.version") }
+        editor.patch(path, """{"bankCode":"GYT","bankVerified":true}""", "\"${version()}\"").andExpect(status().isOk)
+        reviewer.post("$path/validate", null, ifMatch(version())).andExpect(status().isOk)
+        approver.post("$path/approve", null, ifMatch(version())).andExpect(status().isOk)
+        assertEquals("ACTIVO", editor.get(path).read<String>("$.status"))
+        d.approve(id).refused(409, "PAY_PAYEE_CHANGED")
+        assertEquals("PENDIENTE_APROBACION", d.status(id))
+        assertEquals(0L, c.appCount("SELECT count(*) FROM journal_entry WHERE document_id = '$id'"))
+        // The way out is a rejection and a new preparation for the bank as it is now.
+        d.reject(id).andExpect(status().isOk)
+        d.approved(d.prepared(d.body(listOf(d.invoiceOf(10_000, supplier = supplier) to 10_000L), supplier = supplier, method = "ACH")))
+    }
+
+    @Test
+    fun `TC-PAY-009-33 a payment prepared under the earlier four-field fingerprint is refused cleanly`() {
+        // The hash gained the bank code on 2026-12-12: a payment pending then keeps the old value and fails the check with the
+        // same code as any changed payee (409 PAY_PAYEE_CHANGED, never a 500); it is rejected and prepared again.
+        val d = desk()
+        val c = d.c
+        val supplier = c.supplier(method = "ELECTRONICO", bankVerified = true, bankCode = "BI")
+        val id =
+            d.prepared(
+                d.body(listOf(d.invoiceOf(10_000, supplier = supplier) to 10_000L), supplier = supplier, method = "ELECTRONICO"),
+            )
+
+        // The value as the hash computes it: each field "length:text;", the SHA-256 in lower-case hex (ASCII fixture). The control
+        // payment written with the bank code approves, so the SQL below is the hash and the four-field one differs only by the code.
+        fun field(expr: String) = "length($expr) || ':' || $expr || ';'"
+
+        fun setFingerprint(
+            payment: String,
+            withCode: Boolean,
+        ) {
+            val text =
+                listOfNotNull(
+                    field("coalesce(nullif(s.beneficiary, ''), s.legal_name)"),
+                    field("s.bank_name"),
+                    if (withCode) field("s.bank_code") else null,
+                    field("s.bank_account_type"),
+                    field("s.bank_account_number"),
+                ).joinToString(" || ")
+            c.owner(
+                "BEGIN; ALTER TABLE supplier_payment DISABLE TRIGGER supplier_payment_guard_tg; " +
+                    "UPDATE supplier_payment p SET payee_fingerprint = encode(sha256(convert_to($text, 'UTF8')), 'hex') " +
+                    "FROM supplier s WHERE s.id = p.supplier_id AND p.id = '$payment'; SET CONSTRAINTS ALL IMMEDIATE; " +
+                    "ALTER TABLE supplier_payment ENABLE TRIGGER supplier_payment_guard_tg; COMMIT",
+            )
+        }
+        val control =
+            d.prepared(d.body(listOf(d.invoiceOf(10_000, supplier = supplier) to 10_000L), supplier = supplier, method = "ELECTRONICO"))
+        setFingerprint(control, withCode = true)
+        d.approved(control)
+        setFingerprint(id, withCode = false)
+        d.approve(id).refused(409, "PAY_PAYEE_CHANGED")
+        assertEquals("PENDIENTE_APROBACION", d.status(id))
+        d.reject(id).andExpect(status().isOk)
+        d.approved(
+            d.prepared(d.body(listOf(d.invoiceOf(10_000, supplier = supplier) to 10_000L), supplier = supplier, method = "ELECTRONICO")),
+        )
+    }
+
+    @Test
     fun `TC-PAY-009-15 a payables account that requires a dimension now (BR-JRN-015)`() {
         // BR-JRN-015 widened by the user on 2026-11-24: the copied debit is exempt from the required-dimension test too.
         val d = desk()

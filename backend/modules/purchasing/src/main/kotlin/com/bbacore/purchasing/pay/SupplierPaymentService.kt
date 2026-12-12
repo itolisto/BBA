@@ -1611,13 +1611,15 @@ internal class SupplierPaymentService(
             )
 
         /**
-         * BR-PAY-020: the SHA-256, lower-case hex, of the payee as UC-PAY-007 shows it (beneficiary or legal name, bank, account
-         * type, account number), each field length-prefixed so no two payees encode alike. The verification mark and the method are
-         * not part of it: the method is the payment's own, and the mark is checked on its own (BR-PAY-015).
+         * BR-PAY-020: the SHA-256, lower-case hex, of the payee as UC-PAY-007 shows it (beneficiary or legal name, bank, bank code,
+         * account type, account number), each field length-prefixed so no two payees encode alike. The bank code joined the hash on
+         * 2026-12-12 (security review of 14b-5): a payment prepared under the earlier four-field hash no longer matches, so it is
+         * refused at its approval (`PAY_PAYEE_CHANGED`) and prepared again. The verification mark and the method are not part of it:
+         * the method is the payment's own, and the mark is checked on its own (BR-PAY-015).
          */
         fun fingerprintOf(payee: PaymentPayee): String {
             val text =
-                listOf(payee.beneficiary, payee.bankName, payee.bankAccountType, payee.bankAccountNumber)
+                listOf(payee.beneficiary, payee.bankName, payee.bankCode, payee.bankAccountType, payee.bankAccountNumber)
                     .joinToString("") { field -> field?.let { "${it.length}:$it;" } ?: "-;" }
             return MessageDigest
                 .getInstance("SHA-256")
