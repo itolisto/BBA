@@ -202,9 +202,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | Aguinaldo equals 100 % of the ordinary monthly salary for a year of continuous service (proportional for less), paid 50 % in the first half of December and 50 % in the second half of January, or 100 % in December. |
 | Source | Prototype: not computed (V41 account 231010201 only). Law: Decreto 76-78 arts. 1-2, 15 (Mintrab, VERIFIED); ISR exempt up to 100 % of the monthly ordinary salary, LAT art. 70 (SAT, VERIFIED); art. 15: no IGSS, IRTRA or INTECAP. Answered on the Decisiones page: b-14 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-14 a, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | UC-PRL-017 (designed, slice 20h: the `AGUINALDO` run, BR-PRL-036) |
+| Enforced by | UC-PRL-017 (built, slice 20h: the `AGUINALDO` run, BR-PRL-036) |
 | Related / Conflicts | BR-PRL-016, BR-PRL-013. Its amounts are rows of `legal_parameter` since slice 20a (ADR-0012 as amended 2026-12-11), loaded `PENDIENTE` until the reviewer signs them (c-55 a, BR-PRL-038); this file stays their home |
-| Last reviewed | 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
+| Last reviewed | 2026-12-12 (slice 20h: Enforced by, built); 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-021: Bono 14
 | Field | Value |
@@ -212,9 +212,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | Bono 14 equals 100 % of one month's pay computed on the average ordinary salary of the year ending in June, paid in the first half of July, and proportional for less than a year. |
 | Source | Prototype: not computed (V41 account 231010202 only). Law: Decreto 42-92 arts. 2-3 (Mintrab, VERIFIED); ISR exempt up to 100 % of monthly salary, LAT art. 70 (SAT, VERIFIED). Answered on the Decisiones page: b-15 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-15 a, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | UC-PRL-017 (designed, slice 20h: the `BONO14` run, BR-PRL-036) |
+| Enforced by | UC-PRL-017 (built, slice 20h: the `BONO14` run, BR-PRL-036) |
 | Related / Conflicts | Whether Bono 14 is subject to IGSS is pending (no explicit text found). BR-PRL-016, BR-PRL-013. Its amounts are rows of `legal_parameter` since slice 20a (ADR-0012 as amended 2026-12-11), loaded `PENDIENTE` until the reviewer signs them (c-55 a, BR-PRL-038); this file stays their home |
-| Last reviewed | 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
+| Last reviewed | 2026-12-12 (slice 20h: Enforced by, built); 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-022: Incentive bonus
 | Field | Value |

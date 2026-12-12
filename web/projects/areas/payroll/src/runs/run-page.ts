@@ -452,7 +452,8 @@ export class PayrollRunPage {
   }
 
   protected subtitle(run: PayrollRunResponse): string {
-    return `${formatDate(run.periodStart)} - ${formatDate(run.periodEnd)} · ${this.t(`kind.${run.kind}`)}`;
+    const part = run.aguinaldoPart && run.aguinaldoPart !== 'FULL' ? ` (${this.t(`aguinaldoPart.${run.aguinaldoPart}`)})` : '';
+    return `${formatDate(run.periodStart)} - ${formatDate(run.periodEnd)} · ${this.t(`kind.${run.kind}`)}${part}`;
   }
 
   protected date(iso: string): string {

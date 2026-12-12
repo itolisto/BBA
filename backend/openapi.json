@@ -19079,6 +19079,11 @@
       },
       "PayrollRunItem" : {
         "properties" : {
+          "aguinaldoPart" : {
+            "description" : "Which part of the aguinaldo the run pays; null on every other kind (BR-PRL-036)",
+            "enum" : [ "FULL", "FIRST_HALF", "SECOND_HALF" ],
+            "type" : [ "string", "null" ]
+          },
           "deductions" : {
             "description" : "Cents: the worker's IGSS, the ISR and the store deductions",
             "format" : "int64",
@@ -19204,6 +19209,16 @@
             },
             "type" : [ "array", "null" ]
           },
+          "aguinaldoPart" : {
+            "enum" : [ "FULL", "FIRST_HALF", "SECOND_HALF" ],
+            "type" : [ "string", "null" ]
+          },
+          "employees" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RunEmployeeChoice"
+            },
+            "type" : [ "array", "null" ]
+          },
           "frequency" : {
             "enum" : [ "QUINCENAL", "MENSUAL" ],
             "type" : "string"
@@ -19222,6 +19237,11 @@
       },
       "PayrollRunResponse" : {
         "properties" : {
+          "aguinaldoPart" : {
+            "description" : "Which part of the aguinaldo the run pays; null on every other kind (BR-PRL-036)",
+            "enum" : [ "FULL", "FIRST_HALF", "SECOND_HALF" ],
+            "type" : [ "string", "null" ]
+          },
           "approval" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/RunApprovalResponse"
@@ -23978,6 +23998,17 @@
           }
         },
         "required" : [ "number", "roundId", "status" ],
+        "type" : "object"
+      },
+      "RunEmployeeChoice" : {
+        "properties" : {
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "employeeId" ],
         "type" : "object"
       },
       "RunEmployeeResponse" : {
