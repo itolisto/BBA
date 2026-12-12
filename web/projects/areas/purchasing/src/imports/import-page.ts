@@ -220,6 +220,23 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <bba-card [heading]="'purchasing.imports.page.duca' | translate">
                     @if (f.duca; as d) {
                       <bba-key-value data-testid="duca-data" [items]="ducaData(d)" />
+                      @if (d.status === 'CONTABILIZADA' && canPaySat) {
+                        <div class="duca-actions">
+                          @if (d.payment; as paid) {
+                            <a class="link" data-testid="duca-payment" [routerLink]="['/compras/pagos-sat', paid.id]">{{
+                              'purchasing.imports.page.ducaPayment' | translate: { payment: paid.number }
+                            }}</a>
+                          } @else {
+                            <a
+                              class="link"
+                              data-testid="pay-duca"
+                              [routerLink]="['/compras/pagos-sat/nuevo']"
+                              [queryParams]="{ duca: d.id }"
+                              >{{ 'purchasing.imports.page.payDuca' | translate }}</a
+                            >
+                          }
+                        </div>
+                      }
                       @if (voidState(f, d); as v) {
                         @if (v.show) {
                           <div class="duca-actions">
@@ -232,7 +249,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               [disabled]="v.barred"
                               (clicked)="voidDuca(f, d)"
                             />
-                            @if (v.barred) {
+                            @if (v.paid) {
+                              <p class="text-secondary text-caption" data-testid="void-paid">
+                                {{ 'purchasing.imports.page.voidPaid' | translate: { payment: d.payment?.number } }}
+                              </p>
+                            } @else if (v.barred) {
                               <p class="text-secondary text-caption" data-testid="void-barred">
                                 {{ 'purchasing.imports.page.voidBarred' | translate }}
                               </p>
@@ -613,6 +634,7 @@ export class ImportPage {
   private readonly dialog = inject(MatDialog);
 
   protected readonly canAdvances = this.session.can('advance.read');
+  protected readonly canPaySat = this.session.can('payment.prepare');
   protected readonly canInvoices = this.session.can('supplier_invoice.read');
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly load = signal<Load>({ state: 'loading' });

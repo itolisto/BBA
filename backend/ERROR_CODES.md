@@ -428,6 +428,7 @@ The codes of the use cases UC-PUR-001..009 (purchase orders, increment 6b); UC-P
 |---|---|---|---|---|---|
 | `PUR_DUCA_EXISTS` | 409 | The file already has a live DUCA, or the DUCA number is a live one's of the company | `reason` (`FILE`, `NUMBER`), `file` | BR-PUR-017 | UC-PUR-024 |
 | `PUR_DUCA_IN_USE` | 409 | The DUCA's void is refused while a live invoice of its file bills merchandise at the rate it fixed | `invoice`, `duca` | BR-PUR-017 | UC-PUR-025 |
+| `PUR_DUCA_PAID` | 409 | A payment to SAT of kind `DUCA`, pending or posted, holds the DUCA: it is not voided, and a second payment of it is refused | `duca`, `payment` | BR-PUR-017 | UC-PUR-025, UC-PAY-020 |
 | `PUR_DUCA_STATUS_INVALID` | 409 | The DUCA is not `CONTABILIZADA` | `status` | BR-PUR-017 | UC-PUR-025 |
 | `PUR_IMPORT_ADVANCE_ATTACHED` | 409 | The advance is already attached to a file | `advance` | BR-PUR-021 | UC-PUR-026 |
 | `PUR_IMPORT_CHECKS_FAILED` | 422 | The close is refused while a check of the control panel fails, at the request and again at the approval | `file`, `failed` (a list of check codes: `DOCUMENTS_WAITING`, `ADVANCES_OPEN`, `DOCUMENT_EVIDENCE`, `MERCHANDISE`, `DUCA_MISSING`, `RUBROS_UNREVIEWED`, `COST_OR_DATE`, `INVENTORY_ACCOUNT`) | BR-PUR-018 | UC-PUR-027, UC-PUR-028 |

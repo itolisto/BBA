@@ -114,6 +114,15 @@ internal data class DucaResponse(
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID,
+    @field:Schema(description = "The payment to SAT of this DUCA that is pending or posted (UC-PAY-020 A2); null when none holds it")
+    val payment: DucaPaymentRef? = null,
+)
+
+@Schema(description = "The payment to SAT that holds a DUCA (BR-PUR-017, since slice 16f)")
+internal data class DucaPaymentRef(
+    val id: UUID,
+    @field:Schema(description = "`PSA-YYYY-NNNNNN`") val number: String,
+    @field:Schema(allowableValues = ["PENDIENTE_APROBACION", "CONTABILIZADO"]) val status: String,
 )
 
 @Schema(description = "An advance attached to the file (UC-PUR-021, BR-PUR-021)")

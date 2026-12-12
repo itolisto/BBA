@@ -102,6 +102,12 @@ internal enum class PurErrorCode(
     /** BR-PUR-017: the DUCA cannot be voided while a live invoice of its file bills merchandise at its rate; `params.invoice` (number). */
     PUR_DUCA_IN_USE(409),
 
+    /**
+     * BR-PUR-017 (slice 16f): a payment to SAT of kind `DUCA`, pending or posted, holds the DUCA, so it is not voided and a second
+     * payment of it is refused; `params.duca` (number), `params.payment` (the holder's `PSA` number).
+     */
+    PUR_DUCA_PAID(409),
+
     /** BR-PUR-017: the DUCA is not in the status the action needs; `params.status`. */
     PUR_DUCA_STATUS_INVALID(409),
 

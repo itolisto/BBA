@@ -13,12 +13,12 @@ internal enum class SatPaymentStatus { PENDIENTE_APROBACION, CONTABILIZADO, RECH
 
 /**
  * What a payment to SAT pays: a month's ISR withholdings (slice 14a, BR-PAY-027) or, since slice 14h, one other tax for one month
- * (BR-PAY-030, BR-TAX-026); slice 16 adds the DUCA.
+ * (BR-PAY-030, BR-TAX-026) or, since slice 16f, one DUCA's payable (BR-PUR-017).
  */
-internal enum class SatPaymentKind { ISR_RETENCIONES, IMPUESTO }
+internal enum class SatPaymentKind { ISR_RETENCIONES, IMPUESTO, DUCA }
 
-/** What a line of a payment to SAT pays (BR-PAY-030): a withholding, or the one line of a payment of another tax. */
-internal enum class SatPaymentLineKind { RETENCION, IMPUESTO }
+/** What a line of a payment to SAT pays (BR-PAY-030): a withholding, or the one line of a payment of another tax or of a DUCA. */
+internal enum class SatPaymentLineKind { RETENCION, IMPUESTO, DUCA }
 
 /** How a payment to SAT is made (c-83 b): BancaSAT only. */
 internal enum class SatPaymentMethod { BANCASAT, }
@@ -45,6 +45,16 @@ internal data class SatPaymentLineView(
     @field:Schema(description = "A `RETENCION` line's withholding; null for an `IMPUESTO` line") val withholding: SatLineWithholding?,
     @field:Schema(description = "The account an `IMPUESTO` line debits, fixed at the preparation (BR-PAY-030); null for a `RETENCION` line")
     val account: InvoiceAccountRef?,
+    @field:Schema(description = "A `DUCA` line's DUCA (BR-PUR-017); null for the other kinds") val duca: SatLineDuca? = null,
+)
+
+@Schema(description = "The DUCA a line of a payment to SAT pays (UC-PAY-019, since slice 16f)")
+internal data class SatLineDuca(
+    val id: UUID,
+    val ducaNumber: String,
+    val ducaDate: LocalDate,
+    @field:Schema(description = "The import file's number, `IMP-YYYY-NNNNNN`") val fileNumber: String,
+    val fileId: UUID,
 )
 
 @Schema(description = "A payment to SAT (UC-PAY-018..024). `lines` only in the answers about one payment")
@@ -94,9 +104,11 @@ internal data class SatPaymentRequest(
     @field:Schema(description = "`ISR_RETENCIONES` when absent") val kind: SatPaymentKind?,
     @field:Schema(
         pattern = "^\\d{4}-(0[1-9]|1[0-2])$",
-        description = "The month whose pending withholdings are paid, or the tax's month (not after the payment's), `YYYY-MM`",
+        description =
+            "The month whose pending withholdings are paid, or the tax's month (not after the payment's), `YYYY-MM`; " +
+                "a `DUCA` payment takes none: it is the month of the DUCA's date",
     )
-    val month: String,
+    val month: String?,
     val bankAccountId: UUID,
     @field:Schema(description = "Not after today in Guatemala, not before 2026-01-01 nor the latest withholding's date")
     val paymentDate: LocalDate,
@@ -111,6 +123,19 @@ internal data class SatPaymentRequest(
     @field:Schema(maxLength = 40, pattern = "^[A-Za-z0-9/ -]+$", description = "BancaSAT's reference; optional here (BR-PAY-029)")
     val reference: String?,
     @field:Schema(maxLength = 500) val notes: String?,
+    @field:Schema(description = "`DUCA`: the live DUCA of an import file whose payable is paid (BR-PUR-017); its amount is the payment's")
+    val ducaId: UUID? = null,
+)
+
+@Schema(description = "A live DUCA no payment to SAT holds, which a payment of kind `DUCA` may pay (UC-PAY-070, BR-PUR-017)")
+internal data class SatPayableDuca(
+    val id: UUID,
+    val ducaNumber: String,
+    val ducaDate: LocalDate,
+    @field:Schema(description = "Cents of quetzales: the DAI plus the IVA, what the payment pays") val total: Long,
+    val fileId: UUID,
+    @field:Schema(description = "`IMP-YYYY-NNNNNN`") val fileNumber: String,
+    @field:Schema(description = "The account the payment debits, the DUCA's own payable") val account: InvoiceAccountRef,
 )
 
 @Schema(description = "The body of UC-PAY-024")
@@ -130,6 +155,8 @@ internal class SatPaymentCommand(
     val notes: String?,
     val taxType: String? = null,
     val accountId: UUID? = null,
+    /** `DUCA` (slice 16f): the DUCA whose payable is paid; [total] is read from it, not sent. */
+    val ducaId: UUID? = null,
 )
 
 /** The filters of UC-PAY-018, already checked by the controller. */

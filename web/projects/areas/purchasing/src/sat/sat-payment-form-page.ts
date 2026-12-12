@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import type { BankAccountResponse, IsrPendingMonth, IsrWithholdingResponse, SatPaymentTypeView } from '@bba/api';
+import type { BankAccountResponse, IsrPendingMonth, IsrWithholdingResponse, SatPayableDuca, SatPaymentTypeView } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { TreApi } from '@bba/api/tre';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
@@ -42,6 +42,7 @@ import {
   monthText,
   referenceTextFault,
   satBody,
+  satDucaBody,
   satTaxBody
 } from '../isr-rules';
 
@@ -55,6 +56,7 @@ interface Choices {
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; choices: Choices };
 type Withholdings =
   { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; rows: IsrWithholdingResponse[] };
+type Ducas = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: SatPayableDuca[] };
 type TaxTypes = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: SatPaymentTypeView[] };
 
 const serverError = (key: string, params: Record<string, unknown> = {}): ValidationErrors => ({ server: { key, params } });
@@ -134,6 +136,15 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
                     [control]="taxMonth"
                     [options]="taxMonthOptions"
                   />
+                } @else if (isDuca()) {
+                  <bba-select
+                    class="duca"
+                    data-testid="sat-duca"
+                    [label]="'purchasing.satForm.duca' | translate"
+                    [hint]="'purchasing.satForm.ducaHint' | translate"
+                    [control]="ducaId"
+                    [options]="ducaOptions()"
+                  />
                 } @else if (choices()?.months?.length) {
                   <bba-select
                     class="month"
@@ -144,6 +155,17 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
                   />
                 }
               </div>
+              @if (isDuca()) {
+                @if (ducas().state === 'error') {
+                  <bba-error-state [compact]="true" [error]="$any(ducas()).error" (retry)="loadDucas()" />
+                } @else if (ducas().state === 'ready' && ducaOptions().length === 0) {
+                  <p class="text-secondary note" data-testid="no-ducas">{{ 'purchasing.satForm.noDucas' | translate }}</p>
+                } @else if (selectedDuca(); as picked) {
+                  <p class="text-secondary note" data-testid="duca-total">
+                    {{ 'purchasing.satForm.ducaTotal' | translate: { file: picked.fileNumber, total: money(picked.total), account: picked.account.code } }}
+                  </p>
+                }
+              }
               @if (isTax()) {
                 <div class="form-row">
                   <bba-money-input
@@ -197,7 +219,7 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
                   data-testid="sat-date"
                   [label]="'purchasing.satForm.date' | translate"
                   [control]="paymentDate"
-                  [min]="isTax() ? firstDate : minDate()"
+                  [min]="isTax() ? firstDate : isDuca() ? ducaMinDate() : minDate()"
                   [max]="today"
                   name="paymentDate"
                 />
@@ -215,6 +237,8 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
 
             @if (isTax()) {
               <!-- UC-PAY-020 A1: another tax names no withholding. -->
+            } @else if (isDuca()) {
+              <!-- UC-PAY-020 A2: a DUCA's payment names its DUCA, no withholding. -->
             } @else if (choices()?.months?.length === 0) {
               <bba-empty-state
                 icon="request_quote"
@@ -290,7 +314,7 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
                 data-testid="send-sat-payment"
                 [label]="'purchasing.satForm.send' | translate"
                 [loading]="saving()"
-                [disabled]="saving() || (!isTax() && !month())"
+                [disabled]="saving() || (!isTax() && !isDuca() && !month())"
               />
             </div>
           </form>
@@ -319,6 +343,7 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
     .bank,
     .kind,
     .tax-type,
+    .duca,
     .account {
       flex: 1 1 16rem;
     }
@@ -369,6 +394,8 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
 export class SatPaymentFormPage implements OnInit {
   /** The month "Pagar a SAT" named (UC-PAY-020 step 1), `YYYY-MM`. */
   readonly mes = input<string | undefined>();
+  /** The DUCA "Pagar a SAT" of an import file's page named (UC-PAY-020 A2): the kind opens on `DUCA` with it chosen. */
+  readonly duca = input<string | undefined>();
 
   private readonly api = inject(PayApi);
   private readonly treasury = inject(TreApi);
@@ -384,6 +411,8 @@ export class SatPaymentFormPage implements OnInit {
   protected readonly withholdings = signal<Withholdings>({ state: 'idle' });
   /** UC-PAY-026: the tax types in force on the payment date with their accounts, read when "Otros impuestos" is chosen. */
   protected readonly taxTypes = signal<TaxTypes>({ state: 'loading' });
+  /** UC-PAY-070: the live DUCAs no payment holds, read when "DUCA de importación" is chosen. */
+  protected readonly ducas = signal<Ducas>({ state: 'loading' });
   protected readonly saving = signal(false);
   protected readonly failure = signal<{
     key: string;
@@ -399,6 +428,7 @@ export class SatPaymentFormPage implements OnInit {
   protected readonly taxType = new FormControl<string | null>(null);
   protected readonly taxMonth = new FormControl<string | null>(defaultTaxMonth(this.today));
   protected readonly amount = new FormControl<number | null>(null);
+  protected readonly ducaId = new FormControl<string | null>(null);
   /** The account to debit: the type's own until the user picks another tax role's (BR-PAY-030). */
   protected readonly accountId = new FormControl<string | null>(null);
   protected readonly bankAccountId = new FormControl<string | null>(null, Validators.required);
@@ -427,6 +457,20 @@ export class SatPaymentFormPage implements OnInit {
 
   private readonly kindChanges = toSignal(this.kind.valueChanges.pipe(startWith(this.kind.value)));
   protected readonly isTax = computed(() => this.kindChanges() === 'IMPUESTO');
+  protected readonly isDuca = computed(() => this.kindChanges() === 'DUCA');
+  private readonly ducaChanges = toSignal(this.ducaId.valueChanges.pipe(startWith(null)));
+  protected readonly ducaOptions = computed<SelectOption[]>(() => {
+    const state = this.ducas();
+    return state.state === 'ready'
+      ? state.items.map((item) => ({ value: item.id, label: `${item.ducaNumber} · ${item.fileNumber} · ${formatMoney(item.total)}` }))
+      : [];
+  });
+  protected readonly selectedDuca = computed(() => {
+    this.ducaChanges();
+    const state = this.ducas();
+    return state.state === 'ready' ? (state.items.find((item) => item.id === this.ducaId.value) ?? null) : null;
+  });
+  protected readonly ducaMinDate = computed(() => this.selectedDuca()?.ducaDate ?? FIRST_SAT_DATE);
   protected readonly kindOptions = computed<SelectOption[]>(() =>
     SAT_KINDS.map((kind) => ({ value: kind, label: this.translate.instant(`purchasing.satKind.${kind}`) as string }))
   );
@@ -492,6 +536,7 @@ export class SatPaymentFormPage implements OnInit {
     this.kind.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((kind) => {
       this.failure.set(null);
       if (kind === 'IMPUESTO') void this.loadTypes();
+      if (kind === 'DUCA') void this.loadDucas();
     });
     // The types in force are the payment date's; the type's own account follows the type.
     this.paymentDate.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => {
@@ -517,6 +562,10 @@ export class SatPaymentFormPage implements OnInit {
       const month = chosenMonth(monthFilterOf(this.mes()), list.summary.months);
       if (month) this.monthControl.setValue(month);
       else this.monthControl.setValue(null);
+      // "Pagar a SAT" of a DUCA: the page opens on that kind with the DUCA chosen.
+      if (this.duca() && this.kind.value !== 'DUCA') {
+        this.kind.setValue('DUCA'); // its subscription reads the DUCAs
+      }
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }
@@ -547,6 +596,22 @@ export class SatPaymentFormPage implements OnInit {
       }
     } catch (error) {
       if (this.paymentDate.value === date) this.taxTypes.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /** UC-PAY-070: the DUCAs a payment may pay; the one asked for, or the only one, is chosen when none is. */
+  protected async loadDucas(): Promise<void> {
+    this.ducas.set({ state: 'loading' });
+    try {
+      const answer = await firstValueFrom(this.api.listSatPayableDucas());
+      this.ducas.set({ state: 'ready', items: answer.items });
+      const asked = this.duca();
+      const current = answer.items.find((item) => item.id === this.ducaId.value);
+      if (!current) {
+        this.ducaId.setValue(answer.items.find((item) => item.id === asked)?.id ?? (answer.items.length === 1 ? answer.items[0].id : null));
+      }
+    } catch (error) {
+      this.ducas.set({ state: 'error', error: toApiError(error) });
     }
   }
 
@@ -592,6 +657,10 @@ export class SatPaymentFormPage implements OnInit {
       await this.saveTax();
       return;
     }
+    if (this.isDuca()) {
+      await this.saveDuca();
+      return;
+    }
     const month = this.month();
     if (this.form.invalid || !month) {
       this.failure.set({ key: 'purchasing.form.invalid', params: {} });
@@ -628,6 +697,46 @@ export class SatPaymentFormPage implements OnInit {
       paymentDate: this.paymentDate.value,
       total: month.total,
       count: month.count,
+      reference: this.reference.value,
+      notes: this.notes.value
+    });
+    await this.send(JSON.stringify(body), body);
+  }
+
+  /** "Enviar a aprobación" for a DUCA (UC-PAY-020 A2): the DUCA required, the date not before its own, then asked, then prepared. */
+  private async saveDuca(): Promise<void> {
+    const picked = this.selectedDuca();
+    this.ducaId.markAsTouched();
+    if (!picked) this.ducaId.setErrors({ required: true });
+    if (this.form.invalid || !picked) {
+      this.failure.set({ key: 'purchasing.form.invalid', params: {} });
+      return;
+    }
+    if (this.paymentDate.value < picked.ducaDate) {
+      this.paymentDate.setErrors(serverError('purchasing.satForm.dateBeforeWithholding', { date: formatDate(picked.ducaDate) }));
+      this.failure.set({ key: 'purchasing.form.invalid', params: {} });
+      return;
+    }
+    const bank = this.choices()?.banks.find((item) => item.id === this.bankAccountId.value);
+    this.saving.set(true);
+    const confirmed = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'purchasing.satForm.confirmDuca.title',
+        message: 'purchasing.satForm.confirmDuca.message',
+        warning: 'purchasing.satForm.confirmDuca.warning',
+        params: { duca: picked.ducaNumber, file: picked.fileNumber, total: formatMoney(picked.total), bank: bank?.name ?? '' },
+        confirmLabel: 'purchasing.satForm.confirm.confirm',
+        icon: 'send'
+      })
+    );
+    if (!confirmed) {
+      this.saving.set(false);
+      return;
+    }
+    const body = satDucaBody({
+      ducaId: picked.id,
+      bankAccountId: this.bankAccountId.value!,
+      paymentDate: this.paymentDate.value,
       reference: this.reference.value,
       notes: this.notes.value
     });
@@ -722,7 +831,7 @@ export class SatPaymentFormPage implements OnInit {
           ? this.isTax()
             ? this.taxMonth
             : this.monthControl
-          : (({ taxType: this.taxType, amount: this.amount, accountId: this.accountId } as Record<string, FormControl>)[item.field] ??
+          : (({ taxType: this.taxType, amount: this.amount, accountId: this.accountId, ducaId: this.ducaId } as Record<string, FormControl>)[item.field] ??
             this.form.get(item.field));
       if (control) {
         control.setErrors(serverError(fieldErrorKey(item.code), item.params));
@@ -743,6 +852,12 @@ export class SatPaymentFormPage implements OnInit {
       case 'PAY_SAT_TAX_TYPE_UNKNOWN':
         // A role or a type changed since the page read them: read them again, then say it.
         await this.loadTypes();
+        this.failure.set({ key: errorKey(error.code), params });
+        return;
+      case 'PUR_DUCA_PAID':
+      case 'PUR_DUCA_STATUS_INVALID':
+        // The DUCA was paid or voided since the page read it: read them again, then say it.
+        await this.loadDucas();
         this.failure.set({ key: errorKey(error.code), params });
         return;
       case 'PAY_SAT_REFERENCE_DUPLICATE':

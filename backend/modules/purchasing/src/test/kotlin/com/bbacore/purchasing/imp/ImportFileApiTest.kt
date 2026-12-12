@@ -1257,4 +1257,159 @@ class ImportFileApiTest : AbstractApiTest() {
         )
         assertTrue(c.drift().isEmpty())
     }
+
+    // ---- slice 16f: the DUCA paid to SAT (UC-PAY-020 A2, UC-PUR-025 E9, BR-PUR-017) -------------------------------------------------
+
+    private fun Desk.satBody(
+        duca: String,
+        extra: String = "",
+    ) = """{"kind":"DUCA","ducaId":"$duca","bankAccountId":"${c.otherBank}","paymentDate":"${c.today()}","method":"BANCASAT"$extra}"""
+
+    private fun Desk.ducaId(file: String): String = reader.get("$files/$file").read("$.duca.id")
+
+    private fun Desk.satVersion(id: String): Long =
+        signedIn(c.tenant, "payment.read").get("/api/v1/sat-payments/$id").read<Number>("$.version").toLong()
+
+    @Test
+    fun `TC-PAY-020-10 a DUCA is paid to SAT, and its void waits for that payment`() {
+        val d = desk()
+        d.rate()
+        val file = d.open()
+        d.duca(file).andExpect(status().isCreated)
+        val duca = d.ducaId(file)
+        val treasurer = signedIn(d.c.tenant, "payment.read", "payment.prepare")
+        val manager = signedIn(d.c.tenant, "payment.read", "payment.approve", "payment.void")
+        val sat = "/api/v1/sat-payments"
+        // A month sent is not the body of this kind: the DUCA's own is used.
+        assertTrue(
+            treasurer
+                .post(sat, d.satBody(duca, ""","month":"${d.c.today().toString().take(7)}""""), key())
+                .fieldErrors()
+                .contains("month" to "UNKNOWN_FIELD"),
+        )
+        treasurer.post(sat, d.satBody(UUID.randomUUID().toString()), key()).andExpect(status().isBadRequest)
+        // TC-PAY-070-01: the DUCA is listed to pay until a payment holds it.
+        assertEquals(listOf(duca), treasurer.get("/api/v1/sat-payment-ducas").andExpect(status().isOk).read<List<String>>("$.items[*].id"))
+        treasurer.get("/api/v1/sat-payment-ducas", "x" to "1").expectError(400, "QUERY_PARAM_INVALID")
+        val prepared = treasurer.post(sat, d.satBody(duca), key()).andExpect(status().isCreated)
+        val id = prepared.read<String>("$.id")
+        assertEquals(emptyList<String>(), treasurer.get("/api/v1/sat-payment-ducas").read<List<String>>("$.items[*].id"))
+        assertEquals("DUCA", prepared.read<String>("$.kind"))
+        assertEquals(170_000L, prepared.read<Number>("$.total").toLong())
+        assertEquals(listOf("DUCA"), prepared.read<List<String>>("$.lines[*].lineKind"))
+        assertEquals(listOf(duca), prepared.read<List<String>>("$.lines[*].duca.id"))
+        assertEquals(listOf(Codes.SUPPLIERS_SIBLING), prepared.read<List<String>>("$.lines[*].account.code"))
+        assertEquals(id, d.reader.get("$files/$file").read<String>("$.duca.payment.id"))
+        // The DUCA is held: a second payment and its void are refused (PUR_DUCA_PAID), while the payment is pending...
+        treasurer.post(sat, d.satBody(duca), key()).expectError(409, "PUR_DUCA_PAID")
+        d.voider.post("$ducas/$duca/void", """{"reason":"Cifra mal digitada"}""", ifMatch(1)).expectError(409, "PUR_DUCA_PAID")
+        // ... and once it is posted: Dr the DUCA's payable, Cr the bank.
+        treasurer.post("$sat/$id/approve", null, ifMatch(d.satVersion(id))).andExpect(status().isForbidden)
+        manager.post("$sat/$id/approve", null, ifMatch(d.satVersion(id))).andExpect(status().isOk)
+        assertEquals(
+            listOf(listOf(Codes.SUPPLIERS_SIBLING, 170_000L, 0L), listOf(Codes.OTHER_BANK, 0L, 170_000L)),
+            d.c
+                .query(
+                    "SELECT a.code, l.debit, l.credit FROM journal_entry_line l JOIN journal_entry e ON e.id = l.entry_id " +
+                        "JOIN account a ON a.id = l.account_id WHERE e.document_type = 'SAT_PAYMENT' AND e.document_id = ?::uuid " +
+                        "ORDER BY l.line_no",
+                    id,
+                ).map { listOf(it["code"], (it["debit"] as Number).toLong(), (it["credit"] as Number).toLong()) },
+        )
+        d.voider.post("$ducas/$duca/void", """{"reason":"Cifra mal digitada"}""", ifMatch(1)).expectError(409, "PUR_DUCA_PAID")
+        // A voided payment frees it; a rejected payment frees it too, and then the DUCA is voided.
+        manager.post("$sat/$id/void", """{"reason":"Banco equivocado"}""", ifMatch(d.satVersion(id))).andExpect(status().isOk)
+        assertNull(d.reader.get("$files/$file").read<Any?>("$.duca.payment"))
+        val again = treasurer.post(sat, d.satBody(duca), key()).andExpect(status().isCreated).read<String>("$.id")
+        manager.post("$sat/$again/reject", """{"reason":"Falta soporte"}""", ifMatch(d.satVersion(again))).andExpect(status().isOk)
+        d.voider.post("$ducas/$duca/void", """{"reason":"Cifra mal digitada"}""", ifMatch(1)).andExpect(status().isOk)
+        treasurer.post(sat, d.satBody(duca), key()).expectError(409, "PUR_DUCA_STATUS_INVALID")
+    }
+
+    @Test
+    fun `TC-PAY-020-11 the database proves a DUCA payment and holds its DUCA`() {
+        val d = desk()
+        d.rate()
+        val file = d.open()
+        d.duca(file).andExpect(status().isCreated)
+        val duca = d.ducaId(file)
+        val treasurer = signedIn(d.c.tenant, "payment.read", "payment.prepare")
+        val sat = "/api/v1/sat-payments"
+        val first = treasurer.post(sat, d.satBody(duca), key()).andExpect(status().isCreated).read<String>("$.id")
+        val c = d.c
+        val t = c.tenant
+
+        fun broken(
+            fragment: String,
+            vararg sql: String,
+        ) {
+            val message = c.ownerError(*sql)
+            assertTrue(message?.contains(fragment) == true, "expected '$fragment' for: ${sql.toList()}, got: $message")
+        }
+        val paymentOff = "ALTER TABLE sat_payment DISABLE TRIGGER sat_payment_guard_tg"
+        val lineOff = "ALTER TABLE sat_payment_line DISABLE TRIGGER sat_payment_line_guard_tg"
+        val agrees = "SELECT sat_payment_lines_agree('$t', '$first')"
+        // The shape of a line and of the payment.
+        broken("sat_payment_kind_duca_ck", paymentOff, "UPDATE sat_payment SET line_count = 2 WHERE id = '$first'")
+        broken("sat_payment_line_shape_ck", lineOff, "UPDATE sat_payment_line SET duca_id = NULL WHERE payment_id = '$first'")
+        broken("sat_payment_line_shape_ck", lineOff, "UPDATE sat_payment_line SET line_kind = 'IMPUESTO' WHERE payment_id = '$first'")
+        // The line is its DUCA's payable: the amount, the account, the month and the date.
+        val line = "its line is its DUCA's payable, paid on or after the DUCA's date, in its month, while the DUCA is live"
+        broken(
+            line,
+            paymentOff,
+            lineOff,
+            "UPDATE sat_payment SET total = total + 1 WHERE id = '$first'",
+            "UPDATE sat_payment_line SET amount = amount + 1 WHERE payment_id = '$first'",
+            agrees,
+        )
+        broken(
+            line,
+            lineOff,
+            "UPDATE sat_payment_line SET account_id = (SELECT id FROM account WHERE tenant_id = '$t' AND code = '${Codes.OTHER_BANK}') " +
+                "WHERE payment_id = '$first'",
+            agrees,
+        )
+        broken(line, paymentOff, "UPDATE sat_payment SET period_month = period_month - interval '1 month' WHERE id = '$first'", agrees)
+        broken(line, paymentOff, "UPDATE sat_payment SET payment_date = payment_date - 1 WHERE id = '$first'", agrees)
+        broken(
+            "every line is of its payment's kind",
+            paymentOff,
+            "UPDATE sat_payment SET kind = 'ISR_RETENCIONES' WHERE id = '$first'",
+            agrees,
+        )
+        broken(
+            line,
+            "ALTER TABLE import_duca DISABLE TRIGGER import_duca_guard_tg",
+            "UPDATE import_duca SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = gen_random_uuid() WHERE id = '$duca'",
+            agrees,
+        )
+        // The line's own insert check: a line number beyond the payment's, and a line of another amount.
+        broken("a DUCA line is the one line of a payment of a DUCA", "SELECT sat_payment_duca_line_agrees('$t', '$first', 2)")
+        broken(
+            "a DUCA line is the payable of a live DUCA",
+            lineOff,
+            "UPDATE sat_payment_line SET amount = amount + 1 WHERE payment_id = '$first'",
+            "SELECT sat_payment_duca_line_agrees('$t', '$first', 1)",
+        )
+        // A pending or posted payment holds the DUCA once: a rejected payment revived beside a live one is refused.
+        val manager = signedIn(t, "payment.read", "payment.approve")
+        manager.post("$sat/$first/reject", """{"reason":"Falta soporte"}""", ifMatch(d.satVersion(first))).andExpect(status().isOk)
+        val second = treasurer.post(sat, d.satBody(duca), key()).andExpect(status().isCreated).read<String>("$.id")
+        assertTrue(second != first)
+        broken(
+            "its DUCA is held by another payment to SAT that is pending or posted",
+            paymentOff,
+            "UPDATE sat_payment SET status = 'PENDIENTE_APROBACION' WHERE id = '$first'",
+            agrees,
+        )
+        // The DUCA's void: the guard of the DUCA itself, whoever writes.
+        val other = UUID.randomUUID()
+        broken(
+            "its payment to SAT is pending or posted, so it is not voided",
+            "UPDATE import_duca SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = '$other', updated_at = now(), " +
+                "updated_by = '$other', version = version + 1 WHERE id = '$duca'",
+        )
+        assertTrue(c.drift().isEmpty())
+    }
 }
