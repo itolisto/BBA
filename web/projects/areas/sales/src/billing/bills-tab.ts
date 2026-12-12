@@ -618,7 +618,9 @@ export class BillsTab implements OnInit {
     let emitted = 0;
     try {
       for (const piece of chunks(items, EMIT_CHUNK)) {
-        const answer = await firstValueFrom(this.api.emitBillingBills({ bills: piece.map((bill) => ({ id: bill.id, version: bill.version })) }));
+        const answer = await firstValueFrom(
+          this.api.emitBillingBills({ bills: piece.map((bill) => ({ id: bill.id, version: bill.version })) })
+        );
         for (const result of answer.results) {
           if (result.error) {
             refused.push({

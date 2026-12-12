@@ -305,3 +305,7 @@ test.fixme('TC-BIL-010-01 A pre-invoice emitted on screen', async ({ page, brows
     await admin.context().close();
   }
 });
+
+// UC-SAL-003 A16: "Nueva factura"'s selector "Contrato del servicio" is not built on the web yet (slice 21b built the backend, the
+// sale page's contract and the emission screens), so this spec waits for it.
+test.fixme('TC-SAL-046-02 A sale naming a contract on "Nueva factura"', async () => {});

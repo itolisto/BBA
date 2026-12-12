@@ -1,11 +1,14 @@
 import {
+  EMIT_CHUNK,
   authoredBy,
   billableMonths,
   billingPeriod,
+  chunks,
   correctionPatch,
   coverageShort,
   coverageText,
   defaultCoverageRange,
+  emittable,
   invoiceDateRange,
   lineBound,
   lineEditProblem,
@@ -138,5 +141,21 @@ describe('the review (UC-BIL-009, UC-BIL-013 A1, BR-BIL-009)', () => {
     expect(reviewable(bill, 'c')).toBe(true);
     expect(reviewable(bill, 'b')).toBe(false);
     expect(reviewable({ ...bill, status: 'REVISADA' }, 'c')).toBe(false);
+  });
+});
+
+describe('the emission of reviewed pre-invoices (UC-BIL-010)', () => {
+  it('only a reviewed pre-invoice may be emitted', () => {
+    expect(emittable({ status: 'REVISADA' })).toBe(true);
+    expect(emittable({ status: 'BORRADOR' })).toBe(false);
+    expect(emittable({ status: 'EMITIDA' })).toBe(false);
+  });
+
+  it('sends a selection in requests of at most 100, in order', () => {
+    const ids = Array.from({ length: 250 }, (_, i) => i);
+    const pieces = chunks(ids, EMIT_CHUNK);
+    expect(pieces.map((piece) => piece.length)).toEqual([100, 100, 50]);
+    expect(pieces.flat()).toEqual(ids);
+    expect(chunks([], EMIT_CHUNK)).toEqual([]);
   });
 });

@@ -1026,6 +1026,9 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | TC-BIL-010-06 | A rejection by the certifier (A1) | The simulated certifier set to reject | Emit | `200` with the sale `RECHAZADO` | The sale `ANULADA` by the system; the pre-invoice `ANULADA`; the period free | api |
 | TC-BIL-010-07 | Permissions, body, tenancy | | As `VENTAS_REV`; with `billing.emit` and no `sale.create`; 101 bills; company B's id | `403` `billing.emit`; `403` `sale.create`; `400`; its result `RESOURCE_NOT_FOUND` | Nothing emitted | api |
 | TC-BIL-010-08 | The plan at volume | 100 reviewed pre-invoices of 3 lines | Emit them | `200` | Each emission timed; under 300 ms each with the simulated certifier | api (volume) |
+| TC-BIL-010-09 | The database keeps the sale and its pre-invoice together (BR-BIL-010, BR-BIL-012) | An emitted pre-invoice | As the owner role: the contract's customer-side data changed, its end or its line's end moved earlier, a rate dated before the sale, the pre-invoice annulled while its sale is live; each with the agreement function or the commit | Refused with the check's own text | `sale_contract_agrees`, `billing_bill_sale_agrees` and the deferred `billing_bill_sale_tg` | api |
+| TC-BIL-010-10 | The worker's rejection (A1, UC-SAL-004 A5) | An emitted pre-invoice whose sale is pending (the certifier unreachable), then rejecting | The worker's run, with no person | `ANULADA` sale and pre-invoice | Nothing rolls back for want of a person; C-005 matches the sales | api |
+| TC-BIL-010-11 | An institutional discount rate (BR-SAL-024) | The company's `INSTITUCIONAL` rate above 0 | Emit | `EMITIDA`, the sale's total the pre-invoice's | No segment discount on a contract sale | api |
 
 ### UC-BIL-011: Discard a pre-invoice
 
