@@ -275,6 +275,52 @@ test.describe('UC-FIN Books and financial statements', () => {
     await expect(table.locator('tr[data-key="RESULT_BEFORE_TAX"] td')).toHaveCount(1);
   });
 
+  test('TC-FIN-004-14 income statement by dimension, with its named rows', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await openMenuEntry(page, 'income-statement');
+    await expect(page.getByRole('heading', { name: 'Estado de resultados' })).toBeVisible();
+    const table = page.getByTestId('income-statement');
+    // BR-FIN-017's named rows inside gross sales, cost of sales and operating expenses (the V41 chart has accounts under 41101, 51101 and 612).
+    await expect(table.locator('tr[data-group="GOODS_SALES"]')).toContainText('Ventas de bienes y productos');
+    await expect(table.locator('tr[data-group="SERVICE_INCOME"]')).toContainText('Ingresos por servicios y arrendamientos');
+    await expect(table.locator('tr[data-group="OPERATING_612"]')).toContainText('Gastos de operación (612)');
+    await expect(page.getByTestId('filtered')).toHaveCount(0);
+
+    // A branch narrows the figures to the lines that carry it: the answer says so, and the choice is in the URL.
+    await page.getByTestId('filter-branch').locator('mat-select').click();
+    await page.getByRole('option').nth(1).click();
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(page.getByTestId('filtered')).toContainText('Las cifras son las de las líneas');
+    await expect(page).toHaveURL(/sucursal=/);
+    await expect(table.locator('tr[data-key="RESULT_BEFORE_TAX"]')).toBeVisible();
+    // A reload keeps the filter, and "Todas" takes it away.
+    await page.reload();
+    await expect(page.getByTestId('filtered')).toBeVisible();
+    await page.getByTestId('filter-branch').locator('mat-select').click();
+    await page.getByRole('option', { name: 'Todas', exact: true }).click();
+    await expect(page.getByTestId('filtered')).toHaveCount(0);
+    await expect(page).not.toHaveURL(/sucursal=/);
+  });
+
+  test('TC-FIN-003-12 general ledger by branch, with its branch and business line columns', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    const entry = await postEntry(page, `e2e mayor por sucursal ${Date.now()}`);
+    await openMenuEntry(page, 'general-ledger');
+    await choose(page, page.getByTestId('scope'), 'Todas las cuentas');
+    const book = page.getByTestId('general-ledger-book');
+    await expect(book.locator('thead')).toContainText('Sucursal');
+    await expect(book.locator('thead')).toContainText('Línea de negocio');
+    await loadAll(page);
+    // The entry has no branch: its line says "Sin asignar" and a branch filter leaves it out (BR-FIN-016).
+    const cash = book.locator('tbody[data-code="111010101"]').first();
+    await expect(cash.locator(`tr[data-number="${entry.number}"]`).getByTestId('line-branch')).toContainText('Sin asignar');
+    await page.getByTestId('filter-branch').locator('mat-select').click();
+    await page.getByRole('option').nth(1).click();
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(page.getByTestId('filtered')).toBeVisible();
+    await expect(page.locator(`tr[data-number="${entry.number}"]`)).toHaveCount(0);
+  });
+
   test('TC-FIN-005-01 balance sheet on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
     // An entry in an earlier month of this year too, so a comparative at that month has data (the seeds open all its months).

@@ -109,21 +109,54 @@ internal class ReportExports(
         from: LocalDate,
         to: LocalDate,
         session: CurrentSession,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): Csv {
-        val report = books.generalLedger(accountId, from, to, cursor = null, size = null)
+        val report = books.generalLedger(accountId, from, to, cursor = null, size = null, filter = filter)
         val csv =
             Csv()
                 .row(
                     "Cuenta",
                     report.account.code,
                     report.account.name,
-                ).row("Fecha", "Partida", "Descripción", "Debe", "Haber", "Saldo")
-        csv.row(from.toString(), "", "Saldo anterior", m(0), m(0), m(report.opening))
-        report.items.forEach { csv.row(it.date.toString(), it.number, it.description, m(it.debit), m(it.credit), m(it.balance)) }
-        csv.row(to.toString(), "", "Totales", m(report.totals.debit), m(report.totals.credit), m(report.totals.closing))
-        exported("general-ledger", session, "accountId" to accountId.toString(), "from" to from.toString(), "to" to to.toString())
+                ).row("Fecha", "Partida", "Descripción", "Sucursal", "Línea de negocio", "Debe", "Haber", "Saldo")
+        csv.row(from.toString(), "", "Saldo anterior", "", "", m(0), m(0), m(report.opening))
+        report.items.forEach {
+            csv.row(
+                it.date.toString(),
+                it.number,
+                it.description,
+                it.branch.label(),
+                it.businessLine.label(),
+                m(it.debit),
+                m(it.credit),
+                m(it.balance),
+            )
+        }
+        csv.row(to.toString(), "", "Totales", "", "", m(report.totals.debit), m(report.totals.credit), m(report.totals.closing))
+        exported(
+            "general-ledger",
+            session,
+            "accountId" to accountId.toString(),
+            "from" to from.toString(),
+            "to" to to.toString(),
+            *filterParameters(filter),
+        )
         return csv
     }
+
+    /** A ledger line's dimension as "code · name", or "Sin asignar" (BR-FIN-016). */
+    private fun LedgerDimension?.label(): String = this?.let { "${it.code} · ${it.name}" } ?: UNASSIGNED
+
+    /** The filter's ids for the audit event of an export: only those given. */
+    private fun filterParameters(filter: DimensionFilter): Array<Pair<String, Any?>> =
+        listOf<Pair<String, Any?>>(
+            "regionId" to filter.regionId,
+            "branchId" to filter.branchId,
+            "costCenterId" to filter.costCenterId,
+            "businessLineId" to filter.businessLineId,
+        ).filter { it.second != null }
+            .map { it.first to it.second.toString() }
+            .toTypedArray()
 
     /** UC-FIN-010 A4: account by account, its opening row, its lines with their balance and its totals row. */
     @Transactional(isolation = Isolation.REPEATABLE_READ)
@@ -133,16 +166,28 @@ internal class ReportExports(
         accountFrom: String?,
         accountTo: String?,
         session: CurrentSession,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): Csv {
-        val csv = Csv().row("Código", "Cuenta", "Fecha", "Partida", "Descripción", "Debe", "Haber", "Saldo")
-        ledgerBook.all(from, to, accountFrom, accountTo).forEach { block ->
+        val csv = Csv().row("Código", "Cuenta", "Fecha", "Partida", "Descripción", "Sucursal", "Línea de negocio", "Debe", "Haber", "Saldo")
+        ledgerBook.all(from, to, accountFrom, accountTo, filter).forEach { block ->
             val account = block.account
-            csv.row(account.code, account.name, from.toString(), "", "Saldo anterior", m(0), m(0), m(block.opening))
+            csv.row(account.code, account.name, from.toString(), "", "Saldo anterior", "", "", m(0), m(0), m(block.opening))
             block.lines.forEach {
-                csv.row(account.code, account.name, it.date.toString(), it.number, it.description, m(it.debit), m(it.credit), m(it.balance))
+                csv.row(
+                    account.code,
+                    account.name,
+                    it.date.toString(),
+                    it.number,
+                    it.description,
+                    it.branch.label(),
+                    it.businessLine.label(),
+                    m(it.debit),
+                    m(it.credit),
+                    m(it.balance),
+                )
             }
             block.totals?.let {
-                csv.row(account.code, account.name, to.toString(), "", "Totales", m(it.debit), m(it.credit), m(it.closing))
+                csv.row(account.code, account.name, to.toString(), "", "Totales", "", "", m(it.debit), m(it.credit), m(it.closing))
             }
         }
         exported(
@@ -152,6 +197,7 @@ internal class ReportExports(
             "to" to to.toString(),
             "accountFrom" to accountFrom,
             "accountTo" to accountTo,
+            *filterParameters(filter),
         )
         return csv
     }
@@ -162,16 +208,20 @@ internal class ReportExports(
         to: YearMonth,
         compare: Pair<YearMonth, YearMonth>?,
         session: CurrentSession,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): Csv {
-        val report = statements.incomeStatement(from, to, compare)
+        val report = statements.incomeStatement(from, to, compare, filter)
         val with = compare != null
         val csv = Csv().row(*header(with, "Sección", "Código", "Cuenta", "Importe"))
         report.sections.forEach { section ->
             csv.row(*cells(with, section.compare, SECTIONS[section.key] ?: section.key, "", "", m(section.amount)))
+            // BR-FIN-017's named rows come first, as on the screen, then the section's accounts.
+            section.groups.orEmpty().forEach { csv.row(*cells(with, it.compare, "", "", GROUPS[it.key] ?: it.key, m(it.amount))) }
             section.rows.forEach { csv.row(*cells(with, it.compare, "", it.code, it.name, m(it.amount))) }
         }
         val parameters =
-            listOf("from" to from.toString(), "to" to to.toString()) +
+            filterParameters(filter).toList() +
+                listOf("from" to from.toString(), "to" to to.toString()) +
                 if (compare ==
                     null
                 ) {
@@ -236,14 +286,15 @@ internal class ReportExports(
         from: YearMonth,
         to: YearMonth,
         session: CurrentSession,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): Csv {
-        val report = statements.equityChanges(from, to)
+        val report = statements.equityChanges(from, to, filter)
         val csv = Csv().row("Concepto", "Código", "Cuenta", "Importe")
         csv.row("Patrimonio inicial", "", "", m(report.openingEquity))
         report.movements.forEach { csv.row("Movimiento", it.code, it.name, m(it.amount)) }
         csv.row("Resultado del período", "", "", m(report.periodResult))
         csv.row("Patrimonio final", "", "", m(report.closingEquity))
-        exported("equity-changes", session, "from" to from.toString(), "to" to to.toString())
+        exported("equity-changes", session, "from" to from.toString(), "to" to to.toString(), *filterParameters(filter))
         return csv
     }
 
@@ -267,6 +318,20 @@ internal class ReportExports(
 
     private companion object {
         const val PRIOR_YEARS = "Resultados de ejercicios anteriores"
+        const val UNASSIGNED = "Sin asignar"
+
+        /** BR-FIN-017's named rows (provisional P9). */
+        val GROUPS =
+            mapOf(
+                "GOODS_SALES" to "Ventas de bienes y productos",
+                "SERVICE_INCOME" to "Ingresos por servicios y arrendamientos",
+                "OTHER_SALES" to "Otras ventas",
+                "PRODUCT_COSTS" to "Costos de productos",
+                "SERVICE_COSTS" to "Costos de servicios y arrendamientos",
+                "OTHER_COSTS" to "Otros costos comerciales",
+                "OPERATING_612" to "Gastos de operación (612)",
+                "OTHER_EXPENSES" to "Otros gastos clasificados en 6",
+            )
         val STATUS = mapOf("POSTED" to "Contabilizada", "VOIDED" to "Anulada")
         val SECTIONS =
             mapOf(

@@ -117,3 +117,23 @@ The statements are the formal ones installed by `install()` at L12351, which ove
 | Related / Conflicts | BR-FIN-012, BR-FIN-013, BR-TRE-017 |
 | Last reviewed | 2026-12-08 |
 
+### BR-FIN-016: A book or statement by dimension
+| Field | Value |
+|---|---|
+| Statement | The general ledger of an account or of many (UC-FIN-003, UC-FIN-010), the income statement (UC-FIN-004) and the changes in equity (UC-FIN-006) take four optional filters, `regionId`, `branchId`, `costCenterId` and `businessLineId`, all together. A filter keeps the journal lines whose value is the one named; a region keeps the lines of its branches (BR-ORG-001). A line with no value never matches a filter and shows "Sin asignar" (BR-DIM-002). Under a filter "Saldo anterior", the running balance, the totals and the statements' figures are those of the matching lines, the year reset of BR-FIN-007 unchanged, and the comparative column is filtered alike. Such an answer says `filtered`, and the income statement's total for a branch, a cost centre or a business line equals UC-REP-002's row for that value (BR-REP-005). The general ledgers show each line's branch and business line. An unfiltered answer is unchanged to the cent and reads the stored balances; a filtered one reads the journal lines, since no balance is stored per dimension. The balance sheet has no filter (a balance-sheet account rarely carries a dimension). |
+| Source | Prototype V231 (`renderMayor41` L20439, the filter bar L20414, `equityView` L11827), list 18g; the user's deferrals of 2026-11-28 (the income statement by dimension) and 2026-11-30 (the changes in equity by dimension) overturned under the standing decision of 2026-12-11, which the user may put back; the four filters on every reader, not only the business line V231 puts on the income statement, and no balance sheet by dimension (list 18g, decisions 1 to 4) |
+| Status | Draft |
+| Enforced by | UC-FIN-003 (TC-FIN-003-11), UC-FIN-010 (TC-FIN-010-12), UC-FIN-004 (TC-FIN-004-11, TC-FIN-004-13), UC-FIN-006 (TC-FIN-006-06), designed and built 2026-12-12 (slice 18g) |
+| Related / Conflicts | BR-FIN-001, BR-FIN-007, BR-FIN-011, BR-DIM-002, BR-ORG-001, BR-REP-005. Accountant flag 11a-2-B: which equity accounts should carry a dimension |
+| Last reviewed | 2026-12-12 (slice 18g) |
+
+### BR-FIN-017: The income statement's named rows
+| Field | Value |
+|---|---|
+| Statement | Inside three sections of BR-FIN-004 the income statement shows named rows that add up to the section, as V231 does: gross sales, "Ventas de bienes y productos" (accounts under 41101) and "Ingresos por servicios y arrendamientos" (under 41102), and "Otras ventas" for the rest of the section, only when not zero; cost of sales, "Costos de productos" (51101), "Costos de servicios y arrendamientos" (51102) and "Otros costos comerciales" for the rest, only when not zero; operating expenses, "Gastos de operación (612)" and "Otros gastos clasificados en 6" for the rest of the section (family 6 less 612 and the two financial lines of BR-FIN-004), only when not zero. The returns and discounts (4110105, 4110205) are the section "Descuentos y devoluciones sobre ventas" already. The section totals and `IncomeSection` are untouched, so the budgets, the boards and the matrix keep agreeing. |
+| Source | Prototype V231 `finance` (L20785-20797) and `resultRows` (L20838-20852), last definitions; list 18g. The prefixes are V231's and the grouping is Claude's reading of the list's net-sales wording (a gross presentation, the discounts apart, so the rows add up to their section): provisional (P9, `docs/reviews/2026-11-20-prototype-coverage.md`), waiting for the accountant |
+| Status | Draft |
+| Enforced by | UC-FIN-004 (main flow; TC-FIN-004-12), designed and built 2026-12-12 (slice 18g) |
+| Related / Conflicts | BR-FIN-004, BR-FIN-016, BR-REP-005. Provisional P9 |
+| Last reviewed | 2026-12-12 (slice 18g) |
+

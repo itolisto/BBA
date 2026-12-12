@@ -45,6 +45,7 @@
   }
   <bba-date-input class="date" [label]="'reporting.common.from' | translate" [control]="fromControl" name="desde" />
   <bba-date-input class="date" [label]="'reporting.common.to' | translate" [control]="toControl" name="hasta" />
+  <bba-dimension-filter [value]="dimensions()" (changed)="setDimensions($event)" />
 </div>
 
 @if (problem(); as problem) {
@@ -52,6 +53,10 @@
 }
 @if (scope() === 'range' && codesProblem(); as problem) {
   <bba-banner tone="warning" data-testid="codes-problem">{{ 'reporting.generalLedger.codesProblem.' + problem | translate }}</bba-banner>
+}
+
+@if (filtered()) {
+  <bba-banner tone="info" data-testid="filtered">{{ 'reporting.dimensionFilter.filtered' | translate }}</bba-banner>
 }
 
 @if (scope() !== 'account') {
@@ -77,6 +82,8 @@
                 <th scope="col">{{ 'reporting.generalLedger.date' | translate }}</th>
                 <th scope="col">{{ 'reporting.generalLedger.entry' | translate }}</th>
                 <th scope="col" class="hide-xs">{{ 'reporting.common.description' | translate }}</th>
+                <th scope="col" class="hide-xs">{{ 'reporting.generalLedger.branch' | translate }}</th>
+                <th scope="col" class="hide-xs">{{ 'reporting.generalLedger.businessLine' | translate }}</th>
                 <th scope="col" class="num">{{ 'reporting.common.debit' | translate }}</th>
                 <th scope="col" class="num">{{ 'reporting.common.credit' | translate }}</th>
                 <th scope="col" class="num">{{ 'reporting.generalLedger.balance' | translate }}</th>
@@ -85,7 +92,7 @@
             @for (block of book.blocks; track $index) {
               <tbody class="block" [attr.data-code]="block.account.code" [attr.data-continued]="block.continued ? 'true' : null">
                 <tr class="block-head">
-                  <th scope="rowgroup" colspan="6">
+                  <th scope="rowgroup" colspan="8">
                     <span class="head">
                       <span
                         ><span class="mono">{{ block.account.code }}</span> · {{ block.account.name }}</span
@@ -98,7 +105,7 @@
                 </tr>
                 <tr class="computed" data-testid="block-opening">
                   <td class="cell-nowrap">{{ block.continued ? '' : formatDate(from()) }}</td>
-                  <th scope="row" colspan="2">
+                  <th scope="row" colspan="4">
                     {{ (block.continued ? 'reporting.generalLedger.continued' : 'reporting.generalLedger.opening') | translate }}
                   </th>
                   <td class="num"></td>
@@ -116,6 +123,20 @@
                       }
                     </td>
                     <td class="hide-xs">{{ line.description || '' }}</td>
+                    <td class="hide-xs" data-testid="line-branch">
+                      @if (line.branch; as branch) {
+                        <span class="mono">{{ branch.code }}</span> {{ branch.name }}
+                      } @else {
+                        <span class="text-secondary">{{ 'reporting.generalLedger.unassigned' | translate }}</span>
+                      }
+                    </td>
+                    <td class="hide-xs" data-testid="line-business-line">
+                      @if (line.businessLine; as businessLine) {
+                        <span class="mono">{{ businessLine.code }}</span> {{ businessLine.name }}
+                      } @else {
+                        <span class="text-secondary">{{ 'reporting.generalLedger.unassigned' | translate }}</span>
+                      }
+                    </td>
                     <td class="num">{{ amount(line.debit) }}</td>
                     <td class="num">{{ amount(line.credit) }}</td>
                     <td class="num">{{ formatMoney(line.balance) }}</td>
@@ -124,7 +145,7 @@
                 @if (block.totals; as totals) {
                   <tr class="result" data-testid="block-totals">
                     <td class="cell-nowrap">{{ formatDate(to()) }}</td>
-                    <th scope="row" colspan="2">{{ 'reporting.generalLedger.totalsClosing' | translate }}</th>
+                    <th scope="row" colspan="4">{{ 'reporting.generalLedger.totalsClosing' | translate }}</th>
                     <td class="num">{{ formatMoney(totals.debit) }}</td>
                     <td class="num">{{ formatMoney(totals.credit) }}</td>
                     <td class="num">{{ formatMoney(totals.closing) }}</td>
@@ -193,6 +214,8 @@
             <th scope="col">{{ 'reporting.generalLedger.date' | translate }}</th>
             <th scope="col">{{ 'reporting.generalLedger.entry' | translate }}</th>
             <th scope="col" class="hide-xs">{{ 'reporting.common.description' | translate }}</th>
+            <th scope="col" class="hide-xs">{{ 'reporting.generalLedger.branch' | translate }}</th>
+            <th scope="col" class="hide-xs">{{ 'reporting.generalLedger.businessLine' | translate }}</th>
             <th scope="col" class="num">{{ 'reporting.common.debit' | translate }}</th>
             <th scope="col" class="num">{{ 'reporting.common.credit' | translate }}</th>
             <th scope="col" class="num">{{ 'reporting.generalLedger.balance' | translate }}</th>
@@ -201,7 +224,7 @@
         <tbody>
           <tr class="computed" data-testid="opening">
             <td class="cell-nowrap">{{ formatDate(from()) }}</td>
-            <th scope="row" colspan="2">{{ 'reporting.generalLedger.opening' | translate }}</th>
+            <th scope="row" colspan="4">{{ 'reporting.generalLedger.opening' | translate }}</th>
             <td class="num"></td>
             <td class="num"></td>
             <td class="num">{{ formatMoney(ledger.opening) }}</td>
@@ -217,6 +240,20 @@
                 }
               </td>
               <td class="hide-xs">{{ line.description || '' }}</td>
+              <td class="hide-xs" data-testid="line-branch">
+                @if (line.branch; as branch) {
+                  <span class="mono">{{ branch.code }}</span> {{ branch.name }}
+                } @else {
+                  <span class="text-secondary">{{ 'reporting.generalLedger.unassigned' | translate }}</span>
+                }
+              </td>
+              <td class="hide-xs" data-testid="line-business-line">
+                @if (line.businessLine; as businessLine) {
+                  <span class="mono">{{ businessLine.code }}</span> {{ businessLine.name }}
+                } @else {
+                  <span class="text-secondary">{{ 'reporting.generalLedger.unassigned' | translate }}</span>
+                }
+              </td>
               <td class="num">{{ amount(line.debit) }}</td>
               <td class="num">{{ amount(line.credit) }}</td>
               <td class="num">{{ formatMoney(line.balance) }}</td>
@@ -227,7 +264,7 @@
           <tfoot>
             <tr class="result" data-testid="totals">
               <td class="cell-nowrap">{{ formatDate(to()) }}</td>
-              <th scope="row" colspan="2">{{ 'reporting.generalLedger.closing' | translate }}</th>
+              <th scope="row" colspan="4">{{ 'reporting.generalLedger.closing' | translate }}</th>
               <td class="num">{{ formatMoney(ledger.totals.debit) }}</td>
               <td class="num">{{ formatMoney(ledger.totals.credit) }}</td>
               <td class="num">{{ formatMoney(ledger.totals.closing) }}</td>

@@ -1,5 +1,7 @@
 package com.bbacore.reporting.fin
 
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
@@ -108,6 +110,78 @@ internal class FinData(
             .param("from", fromMonth)
             .param("to", toMonth)
             .query { row, _ ->
+                PostingBalance(
+                    account = row.toAccount(),
+                    priorYears = Sides(row.getLong("prior_debit"), row.getLong("prior_credit")),
+                    yearBefore = Sides(row.getLong("before_debit"), row.getLong("before_credit")),
+                    range = Sides(row.getLong("range_debit"), row.getLong("range_credit")),
+                )
+            }.list()
+
+    /**
+     * BR-FIN-016: the ids of [filter] are values of this company's dimensions (another company's id answers 404, ADR-0004). An
+     * inactive value is accepted: a book keeps the history of a value that was closed since.
+     */
+    fun requireExists(filter: DimensionFilter) {
+        listOf(
+            "region" to filter.regionId,
+            "branch" to filter.branchId,
+            "cost_center" to filter.costCenterId,
+            "business_line" to filter.businessLineId,
+        ).forEach { (table, id) ->
+            if (id == null) return@forEach
+            val found =
+                jdbc
+                    .sql("SELECT EXISTS (SELECT 1 FROM $table WHERE tenant_id = :tenant AND id = :id)")
+                    .param("tenant", TenantContext.require())
+                    .param("id", id)
+                    .query(Boolean::class.java)
+                    .single()
+            if (!found) throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+        }
+    }
+
+    /**
+     * [balances] over the months [fromMonth] to [toMonth] of [year] for the lines [filter] keeps (BR-FIN-016): with a filter the
+     * journal lines are read (no stored balance exists per dimension), the same three parts. An empty filter is [balances].
+     */
+    fun balances(
+        year: Int,
+        fromMonth: Int,
+        toMonth: Int,
+        filter: DimensionFilter,
+    ): List<PostingBalance> {
+        if (filter.isEmpty) return balances(year, fromMonth, toMonth)
+        val first = YearMonth.of(year, fromMonth).atDay(1)
+        return filteredBalances(first, YearMonth.of(year, toMonth).atEndOfMonth(), filter)
+    }
+
+    /** [balancesBetween] for the lines [filter] keeps (BR-FIN-016); an empty filter is [balancesBetween]. */
+    fun balancesBetween(
+        from: LocalDate,
+        to: LocalDate,
+        filter: DimensionFilter,
+    ): List<PostingBalance> {
+        require(from.year == to.year && !from.isAfter(to)) { "dates of one fiscal year, in order" }
+        if (filter.isEmpty) return balancesBetween(from, to)
+        return filteredBalances(from, to, filter)
+    }
+
+    /** [FILTERED_BALANCES_SQL] split at the year's first day, [from] and [to]. */
+    private fun filteredBalances(
+        from: LocalDate,
+        to: LocalDate,
+        filter: DimensionFilter,
+    ): List<PostingBalance> =
+        filter
+            .bind(
+                jdbc
+                    .sql(FILTERED_BALANCES_SQL.replace(FILTER_MARK, filter.conditions()))
+                    .param("tenant", TenantContext.require())
+                    .param("yearStart", LocalDate.of(from.year, 1, 1))
+                    .param("from", from)
+                    .param("to", to),
+            ).query { row, _ ->
                 PostingBalance(
                     account = row.toAccount(),
                     priorYears = Sides(row.getLong("prior_debit"), row.getLong("prior_credit")),
@@ -316,6 +390,28 @@ internal class FinData(
             JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id
             JOIN account a ON a.tenant_id = b.tenant_id AND a.id = b.account_id
             WHERE b.tenant_id = :tenant AND (p.year < :year OR (p.year = :year AND p.month <= :to))
+            GROUP BY a.id, a.code, a.name, a.family, a.level
+            ORDER BY a.code
+            """
+
+        private const val FILTER_MARK = "/*filter*/"
+
+        /**
+         * The lines the filter keeps, by account, split into the years before (`:yearStart`), the year's days before `:from` and the
+         * days `:from` to `:to` (BR-FIN-016, slice 18g): `journal_entry_line`'s dimension indexes lead with `tenant_id`.
+         */
+        const val FILTERED_BALANCES_SQL =
+            """
+            SELECT a.id, a.code, a.name, a.family, a.level,
+              coalesce(sum(l.debit) FILTER (WHERE l.entry_date < :yearStart), 0)::bigint AS prior_debit,
+              coalesce(sum(l.credit) FILTER (WHERE l.entry_date < :yearStart), 0)::bigint AS prior_credit,
+              coalesce(sum(l.debit) FILTER (WHERE l.entry_date >= :yearStart AND l.entry_date < :from), 0)::bigint AS before_debit,
+              coalesce(sum(l.credit) FILTER (WHERE l.entry_date >= :yearStart AND l.entry_date < :from), 0)::bigint AS before_credit,
+              coalesce(sum(l.debit) FILTER (WHERE l.entry_date >= :from), 0)::bigint AS range_debit,
+              coalesce(sum(l.credit) FILTER (WHERE l.entry_date >= :from), 0)::bigint AS range_credit
+            FROM journal_entry_line l
+            JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+            WHERE l.tenant_id = :tenant AND l.entry_date <= :to /*filter*/
             GROUP BY a.id, a.code, a.name, a.family, a.level
             ORDER BY a.code
             """

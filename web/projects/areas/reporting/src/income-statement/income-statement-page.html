@@ -9,6 +9,7 @@
 <div class="filters no-print" role="search">
   <bba-months-filter [range]="range()" (changed)="setRange($event)" />
   <bba-compare-filter [comparison]="comparison()" [other]="otherStart()" (changed)="setComparison($event)" />
+  <bba-dimension-filter [value]="dimensions()" (changed)="setDimensions($event)" />
 </div>
 
 @if (!comparisonFits()) {
@@ -24,6 +25,9 @@
   }
   @case ('ready') {
     @if (report(); as report) {
+      @if (report.filtered) {
+        <bba-banner tone="info" data-testid="filtered">{{ 'reporting.dimensionFilter.filtered' | translate }}</bba-banner>
+      }
       <bba-table
         class="statement"
         [class.compared]="!!report.comparative"
@@ -57,6 +61,17 @@
                 <td class="num variation-percent">{{ variation(section.compare?.variationBp) }}</td>
               }
             </tr>
+            @for (group of section.groups ?? []; track group.key) {
+              <tr class="group" [attr.data-group]="group.key">
+                <th scope="row">{{ 'reporting.group.' + group.key | translate }}</th>
+                <td class="num current">{{ formatMoney(group.amount) }}</td>
+                @if (report.comparative) {
+                  <td class="num compared">{{ figure(group.compare?.amount) }}</td>
+                  <td class="num variation">{{ figure(group.compare?.variation) }}</td>
+                  <td class="num variation-percent">{{ variation(group.compare?.variationBp) }}</td>
+                }
+              </tr>
+            }
             @for (row of section.rows; track row.code) {
               <tr class="detail" [attr.data-code]="row.code">
                 <th scope="row">

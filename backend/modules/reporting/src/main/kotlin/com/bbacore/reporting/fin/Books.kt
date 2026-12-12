@@ -5,6 +5,7 @@ import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.list.Cursor
 import com.bbacore.platform.api.list.PageInfo
 import com.bbacore.platform.api.tenant.TenantContext
+import com.fasterxml.jackson.annotation.JsonInclude
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
@@ -60,6 +61,12 @@ internal data class LedgerAccount(
     val accountStatus: String,
 )
 
+/** A dimension value a ledger line carries (BR-FIN-016): its code and name, as the dimension holds them. */
+internal data class LedgerDimension(
+    val code: String,
+    val name: String,
+)
+
 internal data class LedgerLine(
     val entryId: UUID,
     val number: String,
@@ -70,6 +77,10 @@ internal data class LedgerLine(
     val credit: Long,
     /** The account's balance after this line, debit less credit: negative is a creditor balance. */
     val balance: Long,
+    /** The line's branch (BR-FIN-016); null when it carries none, shown "Sin asignar". */
+    val branch: LedgerDimension? = null,
+    /** The line's business line (BR-FIN-016); null when it carries none. */
+    val businessLine: LedgerDimension? = null,
 )
 
 internal data class LedgerTotals(
@@ -86,6 +97,9 @@ internal data class GeneralLedgerResponse(
     val items: List<LedgerLine>,
     val page: PageInfo,
     val totals: LedgerTotals,
+    /** True when a dimension filter was applied (BR-FIN-016); absent from an unfiltered answer. */
+    @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    val filtered: Boolean = false,
 )
 
 /** One line of a book with its entry, for the CSV of UC-FIN-002. */
@@ -242,13 +256,17 @@ internal class BookService(
         to: LocalDate,
         cursor: String?,
         size: Int?,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): GeneralLedgerResponse {
         val account = data.account(accountId) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND) // E1
-        if (size == null) refuseOver(lineCount(accountId, from, to))
-        val opening = opening(account, from)
-        val totals = rangeTotals(accountId, from, to)
-        // The cursor carries the balance after its row, so a page never sums the lines before it; it is bound to the account and range.
-        val scope = "general-ledger|$accountId|$from|$to"
+        data.requireExists(filter)
+        if (size == null) refuseOver(lineCount(accountId, from, to, filter))
+        // With a filter "Saldo anterior" and the totals are those of the matching lines (BR-FIN-016), read from the journal.
+        val opening = if (filter.isEmpty) opening(account, from) else filteredOpening(account, from, filter)
+        val totals = if (filter.isEmpty) rangeTotals(accountId, from, to) else journalTotals(accountId, from, to, filter)
+        // The cursor carries the balance after its row, so a page never sums the lines before it; it is bound to the account, range
+        // and filter.
+        val scope = "general-ledger|$accountId|$from|$to|${filter.scope()}"
         val after =
             cursor?.let { Cursor.decode(it, scope, KEY_PARTS) }?.let { (date, number, line, balance) ->
                 Key(parseDate(date), number, line.toIntOrNull() ?: throw Cursor.invalid(), balance.toLongOrNull() ?: throw Cursor.invalid())
@@ -256,17 +274,23 @@ internal class BookService(
         // The whole order is on the line (its entry's posting order is copied onto it), so a later page is a range of one index.
         val keyset = if (after == null) "" else "AND (l.entry_date, l.posting_seq, l.line_no) > (:afterDate, :afterSeq, :afterLine)"
         var statement =
-            jdbc
-                .sql(
-                    "SELECT l.entry_id, l.entry_number, l.entry_date, l.line_no, coalesce(l.description, e.concept) AS description, " +
-                        "l.debit, l.credit " +
-                        "FROM journal_entry_line l JOIN journal_entry e ON e.tenant_id = l.tenant_id AND e.id = l.entry_id " +
-                        "WHERE l.tenant_id = :tenant AND l.account_id = :account AND l.entry_date BETWEEN :from AND :to $keyset " +
-                        "ORDER BY l.entry_date ASC, l.posting_seq ASC, l.line_no ASC" + if (size == null) "" else " LIMIT :limit",
-                ).param("tenant", TenantContext.require())
-                .param("account", accountId)
-                .param("from", from)
-                .param("to", to)
+            filter.bind(
+                jdbc
+                    .sql(
+                        "SELECT l.entry_id, l.entry_number, l.entry_date, l.line_no, coalesce(l.description, e.concept) AS description, " +
+                            "l.debit, l.credit, br.code AS branch_code, br.name AS branch_name, " +
+                            "bl.code AS line_code, bl.name AS line_name " +
+                            "FROM journal_entry_line l JOIN journal_entry e ON e.tenant_id = l.tenant_id AND e.id = l.entry_id " +
+                            "LEFT JOIN branch br ON br.tenant_id = l.tenant_id AND br.id = l.branch_id " +
+                            "LEFT JOIN business_line bl ON bl.tenant_id = l.tenant_id AND bl.id = l.business_line_id " +
+                            "WHERE l.tenant_id = :tenant AND l.account_id = :account AND l.entry_date BETWEEN :from AND :to " +
+                            "$keyset${filter.conditions()} " +
+                            "ORDER BY l.entry_date ASC, l.posting_seq ASC, l.line_no ASC" + if (size == null) "" else " LIMIT :limit",
+                    ).param("tenant", TenantContext.require())
+                    .param("account", accountId)
+                    .param("from", from)
+                    .param("to", to),
+            )
         if (size != null) statement = statement.param("limit", size + 1)
         if (after != null) {
             statement =
@@ -288,6 +312,8 @@ internal class BookService(
                         debit = row.getLong("debit"),
                         credit = row.getLong("credit"),
                         balance = 0,
+                        branch = row.ledgerDimension("branch_code", "branch_name"),
+                        businessLine = row.ledgerDimension("line_code", "line_name"),
                     )
                 }.list()
         val page = if (size == null) fetched else fetched.take(size)
@@ -322,6 +348,7 @@ internal class BookService(
                     },
                 ),
             totals = LedgerTotals(totals.debit, totals.credit, opening + totals.debit - totals.credit),
+            filtered = !filter.isEmpty,
         )
     }
 
@@ -434,41 +461,75 @@ internal class BookService(
         accountId: UUID?,
         from: LocalDate,
         to: LocalDate,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): DebitCredit {
         val sql =
             if (accountId == null) {
                 "SELECT coalesce(sum(total), 0) AS debit, coalesce(sum(total), 0) AS credit FROM journal_entry " +
                     "WHERE tenant_id = :tenant AND entry_date BETWEEN :from AND :to"
             } else {
-                "SELECT coalesce(sum(debit), 0) AS debit, coalesce(sum(credit), 0) AS credit FROM journal_entry_line " +
-                    "WHERE tenant_id = :tenant AND account_id = :account AND entry_date BETWEEN :from AND :to"
+                "SELECT coalesce(sum(l.debit), 0) AS debit, coalesce(sum(l.credit), 0) AS credit FROM journal_entry_line l " +
+                    "WHERE l.tenant_id = :tenant AND l.account_id = :account AND l.entry_date BETWEEN :from AND :to" +
+                    filter.conditions()
             }
         var statement =
-            jdbc
-                .sql(sql)
-                .param("tenant", TenantContext.require())
-                .param("from", from)
-                .param("to", to)
+            filter.bind(
+                jdbc
+                    .sql(sql)
+                    .param("tenant", TenantContext.require())
+                    .param("from", from)
+                    .param("to", to),
+            )
         if (accountId != null) statement = statement.param("account", accountId)
         return statement.query { row, _ -> DebitCredit(row.getLong("debit"), row.getLong("credit")) }.single()
+    }
+
+    /**
+     * The balance of [account] the day before [from] over the lines [filter] keeps (BR-FIN-016, "Saldo anterior" of a filtered book):
+     * a balance-sheet account from its first line, an income, cost or expense account from the year's first day (BR-FIN-007).
+     */
+    private fun filteredOpening(
+        account: AccountInfo,
+        from: LocalDate,
+        filter: DimensionFilter,
+    ): Long {
+        val start = if (account.carriesAcrossYears) LocalDate.of(1, 1, 1) else LocalDate.of(from.year, 1, 1)
+        return filter
+            .bind(
+                jdbc
+                    .sql(
+                        "SELECT coalesce(sum(l.debit - l.credit), 0)::bigint FROM journal_entry_line l " +
+                            "WHERE l.tenant_id = :tenant AND l.account_id = :account AND l.entry_date >= :start " +
+                            "AND l.entry_date < :from${filter.conditions()}",
+                    ).param("tenant", TenantContext.require())
+                    .param("account", account.id)
+                    .param("start", start)
+                    .param("from", from),
+            ).query(Long::class.java)
+            .single()
     }
 
     private fun lineCount(
         accountId: UUID,
         from: LocalDate,
         to: LocalDate,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): Long =
-        jdbc
-            .sql(
-                // Counted only as far as the export's limit plus one (no order needed: any rows over the limit give the same verdict).
-                "SELECT count(*) FROM (SELECT 1 FROM journal_entry_line " +
-                    "WHERE tenant_id = :tenant AND account_id = :account AND entry_date BETWEEN :from AND :to LIMIT :limit) AS counted",
-            ).param("tenant", TenantContext.require())
-            .param("account", accountId)
-            .param("from", from)
-            .param("to", to)
-            .param("limit", csvMaxLines + 1)
-            .query(Long::class.java)
+        filter
+            .bind(
+                jdbc
+                    .sql(
+                        // Counted only as far as the export's limit plus one (no order needed: any rows over the limit give the same
+                        // verdict).
+                        "SELECT count(*) FROM (SELECT 1 FROM journal_entry_line l " +
+                            "WHERE l.tenant_id = :tenant AND l.account_id = :account AND l.entry_date BETWEEN :from AND :to" +
+                            "${filter.conditions()} LIMIT :limit) AS counted",
+                    ).param("tenant", TenantContext.require())
+                    .param("account", accountId)
+                    .param("from", from)
+                    .param("to", to)
+                    .param("limit", csvMaxLines + 1),
+            ).query(Long::class.java)
             .single()
 
     private fun linesOf(entries: List<UUID>): Map<UUID, List<BookLine>> {
