@@ -89,8 +89,11 @@ internal enum class CustomerField(
     EXEMPTION_DOCUMENT("exemptionDocument", "exemption_document", CustomerFieldKind.TEXT, max = 60, sensitive = true),
     EXEMPTION_VALID_UNTIL("exemptionValidUntil", "exemption_valid_until", CustomerFieldKind.DATE, sensitive = true),
 
-    /** BR-CLI-017 (slice 14f): designated by SAT an IVA withholding agent; audited, not a sensitive change (BR-CLI-004). */
-    VAT_WITHHOLDING_AGENT("vatWithholdingAgent", "vat_withholding_agent", CustomerFieldKind.BOOLEAN, default = false),
+    /**
+     * BR-CLI-017 (slice 14f): designated by SAT an IVA withholding agent; a sensitive change (BR-CLI-004 as revised, the security
+     * review of 2026-12-11): the mark lets every later receipt settle part of a sale without cash, so a second person approves it.
+     */
+    VAT_WITHHOLDING_AGENT("vatWithholdingAgent", "vat_withholding_agent", CustomerFieldKind.BOOLEAN, default = false, sensitive = true),
     RECEIVABLES_ACCOUNT(
         "receivablesAccountId",
         "receivables_account_id",

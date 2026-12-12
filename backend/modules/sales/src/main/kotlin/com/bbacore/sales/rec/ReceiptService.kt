@@ -39,6 +39,7 @@ import com.bbacore.sales.sal.SalPermissions
 import com.bbacore.sales.sal.SaleCollections
 import com.bbacore.sales.sal.SaleCondition
 import com.bbacore.sales.sal.SaleStatus
+import com.bbacore.tax.api.WithholdingParameters
 import com.bbacore.treasury.api.BankAccounts
 import com.bbacore.treasury.api.BankReferences
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -80,6 +81,8 @@ internal class ReceiptService(
     private val returnReads: ReceiptReturnReads,
     /** Since slice 14b: BR-TRE-018, a transfer's or a deposit's reference on its bank account. */
     private val bankReferences: BankReferences,
+    /** Since slice 14f: BR-SAL-035, the IVA agents' rate in force, the ceiling of a withholding. */
+    private val withholdingParameters: WithholdingParameters,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -310,7 +313,7 @@ internal class ReceiptService(
             )
         }
         // Slice 14f (BR-SAL-035): the IVA a customer withholds, under the sales' and the customer's locks.
-        if (withheld > 0) checkWithholdings(command, sales, customer.vatWithholdingAgent)
+        if (withheld > 0) checkWithholdings(command, sales, customer.vatWithholdingAgent, customer.status)
 
         // Step 6, E7 (BR-SAL-017): each application within its sale's balance, read under the sales' locks.
         val collected = collections.collected(sales.keys)
@@ -556,24 +559,31 @@ internal class ReceiptService(
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
 
     /**
-     * Slice 14f (BR-SAL-035), UC-SAL-009 E14..E16 and E3: only a withholding agent's receipt withholds; each withholding at most its
-     * sale's IVA, its certificate dated on or after the sale; no other live receipt withholding the same sale (read under the sales'
-     * locks, which every receipt writer and a return's void take first; `sale_receipts_hold` is the backstop at commit).
+     * Slice 14f (BR-SAL-035), UC-SAL-009 E14..E16 and E3: only an approved (`ACTIVO`) withholding agent's receipt withholds (the mark
+     * is a sensitive change, BR-CLI-004, so it waits for its round; the security review of 2026-12-11); each withholding at most the
+     * IVA agents' rate in force on the receipt's date times its sale's IVA, half up, and never above that IVA (the security review of
+     * 2026-12-11); its certificate dated on or after the sale; no other live receipt withholding the same sale (read under the sales'
+     * locks, which every receipt writer and a return's void take first; `sale_receipts_hold` is the backstop at commit, the law's
+     * rate written in it).
      */
     private fun checkWithholdings(
         command: ReceiptCommand,
         sales: Map<UUID, SaleRow>,
         agent: Boolean,
+        status: String,
     ) {
         if (!agent) throw ApiException(SalErrorCode.SAL_VAT_WITHHOLDING_NOT_AGENT)
+        if (status != CUSTOMER_ACTIVE) throw ApiException(SalErrorCode.SAL_VAT_WITHHOLDING_NOT_AGENT, mapOf("status" to status))
+        val rateBp = withholdingParameters.vatWithholdingRateBp(command.receiptDate)
         val errors = mutableListOf<FieldError>()
         command.applications.forEachIndexed { index, application ->
             val withholding = application.vatWithheld ?: return@forEachIndexed
             val sale = sales.getValue(application.saleId)
-            if (withholding.amount > sale.vatTotal) {
+            val max = minOf(sale.vatTotal, (sale.vatTotal * rateBp + HALF_BASIS) / BASIS)
+            if (withholding.amount > max) {
                 throw ApiException(
-                    SalErrorCode.SAL_VAT_WITHHOLDING_ABOVE_VAT,
-                    mapOf("line" to index + 1, "sale" to sale.number, "vat" to sale.vatTotal),
+                    SalErrorCode.SAL_VAT_WITHHOLDING_ABOVE_RATE,
+                    mapOf("line" to index + 1, "sale" to sale.number, "vat" to sale.vatTotal, "rateBp" to rateBp, "max" to max),
                 )
             }
             if (withholding.certificateDate.isBefore(sale.saleDate)) {
@@ -847,6 +857,9 @@ internal class ReceiptService(
         private const val WITHHOLDING_DESCRIPTION = "IVA retenido por el cliente"
         private const val CASH_DESCRIPTION = "Efectivo"
         private const val MAX_CONCEPT = 200
+        private const val CUSTOMER_ACTIVE = "ACTIVO"
+        private const val BASIS = 10_000L
+        private const val HALF_BASIS = 5_000L
 
         private const val COLUMNS =
             "id, number, status, customer_id, receipt_date, form, bank_account_id, debit_account_id, reference, currency, amount, " +

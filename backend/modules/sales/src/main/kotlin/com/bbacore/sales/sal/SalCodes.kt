@@ -151,8 +151,11 @@ internal enum class SalErrorCode(
     /** BR-SAL-014, BR-SAL-015, BR-SAL-018, BR-COA-007: a system role the sale's or the receipt's posting needs names no account; `params.role`. */
     SAL_SYSTEM_ACCOUNT_MISSING(422),
 
-    /** BR-SAL-035 (slice 14f): a withholding above the sale's IVA (UC-SAL-009 E16); `params.line`, `params.sale`, `params.vat` (cents). */
-    SAL_VAT_WITHHOLDING_ABOVE_VAT(422),
+    /**
+     * BR-SAL-035 (slice 14f): a withholding above the IVA agents' rate in force times the sale's IVA (UC-SAL-009 E16); `params.line`,
+     * `params.sale`, `params.vat` (cents), `params.rateBp`, `params.max` (cents).
+     */
+    SAL_VAT_WITHHOLDING_ABOVE_RATE(422),
 
     /** BR-SAL-035 (slice 14f): a receipt withholds IVA for a customer not marked a withholding agent (UC-SAL-009 E14). */
     SAL_VAT_WITHHOLDING_NOT_AGENT(422),

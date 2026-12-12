@@ -178,7 +178,19 @@ class ReceiptVatWithholdingDatabaseApiTest : SaleTestBase() {
         )
         refused(
             *forge(listOf(Part(plain, 100_000, 4_000)), customer = c.credit),
-            expect = "only a customer marked a withholding agent withholds IVA (BR-SAL-035)",
+            expect = "only an approved (ACTIVO) customer marked a withholding agent withholds IVA (BR-SAL-035)",
+        )
+        // The security review of 2026-12-11: an agent that is not ACTIVO (here stopped, INACTIVO) withholds nothing.
+        c.owner(
+            "UPDATE customer SET status = 'INACTIVO', stop_reason = 'Prueba', stopped_at = now(), version = version + 1 " +
+                "WHERE id = '$agent'",
+        )
+        refused(
+            *forge(listOf(Part(open2, 100_000, 4_000))),
+            expect = "only an approved (ACTIVO) customer marked a withholding agent withholds IVA (BR-SAL-035)",
+        )
+        c.owner(
+            "UPDATE customer SET status = 'ACTIVO', stop_reason = NULL, stopped_at = NULL, version = version + 1 WHERE id = '$agent'",
         )
 
         // The applications' agreement: the sum, the withholdings, the certificate's dates.
@@ -199,9 +211,16 @@ class ReceiptVatWithholdingDatabaseApiTest : SaleTestBase() {
             expect = "a withholding certificate is dated between its sale's date and the receipt's (BR-SAL-035)",
         )
 
-        // What a sale's live receipts hold: one withholding, at most its IVA.
+        // What a sale's live receipts hold: one withholding, at most 15 % of its IVA, half up (the security review of 2026-12-11).
         refused(*forge(listOf(Part(taken, 100_000, 1_000))), expect = "posted receipts withhold its IVA; at most one does (BR-SAL-035)")
-        refused(*forge(listOf(Part(open2, 100_000, vat + 1))), expect = "is above its IVA $vat (BR-SAL-035)")
+        val cap = (vat * 1_500 + 5_000) / 10_000
+        refused(
+            *forge(listOf(Part(open2, 100_000, cap + 1))),
+            expect = "is above 15 % of its IVA $vat, $cap (BR-SAL-035)",
+        )
+        refused(*forge(listOf(Part(open2, 100_000, vat))), expect = "is above 15 % of its IVA $vat, $cap (BR-SAL-035)")
+        val atCap = r.sale(500_000, customer = agent)
+        assertNull(c.ownerError(*forge(listOf(Part(atCap, 100_000, cap)))), "exactly the cap passes")
 
         // The entry: line 2 on the withholding's account, and the entry's total.
         refused(
@@ -234,7 +253,11 @@ class ReceiptVatWithholdingDatabaseApiTest : SaleTestBase() {
                 "WHERE sale_id = '$taken'",
             expect = "an application is written once with its receipt",
         )
-        assertEquals(balance - 100_000 + 500_000, c.balance(agent), "the forged receipt kept, and open2's sale")
+        assertEquals(
+            balance - 100_000 + 500_000 + 500_000 - 100_000,
+            c.balance(agent),
+            "the two forged receipts kept, and open2's and atCap's sales",
+        )
         assertEquals(emptyList<Map<String, Any?>>(), c.drift())
     }
 

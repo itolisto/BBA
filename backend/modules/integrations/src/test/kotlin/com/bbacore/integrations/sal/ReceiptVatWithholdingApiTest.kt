@@ -164,12 +164,31 @@ class ReceiptVatWithholdingApiTest : SaleTestBase() {
         d
             .record(body(c, c.credit, 296_000, listOf(application(notAgent, 300_000, withheld = 4_000))))
             .expectError(422, "SAL_VAT_WITHHOLDING_NOT_AGENT")
-        // E16: above the sale's IVA.
+        // E14 (the security review of 2026-12-11): a mark set through the API sends the customer back to its approval round
+        // (BR-CLI-004), and until a second person approves it no receipt withholds.
+        val marked = c.customer()
+        val markedSale = d.sale(300_000, customer = marked)
+        val version = c.query("SELECT version FROM customer WHERE id = ?", marked).single()["version"].long()
+        signedIn(c.tenant, "customer.read", "customer.update")
+            .patch("/api/v1/customers/$marked", """{"vatWithholdingAgent":true}""", "\"$version\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
         d
-            .record(body(c, customer, 300_000 - vat - 1, listOf(application(sale, 300_000, withheld = vat + 1))))
-            .expectError(422, "SAL_VAT_WITHHOLDING_ABOVE_VAT")
-            .andExpect(jsonPath("$.params.line").value(1))
-            .andExpect(jsonPath("$.params.vat").value(vat))
+            .record(body(c, marked, 296_000, listOf(application(markedSale, 300_000, withheld = 4_000))))
+            .expectError(422, "SAL_VAT_WITHHOLDING_NOT_AGENT")
+            .andExpect(jsonPath("$.params.status").value("PENDIENTE_VALIDACION"))
+        // E16:above the IVA agents' rate in force times the sale's IVA, half up (15 %; the security review of 2026-12-11), and so
+        // above the whole IVA too.
+        val cap = (vat * 1_500 + 5_000) / 10_000
+        for (withheld in listOf(cap + 1, vat)) {
+            d
+                .record(body(c, customer, 300_000 - withheld, listOf(application(sale, 300_000, withheld = withheld))))
+                .expectError(422, "SAL_VAT_WITHHOLDING_ABOVE_RATE")
+                .andExpect(jsonPath("$.params.line").value(1))
+                .andExpect(jsonPath("$.params.vat").value(vat))
+                .andExpect(jsonPath("$.params.rateBp").value(1_500))
+                .andExpect(jsonPath("$.params.max").value(cap))
+        }
         // E5: the money received plus the IVA withheld is the applications' sum.
         d
             .record(body(c, customer, 300_000, listOf(application(sale, 300_000, withheld = 4_000))))
@@ -229,8 +248,8 @@ class ReceiptVatWithholdingApiTest : SaleTestBase() {
                 .fieldErrors(),
         )
         assertEquals(count, d.receiptCount(), "no refusal saved a receipt")
-        // The same receipt within the bounds is recorded: IVA withheld up to the sale's whole IVA.
-        d.record(body(c, customer, 300_000 - vat, listOf(application(sale, 300_000, withheld = vat)))).andExpect(status().isCreated)
+        // The same receipt within the bounds is recorded: IVA withheld up to the cap (the suggestion's amount at most).
+        d.record(body(c, customer, 300_000 - cap, listOf(application(sale, 300_000, withheld = cap)))).andExpect(status().isCreated)
     }
 
     @Test

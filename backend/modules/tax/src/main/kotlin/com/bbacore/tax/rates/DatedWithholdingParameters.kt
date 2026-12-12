@@ -65,7 +65,11 @@ internal class DatedWithholdingParameters(
         /** BR-TAX-025: the tenth business day. Draft, provisional on a-62. */
         const val ISR_DUE_BUSINESS_DAY = 10
 
-        /** BR-TAX-011, a-39 a (provisional): 15 % of the IVA from a total of Q2,500.00 (V231's `vatCandidates122`), from 2026-01-01. */
+        /**
+         * BR-TAX-011, a-39 a (provisional): 15 % of the IVA from a total of Q2,500.00 (V231's `vatCandidates122`), from 2026-01-01. The
+         * rate is also the ceiling of a receipt's withholding (BR-SAL-035), written in the database's `sale_receipts_hold`
+         * (`V20261211250400`): a new row here restates that function in the same change.
+         */
         val VAT_WITHHOLDINGS: List<VatWithholding> = listOf(VatWithholding(LocalDate.of(2026, 1, 1), 250_000L, 1_500L))
 
         /** BR-TAX-009, c-48 a (provisional): Q2,500.00 minimum, 5 % up to Q30,000.00, 7 % above, from 2026-01-01. */

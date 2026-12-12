@@ -563,10 +563,9 @@ class CustomerApiTest : CustomerTestBase() {
     }
 
     @Test
-    fun `TC-CLI-004-16 the withholding agent mark is a change in place, audited (BR-CLI-017)`() {
+    fun `TC-CLI-004-16 the withholding agent mark is a sensitive change, audited (BR-CLI-017, BR-CLI-004)`() {
         val c = Company()
         val id = c.active()
-        val round = c.roundId(id)
         val before = c.version(id).toInt()
         c.assistant
             .get("$path/$id")
@@ -574,13 +573,14 @@ class CustomerApiTest : CustomerTestBase() {
         c
             .patch(id, """{"vatWithholdingAgent":true}""")
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.status").value("ACTIVO"))
+            .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+            .andExpect(jsonPath("$.round.number").value(2))
             .andExpect(jsonPath("$.vatWithholdingAgent").value(true))
             .andExpect(jsonPath("$.version").value(before + 1))
-        assertEquals(round, c.roundId(id), "not a sensitive change (BR-CLI-004)")
+        assertEquals(listOf("APPROVED", "OPEN"), c.rounds(id), "an approved customer goes back to its approval (BR-CLI-004)")
         val event = auditEvents(c.tenant, "customer.update").single()
         assertTrue(event.after!!.contains("vatWithholdingAgent"), event.after)
-        assertTrue(event.after!!.contains("\"restartsApproval\": false"), event.after)
+        assertTrue(event.after!!.contains("\"restartsApproval\": true"), event.after)
         assertEquals(
             true,
             c.query("SELECT vat_withholding_agent FROM customer WHERE id = ?", UUID.fromString(id)).single()["vat_withholding_agent"],
