@@ -160,11 +160,38 @@ internal class SaleNoteController(
     @PostMapping("$PATH/debit")
     @Operation(
         operationId = "requestSaleDebitNote",
-        summary = "UC-SAL-037: Request a debit note on a sale (built in stage 5: refused until then, BR-SAL-041)",
+        summary = "UC-SAL-037: Request a debit note on a sale (a price or quantity understated) for another person to authorise",
+        responses = [
+            ApiResponse(
+                responseCode = "201",
+                description = "The requested note",
+                headers = [
+                    Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
+                    Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),
+                ],
+                content = [Content(schema = Schema(implementation = SaleNoteResponse::class))],
+            ),
+        ],
     )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = SaleDebitNoteRequest::class))])
     fun requestDebit(
+        @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
+        @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
         @RequestBody(required = false) body: JsonNode?,
-    ): ResponseEntity<JsonNode> = notes.requestDebit()
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<JsonNode> {
+        val command = parseDebit(body)
+        val answer =
+            idempotency.run(key, "POST", "$PATH/debit", body, session.userId) {
+                val created = notes.requestDebit(command, session)
+                Created(
+                    201,
+                    mapOf(HttpHeaders.LOCATION to "$PATH/${created.id}", HttpHeaders.ETAG to IfMatch.etag(created.version)),
+                    created,
+                )
+            }
+        return answer.toResponseEntity()
+    }
 
     @RequiresPermission(SalPermissions.SALE_NOTE_AUTHORIZE)
     @PostMapping("$PATH/{id}/authorize")
@@ -267,7 +294,10 @@ internal class SaleNoteController(
             fields.date(NOTE_DATE)?.also {
                 if (it.isAfter(today)) extra += FieldError(NOTE_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to today.toString()))
             }
+        // Stage 5: `AJUSTE` and `NINGUNO` are a debit note's (UC-SAL-037), never a credit note's.
+        if (reasonKind == SaleNoteReason.AJUSTE) extra += FieldError(REASON_KIND, FieldErrorCode.NOT_ALLOWED_VALUE)
         val refund = enumOf<SaleNoteRefund>(fields.string(REFUND_FORM, required = true, maxLength = MAX_ENUM), REFUND_FORM, extra)
+        if (refund == SaleNoteRefund.NINGUNO) extra += FieldError(REFUND_FORM, FieldErrorCode.NOT_ALLOWED_VALUE)
         val bankAccountId = fields.optionalUuid(BANK_ACCOUNT_ID)
         val reference = fields.string(REFERENCE, required = false, maxLength = MAX_REFERENCE, trim = true)
         val coSignatureId = fields.optionalUuid(CO_SIGNATURE_ID)
@@ -289,6 +319,44 @@ internal class SaleNoteController(
             bankAccountId = bankAccountId,
             reference = reference,
             coSignatureId = coSignatureId,
+        )
+    }
+
+    /** UC-SAL-037 E1: every fault of the body in one answer; a debit note has 1 to 50 lines, each with an amount, no goods. */
+    private fun parseDebit(body: JsonNode?): SaleDebitCommand {
+        val extra = mutableListOf<FieldError>()
+        val fields = JsonBody.of(body, SALE_ID, REASON_KIND, REASON, NOTE_DATE, LINES)
+        val today = BusinessDate.today(clock)
+        val saleId = fields.uuid(SALE_ID)
+        val reasonKind = enumOf<SaleNoteReason>(fields.string(REASON_KIND, required = true, maxLength = MAX_ENUM), REASON_KIND, extra)
+        if (reasonKind != null && reasonKind !in DEBIT_REASONS) extra += FieldError(REASON_KIND, FieldErrorCode.NOT_ALLOWED_VALUE)
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
+        val noteDate =
+            fields.date(NOTE_DATE)?.also {
+                if (it.isAfter(today)) extra += FieldError(NOTE_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to today.toString()))
+            }
+        val items = fields.objects(LINES, MAX_LINES, SALE_LINE_NO, AMOUNT)
+        if (items != null && items.isEmpty()) extra += FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_LINES))
+        val seen = mutableSetOf<Int>()
+        val lines =
+            items.orEmpty().mapIndexedNotNull { index, line ->
+                val lineNo = line.integer(SALE_LINE_NO, 1, MAX_LINE_NO)?.toInt()
+                val amount = line.integer(AMOUNT, 1, MAX_AMOUNT)
+                if (lineNo != null && !seen.add(lineNo)) extra += FieldError("$LINES[$index].$SALE_LINE_NO", FieldErrorCode.NOT_UNIQUE)
+                if (lineNo != null && amount != null) SaleNoteLineCommand(lineNo, amount, 0) else null
+            }
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
+        return SaleDebitCommand(
+            saleId = checkNotNull(saleId),
+            reasonKind = checkNotNull(reasonKind),
+            reason = checkNotNull(reason),
+            noteDate = checkNotNull(noteDate),
+            lines = lines,
         )
     }
 
@@ -381,5 +449,8 @@ internal class SaleNoteController(
         const val MAX_AMOUNT = 1_000_000_000_000L
         const val MAX_QUANTITY = 1_000_000_000_000L
         val DATE_FORMAT = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+
+        /** UC-SAL-037: the reasons of a debit note. */
+        val DEBIT_REASONS = setOf(SaleNoteReason.ERROR, SaleNoteReason.AJUSTE)
     }
 }

@@ -65,6 +65,29 @@ internal class SaleNoteDesk(
         by: TestClient = requester,
     ): String = request(body, by).andExpect(status().isCreated).read("$.id")
 
+    /** Slice 15d stage 5 (UC-SAL-037): a debit note's body. */
+    fun debitBody(
+        sale: String,
+        lines: String? = lines(1 to 10_000L),
+        reasonKind: String = "ERROR",
+        date: LocalDate = c.today(),
+        reason: String = "Precio mal facturado",
+        extra: String = "",
+    ): String =
+        """{"saleId":"$sale","reasonKind":"$reasonKind","reason":"$reason","noteDate":"$date"""" +
+            (lines?.let { ""","lines":$it""" } ?: "") + (if (extra.isEmpty()) "" else ",$extra") + "}"
+
+    fun requestDebit(
+        body: String,
+        by: TestClient = requester,
+        key: Map<String, String> = key(),
+    ): ResultActions = by.post("$SALE_NOTES/debit", body, key)
+
+    fun debitRequested(
+        body: String,
+        by: TestClient = requester,
+    ): String = requestDebit(body, by).andExpect(status().isCreated).read("$.id")
+
     fun note(
         id: String,
         by: TestClient = reader,

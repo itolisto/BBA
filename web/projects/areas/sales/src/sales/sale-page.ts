@@ -28,7 +28,7 @@ import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { RECEIPT_TONE } from '../receipt-rules';
-import { SALE_NOTE_TONE, cashNoteOffered, creditNoteOffered } from '../sale-note-rules';
+import { SALE_NOTE_TONE, cashNoteOffered, creditNoteOffered, debitNoteOffered } from '../sale-note-rules';
 import { FEL_TONE, VOID_REASON_LENGTH, collectable, collected, dteOf, isPaid, voidable } from '../sale-rules';
 import { SaleTicketComponent, type TicketIssuer } from './sale-ticket';
 
@@ -124,6 +124,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     data-testid="create-credit-note"
                     [label]="'sales.page.creditNote' | translate"
                     (clicked)="creditNote(s)"
+                  />
+                }
+                @if (debitNoteOffered(s, canNote)) {
+                  <bba-button
+                    variant="outlined"
+                    icon="receipt"
+                    data-testid="create-debit-note"
+                    [label]="'sales.page.debitNote' | translate"
+                    (clicked)="debitNote(s)"
                   />
                 }
                 @if (canVoid && voidableNow()) {
@@ -671,6 +680,7 @@ export class SalePage {
   protected readonly canNote = this.session.can('sale_note.create');
   protected readonly creditNoteOffered = creditNoteOffered;
   protected readonly cashNoteOffered = cashNoteOffered;
+  protected readonly debitNoteOffered = debitNoteOffered;
   /** Slice 15d: the sale's fiscal notes (UC-SAL-035), read after the sale; a failure leaves the section out. */
   protected readonly notes = signal<readonly SaleNoteResponse[]>([]);
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -868,6 +878,11 @@ export class SalePage {
   /** UC-SAL-036: the credit note's request form with this sale chosen. */
   protected creditNote(s: SaleResponse): void {
     void this.router.navigate(['/ventas/notas-de-credito-y-debito/nueva'], { queryParams: { venta: s.id } });
+  }
+
+  /** UC-SAL-037: the debit note's request form with this sale chosen. */
+  protected debitNote(s: SaleResponse): void {
+    void this.router.navigate(['/ventas/notas-de-credito-y-debito/nueva-debito'], { queryParams: { venta: s.id } });
   }
 
   protected noteTone(status: SaleNoteResponse['status']) {

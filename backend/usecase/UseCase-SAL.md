@@ -554,8 +554,8 @@ From prototype-scout, 2026-12-07 (V136; the last definition wins: `quoteAdd` is 
 | UC-SAL-033 | Void a customer note (15c) | `POST /api/v1/customer-notes/{id}/void` | `customer_note.approve` | BR-SAL-036, BR-APR-007, BR-JRN-019 |
 | UC-SAL-034 | List the sales' fiscal notes (15d) | `GET /api/v1/sale-notes` | `sale.read` | BR-SAL-038, BR-APR-005 |
 | UC-SAL-035 | See a sale's fiscal note (15d) | `GET /api/v1/sale-notes/{id}` | `sale.read` | BR-SAL-038, BR-APR-005 |
-| UC-SAL-036 | Request a credit note on a sale (15d) | `POST /api/v1/sale-notes/credit` | `sale_note.create` | BR-SAL-002, BR-SAL-038, BR-SAL-040, BR-SAL-044, BR-TAX-003, BR-NUM-002 |
-| UC-SAL-037 | Request a debit note on a sale (15d, designed; refused in stages 1 to 3) | `POST /api/v1/sale-notes/debit` | `sale_note.create` | BR-SAL-002, BR-SAL-038, BR-SAL-041 |
+| UC-SAL-036 | Request a credit note on a sale (15d) | `POST /api/v1/sale-notes/credit` | `sale_note.create` | BR-SAL-002, BR-SAL-033, BR-SAL-038, BR-SAL-040, BR-SAL-044, BR-TAX-003, BR-NUM-002 |
+| UC-SAL-037 | Request a debit note on a sale (15d stage 5, built) | `POST /api/v1/sale-notes/debit` | `sale_note.create` | BR-SAL-002, BR-SAL-038, BR-SAL-041 |
 | UC-SAL-038 | Authorise a sale's note (15d) | `POST /api/v1/sale-notes/{id}/authorize` | `sale_note.authorize` | BR-SAL-002, BR-SAL-038, BR-SAL-040, BR-APR-002, BR-JRN-016 |
 | UC-SAL-039 | Reject a sale's note (15d) | `POST /api/v1/sale-notes/{id}/reject` | `sale_note.authorize` | BR-SAL-002, BR-APR-002 |
 | UC-SAL-040 | Withdraw a sale's note (15d) | `POST /api/v1/sale-notes/{id}/withdraw` | `sale_note.create` | BR-SAL-002 |
@@ -3617,7 +3617,7 @@ Every refusal changes nothing and takes no number.
 
 **Goal:** A reader sees a customer's advances with what each still holds, to apply one on a sale or follow them.
 
-**Description:** Designed and built with slice 14f stage 3 (2026-12-11, BR-SAL-033, BR-SAL-034). The advances (sales of kind `ANTICIPO`, UC-SAL-003 A18) of the company, each with what its live applications took (those of a sale still `EMITIDA`) and its balance. "Nueva factura" reads it for its customer when it offers "Aplicar anticipo" (UC-SAL-003 A19).
+**Description:** Designed and built with slice 14f stage 3 (2026-12-11, BR-SAL-033, BR-SAL-034). The advances (sales of kind `ANTICIPO`, UC-SAL-003 A18) of the company, each with what its live applications took (those of a sale still `EMITIDA`), what its authorised credit notes returned (UC-SAL-036 A3) and its balance (the total less both). "Nueva factura" reads it for its customer when it offers "Aplicar anticipo" (UC-SAL-003 A19).
 
 | Field | Value |
 |---|---|
@@ -3639,8 +3639,8 @@ Every refusal changes nothing and takes no number.
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Sends `GET /api/v1/customer-advances?customerId=&open=&from=&to=&sort=&page=&size=` |
-| 2 | System | Validates the query (E2) and, in one read-only transaction, reads the company's advances: by default the open ones (`open=true`: `EMITIDA` with a balance above 0), with `open=false` all of them, of the customer named, dated `from`..`to`; each with its live applications summed |
-| 3 | System | Answers `200` with `items` `[{ id, number, saleDate, customer { id, code, legalName }, description, status, felStatus, total, applied, balance }]` sorted by `saleDate` (default ascending), or `number`, then the id, and `hasNext` |
+| 2 | System | Validates the query (E2) and, in one read-only transaction, reads the company's advances: by default the open ones (`open=true`: `EMITIDA` with a balance above 0), with `open=false` all of them, of the customer named, dated `from`..`to`; each with its live applications and its authorised credit notes summed (slice 15d stage 5, UC-SAL-036 A3) |
+| 3 | System | Answers `200` with `items` `[{ id, number, saleDate, customer { id, code, legalName }, description, status, felStatus, total, applied, credited, balance }]` sorted by `saleDate` (default ascending), or `number`, then the id, and `hasNext` |
 
 #### Error Flows
 
@@ -4665,7 +4665,7 @@ Departures of the web, for the user:
 
 **Postconditions (Success):** A `PENDIENTE` note with its number `NCV-<year>-<n>` and its approval round submitted by the requester; nothing posted, no balance changed; an audit event `sale_note.request`.
 
-**Rules:** BR-SAL-002, BR-SAL-038, BR-SAL-040, BR-SAL-044, BR-TAX-003, BR-NUM-002
+**Rules:** BR-SAL-002, BR-SAL-033, BR-SAL-038, BR-SAL-040, BR-SAL-044, BR-TAX-003, BR-NUM-002
 
 #### Main Success Scenario (Basic Flow)
 
@@ -4682,11 +4682,13 @@ Departures of the web, for the user:
 
 **E2: No permission** `AUTH_FORBIDDEN` (403). A sale unknown or of another company: `400 VALIDATION_FAILED` on `saleId`.
 
-**E3: The sale takes no note** [api] `SAL_SALE_NOTE_NOT_ALLOWED` (409) with `params.reason`: `ANNULLED`, `NOT_CERTIFIED`, `ASSET_SALE`, `ADVANCE`, `DEBIT_NOT_BUILT` (UC-SAL-037). (`STOCK_RETURN_NOT_BUILT`, a goods line's refusal of stage 2, is gone: stage 3 returns the stock.)
+**E3: The sale takes no note** [api] `SAL_SALE_NOTE_NOT_ALLOWED` (409) with `params.reason`: `ANNULLED`, `NOT_CERTIFIED`, `ASSET_SALE`, `ADVANCE` (a sale that applied advances, or a debit note on an advance; an advance takes a credit note, A3), `FINAL_CONSUMER` (a debit note, UC-SAL-037) (UC-SAL-037). (`STOCK_RETURN_NOT_BUILT`, a goods line's refusal of stage 2, is gone: stage 3 returns the stock.)
 
 **E4: The refund form** [api] `SAL_SALE_NOTE_REFUND_NOT_ALLOWED` (422, BR-SAL-040) with `params.reason`: `NOT_CREDIT` (`SALDO` on a cash sale), `NOT_PAID` (`EFECTIVO` or `BANCO` on a credit sale: a credit sale refunds to its balance), `ABOVE_BALANCE` (with `params.available`, the open balance less the pending notes), `NOT_CASH_SALE` (`EFECTIVO` on a sale that took no cash in), `CASH_NEEDS_COSIGN` (`EFECTIVO` with no `coSignatureId`), `ABOVE_CASH` (with `params.available`: the cash the sale brought in, or the cash part of a mixed sale, less the earlier cash refunds), `FORM_FIELDS` (the fields of another form), `CASH_AT_THE_TILL` (a cash note authorised from a queue).
 
 **A1: A cash refund at the till** (at Step 1, UC-SAL-036 A1, BR-SAL-040, BR-SAL-042; slice 15d stage 4) `refundForm` `EFECTIVO` needs `cash.operate`, `coSignatureId` (purpose `CREDIT_NOTE`, `POST /auth/co-signatures` with `{saleId, refundForm, total}`, the co-signer holding `sale_note.authorize`) and the requester's open cash session at the sale's branch (`POS_SESSION_REQUIRED` otherwise, shared so a close waits). In the same transaction the proof is consumed, the co-signer approves the note's round and authorises it: `201` with the note `AUTORIZADA`, `cashSessionId` set, its entry credited to the CASH role's account, the session's expected cash lowered by the refund (`cash_session_totals.note_refunds`, frozen at the close). A proof is used once and is for that sale, form and total (`SAL_COSIGNATURE_INVALID`). **A2: A refund to a bank account** `refundForm` `BANCO` needs `bank.read`, `bankAccountId` (active, GTQ) and `reference` (1 to 30 characters, `[A-Za-z0-9/ -]`); the note waits for another person's authorisation (UC-SAL-038) and credits the bank account's ledger account; the bank account is marked used (BR-TRE-008).
+
+**A3: A customer's advance** (at Step 1, UC-SAL-036 A3, BR-SAL-033 as revised; slice 15d stage 5, 2026-12-12, decided under the standing decision of 2026-12-11) a sale of kind `ANTICIPO` (UC-SAL-003 A18) takes a credit note that returns its unused balance, refunded in cash at the till (A1) or to a bank account (A2), never to a customer's balance (an advance is a cash sale: `SALDO` answers `NOT_CREDIT`). Its reason kind is `ERROR` or `DESCUENTO` (an advance has no goods to return, and an unapplied advance is voided whole, UC-SAL-004): `DEVOLUCION` and `ANULACION` answer `400` on `reasonKind`. The note's amount is capped by what the advance still holds: its total less its live applications and its authorised credit notes, the pending ones taken into the lines' room (`SAL_SALE_NOTE_ABOVE_SALE`, E6, `SAL_SALE_NOTE_REFUND_NOT_ALLOWED` `ABOVE_BALANCE` once the applications leave less than the lines' room). Its entry (UC-SAL-038) debits the base to the account the role `CUSTOMER_ADVANCES` names, the IVA to `VAT_DEBIT`'s and credits the cash or the bank, in place of the returns account. A sale that applied advances stays refused (`ADVANCE`, E3, as before); a debit note is refused on an advance (UC-SAL-037 E3). Once a note is authorised on the advance the balance, the list (UC-SAL-026's `credited`) and the sale's `advanceBalance` count it, a later application is cut to what remains (`SAL_ADVANCE_ABOVE_BALANCE`), and the advance's void is refused while a note stands (`SAL_HAS_NOTES`, UC-SAL-004 E20).
 
 **E5: The window** [api] `SAL_SALE_NOTE_WINDOW_CLOSED` (409, BR-TAX-003) with `params.deadline`.
 
@@ -4720,46 +4722,62 @@ Departures of the web, for the user:
 | TC-SAL-036-12 | A note copies its sale, and its DTE is booked as the sale's is (slice 15d) | A requested note on a sale | Owner SQL: a whole note written as the application writes it, with its number and round, but for another customer than its sale's | Refused at commit with the check's text ("a note copies its sale's customer") | | api (database) |
 | TC-SAL-036-13 | The quantity of a return (E9) | The same sale with a service line | 3 001 units; 2 000 pending then 1 001; a goods line with an amount only; a quantity on a discount or a service; neither | `422 SAL_SALE_NOTE_RETURN_ABOVE_SOLD` with `available` 3 000 then 1 000; the others `400 VALIDATION_FAILED`; the amount sent with a quantity is not read | No note for a refused body | api |
 | TC-SAL-036-14 | The database: the lines and the caps | Pending and authorised notes | Owner SQL, the line guard off for the transaction: a goods line with none, a service with some, above what was sold, an annulment short of a unit | Each refused by `sale_note_lines_agree` or `sale_note_caps` with its text | | api (database) |
+| TC-SAL-036-30 | A credit note on a customer's advance (A3) | An advance of 11 200 (base 10 000, IVA 1 200); a requester with `bank.read` | Request a `DEVOLUCION` (400), a `SALDO` (422 `NOT_CREDIT`), 11 201 (422 `SAL_SALE_NOTE_ABOVE_SALE`), then 4 480 `DESCUENTO` to a bank account, authorised by another; an application of 6 721 and of 6 720; one more cent | The entry debits `CUSTOMER_ADVANCES` 4 000 and the IVA debit account 480 and credits the bank 4 480; the advance's balance, on its page and the list, 6 720 then 0; `SAL_ADVANCE_ABOVE_BALANCE` for 6 721; a further note `ABOVE_BALANCE`; the advance's void `SAL_HAS_NOTES`; no drift | The sale's own entry and stock untouched | api |
+| TC-SAL-036-31 | A debit note is refused on an advance (UC-SAL-037 E3) | The same advance | `POST /sale-notes/debit` | `409 SAL_SALE_NOTE_NOT_ALLOWED`, `params.reason` `ADVANCE` | No note | api |
+| TC-SAL-036-32 | The database: the advance's debit account and balance (A3) | An advance with an authorised note of 4 480, a pending one, and an application of 6 720 | Owner SQL: the pending note authorised with the returns account; the application raised by 2 000, then `sale_advance_holds` and `sale_note_caps` | The guard's text for the account; `sale_advance_holds` and `sale_note_caps` each refuse by their own text | Nothing changed | api |
+| TC-SAL-036-33 | A cash refund of an advance at the till (A3, A1) | An advance of 11 200 received in cash; a cashier with an open session of 10 000 and a supervisor's proof for 4 480 | `POST /sale-notes/credit` `EFECTIVO`, `ERROR` | `201` `AUTORIZADA` at once; the session's expected cash 5 520; the entry debits `CUSTOMER_ADVANCES` 4 000 and the IVA 480 and credits the cash 4 480; the advance's balance 6 720 | No drift | api |
+| TC-SAL-036-40 | On screen: an advance's credit note (A3) | The seller issues an advance of Q 112.00; its page | "Crear nota de crédito"; the form | Offers two reasons, an error and a discount, and an open balance of Q 112.00 | The advance voided in `finally` | e2e |
 
 ### UC-SAL-037: Request a debit note on a sale
 
-**Goal:** A seller or accountant asks to charge more on a certified sale (a price or quantity understated).
+**Goal:** A seller or accountant asks to charge more on a certified sale (a price or a quantity understated, an adjustment); another person authorises it and it becomes a receivable of its own.
 
-**Description:** Designed with slice 15d; **not built in stage 2**: the endpoint answers `409 SAL_SALE_NOTE_NOT_ALLOWED` with `params.reason` `DEBIT_NOT_BUILT` (the debit note is a receivable document of its own, stage 4). BR-SAL-041 gives its rules.
+**Description:** Designed with slice 15d, built in stage 5 (2026-12-12; decided under the standing decision of 2026-12-11). The request is UC-SAL-036's with the type `NDV` (series `NDV`, DTE `NDEB`): the sale locked, then its customer `FOR SHARE`, the counter, the round. Its lines name sale lines **that carry a credit** (the sale's entry credited a sales account for them: base plus advance base above 0) and an amount each, IVA included, split at the sale's rate as a credit note's; **there is no cap against the sale's own amounts** (a debit note raises, BR-SAL-044 as revised: the credit notes' caps leave the debit notes out). It carries no refund form (`refundForm` is `NINGUNO`), no co-signature and a reason kind of its own, `ERROR` or `AJUSTE`. It is refused (E3) on the consumer final's sale (`FINAL_CONSUMER`), an advance, a sale that applied advances, an asset sale, and a sale that is not certified; any other sale, cash or credit, takes it, within BR-TAX-003's 60 days. Its due date is its date plus the customer's credit days, stored (`dueDate`). It posts nothing until it is authorised (UC-SAL-038 A1: entry `VE`, line 1 debits the total to the customer's own receivables account, else the RECEIVABLES role's; one credit per line copying the account and dimensions of the sale's credit line for that sale line; the IVA to the IVA debit account; no stock, no cost entry, no returns account). Once authorised and certified it is **collected by receipts** as a sale or a cargo is (`applications[].saleNoteId`, BR-SAL-017 as revised, BR-SAL-041), aged on its due date, shown in the customer's statement (kind `DEBIT_NOTE`, its cancellation `DEBIT_NOTE_VOID`), in the customer's balance and in the sales book (row `NDEB`, positive). BR-SAL-041 gives its rules.
 
 | Field | Value |
 |---|---|
 | Primary Actor | Holder of `sale_note.create` |
-| Trigger | "Nueva nota de débito" (web stage) |
+| Trigger | "Nueva nota de débito" |
 
 **Preconditions:** Permission `sale_note.create`.
 
-**Postconditions (Success):** Designed only.
+**Postconditions (Success):** A pending note `NDV-yyyy-nnnnnn`, its round open; nothing posted.
 
-**Rules:** BR-SAL-002, BR-SAL-038, BR-SAL-041
+**Rules:** BR-SAL-002, BR-SAL-038, BR-SAL-041, BR-SAL-044
+
+**Lock order:** request: the sale, the customer `FOR SHARE`, the `NDV` counter, the round. Authorise: the note, the sale, the customer, the round's decision, the accounts, `Postings.post`. A receipt takes the debit notes it collects `FOR NO KEY UPDATE` in id order **before** the sales, then the cargos, then the customer, so an authorisation (note first) never meets a receipt the other way round; a cheque return and the void of a receipt take them in the same order.
 
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | Web | Sends `POST /api/v1/sale-notes/debit` |
-| 2 | System | Stage 4: requests the note as UC-SAL-036 does, type `NDV` |
+| 1 | Web | Sends `POST /api/v1/sale-notes/debit` with the sale, the reason kind (`ERROR` or `AJUSTE`), the reason, the date and the lines (a sale line and an amount) |
+| 2 | System | Validates the body (E1), locks the sale and the customer, refuses a sale that takes no debit note (E3), a date before the sale or past its window (E4), a line that carries no credit (E1) |
+| 3 | System | Splits each amount, stores the note with its due date, its lines and its round, audits `sale_note.request`, answers `201` with the note |
 
 #### Error Flows
 
-**E1: Not built** [api] `SAL_SALE_NOTE_NOT_ALLOWED` (409) `DEBIT_NOT_BUILT`. **E2: No permission** `AUTH_FORBIDDEN` (403).
+**E1: Invalid body** [api] `VALIDATION_FAILED` (400): `reasonKind` not `ERROR` or `AJUSTE`, no reason, a date after today, 0 or more than 50 lines, an amount out of range, a repeated sale line, a line that is not the sale's or carries no credit, an unknown field. **E2: No permission** `AUTH_FORBIDDEN` (403). **E3: The sale takes no debit note** [api] `SAL_SALE_NOTE_NOT_ALLOWED` (409) with `params.reason`: `FINAL_CONSUMER`, `ADVANCE`, `ASSET_SALE`, `ANNULLED`, `REJECTED`, `NOT_CERTIFIED` (BR-SAL-041). **E4: Window** [api] `SAL_SALE_NOTE_WINDOW_CLOSED` (409) (BR-TAX-003).
 
 #### API Endpoint
 
-`POST /api/v1/sale-notes/debit`: `@RequiresPermission("sale_note.create")`.
+`POST /api/v1/sale-notes/debit`: `@RequiresPermission("sale_note.create")`, `Idempotency-Key`; body `SaleDebitNoteRequest`; answers `201` `SaleNoteResponse` with `ETag`.
 
-**Error codes:** `SAL_SALE_NOTE_NOT_ALLOWED` (409), `AUTH_FORBIDDEN` (403).
+**Error codes:** `VALIDATION_FAILED` (400), `AUTH_FORBIDDEN` (403), `SAL_SALE_NOTE_NOT_ALLOWED` (409), `SAL_SALE_NOTE_WINDOW_CLOSED` (409).
 
 #### Test Cases
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-SAL-037-01 | Refused until stage 4 | A requester | Any body | `409 SAL_SALE_NOTE_NOT_ALLOWED` `DEBIT_NOT_BUILT` | (in TC-SAL-036-03) | api |
+| TC-SAL-037-01 | A debit note requested | A certified credit sale | A body with one line | `201`, `PENDIENTE`, type `NDV`, `NINGUNO`, `dueDate` = date + the customer's credit days, split at the sale's rate | No entry, balance unchanged, audit `sale_note.request` | api |
+| TC-SAL-037-02 | The body and the sale | Several sales | Bad reason kind, no reason, a future date, no lines, a zero amount, a repeated line, a form field, a line of another sale; the consumer final's sale; a voided sale; no permission | `400` field by field; `409 SAL_SALE_NOTE_NOT_ALLOWED` `FINAL_CONSUMER`, `ANNULLED`; `403` | No note created; a credit note refuses `AJUSTE` and `NINGUNO` | api |
+| TC-SAL-037-03 | The sale with a debit note | An authorised debit note | The sale's void | `409 SAL_HAS_NOTES` | | api |
+| TC-SAL-037-10 | The database keeps its shape | A pending debit note | Owner SQL, the guard off: a form other than `NINGUNO`, a credit note's reason, a due date before the note or none; an application on a note not authorised or above its total | Refused with `sale_note_debit_shape_ck` and `sale_note_holds`' texts | | api (database) |
+| TC-SAL-037-11 | The database keeps the sale, the lines and the accounts | A pending debit note and an authorised credit note | Owner SQL: the sale's customer turned into the consumer final; an authorisation with another receivable account; a receipt applied to a credit note; a charged line with no credit | Each refused with `sale_note_insert_check`'s, `sale_note_guard`'s, `sale_note_holds`' and `sale_note_lines_agree`'s text | | api (database) |
+| TC-SAL-037-20 | On screen: request and authorise | A credit sale | The sale's "Crear nota de débito"; no amount, then Q50.00; another person authorises | The form names the sale and has no refund form; refused with no amount; the note waits "Por autorizar", then "Certificada" with "Vence el" | The e2e ends with the note waiting and withdrawn or rejected, so the sale is voidable | e2e |
+| TC-SAL-037-21 | On screen: the list's new debit note | A seller | The list filtered by type NDV, "Nueva nota de débito" | The form opens with no sale chosen | | e2e |
+| TC-SAL-038-33 | The certifier's answers for a debit note | A credit sale | The certifier rejecting; down then up; refusing the cancellation | `ANULADA` / `RECHAZADO` with the entry voided and `stockKept` false; `CERTIFICADO` by the worker; the note standing after a refusal | The customer's balance as before; no drift | api |
+| TC-SAL-012-20 | A cheque on a debit note is returned and the return voided | An authorised debit note and a cheque of part | The return; the return's void | The balance given back, then taken again; no drift; the note not cancellable while the receipt stands | | api |
 
 ### UC-SAL-038: Authorise a sale's note
 
@@ -4799,6 +4817,8 @@ Departures of the web, for the user:
 
 **E7: The stock refuses the return** [api] `INV_MOVEMENT_BEFORE_LAST` (409) when the product's last movement at the branch is later than the day of the authorisation (the clock of the authorisation never is, so only a movement dated later by hand).
 
+**A1: A debit note** (slice 15d stage 5, UC-SAL-037, BR-SAL-041) [api] The authorisation of an `NDV` posts its `VE` entry: line 1 debits the total to the customer's own receivables account, else the RECEIVABLES role's, with the note's dimensions; one credit per note line copies the account and the four dimensions of the sale's credit line for that sale line (the sale's debit lines first, then one credit per line with a base, in line order); the IVA is credited to `VAT_DEBIT`. No goods move, no cost entry and no returns account. The customer's balance rises by the total (a receivable document of its own: the sale's own balance is unchanged). The certifier receives an `NDEB`; a rejection or a cancellation cancels the note, reverses its entry and gives the balance back; **its cancellation is refused while a posted receipt applies to it** (`SAL_HAS_COLLECTIONS` 409). The database proves the entry (`sale_note_debit_agrees`) and the note's receipts (`sale_note_holds`).
+
 #### API Endpoint
 
 `POST /api/v1/sale-notes/{id}/authorize`: synchronous; `@RequiresPermission("sale_note.authorize")`; `If-Match`.
@@ -4821,6 +4841,9 @@ Departures of the web, for the user:
 | TC-SAL-038-14 | Each line returns against its own exit; the annulment takes every unit | A sale with the same product on lines 1 and 3 and another product on line 2 | A return of line 3; then a total annulment | The return's source is the second exit of the product; the annulment's lines are the rest of lines 1 and 2; four cost lines | The stock of both products back; nothing left to credit | api |
 | TC-SAL-038-15 | A note on services only | A service sale | A discount note, authorised | No stock movement, no COST entry | | api |
 | TC-SAL-038-16 | The certifier's rejection | The simulated certifier rejecting | The authorisation of a return | The note `ANULADA` / `RECHAZADO` in the same transaction, the goods out again, both entries reversed | The stock as before | api |
+| TC-SAL-038-30 | A debit note's authorisation (A1) | A pending debit note of Q100.00 on a Q1,000 credit sale | The authoriser; the requester | `200`, `AUTORIZADA`, `CERTIFICADO`; `403` | The entry's three lines (receivable debit, sales credit copied from the sale's, IVA credit), no cost entry, no stock movement, the customer's balance up by Q100.00, the sale's unchanged, no drift | api |
+| TC-SAL-038-31 | A debit note is collected, aged and shown | An authorised debit note | A receipt on `saleNoteId` of part; above the balance; before it is authorised; the note's cancellation with the receipt standing, then after its void | Applied with its balance; `422 SAL_RECEIPT_ABOVE_BALANCE`; `409 SAL_SALE_NOT_COLLECTABLE`; `409 SAL_HAS_COLLECTIONS`, then `200` | The statement shows `DEBIT_NOTE` and its open document; no drift | api |
+| TC-SAL-038-32 | The database keeps the debit note's entry | An authorised debit note | Owner SQL, the guard and the line guards off: a cost entry, an entry total changed, a sales credit moved to another account, an amount changed | Each refused by `sale_note_entry_agrees` with its text | | api (database) |
 | TC-SAL-038-19 | A rejection after the goods were resold keeps the stock | A return authorised while the certifier is down; the shelf emptied; the certifier then rejecting | The worker runs | `ANULADA` / `RECHAZADO`, `stockKept` true; main entry voided, cost entry posted, balance restored, no month hold | The returned quantity still counted (a second return above the sold quantity refused `SAL_SALE_NOTE_RETURN_ABOVE_SOLD`); an amount-only note accepted | api |
 | TC-SAL-041-08 | A cash refund's void puts the cash back | A cash refund at the till, certified | The note's void, then the worker | `ANULADA`, its entry `VOIDED`; the session's expected cash back to the float | | api |
 | TC-SAL-041-07 | A cancellation after the goods were resold is refused first | An authorised and certified return; the shelf emptied | A void asked while the certifier is down, then the worker | The note stays `AUTORIZADA` / `CERTIFICADO` with `fel.cancelRefusalCode` `STOCK_SOLD` | No retry loop | api |
@@ -4937,7 +4960,7 @@ Departures of the web, for the user:
 
 #### Error Flows
 
-**E1: No permission** `AUTH_FORBIDDEN` (403). **E2: Stale** `VERSION_CONFLICT` (412). **E3: The requester or the authoriser** `JRN_VOID_BY_AUTHOR` (422, BR-APR-007). **E4: After its month** [api] `SAL_VOID_WINDOW_CLOSED` (422, `params.until`). **E5: Not authorised, or already cancelled** `SAL_SALE_NOTE_STATUS_INVALID` (409). **E6: The certifier refuses**: the note stands (`200`, `fel.cancelRefusalCode`). **E7: The returned goods were sold since** (BR-SAL-043 terminal outcome): refused before the certifier is asked, the note stands (`200`, `fel.cancelRefusalCode` `STOCK_SOLD`); when the certifier's own cancellation arrives after that, the worker ends the note `ANULADA` / `ANULADO` with `stockKept` true, as UC-SAL-038 E6 does for a rejection.
+**E1: No permission** `AUTH_FORBIDDEN` (403). **E2: Stale** `VERSION_CONFLICT` (412). **E3: The requester or the authoriser** `JRN_VOID_BY_AUTHOR` (422, BR-APR-007). **E4: After its month** [api] `SAL_VOID_WINDOW_CLOSED` (422, `params.until`). **E5: Not authorised, or already cancelled** `SAL_SALE_NOTE_STATUS_INVALID` (409). **E6: The certifier refuses**: the note stands (`200`, `fel.cancelRefusalCode`). **E7: The returned goods were sold since** (BR-SAL-043 terminal outcome): refused before the certifier is asked, the note stands (`200`, `fel.cancelRefusalCode` `STOCK_SOLD`); when the certifier's own cancellation arrives after that, the worker ends the note `ANULADA` / `ANULADO` with `stockKept` true, as UC-SAL-038 E6 does for a rejection. **E8: A debit note a receipt applies to** (slice 15d stage 5, BR-SAL-041) [api] `SAL_HAS_COLLECTIONS` (409, `params.balance`, `params.total`): an `NDV` with a posted receipt applied is not cancelled until the receipt is voided; the certifier is not asked.
 
 #### API Endpoint
 
@@ -4970,6 +4993,18 @@ A customer's receivable documents are its credit sales and, since slice 15c, its
 - **Sale void** (UC-SAL-004): refused with `SAL_HAS_COLLECTIONS` while a posted abono applies to the sale, as for a receipt; the database backs it (`sale_note_applications_tg`).
 - **The cash-flow plan's expected collections** (the projection) subtract a posted abono from a sale's expected collection; a cargo is not part of the projection (a later slice).
 - **UC-REP-004** ("Por atender"): the line "Notas de cliente por aprobar" is not built with the backend (it waits for the note's screens).
+
+### Revision, slice 15d stage 5 (2026-12-12): a receipt applies to a debit note
+
+A sale's debit note (`NDV`, UC-SAL-037, BR-SAL-041) is a receivable document of its own, like a cargo (decided under the standing decision of 2026-12-11, conflict #38). What changes in the existing use cases, behaviour of a receipt on a sale or a cargo unchanged:
+
+- **UC-SAL-009** (record a receipt): an application names `saleId`, `customerNoteId` or `saleNoteId`, exactly one (`VALIDATION_FAILED`, `REQUIRED` or `NOT_UNIQUE` on the line), each document once; a debit note must be `AUTORIZADA` and `CERTIFICADO`, the customer's and dated on or before the receipt (`SAL_SALE_NOT_COLLECTABLE` with `line`), and its balance is read under its lock (`SAL_RECEIPT_ABOVE_BALANCE`); an IVA withholding is refused on it (`VALIDATION_FAILED`, `OUT_OF_RANGE`). The answer's `debitApplications` carry the note (`id`, `number`, `balance`) and the amount. The credit line copies line 1 (the receivable debit) of the note's entry. Lock order: the debit notes in id order, then the sales in id order, then the cargos in id order, then the customer (an authorisation locks the note before its sale, never the other way).
+- **UC-SAL-010**, **UC-SAL-011** and **UC-SAL-012** (voids and the cheque return): the same locks; the return's void re-checks a debit note as collectable with its balance.
+- **UC-SAL-006** (the aging) and **UC-SAL-025** (the statement of account): an authorised debit note is a document with its due date (its date plus the customer's credit days) and the days past it, in the six buckets, the totals and the customer's balance; the statement adds its charge (`DEBIT_NOTE`, on its date) and its cancellation (`DEBIT_NOTE_VOID`), and an open document's `documentType` is also `DEBIT_NOTE`.
+- **UC-SAL-004** (a sale's void): refused with `SAL_HAS_NOTES` while an authorised debit note stands (as for a credit note).
+- **The sales book** (UC-REP-001's sibling, UC-FIN sales book): a debit note is a row of DTE type `NDEB`, its sign positive; a credit note's is `NCRE`, negative.
+- **Margins** (UC-REP-020, UC-REP-021): a debit note's base counts as a negative credit, raising the sales base of its lines.
+- **Not built**: the cash-flow plan's expected collections do not include a debit note's receivable (treasury's api enum would change).
 
 ## Error Codes Used
 

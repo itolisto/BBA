@@ -268,7 +268,7 @@ internal enum class SalErrorCode(
 
     /**
      * BR-SAL-002, BR-SAL-041: no note on this sale; `params.reason`: `ASSET_SALE`, `FINAL_CONSUMER`, `ADVANCE`, `REJECTED`,
-     * `ANNULLED`, `NOT_CERTIFIED`, `DEBIT_NOT_BUILT` (UC-SAL-036 E4, UC-SAL-037).
+     * `ANNULLED`, `NOT_CERTIFIED`, `FINAL_CONSUMER` (UC-SAL-036 E4, UC-SAL-037).
      */
     SAL_SALE_NOTE_NOT_ALLOWED(409),
 

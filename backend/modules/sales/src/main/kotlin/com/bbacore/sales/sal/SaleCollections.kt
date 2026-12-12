@@ -48,6 +48,18 @@ internal class SaleCollections(
             .toMap()
     }
 
+    /** Slice 15d stage 5 (BR-SAL-041): the cents the posted receipts applied to the debit note [noteId], read under its lock. */
+    fun collectedOnNote(noteId: UUID): Long =
+        jdbc
+            .sql(
+                "SELECT coalesce(sum(x.amount), 0) FROM receipt_application x " +
+                    "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id " +
+                    "WHERE x.tenant_id = :tenant AND x.sale_note_id = :note AND r.status = 'CONTABILIZADO'",
+            ).param("tenant", TenantContext.require())
+            .param("note", noteId)
+            .query(Long::class.java)
+            .single()
+
     /** BR-PRL-034 (UC-SAL-004 E18): whether a payroll run holds a live deduction of [saleId], read under the sale's lock. */
     fun hasPayrollDeduction(saleId: UUID): Boolean =
         jdbc

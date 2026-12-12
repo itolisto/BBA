@@ -11,11 +11,11 @@ internal enum class SaleNoteStatus { PENDIENTE, AUTORIZADA, RECHAZADA, RETIRADA,
 /** `sale_note.type`: the credit note (DTE NCRE) and, from stage 5, the debit note (DTE NDEB). */
 internal enum class SaleNoteType { NCV, NDV }
 
-/** `sale_note.reason_kind` (V231 L11772). */
-internal enum class SaleNoteReason { DEVOLUCION, DESCUENTO, ERROR, ANULACION }
+/** `sale_note.reason_kind` (V231 L11772); a debit note's are `ERROR` and `AJUSTE` (a price or a quantity understated, stage 5). */
+internal enum class SaleNoteReason { DEVOLUCION, DESCUENTO, ERROR, ANULACION, AJUSTE }
 
-/** `sale_note.refund_form` (BR-SAL-040): stage 2 builds `SALDO`; `EFECTIVO` and `BANCO` follow in stage 4. */
-internal enum class SaleNoteRefund { SALDO, EFECTIVO, BANCO }
+/** `sale_note.refund_form` (BR-SAL-040): where a credit note's money goes; `NINGUNO` is a debit note's, which refunds nothing. */
+internal enum class SaleNoteRefund { SALDO, EFECTIVO, BANCO, NINGUNO }
 
 /** One line of a credit note as the client sends it: a sale line and its credit, IVA included (cents), and the goods it returns. */
 internal data class SaleNoteLineCommand(
@@ -37,6 +37,15 @@ internal data class SaleNoteCommand(
     val reference: String? = null,
     /** EFECTIVO (BR-SAL-042): the supervisor's co-signature at the till, purpose `CREDIT_NOTE`. */
     val coSignatureId: UUID? = null,
+)
+
+/** UC-SAL-037: a debit note's request, lines each a sale line and the amount it charges, IVA included. */
+internal data class SaleDebitCommand(
+    val saleId: UUID,
+    val reasonKind: SaleNoteReason,
+    val reason: String,
+    val noteDate: LocalDate,
+    val lines: List<SaleNoteLineCommand>,
 )
 
 /** UC-SAL-034 filters. */
@@ -94,6 +103,8 @@ internal data class SaleNoteResponse(
     @field:Schema(description = "Cents") val vat: Long,
     @field:Schema(description = "Cents") val total: Long,
     val refundForm: SaleNoteRefund,
+    @field:Schema(description = "A debit note's due date (BR-SAL-041): its date plus its customer's credit days; null on a credit note")
+    val dueDate: LocalDate?,
     @field:Schema(description = "EFECTIVO: the cash session that counts the refund (BR-SAL-040, BR-POS-001)") val cashSessionId: UUID?,
     @field:Schema(description = "BANCO: the bank account the refund leaves from") val bankAccountId: UUID?,
     @field:Schema(description = "BANCO: the bank's reference of the refund") val reference: String?,
@@ -133,6 +144,21 @@ internal data class SaleNoteRequest(
     @field:Schema(description = "EFECTIVO: the supervisor's co-signature (purpose CREDIT_NOTE, BR-SAL-042); the note is authorised at once")
     val coSignatureId: UUID? = null,
     val lines: List<SaleNoteLineRequest>?,
+)
+
+@Schema(description = "UC-SAL-037: a debit note's request: the sale, why (`ERROR` or `AJUSTE`), when and the lines it charges (1 to 50)")
+internal data class SaleDebitNoteRequest(
+    val saleId: UUID,
+    @field:Schema(allowableValues = ["ERROR", "AJUSTE"]) val reasonKind: String,
+    @field:Schema(maxLength = 500) val reason: String,
+    @field:Schema(type = "string", format = "date") val noteDate: LocalDate,
+    val lines: List<SaleDebitLineRequest>,
+)
+
+@Schema(description = "A sale line and the amount charged on it, IVA included, in cents")
+internal data class SaleDebitLineRequest(
+    val saleLineNo: Int,
+    val amount: Long,
 )
 
 @Schema(description = "A sale line and its credit, IVA included, in cents; the goods it returns in thousandths (stage 3)")

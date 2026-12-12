@@ -17,6 +17,7 @@ import com.bbacore.inventory.api.StockReturnLine
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
+import com.bbacore.ledger.api.PostedLine
 import com.bbacore.ledger.api.PostingCommand
 import com.bbacore.ledger.api.PostingLine
 import com.bbacore.ledger.api.PostingPurpose
@@ -26,6 +27,7 @@ import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.ledger.api.voidByAuthor
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.org.api.DimensionKind
+import com.bbacore.partners.api.CustomerTerms
 import com.bbacore.partners.api.Customers
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
@@ -112,6 +114,8 @@ internal class SaleNoteService(
         val vat: Long,
         val total: Long,
         val refundForm: SaleNoteRefund,
+        /** Slice 15d stage 5 (BR-SAL-041): a debit note's due date; null on a credit note. */
+        val dueDate: LocalDate?,
         val cashSessionId: UUID?,
         val bankAccountId: UUID?,
         val reference: String?,
@@ -261,6 +265,15 @@ internal class SaleNoteService(
                     fieldErrors = listOf(FieldError(SALE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
                 )
         notAllowed(sale)?.let { throw ApiException(SalErrorCode.SAL_SALE_NOTE_NOT_ALLOWED, mapOf("reason" to it)) } // E4
+        // UC-SAL-036 A3 (BR-SAL-033): a customer's advance takes a credit for an error or a discount, in cash or to a bank account; it has
+        // no goods to return and an unapplied advance is voided whole, so no devolution and no annulment.
+        val advance = sale.kind == SaleKind.ANTICIPO
+        if (advance && command.reasonKind !in ADVANCE_REASONS) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = listOf(FieldError("reasonKind", FieldErrorCode.NOT_ALLOWED_VALUE)),
+            )
+        }
         // E5: not before the sale, and BR-TAX-003's 60 days from it.
         if (command.noteDate.isBefore(sale.saleDate)) {
             throw ApiException(
@@ -386,6 +399,17 @@ internal class SaleNoteService(
                 )
             }
         }
+        // UC-SAL-036 A3: the credit is at most what the advance still holds after its live applications (the lines' rooms already take the
+        // pending and authorised notes), read under the advance's lock and proved again by the database (`sale_advance_holds`).
+        if (advance) {
+            val open = rooms.values.sumOf { it.available } - advanceApplied(sale.id)
+            if (total > open) {
+                throw ApiException(
+                    SalErrorCode.SAL_SALE_NOTE_REFUND_NOT_ALLOWED,
+                    mapOf("reason" to "ABOVE_BALANCE", "available" to maxOf(open, 0)),
+                )
+            }
+        }
         val base = priced.sumOf { it.base }
         val vat = priced.sumOf { it.vat }
         // E8: the credit lowers the balance: at most what the sale still owes after the receipts, abonos and live notes (BR-SAL-040).
@@ -501,8 +525,247 @@ internal class SaleNoteService(
         return get(id)
     }
 
-    /** UC-SAL-037: the debit note is built in stage 5; until then it is refused (BR-SAL-041). */
-    fun requestDebit(): Nothing = throw ApiException(SalErrorCode.SAL_SALE_NOTE_NOT_ALLOWED, mapOf("reason" to "DEBIT_NOT_BUILT"))
+    /**
+     * UC-SAL-037 (slice 15d stage 5, BR-SAL-041): a debit note raises what a customer owes on a certified sale. Requested by one person
+     * and authorised by another like a credit note; a receivable document due on its date plus its customer's credit days. Locks: the
+     * sale, then the customer shared (the request changes none of its figures), the `NDV` counter, the round, the insert.
+     */
+    @Transactional
+    fun requestDebit(
+        command: SaleDebitCommand,
+        session: CurrentSession,
+    ): SaleNoteResponse {
+        val sale =
+            reads.find(command.saleId, lock = true)
+                ?: throw ApiException(
+                    GenericErrorCode.VALIDATION_FAILED,
+                    fieldErrors = listOf(FieldError(SALE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
+                )
+        notAllowed(sale, debit = true)?.let { throw ApiException(SalErrorCode.SAL_SALE_NOTE_NOT_ALLOWED, mapOf("reason" to it)) } // E3
+        val customer = checkNotNull(customers.share(sale.customerId)) { "a sale's customer exists (a foreign key)" }
+        if (customer.finalConsumer) { // E3 (BR-CLI-007): never the consumer final's
+            throw ApiException(SalErrorCode.SAL_SALE_NOTE_NOT_ALLOWED, mapOf("reason" to "FINAL_CONSUMER"))
+        }
+        if (command.noteDate.isBefore(sale.saleDate)) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = listOf(FieldError(NOTE_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to sale.saleDate.toString()))),
+            )
+        }
+        val deadline = sale.saleDate.plusDays(WINDOW_DAYS)
+        if (command.noteDate.isAfter(deadline)) {
+            throw ApiException(SalErrorCode.SAL_SALE_NOTE_WINDOW_CLOSED, mapOf("deadline" to deadline.toString()))
+        }
+        // Each line is a line of the sale that carries a credit (its entry credited a sales account for it, BR-SAL-041).
+        val rooms = reads.lines(sale.id).associateBy { it.lineNo }
+        val errors = mutableListOf<FieldError>()
+        command.lines.forEachIndexed { index, line ->
+            val room = rooms[line.saleLineNo]
+            when {
+                room == null -> errors += FieldError("$LINES[$index].$SALE_LINE_NO", FieldErrorCode.REFERENCE_NOT_FOUND)
+                room.base + room.advanceBase <= 0 ->
+                    errors +=
+                        FieldError("$LINES[$index].$SALE_LINE_NO", FieldErrorCode.REFERENCE_NOT_ALLOWED)
+            }
+        }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        val priced =
+            command.lines.map { line ->
+                val amount = checkNotNull(line.amount)
+                val base = splitBase(amount, sale.vatExempt, sale.vatRateBp)
+                Priced(line.saleLineNo, amount, base, amount - base, 0)
+            }
+        val total = priced.sumOf { it.amount }
+        val base = priced.sumOf { it.base }
+        val vat = priced.sumOf { it.vat }
+        val due = command.noteDate.plusDays(customer.creditDays.toLong())
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        val number = numbers.next(DEBIT_SERIES, command.noteDate.year)
+        val round = approvals.submit(Subject(SubjectType.SALE_NOTE, id), session.userId)
+        val dims = sale.dimensions
+        jdbc
+            .sql(
+                "INSERT INTO sale_note (id, tenant_id, number, type, sale_id, customer_id, receiver_nit, " +
+                    "receiver_id_kind, receiver_name, reason_kind, reason, note_date, branch_id, cost_center_id, business_line_id, " +
+                    "project_id, base, vat, total, refund_form, due_date, line_count, current_round_id, " +
+                    "created_at, created_by, updated_at, updated_by) " +
+                    "VALUES (:id, :tenant, :number, 'NDV', :sale, :customer, :nit, :idKind, :name, :reasonKind, :reason, :date, :branch, " +
+                    ":costCenter, :businessLine, :project, :base, :vat, :total, 'NINGUNO', :due, :count, :round, " +
+                    ":now, :user, :now, :user)",
+            ).params(
+                mapOf(
+                    "id" to id,
+                    "tenant" to TenantContext.require(),
+                    "number" to number,
+                    "sale" to sale.id,
+                    "customer" to sale.customerId,
+                    "nit" to sale.receiverNit,
+                    "idKind" to sale.receiverIdKind,
+                    "name" to sale.receiverName,
+                    "reasonKind" to command.reasonKind.name,
+                    "reason" to command.reason,
+                    "date" to command.noteDate,
+                    "branch" to dims[DimensionKind.BRANCH],
+                    "costCenter" to dims[DimensionKind.COST_CENTER],
+                    "businessLine" to dims[DimensionKind.BUSINESS_LINE],
+                    "project" to dims[DimensionKind.PROJECT],
+                    "base" to base,
+                    "vat" to vat,
+                    "total" to total,
+                    "due" to due,
+                    "count" to priced.size,
+                    "round" to round.id,
+                    "now" to now.toSqlTimestamp(),
+                    "user" to session.userId,
+                ),
+            ).update()
+        priced.forEachIndexed { index, line ->
+            jdbc
+                .sql(
+                    "INSERT INTO sale_note_line (tenant_id, note_id, line_no, sale_id, sale_line_no, " +
+                        "quantity_returned, amount, base, vat) " +
+                        "VALUES (:tenant, :note, :lineNo, :sale, :saleLine, 0, :amount, :base, :vat)",
+                ).param("tenant", TenantContext.require())
+                .param("note", id)
+                .param("lineNo", index + 1)
+                .param("sale", sale.id)
+                .param("saleLine", line.saleLineNo)
+                .param("amount", line.amount)
+                .param("base", line.base)
+                .param("vat", line.vat)
+                .update()
+        }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "sale_note.request",
+                entityType = ENTITY,
+                entityId = id,
+                after =
+                    mapOf(
+                        "number" to number,
+                        "status" to SaleNoteStatus.PENDIENTE.name,
+                        "type" to SaleNoteType.NDV.name,
+                        "sale" to sale.number,
+                        "reasonKind" to command.reasonKind.name,
+                        "noteDate" to command.noteDate.toString(),
+                        "dueDate" to due.toString(),
+                        "total" to total,
+                        "lines" to priced.map { mapOf("saleLine" to it.saleLineNo, "amount" to it.amount) },
+                        "reason" to command.reason,
+                    ),
+            ),
+        )
+        return get(id)
+    }
+
+    /**
+     * The authorisation of a debit note (UC-SAL-038 A1): the sale, the customer and the round are locked and decided by [decide]. The
+     * entry debits the total to the customer's receivables account (its own, else the RECEIVABLES role's), credits each line's base
+     * to the account and dimensions of the sale's own credit line for that sale line, and the IVA to the IVA debit account. No stock,
+     * no cost entry, no returns account (BR-SAL-041). The database proves each line (`sale_note_debit_agrees`).
+     */
+    private fun decideDebit(
+        row: Row,
+        sale: SaleRow,
+        customer: CustomerTerms,
+        session: CurrentSession,
+    ): SaleNoteResponse {
+        val receivable =
+            customer.receivablesAccountId
+                ?: systemAccounts.accountFor(ROLE_RECEIVABLES)
+                ?: throw ApiException(SalErrorCode.SAL_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_RECEIVABLES))
+        val vatAccount =
+            if (row.vat > 0) {
+                systemAccounts.accountFor(ROLE_VAT_DEBIT)
+                    ?: throw ApiException(SalErrorCode.SAL_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_VAT_DEBIT))
+            } else {
+                null
+            }
+        val now = clock.instant()
+        // The sale's entry: its debit lines first, then one credit per sale line with a base (BR-SAL-014), in line order.
+        val saleLines = postings.lines(sale.entryId)
+        val debitCount = saleLines.count { it.debit > 0 }
+        val credits = saleLines.filter { it.credit > 0 }.sortedBy { it.lineNo }
+        val ranked = reads.lines(sale.id).filter { it.base + it.advanceBase > 0 }.map { it.lineNo }
+        val noteLines =
+            jdbc
+                .sql("SELECT sale_line_no, base FROM sale_note_line WHERE tenant_id = :tenant AND note_id = :note ORDER BY line_no")
+                .param("tenant", TenantContext.require())
+                .param("note", row.id)
+                .query { rs, _ -> rs.getInt("sale_line_no") to rs.getLong("base") }
+                .list()
+
+        fun line(
+            account: UUID,
+            debit: Long,
+            credit: Long,
+            text: String,
+            copied: PostedLine? = null,
+        ) = PostingLine(
+            accountId = account,
+            debit = debit,
+            credit = credit,
+            description = text.take(MAX_LINE_TEXT),
+            branchId = if (copied != null) copied.branchId else row.branchId,
+            costCenterId = if (copied != null) copied.costCenterId else row.costCenterId,
+            businessLineId = if (copied != null) copied.businessLineId else row.businessLineId,
+            projectId = if (copied != null) copied.projectId else row.projectId,
+        )
+        val lines =
+            listOfNotNull(
+                line(receivable, row.total, 0, "Nota de débito ${row.number} a factura ${sale.number}"),
+            ) +
+                noteLines.map { (saleLineNo, base) ->
+                    val source = credits[ranked.indexOf(saleLineNo)]
+                    line(source.accountId, 0, base, "Nota de débito ${row.number} · línea $saleLineNo", source)
+                } +
+                listOfNotNull(vatAccount?.let { line(it, 0, row.vat, "IVA de la nota ${row.number}") })
+        check(debitCount >= 1) { "a sale's entry debits at least one line" }
+        val entry =
+            postings.post(
+                PostingCommand(
+                    document = DocumentRef(DocumentType.SALE_NOTE, row.id),
+                    purpose = PostingPurpose.MAIN,
+                    type = ENTRY_TYPE,
+                    date = row.noteDate,
+                    concept = "Nota de débito ${row.number} · ${customer.legalName}".take(MAX_CONCEPT),
+                    reference = row.number,
+                    lines = lines,
+                    actor = session.userId,
+                ),
+            )
+        setStatus(
+            row,
+            "status = 'AUTORIZADA', fel_status = 'PENDIENTE', entry_id = :entry, vat_account_id = :vat, " +
+                "receivable_account_id = :receivable, " +
+                "authorised_by = :user, authorised_at = :now",
+            mapOf("entry" to entry.id, "vat" to vatAccount, "receivable" to receivable, "now" to now.toSqlTimestamp()),
+            session,
+            now,
+        )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "sale_note.authorize",
+                entityType = ENTITY,
+                entityId = row.id,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after =
+                    mapOf(
+                        "number" to row.number,
+                        "status" to SaleNoteStatus.AUTORIZADA.name,
+                        "sale" to sale.number,
+                        "total" to row.total,
+                        "entry" to entry.number,
+                        "dueDate" to row.dueDate?.toString(),
+                    ),
+                severity = AuditSeverity.CRITICAL,
+            ),
+        )
+        return get(row.id)
+    }
 
     // ---- UC-SAL-038 ---------------------------------------------------------------------------------------------------------------
 
@@ -533,11 +796,15 @@ internal class SaleNoteService(
         val customer = checkNotNull(customers.lock(row.customerId)) { "a note's customer exists (a foreign key)" }
         // Step 4: the engine applies BR-APR-002, the requester not authorising (E4).
         approvals.approve(row.roundId, session.userId)
-        notAllowed(sale)?.let { throw ApiException(SalErrorCode.SAL_SALE_NOTE_NOT_ALLOWED, mapOf("reason" to it)) } // E5
+        val debit = row.type == SaleNoteType.NDV
+        notAllowed(sale, debit)?.let { throw ApiException(SalErrorCode.SAL_SALE_NOTE_NOT_ALLOWED, mapOf("reason" to it)) } // E5
+        if (row.type == SaleNoteType.NDV) return decideDebit(row, sale, customer, session)
         // E6: what the authorised notes and the receipts left, read again under the sale's lock (BR-SAL-040, BR-SAL-044).
         val authorised = authorisedTotal(sale.id)
-        if (authorised + row.total > sale.total) {
-            throw ApiException(SalErrorCode.SAL_SALE_NOTE_ABOVE_SALE, mapOf("available" to sale.total - authorised))
+        // A customer's advance also holds what its live applications took (UC-SAL-036 A3).
+        val applied = if (sale.kind == SaleKind.ANTICIPO) advanceApplied(sale.id) else 0
+        if (authorised + applied + row.total > sale.total) {
+            throw ApiException(SalErrorCode.SAL_SALE_NOTE_ABOVE_SALE, mapOf("available" to sale.total - authorised - applied))
         }
         val collected = collections.collected(listOf(sale.id))[sale.id] ?: 0
         if (row.refundForm == SaleNoteRefund.SALDO && row.total > sale.total - collected) {
@@ -547,9 +814,11 @@ internal class SaleNoteService(
             )
         }
         // Step 5: the accounts, the roles' now (E7), and the receivable account the sale was issued on.
+        // A credit on a customer's advance debits the CUSTOMER_ADVANCES role's account, which its invoice credited, in place of the returns'.
+        val returnsRole = if (sale.kind == SaleKind.ANTICIPO) ROLE_CUSTOMER_ADVANCES else ROLE_RETURNS
         val returns =
-            systemAccounts.accountFor(ROLE_RETURNS)
-                ?: throw ApiException(SalErrorCode.SAL_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_RETURNS))
+            systemAccounts.accountFor(returnsRole)
+                ?: throw ApiException(SalErrorCode.SAL_SYSTEM_ACCOUNT_MISSING, mapOf("role" to returnsRole))
         val vatAccount =
             if (row.vat > 0) {
                 systemAccounts.accountFor(ROLE_VAT_DEBIT)
@@ -562,6 +831,7 @@ internal class SaleNoteService(
         val receivable =
             when (row.refundForm) {
                 SaleNoteRefund.SALDO -> sale.debitAccountId
+                SaleNoteRefund.NINGUNO -> error("a debit note is decided by decideDebit")
                 SaleNoteRefund.EFECTIVO ->
                     systemAccounts.accountFor(ROLE_CASH)
                         ?: throw ApiException(SalErrorCode.SAL_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_CASH))
@@ -604,7 +874,12 @@ internal class SaleNoteService(
         )
         val lines =
             listOfNotNull(
-                line(returns, row.base, 0, "Nota de crédito ${row.number} · devolución"),
+                line(
+                    returns,
+                    row.base,
+                    0,
+                    "Nota de crédito ${row.number} · ${if (sale.kind == SaleKind.ANTICIPO) "anticipo" else "devolución"}",
+                ),
                 vatAccount?.let { line(it, row.vat, 0, "IVA de la nota ${row.number}") },
                 line(receivable, 0, row.total, "Nota de crédito ${row.number} a factura ${sale.number}${refundText(row)}"),
             )
@@ -764,10 +1039,18 @@ internal class SaleNoteService(
         reads.find(row.saleId, lock = true)
         // Step 6 (BR-SAL-043): goods that came back and were sold since cannot go out again: refused now, the products locked (before
         // the ledger's locks, as every stock writer takes them).
-        stock.saleNoteReturnVoidable(
-            StockDocument(StockDocumentType.SALE_NOTE, id, row.number),
-            now.atZone(BusinessDate.ZONE).toLocalDate(),
-        )
+        if (row.type == SaleNoteType.NDV) {
+            // Stage 5 (BR-SAL-041): a debit note is collected by receipts; while one applies it cannot be cancelled (UC-SAL-041 E7).
+            val collected = collections.collectedOnNote(id)
+            if (collected > 0) {
+                throw ApiException(SalErrorCode.SAL_HAS_COLLECTIONS, mapOf("balance" to row.total - collected, "total" to row.total))
+            }
+        } else {
+            stock.saleNoteReturnVoidable(
+                StockDocument(StockDocumentType.SALE_NOTE, id, row.number),
+                now.atZone(BusinessDate.ZONE).toLocalDate(),
+            )
+        }
         postings.checkVoid(DocumentRef(DocumentType.SALE_NOTE, id), keepDate = true)
         setStatus(
             row,
@@ -914,11 +1197,28 @@ internal class SaleNoteService(
             .divide(BigInteger.valueOf(total).multiply(BigInteger.TWO))
             .toLong()
 
+    /** The live applications' total of the advance [advanceId] (those of a sale still EMITIDA), read under the advance's lock. */
+    private fun advanceApplied(advanceId: UUID): Long =
+        jdbc
+            .sql(
+                "SELECT coalesce(sum(a.amount), 0) AS amount FROM sale_advance_application a " +
+                    "JOIN sale f ON f.tenant_id = a.tenant_id AND f.id = a.sale_id " +
+                    "WHERE a.tenant_id = :tenant AND a.advance_sale_id = :advance AND f.status = 'EMITIDA'",
+            ).param("tenant", TenantContext.require())
+            .param("advance", advanceId)
+            .query { rs, _ -> rs.getLong("amount") }
+            .single()
+
     /** Why no note may be made on [sale] (BR-SAL-002, BR-SAL-044), or null. */
-    private fun notAllowed(sale: SaleRow): String? =
+    private fun notAllowed(
+        sale: SaleRow,
+        debit: Boolean = false,
+    ): String? =
         when {
             sale.assetSale -> "ASSET_SALE"
-            sale.kind == SaleKind.ANTICIPO || sale.advanceApplied > 0 -> "ADVANCE"
+            // A customer's advance takes a credit note (UC-SAL-036 A3, BR-SAL-033) but never a debit note; a sale that applied advances
+            // takes neither.
+            (debit && sale.kind == SaleKind.ANTICIPO) || sale.advanceApplied > 0 -> "ADVANCE"
             sale.felStatus == FelStatus.RECHAZADO -> "REJECTED"
             sale.status == SaleStatus.ANULADA -> "ANNULLED"
             sale.status != SaleStatus.EMITIDA || sale.felStatus != FelStatus.CERTIFICADO -> "NOT_CERTIFIED"
@@ -934,7 +1234,7 @@ internal class SaleNoteService(
                         "sum(x.quantity_returned) AS quantity FROM sale_note_line x " +
                         "JOIN sale_note t ON t.tenant_id = x.tenant_id AND t.id = x.note_id " +
                         // BR-SAL-043: a cancelled note whose goods stayed in stock still counts its returned quantities.
-                        "WHERE x.tenant_id = :tenant AND x.sale_id = :sale AND " +
+                        "WHERE x.tenant_id = :tenant AND x.sale_id = :sale AND t.type = 'NCV' AND " +
                         "(t.status IN ('PENDIENTE', 'AUTORIZADA') OR (t.status = 'ANULADA' AND t.stock_kept)) " +
                         "GROUP BY x.sale_line_no ORDER BY x.sale_line_no",
                 ).param("tenant", TenantContext.require())
@@ -1026,7 +1326,7 @@ internal class SaleNoteService(
 
     private fun refundText(row: Row): String =
         when (row.refundForm) {
-            SaleNoteRefund.SALDO -> ""
+            SaleNoteRefund.SALDO, SaleNoteRefund.NINGUNO -> ""
             SaleNoteRefund.EFECTIVO -> " · reintegro en efectivo"
             SaleNoteRefund.BANCO -> " · reintegro por banco ${row.reference.orEmpty()}"
         }
@@ -1043,7 +1343,7 @@ internal class SaleNoteService(
     ): RefundSource {
         val errors = mutableListOf<FieldError>()
         when (command.refundForm) {
-            SaleNoteRefund.SALDO -> return RefundSource()
+            SaleNoteRefund.SALDO, SaleNoteRefund.NINGUNO -> return RefundSource()
             SaleNoteRefund.EFECTIVO -> {
                 if (PosPermissions.CASH_OPERATE !in session.permissions) {
                     throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PosPermissions.CASH_OPERATE))
@@ -1177,6 +1477,7 @@ internal class SaleNoteService(
             vat = rs.getLong("vat"),
             total = rs.getLong("total"),
             refundForm = SaleNoteRefund.valueOf(rs.getString("refund_form")),
+            dueDate = rs.getObject("due_date", LocalDate::class.java),
             cashSessionId = rs.getObject("cash_session_id", UUID::class.java),
             bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
             reference = rs.getString("reference"),
@@ -1259,6 +1560,7 @@ internal class SaleNoteService(
                 vat = row.vat,
                 total = row.total,
                 refundForm = row.refundForm,
+                dueDate = row.dueDate,
                 cashSessionId = row.cashSessionId,
                 bankAccountId = row.bankAccountId,
                 reference = row.reference,
@@ -1298,9 +1600,13 @@ internal class SaleNoteService(
 
     companion object {
         const val SERIES = "NCV"
+        const val DEBIT_SERIES = "NDV"
+        const val ROLE_RECEIVABLES = "RECEIVABLES"
         const val ENTRY_TYPE = "VE"
         const val ENTITY = "sale_note"
         const val ROLE_RETURNS = "SALES_RETURNS"
+        const val ROLE_CUSTOMER_ADVANCES = "CUSTOMER_ADVANCES"
+        private val ADVANCE_REASONS = setOf(SaleNoteReason.ERROR, SaleNoteReason.DESCUENTO)
         const val ROLE_VAT_DEBIT = "VAT_DEBIT"
         const val ROLE_CASH = "CASH"
         const val ENTITY_TYPE = "SALE_NOTE"
@@ -1324,7 +1630,8 @@ internal class SaleNoteService(
         private const val MAX_LINE_TEXT = 200
         private const val COLUMNS =
             "id, number, type, status, sale_id, customer_id, receiver_nit, receiver_id_kind, receiver_name, reason_kind, reason, " +
-                "note_date, branch_id, cost_center_id, business_line_id, project_id, base, vat, total, refund_form, cash_session_id, " +
+                "note_date, branch_id, cost_center_id, business_line_id, project_id, base, vat, total, refund_form, due_date, " +
+                "cash_session_id, " +
                 "bank_account_id, reference, co_signature_id, current_round_id, " +
                 "authorised_by, authorised_at, entry_id, fel_status, fel_uuid, fel_series, fel_number, fel_certified_at, book_date, " +
                 "fel_reject_code, fel_cancel_refusal_code, fel_cancelled_at, rejection_reason, void_reason, void_requested_by, " +

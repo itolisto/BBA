@@ -149,6 +149,8 @@ internal class CustomerStatementService(
                 CustomerStatementKind.NOTE_ABONO_VOID to "Anulación de nota de abono",
                 CustomerStatementKind.SALE_NOTE to "Nota de crédito",
                 CustomerStatementKind.SALE_NOTE_VOID to "Anulación de nota de crédito",
+                CustomerStatementKind.DEBIT_NOTE to "Nota de débito",
+                CustomerStatementKind.DEBIT_NOTE_VOID to "Anulación de nota de débito",
                 CustomerStatementKind.PAYROLL_DEDUCTION to "Descuento de nómina",
                 CustomerStatementKind.PAYROLL_DEDUCTION_RELEASE to "Anulación de descuento de nómina",
             )
@@ -208,6 +210,17 @@ internal class CustomerStatementService(
                 "FROM sale_note t " +
                 "WHERE t.tenant_id = :tenant AND t.customer_id = :customer AND t.type = 'NCV' AND t.refund_form = 'SALDO' " +
                 "AND t.status = 'ANULADA' AND (t.voided_at $GT BETWEEN :from AND :to " +
+                "UNION ALL " +
+                // Slice 15d stage 5 (BR-SAL-041): an authorised debit note charges its total on its date, its cancellation credits it
+                // back on its own (a note the certifier rejected is never shown, as a sale's).
+                "SELECT t.note_date, t.created_at, 'DEBIT_NOTE', 'DEBIT_NOTE', t.id, t.number, NULL, t.due_date, t.total, 0 " +
+                "FROM sale_note t WHERE t.tenant_id = :tenant AND t.customer_id = :customer AND t.type = 'NDV' " +
+                "AND t.fel_status IS DISTINCT FROM 'RECHAZADO' AND t.status IN ('AUTORIZADA', 'ANULADA') " +
+                "AND t.note_date BETWEEN :from AND :to " +
+                "UNION ALL " +
+                "SELECT (t.voided_at $GT, t.voided_at, 'DEBIT_NOTE_VOID', 'DEBIT_NOTE', t.id, t.number, NULL, t.due_date, 0, t.total " +
+                "FROM sale_note t WHERE t.tenant_id = :tenant AND t.customer_id = :customer AND t.type = 'NDV' " +
+                "AND t.fel_status IS DISTINCT FROM 'RECHAZADO' AND t.status = 'ANULADA' AND (t.voided_at $GT BETWEEN :from AND :to " +
                 "UNION ALL " +
                 // Slice 20f (BR-PRL-034): a payroll deduction credits its amount on the day it was applied, under the run's number with
                 // the pay period as reference; its release charges it back on its own day.

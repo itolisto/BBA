@@ -211,6 +211,7 @@ internal class ReceivablesService(
             .replace("RECEIPT_FILTER", if (customerId != null) "AND r.customer_id = :customer " else "")
             .replace("PAYROLL_FILTER", payrollFilter(customerId))
             .replace("SALE_NOTE_FILTER", if (customerId != null) "AND t.customer_id = :customer " else "")
+            .replace("DEBIT_FILTER", if (customerId != null) "AND d.customer_id = :customer " else "")
             .replace("NOTE_FILTER", if (customerId != null) "AND n.customer_id = :customer " else "")
 
     /** Slice 20f: a deduction of one customer's sales (the sale's customer, not stored on the deduction). */
@@ -252,7 +253,7 @@ internal class ReceivablesService(
         const val AGGREGATE_TEMPLATE =
             "WITH paid AS (" +
                 "SELECT doc_id, sum(amount) AS amount FROM (" +
-                "SELECT coalesce(x.sale_id, x.customer_note_id) AS doc_id, x.amount FROM receipt_application x " +
+                "SELECT coalesce(x.sale_id, x.customer_note_id, x.sale_note_id) AS doc_id, x.amount FROM receipt_application x " +
                 "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id " +
                 "WHERE x.tenant_id = :tenant AND r.receipt_date <= :asOf RECEIPT_FILTER" +
                 "AND (r.status IN ('CONTABILIZADO', 'DEVUELTO') " +
@@ -297,6 +298,16 @@ internal class ReceivablesService(
                 "(n.status = 'ANULADA' AND (n.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
                 "AND n.amount - coalesce(pd.amount, 0) > 0 " +
                 "NOTE_FILTER" +
+                "UNION ALL " +
+                // Slice 15d stage 5 (BR-SAL-041): an authorised debit note is an open document of its total, due on its own date; one the
+                // certifier rejected never appears, as a sale's.
+                "SELECT d.customer_id, d.id, d.number, d.note_date, d.due_date, d.total, d.total - coalesce(pd.amount, 0), " +
+                ":asOf - d.due_date, 'DEBIT_NOTE' FROM sale_note d LEFT JOIN paid pd ON pd.doc_id = d.id " +
+                "WHERE d.tenant_id = :tenant AND d.type = 'NDV' AND d.note_date <= :asOf AND d.fel_status IS DISTINCT FROM 'RECHAZADO' " +
+                "AND (d.status = 'AUTORIZADA' OR " +
+                "(d.status = 'ANULADA' AND (d.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
+                "AND d.total - coalesce(pd.amount, 0) > 0 " +
+                "DEBIT_FILTER" +
                 "), agg AS (" +
                 "SELECT customer_id, count(*) AS sale_count, sum(balance) AS total, " +
                 "coalesce(sum(balance) FILTER (WHERE days <= 0), 0) AS current_, " +

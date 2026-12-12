@@ -118,6 +118,7 @@ internal class SaleNoteFelRecorder(
             jdbc
                 .sql(
                     "SELECT n.number, n.note_date, n.sale_id, n.receiver_nit, n.receiver_id_kind, n.receiver_name, n.vat, n.total, " +
+                        "n.type, " +
                         "s.vat_exempt, s.currency FROM sale_note n JOIN sale s ON s.tenant_id = n.tenant_id AND s.id = n.sale_id " +
                         "WHERE n.tenant_id = :tenant AND n.id = :id",
                 ).param("tenant", tenant)
@@ -135,7 +136,7 @@ internal class SaleNoteFelRecorder(
                         items = emptyList(),
                         total = rs.getLong("total"),
                         vat = rs.getLong("vat"),
-                        type = "NCRE",
+                        type = if (rs.getString("type") == "NDV") "NDEB" else "NCRE",
                         relatedReference = rs.getObject("sale_id", UUID::class.java),
                     )
                 }.single()

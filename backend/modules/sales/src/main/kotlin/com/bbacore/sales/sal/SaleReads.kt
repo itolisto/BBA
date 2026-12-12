@@ -290,6 +290,7 @@ internal class SaleReads(
         val sessions = cashSessions.refs(rows.mapNotNull { it.cashSessionId }.distinct())
         val quotes = quoteNumbers(rows.mapNotNull { it.quoteId }.distinct())
         val used = advances.used(rows.filter { it.kind == SaleKind.ANTICIPO }.map { it.id })
+        val credited = advances.credited(rows.filter { it.kind == SaleKind.ANTICIPO }.map { it.id })
         val plans = payrollPlans(rows.filter { it.condition == SaleCondition.CREDITO }.map { it.id })
         val people =
             actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidRequestedBy } + rows.mapNotNull { it.voidedBy }).toSet())
@@ -363,7 +364,7 @@ internal class SaleReads(
                     if (row.kind != SaleKind.ANTICIPO) {
                         null
                     } else if (row.status == SaleStatus.EMITIDA) {
-                        row.total - (used[row.id]?.amount ?: 0)
+                        row.total - (used[row.id]?.amount ?: 0) - (credited[row.id] ?: 0)
                     } else {
                         0
                     },

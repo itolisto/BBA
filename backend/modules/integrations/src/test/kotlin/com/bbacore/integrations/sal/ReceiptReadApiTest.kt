@@ -53,6 +53,8 @@ class ReceiptReadApiTest : SaleTestBase() {
                 "voidedBy",
                 "applications",
                 "noteApplications",
+                // 15d stage 5 (UC-SAL-009): the debit notes the receipt collects, on its page only.
+                "debitApplications",
                 // 10a-2 (UC-SAL-011): the live return, and every return on the receipt's page only.
                 "return",
                 "returns",

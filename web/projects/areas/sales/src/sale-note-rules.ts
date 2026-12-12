@@ -1,4 +1,11 @@
-import type { SaleNoteLineRequest, SaleNoteRequest, SaleNoteResponse, SaleResponse } from '@bba/api';
+import type {
+  SaleDebitLineRequest,
+  SaleDebitNoteRequest,
+  SaleNoteLineRequest,
+  SaleNoteRequest,
+  SaleNoteResponse,
+  SaleResponse
+} from '@bba/api';
 import type { StatusTone } from '@bba/ui';
 import { dateFilterOf, idFilterOf, pageOf } from './sale-rules';
 
@@ -214,6 +221,8 @@ export interface RoomNoteLine {
 
 export interface RoomNote {
   readonly status: SaleNoteStatus;
+  /** A debit note raises what is owed and takes no room of a line (BR-SAL-044 as revised); absent means a credit note. */
+  readonly type?: SaleNoteType;
   readonly lines: readonly RoomNoteLine[];
 }
 
@@ -246,6 +255,7 @@ export function lineRooms(lines: readonly RoomSaleLine[], notes: readonly RoomNo
   const amounts = new Map<number, number>();
   const quantities = new Map<number, number>();
   for (const note of notes) {
+    if (note.type === 'NDV') continue;
     if (note.status !== 'PENDIENTE' && note.status !== 'AUTORIZADA') continue;
     for (const line of note.lines) {
       amounts.set(line.saleLineNo, (amounts.get(line.saleLineNo) ?? 0) + line.amount);
@@ -327,21 +337,19 @@ export type NoteRefund =
 export const REFERENCE_PATTERN = /^[A-Za-z0-9/ -]{1,30}$/;
 
 /**
- * Whether the sale's page offers "Crear nota de crédito" for a cash sale (UC-SAL-036 A1, A2): a live, certified cash sale of goods or
- * services, not a fixed-asset sale, not an advance, to a holder of `sale_note.create`. The API decides.
+ * Whether the sale's page offers "Crear nota de crédito" for a cash sale (UC-SAL-036 A1, A2, A3): a live, certified cash sale of goods or
+ * services or a customer's advance, not a fixed-asset sale, to a holder of `sale_note.create`. The API decides.
  */
 export function cashNoteOffered(
   sale: Pick<SaleResponse, 'status' | 'felStatus' | 'condition' | 'kind' | 'assetSale'>,
   canCreate: boolean
 ): boolean {
-  return (
-    canCreate &&
-    sale.status === 'EMITIDA' &&
-    sale.felStatus === 'CERTIFICADO' &&
-    sale.condition === 'CONTADO' &&
-    sale.kind === 'VENTA' &&
-    !sale.assetSale
-  );
+  return canCreate && sale.status === 'EMITIDA' && sale.felStatus === 'CERTIFICADO' && sale.condition === 'CONTADO' && !sale.assetSale;
+}
+
+/** The reasons a credit note on [kind] of sale takes (UC-SAL-036 A3): a customer's advance has no goods and is not annulled by a note. */
+export function noteReasonsFor(kind: SaleResponse['kind'] | undefined): readonly SaleNoteReasonKind[] {
+  return kind === 'ANTICIPO' ? SALE_NOTE_REASONS.filter((reason) => reason === 'DESCUENTO' || reason === 'ERROR') : SALE_NOTE_REASONS;
 }
 
 /**
@@ -445,4 +453,73 @@ export function rowOfRefusal(
 export function linePath(path: string): { index: number | null; field: string } {
   const match = /^lines\[(\d+)\]\.(\w+)$/.exec(path);
   return match ? { index: Number(match[1]), field: match[2] } : { index: null, field: path };
+}
+
+// ---- The debit note's request form (UC-SAL-037, slice 15d stage 5) --------------------------------------------------------------------
+
+/** The reasons a debit note is requested for (UC-SAL-037): a mistake in the price or quantity, or an adjustment. */
+export const DEBIT_NOTE_REASONS: readonly SaleNoteReasonKind[] = ['ERROR', 'AJUSTE'];
+
+/**
+ * Whether the sale's page offers "Crear nota de débito" (UC-SAL-037 E3, BR-SAL-041): a live, certified sale, cash or credit, of goods
+ * or services, that is no asset sale, no advance, applied no advance and is not the consumer final's, to a holder of `sale_note.create`.
+ * The API decides.
+ */
+export function debitNoteOffered(
+  sale: Pick<SaleResponse, 'status' | 'felStatus' | 'kind' | 'assetSale' | 'advanceApplied'> & {
+    receiver: Pick<SaleResponse['receiver'], 'idKind'>;
+  },
+  canCreate: boolean
+): boolean {
+  return (
+    canCreate &&
+    sale.status === 'EMITIDA' &&
+    sale.felStatus === 'CERTIFICADO' &&
+    sale.kind === 'VENTA' &&
+    !sale.assetSale &&
+    sale.advanceApplied === 0 &&
+    sale.receiver.idKind !== 'CF'
+  );
+}
+
+/** A line the user typed: the amount charged on a sale line, IVA included, in cents. */
+export interface DraftDebitLine {
+  readonly saleLineNo: number;
+  readonly amount: number | null;
+}
+
+/** The sale lines a debit note may charge: those that carry a credit (their base is above 0, UC-SAL-037). */
+export function debitableLines(sale: Pick<SaleResponse, 'lines'>): { lineNo: number; net: number }[] {
+  return (sale.lines ?? []).filter((line) => line.base > 0).map((line) => ({ lineNo: line.lineNo, net: line.base + line.vat }));
+}
+
+/**
+ * The body of `POST /sale-notes/debit` (UC-SAL-037): the lines with an amount typed. There is no cap against the sale (a debit note
+ * raises what is owed, BR-SAL-044 as revised). `rows` maps each sent line to the draft's index (the API's `lines[n]`).
+ */
+export function debitBody(
+  header: { readonly saleId: string; readonly reasonKind: 'ERROR' | 'AJUSTE'; readonly reason: string; readonly noteDate: string },
+  lines: readonly DraftDebitLine[]
+): { body: SaleDebitNoteRequest; rows: number[] } {
+  const sent: SaleDebitLineRequest[] = [];
+  const rows: number[] = [];
+  lines.forEach((line, index) => {
+    if (line.amount === null || line.amount <= 0) return;
+    sent.push({ saleLineNo: line.saleLineNo, amount: line.amount });
+    rows.push(index);
+  });
+  return {
+    body: { saleId: header.saleId, reasonKind: header.reasonKind, reason: header.reason.trim(), noteDate: header.noteDate, lines: sent },
+    rows
+  };
+}
+
+/** What the debit note would charge: the sum of the amounts typed. */
+export function debitTotal(lines: readonly DraftDebitLine[]): number {
+  return lines.reduce((sum, line) => sum + (line.amount !== null && line.amount > 0 ? line.amount : 0), 0);
+}
+
+/** A debit note's due date: its date plus the customer's credit days (UC-SAL-037), shown on the note's page. */
+export function debitDueDate(noteDate: string, creditDays: number): string {
+  return addDays(noteDate, Math.max(0, creditDays));
 }
