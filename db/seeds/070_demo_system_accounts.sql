@@ -43,6 +43,8 @@
 -- side (BR-TRE-005, the user's N-9 b1) and to an invoice's expense lines (BR-PAY-009). 211020203 "ISR empleados" waits for payroll.
 -- Since slice 14c-1 (2026-12-11, BR-PAY-045, a-52 a): ADVANCES names V41's 112040105 "Cuentas por Liquidar", where supplier, import and
 -- employee advances live from their payment to their settlement; provisional until the accountant answers a-52.
+-- Since slice 14e (2026-12-11, BR-POS-015, a-46 a): CASH_IN_TRANSIT names V41's 111020115 "Depositos en transito", where a cash
+-- session's deposit waits for treasury's confirmation from the bank's statement line; provisional until the accountant answers a-46.
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -118,7 +120,8 @@ BEGIN
       ('ISR_PAYABLE', '211020202'), ('ISR_ANNUAL_PAYABLE', '211020205'), ('ISR_PREPAYMENT', '112020103'),
       ('ISO_PAYABLE', '211020209'), ('VAT_SPECIAL_WITHHELD', '211020206'),
       ('ISR_WITHHELD', '211020204'),
-      ('ADVANCES', '112040105')
+      ('ADVANCES', '112040105'),
+      ('CASH_IN_TRANSIT', '111020115')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code
     ORDER BY v.role

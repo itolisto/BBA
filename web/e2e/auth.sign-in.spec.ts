@@ -91,6 +91,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'price-changes',
       // 21a (UC-BIL-012, UC-BIL-013): "Facturación masiva", for billing.read, last in Ventas.
       'batch-billing',
+      // 14e (UC-POS-021..023): "Depósitos en tránsito", for bank.reconcile or cash.read.
+      'deposits-in-transit',
       'bank-accounts',
       'bank-movements',
       // 10a (UC-TRE-010, UC-TRE-016): the bank reconciliation and the card settlements.

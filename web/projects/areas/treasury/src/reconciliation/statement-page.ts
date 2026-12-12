@@ -57,6 +57,7 @@ import {
 } from '../reconciliation-rules';
 import { MovementDialog, type MovementDialogData } from '../movements/movement-dialog';
 import { SettlementDialog, type SettlementDialogData } from '../settlements/settlement-dialog';
+import { ConfirmDepositDialog, type ConfirmDepositDialogData, type ConfirmDepositResult } from '../deposits/confirm-deposit-dialog';
 import { CloseDialog, type CloseDialogData } from './close-dialog';
 import { LineCorrectionDialog, type LineCorrectionDialogData, type LineCorrectionResult } from './line-correction-dialog';
 import { LineRefundDialog, type LineRefundDialogData, type LineRefundResult } from './line-refund-dialog';
@@ -141,6 +142,8 @@ export class StatementPage {
   protected readonly canReturn = this.canReconcile && this.session.can('receipt.read') && this.session.can('receipt.return');
   /** UC-PAY-033 A1 (slice 14c-1 stage d): an advance's refund recorded from a line above zero, through purchasing's endpoint. */
   protected readonly canRefund = this.canReconcile && this.session.can('advance.read') && this.session.can('advance_refund.create');
+  /** Slice 14e (UC-POS-021 A2): a deposit in transit confirmed from a credit line; the list of deposits needs bank.reconcile too. */
+  protected readonly canConfirmDeposit = this.canReconcile;
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly lines = signal<Page<StatementLineResponse>>({ state: 'loading' });
@@ -618,6 +621,24 @@ export class StatementPage {
     );
     if (saved) {
       this.toast.success('treasury.statementPage.refundRecorded', { number: saved.number, entry: saved.entry });
+      this.toggleLine(line, false);
+    }
+    await this.reload();
+  }
+
+  /** UC-POS-021 A2: a deposit in transit confirmed from a credit line, matched with it at once. */
+  protected async confirmDeposit(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
+    const saved = await firstValueFrom(
+      this.dialog
+        .open<ConfirmDepositDialog, ConfirmDepositDialogData, ConfirmDepositResult>(ConfirmDepositDialog, {
+          ...dialogSize('md'),
+          data: { mode: 'fromLine', line: { bankAccountId: s.bankAccount.id, ...this.lineData(s, line) } },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (saved) {
+      this.toast.success('treasury.deposits.confirmed', { slip: saved.slip, entry: saved.entry });
       this.toggleLine(line, false);
     }
     await this.reload();

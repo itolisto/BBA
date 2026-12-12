@@ -104,6 +104,7 @@ internal class CashDepositCorrectionService(
         val entryId: UUID,
         val depositDate: LocalDate,
         val createdBy: UUID,
+        val inTransit: Boolean,
     )
 
     private class Locked(
@@ -480,7 +481,7 @@ internal class CashDepositCorrectionService(
             jdbc
                 .sql(
                     "SELECT id, bank_account_id, debit_account_id, amount, slip_reference, status, " +
-                        "entry_id, deposit_date, created_by FROM cash_deposit " +
+                        "entry_id, deposit_date, created_by, in_transit FROM cash_deposit " +
                         "WHERE tenant_id = :tenant AND id = :id AND cash_session_id = :session FOR NO KEY UPDATE",
                 ).param("tenant", TenantContext.require())
                 .param("id", depositId)
@@ -496,6 +497,7 @@ internal class CashDepositCorrectionService(
                         entryId = rs.getObject("entry_id", UUID::class.java),
                         depositDate = rs.getObject("deposit_date", LocalDate::class.java),
                         createdBy = rs.getObject("created_by", UUID::class.java),
+                        inTransit = rs.getBoolean("in_transit"),
                     )
                 }.optional()
                 .orElse(null) ?: throw notFound()
@@ -503,6 +505,8 @@ internal class CashDepositCorrectionService(
         if (!voiding && deposit.createdBy == session.userId) {
             throw ApiException(PosErrorCode.POS_CORRECTION_SAME_PERSON, mapOf("role" to ROLE_DEPOSIT_AUTHOR))
         }
+        // E7 (slice 14e, BR-POS-009 as revised): a deposit in transit is confirmed (UC-POS-021), never corrected.
+        if (!voiding && deposit.inTransit) throw ApiException(PosErrorCode.POS_DEPOSIT_IN_TRANSIT)
         if (!voiding && deposit.status != CashDepositStatus.PENDIENTE_CONCILIACION) {
             throw ApiException(PosErrorCode.POS_DEPOSIT_STATUS_INVALID, mapOf("status" to deposit.status.name)) // E7
         }

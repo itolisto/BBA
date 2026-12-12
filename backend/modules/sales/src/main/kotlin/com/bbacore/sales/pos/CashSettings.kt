@@ -39,6 +39,8 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.JsonNode
 import java.time.Clock
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 
@@ -216,6 +218,9 @@ internal class CashSettingsController(
  * through `cash_session_review_idx`; with `lock` the close holds the period's row and a close to review holds it shared
  * (`Postings.checkPeriod`), so one waits for the other. `POS_SESSIONS_OPEN` (slice 13a): the sessions opened in the month still
  * `ABIERTA`, through `cash_session_opening_date_idx`; an opening takes no period lock and is read as committed.
+ * `POS_DEPOSITS_IN_TRANSIT` (slice 14e, BR-PER-008, a warning): the deposits still `EN_TRANSITO` now dated on or before the month's
+ * last day, with the oldest's age in days at that day, through `cash_deposit_status_date_idx`; a deposit confirmed since, even in a
+ * later month, no longer warns (its confirmation's entry carries the transit account's balance from there).
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -232,19 +237,46 @@ internal class CashSessionPeriodChecks(
                     "SELECT (SELECT count(*) FROM cash_session WHERE tenant_id = :tenant AND status = 'EN_REVISION' " +
                         "AND close_date BETWEEN :first AND :last) AS in_review, " +
                         "(SELECT count(*) FROM cash_session WHERE tenant_id = :tenant AND status = 'ABIERTA' " +
-                        "AND opening_date BETWEEN :first AND :last) AS still_open",
+                        "AND opening_date BETWEEN :first AND :last) AS still_open, " +
+                        "(SELECT count(*) FROM cash_deposit WHERE tenant_id = :tenant AND status = 'EN_TRANSITO' " +
+                        "AND deposit_date <= :last) AS in_transit, " +
+                        "(SELECT min(deposit_date) FROM cash_deposit WHERE tenant_id = :tenant AND status = 'EN_TRANSITO' " +
+                        "AND deposit_date <= :last) AS oldest",
                 ).param("tenant", TenantContext.require())
                 .param("first", period.startsOn)
                 .param("last", period.endsOn)
-                .query { rs, _ -> rs.getLong("in_review") to rs.getLong("still_open") }
-                .single()
+                .query { rs, _ ->
+                    Counts(
+                        inReview = rs.getLong("in_review"),
+                        stillOpen = rs.getLong("still_open"),
+                        inTransit = rs.getLong("in_transit"),
+                        oldest = rs.getObject("oldest", LocalDate::class.java),
+                    )
+                }.single()
+        val oldestDays = counts.oldest?.let { maxOf(0, ChronoUnit.DAYS.between(it, period.endsOn)) }
         return listOf(
-            CloseCheck("POS_CLOSES_IN_REVIEW", CheckSeverity.BLOCKING, counts.first, HOLDER, PosPermissions.CASH_READ),
-            CloseCheck("POS_SESSIONS_OPEN", CheckSeverity.BLOCKING, counts.second, HOLDER, PosPermissions.CASH_READ),
+            CloseCheck("POS_CLOSES_IN_REVIEW", CheckSeverity.BLOCKING, counts.inReview, HOLDER, PosPermissions.CASH_READ),
+            CloseCheck("POS_SESSIONS_OPEN", CheckSeverity.BLOCKING, counts.stillOpen, HOLDER, PosPermissions.CASH_READ),
+            CloseCheck(
+                "POS_DEPOSITS_IN_TRANSIT",
+                CheckSeverity.WARNING,
+                counts.inTransit,
+                DEPOSIT_HOLDER,
+                PosPermissions.CASH_READ,
+                oldestDays,
+            ),
         )
     }
 
+    private class Counts(
+        val inReview: Long,
+        val stillOpen: Long,
+        val inTransit: Long,
+        val oldest: LocalDate?,
+    )
+
     private companion object {
         const val HOLDER = "CASH_SESSION"
+        const val DEPOSIT_HOLDER = "CASH_DEPOSIT"
     }
 }

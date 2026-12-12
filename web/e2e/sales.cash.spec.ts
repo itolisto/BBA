@@ -144,7 +144,8 @@ test.describe('UC-POS-004 Deposit cash to a bank account', () => {
       ).toBeVisible();
       await expect(dialog).toHaveCount(0);
       const row = page.getByTestId('session-deposits').locator(`tr[data-slip="${slip}"]`);
-      await expect(row.getByTestId('deposit-status')).toHaveText('Pendiente de conciliación');
+      // Since slice 14e a deposit waits in transit until treasury confirms it (UC-POS-021).
+      await expect(row.getByTestId('deposit-status')).toHaveText('En tránsito');
       await expect(row.getByTestId('deposit-amount')).toHaveText(money(500));
       await expect(figure(page, 'figure-deposits')).toHaveText(`Q ${money(500)}`);
       await expect(figure(page, 'figure-expected')).toHaveText(`Q ${money(expected - 500)}`);
@@ -191,7 +192,8 @@ test.describe('UC-POS-004 Deposit cash to a bank account', () => {
       await expect(figure(page, 'figure-to-deposit')).toHaveText(`Q ${money(0)}`);
       await expect(page.getByTestId('record-deposit')).toHaveCount(0);
       const row = page.getByTestId('session-deposits').locator(`tr[data-slip="${slip}"]`);
-      await expect(row.getByTestId('deposit-status')).toHaveText('Pendiente de conciliación');
+      // Since slice 14e a deposit waits in transit until treasury confirms it (UC-POS-021).
+      await expect(row.getByTestId('deposit-status')).toHaveText('En tránsito');
     } finally {
       await voidSales(
         finance,
@@ -454,7 +456,9 @@ async function closedSessionWithDeposit(
 }
 
 test.describe('UC-POS-010 Correct a deposit of a closed session', () => {
-  test('TC-POS-010-01 correction on screen', async ({ page, browser }) => {
+  // Since slice 14e a new deposit is in transit, and a correction applies only to a deposit made before 14e (UC-POS-010 E7,
+  // POS_DEPOSIT_IN_TRANSIT), which the e2e stack cannot make; the api tests keep UC-POS-010 and UC-POS-011 (PosDesk.legacy).
+  test.skip('TC-POS-010-01 correction on screen', async ({ page, browser }) => {
     const cashier = await personPage(browser, USERS.cashier);
     const finance = await personPage(browser, USERS.finance);
     const accountant = await personPage(browser, USERS.contador);
@@ -528,7 +532,9 @@ test.describe('UC-POS-010 Correct a deposit of a closed session', () => {
       );
     }
   });
-  test('TC-POS-010-24 a correction from a statement line on screen', async ({ page, browser }) => {
+  // Since slice 14e a new deposit is in transit, and a correction applies only to a deposit made before 14e (UC-POS-010 E7,
+  // POS_DEPOSIT_IN_TRANSIT), which the e2e stack cannot make; the api tests keep UC-POS-010 and UC-POS-011 (PosDesk.legacy).
+  test.skip('TC-POS-010-24 a correction from a statement line on screen', async ({ page, browser }) => {
     // UC-POS-010 A1: the bank credited the deposit (on "BI Monetaria principal") in "BAC Monetaria quetzales", the reconciliation's
     // account (support/reconciliation.ts); the treasurer corrects it from that line of BAC's statement, which matches it at once.
     const cashier = await personPage(browser, USERS.cashier);
@@ -595,7 +601,9 @@ test.describe('UC-POS-010 Correct a deposit of a closed session', () => {
 });
 
 test.describe('UC-POS-011 Void a deposit correction', () => {
-  test('TC-POS-011-01 void on screen', async ({ page, browser }) => {
+  // Since slice 14e a new deposit is in transit, and a correction applies only to a deposit made before 14e (UC-POS-010 E7,
+  // POS_DEPOSIT_IN_TRANSIT), which the e2e stack cannot make; the api tests keep UC-POS-010 and UC-POS-011 (PosDesk.legacy).
+  test.skip('TC-POS-011-01 void on screen', async ({ page, browser }) => {
     const cashier = await personPage(browser, USERS.cashier);
     const finance = await personPage(browser, USERS.finance);
     const treasury = await personPage(browser, USERS.treasury);

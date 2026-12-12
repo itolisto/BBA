@@ -104,6 +104,8 @@
         "open": "Ejercicio abierto"
       },
       "cash_deposit": {
+        "confirm": "Depósito de caja confirmado por tesorería",
+        "confirm_void": "Confirmación de depósito de caja anulada",
         "record": "Depósito de caja registrado y contabilizado",
         "void": "Depósito de caja anulado"
       },
@@ -422,6 +424,7 @@
         "FUEL_IDP": "Cuenta del sistema: IDP sobre combustibles",
         "CASH_SHORTAGE_RECEIVABLE": "Cuenta del sistema: Faltantes de caja por cobrar a cajeros",
         "CASH_OVERAGE": "Cuenta del sistema: Sobrantes de caja",
+        "CASH_IN_TRANSIT": "Cuenta del sistema: Depósitos en tránsito",
         "ISR_PAYABLE": "Cuenta del sistema: ISR por pagar",
         "ISR_ANNUAL_PAYABLE": "Cuenta del sistema: ISR por pagar anual",
         "ISR_PREPAYMENT": "Cuenta del sistema: ISR pagos trimestrales",
@@ -610,7 +613,12 @@
       "documentType": "Tipo de documento",
       "documentNumber": "Documento",
       "dueDate": "Vencimiento",
-      "minimumReserve": "Reserva mínima"
+      "minimumReserve": "Reserva mínima",
+      "session": "Caja",
+      "slipReference": "Boleta",
+      "creditedAmount": "Monto acreditado",
+      "difference": "Diferencia",
+      "confirmationDate": "Fecha de confirmación"
     },
     "detail": {
       "after": "Después",

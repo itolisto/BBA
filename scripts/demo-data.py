@@ -853,17 +853,23 @@ def main():
              ("CREDITO", payout, "ABONO LIQUIDACION TARJETAS", "LIQ-%s" % TODAY.strftime("%d%m")),
              ("DEBITO", s2_total, "CHEQUE RECHAZADO %s" % cheque_no, "DEV-%s" % cheque_no),
              ("DEBITO", fee, "COMISION MANEJO DE CUENTA", "ND-9001")]
-    balance = closing
     statement_path = os.path.join(OUT_DIR, "estado-de-cuenta-bac-%s.csv" % SPANISH_MONTHS[TODAY.month - 1])
-    with open(statement_path, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        w.writerow(["Fecha", "Descripción", "Referencia", "Débito", "Crédito", "Saldo"])
-        for kind, amount, description, reference in lines:
-            balance += amount if kind == "CREDITO" else -amount
-            w.writerow([TODAY.strftime("%d/%m/%Y"), description, reference,
-                        "" if kind == "CREDITO" else "%.2f" % (amount / 100), "%.2f" % (amount / 100) if kind == "CREDITO" else "",
-                        "%.2f" % (balance / 100)])
-    made["statement_file"] = (statement_path, [(k, a, d) for k, a, d, _ in lines], balance)
+
+    def write_statement(opening):
+        """The live CSV, its "Saldo" column running on from [opening]; answers the file's last balance."""
+        balance = opening
+        with open(statement_path, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["Fecha", "Descripción", "Referencia", "Débito", "Crédito", "Saldo"])
+            for kind, amount, description, reference in lines:
+                balance += amount if kind == "CREDITO" else -amount
+                w.writerow([TODAY.strftime("%d/%m/%Y"), description, reference,
+                            "" if kind == "CREDITO" else "%.2f" % (amount / 100), "%.2f" % (amount / 100) if kind == "CREDITO" else "",
+                            "%.2f" % (balance / 100)])
+        made["statement_file"] = (statement_path, [(k, a, d) for k, a, d, _ in lines], balance)
+        return balance
+
+    write_statement(closing)
 
     run = uuid.uuid4().hex[:6].upper()
     dte_rows = [
@@ -961,6 +967,40 @@ def main():
     made["mixed_sale"] = (mixed_sale["number"], q(mixed_total), q(cash_part), q(mixed_total - cash_part), "VOU-000514",
                           mixed_till["number"])
     print("mixed sale: %s total %s (Caja %s, card %s, voucher %s) in %s, closed balanced" % made["mixed_sale"])
+    # ---- 11d. Slice 14e: a deposit in transit confirmed with a small shortage put on the cashier (after every numbered step of
+    # ASTRA's story, so no CAJ, IN or TB number the manuals cite moves) ------------------------------------------------------
+    # BR-POS-015, BR-POS-016, UC-POS-021: the cashier sells in cash at 0101, deposits it whole into BAC (in transit, Dr 111020115)
+    # and closes balanced; treasury types the bank's line of this month into BAC's statement, Q5.00 short, and confirms the
+    # deposit from it, putting the shortage on the cashier: one TB entry (Dr BAC, Dr the cashier's receivable, Cr transit), the
+    # line matched and the cashier owing Q5.00 more on "Faltantes de cajeros". §4's deposit stays in transit for the live demo
+    # (the CSV's "DEPOSITO EFECTIVO CAJA" line, "Confirmar depósito"); the CSV's lines append to this statement (UC-TRE-009 A2).
+    transit_till = cajero.post("/cash-sessions", {"branchId": branches["0101"], "terminalId": free_terminal(cajero, branches["0101"]),
+                                                   "openingFloat": 0})
+    sale(cajero, consumer, TODAY.isoformat(), [("AB-001", 6), ("AB-002", 2)], "CONTADO", {"kind": "CASH"}, "0101")
+    transit_state = cajero.get("/cash-sessions/" + transit_till["id"])
+    transit_amount = transit_state["cashSales"]
+    transit_slip = "BOL-T%s" % TODAY.strftime("%d%m")
+    cajero.post("/cash-sessions/%s/deposits" % transit_till["id"], {"bankAccountId": bac, "amount": transit_amount,
+                                                                   "slipReference": transit_slip})
+    transit_state = cajero.get("/cash-sessions/" + transit_till["id"])
+    cajero.act("/cash-sessions/%s/close" % transit_till["id"], {"countedCash": transit_state["expectedCash"],
+                                                                "expectedCash": transit_state["expectedCash"]})
+    transit_deposit = next(d for d in cajero.get("/cash-sessions/" + transit_till["id"])["cashDeposits"]
+                           if d["slipReference"] == transit_slip)
+    credited = transit_amount - money(5)
+    statement = tesoreria.post("/bank-accounts/%s/statements" % bac, {
+        "year": TODAY.year, "month": TODAY.month, "source": "MANUAL",
+        "lines": [{"date": TODAY.isoformat(), "amount": credited, "description": "DEPOSITO EFECTIVO CAJA", "reference": transit_slip}]})
+    line_id = next(line["id"] for line in items(tesoreria.get("/bank-statements/%s/lines?size=200" % statement["id"]))
+                   if line.get("reference") == transit_slip)
+    confirmed = tesoreria.post("/cash-deposits/%s/confirmations" % transit_deposit["id"], {
+        "kind": "ACREDITADO", "statementLineId": line_id, "shortageBearer": "CASHIER",
+        "reason": "El banco acreditó Q5.00 menos: billete rechazado en el conteo del banco"})
+    made["transit"] = (transit_slip, q(transit_amount), q(credited), confirmed["confirmation"]["entry"]["number"], transit_till["number"])
+    # The bank's line typed above is the month's first, so the live CSV's balances run on from it: §14.4's close still types the
+    # file's last "Saldo".
+    write_statement(closing + credited)
+    print("deposit in transit %s of %s confirmed from BAC's line of %s (%s, shortage on the cashier), session %s" % made["transit"])
     # N-4 b: the practice company's cashier opens a session at its store and sells two waters in cash; the session stays open.
     cajero4 = Session("cajero4")
     p_branches = {b["code"]: b["id"] for b in items(cajero4.get("/dimensions/branches?size=200"))}
@@ -1049,13 +1089,13 @@ def summary(admin, made, today):
     """Prints what the manual quotes: balances, agings, documents."""
     print("\n==== SUMMARY (%s) ====" % today)
     tb = admin.get("/reports/trial-balance?from=%d-01-01&to=%s&level=6" % (today.year, today.isoformat()))
-    wanted = {"111010101": "Caja Tienda", "111020101": "Banco Industrial", "111020102": "BAC", "112010107": "Clientes",
+    wanted = {"111010101": "Caja Tienda", "111020101": "Banco Industrial", "111020102": "BAC", "111020115": "Depósitos en tránsito", "112010107": "Clientes",
               "112010103": "Clientes tarjetas", "112020101": "IVA crédito", "113010201": "Inventario", "211010101": "Proveedores",
               "211020201": "IVA débito", "311010101": "Socios"}
     for row in tb["rows"]:
         if row["code"] in wanted:
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
-    for key in ("sales", "quotes", "session1", "repayment", "mixed_sale", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
+    for key in ("sales", "quotes", "session1", "repayment", "mixed_sale", "transit", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
                 "price_batch", "practice", "tar", "asset_movements", "asset_sale", "isr", "advance", "budget", "stock_adjustments"):
         print(key, "=", made.get(key))

@@ -255,7 +255,7 @@ export class CashSessionView {
   protected voidOffered(session: CashSessionResponse, deposit: CashSessionDeposit): boolean {
     return (
       (session.status === 'ABIERTA' || (session.status === 'CERRADA' && deposit.afterClose)) &&
-      deposit.status === 'PENDIENTE_CONCILIACION' &&
+      (deposit.status === 'PENDIENTE_CONCILIACION' || deposit.status === 'EN_TRANSITO') &&
       (this.canSupervise || this.depositAuthor(deposit))
     );
   }

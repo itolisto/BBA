@@ -55,7 +55,8 @@
       "CARD_RECEIVABLES": "Clientes tarjetas de crédito",
       "CASH_DIFFERENCE": "Diferencias de caja",
       "CASH_SHORTAGE_RECEIVABLE": "Faltantes de caja por cobrar a cajeros",
-      "CASH_OVERAGE": "Sobrantes de caja"
+      "CASH_OVERAGE": "Sobrantes de caja",
+      "CASH_IN_TRANSIT": "Depósitos en tránsito"
     },
     "list": {
       "title": "Facturas de venta",
@@ -545,13 +546,13 @@
     },
     "shortages": {
       "title": "Faltantes de cajeros",
-      "intro": "Lo que cada cajero debe por los faltantes de caja que el revisor puso a su cargo, y sus reintegros. Un reintegro entra en efectivo a la sesión abierta de quien lo registra.",
+      "intro": "Lo que cada cajero debe por los faltantes de caja que el revisor o tesorería (un depósito acreditado de menos) pusieron a su cargo, y sus reintegros. Un reintegro entra en efectivo a la sesión abierta de quien lo registra.",
       "loading": "Cargando los faltantes…",
       "balances": "Saldo por cajero",
       "owingOnly": "Solo con saldo",
       "balancesEmpty": "Ningún cajero debe faltantes.",
       "cashier": "Cajero",
-      "count": "Sesiones",
+      "count": "Casos",
       "shortages": "Faltantes",
       "repaid": "Reintegrado",
       "balance": "Saldo",
@@ -608,6 +609,8 @@
       },
       "depositStatus": {
         "PENDIENTE_CONCILIACION": "Pendiente de conciliación",
+        "EN_TRANSITO": "En tránsito",
+        "CONFIRMADO": "Confirmado",
         "ANULADO": "Anulado"
       },
       "differenceKind": {
@@ -672,7 +675,13 @@
       "slip": "Boleta",
       "depositActions": "Acciones del depósito",
       "depositVoided": "Anulado por {{name}} el {{when}}. Motivo: {{reason}}",
-      "depositsNote": "Cada depósito se contabiliza de inmediato en la cuenta bancaria y queda pendiente de conciliación bancaria por Tesorería.",
+      "depositsNote": "Cada depósito se contabiliza en Depósitos en tránsito hasta que Tesorería lo confirma con la línea del estado de cuenta del banco.",
+      "inTransitAge": "En tránsito hace {{days}} día(s)",
+      "confirmedAs": "{{kind}} el {{date}} · {{entry}}",
+      "confirmationKind": {
+        "ACREDITADO": "Acreditado por el banco",
+        "NO_ACREDITADO": "Sin acreditar"
+      },
       "pendingCertification": "Hay {{count}} venta(s) pendientes de certificar o de anular: la caja se podrá cerrar cuando el certificador responda.",
       "roleMissing": "Falta configurar la cuenta del sistema «{{role}}»: el depósito no se puede contabilizar.",
       "periodClosed": "El período {{period}} está cerrado: no se puede contabilizar mientras no se reabra.",

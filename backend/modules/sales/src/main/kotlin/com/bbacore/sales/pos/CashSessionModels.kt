@@ -18,8 +18,11 @@ internal enum class ReviewDecision { CONFIRM, REJECT }
 /** BR-POS-013 (slice 15b stage 4): who bears a closed session's shortage. */
 internal enum class ShortageBearer { CASHIER, COMPANY }
 
-/** BR-POS-002: a deposit's state (the reconciliation's comes with increment 10). */
-internal enum class CashDepositStatus { PENDIENTE_CONCILIACION, ANULADO }
+/**
+ * A deposit's state: before slice 14e `PENDIENTE_CONCILIACION` (posted to its bank, reconciled there); from 14e `EN_TRANSITO` until
+ * its confirmation (UC-POS-021) marks it `CONFIRMADO`, the confirmation's void putting it back (BR-POS-015); `ANULADO` once voided.
+ */
+internal enum class CashDepositStatus { PENDIENTE_CONCILIACION, EN_TRANSITO, CONFIRMADO, ANULADO }
 
 /** UC-POS-001 filters. */
 internal class CashSessionFilter(
@@ -173,6 +176,12 @@ internal data class CashSessionDeposit(
                 "matched in and whether that month is closed; null while it is not matched",
     )
     val reconciliation: CashDepositReconciliation?,
+    @field:Schema(description = "Made from slice 14e on: posted to transit until its confirmation (BR-POS-015)")
+    val inTransit: Boolean,
+    @field:Schema(description = "Days since its date while EN_TRANSITO (UC-POS-023); null otherwise")
+    val ageDays: Long?,
+    @field:Schema(description = "Its confirmations (UC-POS-021), newest first; [] when none")
+    val confirmations: List<CashDepositConfirmationResponse>,
     @field:Schema(
         description =
             "Cents (10a-2, BR-POS-009): what the deposit still credits its own bank account: its amount less its live OTRA_CUENTA " +

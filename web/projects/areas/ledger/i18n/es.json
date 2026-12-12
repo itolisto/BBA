@@ -278,8 +278,10 @@
           "TRE_RECONCILIATIONS_OPEN": "Cuentas bancarias sin conciliación cerrada",
           "JRN_BALANCE_DIFFERENCES": "Diferencias en la verificación de saldos",
           "PUR_INVOICES_WAITING": "Facturas de proveedor por autorizar",
-          "AST_DEPRECIATION_MISSING": "Activos fijos sin la depreciación del mes"
-        }
+          "AST_DEPRECIATION_MISSING": "Activos fijos sin la depreciación del mes",
+          "POS_DEPOSITS_IN_TRANSIT": "Depósitos de caja en tránsito sin confirmar"
+        },
+        "oldestDays": "El más antiguo lleva {{days}} día(s) en tránsito al cierre del mes."
       }
     },
     "register": {
@@ -426,6 +428,10 @@
           "name": "Sobrantes de caja",
           "use": "Sobrante del arqueo de caja (provisional)"
         },
+        "CASH_IN_TRANSIT": {
+          "name": "Depósitos en tránsito",
+          "use": "Depósito de caja enviado al banco hasta que tesorería lo confirma con el estado de cuenta (provisional)"
+        },
         "ISR_PAYABLE": {
           "name": "ISR por pagar",
           "use": "Pago a SAT del ISR por pagar (provisional)"
@@ -475,6 +481,7 @@
       "CASH_SESSION": "Cierre de caja",
       "CASH_DEPOSIT_CORRECTION": "Corrección de depósito de caja",
       "CASH_SHORTAGE_REPAYMENT": "Reintegro de faltante de caja",
+      "CASH_DEPOSIT_CONFIRMATION": "Confirmación de depósito de caja",
       "RECEIPT_RETURN": "Cheque devuelto",
       "DEPRECIATION_RUN": "Depreciación mensual",
       "STOCK_OPENING": "Carga inicial de inventario",
