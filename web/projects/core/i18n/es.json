@@ -355,6 +355,7 @@
       "TRE_COMMITMENT_STATUS_INVALID": "El compromiso ya no está planificado: se marcó cumplido o se canceló.",
       "TRE_FUND_AMOUNT_BELOW_OPEN": "El monto no puede ser menor que los comprobantes abiertos del fondo (Q {{open}}).",
       "TRE_FUND_BALANCE_OPEN": "El fondo aún tiene Q {{balance}} en el libro mayor: vacíelo antes de cerrarlo.",
+      "TRE_FUND_CUSTODIAN_LOCKED": "El custodio del fondo no se cambia mientras haya comprobantes abiertos o una liquidación o un pago de reposición en espera: resuélvalos primero.",
       "TRE_FUND_HAS_OPEN_DOCUMENTS": "El fondo tiene comprobantes abiertos o una liquidación o un pago de reposición en espera: resuélvalos antes de cerrarlo.",
       "TRE_FUND_STATUS_INVALID": "El fondo ya está cerrado y no cambia.",
       "TRE_OPEN_ITEM_NOT_OPEN": "El documento ya no está abierto: está pagado, cobrado o anulado.",

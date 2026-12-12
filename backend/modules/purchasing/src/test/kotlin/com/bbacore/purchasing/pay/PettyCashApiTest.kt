@@ -659,19 +659,141 @@ class PettyCashApiTest : AbstractApiTest() {
             "UPDATE supplier_payment_line SET amount = 1 WHERE fund_id = '$restoring'",
             expect = "written once with its payment",
         )
-        // A custodian replaced after the preparation leaves the payment to the old one: the approval refuses it (E22 again).
-        a.configurer
-            .patch(
-                "$FUNDS/$restoring",
-                """{"custodianUserId":"$other"}""",
-                etag(
-                    a.configurer
-                        .get("$FUNDS/$restoring")
-                        .read<Number>("$.version")
-                        .toLong(),
-                ),
-            ).andExpect(status().isOk)
-        a.payer.post("$EMPLOYEE_PAYMENTS/$payment/approve", null, ifMatch(a.paymentVersion(payment))).refused(422, "PAY_FUND_PAYEE")
+        // The custodian is not replaced while the restoration waits (TRE_FUND_CUSTODIAN_LOCKED, kept by the database too): the payee
+        // stays the custodian's, and another person approves it.
+        refused(
+            "UPDATE petty_cash_fund SET custodian_user_id = '$other', version = version + 1 WHERE id = '$restoring'",
+            expect = "its custodian does not change while it has an open voucher",
+        )
+        a.payer.post("$EMPLOYEE_PAYMENTS/$payment/approve", null, ifMatch(a.paymentVersion(payment))).andExpect(status().isOk)
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+    }
+
+    @Test
+    fun `TC-TRE-035-03 the custodian changes only while the fund has nothing open or waiting`() {
+        val a = desk()
+        val c = a.c
+        val other = c.idOf(a.otherClerk)
+        val mine = c.idOf(a.custodian)
+
+        fun version(fund: String) =
+            a.configurer
+                .get("$FUNDS/$fund")
+                .read<Number>("$.version")
+                .toLong()
+
+        fun swap(
+            fund: String,
+            to: UUID,
+        ) = a.configurer.patch("$FUNDS/$fund", """{"custodianUserId":"$to"}""", etag(version(fund)))
+
+        fun custodianOf(fund: String): Any? =
+            c.query("SELECT custodian_user_id FROM petty_cash_fund WHERE id = ?::uuid", fund).single()["custodian_user_id"]
+
+        fun updates(fund: String): Long? =
+            c
+                .query("SELECT count(*) AS n FROM audit_event WHERE entity_id = ?::uuid AND action = 'petty_cash_fund.update'", fund)
+                .single()["n"]
+                .long()
+        // With nothing open the custodian changes, and changes back.
+        val fund = a.fundedFund(500_000)
+        swap(fund, other).andExpect(status().isOk)
+        swap(fund, mine).andExpect(status().isOk)
+        assertEquals(2L, updates(fund))
+        // An open voucher keeps it: refused, unchanged, no audit event.
+        val voucher = a.recorded(fund, 100_000)
+        swap(fund, other).refused(409, "TRE_FUND_CUSTODIAN_LOCKED")
+        assertEquals(mine, custodianOf(fund))
+        assertEquals(2L, updates(fund))
+        // A report waiting for approval keeps it (its voucher is EN_REPOSICION, still open).
+        val report = a.submit(a.reportBody(fund, voucher)).andExpect(status().isCreated).read<String>("$.id")
+        swap(fund, other).refused(409, "TRE_FUND_CUSTODIAN_LOCKED")
+        // Approved, the voucher is replaced and nothing is open: the custodian changes again.
+        a.approve(report).andExpect(status().isOk)
+        swap(fund, other).andExpect(status().isOk)
+        assertEquals(other, custodianOf(fund))
+        // A restoring payment waiting for approval keeps it; this fund has no voucher, so the payment alone holds it.
+        val restoring = a.newFund(300_000)
+        val payment =
+            a.preparer
+                .post(EMPLOYEE_PAYMENTS, a.restoreBody(restoring, 300_000), key())
+                .andExpect(status().isCreated)
+                .read<String>("$.id")
+        swap(restoring, other).refused(409, "TRE_FUND_CUSTODIAN_LOCKED")
+        assertEquals(mine, custodianOf(restoring))
+        a.payer.post("$EMPLOYEE_PAYMENTS/$payment/approve", null, ifMatch(a.paymentVersion(payment))).andExpect(status().isOk)
+        swap(restoring, other).andExpect(status().isOk)
+        // The same custodian sent again changes nothing and is never refused.
+        swap(restoring, other).andExpect(status().isOk)
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+    }
+
+    @Test
+    fun `TC-TRE-035-04 the database keeps the custodian around an approval`() {
+        val a = desk()
+        val c = a.c
+        val other = c.idOf(a.otherClerk)
+        val mine = c.idOf(a.custodian)
+        val approver = c.idOf(a.approver)
+
+        fun refused(
+            vararg sql: String,
+            expect: String,
+        ) {
+            val message = c.ownerError(*sql)
+            assertNotNull(message, "refused: ${sql.lastOrNull()}")
+            assertTrue(message!!.contains(expect), "'$expect' in: $message")
+        }
+
+        fun swap(fund: String) = "UPDATE petty_cash_fund SET custodian_user_id = '$other', version = version + 1 WHERE id = '$fund'"
+        val guard = "its custodian does not change while it has an open voucher, a pending restoration or a pending report"
+        // The guard's clause, for each holder: an open voucher, a pending report (its voucher is EN_REPOSICION) and, alone, a pending
+        // restoring payment.
+        val fund = a.fundedFund(500_000)
+        val voucher = a.recorded(fund, 100_000)
+        refused(swap(fund), expect = guard)
+        val report = a.submit(a.reportBody(fund, voucher)).andExpect(status().isCreated).read<String>("$.id")
+        refused(swap(fund), expect = guard)
+        val restoring = a.newFund(200_000)
+        val payment =
+            a.preparer
+                .post(EMPLOYEE_PAYMENTS, a.restoreBody(restoring, 200_000), key())
+                .andExpect(status().isCreated)
+                .read<String>("$.id")
+        refused(swap(restoring), expect = guard)
+        // The attack in one transaction: the custodian swapped and the old custodian approving. The guard refuses the swap first.
+        val round = c.query("SELECT current_round_id FROM supplier_payment WHERE id = ?::uuid", payment).single()["current_round_id"]
+        val approve =
+            "INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at) " +
+                "VALUES ('${c.tenant}', '$round', 'APPROVE', '$mine', now())"
+        refused(
+            swap(restoring),
+            approve,
+            "UPDATE supplier_payment SET status = 'CONTABILIZADO', updated_at = now(), updated_by = '$mine', version = version + 1 " +
+                "WHERE id = '$payment'",
+            expect = guard,
+        )
+        // The payment's own clause, apart from the guard: a posted restoration of `fund`, approved by the payer, whose fund and employee
+        // now name the payer as custodian.
+        val posted = c.query("SELECT payment_id FROM supplier_payment_line WHERE fund_id = ?::uuid", fund).single()["payment_id"]
+        val payer = c.idOf(a.payer)
+        refused(
+            "ALTER TABLE petty_cash_fund DISABLE TRIGGER USER",
+            "ALTER TABLE employee DISABLE TRIGGER USER",
+            "UPDATE petty_cash_fund SET custodian_user_id = '$payer' WHERE id = '$fund'",
+            "UPDATE employee SET user_id = '$payer' WHERE id = '${a.employee}'",
+            "SELECT public.petty_cash_fund_payment_agrees('${c.tenant}', '$posted', '$fund')",
+            expect = "a restoring payment is not approved by the fund's custodian",
+        )
+        // The report's agreement reads the custodian again under the fund's lock: a posted report whose approver the fund now names.
+        a.approve(report).andExpect(status().isOk)
+        refused(
+            "ALTER TABLE petty_cash_fund DISABLE TRIGGER USER",
+            "UPDATE petty_cash_fund SET custodian_user_id = '$approver' WHERE id = '$fund'",
+            "SELECT public.expense_report_agrees('${c.tenant}', '$report')",
+            expect = "was not approved by its fund's custodian, read again under the fund's lock",
+        )
+        assertEquals(mine, c.query("SELECT custodian_user_id FROM petty_cash_fund WHERE id = ?::uuid", fund).single()["custodian_user_id"])
         assertEquals(emptyList<Map<String, Any?>>(), c.drift())
     }
 
