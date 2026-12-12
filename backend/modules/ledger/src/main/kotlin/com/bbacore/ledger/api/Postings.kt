@@ -45,6 +45,12 @@ enum class DocumentType(
      * keeps the same exemption through `journal_entry_line.closing`.
      */
     val copiesAllLines: Boolean = false,
+    /**
+     * BR-JRN-016 as widened by slice 20f: only the credit lines the document marks ([PostingLine.copied]) copy another entry's debit
+     * line (a payroll run's receivable credits, from the sales it deducted), exempt as [copiesCredits]'s lines are; the run's other
+     * lines keep every test. The database's line guard tells them apart by the run's deductions (`payroll_receivable_copy`).
+     */
+    val copiesMarkedCredits: Boolean = false,
 ) {
     BANK_MOVEMENT(PostingOrigin.TREASURY),
 
@@ -186,7 +192,7 @@ enum class DocumentType(
      * grouped by account and dimensions with no partner (BR-PRL-031; the proof is the migration `prl_payroll_run`). Voided by
      * UC-PRL-025.
      */
-    PAYROLL_RUN(PostingOrigin.PAYROLL),
+    PAYROLL_RUN(PostingOrigin.PAYROLL, copiesMarkedCredits = true),
 
     /**
      * A payroll run's payment (UC-PRL-026, slice 20e): its entry `EG` debits `SALARIES_PAYABLE` per the dimensions the run's entry
@@ -245,6 +251,8 @@ data class PostingLine(
     val costCenterId: UUID? = null,
     val businessLineId: UUID? = null,
     val projectId: UUID? = null,
+    /** BR-JRN-016: this credit line copies the debit line of another entry (see [DocumentType.copiesMarkedCredits]). */
+    val copied: Boolean = false,
 )
 
 /**

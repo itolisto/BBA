@@ -21,6 +21,10 @@ import com.bbacore.ledger.api.SystemAccounts
 import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.partners.api.Employees
+import com.bbacore.payroll.api.AppliedDeduction
+import com.bbacore.payroll.api.StoreCreditChangedException
+import com.bbacore.payroll.api.StoreCreditDeductions
+import com.bbacore.payroll.api.StoreInstalment
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -66,6 +70,7 @@ internal class PayrollRunService(
     private val employees: Employees,
     private val bankAccounts: BankAccounts,
     private val contributionHolds: PayrollContributionHolds,
+    private val storeCredit: StoreCreditDeductions,
 ) {
     internal class Run(
         val id: UUID,
@@ -404,10 +409,10 @@ internal class PayrollRunService(
             employees = staff,
             payments = paymentsOf(run.id),
             entryPreview =
-                PayrollRunEntry.build(entrySums(run.id)).map { group ->
+                PayrollRunEntry.build(entrySums(run.id), appliedOf(run)).map { group ->
                     EntryPreviewLine(
                         role = group.role,
-                        accountId = systemAccounts.accountFor(group.role),
+                        accountId = group.accountId ?: systemAccounts.accountFor(group.role),
                         debit = group.debit,
                         credit = group.credit,
                         branchId = group.branchId,
@@ -595,7 +600,7 @@ internal class PayrollRunService(
         if (run.status != RunStatus.BORRADOR) throw statusInvalid(run) // E2
         versionCheck(run, expectedVersion)
         requireStamp(run, period)
-        checkEntrySize(PayrollRunEntry.build(entrySums(id)))
+        checkEntrySize(PayrollRunEntry.build(entrySums(id))) // the store lines' accounts are read at the approval
         val round = approvals.submit(Subject(SubjectType.PAYROLL, id), session.userId)
         // The preparer and the period's validator are barred from approving and rejecting the run (BR-PRL-030): the sender is barred by
         // the engine already, the others are noted as editors of the round, so "Por atender" counts only who may take the step.
@@ -635,6 +640,9 @@ internal class PayrollRunService(
         contributionHolds.refuse(run.id) // BR-PRL-035: a month whose contributions are paid takes no run with them
         // E3: the engine bars the one who sent it or edited it (the preparer).
         approvals.approve(checkNotNull(run.roundId), session.userId)
+        // BR-PRL-034 (20f): the store deductions are applied under the sales' locks before the entry posts, so its receivable lines copy
+        // what the sales' own entries debited.
+        val applied = applyStoreDeductions(run, session)
         val entry =
             postings.post(
                 PostingCommand(
@@ -644,7 +652,7 @@ internal class PayrollRunService(
                     date = run.periodEnd,
                     concept = "Planilla ${run.number} · ${run.periodMonth}".take(MAX_CONCEPT),
                     reference = run.number,
-                    lines = entryLines(run),
+                    lines = entryLines(run, applied),
                     actor = session.userId,
                 ),
             )
@@ -683,13 +691,17 @@ internal class PayrollRunService(
         }
     }
 
-    private fun entryLines(run: Run): List<PostingLine> {
-        val groups = PayrollRunEntry.build(entrySums(run.id))
+    private fun entryLines(
+        run: Run,
+        applied: List<AppliedDeduction>,
+    ): List<PostingLine> {
+        val groups = PayrollRunEntry.build(entrySums(run.id), applied)
         checkEntrySize(groups)
         return groups.map { group ->
             PostingLine(
                 accountId =
-                    systemAccounts.accountFor(group.role)
+                    group.accountId
+                        ?: systemAccounts.accountFor(group.role)
                         ?: throw ApiException(PrlErrorCode.PRL_SYSTEM_ACCOUNT_MISSING, mapOf("role" to group.role)),
                 debit = group.debit,
                 credit = group.credit,
@@ -698,7 +710,69 @@ internal class PayrollRunService(
                 costCenterId = group.costCentreId,
                 businessLineId = group.businessLineId,
                 projectId = group.projectId,
+                // BR-JRN-016 as widened: a store deduction's credit line copies the sale's own debit line.
+                copied = group.accountId != null,
             )
+        }
+    }
+
+    /** What an approved, paid or voided run applied (its entry's receivable lines); null while a draft's lines are only a preview. */
+    private fun appliedOf(run: Run): List<AppliedDeduction>? =
+        if (run.status == RunStatus.APROBADA || run.status == RunStatus.PAGADA || run.status == RunStatus.ANULADA) {
+            storeCredit.appliedBy(run.id)
+        } else {
+            null
+        }
+
+    /**
+     * UC-PRL-022 step 3 (BR-PRL-034): what the sales say is due for the run's employees, capped as the computation capped it
+     * ([StoreDeductions.allocate] over the pay left after the IGSS and the ISR in the run's stored lines), against the run's
+     * `DESCUENTO_TIENDA` line of each employee; a difference, here or under the sales' locks, refuses with `PRL_DEDUCTION_CHANGED`
+     * and the preparer recomputes. Then the deductions are written. Only an `ORDINARIA` run deducts.
+     */
+    private fun applyStoreDeductions(
+        run: Run,
+        session: CurrentSession,
+    ): List<AppliedDeduction> {
+        if (run.kind != RunKind.ORDINARIA) return emptyList()
+
+        class Figures(
+            var available: Long = 0,
+            var stored: Long = 0,
+        )
+        val figures = LinkedHashMap<String, Figures>()
+        jdbc
+            .sql(
+                "SELECT f.employee_code, l.concept, sum(l.amount) AS amount FROM payroll_run_line l " +
+                    "JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id " +
+                    "WHERE l.tenant_id = :tenant AND l.run_id = :run GROUP BY f.employee_code, l.concept " +
+                    "ORDER BY f.employee_code, l.concept",
+            ).param("tenant", TenantContext.require())
+            .param("run", run.id)
+            .query { rs, _ -> Triple(rs.getString("employee_code"), rs.getString("concept"), rs.getLong("amount")) }
+            .list()
+            .forEach { (code, concept, amount) ->
+                val f = figures.getOrPut(code) { Figures() }
+                when (concept) {
+                    in Computation.GROSS -> f.available += amount
+                    "IGSS_LABORAL", "ISR" -> f.available -= amount
+                    STORE_CONCEPT -> f.stored += amount
+                }
+            }
+        val due = storeCredit.due(figures.keys, run.periodEnd).groupBy { it.employeeCode }
+        val allocations = mutableListOf<StoreInstalment>()
+        val changed = sortedSetOf<String>()
+        for ((code, f) in figures) {
+            val mine = StoreDeductions.allocate(f.available, due[code].orEmpty())
+            if (mine.sumOf { it.amount } != f.stored) changed += code
+            allocations += mine
+        }
+        if (changed.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_DEDUCTION_CHANGED, mapOf("employees" to changed.toList()))
+        if (allocations.isEmpty()) return emptyList()
+        return try {
+            storeCredit.apply(run.id, run.periodEnd, allocations, session.userId)
+        } catch (e: StoreCreditChangedException) {
+            throw ApiException(PrlErrorCode.PRL_DEDUCTION_CHANGED, mapOf("employees" to e.employeeCodes.sorted()))
         }
     }
 
@@ -792,6 +866,10 @@ internal class PayrollRunService(
         versionCheck(run, expectedVersion)
         if (run.aguinaldoPart == AguinaldoPart.FIRST_HALF) refuseWhileSecondHalfLive(run) // E4, BR-PRL-036
         contributionHolds.refuse(run.id) // BR-PRL-035
+        // BR-PRL-032, BR-PRL-034: each deducted sale's balance rises again. Released before the entry's void, so that the sales and
+        // their customers are locked before the reversal's counter, the order of the receipts' and the sales' voids (a deadlock
+        // otherwise); the deferred checks read the run's status at commit.
+        storeCredit.release(id, session.userId)
         postings.voidFor(DocumentRef(DocumentType.PAYROLL_RUN, id), reason, session.userId)
         update(
             run,

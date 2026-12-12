@@ -496,7 +496,10 @@ internal class CashFlowProjectionService(
                 "WHERE a.tenant_id = :tenant AND a.sale_id IS NOT NULL AND n.status = 'CONTABILIZADA' " +
                 // Slice 15d (BR-SAL-040): the authorised credit notes refunded to the balance count as collected too.
                 "UNION ALL SELECT t.sale_id, t.total FROM sale_note t WHERE t.tenant_id = :tenant AND t.status = 'AUTORIZADA' " +
-                "AND t.type = 'NCV' AND t.refund_form = 'SALDO') y GROUP BY y.sale_id) " +
+                "AND t.type = 'NCV' AND t.refund_form = 'SALDO' " +
+                // Slice 20f (BR-PRL-034): the payroll deductions not released count as collected too.
+                "UNION ALL SELECT p.sale_id, p.amount FROM sale_payroll_deduction p WHERE p.tenant_id = :tenant " +
+                "AND p.released_at IS NULL) y GROUP BY y.sale_id) " +
                 "SELECT s.id, s.number, s.receiver_name AS party, s.due_date, s.debit_account_id AS account_id, " +
                 "s.total - coalesce(c.amount, 0) AS open FROM sale s LEFT JOIN collected c ON c.sale_id = s.id " +
                 "WHERE s.tenant_id = :tenant AND s.condition = 'CREDITO' AND s.status = 'EMITIDA' AND s.fel_status <> 'RECHAZADO' " +

@@ -168,7 +168,8 @@ internal class JournalService(
                 .filter {
                     type?.copiesAllLines == true ||
                         (type?.copiesDebits == true && spec.lines[it].debit > 0) ||
-                        (type?.copiesCredits == true && spec.lines[it].credit > 0)
+                        (type?.copiesCredits == true && spec.lines[it].credit > 0) ||
+                        (type?.copiesMarkedCredits == true && spec.lines[it].copied && spec.lines[it].credit > 0)
                 }.toSet()
         val accounts = checkAccounts(spec.lines, copied)
         if (spec.origin == ORIGIN_MANUAL) checkPartner(spec.lines, accounts, spec.partner)

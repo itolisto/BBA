@@ -208,6 +208,7 @@
       "sale": {
         "certify": "Factura de venta certificada",
         "issue": "Factura de venta emitida",
+        "payroll_plan": "Plan de cuotas de nómina cambiado",
         "reject": "Factura de venta rechazada por el certificador",
         "void": "Factura de venta anulada",
         "void_refused": "Anulación rechazada por el certificador",
