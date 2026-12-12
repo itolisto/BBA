@@ -150,6 +150,7 @@
         "SAT_PAYMENT": "Pago a SAT (retenciones de ISR u otros impuestos)",
         "SUPPLIER_INVOICE": "Factura de proveedor con diferencias contra su orden",
         "SUPPLIER_REGULARISATION": "Regularización de proveedor: cargo o abono",
+        "EXPENSE_REPORT": "Liquidación de gastos de un anticipo a empleado",
         "PERIOD_REOPEN": "Reapertura de un período contable cerrado",
         "YEAR_CLOSE": "Asiento de cierre del ejercicio",
         "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja",

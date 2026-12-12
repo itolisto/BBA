@@ -124,6 +124,8 @@ class DashboardGatesApiTest : AbstractApiTest() {
                 listOf("import_file.approve", "import_file.read") to listOf("IMPORT_CLOSE_APPROVAL"),
                 listOf("import_file.approve") to emptyList(),
                 listOf("supplier_regularisation.approve", "supplier_invoice.read") to listOf("SUPPLIER_REGULARISATION_APPROVAL"),
+                listOf("expense_report.approve", "advance.read") to listOf("EXPENSE_REPORT_APPROVAL"),
+                listOf("expense_report.approve") to emptyList(),
                 listOf("stock_transfer.approve", "stock_transfer.read") to listOf("STOCK_TRANSFER_APPROVAL"),
                 listOf("stock_adjustment.approve", "stock_adjustment.read") to listOf("STOCK_ADJUSTMENT_APPROVAL"),
                 listOf("stock_adjustment.approve") to emptyList(),

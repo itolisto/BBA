@@ -230,7 +230,7 @@ internal class SupplierPaymentService(
         request: ListRequest,
         filter: PaymentFilter,
     ): ListResponse<SupplierPaymentResponse> {
-        val conditions = mutableListOf("tenant_id = :tenant")
+        val conditions = mutableListOf("tenant_id = :tenant", "payee_kind = 'SUPPLIER'") // an employee's payment is served apart
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
         filter.supplierId?.let {
             conditions += "supplier_id = :supplier"
@@ -991,7 +991,7 @@ internal class SupplierPaymentService(
      * its account is checked here instead, read `FOR SHARE` until the posting: an active posting account that requires no dimension
      * (the debit carries the advance's branch alone). `PAY_ADVANCE_NOT_ALLOWED` with `reason` `ACCOUNT`.
      */
-    private fun checkAdvanceAccounts(
+    internal fun checkAdvanceAccounts(
         advanceRows: Collection<AdvanceService.Locked>,
         advancesAccount: UUID?,
     ) {
@@ -1271,7 +1271,7 @@ internal class SupplierPaymentService(
      * BR-PAY-042 (UC-PAY-008 E18, UC-PAY-009 E18): an ACH needs the payee's bank code to differ from the paying account's, an
      * ELECTRONICO payment needs the same code, and a bank with no code fits neither; a cheque has no destination bank.
      */
-    private fun checkDestination(
+    internal fun checkDestination(
         method: PaymentMethod,
         bankCode: String?,
         payeeCode: String?,
@@ -1565,7 +1565,7 @@ internal class SupplierPaymentService(
             ?: throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_ISR_WITHHELD))
 
     /** BR-PAY-016: the number of a payment of [bankAccountId] that is not rejected with the cheque [key]. */
-    private fun chequeHolder(
+    internal fun chequeHolder(
         bankAccountId: UUID,
         key: String,
     ): String? =
@@ -1685,8 +1685,10 @@ internal class SupplierPaymentService(
         lock: Boolean,
     ): Row? =
         jdbc
-            .sql("SELECT $COLUMNS FROM supplier_payment WHERE tenant_id = :tenant AND id = :id" + if (lock) " FOR NO KEY UPDATE" else "")
-            .param("tenant", TenantContext.require())
+            .sql(
+                "SELECT $COLUMNS FROM supplier_payment WHERE tenant_id = :tenant AND id = :id AND payee_kind = 'SUPPLIER'" +
+                    if (lock) " FOR NO KEY UPDATE" else "",
+            ).param("tenant", TenantContext.require())
             .param("id", id)
             .query { rs, _ -> row(rs) }
             .optional()

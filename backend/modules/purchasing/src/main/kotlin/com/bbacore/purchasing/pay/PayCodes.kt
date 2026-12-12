@@ -24,6 +24,9 @@ internal enum class PayPermission(
     PAYMENT_REFERENCE_UPDATE(PayPermissions.PAYMENT_REFERENCE_UPDATE),
     PAYMENT_SETTING_UPDATE(PayPermissions.PAYMENT_SETTING_UPDATE),
     PAYMENT_VOID(PayPermissions.PAYMENT_VOID),
+    EXPENSE_REPORT_APPROVE(PayPermissions.EXPENSE_REPORT_APPROVE),
+    EXPENSE_REPORT_CREATE(PayPermissions.EXPENSE_REPORT_CREATE),
+    EXPENSE_REPORT_VOID(PayPermissions.EXPENSE_REPORT_VOID),
     SUPPLIER_REGULARISATION_APPROVE(PayPermissions.SUPPLIER_REGULARISATION_APPROVE),
     SUPPLIER_REGULARISATION_REQUEST(PayPermissions.SUPPLIER_REGULARISATION_REQUEST),
     SUPPLIER_REGULARISATION_VOID(PayPermissions.SUPPLIER_REGULARISATION_VOID),
@@ -42,6 +45,9 @@ internal object PayPermissions {
     const val PAYMENT_REFERENCE_UPDATE = "payment_reference.update"
     const val PAYMENT_SETTING_UPDATE = "payment_setting.update"
     const val PAYMENT_VOID = "payment.void"
+    const val EXPENSE_REPORT_APPROVE = "expense_report.approve"
+    const val EXPENSE_REPORT_CREATE = "expense_report.create"
+    const val EXPENSE_REPORT_VOID = "expense_report.void"
     const val SUPPLIER_REGULARISATION_APPROVE = "supplier_regularisation.approve"
     const val SUPPLIER_REGULARISATION_REQUEST = "supplier_regularisation.request"
     const val SUPPLIER_REGULARISATION_VOID = "supplier_regularisation.void"
@@ -89,6 +95,7 @@ internal enum class PayErrorCode(
      * order); `params.advance` (number).
      */
     PAY_ADVANCE_NOT_ALLOWED(422),
+    PAY_EMPLOYEE_NOT_ACTIVE(422),
 
     /** BR-PAY-045: the action is not allowed in the advance's status; `params.status`, `params.advance` (number). */
     PAY_ADVANCE_STATUS_INVALID(409),
@@ -198,7 +205,19 @@ internal enum class PayErrorCode(
     /** BR-PAY-052: an offset or an `ABONO` application needs a line of the payment that applies an invoice (V231 offsetEligible125). */
     PAY_OFFSET_REQUIRES_INVOICE(422),
 
-    /** BR-PAY-051: the regularisation note is not in a status the action allows; `params.status`. UC-PAY-055, 056, 059, 008. */
+    /** BR-PAY-047: the expense report is not in a status the action allows; `params.status`. UC-PAY-044, 045, 046. */
+    PAY_REPORT_STATUS_INVALID(409),
+
+    /** BR-PAY-047: the advance already has a pending or posted report; `params.report` (its number). UC-PAY-043. */
+    PAY_REPORT_ADVANCE_HAS_REPORT(409),
+
+    /** BR-PAY-047: the receipts of a report are above what the advance still holds; `params.available` (cents). UC-PAY-043, UC-PAY-044. */
+    PAY_REPORT_ABOVE_BALANCE(422),
+
+    /** BR-PAY-047: the advance would keep a balance after the report; it is refunded or applied first; `params.balance` (cents). UC-PAY-044. */
+    PAY_REPORT_BALANCE_OPEN(409),
+
+    /** BR-PAY-047: the regularisation note is not in a status the action allows; `params.status`. UC-PAY-055, 056, 059, 008. */
     PAY_REGULARISATION_STATUS_INVALID(409),
 
     /** BR-PAY-011: a payment pending approval applies to the invoice; `params.payment` (number). */

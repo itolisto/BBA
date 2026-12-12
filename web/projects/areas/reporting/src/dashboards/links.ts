@@ -43,6 +43,9 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
     // Slice 14d-2: the regularisation notes have no screen yet (its web stage), so the count opens the supplier payments.
     case 'SUPPLIER_REGULARISATION_APPROVAL':
       return link('/compras/pagos');
+    // Slice 14c-2: the expense reports have no screen yet (their web stage), so the count opens the advances.
+    case 'EXPENSE_REPORT_APPROVAL':
+      return link('/compras/anticipos');
     case 'BUDGET_APPROVAL':
       return link('/reportes/presupuestos', { estado: 'EN_APROBACION' });
     case 'STOCK_TRANSFER_APPROVAL':
@@ -126,6 +129,8 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
       return link('/compras/pagos-sat', { estado: 'PENDIENTE_APROBACION' });
     case 'SUPPLIER_REGULARISATION':
       return link('/compras/pagos');
+    case 'EXPENSE_REPORT':
+      return link('/compras/anticipos');
     case 'PURCHASE_ORDER_REVISION':
       return link('/compras/ordenes', { bandeja: 'revisiones' });
     case 'SUPPLIER_INVOICE':

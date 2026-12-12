@@ -429,8 +429,11 @@ internal class SupplierInvoiceService(
     ): Long {
         fun refuse(reason: String): Nothing =
             throw ApiException(PayErrorCode.PAY_ADVANCE_NOT_ALLOWED, mapOf("reason" to reason, "advance" to advance.number))
-        if (advance.supplierId != supplierId) refuse(ADVANCE_SUPPLIER)
-        if (advance.kind != AdvanceKind.PROVEEDOR) refuse(ADVANCE_KIND)
+        // Slice 14c-2 (BR-PAY-032, BR-PAY-047): an employee's advance is applied by any supplier's invoice, whole (the posting checks it).
+        if (advance.kind != AdvanceKind.EMPLEADO) {
+            if (advance.supplierId != supplierId) refuse(ADVANCE_SUPPLIER)
+            if (advance.kind != AdvanceKind.PROVEEDOR) refuse(ADVANCE_KIND)
+        }
         if (advance.status != AdvanceStatus.PAGADO) {
             throw ApiException(PayErrorCode.PAY_ADVANCE_STATUS_INVALID, mapOf("status" to advance.status.name, "advance" to advance.number))
         }
@@ -462,6 +465,13 @@ internal class SupplierInvoiceService(
         isrBase: Long?,
     ): Application {
         val balance = applicable(advance, supplier.id, branchId, orderId, invoiceDate)
+        // An employee's advance is applied to a whole invoice only: its balance covers the invoice's total (the database checks it too).
+        if (advance.kind == AdvanceKind.EMPLEADO && balance < total) {
+            throw ApiException(
+                PayErrorCode.PAY_ADVANCE_NOT_ALLOWED,
+                mapOf("reason" to ADVANCE_BALANCE, "advance" to advance.number),
+            )
+        }
         val accountId = checkNotNull(advance.accountId) { "a paid advance has its account (advance_guard)" }
         val account = accounts.find(listOf(accountId), forShare = true)[accountId]
         if (account == null || !account.usable || account.requiredDimensions.isNotEmpty() || lines.any { it.accountId == accountId }) {
