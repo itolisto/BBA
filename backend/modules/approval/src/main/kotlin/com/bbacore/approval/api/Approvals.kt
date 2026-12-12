@@ -69,7 +69,7 @@ enum class SubjectType(
 
     /**
      * A fiscal year's closing entry: requested by one holder of `year_close.post` and approved or rejected in one step by another
-     * (BR-JRN-020, ADR-0017 amendment 12, slice 22; registered by `reg_v231_codes`).
+     * (BR-JRN-020, ADR-0017 amendment 18, slice 22; registered by `reg_v231_codes`).
      */
     YEAR_CLOSE(setOf(1)),
 

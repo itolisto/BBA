@@ -15,7 +15,7 @@ enum class PostingOrigin {
     /** Since slice 12f (ADR-0016, amendment 4): an opening load of stock; since slice 17-adj, an approved stock adjustment. */
     INVENTORY,
 
-    /** Since slice 22 (ADR-0016 amendment 6): a document the ledger itself owns, the year-end closing entry (`CI`, BR-JRN-020). */
+    /** Since slice 22 (ADR-0016 amendment 7): a document the ledger itself owns, the year-end closing entry (`CI`, BR-JRN-020). */
     LEDGER,
 
     /** Since slice 20d (ADR-0016 amendment 6): a payroll run's entry `PL`; since 20e and 20g its payments' entries `EG`. */

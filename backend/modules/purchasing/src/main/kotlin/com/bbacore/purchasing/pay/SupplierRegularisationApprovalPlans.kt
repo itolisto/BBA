@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
 /**
  * UC-APR-001: a supplier regularisation note's plan, as `SupplierRegularisationService` runs it: its request opens a round of one
  * step, which another person with `supplier_regularisation.approve` approves (posting it) or rejects, for any amount (BR-PAY-051,
- * ADR-0017 amendment 12). A pending note does not change.
+ * ADR-0017 amendment 15). A pending note does not change.
  */
 @Component
 internal class SupplierRegularisationApprovalPlans : ApprovalPlans {

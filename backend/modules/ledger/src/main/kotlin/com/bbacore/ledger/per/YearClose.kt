@@ -721,7 +721,7 @@ internal class YearCloseCheck(
 }
 
 /**
- * UC-APR-001: a fiscal year's closing (BR-JRN-020, ADR-0017 amendment 12, slice 22): a holder of `year_close.post` requests it,
+ * UC-APR-001: a fiscal year's closing (BR-JRN-020, ADR-0017 amendment 18, slice 22): a holder of `year_close.post` requests it,
  * another holder approves or rejects it in one step; the requester is barred from both.
  */
 @Component

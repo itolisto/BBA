@@ -4874,7 +4874,7 @@ Departures of the web, for the user:
 
 **Goal:** The requester takes back a note nobody has decided.
 
-**Description:** Designed with slice 15d, built in stage 2. Withdraws the round (ADR-0017 amendment 5, extended to `SALE_NOTE` by amendment 15) and sets the note `RETIRADA`.
+**Description:** Designed with slice 15d, built in stage 2. Withdraws the round (ADR-0017 amendment 5, extended to `SALE_NOTE` by amendment 16) and sets the note `RETIRADA`.
 
 | Field | Value |
 |---|---|
