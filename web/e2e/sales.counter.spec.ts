@@ -233,3 +233,48 @@ test.describe('UC-SAL-003 Issue a sale at the counter', () => {
     }
   });
 });
+
+test.describe('UC-SAL-003 Review a price from the counter (G-43)', () => {
+  test('TC-SAL-003-76 "Revisar precio" opens the pricing page for the branch and the product', async ({ page, browser }) => {
+    // The administrator holds every code: the counter's (`sale.create`, `cash.operate`) and the review's (`sale_price.update` with
+    // `stock_cost.read`); the seeded cashier holds neither of the latter two. Nothing is saved: the dialog is closed with Escape.
+    await signIn(page, USERS.admin);
+    const cashier = await personPage(browser, USERS.cashier);
+    await closeOpenSessions(page);
+    await closeOpenSessions(cashier);
+    try {
+      const session = await openSession(page);
+      await page.goto('/ventas/punto-de-venta');
+      await addProduct(page, 'AB-002');
+      const total = await page.getByTestId('counter-total').innerText();
+      const line = page.getByTestId('ticket-lines').locator('tbody tr').first();
+      const opened = page.context().waitForEvent('page');
+      await line.getByTestId('ticket-review-price').getByRole('button').click();
+      const pricing = await opened;
+      await expect(pricing.getByRole('heading', { name: 'Fijación de precios', level: 1 })).toBeVisible();
+      const dialog = pricing.getByRole('dialog');
+      await expect(dialog.getByRole('heading', { name: 'Fijar precio de AB-002' })).toBeVisible();
+      // The product leaves the URL once handled; the branch and the search stay.
+      await expect(pricing).toHaveURL(new RegExp(`sucursal=${session.branch.id}`));
+      await expect(pricing).toHaveURL(/q=AB-002/);
+      await expect(pricing).not.toHaveURL(/producto=/);
+      await pricing.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(pricing.getByTestId('price-list').locator('tbody tr[data-code="AB-002"]')).toHaveCount(1);
+      await pricing.close();
+      // The ticket is as it was.
+      await expect(page.getByTestId('counter-total')).toHaveText(total);
+      // The administrator's session closed before the cashier opens one, so the two never hold 0101's terminals at once.
+      await closeOpenSessions(page);
+
+      await openSession(cashier);
+      await cashier.goto('/ventas/punto-de-venta');
+      await addProduct(cashier, 'AB-002');
+      await expect(cashier.getByTestId('ticket-lines').locator('tbody tr').first().getByTestId('ticket-change-price')).toBeVisible();
+      await expect(cashier.getByTestId('ticket-review-price')).toHaveCount(0);
+    } finally {
+      await closeOpenSessions(page);
+      await closeOpenSessions(cashier);
+    }
+  });
+});

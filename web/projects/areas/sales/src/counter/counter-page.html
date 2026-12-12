@@ -131,6 +131,15 @@
                             [disabled]="saving()"
                             (clicked)="changePrice(index)"
                           />
+                          @if (canReviewPrice) {
+                            <bba-button
+                              variant="icon"
+                              icon="fact_check"
+                              data-testid="ticket-review-price"
+                              [ariaLabel]="'sales.counter.reviewPrice' | translate: { product: row.product?.name ?? '' }"
+                              (clicked)="reviewPrice(row.line.productId, row.product?.code)"
+                            />
+                          }
                           <bba-button
                             variant="icon"
                             icon="close"
