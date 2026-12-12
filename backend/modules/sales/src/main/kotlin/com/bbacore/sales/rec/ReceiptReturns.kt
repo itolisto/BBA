@@ -72,6 +72,7 @@ internal class ReceiptReturnService(
     private val collections: SaleCollections,
     /** Since slice 15c: the cargos a receipt collected (BR-SAL-036). */
     private val noteRows: CustomerNoteRows,
+    private val feeHolds: FeeNoteHolds,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -328,6 +329,7 @@ internal class ReceiptReturnService(
         }
         val live = lockLiveReturn(receiptId) ?: error("a DEVUELTO receipt has its live return (receipt_return_state_agrees)")
         refuseVoidByAuthor(DocumentType.RECEIPT_RETURN, live.createdBy, session.userId)
+        feeHolds.refuseReturnVoid(live.id) // E13, BR-SAL-037: a live fee note names the return
         // Step 4: its sales in id order, each a live certified sale (E8) whose balance, read under its lock, takes its application
         // again (E7); then the customer.
         val applications = applications(receiptId)

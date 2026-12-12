@@ -13,7 +13,8 @@
 --    rejected only with its round REJECTED by the updater and the same reason, is withdrawn only with its round WITHDRAWN by its own
 --    requester, and is voided only by a person who neither requested nor approved it (BR-APR-007); nothing else changes after the
 --    insert. customer_note_insert_check (insert only): the counter account is an active posting account that no system role names and
---    no bank account uses; the fee's links are consistent (BR-SAL-037).
+--    no bank account uses; the fee's links are consistent (BR-SAL-037); the movement and the return are locked FOR SHARE. fee_document_hold
+--    (a trigger on bank_movement and on receipt_return): neither is voided while a live fee note (PENDIENTE or CONTABILIZADA) names it.
 -- 2. customer_note_application: an abono's lines (1 to 50), each a target document: a sale (document_type SALE) or a cargo
 --    (CUSTOMER_NOTE), exactly one id set. Written once with its note. The deferred agreement (V20261213010100) proves the targets.
 -- 3. One live cargo per returned cheque and per bank movement (partial unique indexes: the fee's backstop).
@@ -217,10 +218,10 @@ BEGIN
   END IF;
   IF NEW.bank_movement_id IS NOT NULL THEN
     SELECT k.kind, k.status, k.amount, k.counterpart_account_id, k.bank_account_id INTO m FROM public.bank_movement k
-     WHERE k.tenant_id = NEW.tenant_id AND k.id = NEW.bank_movement_id;
+     WHERE k.tenant_id = NEW.tenant_id AND k.id = NEW.bank_movement_id FOR SHARE OF k;
     SELECT x.status, x.amount, r.customer_id, r.bank_account_id INTO t FROM public.receipt_return x
       JOIN public.receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id
-     WHERE x.tenant_id = NEW.tenant_id AND x.id = NEW.receipt_return_id;
+     WHERE x.tenant_id = NEW.tenant_id AND x.id = NEW.receipt_return_id FOR SHARE OF x;
     IF NEW.kind <> 'CARGO' OR m.kind IS DISTINCT FROM 'NOTA_DEBITO_BANCARIA' OR m.status IS DISTINCT FROM 'REGISTRADO'
        OR m.amount IS DISTINCT FROM NEW.amount OR m.counterpart_account_id IS DISTINCT FROM NEW.counter_account_id
        OR t.status IS DISTINCT FROM 'REGISTRADA' OR t.customer_id IS DISTINCT FROM NEW.customer_id
@@ -235,6 +236,37 @@ $$;
 
 CREATE TRIGGER customer_note_insert_check_tg BEFORE INSERT ON customer_note
   FOR EACH ROW EXECUTE FUNCTION customer_note_insert_check();
+
+-- BR-SAL-037 (the fee is held, the void is refused): neither the bank movement nor the receipt return a live fee note (PENDIENTE or
+-- CONTABILIZADA) names is voided. The insert check above locks both rows FOR SHARE, so a void (which updates them) and a new note
+-- serialise; the void's trigger then reads the note committed first. Not the note's withdrawal first: the void is refused and the person
+-- withdraws or voids the note, then the movement or the return.
+CREATE FUNCTION fee_document_hold() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  n  record;
+BEGIN
+  IF TG_TABLE_NAME = 'bank_movement' THEN
+    SELECT c.number, c.status INTO n FROM public.customer_note c
+     WHERE c.tenant_id = NEW.tenant_id AND c.bank_movement_id = NEW.id AND c.status IN ('PENDIENTE', 'CONTABILIZADA');
+  ELSE
+    SELECT c.number, c.status INTO n FROM public.customer_note c
+     WHERE c.tenant_id = NEW.tenant_id AND c.receipt_return_id = NEW.id AND c.status IN ('PENDIENTE', 'CONTABILIZADA');
+  END IF;
+  IF FOUND THEN
+    RAISE EXCEPTION '%: a live customer note (the returned cheque''s fee) names it, so it is not voided (BR-SAL-037); note % is %',
+      TG_TABLE_NAME, n.number, n.status USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER bank_movement_fee_hold_tg BEFORE UPDATE OF status ON bank_movement
+  FOR EACH ROW WHEN (OLD.status = 'REGISTRADO' AND NEW.status <> 'REGISTRADO') EXECUTE FUNCTION fee_document_hold();
+CREATE TRIGGER receipt_return_fee_hold_tg BEFORE UPDATE OF status ON receipt_return
+  FOR EACH ROW WHEN (OLD.status = 'REGISTRADA' AND NEW.status <> 'REGISTRADA') EXECUTE FUNCTION fee_document_hold();
 
 -- 2 ---------------------------------------------------------------------------------------------------------------------------------
 CREATE TABLE customer_note_application (

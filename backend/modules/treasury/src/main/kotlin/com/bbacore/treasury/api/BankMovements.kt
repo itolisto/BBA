@@ -34,3 +34,12 @@ interface BankMovements {
         forShare: Boolean = false,
     ): BankMovementRef?
 }
+
+/**
+ * Since slice 15c (BR-SAL-037): implemented by an upper module that holds a bank movement, `sales`' returned-cheque fee notes. Asked by
+ * the void of a movement (UC-TRE-008) once it has the movement locked; it throws its own `ApiException` to refuse. The database refuses
+ * it as well (`bank_movement_fee_hold_tg`).
+ */
+interface BankMovementHolds {
+    fun refuseVoid(movementId: UUID)
+}

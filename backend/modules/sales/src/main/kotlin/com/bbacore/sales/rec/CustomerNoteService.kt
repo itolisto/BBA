@@ -377,6 +377,8 @@ internal class CustomerNoteService(
         // Step 4: the targets in the receipts' order, then the customer (E5).
         val sales = lockSales(stored.mapNotNull { it.saleId })
         val notes = noteRows.lock(stored.mapNotNull { it.noteId })
+        // A fee's return and movement, locked FOR SHARE (before the customer, as the request locks them) and read again (E9, BR-SAL-037).
+        if (row.bankMovementId != null) recheckFee(row)
         val customer = checkNotNull(customers.lock(row.customerId)) { "a note's customer exists (a foreign key)" }
         // Step 5: the engine applies BR-APR-002, the requester not approving (E4).
         approvals.approve(row.roundId, session.userId)
@@ -724,6 +726,31 @@ internal class CustomerNoteService(
                 .single()
         if (taken > 0) throw ApiException(SalErrorCode.SAL_FEE_MOVEMENT_INVALID, mapOf("reason" to "TAKEN"))
         return Fee(returned.second, movement.amount, checkNotNull(movement.counterpartAccountId) { "a debit note has its counter account" })
+    }
+
+    /**
+     * UC-SAL-030 E9 (BR-SAL-037): a fee note is approved only while the returned cheque is still registered and the movement still
+     * registered, with the amount and counter account the note took. Both void paths refuse while the note is live, so this is the second
+     * line, for a movement or return changed any other way.
+     */
+    private fun recheckFee(row: Row) {
+        val status =
+            jdbc
+                .sql("SELECT status FROM receipt_return WHERE tenant_id = :tenant AND id = :id FOR SHARE")
+                .param("tenant", TenantContext.require())
+                .param("id", checkNotNull(row.receiptReturnId))
+                .query(String::class.java)
+                .optional()
+                .orElse(null)
+        val movement = bankMovements.find(checkNotNull(row.bankMovementId), forShare = true)
+        val reason =
+            when {
+                status != "REGISTRADA" -> "RETURN_VOIDED"
+                movement == null || movement.status != "REGISTRADO" -> "VOIDED"
+                movement.amount != row.amount || movement.counterpartAccountId != row.counterAccountId -> "CHANGED"
+                else -> null
+            }
+        if (reason != null) throw ApiException(SalErrorCode.SAL_FEE_MOVEMENT_INVALID, mapOf("reason" to reason))
     }
 
     /** The sales [ids] `FOR NO KEY UPDATE` in id order (every receipt writer's order); an id that is not a sale of the tenant is missing. */

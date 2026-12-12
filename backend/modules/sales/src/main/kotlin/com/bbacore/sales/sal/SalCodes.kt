@@ -161,6 +161,12 @@ internal enum class SalErrorCode(
     /** BR-SAL-036: a posted receipt or abono applies to the cargo, so it is not voided (UC-SAL-033 E5); `params.collected`, `params.amount` (cents). */
     SAL_CUSTOMER_NOTE_APPLIED(409),
 
+    /**
+     * BR-SAL-037: a live customer note (the returned cheque's fee, pending or posted) names the bank movement or the receipt return, so it
+     * is not voided until the note is withdrawn or voided (UC-TRE-008, UC-SAL-012); `params.note`, `params.status`.
+     */
+    SAL_CUSTOMER_NOTE_FEE_HELD(409),
+
     /** BR-CLI-007: a note to the consumer final could never be collected (UC-SAL-029 E3). */
     SAL_CUSTOMER_NOTE_FINAL_CONSUMER(422),
 

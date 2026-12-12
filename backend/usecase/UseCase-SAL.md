@@ -2799,7 +2799,7 @@ The changes of 10a-2 to the built UC-SAL-001, UC-SAL-002, UC-SAL-004, UC-SAL-006
 
 **Postconditions (Success):** The return `ANULADA` with `void_reason`, `voided_at`, `voided_by`; its entry `VOIDED` with a reversal `RV`; the receipt `CONTABILIZADO`, its `version` one higher; each sale's balance lower by its application; `customer_balance` lower by the amount; a claimed line released; an `audit_event` `receipt.return_void` (INFO) with the receipt's number, the reason and the reversal's number; the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-SAL-022, BR-SAL-017, BR-CLI-005, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-TRE-013, BR-TRE-016, BR-APR-005
+**Rules:** BR-SAL-022, BR-SAL-037, BR-SAL-017, BR-CLI-005, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-TRE-013, BR-TRE-016, BR-APR-005
 
 **Prototype:** none (UC-SAL-011).
 
@@ -2890,6 +2890,13 @@ Every refusal changes nothing and takes no number.
 | 1 | System | The returned receipt withheld a sale's IVA and another live receipt withholds it now (read under the sale's lock, after E8 and E7): `409` with `params.line`, `params.sale`, `params.receiptId` and `params.receipt`; nothing changes |
 | 2 | Web | Names the receipt; that receipt's void comes first |
 
+**E13: A fee note names the return** (at Step 4, since slice 15c) `SAL_CUSTOMER_NOTE_FEE_HELD` (BR-SAL-037)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A live customer note (the returned cheque's fee, `PENDIENTE` or `CONTABILIZADA`) names the return, read under the return's lock: `409` with `params.note` and `params.status`; nothing changes. The database refuses it too (`receipt_return_fee_hold_tg`). The choice is to refuse, not to withdraw the note's round: the person withdraws or voids the note first |
+| 2 | Web | Names the note, with a link to it |
+
 **E11: Waited too long for a lock** (at Steps 4 and 5) [api] `SERVICE_UNAVAILABLE`
 
 | Step | Actor/System | Action |
@@ -2924,7 +2931,7 @@ Every refusal changes nothing and takes no number.
 
 **Sample Response** `200`, `ETag: "3"`: the receipt `CONTABILIZADO`, `return` `null`, and in `returns` the voided one `{ "status": "ANULADA", "voidReason": "…", "voidedBy": { … }, "entry": { "status": "VOIDED" }, "reversal": { "number": "RV-2026-000044" } }`; its `applications` with each sale's `balance` lowered again.
 
-**Error codes:** `SAL_RECEIPT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `SAL_RECEIPT_ABOVE_BALANCE` (422), `SAL_SALE_NOT_COLLECTABLE` (409), `JRN_PERIOD_CLOSED` (409), `TRE_ENTRY_RECONCILED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `SAL_RECEIPT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `SAL_RECEIPT_ABOVE_BALANCE` (422), `SAL_SALE_NOT_COLLECTABLE` (409), `JRN_PERIOD_CLOSED` (409), `TRE_ENTRY_RECONCILED` (409), `SAL_CUSTOMER_NOTE_FEE_HELD` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -2942,6 +2949,7 @@ Every refusal changes nothing and takes no number.
 | TC-SAL-012-10 | Tenant isolation | A returned receipt of tenant A | A void as a finance manager of B | `404 RESOURCE_NOT_FOUND` | Nothing changes in either tenant | api |
 | TC-SAL-012-11 | At once (the races) | A returned receipt R of a sale of 100 000; another returned receipt S of a certified sale within its window | R's return void and a new receipt of 100 000 on the sale at once; S's return void and S's sale's void (UC-SAL-004) at once | Exactly one of the void `200` and the receipt `201`, the other `422 SAL_RECEIPT_ABOVE_BALANCE`; either the void `200` and then the sale's void `409 SAL_HAS_COLLECTIONS`, or the sale's void request and then the return's void `409 SAL_SALE_NOT_COLLECTABLE` | No deadlock; no sale's posted receipts above its total; `customer_balance_drift()` empty | api |
 | TC-SAL-012-13 | A newer withholding refuses the return's void (E12; slice 14f) | An agent's sale of 600 000; a cheque receipt applying 300 000 withholding 4000, returned; a cash receipt of 100 000 withholding 3000 | Void the return; void the cash receipt; void the return | `409 SAL_VAT_WITHHOLDING_TAKEN` with `receiptId` the cash receipt; `200`; `200` | The receipt `DEVUELTO` after the refusal, `CONTABILIZADO` at the end; no drift | api |
+| TC-SAL-012-14 | A fee note names the return (E13; slice 15c) | A returned receipt whose return a pending fee note names; then the note posted; then voided | The return's void each time; as the owner role, its `UPDATE` to `ANULADA` | `409 SAL_CUSTOMER_NOTE_FEE_HELD` twice, then `200`; refused at commit with "a live customer note" | The return `REGISTRADA` until the note is voided | api |
 | TC-SAL-012-12 | Returned again (A2) | A return voided | A second return (UC-SAL-011); `GET /receipts/{id}` | `200`; `200` | `returns` two, newest first, the first `ANULADA` with its reversal; one live return at a time (as the owner role a second live one is refused) | api |
 
 ### UC-SAL-013: List the price changes at sale
@@ -4144,7 +4152,7 @@ Every refusal changes nothing and takes no number.
 
 **Postconditions (Success):** The note `CONTABILIZADA`, its round `APPROVED`, `entry_id` set, `version` one higher; its entry `POSTED`; the customer's balance moved; an abono's targets with a lower open balance; audit `customer_note.approve` (CRITICAL).
 
-**Rules:** BR-SAL-036, BR-APR-002, BR-JRN-016, BR-JRN-018, BR-CLI-005
+**Rules:** BR-SAL-036, BR-SAL-037, BR-APR-002, BR-JRN-016, BR-JRN-018, BR-CLI-005
 
 **Prototype:** V231's `ledgerApproveMemo` (L10910) approves with no check of who requested.
 
@@ -4182,13 +4190,15 @@ Every refusal changes nothing.
 
 **E9: Waited too long for a lock** [api] `SERVICE_UNAVAILABLE`: `503` with `Retry-After: 1`.
 
+**E10: The fee's return or movement changed since the request** `SAL_FEE_MOVEMENT_INVALID` (BR-SAL-037): a fee note's returned cheque and bank movement are locked `FOR SHARE` (after the note and before the customer) and read again: the return is no longer registered (`params.reason` `RETURN_VOIDED`), the movement is no longer registered (`VOIDED`) or its amount or counter account is not the note's (`CHANGED`). `422`; the note stays `PENDIENTE`; no entry. Both voids refuse while the note is live (UC-SAL-012 E13, UC-TRE-008 E10), so this is the second line.
+
 #### API Endpoint
 
 `POST /api/v1/customer-notes/{id}/approve`: synchronous. `@RequiresPermission("customer_note.approve")`. **`If-Match` required** (the note's version). `Idempotency-Key` not used: the version guards it.
 
 **Sample Response** `200`, `ETag: "2"`: the note `CONTABILIZADA` with its `entry`.
 
-**Error codes:** `APR_SEGREGATION_OF_DUTIES` (422), `SAL_CUSTOMER_NOTE_STATUS_INVALID` (409), `SAL_CUSTOMER_NOTE_ABOVE_BALANCE` (422), `SAL_CUSTOMER_NOTE_ACCOUNT_NOT_ALLOWED` (422), `SAL_SALE_NOT_COLLECTABLE` (409), `JRN_PERIOD_CLOSED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `SERVICE_UNAVAILABLE` (503).
+**Error codes:** `APR_SEGREGATION_OF_DUTIES` (422), `SAL_CUSTOMER_NOTE_STATUS_INVALID` (409), `SAL_CUSTOMER_NOTE_ABOVE_BALANCE` (422), `SAL_CUSTOMER_NOTE_ACCOUNT_NOT_ALLOWED` (422), `SAL_FEE_MOVEMENT_INVALID` (422), `SAL_SALE_NOT_COLLECTABLE` (409), `JRN_PERIOD_CLOSED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `SERVICE_UNAVAILABLE` (503).
 
 #### Test Cases
 
@@ -4208,6 +4218,7 @@ Every refusal changes nothing.
 | TC-SAL-030-12 | The ledger's line guard keeps its debit side | A pending note; a posted cargo | As the owner role: its entry copied onto the pending note with the receivables account inactive; the same over a counter account deactivated since | Refused at commit | "a manual entry uses active posting accounts"; "a cargo credits an active posting account no system role names and no bank account uses" | api |
 | TC-SAL-030-13 | The stored balance and a collected cargo | A posted cargo with a receipt of 5 000 | As the owner role: the customer's stored balance moved by one; the cargo annulled | The drift shows; the annulment refused | `customer_balance_drift`; "a receipt or an abono applied" | api |
 | TC-SAL-030-14 | The note's entry agrees with it | Two posted cargos; a pending note | As the owner role: another receivables account; the other cargo's entry; an entry naming a pending note | Refused at commit | "its entry debits and credits as a cargo or an abono does"; "its entry must be its own, of its date and amount"; "an entry of a customer note is that note's entry" | api |
+| TC-SAL-030-16 | The fee's return or movement changed since the request (E10) | A pending fee note; as the owner role with the triggers off (`session_replication_role = replica`), the movement voided; the return voided; the movement's amount changed | Approve each time | `422 SAL_FEE_MOVEMENT_INVALID` with `reason` `VOIDED`, `RETURN_VOIDED`, `CHANGED` | The note `PENDIENTE`; no entry | api |
 | TC-SAL-030-15 | The new note's round, counter account and fee | A returned cheque and its fee movement | As the owner role: a note written whole, then with its status posted, a role's account, a bank account, a fee not the movement's | The first accepted; the rest refused | "a new note is PENDIENTE at version 1"; "the counter account is an active posting account no system role names and no bank account uses"; "a fee cargo is for exactly the live debit movement" | api |
 
 ### UC-SAL-031: Reject a customer note
