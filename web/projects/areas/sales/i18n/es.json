@@ -1001,6 +1001,7 @@
       },
       "authorizedBy": "Autorizado por {{name}}",
       "changePrice": "Cambiar precio de {{product}}",
+      "reviewPrice": "Revisar precio de {{product}} en Fijación de precios (nueva pestaña)",
       "changePriceSummary": "{{product}} · cantidad {{quantity}} · precio de lista Q {{list}}",
       "listPriceChanged": "El precio de lista cambió. Revise el nuevo total antes de cobrar. Total anterior: Q {{before}}; nuevo total: Q {{after}}.",
       "repricedTitle": "¿Cobrar el nuevo total?",

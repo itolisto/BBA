@@ -80,6 +80,8 @@ internal enum class TrePermission(
     BANK_MOVEMENT_CREATE(TrePermissions.BANK_MOVEMENT_CREATE),
     BANK_MOVEMENT_VOID(TrePermissions.BANK_MOVEMENT_VOID),
     CASH_FLOW_MAP_UPDATE(TrePermissions.CASH_FLOW_MAP_UPDATE),
+    CASH_FLOW_PLAN_READ(TrePermissions.CASH_FLOW_PLAN_READ),
+    CASH_FLOW_PLAN_UPDATE(TrePermissions.CASH_FLOW_PLAN_UPDATE),
 
     /**
      * `report.read` is registered under REP (PERMISSIONS.md) and declared there by `reporting`, which treasury cannot depend on. It
@@ -101,6 +103,10 @@ internal object TrePermissions {
     /** Slice 18e (UC-TRE-028..031, BR-TRE-017): the rubros of cash flow and the map of accounts to them. */
     const val CASH_FLOW_MAP_UPDATE = "cash_flow_map.update"
 
+    /** Slice 14g (UC-TRE-036..043, UC-REP-027, BR-TRE-021..024): the cash-flow planning, read and changed. */
+    const val CASH_FLOW_PLAN_READ = "cash_flow_plan.read"
+    const val CASH_FLOW_PLAN_UPDATE = "cash_flow_plan.update"
+
     /** Declared by `reporting`; the reads of the map (UC-TRE-026, UC-TRE-027) need it as the statement does. */
     const val REPORT_READ = "report.read"
 }
@@ -121,6 +127,9 @@ internal enum class TreErrorCode(
     /** BR-TRE-014: the card settlement is not REGISTRADA (UC-TRE-018). */
     TRE_CARD_SETTLEMENT_STATUS_INVALID(409),
 
+    /** BR-TRE-021: the commitment is not `PLANIFICADO` (UC-TRE-038 E5, UC-TRE-039 E3). */
+    TRE_COMMITMENT_STATUS_INVALID(409),
+
     /** BR-TRE-017: the account is the cash (group 111) or lies under it: it takes no rubro of cash flow (UC-TRE-030). */
     TRE_CASH_FLOW_ACCOUNT_IS_CASH(422),
 
@@ -135,6 +144,12 @@ internal enum class TreErrorCode(
 
     /** BR-TRE-009, BR-TRE-011: a statement line named is not usable here. */
     TRE_LINE_STATUS_INVALID(409),
+
+    /** BR-TRE-021, BR-TRE-022: the document named is not open, or not live (UC-TRE-039 E4, UC-TRE-040 E3). */
+    TRE_OPEN_ITEM_NOT_OPEN(422),
+
+    /** BR-TRE-021: the rubro named is inactive (UC-TRE-037 E3, UC-TRE-038 E4). */
+    TRE_RUBRO_INACTIVE(422),
 
     /** BR-TRE-011: a book item named is not a live line of the bank's account in the month, or is matched (UC-TRE-011). */
     TRE_MATCH_ITEM_INVALID(422),

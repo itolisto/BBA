@@ -1,0 +1,90 @@
+package com.bbacore.sales.rec
+
+import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.treasury.api.CashFlowDocumentType
+import com.bbacore.treasury.api.CashFlowOpenItem
+import com.bbacore.treasury.api.CashFlowOpenItems
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Component
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * `treasury.api.CashFlowOpenItems` for the sales and receipts (slice 14g): a credit sale is an open item of the projection, its
+ * balance at today BR-SAL-021's (the total less the applications of posted receipts not returned, BR-SAL-022), the aging's
+ * formula at today; a live sale or receipt may fulfil a commitment (UC-TRE-039).
+ */
+@Component
+internal class SaleCashFlowItems(
+    private val jdbc: JdbcClient,
+) : CashFlowOpenItems {
+    override val types: Set<CashFlowDocumentType> = setOf(CashFlowDocumentType.SALE, CashFlowDocumentType.RECEIPT)
+
+    private class Locked(
+        val number: String,
+        val dueDate: LocalDate,
+        val live: Boolean,
+        val total: Long,
+    )
+
+    override fun open(
+        type: CashFlowDocumentType,
+        id: UUID,
+    ): CashFlowOpenItem? {
+        if (type != CashFlowDocumentType.SALE) return null
+        val tenant = TenantContext.require()
+        // The sale shared-locked: a receipt applying it, or its void, waits for the caller's transaction.
+        val sale =
+            jdbc
+                .sql(
+                    "SELECT number, due_date, status = 'EMITIDA' AND fel_status <> 'RECHAZADO' AS live, total FROM sale " +
+                        "WHERE tenant_id = :tenant AND id = :id AND condition = 'CREDITO' FOR SHARE",
+                ).param("tenant", tenant)
+                .param("id", id)
+                .query { rs, _ ->
+                    Locked(
+                        rs.getString("number"),
+                        rs.getObject("due_date", LocalDate::class.java),
+                        rs.getBoolean("live"),
+                        rs.getLong("total"),
+                    )
+                }.optional()
+                .orElse(null) ?: return null
+        if (!sale.live) return CashFlowOpenItem(sale.number, sale.dueDate, 0)
+        val paid =
+            jdbc
+                .sql(
+                    "SELECT coalesce(sum(x.amount), 0) FROM receipt_application x " +
+                        "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id " +
+                        "WHERE x.tenant_id = :tenant AND x.sale_id = :id AND r.status IN ('CONTABILIZADO', 'DEVUELTO') " +
+                        "AND NOT EXISTS (SELECT 1 FROM receipt_return t WHERE t.tenant_id = r.tenant_id AND t.receipt_id = r.id " +
+                        "AND t.status = 'REGISTRADA')",
+                ).param("tenant", tenant)
+                .param("id", id)
+                .query(Long::class.java)
+                .single()
+        return CashFlowOpenItem(sale.number, sale.dueDate, (sale.total - paid).coerceAtLeast(0))
+    }
+
+    override fun live(
+        type: CashFlowDocumentType,
+        id: UUID,
+    ): String? {
+        val sql =
+            when (type) {
+                CashFlowDocumentType.SALE ->
+                    "SELECT number FROM sale WHERE tenant_id = :tenant AND id = :id AND status = 'EMITIDA' AND fel_status <> 'RECHAZADO' " +
+                        "FOR SHARE"
+                CashFlowDocumentType.RECEIPT ->
+                    "SELECT number FROM receipt WHERE tenant_id = :tenant AND id = :id AND status = 'CONTABILIZADO' FOR SHARE"
+                else -> return null
+            }
+        return jdbc
+            .sql(sql)
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query(String::class.java)
+            .optional()
+            .orElse(null)
+    }
+}
