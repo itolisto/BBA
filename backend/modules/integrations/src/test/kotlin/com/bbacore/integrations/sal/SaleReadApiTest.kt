@@ -198,8 +198,7 @@ class SaleReadApiTest : SaleTestBase() {
         assertEquals(
             c
                 .today()
-                .plusMonths(1)
-                .withDayOfMonth(c.today().plusMonths(1).lengthOfMonth())
+                .withDayOfMonth(c.today().lengthOfMonth())
                 .toString(),
             page.read("$.voidableUntil"),
         )

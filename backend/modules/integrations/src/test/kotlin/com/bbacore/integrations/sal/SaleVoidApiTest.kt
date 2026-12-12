@@ -84,9 +84,9 @@ class SaleVoidApiTest : SaleTestBase() {
         c.owner(
             "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 WHERE status = 'CLOSED'",
         )
-        // Two months later: past the deadline (the last day of next month, a Draft parameter).
+        // Two months later: past the deadline (the last day of the sale's own month, a-12).
         val saleDate = c.today()
-        val deadline = saleDate.plusMonths(1).withDayOfMonth(saleDate.plusMonths(1).lengthOfMonth())
+        val deadline = saleDate.withDayOfMonth(saleDate.lengthOfMonth())
         clock.advance(Duration.ofDays(62))
         val later = signedIn(c.tenant, SALE_READ, SALE_VOID)
         c

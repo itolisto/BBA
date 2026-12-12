@@ -5,32 +5,32 @@ Final-consumer limit: BR-TAX-004. Legal identity of a DTE: BR-INT-001.
 ### BR-SAL-001: Cancelling an issued DTE
 | Field | Value |
 |---|---|
-| Statement | An issued DTE can be cancelled through the certifier during the month it was issued and no later than the due date of that month's IVA return; later cancellations need SAT approval, and a DTE already included in the books, a withholding certificate or another SAT filing cannot be cancelled. The system lets a sale be voided only until its cancellation deadline, a dated parameter of `tax.api.SalesParameters` (`dteCancellationDeadline`): the last day of the month after the sale's month, standing for the IVA return's due date (Draft, to verify with the accountant); a cancellation the certifier refuses leaves the sale as it was. |
+| Statement | An issued DTE can be cancelled through the certifier during the month it was issued and no later than the due date of that month's IVA return; later cancellations need SAT approval, and a DTE already included in the books, a withholding certificate or another SAT filing cannot be cancelled. The system lets a sale be voided only until its cancellation deadline, a dated parameter of `tax.api.SalesParameters` (`dteCancellationDeadline`): the last day of the sale's own month (a-12, the user's answer revised 2026-12-12 under the standing decision of 2026-12-11; before it the design read the month after, standing for the IVA return's due date); after it only a credit note undoes the sale (BR-SAL-002, BR-SAL-043) (Draft, to verify with the accountant); a cancellation the certifier refuses leaves the sale as it was. |
 | Source | Prototype: no FEL cancellation exists (see BR-SAL-009). Law: SAT FEL Reglas y Validaciones v2.1 §§3.22.6 and 3.23 and the SAT cancellation manual (SAT technical documents, Oct 2026; the final-consumer branch of §3.22.6 could not be read); AD 13-2018 art. 9 gives the legal basis with no deadline (SAT, VERIFIED). The deadline as a dated parameter marked Draft: ADR-0018 (accepted 2026-11-24), designed with increment 7b-1 (2026-11-24); its value is the design's reading of "the due date of that month's IVA return", not verified law |
 | Status | Draft |
 | Enforced by | UC-SAL-004 (E5: `SAL_VOID_WINDOW_CLOSED`; E12: `SAL_FEL_CANCEL_REFUSED`), UC-SAL-002 (`voidableUntil`), designed with increment 7b-1, backend built 2026-11-25 |
 | Related / Conflicts | BR-TAX-007 (a credit note is the route once the cancellation window is over), BR-SAL-012 (the void's order), ADR-0018; BR-APR-007 (its author cannot void it, the user's decision 2026-11-25) |
-| Last reviewed | 2026-11-24 |
+| Last reviewed | 2026-12-12 (slice 15d stage 1: a-12, the deadline is the end of the sale's own month); 2026-11-24 |
 
-### BR-SAL-002: Credit notes, fiscal flow
+### BR-SAL-002: Credit and debit notes, the single flow
 | Field | Value |
 |---|---|
-| Statement | A credit note against an issued invoice goes through request (PENDIENTE), authorisation (AUTORIZADO) and posting (CONTABILIZADO); a full annulment must equal the invoice total, marks the sale ANULADA_CON_NCV, and is refused after the configured window. |
-| Source | Prototype `controlCreateFiscalDocument` L3082-3086, entry "Crear nota relacionada" in `verVenta` L3115; accounts 4190, IVA débito and receivable, cash or bank |
-| Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-SAL-003 (conflict #6), BR-TAX-003, BR-TAX-007. Authorisation has no requester check (L3085): not ported, BR-APR-002 applies |
-| Last reviewed | 2026-11-09 |
+| Statement | Every fiscal note on a sale, credit (NCV, DTE NCRE) or debit (NDV, DTE NDEB), partial or total, goes one way (conflict #6, c-51 a of 2026-12-07, R-15 a of 2026-12-08): it is requested by one person within BR-TAX-003's window (60 days from the sale, not in the future), authorised by another before it posts (from their own session, or at the till by the supervisor's co-signature, BR-SAL-042), posted, certified through the FEL outbox, and cancellable until the end of its own month (BR-SAL-043). A total annulment (`ANULACION`) is for the exact open total of the sale, the sale's total less its live credit notes, and leaves the sale `ANULADA_CON_NCV`. A sale itself is voided only until the end of its issue month (BR-SAL-001, a-12); after it, only a note. Statuses: `PENDIENTE`, `AUTORIZADA` (posted), `RECHAZADA`, `RETIRADA`, `ANULADA`. |
+| Source | Prototype `controlCreateFiscalDocument` L3082-3086 and, in V231, `ledgerNewFiscalNote` L11069, `controlApproveFiscal` L11087, `controlOpenFiscalFromSale` L11114 (the sale's flow) and `finalAuthorizeNote` L11784 (the page's flow), accounts 4190 and 4-digit codes (not ported: V41 roles, BR-SAL-038). The two flows become one by the user's c-51 a (2026-12-07) and R-15 a (2026-12-08); V231's partial note with no second person is not taken. Revised with slice 15d (2026-12-12, the 15d list taken under the user's standing decision of 2026-12-11) |
+| Status | Draft (provisional on a-05, the notes' accounts, to the accountant) |
+| Enforced by | none yet (slice 15d stage 2 builds the flow) |
+| Related / Conflicts | Conflict #6 (decided under the standing decision of 2026-12-11: this rule wins, BR-SAL-003 superseded), BR-SAL-001, BR-SAL-038..044, BR-TAX-003, BR-TAX-007, BR-APR-002 (another person, also at the till). Authorisation has no requester check in V231 (L3085): not ported |
+| Last reviewed | 2026-12-12 (slice 15d: the single flow, conflict #6); 2026-11-09 |
 
 ### BR-SAL-003: Credit and debit notes, partner-notes flow
 | Field | Value |
 |---|---|
 | Statement | A partner credit or debit note goes BORRADOR → AUTORIZADA, is eligible while the note date is not before the invoice and within the configured days, and a full note with motive ANULACION sets the sale ANULADA at once with no separate approval. |
 | Source | Prototype `notesView` L3786 (wired `VISTAS.notasSocios` L3900), `finalSaveNote` L3773 and L3775, `finalAuthorizeNote` L3779 and L3783, `noteEligible` L3764; numbers NCV-000001 and NDV-000001; accounts 410301, 210201 and 110201, 110101, 110103 (legacy) |
-| Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-SAL-002 (conflict #6): same business event, different steps, accounts and approvals. BR-TAX-003, BR-COA-002 |
-| Last reviewed | 2026-11-09 |
+| Status | Superseded by BR-SAL-002 (conflict #6, decided under the user's standing decision of 2026-12-11 on the strength of the user's c-51 a, 2026-12-07, and R-15 a, 2026-12-08: one flow with a second person always, no direct annulment of the sale by a partner note; the window of BR-TAX-003 and the numbers NCV and NDV are kept in BR-SAL-002, BR-SAL-038) |
+| Enforced by | none: superseded |
+| Related / Conflicts | BR-SAL-002 (conflict #6), BR-TAX-003, BR-COA-002 |
+| Last reviewed | 2026-12-12 (superseded); 2026-11-09 |
 
 ### BR-SAL-004: Credit sales
 | Field | Value |
@@ -320,3 +320,73 @@ Final-consumer limit: BR-TAX-004. Legal identity of a DTE: BR-INT-001.
 | Enforced by | UC-SAL-029 (A1, E8 `SAL_FEE_MOVEMENT_INVALID`: `OTHER_BANK`, `NOT_DEBIT`, `VOIDED`, `TAKEN`); the partial unique indexes of `customer_note` (one live cargo per return and per movement)., UC-SAL-028; UC-SAL-030 (E10 `SAL_FEE_MOVEMENT_INVALID`: `RETURN_VOIDED`, `VOIDED`, `CHANGED`), UC-SAL-012 (E13), UC-TRE-008 (E10 `SAL_CUSTOMER_NOTE_FEE_HELD`); `fee_document_hold` on `bank_movement` and `receipt_return` |
 | Related / Conflicts | BR-SAL-036, BR-SAL-022 (the return), BR-TRE-004, BR-TRE-012 (the movement), BR-CLI-005 |
 | Last reviewed | 2026-12-11 |
+
+### BR-SAL-038: A note's posting and accounts
+| Field | Value |
+|---|---|
+| Statement | A credit note (NCV, DTE NCRE) posts a MAIN entry of type VE, origin SALES, document `SALE_NOTE`: debit `SALES_RETURNS` (provisional 411010501, a-05) the base, debit `VAT_DEBIT` the IVA, credit the sale's receivable account as the sale issued it (refund form `SALDO`, a copied line, BR-JRN-016 as widened), the `CASH` role (`EFECTIVO`) or the bank's ledger account (`BANCO`). Returned stock adds a COST entry: debit each item's inventory account, credit the cost account the sale's cost entry used, at the exit's value (BR-SAL-039). A debit note (NDV, DTE NDEB) debits the customer's receivable and credits each referred line's sales account as issued and `VAT_DEBIT`. A credit note on an advance's invoice (slice 14f) debits `CUSTOMER_ADVANCES` the base in place of `SALES_RETURNS`. NCV and NDV are numbered by their BR-NUM-002 types, `NCV-YYYY-NNNNNN` and `NDV-YYYY-NNNNNN`, gapless. The database proves the entries agree with the note at commit (`sale_note_entry_agrees`), whoever writes either |
+| Source | The 15d list (G-42; c-51 a as changed 2026-12-07, R-15 a, c-99 b, c-100 a, a-12, a-02, a-05 provisional), taken under the user's standing decision of 2026-12-11: V231's two flows (L11069..L11114, L11784..L11905) become one, with V41 roles in place of its legacy 4190 and 4-digit codes |
+| Status | Draft (provisional on a-05, the notes' accounts, to the accountant) |
+| Enforced by | none yet (slice 15d stage 2) |
+| Related / Conflicts | BR-SAL-002 (conflict #6, decided under the standing decision of 2026-12-11), BR-SAL-001, BR-TAX-003, BR-NUM-002, BR-APR-007, BR-JRN-016 |
+| Last reviewed | 2026-12-12 |
+
+### BR-SAL-039: Returned goods
+| Field | Value |
+|---|---|
+| Statement | A `DEVOLUCION` line of a credit note on a `PRODUCTO` line returns its quantity, up to what the line sold less the quantities earlier live notes returned, to the sale's branch at the unit cost the exit left with (c-99 b), reversing the line's cost of sales; the stock movement is `DEVOLUCION_VENTA`, dated the note's business date as a sale's exit is (BR-INV-013), and the product's kind freeze counts it (BR-INV-010). The note's void takes the stock out again (`ANULACION_DEVOLUCION_VENTA`) |
+| Source | The 15d list (G-42; c-51 a as changed 2026-12-07, R-15 a, c-99 b, c-100 a, a-12, a-02, a-05 provisional), taken under the user's standing decision of 2026-12-11: V231's two flows (L11069..L11114, L11784..L11905) become one, with V41 roles in place of its legacy 4190 and 4-digit codes |
+| Status | Draft (provisional on a-05, the notes' accounts, to the accountant) |
+| Enforced by | none yet (slice 15d stage 3) |
+| Related / Conflicts | BR-SAL-002 (conflict #6, decided under the standing decision of 2026-12-11), BR-SAL-001, BR-TAX-003, BR-NUM-002, BR-APR-007, BR-JRN-016 |
+| Last reviewed | 2026-12-12 |
+
+### BR-SAL-040: The refund of a credit note
+| Field | Value |
+|---|---|
+| Statement | A credit note refunds in one form (c-100 a): `SALDO`, up to the sale's open balance, lowering it (a credit sale); `EFECTIVO`, only at the till, authorised by co-signature, from the requester's open session at the sale's branch, up to the cash the sale brought in (cash or the cash part of a mixed sale) less earlier cash refunds; `BANCO`, from an active bank account in GTQ with a reference of 1 to 30 characters, the note's authorisation being the payment's approval (`sales` cannot reach `purchasing`, so it is no supplier-style payment to the customer) |
+| Source | The 15d list (G-42; c-51 a as changed 2026-12-07, R-15 a, c-99 b, c-100 a, a-12, a-02, a-05 provisional), taken under the user's standing decision of 2026-12-11: V231's two flows (L11069..L11114, L11784..L11905) become one, with V41 roles in place of its legacy 4190 and 4-digit codes |
+| Status | Draft (provisional on a-05, the notes' accounts, to the accountant) |
+| Enforced by | none yet (slice 15d stage 2 for `SALDO`; stage 4 for `EFECTIVO` and `BANCO`) |
+| Related / Conflicts | BR-SAL-002 (conflict #6, decided under the standing decision of 2026-12-11), BR-SAL-001, BR-TAX-003, BR-NUM-002, BR-APR-007, BR-JRN-016 |
+| Last reviewed | 2026-12-12 |
+
+### BR-SAL-041: A debit note is a receivable document
+| Field | Value |
+|---|---|
+| Statement | A debit note is never issued on a consumer-final sale or on an advance's invoice; on any other sale, cash or credit, it is a receivable document due on its date plus the customer's credit days (0 when none), needing no approved credit limit, collected by receipts as 15c's cargo is, aged, in the statement and in the customer's balance |
+| Source | The 15d list (G-42; c-51 a as changed 2026-12-07, R-15 a, c-99 b, c-100 a, a-12, a-02, a-05 provisional), taken under the user's standing decision of 2026-12-11: V231's two flows (L11069..L11114, L11784..L11905) become one, with V41 roles in place of its legacy 4190 and 4-digit codes |
+| Status | Draft (provisional on a-05, the notes' accounts, to the accountant) |
+| Enforced by | none yet (slice 15d stage 5) |
+| Related / Conflicts | BR-SAL-002 (conflict #6, decided under the standing decision of 2026-12-11), BR-SAL-001, BR-TAX-003, BR-NUM-002, BR-APR-007, BR-JRN-016 |
+| Last reviewed | 2026-12-12 |
+
+### BR-SAL-042: A note at the till
+| Field | Value |
+|---|---|
+| Statement | A cashier's credit note at the till is authorised on the spot by a co-signer holding `sale_note.authorize` (purpose `CREDIT_NOTE`, BR-AUTH-010, BR-AUTH-011), never the requester, whose co-signature's bound values are the note's (sale, type, lines, refund form, total); the note posts at once. This is the only path with a cash refund. The note's guard accepts exactly one of the two authorisations, an approved round or a consumed co-signature |
+| Source | The 15d list (G-42; c-51 a as changed 2026-12-07, R-15 a, c-99 b, c-100 a, a-12, a-02, a-05 provisional), taken under the user's standing decision of 2026-12-11: V231's two flows (L11069..L11114, L11784..L11905) become one, with V41 roles in place of its legacy 4190 and 4-digit codes |
+| Status | Draft (provisional on a-05, the notes' accounts, to the accountant) |
+| Enforced by | none yet (slice 15d stage 4) |
+| Related / Conflicts | BR-SAL-002 (conflict #6, decided under the standing decision of 2026-12-11), BR-SAL-001, BR-TAX-003, BR-NUM-002, BR-APR-007, BR-JRN-016 |
+| Last reviewed | 2026-12-12 |
+
+### BR-SAL-043: A note's void
+| Field | Value |
+|---|---|
+| Statement | A posted note is voided (cancelled) by a holder of `sale.void` other than its requester and its authoriser (BR-APR-007), until the end of the note's own month (a-12), through the certifier (ADR-0018); its entries are reversed, the stock it returned goes out again, the refund is reversed, and the sale's balance (or the advance's) is restored; a total annulment's sale goes back to `CERTIFICADO`. The certifier's rejection of a note cancels it by the system. A cash refund's reversal follows BR-POS-005: into its session's expected cash while that session is open, else debited to `CASH` outside any session, flagged. A note pending certification holds its month's close (BR-PER-005) |
+| Source | The 15d list (G-42; c-51 a as changed 2026-12-07, R-15 a, c-99 b, c-100 a, a-12, a-02, a-05 provisional), taken under the user's standing decision of 2026-12-11: V231's two flows (L11069..L11114, L11784..L11905) become one, with V41 roles in place of its legacy 4190 and 4-digit codes |
+| Status | Draft (provisional on a-05, the notes' accounts, to the accountant) |
+| Enforced by | none yet (slice 15d stage 2) |
+| Related / Conflicts | BR-SAL-002 (conflict #6, decided under the standing decision of 2026-12-11), BR-SAL-001, BR-TAX-003, BR-NUM-002, BR-APR-007, BR-JRN-016 |
+| Last reviewed | 2026-12-12 |
+
+### BR-SAL-044: What notes may add up to
+| Field | Value |
+|---|---|
+| Statement | The live credit notes (NCV) on a sale add up to at most the sale's total plus its live debit notes (NDV); on an advance's invoice, at most the advance's open balance, never what was applied; per line, a note's amount and returned quantity are never above what the line carried less the earlier live notes' (BR-SAL-005's split). A total annulment (`ANULACION`) is for exactly the sale's total less its live credit notes and leaves the sale `ANULADA_CON_NCV`; it is refused on a sale with an asset line (19c's strict void is the path), a rejected or annulled sale and, for a debit note, a consumer-final sale. The sums are read under the sale's lock and proved by the database at commit |
+| Source | The 15d list (G-42; c-51 a as changed 2026-12-07, R-15 a, c-99 b, c-100 a, a-12, a-02, a-05 provisional), taken under the user's standing decision of 2026-12-11: V231's two flows (L11069..L11114, L11784..L11905) become one, with V41 roles in place of its legacy 4190 and 4-digit codes |
+| Status | Draft (provisional on a-05, the notes' accounts, to the accountant) |
+| Enforced by | none yet (slice 15d stage 2) |
+| Related / Conflicts | BR-SAL-002 (conflict #6, decided under the standing decision of 2026-12-11), BR-SAL-001, BR-TAX-003, BR-NUM-002, BR-APR-007, BR-JRN-016 |
+| Last reviewed | 2026-12-12 |

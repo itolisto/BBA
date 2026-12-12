@@ -1536,8 +1536,8 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Today is after the sale's cancellation deadline. Answers `422` with `params.until` (ISO date) |
-| 2 | Web | Says the DTE can no longer be cancelled and a credit note is the route (7c); "Anular venta" is not offered after `voidableUntil` |
+| 1 | System | Today is after the sale's cancellation deadline, **the last day of the sale's own month** (a-12, slice 15d stage 1, 2026-12-12; before it, the month after). Answers `422` with `params.until` (ISO date) |
+| 2 | Web | Says the DTE can no longer be cancelled and a credit note is the route (UC-SAL-036, slice 15d); "Anular venta" is not offered after `voidableUntil` |
 
 **E6: Collections applied** (at Step 4) [api] `SAL_HAS_COLLECTIONS` (BR-SAL-009), designed with 7b-1, live with 7b-2
 
@@ -1705,6 +1705,7 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 | TC-SAL-004-14 | A rejected asset sale is voided by the system and gives the asset back (slice 19c) | A certifier that rejects; an authorised asset | Issue the sale | `201`, the sale `ANULADA` / `RECHAZADO`; the asset `ACTIVO`, its movement `ANULADO` with the reason `Rechazo FEL …` | Both entries `VOIDED`; a new authorisation and sale go through | api |
 | TC-SAL-004-15 | An asset sale whose month is closed is not voided (slice 19c, E7) | A certified asset sale in June; June closed | Void it | `409 JRN_PERIOD_CLOSED` | The asset `VENDIDO`, the movement `APLICADO`, the sale `EMITIDA` | api |
 | TC-SAL-004-16 | An asset sale is not voided while a later run skipped its asset (slice 19c, E17; in `assets`) | A certified asset sale in June; another asset depreciated in July's run | Void the sale; void July's run; void the sale | `409 AST_LATER_RUN_SKIPPED` with year 2026, month 7; then `200`, `200` | The asset `VENDIDO` and the sale `EMITIDA` after the refusal; `ACTIVO` after the void | api |
+| TC-SAL-004-17 | The deadline is the end of the sale's own month (a-12, slice 15d stage 1; in `tax`, a unit test) | Sale dates on the first and the last day of a month, in December and in a leap February | `dteCancellationDeadline` of each | The last day of that same month (28 or 29 February); `voidableUntil` of UC-SAL-002 the same; a void the day after answers `422 SAL_VOID_WINDOW_CLOSED` (TC-SAL-004-03) | `SalesParametersTest` |
 
 ### UC-SAL-005: Sales book of a month
 
