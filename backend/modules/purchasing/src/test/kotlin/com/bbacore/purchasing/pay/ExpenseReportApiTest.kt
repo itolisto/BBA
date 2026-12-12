@@ -524,8 +524,10 @@ class ExpenseReportApiTest : AbstractApiTest() {
         val number = "PAG-${c.today().year}-9${(10_000..99_999).random()}"
         val base =
             """{"id":"$id","number":"$number","current_round_id":"$round","status":"PENDIENTE_APROBACION","version":1,"entry_id":null,""" +
-                """"void_reason":null,"voided_at":null,"voided_by":null,"bank_lot":null,"reference_set_at":null,"reference_set_by":null,""" +
+                """"void_reason":null,"voided_at":null,"voided_by":null,"bank_lot":null,""" +
+                """"reference_set_at":null,"reference_set_by":null,""" +
                 """"reference":"${(10_000_000..99_999_999).random()}"}"""
+
         fun clone(
             table: String,
             source: String,
@@ -542,8 +544,10 @@ class ExpenseReportApiTest : AbstractApiTest() {
                 "SELECT '${c.tenant}', '$round', 'SUBMIT', created_by, now() FROM supplier_payment WHERE id = '$from'",
             clone("supplier_payment", "x.id = ''$from''", payment.replace("{", base.dropLast(1) + ",").takeIf { payment != "{}" } ?: base),
             *lines
-                .map { clone("supplier_payment_line", "x.payment_id = ''$from'' AND x.line_no = 1", it.replace("{", "{\"payment_id\":\"$id\",")) }
-                .toTypedArray(),
+                .map {
+                    val own = it.replace("{", "{\"payment_id\":\"$id\",")
+                    clone("supplier_payment_line", "x.payment_id = ''$from'' AND x.line_no = 1", own)
+                }.toTypedArray(),
         )
     }
 
@@ -552,9 +556,13 @@ class ExpenseReportApiTest : AbstractApiTest() {
         val a = desk()
         val c = a.c
         val paid = a.paidAdvance(500_000)
-        val source = c.query("SELECT p.id FROM supplier_payment p JOIN supplier_payment_line l ON l.payment_id = p.id WHERE l.advance_id = ?::uuid", paid)
-            .single()["id"]
-            .toString()
+        val sourceSql =
+            "SELECT p.id FROM supplier_payment p JOIN supplier_payment_line l ON l.payment_id = p.id WHERE l.advance_id = ?::uuid"
+        val source =
+            c
+                .query(sourceSql, paid)
+                .single()["id"]
+                .toString()
 
         fun refused(
             vararg sql: String,
