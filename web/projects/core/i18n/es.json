@@ -234,6 +234,7 @@
       "SAL_CUSTOMER_NOT_ACTIVE": "El cliente {{customer}} no está activo para facturación.",
       "SAL_EXEMPTION_EXPIRED": "La constancia de exención de IVA del cliente venció el {{validUntil}}. Actualícela en la ficha del cliente antes de facturar.",
       "SAL_FEL_CANCEL_REFUSED": "El certificador rechazó la anulación del DTE (código {{felCode}}). La factura sigue vigente; corresponde una nota de crédito.",
+      "SAL_FEL_ISSUER_INCOMPLETE": "No se puede emitir la factura: falta el perfil de la empresa o el establecimiento FEL de la sucursal. Complételos antes de facturar.",
       "SAL_FEL_PENDING": "La factura aún espera la certificación FEL. Podrá anularse cuando esté certificada.",
       "SAL_FINAL_CONSUMER_LIMIT": "Consumidor Final solo se permite en montos menores a Q {{limit}}. En Q {{limit}} o más identifique al receptor con su NIT.",
       "SAL_HAS_COLLECTIONS": "La factura tiene cobros aplicados. Anúlelos primero.",

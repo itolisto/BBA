@@ -15,4 +15,10 @@ internal class IntegrationsExportPart : ExportPart {
             "dte_import_row_line",
             "dte_item_map",
         )
+
+    override val neverExported =
+        mapOf(
+            "fel_certifier_setting" to
+                "holds a reference to the secret store entry of the company's FEL credentials (secret_ref), never the credentials",
+        )
 }

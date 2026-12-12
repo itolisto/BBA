@@ -66,3 +66,13 @@ ADR-0023 holds the decision; this line points there. "Period close" is narrowed:
 a person's close of its month only (BR-PER-005, now check 1 of BR-PER-008, `ledger.api.PeriodCloseChecks`, slice 13a). The forced
 close of slice 13b does not wait for it: a sale rejected after its month was closed by force is voided by the system in the current
 month (BR-SAL-013 as revised in 13b). Until 13b merges nothing closes a month by force, so the holds stand as amendment 1 (b) says.
+
+### Amendment 3 (2026-12-11, slice 23e; status stays Accepted; taken under the standing decision of 2026-12-11, to confirm)
+
+The part of the real certifier that needs neither the contract nor credentials (BR-INT-013):
+
+- **The issuer on the DTE.** `FelDocument` gains `issuer` (NIT, legal name, trade name, fiscal address, DTE email) and `establishment` (code, name, address), null for a sale issued before this amendment or without them. `sales` records both on the sale at its issue (eight nullable columns, all or none of each group, frozen by `sale_guard`'s whole-row compare) and `SaleFelRecorder.document` builds the DTE from the record on every attempt, so a profile changed between two attempts never changes what is sent. The simulated certifier ignores both.
+- **A local refusal.** `FelCertifier.real` (default true; the simulated certifier says false). With a real certifier, an issue whose company has no profile or whose branch has no active establishment answers `SAL_FEL_ISSUER_INCOMPLETE` (409, `missing`) before any lock or posting. Nothing changes with the simulated certifier.
+- **The switch, off.** `bba.fel.certifier=infile` selects `InfileFelCertifier` in `integrations`, whose construction fails: the application refuses to start while it is selected, in every profile, because a bean that answered at call time would leave every sale pending for ever. Production with the property unset still fails closed (BR-INT-006).
+- **Credentials as a reference.** `fel_certifier_setting` (owner `integrations`: `tenant_id`, `provider` `INFILE`, `secret_ref`, `active`) holds a reference to the secret store entry, resolved at call time; credentials are never in the database, a log or the company export (the table is listed as never exported, ADR-0026). The application role reads it only; its endpoint and grants wait for the contract.
+- **Still needs the contract:** INFILE's request and answer mapping for `certify`, `cancel` and `find`, its signing step and error codes, the contingency (BR-INT-002) and its SAT report, the verification of the Draft parameters and of the establishment code range, and the test-environment run (a-11, c-57).

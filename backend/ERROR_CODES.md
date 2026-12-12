@@ -430,6 +430,7 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 | `SAL_CUSTOMER_NOT_ACTIVE` | 422 | The sale's customer is not `ACTIVO` | `customer` (code), `status` | BR-CLI-001 | UC-SAL-003 |
 | `SAL_EXEMPTION_EXPIRED` | 422 | The customer is exempt from IVA and its exemption's validity ended before the sale's date | `validUntil` (ISO date) | BR-SAL-007 | UC-SAL-003 |
 | `SAL_FEL_CANCEL_REFUSED` | 422 | The certifier refused to cancel the sale's DTE; the sale stays certified | `felCode` (the certifier's code) | BR-SAL-001, BR-SAL-012 | UC-SAL-004 |
+| `SAL_FEL_ISSUER_INCOMPLETE` | 409 | With a real FEL certifier configured, the company has no profile or the sale's branch no active establishment, so the DTE cannot name its issuer; nothing is saved | `missing` (list of `ISSUER`, `ESTABLISHMENT`) | BR-INT-013, BR-ORG-003 | UC-SAL-003 |
 | `SAL_FEL_PENDING` | 409 | The sale is still pending certification and the certifier holds no DTE for it yet, so it cannot be voided | none | BR-SAL-012 | UC-SAL-004 |
 | `SAL_FINAL_CONSUMER_LIMIT` | 422 | A sale to the consumer final (`CF`) at or above the limit in force on its date | `limit`, `total` (cents) | BR-TAX-004 | UC-SAL-003 |
 | `SAL_HAS_COLLECTIONS` | 409 | Collections are applied to the sale (its balance is below its total), so it cannot be voided until they are voided; from 7b-2 a posted receipt | `balance`, `total` (cents) | BR-SAL-009 | UC-SAL-004 (designed with 7b-1, live with 7b-2) |

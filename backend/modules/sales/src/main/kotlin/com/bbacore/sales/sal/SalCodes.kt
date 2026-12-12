@@ -85,6 +85,12 @@ internal enum class SalErrorCode(
     /** BR-SAL-001, BR-SAL-012: the certifier refused to cancel the DTE; `params.felCode`. */
     SAL_FEL_CANCEL_REFUSED(422),
 
+    /**
+     * BR-INT-013: with a real certifier configured, the company has no profile or the sale's branch no active establishment, so the
+     * DTE cannot name its issuer; `params.missing` lists `ISSUER` and `ESTABLISHMENT`.
+     */
+    SAL_FEL_ISSUER_INCOMPLETE(409),
+
     /** BR-SAL-012: the sale is still pending certification and no DTE is known for it. */
     SAL_FEL_PENDING(409),
 
