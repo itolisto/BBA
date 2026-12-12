@@ -278,12 +278,12 @@ class SupplierPaymentAdjustmentDatabaseApiTest : AbstractApiTest() {
         // The lines run by kind: an adjustment credit before an adjustment debit.
         c.refused(
             *f.payment(listOf(Triple("CREDITO", expense, 500L), Triple("DEBITO", expense, 2_000L))).second,
-            expect = "the lines run by kind: invoices, advances and ABONO applications, adjustment debits, then adjustment credits and",
+            expect = "the lines run by kind: invoices, advances, fund restorations and ABONO applications, adjustment debits, then",
         )
         // The bank amount is the total plus the debits less the credits.
         c.refused(
             *f.payment(listOf(Triple("DEBITO", expense, 2_000L)), bankAmount = 10_000L).second,
-            expect = "its bank amount is its total less the ISR plus its advances and adjustment debits less its adjustment credits",
+            expect = "fund restorations and adjustment debits less its adjustment credits",
         )
         // The line count is the lines'.
         c.refused(
@@ -306,7 +306,7 @@ class SupplierPaymentAdjustmentDatabaseApiTest : AbstractApiTest() {
         )
         val withLine = { extra: Array<String> -> f.payment(emptyList(), extraLines = extra.toList(), lineCount = 2) }
         // A kind the check does not know.
-        c.refused(*withLine(line("kind", "'FONDO'")).second, expect = "supplier_payment_line_kind_ck")
+        c.refused(*withLine(line("kind", "'OTRO'")).second, expect = "supplier_payment_line_kind_ck")
         // An adjustment that names an invoice, or whose description is shorter than 5, or with no side.
         c.refused(
             *withLine(

@@ -208,6 +208,7 @@
       "sale": {
         "certify": "Factura de venta certificada",
         "issue": "Factura de venta emitida",
+        "payroll_plan": "Plan de cuotas de nómina cambiado",
         "reject": "Factura de venta rechazada por el certificador",
         "void": "Factura de venta anulada",
         "void_refused": "Anulación rechazada por el certificador",
@@ -233,6 +234,15 @@
         "invitation_resend": "Invitación reenviada",
         "invite": "Usuario invitado",
         "update": "Usuario modificado"
+      },
+      "petty_cash_fund": {
+        "close": "Fondo de caja chica cerrado",
+        "create": "Fondo de caja chica creado",
+        "update": "Fondo de caja chica modificado"
+      },
+      "petty_cash_voucher": {
+        "discard": "Comprobante de caja chica descartado",
+        "record": "Comprobante de caja chica registrado"
       },
       "profile": {
         "create": "Perfil copiado",
@@ -439,6 +449,8 @@
       "payroll_employee": "Expediente laboral",
       "payment_setting": "Ajustes de pago",
       "payroll_settings": "Política de nómina",
+      "petty_cash_fund": "Fondo de caja chica",
+      "petty_cash_voucher": "Comprobante de caja chica",
       "product": "Artículo",
       "profile": "Perfil",
       "product_import": "Importación de artículos",
@@ -590,6 +602,9 @@
       "advanceApplied": "Anticipo aplicado",
       "advances": "Anticipos aplicados",
       "advanceIsr": "ISR por recuperar del anticipo",
+      "custodianUserId": "Custodio",
+      "documentRef": "Referencia del documento",
+      "fund": "Fondo",
       "independentOfAdvance": "Independiente del anticipo",
       "advanceReleased": "Aplicación de anticipo devuelta",
       "advance": "Anticipo",
@@ -721,6 +736,8 @@
       "vatCreditAccountId": "DEBE · IVA crédito",
       "vatDiffers": "El IVA difiere del de la SAT",
       "vatRegime": "Régimen de IVA",
+      "voucherDate": "Fecha del comprobante",
+      "voucherNo": "Número de comprobante",
       "year": "Año",
       "bills": "Pre-facturas",
       "contract": "Contrato",

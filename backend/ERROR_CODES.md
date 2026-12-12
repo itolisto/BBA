@@ -275,6 +275,13 @@ The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; mo
 | `PAY_DUPLICATE_INVOICE` | 409 | A live invoice of the supplier already has this DTE series and number (ignoring case) | `invoice` (its number) | BR-PAY-002 | UC-PAY-003 |
 | `PAY_EMPLOYEE_NOT_ACTIVE` | 422 | The employee is not active: an employee advance or a payment to the employee needs an active employee (slice 14c-2) | `employee` (code), `status` | BR-PAY-044 | UC-PAY-029 (employee advance), UC-PAY-008 (employee payee), UC-PAY-009 |
 | `PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE` | 422 | The supplier is `EXTERIOR` and the document is not an import document in US dollars (every line `IMPORTACION`, `currency` `USD`); since slice 16b only those are accepted | none | BR-SUP-022, BR-PUR-022 | UC-PAY-003 (E21), slices T-SUP and 16b |
+| `PAY_FUND_BALANCE_BELOW` | 422 | A petty-cash report's total, or the void of a restoring payment, is above the fund's ledger balance (slice 14c-3) | `available`, `total` | BR-PAY-048 | UC-PAY-043 (E9), UC-PAY-044 (E8), UC-PAY-010 (E12) |
+| `PAY_FUND_CUSTODIAN_APPROVAL` | 422 | The custodian of a petty-cash fund approves the report that replenishes it or the payment that restores it: another person decides (slice 14c-3; the review's finding of 2026-12-12) | `fund` | BR-APR-007, BR-PAY-048 | UC-PAY-044 (E9), UC-PAY-062 (E9) |
+| `PAY_FUND_NOT_ACTIVE` | 409 | The petty-cash fund is closed (slice 14c-3) | `status` | BR-TRE-019, BR-PAY-048 | UC-PAY-065 (E4), UC-PAY-043 (E8), UC-PAY-008 (E21) |
+| `PAY_FUND_NOT_CUSTODIAN` | 403 | Only the fund's custodian records or discards its vouchers (slice 14c-3) | `fund` | BR-PAY-048 | UC-PAY-065 (E3), UC-PAY-066 (E3) |
+| `PAY_FUND_OVER_AMOUNT` | 422 | The fund's open vouchers would exceed its authorised amount (slice 14c-3) | `available`, `amount` (cents) | BR-PAY-048 | UC-PAY-065 (E7), UC-PAY-046 (E8) |
+| `PAY_FUND_PAYEE` | 422 | The payment's employee is not the custodian of a fund it restores: no active employee is linked to the fund's custodian user (slice 14c-3) | `fund` | BR-PAY-048 | UC-PAY-008 (E22) |
+| `PAY_FUND_RESTORE_ABOVE` | 422 | A restoring line, or the void of a petty-cash report, would take the fund above its authorised amount (slice 14c-3) | `available` (cents) | BR-PAY-048 | UC-PAY-008 (E23), UC-PAY-046 (E7) |
 | `PAY_INVOICE_PAID` | 409 | A posted payment applies to the invoice (its balance is below its total), so it cannot be voided | `balance`, `total` (cents) | BR-PAY-011 | UC-PAY-004 |
 | `PAY_INVOICE_PAYMENT_PENDING` | 409 | A payment pending approval applies to the invoice, so it cannot be voided until the payment is rejected | `payment` (its number) | BR-PAY-011 | UC-PAY-004 (E12) |
 | `PAY_INVOICE_STATUS_INVALID` | 409 | The action is not allowed in the supplier invoice's status (it was voided): its void, or its payment | `status`; for a payment also `invoice` (its number) | BR-PAY-011; BR-PAY-006 for a payment | UC-PAY-004, UC-PAY-008 |
@@ -316,6 +323,8 @@ The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; mo
 | `PAY_SUPPORT_REVIEW_BY_RECORDER` | 409 | The person who recorded the invoice marks its support reviewed, ADMIN included (slice 14b) | none | BR-PAY-041, BR-APR-002 | UC-PAY-037 (E5) |
 | `PAY_SYSTEM_ACCOUNT_MISSING` | 422 | A system role the posting needs names no account | `role` (`INVENTORY`, `VAT_CREDIT`, `SUPPLIERS`; since slice 16e-a `COST_OF_SALES`, for a cost after an import's close with a part already sold; since slice 14a `ISR_WITHHELD`, for a payment with ISR; since slice 14h a tax type's role, for a payment to SAT of another tax) | BR-PAY-012, BR-COA-007 | UC-PAY-003; UC-PAY-008, UC-PAY-009; UC-PAY-020 (E11) |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | IVA credit asked for a supplier whose IVA regime is not `GENERAL_12`, or (since slice 11a-1) on a small taxpayer's DTE (`FPEQ`), or (since slice 14b) on a non-FEL document (`NOFEL`) | `vatRegime`, or `dteType` (`FPEQ`, `NOFEL`) | BR-PAY-008 | UC-PAY-003 |
+| `PAY_VOUCHER_NOT_OPEN` | 422 | A voucher a petty-cash report names is not an open voucher of its fund (slice 14c-3) | `voucher`, `status` | BR-PAY-048 | UC-PAY-043 (E11) |
+| `PAY_VOUCHER_STATUS_INVALID` | 409 | The voucher is not open: only an open one is discarded (slice 14c-3) | `status` | BR-PAY-048 | UC-PAY-066 (E4) |
 | `PAY_WITHHOLDING_NOT_AVAILABLE` | 422 | The supplier's ISR must be withheld and its profile is not one the withholding at payment covers (since slice 14a only a NO_RESIDENTE regime, an OPCIONAL_SIMPLIFICADO one with mode NO_APLICA, or a mode AUTO or MANUAL with another regime) | `mode` (`isrWithholdingMode`), `regime` (`isrRegime`) | BR-PAY-010 | UC-PAY-003 |
 | `PAY_WITHHOLDING_STATUS_INVALID` | 409 | The withholding is `ANULADA`, which takes no certificate (slice 14a) | `status` | BR-PAY-005 | UC-PAY-017 |
 
@@ -392,6 +401,7 @@ The codes of payroll (slice 20, module `payroll`, enum `PrlErrorCode`), declared
 | `PRL_CONTRIBUTION_EXISTS` | 409 | A live payment of the kind and month exists | `payment` (its number) | BR-PRL-035 | UC-PRL-030 (E4; built, slice 20g) |
 | `PRL_CONTRIBUTION_NOTHING_DUE` | 422 | The month's approved runs owe nothing of the kind | none | BR-PRL-035 | UC-PRL-030 (E3; built, slice 20g) |
 | `PRL_CONTRIBUTION_STATUS_INVALID` | 409 | The contribution payment is not `PAGADO`, so it is not voided again | `status` | BR-PRL-035 | UC-PRL-032 (built, slice 20g) |
+| `PRL_DEDUCTION_CHANGED` | 409 | A store deduction due at approval differs from the run's; the preparer recomputes | `employees` (their codes) | BR-PRL-034 | UC-PRL-022 (E6) |
 | `PRL_EMPLOYEE_FILE_EXISTS` | 409 | The employee already has a labour file, or another file has the employee code | `field` (`employeeId` or `employeeCode`) | BR-PRL-019 | UC-PRL-003 (E4) |
 | `PRL_EMPLOYEE_NOT_ACTIVE` | 409 | The employee is not `ACTIVO` (opening a file), or the labour file is `BAJA` (a change, a salary, a termination, an assignment) | `status` | BR-PRL-019 | UC-PRL-003 (E3), UC-PRL-006 (E3), UC-PRL-007 (E3), UC-PRL-008 (E3), UC-PRL-009 (E3) |
 | `PRL_ENTRY_TOO_LARGE` | 422 | The run's entry would hold more lines than an entry may (500: one per role, branch, cost centre, business line and project); a payment's entry holds a line per branch, cost centre and business line the run's lines carry, and the bank's | `lines`, `maximum` | BR-PRL-031, BR-JRN-001 | UC-PRL-022 (E7), UC-PRL-026 |
@@ -409,14 +419,6 @@ The codes of payroll (slice 20, module `payroll`, enum `PrlErrorCode`), declared
 | `PRL_SALARY_BELOW_MINIMUM` | 422 | The monthly salary is below the minimum wage of the file's work centre and activity in force on its date | `minimum` (cents), `key` | BR-PRL-020, BR-PRL-017 | UC-PRL-003 (E6), UC-PRL-006 (E6), UC-PRL-007 (E4) |
 | `PRL_SYSTEM_ACCOUNT_MISSING` | 422 | A system role the run's entry posts to names no account (`SALARIES_PAYABLE` too, at its payment) | `role` | BR-TRE-005, BR-PRL-031 | UC-PRL-022 (E5), UC-PRL-026 |
 | `PRL_VALIDATOR_IS_CONTRIBUTOR` | 403 | The validator imported, corrected or recorded something of the period | none | BR-PRL-023 | UC-PRL-015 (E4) |
-
-### PRL (planned)
-
-The codes of payroll's later stages (20e..20h), written with the text of slices 20 and 21 (2026-12-11); each moves under PRL when its stage declares it.
-
-| Code | HTTP | Meaning | Params | Rule | Raised by |
-|---|---|---|---|---|---|
-| `PRL_DEDUCTION_CHANGED` | 409 | A store deduction due at approval differs from the run's; the preparer recomputes | `employees` (their codes) | BR-PRL-034 | UC-PRL-022 (E6) |
 
 ### PUR
 
@@ -491,6 +493,7 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 | `SAL_HAS_NOTES` | 409 | A note stands on the sale (authorised, or cancelled with its returned goods kept in stock), so the sale cannot be voided | `notes` (the notes' numbers) | BR-SAL-043 | UC-SAL-004 (E20) |
 | `SAL_LIST_PRICE_CHANGED` | 409 | A line's list price at the branch moved since its co-signature; the supervisor co-signs again | `lineNo`, `listPrice` (cents, the price now) | BR-SAL-023, BR-INV-024 | UC-SAL-003 (slice 12d) |
 | `SAL_MIXED_SUM_MISMATCH` | 422 | A mixed sale's cash and card parts do not add up exactly to the sale's total (its segment discount taken) | `total`, `cashAmount`, `cardAmount` (cents) | BR-POS-012 | UC-SAL-003 (E27; slice 15b stage 3) |
+| `SAL_PAYROLL_PLAN_INVALID` | 422 | An instalment plan below 5 or above 24 periods, shortened below what is due, or starting before the first period that ends after the sale | `min`, `max` | BR-PRL-034, BR-PRL-014 | UC-SAL-048 (E3) |
 | `SAL_PRICE_COSIGNATURE_REQUIRED` | 422 | A line priced off its list price (up or down, goods or service), or a manual discount, names no supervisor's co-signature | `lineNo` and `listPrice` (cents), or `field` (`discount`) | BR-SAL-023 | UC-SAL-003 (slice 12d; a sale converted from a quote too, A13, slice 15a) |
 | `SAL_QUOTE_CUSTOMER_MISMATCH` | 422 | A sale converts a quote made for another customer | `customer` (the quote's customer code) | BR-SAL-031 | UC-SAL-003 |
 | `SAL_QUOTE_STATUS_INVALID` | 409 | The action is not allowed in the quote's state: it is cancelled, or a live sale converted it | `status` (`ANULADA`, `CONVERTIDA`), `sale` (the live sale's number, when converted) | BR-SAL-030, BR-SAL-031 | UC-SAL-003, UC-SAL-023, UC-SAL-024 |
@@ -498,6 +501,7 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 | `SAL_RECEIPT_STATUS_INVALID` | 409 | The action is not allowed in the receipt's status (it is already voided; since 10a-2: its cheque was returned, so it is neither voided nor returned again, or it was not, so there is no return to void) | `status` (`ANULADO`; since 10a-2 `DEVUELTO`, `CONTABILIZADO`) | BR-SAL-020, BR-SAL-022 | UC-SAL-010; UC-SAL-011 (E5), UC-SAL-012 (E4), 10a-2, built 2026-11-27 |
 | `SAL_RECEIPT_UNAPPLIED` | 422 | A receipt's amount differs from the sum of its applications: nothing may be left unapplied (no advance) nor applied above what was received; since slice 14f the amount plus the IVA withheld equals that sum | `amount`, `applied`, `vatWithheld` (cents) | BR-SAL-017 | UC-SAL-009 |
 | `SAL_RETURN_NOT_CHEQUE` | 422 | Only a receipt received by cheque (`CHEQUE`) is returned by the bank; another form's mistake is a receipt's void | `form` | BR-SAL-018, BR-SAL-022 | UC-SAL-011 (E4; 10a-2, backend built 2026-11-27) |
+| `SAL_SALE_HAS_PAYROLL_DEDUCTION` | 409 | The sale has a live payroll deduction, so it is not voided | none | BR-PRL-034 | UC-SAL-004 (E18) |
 | `SAL_SALE_NOTE_ABOVE_SALE` | 422 | A credit note is above what the sale, or a line of it, still carries after the earlier live notes (slice 15d) | `available` (cents), `line` | BR-SAL-044 | UC-SAL-036 (E6), UC-SAL-038 |
 | `SAL_SALE_NOTE_ANNULMENT_TOTAL` | 422 | A total annulment is for the sale's whole open total and takes no lines (slice 15d) | `open` (cents) | BR-SAL-044 | UC-SAL-036 (E7) |
 | `SAL_SALE_NOTE_NOT_ALLOWED` | 409 | No note on this sale: an asset sale, a consumer final's debit note, an advance, a rejected, annulled or uncertified sale, or a kind not built yet (slice 15d) | `reason`: `ASSET_SALE`, `FINAL_CONSUMER`, `ADVANCE`, `REJECTED`, `ANNULLED`, `NOT_CERTIFIED`, `DEBIT_NOT_BUILT` | BR-SAL-002, BR-SAL-041, BR-SAL-044 | UC-SAL-036 (E4), UC-SAL-037 |
@@ -512,15 +516,6 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 | `SAL_VAT_WITHHOLDING_NOT_AGENT` | 422 | A receipt withholds IVA for a customer not marked a withholding agent, or marked but not `ACTIVO` (its mark waiting for approval, or stopped or rejected; slice 14f, the security review of 2026-12-11) | none; `status` (the customer's) when it is marked but not `ACTIVO` | BR-SAL-035, BR-CLI-017 | UC-SAL-009 (E14) |
 | `SAL_VAT_WITHHOLDING_TAKEN` | 409 | Another live receipt already withholds the sale's IVA: at most one does while it is live (slice 14f); also a returned cheque's withholding that would come back at its return's void beside a newer one | `line` (1-based), `sale` (its number), `receiptId`, `receipt` (its number) | BR-SAL-035 | UC-SAL-009 (E15), UC-SAL-012 (E12) |
 | `SAL_VOID_WINDOW_CLOSED` | 422 | Today is after the sale's DTE cancellation deadline, so it cannot be voided (a credit note is the route) | `until` (ISO date) | BR-SAL-001 | UC-SAL-004 |
-
-### SAL (planned)
-
-The codes slices 20f and 21b add to sales (UC-SAL-003, UC-SAL-004 and UC-SAL-048), written with the text of slices 20 and 21 (2026-12-11); they move under SAL when declared.
-
-| Code | HTTP | Meaning | Params | Rule | Raised by |
-|---|---|---|---|---|---|
-| `SAL_PAYROLL_PLAN_INVALID` | 422 | An instalment plan below 5 or above 24 periods, shortened below what is due, or starting before the first period that ends after the sale | `min`, `max` | BR-PRL-034, BR-PRL-014 | UC-SAL-048 (E3) |
-| `SAL_SALE_HAS_PAYROLL_DEDUCTION` | 409 | The sale has a live payroll deduction, so it is not voided | none | BR-PRL-034 | UC-SAL-004 (E18) |
 
 ### SUP
 
@@ -556,6 +551,10 @@ The codes of UC-TRE-004..008 and, built with increment 10a (2026-11-26), of UC-T
 | `TRE_CASH_FLOW_ACCOUNT_IS_CASH` | 422 | The account named is the cash (group 111, F-1 b) or lies under it: the cash takes no rubro of cash flow | `accountId`, `code` | BR-TRE-017 | UC-TRE-030 |
 | `TRE_COMMITMENT_STATUS_INVALID` | 409 | The commitment is not `PLANIFICADO` (fulfilled or cancelled): it never changes again (slice 14g) | `status` | BR-TRE-021 | UC-TRE-038, UC-TRE-039 |
 | `TRE_ENTRY_RECONCILED` | 409 | The entry to void has a line matched in a closed bank reconciliation whose month ends on or after the reversal's date (a void across a closed month, dated today, passes a closed reconciliation of an earlier month: conflict #14, 2026-12-08); the reconciliation is reopened first | `year`, `month`; `bankAccountId` and `statementId` only for a holder of `bank.read` (the user's rule "bank detail only with bank.read", fix round of 10a, 2026-11-27; a void outside a request, the certification worker's, gets the month only) | BR-TRE-013 | UC-TRE-008, UC-TRE-018, UC-PAY-010, UC-SAL-004, UC-SAL-010, UC-POS-006, UC-JRN-004 (built with 10a); UC-POS-011, UC-SAL-012 (10a-2, built 2026-11-27) |
+| `TRE_FUND_AMOUNT_BELOW_OPEN` | 422 | The fund's new amount is below the vouchers it has open (slice 14c-3) | `open` (cents) | BR-TRE-019 | UC-TRE-035 (E7) |
+| `TRE_FUND_BALANCE_OPEN` | 409 | The fund still has a ledger balance: it closes at 0 (slice 14c-3) | `balance` (cents) | BR-TRE-019 | UC-TRE-035 (E5) |
+| `TRE_FUND_HAS_OPEN_DOCUMENTS` | 409 | The fund has open vouchers or a report or a restoring payment waiting for approval: it is not closed (slice 14c-3) | none | BR-TRE-019 | UC-TRE-035 (E6) |
+| `TRE_FUND_STATUS_INVALID` | 409 | The fund is closed, which is final (slice 14c-3) | `status` | BR-TRE-019 | UC-TRE-035 (E4) |
 | `TRE_LINE_AMOUNT_MISMATCH` | 422 | What is recorded from a statement line does not agree with its amount: a movement's kind against the line's sign, or a settlement's net other than the line's amount | `lineAmount`, `amount` (cents), `kind` (the movement's, or `CARD_SETTLEMENT`; since 10a-2 the correction's kind, or `RECEIPT_RETURN`) | BR-TRE-015 | UC-TRE-012 (E3), UC-TRE-015 (E8); UC-POS-010 (E11), UC-SAL-011 (E8), built with 10a-2; UC-PAY-033 (E8, an advance's refund, `kind` `ADVANCE_REFUND`; slice 14c-1 stage c) |
 | `TRE_LINE_STATUS_INVALID` | 409 | A statement line named is not usable here: already matched, discarded, of another bank account, of a later statement, or (to discard) matched | `lineId`, `reason` (`MATCHED`, `DISCARDED`, `OTHER_ACCOUNT`, `LATER_STATEMENT`, `OPENING`: the opening line is not discarded, nor settled; `SETTLED`: the line has a registered card settlement, since 10a stage 2; `POSTED`: a live bank movement was recorded from the line, or, for a movement, a live settlement, since the fix round of 10a, BR-TRE-016); with `SETTLED` and `POSTED` also `documentType` (`BANK_MOVEMENT`, `CARD_SETTLEMENT`; `CASH_DEPOSIT_CORRECTION` since 10a-2 stage 1 (built 2026-11-27), `RECEIPT_RETURN` since stage 2 (built 2026-11-27)) and `documentId` | BR-TRE-009, BR-TRE-011, BR-TRE-016 | UC-TRE-011 (E4), UC-TRE-012 (E4, E9), UC-TRE-015 (E8), UC-TRE-025 (E4); UC-POS-010 (E11), UC-SAL-011 (E8), built with 10a-2; UC-PAY-033 (E8; slice 14c-1 stage c) |
 | `TRE_MATCH_ITEM_INVALID` | 422 | A book item named is not a live line of the bank account's ledger account dated on or before the statement's month end, or it is already matched | `entryId`, `lineNo`, `reason` (`NOT_BANK_ACCOUNT`, `VOIDED`, `REVERSAL`, `AFTER_MONTH`, `MATCHED`) | BR-TRE-011 | UC-TRE-011 (E5); UC-POS-010 (E11: the deposit's own item, 10a-2) |

@@ -291,7 +291,7 @@ The database keeps the rules for every writer (migration `V20261207233000__sal_q
 
 What it adds to the modules around it: `sales` implements `payroll.api.StoreCreditDeductions` (`due(employeeCodes, periodEnd)`, `apply`, `release`) and `payroll.api.AttendanceHolds` (`UseCase-BIL.md`), and its part of `partners.api.ContractReferences` (a sale or a pre-invoice naming a contract or a line, and a line's last billed period); it reads the `ACTIVO` labour files by employee code through `payroll.api.EmployeeFiles` (`activeByCodes`: the code, the file and its pay frequency) for UC-SAL-047, and the contracts through `partners.api.CustomerContracts`.
 
-**Lock order (20f):** a payroll run's approval locks the run, then (in `apply`) the sales `FOR NO KEY UPDATE` in id order, then the customers' balance rows through the trigger; UC-SAL-048 locks the sale `FOR NO KEY UPDATE`, then its plan; UC-SAL-004 locks the sale first, then reads its live deductions.
+**Lock order (20f):** a payroll run's approval locks the run, then (in `apply` and `release`) the sales `FOR NO KEY UPDATE` in id order, then their customers in id order, then the customers' balance rows through the trigger (the receipts, the cheque returns and a sale's void take the sale and then the customer: the same order); UC-SAL-048 locks the sale `FOR NO KEY UPDATE`, then its plan; UC-SAL-004 locks the sale first, then reads its live deductions.
 
 **Slice 15c (2026-12-12): the customer regularisation note** (owner `sales.rec`; BR-SAL-036, BR-SAL-037):
 
@@ -3849,10 +3849,10 @@ Every refusal changes nothing and takes no number.
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | User | Types the number of instalments and, while nothing is deducted, the first pay period; saves |
-| 2 | Web | Sends `PUT /api/v1/sales/{id}/payroll-plan` with `{ instalments, firstPeriodEnd }` and `If-Match` the sale's version |
-| 3 | System | Validates the body (E2); locks the sale `FOR NO KEY UPDATE`; compares the version (E5); checks it has a plan and may change (E4) |
-| 4 | System | Checks the plan's bounds against the deductions so far (E3); writes the plan, the sale's version and the audit event |
-| 5 | System | Answers `200` with UC-SAL-047's item for the sale and the sale's new `ETag` |
+| 2 | Web | Sends `PUT /api/v1/sales/{id}/payroll-plan` with `{ instalments, firstPeriodEnd }` and `If-Match` the plan's version (the `version` of UC-SAL-047's item) |
+| 3 | System | Validates the body (E2); locks the sale `FOR NO KEY UPDATE`; checks it has a plan and may change (E4), then compares the plan's version (E5) |
+| 4 | System | Checks the plan's bounds against the deductions so far (E3); writes the plan, its version one up (the sale row itself never changes, its guard allows only status and FEL transitions) and the audit event |
+| 5 | System | Answers `200` with UC-SAL-047's item for the sale and the plan's new `ETag` |
 
 #### Error Flows
 
@@ -3896,7 +3896,7 @@ Every refusal changes nothing and takes no number.
 
 #### API Endpoint
 
-`PUT /api/v1/sales/{id}/payroll-plan` with `{ "instalments": 8, "firstPeriodEnd": "2026-12-31" }`: synchronous. **`If-Match` required:** the sale's version.
+`PUT /api/v1/sales/{id}/payroll-plan` with `{ "instalments": 8, "firstPeriodEnd": "2026-12-31" }`: synchronous. **`If-Match` required:** the plan's version (the item's `version`; the plan carries its own, the sale's row cannot change).
 
 **Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
 
@@ -3908,7 +3908,7 @@ Every refusal changes nothing and takes no number.
 |---|---|---|---|---|---|---|
 | TC-SAL-048-01 | Lengthened and postponed | A plan of 5, nothing deducted | 8 instalments from the next period; then 6 | `200` each | The next instalment the balance over 8, then 6; two `sale.payroll_plan` events | api |
 | TC-SAL-048-02 | Bounds (E3) | A plan of 6 with 3 deducted | 4; 25; 3; the first period moved; a date that is no period's end | `422 SAL_PAYROLL_PLAN_INVALID` each, `min` 5 and `max` 24 | Nothing changed | api |
-| TC-SAL-048-03 | Status, version, permission, tenancy | A voided sale; a cash sale; a plan at sale version 3 | Each; `If-Match: "2"`; none; as `VENTAS_AUX`; company B's sale | `409` twice; `412`; `428`; `403`; `404` | | api |
+| TC-SAL-048-03 | Status, version, permission, tenancy | A voided sale; a cash sale; a plan edited once since it was read | Each; `If-Match: "2"`; none; as `VENTAS_AUX`; company B's sale | `409` twice; `412`; `428`; `403`; `404` | | api |
 | TC-SAL-048-04 | A sale with a deduction is not voided (UC-SAL-004 E18) | A credit sale deducted by an approved run | Void the sale (another person); void the run; void the sale | `409 SAL_SALE_HAS_PAYROLL_DEDUCTION`; `200`; `200` | The certifier not asked the first time; the database refuses the void request as the owner role while the deduction is live | api |
 | TC-SAL-048-05 | On screen | The demo associate's sale | The commercial manager "Cambiar plan" to 8 | The row's "Cuotas pendientes" 8 | | e2e |
 
@@ -4475,10 +4475,10 @@ Departures of the web, for the user:
 | UC-SAL-025 | Implemented (backend and web) 2026-12-07 (slice 15a stages 2 and 3; the e2e spec `sales.statement.spec.ts` written, not run) |
 | UC-SAL-026 | Backend implemented 2026-12-11 (slice 14f stage 3); read by "Nueva factura"'s "Aplicar anticipo" since stage 4 (2026-12-11, TC-SAL-003-83, e2e written, not yet run) |
 | UC-SAL-046 | Backend implemented 2026-12-12 (slice 21b): api tests TC-SAL-046-01, 03 (without the `SOCIO` contract case: a contract of another segment cannot be written, BR-CLI-016) and 04; the contract card's "Facturado" and "Nueva factura"'s "Contrato del servicio" selector (UC-SAL-003 A16) are not built on the web; the sale's page shows its contract |
-| UC-SAL-047 | Designed (slice 21b / 20f, 2026-12-11) |
+| UC-SAL-047 | Backend implemented 2026-12-12 (slice 20f, lane D5 of the parity sprint): api tests TC-SAL-047-01..05, TC-DB-20F; the page "Cuotas de nómina" built (slice 20f), with TC-SAL-047-06 written as e2e, not run; "Imprimir", "Descargar CSV" and the state and customer filters are not built |
 | UC-SAL-027..033 | Backend implemented 2026-12-12 (slice 15c, stages 1 to 3; lane A of the parity sprint); the web (stage 4: "Notas de cargo y abono", the returned cheque's "Cargar comisión al cliente", the receipt form listing cargos) not built |
 | UC-SAL-034..041 | Backend implemented 2026-12-12 (slice 15d, stage 2; lane A3 of the parity sprint): credit notes (`NCV`) refunded to the balance of a credit sale, any reason but a goods return, with their certification (NCRE) in the simulator and their row in the sales book; UC-SAL-037 (the debit note) refuses with `DEBIT_NOT_BUILT`; the refund forms `EFECTIVO` and `BANCO`, the till's co-signature (A1), the advance (A3) and the goods return come in later stages; the web not built |
-| UC-SAL-048 | Designed (slice 21b / 20f, 2026-12-11) |
+| UC-SAL-048 | Backend implemented 2026-12-12 (slice 20f, lane D5): api tests TC-SAL-048-01..04 (TC-SAL-048-02 by the arithmetic unit test and the plan's first period over HTTP; the `If-Match` is the plan's own version); the plan dialog ("Cambiar plan") built (slice 20f), with TC-SAL-048-05 written as e2e, not run |
 
 **Slices 21b and 20f** (designed 2026-12-11 with the text of slices 20 and 21, the 20-21 list taken under the user's standing decision of 2026-12-11) change built use cases of this file, each marked in its text, their status above unchanged until built, with their test cases under the new ones: UC-SAL-003 (21b: A16, E28, a sale naming a contract, tested by TC-SAL-046-02, TC-SAL-046-03 and TC-BIL-010-02; 20f: A17, the default plan and the credit limit on the balance less deductions, TC-SAL-047-02, TC-SAL-047-03), UC-SAL-004 (21b: A5, the pre-invoice `ANULADA`, TC-BIL-010-05, TC-BIL-010-06; 20f: E18, TC-SAL-048-04), UC-SAL-006 and UC-SAL-025 (20f: the balance less deductions, the deductions as movements; TC-SAL-047-03, TC-SAL-047-04). The batch billing is `UseCase-BIL.md`.
 

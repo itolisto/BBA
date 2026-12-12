@@ -84,7 +84,17 @@ internal class SaleCashFlowItems(
                 .param("id", id)
                 .query(Long::class.java)
                 .single()
-        return CashFlowOpenItem(sale.number, sale.dueDate, (sale.total - paid - abonos - credits).coerceAtLeast(0))
+        // Slice 20f (BR-PRL-034): and what the payroll runs deducted and did not release.
+        val deducted =
+            jdbc
+                .sql(
+                    "SELECT coalesce(sum(amount), 0) FROM sale_payroll_deduction WHERE tenant_id = :tenant AND sale_id = :id " +
+                        "AND released_at IS NULL",
+                ).param("tenant", tenant)
+                .param("id", id)
+                .query(Long::class.java)
+                .single()
+        return CashFlowOpenItem(sale.number, sale.dueDate, (sale.total - paid - abonos - credits - deducted).coerceAtLeast(0))
     }
 
     override fun live(

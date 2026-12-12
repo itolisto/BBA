@@ -149,6 +149,8 @@ internal class CustomerStatementService(
                 CustomerStatementKind.NOTE_ABONO_VOID to "Anulación de nota de abono",
                 CustomerStatementKind.SALE_NOTE to "Nota de crédito",
                 CustomerStatementKind.SALE_NOTE_VOID to "Anulación de nota de crédito",
+                CustomerStatementKind.PAYROLL_DEDUCTION to "Descuento de nómina",
+                CustomerStatementKind.PAYROLL_DEDUCTION_RELEASE to "Anulación de descuento de nómina",
             )
 
         private const val GT = "AT TIME ZONE 'America/Guatemala')::date"
@@ -206,6 +208,25 @@ internal class CustomerStatementService(
                 "FROM sale_note t " +
                 "WHERE t.tenant_id = :tenant AND t.customer_id = :customer AND t.type = 'NCV' AND t.refund_form = 'SALDO' " +
                 "AND t.status = 'ANULADA' AND (t.voided_at $GT BETWEEN :from AND :to " +
+                "UNION ALL " +
+                // Slice 20f (BR-PRL-034): a payroll deduction credits its amount on the day it was applied, under the run's number with
+                // the pay period as reference; its release charges it back on its own day.
+                "SELECT (d.applied_at $GT, d.applied_at, 'PAYROLL_DEDUCTION', 'SALE', s.id, pr.number, " +
+                "CASE WHEN pr.frequency = 'MENSUAL' THEN 'MES' WHEN extract(day FROM d.period_end) = 15 THEN 'Q1' " +
+                "ELSE 'Q2' END || ' ' || " +
+                "to_char(d.period_end, 'YYYY-MM'), NULL, 0, " +
+                "d.amount FROM sale_payroll_deduction d JOIN sale s ON s.tenant_id = d.tenant_id AND s.id = d.sale_id " +
+                "JOIN payroll_run pr ON pr.tenant_id = d.tenant_id AND pr.id = d.payroll_run_id " +
+                "WHERE d.tenant_id = :tenant AND s.customer_id = :customer AND (d.applied_at $GT BETWEEN :from AND :to " +
+                "UNION ALL " +
+                "SELECT (d.released_at $GT, d.released_at, 'PAYROLL_DEDUCTION_RELEASE', 'SALE', s.id, pr.number, " +
+                "CASE WHEN pr.frequency = 'MENSUAL' THEN 'MES' WHEN extract(day FROM d.period_end) = 15 THEN 'Q1' " +
+                "ELSE 'Q2' END || ' ' || " +
+                "to_char(d.period_end, 'YYYY-MM'), " +
+                "NULL, d.amount, 0 FROM sale_payroll_deduction d JOIN sale s ON s.tenant_id = d.tenant_id AND s.id = d.sale_id " +
+                "JOIN payroll_run pr ON pr.tenant_id = d.tenant_id AND pr.id = d.payroll_run_id " +
+                "WHERE d.tenant_id = :tenant AND s.customer_id = :customer AND d.released_at IS NOT NULL " +
+                "AND (d.released_at $GT BETWEEN :from AND :to " +
                 "UNION ALL " +
                 "SELECT r.receipt_date, r.created_at, 'RECEIPT', 'RECEIPT', r.id, r.number, r.reference, NULL, 0, " +
                 "r.amount + r.vat_withheld " +

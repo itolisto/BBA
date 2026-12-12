@@ -27,6 +27,7 @@ internal enum class PayPermission(
     EXPENSE_REPORT_APPROVE(PayPermissions.EXPENSE_REPORT_APPROVE),
     EXPENSE_REPORT_CREATE(PayPermissions.EXPENSE_REPORT_CREATE),
     EXPENSE_REPORT_VOID(PayPermissions.EXPENSE_REPORT_VOID),
+    PETTY_CASH_OPERATE(PayPermissions.PETTY_CASH_OPERATE),
     SUPPLIER_REGULARISATION_APPROVE(PayPermissions.SUPPLIER_REGULARISATION_APPROVE),
     SUPPLIER_REGULARISATION_REQUEST(PayPermissions.SUPPLIER_REGULARISATION_REQUEST),
     SUPPLIER_REGULARISATION_VOID(PayPermissions.SUPPLIER_REGULARISATION_VOID),
@@ -48,6 +49,10 @@ internal object PayPermissions {
     const val EXPENSE_REPORT_APPROVE = "expense_report.approve"
     const val EXPENSE_REPORT_CREATE = "expense_report.create"
     const val EXPENSE_REPORT_VOID = "expense_report.void"
+    const val PETTY_CASH_OPERATE = "petty_cash.operate"
+
+    /** Declared by `treasury` (UC-TRE-032, UC-TRE-033), which `purchasing` may use: the vouchers' list asks it too (UC-PAY-049). */
+    const val PETTY_CASH_READ = "petty_cash.read"
     const val SUPPLIER_REGULARISATION_APPROVE = "supplier_regularisation.approve"
     const val SUPPLIER_REGULARISATION_REQUEST = "supplier_regularisation.request"
     const val SUPPLIER_REGULARISATION_VOID = "supplier_regularisation.void"
@@ -319,6 +324,31 @@ internal enum class PayErrorCode(
 
     /** BR-PAY-010 as narrowed by slice 14a: the supplier's ISR profile is not one the withholding covers; `params.mode`, `params.regime`. */
     PAY_WITHHOLDING_NOT_AVAILABLE(422),
+
+    /** BR-PAY-048: only the fund's custodian records or discards its vouchers (403); `params.fund`. UC-PAY-065 E3, UC-PAY-066 E3. */
+    PAY_FUND_NOT_CUSTODIAN(403),
+
+    /** BR-TRE-019, BR-PAY-048: the fund is not `ACTIVO`; `params.status`. UC-PAY-065, UC-PAY-043, UC-PAY-008. */
+    PAY_FUND_NOT_ACTIVE(409),
+    PAY_FUND_CUSTODIAN_APPROVAL(422),
+
+    /** BR-PAY-048: the payment's employee is not the fund's custodian (no active employee is linked to that user); `params.fund`. UC-PAY-008 E22. */
+    PAY_FUND_PAYEE(422),
+
+    /** BR-PAY-048: the fund's open vouchers would exceed its amount; `params.available`, `params.amount` (cents). UC-PAY-065 E5. */
+    PAY_FUND_OVER_AMOUNT(422),
+
+    /** BR-PAY-048: a restoring line above what the fund lacks (its amount less its ledger balance); `params.available` (cents). UC-PAY-008 E23. */
+    PAY_FUND_RESTORE_ABOVE(422),
+
+    /** BR-PAY-047, BR-PAY-048: a petty-cash report's total is above the fund's ledger balance; `params.available`, `params.total` (cents). UC-PAY-044 E7. */
+    PAY_FUND_BALANCE_BELOW(422),
+
+    /** BR-PAY-048: the voucher is not in a status the action allows (discard an open one only); `params.status`. UC-PAY-066 E4. */
+    PAY_VOUCHER_STATUS_INVALID(409),
+
+    /** BR-PAY-048: a voucher a petty-cash report names is not an open voucher of its fund; `params.voucher`. UC-PAY-043 E11. */
+    PAY_VOUCHER_NOT_OPEN(422),
     ;
 
     override val code: String get() = name

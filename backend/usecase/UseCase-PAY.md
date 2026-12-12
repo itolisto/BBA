@@ -325,6 +325,10 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 | UC-PAY-062 | Approve a payment to an employee, which posts it | `POST /api/v1/employee-payments/{id}/approve` | `payment.approve` | BR-PAY-044, BR-APR-002 |
 | UC-PAY-063 | Reject a payment to an employee | `POST /api/v1/employee-payments/{id}/reject` | `payment.approve` | BR-PAY-044, BR-APR-002 |
 | UC-PAY-064 | Void a payment to an employee | `POST /api/v1/employee-payments/{id}/void` | `payment.void` | BR-PAY-044, BR-APR-007 |
+| UC-PAY-049 | List the vouchers of the petty-cash funds | `GET /api/v1/petty-cash-vouchers` | `petty_cash.read` | BR-PAY-048 |
+| UC-PAY-065 | Record a voucher of a petty-cash fund | `POST /api/v1/petty-cash-vouchers` | `petty_cash.operate` | BR-PAY-048, BR-PAY-043 |
+| UC-PAY-066 | Discard an open voucher | `POST /api/v1/petty-cash-vouchers/{id}/discard` | `petty_cash.operate` | BR-PAY-048 |
+| UC-PAY-067 | See a voucher of a petty-cash fund | `GET /api/v1/petty-cash-vouchers/{id}` | `petty_cash.read` | BR-PAY-048 |
 | UC-PAY-034 | Void an advance's refund | `POST /api/v1/advance-refunds/{id}/void` | `advance_refund.void` | BR-PAY-031, BR-APR-007, BR-JRN-019, BR-TRE-013, BR-TRE-016, BR-TRE-018, BR-APR-005 |
 
 ### Treasurer or accountant Use Cases
@@ -4261,6 +4265,7 @@ A supplier gives back money of an advance it was paid (BR-PAY-031; 14-v231 decis
 | TC-PAY-050-09 | The stock cannot give the return's value (E7) | Two purchases of a product; the stock's value half what the purchases put in (written as the owner) | A return of the first purchase's whole line | `422 INV_RETURN_STOCK_VALUE` | Nothing moved | api |
 | TC-PAY-050-10 | The supplier's statement shows the note (UC-PAY-030) | A posted invoice and a note on it | The statement; the note's void; the statement | `200` | A `CREDIT_NOTE` credit of what the note applied, then a `CREDIT_NOTE_VOID` charge; the closing balance is the payables' | api |
 | TC-PAY-050-11 | The aging and the statement read the note as of their date (UC-PAY-005, UC-PAY-030) | An invoice on day 0, a note on day 5, voided on day 9 | The aging and the statements as of day 2, 6, 8 and 10 | `200` | Before the note the invoice's total; from it, the total less what the note applied, in the opening balance too; a note voided later still counts on its day | api |
+| TC-PAY-050-12 | On screen: record a note on a posted invoice (slice W1) | A posted expense invoice of Q1,120.00; the accountant | "Registrar nota de crédito" on the invoice's page: the line, an amount of Q560.00, the DTE | The note's page, `CONTABILIZADA` | The total, the part applied to the invoice, no debit balance, the entry's link, no void for the recorder | e2e |
 | TC-PAY-050-20 | The database keeps the note, its stock, its entry and the invoice's payable | A note on an invoice | As the owner role: change or delete the note or its lines, a void by its recorder, a return above its purchase or not named by a note, a `credit_applied` the notes do not take | Each refused by its trigger or check | The note and its invoice still agree; no drift | api |
 | TC-PAY-050-21 | A voided invoice's purchase is not returned | A voided invoice | As the owner role: a `DEVOLUCION_COMPRA` naming its `COMPRA` | Refused | The stock unchanged | api |
 
@@ -4290,6 +4295,7 @@ A supplier gives back money of an advance it was paid (BR-PAY-031; 14-v231 decis
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-051-01 | The list and the page | Notes of two suppliers | The list, by supplier and by invoice; the page; a stranger's id; the default order | `200`; `404` | Each note with its lines, figures and entry; newest first | api |
+| TC-PAY-051-03 | On screen: the list's filters (slice W1) | A note on an invoice | The menu entry; `?factura=` and `?estado=ANULADA` | The note's row, then none | The row's status | e2e |
 
 ### UC-PAY-052: See a supplier's credit note
 
@@ -4359,6 +4365,7 @@ A supplier gives back money of an advance it was paid (BR-PAY-031; 14-v231 decis
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-053-01 | Another person voids it, once | A note with a return, recorded by a person holding both permissions | That person voids their own; another voids it; again | `422 JRN_VOID_BY_AUTHOR`; `200`; `409 PAY_CREDIT_NOTE_STATUS_INVALID` | `ANULADA`, entry `VOIDED` with its reversal, the stock back at the value it left at, the invoice's payable back; the audit event CRITICAL | api |
+| TC-PAY-053-03 | On screen: void a note (slice W1) | A posted note recorded by the accountant | The finance manager voids it with a reason | `ANULADA` with its reversal | The banner's reason, the reversal's link, no void left | e2e |
 | TC-PAY-004-30 | An invoice with a live note is not voided until the note is | A posted invoice with a live note | Void the invoice; void the note; void the invoice | `409 PAY_CREDIT_NOTE_IN_USE`; `200`; `200` | Nothing changed by the refusal | api |
 | TC-PAY-004-90 | The void of a cost after the close (slice 16e-a, BR-PUR-024) | A late cost with stock on hand; a second one after which the stock moved | Another person voids the first; voids the second | `200`, the entry reversed and an `ANULACION_COSTO_POSTERIOR` movement at the late cost's value, the stock value back; then `409 PAY_STOCK_MOVED` | Nothing written by the refusal | api |
 | TC-PAY-004-91 | A purchase before a late cost is not voided under it (slice 16e-a) | A purchase of the file's product, then a late cost | Void the purchase; void the late cost; void the purchase | `409 PAY_STOCK_MOVED`; `200`; `200` | The late cost's movement is not an undone kind | api |
@@ -4703,6 +4710,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 | TC-PAY-054-01 | Requested, approved by another, posted | Company with the roles | Request, approve by the requester (refused), by an approver | `201`, `422 APR_SEGREGATION_OF_DUTIES`, `200` | status, entry lines, C-004, drift | api |
 | TC-PAY-054-02 | A CARGO posts a debit balance | As above | Request and approve a CARGO | Entry Dr 112040110 Cr account; C-004 unchanged | lines, balance | api |
 | TC-PAY-054-03 | Validation and the account | As above | Bad bodies | `400` / `422` | field errors, codes | api |
+| TC-PAY-054-04 | On screen: request a note (slice W1) | The accountant; the seeded supplier, branch and an expense account | "Nueva regularización" on "Regularizaciones": a CARGO of Q250.00 with its reason | The note's page, pending approval | The number `REG-`, the status, the amount, no entry; the list's row | e2e |
 
 ### UC-PAY-055: Approve a supplier's regularisation note, which posts it
 
@@ -4749,6 +4757,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-055-01 | Approve twice, with a stale version | A posted note | Approve again; approve a pending note at a stale version | `409 PAY_REGULARISATION_STATUS_INVALID`, `412 VERSION_CONFLICT` | status | api |
+| TC-PAY-055-02 | On screen: approve a note (slice W1) | A pending CARGO requested by the accountant | The finance manager approves on the note's page | `CONTABILIZADA` with its entry | The entry's link, open Q300.00, held Q0.00 | e2e |
 
 ### UC-PAY-056: Reject a supplier's regularisation note
 
@@ -4788,6 +4797,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 |---|---|---|---|---|---|---|
 | TC-PAY-056-01 | A rejected note posts nothing | A pending note | Reject, then approve | `200`, then `409` | status, no entry, balance | api |
 | TC-PAY-056-02 | The requester cannot reject its own note; another supplier's note is outside the aging | Two suppliers | Reject by the requester; the aging and the statement of the first | `422`, one note only | totals, open documents | api |
+| TC-PAY-056-03 | On screen: reject a note with a reason (slice W1) | A pending ABONO | The finance manager rejects with a reason | `RECHAZADA` | The reason in the banner, no actions left | e2e |
 
 ### UC-PAY-057: List the supplier's regularisation notes
 
@@ -4827,6 +4837,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 |---|---|---|---|---|---|---|
 | TC-PAY-057-01 | Filters | Three notes | Kind, status, offsettable, bad kind, bad sort | `200` / `400` | ids | api |
 | TC-PAY-057-02 | The default order and a tie | Three notes of one date | The list, sorted by number | Newest number first, then by number | ids | api |
+| TC-PAY-057-03 | On screen: the list's filters (slice W1) | A pending CARGO and a pending ABONO | `?tipo=CARGO`, `?estado=PENDIENTE_APROBACION&tipo=ABONO`, `?estado=CONTABILIZADA&tipo=ABONO` | Only the notes that match | The rows | e2e |
 
 ### UC-PAY-058: See a supplier's regularisation note
 
@@ -4902,10 +4913,12 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-059-01 | A void by another person | A posted note | Void by the requester, by an approver, again | `422`, `200`, `409` | status, entry, balance | api |
+| TC-PAY-059-02 | On screen: void a posted note (slice W1) | A posted CARGO requested by the accountant | The finance manager voids it with a reason; the accountant opens another posted note | `ANULADA` with its reversal; no void offered to the requester | The banner's reason, the reversal's link; no button for the accountant | e2e |
 | TC-PAY-008-50 | A payment holds the note | A posted ABONO | Void while a payment is pending, posted, then voided | `409 PAY_NOTE_HELD`, then `200` | open, balance | api |
 | TC-PAY-008-51 | A payment offsets a CARGO note | A posted CARGO | A payment with an offset | The bank amount is lowered; Cr 112040110 | lines, balance | api |
 | TC-PAY-008-52 | What an offset needs | Notes and an invoice | Offsets with no invoice, above the open, of the wrong kind, bringing the bank to nothing | `422`, `400` | codes, field errors | api |
 | TC-PAY-008-53 | A payment offsets a credit note's debit balance | A credit note on a paid invoice | A payment with a `creditNoteId` offset | The note is held, then free | lines, drift | api |
+| TC-PAY-008-54 | On screen: the payment form offers a posted note (slice W1) | A posted CARGO of the seeded supplier | "Nuevo pago a proveedor", the supplier picked, the note ticked | The panel "Regularizaciones y notas de crédito" with the note, its amount at the open Q70.00 | The panel and the amount | e2e |
 | TC-PAY-030-10 | The statement shows an ABONO note and its void | A posted note | The statement of the day | `REGULARISATION`, `REGULARISATION_VOID`, closing on C-004 | movements | api |
 | TC-PAY-054-20 | The database's guards | | Owner SQL breaks | refused with the guard's text | messages | api |
 
@@ -4952,7 +4965,7 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-005 | Implemented (backend and web); slice 11b (designed 2026-12-01, web built 2026-12-01, stage 2): the chart "Antigüedad" of the buckets from `totals` (step 5), a `bba-card` under the tiles and outside their `.no-print` row, so it prints with the report; drawn only when the answer has rows; the title "Antigüedad de {proveedor}" with a supplier filter; the series built by `agingSeries` (`invoice-rules.ts`); e2e TC-PAY-005-08 in `web/e2e/pay.supplier-invoices.spec.ts` (the second seeded supplier's invoice dated 75 days back, 45 days overdue); print (A3, TC-PAY-005-07) added 2026-11-23; the payments' clause and "Pagar" built 2026-11-23 (increment 6c-2) |
 | UC-PAY-006 | Implemented (backend and web) 2026-11-23 (increment 6c-2) |
 | UC-PAY-007 | Implemented (backend and web) 2026-11-23 (increment 6c-2; the payee only for `payment.prepare` and `payment.approve`, user decision 2026-11-23) |
-| UC-PAY-008 | Implemented (backend and web) 2026-11-23 (increment 6c-2); cheque numbers as digits and the replay without payee (A5) 2026-11-24; the ISR on the form ("ISR sugerido", "ISR a retener", "Motivo", "Aplicado", "ISR retenido", "Neto al banco"; an invoice with ISR paid whole by "Pagar saldo" only) web implemented 2026-12-10 (slice 14a stage 4; e2e TC-PAY-008-21 written, not run); the `ANTICIPO` line (A7, E15, E16), backend 2026-12-11 (slice 14c-1 stage a; TC-PAY-008-24, TC-PAY-008-25); the advance lines ("Anticipos por pagar", "Anticipos" and "Neto al banco"; a payment of advances alone) and the list's "Neto al banco", web 2026-12-11 (slice 14c-1 stage d; e2e TC-PAY-008-26) |
+| UC-PAY-008 | Implemented (backend and web) 2026-11-23 (increment 6c-2); cheque numbers as digits and the replay without payee (A5) 2026-11-24; the ISR on the form ("ISR sugerido", "ISR a retener", "Motivo", "Aplicado", "ISR retenido", "Neto al banco"; an invoice with ISR paid whole by "Pagar saldo" only) web implemented 2026-12-10 (slice 14a stage 4; e2e TC-PAY-008-21 written, not run); the `ANTICIPO` line (A7, E15, E16), backend 2026-12-11 (slice 14c-1 stage a; TC-PAY-008-24, TC-PAY-008-25); the advance lines ("Anticipos por pagar", "Anticipos" and "Neto al banco"; a payment of advances alone) and the list's "Neto al banco", web 2026-12-11 (slice 14c-1 stage d; e2e TC-PAY-008-26); the panel of regularisation notes and credit notes to spend (offsets and `REGULARIZACION` lines, BR-PAY-052) implemented (web) 2026-12-12, slice 14d-2 web (e2e TC-PAY-008-54) |
 | UC-PAY-009 | Implemented (backend and web) 2026-11-23 (increment 6c-2; BR-JRN-015, user decision 2026-11-23); the payee's fingerprint (E11) and the required-dimension exemption 2026-11-24; the advance's debit and its payment (E14..E16), backend 2026-12-11 (slice 14c-1 stage a; TC-PAY-009-21..24) |
 | UC-PAY-010 | Implemented (backend and web) 2026-11-23 (increment 6c-2); E9, whoever recorded it cannot void it (BR-APR-007, `JRN_VOID_BY_AUTHOR`, application and database), built 2026-11-25, committed 41155f2 ; E10, a payment matched in a closed bank reconciliation (BR-TRE-013, `TRE_ENTRY_RECONCILED`), designed with increment 10a (2026-11-26), backend built 2026-11-26 (10a stage 1, through `ledger.api.EntryVoidHolds`), tested under UC-TRE-013 (TC-TRE-013-09); E10's refusal (`TRE_ENTRY_RECONCILED`) links to the month's reconciliation for `bank.read` (web, 2026-11-27); the advance given back (E12), backend 2026-12-11 (slice 14c-1 stage a; TC-PAY-010-16, TC-PAY-010-17) |
 | UC-PAY-011 | Implemented (backend and web) 2026-11-23 (increment 6c-2; the reject action, its own id as every action here) |
@@ -4984,22 +4997,33 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-031 | Backend implemented 2026-12-11 (slice 14c-1 stage c; `AdvanceRefundApiTest`, TC-PAY-031-01); web implemented 2026-12-11 (slice 14c-1 stage d: the tab "Reintegros" of "Anticipos", `?vista=reintegros`; e2e TC-PAY-033-08) |
 | UC-PAY-032 | Backend implemented 2026-12-11 (slice 14c-1 stage c; TC-PAY-032-01); web implemented 2026-12-11 (slice 14c-1 stage d: "Comprobante de reintegro", `/compras/anticipos/reintegros/:id`, printable; e2e TC-PAY-034-03) |
 | UC-PAY-033 | Backend implemented 2026-12-11 (slice 14c-1 stage c; TC-PAY-033-01..07); web implemented 2026-12-11 (slice 14c-1 stage d: "Registrar reintegro" on the advance's page and "Registrar reintegro de anticipo" on a statement line above zero in treasury; e2e TC-PAY-033-08, TC-PAY-033-09); `EMPLEADO` refused until slice 14c-2 |
-| UC-PAY-050 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-050-01..11, TC-PAY-050-20, TC-PAY-050-21); web not built (the stage lists no screen); no free-account `IMPORTE`, no `ACTIVO_FIJO` line |
-| UC-PAY-051 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-051-01); web not built |
-| UC-PAY-052 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-051-01); web not built |
-| UC-PAY-053 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-053-01, TC-PAY-004-30); web not built |
-| UC-PAY-054 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
-| UC-PAY-055 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
-| UC-PAY-056 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
-| UC-PAY-057 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
-| UC-PAY-058 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
-| UC-PAY-059 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
-| UC-PAY-041 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-041-01); web not built |
-| UC-PAY-042 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-041-01 reads the page); web not built |
-| UC-PAY-043 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-043-01, TC-PAY-043-02); web not built |
-| UC-PAY-044 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-044-01, TC-PAY-044-02); web not built |
-| UC-PAY-045 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-045-01); web not built |
-| UC-PAY-046 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-046-01, TC-PAY-046-02, TC-PAY-046-03); web not built |
+| UC-PAY-050 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-050-01..11, TC-PAY-050-20, TC-PAY-050-21); web implemented 2026-12-12 (slice 14d-1 web, lane W1: "Notas de crédito", the form from the invoice's page; e2e TC-PAY-050-12); no free-account `IMPORTE`, no `ACTIVO_FIJO` line |
+| UC-PAY-051 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-051-01); web implemented 2026-12-12 (slice 14d-1 web, lane W1: "Notas de crédito", the form from the invoice's page; e2e TC-PAY-051-03) |
+| UC-PAY-052 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-051-01); web implemented 2026-12-12 (slice 14d-1 web, lane W1: "Notas de crédito", the form from the invoice's page; e2e TC-PAY-051-03) |
+| UC-PAY-053 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-053-01, TC-PAY-004-30); web implemented 2026-12-12 (slice 14d-1 web, lane W1: "Notas de crédito", the form from the invoice's page; e2e TC-PAY-053-03) |
+| UC-PAY-054 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-054-04) |
+| UC-PAY-055 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-055-02) |
+| UC-PAY-056 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-056-03) |
+| UC-PAY-057 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-057-03) |
+| UC-PAY-058 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-057-03) |
+| UC-PAY-059 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-059-02) |
+| UC-PAY-041 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-041-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-045-02) |
+| UC-PAY-042 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-041-01 reads the page); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-043-03) |
+| UC-PAY-043 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-043-01, TC-PAY-043-02); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-043-03) |
+| UC-PAY-044 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-044-01, TC-PAY-044-02); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-043-03) |
+| UC-PAY-045 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-045-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-045-02) |
+| UC-PAY-046 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-046-01, TC-PAY-046-02, TC-PAY-046-03); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-043-03) |
+| UC-PAY-049 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-049-01); web not built |
+| UC-PAY-065 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-065-01); web not built |
+| UC-PAY-066 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-066-01); web not built |
+| UC-PAY-067 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-067-01); web not built |
+| UC-PAY-047 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-047-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-047-02) |
+| UC-PAY-048 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-048-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-047-02) |
+| UC-PAY-060 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-060-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-060-02) |
+| UC-PAY-061 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-061-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-060-02) |
+| UC-PAY-062 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-062-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-060-02) |
+| UC-PAY-063 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-063-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-063-02) |
+| UC-PAY-064 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-064-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; its void is a button of the same page as TC-PAY-060-02) |
 | UC-PAY-034 | Backend implemented 2026-12-11 (slice 14c-1 stage c; TC-PAY-034-01, TC-PAY-034-02; the payment's hold TC-PAY-010-19); web implemented 2026-12-11 (slice 14c-1 stage d: "Anular reintegro" on the refund's page, barred for its recorder; e2e TC-PAY-034-03) |
 
 Backend of increment 6c-2 built 2026-11-23 (the design committed the same day; the user's decisions after it: the copied values of a payment's debit lines are not refused for being inactive, BR-JRN-015; the payee only for `payment.prepare` and `payment.approve`; ADR-0017's note accepted as amendment 3): in `purchasing` the package `pay` (`SupplierPaymentController`, `SupplierPaymentService`, `SupplierPaymentModels`, `InvoicePayments`, and the changes to `SupplierInvoiceService`, `PayablesService` and `PayCodes`) and the migration `V20261123160200__pay_supplier_payment` (the two tables, the guards, the deferred checks, the journal-side trigger, the cheque index, `supplier_balance_write()` and `supplier_balance_drift()` replaced, the invoice's check extended); in `ledger` the migrations `V20261123160000__jrn_payment_types` (the origin `PURCHASING` posts `EG` for `SUPPLIER_PAYMENT`) and `V20261123160300__jrn_payment_line_exemption` (the line guard's exemption of BR-JRN-015), `DocumentType.SUPPLIER_PAYMENT` and `Postings.lines` with the dimension values; in `approval` the migration `V20261123160100__apr_payment_subject` and `SubjectType.PAYMENT`; in `treasury` the first `api`, `treasury.api.BankAccounts` (`JdbcBankAccounts`); in `partners` `Suppliers.lock` with the bank details and `Suppliers.terms` (the same read without a lock); `purchasing` depends on `treasury` as `implementation`; `payment.void` seeded for `FIN_GER` and `ADMIN`. The `api` tests `SupplierPaymentPrepareApiTest`, `SupplierPaymentApproveApiTest`, `SupplierPaymentVoidApiTest`, `SupplierPaymentReadApiTest` (UC-PAY-006, 007, 011) and `SupplierPaymentDatabaseApiTest` (TC-PAY-009-09), with `PaymentFixture`.
@@ -5266,6 +5290,10 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 |---|---|---|---|---|---|---|
 | TC-PAY-043-01 | A report that spends the whole advance posts its entry and settles it | A paid employee advance | Two receipts, then the approval | `201`, `200` | number GAS, entry CO, advance `LIQUIDADO`, balance 0 | api |
 | TC-PAY-043-02 | Receipts above the balance, a second live report, an unpaid advance | Paid and unpaid advances | The submissions | `422`, `409`, `409` | codes | api |
+| TC-PAY-043-03 | On screen: settle an advance, approve and void the report (slice W1) | A paid employee advance of Q200.00 | "Liquidar" on the advance's page, a receipt of Q200.00; the finance manager approves, then voids | `CONTABILIZADA`, the advance `LIQUIDADO`, then `ANULADA` | The form's balance left, the entry's link, the advance's status, the void's reason | e2e |
+| TC-PAY-044-03 | The custodian does not approve the report that replenishes the fund | A pending petty-cash report | The custodian's approval | `422` | `PAY_FUND_CUSTODIAN_APPROVAL`, the vouchers still `EN_REPOSICION`; another person then approves | api |
+| TC-PAY-043-05 | A petty-cash report is submitted, approved, rejected and voided; its vouchers follow | A funded fund with vouchers | The calls | `201`, `200` | kind `CAJA_CHICA`, voucher states, the entry's lines, the fund's balance | api |
+| TC-PAY-043-06 | A report above the box's balance, an unknown fund, an advance with a fund | A fund never restored | The submissions | `422`, `400` | codes | api |
 
 ### UC-PAY-044: Approve an expense report, which posts it and settles the advance
 
@@ -5347,6 +5375,7 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-045-01 | A rejected report frees the advance for a new report | A pending report | Reject, submit again | `200`, `201` | status | api |
+| TC-PAY-045-02 | On screen: reject a pending report (slice W1) | A pending report | The finance manager lands on the pending reports and rejects with a reason | `RECHAZADA` | The row in the list, the reason in the banner | e2e |
 
 ### UC-PAY-046: Void a posted expense report
 
@@ -5390,6 +5419,8 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC-PAY-046-01 | The void reopens the advance; its payment cannot be voided under a live report | A posted report | Void; submit again; void the advance's payment | `200`, `201`, `409` | reversal, advance `PAGADO`, `PAY_ADVANCE_IN_USE` | api |
 | TC-PAY-046-02 | The database keeps an employee's payment, an advance and a report together | A posted report | Each break as the owner | every one refused | no drift | api |
 | TC-PAY-046-03 | The database keeps an employee's payment to its own advances and its own employee | A paid employee advance | A forged payment of a supplier, of another employee's advance, with an invoice line, by ACH with unverified details, for an inactive employee, and an advance settled with no report, as the owner | every one refused; the same forgery within its rules commits | no drift | api |
+| TC-PAY-046-05 | A petty-cash report of a closed fund is not voided | A fund emptied by the report and closed | The void | `409` | `PAY_FUND_NOT_ACTIVE` | api |
+| TC-PAY-046-04 | A petty-cash report is not voided when the box would then exceed its amount | A fund restored after the report | The void | `422` | `PAY_FUND_RESTORE_ABOVE`, the voucher still `REPUESTO` | api |
 
 ### UC-PAY-047: Record an advance to an employee
 
@@ -5429,6 +5460,7 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-047-01 | The call answers as the use case says | A paid or waiting employee advance as the call needs | The call | its success | status, entry | api |
+| TC-PAY-047-02 | On screen: record an advance (slice W1) | The administrator; an active employee | "Nuevo anticipo a empleado" on "Anticipos a empleados" | The advance's page, waiting for payment | The status, the amount, "Registrar pago" and no "Liquidar" | e2e |
 
 ### UC-PAY-048: See an advance to an employee
 
@@ -5507,6 +5539,10 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-060-01 | The call answers as the use case says | A paid or waiting employee advance as the call needs | The call | its success | status, entry | api |
+| TC-PAY-060-02 | On screen: prepare the payment and have it approved (slice W1) | A waiting advance of Q250.00 | "Registrar pago" on the advance's page; the finance manager approves on the payment's page | `PENDIENTE_APROBACION`, then `CONTABILIZADO`, the advance `PAGADO` | The status, the entry's link, "Liquidar" offered | e2e |
+| TC-PAY-062-02 | The custodian does not approve the payment that restores the fund | A pending restoring payment | The custodian's approval | `422` | `PAY_FUND_CUSTODIAN_APPROVAL`; another person then approves | api |
+| TC-PAY-065-03 | The database refuses a report approved by its custodian | A pending petty-cash report | Owner SQL | refused | message | api |
+| TC-PAY-060-03 | A payment restores a fund to its custodian, posts Dr the fund and Cr the bank, and is voided by another person; the payee, the limit and a spent box are refused | A fund and its custodian as an employee | The calls | `201`, `200`, `422` | bank amount, the entry's lines, the fund's balance, codes | api |
 
 ### UC-PAY-061: See a payment to an employee
 
@@ -5622,6 +5658,7 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-063-01 | The call answers as the use case says | A paid or waiting employee advance as the call needs | The call | its success | status, entry | api |
+| TC-PAY-063-02 | On screen: reject a pending payment (slice W1) | A pending payment | The finance manager rejects with a reason | `RECHAZADO` | The status, no actions left | e2e |
 
 ### UC-PAY-064: Void a payment to an employee
 
@@ -5661,3 +5698,171 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-064-01 | The payment of an advance is voided by another person and cannot be voided under a live report | A posted payment | Void it, then submit a report and void again | `200`, `409` | `PAY_ADVANCE_IN_USE` | api |
+
+## Slice 14c-3: petty cash
+
+The petty-cash fund (BR-TRE-019, treasury's UC-TRE-032..035) is kept by a custodian, who records what is spent as vouchers (UC-PAY-065), and is replenished by the expense report of kind `CAJA_CHICA` (UC-PAY-043..046 as revised) and restored by a `FONDO` line of a payment to the custodian (UC-PAY-060..064 as revised). The list's UC-PAY-047 and UC-PAY-048 for the vouchers collided with 14c-2's employee advances, so the vouchers take UC-PAY-049, UC-PAY-065 and UC-PAY-066 (the numbers are free; the ids are stable); one voucher is UC-PAY-067.
+
+**Segregation of duties (2026-12-12).** UC-PAY-044 (the approval of a fund's report) and UC-PAY-062 (the approval of a payment with a `FONDO` line) also answer **E9** `PAY_FUND_CUSTODIAN_APPROVAL` when the approver is the fund's custodian; UC-PAY-046 answers **E9** `PAY_FUND_NOT_ACTIVE` for the void of a report of a closed fund. The cases: TC-PAY-044-03, TC-PAY-062-02, TC-PAY-065-03, TC-PAY-046-05.
+
+**Revisions (slice 14c-3, BR-PAY-048).** UC-PAY-043: the body is an advance's (`advanceId`, `lines`) or a fund's (`fundId`, `voucherIds`, 1 to 100, none twice, no `lines`, no `advanceId`); a fund's report posts nothing when submitted, copies the vouchers as its lines, puts them `EN_REPOSICION` and takes the date from the latest voucher to today; added errors: **E8** `PAY_FUND_NOT_ACTIVE`, **E9** `PAY_FUND_BALANCE_BELOW` (the total above the fund's ledger balance), **E11** `PAY_VOUCHER_NOT_OPEN` (a voucher not open or not the fund's). UC-PAY-044: a fund's report debits each voucher's account and credits the fund's account with the fund's branch, puts the vouchers `REPUESTO` and settles no advance; **E8** `PAY_FUND_BALANCE_BELOW` again at the approval. UC-PAY-045: the vouchers go back `ABIERTO`. UC-PAY-046: the same, and the fund must not exceed its amount nor its open vouchers (**E7** `PAY_FUND_RESTORE_ABOVE`, **E8** `PAY_FUND_OVER_AMOUNT`). UC-PAY-041/042: the list filters by `fundId`, the report carries `fund` (and `advance` is null for it) and each line its `voucher`. UC-PAY-060 (prepare): the body gains `funds: [{ fundId, amount }]` beside `advanceIds` (0 to 20 each, 1 line at least in all); a restoring line is a `FONDO` line, the bank amount the sum of both; added errors: **E21** `PAY_FUND_NOT_ACTIVE`, **E22** `PAY_FUND_PAYEE` (the payee is not the employee linked to the fund's custodian user), **E23** `PAY_FUND_RESTORE_ABOVE` (above what the fund lacks); UC-PAY-062 (approve): Dr the fund's account with its branch for each `FONDO` line, rechecked; UC-PAY-064 (void): refused while the fund holds less than the payment restored, **E12** `PAY_FUND_BALANCE_BELOW`; UC-PAY-061: the answer lists `funds`. The cases: TC-PAY-043-05, TC-PAY-043-06, TC-PAY-060-03, TC-PAY-065-02.
+
+### UC-PAY-049: List the vouchers of the petty-cash funds
+
+**Goal:** See what each custodian spent and what is waiting to be replenished.
+
+**Description:** Slice 14c-3 (BR-PAY-048). Offset paging, default sort `-voucherDate` (then number and id), sortable `voucherDate` and `amount`; filters `fundId`, `status` (several) and `q` (part of the document reference or description). One voucher is UC-PAY-067.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Custodian, treasurer, accountant, auditor |
+| Trigger | The vouchers of a fund |
+
+**Preconditions:** Permission `petty_cash.read`.
+
+**Postconditions (Success):** None.
+
+**Rules:** BR-PAY-048
+
+**Counts:** none.
+
+**API Endpoint:** `GET /api/v1/petty-cash-vouchers`; answers `200` with the list envelope.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the vouchers |
+| 2 | System | Checks the permission and the filters |
+| 3 | System | Reads the page with each voucher's fund, account, dimensions and holding report |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-049-01 | The list by fund and status, an invalid sort | Two vouchers | `GET` | `200`, `400` | two rows, `SORT_FIELD_INVALID` | api |
+
+### UC-PAY-065: Record a voucher of a petty-cash fund
+
+**Goal:** Account, as it happens, for what the custodian spent from the box.
+
+**Description:** Slice 14c-3 (BR-PAY-048, BR-PAY-043). Body `{ fundId, voucherDate, description, documentKind, documentRef, issuerNit?, issuerName?, accountId, branchId, costCenterId?, businessLineId?, projectId?, amount }`. Only the fund's custodian; posts nothing; the voucher takes the next number of the fund and starts `ABIERTO`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | The fund's custodian |
+| Trigger | "Nuevo comprobante" |
+
+**Preconditions:** Permission `petty_cash.operate`, and the caller is the custodian of the fund.
+
+**Postconditions (Success):** The voucher; one `audit_event` `petty_cash_voucher.record`.
+
+**Rules:** BR-PAY-048, BR-PAY-043
+
+**Counts:** none.
+
+**API Endpoint:** `POST /api/v1/petty-cash-vouchers` with `Idempotency-Key`; answers `201` with `Location` and `ETag`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Fills the form |
+| 2 | System | Validates the body (all faults in one answer) |
+| 3 | System | Locks the fund; checks the caller is its custodian and that it is active |
+| 4 | System | Checks the date and the dimension values and account, shared |
+| 5 | System | Checks the open vouchers plus this one against the fund's amount |
+| 6 | System | Takes the next number under the fund's lock, writes the voucher and audits |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `VALIDATION_FAILED` (fields; an unknown one). **E3** `PAY_FUND_NOT_CUSTODIAN`. **E4** `PAY_FUND_NOT_ACTIVE`. **E5** `VALIDATION_FAILED` (the date after today; a dimension; `REFERENCE_NOT_FOUND` for the fund). **E6** `PAY_ADJUSTMENT_ACCOUNT_NOT_ALLOWED` (the account: a system role, a bank account, a fund, an item or an excluded group). **E7** `PAY_FUND_OVER_AMOUNT`. **E8** `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_KEY_REUSED`.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-065-01 | The custodian records within the amount; another person and an excess are refused | A fund of Q5,000 | The vouchers | `201`, `403`, `422` | number 1, status `ABIERTO`, codes | api |
+| TC-PAY-065-02 | The database keeps a fund, its vouchers, its report and its payment together | A funded fund | Owner SQL | refused | messages (the fund's account and close, the voucher's custodian, cap and transitions, the report's lines, the restoring line, the custodian replaced) | api |
+
+### UC-PAY-066: Discard an open voucher
+
+**Goal:** Retire a voucher recorded by mistake or duplicated.
+
+**Description:** Slice 14c-3 (BR-PAY-048). Body `{ reason }` with `If-Match`. Only the custodian and only an `ABIERTO` voucher; `DESCARTADO` is terminal and frees the fund's cap.
+
+| Field | Value |
+|---|---|
+| Primary Actor | The fund's custodian |
+| Trigger | "Descartar" |
+
+**Preconditions:** Permission `petty_cash.operate`, and the caller is the custodian.
+
+**Postconditions (Success):** The voucher `DESCARTADO`; one `audit_event` `petty_cash_voucher.discard` (severity `WARNING`).
+
+**Rules:** BR-PAY-048
+
+**Counts:** none.
+
+**API Endpoint:** `POST /api/v1/petty-cash-vouchers/{id}/discard` with `If-Match`; answers `200` with `ETag`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Gives the reason |
+| 2 | System | Locks the fund, then the voucher; checks the caller is the custodian |
+| 3 | System | Checks the voucher is open and at the version |
+| 4 | System | Marks it discarded with the reason, who and when, and audits |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `VALIDATION_FAILED` (the reason). **E3** `PAY_FUND_NOT_CUSTODIAN`. **E4** `PAY_VOUCHER_STATUS_INVALID`. **E5** `VERSION_CONFLICT`, `PRECONDITION_REQUIRED`. **E6** `RESOURCE_NOT_FOUND`.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-066-01 | An open voucher is discarded by its custodian only, once | An open voucher | The discards | `200`, `403`, `409` | status `DESCARTADO`, the cap free again | api |
+
+### UC-PAY-067: See a voucher of a petty-cash fund
+
+**Goal:** See one voucher with the report that holds it.
+
+**Description:** Slice 14c-3 (BR-PAY-048). The same row as the list (UC-PAY-049), with `ETag` for UC-PAY-066.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Custodian, treasurer, accountant, auditor |
+| Trigger | A voucher's page |
+
+**Preconditions:** Permission `petty_cash.read`.
+
+**Postconditions (Success):** None.
+
+**Rules:** BR-PAY-048
+
+**Counts:** none.
+
+**API Endpoint:** `GET /api/v1/petty-cash-vouchers/{id}`; answers `200` with `ETag`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the voucher |
+| 2 | System | Reads the voucher with its fund, account, dimensions and holding report |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `RESOURCE_NOT_FOUND` (another company's id too).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-067-01 | A voucher's page | A voucher | `GET` | `200` | status `ABIERTO`, number 1 | api |

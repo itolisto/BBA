@@ -45,6 +45,9 @@ internal object SalPermissions {
     const val SALE_NOTE_CREATE = "sale_note.create"
     const val SALE_NOTE_AUTHORIZE = "sale_note.authorize"
     const val SALE_APPROVE = "sale.approve"
+
+    /** Slice 20f (UC-SAL-048): declared by `partners` (`customer.approve`); `sales` only names it. */
+    const val CUSTOMER_APPROVE = "customer.approve"
     const val SALE_CREATE = "sale.create"
     const val SALE_READ = "sale.read"
     const val SALE_REVIEW = "sale.review"
@@ -223,6 +226,12 @@ internal enum class SalErrorCode(
 
     /** BR-SAL-011, BR-SAL-017: a sale a receipt names is not a live certified sale (UC-SAL-009); `params.line`, `sale`, `status`, `felStatus`. */
     SAL_SALE_NOT_COLLECTABLE(409),
+
+    /** BR-PRL-014 (slice 20f, UC-SAL-048): the plan's instalments or first period are out of bounds; `params.min`, `params.max`. */
+    SAL_PAYROLL_PLAN_INVALID(422),
+
+    /** BR-PRL-034 (slice 20f, UC-SAL-004 E18): a payroll run deducted from the sale, so it is not voided. */
+    SAL_SALE_HAS_PAYROLL_DEDUCTION(409),
 
     /** BR-SAL-010: not allowed in the sale's state; `params.status`, `params.felStatus`. */
     SAL_STATUS_INVALID(409),

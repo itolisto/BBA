@@ -40,6 +40,12 @@ internal enum class CustomerStatementKind {
 
     /** A credit note's cancellation: a charge on the date it is cancelled. */
     SALE_NOTE_VOID,
+
+    /** Slice 20f (BR-PRL-034): a payroll run's deduction, a credit on the day it was applied; the run's number, the pay period as reference. */
+    PAYROLL_DEDUCTION,
+
+    /** A deduction released by its run's void: a charge on the day of the void. */
+    PAYROLL_DEDUCTION_RELEASE,
 }
 
 /** The document a movement belongs to: a sale, a receipt (a return is shown on its receipt), or (15c) a customer note, or (15d) a sale's fiscal note. */

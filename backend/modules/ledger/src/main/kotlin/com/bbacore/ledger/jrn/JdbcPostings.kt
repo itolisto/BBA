@@ -46,6 +46,7 @@ internal class JdbcPostings(
                             costCenterId = it.costCenterId,
                             businessLineId = it.businessLineId,
                             projectId = it.projectId,
+                            copied = it.copied,
                         )
                     },
                 document = command.document,

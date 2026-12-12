@@ -52,6 +52,7 @@ describe("A customer's statement of account (UC-SAL-025)", () => {
 
   it('labels every kind and links each document to its own page', () => {
     expect(CUSTOMER_MOVEMENT_KINDS.map(movementKindKey)).toContain('sales.statement.kind.CHEQUE_RETURN_VOID');
+    expect(CUSTOMER_MOVEMENT_KINDS.map(movementKindKey)).toContain('sales.statement.kind.PAYROLL_DEDUCTION_RELEASE');
     expect(documentRoute({ documentType: 'SALE', documentId: ID })).toEqual(['/ventas', ID]);
     expect(documentRoute({ documentType: 'RECEIPT', documentId: ID })).toEqual(['/ventas/cobros', ID]);
     expect(documentRoute({ documentType: 'NOTE', documentId: ID })).toEqual(['/ventas/notas-de-cargo-y-abono', ID]);

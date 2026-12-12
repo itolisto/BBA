@@ -40,6 +40,8 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import { fieldPath } from '../order-rules';
+import { PaymentNotes } from './payment-notes';
+import { MAX_PAYMENT_OFFSETS, type NoteDraft, noteTotals, notesBody, notesFault, offsetAboveOpenParams } from './payment-notes-rules';
 import { loadSuppliers, supplierOptions } from '@bba/widgets';
 import {
   FIRST_PAYMENT_DATE,
@@ -175,6 +177,7 @@ type AdjustmentRow = FormGroup<{
     StatusTagComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    PaymentNotes,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -228,6 +231,8 @@ export class PaymentFormPage implements OnInit {
   protected readonly lines = new FormArray<Line>([]);
   /** BR-PAY-043 (slice 14b-5): the adjustment lines the preparer adds; at most 30. */
   protected readonly adjustments = new FormArray<AdjustmentRow>([]);
+  /** BR-PAY-052 (slice 14d-2): the regularisation and credit notes the preparer picked to spend, from `bba-payment-notes`. */
+  protected readonly noteDrafts = signal<NoteDraft[]>([]);
   protected readonly accountOptions = signal<ComboOption[]>([]);
   protected readonly accountsFailed = signal(false);
   protected readonly maxAdjustments = MAX_PAYMENT_ADJUSTMENTS;
@@ -313,6 +318,7 @@ export class PaymentFormPage implements OnInit {
     const total = draftPaymentTotal(drafts);
     const isr = draftIsrTotal(drafts);
     const advances = this.chosenAdvanceLines();
+    const notes = noteTotals(this.noteDrafts());
     const advanceDates = this.advances()
       .filter((advance) => this.chosenAdvances().has(advance.id))
       .map((advance) => advance.advanceDate);
@@ -321,8 +327,11 @@ export class PaymentFormPage implements OnInit {
       isr,
       advances: advances.reduce((sum, advance) => sum + advance.amount, 0),
       adjustments: adjustmentsNet(this.adjustmentDrafts()),
-      net: bankAmountOf(total, isr, advances, this.adjustmentDrafts()),
-      count: chosen.length + advances.length,
+      // UC-PAY-008 as revised (BR-PAY-052): an `ABONO` note paid adds to what the bank pays, an offset takes from it.
+      net: bankAmountOf(total, isr, advances, this.adjustmentDrafts()) + notes.regularisations - notes.offsets,
+      regularisations: notes.regularisations,
+      offsets: notes.offsets,
+      count: chosen.length + advances.length + notes.count - notes.offsetCount,
       invoices: chosen.length,
       minDate: minimumPaymentDate([...chosen.map((row) => row.invoice.invoiceDate), ...advanceDates])
     };
@@ -639,6 +648,11 @@ export class PaymentFormPage implements OnInit {
       this.failure.set({ key: 'purchasing.paymentForm.noAmount', params: {} });
       return;
     }
+    const notesProblem = notesFault(this.noteDrafts(), summary.invoices);
+    if (notesProblem) {
+      this.failure.set({ key: `purchasing.paymentForm.notes.${notesProblem}`, params: { max: MAX_PAYMENT_OFFSETS } });
+      return;
+    }
     if (summary.count > MAX_PAYMENT_LINES) {
       this.failure.set({ key: 'purchasing.paymentForm.tooManyLines', params: { max: MAX_PAYMENT_LINES } });
       return;
@@ -714,7 +728,8 @@ export class PaymentFormPage implements OnInit {
         };
       }),
       this.chosenAdvanceLines(),
-      this.adjustmentDrafts()
+      this.adjustmentDrafts(),
+      notesBody(this.noteDrafts())
     );
     const text = JSON.stringify(body);
     if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
@@ -776,6 +791,12 @@ export class PaymentFormPage implements OnInit {
         this.failure.set({ key: errorKey(error.code), params });
         const keep = new Map(this.lines.controls.map((row) => [row.controls.invoice.value.id, row.controls.amount.value]));
         await this.loadInvoices(keep);
+        return;
+      }
+      case 'PAY_OFFSET_ABOVE_OPEN': {
+        // UC-PAY-008 E21: a note holds less than the payment names (another payment took part of it meanwhile).
+        const number = (id: string) => this.noteDrafts().find((draft) => draft.source.id === id)?.source.number;
+        this.failure.set({ key: errorKey(error.code), params: offsetAboveOpenParams(params, number, formatMoney) });
         return;
       }
       case 'PAY_SUPPLIER_NOT_ACTIVE':

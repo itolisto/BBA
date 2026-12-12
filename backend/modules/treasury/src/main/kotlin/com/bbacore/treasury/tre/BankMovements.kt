@@ -530,10 +530,18 @@ internal class BankMovementService(
                 .query(Long::class.java)
                 .single() > 0
         val roleOrGroup = account.systemRoles.isNotEmpty() || account.subledgerGroup
+        // Since slice 14c-3 (BR-TRE-005 as widened, BR-TRE-019): not a petty-cash fund's account either.
+        val fundAccount =
+            jdbc
+                .sql("SELECT EXISTS (SELECT 1 FROM petty_cash_fund WHERE tenant_id = :tenant AND account_id = :id)")
+                .param("tenant", TenantContext.require())
+                .param("id", id)
+                .query(Boolean::class.java)
+                .single()
         // Since slice 12a stage 3 (BR-INV-015): not an account a node or a product names, nor in the group of one named as inventory.
         val itemAccount = controlled.any { id in it.controlledAmong(listOf(id)) }
         return when {
-            account.role != "POSTING" || bankLedger || roleOrGroup || itemAccount -> FieldErrorCode.REFERENCE_NOT_ALLOWED
+            account.role != "POSTING" || bankLedger || fundAccount || roleOrGroup || itemAccount -> FieldErrorCode.REFERENCE_NOT_ALLOWED
             account.status != "ACTIVE" -> FieldErrorCode.REFERENCE_INACTIVE
             else -> null
         }
