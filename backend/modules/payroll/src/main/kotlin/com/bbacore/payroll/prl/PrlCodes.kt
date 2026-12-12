@@ -75,6 +75,15 @@ internal enum class PrlErrorCode(
     /** BR-PRL-033 (slice 20e): employees of the run have no verified bank details (the partner's flag); `params.employees` (their codes). */
     PRL_BANK_NOT_VERIFIED(422),
 
+    /** BR-PRL-036 (slice 20h): the period of an `AGUINALDO` run ends on 30 November, of a `BONO14` run on 30 June; `params.expected` (`MM-DD`). */
+    PRL_BENEFIT_PERIOD_INVALID(422),
+
+    /** BR-PRL-036 (slice 20h): a chosen employee cannot be paid the half; `params.employee`, `params.code`, `params.reason` (`ALREADY_PAID`, `NO_FIRST_HALF`, `NOTHING_DUE`). */
+    PRL_BENEFIT_EMPLOYEE_INVALID(409),
+
+    /** BR-PRL-036 (slice 20h): a first half is not voided while a live second half follows it; `params.run` (the second half's id). */
+    PRL_BENEFIT_HALF_IN_USE(409),
+
     /** BR-PRL-031 (slice 20d): the run's entry would hold more lines than an entry may (500); `params.lines`, `params.maximum`. */
     PRL_ENTRY_TOO_LARGE(422),
     ;

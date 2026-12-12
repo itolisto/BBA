@@ -162,7 +162,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | Payroll applies the ISR withholding of BR-TAX-012, treats aguinaldo and Bono 14 as exempt up to 100 % of the monthly ordinary salary, and gives the worker the withholding certificate. |
 | Source | Prototype: not implemented (no salary ISR). Law: LAT arts. 70 and 78 (SAT, VERIFIED). Answered on the Decisiones page: b-25 a (2026-12-02) |
 | Status | Draft |
-| Enforced by | UC-PRL-035, UC-PRL-044 (designed, slice 20g; BR-PRL-028) |
+| Enforced by | UC-PRL-035, UC-PRL-044 (designed, slice 20g; BR-PRL-028); UC-PRL-017 (built, slice 20h: the benefit runs' excess feeds BR-PRL-028, none is withheld in the run itself) |
 | Related / Conflicts | BR-TAX-012 (the mechanism, for the accountant), BR-TAX-020, BR-TAX-021 |
 | Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Source; the answer covers only part of the statement, so it stays Draft); 2026-11-09 |
 
@@ -359,10 +359,10 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 ### BR-PRL-036: Aguinaldo and Bono 14 runs
 | Field | Value |
 |---|---|
-| Statement | An `AGUINALDO` run in December pays 100 % of the monthly ordinary salary in proportion to the year's service (BR-TAX-020), and a `BONO14` run in July the average ordinary salary of the year ending in June (BR-TAX-021); each debits its provision and a shortfall goes to its expense role; neither is in the IGSS base; their part above the exemption feeds BR-PRL-028; the 50 % December and 50 % January split is a run for the employees chosen. |
-| Source | 20-21 list (2026-12-11), decision 10 |
+| Statement | An `AGUINALDO` run in December pays 100 % of the monthly ordinary salary in proportion to the year's service (BR-TAX-020), and a `BONO14` run in July the average ordinary salary of the year ending in June (BR-TAX-021); each debits its provision and a shortfall goes to its expense role; neither is in the IGSS base; their part above the exemption feeds BR-PRL-028; the 50 % December and 50 % January split is a run for the employees chosen. Built in slice 20h (provisional, every point to the accountant): the run hangs on the period that closes the benefit's year (ending 30 November for the aguinaldo, 30 June for Bono 14), the window is the 365 days ending there (366 across 29 February), terminated staff are prorated to their termination date, a shortfall of an employee's provision is a `PROVISION_*` line of the run, an employee is paid once a year per kind (the two halves aside), and the excess over the exemption is taxed through the month's closing ordinary run, never in the benefit run. |
+| Source | 20-21 list (2026-12-11), decision 10; slice 20h (2026-12-12), the period and the shortfall line |
 | Status | Draft (the labour reviewer: pendiente) |
-| Enforced by | UC-PRL-017 (designed, slice 20h) |
+| Enforced by | UC-PRL-017 (slice 20h: `PayrollRunComputation.benefit`, `PayrollBenefits`; V20261213030000's `payroll_run_benefit_ck`, `payroll_run_benefit_agrees` and the totals proof) |
 | Related / Conflicts | BR-TAX-020, BR-TAX-021, BR-PRL-029 |
 | Last reviewed | 2026-12-11 |
 

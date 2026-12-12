@@ -63,11 +63,11 @@ export const IMPORT_SEARCH_LENGTH = 50;
 /** No exchange rate is stored before the first day of the books (the advances' and invoices' first date too). */
 export const FIRST_IMPORT_DATE = '2026-01-01';
 
-/** `vista=`: the page's three tabs. */
-export type ImportView = 'datos' | 'costos' | 'documentos';
+/** `vista=`: the page's four tabs (slice 16d added "Control"). */
+export type ImportView = 'datos' | 'costos' | 'documentos' | 'control';
 
 export function importViewOf(vista: string | undefined): ImportView {
-  return vista === 'costos' || vista === 'documentos' ? vista : 'datos';
+  return vista === 'costos' || vista === 'documentos' || vista === 'control' ? vista : 'datos';
 }
 
 /** The list's state as the URL holds it (`?estado=&proveedor=&sucursal=&desde=&hasta=&q=&orden=&pagina=`). */
@@ -303,6 +303,30 @@ export function importActionsOf(
     detach: writer,
     document: open && can('supplier_invoice.post'),
     review: writer
+  };
+}
+
+/** The close's buttons (UC-PUR-027..029, slice 16d): the API decides each again. */
+export interface ImportCloseActions {
+  /** "Solicitar cierre": an open file, for who holds `import_file.close`. */
+  readonly request: boolean;
+  /** "Aprobar cierre" and "Rechazar cierre": a requested file, for another holder of `import_file.approve` (BR-APR-002). */
+  readonly decide: boolean;
+  /** Whether the requester sees why the decision is not theirs. */
+  readonly barred: boolean;
+}
+
+export function importCloseOf(
+  file: Pick<ImportFileResponse, 'status' | 'closeRequestedBy'>,
+  me: string | null,
+  can: (permission: string) => boolean
+): ImportCloseActions {
+  const requested = file.status === 'CIERRE_SOLICITADO';
+  const mine = me !== null && file.closeRequestedBy === me;
+  return {
+    request: file.status === 'ABIERTO' && can('import_file.close'),
+    decide: requested && can('import_file.approve') && !mine,
+    barred: requested && can('import_file.approve') && mine
   };
 }
 

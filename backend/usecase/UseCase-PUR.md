@@ -131,6 +131,9 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 | UC-PUR-024 | Record the DUCA | `POST /api/v1/import-files/{id}/ducas` | `supplier_invoice.post` | BR-PUR-017 |
 | UC-PUR-025 | Void a DUCA | `POST /api/v1/import-ducas/{id}/void` | `supplier_invoice.void` | BR-PUR-017, BR-APR-007 |
 | UC-PUR-026 | Detach an advance's leftover from an import file | `POST /api/v1/import-files/{id}/advances/{advanceId}/detach` | `import_file.create` | BR-PUR-021 |
+| UC-PUR-027 | Request the close of an import file | `POST /api/v1/import-files/{id}/close` | `import_file.close` | BR-PUR-018, BR-PUR-019 |
+| UC-PUR-028 | Approve the close | `POST /api/v1/import-files/{id}/close/approve` | `import_file.approve` | BR-PUR-019, BR-PUR-020, BR-APR-002 |
+| UC-PUR-029 | Reject the close | `POST /api/v1/import-files/{id}/close/reject` | `import_file.approve` | BR-PUR-019 |
 | UC-PUR-030 | Cancel an import file | `POST /api/v1/import-files/{id}/cancel` | `import_file.create` | BR-PUR-015 |
 | UC-PUR-031 | Attach an advance to an import file | `POST /api/v1/import-files/{id}/advances` | `import_file.create` | BR-PUR-021 |
 | UC-PUR-032 | The proposed price of items for a supplier's order lines | `GET /api/v1/purchase-orders/cost-proposals` | `purchase_order.create` with `supplier_invoice.read` | BR-PUR-023, BR-INV-028 |
@@ -1965,6 +1968,163 @@ none.
 |---|---|---|---|---|---|---|
 | — | Detached with a reason | An advance attached | Detach with the file's version; detach again | `200`; `404`; the advance may be attached again | Tested with the attach, TC-PUR-031-01 | — |
 
+### UC-PUR-027: Request the close of an import file
+
+**Goal:** Ask for the file to be closed: its costs spread over its lines, its stock entered, its entry posted.
+
+**Description:** A holder of `import_file.close` requests the close of an `ABIERTO` file. The seven checks of the control panel run (BR-PUR-018); if every one passes, the file is `CIERRE_SOLICITADO` on a new `IMPORT_CLOSE` round of one step, with the control's fingerprint stored, and no document, DUCA, advance or line of it changes until the close is approved or rejected. The control panel is part of UC-PUR-021's answer.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager, accountant |
+| Trigger | "Solicitar cierre" on the file |
+
+**Preconditions:** Permission `import_file.close`; the file `ABIERTO`.
+
+**Postconditions (Success):** The file `CIERRE_SOLICITADO` with its round, requester, time and fingerprint; an `audit_event` `import_file.close_request`.
+
+**Rules:** BR-PUR-018, BR-PUR-019
+
+**Prototype:** V231's tab "Control" and the button "Solicitar cierre" of the file.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `POST /api/v1/import-files/{id}/close` with `If-Match` (the file's version) |
+| 2 | System | Locks the file, then the file's documents, DUCA and attached advances `FOR SHARE` in id order; runs the seven checks; opens the round; stores the fingerprint; audits; answers `200` with the file |
+
+#### Error Flows
+
+**E1: The file is not `ABIERTO`** `PUR_IMPORT_STATUS_INVALID`, `409`.
+
+**E2: A check fails** `PUR_IMPORT_CHECKS_FAILED`, `422`, `params.failed` the list of the failed checks (BR-PUR-018).
+
+**E3: Stale or missing version; not found** `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`.
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/import-files/{id}/close`: synchronous, **`If-Match` required**, no body.
+
+**Error codes:** `PUR_IMPORT_STATUS_INVALID` (409), `PUR_IMPORT_CHECKS_FAILED` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-027-01 | A request with every check passing | A file with its merchandise invoice, a cost invoice and a DUCA | Request | `200`, `CIERRE_SOLICITADO` | The round is open, the fingerprint stored | api |
+| TC-PUR-027-02 | A check fails | No DUCA | Request | `422` `PUR_IMPORT_CHECKS_FAILED` | `params.failed` holds `DUCA_MISSING` | api |
+| TC-PUR-027-03 | A requested file is frozen | A requested file | Record an invoice, void the DUCA | Refused | `PUR_IMPORT_STATUS_INVALID`; the database's guards | api |
+
+### UC-PUR-028: Approve the close of an import file
+
+**Goal:** Close the file: spread its costs, post its entry, enter its stock.
+
+**Description:** Another holder of `import_file.approve` than the requester approves. The checks run again and the fingerprint is compared (BR-PUR-018); the costs, the DAI included, are spread over the lines by the GTQ base (BR-PUR-020); one `CO` entry (document `IMPORT_FILE`) debits each line's landed total to its product's fixed inventory account and credits the import cost account, the role `ADVANCES`'s; one `IMPORTACION` movement per line enters at its landed total, dated the approval's business date (a-54 a). The file is `CERRADO` and never changes again; a mistake is corrected by a new document (c-37 a).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Aprobar cierre" |
+
+**Preconditions:** Permission `import_file.approve`; the file `CIERRE_SOLICITADO`; the approver is not the requester (BR-APR-002).
+
+**Postconditions (Success):** The file `CERRADO` with its date and entry; each line's base, allocation and landed total; the round `APPROVED`; the stock movements; an `audit_event` `import_file.close` (WARNING).
+
+**Rules:** BR-PUR-018, BR-PUR-019, BR-PUR-020, BR-APR-002
+
+**Prototype:** V231's close of the file, replaced by this approval (R-10).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `POST /api/v1/import-files/{id}/close/approve` with `If-Match` |
+| 2 | System | Locks the file; approves the round; locks the documents, DUCA and advances `FOR SHARE`; runs the checks and the fingerprint; locks the products (`fixInventory`); posts the entry; writes the allocation; enters the stock; closes the file; audits; answers `200` |
+
+#### Error Flows
+
+**E1: Not `CIERRE_SOLICITADO`** `PUR_IMPORT_STATUS_INVALID`, `409`.
+
+**E2: The approver is the requester** `APR_SEGREGATION_OF_DUTIES`, `422`.
+
+**E3: A check fails again** `PUR_IMPORT_CHECKS_FAILED`, `422`.
+
+**E4: What the control read changed** `PUR_IMPORT_CLOSE_CHANGED`, `409`.
+
+**E5: The ledger or the stock refuses** (a closed period, a movement before the last at a branch): the ledger's and inventory's codes.
+
+**E6: Stale or missing version; not found** `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`.
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/import-files/{id}/close/approve`: synchronous, **`If-Match` required**, no body.
+
+**Error codes:** `PUR_IMPORT_STATUS_INVALID` (409), `PUR_IMPORT_CHECKS_FAILED` (422), `PUR_IMPORT_CLOSE_CHANGED` (409), `APR_SEGREGATION_OF_DUTIES` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-028-01 | Approved by another person | A requested file | Approve | `200`, `CERRADO` | The allocation sums to the costs; the entry's lines; one `IMPORTACION` per line at its landed total | api |
+| TC-PUR-028-02 | The requester approves | A requested file | Approve by the requester | `422` | `APR_SEGREGATION_OF_DUTIES`; the requester holds both codes | api |
+| TC-PUR-028-03 | The allocation | Costs that do not divide | Spread | The remaining cents go to the largest remainders, ties to the lower line | `allocate` | unit |
+| TC-PUR-028-04 | The agreement's clauses | A closed file | Owner SQL breaks each clause | The commit is refused | `import_file_close_agrees` | db |
+
+### UC-PUR-029: Reject the close of an import file
+
+**Goal:** Send a requested close back, with a reason.
+
+**Description:** Another holder of `import_file.approve` rejects; the file is `ABIERTO` again and may be changed and requested again.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Rechazar cierre" |
+
+**Preconditions:** Permission `import_file.approve`; the file `CIERRE_SOLICITADO`; not the requester.
+
+**Postconditions (Success):** The round `REJECTED` with its reason; the file `ABIERTO` with no close columns; an `audit_event` `import_file.close_reject`.
+
+**Rules:** BR-PUR-019
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `POST /api/v1/import-files/{id}/close/reject` with `If-Match` and `reason` |
+| 2 | System | Locks the file; rejects the round; reopens the file; audits; answers `200` |
+
+#### Error Flows
+
+**E1: Not `CIERRE_SOLICITADO`** `PUR_IMPORT_STATUS_INVALID`, `409`. **E2: The rejector is the requester** `APR_SEGREGATION_OF_DUTIES`, `422`. **E3: Invalid reason; stale version; not found** `VALIDATION_FAILED`, `VERSION_CONFLICT`, `RESOURCE_NOT_FOUND`.
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/import-files/{id}/close/reject`: synchronous, **`If-Match` required**. Body: `reason` (1 to 500 characters).
+
+**Error codes:** `PUR_IMPORT_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-029-01 | Rejected with a reason | A requested file | Reject | `200`, `ABIERTO` | The round `REJECTED`; the file may be requested again | api |
+
 ### UC-PUR-030: Cancel an import file
 
 **Goal:** Cancel a file opened in error, while it holds nothing.
@@ -2179,12 +2339,15 @@ What the web leaves out or does differently, on purpose:
 | UC-PUR-014 | Backend implemented 2026-12-07 (slice 12c stage 4, c-62 b; `PurchaseOrderRevisionService`, `V20261207235100__pur_order_revision`, tests `PurchaseOrderRevisionApiTest`); web implemented 2026-12-07 (slice 12c stage 5: "Revisiones" on the order's page, `order-revisions.ts`, `revision-dialog.ts`; e2e TC-PUR-011-01, TC-PUR-013-01 written, not run) |
 | UC-PUR-015 | Backend implemented 2026-12-07 (slice 12c stage 4, c-62 b; `PurchaseOrderRevisionService`, `V20261207235100__pur_order_revision`, tests `PurchaseOrderRevisionApiTest`); web implemented 2026-12-07 (slice 12c stage 5: "Revisiones" on the order's page, `order-revisions.ts`, `revision-dialog.ts`; e2e TC-PUR-011-01, TC-PUR-013-01 written, not run) |
 | UC-PUR-020 | Backend implemented 2026-12-11 (slice 16c, G-29; `purchasing.imp`, `V20261212065000__pur_import_file`; tests `ImportFileApiTest`); web with the stage |
-| UC-PUR-021 | Backend implemented 2026-12-11 (slice 16c); the control panel, the allocation preview and the cost sheet wait for 16d |
+| UC-PUR-021 | Backend implemented 2026-12-11 (slice 16c); the control panel and the allocation preview 2026-12-12 (slice 16d) |
 | UC-PUR-022 | Backend implemented 2026-12-11 (slice 16c) |
 | UC-PUR-023 | Backend implemented 2026-12-11 (slice 16c) |
 | UC-PUR-024 | Backend implemented 2026-12-11 (slice 16c); the SAT payment of kind `DUCA` that pays it is not built (backlog) |
 | UC-PUR-025 | Backend implemented 2026-12-11 (slice 16c); the refusal while its SAT payment is pending or posted waits for that payment kind |
 | UC-PUR-026 | Backend implemented 2026-12-11 (slice 16c) |
+| UC-PUR-027 | Backend implemented 2026-12-12 (slice 16d) |
+| UC-PUR-028 | Backend implemented 2026-12-12 (slice 16d) |
+| UC-PUR-029 | Backend implemented 2026-12-12 (slice 16d) |
 | UC-PUR-030 | Backend implemented 2026-12-11 (slice 16c), a use case the list did not name (it cancelled through the PATCH) |
 | UC-PUR-031 | Backend implemented 2026-12-11 (slice 16c), a use case the list did not name (a detach needs an attach) |
 | UC-PUR-032 | Backend implemented 2026-12-12 (slice 12h, `PurchaseCostProposals`, tests `PurchaseCostProposalApiTest`); web and e2e TC-PUR-032-07 in the same slice |
@@ -2193,7 +2356,7 @@ What the web leaves out or does differently, on purpose:
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-PUR-006..008, UC-PUR-012..014 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-PUR-006..008, UC-PUR-012..014, UC-PUR-028, UC-PUR-029 |
 | `AUTH_FORBIDDEN` | 403 | UC-PUR-001..015, UC-PUR-032 |
 | `AUTH_UNAUTHENTICATED` | 401 | UC-PUR-001..015, UC-PUR-032 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-PUR-003..009, UC-PUR-011..015 |

@@ -18,6 +18,8 @@ internal enum class SalPermission(
     RECEIPT_READ(SalPermissions.RECEIPT_READ),
     RECEIPT_RETURN(SalPermissions.RECEIPT_RETURN),
     RECEIPT_VOID(SalPermissions.RECEIPT_VOID),
+    CUSTOMER_NOTE_CREATE(SalPermissions.CUSTOMER_NOTE_CREATE),
+    CUSTOMER_NOTE_APPROVE(SalPermissions.CUSTOMER_NOTE_APPROVE),
     PRICE_OVERRIDE_APPROVE(SalPermissions.PRICE_OVERRIDE_APPROVE),
     PRICE_OVERRIDE_READ(SalPermissions.PRICE_OVERRIDE_READ),
     SALE_APPROVE(SalPermissions.SALE_APPROVE),
@@ -32,6 +34,10 @@ internal object SalPermissions {
     const val RECEIPT_READ = "receipt.read"
     const val RECEIPT_RETURN = "receipt.return"
     const val RECEIPT_VOID = "receipt.void"
+
+    /** Slice 15c (BR-SAL-036): who requests, withdraws a customer regularisation note, and who approves, rejects and voids one. */
+    const val CUSTOMER_NOTE_CREATE = "customer_note.create"
+    const val CUSTOMER_NOTE_APPROVE = "customer_note.approve"
     const val SALE_APPROVE = "sale.approve"
     const val SALE_CREATE = "sale.create"
     const val SALE_READ = "sale.read"
@@ -142,6 +148,39 @@ internal enum class SalErrorCode(
      * `params.lineNo` and `params.listPrice` (cents), or `params.field` (`discount`).
      */
     SAL_PRICE_COSIGNATURE_REQUIRED(422),
+
+    /**
+     * BR-SAL-036 (slice 15c): the counter account of a customer note is not allowed (UC-SAL-029 E4); `params.reason`: `NOT_POSTING`,
+     * `INACTIVE`, `SYSTEM_ROLE`, `BANK`, `SUBLEDGER`, `ITEM` or `REQUIRED_DIMENSION` (and `params.dimension` for the last).
+     */
+    SAL_CUSTOMER_NOTE_ACCOUNT_NOT_ALLOWED(422),
+
+    /** BR-SAL-036: an abono's application is above its target's open balance (UC-SAL-029 E6, UC-SAL-030 E5); `params.line`, `document`, `balance`, `amount`. */
+    SAL_CUSTOMER_NOTE_ABOVE_BALANCE(422),
+
+    /**
+     * BR-SAL-036: not allowed in the note's state (UC-SAL-030..033, and a receipt or an abono naming a cargo that is not posted,
+     * UC-SAL-009 E19); `params.status`, and `params.line` and `params.note` for a target.
+     */
+    SAL_CUSTOMER_NOTE_STATUS_INVALID(409),
+
+    /** BR-SAL-036: a posted receipt or abono applies to the cargo, so it is not voided (UC-SAL-033 E5); `params.collected`, `params.amount` (cents). */
+    SAL_CUSTOMER_NOTE_APPLIED(409),
+
+    /**
+     * BR-SAL-037: a live customer note (the returned cheque's fee, pending or posted) names the bank movement or the receipt return, so it
+     * is not voided until the note is withdrawn or voided (UC-TRE-008, UC-SAL-012); `params.note`, `params.status`.
+     */
+    SAL_CUSTOMER_NOTE_FEE_HELD(409),
+
+    /** BR-CLI-007: a note to the consumer final could never be collected (UC-SAL-029 E3). */
+    SAL_CUSTOMER_NOTE_FINAL_CONSUMER(422),
+
+    /**
+     * BR-SAL-037: the bank movement a fee is charged from is not usable (UC-SAL-029 A1 E8); `params.reason`: `OTHER_BANK`,
+     * `NOT_DEBIT`, `VOIDED` or `TAKEN`.
+     */
+    SAL_FEE_MOVEMENT_INVALID(422),
 
     /** BR-SAL-009: a posted receipt applies to the sale (7b-2); `params.balance`, `params.total` (cents). */
     SAL_HAS_COLLECTIONS(409),

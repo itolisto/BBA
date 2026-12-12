@@ -23,13 +23,15 @@ test.describe('UC-NUM-001 List the number series of a year', () => {
     // the assets' movements MAF since slice 19b, an asset's write-off's entry type BAJ since its stage 2 and the stock adjustments AJI
     // since slice 17-adj, the payments to SAT PSA since slice 14a, the cashiers' shortage repayments RF since slice 15b stage 5, and
     // the employees EMP since slice 14b stage 4, and the advances ANT and their refunds RAN since slice 14c-1, and the batches of pre-invoices FM since slice 21a, and the import files IMP since slice 16c.
-    // Slice 20d: the payroll runs NOM and their entry type PL (two more rows); slice 22: the closing entry CI (one more), forty; slice 20g: the payroll contribution payments PCS, forty-one.
-    await expect(page.locator('tbody tr')).toHaveCount(41);
+    // Slice 20d: the payroll runs NOM and their entry type PL (two more rows); slice 22: the closing entry CI (one more); slice 15c: the customer notes NRC (one more); slice 20g: the payroll contribution payments PCS (one more), forty-two.
+    await expect(page.locator('tbody tr')).toHaveCount(42);
     await expect(page.locator('tr[data-type="NOM"]')).toContainText('Planilla');
     await expect(page.locator('tr[data-type="PCS"]')).toContainText('Pago de cuotas de nómina');
     // Slice 14d-1: the suppliers' credit notes NCC.
     await expect(page.locator('tr[data-type="NCC"]')).toContainText('Nota de crédito de proveedor');
     await expect(page.locator('tr[data-type="PL"]')).toContainText('Partida de planilla');
+    // Slice 15c: the customer regularisation notes NRC (one more row).
+    await expect(page.locator('tr[data-type="NRC"]')).toContainText('Nota de regularización de cliente');
     await expect(page.locator('tr[data-type="FM"]')).toContainText('Lote de pre-facturas');
     await expect(page.locator('tr[data-type="IMP"]')).toContainText('Expediente de importación');
     await expect(page.locator('tr[data-type="ANT"]')).toContainText('Anticipo');

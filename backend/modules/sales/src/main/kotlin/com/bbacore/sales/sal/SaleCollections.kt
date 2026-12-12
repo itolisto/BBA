@@ -21,12 +21,18 @@ internal class SaleCollections(
     /** The cents collected from each of [saleIds] by its posted receipts; a sale with none is missing. */
     fun collected(saleIds: Collection<UUID>): Map<UUID, Long> {
         if (saleIds.isEmpty()) return emptyMap()
+        // Slice 15c (BR-SAL-036): what the posted abonos apply to a sale counts with what the posted receipts collected.
         return jdbc
             .sql(
-                "SELECT x.sale_id, sum(x.amount) AS amount FROM receipt_application x " +
+                "SELECT y.sale_id, sum(y.amount) AS amount FROM (" +
+                    "SELECT x.sale_id, x.amount FROM receipt_application x " +
                     "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id " +
                     "WHERE x.tenant_id = :tenant AND x.sale_id = ANY(:ids) AND r.status = 'CONTABILIZADO' " +
-                    "GROUP BY x.sale_id ORDER BY x.sale_id",
+                    "UNION ALL " +
+                    "SELECT a.sale_id, a.amount FROM customer_note_application a " +
+                    "JOIN customer_note n ON n.tenant_id = a.tenant_id AND n.id = a.note_id " +
+                    "WHERE a.tenant_id = :tenant AND a.sale_id = ANY(:ids) AND n.status = 'CONTABILIZADA') y " +
+                    "GROUP BY y.sale_id ORDER BY y.sale_id",
             ).param("tenant", TenantContext.require())
             .param("ids", SqlArrayValue("uuid", *saleIds.distinct().toTypedArray()))
             .query { rs, _ -> rs.getObject("sale_id", UUID::class.java) to rs.getLong("amount") }
@@ -64,6 +70,9 @@ internal class SaleCollections(
         const val OPEN =
             "(condition = 'CREDITO' AND status = 'EMITIDA' AND total > coalesce((SELECT sum(x.amount) FROM receipt_application x " +
                 "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id WHERE x.tenant_id = sale.tenant_id " +
-                "AND x.sale_id = sale.id AND r.status = 'CONTABILIZADO'), 0))"
+                "AND x.sale_id = sale.id AND r.status = 'CONTABILIZADO'), 0) " +
+                "- coalesce((SELECT sum(a.amount) FROM customer_note_application a " +
+                "JOIN customer_note n ON n.tenant_id = a.tenant_id AND n.id = a.note_id WHERE a.tenant_id = sale.tenant_id " +
+                "AND a.sale_id = sale.id AND n.status = 'CONTABILIZADA'), 0))"
     }
 }

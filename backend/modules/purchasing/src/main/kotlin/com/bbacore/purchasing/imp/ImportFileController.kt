@@ -46,6 +46,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 @Tag(name = "PUR")
 internal class ImportFileController(
     private val files: ImportFileService,
+    private val closes: ImportCloseService,
     private val idempotency: Idempotency,
     private val clock: Clock,
 ) {
@@ -187,6 +188,48 @@ internal class ImportFileController(
         val fileId = uuid(id)
         val reason = reason(body)
         return answer(files.cancel(fileId, IfMatch.parse(ifMatch), reason, session))
+    }
+
+    @RequiresPermission(PurPermissions.IMPORT_FILE_CLOSE)
+    @PostMapping("$PATH/{id}/close")
+    @Operation(
+        operationId = "requestImportClose",
+        summary = "UC-PUR-027: Request the close of an import file; the checks run and another person approves",
+    )
+    fun requestClose(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<ImportFileResponse> = answer(closes.request(uuid(id), IfMatch.parse(ifMatch), session))
+
+    @RequiresPermission(PurPermissions.IMPORT_FILE_APPROVE)
+    @PostMapping("$PATH/{id}/close/approve")
+    @Operation(
+        operationId = "approveImportClose",
+        summary = "UC-PUR-028: Approve the close: the checks again, the costs allocated, the entry posted and the stock entered",
+    )
+    fun approveClose(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<ImportFileResponse> = answer(closes.approve(uuid(id), IfMatch.parse(ifMatch), session))
+
+    @RequiresPermission(PurPermissions.IMPORT_FILE_APPROVE)
+    @PostMapping("$PATH/{id}/close/reject")
+    @Operation(operationId = "rejectImportClose", summary = "UC-PUR-029: Reject the close with a reason; the file goes back to open")
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = ImportCloseRejectRequest::class))])
+    fun rejectClose(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<ImportFileResponse> {
+        val fileId = uuid(id)
+        val reason = reason(body)
+        return answer(closes.reject(fileId, IfMatch.parse(ifMatch), reason, session))
     }
 
     @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_POST)

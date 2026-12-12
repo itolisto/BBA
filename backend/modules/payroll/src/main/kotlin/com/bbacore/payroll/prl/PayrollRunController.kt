@@ -77,10 +77,10 @@ internal class PayrollRunController(
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<JsonNode> {
-        val fields = JsonBody.of(body, PERIOD_ID, KIND, FREQUENCY, ADJUSTMENTS)
+        val fields = JsonBody.of(body, PERIOD_ID, KIND, FREQUENCY, ADJUSTMENTS, AGUINALDO_PART, EMPLOYEES)
         val extra = mutableListOf<FieldError>()
         val periodId = fields.uuid(PERIOD_ID)
-        val kind = choice(fields, KIND, listOf(RunKind.ORDINARIA, RunKind.COMPLEMENTARIA).map { it.name }, extra)?.let(RunKind::valueOf)
+        val kind = choice(fields, KIND, RunKind.entries.map { it.name }, extra)?.let(RunKind::valueOf)
         val frequency = choice(fields, FREQUENCY, PayFrequency.entries.map { it.name }, extra)?.let(PayFrequency::valueOf)
         var adjustments: List<RunAdjustmentRequest>? = null
         if (kind == RunKind.COMPLEMENTARIA) {
@@ -98,12 +98,40 @@ internal class PayrollRunController(
         } else if (fields.has(ADJUSTMENTS)) {
             extra += FieldError(ADJUSTMENTS, FieldErrorCode.NOT_ALLOWED_VALUE)
         }
+        // BR-PRL-036: the aguinaldo's part (the whole by default) and, for a half, the employees chosen; nothing of either elsewhere.
+        var part: AguinaldoPart? = null
+        var employees: List<RunEmployeeChoice>? = null
+        if (kind == RunKind.AGUINALDO) {
+            if (fields.has(AGUINALDO_PART)) {
+                part = choice(fields, AGUINALDO_PART, AguinaldoPart.entries.map { it.name }, extra)?.let(AguinaldoPart::valueOf)
+            }
+            val half = part == AguinaldoPart.FIRST_HALF || part == AguinaldoPart.SECOND_HALF
+            if (half) {
+                val items = fields.objects(EMPLOYEES, MAX_ADJUSTMENTS, EMPLOYEE_ID)
+                if (items != null && items.isEmpty()) {
+                    extra += FieldError(EMPLOYEES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_ADJUSTMENTS))
+                }
+                employees = items.orEmpty().mapNotNull { item -> item.uuid(EMPLOYEE_ID)?.let { RunEmployeeChoice(it) } }
+            } else if (fields.has(EMPLOYEES)) {
+                extra += FieldError(EMPLOYEES, FieldErrorCode.NOT_ALLOWED_VALUE)
+            }
+        } else {
+            if (fields.has(AGUINALDO_PART)) extra += FieldError(AGUINALDO_PART, FieldErrorCode.NOT_ALLOWED_VALUE)
+            if (fields.has(EMPLOYEES)) extra += FieldError(EMPLOYEES, FieldErrorCode.NOT_ALLOWED_VALUE)
+        }
         refuse(fields, extra) // E2
         return idempotency
             .run(key, "POST", PATH, body, session.userId) {
                 val created =
                     runs.create(
-                        PayrollRunRequest(checkNotNull(periodId), checkNotNull(kind), checkNotNull(frequency), adjustments),
+                        PayrollRunRequest(
+                            checkNotNull(periodId),
+                            checkNotNull(kind),
+                            checkNotNull(frequency),
+                            adjustments,
+                            part,
+                            employees,
+                        ),
                         session,
                     )
                 Created(
@@ -304,6 +332,8 @@ internal class PayrollRunController(
         private const val KIND = "kind"
         private const val FREQUENCY = "frequency"
         private const val ADJUSTMENTS = "adjustments"
+        private const val AGUINALDO_PART = "aguinaldoPart"
+        private const val EMPLOYEES = "employees"
         private const val EMPLOYEE_ID = "employeeId"
         private const val AMOUNT = "amount"
         private const val REASON = "reason"

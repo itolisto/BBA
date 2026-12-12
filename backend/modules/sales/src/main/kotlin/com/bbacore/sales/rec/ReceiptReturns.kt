@@ -70,6 +70,9 @@ internal class ReceiptReturnService(
     private val statementPostings: StatementPostings,
     private val postings: Postings,
     private val collections: SaleCollections,
+    /** Since slice 15c: the cargos a receipt collected (BR-SAL-036). */
+    private val noteRows: CustomerNoteRows,
+    private val feeHolds: FeeNoteHolds,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -93,7 +96,8 @@ internal class ReceiptReturnService(
 
     private class Application(
         val lineNo: Int,
-        val saleId: UUID,
+        val saleId: UUID?,
+        val noteId: UUID?,
         val amount: Long,
         val vatWithheld: Long,
     )
@@ -143,7 +147,8 @@ internal class ReceiptReturnService(
         }
         // Step 4: its sales in id order, the customer, the receipt's bank account FOR SHARE (it has movements since the receipt).
         val applications = applications(receiptId)
-        val sales = lockSales(applications.map { it.saleId })
+        val sales = lockSales(applications.mapNotNull { it.saleId })
+        val notes = noteRows.lock(applications.mapNotNull { it.noteId })
         val customer = checkNotNull(customers.lock(receipt.customerId)) { "a receipt's customer exists (a foreign key)" }
         val bankAccountId = checkNotNull(receipt.bankAccountId) { "a cheque receipt names its bank account (receipt_form_bank_ck)" }
         bankAccounts.find(listOf(bankAccountId), forShare = true)
@@ -202,7 +207,13 @@ internal class ReceiptReturnService(
                     accountId = credit.accountId,
                     debit = credit.credit,
                     credit = 0,
-                    description = "Cheque devuelto, factura ${sales.getValue(application.saleId).number}",
+                    description =
+                        "Cheque devuelto, " +
+                            if (application.saleId != null) {
+                                "factura ${sales.getValue(application.saleId).number}"
+                            } else {
+                                "nota ${notes.getValue(checkNotNull(application.noteId)).number}"
+                            },
                     branchId = credit.branchId,
                     costCenterId = credit.costCenterId,
                     businessLineId = credit.businessLineId,
@@ -286,7 +297,14 @@ internal class ReceiptReturnService(
                         "returnDate" to date.toString(),
                         "reason" to command.reason,
                         "entry" to entry.number,
-                        "sales" to applications.map { mapOf("sale" to sales.getValue(it.saleId).number, "amount" to it.amount) },
+                        "sales" to
+                            applications.mapNotNull { a ->
+                                a.saleId?.let { mapOf("sale" to sales.getValue(it).number, "amount" to a.amount) }
+                            },
+                        "customerNotes" to
+                            applications.mapNotNull { a ->
+                                a.noteId?.let { mapOf("note" to notes.getValue(it).number, "amount" to a.amount) }
+                            },
                     ),
             ),
         )
@@ -311,12 +329,24 @@ internal class ReceiptReturnService(
         }
         val live = lockLiveReturn(receiptId) ?: error("a DEVUELTO receipt has its live return (receipt_return_state_agrees)")
         refuseVoidByAuthor(DocumentType.RECEIPT_RETURN, live.createdBy, session.userId)
+        feeHolds.refuseReturnVoid(live.id) // E13, BR-SAL-037: a live fee note names the return
         // Step 4: its sales in id order, each a live certified sale (E8) whose balance, read under its lock, takes its application
         // again (E7); then the customer.
         val applications = applications(receiptId)
-        val sales = lockSales(applications.map { it.saleId })
+        val sales = lockSales(applications.mapNotNull { it.saleId })
+        val notes = noteRows.lock(applications.mapNotNull { it.noteId })
+        // Slice 15c: a cargo is collected again only while posted (the database's receipt_check is the backstop).
         applications.forEach { application ->
-            val sale = sales.getValue(application.saleId)
+            val note = application.noteId?.let { notes.getValue(it) } ?: return@forEach
+            if (!note.collectable) {
+                throw ApiException(
+                    SalErrorCode.SAL_CUSTOMER_NOTE_STATUS_INVALID,
+                    mapOf("line" to application.lineNo, "note" to note.number, "status" to note.status.name),
+                )
+            }
+        }
+        applications.forEach { application ->
+            val sale = application.saleId?.let { sales[it] } ?: return@forEach
             if (sale.status != SaleStatus.EMITIDA || sale.felStatus != FelStatus.CERTIFICADO) {
                 throw ApiException(
                     SalErrorCode.SAL_SALE_NOT_COLLECTABLE,
@@ -330,8 +360,19 @@ internal class ReceiptReturnService(
             }
         }
         val collected = collections.collected(sales.keys)
+        val noteCollected = noteRows.collected(notes.keys)
         applications.forEach { application ->
-            val sale = sales.getValue(application.saleId)
+            val note = application.noteId?.let { notes.getValue(it) } ?: return@forEach
+            val balance = note.amount - (noteCollected[note.id] ?: 0)
+            if (application.amount > balance) {
+                throw ApiException(
+                    SalErrorCode.SAL_RECEIPT_ABOVE_BALANCE,
+                    mapOf("line" to application.lineNo, "note" to note.number, "balance" to balance, "amount" to application.amount),
+                )
+            }
+        }
+        applications.forEach { application ->
+            val sale = application.saleId?.let { sales[it] } ?: return@forEach
             val balance = if (sale.condition == SaleCondition.CREDITO) sale.total - (collected[sale.id] ?: 0) else 0
             if (application.amount > balance) {
                 throw ApiException(
@@ -343,12 +384,13 @@ internal class ReceiptReturnService(
         // Slice 14f (E12, BR-SAL-035): a withholding the return freed comes back only while no other live receipt withholds its sale,
         // read under the sales' locks (sale_receipts_hold is the backstop at commit).
         applications.filter { it.vatWithheld > 0 }.forEach { application ->
-            takenWithholding(application.saleId)?.let { (otherId, otherNumber) ->
+            val saleId = checkNotNull(application.saleId) { "a withholding is a sale's alone (BR-SAL-035)" }
+            takenWithholding(saleId)?.let { (otherId, otherNumber) ->
                 throw ApiException(
                     SalErrorCode.SAL_VAT_WITHHOLDING_TAKEN,
                     mapOf(
                         "line" to application.lineNo,
-                        "sale" to sales.getValue(application.saleId).number,
+                        "sale" to sales.getValue(saleId).number,
                         "receiptId" to otherId,
                         "receipt" to otherNumber,
                     ),
@@ -491,7 +533,7 @@ internal class ReceiptReturnService(
     private fun applications(receiptId: UUID): List<Application> =
         jdbc
             .sql(
-                "SELECT line_no, sale_id, amount, vat_withheld FROM receipt_application " +
+                "SELECT line_no, sale_id, customer_note_id, amount, vat_withheld FROM receipt_application " +
                     "WHERE tenant_id = :tenant AND receipt_id = :receipt ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("receipt", receiptId)
@@ -499,6 +541,7 @@ internal class ReceiptReturnService(
                 Application(
                     rs.getInt("line_no"),
                     rs.getObject("sale_id", UUID::class.java),
+                    rs.getObject("customer_note_id", UUID::class.java),
                     rs.getLong("amount"),
                     rs.getLong("vat_withheld"),
                 )

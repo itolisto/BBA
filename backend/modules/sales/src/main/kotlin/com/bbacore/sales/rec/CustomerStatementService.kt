@@ -64,7 +64,7 @@ internal class CustomerStatementService(
             )
         }
         csv.row(to.toString(), "Totales", "", "", "", m(statement.totals.charges), m(statement.totals.credits), m(statement.closingBalance))
-        csv.row().row("Documentos abiertos").row("Factura", "Fecha", "Vencimiento", "Total", "Saldo", "Días vencidos")
+        csv.row().row("Documentos abiertos").row("Documento", "Fecha", "Vencimiento", "Total", "Saldo", "Días vencidos")
         statement.openDocuments.forEach {
             csv.row(it.number, it.date.toString(), it.dueDate.toString(), m(it.total), m(it.balance), it.daysPastDue)
         }
@@ -143,6 +143,10 @@ internal class CustomerStatementService(
                 CustomerStatementKind.RECEIPT_VOID to "Anulación de recibo",
                 CustomerStatementKind.CHEQUE_RETURN to "Cheque devuelto",
                 CustomerStatementKind.CHEQUE_RETURN_VOID to "Anulación de la devolución",
+                CustomerStatementKind.NOTE_CARGO to "Nota de cargo",
+                CustomerStatementKind.NOTE_CARGO_VOID to "Anulación de nota de cargo",
+                CustomerStatementKind.NOTE_ABONO to "Nota de abono",
+                CustomerStatementKind.NOTE_ABONO_VOID to "Anulación de nota de abono",
             )
 
         private const val GT = "AT TIME ZONE 'America/Guatemala')::date"
@@ -176,6 +180,20 @@ internal class CustomerStatementService(
                 "AND s.status = 'ANULADA' AND (s.voided_at $GT BETWEEN :from AND :to " +
                 "UNION ALL " +
                 // Slice 14f (BR-SAL-035): a receipt credits its applications' sum, the money received plus the IVA withheld.
+                // Slice 15c (BR-SAL-036): a posted cargo charges its amount on its date, an abono credits it; each void reverses on its own.
+                "SELECT n.note_date, n.created_at, CASE n.kind WHEN 'CARGO' THEN 'NOTE_CARGO' ELSE 'NOTE_ABONO' END, 'NOTE', n.id, " +
+                "n.number, NULL, n.due_date, CASE n.kind WHEN 'CARGO' THEN n.amount ELSE 0 END, " +
+                "CASE n.kind WHEN 'CARGO' THEN 0 ELSE n.amount END FROM customer_note n " +
+                "WHERE n.tenant_id = :tenant AND n.customer_id = :customer AND n.status IN ('CONTABILIZADA', 'ANULADA') " +
+                "AND n.note_date BETWEEN :from AND :to " +
+                "UNION ALL " +
+                "SELECT (n.voided_at $GT, n.voided_at, CASE n.kind WHEN 'CARGO' THEN 'NOTE_CARGO_VOID' ELSE 'NOTE_ABONO_VOID' END, " +
+                "'NOTE', " +
+                "n.id, n.number, NULL, n.due_date, CASE n.kind WHEN 'CARGO' THEN 0 ELSE n.amount END, " +
+                "CASE n.kind WHEN 'CARGO' THEN n.amount ELSE 0 END FROM customer_note n " +
+                "WHERE n.tenant_id = :tenant AND n.customer_id = :customer AND n.status = 'ANULADA' " +
+                "AND (n.voided_at $GT BETWEEN :from AND :to " +
+                "UNION ALL " +
                 "SELECT r.receipt_date, r.created_at, 'RECEIPT', 'RECEIPT', r.id, r.number, r.reference, NULL, 0, " +
                 "r.amount + r.vat_withheld " +
                 "FROM receipt r " +

@@ -78,6 +78,19 @@ enum class SubjectType(
      * validator of its period's novedades either (BR-PRL-030, ADR-0017 amendment 12, slice 20d).
      */
     PAYROLL(setOf(1)),
+
+    /**
+     * A customer's regularisation note, a cargo or an abono: approved or rejected in one step by another holder of
+     * `customer_note.approve`, withdrawn by its requester while pending (BR-SAL-036, ADR-0017 amendment 5 as extended again and
+     * amendment 13; slice 15c).
+     */
+    CUSTOMER_NOTE(setOf(1)),
+
+    /**
+     * The close of an import file: requested by a holder of `import_file.close`, approved or rejected in one step by another holder
+     * of `import_file.approve` (BR-PUR-019, ADR-0017 amendment 14, slice 16d).
+     */
+    IMPORT_CLOSE(setOf(1)),
 }
 
 /** One object under approval. */
@@ -199,7 +212,7 @@ interface Approvals {
 
     /**
      * Closes the open round [roundId] as WITHDRAWN (ADR-0017, amendment 5 as extended 2026-12-07): the subject ends without a decision.
-     * Only `SUPPLIER_INVOICE` and `PURCHASE_ORDER_REVISION` rounds; segregation does not apply, the subject module decides who.
+     * Only `SUPPLIER_INVOICE`, `PURCHASE_ORDER_REVISION` and `CUSTOMER_NOTE` rounds; segregation does not apply, the subject module decides who.
      */
     fun withdraw(
         roundId: UUID,

@@ -152,6 +152,13 @@ enum class DocumentType(
     IMPORT_DUCA(PostingOrigin.PURCHASING),
 
     /**
+     * An import file's close (UC-PUR-028, slice 16d): its entry `CO` debits each line's landed total to its product's fixed inventory
+     * account and credits the import cost account (the role `ADVANCES`'s) for their sum, each line with the file's branch (BR-PUR-019;
+     * the proof is the migration `pur_import_close`). Never voided: a closed import is corrected by a new document (c-37 a).
+     */
+    IMPORT_FILE(PostingOrigin.PURCHASING),
+
+    /**
      * One part of a fiscal year's closing entry (UC-PER-011, slice 22): its entry `CI`, dated 31 December, takes each result account's
      * balance for the year, by dimension, to zero and the net to the `YEAR_RESULT` role's account, at most 499 result lines a part
      * (BR-JRN-020; the proof is the migration `jrn_year_close`). Voided by UC-JRN-006.
@@ -179,6 +186,14 @@ enum class DocumentType(
      * account for the amount with no dimension (BR-PRL-035; the proof is the migration `prl_contribution_payment`). Voided by UC-PRL-032.
      */
     PAYROLL_CONTRIBUTION_PAYMENT(PostingOrigin.PAYROLL),
+
+    /**
+     * A customer's approved regularisation note (UC-SAL-030, slice 15c): its entry `AJ`, a cargo's debit of the customer's receivables
+     * and credit of the counter account, an abono's debit of the counter account and credit, per application, of the receivables its
+     * target's entry debited, copying those lines (BR-SAL-036, BR-JRN-016 as widened; the proof is the migration
+     * `sal_receivable_documents`). Voided by UC-SAL-033.
+     */
+    CUSTOMER_NOTE(PostingOrigin.SALES, copiesCredits = true),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */

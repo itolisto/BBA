@@ -21,6 +21,8 @@ interface PeriodJson {
 // 2026-08): each spec its own, because a validated period stays validated.
 const DISCARD_MONTH = '2026-09';
 const APPROVAL_MONTH = '2026-10';
+// The month that closes the aguinaldo's year (30 November): no other spec or seed opens it.
+const BENEFIT_MONTH = '2026-11';
 const monthLabel = (month: string): string =>
   new Intl.DateTimeFormat('es-GT', { month: 'long' }).format(new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1));
 
@@ -70,6 +72,40 @@ test.describe('UC-PRL-017 Prepare a run', () => {
       await expect(page.getByTestId('run-employee').first()).toBeVisible();
 
       // The draft thrown away leaves the period free for another run (BR-PRL-030).
+      await page.getByTestId('discard-run').click();
+      await confirmDialog(page, 'Descartar');
+      await expect(page.getByTestId('run-status')).toContainText('Descartada');
+    } finally {
+      await retire(browser, page, fileId, employeeId);
+      await operations.context().close();
+    }
+  });
+});
+
+test.describe('UC-PRL-017 Prepare an aguinaldo or Bono 14 run (slice 20h, BR-PRL-036)', () => {
+  test('TC-PRL-017-10 HR prepares an aguinaldo for the November period and discards it', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Administrador aguinaldo e2e ${Date.now()}`);
+    let fileId: string | null = null;
+    const operations = await personPage(browser, USERS.operations);
+    try {
+      fileId = (await openFile(page, employeeId, freshEmployeeCode())).id;
+      const period = await openPeriod(page, BENEFIT_MONTH);
+      await validate(operations, period.id);
+
+      await page.goto('/nomina/planillas');
+      await page.getByTestId('prepare-run').click();
+      const dialog = page.getByRole('dialog');
+      await pick(page, dialog, 'Tipo', 'Aguinaldo');
+      // The aguinaldo takes the period that closes its year, and the whole of it unless a half is chosen.
+      await expect(dialog.getByTestId('benefit-hint')).toBeVisible();
+      await expect(dialog.getByTestId('run-part')).toBeVisible();
+      await pick(page, dialog, 'Período', monthLabel(BENEFIT_MONTH));
+      await dialog.getByTestId('save-run').click();
+      await expect(page).toHaveURL(/\/nomina\/planillas\/[0-9a-f-]{36}$/);
+      await expect(page.getByTestId('run-status')).toContainText('Borrador');
+      await expect(page.getByTestId('run-employee').first()).toBeVisible();
+
       await page.getByTestId('discard-run').click();
       await confirmDialog(page, 'Descartar');
       await expect(page.getByTestId('run-status')).toContainText('Descartada');

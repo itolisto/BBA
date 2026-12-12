@@ -62,6 +62,23 @@ internal class JdbcStockEntries(
         }
     }
 
+    override fun importClose(
+        document: StockDocument,
+        branchId: UUID,
+        date: LocalDate,
+        lines: List<StockEntryLine>,
+        actor: UUID,
+    ) {
+        check(document.type == StockDocumentType.IMPORT_FILE)
+        if (lines.isEmpty()) return
+        val codes = lock(lines.map { it.productId }, goods = true)
+        codes.keys.forEach { requireNotBefore(it, codes.getValue(it), branchId, date) }
+        val now = clock.instant()
+        lines.sortedBy { it.productId }.forEach { line ->
+            insert(document, line.productId, branchId, date, KIND_IMPORT, line.quantity, line.value, actor, now)
+        }
+    }
+
     override fun purchaseVoid(
         document: StockDocument,
         date: LocalDate,
@@ -553,7 +570,7 @@ internal class JdbcStockEntries(
         actor: UUID,
         now: java.time.Instant,
     ) {
-        val inflow = kind == KIND_IN || kind == SALE_RETURN
+        val inflow = kind == KIND_IN || kind == SALE_RETURN || kind == KIND_IMPORT
         jdbc
             .sql(
                 "INSERT INTO stock_movement (id, tenant_id, product_id, branch_id, movement_date, kind, quantity_in, quantity_out, " +
@@ -580,6 +597,7 @@ internal class JdbcStockEntries(
         const val SUPPLIER_INVOICE = "SUPPLIER_INVOICE"
         const val KIND_IN = "COMPRA"
         const val KIND_OUT = "ANULACION_COMPRA"
+        const val KIND_IMPORT = "IMPORTACION"
         const val SALE = "SALE"
         const val SALE_OUT = "VENTA"
         const val SALE_RETURN = "ANULACION_VENTA"

@@ -934,13 +934,19 @@
       "ApplicationRequest" : {
         "properties" : {
           "amount" : {
-            "description" : "Cents, up to the sale's balance, the IVA withheld included",
+            "description" : "Cents, up to the document's balance, the IVA withheld included",
             "format" : "int64",
             "type" : "integer"
           },
-          "saleId" : {
+          "customerNoteId" : {
+            "description" : "Slice 15c (BR-SAL-017 as revised): the posted cargo collected instead of a sale",
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
+          },
+          "saleId" : {
+            "description" : "The credit sale collected; exactly one of `saleId` and `customerNoteId`",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           },
           "vatWithheld" : {
             "oneOf" : [ {
@@ -950,7 +956,7 @@
             } ]
           }
         },
-        "required" : [ "amount", "saleId" ],
+        "required" : [ "amount" ],
         "type" : "object"
       },
       "ApprovalPlan" : {
@@ -972,7 +978,7 @@
             "type" : "array"
           },
           "subjectType" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "CUSTOMER_NOTE", "IMPORT_CLOSE" ],
             "type" : "string"
           },
           "submitPermissions" : {
@@ -1003,7 +1009,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "CUSTOMER_NOTE", "IMPORT_CLOSE" ],
             "type" : "string"
           }
         },
@@ -8382,6 +8388,222 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "CustomerNoteRequest" : {
+        "description" : "UC-SAL-029: a customer regularisation note; the fee case sends `receiptReturnId` and `bankMovementId`",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents; not sent in the fee case (A1): the movement's",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "applications" : {
+            "description" : "An abono's lines, 1 to 50; none on a cargo",
+            "items" : {
+              "$ref" : "#/components/schemas/NoteApplicationRequest"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "bankMovementId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "counterAccountId" : {
+            "description" : "Not sent in the fee case (A1): the movement's counter account",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "customerId" : {
+            "description" : "Not sent in the fee case (A1): the returned cheque's customer",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "description" : "`CARGO` in the fee case, which may leave it out",
+            "enum" : [ "CARGO", "ABONO" ],
+            "type" : [ "string", "null" ]
+          },
+          "noteDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "description" : "1 to 500 characters",
+            "type" : "string"
+          },
+          "receiptReturnId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "branchId", "noteDate", "reason" ],
+        "type" : "object"
+      },
+      "CustomerNoteResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "applicationCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "applications" : {
+            "description" : "UC-SAL-028 and the writes only: an abono's lines; null in the list",
+            "items" : {
+              "$ref" : "#/components/schemas/NoteApplicationView"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "balance" : {
+            "description" : "A cargo's cents still open (its amount less what posted receipts and abonos applied); null on an abono",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "branch" : {
+            "$ref" : "#/components/schemas/NoteDimensionRef"
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NoteDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NoteDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "counterAccount" : {
+            "$ref" : "#/components/schemas/NoteAccountRef",
+            "description" : "A cargo credits it, an abono debits it"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/NoteCustomerRef"
+          },
+          "dueDate" : {
+            "description" : "A cargo's due date (its own date); null on an abono",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "entry" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NoteEntryRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "fee" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NoteFeeRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "CARGO", "ABONO" ],
+            "type" : "string"
+          },
+          "noteDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "project" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NoteDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "receivableAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NoteAccountRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "reversal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NoteEntryRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "round" : {
+            "$ref" : "#/components/schemas/NoteRoundRef"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "CONTABILIZADA", "RECHAZADA", "RETIRADA", "ANULADA" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NotePerson"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "amount", "applicationCount", "branch", "counterAccount", "createdAt", "createdBy", "customer", "id", "kind", "noteDate", "number", "reason", "round", "status", "updatedAt", "version" ],
+        "type" : "object"
+      },
       "CustomerRequest" : {
         "properties" : {
           "address" : {
@@ -8734,7 +8956,7 @@
             "type" : "string"
           },
           "documentType" : {
-            "enum" : [ "SALE", "RECEIPT" ],
+            "enum" : [ "SALE", "RECEIPT", "NOTE" ],
             "type" : "string"
           },
           "dueDate" : {
@@ -8742,7 +8964,7 @@
             "type" : [ "string", "null" ]
           },
           "kind" : {
-            "enum" : [ "SALE", "SALE_VOID", "RECEIPT", "RECEIPT_VOID", "CHEQUE_RETURN", "CHEQUE_RETURN_VOID" ],
+            "enum" : [ "SALE", "SALE_VOID", "RECEIPT", "RECEIPT_VOID", "CHEQUE_RETURN", "CHEQUE_RETURN_VOID", "NOTE_CARGO", "NOTE_CARGO_VOID", "NOTE_ABONO", "NOTE_ABONO_VOID" ],
             "type" : "string"
           },
           "number" : {
@@ -10816,7 +11038,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "IMPORT_DUCA", "PAYROLL_RUN", "PAYROLL_PAYMENT", "PAYROLL_CONTRIBUTION_PAYMENT", "YEAR_CLOSE" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN", "PAYROLL_PAYMENT", "PAYROLL_CONTRIBUTION_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE" ],
             "type" : "string"
           }
         },
@@ -12704,6 +12926,106 @@
         "required" : [ "advanceId", "amount", "attachedAt", "balance", "number" ],
         "type" : "object"
       },
+      "ImportAllocationResponse" : {
+        "description" : "A line's allocation of the costs (BR-PUR-020): the preview before the close, what the stock entered at after it",
+        "properties" : {
+          "allocated" : {
+            "description" : "Cents: the costs the line takes",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "baseGtq" : {
+            "description" : "Cents of quetzales: the line's merchandise as the live invoices booked it",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "landedTotal" : {
+            "description" : "Cents: base plus allocated",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "allocated", "baseGtq", "landedTotal", "lineNo", "productId" ],
+        "type" : "object"
+      },
+      "ImportCheckResponse" : {
+        "description" : "One check of the control panel (BR-PUR-018)",
+        "properties" : {
+          "code" : {
+            "enum" : [ "DOCUMENTS_WAITING", "ADVANCES_OPEN", "DOCUMENT_EVIDENCE", "MERCHANDISE", "DUCA_MISSING", "RUBROS_UNREVIEWED", "COST_OR_DATE" ],
+            "type" : "string"
+          },
+          "detail" : {
+            "description" : "What fails: document or advance numbers, product codes, rubros, `NO_COST` or `DATE`; empty when it passes",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "passed" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "code", "detail", "passed" ],
+        "type" : "object"
+      },
+      "ImportCloseRejectRequest" : {
+        "description" : "UC-PUR-029: the rejection of a requested close, with its reason",
+        "properties" : {
+          "reason" : {
+            "description" : "1 to 500 characters",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "ImportControlResponse" : {
+        "description" : "The control panel of a file (BR-PUR-018): the checks, their allocation, and whether the close may be requested",
+        "properties" : {
+          "allocation" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportAllocationResponse"
+            },
+            "type" : "array"
+          },
+          "canClose" : {
+            "description" : "Every check passes",
+            "type" : "boolean"
+          },
+          "checks" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportCheckResponse"
+            },
+            "type" : "array"
+          },
+          "closeDate" : {
+            "description" : "The date the close would carry if decided today",
+            "format" : "date",
+            "type" : "string"
+          },
+          "costsGtq" : {
+            "description" : "Cents of quetzales: the costs to spread, the DAI included",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "merchandiseGtq" : {
+            "description" : "Cents of quetzales: the merchandise",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "allocation", "canClose", "checks", "closeDate", "costsGtq", "merchandiseGtq" ],
+        "type" : "object"
+      },
       "ImportCounts" : {
         "properties" : {
           "exists" : {
@@ -12954,9 +13276,30 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "closeEntryId" : {
+            "description" : "The close's entry once closed (UC-PUR-028)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "closeRequestedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "closeRequestedBy" : {
+            "description" : "Who requested the close while it waits or after it closed (UC-PUR-027); null before",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "closedOn" : {
             "format" : "date",
             "type" : [ "string", "null" ]
+          },
+          "control" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ImportControlResponse"
+            }, {
+              "type" : "null"
+            } ]
           },
           "createdAt" : {
             "format" : "date-time",
@@ -15949,6 +16292,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseCustomerNoteResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CustomerNoteResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseDimensionValueResponse" : {
         "properties" : {
           "items" : {
@@ -17327,6 +17685,212 @@
           }
         },
         "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "NoteAccountRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "NoteApplicationRequest" : {
+        "description" : "A line of an abono: the document it applies to, exactly one of `saleId` and `customerNoteId`",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, up to the document's open balance",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "customerNoteId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "amount" ],
+        "type" : "object"
+      },
+      "NoteApplicationView" : {
+        "description" : "One line of an abono, with the document it applies to and that document's balance now",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents applied",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balance" : {
+            "description" : "Cents: its open balance now, with this abono counted while this one is posted",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "documentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "documentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "documentType" : {
+            "enum" : [ "SALE", "CUSTOMER_NOTE" ],
+            "type" : "string"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents: the document's total",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "balance", "documentDate", "documentId", "documentType", "lineNo", "number", "total" ],
+        "type" : "object"
+      },
+      "NoteCustomerRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "legalName", "nit", "status" ],
+        "type" : "object"
+      },
+      "NoteDimensionRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "NoteEntryRef" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "POSTED", "VOIDED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number", "status" ],
+        "type" : "object"
+      },
+      "NoteFeeRef" : {
+        "description" : "The returned cheque and the bank movement a fee cargo is charged from (UC-SAL-029 A1)",
+        "properties" : {
+          "bankMovementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "receiptNumber" : {
+            "type" : "string"
+          },
+          "receiptReturnId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "bankMovementId", "receiptNumber", "receiptReturnId" ],
+        "type" : "object"
+      },
+      "NotePerson" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "Null when the user no longer exists in the company",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
+      "NoteReasonRequest" : {
+        "description" : "A reason of 1 to 500 characters",
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "NoteRoundRef" : {
+        "description" : "How the approval stands: who requested, who decided, and a rejection's reason",
+        "properties" : {
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "decidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NotePerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "requestedBy" : {
+            "$ref" : "#/components/schemas/NotePerson"
+          }
+        },
+        "required" : [ "id", "requestedBy" ],
         "type" : "object"
       },
       "NoveltiesRequest" : {
@@ -19077,6 +19641,11 @@
       },
       "PayrollRunItem" : {
         "properties" : {
+          "aguinaldoPart" : {
+            "description" : "Which part of the aguinaldo the run pays; null on every other kind (BR-PRL-036)",
+            "enum" : [ "FULL", "FIRST_HALF", "SECOND_HALF" ],
+            "type" : [ "string", "null" ]
+          },
           "deductions" : {
             "description" : "Cents: the worker's IGSS, the ISR and the store deductions",
             "format" : "int64",
@@ -19202,6 +19771,16 @@
             },
             "type" : [ "array", "null" ]
           },
+          "aguinaldoPart" : {
+            "enum" : [ "FULL", "FIRST_HALF", "SECOND_HALF" ],
+            "type" : [ "string", "null" ]
+          },
+          "employees" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RunEmployeeChoice"
+            },
+            "type" : [ "array", "null" ]
+          },
           "frequency" : {
             "enum" : [ "QUINCENAL", "MENSUAL" ],
             "type" : "string"
@@ -19220,6 +19799,11 @@
       },
       "PayrollRunResponse" : {
         "properties" : {
+          "aguinaldoPart" : {
+            "description" : "Which part of the aguinaldo the run pays; null on every other kind (BR-PRL-036)",
+            "enum" : [ "FULL", "FIRST_HALF", "SECOND_HALF" ],
+            "type" : [ "string", "null" ]
+          },
           "approval" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/RunApprovalResponse"
@@ -22653,6 +23237,61 @@
         "required" : [ "id", "number", "status" ],
         "type" : "object"
       },
+      "ReceiptNoteApplicationView" : {
+        "description" : "The part of a receipt applied to one cargo (slice 15c); numbered with the sales' lines",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents applied to the cargo's balance",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "note" : {
+            "$ref" : "#/components/schemas/ReceiptNoteRef"
+          }
+        },
+        "required" : [ "amount", "lineNo", "note" ],
+        "type" : "object"
+      },
+      "ReceiptNoteRef" : {
+        "description" : "Slice 15c (BR-SAL-017 as revised): the cargo an application collects, with its balance now",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balance" : {
+            "description" : "Cents: its amount less what its posted receipts and abonos collected, now",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "noteDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "CONTABILIZADA", "RECHAZADA", "RETIRADA", "ANULADA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "balance", "dueDate", "id", "noteDate", "number", "status" ],
+        "type" : "object"
+      },
       "ReceiptPerson" : {
         "properties" : {
           "id" : {
@@ -22731,7 +23370,7 @@
             "type" : "integer"
           },
           "applications" : {
-            "description" : "UC-SAL-008 and the writes only: the applications in order; null in the list",
+            "description" : "UC-SAL-008 and the writes only: the applications to sales in order; null in the list",
             "items" : {
               "$ref" : "#/components/schemas/ReceiptApplicationView"
             },
@@ -22782,6 +23421,13 @@
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "noteApplications" : {
+            "description" : "Slice 15c, UC-SAL-008 and the writes only: the applications to cargos in order; null in the list",
+            "items" : {
+              "$ref" : "#/components/schemas/ReceiptNoteApplicationView"
+            },
+            "type" : [ "array", "null" ]
           },
           "notes" : {
             "type" : [ "string", "null" ]
@@ -23914,6 +24560,17 @@
           }
         },
         "required" : [ "number", "roundId", "status" ],
+        "type" : "object"
+      },
+      "RunEmployeeChoice" : {
+        "properties" : {
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "employeeId" ],
         "type" : "object"
       },
       "RunEmployeeResponse" : {
@@ -26241,6 +26898,10 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "documentType" : {
+            "enum" : [ "SALE", "RECEIPT", "NOTE" ],
+            "type" : "string"
+          },
           "dueDate" : {
             "format" : "date",
             "type" : "string"
@@ -26257,7 +26918,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "balance", "date", "daysPastDue", "dueDate", "id", "number", "total" ],
+        "required" : [ "balance", "date", "daysPastDue", "documentType", "dueDate", "id", "number", "total" ],
         "type" : "object"
       },
       "StatementPreviousRef" : {
@@ -35896,6 +36557,340 @@
         "tags" : [ "SAL" ]
       }
     },
+    "/api/v1/customer-notes" : {
+      "get" : {
+        "operationId" : "listCustomerNotes",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE", "CONTABILIZADA", "RECHAZADA", "RETIRADA", "ANULADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "enum" : [ "CARGO", "ABONO" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Note date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Note date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Part of the NRC number, any case",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`noteDate`, `number`, `amount`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseCustomerNoteResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-027: List the customer notes",
+        "tags" : [ "SAL" ]
+      },
+      "post" : {
+        "operationId" : "requestCustomerNote",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CustomerNoteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerNoteResponse"
+                }
+              }
+            },
+            "description" : "The requested note",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-SAL-029: Request a customer note (a cargo, an abono, or a returned cheque's fee) for another person to approve",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/customer-notes/{id}" : {
+      "get" : {
+        "operationId" : "getCustomerNote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerNoteResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-028: See a customer note",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/customer-notes/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveCustomerNote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerNoteResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-030: Approve a customer note, which posts its entry",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/customer-notes/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectCustomerNote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NoteReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerNoteResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-031: Reject a pending customer note with a reason",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/customer-notes/{id}/void" : {
+      "post" : {
+        "operationId" : "voidCustomerNote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NoteReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerNoteResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-033: Void a posted customer note, which reverses its entry",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/customer-notes/{id}/withdraw" : {
+      "post" : {
+        "operationId" : "withdrawCustomerNote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerNoteResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-032: Withdraw one's own pending customer note",
+        "tags" : [ "SAL" ]
+      }
+    },
     "/api/v1/customers" : {
       "get" : {
         "operationId" : "listCustomers",
@@ -39073,6 +40068,124 @@
           }
         },
         "summary" : "UC-PUR-030: Cancel an import file with nothing attached, with a reason",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/import-files/{id}/close" : {
+      "post" : {
+        "operationId" : "requestImportClose",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportFileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-027: Request the close of an import file; the checks run and another person approves",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/import-files/{id}/close/approve" : {
+      "post" : {
+        "operationId" : "approveImportClose",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportFileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-028: Approve the close: the checks again, the costs allocated, the entry posted and the stock entered",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/import-files/{id}/close/reject" : {
+      "post" : {
+        "operationId" : "rejectImportClose",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ImportCloseRejectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportFileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-029: Reject the close with a reason; the file goes back to open",
         "tags" : [ "PUR" ]
       }
     },

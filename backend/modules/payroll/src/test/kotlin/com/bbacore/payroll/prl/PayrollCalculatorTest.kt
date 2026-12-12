@@ -150,6 +150,23 @@ class PayrollCalculatorTest {
             PayrollCalculator.isrOf(june, facts(1_500_000, ytd = YearToDate(aguinaldoPaid = 1_700_000)), parameters, isr)
         // The excess over a month's salary, 200 000, raises the taxable income to 5 090 450: tax 254 522.5 -> 254 523, / 7 = 36 360.4.
         assertEquals(36_360, above)
+        // BR-PRL-036: a Bono 14 above its exemption raises the next month-closing run's ISR the same way, each benefit against its own
+        // exemption; one at the exemption raises nothing.
+        val bono =
+            PayrollCalculator.isrOf(june, facts(1_500_000, ytd = YearToDate(bono14Paid = 1_700_000)), parameters, isr)
+        assertEquals(36_360, bono)
+        val both =
+            PayrollCalculator.isrOf(
+                june,
+                facts(1_500_000, ytd = YearToDate(aguinaldoPaid = 1_700_000, bono14Paid = 1_700_000)),
+                parameters,
+                isr,
+            )
+        // 400 000 of excess: taxable 5 290 450, tax 264 522.5 -> 264 523, / 7 = 37 789.
+        assertEquals(37_789, both)
+        val exempt =
+            PayrollCalculator.isrOf(june, facts(1_500_000, ytd = YearToDate(bono14Paid = 1_500_000)), parameters, isr)
+        assertEquals(34_932, exempt)
     }
 
     @Test

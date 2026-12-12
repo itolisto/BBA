@@ -1518,7 +1518,9 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 **Goal:** Human resources compute a period's payroll from its validated attendance and novedades, the salaries in force and the law's parameters.
 
-**Description:** Slice 20d (20f adds store deductions, 20h the `AGUINALDO` and `BONO14` kinds). The body names the `periodId`, the `kind` (`ORDINARIA`, `COMPLEMENTARIA` with its adjustment lines and their reason, from 20h `AGUINALDO` and `BONO14`) and the `frequency`. The period must be `VALIDADO` (BR-PRL-030), the preparer not its validator, and at most one live `ORDINARIA` per period and frequency. Lock order: the period `FOR NO KEY UPDATE`, then the active files of the frequency by id; one set-based read each of attendance, novedades, salaries in force and the `legal_parameter` rows at the period's end. Each employee's earnings, contributions, ISR, provisions and net are computed per BR-PRL-024..029 by one pure function per scheme; a guard's salary lines are split by project from `VerifiedHours`. The run is numbered `NOM` (the year of the period's end) and starts `BORRADOR`; its flags show each employee whose salary or file changed since the last approved run (BR-PRL-020) and each parameter still `PENDIENTE` (BR-PRL-038).
+**Description:** Slice 20d (20f adds store deductions, 20h the `AGUINALDO` and `BONO14` kinds). The body names the `periodId`, the `kind` (`ORDINARIA`, `COMPLEMENTARIA` with its adjustment lines and their reason, from 20h `AGUINALDO` and `BONO14`) and the `frequency`. The period must be `VALIDADO` (BR-PRL-030), the preparer not its validator, and at most one live `ORDINARIA` per period and frequency.
+
+**The benefit runs (slice 20h, BR-PRL-036; every accountant point provisional).** An `AGUINALDO` run (body field `aguinaldoPart`: `FULL`, the default, `FIRST_HALF` or `SECOND_HALF`; the halves name `employees`, 1 to 500 objects `{employeeId}`, and the other parts and kinds refuse the field) and a `BONO14` run hang on the period that closes the benefit's year: the one ending on 30 November for the aguinaldo and on 30 June for Bono 14 (`PRL_BENEFIT_PERIOD_INVALID` otherwise). Both periods are closed by the time of the payment, so the PL entry, dated on the period's end, posts today with its date kept (BR-JRN-018); the payment (UC-PRL-026) is dated on or after it. The window is the 365 days ending on the period's end (366 across a 29 February). An employee's aguinaldo is the salary in force at the window's end times the days served over the window; Bono 14 is the average of the salary in force on each day served, times the same proportion, which is the average ordinary salary of the year ending in June; both are rounded half up once, a terminated employee is prorated to the termination date and every active file of the frequency is included. `FULL` pays everyone not yet paid that year (those already paid are skipped, and a second run with nobody left is `PRL_RUN_EMPTY`); `FIRST_HALF` pays half the entitlement (rounded half up) to the employees chosen; `SECOND_HALF` pays the entitlement less what was paid, to employees with a live first half of the same year. The run's lines are per employee: one `AGUINALDO_PAGO` (or `BONO14_PAGO`) line with the whole payment, and, when the employee's provision balance does not cover it, one `PROVISION_AGUINALDO` (or `PROVISION_BONO14`) line for the shortfall, so that the entry debits the provision account for what the provision holds and the expense account for the rest, and credits `SALARIES_PAYABLE` for the payments. The provision balance of an employee is the provision lines of the live approved and paid runs up to the period's end less every live run's payment of the kind; it is read from the lines, never from the ledger's account balance. There is no ISR line in a benefit run: the excess over the exempt part (`AGUINALDO_BONO14_EXENTO_PCT`, BR-TAX-020, BR-TAX-021) feeds the projection of the month's closing ordinary run (BR-PRL-028); a benefit approved after December's closing run is therefore never taxed (a recorded gap, to the accountant). The database keeps the shape (the kind's period end, the part, one live payment per employee, kind and year but the two halves, a second half following a first) and each run's lines agree with their totals as ever; the entitlement's amount and the provision balance are the application's alone. A guard's benefit carries the labour file's project (no split by hours, provisional). Approval, entry, payment, payslips and void are those of an ordinary run (UC-PRL-020..029); a void of a paid run follows UC-PRL-025. Lock order: the period `FOR NO KEY UPDATE`, then the active files of the frequency by id; one set-based read each of attendance, novedades, salaries in force and the `legal_parameter` rows at the period's end. Each employee's earnings, contributions, ISR, provisions and net are computed per BR-PRL-024..029 by one pure function per scheme; a guard's salary lines are split by project from `VerifiedHours`. The run is numbered `NOM` (the year of the period's end) and starts `BORRADOR`; its flags show each employee whose salary or file changed since the last approved run (BR-PRL-020) and each parameter still `PENDIENTE` (BR-PRL-038).
 
 | Field | Value |
 |---|---|
@@ -1581,6 +1583,18 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 |---|---|---|
 | 1 | System | `422`, `params.key`, `params.date` |
 
+**E8: A benefit run on another period** (at Step 2) `PRL_BENEFIT_PERIOD_INVALID` (BR-PRL-036)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An `AGUINALDO` run on a period that does not end on 30 November, or a `BONO14` run on one that does not end on 30 June. `422`, `params.expected` (`MM-DD`) |
+
+**E9: A chosen employee cannot be paid the half** (at Step 3) `PRL_BENEFIT_EMPLOYEE_INVALID` (BR-PRL-036)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An employee of `employees` is already paid (`ALREADY_PAID`), has no live first half of the year for the second half (`NO_FIRST_HALF`) or has nothing left to pay (`NOTHING_DUE`). `409`, `params.employee`, `params.code`, `params.reason`. An id that is no active labour file of the frequency is `400 VALIDATION_FAILED` on `employees[i].employeeId` (`REFERENCE_NOT_FOUND`) |
+
 #### Alternative Flows
 
 **E7: Nothing to pay** (at Step 3) `PRL_RUN_EMPTY` (BR-PRL-024)
@@ -1597,7 +1611,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 `POST /api/v1/payroll/runs`: synchronous. **`Idempotency-Key` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `PRL_RUN_EXISTS` (409), `PRL_NOVELTIES_NOT_VALIDATED` (409), `PRL_PREPARER_IS_VALIDATOR` (403), `PRL_LEGAL_PARAMETER_MISSING` (422), `PRL_RUN_EMPTY` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `PRL_RUN_EXISTS` (409), `PRL_NOVELTIES_NOT_VALIDATED` (409), `PRL_PREPARER_IS_VALIDATOR` (403), `PRL_LEGAL_PARAMETER_MISSING` (422), `PRL_RUN_EMPTY` (422), `PRL_BENEFIT_PERIOD_INVALID` (422), `PRL_BENEFIT_EMPLOYEE_INVALID` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
 
 #### Test Cases
 
@@ -1607,6 +1621,12 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | TC-PRL-017-02 | Refused | An open period; a live run; the validator preparing; a 2027 period | Prepare each | `409`, `409`, `403`, `422` | | api |
 | TC-PRL-017-03 | On screen | Human resources; a validated demo period | "Preparar planilla" | The run in draft | | e2e |
 | TC-PRL-017-04 | The lines of "Por atender" | A period with novedades to validate; a run awaiting approval | Read "Por atender" as the validator, as the preparer and as the approver | The validator sees the novedades, the approver sees the run, the preparer sees neither | | api |
+| TC-PRL-017-05 | The aguinaldo's and Bono 14's arithmetic | Salary histories over a 365-day and a 366-day window | Compute the entitlements, the halves and the shortfall | The hand-worked amounts (a whole year, a part year, a raised salary, half rounded half up, the provision shortfall) | | unit |
+| TC-PRL-017-06 | A full aguinaldo, approved, posted, paid and voided, also when its month has closed (its entry posts today with its date kept) | A closed 30 November period and an employee with an accrued provision | Prepare `AGUINALDO`, approve, pay; void another | The payment line and the shortfall line; the preview balanced; the PL entry debits the provision for its balance and the expense for the rest; the void frees the employee; the preparer is refused its void | | api |
+| TC-PRL-017-07 | The halves | Two employees, one chosen | `FIRST_HALF` then `SECOND_HALF` for the employee chosen | Half then the rest; a second half without a first, a paid employee, an unknown id refused (`PRL_BENEFIT_EMPLOYEE_INVALID`, `400`) | | api |
+| TC-PRL-017-08 | Bono 14 | A June period | Prepare `BONO14`; prepare either benefit on another month | The average-salary payment; `PRL_BENEFIT_PERIOD_INVALID` with `expected` `06-30` or `11-30` | | api |
+| TC-PRL-017-09 | The database's shape | Owner SQL | Break each guard: a kind with the wrong period end or part, a part changed, a second live payment of the year, a second half without a first, a provision line above its payment | Each refused | | api |
+| TC-PRL-017-10 | On screen | Human resources; a validated 30 November period | "Preparar planilla", kind "Aguinaldo" | The part offered, the run in draft | | e2e |
 
 ---
 
@@ -2078,11 +2098,17 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 |---|---|---|
 | 1 | System | `409` |
 
+**E4: A first half with a second half after it** (at Step 2) `PRL_BENEFIT_HALF_IN_USE` (BR-PRL-036, slice 20h)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A `FIRST_HALF` aguinaldo run is not voided while a live second half of its year pays one of its employees. `409`, `params.run` (the second half's id). The database proves it too (`payroll_run_benefit_agrees`) |
+
 #### API Endpoint
 
 `POST /api/v1/payroll/runs/{id}/void`: synchronous. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `JRN_VOID_BY_AUTHOR` (403), `PRL_RUN_PAID` (409), `PRL_RUN_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `JRN_VOID_BY_AUTHOR` (403), `PRL_RUN_PAID` (409), `PRL_RUN_STATUS_INVALID` (409), `PRL_BENEFIT_HALF_IN_USE` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
 #### Test Cases
 
