@@ -100,6 +100,26 @@
 | Related / Conflicts | BR-PUR-001, BR-PUR-002, BR-PUR-003, BR-PUR-004, BR-PAY-022, BR-PAY-023, BR-APR-002 |
 | Last reviewed | 2026-12-07 |
 
+### BR-PUR-016: The rubros of an import
+| Field | Value |
+|---|---|
+| Statement | An import's lines are of kind `IMPORTACION`, each with its rubro: `MERCADERIA` (the goods, naming their product) or a cost: `FLETE_INTERNACIONAL`, `SEGURO`, `DAI`, `AGENTE_ADUANERO`, `TRANSPORTE_LOCAL`, `IMPUESTOS_NO_RECUPERABLES`, `OTROS_COSTOS`. Every rubro is capitalised; the IVA never is (a-51 a). The list is dated and in code: a company adds no rubro of its own. Every import document's base is debited to the account the role `ADVANCES` names (112040105, shared with advances, a-52 a) until the import's close allocates it (slice 16d). An import line posts no stock: the goods enter at the close. |
+| Source | The approved list `16-v231.md` (BR-PUR-016, a-51 a, a-52 a); the manual's cost catalogue; the standing decision of 2026-12-11. The account is provisional (accountant). |
+| Status | Draft |
+| Enforced by | UC-PAY-003 (E2 on `rubro` and `productId`, E11; TC-PAY-003-80, TC-PAY-003-81); the database: `supplier_invoice_line_kind_ck`, `_rubro_ck`, `_import_ck`, `_product_ck`, `_account_ck` and, at the posting, `supplier_invoice_posting_agrees` (the import lines' base debited whole to the role's account; exercised by TC-PAY-003-80, no owner-SQL break test yet). |
+| Related / Conflicts | BR-PUR-022 (a foreign invoice), BR-PAY-009, BR-PAY-032 (an invoice with import lines applies no advance until slice 16c: its cost account is the advances' own), BR-INV-011 (its statement covers `INVENTARIO` lines only). No conflict found (registry searched 2026-12-11). |
+| Last reviewed | 2026-12-11 (slice 16b, new) |
+
+### BR-PUR-022: A foreign supplier's invoice
+| Field | Value |
+|---|---|
+| Statement | A supplier from abroad (`EXTERIOR`) bills an import document in US dollars: every line `IMPORTACION`, the document NOFEL with its support (no FEL abroad), no IVA credit, no order, no advance applied, no IDP and no ISR (a-41 a: no withholding on foreign goods). Each line keeps its amount in dollars, the rate and its currency (c-47 b); the invoice cites the stored rate of its date, or the last of the 7 days before (BR-INT-003), read under `FOR SHARE`. The quetzal amount of a line is its dollar amount, to the cent, times the rate, rounded half up once per line, and is fixed at recording (a-49 a); the document posts, is owed and is paid in quetzales at that balance. A local supplier bills in quetzales only (c-102 a). Without a stored rate the document is refused. |
+| Source | The approved list `16-v231.md` (c-47 b, c-102 a, a-49 a, a-41 a); the standing decision of 2026-12-11. |
+| Status | Draft |
+| Enforced by | UC-PAY-003 (E21 as lifted, E27, E2 on `currency` and `dteType`; TC-PAY-003-80, TC-PAY-003-81); the database: `supplier_invoice_foreign_ck`, `supplier_invoice_currency_ck`, the line's generated `amount`, `supplier_invoice_lines_agree` (each line in the invoice's currency at its rate), `supplier_invoice_rate_agrees` (a live rate of that figure and date, at commit; no owner-SQL break test yet, as the composite key `supplier_invoice_rate_fk`). |
+| Related / Conflicts | BR-INT-003, BR-INT-014, BR-PUR-016, BR-PAY-009, BR-PAY-010 (NO_RESIDENTE no longer refused on an import document), BR-SUP-022. The import file's rate fixed by the DUCA's date (a-48 c) is slice 16c's: until then the document converts at its own date's rate. |
+| Last reviewed | 2026-12-11 (slice 16b, new) |
+
 ### BR-PUR-023: A proposed purchase price
 | Field | Value |
 |---|---|

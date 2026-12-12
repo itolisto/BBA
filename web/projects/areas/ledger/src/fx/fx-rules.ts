@@ -4,6 +4,9 @@
  */
 
 /** Banguat's page of the day's reference rate (V231 `FX_PAGE`, L15305): "Abrir fuente oficial". */
+/** UC-INT-018: the longest reason of a void. */
+export const VOID_REASON_LENGTH = 500;
+
 export const BANGUAT_PAGE = 'https://www.banguat.gob.gt/tipo_cambio';
 
 /** The sources of a rate, in the order the dialog offers them. */

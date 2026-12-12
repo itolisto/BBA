@@ -10,7 +10,7 @@ Written 2026-11-27 (increment 10b, the user's approved list of that day: UC-INT-
 
 **Slice 17-rest (designed 2026-12-10; the approved list `17-rest-v231.md` and the user's answers of that day: decision 1 build the item map, 2 port an XLSX reader, 7 the XML caps, 8 the edge `integrations -> org`).** Three more ways in and one more aid, no posting path changed: (1) the SAT report as **XLSX**, read in the browser by an in-house reader (sheet 1 and its shared strings, through `DecompressionStream`; no dependency) into the same header-by-name reader as the CSV; XLS (binary) is refused ("guarde como XLSX o CSV"); (2) the **per-DTE FEL XML**, several files at once, one DTE each, read in the browser (the tags V231 reads, `parseXml70` L22098: `NumeroAutorizacion` with `Serie` and `Numero`, `Emisor` `NITEmisor` and `NombreEmisor`, `Receptor` `IDReceptor`, `DatosGenerales` `FechaHoraEmision`, `Tipo`, `CodigoMoneda`, `GranTotal`, each `Item` with `BienOServicio`, `Cantidad`, `UnidadMedida`, `Descripcion`, `Total` and its `Impuesto`s by `NombreCorto` and `MontoImpuesto`; a `DOCTYPE` or `ENTITY` refused; amounts as decimal text to cents, never a float; 2 MB a file, at most 200 files and 2 000 lines a load), its rows carrying their **lines** and the **receiver's NIT** (BR-INT-009); (3) the receiver's NIT checked against the company's (`RECEIVER_NOT_COMPANY`, BR-INT-004), the company's NIT read through a new `org.api` read (the module edge `integrations -> org`, decision 8, in `backend/CLAUDE.md`'s table first); (4) the **item map** ("Equivalencias de proveedor", BR-INT-010): a goods line of a supplier's DTE mapped once to our item with a factor, so the record form (UC-INT-004) comes with that line as an inventory line. The server still never parses a file. Stage 5 (the IDP of fuel purchases posted, BR-TAX-024) is separate and waits for slice 14a.
 
-**Slice 16a (designed and built 2026-12-11; the approved list `16-v231.md`, stage 16a, gap G-27; the user's standing decision of 2026-12-11 to take the list's recommended options).** The day's exchange rate: the company records Banguat's reference rate of a date, in quetzales per US dollar, once per date (UC-INT-010), typed from Banguat's official page (`BANGUAT`) or taken from another documented source (`MANUAL`, with its note, BR-INT-003), and every signed-in user reads the rates (UC-INT-009), since a foreign-currency document's form will need the rate of its date (slices 16b and 16c, through `ledger.api.ExchangeRates`). The table and the code are `ledger`'s, which owns the exchange-rate lookup (`backend/CLAUDE.md`, "Modules"; package `com.bbacore.ledger.fx`), the use cases, their tag and their codes INT's (the precedent of UC-INV-015, served by `purchasing` under its use case's tag); the web page "Tipo de cambio · Banguat" is the `ledger` area's (`/contabilidad/tipos-de-cambio`). Banguat's web service (V231's "Consultar Banguat") is slice 16e, with an ADR. A stored rate is never corrected: the list names no such use case (reported with the slice).
+**Slice 16a (designed and built 2026-12-11; the approved list `16-v231.md`, stage 16a, gap G-27; the user's standing decision of 2026-12-11 to take the list's recommended options).** The day's exchange rate: the company records Banguat's reference rate of a date, in quetzales per US dollar, once per date (UC-INT-010), typed from Banguat's official page (`BANGUAT`) or taken from another documented source (`MANUAL`, with its note, BR-INT-003), and every signed-in user reads the rates (UC-INT-009), since a foreign-currency document's form will need the rate of its date (slices 16b and 16c, through `ledger.api.ExchangeRates`). The table and the code are `ledger`'s, which owns the exchange-rate lookup (`backend/CLAUDE.md`, "Modules"; package `com.bbacore.ledger.fx`), the use cases, their tag and their codes INT's (the precedent of UC-INV-015, served by `purchasing` under its use case's tag); the web page "Tipo de cambio · Banguat" is the `ledger` area's (`/contabilidad/tipos-de-cambio`). Banguat's web service (V231's "Consultar Banguat") is slice 16e, with an ADR. A stored rate is corrected only by its void (UC-INT-018, slice 16b stage 1).
 
 **How the file travels** (the pattern of UC-TRE-009, which the user named for 10b). The browser reads the CSV file, finds its header row and its columns **by header name**, with aliases, never by position (below), converts each row (dates ISO, amounts as integer cents built from the decimal text, never through a floating-point number, the SAT state and the DTE type as codes), shows a preview of every row with its errors, and sends the rows as JSON. A request holds at most 2 000 rows, and the web refuses a file whose request would pass 960 000 bytes (a row at the field maximums with an accented name is about 650 bytes; a typical one about 250), with the advice to split the SAT query by dates. The server never parses the file and does not keep it: its name, its SHA-256 (computed by the browser, informational) and its counts go into the batch and the audit event. XLSX and the per-DTE XML are later (`Prototype parity`).
 
@@ -240,6 +240,7 @@ From the scout's inventory of 2026-12-11 (lines re-read: L15310-15323). V231's s
 | UC-INT-012 | Save a line's equivalence (create or replace) | `PUT /api/v1/dte-item-map` | `dte_import.create` (with `product.read`) | BR-INT-010, BR-INV-017, BR-PUR-008, BR-APR-005 |
 | UC-INT-014 | Remove an equivalence | `DELETE /api/v1/dte-item-map/{id}` | `dte_import.create` | BR-INT-010, BR-APR-005 |
 | UC-INT-010 | Record a day's exchange rate, Banguat's or manual with its source | `POST /api/v1/exchange-rates` | `exchange_rate.create` | BR-INT-003 |
+| UC-INT-018 | Void a stored exchange rate | `POST /api/v1/exchange-rates/{id}/void` | `exchange_rate.create` | BR-INT-014 |
 
 ### Reader Use Cases
 
@@ -1363,6 +1364,73 @@ None.
 | TC-INT-010-06 | The database keeps the rates (BR-INT-003) | none | As the owner: a rate of `EUR`; a rate of 0 and of 1 000; a `MANUAL` rate with no note and with an empty one; a note of 501; a date before 2000; a second rate of a date; as the application role an `UPDATE` and a `DELETE` | Each refused | The checks, the unique key and the grants | api |
 | TC-INT-010-07 | Record a manual rate on screen | The accountant | "Registrar tipo de cambio"; a free date before today, "7,8" and "Manual" with a note; "Registrar" | "Tipo de cambio registrado."; the row "7.80000", "Manual" and the note | Rates cannot be removed, so the spec picks a date with no rate and may run again; not run (written for the orchestrator's e2e gate) | e2e |
 
+### UC-INT-018: Void a stored exchange rate
+
+**Goal:** The accountant corrects a mistyped rate: another person voids it, and the date takes the rate typed again.
+
+**Description:** Slice 16b stage 1 (designed and built 2026-12-11; the "As built, 16a" note of the approved list `16-v231.md`, the standing decision of 2026-12-11; BR-INT-014). Voids one stored rate with a reason of 3 to 500 characters. The rate is locked `FOR UPDATE`, so a supplier invoice that cites it (`FOR SHARE`, UC-PAY-003) either committed before the void reads its holds or waits and finds the rate voided. The void is refused when the typist asks for it (`JRN_VOID_BY_AUTHOR`, BR-APR-007) and while a posted supplier invoice converted at the rate (`INT_RATE_IN_USE`; from slice 16c also an import file or a DUCA). A voided rate is no rate for `ledger.api.ExchangeRates`; its date takes a new one (UC-INT-010) and the voided row stays in the list with its status, who voided it, when and why. A document keeps the rate it cited.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant (`exchange_rate.create`: `CONTADOR`, `FIN_GER`, `ADMIN`), not the one who typed the rate |
+| Trigger | "Anular" on a rate's row of "Tipo de cambio · Banguat" |
+
+**Preconditions:** Permission `exchange_rate.create` (the void takes no code of its own: the standing decision of 2026-12-11); `If-Match` with the version read.
+
+**Postconditions (Success):** the rate `VOIDED` (version up by one) with `voidedAt`, `voidedBy` and `voidReason`; an `audit_event` `exchange_rate.void` (INFO), entity type `exchange_rate`, with `currency`, `rateDate`, `rate` and `reason`.
+
+**Rules:** BR-INT-014, BR-INT-003, BR-APR-007
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Anular" on a rate, types the reason, confirms |
+| 2 | Web | Sends `POST /api/v1/exchange-rates/{id}/void` with `If-Match` and `{ "reason" }` |
+| 3 | System | Checks `exchange_rate.create` (E1), the version (E2) and the reason (E2) |
+| 4 | System | Locks the rate `FOR UPDATE`; refuses it voided already (E3), typed by the caller (E4) or cited by a posted document (E5) |
+| 5 | System | Marks it `VOIDED`; writes the audit event; answers `200` with the rate and `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-INT-014): `403` with `params.permission` = `exchange_rate.create`.
+
+**E2: Version or body** (at Step 3) `VERSION_REQUIRED` (428), `VERSION_CONFLICT` (412), `VALIDATION_FAILED` (`reason` missing, under 3 or over 500 characters, or with a control character).
+
+**E3: Already voided** (at Step 4) `INT_RATE_VOIDED` (409, BR-INT-014).
+
+**E4: Voided by its typist** (at Step 4) `JRN_VOID_BY_AUTHOR` (422, BR-APR-007) with `params.document` = `EXCHANGE_RATE`.
+
+**E5: A document converted at it** (at Step 4) `INT_RATE_IN_USE` (409, BR-INT-014) with `params.document` (`SUPPLIER_INVOICE`). The invoice must be voided first.
+
+**E6: Not found** (at Step 4) `RESOURCE_NOT_FOUND` (404): an unknown id or another company's.
+
+#### Alternative Flows
+
+**A1: Retyping** (after Step 5): the date is free: UC-INT-010 records the corrected rate.
+
+#### API Endpoint
+
+`POST /api/v1/exchange-rates/{id}/void`: synchronous, tag `INT`, `If-Match` required, no `Idempotency-Key` (a second call answers `INT_RATE_VOIDED`). Body `{ "reason": string }`. `200` with the rate (UC-INT-009's item with `status`, `voidedAt`, `voidedBy`, `voidedByName`, `voidReason`) and `ETag`.
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "reason": "Cotización mal digitada" }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `VERSION_REQUIRED` (428), `VERSION_CONFLICT` (412), `JRN_VOID_BY_AUTHOR` (422), `INT_RATE_VOIDED` (409), `INT_RATE_IN_USE` (409).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INT-018-01 | A rate is voided by another person and typed again (E1..E5, A1) | A rate typed by the accountant | The typist voids it; another holder voids with a stale version, with a 2-character reason, then rightly; the same again; a user without the code; the date's rate typed again; the list | `422 JRN_VOID_BY_AUTHOR`; `412 VERSION_CONFLICT`; `400`; `200` with `status` `VOIDED` and `ETag: "2"`; `409 INT_RATE_VOIDED`; `403`; `201`; both rows listed | `voidedBy`, `voidedAt`, `voidReason`; the date's lookup finds the new rate; one `exchange_rate.void` event | api |
+| TC-INT-018-02 | The database keeps the void (BR-INT-014) | A voided rate | As the owner: an `UPDATE` of a voided rate, of the rate's value, of a rate that is not voided with no reason or one of a character, a `DELETE`, a second active rate of the date | Each refused | `exchange_rate_guard`, `exchange_rate_void_ck`, `exchange_rate_void_reason_ck`, `exchange_rate_date_uq` | api |
+| TC-INT-018-03 | A rate is voided on screen | A rate typed by the accountant | The finance manager clicks "Anular" on its row, types the reason | The row says "Anulado" and has no "Anular" | the toast | e2e |
+
 ### UC-INT-011: See a row's lines with the map's answer for each
 
 **Goal:** The accountant sees what a received DTE bought, line by line, and which of the company's items each goods line is.
@@ -1755,6 +1823,7 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | UC-INT-008 | Implemented (backend and web): backend with slice T-SUP stage 3 (2026-12-08: `ReceivedDtes.kt`, `V20261209000600__int_dte_row_issuer`; the row's shape gains `batch`, `null` in UC-INT-003's batch; `TESORERIA` seeded with `dte_import.read`), web with its stage 4 (the supplier page's tab "DTE SAT recibidos", `partners`' `supplier-dtes.ts`; TC-INT-008-05); UC-INT-007 stays slice 23c's |
 | UC-INT-009 | Implemented (backend and web) (designed and built 2026-12-11, slice 16a: `ledger.fx.ExchangeRateController`, `ExchangeRateService`, migration `V20261211100000__int_exchange_rate`; TC-INT-009-01..03; web: the ledger area's "Tipo de cambio · Banguat", `/contabilidad/tipos-de-cambio`, the rail's entry for any user with a permission; e2e TC-INT-009-04 written, not run) |
 | UC-INT-010 | Implemented (backend and web) (designed and built 2026-12-11, slice 16a: the same, `ledger.api.ExchangeRates` implemented by `ExchangeRateService`, `exchange_rate.create` seeded for `ADMIN`, `CONTADOR` and `FIN_GER`; TC-INT-010-01..06; web: "Registrar tipo de cambio"; e2e TC-INT-010-07 written, not run) |
+| UC-INT-018 | Implemented (backend and web) (designed and built 2026-12-11, slice 16b stage 1: `ExchangeRateService.void`, `V20261212030000`, `V20261212030100`; TC-INT-018-01, 02; web: "Anular" on the rates page; e2e TC-INT-018-03 written, not run) |
 | UC-INT-011 | Implemented (backend and web) (designed 2026-12-10, slice 17-rest stage 1; the endpoint 2026-12-10, stage 3; the lines resolved through the map and the web's panel "Detalle del XML y equivalencias" 2026-12-10, stage 4: `DteLineService`, `DteItemMapService.equivalences`, `purchasing.api.PurchasableProducts`, `map/lines-dialog.ts`; TC-INT-011-01..03) |
 | UC-INT-012 | Implemented (backend and web) (designed 2026-12-10, slice 17-rest stage 1; built 2026-12-10, stage 4: `DteItemMapController`, `DteItemMapService`, `DteItemKeys`, migration `V20261210120000__int_dte_item_map`, the web's `map/map-dialog.ts` from a row's lines and from the list; TC-INT-012-01..05, 07; TC-INT-012-06 written, not run) |
 | UC-INT-013 | Implemented (backend and web) (designed 2026-12-10, slice 17-rest stage 1; built 2026-12-10, stage 4: "Equivalencias de proveedor", `/integraciones/equivalencias`, `map/equivalences-page.ts`, guarded on `dte_import.read` and `product.read`; TC-INT-013-01, 02; TC-INT-013-03 written, not run) |
@@ -1773,6 +1842,8 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | `INT_DTE_LINES_MISMATCH` | 422 | UC-INT-002 (revision 17-rest, E6) |
 | `INT_MAP_PRODUCT_NOT_ALLOWED` | 422 | UC-INT-012 (slice 17-rest; its `reason` also a line's `PRODUCT_NOT_AVAILABLE` in UC-INT-011) |
 | `INT_RATE_EXISTS` | 409 | UC-INT-010 (slice 16a) |
+| `INT_RATE_IN_USE` | 409 | UC-INT-018 (slice 16b) |
+| `INT_RATE_VOIDED` | 409 | UC-INT-018 (slice 16b) |
 | `INT_ROW_MISMATCH` | 422 | UC-INT-004 |
 | `INT_ROW_NOT_READY` | 409 | UC-INT-005 |
 | `INT_ROW_STATUS_INVALID` | 409 | UC-INT-004, UC-INT-006 |
@@ -1816,4 +1887,4 @@ The row's issue codes (`SAT_ANNULLED`, `DUPLICATE_INVOICE`, `SUPPLIER_UNKNOWN`, 
 | `supplier_invoice.post` | also required by UC-INT-004 and UC-INT-005 (checked by the service and by `purchasing.api.SupplierInvoices`) | `ADMIN`, `CONTADOR` |
 | `product.read` | also required by UC-INT-011, UC-INT-012, UC-INT-013 (checked by the service; `inventory`'s code) | as in `PERMISSIONS.md` |
 
-Audit actions written by this module: `dte_import_batch.import` (INFO), entity type `dte_import_batch`; `dte_import_row.record`, `dte_import_row.discard` (INFO) and `dte_import_row.sat_annulled` (WARNING), entity type `dte_import_row`. Since slice 17-rest also `dte_item_map.save` and `dte_item_map.remove` (INFO), entity type `dte_item_map`, and the import's event lists an XML load's files and its line count. Purchasing writes `supplier_invoice.record` for each invoice, and the ledger `journal_entry.post` for its entry (UC-PAY-003, unchanged). Since slice 16a the ledger writes `exchange_rate.create` (INFO), entity type `exchange_rate`, for UC-INT-010.
+Audit actions written by this module: `dte_import_batch.import` (INFO), entity type `dte_import_batch`; `dte_import_row.record`, `dte_import_row.discard` (INFO) and `dte_import_row.sat_annulled` (WARNING), entity type `dte_import_row`. Since slice 17-rest also `dte_item_map.save` and `dte_item_map.remove` (INFO), entity type `dte_item_map`, and the import's event lists an XML load's files and its line count. Purchasing writes `supplier_invoice.record` for each invoice, and the ledger `journal_entry.post` for its entry (UC-PAY-003, unchanged). Since slice 16a the ledger writes `exchange_rate.create` (INFO), entity type `exchange_rate`, for UC-INT-010, and since slice 16b `exchange_rate.void` (INFO) for UC-INT-018.

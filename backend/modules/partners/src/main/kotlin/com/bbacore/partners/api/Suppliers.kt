@@ -44,6 +44,8 @@ data class SupplierTerms(
     val paymentAccountId: UUID? = null,
     /** The bank details a payment is sent to (UC-PAY-007's `payee`), each null when not set. */
     val bankName: String? = null,
+    /** A code of `org.api.BankInstitutions` (BR-PAY-042, slice 14b-5); null until set. */
+    val bankCode: String? = null,
     val bankAccountType: String = "MONETARIA",
     val bankAccountNumber: String? = null,
     val beneficiary: String? = null,
@@ -53,6 +55,8 @@ data class SupplierTerms(
     val origin: String = "LOCAL",
     /** "Perfil fiscal verificado": a payment that withholds ISR needs it (BR-PAY-026, slice 14a). */
     val fiscalVerified: Boolean = false,
+    /** An `EXTERIOR` supplier's tax id abroad, the identifier an import document copies where a local one copies the NIT (slice 16b). */
+    val foreignTaxId: String? = null,
 )
 
 /**

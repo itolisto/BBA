@@ -24,6 +24,7 @@ import com.bbacore.ledger.api.Accounts
 import com.bbacore.ledger.api.ControlledAccounts
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
+import com.bbacore.ledger.api.ExchangeRates
 import com.bbacore.ledger.api.PostingCommand
 import com.bbacore.ledger.api.PostingLine
 import com.bbacore.ledger.api.PostingPurpose
@@ -123,6 +124,8 @@ internal class SupplierInvoiceService(
     private val files: FileStorage,
     /** Since slice 14c-1 part b: the advance an invoice applies (BR-PAY-032, BR-PAY-046). */
     private val advances: AdvanceService,
+    /** Since slice 16b: the day's exchange rate a US dollar invoice converts at (BR-INT-003, BR-PUR-022). */
+    private val rates: ExchangeRates,
 ) {
     private class Row(
         val id: UUID,
@@ -144,6 +147,8 @@ internal class SupplierInvoiceService(
         val vatCredit: Boolean,
         val vatRateBp: Int,
         val currency: String,
+        val rate: java.math.BigDecimal?,
+        val rateDate: LocalDate?,
         val total: Long,
         val baseTotal: Long,
         val vatTotal: Long,
@@ -214,6 +219,10 @@ internal class SupplierInvoiceService(
         val factor: Int,
         val presentationQuantity: Long,
         val authorizedExcess: Long,
+        val rubro: String?,
+        val currency: String,
+        val rate: java.math.BigDecimal?,
+        val amountForeign: Long?,
     )
 
     private class OrderRow(
@@ -359,7 +368,7 @@ internal class SupplierInvoiceService(
                     ),
             )
         }
-        acceptSupplier(supplier, command.vatCredit, command.dteType)
+        acceptSupplier(supplier, command.vatCredit, command.dteType, command)
         acceptSupport(command, supplier.id, session) // E22, E23
         val choice = chooseAdvance(command, supplier.id) // E24, E25 (slice 14c-1 part b)
         return post(command, order, supplier, session, advance = choice)
@@ -375,6 +384,11 @@ internal class SupplierInvoiceService(
         supplierId: UUID,
     ): AdvanceChoice {
         val id = command.advanceId
+        // BR-PUR-016 (slice 16b): an invoice with import lines applies no advance, its cost account being the advances' own
+        // (a-52 a); the liquidation through an import file is slice 16c's.
+        if (id != null && command.lines.any { it.kind == LineKind.IMPORTACION }) {
+            throw ApiException(PayErrorCode.PAY_ADVANCE_NOT_ALLOWED, mapOf("reason" to ADVANCE_IMPORT))
+        }
         if (id == null) {
             val open = advances.openOf(supplierId)
             if (open.isEmpty()) return AdvanceChoice(null, null)
@@ -561,12 +575,51 @@ internal class SupplierInvoiceService(
         supplier: SupplierTerms,
         vatCredit: Boolean,
         dteType: InvoiceDteType,
+        document: InvoiceCommand? = null,
     ) {
-        if (supplier.origin != ORIGIN_LOCAL) throw ApiException(PayErrorCode.PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE) // E21
+        // E21 as lifted by slice 16b (BR-SUP-022, c-102 a): a supplier from abroad's document is an import document in US dollars,
+        // every line `IMPORTACION`, a NOFEL (no FEL abroad); any other document of it is still refused. A local supplier bills in GTQ.
+        val importOnly = document != null && document.lines.isNotEmpty() && document.lines.all { it.kind == LineKind.IMPORTACION }
+        if (supplier.origin != ORIGIN_LOCAL && !(importOnly && document != null && document.currency == USD)) {
+            throw ApiException(PayErrorCode.PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE) // E21
+        }
+        // An import line is a US dollar line of a supplier from abroad (BR-PUR-022); a local supplier's costs of an import come with 16c.
+        // (A local supplier's USD document is the next check's, c-102 a; a supplier from abroad's GTQ one was refused above, E21.)
+        if (document != null && document.lines.any { it.kind == LineKind.IMPORTACION } && document.currency != USD) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors =
+                    listOf(
+                        FieldError(
+                            "lines",
+                            FieldErrorCode.NOT_ALLOWED_VALUE,
+                            mapOf(
+                                "allowed" to listOf("INVENTARIO", "ACTIVO_FIJO", "GASTO"),
+                            ),
+                        ),
+                    ),
+            )
+        }
+        if (document != null) {
+            val foreign = supplier.origin != ORIGIN_LOCAL
+            if (!foreign && document.currency == USD) {
+                throw ApiException(
+                    GenericErrorCode.VALIDATION_FAILED,
+                    fieldErrors = listOf(FieldError(CURRENCY_FIELD, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf("GTQ")))),
+                ) // c-102 a
+            }
+            if (foreign && document.dteType != InvoiceDteType.NOFEL) {
+                throw ApiException(
+                    GenericErrorCode.VALIDATION_FAILED,
+                    fieldErrors = listOf(FieldError("dteType", FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf("NOFEL")))),
+                )
+            }
+        }
         if (supplier.status != SUPPLIER_ACTIVE) {
             throw ApiException(PayErrorCode.PAY_SUPPLIER_NOT_ACTIVE, mapOf("supplier" to supplier.code, "status" to supplier.status)) // E4
         }
-        if (withholdingRequired(supplier)) {
+        // E5 is lifted for a supplier from abroad's import document (a-41 a: no withholding on foreign goods, BR-PAY-010 as revised).
+        if (withholdingRequired(supplier) && !(supplier.origin != ORIGIN_LOCAL && document != null)) {
             throw ApiException(
                 PayErrorCode.PAY_WITHHOLDING_NOT_AVAILABLE,
                 mapOf("mode" to supplier.isrWithholdingMode, "regime" to supplier.isrRegime),
@@ -635,7 +688,8 @@ internal class SupplierInvoiceService(
     )
 
     /** A LOCAL supplier's NIT: E21 refused any other before this point (BR-SUP-022). */
-    private fun localNit(supplier: SupplierTerms): String = checkNotNull(supplier.nit) { "E21: only a LOCAL supplier records an invoice" }
+    private fun localNit(supplier: SupplierTerms): String =
+        checkNotNull(supplier.nit ?: supplier.foreignTaxId) { "a supplier's document copies its NIT, or its tax id abroad" }
 
     /** UC-PAY-003 E1, checked by the service too, so a caller in another module cannot record without the permission. */
     private fun requirePost(session: CurrentSession) {
@@ -758,9 +812,18 @@ internal class SupplierInvoiceService(
             if (!product.purchasable) throw productNotForPurchase(product.code, index + 1)
         }
         val rate = checkNotNull(taxRates.vatRateBp(command.invoiceDate)) { "the controller refuses a date before the first rate" }
+        // BR-PUR-022 (slice 16b): a US dollar invoice converts every line at the stored rate of its date (or of the 7 days before),
+        // read FOR SHARE so the rate's void waits for it (BR-INT-014); the quetzal amounts are fixed here (a-49 a).
+        val converted =
+            if (command.currency == USD) {
+                rates.share(command.invoiceDate, USD)
+                    ?: throw ApiException(PayErrorCode.PAY_RATE_MISSING, mapOf("date" to command.invoiceDate.toString())) // E27
+            } else {
+                null
+            }
         val priced =
             packed.map { line ->
-                val amount = line.amount
+                val amount = line.amountAt(converted?.rate)
                 val base = if (command.vatCredit) baseOf(amount, rate) else amount
                 Priced(line, amount, base, amount - base)
             }
@@ -854,13 +917,13 @@ internal class SupplierInvoiceService(
                             "business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, " +
                             "idp, line_count, notes, isr_mode, isr_base, status, entry_id, current_round_id, differences_fingerprint, " +
                             "posted_at, posted_by, support_file_id, advance_id, independent_of_advance, advance_applied, advance_isr, " +
-                            "created_at, created_by, updated_at, updated_by) VALUES (:id, " +
+                            "currency, rate, rate_id, rate_date, created_at, created_by, updated_at, updated_by) VALUES (:id, " +
                             ":tenant, :number, " +
                             ":supplier, :supplierNit, :supplierName, :dteType, :series, :dteNumber, :authorization, :date, :due, :stock, " +
                             ":branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, :idp, " +
                             ":lineCount, :notes, :isrMode, :isrBase, :status, " +
                             ":entry, :round, :fingerprint, :postedAt, :postedBy, :support, :advance, :independent, :applied, " +
-                            ":advanceIsr, :now, :user, :now, :user)",
+                            ":advanceIsr, :currency, :fxRate, :fxRateId, :fxRateDate, :now, :user, :now, :user)",
                     ).params(
                         mapOf(
                             "id" to id,
@@ -903,6 +966,10 @@ internal class SupplierInvoiceService(
                             "independent" to advance.independent,
                             "applied" to (application?.applied ?: 0L),
                             "advanceIsr" to (application?.isr ?: 0L),
+                            "currency" to command.currency,
+                            "fxRate" to converted?.rate,
+                            "fxRateId" to converted?.id,
+                            "fxRateDate" to converted?.rateDate,
                             "now" to now.toSqlTimestamp(),
                             "user" to session.userId,
                         ),
@@ -919,9 +986,10 @@ internal class SupplierInvoiceService(
                 jdbc
                     .sql(
                         "INSERT INTO supplier_invoice_line (tenant_id, invoice_id, line_no, kind, purchase_order_id, order_line_no, " +
-                            "product_id, description, account_id, quantity, unit_price, base, vat, presentation, factor) VALUES " +
+                            "product_id, description, account_id, quantity, unit_price, base, vat, presentation, factor, currency, rate, " +
+                            "rubro) VALUES " +
                             "(:tenant, :invoice, :lineNo, :kind, :order, :orderLine, :product, :description, :account, :quantity, " +
-                            ":unitPrice, :base, :vat, :presentation, :factor)",
+                            ":unitPrice, :base, :vat, :presentation, :factor, :currency, :fxRate, :rubro)",
                     ).params(
                         mapOf(
                             "tenant" to tenant,
@@ -937,6 +1005,9 @@ internal class SupplierInvoiceService(
                             "unitPrice" to it.line.unitPrice,
                             "presentation" to it.line.presentation,
                             "factor" to it.line.factor,
+                            "currency" to command.currency,
+                            "fxRate" to converted?.rate,
+                            "rubro" to it.line.rubro,
                             "base" to it.base,
                             "vat" to it.vat,
                         ),
@@ -1072,6 +1143,8 @@ internal class SupplierInvoiceService(
         val idpAccount: UUID?,
         /** Slice 14c-1 part b: the advance's application, null when the invoice applies none. */
         val application: Application?,
+        /** Slice 16b (BR-PUR-016): the account the role ADVANCES names, debited by the import lines; null when there is none. */
+        val importAccount: UUID? = null,
     ) {
         /** BR-PAY-032: the payables credit, the total less the applied part (0, and no line, when the advance pays it whole). */
         val payable: Long get() = total - (application?.applied ?: 0L)
@@ -1123,7 +1196,8 @@ internal class SupplierInvoiceService(
                     mapOf("field" to kind.field, "account" to accounts.find(listOf(account)).getValue(account).code),
                 )
             }
-        return Prepared(lines, total, vatTotal, items, vatAccount, payablesAccount, idp, idpAccount, application)
+        val importAccount = if (lines.any { it.kind == LineKind.IMPORTACION }) roleAccount(ROLE_ADVANCES) else null // E11
+        return Prepared(lines, total, vatTotal, items, vatAccount, payablesAccount, idp, idpAccount, application, importAccount)
     }
 
     /**
@@ -1160,6 +1234,10 @@ internal class SupplierInvoiceService(
                     // BR-DIM-002 as revised (D3b): the item's business line on its line, else the invoice's.
                     val item = prepared.items.getValue(checkNotNull(it.productId))
                     posting(checkNotNull(item.inventoryAccountId), it.base, 0, it.description, item.businessLineId ?: header.businessLineId)
+                } else if (it.kind == LineKind.IMPORTACION) {
+                    // BR-PUR-016, a-52 a: the merchandise and every cost of an import are debited to the import cost account until
+                    // the import's close allocates them (slice 16d).
+                    posting(checkNotNull(prepared.importAccount), it.base, 0, it.description)
                 } else {
                     posting(checkNotNull(it.accountId), it.base, 0, it.description)
                 }
@@ -2076,7 +2154,7 @@ internal class SupplierInvoiceService(
         jdbc
             .sql(
                 "SELECT line_no, kind, order_line_no, product_id, description, account_id, quantity, unit_price, amount, base, vat, " +
-                    "presentation, factor, presentation_quantity, authorized_excess " +
+                    "presentation, factor, presentation_quantity, authorized_excess, rubro, currency, rate, amount_foreign " +
                     "FROM supplier_invoice_line WHERE tenant_id = :tenant AND invoice_id = :invoice ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("invoice", invoiceId)
@@ -2097,6 +2175,10 @@ internal class SupplierInvoiceService(
                     factor = rs.getInt("factor"),
                     presentationQuantity = rs.getLong("presentation_quantity"),
                     authorizedExcess = rs.getLong("authorized_excess"),
+                    rubro = rs.getString("rubro"),
+                    currency = rs.getString("currency"),
+                    rate = rs.getBigDecimal("rate"),
+                    amountForeign = rs.getObject("amount_foreign", java.lang.Long::class.java)?.toLong(),
                 )
             }.list()
 
@@ -2121,6 +2203,8 @@ internal class SupplierInvoiceService(
             vatCredit = rs.getBoolean("vat_credit"),
             vatRateBp = rs.getInt("vat_rate_bp"),
             currency = rs.getString("currency"),
+            rate = rs.getBigDecimal("rate"),
+            rateDate = rs.getObject("rate_date", LocalDate::class.java),
             total = rs.getLong("total"),
             baseTotal = rs.getLong("base_total"),
             vatTotal = rs.getLong("vat_total"),
@@ -2203,6 +2287,10 @@ internal class SupplierInvoiceService(
                         base = line.base,
                         vat = line.vat,
                         authorizedExcess = line.authorizedExcess,
+                        rubro = line.rubro,
+                        currency = line.currency,
+                        rate = line.rate?.setScale(RATE_SCALE)?.toPlainString(),
+                        amountForeign = line.amountForeign,
                     )
                 },
             payments = if (PayPermissions.PAYMENT_READ in permissions) invoicePayments(jdbc, row.id) else null,
@@ -2347,6 +2435,8 @@ internal class SupplierInvoiceService(
                 vatCredit = row.vatCredit,
                 vatRate = row.vatRateBp,
                 currency = row.currency,
+                rate = row.rate?.setScale(RATE_SCALE)?.toPlainString(),
+                rateDate = row.rateDate,
                 total = row.total,
                 base = row.baseTotal,
                 vat = row.vatTotal,
@@ -2414,8 +2504,12 @@ internal class SupplierInvoiceService(
         private const val ROLE_VAT_CREDIT = "VAT_CREDIT"
         private const val ROLE_FUEL_IDP = "FUEL_IDP"
         private const val ORIGIN_LOCAL = "LOCAL"
+        private const val RATE_SCALE = 6
+        private const val ROLE_ADVANCES = "ADVANCES"
+        private const val USD = "USD"
         private const val ATTACHED = "ATTACHED"
         private const val SUPPORT_FILE_ID = "supportFileId"
+        private const val CURRENCY_FIELD = "currency"
         private const val SUPPORT_SUPPLIER = "SUPPLIER"
         private const val SUPPORT_STATUS = "STATUS"
         private const val SUPPORT_OWNER = "OWNER"
@@ -2430,6 +2524,7 @@ internal class SupplierInvoiceService(
         private const val ADVANCE_DATE = "DATE"
         private const val ADVANCE_BALANCE = "BALANCE"
         private const val ADVANCE_ACCOUNT = "ACCOUNT"
+        private const val ADVANCE_IMPORT = "IMPORT"
 
         /** BR-PAY-008, BR-PAY-041: the documents that give no IVA credit, whatever the supplier's regime. */
         private val NO_VAT_TYPES = setOf(InvoiceDteType.FPEQ, InvoiceDteType.NOFEL)
@@ -2482,7 +2577,8 @@ internal class SupplierInvoiceService(
         private const val COLUMNS =
             "id, number, status, supplier_id, supplier_nit, supplier_name, dte_type, dte_type_inferred, dte_series, dte_number, " +
                 "dte_authorization, invoice_date, due_date, stock_date, branch_id, " +
-                "cost_center_id, business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, currency, total, base_total, " +
+                "cost_center_id, business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, currency, rate, rate_date, " +
+                "total, base_total, " +
                 "vat_total, idp, line_count, notes, isr_mode, isr_base, entry_id, void_reason, voided_at, voided_by, current_round_id, " +
                 "differences_fingerprint, " +
                 "posted_at, posted_by, discard_reason, discarded_at, discarded_by, support_file_id, support_reviewed_at, " +

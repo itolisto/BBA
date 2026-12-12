@@ -274,6 +274,8 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 |---|---|---|---|---|
 | UC-PAY-008 | Prepare a supplier payment | `POST /api/v1/supplier-payments` | `payment.prepare` | BR-PAY-006, BR-PAY-013, BR-PAY-014, BR-PAY-015, BR-PAY-016, BR-PAY-017, BR-APR-001, BR-APR-005, BR-SUP-003, BR-TRE-002, BR-NUM-002, BR-PAY-045 |
 | UC-PAY-020 | Prepare a payment to SAT: a month's withholdings, or since slice 14h another tax | `POST /api/v1/sat-payments` | `payment.prepare` | BR-PAY-027, BR-PAY-030, BR-PAY-005, BR-APR-001, BR-NUM-002; A1, another tax (`IMPUESTO`), built with slice 14h, 2026-12-11 (TC-PAY-020-06, TC-PAY-020-07, `SatTaxPaymentApiTest`) |
+| UC-PAY-038 | Read the payment settings | `GET /api/v1/payment-settings` | `payment.read` | BR-PAY-043 |
+| UC-PAY-039 | Change the payment settings | `PUT /api/v1/payment-settings` | `payment_setting.update` | BR-PAY-043 |
 
 ### Accountant Use Cases
 
@@ -400,6 +402,8 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 **Revision 12c, the waiting invoice (slice 12c stage 3, list approved by the user 2026-12-07; BR-PAY-021, BR-PAY-023):** `status` filters and answers five values: `CONTABILIZADA`, `ANULADA`, `PENDIENTE_AUTORIZACION` (it waits for the authorisation of its differences), `DIFERENCIA_RECHAZADA` (its differences were rejected; it waits for its order's revision) and `DESCARTADA` (discarded, terminal). A waiting or discarded invoice has no entry (`entry` `null`), `balance` 0 and is never `open`. Web (stage 5): the chips "Por autorizar" and "Diferencia rechazada". Tested by TC-PAY-003-40.
 
 **Revision 14b stage 2 (BR-PAY-041):** each item also answers `support` (`{ contentType, size, download, reviewedBy, reviewedAt }`, null on a DTE), and the filter `supportPending` (`true`: the live `NOFEL` invoices whose support waits for its review, the chip "Soporte por revisar"; `false`: the others; through `supplier_invoice_support_pending_idx`).
+
+**Revision 16b (slice 16b stage 2, 2026-12-11; the approved list `16-v231.md`, gap G-28; BR-PUR-016, BR-PUR-022, BR-PAY-009 and BR-PAY-010 as revised, BR-INT-003, BR-INT-014; provisional on the import cost account, a-52 a):** an invoice of a supplier from abroad (`EXTERIOR`) is accepted, as an import document in US dollars: the body takes `"currency": "USD"`, every line has `kind` `IMPORTACION` with its `rubro` (`MERCADERIA`, naming its `productId`, or `FLETE_INTERNACIONAL`, `SEGURO`, `DAI`, `AGENTE_ADUANERO`, `TRANSPORTE_LOCAL`, `IMPUESTOS_NO_RECUPERABLES`, `OTROS_COSTOS`, naming none and no account), `quantity` in thousandths and `unitPrice` in dollar cents (E2: `rubro` required for `IMPORTACION` and refused on any other kind, `productId` required for `MERCADERIA` and refused for a cost, a local supplier's `currency` `USD` is `NOT_ALLOWED_VALUE`, an `IMPORTACION` line in a `GTQ` document is `NOT_ALLOWED_VALUE` on `lines` (a local supplier's import costs come with slice 16c), and a supplier from abroad's `dteType` other than `NOFEL`, which cites its support as BR-PAY-041 says). E21 is lifted for such a document only: any other document of a supplier from abroad, and one in `GTQ`, is still `PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE`; E5 is lifted for it (a-41 a: no withholding on foreign goods). Step 5 reads the stored rate of the invoice date, or of the last of the 7 days before it, `FOR SHARE` (`ledger.api.ExchangeRates.share`), and refuses the document without one: **E27** `PAY_RATE_MISSING` (422, `params.date`). Each line's quetzal amount is its dollar amount (quantity x unit price / 1000, to the cent) times the rate, rounded half up once per line (the generated `amount`, a-49 a), with no IVA; the line keeps `currency`, `rate` and `amountForeign`, and the invoice its `currency`, `rate` and `rateDate`; the total is the sum in quetzales, the balance is owed and paid in quetzales. Step 9's entry debits each import line's base to the account the role `ADVANCES` names (a-52 a; E11 when it names none) and credits the supplier from abroad's payables (`SUPPLIERS_FOREIGN`); no stock moves (the goods enter at the import's close, slice 16d). The supplier's NIT column holds its tax id abroad. An import line applies no advance (`PAY_ADVANCE_NOT_ALLOWED`, `reason` `IMPORT`; the liquidation is slice 16c's) and a purchase order has no import line. The void is as any invoice's; the rate it cited cannot be voided while it is posted (UC-INT-018 E5). The file, its DUCA and the rate fixed by the DUCA's date are slice 16c's. Tests TC-PAY-003-80..83.
 
 **Revision 14c-1 stage b (2026-12-11; BR-PAY-032, BR-PAY-013):** each row carries `payable` (the total less what an advance pays) and its `advance` `{ id, number, applied, isr }` or null; `balance` and the open filter count the payable part, so an invoice an advance pays whole is never open (TC-PAY-003-59).
 
@@ -935,6 +939,10 @@ The test cases of the changes this increment makes to built use cases are writte
 | TC-PAY-003-64 | A supplier in mode `MANUAL` (BR-PAY-046) | A supplier withheld `MANUAL`, verified; its advance of 500 000 | An invoice of 1 120 000 with IVA naming it; a payment of the rest | `201`; `201` | `advance.isr` 50 000 (the suggestion, whatever the mode), `isr.suggested` 0; the withholding's amount and suggestion 50 000; the payment's ISR 0; no drift | api |
 | TC-PAY-003-65 | The advance panel applies an open advance on screen (E24, BR-PAY-032; slice 14c-1 stage d) | An advance of 150 000 to the seeded supplier, paid | The accountant picks the supplier on "Nueva factura", one expense line of 112 000, "Aplicar anticipo" | The invoice posts applying 112 000 | The panel names the advance with nothing chosen; "Se aplican Q 1,120.00"; the preview has no payables line; the confirmation names the advance; the advance's page shows 112 000 applied, 38 000 of balance and the invoice | e2e |
 | TC-PAY-003-66 | Independent of the open advance on screen (E24, N-13 a; slice 14c-1 stage d) | An advance of 150 000 to the seeded supplier, paid | The accountant's invoice of 56 000 posted with nothing chosen; then "Independiente del anticipo" | The form refuses before confirming; then the invoice posts whole to the payables | "Elija si la factura aplica un anticipo..."; no confirmation; the preview credits 211010101; the invoice's page "Independiente del anticipo del proveedor", balance Q 560.00; the advance keeps 1,500.00 and names no invoice | e2e |
+| TC-PAY-003-80 | A supplier from abroad's import document posts in quetzales at the stored rate (revision 16b, BR-PUR-016, BR-PUR-022) | An `EXTERIOR` supplier with its foreign tax id; a NOFEL support; the rate 7.65 of the invoice date, and in another case of 3 days before | A USD document of a goods line and a freight line, then another dated 3 days after the rate | `201`; the second one at the earlier rate | each line's amount = round(USD cents x rate), the total their sum, `rate`, `rateDate`, `amountForeign` kept; the entry debits the role `ADVANCES` and credits `SUPPLIERS_FOREIGN`; no stock movement; `supplierNit` is the tax id abroad | api |
+| TC-PAY-003-81 | The refusals of a foreign document (E2, E5 lifted, E21, E27) | A local supplier; a foreign one; no rate stored | `USD` for a local supplier; an import line in a GTQ document; `FACT` for a foreign one; a GTQ document for a foreign one; a goods line of a cost rubro with a product; a document with no stored rate within 7 days; an advance on an import line | `400 VALIDATION_FAILED` with field errors; `422 PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE`; `422 PAY_RATE_MISSING` with `date`; `422 PAY_ADVANCE_NOT_ALLOWED` | nothing stored, no number taken | api |
+| TC-PAY-003-82 | The rate is voided only while no posted invoice converted at it (UC-INT-018 E5) | A posted USD invoice at a rate | Another person voids the rate; the invoice is voided; the rate is voided again | `409 INT_RATE_IN_USE` with `document`; then `200` | the invoice keeps its rate after the void | api |
+| TC-PAY-003-83 | The database keeps a foreign invoice (BR-PUR-022) | A posted USD invoice | As the owner: a USD invoice with no rate, with an IVA credit, a GTQ line on it, a line with a rate that is not the invoice's, an import line with a product on a cost rubro, a void of the rate it cites | Each refused | `supplier_invoice_foreign_ck`, `supplier_invoice_line_import_ck`, `supplier_invoice_lines_agree`, `exchange_rate_foreign_invoice_tg` | api |
 | TC-PAY-003-63 | No ISR withheld at the application without the verified fiscal profile (E26) | A supplier withheld `AUTO`, its fiscal profile not verified; its paid advance | An invoice of 1 120 000 with IVA naming it | `422 PAY_SUPPLIER_FISCAL_NOT_VERIFIED` | No invoice; the advance's balance unchanged | api |
 | TC-PAY-003-62 | The database keeps the application | Two posted invoices applying one advance of 500 000 (300 000 whole, 200 000 of 400 000); an ISR supplier's invoice withholding at the application | As the owner role: change the applied part (guard on); with the BEFORE guards off, each at a time: an ISR on an invoice with no mode; the applied part off the payables line; the advance's branch; its kind; an application that takes it below 0; the withholding's line; the withholding annulled while its invoice is posted; the 400 000 invoice posted again after the other gave back 100 000; the advance's account moved; the advance unpaid with its payment's line moved away; an ISR suggested on the line of a payment of an applied invoice | Refused by `supplier_invoice_guard`, `supplier_invoice_advance_ck`, `supplier_invoice_entry_agrees` (the first credit), `advance_agrees` (branch, kind, balance), `isr_withholding_invoice_source_ck`, `supplier_invoice_entry_agrees` (the withholding), each with its own text: `supplier_invoice_advance_applies` ("it applies 200000 of an advance that held 300000"), `supplier_invoice_entry_agrees` (the advance's and the ISR's lines), `advance_agrees` ("so it stays paid"), `supplier_invoice_payments_hold` (W3: "its payment withholds none") | Nothing changed; no drift | api |
 
@@ -1376,6 +1384,8 @@ The detail (UC-PAY-007) adds `lines` `[{ lineNo, invoice: { id, number, dteSerie
 
 **Description:** Returns the payment with its lines (each invoice with its balance now), its round, its entry and reversal, and, while it is pending and for who holds `payment.prepare` or `payment.approve`, the supplier's bank details (`payee`; user decision 2026-11-23). The page shows the header (Número, Proveedor, Cuenta bancaria and its ledger account, Método, Referencia, Fecha, Beneficiario, Observaciones, Total, Estado), the lines (Factura (CMP and serie-número, a link for a user with `supplier_invoice.read`), Fecha, Vence, Total, Saldo, Monto aplicado), the timeline (Preparado por, Aprobado or Rechazado por, with when and a rejection's reason), the entry's and the reversal's numbers as links (for a user with `journal.read`), a void's reason, who and when, and the actions the user may take in the payment's status: "Aprobar" and "Rechazar" (pending, `payment.approve`; UC-PAY-009, UC-PAY-011), "Anular pago" (posted, `payment.void`; UC-PAY-010). For the preparer, "Aprobar" and "Rechazar" are shown disabled with "Usted preparó este pago" (BR-APR-002), and "Anular pago" disabled with "Usted preparó este pago: debe anularlo otra persona." (BR-APR-007, UC-PAY-010 E9). While pending, the payee's bank details are shown, to the treasurer and the approver, with a "Datos bancarios verificados" tag or a warning when they are not verified; a reader with `payment.read` only (`CONTADOR`, `AUDITOR`) sees the payment without them.
 
+
+**Revision 14b-5** (2026-12-11; BR-PAY-043): a line of kind `AJUSTE` carries `adjustment` (`account`, `side`, `description` and the dimensions) and no invoice and no advance; `payee` carries `bankCode` and `bankAccount` too, and `lineCount` counts the adjustments.
 | Field | Value |
 |---|---|
 | Primary Actor | Payables reader |
@@ -1484,6 +1494,8 @@ The detail (UC-PAY-007) adds `lines` `[{ lineNo, invoice: { id, number, dteSerie
 
 **Lock order:** the invoices `FOR NO KEY UPDATE` in id order → the supplier `FOR NO KEY UPDATE` → (since slice 14c-1) the advances `FOR NO KEY UPDATE` in id order → the bank account `FOR SHARE` → the `PAG` counter ("Entities", "The payments' lock order").
 
+**Revision 14b-5** (2026-12-11; BR-PAY-042, BR-PAY-043, the 14-rest list's build stage 6, taken under the user's standing decision of 2026-12-11): the body may carry `adjustments`, at most 30 treasury adjustment lines, each `{ accountId, side: DEBITO|CREDITO, description (5 to 200, one line), amount (1 to 1 000 000 000 000 cents), branchId?, costCenterId?, businessLineId?, projectId? }`, besides the 1 to 50 `lines` (a `lines` item of kind `AJUSTE` is refused); a payment needs at least one invoice or advance line, and its `lineCount` (lines plus adjustments) is at most 100. The lines are stored and posted in the order invoices and advances, adjustment debits, adjustment credits; the bank is paid `bankAmount` = the total less the ISR plus the advances and the adjustment debits less the adjustment credits, which must be above 0 (E19); `total` stays what the invoice lines apply. The method `TRANSFERENCIA` is no longer accepted on a new payment (`VALIDATION_FAILED` on `method`, `NOT_ALLOWED_VALUE`; legacy payments keep it); an `ACH` needs the payee's bank code to differ from the paying account's, an `ELECTRONICO` payment the same code, and either bank with no code fits neither (E18). The adjustments' accounts are checked as an expense line's (BR-PAY-009: an active posting account that no system role, no subledger group, no bank account and no item names) and outside the groups of the payment settings (UC-PAY-038) (E17). The payee fingerprint is unchanged by the bank code: it is checked on its own, again at the approval.
+
 **Revision 14c-1** (2026-12-11; BR-PAY-045, BR-PAY-006 as revised): a line has a `kind`, `APLICACION` (the default: an invoice, as before) or `ANTICIPO`: an advance of the payment's supplier (UC-PAY-029), of kind `PROVEEDOR` or `IMPORTACION`, `PENDIENTE_PAGO` and named by no other payment pending approval, paid whole (its `amount` equals the advance's); it names no invoice and no ISR. The payment's `total` stays what it applies to payables (the `APLICACION` lines, 0 for a payment of advances alone) and the bank pays `bankAmount` = total − ISR + the advances. Steps 4 and 5 lock the advances after the supplier; step 7 checks the payment date is not before any advance's date. Prepared, the advance stays `PENDIENTE_PAGO` until the approval (UC-PAY-009).
 
 **Revision 14b stage 1** (2026-12-11; BR-PAY-006, BR-PAY-016 and BR-PAY-029 as revised, BR-TRE-018, the 14-rest list's decisions taken under the user's standing decision of 2026-12-11): the reference is optional for `ACH` and `ELECTRONICO` (A6: the bank answers its number after the payment is made, and it is completed by UC-PAY-025); a cheque and a legacy `TRANSFERENCIA` still require it. A reference given is claimed in the bank reference registry (`treasury.api.BankReferences`, BR-TRE-018) after the bank account is checked and before the counter (step 8): once per bank account and kind of voucher among the live documents of every module (E14). The lot is never given here (UC-PAY-025 only).
@@ -1587,6 +1599,12 @@ The detail (UC-PAY-007) adds `lines` `[{ lineNo, invoice: { id, number, dteSerie
 | 1 | System | Under the supplier's and the advances' locks: an advance of another supplier (`params.reason` `SUPPLIER`) or an employee's (`KIND`, slice 14c-2) answers `PAY_ADVANCE_NOT_ALLOWED`; one that is not `PENDIENTE_PAGO` (already paid, or cancelled) answers `PAY_ADVANCE_STATUS_INVALID` with `params.status` and `params.advance` (its number). An unknown advance is E3 (`REFERENCE_NOT_FOUND` on `lines[i].advanceId`); an amount other than the advance's whole is E2 (`OUT_OF_RANGE` with `min` and `max` the advance's amount) |
 
 **E16: The advance is in another pending payment** (at Step 5, since slice 14c-1) `PAY_ADVANCE_IN_USE` (409) (BR-PAY-045)
+
+**E17: An adjustment's account cannot take it** (at Step 5, since slice 14b-5) `PAY_ADJUSTMENT_ACCOUNT_NOT_ALLOWED` (422) with `params.line` (the adjustment's position in `adjustments`, from 1) and `params.reason` (`NOT_POSTING`, `INACTIVE`, `SYSTEM_ROLE`, `HELD`, `GROUP`); a dimension the account requires and the line lacks is `VALIDATION_FAILED` on `adjustments[i].costCenterId`, `businessLineId` or `projectId` (BR-PAY-043)
+
+**E18: The banks do not fit the method** (at Step 5, since slice 14b-5) `PAY_DESTINATION_BANK` (422) with `params.method` and `params.reason` `UNKNOWN`, `SAME` or `DIFFERENT` (BR-PAY-042)
+
+**E19: The bank would be paid nothing** (at Step 7, since slice 14b-5) `PAY_BANK_AMOUNT_NOT_POSITIVE` (422): the total less the ISR plus the advances and the adjustment debits less the adjustment credits is not above 0 (BR-PAY-018, BR-PAY-043)
 
 | Step | Actor/System | Action |
 |---|---|---|
@@ -1694,6 +1712,18 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 | TC-PAY-008-24 | An advance's line beside an invoice's (A7, slice 14c-1) | An invoice of 300 000; an advance of 500 000 `PENDIENTE_PAGO` | Prepare both; then a payment of an advance of 75 000 alone | `201` twice | `total` 300 000 and `bankAmount` 800 000; the kinds `APLICACION`, `ANTICIPO`; the second line's `advance` and `invoice` null; the invoice holds 300 000 pending; the advance stays `PENDIENTE_PAGO`; the alone payment's `total` 0 and `bankAmount` 75 000; C-004 without drift | api |
 | TC-PAY-008-25 | An advance's line refused (E2, E3, E15, E16) | An advance of 500 000; one of another supplier | Amount 400 000; a random advance; `invoiceId` and `isrAmount` on the line; `kind` `FONDO`; the advance twice; the other supplier's; a second payment while one is pending; after its approval; one rejected | `OUT_OF_RANGE`; `REFERENCE_NOT_FOUND`; two `NOT_ALLOWED_VALUE`; `NOT_ALLOWED_VALUE` on `kind` alone; `NOT_UNIQUE`; `PAY_ADVANCE_NOT_ALLOWED` `SUPPLIER`; `PAY_ADVANCE_IN_USE`; `PAY_ADVANCE_STATUS_INVALID`; after a rejection `201` | | api |
 | TC-PAY-008-26 | An advance paid whole from its page on screen (step 1 of the advance line; slice 14c-1 stage d) | An advance of 150 000 pending payment | The treasurer's "Pagar anticipo"; the bank and a reference; "Enviar a aprobación"; the finance manager approves | The payment is pending, then posted | The form opens with the advance checked, "Aplicado" Q 0.00, "Anticipos" and "Neto al banco" Q 1,500.00; the confirmation names the advances; the list's "Neto al banco" 1,500.00; the advance "Pagado" with its payment | e2e |
+| TC-PAY-008-30 | Adjustment lines move the bank amount and post their own lines (A8, BR-PAY-043) | An invoice of 100 00; a debit adjustment of 20 00 and a credit of 5 00 | Prepare; read; approve; void | `201`; `200` | `bankAmount` 115 00; the adjustment lines `AJUSTE` after the invoices' with their side and account; the entry's lines in order (invoice debit, adjustment debit, adjustment credit, bank credit), totals equal; the void reverses it | api |
+| TC-PAY-008-31 | An adjustment account that cannot take it (E17) | The bank account's ledger account of an inactive bank account, a system role's, a header, a posting account of a group the settings exclude | An adjustment on each | `422` | `PAY_ADJUSTMENT_ACCOUNT_NOT_ALLOWED` with `params.reason` `HELD`, `SYSTEM_ROLE`, `NOT_POSTING`, `GROUP` and `params.line`; no payment written | api |
+| TC-PAY-008-32 | The bank is paid more than nothing (E19) | An invoice of 100 00 | A credit adjustment of 100 00; of 99 99 | `422`; `201` | `PAY_BANK_AMOUNT_NOT_POSITIVE`; then the payment | api |
+| TC-PAY-008-33 | The destination bank fits the method (E18, BR-PAY-042) | Suppliers of the paying bank, of another bank and with no bank code | ACH to the same bank; to another; electronic to another; to the same; ACH to no code; a cheque | `422` or `201` | `PAY_DESTINATION_BANK` with `reason` `SAME`, `DIFFERENT`, `UNKNOWN`; the cheque has no destination | api |
+| TC-PAY-008-34 | A new payment is not by TRANSFERENCIA (BR-PAY-042) | | `method` `TRANSFERENCIA` | `400` | `NOT_ALLOWED_VALUE` on `method` | api |
+| TC-PAY-008-40 | The adjustment's account proof (BR-PAY-043) | An expense account; a bank's; a system role's; a header; a dimension value inactive; an account inactive | The proof function for each | | True only for the first; false for the others | api |
+| TC-PAY-008-41 | A required dimension the adjustment lacks (BR-PAY-043) | An expense account that requires a cost centre | The proof without and with it | | False, then true | api |
+| TC-PAY-008-42 | An adjustment line on an account that cannot take it is refused at its insert (BR-PAY-043) | A pending payment | An `AJUSTE` line on a bank's account and on a system role's, as the owner | Refused | `supplier_payment_adjustment_line_check` with the text of its check | api |
+| TC-PAY-008-43 | A new payment is not by TRANSFERENCIA, in the database (BR-PAY-042) | A pending payment | A copy by `TRANSFERENCIA` inserted as the owner | Refused | `supplier_payment_insert_check` with the text of its check | api |
+| TC-PAY-008-44 | The payment's line numbers and the settings' checks (BR-PAY-043) | | The two checks' definitions; a prefix of letters; a second settings row; a delete; a version jump | Refused | Lines up to 100; `payment_setting`'s guards with their texts | api |
+| TC-PAY-008-45 | The lines' agreement holds the adjustments (BR-PAY-043) | A pending payment's invoice | Hand-written payments: with 31 adjustments, with adjustments alone, a credit before a debit, a wrong bank amount, a wrong line count; two valid ones | Refused, or accepted | `supplier_payment_lines_agree` with the text of each check | api |
+| TC-PAY-008-46 | The line checks (BR-PAY-043) | A pending payment's invoice | A line of kind `FONDO`; an adjustment with an invoice, with a description of 3, with no side; an invoice line with an account | Refused | `supplier_payment_line_kind_ck`, `supplier_payment_line_target_ck`, `supplier_payment_line_description_ck` | api |
 
 ### UC-PAY-009: Approve a supplier payment
 
@@ -1824,6 +1854,10 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 
 **E16: The advance's account cannot take its debit** (at Step 7, since slice 14c-1) `PAY_ADVANCE_NOT_ALLOWED` (422) with `params.reason` `ACCOUNT` (BR-PAY-018, BR-JRN-015)
 
+**E17: An adjustment's account cannot take it now** (at Step 7, since slice 14b-5) `PAY_ADJUSTMENT_ACCOUNT_NOT_ALLOWED` (422), as UC-PAY-008 E17: the accounts read shared until the posting; the ledger exempts a payment's debits from the active and required-dimension checks (BR-JRN-015) and an adjustment copies nothing, so the database proves its debit's account itself at the approval (`supplier_payment_adjustment_guard`) (BR-PAY-043)
+
+**E18: The banks do not fit the method now** (at Step 6, since slice 14b-5) `PAY_DESTINATION_BANK` (422), as UC-PAY-008 E18, against the bank codes now (a supplier's bank changed after the preparation restarts its approval, BR-SUP-001) (BR-PAY-042)
+
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | The account the advance lives on (or the role's, at its first payment), read `FOR SHARE`, is not an active posting account or requires a dimension (the debit carries the advance's branch alone): answers `422` with `params.advance` and `params.account`; nothing changes. The ledger exempts a payment's debits because they copy their invoices' credit lines (BR-JRN-015); an advance's debit copies nothing, so the payment checks it itself |
@@ -1881,6 +1915,10 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 | TC-PAY-009-24 | An advance's line first, then an invoice with ISR | A posted payment whose line 1 pays an advance and line 2 an invoice of a supplier whose ISR is withheld | Read its entry; void it | The advance's debit, the invoice's debit, the ISR credit and the bank's credit of total - ISR + advance, in that order; the withholding on line 2; after the void the advance `PENDIENTE_PAGO`, the withholding `ANULADA` and the invoice's balance back | The C-004 drift empty | api |
 | TC-PAY-009-23 | The advance's account requires a dimension or is inactive (E16) | A prepared payment of an advance; the role's account set to require a cost centre | Approve it; then the requirement lifted | `422 PAY_ADVANCE_NOT_ALLOWED` with `reason` `ACCOUNT`; then `200` | The advance `PENDIENTE_PAGO` after the refusal | api |
 | TC-PAY-009-22 | No account for the advances (E15) | The role `ADVANCES` names no account; a prepared payment of an advance | Approve it | `422 PAY_SYSTEM_ACCOUNT_MISSING` with `role` `ADVANCES` | The advance `PENDIENTE_PAGO` | api |
+| TC-PAY-009-30 | The destination bank is checked again at the approval (E18, BR-PAY-042) | An ACH payment to a supplier of another bank, pending | The paying account's bank code is changed to the supplier's; the approval | `422` | `PAY_DESTINATION_BANK` with `params.reason` `SAME`; the payment stays pending | api |
+| TC-PAY-009-31 | An adjustment's account closed after the preparation (E17, BR-PAY-043) | A payment with a debit adjustment, pending | The adjustment's account is deactivated; the approval | `422` | `PAY_ADJUSTMENT_ACCOUNT_NOT_ALLOWED` with `params.reason` `INACTIVE` | api |
+| TC-PAY-009-40 | The database proves the adjustments at the approval (BR-PAY-043) | A payment with a debit adjustment, pending | The adjustment's account is deactivated; the status set to `CONTABILIZADO` as the owner | Refused | `supplier_payment_adjustment_guard` with the text of its check | api |
+| TC-PAY-009-41 | The entry's agreement holds the adjustment (BR-PAY-043) | A hand-written payment with one debit adjustment | Entries written by hand: the adjustment on another account, on another cost centre, with another total; the entry as the application writes it | Refused; accepted | `supplier_payment_entry_agrees` with the text of each check | api |
 
 ### UC-PAY-010: Void a supplier payment
 
@@ -4141,6 +4179,123 @@ A supplier gives back money of an advance it was paid (BR-PAY-031; 14-v231 decis
 
 ---
 
+### Slice 14b-5: the payment settings (designed and built 2026-12-11)
+
+The account groups an adjustment line of a supplier payment may not use (BR-PAY-043), kept per company in one row of `payment_setting` (`excluded_prefixes`, a list of account code prefixes; no row means the default 111, 112, 113, 211, 221 and 231, version 0, as `cash_setting` does). `purchasing` owns it; migration `pay_payment_adjustments`. It is read by `payment.read` and changed by `payment_setting.update` (`CONTADOR`, `ADMIN`; provisional).
+
+### UC-PAY-038: See the payment settings
+
+**Goal:** The accountant sees which account groups a payment's adjustment lines may not use.
+
+**Description:** Designed and built with slice 14b-5 (BR-PAY-043). Answers the company's row, or the default with version 0 when none was ever saved.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant, treasurer or finance manager |
+| Trigger | The dialog "Ajustes de pago" on the payments list, and the payment form's adjustment lines |
+
+**Preconditions:** Permission `payment.read`.
+
+**Postconditions (Success):** None; nothing is written.
+
+**Rules:** BR-PAY-043
+
+**Prototype:** V231 has no such setting; its adjustment lines refuse the bank's own accounts only (`institution115`, the payment modal).
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Ajustes de pago" (a dialog on the payments list) |
+| 2 | Web | Sends `GET /api/v1/payment-settings` |
+| 3 | System | Reads the company's row; answers `200` with `excludedPrefixes`, `version` (0 without a row), `updatedAt`, `updatedBy` and `ETag` |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (BR-APR-005) (`payment.read`).
+
+**E2: A query parameter** [api] `QUERY_PARAM_INVALID`.
+
+#### Alternative Flows
+
+**A1: No row yet**: the default prefixes, version 0, no `updatedAt`.
+
+#### API Endpoint
+
+`GET /api/v1/payment-settings` (`getPaymentSettings`): synchronous, no pagination.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-038-01 | The default and the saved row | A company that never saved; then one that did | `GET` | `200` with the six default prefixes and `ETag: "0"`; after UC-PAY-039, the saved ones and `ETag: "1"` | `version`, `updatedBy` | api |
+| TC-PAY-038-02 | Permission and parameters | A user without `payment.read`; a query parameter | `GET` | `403`; `400 QUERY_PARAM_INVALID` | | api |
+
+---
+
+### UC-PAY-039: Change the payment settings
+
+**Goal:** The accountant changes the account groups an adjustment line may not use.
+
+**Description:** Designed and built with slice 14b-5 (BR-PAY-043). Replaces the whole list; a list equal to the current one changes nothing and writes no audit event. Nothing already prepared changes: a pending payment is checked against the settings at its approval.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant or administrator |
+| Trigger | "Guardar" on "Ajustes de pago" |
+
+**Preconditions:** Permission `payment_setting.update`.
+
+**Postconditions (Success):** The row written or its version one up; one `audit_event` `payment_setting.update` (WARNING) with the lists before and after.
+
+**Rules:** BR-PAY-043
+
+**Prototype:** None.
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Edits the prefixes and saves |
+| 2 | Web | Sends `PUT /api/v1/payment-settings` with `{ "excludedPrefixes": ["111", …] }` and `If-Match` (`"0"` when never saved) |
+| 3 | System | Validates the body (E3: at most 20 prefixes of 1 to 9 digits, each once) and the version (E2) |
+| 4 | System | Locks the row `FOR UPDATE` (a first save inserts it); writes with a conditional update; inserts the audit event |
+| 5 | System | Answers `200` with the settings and `ETag` |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (BR-APR-005) (`payment_setting.update`).
+
+**E2: Stale or missing version** [api] `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+**E3: Invalid body** [api] `VALIDATION_FAILED`: no list, more than 20 prefixes, a prefix that is not 1 to 9 digits, a repeated prefix, an unknown field.
+
+#### Alternative Flows
+
+**A1: The same list**: answers `200` with the current settings and writes nothing.
+
+#### API Endpoint
+
+`PUT /api/v1/payment-settings` (`setPaymentSettings`): synchronous, `If-Match` required.
+
+**Error codes:** `VALIDATION_FAILED` (400), `AUTH_FORBIDDEN` (403), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-039-01 | Save, change, the same list | A company that never saved | A stale version; the list with `"0"`; the same list; another with `"1"` | `412`; `200`, `ETag: "1"`; `200` unchanged; `200`, `ETag: "2"` | one audit event per change, none for the same list | api |
+| TC-PAY-039-02 | Invalid bodies and permission | | No list; 21 prefixes; `"12a"`; a repeat; a user without the code | `400` with each field error; `403` | | api |
+| TC-PAY-039-03 | The settings dialog | The accountant | Adds the prefix `612` and saves; then types `11a` | The saved list and its version; the second text is refused in the dialog | Nothing saved by the second; an adjustment on a `612` account is refused through the API (TC-PAY-038-01) | e2e |
+
+---
+
 ### UC-PAY-030: See a supplier's statement of account
 
 **Goal:** A reader sees what the company owed a supplier at the start of a range, every invoice and payment of the range with the running balance, what it owes at its end and which invoices are still open.
@@ -4285,7 +4440,7 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 |---|---|
 | UC-PAY-001 | Implemented (backend and web); the 6c-2 changes (`balance` less posted payments, `pendingPayments`, `open`, the tag "Pagada") built 2026-11-23, backend and web |
 | UC-PAY-002 | Implemented (backend and web); the 6c-2 changes (`payments`, `pendingPayments`, the section "Pagos", "En pagos pendientes", "Pagada") built 2026-11-23, backend and web; revision 12c (BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2 |
-| UC-PAY-003 | Implemented (backend and web); since slice T-SUP stage 2 (2026-12-08) E21 refuses a supplier from abroad (TC-PAY-003-46); quantity 1 by default and the lines table's widths revised 2026-11-23; since 10b (2026-11-28): the backend's parser and record are shared with `purchasing.api.SupplierInvoices` (`SupplierInvoiceParser`, `SupplierInvoiceService.record`; every TC-PAY-003 unchanged), the web form is `bba-invoice-form` of `@bba/widgets`, moved, not copied (purchasing's page is its header around it, its e2e specs unchanged), the order-billed lines' product box now shows disabled, and the duplicate's link of `PAY_DUPLICATE_INVOICE` shows only for `supplier_invoice.read`; E17 (a DTE authorisation once among the live invoices, BR-PAY-002 as widened by the user) backend 2026-11-28, fix round of 10b (TC-PAY-003-32, TC-PAY-003-33; every earlier TC-PAY-003 unchanged), web 2026-11-28 (the shared form `bba-invoice-form` names the invoice and links to it for `supplier_invoice.read` when `params.invoice` is given; no e2e test, the race and a second hand record are api tests); slice 12a stage 3 (2026-12-02): the accounts of catalogue nodes and products controlled (BR-INV-015) through `ledger.api.ControlledAccounts`, answered by `inventory` (E3, TC-PAY-003-35); revision 12b built 2026-12-03 (an inventory line on its product's fixed account and business line, `inventory.api.ItemAccounts.fixInventory`, the check `supplier_invoice_line_inventory_tg`; TC-PAY-003-36, TC-PAY-003-37); revision 12a-2 (a product not for purchase or for sale, BR-INV-017) backend implemented 2026-12-03, stage 2, the pickers filtered; revision 12c (presentation and factor, BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2; the advance panel of `bba-invoice-form` ("Aplicar anticipo" or "Independiente del anticipo", E24, E25), on purchasing's form, "Registrar factura y pagar" (no payment when the advance pays the whole invoice) and integrations' DTE record, web 2026-12-11 (slice 14c-1 stage d; e2e TC-PAY-003-65, TC-PAY-003-66; the invoice's page shows the advance applied or "Independiente") |
+| UC-PAY-003 | Implemented (backend and web); since slice 16b (2026-12-11, backend: foreign USD import documents, TC-PAY-003-80..83; the foreign document's form is not built, the web shows the lines' rubro and dollar amount); since slice T-SUP stage 2 (2026-12-08) E21 refuses a supplier from abroad (TC-PAY-003-46); quantity 1 by default and the lines table's widths revised 2026-11-23; since 10b (2026-11-28): the backend's parser and record are shared with `purchasing.api.SupplierInvoices` (`SupplierInvoiceParser`, `SupplierInvoiceService.record`; every TC-PAY-003 unchanged), the web form is `bba-invoice-form` of `@bba/widgets`, moved, not copied (purchasing's page is its header around it, its e2e specs unchanged), the order-billed lines' product box now shows disabled, and the duplicate's link of `PAY_DUPLICATE_INVOICE` shows only for `supplier_invoice.read`; E17 (a DTE authorisation once among the live invoices, BR-PAY-002 as widened by the user) backend 2026-11-28, fix round of 10b (TC-PAY-003-32, TC-PAY-003-33; every earlier TC-PAY-003 unchanged), web 2026-11-28 (the shared form `bba-invoice-form` names the invoice and links to it for `supplier_invoice.read` when `params.invoice` is given; no e2e test, the race and a second hand record are api tests); slice 12a stage 3 (2026-12-02): the accounts of catalogue nodes and products controlled (BR-INV-015) through `ledger.api.ControlledAccounts`, answered by `inventory` (E3, TC-PAY-003-35); revision 12b built 2026-12-03 (an inventory line on its product's fixed account and business line, `inventory.api.ItemAccounts.fixInventory`, the check `supplier_invoice_line_inventory_tg`; TC-PAY-003-36, TC-PAY-003-37); revision 12a-2 (a product not for purchase or for sale, BR-INV-017) backend implemented 2026-12-03, stage 2, the pickers filtered; revision 12c (presentation and factor, BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2; the advance panel of `bba-invoice-form` ("Aplicar anticipo" or "Independiente del anticipo", E24, E25), on purchasing's form, "Registrar factura y pagar" (no payment when the advance pays the whole invoice) and integrations' DTE record, web 2026-12-11 (slice 14c-1 stage d; e2e TC-PAY-003-65, TC-PAY-003-66; the invoice's page shows the advance applied or "Independiente") |
 | UC-PAY-004 | Implemented (backend and web); E4 and E12 built 2026-11-23 (increment 6c-2; the web offers "Anular factura" only while nothing is paid or pending); BR-INV-012 widened by the user 2026-11-25 (a voided sale after the purchase no longer blocks its void, `V20261125100100__inv_void_undone_any_document`; TC-PAY-004-12, in `integrations`); E13, whoever recorded it cannot void it (BR-APR-007, `JRN_VOID_BY_AUTHOR`, application and database), built 2026-11-25, committed 41155f2; revision 12b: the void mirrors the item's accounts (TC-PAY-004-16, 2026-12-03) |
 | UC-PAY-005 | Implemented (backend and web); slice 11b (designed 2026-12-01, web built 2026-12-01, stage 2): the chart "Antigüedad" of the buckets from `totals` (step 5), a `bba-card` under the tiles and outside their `.no-print` row, so it prints with the report; drawn only when the answer has rows; the title "Antigüedad de {proveedor}" with a supplier filter; the series built by `agingSeries` (`invoice-rules.ts`); e2e TC-PAY-005-08 in `web/e2e/pay.supplier-invoices.spec.ts` (the second seeded supplier's invoice dated 75 days back, 45 days overdue); print (A3, TC-PAY-005-07) added 2026-11-23; the payments' clause and "Pagar" built 2026-11-23 (increment 6c-2) |
 | UC-PAY-006 | Implemented (backend and web) 2026-11-23 (increment 6c-2) |
@@ -4301,6 +4456,8 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-035 | Implemented (backend and web) 2026-12-11 (slice 14b stage 2; `InvoiceSupportApiTest`, TC-PAY-035-01, TC-PAY-035-02; the support's picker in the invoice form) |
 | UC-PAY-036 | Implemented (backend and web) 2026-12-11 (slice 14b stage 2; TC-PAY-036-01..03; the nightly release `InvoiceSupportCleanup`, off in tests) |
 | UC-PAY-037 | Implemented (backend and web) 2026-12-11 (slice 14b stage 2; TC-PAY-037-01..03, e2e TC-PAY-037-04 in `web/e2e/pay.invoice-support.spec.ts`) |
+| UC-PAY-038 | Backend and web implemented 2026-12-12 (slice 14b-5; TC-PAY-038-01, the settings dialog on the payments list) |
+| UC-PAY-039 | Backend and web implemented 2026-12-12 (slice 14b-5; TC-PAY-039-01, TC-PAY-039-02, e2e TC-PAY-039-03 in `web/e2e/pay.payment-settings.spec.ts`, written, not run) |
 | UC-PAY-030 | Implemented (backend and web) 2026-12-07 (slice 15a stages 2 and 3; the e2e spec `pay.supplier-statement.spec.ts` written, not run); a payment of advances alone left out, 2026-12-11 (slice 14c-1 stage a; TC-PAY-030-05) |
 | UC-PAY-016 | Backend implemented 2026-12-10 (slice 14a stage 2); the list with its summary of what is pending to SAT (TC-PAY-016-02..05); web implemented 2026-12-10 (slice 14a stage 4: "Retenciones ISR", `isr-withholdings-page.ts`; e2e TC-PAY-016-01 written, not run) |
 | UC-PAY-017 | Backend implemented 2026-12-10 (slice 14a stage 2); `@RequiresPermission` is `isr_withholding.update` (checked again in the service), the controller adds `payment.read` (TC-PAY-017-02..04; tested with a withholding in a payment to SAT too, stage 3); web implemented 2026-12-10 (slice 14a stage 4: the dialog "Registrar constancia", `certificate-dialog.ts`; e2e TC-PAY-017-01 written, not run) |

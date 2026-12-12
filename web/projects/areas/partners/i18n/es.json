@@ -242,6 +242,7 @@
       "currency": "Moneda",
       "paymentMethod": "Método de pago",
       "bankName": "Banco",
+      "bankCode": "Banco de la lista",
       "bankAccountType": "Tipo de cuenta",
       "bankAccountNumber": "Número de cuenta",
       "beneficiary": "Beneficiario",
@@ -283,6 +284,20 @@
         "ACH": "ACH",
         "CHEQUE": "Cheque",
         "ELECTRONICO": "Pago electrónico"
+      },
+      "bankCode": {
+        "BI": "Banco Industrial",
+        "BAC": "BAC Credomatic",
+        "GYT": "G&T Continental",
+        "INTERNACIONAL": "Banco Internacional",
+        "BANRURAL": "Banrural",
+        "BANTRAB": "Bantrab",
+        "PROMERICA": "Banco Promerica",
+        "AGROMERCANTIL": "Banco Agromercantil",
+        "VIVIBANCO": "Vivibanco",
+        "CITIBANK": "Citibank",
+        "INTERBANCO": "Interbanco",
+        "AZTECA": "Banco Azteca"
       },
       "bankAccountType": {
         "MONETARIA": "Monetaria",

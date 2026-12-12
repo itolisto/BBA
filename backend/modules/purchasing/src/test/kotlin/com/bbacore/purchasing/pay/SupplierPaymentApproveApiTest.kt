@@ -196,11 +196,11 @@ class SupplierPaymentApproveApiTest : AbstractApiTest() {
     fun `TC-PAY-009-05 the supplier or its bank details changed since`() {
         val d = desk()
         val c = d.c
-        val changed = c.supplier(method = "TRANSFERENCIA", bankVerified = true)
-        val unverified = c.supplier(method = "TRANSFERENCIA", bankVerified = true)
+        val changed = c.supplier(method = "ELECTRONICO", bankVerified = true)
+        val unverified = c.supplier(method = "ELECTRONICO", bankVerified = true, bankCode = "BAC")
         val first =
             d.prepared(
-                d.body(listOf(d.invoiceOf(10_000, supplier = changed) to 10_000L), supplier = changed, method = "TRANSFERENCIA"),
+                d.body(listOf(d.invoiceOf(10_000, supplier = changed) to 10_000L), supplier = changed, method = "ELECTRONICO"),
             )
         val second =
             d.prepared(d.body(listOf(d.invoiceOf(10_000, supplier = unverified) to 10_000L), supplier = unverified, method = "ACH"))
@@ -434,9 +434,9 @@ class SupplierPaymentApproveApiTest : AbstractApiTest() {
             auditEvents(c.tenant, "journal_entry.post").count { it.entityId == d.entryOf(id)["id"] },
         )
         // BR-PAY-020: the payee approved, its account number masked to its last four characters.
-        val banked = c.supplier(method = "TRANSFERENCIA", bankVerified = true)
+        val banked = c.supplier(method = "ELECTRONICO", bankVerified = true)
         val paid =
-            d.posted(d.body(listOf(d.invoiceOf(10_000, supplier = banked) to 10_000L), supplier = banked, method = "TRANSFERENCIA"))
+            d.posted(d.body(listOf(d.invoiceOf(10_000, supplier = banked) to 10_000L), supplier = banked, method = "ELECTRONICO"))
         val payee = checkNotNull(auditEvents(c.tenant, "supplier_payment.approve").single { it.entityId == UUID.fromString(paid) }.after)
         val supplier = c.query("SELECT legal_name, bank_name, bank_account_number FROM supplier WHERE id = ?", banked).single()
         val number = supplier["bank_account_number"].toString()
@@ -451,13 +451,13 @@ class SupplierPaymentApproveApiTest : AbstractApiTest() {
         // BR-PAY-020 (security review of 6c-2, L1): approval is tied to the bank details the payment was prepared for.
         val d = desk()
         val c = d.c
-        val moved = c.supplier(method = "TRANSFERENCIA", bankVerified = true)
-        val termsOnly = c.supplier(method = "TRANSFERENCIA", bankVerified = true)
+        val moved = c.supplier(method = "ELECTRONICO", bankVerified = true)
+        val termsOnly = c.supplier(method = "ELECTRONICO", bankVerified = true)
         val first =
-            d.prepared(d.body(listOf(d.invoiceOf(10_000, supplier = moved) to 10_000L), supplier = moved, method = "TRANSFERENCIA"))
+            d.prepared(d.body(listOf(d.invoiceOf(10_000, supplier = moved) to 10_000L), supplier = moved, method = "ELECTRONICO"))
         val second =
             d.prepared(
-                d.body(listOf(d.invoiceOf(10_000, supplier = termsOnly) to 10_000L), supplier = termsOnly, method = "TRANSFERENCIA"),
+                d.body(listOf(d.invoiceOf(10_000, supplier = termsOnly) to 10_000L), supplier = termsOnly, method = "ELECTRONICO"),
             )
         val editor = d.person("supplier.read", "supplier.update")
         val reviewer = d.person("supplier.read", "supplier.review")
@@ -486,12 +486,12 @@ class SupplierPaymentApproveApiTest : AbstractApiTest() {
         // The way out is a rejection and a new preparation, for the payee as it is now.
         d.reject(first).andExpect(status().isOk)
         val again =
-            d.prepared(d.body(listOf(d.invoiceOf(10_000, supplier = moved) to 10_000L), supplier = moved, method = "TRANSFERENCIA"))
+            d.prepared(d.body(listOf(d.invoiceOf(10_000, supplier = moved) to 10_000L), supplier = moved, method = "ELECTRONICO"))
         d.approved(again)
         // A payment prepared before the fingerprint was kept (none stored) is refused too: the check fails closed.
         val legacy =
             d.prepared(
-                d.body(listOf(d.invoiceOf(10_000, supplier = termsOnly) to 10_000L), supplier = termsOnly, method = "TRANSFERENCIA"),
+                d.body(listOf(d.invoiceOf(10_000, supplier = termsOnly) to 10_000L), supplier = termsOnly, method = "ELECTRONICO"),
             )
         // Such a row cannot be written any more (the insert check, and the guard freezes the column), so the owner writes it with the
         // guard off inside one transaction: DDL is transactional, so no other session ever sees the guard disabled.

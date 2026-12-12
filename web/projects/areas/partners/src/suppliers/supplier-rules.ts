@@ -55,6 +55,7 @@ export const SENSITIVE_FIELDS = [
   'country',
   'foreignTaxId',
   'bankName',
+  'bankCode',
   'bankAccountType',
   'bankAccountNumber',
   'beneficiary',
@@ -227,7 +228,7 @@ export const SUPPLIER_MARK_RULES: readonly MarkRule[] = [
     mark: 'fiscalVerified',
     clearedBy: ['nit', 'country', 'foreignTaxId', 'legalName', 'isrRegime', 'isrWithholdingMode', 'isrPaidDirectly', 'vatRegime']
   },
-  { mark: 'bankVerified', clearedBy: ['bankName', 'bankAccountType', 'bankAccountNumber', 'beneficiary', 'paymentMethod'] }
+  { mark: 'bankVerified', clearedBy: ['bankName', 'bankCode', 'bankAccountType', 'bankAccountNumber', 'beneficiary', 'paymentMethod'] }
 ];
 
 export type InvoiceStatus = SupplierInvoiceResponse['status'];

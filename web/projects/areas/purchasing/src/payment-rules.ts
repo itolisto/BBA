@@ -25,7 +25,8 @@ export const PAYMENT_TONE: Readonly<Record<PaymentStatus, StatusTone>> = {
 };
 
 /** BR-PAY-006: the four methods, in the order of the prepare page's select. */
-export const PAYMENT_METHODS: readonly PaymentMethod[] = ['CHEQUE', 'TRANSFERENCIA', 'ACH', 'ELECTRONICO'];
+/** Since slice 14b-5 (BR-PAY-042) TRANSFERENCIA is no longer chosen on a new payment; a legacy payment keeps it. */
+export const PAYMENT_METHODS: readonly PaymentMethod[] = ['CHEQUE', 'ACH', 'ELECTRONICO'];
 
 /** BR-PAY-015: the methods that need the supplier's bank details verified. */
 export const ELECTRONIC_METHODS: readonly PaymentMethod[] = ['TRANSFERENCIA', 'ACH', 'ELECTRONICO'];
@@ -47,6 +48,10 @@ export const DEFAULT_PAYMENT_SORT = '-paymentDate';
 
 /** The limits of the preparation's body (UC-PAY-008 E2) and of a reason (UC-PAY-010, UC-PAY-011). */
 export const MAX_PAYMENT_LINES = 50;
+/** BR-PAY-043: at most 30 adjustment lines, a description of 5 to 200 characters. */
+export const MAX_PAYMENT_ADJUSTMENTS = 30;
+export const ADJUSTMENT_DESCRIPTION_MIN = 5;
+export const ADJUSTMENT_DESCRIPTION_MAX = 200;
 export const REFERENCE_LENGTH = 40;
 export const PAYMENT_NOTES_LENGTH = 500;
 export const PAYMENT_REASON_LENGTH = 500;
@@ -170,9 +175,13 @@ export function methodAllowed(method: PaymentMethod, bankVerified: boolean): boo
   return bankVerified || !ELECTRONIC_METHODS.includes(method);
 }
 
-/** UC-PAY-008 step 1: the supplier's own payment method when it is allowed, else a cheque. */
+/**
+ * UC-PAY-008 step 1: the supplier's own payment method when it is allowed, else a cheque. A supplier whose method is the retired
+ * TRANSFERENCIA (BR-PAY-042) is proposed an electronic payment, its nearest.
+ */
 export function defaultMethod(supplier: Pick<SupplierResponse, 'paymentMethod' | 'bankVerified'>): PaymentMethod {
-  return methodAllowed(supplier.paymentMethod, supplier.bankVerified) ? supplier.paymentMethod : 'CHEQUE';
+  const own = supplier.paymentMethod === 'TRANSFERENCIA' ? 'ELECTRONICO' : supplier.paymentMethod;
+  return methodAllowed(own, supplier.bankVerified) ? own : 'CHEQUE';
 }
 
 /** The bank accounts a payment may be made from (BR-PAY-006, BR-TRE-002): active, in GTQ. */
@@ -244,8 +253,69 @@ export interface DraftAdvanceLine {
  * What the bank pays (UC-PAY-008 A7): the applied total less the ISR withheld, plus the advances paid; `total` counts only the
  * invoices' lines.
  */
-export function bankAmountOf(total: number, isr: number, advances: readonly DraftAdvanceLine[]): number {
-  return total - isr + advances.reduce((sum, advance) => sum + advance.amount, 0);
+export function bankAmountOf(
+  total: number,
+  isr: number,
+  advances: readonly DraftAdvanceLine[],
+  adjustments: readonly DraftAdjustment[] = []
+): number {
+  return total - isr + advances.reduce((sum, advance) => sum + advance.amount, 0) + adjustmentsNet(adjustments);
+}
+
+/** UC-PAY-039: the prefixes typed separated by commas, each 1 to 9 digits, at most 20, each once; null when the text is not that. */
+export function parsePrefixes(text: string): string[] | null {
+  const parts = text
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part !== '');
+  if (parts.length > 20 || new Set(parts).size !== parts.length) return null;
+  return parts.every((part) => /^[0-9]{1,9}$/.test(part)) ? parts : null;
+}
+
+/** The prefixes as the dialog's text. */
+export function prefixesText(prefixes: readonly string[]): string {
+  return prefixes.join(', ');
+}
+
+/** BR-PAY-043: an adjustment line of the payment being prepared. */
+export interface DraftAdjustment {
+  readonly accountId: string | null;
+  readonly side: 'DEBITO' | 'CREDITO';
+  readonly description: string;
+  readonly amount: number | null;
+}
+
+/** The adjustment debits less the credits: what they add to the bank amount (BR-PAY-043). */
+export function adjustmentsNet(adjustments: readonly DraftAdjustment[]): number {
+  return adjustments.reduce((sum, a) => sum + (a.amount && a.amount > 0 ? (a.side === 'DEBITO' ? a.amount : -a.amount) : 0), 0);
+}
+
+/** Whether an adjustment row is complete enough to send (BR-PAY-043). */
+export function adjustmentComplete(a: DraftAdjustment): boolean {
+  const text = a.description.trim();
+  return (
+    a.accountId !== null &&
+    a.amount !== null &&
+    a.amount >= 1 &&
+    text.length >= ADJUSTMENT_DESCRIPTION_MIN &&
+    text.length <= ADJUSTMENT_DESCRIPTION_MAX
+  );
+}
+
+/**
+ * UC-PAY-008 E18, BR-PAY-042: why the payee's bank and the paying account's do not fit [method], or null. An ACH needs another
+ * bank, an electronic payment the same one, and a bank with no code fits neither; a cheque has no destination bank.
+ */
+export function destinationBankFault(
+  method: string | null,
+  accountBankCode: string | null | undefined,
+  payeeBankCode: string | null | undefined
+): 'UNKNOWN' | 'SAME' | 'DIFFERENT' | null {
+  if (method !== 'ACH' && method !== 'ELECTRONICO') return null;
+  if (!accountBankCode || !payeeBankCode) return 'UNKNOWN';
+  if (method === 'ACH' && accountBankCode === payeeBankCode) return 'SAME';
+  if (method === 'ELECTRONICO' && accountBankCode !== payeeBankCode) return 'DIFFERENT';
+  return null;
 }
 
 /**
@@ -278,7 +348,8 @@ export interface DraftPaymentHeader {
 export function paymentBody(
   header: DraftPaymentHeader,
   lines: readonly DraftPaymentLine[],
-  advances: readonly DraftAdvanceLine[] = []
+  advances: readonly DraftAdvanceLine[] = [],
+  adjustments: readonly DraftAdjustment[] = []
 ): { body: SupplierPaymentRequest; rows: number[] } {
   const rows: number[] = [];
   const sent: SupplierPaymentRequest['lines'] = [];
@@ -305,7 +376,18 @@ export function paymentBody(
       ...(header.reference.trim() ? { reference: header.reference.trim() } : {}),
       paymentDate: header.paymentDate,
       ...(notes ? { notes } : {}),
-      lines: sent
+      lines: sent,
+      // BR-PAY-043: the complete adjustment rows, after the invoice and advance lines.
+      ...(adjustments.some(adjustmentComplete)
+        ? {
+            adjustments: adjustments.filter(adjustmentComplete).map((a) => ({
+              accountId: a.accountId as string,
+              side: a.side,
+              description: a.description.trim(),
+              amount: a.amount as number
+            }))
+          }
+        : {})
     },
     rows
   };
