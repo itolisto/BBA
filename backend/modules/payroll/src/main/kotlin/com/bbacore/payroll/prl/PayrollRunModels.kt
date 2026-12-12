@@ -13,12 +13,23 @@ internal enum class RunKind { ORDINARIA, COMPLEMENTARIA, AGUINALDO, BONO14 }
 /** BR-PRL-030: a run's states. `PAGADA` and the way back are slice 20e's payment. */
 internal enum class RunStatus { BORRADOR, EN_APROBACION, APROBADA, PAGADA, ANULADA, DESCARTADA }
 
-/** UC-PRL-017's body. [adjustments] only on a `COMPLEMENTARIA` run (and then required). */
+/**
+ * UC-PRL-017's body. [adjustments] only on a `COMPLEMENTARIA` run (and then required). [aguinaldoPart] only on an `AGUINALDO` run
+ * (`FULL` when absent); [employees], the employees chosen, exactly on its `FIRST_HALF` and `SECOND_HALF` (BR-PRL-036).
+ */
 internal data class PayrollRunRequest(
     val periodId: UUID,
     val kind: RunKind,
     val frequency: PayFrequency,
     val adjustments: List<RunAdjustmentRequest>? = null,
+    val aguinaldoPart: AguinaldoPart? = null,
+    val employees: List<RunEmployeeChoice>? = null,
+)
+
+/** One employee chosen for a half of the aguinaldo: the labour file's id. */
+internal data class RunEmployeeChoice(
+    @field:Schema(description = "The labour file's id")
+    val employeeId: UUID,
 )
 
 /** One adjustment of a complementary run: a positive amount for one labour file, with its reason (BR-PRL-030). */
@@ -55,6 +66,8 @@ internal data class PayrollRunItem(
     val periodStart: LocalDate,
     val periodEnd: LocalDate,
     val kind: RunKind,
+    @field:Schema(description = "Which part of the aguinaldo the run pays; null on every other kind (BR-PRL-036)")
+    val aguinaldoPart: AguinaldoPart?,
     val frequency: PayFrequency,
     val status: RunStatus,
     val preparedBy: UUID,
@@ -143,6 +156,8 @@ internal data class PayrollRunResponse(
     val periodStart: LocalDate,
     val periodEnd: LocalDate,
     val kind: RunKind,
+    @field:Schema(description = "Which part of the aguinaldo the run pays; null on every other kind (BR-PRL-036)")
+    val aguinaldoPart: AguinaldoPart?,
     val frequency: PayFrequency,
     val status: RunStatus,
     val preparedBy: UUID,

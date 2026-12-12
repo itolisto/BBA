@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RUN_STATUSES, RUN_STATUS_TONE, isDraft, quantityUnit, sideOf } from './runs-rules';
+import { PREPARABLE_KINDS, RUN_STATUSES, RUN_STATUS_TONE, isDraft, isHalf, periodSuits, quantityUnit, sideOf } from './runs-rules';
 
 describe('the payroll run on screen (UC-PRL-017..025)', () => {
   it('gives every status a tone and only a draft is changed by its preparer', () => {
@@ -22,5 +22,21 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
       'hours',
       'hours'
     ]);
+  });
+
+  it('offers the four kinds, and a benefit run only the period that closes its year (BR-PRL-036)', () => {
+    expect([...PREPARABLE_KINDS]).toEqual(['ORDINARIA', 'COMPLEMENTARIA', 'AGUINALDO', 'BONO14']);
+    expect(periodSuits('AGUINALDO', 'MES', '2026-11')).toBe(true);
+    expect(periodSuits('AGUINALDO', 'Q2', '2026-11')).toBe(true);
+    expect(periodSuits('AGUINALDO', 'Q1', '2026-11')).toBe(false);
+    expect(periodSuits('AGUINALDO', 'MES', '2026-12')).toBe(false);
+    expect(periodSuits('BONO14', 'MES', '2026-06')).toBe(true);
+    expect(periodSuits('BONO14', 'MES', '2026-11')).toBe(false);
+    expect(periodSuits('ORDINARIA', 'Q1', '2026-03')).toBe(true);
+  });
+
+  it('pays a half to the employees chosen and the whole to everyone not yet paid', () => {
+    expect(['FIRST_HALF', 'SECOND_HALF'].map(isHalf)).toEqual([true, true]);
+    expect([isHalf('FULL'), isHalf(null), isHalf(undefined)]).toEqual([false, false, false]);
   });
 });

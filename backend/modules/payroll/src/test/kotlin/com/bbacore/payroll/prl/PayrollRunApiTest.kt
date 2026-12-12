@@ -421,7 +421,10 @@ class PayrollRunApiTest : AbstractApiTest() {
             .post(runs, """{"periodId":"${UUID.randomUUID()}","kind":"ORDINARIA","frequency":"QUINCENAL"}""", key())
             .expectError(400, "VALIDATION_FAILED")
         c.hr
-            .post(runs, """{"periodId":"$open","kind":"AGUINALDO","frequency":"QUINCENAL"}""", key())
+            .post(runs, """{"periodId":"$open","kind":"AGUINALDO","frequency":"QUINCENAL","adjustments":[]}""", key())
+            .expectError(400, "VALIDATION_FAILED")
+        c.hr
+            .post(runs, """{"periodId":"$open","kind":"BONO14","frequency":"QUINCENAL","aguinaldoPart":"FULL"}""", key())
             .expectError(400, "VALIDATION_FAILED")
         c.hr
             .post(runs, """{"periodId":"$open","kind":"ORDINARIA","frequency":"QUINCENAL","adjustments":[]}""", key())
@@ -1200,6 +1203,371 @@ class PayrollRunApiTest : AbstractApiTest() {
         )
         // Nothing of it stuck.
         assertEquals("PAGADA", c.hr.get("$runs/$run").read<String>("$.status"))
+    }
+
+    // ---- slice 20h: the aguinaldo and Bono 14 runs (UC-PRL-017, BR-PRL-036) ----------------------------------------------------------
+
+    private fun Company.benefit(
+        period: String,
+        kind: String,
+        part: String? = null,
+        employees: List<String>? = null,
+        frequency: String = "MENSUAL",
+    ): ResultActions =
+        hr.post(
+            runs,
+            """{"periodId":"$period","kind":"$kind","frequency":"$frequency"""" +
+                (part?.let { ""","aguinaldoPart":"$it"""" } ?: "") +
+                (employees?.let { ids -> ""","employees":[${ids.joinToString(",") { """{"employeeId":"$it"}""" }}]""" } ?: "") + "}",
+            key(),
+        )
+
+    /** The approved ordinary run of a monthly period (its accruals are the provisions the benefit draws on). */
+    private fun Company.refusal(sql: String): String = checkNotNull(refusedWith(sql)) { "not refused: $sql" }
+
+    private fun Company.approveOrdinary(period: String): String {
+        val run = prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        act(run, "submit", hr).andExpect(status().isOk)
+        act(run, "approve", approver).andExpect(status().isOk)
+        return run
+    }
+
+    @Test
+    fun `TC-PRL-017-06 an aguinaldo run draws the provision and books the shortfall, approved, posted and paid as any run`() {
+        val c = Company()
+        c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.approveOrdinary(period)
+        // Hired on 1 February 2026: 303 days of 365 of the salary 400 228 is 332 244; the November accrual of 8.33 % (33 339) is the
+        // provision the employee holds, so the shortfall booked to the expense is 298 905.
+        val created = c.benefit(period, "AGUINALDO").andExpect(status().isCreated)
+        assertEquals("FULL", created.read<String>("$.aguinaldoPart"))
+        assertEquals("AGUINALDO", created.read<String>("$.kind"))
+        val concepts = created.concepts("A-1")
+        assertEquals(332_244, concepts["AGUINALDO_PAGO"])
+        assertEquals(298_905, concepts["PROVISION_AGUINALDO"])
+        assertEquals(setOf("AGUINALDO_PAGO", "PROVISION_AGUINALDO"), concepts.keys)
+        assertEquals(332_244, created.read<Int>("$.gross"))
+        assertEquals(0, created.read<Int>("$.deductions"))
+        assertEquals(332_244, created.read<Int>("$.net"))
+        assertEquals(0, created.read<Int>("$.employerCost"))
+        assertEquals(298_905, created.read<Int>("$.provisions"))
+        // The exemption's parameter is provisional until the reviewer signs it.
+        assertTrue(created.read<List<String>>("$.pendingKeys").contains("AGUINALDO_BONO14_EXENTO_PCT"))
+        val run = created.read<String>("$.id")
+        // The entry's preview: the provision debited for the whole payment, the shortfall expensed and credited to it, the net owed.
+        val preview = created.read<List<Map<String, Any?>>>("$.entryPreview")
+
+        fun side(
+            role: String,
+            key: String,
+        ) = preview.filter { it["role"] == role }.sumOf { (it[key] as Number).toLong() }
+        assertEquals(332_244, side("PROVISION_AGUINALDO", "debit"))
+        assertEquals(298_905, side("PAYROLL_AGUINALDO", "debit"))
+        assertEquals(298_905, side("PROVISION_AGUINALDO", "credit"))
+        assertEquals(332_244, side("SALARIES_PAYABLE", "credit"))
+        assertEquals(631_149, preview.sumOf { (it["debit"] as Number).toLong() })
+        assertEquals(preview.sumOf { (it["debit"] as Number).toLong() }, preview.sumOf { (it["credit"] as Number).toLong() })
+        // Nobody is paid twice: the employee holds a live payment, so a second whole run has no one to pay.
+        c.benefit(period, "AGUINALDO").expectError(422, "PRL_RUN_EMPTY")
+        // Three people, as any run; the entry holds the preview's lines.
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        val approved = c.act(run, "approve", c.approver).andExpect(status().isOk)
+        assertEquals("APROBADA", approved.read<String>("$.status"))
+        val entry = approved.read<String>("$.entryId")
+        assertEquals(631_149L, c.query("SELECT total FROM journal_entry WHERE id = '$entry'") { it.getLong(1) }.single())
+        assertEquals(
+            332_244L,
+            c
+                .query(
+                    "SELECT debit FROM journal_entry_line WHERE entry_id = '$entry' AND account_id = '${c.chart.getValue("231010201")}' " +
+                        "AND debit > 0",
+                ) { it.getLong(1) }
+                .single(),
+        )
+        assertEquals(2, auditEvents(c.tenant, "payroll_run.approve").size)
+        // Paid through the same payment: the whole net, from a bank account.
+        c.verifyBanks()
+        val paid = c.pay(run, c.bank()).andExpect(status().isCreated)
+        assertEquals("PAGADA", paid.read<String>("$.status"))
+        assertEquals(332_244, paid.read<Int>("$.payments[0].amount"))
+    }
+
+    @Test
+    fun `TC-PRL-017-06 a voided aguinaldo run frees the employee, the preparer is refused its void`() {
+        val c = Company()
+        c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val run = c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.act(run, "void", c.hr, """{"reason":"Error"}""").expectError(403, "AUTH_FORBIDDEN")
+        val voided = c.act(run, "void", c.voider, """{"reason":"Error de monto"}""").andExpect(status().isOk)
+        assertEquals("ANULADA", voided.read<String>("$.status"))
+        // Voided, the run no longer counts: the whole aguinaldo can be prepared again.
+        c.benefit(period, "AGUINALDO").andExpect(status().isCreated)
+    }
+
+    /** Closes the accounting month of [period]'s end after the run was prepared, as the owner with the guard's triggers off. */
+    private fun Company.closeNovember() =
+        owner(
+            "ALTER TABLE accounting_period DISABLE TRIGGER USER; " +
+                "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
+                "version = version + 1 WHERE year = 2026 AND month = 11; " +
+                "ALTER TABLE accounting_period ENABLE TRIGGER USER",
+        )
+
+    @Test
+    fun `TC-PRL-017-06 an aguinaldo approved after its month closed posts today with its date kept, is paid and voided`() {
+        val c = Company()
+        c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val run = c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.closeNovember()
+        // BR-JRN-018: the entry keeps the document's date, 30 November, and posts on a later day in an open month.
+        val approved = c.act(run, "approve", c.approver).andExpect(status().isOk)
+        assertEquals("APROBADA", approved.read<String>("$.status"))
+        val entry = approved.read<String>("$.entryId")
+        val dates =
+            c
+                .query("SELECT document_date::text, entry_date::text FROM journal_entry WHERE id = '$entry'") {
+                    it.getString(1) to it.getString(2)
+                }.single()
+        assertEquals("2026-11-30" to "2026-12-01", dates)
+        // The void of another person reverses it, today (BR-JRN-019); the run is annulled.
+        val voided = c.act(run, "void", c.voider, """{"reason":"Error de monto"}""").andExpect(status().isOk)
+        assertEquals("ANULADA", voided.read<String>("$.status"))
+        assertEquals("VOIDED", c.query("SELECT status FROM journal_entry WHERE id = '$entry'") { it.getString(1) }.single())
+    }
+
+    @Test
+    fun `TC-PRL-017-06 an aguinaldo approved after its month closed is paid as any run`() {
+        val c = Company()
+        c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val run = c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.closeNovember()
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.verifyBanks()
+        val paid = c.pay(run, c.bank()).andExpect(status().isCreated)
+        assertEquals("PAGADA", paid.read<String>("$.status"))
+    }
+
+    @Test
+    fun `TC-PRL-017-07 the halves are runs for the employees chosen, the first in December and the second the rest`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        c.file("A-2", admin = true, salary = 600_000)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        // A half needs its employees; a whole run takes none.
+        c.benefit(period, "AGUINALDO", part = "FIRST_HALF").expectError(400, "VALIDATION_FAILED")
+        c.benefit(period, "AGUINALDO", part = "FULL", employees = listOf(file)).expectError(400, "VALIDATION_FAILED")
+        c
+            .benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(UUID.randomUUID().toString()))
+            .expectError(400, "VALIDATION_FAILED")
+        // Half of 332 244 for the one chosen, nothing for the other.
+        val first = c.benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(file)).andExpect(status().isCreated)
+        assertEquals("FIRST_HALF", first.read<String>("$.aguinaldoPart"))
+        assertEquals(1, first.read<Int>("$.employeeCount"))
+        assertEquals(166_122, first.concepts("A-1")["AGUINALDO_PAGO"])
+        val firstRun = first.read<String>("$.id")
+        // The second half follows an approved first half, not a draft; the same half twice is refused.
+        c
+            .benefit(period, "AGUINALDO", part = "SECOND_HALF", employees = listOf(file))
+            .expectError(409, "PRL_BENEFIT_EMPLOYEE_INVALID")
+            .andExpect(jsonPath("$.params.reason").value("NO_FIRST_HALF"))
+        c
+            .benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(file))
+            .expectError(409, "PRL_BENEFIT_EMPLOYEE_INVALID")
+            .andExpect(jsonPath("$.params.reason").value("ALREADY_PAID"))
+        // The whole run pays the others, A-2 alone: A-1 holds a live half.
+        val rest = c.benefit(period, "AGUINALDO").andExpect(status().isCreated)
+        assertEquals(1, rest.read<Int>("$.employeeCount"))
+        assertEquals(null, rest.concepts("A-1")["AGUINALDO_PAGO"])
+        assertTrue((rest.concepts("A-2")["AGUINALDO_PAGO"] ?: 0) > 0)
+        c.act(firstRun, "submit", c.hr).andExpect(status().isOk)
+        c.act(firstRun, "approve", c.approver).andExpect(status().isOk)
+        val second = c.benefit(period, "AGUINALDO", part = "SECOND_HALF", employees = listOf(file)).andExpect(status().isCreated)
+        assertEquals(166_122, second.concepts("A-1")["AGUINALDO_PAGO"])
+        // Recomputed, the draft keeps its employees and its half.
+        val recomputed = c.act(second.read<String>("$.id"), "recompute", c.hr).andExpect(status().isOk)
+        assertEquals("SECOND_HALF", recomputed.read<String>("$.aguinaldoPart"))
+        assertEquals(166_122, recomputed.concepts("A-1")["AGUINALDO_PAGO"])
+        // The first half stays while the second half that follows it lives (the void is refused with a code).
+        c
+            .act(firstRun, "void", c.voider, """{"reason":"Error"}""")
+            .expectError(409, "PRL_BENEFIT_HALF_IN_USE")
+            .andExpect(jsonPath("$.params.run").value(second.read<String>("$.id")))
+        // Nothing is left of A-1's aguinaldo once the second half lives.
+        c
+            .benefit(period, "AGUINALDO", part = "SECOND_HALF", employees = listOf(file))
+            .expectError(409, "PRL_BENEFIT_EMPLOYEE_INVALID")
+            .andExpect(jsonPath("$.params.reason").value("NOTHING_DUE"))
+    }
+
+    @Test
+    fun `TC-PRL-017-08 a Bono 14 run pays the average salary of the year ending in June, in the period that closes it`() {
+        val c = Company()
+        c.file("A-1", admin = true)
+        val june = c.open("MES", "2026-06")
+        c.validate(june).andExpect(status().isOk)
+        // Hired on 1 February 2026: 150 days of 365 of 400 228 is 164 477, the provision covering none of it.
+        val created = c.benefit(june, "BONO14").andExpect(status().isCreated)
+        assertEquals("BONO14", created.read<String>("$.kind"))
+        val concepts = created.concepts("A-1")
+        assertEquals(164_477, concepts["BONO14_PAGO"])
+        assertEquals(164_477, concepts["PROVISION_BONO14"])
+        val run = created.read<String>("$.id")
+        assertEquals(
+            null,
+            c.query("SELECT aguinaldo_part FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single(),
+        )
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        val approved = c.act(run, "approve", c.approver).andExpect(status().isOk)
+        val entry = approved.read<String>("$.entryId")
+        assertEquals(
+            164_477L,
+            c
+                .query(
+                    "SELECT debit FROM journal_entry_line WHERE entry_id = '$entry' AND account_id = '${c.chart.getValue("231010202")}' " +
+                        "AND debit > 0",
+                ) { it.getLong(1) }
+                .single(),
+        )
+        // A second whole run has no one left.
+        c.benefit(june, "BONO14").expectError(422, "PRL_RUN_EMPTY")
+        // A benefit hangs on the period that closes its year: 30 June, 30 November.
+        val november = c.open("MES", "2026-11")
+        c.validate(november).andExpect(status().isOk)
+        c.benefit(november, "BONO14").expectError(422, "PRL_BENEFIT_PERIOD_INVALID").andExpect(jsonPath("$.params.expected").value("06-30"))
+        c.benefit(june, "AGUINALDO").expectError(422, "PRL_BENEFIT_PERIOD_INVALID").andExpect(jsonPath("$.params.expected").value("11-30"))
+    }
+
+    @Test
+    fun `TC-PRL-017-09 the database keeps the benefit runs' shape and pays nobody twice, for every writer`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val run = c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id")
+        // The part is the run's own, from its insert, and never changes.
+        assertTrue(
+            c
+                .refusal(
+                    "UPDATE payroll_run SET aguinaldo_part = 'FIRST_HALF', version = version + 1 " +
+                        "WHERE id = '$run'",
+                ).contains("never changes"),
+        )
+        // A benefit run's shape: the part exactly for the aguinaldo, the period ending where the year ends.
+        val june = c.open("MES", "2026-06")
+        c.validate(june).andExpect(status().isOk)
+        val copy = { number: String, id: String, kind: String, part: String, onJune: Boolean ->
+            "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, aguinaldo_part, frequency, status, " +
+                "prepared_by, validated_by, validated_at, gross, deductions, net, employer_cost, provisions, employee_count, " +
+                "line_count, created_by) " +
+                "SELECT '$id', r.tenant_id, '$number', pp.id, pp.end_date, '$kind', $part, r.frequency, 'BORRADOR', r.prepared_by, " +
+                "pp.validated_by, pp.validated_at, r.gross, r.deductions, r.net, r.employer_cost, r.provisions, r.employee_count, " +
+                "r.line_count, r.prepared_by FROM payroll_run r JOIN payroll_period pp ON pp.id = " +
+                (if (onJune) "'$june'" else "r.period_id") + " WHERE r.id = '$run'"
+        }
+
+        fun shape(
+            number: String,
+            kind: String,
+            part: String,
+            onJune: Boolean,
+        ) {
+            val message = c.refusal(copy(number, UUID.randomUUID().toString(), kind, part, onJune))
+            assertTrue(message.contains("payroll_run_benefit_ck"), message)
+        }
+        // Each clause alone: an aguinaldo with no part, a part on Bono 14, Bono 14 on 30 November, an aguinaldo on 30 June.
+        shape("NOM-2026-900001", "AGUINALDO", "NULL", false)
+        shape("NOM-2026-900002", "BONO14", "'FULL'", true)
+        shape("NOM-2026-900003", "BONO14", "NULL", false)
+        shape("NOM-2026-900007", "AGUINALDO", "'FULL'", true)
+        // Only the payment's and the provision's concepts, and a provision line never above the payment.
+        assertTrue(
+            c
+                .refusal(
+                    "INSERT INTO payroll_run_line (tenant_id, run_id, line_no, payroll_employee_id, concept, amount, branch_id) " +
+                        "SELECT tenant_id, run_id, 998, payroll_employee_id, 'ISR', 100, branch_id FROM payroll_run_line " +
+                        "WHERE run_id = '$run' LIMIT 1; " +
+                        "UPDATE payroll_run SET deductions = deductions + 100, net = net - 100, line_count = line_count + 1, " +
+                        "updated_by = prepared_by, version = version + 1 WHERE id = '$run'",
+                ).contains("holds only the concepts of its kind"),
+        )
+        assertTrue(
+            c
+                .refusal(
+                    "INSERT INTO payroll_run_line (tenant_id, run_id, line_no, payroll_employee_id, concept, amount, branch_id) " +
+                        "SELECT tenant_id, run_id, 998, payroll_employee_id, 'PROVISION_AGUINALDO', 100, branch_id " +
+                        "FROM payroll_run_line WHERE run_id = '$run' LIMIT 1; " +
+                        "UPDATE payroll_run SET provisions = provisions + 100, line_count = line_count + 1, " +
+                        "updated_by = prepared_by, version = version + 1 WHERE id = '$run'",
+                ).contains("is the shortfall of its employee's payment"),
+        )
+        // One payment line per employee in a run, for every writer.
+        assertTrue(
+            c
+                .refusal(
+                    "INSERT INTO payroll_run_line (tenant_id, run_id, line_no, payroll_employee_id, concept, amount, branch_id) " +
+                        "SELECT tenant_id, run_id, 997, payroll_employee_id, 'AGUINALDO_PAGO', 1, branch_id FROM payroll_run_line " +
+                        "WHERE run_id = '$run' AND concept = 'AGUINALDO_PAGO' LIMIT 1",
+                ).contains("payroll_run_line_benefit_uq"),
+        )
+        // A second live run of the same kind and year paying the same employee, but not a pair of halves.
+        val twin = UUID.randomUUID().toString()
+        val lines =
+            "INSERT INTO payroll_run_line (tenant_id, run_id, line_no, payroll_employee_id, concept, quantity, amount, branch_id, " +
+                "cost_centre_id, business_line_id, project_id) SELECT tenant_id, '$twin', line_no, payroll_employee_id, concept, " +
+                "quantity, amount, branch_id, cost_centre_id, business_line_id, project_id FROM payroll_run_line WHERE run_id = '$run'"
+        assertTrue(
+            c
+                .refusal(copy("NOM-2026-900004", twin, "AGUINALDO", "'FULL'", false) + "; " + lines)
+                .contains("an employee is paid once a year in a AGUINALDO run"),
+        )
+        assertTrue(
+            c
+                .refusal(copy("NOM-2026-900005", twin, "AGUINALDO", "'FIRST_HALF'", false) + "; " + lines)
+                .contains("an employee is paid once a year"),
+        )
+        // A second half with no first half of the year behind it (the whole run discarded first, so nothing else is live).
+        c.act(run, "discard", c.hr).andExpect(status().isOk)
+        assertTrue(
+            c
+                .refusal(copy("NOM-2026-900006", twin, "AGUINALDO", "'SECOND_HALF'", false) + "; " + lines)
+                .contains("the second half of an aguinaldo follows a first half of the same year"),
+        )
+        assertNotNull(file)
+    }
+
+    @Test
+    fun `TC-PRL-017-09 a first half that is no longer live leaves no second half behind, for every writer`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val first = c.benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(file)).andExpect(status().isCreated)
+        val firstRun = first.read<String>("$.id")
+        c.act(firstRun, "submit", c.hr).andExpect(status().isOk)
+        c.act(firstRun, "approve", c.approver).andExpect(status().isOk)
+        c.benefit(period, "AGUINALDO", part = "SECOND_HALF", employees = listOf(file)).andExpect(status().isCreated)
+        // The first half annulled behind the application's back: the proof of the first half's own row refuses it.
+        val refused =
+            c.refusal(
+                "ALTER TABLE payroll_run DISABLE TRIGGER payroll_run_guard_tg; " +
+                    "UPDATE payroll_run SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = prepared_by " +
+                    "WHERE id = '$firstRun'; " +
+                    "DO \$\$ BEGIN PERFORM payroll_run_benefit_agrees('${c.tenant}', '$firstRun'); END \$\$",
+            )
+        assertTrue(refused.contains("stays while a second half of the same year follows it"), refused)
     }
 
     private companion object {

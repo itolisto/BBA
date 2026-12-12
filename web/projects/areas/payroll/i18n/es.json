@@ -503,7 +503,14 @@
         "reason": "Motivo",
         "addAdjustment": "Agregar ajuste",
         "removeAdjustment": "Quitar",
-        "save": "Preparar"
+        "save": "Preparar",
+        "aguinaldoHint": "El aguinaldo se prepara en el período que cierra su año, el último de noviembre. Paga el sueldo ordinario en proporción a los días servidos y descuenta la provisión de cada colaborador; lo que ella no cubre va al gasto.",
+        "bono14Hint": "El Bono 14 se prepara en el período que cierra su año, el último de junio. Paga el salario promedio ordinario del año en proporción a los días servidos.",
+        "part": "Parte del aguinaldo",
+        "partHint": "Completo paga a todos los que aún no cobraron. La mitad de diciembre y la mitad de enero se pagan a los colaboradores que usted elija.",
+        "employees": "Colaboradores",
+        "employeesRequired": "Elija al menos un colaborador.",
+        "noPeriods": "No hay períodos validados que cierren el año de este tipo."
       },
       "actions": {
         "recompute": "Recalcular",
@@ -577,7 +584,12 @@
         "confirm": "Anular pago"
       },
       "paidToast": "Planilla pagada.",
-      "paymentVoidedToast": "Pago anulado."
+      "paymentVoidedToast": "Pago anulado.",
+      "aguinaldoPart": {
+        "FULL": "Completo",
+        "FIRST_HALF": "Primera mitad (diciembre)",
+        "SECOND_HALF": "Segunda mitad (enero)"
+      }
     },
     "payslips": {
       "title": "Boletas de pago · {{number}}",

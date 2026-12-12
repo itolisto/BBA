@@ -1,19 +1,22 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import type { PayrollPeriodResponse, PayrollRunResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, FieldComponent, MoneyInputComponent, type SelectOption, SelectComponent } from '@bba/ui';
+import { ButtonComponent, CheckboxComponent, FieldComponent, MoneyInputComponent, type SelectOption, SelectComponent } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { PREPARABLE_KINDS } from './runs-rules';
+import { AGUINALDO_PARTS, type AguinaldoPart, PREPARABLE_KINDS, type RunKind, isHalf, periodSuits } from './runs-rules';
 
 /**
  * "Preparar planilla" (UC-PRL-017): a validated period and the run's kind. An `ORDINARIA` run computes the period's labour files; a
- * `COMPLEMENTARIA` one pays the adjustments typed here, a positive amount and a reason per labour file (BR-PRL-030). The frequency is the
- * period's (a fortnight is `QUINCENAL`, a month `MENSUAL`). Closes with the run created, or the existing one the API answers again.
+ * `COMPLEMENTARIA` one pays the adjustments typed here, a positive amount and a reason per labour file (BR-PRL-030). An `AGUINALDO` or
+ * `BONO14` run (BR-PRL-036) takes only the period that closes its year (30 November, 30 June); the aguinaldo is paid whole by default,
+ * or one half of it to the labour files chosen here. The frequency is the period's (a fortnight is `QUINCENAL`, a month `MENSUAL`).
+ * Closes with the run created, or the existing one the API answers again.
  */
 @Component({
   selector: 'bba-prepare-run-dialog',
@@ -24,6 +27,7 @@ import { PREPARABLE_KINDS } from './runs-rules';
     MatIcon,
     ReactiveFormsModule,
     ButtonComponent,
+    CheckboxComponent,
     FieldComponent,
     MoneyInputComponent,
     SelectComponent,
@@ -40,7 +44,7 @@ import { PREPARABLE_KINDS } from './runs-rules';
             data-testid="run-period"
             [label]="'payroll.runs.prepare.period' | translate"
             [control]="form.controls.periodId"
-            [options]="periodOptions()"
+            [options]="visiblePeriods()"
           />
           <bba-select
             data-testid="run-kind"
@@ -48,6 +52,36 @@ import { PREPARABLE_KINDS } from './runs-rules';
             [control]="form.controls.kind"
             [options]="kindOptions"
           />
+          @if (benefit()) {
+            <p class="text-secondary" data-testid="benefit-hint">{{ benefitHint() | translate }}</p>
+            @if (visiblePeriods().length === 0) {
+              <p class="text-secondary" data-testid="no-benefit-period">{{ 'payroll.runs.prepare.noPeriods' | translate }}</p>
+            }
+          }
+          @if (form.controls.kind.value === 'AGUINALDO') {
+            <bba-select
+              data-testid="run-part"
+              [label]="'payroll.runs.prepare.part' | translate"
+              [control]="form.controls.part"
+              [options]="partOptions"
+            />
+            <p class="text-secondary">{{ 'payroll.runs.prepare.partHint' | translate }}</p>
+            @if (half()) {
+              <fieldset class="chosen" data-testid="chosen-employees">
+                <legend>{{ 'payroll.runs.prepare.employees' | translate }}</legend>
+                @for (option of halfOptions(); track option.value) {
+                  <bba-checkbox
+                    [label]="option.label"
+                    [checked]="chosen().has(option.value)"
+                    (checkedChange)="choose(option.value, $event)"
+                  />
+                }
+                @if (chosenMissing()) {
+                  <p class="form-error-text" role="alert">{{ 'payroll.runs.prepare.employeesRequired' | translate }}</p>
+                }
+              </fieldset>
+            }
+          }
           @if (form.controls.kind.value === 'COMPLEMENTARIA') {
             <p class="text-secondary">{{ 'payroll.runs.prepare.adjustmentsHint' | translate }}</p>
             @for (row of adjustments.controls; track row; let i = $index) {
@@ -107,6 +141,20 @@ import { PREPARABLE_KINDS } from './runs-rules';
     .intro {
       margin: 0 0 var(--space-3);
     }
+    .chosen {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+      max-height: 16rem;
+      overflow-y: auto;
+      padding: var(--space-3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+    .form-error-text {
+      margin: 0;
+      color: var(--danger);
+    }
     .adjustment {
       display: flex;
       flex-direction: column;
@@ -134,10 +182,52 @@ export class PrepareRunDialog implements OnInit {
     label: this.translate.instant(`payroll.runs.kind.${kind}`)
   }));
 
+  protected readonly partOptions: SelectOption[] = AGUINALDO_PARTS.map((part) => ({
+    value: part,
+    label: this.translate.instant(`payroll.runs.aguinaldoPart.${part}`)
+  }));
+
   protected readonly form = new FormGroup({
     periodId: new FormControl<string | null>(null, [Validators.required]),
     kind: new FormControl<string | null>('ORDINARIA', [Validators.required]),
+    part: new FormControl<string | null>('FULL'),
     adjustments: new FormArray<FormGroup<AdjustmentControls>>([])
+  });
+
+  private readonly kind = toSignal(this.form.controls.kind.valueChanges, { initialValue: this.form.controls.kind.value });
+  private readonly part = toSignal(this.form.controls.part.valueChanges, { initialValue: this.form.controls.part.value });
+  protected readonly benefit = computed(() => this.kind() === 'AGUINALDO' || this.kind() === 'BONO14');
+  protected readonly benefitHint = computed(() =>
+    this.kind() === 'AGUINALDO' ? 'payroll.runs.prepare.aguinaldoHint' : 'payroll.runs.prepare.bono14Hint'
+  );
+  protected readonly half = computed(() => this.kind() === 'AGUINALDO' && isHalf(this.part()));
+  private readonly periodId = toSignal(this.form.controls.periodId.valueChanges, { initialValue: this.form.controls.periodId.value });
+  private readonly fileFrequencies = signal<ReadonlyMap<string, string>>(new Map());
+  protected readonly chosen = signal<ReadonlySet<string>>(new Set());
+  protected readonly chosenMissing = signal(false);
+  private readonly allPeriods = signal<PayrollPeriodResponse[]>([]);
+
+  /** The labour files a half can name: those of the selected period's frequency (the API refuses another's). */
+  protected readonly halfOptions = computed<SelectOption[]>(() => {
+    const period = this.allPeriods().find((candidate) => candidate.id === this.periodId());
+    if (!period) return this.fileOptions();
+    const frequency = period.kind === 'MES' ? 'MENSUAL' : 'QUINCENAL';
+    return this.fileOptions().filter((option) => this.fileFrequencies().get(String(option.value)) === frequency);
+  });
+
+  /** A period the new kind does not take is let go, so the dialog never submits a benefit run on another month. */
+  private readonly dropUnsuitablePeriod = this.form.controls.kind.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+    const id = this.form.controls.periodId.value;
+    if (id && !this.visiblePeriods().some((option) => option.value === id)) this.form.controls.periodId.setValue(null);
+  });
+
+  /** The validated periods the kind takes: a benefit run only the one that closes its year (BR-PRL-036). */
+  protected readonly visiblePeriods = computed<SelectOption[]>(() => {
+    const kind = this.kind();
+    return this.periodOptions().filter((option) => {
+      const period = this.allPeriods().find((candidate) => candidate.id === option.value);
+      return period ? periodSuits(kind, period.kind, period.month) : false;
+    });
   });
 
   protected get adjustments(): FormArray<FormGroup<AdjustmentControls>> {
@@ -148,6 +238,7 @@ export class PrepareRunDialog implements OnInit {
     try {
       const list = await firstValueFrom(this.api.listPayrollPeriods({ query: { size: 200, noveltyStatus: ['VALIDADO'] } }));
       this.periods = list.items;
+      this.allPeriods.set(list.items);
       this.periodOptions.set(
         list.items.map((period) => ({
           value: period.id,
@@ -162,6 +253,7 @@ export class PrepareRunDialog implements OnInit {
       this.fileOptions.set(
         files.items.map((file) => ({ value: file.id, label: `${file.employeeCode} ${file.employee.name ?? ''}`.trim() }))
       );
+      this.fileFrequencies.set(new Map(files.items.map((file) => [file.id, file.frequency])));
     } catch (error) {
       const failure = toApiError(error);
       this.failure.set({ key: errorKey(failure.code), params: failure.params });
@@ -182,6 +274,14 @@ export class PrepareRunDialog implements OnInit {
     this.adjustments.removeAt(index);
   }
 
+  protected choose(id: string, checked: boolean): void {
+    const next = new Set(this.chosen());
+    if (checked) next.add(id);
+    else next.delete(id);
+    this.chosen.set(next);
+    this.chosenMissing.set(false);
+  }
+
   protected cancel(): void {
     if (!this.saving()) this.dialogRef.close();
   }
@@ -192,6 +292,13 @@ export class PrepareRunDialog implements OnInit {
     const complementary = this.form.controls.kind.value === 'COMPLEMENTARIA';
     if (this.form.controls.periodId.invalid || this.form.controls.kind.invalid) return;
     if (complementary && (this.adjustments.length === 0 || this.adjustments.invalid)) return;
+    const kind = this.form.controls.kind.value as RunKind;
+    const part = this.form.controls.part.value ?? 'FULL';
+    const chosenHalf = kind === 'AGUINALDO' && isHalf(part);
+    if (chosenHalf && this.chosen().size === 0) {
+      this.chosenMissing.set(true);
+      return;
+    }
     const period = this.periods.find((candidate) => candidate.id === this.form.controls.periodId.value);
     if (!period) return;
     this.saving.set(true);
@@ -203,8 +310,14 @@ export class PrepareRunDialog implements OnInit {
           { header: { 'Idempotency-Key': this.key.current() } },
           {
             periodId: period.id,
-            kind: this.form.controls.kind.value as 'ORDINARIA' | 'COMPLEMENTARIA',
+            kind,
             frequency: period.kind === 'MES' ? 'MENSUAL' : 'QUINCENAL',
+            ...(kind === 'AGUINALDO'
+              ? {
+                  aguinaldoPart: part as AguinaldoPart,
+                  ...(chosenHalf ? { employees: [...this.chosen()].map((employeeId) => ({ employeeId })) } : {})
+                }
+              : {}),
             ...(complementary
               ? {
                   adjustments: this.adjustments.controls.map((row) => ({
