@@ -23,7 +23,8 @@ export const SUBJECT_TYPES = [
   'PERIOD_REOPEN',
   'FIXED_ASSET_MOVEMENT',
   'BUDGET',
-  'STOCK_ADJUSTMENT'
+  'STOCK_ADJUSTMENT',
+  'IMPORT_CLOSE'
 ] as const;
 
 /** The bars of segregation the API names (`approval.api.SegregationBar`); one not listed shows its raw code. */

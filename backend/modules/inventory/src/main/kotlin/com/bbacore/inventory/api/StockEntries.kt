@@ -9,6 +9,9 @@ enum class StockDocumentType {
 
     /** A sale invoice (UC-SAL-003, UC-SAL-004): its `VENTA` exits and their `ANULACION_VENTA` returns (BR-INV-013). */
     SALE,
+
+    /** An import file's close (UC-PUR-028): its `IMPORTACION` entries (BR-PUR-019). */
+    IMPORT_FILE,
 }
 
 /** The document a movement belongs to: its type, its id and the number the kardex shows. */
@@ -98,6 +101,20 @@ interface StockEntries {
     fun saleReturn(
         document: StockDocument,
         date: LocalDate,
+        actor: UUID,
+    )
+
+    /**
+     * BR-PUR-019 (a-54 a): an `IMPORTACION` movement per line at [branchId], dated [date] (the approval's business date), of the line's
+     * quantity and landed total, naming [document] (an `IMPORT_FILE`); written in product id order. Locks the products first as
+     * [purchaseIn] does and answers `INV_MOVEMENT_BEFORE_LAST` or `INV_PRODUCT_KIND_CHANGED` under those locks. An import is never
+     * undone (c-37 a), so there is no matching void.
+     */
+    fun importClose(
+        document: StockDocument,
+        branchId: UUID,
+        date: LocalDate,
+        lines: List<StockEntryLine>,
         actor: UUID,
     )
 }

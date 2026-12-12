@@ -133,6 +133,9 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
       return link('/inventario/ajustes', { estado: 'PENDIENTE' });
     case 'PAYROLL':
       return link('/nomina/planillas', { estado: 'EN_APROBACION' });
+    case 'IMPORT_CLOSE':
+      // Slice 16d: the files whose close waits for another person.
+      return link('/compras/importaciones', { estado: 'CIERRE_SOLICITADO' });
   }
 }
 

@@ -113,11 +113,12 @@ class ImportFileApiTest : AbstractApiTest() {
         file: String?,
         rubro: String = "MERCADERIA",
         product: UUID = c.p1,
+        quantity: Long = 1000,
     ): ResultActions {
         val line =
             if (rubro == "MERCADERIA") {
                 """{"kind":"IMPORTACION","rubro":"MERCADERIA","productId":"$product",""" +
-                    """"description":"Mercadería","quantity":1000,"unitPrice":10000}"""
+                    """"description":"Mercadería","quantity":$quantity,"unitPrice":10000}"""
             } else {
                 """{"kind":"IMPORTACION","rubro":"$rubro","description":"Costo","quantity":1000,"unitPrice":2500}"""
             }
@@ -590,6 +591,216 @@ class ImportFileApiTest : AbstractApiTest() {
         broken(
             "bills merchandise at its rate",
             "UPDATE import_duca SET $void, voided_by = '$stranger', updated_by = '$stranger' WHERE file_id = '$file'",
+        )
+    }
+
+    // ---- slice 16d: the close ---------------------------------------------------------------------------------------------------
+
+    private class Closable(
+        val file: String,
+        val requester: TestClient,
+        val approver: TestClient,
+    )
+
+    /** A file with its merchandise, one cost, its DUCA, every other cost rubro ticked and every support reviewed: ready to request. */
+    private fun Desk.closable(): Closable {
+        rate("7.65")
+        val file = open()
+        duca(file, dai = 50_000, iva = 120_000).andExpect(status().isCreated)
+        val reviewer = signedIn(c.tenant, "supplier_invoice.read", "supplier_invoice.post")
+        listOf(invoice(file, "MERCADERIA", quantity = 10_000), invoice(file, "FLETE_INTERNACIONAL")).forEach {
+            val id = it.andExpect(status().isCreated).read<String>("$.id")
+            reviewer.post("/api/v1/supplier-invoices/$id/support/review", "", ifMatch(c.version(id))).andExpect(status().isOk)
+        }
+        val tick =
+            """{"rubrosReviewed":["SEGURO","AGENTE_ADUANERO","TRANSPORTE_LOCAL","IMPUESTOS_NO_RECUPERABLES","OTROS_COSTOS"]}"""
+        buyer.patch("$files/$file", tick, "\"${version(file)}\"").andExpect(status().isOk)
+        return Closable(
+            file,
+            signedIn(c.tenant, "import_file.read", "import_file.close"),
+            signedIn(c.tenant, "import_file.read", "import_file.approve"),
+        )
+    }
+
+    @Test
+    fun `TC-PUR-027-02 the close is refused while a check fails, naming the checks`() {
+        val d = desk()
+        d.rate()
+        val file = d.open()
+        val requester = signedIn(d.c.tenant, "import_file.read", "import_file.close")
+        val refused = requester.post("$files/$file/close", "", ifMatch(d.version(file)))
+        refused.expectError(422, "PUR_IMPORT_CHECKS_FAILED")
+        val failed = refused.read<List<String>>("$.params.failed")
+        assertTrue("MERCHANDISE" in failed && "DUCA_MISSING" in failed && "RUBROS_UNREVIEWED" in failed && "COST_OR_DATE" in failed)
+        // The panel on the file's page says the same.
+        assertEquals(
+            7,
+            d.reader
+                .get("$files/$file")
+                .read<List<Boolean>>("$.control.checks[*].passed")
+                .size,
+        )
+        assertEquals(false, d.reader.get("$files/$file").read<Boolean>("$.control.canClose"))
+        d.reader.post("$files/$file/close", "", ifMatch(d.version(file))).andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `TC-PUR-027-01 TC-PUR-028-01 the close is requested, approved by another person, allocates the costs and enters the stock`() {
+        val d = desk()
+        val ready = d.closable()
+        val page = d.reader.get("$files/${ready.file}")
+        assertEquals(true, page.read<Boolean>("$.control.canClose"))
+        // The preview: merchandise 765000 (1000.00 USD at 7.65), costs 19125 (25.00 USD) plus the DAI 50000.
+        assertEquals(765_000L, page.read<Number>("$.control.merchandiseGtq").toLong())
+        assertEquals(69_125L, page.read<Number>("$.control.costsGtq").toLong())
+        val requested = ready.requester.post("$files/${ready.file}/close", "", ifMatch(d.version(ready.file))).andExpect(status().isOk)
+        assertEquals("CIERRE_SOLICITADO", requested.read<String>("$.status"))
+        // A holder of `import_file.close` alone may not decide (the permission gate; BR-APR-002 itself is TC-PUR-028-02).
+        ready.requester.post("$files/${ready.file}/close/approve", "", ifMatch(d.version(ready.file))).andExpect(status().isForbidden)
+        val approved =
+            ready.approver
+                .post(
+                    "$files/${ready.file}/close/approve",
+                    "",
+                    ifMatch(d.version(ready.file)),
+                ).andExpect(status().isOk)
+        assertEquals("CERRADO", approved.read<String>("$.status"))
+        assertEquals(d.c.today().toString(), approved.read<String>("$.closedOn"))
+        assertEquals(765_000L, approved.read<Number>("$.lines[0].baseGtq").toLong())
+        assertEquals(69_125L, approved.read<Number>("$.lines[0].allocated").toLong())
+        assertEquals(834_125L, approved.read<Number>("$.lines[0].landedTotal").toLong())
+        assertNull(approved.read<Any?>("$.control"))
+        // The entry: the product's inventory account debited, the import cost account credited.
+        val entry = approved.read<String>("$.closeEntryId")
+        assertEquals(
+            listOf(834_125L to 0L, 0L to 834_125L),
+            d.c.entryLines(UUID.fromString(entry)).map { (it["debit"] as Number).toLong() to (it["credit"] as Number).toLong() },
+        )
+        assertEquals(Codes.OTHER_VAT, d.c.entryLines(UUID.fromString(entry)).last()["code"])
+        // The stock: one IMPORTACION of 10 units at the landed total, dated the close, naming the file.
+        val moves = d.c.movements(ready.file)
+        assertEquals(1, moves.size)
+        assertEquals("IMPORTACION", moves[0]["kind"])
+        assertEquals(10_000L, (moves[0]["quantity_in"] as Number).toLong())
+        assertEquals(834_125L, (moves[0]["value_in"] as Number).toLong())
+        assertEquals(10_000L to 834_125L, d.c.stockOf(d.c.p1))
+        // The close credits the account 16c debited: what the file's invoices and its DUCA's DAI put on it (merchandise 765000, freight
+        // 19125, DAI 50000) is taken off by the close's credit, so the account nets to zero.
+        val account = d.c.query("SELECT close_account_id AS id FROM import_file WHERE id = ?::uuid", ready.file).single()["id"]
+        val debited =
+            d.c
+                .query(
+                    "SELECT coalesce(sum(l.debit), 0) AS d FROM journal_entry_line l JOIN journal_entry e ON e.tenant_id = l.tenant_id " +
+                        "AND e.id = l.entry_id WHERE l.account_id = ?::uuid AND e.status = 'POSTED' AND " +
+                        "((e.document_type = 'SUPPLIER_INVOICE' AND e.document_id IN " +
+                        "(SELECT id FROM supplier_invoice WHERE import_file_id = ?::uuid)) OR " +
+                        "(e.document_type = 'IMPORT_DUCA' AND e.document_id IN (SELECT id FROM import_duca WHERE file_id = ?::uuid)))",
+                    account.toString(),
+                    ready.file,
+                    ready.file,
+                ).single()["d"] as Number
+        assertEquals(834_125L, debited.toLong())
+        // Closed means closed: no change follows (c-37 a).
+        d.buyer
+            .patch("$files/${ready.file}", """{"eta":"${d.c.today()}"}""", "\"${d.version(ready.file)}\"")
+            .expectError(409, "PUR_IMPORT_STATUS_INVALID")
+        assertTrue(d.c.drift().isEmpty())
+    }
+
+    @Test
+    fun `TC-PUR-029-01 a rejected close sends the file back to open and a new request follows`() {
+        val d = desk()
+        val ready = d.closable()
+        ready.requester.post("$files/${ready.file}/close", "", ifMatch(d.version(ready.file))).andExpect(status().isOk)
+        ready.approver
+            .post("$files/${ready.file}/close/reject", """{"reason":"Falta el seguro"}""", ifMatch(d.version(ready.file)))
+            .andExpect(status().isOk)
+        assertEquals("ABIERTO", d.reader.get("$files/${ready.file}").read<String>("$.status"))
+        ready.requester.post("$files/${ready.file}/close", "", ifMatch(d.version(ready.file))).andExpect(status().isOk)
+        ready.approver.post("$files/${ready.file}/close/approve", "", ifMatch(d.version(ready.file))).andExpect(status().isOk)
+        assertEquals(1, d.c.movements(ready.file).size)
+    }
+
+    @Test
+    fun `TC-PUR-028-02 the requester neither approves nor rejects the close, though it holds both codes`() {
+        val d = desk()
+        val ready = d.closable()
+        val both = signedIn(d.c.tenant, "import_file.read", "import_file.close", "import_file.approve")
+        both.post("$files/${ready.file}/close", "", ifMatch(d.version(ready.file))).andExpect(status().isOk)
+        both.post("$files/${ready.file}/close/approve", "", ifMatch(d.version(ready.file))).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        both
+            .post("$files/${ready.file}/close/reject", """{"reason":"Cambio de parecer"}""", ifMatch(d.version(ready.file)))
+            .expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        assertEquals("CIERRE_SOLICITADO", d.reader.get("$files/${ready.file}").read<String>("$.status"))
+        // Another person decides: nothing was written by the refusals.
+        ready.approver.post("$files/${ready.file}/close/approve", "", ifMatch(d.version(ready.file))).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PUR-027-03 a file with its close requested is frozen`() {
+        val d = desk()
+        val ready = d.closable()
+        ready.requester.post("$files/${ready.file}/close", "", ifMatch(d.version(ready.file))).andExpect(status().isOk)
+        d.invoice(ready.file, "SEGURO").andExpect(status().is4xxClientError)
+        d.buyer
+            .patch("$files/${ready.file}", """{"eta":"${d.c.today()}"}""", "\"${d.version(ready.file)}\"")
+            .expectError(409, "PUR_IMPORT_STATUS_INVALID")
+        d.buyer
+            .post(
+                "$files/${ready.file}/cancel",
+                """{"reason":"Ya no"}""",
+                ifMatch(d.version(ready.file)),
+            ).expectError(409, "PUR_IMPORT_STATUS_INVALID")
+        // A second request is refused too.
+        ready.requester.post("$files/${ready.file}/close", "", ifMatch(d.version(ready.file))).expectError(409, "PUR_IMPORT_STATUS_INVALID")
+    }
+
+    @Test
+    fun `TC-PUR-028-03 the allocation spreads the cents to the largest remainders, ties to the lower line`() {
+        assertEquals(listOf(34L, 33L, 33L), ImportControlPanel.allocate(listOf(1, 1, 1), 100))
+        assertEquals(listOf(1L, 1L, 0L), ImportControlPanel.allocate(listOf(10, 10, 10), 2))
+        assertEquals(listOf(6L, 3L), ImportControlPanel.allocate(listOf(2, 1), 9))
+        assertEquals(listOf(0L, 0L), ImportControlPanel.allocate(listOf(0, 0), 9))
+        // The shares always add up to the costs.
+        assertEquals(1234L, ImportControlPanel.allocate(listOf(7L, 13L, 29L, 101L), 1234).sum())
+    }
+
+    @Test
+    fun `TC-PUR-028-04 the database refuses a close that disagrees with its documents`() {
+        val d = desk()
+        val ready = d.closable()
+        val c = d.c
+        ready.requester.post("$files/${ready.file}/close", "", ifMatch(d.version(ready.file))).andExpect(status().isOk)
+        ready.approver.post("$files/${ready.file}/close/approve", "", ifMatch(d.version(ready.file))).andExpect(status().isOk)
+
+        fun broken(
+            fragment: String,
+            vararg sql: String,
+        ) {
+            val message = c.ownerError(*sql)
+            assertTrue(message?.contains(fragment) == true, "expected '$fragment' for: ${sql.toList()}, got: $message")
+        }
+        // A closed file never changes (import_file_guard), nor does a line's allocation (import_file_line_update_guard).
+        broken("does not change", "UPDATE import_file SET eta = '${c.today()}', version = version + 1 WHERE id = '${ready.file}'")
+        broken("allocation is written once", "UPDATE import_file_line SET allocated = allocated + 1 WHERE file_id = '${ready.file}'")
+        // The agreement at commit: with the guard off, a wrong allocation or a wrong base is still refused.
+        val off = "ALTER TABLE import_file_line DISABLE TRIGGER import_file_line_update_guard_tg"
+        broken(
+            "are all spread over the lines",
+            off,
+            "UPDATE import_file_line SET allocated = allocated - 1, landed_total = landed_total - 1 WHERE file_id = '${ready.file}'",
+        )
+        broken(
+            "its product's merchandise",
+            off,
+            "UPDATE import_file_line SET base_gtq = base_gtq + 1, landed_total = landed_total + 1 WHERE file_id = '${ready.file}'",
+        )
+        // An invoice of a closed file stays (supplier_invoice_import_void_tg).
+        val invoice = c.query("SELECT id FROM supplier_invoice WHERE import_file_id = ?::uuid LIMIT 1", ready.file).single()["id"]
+        broken(
+            "is not open, so the invoice stays",
+            "ALTER TABLE supplier_invoice DISABLE TRIGGER supplier_invoice_guard_tg",
+            "UPDATE supplier_invoice SET status = 'ANULADA' WHERE id = '$invoice'",
         )
     }
 }

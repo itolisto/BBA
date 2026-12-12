@@ -145,6 +145,16 @@ test.describe('UC-PUR-022 Open an import file; UC-PUR-020 List; UC-PUR-024 Recor
       await listed.getByTestId('import-link').click();
       await expect(page).toHaveURL(new RegExp(`/compras/importaciones/${fileId}$`));
 
+      // TC-PUR-027-02 (slice 16d): with no DUCA and no merchandise invoiced the control tab says what fails, and the API
+      // refuses the request (the dialog stays with its error); the close itself needs documents the spec does not build.
+      await page.goto(`/compras/importaciones/${fileId}?vista=control`);
+      await expect(page.getByTestId('import-checks')).toBeVisible();
+      await expect(page.getByTestId('import-checks').locator('[data-check="DUCA_MISSING"]').getByTestId('check-result')).toContainText(
+        'No cumple'
+      );
+      await expect(page.getByTestId('request-close')).toBeVisible();
+      await page.goto(`/compras/importaciones/${fileId}`);
+
       // TC-PUR-024-01: the DUCA is recorded; the file takes the stored rate.
       await page.getByTestId('record-duca').click();
       const dialog = page.getByRole('dialog');

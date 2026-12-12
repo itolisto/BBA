@@ -176,6 +176,8 @@ export class EntryDetailPage implements OnInit {
     // Slice 17-adj: an approved stock adjustment's entry names the adjustment (UC-INV-031, `stock_adjustment.read`).
     if (document.type === 'STOCK_ADJUSTMENT')
       return this.session.can('stock_adjustment.read') ? ['/inventario/ajustes', document.id] : null;
+    // Slice 16d: an import file's close entry names the file (UC-PUR-021, `import_file.read`).
+    if (document.type === 'IMPORT_FILE') return this.session.can('import_file.read') ? ['/compras/importaciones', document.id] : null;
     // 7d: a session's close names the session (UC-POS-002: every session for `cash.read`, one's own for `cash.operate`; the API
     // decides). A deposit's entry names the deposit: the session that holds it is asked of UC-POS-001 (`depositId`, fix round P14).
     if (document.type === 'CASH_SESSION') return this.readsCash() ? ['/ventas/caja', document.id] : null;

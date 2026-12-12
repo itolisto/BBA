@@ -152,7 +152,8 @@
         "PERIOD_REOPEN": "Reapertura de un período contable cerrado",
         "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja",
         "BUDGET": "Versión del presupuesto anual",
-        "STOCK_ADJUSTMENT": "Ajuste de inventario"
+        "STOCK_ADJUSTMENT": "Ajuste de inventario",
+        "IMPORT_CLOSE": "Cierre de un expediente de importación (costo puesto en bodega)"
       },
       "tier": {
         "any": "Cualquier monto",

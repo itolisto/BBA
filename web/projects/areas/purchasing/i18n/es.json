@@ -1310,6 +1310,9 @@
         "created": "Expediente {{number}} abierto.",
         "updated": "Expediente {{number}} actualizado.",
         "ducaRecorded": "DUCA {{number}} registrada.",
+        "closeRequested": "Cierre del expediente {{number}} solicitado.",
+        "closed": "Expediente {{number}} cerrado.",
+        "closeRejected": "Cierre del expediente {{number}} rechazado.",
         "attached": "Anticipo asociado al expediente {{number}}.",
         "detached": "Anticipo {{number}} desasociado.",
         "cancelled": "Expediente {{number}} cancelado.",
@@ -1358,6 +1361,31 @@
         "attached": "Asociado",
         "detached": "Desasociado el {{date}}: {{reason}}"
       },
+      "control": {
+        "checks": "Revisiones del cierre",
+        "check": "Revisión",
+        "result": "Resultado",
+        "detail": "Detalle",
+        "passed": "Cumple",
+        "failed": "No cumple",
+        "allocation": "Reparto de costos por línea",
+        "allocationHint": "Mercadería Q {{merchandise}} y costos Q {{costs}} (el DAI incluido), repartidos según la mercadería de cada línea. Si se decidiera hoy, el cierre llevaría la fecha {{date}}.",
+        "base": "Mercadería",
+        "allocated": "Costos repartidos",
+        "landed": "Costo puesto en bodega",
+        "entry": "Ver la partida del cierre",
+        "none": "El control del cierre se muestra mientras el expediente está abierto o con cierre solicitado.",
+        "codes": {
+          "DOCUMENTS_WAITING": "Ningún documento espera la autorización de sus diferencias",
+          "ADVANCES_OPEN": "Ningún anticipo asociado conserva saldo",
+          "DOCUMENT_EVIDENCE": "Los soportes de los documentos sin FEL están revisados",
+          "MERCHANDISE": "La mercadería facturada es la de las líneas del expediente",
+          "DUCA_MISSING": "El expediente tiene su DUCA vigente",
+          "RUBROS_UNREVIEWED": "Cada costo tiene documento o está marcado revisado",
+          "COST_OR_DATE": "Hay costos que repartir y la fecha del cierre es válida",
+          "INVENTORY_ACCOUNT": "Cada producto tiene su cuenta de inventario"
+        }
+      },
       "rubro": {
         "name": "Rubro",
         "documents": "Documentos",
@@ -1373,7 +1401,13 @@
         "back": "Volver",
         "subtitle": "{{supplier}} · expediente del {{date}}",
         "cancelled": "Expediente cancelado el {{date}}. Motivo: {{reason}}",
-        "closing": "El cierre del expediente es de la etapa siguiente: por ahora se consulta sin cambios.",
+        "closing": "El cierre está solicitado: el expediente no cambia hasta que otra persona lo apruebe o lo rechace.",
+        "closed": "Expediente cerrado el {{date}}: su costo de importación entró a las existencias y no se vuelve a cambiar.",
+        "requestClose": "Solicitar cierre",
+        "approveClose": "Aprobar cierre",
+        "rejectClose": "Rechazar cierre",
+        "closeBarred": "Otra persona debe decidir el cierre: usted lo solicitó.",
+        "tabControl": "Control del cierre",
         "noDuca": "Aún sin DUCA: los costos se registran en cualquier momento, pero la mercadería espera a la DUCA, que fija el tipo de cambio del expediente.",
         "recordDuca": "Registrar DUCA",
         "recordDocument": "Registrar documento",
@@ -1400,6 +1434,25 @@
         "noDocuments": "El expediente aún no tiene documentos de importación.",
         "trail": "Abierto el {{created}}. Último cambio el {{updated}}.",
         "confirm": {
+          "requestClose": {
+            "title": "Solicitar cierre",
+            "message": "Se solicita el cierre del expediente {{number}} de {{supplier}}.",
+            "warning": "Mientras espera la decisión, el expediente y sus documentos no cambian.",
+            "confirm": "Solicitar cierre"
+          },
+          "approveClose": {
+            "title": "Aprobar cierre",
+            "message": "Se aprueba el cierre del expediente {{number}} de {{supplier}}.",
+            "warning": "Se contabiliza el costo de importación y la mercadería entra a las existencias a su costo puesto en bodega. No se deshace.",
+            "confirm": "Aprobar cierre"
+          },
+          "rejectClose": {
+            "title": "Rechazar cierre",
+            "message": "Se rechaza el cierre del expediente {{number}} de {{supplier}}.",
+            "warning": "El expediente vuelve a estar abierto y se puede solicitar de nuevo.",
+            "confirm": "Rechazar cierre",
+            "reason": "Motivo del rechazo"
+          },
           "cancel": {
             "title": "Cancelar expediente",
             "message": "Se cancela el expediente {{number}} de {{supplier}}.",

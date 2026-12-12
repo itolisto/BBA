@@ -136,6 +136,13 @@ enum class DocumentType(
     IMPORT_DUCA(PostingOrigin.PURCHASING),
 
     /**
+     * An import file's close (UC-PUR-028, slice 16d): its entry `CO` debits each line's landed total to its product's fixed inventory
+     * account and credits the import cost account (the role `ADVANCES`'s) for their sum, each line with the file's branch (BR-PUR-019;
+     * the proof is the migration `pur_import_close`). Never voided: a closed import is corrected by a new document (c-37 a).
+     */
+    IMPORT_FILE(PostingOrigin.PURCHASING),
+
+    /**
      * An approved payroll run (UC-PRL-022, slice 20d; ADR-0016 amendment 6): its entry `PL`, dated the period's last day, debits the
      * salary, bonus, employer contribution and provision-expense roles and credits the payables, the withholdings and the provisions,
      * grouped by account and dimensions with no partner (BR-PRL-031; the proof is the migration `prl_payroll_run`). Voided by
