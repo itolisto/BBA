@@ -60,6 +60,9 @@ internal enum class PrlErrorCode(
     /** BR-PRL-031 (slice 20d): a system role the entry posts to names no account; `params.role`. */
     PRL_SYSTEM_ACCOUNT_MISSING(422),
 
+    /** BR-PRL-033 (slice 20e): employees of the run have no verified bank details (the partner's flag); `params.employees` (their codes). */
+    PRL_BANK_NOT_VERIFIED(422),
+
     /** BR-PRL-031 (slice 20d): the run's entry would hold more lines than an entry may (500); `params.lines`, `params.maximum`. */
     PRL_ENTRY_TOO_LARGE(422),
     ;

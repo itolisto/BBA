@@ -70,6 +70,7 @@ internal object RepCodes {
     const val PAYROLL_READ = "payroll.read"
     const val PAYROLL_VALIDATE = "payroll.validate"
     const val PAYROLL_APPROVE = "payroll.approve"
+    const val PAYROLL_PAY = "payroll.pay"
     const val STOCK_ADJUSTMENT_READ = "stock_adjustment.read"
     const val STOCK_ADJUSTMENT_APPROVE = "stock_adjustment.approve"
     const val JOURNAL_READ = "journal.read"
@@ -142,6 +143,9 @@ internal enum class Part(
 
     /** Slice 20d (BR-PRL-030): the payroll runs another holder of `payroll.approve` than their preparer and validator decides. */
     PAYROLL_RUN_APPROVAL(setOf(RepCodes.PAYROLL_APPROVE, RepCodes.PAYROLL_READ)),
+
+    /** Slice 20e (UC-PRL-026): the approved payroll runs waiting for their payment, for a holder of `payroll.pay`. */
+    PAYROLL_RUN_TO_PAY(setOf(RepCodes.PAYROLL_PAY, RepCodes.PAYROLL_READ)),
     CASH_CLOSE_REVIEW(setOf(RepCodes.CASH_READ, RepCodes.CASH_OPERATE)),
 
     /** Slice 21a (BR-BIL-009): the pre-invoices in draft that another person than their generator and correctors reviews. */

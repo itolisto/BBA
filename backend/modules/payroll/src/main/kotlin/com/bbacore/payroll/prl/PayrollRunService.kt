@@ -32,6 +32,7 @@ import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.treasury.api.BankAccounts
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
@@ -62,6 +63,7 @@ internal class PayrollRunService(
     private val postings: Postings,
     private val systemAccounts: SystemAccounts,
     private val employees: Employees,
+    private val bankAccounts: BankAccounts,
 ) {
     internal class Run(
         val id: UUID,
@@ -283,7 +285,8 @@ internal class PayrollRunService(
         val salaryChanged: Boolean,
     )
 
-    private fun responseOf(run: Run): PayrollRunResponse {
+    /** A run's employees with their concepts and totals, by employee code (UC-PRL-019; the payslips, UC-PRL-028, print the same). */
+    internal fun staff(runId: UUID): List<RunEmployeeResponse> {
         val lines =
             jdbc
                 .sql(
@@ -292,7 +295,7 @@ internal class PayrollRunService(
                         "JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id " +
                         "WHERE l.tenant_id = :tenant AND l.run_id = :run ORDER BY f.employee_code, l.line_no",
                 ).param("tenant", TenantContext.require())
-                .param("run", run.id)
+                .param("run", runId)
                 .query { rs, _ ->
                     LineRow(
                         fileId = rs.getObject("payroll_employee_id", UUID::class.java),
@@ -311,23 +314,26 @@ internal class PayrollRunService(
                     )
                 }.list()
         val partners = employees.byIds(lines.map { it.partnerId }.toSet())
-        val staff =
-            lines.groupBy { it.fileId }.values.map { rows ->
-                val first = rows.first()
-                val gross = rows.filter { it.line.concept in Computation.GROSS }.sumOf { it.line.amount }
-                val deductions = rows.filter { it.line.concept in Computation.DEDUCTIONS }.sumOf { it.line.amount }
-                RunEmployeeResponse(
-                    fileId = first.fileId,
-                    employeeCode = first.code,
-                    name = partners[first.partnerId]?.name,
-                    position = first.position,
-                    gross = gross,
-                    deductions = deductions,
-                    net = gross - deductions,
-                    salaryChanged = rows.any { it.salaryChanged },
-                    lines = rows.map { it.line },
-                )
-            }
+        return lines.groupBy { it.fileId }.values.map { rows ->
+            val first = rows.first()
+            val gross = rows.filter { it.line.concept in Computation.GROSS }.sumOf { it.line.amount }
+            val deductions = rows.filter { it.line.concept in Computation.DEDUCTIONS }.sumOf { it.line.amount }
+            RunEmployeeResponse(
+                fileId = first.fileId,
+                employeeCode = first.code,
+                name = partners[first.partnerId]?.name,
+                position = first.position,
+                gross = gross,
+                deductions = deductions,
+                net = gross - deductions,
+                salaryChanged = rows.any { it.salaryChanged },
+                lines = rows.map { it.line },
+            )
+        }
+    }
+
+    private fun responseOf(run: Run): PayrollRunResponse {
+        val staff = staff(run.id)
         val round = run.roundId?.let { approvals.summaries(listOf(it))[it] }
         val names =
             actors.namesOf(
@@ -368,6 +374,7 @@ internal class PayrollRunService(
             stale = run.stale,
             approval = round?.let { approvalOf(it, names) },
             employees = staff,
+            payments = paymentsOf(run.id),
             entryPreview =
                 PayrollRunEntry.build(entrySums(run.id)).map { group ->
                     EntryPreviewLine(
@@ -383,6 +390,55 @@ internal class PayrollRunService(
                 },
             version = run.version,
         )
+    }
+
+    /** A run's payments, oldest first: the live one and the voided ones (UC-PRL-019, UC-PRL-026, UC-PRL-029). */
+    private fun paymentsOf(runId: UUID): List<RunPaymentResponse> {
+        class Row(
+            val response: RunPaymentResponse,
+            val bankAccountId: UUID,
+        )
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT y.id, y.status, y.bank_account_id, y.payment_date, y.amount, y.entry_id, e.number AS entry_number, " +
+                        "y.created_by, y.created_at, y.void_reason, y.voided_by, y.voided_at FROM payroll_payment y " +
+                        "JOIN journal_entry e ON e.tenant_id = y.tenant_id AND e.id = y.entry_id " +
+                        "WHERE y.tenant_id = :tenant AND y.run_id = :run ORDER BY y.created_at, y.id",
+                ).param("tenant", TenantContext.require())
+                .param("run", runId)
+                .query { rs, _ ->
+                    Row(
+                        RunPaymentResponse(
+                            id = rs.getObject("id", UUID::class.java),
+                            status = PaymentStatus.valueOf(rs.getString("status")),
+                            bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
+                            bankAccountName = null,
+                            paymentDate = rs.getObject("payment_date", LocalDate::class.java),
+                            amount = rs.getLong("amount"),
+                            entryId = rs.getObject("entry_id", UUID::class.java),
+                            entryNumber = rs.getString("entry_number"),
+                            recordedBy = rs.getObject("created_by", UUID::class.java),
+                            recordedByName = null,
+                            recordedAt = checkNotNull(rs.instantOrNull("created_at")),
+                            voidReason = rs.getString("void_reason"),
+                            voidedBy = rs.getObject("voided_by", UUID::class.java),
+                            voidedByName = null,
+                            voidedAt = rs.instantOrNull("voided_at"),
+                        ),
+                        rs.getObject("bank_account_id", UUID::class.java),
+                    )
+                }.list()
+        if (rows.isEmpty()) return emptyList()
+        val banks = bankAccounts.find(rows.map { it.bankAccountId }.toSet())
+        val names = actors.namesOf(rows.flatMap { listOfNotNull(it.response.recordedBy, it.response.voidedBy) }.toSet())
+        return rows.map {
+            it.response.copy(
+                bankAccountName = banks[it.bankAccountId]?.name,
+                recordedByName = names[it.response.recordedBy],
+                voidedByName = it.response.voidedBy?.let(names::get),
+            )
+        }
     }
 
     private fun approvalOf(
@@ -706,7 +762,7 @@ internal class PayrollRunService(
     // ---- shared -------------------------------------------------------------------------------------------------------------
 
     /** The period `FOR NO KEY UPDATE`, then the run (the lock order, the migration's header); 404 when the run is not the company's. */
-    private fun lockRun(id: UUID): Pair<Run, PayrollPeriodService.Stored> {
+    internal fun lockRun(id: UUID): Pair<Run, PayrollPeriodService.Stored> {
         val periodId =
             jdbc
                 .sql("SELECT period_id FROM payroll_run WHERE tenant_id = :tenant AND id = :id")
@@ -720,7 +776,7 @@ internal class PayrollRunService(
         return run to period
     }
 
-    private fun read(
+    internal fun read(
         id: UUID,
         lock: Boolean,
     ): Run? =
@@ -749,14 +805,14 @@ internal class PayrollRunService(
         }
     }
 
-    private fun versionCheck(
+    internal fun versionCheck(
         run: Run,
         expected: Long,
     ) {
         if (run.version != expected) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to run.version))
     }
 
-    private fun update(
+    internal fun update(
         run: Run,
         set: String,
         params: Map<String, Any?>,
@@ -882,9 +938,9 @@ internal class PayrollRunService(
     private fun refer(field: String) =
         ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError(field, FieldErrorCode.REFERENCE_NOT_FOUND)))
 
-    private fun statusInvalid(run: Run) = ApiException(PrlErrorCode.PRL_RUN_STATUS_INVALID, mapOf("status" to run.status.name))
+    internal fun statusInvalid(run: Run) = ApiException(PrlErrorCode.PRL_RUN_STATUS_INVALID, mapOf("status" to run.status.name))
 
-    private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+    internal fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
 
     private fun runOf(rs: ResultSet): Run =
         Run(

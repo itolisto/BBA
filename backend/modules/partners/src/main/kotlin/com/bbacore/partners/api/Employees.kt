@@ -47,6 +47,12 @@ interface Employees {
     fun lock(id: UUID): EmployeeRef?
 
     /**
+     * The employees among [ids] with their bank details, their rows locked `FOR NO KEY UPDATE` in id order in one statement until the
+     * end of the caller's transaction (slice 20e: a run's payment takes its hundreds of employees at once, as [lock] takes one).
+     */
+    fun lockAll(ids: Collection<UUID>): Map<UUID, EmployeeRef>
+
+    /**
      * The ids of the employees whose code or name contains [text] (accents and case folded, as UC-SUP-010's `q`), read without a
      * lock: a module that lists its own rows by employee (payroll's labour files, UC-PRL-004) filters on them. A company has
      * hundreds of employees, so the answer is bounded by the company.

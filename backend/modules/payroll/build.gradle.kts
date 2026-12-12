@@ -18,6 +18,8 @@ dependencies {
     implementation(project(":modules:numbering"))
     implementation(project(":modules:approval"))
     implementation(project(":modules:partners"))
+    // 20e: the run's payment names a bank account (BankAccounts) and payroll answers the reconciliation's book items (BookItemDetails).
+    implementation(project(":modules:treasury"))
 
     testImplementation(project(":modules:test-support"))
 }

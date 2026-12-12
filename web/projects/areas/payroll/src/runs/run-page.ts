@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import type { PayrollRunResponse, RunEmployeeResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -16,6 +17,7 @@ import {
   StatusTagComponent,
   TableComponent,
   ToastService,
+  dialogSize,
   formatDate,
   formatInstant,
   formatMoney,
@@ -23,6 +25,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { PayRunDialog } from './pay-dialog';
 import { RUN_STATUS_TONE, type RunStatus, isDraft, quantityUnit, sideOf } from './runs-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; run: PayrollRunResponse };
@@ -130,6 +133,44 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 (clicked)="reject(r)"
               />
             }
+            @if (r.status === 'APROBADA' && session.can('payroll.pay')) {
+              <bba-button
+                variant="filled"
+                icon="payments"
+                data-testid="pay-run"
+                [label]="'payroll.runs.actions.pay' | translate"
+                (clicked)="pay(r)"
+              />
+            }
+            @if (r.status === 'PAGADA' && session.can('payroll.pay')) {
+              <bba-button
+                variant="outlined"
+                icon="download"
+                data-testid="bank-file"
+                [loading]="downloading()"
+                [label]="'payroll.runs.actions.bankFile' | translate"
+                (clicked)="bankFile(r)"
+              />
+            }
+            @if ((r.status === 'APROBADA' || r.status === 'PAGADA') && session.can('payroll.read')) {
+              <bba-button
+                variant="outlined"
+                icon="receipt_long"
+                data-testid="payslips"
+                [label]="'payroll.runs.actions.payslips' | translate"
+                (clicked)="payslips(r)"
+              />
+            }
+            @if (r.status === 'PAGADA' && session.can('payroll.void')) {
+              <bba-button
+                variant="outlined"
+                tone="warn"
+                icon="undo"
+                data-testid="void-payment"
+                [label]="'payroll.runs.actions.voidPayment' | translate"
+                (clicked)="voidPayment(r)"
+              />
+            }
             @if (r.status === 'APROBADA' && session.can('payroll.void')) {
               <bba-button
                 variant="outlined"
@@ -215,6 +256,45 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               </tbody>
             </bba-table>
           </section>
+
+          @if (r.payments.length > 0) {
+            <section class="section">
+              <h2 class="heading">{{ 'payroll.runs.payments' | translate }}</h2>
+              <bba-table data-testid="run-payments" [label]="'payroll.runs.payments' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'payroll.runs.pay.date' | translate }}</th>
+                    <th scope="col">{{ 'payroll.runs.pay.bank' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.runs.columns.net' | translate }}</th>
+                    <th scope="col">{{ 'payroll.runs.pay.status' | translate }}</th>
+                    <th scope="col">{{ 'payroll.runs.pay.recordedBy' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (payment of r.payments; track payment.id) {
+                    <tr data-testid="run-payment" [attr.data-status]="payment.status">
+                      <td>{{ date(payment.paymentDate) }}</td>
+                      <td>{{ payment.bankAccountName }}</td>
+                      <td class="num">{{ money(payment.amount) }}</td>
+                      <td>
+                        <bba-status-tag
+                          [tone]="payment.status === 'PAGADO' ? 'success' : 'danger'"
+                          [label]="'payroll.runs.pay.statuses.' + payment.status | translate"
+                        />
+                        @if (payment.voidReason) {
+                          <span class="text-secondary"> · {{ payment.voidReason }}</span>
+                        }
+                      </td>
+                      <td>
+                        {{ payment.recordedByName ?? '—' }}
+                        <span class="text-secondary mono"> {{ payment.entryNumber }}</span>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </bba-table>
+            </section>
+          }
 
           <section class="section">
             <h2 class="heading">{{ 'payroll.runs.entry' | translate }}</h2>
@@ -304,9 +384,12 @@ export class PayrollRunPage {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
+  private readonly files = inject(FileDownload);
   protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly downloading = signal(false);
   private readonly opened = signal<ReadonlySet<string>>(new Set());
   protected readonly isDraft = isDraft;
 
@@ -370,6 +453,10 @@ export class PayrollRunPage {
 
   protected subtitle(run: PayrollRunResponse): string {
     return `${formatDate(run.periodStart)} - ${formatDate(run.periodEnd)} · ${this.t(`kind.${run.kind}`)}`;
+  }
+
+  protected date(iso: string): string {
+    return formatDate(iso);
   }
 
   protected money(cents: number): string {
@@ -509,6 +596,52 @@ export class PayrollRunPage {
       })
       .subscribe((done) => {
         if (done) this.done('payroll.runs.voidedToast');
+      });
+  }
+
+  /** UC-PRL-026: one entry EG pays the run's whole net from a bank account. */
+  protected pay(run: PayrollRunResponse): void {
+    this.dialog
+      .open(PayRunDialog, { ...dialogSize('md'), data: { run } })
+      .afterClosed()
+      .subscribe((paid?: PayrollRunResponse) => {
+        if (paid) this.done('payroll.runs.paidToast');
+      });
+  }
+
+  /** UC-PRL-027: the bank's file of the paid run, one row per employee. */
+  protected async bankFile(run: PayrollRunResponse): Promise<void> {
+    this.downloading.set(true);
+    try {
+      await this.files.get(`/api/v1/payroll/runs/${run.id}/payment/bank-file`, {}, 'text/csv', `${run.number}-banco.csv`);
+    } catch (error) {
+      const failure = toApiError(error);
+      this.toast.error(errorKey(failure.code), failure.params);
+    } finally {
+      this.downloading.set(false);
+    }
+  }
+
+  /** UC-PRL-028: the pay slips to print and sign. */
+  protected payslips(run: PayrollRunResponse): void {
+    void this.router.navigate(['/nomina/planillas', run.id, 'boletas']);
+  }
+
+  /** UC-PRL-029: another person voids the payment; its entry is reversed and the run is payable again. */
+  protected voidPayment(run: PayrollRunResponse): void {
+    this.confirm
+      .confirm({
+        title: 'payroll.runs.voidPayment.title',
+        message: 'payroll.runs.voidPayment.message',
+        params: { number: run.number },
+        tone: 'warn',
+        confirmLabel: 'payroll.runs.voidPayment.confirm',
+        icon: 'undo',
+        reason: { label: 'payroll.runs.voidPayment.reason', maxLength: 500, singleLine: true },
+        action: (reason) => this.api.voidPayrollPayment({ path: { id: run.id }, header: this.headers(run) }, { reason: reason.trim() })
+      })
+      .subscribe((done) => {
+        if (done) this.done('payroll.runs.paymentVoidedToast');
       });
   }
 

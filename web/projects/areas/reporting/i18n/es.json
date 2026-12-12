@@ -381,6 +381,7 @@
         "STOCK_ADJUSTMENT_APPROVAL": "Ajustes de inventario por autorizar",
         "PAYROLL_NOVELTIES_TO_VALIDATE": "Períodos de nómina con novedades por validar",
         "PAYROLL_RUN_APPROVAL": "Planillas por aprobar",
+        "PAYROLL_RUN_TO_PAY": "Planillas por pagar",
         "CASH_CLOSE_REVIEW": "Cierres de caja por revisar",
         "BILLING_TO_REVIEW": "Pre-facturas por revisar",
         "SALE_FEL_PENDING": "Ventas pendientes de certificar",

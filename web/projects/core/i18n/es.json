@@ -325,7 +325,7 @@
       "PER_REOPEN_PENDING": "El período ya tiene una solicitud de reapertura pendiente.",
       "PRL_APPROVER_IS_VALIDATOR": "Quien validó la planilla no puede aprobarla.",
       "PRL_ATTENDANCE_ROW_INVALID": "Hay filas de asistencia con errores: corríjalas antes de importar.",
-      "PRL_BANK_NOT_VERIFIED": "Hay empleados con datos bancarios sin verificar.",
+      "PRL_BANK_NOT_VERIFIED": "Hay empleados con datos bancarios sin verificar: {{employees}}. Otra persona debe verificarlos en Empleados.",
       "PRL_CONTRIBUTION_EXISTS": "Ya existe un pago de esa cuota y mes.",
       "PRL_CONTRIBUTION_NOTHING_DUE": "No hay cuotas pendientes de pago para ese mes.",
       "PRL_CONTRIBUTION_STATUS_INVALID": "La acción no está permitida en el estado actual del pago de cuotas.",

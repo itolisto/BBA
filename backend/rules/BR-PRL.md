@@ -332,7 +332,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | An approved run is paid once, for its whole net, from an active GTQ bank account (BR-TRE-008), only while every employee of the run has verified bank details, by one EG entry debiting `SALARIES_PAYABLE` and crediting the bank's account on the payment's date; it gives the bank file and the payslips to sign; it is voided by a holder of `payroll.void` other than its recorder, never while matched in a closed reconciliation (BR-TRE-013), and the run returns to `APROBADA`. |
 | Source | 20-21 list (2026-12-11), c-124 b (one bank movement with a bank file; no cheque per employee) |
 | Status | Draft |
-| Enforced by | UC-PRL-026, UC-PRL-027, UC-PRL-028, UC-PRL-029 (designed, slice 20e) |
+| Enforced by | UC-PRL-026, UC-PRL-027, UC-PRL-028, UC-PRL-029 (built, slice 20e, 2026-12-12); the database: `payroll_payment_guard`, `payroll_run_guard`, `payroll_payment_agrees` and `payroll_run_payment_agrees` (`V20261212041000`; TC-PRL-026-03) |
 | Related / Conflicts | BR-SUP-023 (the verified bank details), BR-PAY-015's test, BR-TRE-008, BR-TRE-013 |
 | Last reviewed | 2026-12-11 |
 
