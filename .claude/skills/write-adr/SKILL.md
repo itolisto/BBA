@@ -8,5 +8,5 @@ description: Use when an architecture or technology decision is made or needs to
 1. Find the next number in `docs/adr/` (never reuse). Copy `docs/adr/0000-template.md` to `NNNN-kebab-title.md`.
 2. Fill Context (forces, constraints from the prototype and `docs/architecture/arquitectura-tecnica.md`), Options (each with its main cost), Decision, Consequences.
 3. Status: `Proposed` until the user decides; `Accepted` only on their explicit decision. If it replaces an ADR, mark the old one `Superseded by ADR-NNNN`.
-4. **Staleness check.** Search for documents the decision contradicts (especially `docs/architecture/arquitectura-tecnica.md`, `CLAUDE.md` files, use cases, rules) and list them under Consequences. Update the root `CLAUDE.md` "Docs that drift" section if the architecture doc is now wrong.
+4. **Staleness check.** Search for documents the decision contradicts (especially `docs/architecture/arquitectura-tecnica.md`, `CLAUDE.md` files, use cases, rules) and list them under Consequences. If the architecture doc is now wrong, revise it in the same change and add its version line to `docs/status.md`, "Architecture document revisions".
 5. If the decision creates or changes a business rule, run `add-business-rule`.
