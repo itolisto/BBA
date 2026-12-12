@@ -6,6 +6,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { type Comparison, comparisonFits, comparisonParam, incomeComparison } from '../shared/compare';
 import { CompareFilterComponent } from '../shared/compare-filter';
+import { type DimensionParams, DimensionFilterComponent, dimensionQuery } from '../shared/dimension-filter';
 import { Loader } from '../shared/loader';
 import { type MonthRange, yearMonth } from '../shared/months';
 import { MonthsFilterComponent } from '../shared/months-filter';
@@ -30,6 +31,7 @@ const RESULT = 'RESULT_BEFORE_TAX';
     ReportHeaderComponent,
     MonthsFilterComponent,
     CompareFilterComponent,
+    DimensionFilterComponent,
     TableComponent,
     BannerComponent,
     SpinnerComponent,
@@ -42,6 +44,11 @@ const RESULT = 'RESULT_BEFORE_TAX';
 })
 export class IncomeStatementPage extends MonthsPage {
   readonly comparar = input<string | undefined>();
+  /** The dimension filters of BR-FIN-016, in the URL (`?region=&sucursal=&centro=&linea=`). */
+  readonly region = input<string | undefined>();
+  readonly sucursal = input<string | undefined>();
+  readonly centro = input<string | undefined>();
+  readonly linea = input<string | undefined>();
 
   private readonly api = inject(FinApi);
 
@@ -62,9 +69,15 @@ export class IncomeStatementPage extends MonthsPage {
     const current = this.range();
     return current.from > 1 ? { year: current.year, from: 1, to: current.from - 1 } : { ...current, year: current.year - 1 };
   });
+  protected readonly dimensions = computed<DimensionParams>(() => ({
+    region: this.region() ?? null,
+    sucursal: this.sucursal() ?? null,
+    centro: this.centro() ?? null,
+    linea: this.linea() ?? null
+  }));
   private readonly query = computed(() => {
     const range = this.comparison().range;
-    const base = { from: this.from(), to: this.to() };
+    const base = { from: this.from(), to: this.to(), ...dimensionQuery(this.dimensions()) };
     return range && this.comparisonFits()
       ? { ...base, compareFrom: yearMonth(range.year, range.from), compareTo: yearMonth(range.year, range.to) }
       : base;
@@ -95,6 +108,10 @@ export class IncomeStatementPage extends MonthsPage {
 
   protected setComparison(comparison: Comparison): void {
     this.navigate({ comparar: comparisonParam(comparison.choice, comparison.range, false) });
+  }
+
+  protected setDimensions(params: DimensionParams): void {
+    this.navigate({ ...params });
   }
 
   protected rowClass(key: string): string {

@@ -209,6 +209,7 @@ The company's profile and its FEL establishments (UC-ORG-002..004, slice 23a, th
 | `period.open` | Open a fiscal year, creating its twelve periods (UC-PER-002) |
 | `period.read` | Read accounting periods and, since slice 13a, their close checks (UC-PER-006) |
 | `period.reopen` | Request the reopening of a closed accounting period with a reason (UC-PER-004), and approve or reject another person's request (UC-PER-005, UC-PER-009; since slice 13a, BR-PER-009) |
+| `year_close.post` | Request a fiscal year's closing entry, approve or reject another person's request, and void a posted closing (UC-PER-010, UC-PER-011, UC-PER-012, UC-JRN-006; since slice 22, BR-JRN-020). Seeded for ADMIN, CONTADOR and FIN_GER; the requester never approves (BR-APR-002), and a closing's void is by neither its requester nor its approver (BR-APR-007) |
 
 ### POS
 
@@ -242,15 +243,17 @@ Supplier invoices are shared with UC-PAY. `purchase_order.approve_unlimited` and
 
 | Code | Meaning |
 |---|---|
+| `import_file.create` | Open, change and cancel an import file, attach and detach its advances (UC-PUR-022, UC-PUR-023, UC-PUR-026; slice 16c); the DUCA's record and void use `supplier_invoice.post` and `supplier_invoice.void` |
+| `import_file.read` | Read the import files with their lines, rubros, DUCA, advances and documents (UC-PUR-020, UC-PUR-021; slice 16c) |
 | `purchase_order.approve` | Approve a purchase order up to Q25,000.00 in its single step (levels 1 and 2, R3; BR-PUR-001), or authorise a reviewed two-step one up to that amount; or reject it then (UC-PUR-007, UC-PUR-008); the same for a revision of an approved order by its revised total (UC-PUR-013, UC-PUR-014) |
 | `purchase_order.approve_unlimited` | With `purchase_order.approve`, authorise or reject a reviewed purchase order of level 3, above Q25,000.00 (UC-PUR-007, UC-PUR-008), and a revision of that level (UC-PUR-013, UC-PUR-014) |
 | `purchase_order.cancel` | Cancel an approved purchase order (UC-PUR-009); a draft is cancelled by its creator with `purchase_order.create` |
-| `purchase_order.create` | Create a purchase order as a draft, and change, submit or cancel one's own draft (UC-PUR-003, UC-PUR-004, UC-PUR-005, UC-PUR-009); propose a revision of an approved order after a rejected difference, and withdraw one's own (UC-PUR-011, UC-PUR-015) |
+| `purchase_order.create` | Create a purchase order as a draft, and change, submit or cancel one's own draft (UC-PUR-003, UC-PUR-004, UC-PUR-005, UC-PUR-009); propose a revision of an approved order after a rejected difference, and withdraw one's own (UC-PUR-011, UC-PUR-015); with `supplier_invoice.read`, see an order line's proposed price (UC-PUR-032) |
 | `purchase_order.read` | Read purchase orders and their approval (UC-PUR-001, UC-PUR-002) |
 | `purchase_order.review` | Review a submitted purchase order, which approves one of level 1 and validates a two-step one (level 3; R3), or reject it then (UC-PUR-006, UC-PUR-008); the same for a revision (UC-PUR-012, UC-PUR-014) |
 | `supplier_invoice.approve` | Authorise or reject the price or quantity differences of a waiting supplier invoice (UC-PAY-012, UC-PAY-013; since slice 12c) |
 | `supplier_invoice.post` | Record a supplier invoice, which posts its entry (UC-PAY-003), compare a rejected one with its order again (UC-PAY-014), and list a supplier's orders open for invoicing (UC-PUR-010); since slice 14b stage 2 upload and confirm a non-FEL document's support (UC-PAY-035, UC-PAY-036) and mark another person's invoice's support reviewed (UC-PAY-037). Also `TESORERIA`'s since slice 14b (the 14-rest list, decision 3: "Registrar factura y pagar") |
-| `supplier_invoice.read` | Read supplier invoices (UC-PAY-001, UC-PAY-002), and the payables balances on the supplier list and page (UC-SUP-001, UC-SUP-002); since slice 15a, with `payment.read`, a supplier's statement of account (UC-PAY-030); since T-PRICE (security review 2026-12-08), with `stock_cost.read`, the invoice number and supplier of a product's last net purchase on the price list and in a batch's preview (UC-INV-023 A1b, UC-INV-041), `null` without it; since slice 17-rest (designed 2026-12-10, the user's decision 5), with `product.read`, the purchase history of every item (UC-INV-038), and alone the purchases by supplier (UC-INV-039) |
+| `supplier_invoice.read` | Read supplier invoices (UC-PAY-001, UC-PAY-002), and the payables balances on the supplier list and page (UC-SUP-001, UC-SUP-002); since slice 15a, with `payment.read`, a supplier's statement of account (UC-PAY-030); since T-PRICE (security review 2026-12-08), with `stock_cost.read`, the invoice number and supplier of a product's last net purchase on the price list and in a batch's preview (UC-INV-023 A1b, UC-INV-041), `null` without it; since slice 17-rest (designed 2026-12-10, the user's decision 5), with `product.read`, the purchase history of every item (UC-INV-038), and alone the purchases by supplier (UC-INV-039); since slice 12h (2026-12-12), with `purchase_order.create`, an order line's proposed price from the item's last net purchase (UC-PUR-032, BR-PUR-023) |
 | `supplier_invoice.review` | Review a supplier invoice (unused: no use case asks for it) |
 | `supplier_invoice.void` | Void a supplier invoice, which reverses its entry and its stock (UC-PAY-004) |
 
@@ -492,6 +495,18 @@ The advances' codes (slice 14c-1, the 14-rest list's build stage 5, decision 7, 
 | `TESORERIA` | `advance.read`, `advance_refund.create` | Provisional (standing decision of 2026-12-11, to report) |
 | `FIN_GER` | `advance.read`, `advance.cancel`, `advance_refund.void` | Provisional (standing decision of 2026-12-11, to report) |
 | `AUDITOR` | `advance.read` | Provisional (standing decision of 2026-12-11, to report) |
+
+The import files' codes (slice 16c, the 16 list's Design, taken under the user's standing decision of 2026-12-11): `import_file.read` to `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `FIN_GER` and `AUDITOR`; `import_file.create` to `COMPRAS_AUX` and `LOG_GER`; both to `ADMIN`. `import_file.close` and `import_file.approve` arrive with slice 16d. Seeded with the stage (`db/seeds/020_demo_profiles.sql`).
+
+| Profile | Adds | Status |
+|---|---|---|
+| `COMPRAS_AUX` | `import_file.read`, `import_file.create` | Provisional (standing decision of 2026-12-11, to report) |
+| `COMPRAS_REV` | `import_file.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `LOG_GER` | `import_file.read`, `import_file.create` | Provisional (standing decision of 2026-12-11, to report) |
+| `CONTADOR` | `import_file.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `FIN_GER` | `import_file.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `AUDITOR` | `import_file.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `ADMIN` | `import_file.read`, `import_file.create` | Provisional (standing decision of 2026-12-11, to report) |
 
 The cash-flow planning codes (slice 14g, the 14g list's permissions, taken under the user's standing decision of 2026-12-11): `cash_flow_plan.read` to `TESORERIA`, `CONTADOR` and `FIN_GER`; `cash_flow_plan.update` to `TESORERIA` and `FIN_GER`; both to `ADMIN`. The treasury tray (UC-REP-025) has no code of its own: each kind of row needs its own document's read code. Seeded with the slice (`db/seeds/020_demo_profiles.sql`).
 

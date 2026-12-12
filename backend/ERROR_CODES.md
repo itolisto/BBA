@@ -132,14 +132,18 @@ The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-1
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
+| `COA_ACCOUNT_HAS_BALANCE` | 422 | A balance-sheet posting account with a balance over every dated line is inactivated | `account` (code), `balance` (cents, absolute), `side` (`DEBIT`, `CREDIT`) | BR-COA-009 | UC-COA-008 |
 | `COA_ACCOUNT_HELD` | 422 | A system role named an account another module holds: a bank account's ledger account, or one beside it for the receivables, suppliers or inventory role; since slice 12a stage 3 (2026-12-02) also an account a catalogue node or a product names as inventory, sales or cost, for a role of another kind | `account` (code), `holder` (`BANK_ACCOUNT`; `ITEM_ACCOUNT` since slice 12a stage 3) | BR-TRE-007, BR-INV-015 | UC-COA-007 |
 | `COA_ACCOUNT_INACTIVE` | 422 | A system role named an inactive account | `account` (code) | BR-COA-007 | UC-COA-007 |
 | `COA_ACCOUNT_NOT_POSTING` | 422 | Control settings sent for a grouping account, or a system role named one | none; `account` (code) for UC-COA-007 | BR-COA-004, BR-COA-007 | UC-COA-004, UC-COA-007 |
 | `COA_ACCOUNT_ROLE_TAKEN` | 422 | A system role named an account another role of the company already names (one role per account; fix round of 7d, 2026-11-26) | `account` (code), `role` (the role that names it) | BR-COA-007 | UC-COA-007 |
+| `COA_ACCOUNT_STATUS_INVALID` | 409 | The account is already in the state asked for | `status` (the state it is in) | BR-COA-009 | UC-COA-008, UC-COA-009 |
 | `COA_CODE_IN_USE` | 409 | An account has the new code, or a code that begins with it | `account` (the code found) | BR-COA-006 | UC-COA-005 |
 | `COA_CODE_NOT_UNDER_PARENT` | 422 | The new code is not the parent's followed by the digits of the next level | `parentCode`, `length` (the length it must have) | BR-COA-006 | UC-COA-005 |
 | `COA_DEFAULT_DIMENSION_INACTIVE` | 422 | A default cost centre, business line or project sent for an account is inactive | `field`, `code` (the value's) | BR-DIM-002 | UC-COA-004 |
-| `COA_PARENT_INACTIVE` | 422 | A sub-account asked under an inactive account | none | BR-COA-006 | UC-COA-005 |
+| `COA_GROUP_HAS_ACTIVE_CHILD` | 409 | A grouping account with an active sub-account is inactivated | `account` (code) | BR-COA-009 | UC-COA-008 |
+| `COA_INACTIVATION_HELD` | 409 | A system role, an item, a catalogue node, a bank account, a supplier, a customer or an asset class names the account it is asked to inactivate (distinct from `COA_ACCOUNT_HELD`, which refuses a role) | `account` (code), `holder` (`SYSTEM_ROLE`, `ITEM`, `ITEM_CLASS`, `BANK_ACCOUNT`, `SUPPLIER`, `CUSTOMER`, `ASSET_CLASS`), `holderCode` | BR-COA-009 | UC-COA-008 |
+| `COA_PARENT_INACTIVE` | 422 | A sub-account asked under an inactive account; since slice T1-inact an account reactivated under one | none | BR-COA-006, BR-COA-009 | UC-COA-005, UC-COA-009 |
 | `COA_PARENT_NOT_GROUP` | 422 | A sub-account asked under a posting account | none | BR-COA-006 | UC-COA-005 |
 
 ### DIM
@@ -230,7 +234,8 @@ The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014)
 | `JRN_PERIOD_MISSING` | 409 | No period has been opened for the date (on a manual entry's void, the reversal's date, slice 12e) | `year`, `month` | BR-PER-004 | UC-JRN-001, UC-JRN-004 |
 | `JRN_REVERSAL_DATE_BEFORE_ENTRY` | 422 | A manual entry's void names a reversal date before the entry's own date | `date` (the entry's, ISO) | BR-JRN-008 | UC-JRN-004 |
 | `JRN_TOO_FEW_LINES` | 422 | Fewer than two lines | `minimum` | BR-JRN-002 | UC-JRN-001 |
-| `JRN_VOID_BY_AUTHOR` | 422 | The person recorded, issued or prepared the document, or posted the manual entry, so cannot void it; another person voids it. Declared in `ledger` (`ledger.api.refuseVoidByAuthor`), the lowest module every void that reverses an entry shares | `document` (`SALE`, `RECEIPT`, `SUPPLIER_INVOICE`, `SUPPLIER_PAYMENT`, `BANK_MOVEMENT`, `JOURNAL_ENTRY` for a manual entry; from 7d `CASH_DEPOSIT`; from 10a `CARD_SETTLEMENT`; `CASH_DEPOSIT_CORRECTION` since 10a-2 stage 1 (built 2026-11-27), `RECEIPT_RETURN` since stage 2 (built 2026-11-27); `DEPRECIATION_RUN` and `FIXED_ASSET`, a mistaken opening asset's void, since slice 19a (built 2026-12-08); `STOCK_OPENING` since slice 12f (built 2026-12-08); `FIXED_ASSET_MOVEMENT`, an asset's write-off, since slice 19b stage 2 (built 2026-12-08); `CASH_SHORTAGE_REPAYMENT`, a cashier's shortage repayment, since slice 15b stage 5) | BR-APR-007 | UC-JRN-004, UC-TRE-008, UC-PAY-004, UC-PAY-010, UC-SAL-004, UC-SAL-010; UC-POS-006 (7d); UC-TRE-018 (10a); UC-POS-011, UC-SAL-012 (10a-2, built 2026-11-27); UC-AST-005, UC-AST-009 (19a, built 2026-12-08); UC-INV-022 (slice 12f, built 2026-12-08); UC-AST-015 (slice 19b stage 2); UC-AST-016 (slice 19c, `FIXED_ASSET_MOVEMENT`: the cancellation of a sale authorisation); UC-POS-019 (slice 15b stage 5, `CASH_SHORTAGE_REPAYMENT`); UC-PAY-034 (E4, an advance's refund, `document` `ADVANCE_REFUND`; slice 14c-1 stage c) |
+| `JRN_VOID_BY_AUTHOR` | 422 | The person recorded, issued or prepared the document, or posted the manual entry, so cannot void it; another person voids it. Declared in `ledger` (`ledger.api.refuseVoidByAuthor`), the lowest module every void that reverses an entry shares | `document` (`SALE`, `RECEIPT`, `SUPPLIER_INVOICE`, `SUPPLIER_PAYMENT`, `BANK_MOVEMENT`, `JOURNAL_ENTRY` for a manual entry; from 7d `CASH_DEPOSIT`; from 10a `CARD_SETTLEMENT`; `CASH_DEPOSIT_CORRECTION` since 10a-2 stage 1 (built 2026-11-27), `RECEIPT_RETURN` since stage 2 (built 2026-11-27); `DEPRECIATION_RUN` and `FIXED_ASSET`, a mistaken opening asset's void, since slice 19a (built 2026-12-08); `STOCK_OPENING` since slice 12f (built 2026-12-08); `FIXED_ASSET_MOVEMENT`, an asset's write-off, since slice 19b stage 2 (built 2026-12-08); `CASH_SHORTAGE_REPAYMENT`, a cashier's shortage repayment, since slice 15b stage 5; `YEAR_CLOSE`, a year's closing, since slice 22; `PAYROLL_PAYMENT`, a payroll run's payment, since slice 20e) | BR-APR-007 | UC-JRN-004, UC-TRE-008, UC-PAY-004, UC-PAY-010, UC-SAL-004, UC-SAL-010; UC-POS-006 (7d); UC-TRE-018 (10a); UC-POS-011, UC-SAL-012 (10a-2, built 2026-11-27); UC-AST-005, UC-AST-009 (19a, built 2026-12-08); UC-INV-022 (slice 12f, built 2026-12-08); UC-AST-015 (slice 19b stage 2); UC-AST-016 (slice 19c, `FIXED_ASSET_MOVEMENT`: the cancellation of a sale authorisation); UC-POS-019 (slice 15b stage 5, `CASH_SHORTAGE_REPAYMENT`); UC-PAY-034 (E4, an advance's refund, `document` `ADVANCE_REFUND`; slice 14c-1 stage c); UC-JRN-006 (E4, a year's closing, `document` `YEAR_CLOSE`; slice 22); UC-PRL-029 (E2, slice 20e) |
+| `JRN_YEAR_CLOSED` | 409 | A line on a result account (family 4 to 6) is dated in a year whose closing entry stands, or the void of an entry with such a line would be dated in it; the closing is voided first (slice 22) | `year` | BR-JRN-021 | UC-JRN-001, UC-JRN-004 and every posting of another module |
 
 ### ORG
 
@@ -308,11 +313,19 @@ The codes of the designed use cases UC-PER-001..004; `PER_DOCUMENTS_PENDING` wit
 | `PER_ALREADY_CLOSED` | 409 | The period is already closed | none | BR-PER-002 | UC-PER-003 |
 | `PER_ALREADY_OPEN` | 409 | The period is already open (since slice 13a: a reopening requested for an open month) | none | BR-PER-003 | UC-PER-004 |
 | `PER_CLOSE_WARNINGS` | 409 | No blocking check fails but a warning does, and the close was not confirmed with `confirmWarnings` (slice 13a) | `check` (the first failing warning's code), `holder`, `count`, `warnings` (how many fail) | BR-PER-008 | UC-PER-003 (E8) |
+| `PER_DECEMBER_CLOSED` | 409 | December of the year is closed: the closing entry is dated 31 December and posts, or is voided, only while it is open; reopen it first (slice 22) | `year` | BR-JRN-022 | UC-PER-010 (E4), UC-PER-011, UC-JRN-006 (E5) |
 | `PER_DOCUMENTS_PENDING` | 409 | A blocking close check fails, so the period cannot be closed by a person: from increment 7b-1 a document dated in the period waits for an outside party (a sale pending certification or with its cancellation pending), and since slice 13a any blocking check of BR-PER-008, asked of `ledger.api.PeriodCloseChecks` (the first failing one) | `holder` (`SALE`; `CASH_SESSION` since the fix round of 7d; `SUPPLIER_INVOICE` since slice 12c; since 13a also `BANK_ACCOUNT`, `BALANCE_CHECK`, and since 19a stage 5 `ASSET`), `count`, and since 13a `check` (the check's code: `SAL_SALES_FEL_WAITING`, `POS_CLOSES_IN_REVIEW`, `POS_SESSIONS_OPEN`, `TRE_RECONCILIATIONS_OPEN`, `JRN_BALANCE_DIFFERENCES`, `PUR_INVOICES_WAITING`, since 19a stage 5 `AST_DEPRECIATION_MISSING`; `UseCase-PER.md`, "The close checks") | BR-PER-005, BR-PER-008 | UC-PER-003 (E7, increment 7b-1; every blocking check since 13a) |
 | `PER_PERIOD_FUTURE` | 409 | The period is a month the calendar has not reached (`FUTURE`): it can be neither closed nor asked to reopen (slice 13a) | none | BR-PER-006 | UC-PER-003 (E9), UC-PER-004 (E4) |
 | `PER_REOPEN_NOT_PENDING` | 409 | The reopening request was decided already (slice 13a) | `status` (`APROBADA`, `RECHAZADA`) | BR-PER-009 | UC-PER-005, UC-PER-009 |
 | `PER_REOPEN_PENDING` | 409 | The month already has a pending reopening request (slice 13a) | `requestId` | BR-PER-009 | UC-PER-004 (E5) |
+| `PER_SYSTEM_ACCOUNT_MISSING` | 422 | The system role `YEAR_RESULT` names no account (slice 22; BR-COA-007) | `role` | BR-COA-007 | UC-PER-010 (E6) |
+| `PER_YEAR_CLOSE_CHANGED` | 409 | The year's result lines are not those the request fingerprinted: the books changed since it; reject it and request again (slice 22) | `year` | BR-JRN-020 | UC-PER-011 (E6) |
+| `PER_YEAR_CLOSE_CHECKS_FAILED` | 409 | A blocking check of December other than the missing closing itself fails (a sale waiting for the certifier, an open cash session, ...); settle it first (slice 22) | `failed` (the check codes) | BR-JRN-020, BR-PER-008 | UC-PER-010, UC-PER-011 (E7) |
+| `PER_YEAR_CLOSE_EXISTS` | 409 | The year already has a closing entry requested or posted: one live closing per fiscal year (slice 22) | `closeId`, `status` | BR-JRN-020 | UC-PER-010 (E3) |
+| `PER_YEAR_CLOSE_NOTHING` | 422 | The year has no result account at a balance, or no open December to close it in (slice 22) | `year` | BR-JRN-020 | UC-PER-010 (E5) |
+| `PER_YEAR_CLOSE_STATUS_INVALID` | 409 | The closing is not in the state the action needs: approve and reject need `PENDIENTE`, void needs `CONTABILIZADO` (slice 22) | `status` | BR-JRN-020 | UC-PER-011 (E4), UC-PER-012 (E2), UC-JRN-006 (E3) |
 | `PER_YEAR_EXISTS` | 409 | The fiscal year has already been opened | `year` | BR-PER-004 | UC-PER-002 |
+| `PER_YEAR_NOT_ENDED` | 409 | The year has not ended: a closing is requested from 1 January of the next (slice 22) | `year` | BR-JRN-020 | UC-PER-010 (E2) |
 
 ### POS
 
@@ -357,21 +370,22 @@ The codes of payroll (slice 20, module `payroll`, enum `PrlErrorCode`), declared
 |---|---|---|---|---|---|
 | `PRL_APPROVER_IS_VALIDATOR` | 403 | The approver of a run validated its period's novedades: three people act on a run | none | BR-PRL-030 | UC-PRL-022 (E4) |
 | `PRL_ATTENDANCE_ROW_INVALID` | 422 | Rows of an attendance file, or a correction, cannot be taken; nothing is written | `rows` (list of `{row, issue}`, `issue` one of `UNKNOWN_EMPLOYEE`, `UNKNOWN_POST`, `NOT_ASSIGNED`, `DUPLICATE`, `HOURS_OUT_OF_RANGE`, `OUT_OF_PERIOD`) | BR-PRL-022 | UC-PRL-011 (E4), UC-PRL-013 (E4) |
+| `PRL_BANK_NOT_VERIFIED` | 422 | Employees of the run have no verified bank details (the partner's flag, which a change of the details clears): at the payment, and again at the bank file of a paid run (slice 20e) | `employees` (their codes, at most 100) | BR-PRL-033 | UC-PRL-026 (E4), UC-PRL-027 (E3) |
 | `PRL_EMPLOYEE_FILE_EXISTS` | 409 | The employee already has a labour file, or another file has the employee code | `field` (`employeeId` or `employeeCode`) | BR-PRL-019 | UC-PRL-003 (E4) |
 | `PRL_EMPLOYEE_NOT_ACTIVE` | 409 | The employee is not `ACTIVO` (opening a file), or the labour file is `BAJA` (a change, a salary, a termination, an assignment) | `status` | BR-PRL-019 | UC-PRL-003 (E3), UC-PRL-006 (E3), UC-PRL-007 (E3), UC-PRL-008 (E3), UC-PRL-009 (E3) |
-| `PRL_ENTRY_TOO_LARGE` | 422 | The run's entry would hold more lines than an entry may (500: one per role, branch, cost centre, business line and project) | `lines`, `maximum` | BR-PRL-031, BR-JRN-001 | UC-PRL-022 (E7) |
+| `PRL_ENTRY_TOO_LARGE` | 422 | The run's entry would hold more lines than an entry may (500: one per role, branch, cost centre, business line and project); a payment's entry holds a line per branch, cost centre and business line the run's lines carry, and the bank's | `lines`, `maximum` | BR-PRL-031, BR-JRN-001 | UC-PRL-022 (E7), UC-PRL-026 |
 | `PRL_LEGAL_PARAMETER_MISSING` | 422 | No legal parameter of the key is in force on the date: nothing is guessed, platform staff load the row | `key`, `date` (ISO) | BR-PRL-038, ADR-0012 | UC-PRL-003 (E5), UC-PRL-006 (E5), UC-PRL-007 (E5), UC-PRL-017 (E6), UC-PRL-020 |
 | `PRL_NOVELTIES_IN_USE` | 409 | The period's novedades are in use: a live run of the period past `BORRADOR`, or a live pre-invoice over its hours | `reason` (`RUN`, `BILL`) | BR-PRL-023 | UC-PRL-016 (E4) |
 | `PRL_NOVELTIES_NOT_VALIDATED` | 409 | A run is prepared only on a `VALIDADO` period | `status` | BR-PRL-030 | UC-PRL-017 (E4) |
 | `PRL_PERIOD_STATUS_INVALID` | 409 | The action is not allowed in the period's novelty status (a `VALIDADO` period is frozen) | `status` | BR-PRL-023 | UC-PRL-011 (E3), UC-PRL-013 (E3), UC-PRL-014 (E3), UC-PRL-015 (E3), UC-PRL-016 (E3) |
 | `PRL_POST_NOT_IN_FORCE` | 422 | The contract line is not a `PUESTO` in force on the date, of an `INSTITUCIONAL` customer's contract | none | BR-PRL-022 | UC-PRL-008 (E4) |
 | `PRL_PREPARER_IS_VALIDATOR` | 403 | The preparer of a run validated its period's novedades | none | BR-PRL-030 | UC-PRL-017 (E5), UC-PRL-020 |
-| `PRL_RUN_EMPTY` | 422 | The period has no labour file to pay (or, in a recomputation, none is left) | none | BR-PRL-024 | UC-PRL-017 (E6), UC-PRL-020 |
+| `PRL_RUN_EMPTY` | 422 | The period has no labour file to pay (or, in a recomputation, none is left); also a run whose net is 0, which has nothing to pay (UC-PRL-026) | none | BR-PRL-024, BR-PRL-033 | UC-PRL-017 (E6), UC-PRL-020, UC-PRL-026 (E5) |
 | `PRL_RUN_EXISTS` | 409 | A live `ORDINARIA` run of the period and frequency exists | `run` (its id) | BR-PRL-030 | UC-PRL-017 (E3) |
 | `PRL_RUN_PAID` | 409 | The run is paid; a correction is a `COMPLEMENTARIA` run | none | BR-PRL-032 | UC-PRL-025 (E3) |
-| `PRL_RUN_STATUS_INVALID` | 409 | The action is not allowed in the run's status | `status` | BR-PRL-030 | UC-PRL-020..026 |
+| `PRL_RUN_STATUS_INVALID` | 409 | The action is not allowed in the run's status | `status` | BR-PRL-030 | UC-PRL-020..029 |
 | `PRL_SALARY_BELOW_MINIMUM` | 422 | The monthly salary is below the minimum wage of the file's work centre and activity in force on its date | `minimum` (cents), `key` | BR-PRL-020, BR-PRL-017 | UC-PRL-003 (E6), UC-PRL-006 (E6), UC-PRL-007 (E4) |
-| `PRL_SYSTEM_ACCOUNT_MISSING` | 422 | A system role the run's entry posts to names no account | `role` | BR-TRE-005, BR-PRL-031 | UC-PRL-022 (E5) |
+| `PRL_SYSTEM_ACCOUNT_MISSING` | 422 | A system role the run's entry posts to names no account (`SALARIES_PAYABLE` too, at its payment) | `role` | BR-TRE-005, BR-PRL-031 | UC-PRL-022 (E5), UC-PRL-026 |
 | `PRL_VALIDATOR_IS_CONTRIBUTOR` | 403 | The validator imported, corrected or recorded something of the period | none | BR-PRL-023 | UC-PRL-015 (E4) |
 
 ### PRL (planned)
@@ -380,7 +394,6 @@ The codes of payroll's later stages (20e..20h), written with the text of slices 
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `PRL_BANK_NOT_VERIFIED` | 422 | Employees of the run have no verified bank details | `employees` (their codes) | BR-PRL-033 | UC-PRL-026 (E4) |
 | `PRL_CONTRIBUTION_EXISTS` | 409 | A live payment of the kind and month exists | `payment` (its number) | BR-PRL-035 | UC-PRL-030 (E4) |
 | `PRL_CONTRIBUTION_NOTHING_DUE` | 422 | The month's approved runs owe nothing of the kind that is not paid | none | BR-PRL-035 | UC-PRL-030 (E3) |
 | `PRL_CONTRIBUTION_STATUS_INVALID` | 409 | The action is not allowed in the contribution payment's status | `status` | BR-PRL-035 | UC-PRL-032, UC-PRL-045, UC-PRL-046 |
@@ -392,6 +405,13 @@ The codes of the use cases UC-PUR-001..009 (purchase orders, increment 6b); UC-P
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
+| `PUR_DUCA_EXISTS` | 409 | The file already has a live DUCA, or the DUCA number is a live one's of the company | `reason` (`FILE`, `NUMBER`), `file` | BR-PUR-017 | UC-PUR-024 |
+| `PUR_DUCA_IN_USE` | 409 | The DUCA's void is refused while a live invoice of its file bills merchandise at the rate it fixed | `invoice`, `duca` | BR-PUR-017 | UC-PUR-025 |
+| `PUR_DUCA_STATUS_INVALID` | 409 | The DUCA is not `CONTABILIZADA` | `status` | BR-PUR-017 | UC-PUR-025 |
+| `PUR_IMPORT_ADVANCE_ATTACHED` | 409 | The advance is already attached to a file | `advance` | BR-PUR-021 | UC-PUR-026 |
+| `PUR_IMPORT_NOT_EMPTY` | 409 | The file has a DUCA, a live invoice or an attached advance, so it is not cancelled and its lines do not change | `file` | BR-PUR-015 | UC-PUR-023 |
+| `PUR_IMPORT_RATE_MISSING` | 422 | No stored rate of US dollars for the DUCA's date or the 7 days before it, or merchandise recorded before the file's DUCA fixes its rate | `date` or `file` | BR-PUR-017, BR-PUR-022 | UC-PUR-024, UC-PAY-003 |
+| `PUR_IMPORT_STATUS_INVALID` | 409 | The action is not allowed in the import file's status | `status`, `file` | BR-PUR-015 | UC-PUR-023..026, UC-PAY-003 |
 | `PUR_NOT_DRAFT_CREATOR` | 403 | Only the person who created a draft purchase order may change, submit or cancel it; only the person who proposed a revision may withdraw it | none | BR-PUR-002; BR-PUR-010 for a revision | UC-PUR-004, UC-PUR-005, UC-PUR-009, UC-PUR-015 |
 | `PUR_ORDER_HAS_WAITING_INVOICE` | 409 | A supplier invoice billing the order waits for its authorisation, so the order cannot be cancelled | `invoice` (its number) | BR-PUR-002 | UC-PUR-009 |
 | `PUR_ORDER_STATUS_INVALID` | 409 | The action is not allowed in the purchase order's status | `status` | BR-PUR-002; BR-PUR-010 for a revision | UC-PUR-004..009, UC-PUR-011 |
@@ -479,6 +499,7 @@ The codes of UC-SUP-001..009, since slice T-SUP UC-SUP-020..031, and since slice
 | `SUP_EMPLOYEE_BANK_SELF_VERIFY` | 422 | Neither the employee's own user nor whoever last set or changed the employee's bank details verifies them; another person does | `reason` (`self`: the user linked to the employee; `setBy`: who set them), `setBy` (the user id, with `setBy`) | BR-SUP-023, BR-APR-002 | UC-SUP-014 (E5), slice 14b stage 4 |
 | `SUP_EMPLOYEE_STATUS_INVALID` | 409 | The action is not allowed in the employee's status: a verification of an inactive employee, or a change to the status it has | `status` | BR-SUP-023 | UC-SUP-014 (E2), UC-SUP-015 (E3), slice 14b stage 4 |
 | `SUP_HAS_BALANCE` | 409 | The supplier has a payables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `balance` (cents) | BR-SUP-002 | UC-SUP-008 (E5) |
+| `SUP_HAS_OPEN_IMPORTS` | 409 | The supplier has import files open or with their close requested, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `imports` (count) | BR-SUP-002 | UC-SUP-008 (E7), slice 16c |
 | `SUP_HAS_OPEN_ORDERS` | 409 | The supplier has open purchase orders or invoices of its orders neither posted nor discarded (waiting for authorisation, or their differences rejected: user decision 2026-12-08), so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `orders`, `waitingInvoices` (counts; the second counts the rejected invoices too) | BR-SUP-002 | UC-SUP-008 (E6), slice T-SUP |
 | `SUP_NOT_QUALIFIED` | 422 | The supplier lacks what validation needs, at validation or again at final approval | `missing` (list of `FISCAL_VERIFIED`, `LEGAL_DOCS`, `DUE_DILIGENCE`, `CONFLICT_OF_INTEREST`, `BANK_VERIFIED`, `DEBIT_ACCOUNT`) | BR-SUP-006 | UC-SUP-005, UC-SUP-006 (E5) |
 | `SUP_STATUS_INVALID` | 409 | The action is not allowed in the supplier's status | `status` | BR-SUP-003 | UC-SUP-005..009; UC-SUP-029 (E5: the third party's supplier is not `ACTIVO`) |

@@ -10,11 +10,15 @@ import {
   createOrder,
   finish,
   orderOf,
-  pick
+  pick,
+  supplierId,
+  todayGT,
+  branchId
 } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 import { openMenuEntry } from './support/menu';
+import { freshDte, recordInvoice, voidInvoice } from './support/supplier-invoices';
 
 // The orders are made in the first demo company, from its seeded active supplier, branch and product, by its purchasing assistant
 // (compras@), reviewer (revisor@) and logistics manager (logistica@): three people, as segregation of duties needs (BR-APR-002).
@@ -222,6 +226,51 @@ test.describe('Slice 12c The presentation of a purchase line', () => {
       await expect(page.getByTestId('order-total')).toHaveText('Q 480.00');
     } finally {
       await finish(team, id);
+    }
+  });
+});
+
+test.describe('Slice 12h A purchase order line proposes its price', () => {
+  test('TC-PUR-032-07 the line proposes the last purchase, and a typed price stays', async ({ page, browser }) => {
+    const team = await people(page, browser, 'admin');
+    const accountant = await personPage(browser, USERS.contador);
+    // A good of its own, bought once at Q100.00 net a unit (Q112.00 with IVA credited), so no other spec's purchases change.
+    const code = freshCode();
+    const product = await createProduct(team.admin!, { code, name: `Con compra ${code}` });
+    const invoice = await recordInvoice(accountant, {
+      supplierId: await supplierId(accountant),
+      dteType: 'FACT',
+      dteSeries: 'A',
+      dteNumber: freshDte(),
+      invoiceDate: todayGT(),
+      branchId: await branchId(accountant),
+      vatCredit: true,
+      lines: [{ kind: 'INVENTARIO', productId: product.id, quantity: 2_000, unitPrice: 11_200 }]
+    });
+    let id: string | null = null;
+    try {
+      await page.goto('/compras/ordenes/nueva');
+      await pick(page, page, 'Proveedor', SUPPLIER);
+      await pick(page, page, 'Sucursal', BRANCH);
+      const line = page.locator('tr[data-line="1"]');
+      await pick(page, line, 'Artículo', product.name);
+      // BR-PUR-023: the last net purchase, in the line's unit, with the supplier's IVA added; it is a suggestion in the price field.
+      await expect(line.getByTestId('line-reference')).toContainText('Costo de referencia sin IVA: Q 100.00 por unidad');
+      await expect(line.getByTestId('line-price').getByRole('textbox')).toHaveValue('112.00');
+      await expect(line.getByTestId('line-proposed')).toBeVisible();
+      // Typing over it keeps the typed price: the proposal is gone from the line.
+      await line.getByTestId('line-price').getByRole('textbox').fill('115');
+      await line.getByTestId('line-price').getByRole('textbox').blur();
+      await expect(line.getByTestId('line-proposed')).toHaveCount(0);
+      await line.getByTestId('line-quantity').getByRole('textbox').fill('3');
+      await expect(line.getByTestId('line-amount')).toHaveText('345.00');
+      await page.getByTestId('save-draft').click();
+      await expect(page.getByText(/Se guardó el borrador OC-\d{4}-\d{6}\./)).toBeVisible();
+      id = page.url().split('/').pop()!;
+      await expect(page.getByTestId('order-total')).toHaveText('Q 345.00');
+    } finally {
+      await finish(team, id);
+      await voidInvoice(await personPage(browser, USERS.finance), invoice.id);
     }
   });
 });

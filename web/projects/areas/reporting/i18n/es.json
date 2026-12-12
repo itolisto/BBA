@@ -1,5 +1,6 @@
 {
   "reporting": {
+    "accountInactive": "Inactiva",
     "menu": {
       "trialBalance": "Balance de comprobación",
       "journalBook": "Libro diario",
@@ -100,6 +101,8 @@
       "subtitle": "Saldo inicial, movimientos y saldo final de cada cuenta",
       "openingDebit": "Inicial deudor",
       "openingCredit": "Inicial acreedor",
+      "closingEntryDebit": "Cierre deudor",
+      "closingEntryCredit": "Cierre acreedor",
       "closingDebit": "Final deudor",
       "closingCredit": "Final acreedor",
       "unbalanced": "La balanza no cuadra. Revise las partidas del rango o avise al administrador.",
@@ -148,7 +151,10 @@
       "totalsClosing": "Totales · saldo final",
       "inactive": "Inactiva",
       "emptyBookBody": "Ninguna cuenta del rango tiene saldo anterior ni movimientos en estas fechas.",
-      "tooLargeToPrint": "El mayor es demasiado grande para imprimirlo desde la pantalla. Acorte las fechas o los códigos, o descargue el CSV."
+      "tooLargeToPrint": "El mayor es demasiado grande para imprimirlo desde la pantalla. Acorte las fechas o los códigos, o descargue el CSV.",
+      "branch": "Sucursal",
+      "businessLine": "Línea de negocio",
+      "unassigned": "Sin asignar"
     },
     "incomeStatement": {
       "title": "Estado de resultados",
@@ -381,6 +387,7 @@
         "STOCK_ADJUSTMENT_APPROVAL": "Ajustes de inventario por autorizar",
         "PAYROLL_NOVELTIES_TO_VALIDATE": "Períodos de nómina con novedades por validar",
         "PAYROLL_RUN_APPROVAL": "Planillas por aprobar",
+        "PAYROLL_RUN_TO_PAY": "Planillas por pagar",
         "CASH_CLOSE_REVIEW": "Cierres de caja por revisar",
         "BILLING_TO_REVIEW": "Pre-facturas por revisar",
         "SALE_FEL_PENDING": "Ventas pendientes de certificar",
@@ -916,6 +923,24 @@
       "totals": "TOTALES · {{count}} proveedores",
       "noMatchTitle": "Sin coincidencias",
       "noMatchBody": "Ningún proveedor cargado coincide con la búsqueda."
+    },
+    "dimensionFilter": {
+      "region": "Región",
+      "branch": "Sucursal",
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "all": "Todas",
+      "filtered": "Las cifras son las de las líneas con la región, sucursal, centro de costo o línea de negocio elegidos. Las líneas sin esa dimensión no se cuentan."
+    },
+    "group": {
+      "GOODS_SALES": "Ventas de bienes y productos",
+      "SERVICE_INCOME": "Ingresos por servicios y arrendamientos",
+      "OTHER_SALES": "Otras ventas",
+      "PRODUCT_COSTS": "Costos de productos",
+      "SERVICE_COSTS": "Costos de servicios y arrendamientos",
+      "OTHER_COSTS": "Otros costos comerciales",
+      "OPERATING_612": "Gastos de operación (612)",
+      "OTHER_EXPENSES": "Otros gastos clasificados en 6"
     },
     "vatWithheld": {
       "title": "Retenciones de IVA recibidas",

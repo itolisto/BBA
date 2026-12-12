@@ -125,10 +125,24 @@ internal class ReportController(
         `in` = ParameterIn.QUERY,
         schema = Schema(type = "integer", minimum = "1", maximum = "200", defaultValue = "100"),
     )
+    @Parameter(name = REGION_ID, `in` = ParameterIn.QUERY, description = FILTER_REGION, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(name = BRANCH_ID, `in` = ParameterIn.QUERY, description = FILTER_BRANCH, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(
+        name = COST_CENTER_ID,
+        `in` = ParameterIn.QUERY,
+        description = FILTER_COST,
+        schema = Schema(type = "string", format = "uuid"),
+    )
+    @Parameter(
+        name = BUSINESS_LINE_ID,
+        `in` = ParameterIn.QUERY,
+        description = FILTER_LINE,
+        schema = Schema(type = "string", format = "uuid"),
+    )
     fun generalLedger(request: HttpServletRequest): GeneralLedgerResponse {
-        val query = Query(request, ACCOUNT_ID, FROM, TO, CURSOR, SIZE)
+        val query = Query(request, ACCOUNT_ID, FROM, TO, CURSOR, SIZE, *DIMENSIONS)
         val (from, to) = query.dates(oneYear = true)
-        return books.generalLedger(query.accountId(), from, to, query.one(CURSOR), query.size(LEDGER_PAGE))
+        return books.generalLedger(query.accountId(), from, to, query.one(CURSOR), query.size(LEDGER_PAGE), query.dimensions())
     }
 
     @Hidden
@@ -138,9 +152,9 @@ internal class ReportController(
         request: HttpServletRequest,
         session: CurrentSession,
     ): ResponseEntity<ByteArray> {
-        val query = Query(request, ACCOUNT_ID, FROM, TO)
+        val query = Query(request, ACCOUNT_ID, FROM, TO, *DIMENSIONS)
         val (from, to) = query.dates(oneYear = true)
-        return exports.generalLedger(query.accountId(), from, to, session).toResponse("libro-mayor-$from-$to.csv")
+        return exports.generalLedger(query.accountId(), from, to, session, query.dimensions()).toResponse("libro-mayor-$from-$to.csv")
     }
 
     // ---- UC-FIN-010 -------------------------------------------------------------------------------------------------
@@ -175,11 +189,25 @@ internal class ReportController(
         description = "Lines of the page; an account with only its opening counts as one",
         schema = Schema(type = "integer", minimum = "1", maximum = "200", defaultValue = "100"),
     )
+    @Parameter(name = REGION_ID, `in` = ParameterIn.QUERY, description = FILTER_REGION, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(name = BRANCH_ID, `in` = ParameterIn.QUERY, description = FILTER_BRANCH, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(
+        name = COST_CENTER_ID,
+        `in` = ParameterIn.QUERY,
+        description = FILTER_COST,
+        schema = Schema(type = "string", format = "uuid"),
+    )
+    @Parameter(
+        name = BUSINESS_LINE_ID,
+        `in` = ParameterIn.QUERY,
+        description = FILTER_LINE,
+        schema = Schema(type = "string", format = "uuid"),
+    )
     fun generalLedgerBook(request: HttpServletRequest): GeneralLedgerBookResponse {
-        val query = Query(request, FROM, TO, ACCOUNT_FROM, ACCOUNT_TO, CURSOR, SIZE)
+        val query = Query(request, FROM, TO, ACCOUNT_FROM, ACCOUNT_TO, CURSOR, SIZE, *DIMENSIONS)
         val (from, to) = query.dates(oneYear = true)
         val (accountFrom, accountTo) = query.codes()
-        return ledgerBook.page(from, to, accountFrom, accountTo, query.one(CURSOR), query.size(LEDGER_PAGE))
+        return ledgerBook.page(from, to, accountFrom, accountTo, query.one(CURSOR), query.size(LEDGER_PAGE), query.dimensions())
     }
 
     @Hidden
@@ -189,10 +217,12 @@ internal class ReportController(
         request: HttpServletRequest,
         session: CurrentSession,
     ): ResponseEntity<ByteArray> {
-        val query = Query(request, FROM, TO, ACCOUNT_FROM, ACCOUNT_TO)
+        val query = Query(request, FROM, TO, ACCOUNT_FROM, ACCOUNT_TO, *DIMENSIONS)
         val (from, to) = query.dates(oneYear = true)
         val (accountFrom, accountTo) = query.codes()
-        return exports.generalLedgerBook(from, to, accountFrom, accountTo, session).toResponse("mayor-general-$from-$to.csv")
+        return exports
+            .generalLedgerBook(from, to, accountFrom, accountTo, session, query.dimensions())
+            .toResponse("mayor-general-$from-$to.csv")
     }
 
     // ---- UC-FIN-004..006 --------------------------------------------------------------------------------------------
@@ -220,10 +250,24 @@ internal class ReportController(
         description = "YYYY-MM, with `compareFrom`, same year, before `from`",
         schema = Schema(type = "string"),
     )
+    @Parameter(name = REGION_ID, `in` = ParameterIn.QUERY, description = FILTER_REGION, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(name = BRANCH_ID, `in` = ParameterIn.QUERY, description = FILTER_BRANCH, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(
+        name = COST_CENTER_ID,
+        `in` = ParameterIn.QUERY,
+        description = FILTER_COST,
+        schema = Schema(type = "string", format = "uuid"),
+    )
+    @Parameter(
+        name = BUSINESS_LINE_ID,
+        `in` = ParameterIn.QUERY,
+        description = FILTER_LINE,
+        schema = Schema(type = "string", format = "uuid"),
+    )
     fun incomeStatement(request: HttpServletRequest): IncomeStatementResponse {
-        val query = Query(request, FROM, TO, COMPARE_FROM, COMPARE_TO)
+        val query = Query(request, FROM, TO, COMPARE_FROM, COMPARE_TO, *DIMENSIONS)
         val (from, to) = query.months()
-        return statements.incomeStatement(from, to, query.compareMonths(from))
+        return statements.incomeStatement(from, to, query.compareMonths(from), query.dimensions())
     }
 
     @Hidden
@@ -233,9 +277,11 @@ internal class ReportController(
         request: HttpServletRequest,
         session: CurrentSession,
     ): ResponseEntity<ByteArray> {
-        val query = Query(request, FROM, TO, COMPARE_FROM, COMPARE_TO)
+        val query = Query(request, FROM, TO, COMPARE_FROM, COMPARE_TO, *DIMENSIONS)
         val (from, to) = query.months()
-        return exports.incomeStatement(from, to, query.compareMonths(from), session).toResponse("estado-de-resultados-$from-$to.csv")
+        return exports
+            .incomeStatement(from, to, query.compareMonths(from), session, query.dimensions())
+            .toResponse("estado-de-resultados-$from-$to.csv")
     }
 
     @RequiresPermission(RepPermissions.REPORT_READ)
@@ -278,9 +324,24 @@ internal class ReportController(
         description = "YYYY-MM, same year as `from`",
         schema = Schema(type = "string"),
     )
+    @Parameter(name = REGION_ID, `in` = ParameterIn.QUERY, description = FILTER_REGION, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(name = BRANCH_ID, `in` = ParameterIn.QUERY, description = FILTER_BRANCH, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(
+        name = COST_CENTER_ID,
+        `in` = ParameterIn.QUERY,
+        description = FILTER_COST,
+        schema = Schema(type = "string", format = "uuid"),
+    )
+    @Parameter(
+        name = BUSINESS_LINE_ID,
+        `in` = ParameterIn.QUERY,
+        description = FILTER_LINE,
+        schema = Schema(type = "string", format = "uuid"),
+    )
     fun equityChanges(request: HttpServletRequest): EquityChangesResponse {
-        val (from, to) = Query(request, FROM, TO).months()
-        return statements.equityChanges(from, to)
+        val query = Query(request, FROM, TO, *DIMENSIONS)
+        val (from, to) = query.months()
+        return statements.equityChanges(from, to, query.dimensions())
     }
 
     @Hidden
@@ -290,8 +351,9 @@ internal class ReportController(
         request: HttpServletRequest,
         session: CurrentSession,
     ): ResponseEntity<ByteArray> {
-        val (from, to) = Query(request, FROM, TO).months()
-        return exports.equityChanges(from, to, session).toResponse("cambios-en-el-patrimonio-$from-$to.csv")
+        val query = Query(request, FROM, TO, *DIMENSIONS)
+        val (from, to) = query.months()
+        return exports.equityChanges(from, to, session, query.dimensions()).toResponse("cambios-en-el-patrimonio-$from-$to.csv")
     }
 
     /** The query string of a report: only the parameters the endpoint takes, each once, each in its format (the use cases' E1). */
@@ -382,6 +444,11 @@ internal class ReportController(
 
         fun accountId(): UUID = JsonBody.parseUuid(required(ACCOUNT_ID)) ?: throw invalid(ACCOUNT_ID)
 
+        /** The four optional dimension filters of BR-FIN-016, each an id; one that is not an id is refused. */
+        fun dimensions(): DimensionFilter = DimensionFilter(uuid(REGION_ID), uuid(BRANCH_ID), uuid(COST_CENTER_ID), uuid(BUSINESS_LINE_ID))
+
+        private fun uuid(name: String): UUID? = one(name)?.let { JsonBody.parseUuid(it) ?: throw invalid(name) }
+
         /**
          * `accountFrom` and `accountTo` of a range of codes (BR-FIN-011), each optional; `accountFrom` above `accountTo` is refused
          * unless it lies under it (`111020101` to `111`).
@@ -413,6 +480,15 @@ internal class ReportController(
         const val ACCOUNT_ID = "accountId"
         const val ACCOUNT_FROM = "accountFrom"
         const val ACCOUNT_TO = "accountTo"
+        const val REGION_ID = "regionId"
+        const val BRANCH_ID = "branchId"
+        const val COST_CENTER_ID = "costCenterId"
+        const val BUSINESS_LINE_ID = "businessLineId"
+        const val FILTER_REGION = "Only the lines of the branches of this region (BR-FIN-016)"
+        const val FILTER_BRANCH = "Only the lines of this branch (BR-FIN-016)"
+        const val FILTER_COST = "Only the lines of this cost centre (BR-FIN-016)"
+        const val FILTER_LINE = "Only the lines of this business line (BR-FIN-016)"
+        val DIMENSIONS = arrayOf(REGION_ID, BRANCH_ID, COST_CENTER_ID, BUSINESS_LINE_ID)
         const val JOURNAL_PAGE = 50
         const val LEDGER_PAGE = 100
         const val MAX_SIZE = 200

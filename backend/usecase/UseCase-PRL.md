@@ -2117,8 +2117,8 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/payment` with `Idempotency-Key` and `{bankAccountId, date}` |
-| 2 | System | Locks the run, then shares the bank account; checks the bank details; posts the entry |
-| 3 | System | `201` with the payment |
+| 2 | System | Locks the period, then the run (it must be `APROBADA`), the employees in id order (their bank details verified, BR-SUP-023), the bank account (shared, `markUsed`); posts the entry EG (debit `SALARIES_PAYABLE` per branch, cost centre and business line of the run's lines, credit the bank) dated on the payment's date, not before the period's end (field `date`, `OUT_OF_RANGE`) |
+| 3 | System | `201` with the run (`PAGADA`, its `payments` listing the payment), `ETag` the run's version; a run with a net of 0 answers `PRL_RUN_EMPTY` (built, slice 20e) |
 
 #### Error Flows
 
@@ -2146,6 +2146,12 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 |---|---|---|
 | 1 | System | `422`, `params.employees` |
 
+**E5: A date before the period's end, or nothing to pay** (at Step 2) `VALIDATION_FAILED`, `PRL_RUN_EMPTY` (BR-PRL-033)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `OUT_OF_RANGE` on `date` (`400`); a run whose net is 0 answers `PRL_RUN_EMPTY` (`422`) |
+
 #### API Endpoint
 
 `POST /api/v1/payroll/runs/{id}/payment`: synchronous. **`Idempotency-Key` required.**
@@ -2158,6 +2164,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 |---|---|---|---|---|---|---|
 | TC-PRL-026-01 | Paid | An approved run, all details verified | Pay | `201` | One EG entry for the net; `PAGADA` | api |
 | TC-PRL-026-02 | Unverified details | One employee unverified | Pay | `422` | Its code | api |
+| TC-PRL-026-03 | The database's guards | Owner SQL breaking each clause of the payment's guard and agreement | Write | Refused with the clause's own text | Nothing commits; no payment of a run that is not approved, of another net, before its period's end, from an inactive or foreign-currency account, with another document's entry, or voided alone; the run `PAGADA` exactly while one live payment stands | api |
 
 ---
 
@@ -2198,6 +2205,12 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | `409` |
+
+**E3: A detail changed after the payment** (at Step 2) `PRL_BANK_NOT_VERIFIED` (BR-PRL-033)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An employee whose bank details lost their verification since the payment is not paid from a file: `422`, `params.employees` |
 
 #### API Endpoint
 
@@ -2287,8 +2300,8 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/payment/void` with `If-Match` and `{reason}` |
-| 2 | System | Locks the run; `Postings.voidFor`; updates |
-| 3 | System | `200` |
+| 2 | System | Locks the period, then the run (it must be `PAGADA`); refuses the payment's recorder; `Postings.voidFor` reverses the entry; the payment `ANULADO` and the run back to `APROBADA`, which may be paid again |
+| 3 | System | `200` with the run (its `payments` list both), `ETag` its version |
 
 #### Error Flows
 
@@ -2302,7 +2315,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `403`, `409` |
+| 1 | System | `422` `JRN_VOID_BY_AUTHOR` (the registry's status), `409` `TRE_ENTRY_RECONCILED` |
 
 #### API Endpoint
 
@@ -2915,10 +2928,10 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | UC-PRL-023 | Implemented (backend and web, slice 20d, 2026-12-11) |
 | UC-PRL-024 | Implemented (backend and web, slice 20d, 2026-12-11) |
 | UC-PRL-025 | Implemented (backend and web, slice 20d, 2026-12-11) |
-| UC-PRL-026 | Designed (slice 20e, 2026-12-11) |
-| UC-PRL-027 | Designed (slice 20e, 2026-12-11) |
-| UC-PRL-028 | Designed (slice 20e, 2026-12-11) |
-| UC-PRL-029 | Designed (slice 20e, 2026-12-11) |
+| UC-PRL-026 | Implemented (backend and web, slice 20e, 2026-12-12) |
+| UC-PRL-027 | Implemented (backend and web, slice 20e, 2026-12-12) |
+| UC-PRL-028 | Implemented (backend and web, slice 20e, 2026-12-12) |
+| UC-PRL-029 | Implemented (backend and web, slice 20e, 2026-12-12) |
 | UC-PRL-030 | Designed (slice 20g, 2026-12-11) |
 | UC-PRL-031 | Designed (slice 20g, 2026-12-11) |
 | UC-PRL-032 | Designed (slice 20g, 2026-12-11) |

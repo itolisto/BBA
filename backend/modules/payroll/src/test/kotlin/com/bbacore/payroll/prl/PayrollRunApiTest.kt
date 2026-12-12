@@ -76,6 +76,9 @@ class PayrollRunApiTest : AbstractApiTest() {
         val validator = signedIn(tenant, PrlPermissions.VALIDATE, PrlPermissions.READ, PrlPermissions.PREPARE, PrlPermissions.APPROVE)
         val approver = signedIn(tenant, PrlPermissions.APPROVE, PrlPermissions.READ)
         val voider = signedIn(tenant, PrlPermissions.VOID, PrlPermissions.READ)
+        val payer = signedIn(tenant, PrlPermissions.PAY, PrlPermissions.READ)
+        val payerVoider = signedIn(tenant, PrlPermissions.PAY, PrlPermissions.VOID, PrlPermissions.READ)
+        val verifier = signedIn(tenant, "employee.verify", "employee.read")
         val branch: UUID = TestDimensions.branch(tenant, TestDimensions.region(tenant, "01"), "0101")
         private val project: UUID = TestDimensions.project(tenant, "001")
         private val customer: UUID = customer()
@@ -165,8 +168,12 @@ class PayrollRunApiTest : AbstractApiTest() {
         ): String {
             val partner =
                 hr
-                    .post("/api/v1/employees", """{"name":"Colaborador demo $code","cui":"${cuis++}"}""", key())
-                    .andExpect(status().isCreated)
+                    .post(
+                        "/api/v1/employees",
+                        """{"name":"Colaborador demo $code","cui":"${cuis++}","bankName":"Banco demo","bankAccountType":"MONETARIA",""" +
+                            """"bankAccountNumber":"00$cuis"}""",
+                        key(),
+                    ).andExpect(status().isCreated)
                     .read<String>("$.id")
             val scheme = if (admin) """"SALARIO_FIJO","frequency":"MENSUAL","restWeekday":7""" else """"TURNOS","frequency":"QUINCENAL""""
             val id =
@@ -230,6 +237,63 @@ class PayrollRunApiTest : AbstractApiTest() {
             ).andExpect(status().isCreated)
             validate(period).andExpect(status().isOk)
             return period
+        }
+
+        /** A bank account on [ledger]'s account of the chart (the payment's source). */
+        fun bank(
+            ledger: String = "111020101",
+            active: Boolean = true,
+            currency: String = "GTQ",
+        ): UUID =
+            UUID.randomUUID().also {
+                owner(
+                    "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id, " +
+                        "active, currency) VALUES ('$it', '$tenant', 'Cuenta $ledger', 'Banco', 'MONETARIA', '${++cuis}', " +
+                        "'${chart.getValue(ledger)}', $active, '$currency')",
+                )
+            }
+
+        /** Every employee's bank details verified by someone other than whoever set them. */
+        fun verifyBanks() {
+            query("SELECT id::text FROM employee WHERE tenant_id = '$tenant' ORDER BY id") { it.getString(1) }.forEach { employee ->
+                val version = verifier.get("/api/v1/employees/$employee").read<Int>("$.version")
+                verifier
+                    .post("/api/v1/employees/$employee/verify-bank", null, mapOf("If-Match" to "\"$version\""))
+                    .andExpect(status().isOk)
+            }
+        }
+
+        /** An approved run of [guardPeriod]. */
+        fun approvedRun(): String {
+            val run = prepare(guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+            act(run, "submit", hr).andExpect(status().isOk)
+            act(run, "approve", approver).andExpect(status().isOk)
+            return run
+        }
+
+        fun pay(
+            run: String,
+            bank: UUID,
+            client: TestClient = payer,
+            date: String = "2026-12-01",
+            idempotency: Map<String, String> = key(),
+        ): ResultActions = client.post("$runs/$run/payment", """{"bankAccountId":"$bank","date":"$date"}""", idempotency)
+
+        /** The SQL of a direct insert of a payment of [run], dated [date], of [amount] (the run's net by default), on [entry]. */
+        fun insertPayment(
+            run: String,
+            bank: UUID,
+            date: String,
+            amount: Int? = null,
+            entry: String? = null,
+        ): String {
+            val net = amount ?: query("SELECT net FROM payroll_run WHERE id = '$run'") { it.getInt(1) }.single()
+            val entryId =
+                entry ?: query("SELECT id::text FROM journal_entry WHERE tenant_id = '$tenant' LIMIT 1") { it.getString(1) }.firstOrNull()
+                    ?: UUID.randomUUID().toString()
+            return "INSERT INTO payroll_payment (id, tenant_id, run_id, bank_account_id, payment_date, amount, status, entry_id, " +
+                "created_by) " +
+                "VALUES ('${UUID.randomUUID()}', '$tenant', '$run', '$bank', '$date', $net, 'PAGADO', '$entryId', '${UUID.randomUUID()}')"
         }
 
         fun prepare(
@@ -806,11 +870,11 @@ class PayrollRunApiTest : AbstractApiTest() {
                 .contains("submitter is set by its submission only"),
         )
         c.act(run, "approve", c.approver).andExpect(status().isOk)
-        // A bare UPDATE does not pay a run: the payment is slice 20e's, with its own proof.
+        // A bare UPDATE does not pay a run: slice 20e's guard wants its live payment of the whole net.
         assertTrue(
             c
                 .refusedWith("UPDATE payroll_run SET status = 'PAGADA', version = version + 1 WHERE id = '$run'")!!
-                .contains("is not a transition"),
+                .contains("PAGADA only with its live payment"),
         )
         val voider = c.query("SELECT approved_by::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
         val voidSet = "status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = '$voider', version = version + 1"
@@ -853,6 +917,289 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(0, checks.read<List<Int>>("$.items[?(@.code == 'PRL_PERIODS_UNPAID')].count").single())
         assertEquals(1, checks.read<List<Int>>("$.items[?(@.code == 'PRL_RUNS_UNPAID')].count").single())
         assertEquals("WARNING", checks.read<List<String>>("$.items[?(@.code == 'PRL_RUNS_UNPAID')].severity").single())
+    }
+
+    // ---- slice 20e: the payment of a run (UC-PRL-026..029) --------------------------------------------------------------------------
+
+    @Test
+    fun `TC-PRL-026-01 an approved run is paid in one entry, its bank file and payslips follow`() {
+        val c = Company()
+        val run = c.approvedRun()
+        val bank = c.bank()
+        c.verifyBanks()
+        val net =
+            c.hr
+                .get("$runs/$run")
+                .read<Int>("$.net")
+                .toLong()
+        // Not before the period's end, not from an unknown or inactive account, not without the permission.
+        c.pay(run, bank, date = "2026-11-29").expectError(400, "VALIDATION_FAILED")
+        c.pay(run, UUID.randomUUID()).expectError(400, "VALIDATION_FAILED")
+        c.pay(run, c.bank("111020102", active = false)).expectError(400, "VALIDATION_FAILED")
+        c.pay(run, bank, client = c.hr).expectError(403, "AUTH_FORBIDDEN")
+        c.payer.get("$runs/$run/payment/bank-file").expectError(409, "PRL_RUN_STATUS_INVALID")
+        val idempotency = key()
+        val paid = c.pay(run, bank, idempotency = idempotency).andExpect(status().isCreated)
+        assertEquals("PAGADA", paid.read<String>("$.status"))
+        assertEquals("PAGADO", paid.read<String>("$.payments[0].status"))
+        assertEquals(net, paid.read<Int>("$.payments[0].amount").toLong())
+        // The same key again answers the stored payment, once.
+        c.pay(run, bank, idempotency = idempotency).andExpect(status().isCreated)
+        assertEquals(1L, c.query("SELECT count(*) FROM payroll_payment WHERE run_id = '$run'") { it.getLong(1) }.single())
+        // The entry EG: the net debits SALARIES_PAYABLE on the dimensions of the run's lines, the bank is credited, no dimension.
+        val entry = paid.read<String>("$.payments[0].entryId")
+        val head =
+            c
+                .query(
+                    "SELECT type, origin, document_type, document_date::text, reference, total, status FROM journal_entry WHERE id = '$entry'",
+                ) {
+                    listOf(
+                        it.getString(1),
+                        it.getString(2),
+                        it.getString(3),
+                        it.getString(4),
+                        it.getString(5),
+                        it.getLong(6),
+                        it.getString(7),
+                    )
+                }.single()
+        assertEquals(listOf("EG", "PAYROLL", "PAYROLL_PAYMENT", "2026-12-01", paid.read<String>("$.number"), net, "POSTED"), head)
+        val lines =
+            c.query(
+                "SELECT account_id::text, debit, credit, branch_id::text, project_id::text FROM journal_entry_line " +
+                    "WHERE entry_id = '$entry' ORDER BY line_no",
+            ) {
+                listOf(it.getString(1), it.getLong(2), it.getLong(3), it.getString(4), it.getString(5))
+            }
+        assertEquals(2, lines.size)
+        assertEquals(listOf(c.chart.getValue("211030101").toString(), net, 0L, c.branch.toString(), null), lines[0])
+        assertEquals(listOf(c.chart.getValue("111020101").toString(), 0L, net, null, null), lines[1])
+        assertTrue(c.query("SELECT has_movements FROM bank_account WHERE id = '$bank'") { it.getBoolean(1) }.single())
+        assertEquals(1, auditEvents(c.tenant, "payroll_payment.create").size)
+        // Paid once: a second payment and a void of the paid run are refused (BR-PRL-032).
+        c.pay(run, bank).expectError(409, "PRL_RUN_STATUS_INVALID")
+        c.act(run, "void", c.voider, """{"reason":"Error"}""").expectError(409, "PRL_RUN_PAID")
+        // TC-PRL-027-01: the bank file, one row per employee with a net above 0, its sum the net.
+        val file = c.payer.getWith("$runs/$run/payment/bank-file", mapOf("Accept" to "text/csv")).andExpect(status().isOk)
+        val rows =
+            file
+                .andReturn()
+                .response.contentAsString
+                .trimStart(Char(0xFEFF))
+                .trim()
+                .split("\r\n")
+        assertEquals("\"Cuenta\",\"Tipo de cuenta\",\"Nombre\",\"Monto\",\"Referencia\"", rows[0])
+        assertEquals(2, rows.size)
+        val amount = "${net / 100}.${(net % 100).toString().padStart(2, '0')}"
+        assertTrue(rows[1].endsWith(",$amount,\"${paid.read<String>("$.number")}\""), rows[1])
+        assertEquals(1, auditEvents(c.tenant, "payroll_payment.export").size)
+        c.hr.getWith("$runs/$run/payment/bank-file", mapOf("Accept" to "text/csv")).expectError(403, "AUTH_FORBIDDEN")
+        // A detail changed after the payment is not paid from a file: the verification went with it.
+        c.owner("UPDATE employee SET bank_account_number = '0099887766', version = version + 1 WHERE tenant_id = '${c.tenant}'")
+        c.payer.getWith("$runs/$run/payment/bank-file", mapOf("Accept" to "text/csv")).expectError(422, "PRL_BANK_NOT_VERIFIED")
+    }
+
+    @Test
+    fun `TC-PRL-026-02 refused while an employee's bank details are not verified, and for a run not approved`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        val bank = c.bank()
+        c.pay(run, bank).expectError(409, "PRL_RUN_STATUS_INVALID")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c
+            .pay(run, bank)
+            .expectError(422, "PRL_BANK_NOT_VERIFIED")
+            .andExpect(jsonPath("$.params.employees[0]").value("G-1"))
+        assertEquals(0L, c.query("SELECT count(*) FROM payroll_payment") { it.getLong(1) }.single())
+        // The database refuses an unverified employee behind the service too.
+        assertTrue(c.refusedWith(c.insertPayment(run, bank, "2026-12-01"))!!.contains("have no verified bank details"))
+    }
+
+    @Test
+    fun `TC-PRL-028-01 the payslips of an approved or paid run, one per employee, strictly for payroll read`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        c.hr.get("$runs/$run/payslips").expectError(409, "PRL_RUN_STATUS_INVALID")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        val net = c.hr.get("$runs/$run").read<Int>("$.net")
+        val slips = c.hr.get("$runs/$run/payslips").andExpect(status().isOk)
+        assertEquals(1, slips.read<List<Any>>("$.payslips").size)
+        assertEquals(net, slips.read<Int>("$.payslips[0].net"))
+        assertEquals("G-1", slips.read<String>("$.payslips[0].employeeCode"))
+        val file = slips.read<String>("$.payslips[0].fileId")
+        assertEquals(
+            1,
+            c.hr
+                .get("$runs/$run/payslips", "employeeId" to file)
+                .read<List<Any>>("$.payslips")
+                .size,
+        )
+        assertEquals(
+            0,
+            c.hr
+                .get("$runs/$run/payslips", "employeeId" to UUID.randomUUID().toString())
+                .read<List<Any>>("$.payslips")
+                .size,
+        )
+        c.hr.get("$runs/$run/payslips", "employeeId" to "x").expectError(400, "QUERY_PARAM_INVALID")
+        // The payment code alone does not read salaries (BR-PRL-019).
+        signedIn(c.tenant, PrlPermissions.PAY).get("$runs/$run/payslips").expectError(403, "AUTH_FORBIDDEN")
+        c.hr.get("$runs/${UUID.randomUUID()}/payslips").andExpect(status().isNotFound)
+    }
+
+    @Test
+    fun `TC-PRL-029-01 a payment voided by another person, its run back to approved and payable again`() {
+        val c = Company()
+        val run = c.approvedRun()
+        val bank = c.bank()
+        c.verifyBanks()
+        val paid = c.pay(run, bank, client = c.payerVoider).andExpect(status().isCreated)
+        val entry = paid.read<String>("$.payments[0].entryId")
+        val body = """{"reason":"Cuenta equivocada"}"""
+        // The recorder is refused (BR-APR-007), whoever holds the code; so is a holder of no code or a reason of no text.
+        c.act(run, "payment/void", c.payerVoider, body).expectError(422, "JRN_VOID_BY_AUTHOR")
+        c.act(run, "payment/void", c.payer, body).expectError(403, "AUTH_FORBIDDEN")
+        c.act(run, "payment/void", c.voider, """{"reason":""}""").expectError(400, "VALIDATION_FAILED")
+        c.voider.post("$runs/$run/payment/void", body, mapOf("If-Match" to "\"999\"")).expectError(412, "VERSION_CONFLICT")
+        val voided = c.act(run, "payment/void", c.voider, body).andExpect(status().isOk)
+        assertEquals("APROBADA", voided.read<String>("$.status"))
+        assertEquals("ANULADO", voided.read<String>("$.payments[0].status"))
+        assertEquals("Cuenta equivocada", voided.read<String>("$.payments[0].voidReason"))
+        assertEquals(listOf("VOIDED"), c.query("SELECT status FROM journal_entry WHERE id = '$entry'") { it.getString(1) })
+        assertEquals(1L, c.query("SELECT count(*) FROM journal_entry WHERE reversal_of = '$entry'") { it.getLong(1) }.single())
+        assertEquals("WARNING", auditEvents(c.tenant, "payroll_payment.void").single().severity)
+        // Not twice, and the approved run is payable again, now by anyone with the code: its payments keep both.
+        c.act(run, "payment/void", c.voider, body).expectError(409, "PRL_RUN_STATUS_INVALID")
+        val again = c.pay(run, bank).andExpect(status().isCreated)
+        assertEquals("PAGADA", again.read<String>("$.status"))
+        assertEquals(listOf("ANULADO", "PAGADO"), again.read<List<String>>("$.payments[*].status"))
+        assertEquals(2, auditEvents(c.tenant, "payroll_payment.create").size)
+    }
+
+    @Test
+    fun `TC-PRL-026-03 the database keeps every guard of the payment, for every writer`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        val bank = c.bank()
+        c.verifyBanks()
+        // A payment of a run that is not approved is refused (a draft here).
+        assertTrue(c.refusedWith(c.insertPayment(run, bank, "2026-12-01"))!!.contains("on an APROBADA run"))
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        val net = c.hr.get("$runs/$run").read<Int>("$.net")
+        assertTrue(c.refusedWith(c.insertPayment(run, bank, "2026-12-01", amount = net - 1))!!.contains("the run's whole net"))
+        assertTrue(c.refusedWith(c.insertPayment(run, bank, "2026-11-29"))!!.contains("on or after its period's end"))
+        assertTrue(
+            c.refusedWith(c.insertPayment(run, c.bank("111020102", active = false), "2026-12-01"))!!.contains("an active bank account"),
+        )
+        // No bare UPDATE pays the run.
+        assertTrue(
+            c
+                .refusedWith("UPDATE payroll_run SET status = 'PAGADA', version = version + 1 WHERE id = '$run'")!!
+                .contains("PAGADA only with its live payment"),
+        )
+        // A payment whose entry is another document's (the run's own PL) never commits.
+        val planEntry = c.query("SELECT entry_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
+        assertTrue(
+            c
+                .refusedWith(
+                    c.insertPayment(run, bank, "2026-12-01", entry = planEntry) +
+                        "; UPDATE payroll_run SET status = 'PAGADA', version = version + 1 WHERE id = '$run'",
+                )!!
+                .contains("its entry must be its own EG"),
+        )
+        // Pay it for real, then break what is left.
+        c.pay(run, bank, client = c.payerVoider).andExpect(status().isCreated)
+        val payment = c.query("SELECT id::text FROM payroll_payment WHERE run_id = '$run'") { it.getString(1) }.single()
+        val recorder = c.query("SELECT created_by::text FROM payroll_payment WHERE id = '$payment'") { it.getString(1) }.single()
+        val entry = c.query("SELECT entry_id::text FROM payroll_payment WHERE id = '$payment'") { it.getString(1) }.single()
+        assertTrue(
+            c
+                .refusedWith("UPDATE payroll_run SET status = 'APROBADA', version = version + 1 WHERE id = '$run'")!!
+                .contains("back to APROBADA only with its payment voided"),
+        )
+        assertTrue(
+            c.refusedWith("UPDATE payroll_payment SET amount = 1, version = version + 1 WHERE id = '$payment'")!!.contains("never change"),
+        )
+        val voidSet = "status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = '${UUID.randomUUID()}', version = version + 1"
+        assertTrue(
+            c
+                .refusedWith(
+                    "UPDATE payroll_payment SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = '$recorder', " +
+                        "version = version + 1 WHERE id = '$payment'",
+                )!!
+                .contains("whoever recorded a payment cannot void it"),
+        )
+        // Voided alone, the payment would leave its run PAGADA and its entry posted.
+        assertTrue(c.refusedWith("UPDATE payroll_payment SET $voidSet WHERE id = '$payment'")!!.contains("its entry must be its own EG"))
+        assertTrue(c.refusedWith("DELETE FROM payroll_payment WHERE id = '$payment'") != null)
+        assertTrue(c.refusedWith("TRUNCATE payroll_payment") != null)
+        // Its entry cannot be voided alone (BR-JRN-014).
+        assertTrue(c.refusedWith("UPDATE journal_entry SET status = 'VOIDED', version = version + 1 WHERE id = '$entry'") != null)
+
+        // The agreement, clause by clause, with the payment's guard out of the way for the one statement.
+        fun tampered(sql: String) =
+            c.refusedWith(
+                "ALTER TABLE payroll_payment DISABLE TRIGGER payroll_payment_guard_tg; $sql; SET CONSTRAINTS ALL IMMEDIATE; " +
+                    "ALTER TABLE payroll_payment ENABLE TRIGGER payroll_payment_guard_tg",
+            )!!
+        tampered(
+            "UPDATE payroll_payment SET amount = amount + 1 WHERE id = '$payment'",
+        ).let { assertTrue(it.contains("the run's whole net"), it) }
+        assertTrue(
+            tampered("UPDATE payroll_payment SET payment_date = payment_date + 1 WHERE id = '$payment'")
+                .contains("its entry must be its own EG"),
+        )
+        assertTrue(
+            tampered("UPDATE payroll_payment SET bank_account_id = '${c.bank("111020102")}' WHERE id = '$payment'")
+                .contains("one credit on the bank account's ledger account"),
+        )
+        assertTrue(
+            tampered(
+                "UPDATE payroll_payment SET $voidSet WHERE id = '$payment'; " +
+                    "UPDATE payroll_run SET status = 'APROBADA', version = version + 1 WHERE id = '$run'",
+            ).contains("posted while the payment stands and voided once annulled"),
+        )
+        // The payment and its entry voided together while the run stays PAGADA: the payment's check reaches the run's side too.
+        tampered(
+            "ALTER TABLE journal_entry DISABLE TRIGGER journal_entry_void_only_tg; " +
+                "UPDATE payroll_payment SET $voidSet WHERE id = '$payment'; " +
+                "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = id, version = version + 1 " +
+                "WHERE id = '$entry'; SET CONSTRAINTS ALL IMMEDIATE; " +
+                "ALTER TABLE journal_entry ENABLE TRIGGER journal_entry_void_only_tg",
+        ).let { assertTrue(it.contains("PAGADA exactly while it has one live payment"), it) }
+        // The run's own side: PAGADA exactly while one live payment stands.
+        assertTrue(
+            c
+                .refusedWith(
+                    "ALTER TABLE payroll_run DISABLE TRIGGER payroll_run_guard_tg; " +
+                        "UPDATE payroll_run SET status = 'APROBADA', version = version + 1 WHERE id = '$run'; " +
+                        "SET CONSTRAINTS ALL IMMEDIATE; " +
+                        "ALTER TABLE payroll_run ENABLE TRIGGER payroll_run_guard_tg",
+                )!!
+                .contains("PAGADA exactly while it has one live payment"),
+        )
+        // The debit lines are the run's net per dimension: a line moved to another branch breaks them.
+        val branch2 = TestDimensions.branch(c.tenant, TestDimensions.region(c.tenant, "02"), "0201")
+        assertTrue(
+            c
+                .refusedWith(
+                    "ALTER TABLE payroll_run_line DISABLE TRIGGER payroll_run_line_guard_tg; " +
+                        "UPDATE payroll_run_line SET branch_id = '$branch2' WHERE run_id = '$run' AND concept = 'SALARIO'; " +
+                        "ALTER TABLE payroll_payment DISABLE TRIGGER payroll_payment_guard_tg; " +
+                        "UPDATE payroll_payment SET updated_by = updated_by WHERE id = '$payment'; SET CONSTRAINTS ALL IMMEDIATE; " +
+                        "ALTER TABLE payroll_run_line ENABLE TRIGGER payroll_run_line_guard_tg; " +
+                        "ALTER TABLE payroll_payment ENABLE TRIGGER payroll_payment_guard_tg",
+                )!!
+                .contains("its debit lines are the run's net per branch"),
+        )
+        // Nothing of it stuck.
+        assertEquals("PAGADA", c.hr.get("$runs/$run").read<String>("$.status"))
     }
 
     private companion object {

@@ -15,7 +15,8 @@ const KNOWN_CHECKS = new Set([
   'AST_DEPRECIATION_MISSING',
   'POS_DEPOSITS_IN_TRANSIT',
   'PRL_PERIODS_UNPAID',
-  'PRL_RUNS_UNPAID'
+  'PRL_RUNS_UNPAID',
+  'PER_YEAR_CLOSE_MISSING'
 ]);
 
 export function isKnownCheck(code: string): boolean {
@@ -54,6 +55,9 @@ export function checkLink(code: string): { route: string; query: Record<string, 
     // Slice 14e (BR-PER-008, a warning): "Depósitos en tránsito" lists them oldest first (UC-POS-023).
     case 'POS_DEPOSITS_IN_TRANSIT':
       return { route: '/tesoreria/depositos-en-transito', query: {} };
+    // Slice 22 (BR-PER-012, December only): the closing entry of the year (UC-PER-010).
+    case 'PER_YEAR_CLOSE_MISSING':
+      return { route: '/contabilidad/cierre-del-ejercicio', query: {} };
     // Slice 20d (BR-PRL-037): the payroll's runs list the periods and runs the month still holds.
     case 'PRL_PERIODS_UNPAID':
     case 'PRL_RUNS_UNPAID':

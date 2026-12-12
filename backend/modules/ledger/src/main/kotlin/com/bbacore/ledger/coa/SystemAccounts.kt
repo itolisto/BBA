@@ -146,6 +146,12 @@ internal enum class SystemRole {
     CASH_IN_TRANSIT,
 
     /**
+     * What an import file's DUCA credits for the DAI and the IVA it declares until SAT is paid (BR-PUR-017, slice 16c; provisional on
+     * a-53 a: V41's 211020208 "Impuestos arancelarios").
+     */
+    DUCA_PAYABLE,
+
+    /**
      * What a customer advance credits with its base and an applied advance debits back (slice 14f stage 3, slice 14f; provisional
      * on a-63: the demo names 211020111 "Anticipos de clientes (provisional)", a sub-account under 2110201). A liability: the advance's
      * IVA was charged on its own invoice.
@@ -205,6 +211,12 @@ internal enum class SystemRole {
 
     /** What a payroll run credits with the vacation provision and debits with the vacation pay taken (BR-PRL-029; provisional on a-71 a: 231010204). */
     PROVISION_VACATION,
+
+    /**
+     * Where a fiscal year's closing entry takes the net result (BR-JRN-020, slice 22; c-56 a, provisional on a-55: V41's 311040101
+     * "Ganancia del Ejercicio"). The move from it to 311020101 "Resultados Acumulados" stays a manual entry.
+     */
+    YEAR_RESULT,
 }
 
 /** The account a role names, as the list shows it. */

@@ -1,0 +1,155 @@
+<bba-page-header [title]="'ledger.yearClose.title' | translate" [subtitle]="'ledger.yearClose.subtitle' | translate">
+  <div actions class="year">
+    <bba-button
+      variant="icon"
+      icon="chevron_left"
+      [ariaLabel]="'ledger.periods.previousYear' | translate"
+      [disabled]="year() <= 2000"
+      (clicked)="goTo(year() - 1)"
+    />
+    <span class="year-label" data-testid="year" aria-live="polite">{{ year() }}</span>
+    <bba-button variant="icon" icon="chevron_right" [ariaLabel]="'ledger.periods.nextYear' | translate" (clicked)="goTo(year() + 1)" />
+  </div>
+</bba-page-header>
+
+@switch (load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'ledger.yearClose.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+  }
+  @default {
+    @if ($any(load()).preview; as preview) {
+      <section class="section" data-testid="preview">
+        <h2 class="section-title">{{ 'ledger.yearClose.previewTitle' | translate: { year: year() } }}</h2>
+        <div class="tiles">
+          <bba-kpi-tile
+            data-testid="preview-net"
+            [label]="'ledger.yearClose.net' | translate"
+            [value]="'Q ' + formatMoney(preview.net)"
+            [caption]="(preview.net >= 0 ? 'ledger.yearClose.profit' : 'ledger.yearClose.loss') | translate"
+          />
+          <bba-kpi-tile
+            data-testid="preview-lines"
+            [label]="'ledger.yearClose.lines' | translate"
+            [value]="formatCount(preview.lineCount)"
+            [caption]="'ledger.yearClose.parts' | translate: { parts: preview.parts }"
+          />
+        </div>
+        <bba-table data-testid="preview-table" [label]="'ledger.yearClose.previewTitle' | translate: { year: year() }">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'ledger.yearClose.code' | translate }}</th>
+              <th scope="col">{{ 'ledger.yearClose.account' | translate }}</th>
+              <th scope="col" class="num">{{ 'ledger.yearClose.debit' | translate }}</th>
+              <th scope="col" class="num">{{ 'ledger.yearClose.credit' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of preview.lines; track $index) {
+              <tr>
+                <td class="mono cell-nowrap">{{ line.accountCode }}</td>
+                <th scope="row">{{ line.accountName }}</th>
+                <td class="num">{{ line.closingDebit ? formatMoney(line.closingDebit) : '' }}</td>
+                <td class="num">{{ line.closingCredit ? formatMoney(line.closingCredit) : '' }}</td>
+              </tr>
+            }
+          </tbody>
+        </bba-table>
+        @if (preview.lineCount > preview.lines.length) {
+          <p class="text-caption" data-testid="preview-cut">
+            {{ 'ledger.yearClose.cut' | translate: { shown: preview.lines.length, total: preview.lineCount } }}
+          </p>
+        }
+        @if (canPost()) {
+          <bba-button
+            variant="filled"
+            icon="event"
+            data-testid="year-close-request"
+            [label]="'ledger.yearClose.request' | translate"
+            (clicked)="request()"
+          />
+        }
+      </section>
+    } @else if ($any(load()).items.length === 0) {
+      <bba-empty-state
+        icon="event"
+        data-testid="year-close-empty"
+        [title]="'ledger.yearClose.emptyTitle' | translate: { year: year() }"
+        [body]="'ledger.yearClose.emptyBody' | translate"
+      />
+    }
+
+    @if ($any(load()).items.length > 0) {
+      <section class="section" data-testid="closes">
+        <h2 class="section-title">{{ 'ledger.yearClose.closesTitle' | translate }}</h2>
+        <bba-table [label]="'ledger.yearClose.closesTitle' | translate">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'ledger.yearClose.requestedAt' | translate }}</th>
+              <th scope="col">{{ 'ledger.yearClose.status' | translate }}</th>
+              <th scope="col" class="hide-xs">{{ 'ledger.yearClose.entries' | translate }}</th>
+              <th scope="col" class="hide-xs">{{ 'ledger.yearClose.fingerprint' | translate }}</th>
+              <th scope="col" class="actions">
+                <span class="sr-only">{{ 'ledger.periods.actions' | translate }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (close of $any(load()).items; track close.id) {
+              <tr [attr.data-status]="close.status">
+                <th scope="row">{{ formatInstant(close.requestedAt) }}</th>
+                <td>
+                  <bba-status-tag [tone]="tone(close.status)" [label]="'ledger.yearClose.state.' + close.status | translate" />
+                  @if (close.rejectReason || close.voidReason) {
+                    <span class="text-caption text-secondary">{{ close.rejectReason || close.voidReason }}</span>
+                  }
+                </td>
+                <td class="hide-xs">
+                  @for (part of close.parts; track part.id) {
+                    <a class="mono" [routerLink]="['/contabilidad/partidas', part.entryId]">{{ part.entryNumber }}</a>
+                    {{ ' ' }}
+                  }
+                </td>
+                <td class="mono text-caption hide-xs fingerprint">{{ close.fingerprint.slice(0, 12) }}</td>
+                <td class="actions">
+                  @if (decides(close)) {
+                    <bba-button
+                      variant="text"
+                      size="sm"
+                      icon="task_alt"
+                      data-testid="year-close-approve"
+                      [label]="'ledger.yearClose.approve' | translate"
+                      (clicked)="approve(close)"
+                    />
+                    <bba-button
+                      variant="text"
+                      size="sm"
+                      tone="warn"
+                      icon="block"
+                      data-testid="year-close-reject"
+                      [label]="'ledger.yearClose.reject' | translate"
+                      (clicked)="reject(close)"
+                    />
+                  }
+                  @if (voids(close)) {
+                    <bba-button
+                      variant="text"
+                      size="sm"
+                      tone="warn"
+                      icon="undo"
+                      data-testid="year-close-void"
+                      [label]="'ledger.yearClose.void' | translate"
+                      (clicked)="voidClose(close)"
+                    />
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </bba-table>
+      </section>
+    }
+  }
+}

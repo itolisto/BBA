@@ -53,6 +53,8 @@
     "action": {
       "account": {
         "create": "Cuenta creada",
+        "deactivate": "Cuenta inactivada",
+        "reactivate": "Cuenta reactivada",
         "update": "Cuenta modificada"
       },
       "advance": {
@@ -103,6 +105,17 @@
       "fiscal_year": {
         "open": "Ejercicio abierto"
       },
+      "import_duca": {
+        "record": "DUCA registrada y contabilizada",
+        "void": "DUCA anulada"
+      },
+      "import_file": {
+        "advance_attach": "Anticipo asociado a un expediente de importación",
+        "advance_detach": "Anticipo desasociado de un expediente de importación",
+        "cancel": "Expediente de importación cancelado",
+        "create": "Expediente de importación abierto",
+        "update": "Expediente de importación modificado"
+      },
       "cash_deposit": {
         "confirm": "Depósito de caja confirmado por tesorería",
         "confirm_void": "Confirmación de depósito de caja anulada",
@@ -152,6 +165,12 @@
         "reopen": "Reapertura aprobada",
         "reopen_request": "Reapertura solicitada",
         "reopen_reject": "Reapertura rechazada"
+      },
+      "year_close": {
+        "approve": "Cierre del ejercicio contabilizado",
+        "reject": "Cierre del ejercicio rechazado",
+        "request": "Cierre del ejercicio solicitado",
+        "void": "Cierre del ejercicio anulado"
       },
       "product.create": "Artículo creado",
       "product.update": "Artículo modificado",
@@ -339,6 +358,11 @@
       "cash_flow_setting": {
         "update": "Reserva mínima de caja modificada"
       },
+      "payroll_payment": {
+        "create": "Planilla pagada",
+        "export": "Archivo del banco de la planilla descargado",
+        "void": "Pago de planilla anulado"
+      },
       "company_export": {
         "download": "Respaldo de datos descargado",
         "request": "Respaldo de datos solicitado"
@@ -365,6 +389,8 @@
       "cost_center": "Centro de costo",
       "customer": "Cliente",
       "fiscal_year": "Ejercicio",
+      "import_duca": "DUCA",
+      "import_file": "Expediente de importación",
       "item_class": "Clase de artículos",
       "journal_entry": "Partida",
       "payroll_employee": "Expediente laboral",
@@ -382,6 +408,7 @@
       "stock_transfer": "Traslado",
       "supplier": "Proveedor",
       "system_account": "Cuenta del sistema",
+      "year_close": "Cierre del ejercicio",
       "supplier_invoice": "Factura de proveedor",
       "supplier_payment": "Pago a proveedor",
       "sat_payment": "Pago a SAT",
@@ -408,6 +435,7 @@
       "cash_flow_commitment": "Compromiso de flujo de caja",
       "cash_flow_expected_date": "Fecha esperada de cobro o pago",
       "cash_flow_setting": "Configuración del flujo de caja",
+      "payroll_payment": "Pago de planilla",
       "company_export": "Respaldo de datos"
     },
     "record": {
@@ -456,6 +484,7 @@
         "CASH_SHORTAGE_RECEIVABLE": "Cuenta del sistema: Faltantes de caja por cobrar a cajeros",
         "CASH_OVERAGE": "Cuenta del sistema: Sobrantes de caja",
         "CASH_IN_TRANSIT": "Cuenta del sistema: Depósitos en tránsito",
+        "DUCA_PAYABLE": "Cuenta del sistema: DUCA por pagar",
         "CUSTOMER_ADVANCES": "Cuenta del sistema: Anticipos de clientes",
         "VAT_WITHHELD_RECEIVED": "Cuenta del sistema: IVA retenido por clientes",
         "PAYROLL_SALARIES": "Cuenta del sistema: Sueldos y salarios",
@@ -474,6 +503,7 @@
         "PROVISION_BONO14": "Cuenta del sistema: Provisión de Bono 14",
         "PROVISION_SEVERANCE": "Cuenta del sistema: Provisión de indemnización",
         "PROVISION_VACATION": "Cuenta del sistema: Provisión de vacaciones",
+        "YEAR_RESULT": "Cuenta del sistema: Ganancia del ejercicio",
         "ISR_PAYABLE": "Cuenta del sistema: ISR por pagar",
         "ISR_ANNUAL_PAYABLE": "Cuenta del sistema: ISR por pagar anual",
         "ISR_PREPAYMENT": "Cuenta del sistema: ISR pagos trimestrales",
@@ -497,6 +527,8 @@
       "billingBatch": "Lote de pre-facturas {{number}}",
       "advanceNumber": "Anticipo {{number}}",
       "advanceRefundNumber": "Reintegro de anticipo {{number}}",
+      "importFileNumber": "Expediente {{number}}",
+      "importDucaNumber": "DUCA {{number}}",
       "cashFlowCommitment": "Compromiso «{{description}}»",
       "cashFlowExpectedDate": "Fecha esperada de {{number}}"
     },

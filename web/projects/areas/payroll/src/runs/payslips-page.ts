@@ -1,0 +1,202 @@
+import { DOCUMENT } from '@angular/common';
+import { ChangeDetectionStrategy, Component, effect, inject, input, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
+import type { PayslipsResponse } from '@bba/api';
+import { PrlApi } from '@bba/api/prl';
+import { type ApiError, toApiError } from '@bba/core';
+import { ButtonComponent, ErrorStateComponent, PageHeaderComponent, SpinnerComponent, formatDate, formatMoney } from '@bba/ui';
+import { TranslatePipe } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
+import { sideOf } from './runs-rules';
+
+type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; slips: PayslipsResponse };
+
+/**
+ * "Boletas de pago" (UC-PRL-028; slice 20e): one pay slip per employee of an approved or paid run, to print and sign, with its
+ * earnings, deductions and net; `?empleado=` limits it to one labour file. Only whoever may read payroll opens it; the employer's
+ * contributions and provisions are not shown to the employee.
+ */
+@Component({
+  selector: 'bba-payroll-payslips-page',
+  imports: [PageHeaderComponent, ButtonComponent, SpinnerComponent, ErrorStateComponent, TranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @switch (load().state) {
+      @case ('loading') {
+        <bba-spinner [label]="'payroll.runs.loading' | translate" />
+      }
+      @case ('error') {
+        <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+      }
+      @default {
+        @if (slips(); as s) {
+          <bba-page-header [title]="'payroll.payslips.title' | translate: { number: s.number }">
+            <div actions class="no-print">
+              <bba-button variant="text" icon="arrow_back" [label]="'payroll.page.back' | translate" (clicked)="back()" />
+              <bba-button
+                variant="filled"
+                icon="print"
+                data-testid="print-payslips"
+                [label]="'payroll.payslips.print' | translate"
+                (clicked)="print()"
+              />
+            </div>
+          </bba-page-header>
+          @for (slip of s.payslips; track slip.fileId) {
+            <article class="slip" data-testid="payslip" [attr.data-code]="slip.employeeCode">
+              <h2 class="heading">
+                <span class="mono">{{ slip.employeeCode }}</span> {{ slip.name }}
+              </h2>
+              <p class="text-secondary">
+                {{ slip.position }} · {{ period(s) }}
+                @if (s.paymentDate) {
+                  · {{ 'payroll.payslips.paidOn' | translate: { date: date(s.paymentDate) } }}
+                }
+              </p>
+              <table class="lines">
+                <tbody>
+                  @for (line of lines(slip.lines); track $index) {
+                    <tr data-testid="payslip-line">
+                      <td>{{ 'payroll.runs.concept.' + line.concept | translate }}</td>
+                      <td class="num">{{ money(line.amount) }}</td>
+                      <td class="text-secondary">{{ 'payroll.runs.side.' + side(line.concept) | translate }}</td>
+                    </tr>
+                  }
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row">{{ 'payroll.runs.columns.gross' | translate }}</th>
+                    <td class="num">{{ money(slip.gross) }}</td>
+                    <td></td>
+                  </tr>
+                  <tr>
+                    <th scope="row">{{ 'payroll.runs.columns.deductions' | translate }}</th>
+                    <td class="num">{{ money(slip.deductions) }}</td>
+                    <td></td>
+                  </tr>
+                  <tr>
+                    <th scope="row">{{ 'payroll.runs.columns.net' | translate }}</th>
+                    <td class="num total" data-testid="payslip-net">{{ money(slip.net) }}</td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+              <p class="signature">{{ 'payroll.payslips.signature' | translate }}</p>
+            </article>
+          }
+        }
+      }
+    }
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+    .slip {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      padding: var(--space-4);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      break-inside: avoid;
+      page-break-after: always;
+    }
+    .heading {
+      margin: 0;
+      font-size: var(--font-size-subheading);
+    }
+    .lines {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .lines td,
+    .lines th {
+      padding: var(--space-1) var(--space-2);
+      text-align: start;
+    }
+    .num {
+      text-align: end;
+      font-variant-numeric: tabular-nums;
+    }
+    .total {
+      font-weight: var(--font-weight-semibold);
+    }
+    .signature {
+      margin: var(--space-6) 0 0;
+      padding-top: var(--space-1);
+      border-top: 1px solid var(--border);
+      max-width: 20rem;
+    }
+    @media print {
+      .no-print {
+        display: none;
+      }
+    }
+  `
+})
+export class PayslipsPage {
+  readonly id = input.required<string>();
+  /** The labour file to print alone (`?empleado=`). */
+  readonly empleado = input<string | undefined>();
+
+  private readonly api = inject(PrlApi);
+  private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
+
+  protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly slips = () => {
+    const load = this.load();
+    return load.state === 'ready' ? load.slips : null;
+  };
+
+  constructor() {
+    effect(() => {
+      this.id();
+      this.empleado();
+      untracked(() => void this.reload());
+    });
+  }
+
+  protected async reload(): Promise<void> {
+    this.load.set({ state: 'loading' });
+    try {
+      const employeeId = this.empleado();
+      const slips = await firstValueFrom(this.api.getPayrollPayslips({ path: { id: this.id() }, query: employeeId ? { employeeId } : {} }));
+      this.load.set({ state: 'ready', slips });
+    } catch (error) {
+      this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /** The lines of the employee's side: earnings and deductions, not the employer's contributions or provisions. */
+  protected lines<T extends { concept: string }>(lines: T[]): T[] {
+    return lines.filter((line) => ['earning', 'deduction'].includes(sideOf(line.concept)));
+  }
+
+  protected side(concept: string): string {
+    return sideOf(concept);
+  }
+
+  protected period(slips: PayslipsResponse): string {
+    return `${formatDate(slips.periodStart)} - ${formatDate(slips.periodEnd)}`;
+  }
+
+  protected date(iso: string): string {
+    return formatDate(iso);
+  }
+
+  protected money(cents: number): string {
+    return formatMoney(cents);
+  }
+
+  protected back(): void {
+    void this.router.navigate(['/nomina/planillas', this.id()]);
+  }
+
+  protected print(): void {
+    this.document.defaultView?.print();
+  }
+}

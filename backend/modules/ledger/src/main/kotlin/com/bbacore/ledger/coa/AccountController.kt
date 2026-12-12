@@ -52,6 +52,8 @@ internal data class AccountResponse(
     val family: AccountFamily,
     val role: AccountRole,
     val status: AccountStatus,
+    @field:Schema(description = "BR-COA-009: why the account was inactivated; null while active and for an account a seed inactivated")
+    val statusReason: String?,
     val currency: String,
     @field:Schema(description = "OFFICIAL: an account of the official catalogue; COMPANY: one the company added (UC-COA-005)")
     val origin: AccountOrigin,
@@ -97,6 +99,7 @@ internal data class AccountResponse(
             family = account.family,
             role = account.role,
             status = account.status,
+            statusReason = account.statusReason,
             currency = account.currency,
             origin = account.origin,
             budgetable = account.budgetable,
@@ -134,6 +137,12 @@ internal data class AccountCreateRequest(
     val code: String,
     @field:Schema(maxLength = 200)
     val name: String,
+)
+
+/** The body of `POST /accounts/{id}/deactivate`, for the OpenAPI document (UC-COA-008). */
+internal data class AccountDeactivateRequest(
+    @field:Schema(description = "Why the account is inactivated", maxLength = 500)
+    val reason: String,
 )
 
 /** The body of `PATCH /accounts/{id}`, for the OpenAPI document: a merge patch, send only what changes. */
@@ -308,6 +317,34 @@ internal class AccountController(
         return withEtag(accounts.updateSettings(id, expectedVersion, patch, session))
     }
 
+    @RequiresPermission(CoaPermissions.ACCOUNT_UPDATE)
+    @PostMapping("/accounts/{id}/deactivate")
+    @Operation(operationId = "deactivateAccount", summary = "UC-COA-008: Inactivate an account")
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = AccountDeactivateRequest::class))])
+    fun deactivate(
+        @PathVariable id: UUID,
+        @Parameter(description = "The version the client read, quoted: `\"3\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<AccountResponse> {
+        val expectedVersion = IfMatch.parse(ifMatch)
+        val fields = JsonBody.of(body, REASON)
+        val reason = fields.string(REASON, required = true, maxLength = REASON_LENGTH, trim = true, singleLine = true)
+        fields.validate()
+        return withEtag(accounts.deactivate(id, expectedVersion, checkNotNull(reason), session))
+    }
+
+    @RequiresPermission(CoaPermissions.ACCOUNT_UPDATE)
+    @PostMapping("/accounts/{id}/reactivate")
+    @Operation(operationId = "reactivateAccount", summary = "UC-COA-009: Reactivate an account")
+    fun reactivate(
+        @PathVariable id: UUID,
+        @Parameter(description = "The version the client read, quoted: `\"3\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<AccountResponse> = withEtag(accounts.reactivate(id, IfMatch.parse(ifMatch), session))
+
     private fun withEtag(account: AccountResponse): ResponseEntity<AccountResponse> =
         ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(account.version)).body(account)
 
@@ -318,6 +355,8 @@ internal class AccountController(
         const val NAME = "name"
         const val CODE_LENGTH = 9
         const val NAME_LENGTH = 200
+        const val REASON = "reason"
+        const val REASON_LENGTH = 500
         const val PARTNER_KIND = "partnerKind"
         const val KIND_LENGTH = 20
         val PARTNER_KINDS = listOf("CUSTOMER", "SUPPLIER", "EMPLOYEE")

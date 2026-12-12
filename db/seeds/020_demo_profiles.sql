@@ -156,6 +156,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'period.open'),
   ('ADMIN', 'period.read'),
   ('ADMIN', 'period.reopen'),
+  ('ADMIN', 'year_close.post'),
   ('ADMIN', 'purchase_order.approve'),
   ('ADMIN', 'purchase_order.approve_unlimited'),
   ('ADMIN', 'purchase_order.cancel'),
@@ -265,6 +266,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'journal.post'),
   ('CONTADOR', 'journal.read'),
   ('CONTADOR', 'period.read'),
+  ('CONTADOR', 'year_close.post'),
   ('CONTADOR', 'purchase_order.read'),
   ('CONTADOR', 'receipt.create'),
   ('CONTADOR', 'receipt.read'),
@@ -332,6 +334,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'period.open'),
   ('FIN_GER', 'period.read'),
   ('FIN_GER', 'period.reopen'),
+  ('FIN_GER', 'year_close.post'),
   ('FIN_GER', 'purchase_order.read'),
   ('FIN_GER', 'receipt.read'),
   ('FIN_GER', 'receipt.return'),
@@ -562,6 +565,21 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'advance.cancel'),
   ('FIN_GER', 'advance_refund.void'),
   ('AUDITOR', 'advance.read');
+
+-- The import files' codes (slice 16c, the 16 list's Design, taken under the user's standing decision of 2026-12-11):
+-- import_file.read for ADMIN, COMPRAS_AUX, COMPRAS_REV, LOG_GER, CONTADOR, FIN_GER and AUDITOR; import_file.create for ADMIN,
+-- COMPRAS_AUX and LOG_GER (UC-PUR-020..026; 16d adds import_file.close and import_file.approve). Its own statement.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('ADMIN', 'import_file.read'),
+  ('ADMIN', 'import_file.create'),
+  ('COMPRAS_AUX', 'import_file.read'),
+  ('COMPRAS_AUX', 'import_file.create'),
+  ('COMPRAS_REV', 'import_file.read'),
+  ('LOG_GER', 'import_file.read'),
+  ('LOG_GER', 'import_file.create'),
+  ('CONTADOR', 'import_file.read'),
+  ('FIN_GER', 'import_file.read'),
+  ('AUDITOR', 'import_file.read');
 
 -- The payment settings' code (slice 14b-5, decision 4 of the 14-rest list, taken under the user's standing decision of
 -- 2026-12-11): payment_setting.update for ADMIN and CONTADOR (UC-PAY-039). Its own statement.
