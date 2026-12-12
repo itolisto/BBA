@@ -246,7 +246,19 @@ internal class SaleNoteController(
     /** UC-SAL-036 E1: every fault of the body in one answer. A total annulment sends no lines; any other note sends 1 to 50. */
     private fun parse(body: JsonNode?): SaleNoteCommand {
         val extra = mutableListOf<FieldError>()
-        val fields = JsonBody.of(body, SALE_ID, REASON_KIND, REASON, NOTE_DATE, REFUND_FORM, LINES)
+        val fields =
+            JsonBody.of(
+                body,
+                SALE_ID,
+                REASON_KIND,
+                REASON,
+                NOTE_DATE,
+                REFUND_FORM,
+                BANK_ACCOUNT_ID,
+                REFERENCE,
+                CO_SIGNATURE_ID,
+                LINES,
+            )
         val today = BusinessDate.today(clock)
         val saleId = fields.uuid(SALE_ID)
         val reasonKind = enumOf<SaleNoteReason>(fields.string(REASON_KIND, required = true, maxLength = MAX_ENUM), REASON_KIND, extra)
@@ -256,6 +268,9 @@ internal class SaleNoteController(
                 if (it.isAfter(today)) extra += FieldError(NOTE_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to today.toString()))
             }
         val refund = enumOf<SaleNoteRefund>(fields.string(REFUND_FORM, required = true, maxLength = MAX_ENUM), REFUND_FORM, extra)
+        val bankAccountId = fields.optionalUuid(BANK_ACCOUNT_ID)
+        val reference = fields.string(REFERENCE, required = false, maxLength = MAX_REFERENCE, trim = true)
+        val coSignatureId = fields.optionalUuid(CO_SIGNATURE_ID)
         val annulment = reasonKind == SaleNoteReason.ANULACION
         val lines = parseLines(body, fields, annulment, extra)
         try {
@@ -271,6 +286,9 @@ internal class SaleNoteController(
             noteDate = checkNotNull(noteDate),
             refundForm = checkNotNull(refund),
             lines = lines,
+            bankAccountId = bankAccountId,
+            reference = reference,
+            coSignatureId = coSignatureId,
         )
     }
 
@@ -347,6 +365,10 @@ internal class SaleNoteController(
         const val REASON = "reason"
         const val NOTE_DATE = "noteDate"
         const val REFUND_FORM = "refundForm"
+        const val BANK_ACCOUNT_ID = "bankAccountId"
+        const val REFERENCE = "reference"
+        const val CO_SIGNATURE_ID = "coSignatureId"
+        const val MAX_REFERENCE = 30
         const val LINES = "lines"
         const val SALE_LINE_NO = "saleLineNo"
         const val AMOUNT = "amount"

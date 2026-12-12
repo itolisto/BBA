@@ -91,6 +91,7 @@ What it reads and writes in other modules, through their `api` only:
 - **The limit** on `cash_setting`: a status-free guard (insert at version 1, the version one higher on each change, `tenant_id` and `id` frozen); one row per company (unique `tenant_id`).
 
 **Lock order** (the same for every writer; it extends the sales' and the receipts' orders, `UseCase-SAL.md`, "Entities"):
+- Since slice 15d stage 4 a credit note refunded in cash (UC-SAL-036 A1) takes, after the sale and the customer `FOR NO KEY UPDATE` (the customer before the session, as a sale issued in Caja does), the requester's open session `FOR SHARE`; its void by the certifier's answer takes the session `FOR NO KEY UPDATE` after the customer, so a close counting the refund waits for it. The expected cash is `openingFloat + cashSales + cashReceipts + shortageRepayments - noteRefunds - deposits` (`cash_session_totals.note_refunds`, the live cash notes `AUTORIZADA` of the session; frozen at the close like the repayments, BR-POS-001).
 
 - Open (UC-POS-003): the branch `FOR SHARE` → the `CAJ` counter → the insert (the unique open index refuses a second open of the same cashier and branch, also when two run at once). Since slice 15b the terminal and an advisory lock come between the branch and the counter ("Cash terminals", "Lock order").
 - Deposit (UC-POS-004): the session `FOR NO KEY UPDATE` → its expected cash read → the bank account (`markUsed`, `FOR NO KEY UPDATE`, on its first movement, else `FOR SHARE`) → `Postings.post` (the accounts and the branch shared, the period shared, the `IN` counter) → the insert.
@@ -368,7 +369,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `cashier` | `{ id, name }` |
 | `openedAt`, `openingDate` | RFC 3339 UTC; ISO date (Guatemala) |
 | `openingFloat` | Cents |
-| `cashSales`, `cashReceipts`, `shortageRepayments`, `cardSales`, `deposits`, `expectedCash` | Cents: computed now while `ABIERTA`, as the count froze them once `EN_REVISION` or `CERRADA`; `expectedCash` may be below 0 (BR-POS-005); `shortageRepayments`, since slice 15b stage 5, the live shortage repayments counted in the session (UC-POS-017, BR-POS-014), in the expected cash and the document cash |
+| `cashSales`, `cashReceipts`, `shortageRepayments`, `noteRefunds`, `cardSales`, `deposits`, `expectedCash` | Cents: computed now while `ABIERTA`, as the count froze them once `EN_REVISION` or `CERRADA`; `expectedCash` may be below 0 (BR-POS-005); `shortageRepayments`, since slice 15b stage 5, the live shortage repayments counted in the session (UC-POS-017, BR-POS-014), in the expected cash and the document cash |
 | `pendingCertification` | While `ABIERTA`, the number of its counted sales still `PENDIENTE` or, since the fix round (L3), `ANULACION_PENDIENTE` (which hold the close, UC-POS-005 E5); `0` once counted |
 | `countedCash`, `difference`, `closeNotes`, `closedAt`, `closeDate` | `null` while `ABIERTA`; the count's while `EN_REVISION` |
 | `closedBy` | `{ id, name }` of who counted (the cashier, or a supervisor, BR-POS-008), `null` while `ABIERTA` |
@@ -458,7 +459,7 @@ The list's items carry this shape. The detail (UC-POS-002) adds `sales`, `receip
                "branch": { "id": "…", "code": "0101", "name": "Sucursal Centro", "active": true },
                "cashier": { "id": "…", "name": "Cajera Demo" },
                "openedAt": "2026-11-26T14:02:00Z", "openingDate": "2026-11-26", "openingFloat": 50000,
-               "cashSales": 1250000, "cashReceipts": 300000, "shortageRepayments": 0, "cardSales": 420000, "deposits": 1000000, "expectedCash": 600000,
+               "cashSales": 1250000, "cashReceipts": 300000, "shortageRepayments": 0, "noteRefunds": 0, "cardSales": 420000, "deposits": 1000000, "expectedCash": 600000,
                "pendingCertification": 0, "countedCash": 595000, "difference": -5000, "closeNotes": "Billete de Q50 faltante",
                "closedAt": "2026-11-27T01:10:00Z", "closeDate": "2026-11-26", "closedBy": { "id": "…", "name": "Cajera Demo" },
                "closeCostCenter": null, "closeBusinessLine": null, "closeProject": null,
@@ -1133,6 +1134,7 @@ Every refusal changes nothing and takes no number.
 | TC-POS-005-17 | A close above the limit on screen (A6; fix round) | The seeded cashier's open session with a cash sale | "Cerrar caja / arqueo"; a count Q150.00 below the expected; notes; confirm | The dialog warned the close waits for review; the notice; the page "Pendiente de revisión" with no deposit or close action | In `finally` the treasurer confirms it (UC-POS-007) and the finance manager voids the sale | e2e |
 | TC-POS-005-18 | The database keeps the shortage's bearer and the difference's account (BR-POS-013; slice 15b stage 4) | Two open sessions of float 10 000; the three roles named | As the owner role, closes written by hand with their entries: a shortage within the limit borne by the cashier, or by no one; an overage or a balanced close with a bearer; an overage with line 2 on `CASH_DIFFERENCE`; the company's shortage with line 2 on `CASH_SHORTAGE_RECEIVABLE`; an overage with `CASH_OVERAGE` unnamed; then each close as the application writes it; a closed session's bearer changed | Each refused at once or at commit, naming the guard (`borne by the company`), `cash_session_shortage_bearer_ck`, or the agreement (the role's account on line 2, the roles needed); the two controls commit | The bearer never changes after the close (`BR-POS-001`) | api |
 | TC-POS-005-19 | The bearer of the shortages closed before (BR-POS-013; slice 15b stage 4) | A scratch database migrated to the version before `V20261211110400`, holding two companies' sessions: closed with a shortage, an overage and none, in review, open | Migrate | The closed shortages of both companies `COMPANY`, every other session none, versions untouched; FORCE and the two triggers the backfill disabled restored | `cash_session_shortage_bearer_ck` refuses a bearer on an overage, a balanced close, a session in review or open, none on a closed shortage, and another value | api |
+| TC-POS-005-20 | A session closes holding a cash refund of a credit note (slice 15d stage 4) | A cash sale, a cash credit note of 4 000 at the till from a session with a float of 10 000 | Deposit 6 001 (refused), close with 6 000 counted, then void the note | Expected cash 6 000; `noteRefunds` 4 000 frozen (the database refuses to rewrite it); the later void reverses to the cash account outside the session and the closed session is as counted; no drift | BR-POS-001, BR-POS-005 | api |
 
 ### UC-POS-006: Void a deposit
 

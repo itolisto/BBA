@@ -153,6 +153,13 @@
             [value]="'Q ' + money(s.shortageRepayments)"
           />
         }
+        @if (s.noteRefunds > 0) {
+          <bba-kpi-tile
+            data-testid="figure-note-refunds"
+            [label]="'sales.cash.noteRefunds' | translate"
+            [value]="'Q ' + money(s.noteRefunds)"
+          />
+        }
         <bba-kpi-tile data-testid="figure-deposits" [label]="'sales.cash.depositsLess' | translate" [value]="'Q ' + money(s.deposits)" />
         <bba-kpi-tile
           class="expected"

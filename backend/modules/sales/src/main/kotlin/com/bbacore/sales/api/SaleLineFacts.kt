@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * One product's sales over a range (T-PRICE stage 3; UC-REP-020, UC-REP-021): the sums of its live sale lines, so a report groups
+ * One product's sales over a range (T-PRICE stage 3; UC-REP-020, UC-REP-021): the sums of its live sale lines less its credit notes' (below), so a report groups
  * products as it needs (class, family, business line, main supplier) without reading `sale_line` itself.
  */
 data class ProductSales(
@@ -30,6 +30,12 @@ data class ProductSales(
  * closed month is reversed today (BR-JRN-019), so the books keep the sale in its month while this read drops it, and a sale dated
  * in a closed month posts today, while this read counts it on its own date (`sale_date`), as UC-REP-020 says. In the caller's
  * transaction; no permission check (the caller's use case decides).
+ *
+ * Since slice 15d stage 6 the answer is net of the credit notes (NCV) dated in the range, by the note's own date and branch, not the
+ * sale's: an `AUTORIZADA` note takes its returned quantity, its lines' bases and (goods) the cost its return movements took back in; a
+ * note cancelled with its goods kept in stock (`stock_kept`, BR-SAL-043) takes the quantity and the cost only, its revenue entry having
+ * been reversed. A product only returned in the range comes back with negative sums and `lines` 0. A debit note adds no goods and
+ * waits for stage 5.
  */
 interface SaleLineFacts {
     /**

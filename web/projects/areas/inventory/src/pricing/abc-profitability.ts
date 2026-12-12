@@ -4,7 +4,6 @@ import type { AbcResponse, BranchRef } from '@bba/api';
 import { RepApi } from '@bba/api/rep';
 import { type ApiError, FileDownload, SessionStore, toApiError } from '@bba/core';
 import {
-  BannerComponent,
   ButtonComponent,
   DateInputComponent,
   EmptyStateComponent,
@@ -38,7 +37,6 @@ const GROUPS = ['ITEM', 'CLASS', 'FAMILY', 'BUSINESS_LINE', 'SUPPLIER'] as const
   selector: 'bba-abc-profitability',
   imports: [
     ReactiveFormsModule,
-    BannerComponent,
     ButtonComponent,
     DateInputComponent,
     EmptyStateComponent,
@@ -108,9 +106,6 @@ const GROUPS = ['ITEM', 'CLASS', 'FAMILY', 'BUSINESS_LINE', 'SUPPLIER'] as const
       }
       @default {
         @if (answer(); as report) {
-          @if (report.withoutNotes) {
-            <bba-banner tone="info" data-testid="abc-no-notes">{{ 'inventory.pricing.abc.withoutNotes' | translate }}</bba-banner>
-          }
           @if (report.items.length === 0) {
             <bba-empty-state
               icon="bar_chart"

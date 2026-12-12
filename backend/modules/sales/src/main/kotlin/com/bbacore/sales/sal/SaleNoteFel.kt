@@ -9,8 +9,10 @@ import com.bbacore.inventory.api.StockDocumentType
 import com.bbacore.inventory.api.StockEntries
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
+import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.Postings
 import com.bbacore.partners.api.Customers
+import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.tenant.TenantTransaction
@@ -34,6 +36,9 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+
+/** The refusals of the stock when a note's goods cannot go out again (sold since, or their value or date no longer fits). */
+internal val STOCK_SHORT_CODES = setOf("INV_INSUFFICIENT_STOCK", "INV_RETURN_STOCK_VALUE", "INV_MOVEMENT_BEFORE_LAST")
 
 /** A note's claim on the certifier: [mine] fences every write of the attempt (the sale's outbox rows do the same, ADR-0018). */
 internal class NoteClaim(
@@ -256,6 +261,16 @@ internal class SaleNoteFelRecorder(
             .query(Int::class.java)
             .list()
         customers.lock(note.customerId)
+        // Slice 15d stage 4 (BR-POS-005): a cash refund's session, after the customer, as a sale issued in Caja takes them, so that a close counting
+        // the refund waits for the answer that reverses it (and the reverse).
+        jdbc
+            .sql(
+                "SELECT 1 FROM cash_session WHERE tenant_id = :tenant AND id = " +
+                    "(SELECT cash_session_id FROM sale_note WHERE tenant_id = :tenant AND id = :note) FOR NO KEY UPDATE",
+            ).param("tenant", tenant)
+            .param("note", claim.id)
+            .query(Int::class.java)
+            .list()
         return note
     }
 
@@ -323,22 +338,38 @@ internal class SaleNoteFelRecorder(
         return true
     }
 
-    /** BR-SAL-043: the certifier rejected the DTE, so the system cancels the note: its entry reversed, `ANULADA` / `RECHAZADO`. */
+    /** BR-SAL-043: the certifier rejected the DTE, so the system cancels the note: its entries reversed, `ANULADA` / `RECHAZADO`. */
     @Transactional
     fun rejected(
         claim: NoteClaim,
         code: String,
+    ): Boolean = reject(claim, code, keepGoods = false)
+
+    /**
+     * BR-SAL-043's terminal outcome: the same rejection when the goods the note put back cannot go out of stock (sold since). The MAIN
+     * entry is reversed and the balance given back, the returns and the COST entry stand, and the note is flagged `stock_kept` for the
+     * accountant's review. Run by [SaleNoteFel] in a transaction of its own after [rejected] refused for the stock.
+     */
+    @Transactional
+    fun rejectedKeepingGoods(
+        claim: NoteClaim,
+        code: String,
+    ): Boolean = reject(claim, code, keepGoods = true)
+
+    private fun reject(
+        claim: NoteClaim,
+        code: String,
+        keepGoods: Boolean,
     ): Boolean {
         val locked = lock(claim, FelStatus.PENDIENTE) ?: return false
-        val reason = "Rechazo FEL $code"
-        takeGoodsOut(claim, locked, locked.authorisedBy)
-        postings.voidFor(DocumentRef(DocumentType.SALE_NOTE, claim.id), reason, locked.authorisedBy)
+        val reason = if (keepGoods) "Rechazo FEL $code; mercadería conservada" else "Rechazo FEL $code"
+        reverseEntries(claim, locked, reason, locked.authorisedBy, keepGoods)
         update(
             claim,
             locked,
             "status = 'ANULADA', fel_status = 'RECHAZADO', fel_reject_code = :code, void_reason = :reason, voided_at = :now, " +
-                "voided_by = :by",
-            mapOf("code" to code, "reason" to reason, "by" to locked.authorisedBy),
+                "voided_by = :by, stock_kept = :kept",
+            mapOf("code" to code, "reason" to reason, "by" to locked.authorisedBy, "kept" to keepGoods),
         )
         audit.write(
             AuditEvent(
@@ -353,6 +384,7 @@ internal class SaleNoteFelRecorder(
                         "status" to SaleNoteStatus.ANULADA.name,
                         "felStatus" to FelStatus.RECHAZADO.name,
                         "felCode" to code,
+                        "stockKept" to keepGoods,
                     ),
                 severity = AuditSeverity.WARNING,
             ),
@@ -360,21 +392,54 @@ internal class SaleNoteFelRecorder(
         return true
     }
 
+    /**
+     * What a cancellation does to the books: the goods out of stock again and every live entry reversed, or, for a note that keeps
+     * its goods, only its MAIN entry reversed (the COST entry and the returns stand).
+     */
+    private fun reverseEntries(
+        claim: NoteClaim,
+        locked: Locked,
+        reason: String,
+        actor: UUID,
+        keepGoods: Boolean,
+    ) {
+        val document = DocumentRef(DocumentType.SALE_NOTE, claim.id)
+        if (keepGoods) {
+            postings.voidPurposes(document, setOf(PostingPurpose.MAIN), reason, actor)
+        } else {
+            takeGoodsOut(claim, locked, actor)
+            postings.voidFor(document, reason, actor)
+        }
+    }
+
     /** UC-SAL-041: the certifier cancelled the DTE, so the note is cancelled: its entry reversed, `ANULADA` / `ANULADO`. */
     @Transactional
     fun cancelled(
         claim: NoteClaim,
         cancelledAt: Instant,
+    ): Boolean = cancel(claim, cancelledAt, keepGoods = false)
+
+    /** BR-SAL-043's terminal outcome for a cancellation whose goods cannot go out of stock again: see [rejectedKeepingGoods]. */
+    @Transactional
+    fun cancelledKeepingGoods(
+        claim: NoteClaim,
+        cancelledAt: Instant,
+    ): Boolean = cancel(claim, cancelledAt, keepGoods = true)
+
+    private fun cancel(
+        claim: NoteClaim,
+        cancelledAt: Instant,
+        keepGoods: Boolean,
     ): Boolean {
         val locked = lock(claim, FelStatus.ANULACION_PENDIENTE) ?: return false
         val person = checkNotNull(locked.voidRequestedBy) { "a pending cancellation names who asked it" }
-        takeGoodsOut(claim, locked, person)
-        postings.voidFor(DocumentRef(DocumentType.SALE_NOTE, claim.id), checkNotNull(locked.voidReason), person)
+        reverseEntries(claim, locked, checkNotNull(locked.voidReason), person, keepGoods)
         update(
             claim,
             locked,
-            "status = 'ANULADA', fel_status = 'ANULADO', fel_cancelled_at = :cancelledAt, voided_at = :now, voided_by = :by",
-            mapOf("cancelledAt" to cancelledAt.toSqlTimestamp(), "by" to person),
+            "status = 'ANULADA', fel_status = 'ANULADO', fel_cancelled_at = :cancelledAt, voided_at = :now, voided_by = :by, " +
+                "stock_kept = :kept",
+            mapOf("cancelledAt" to cancelledAt.toSqlTimestamp(), "by" to person, "kept" to keepGoods),
         )
         audit.write(
             AuditEvent(
@@ -389,11 +454,31 @@ internal class SaleNoteFelRecorder(
                         "status" to SaleNoteStatus.ANULADA.name,
                         "felStatus" to FelStatus.ANULADO.name,
                         "reason" to locked.voidReason,
+                        "stockKept" to keepGoods,
                     ),
                 severity = AuditSeverity.CRITICAL,
             ),
         )
         return true
+    }
+
+    /**
+     * Whether the goods the note put back can go out of stock now, the products locked as [takeGoodsOut] locks them. The stock's
+     * refusal (one of [STOCK_SHORT_CODES]) is the caller's to read, so it is asked in a transaction of its own that writes nothing.
+     */
+    @Transactional(readOnly = true)
+    fun goodsCanLeave(claim: NoteClaim) {
+        val number =
+            jdbc
+                .sql("SELECT number FROM sale_note WHERE tenant_id = :tenant AND id = :id")
+                .param("tenant", TenantContext.require())
+                .param("id", claim.id)
+                .query(String::class.java)
+                .single()
+        stock.saleNoteReturnVoidable(
+            StockDocument(StockDocumentType.SALE_NOTE, claim.id, number),
+            clock.instant().atZone(BusinessDate.ZONE).toLocalDate(),
+        )
     }
 
     /** The certifier refused the cancellation: back to `CERTIFICADO` with its code, the request cleared. */
@@ -496,7 +581,8 @@ internal class SaleNoteFel(
             val document = tenantTransaction.execute(tenant) { recorder.document(claim.id) }
             when (val answer = certifier.certify(document)) {
                 is FelCertification.Certified -> record(tenant, claim) { recorder.certified(claim, answer.authorization) }
-                is FelCertification.Rejected -> record(tenant, claim) { recorder.rejected(claim, answer.code) }
+                is FelCertification.Rejected ->
+                    record(tenant, claim, { recorder.rejectedKeepingGoods(claim, answer.code) }) { recorder.rejected(claim, answer.code) }
             }
         } catch (failure: RuntimeException) {
             release(tenant, claim, errorOf(failure))
@@ -512,12 +598,23 @@ internal class SaleNoteFel(
             if (claim.unknown) {
                 val lookup = certifier.find(claim.id)
                 if (lookup is FelLookup.Cancelled) {
-                    record(tenant, claim) { recorder.cancelled(claim, lookup.cancelledAt) }
+                    record(tenant, claim, { recorder.cancelledKeepingGoods(claim, lookup.cancelledAt) }) {
+                        recorder.cancelled(claim, lookup.cancelledAt)
+                    }
                     return
                 }
             }
+            // The request's check can have raced a sale of the goods: asked again before the certifier is, so its cancellation is not
+            // given for a note whose goods cannot leave (BR-SAL-043); the note then stands, with the code of why.
+            if (!goodsCanLeave(tenant, claim)) {
+                record(tenant, claim) { recorder.cancelRefused(claim, STOCK_SOLD) }
+                return
+            }
             when (val answer = certifier.cancel(claim.id, checkNotNull(claim.voidReason))) {
-                is FelCancellation.Cancelled -> record(tenant, claim) { recorder.cancelled(claim, answer.cancelledAt) }
+                is FelCancellation.Cancelled ->
+                    record(tenant, claim, { recorder.cancelledKeepingGoods(claim, answer.cancelledAt) }) {
+                        recorder.cancelled(claim, answer.cancelledAt)
+                    }
                 is FelCancellation.Refused -> record(tenant, claim) { recorder.cancelRefused(claim, answer.code) }
             }
         } catch (failure: RuntimeException) {
@@ -525,15 +622,41 @@ internal class SaleNoteFel(
         }
     }
 
-    /** Runs [write] in its own transaction; a failure marks the note `RECORD_FAILED` (an unknown outcome) and is left to the worker. */
+    /** Whether the goods can leave stock now: false only for the stock's own refusals; anything else is raised for the caller's release. */
+    private fun goodsCanLeave(
+        tenant: UUID,
+        claim: NoteClaim,
+    ): Boolean =
+        try {
+            tenantTransaction.execute(tenant) { recorder.goodsCanLeave(claim) }
+            true
+        } catch (refused: ApiException) {
+            if (refused.errorCode.code !in STOCK_SHORT_CODES) throw refused
+            false
+        }
+
+    /**
+     * Runs [write] in its own transaction. When the stock refuses to take the goods out ([STOCK_SHORT_CODES]), [keepGoods] runs in a
+     * fresh one: the terminal outcome of BR-SAL-043 (the goods stay, the note ends flagged), so the worker never retries a note that
+     * can never succeed. Any other failure marks the note `RECORD_FAILED` (an unknown outcome) and is left to the worker.
+     */
     private fun record(
         tenant: UUID,
         claim: NoteClaim,
+        keepGoods: (() -> Boolean)? = null,
         write: () -> Boolean,
     ) {
         try {
             if (!tenantTransaction.execute(tenant) { write() }) {
                 log.warn("FEL notes: note {}'s claim ran out and another holds it; this attempt writes nothing", claim.id)
+            }
+        } catch (refused: ApiException) {
+            if (keepGoods != null && refused.errorCode.code in STOCK_SHORT_CODES) {
+                log.warn("FEL notes: note {}'s goods cannot leave stock ({}); it ends keeping them", claim.id, refused.errorCode.code)
+                record(tenant, claim) { keepGoods() }
+            } else {
+                log.warn("FEL notes: the certifier's answer for note {} could not be recorded: {}", claim.id, refused.errorCode.code)
+                release(tenant, claim, "RECORD_FAILED")
             }
         } catch (failure: RuntimeException) {
             log.warn("FEL notes: the certifier's answer for note {} could not be recorded: {}", claim.id, failure.javaClass.simpleName)
@@ -562,5 +685,6 @@ internal class SaleNoteFel(
 
     private companion object {
         const val BATCH = 50
+        const val STOCK_SOLD = "STOCK_SOLD"
     }
 }

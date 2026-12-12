@@ -36,6 +36,12 @@ internal class SalesBookItems(
                 found[DocumentRef(DocumentType.SALE, id)] = BookItemDetail(reference, name)
             }
         }
+        // Slice 15d stage 4: a credit note refunded at a bank shows the bank's reference and the receiver it was issued to.
+        ids(documents, DocumentType.SALE_NOTE).takeIf { it.isNotEmpty() }?.let { ids ->
+            rows("SELECT id, reference AS a, receiver_name AS b FROM sale_note", ids).forEach { (id, reference, name) ->
+                found[DocumentRef(DocumentType.SALE_NOTE, id)] = BookItemDetail(reference, name)
+            }
+        }
         ids(documents, DocumentType.RECEIPT).takeIf { it.isNotEmpty() }?.let { ids ->
             val receipts = rows("SELECT id, reference AS a, customer_id::text AS b FROM receipt", ids)
             val names = customers.find(receipts.mapNotNull { it.third?.let(UUID::fromString) }.distinct()).mapValues { it.value.legalName }
@@ -171,7 +177,11 @@ internal class SaleReconciliationHolds(
         return jdbc
             .sql(
                 "SELECT entry_id FROM sale WHERE tenant_id = :tenant AND entry_id = ANY(:ids) " +
-                    "AND fel_status IN ('PENDIENTE', 'ANULACION_PENDIENTE') ORDER BY entry_id",
+                    "AND fel_status IN ('PENDIENTE', 'ANULACION_PENDIENTE') " +
+                    // Slice 15d stage 4: a note refunded at a bank is held the same way, so that its rejection or cancellation can
+                    // always reverse an entry no closed reconciliation has matched.
+                    "UNION SELECT entry_id FROM sale_note WHERE tenant_id = :tenant AND entry_id = ANY(:ids) " +
+                    "AND status = 'AUTORIZADA' AND fel_status IN ('PENDIENTE', 'ANULACION_PENDIENTE') ORDER BY entry_id",
             ).param("tenant", TenantContext.require())
             .param("ids", SqlArrayValue("uuid", *entryIds.distinct().toTypedArray()))
             .query { rs, _ -> rs.getObject("entry_id", UUID::class.java) }
