@@ -85,6 +85,12 @@ enum class SubjectType(
      * amendment 13; slice 15c).
      */
     CUSTOMER_NOTE(setOf(1)),
+
+    /**
+     * The close of an import file: requested by a holder of `import_file.close`, approved or rejected in one step by another holder
+     * of `import_file.approve` (BR-PUR-019, ADR-0017 amendment 14, slice 16d).
+     */
+    IMPORT_CLOSE(setOf(1)),
 }
 
 /** One object under approval. */

@@ -41,7 +41,7 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002; BR-PUR-002 for `REJECT` by the `VALIDATOR` of a purchase order; BR-PAY-017 for a supplier payment's preparer | UC-SUP-005..007, UC-INV-010, UC-INV-011, UC-PUR-006..008, UC-PAY-009, UC-PAY-011, UC-CLI-005..007, UC-AST-013, UC-AST-014, UC-REP-015, UC-REP-024 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002; BR-PUR-002 for `REJECT` by the `VALIDATOR` of a purchase order; BR-PAY-017 for a supplier payment's preparer | UC-SUP-005..007, UC-INV-010, UC-INV-011, UC-PUR-006..008, UC-PAY-009, UC-PAY-011, UC-CLI-005..007, UC-AST-013, UC-AST-014, UC-REP-015, UC-REP-024, UC-PUR-028, UC-PUR-029 |
 
 ### AUD
 
@@ -414,6 +414,8 @@ The codes of the use cases UC-PUR-001..009 (purchase orders, increment 6b); UC-P
 | `PUR_DUCA_IN_USE` | 409 | The DUCA's void is refused while a live invoice of its file bills merchandise at the rate it fixed | `invoice`, `duca` | BR-PUR-017 | UC-PUR-025 |
 | `PUR_DUCA_STATUS_INVALID` | 409 | The DUCA is not `CONTABILIZADA` | `status` | BR-PUR-017 | UC-PUR-025 |
 | `PUR_IMPORT_ADVANCE_ATTACHED` | 409 | The advance is already attached to a file | `advance` | BR-PUR-021 | UC-PUR-026 |
+| `PUR_IMPORT_CHECKS_FAILED` | 422 | The close is refused while a check of the control panel fails, at the request and again at the approval | `file`, `failed` (a list of check codes: `DOCUMENTS_WAITING`, `ADVANCES_OPEN`, `DOCUMENT_EVIDENCE`, `MERCHANDISE`, `DUCA_MISSING`, `RUBROS_UNREVIEWED`, `COST_OR_DATE`, `INVENTORY_ACCOUNT`) | BR-PUR-018 | UC-PUR-027, UC-PUR-028 |
+| `PUR_IMPORT_CLOSE_CHANGED` | 409 | What the control read at the request changed before the approval | `file` | BR-PUR-018 | UC-PUR-028 |
 | `PUR_IMPORT_NOT_EMPTY` | 409 | The file has a DUCA, a live invoice or an attached advance, so it is not cancelled and its lines do not change | `file` | BR-PUR-015 | UC-PUR-023 |
 | `PUR_IMPORT_RATE_MISSING` | 422 | No stored rate of US dollars for the DUCA's date or the 7 days before it, or merchandise recorded before the file's DUCA fixes its rate | `date` or `file` | BR-PUR-017, BR-PUR-022 | UC-PUR-024, UC-PAY-003 |
 | `PUR_IMPORT_STATUS_INVALID` | 409 | The action is not allowed in the import file's status | `status`, `file` | BR-PUR-015 | UC-PUR-023..026, UC-PAY-003 |

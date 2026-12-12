@@ -638,6 +638,7 @@
       "ADVANCE_REFUND": "Reintegro de anticipo",
       "SUPPLIER_CREDIT_NOTE": "Nota de crédito de proveedor",
       "IMPORT_DUCA": "DUCA de importación",
+      "IMPORT_FILE": "Cierre de expediente de importación",
       "SALE": "Venta",
       "SALE_COST": "Costo de venta",
       "RECEIPT": "Cobro",

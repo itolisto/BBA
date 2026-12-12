@@ -120,6 +120,9 @@
         "advance_attach": "Anticipo asociado a un expediente de importación",
         "advance_detach": "Anticipo desasociado de un expediente de importación",
         "cancel": "Expediente de importación cancelado",
+        "close": "Expediente de importación cerrado: costo de importación a las existencias",
+        "close_reject": "Cierre de un expediente de importación rechazado",
+        "close_request": "Cierre de un expediente de importación solicitado",
         "create": "Expediente de importación abierto",
         "update": "Expediente de importación modificado"
       },

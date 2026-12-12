@@ -510,6 +510,7 @@
         "BUDGET": "Presupuestos en aprobación",
         "STOCK_ADJUSTMENT": "Ajustes de inventario por autorizar",
         "CUSTOMER_NOTE": "Notas de cliente por aprobar",
+        "IMPORT_CLOSE": "Cierres de importación por aprobar",
         "PAYROLL": "Planillas en aprobación"
       },
       "openedSince": "La más antigua desde el {{date}}",

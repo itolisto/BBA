@@ -152,6 +152,13 @@ enum class DocumentType(
     IMPORT_DUCA(PostingOrigin.PURCHASING),
 
     /**
+     * An import file's close (UC-PUR-028, slice 16d): its entry `CO` debits each line's landed total to its product's fixed inventory
+     * account and credits the import cost account (the role `ADVANCES`'s) for their sum, each line with the file's branch (BR-PUR-019;
+     * the proof is the migration `pur_import_close`). Never voided: a closed import is corrected by a new document (c-37 a).
+     */
+    IMPORT_FILE(PostingOrigin.PURCHASING),
+
+    /**
      * One part of a fiscal year's closing entry (UC-PER-011, slice 22): its entry `CI`, dated 31 December, takes each result account's
      * balance for the year, by dimension, to zero and the net to the `YEAR_RESULT` role's account, at most 499 result lines a part
      * (BR-JRN-020; the proof is the migration `jrn_year_close`). Voided by UC-JRN-006.

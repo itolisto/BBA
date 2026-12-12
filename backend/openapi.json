@@ -978,7 +978,7 @@
             "type" : "array"
           },
           "subjectType" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "CUSTOMER_NOTE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "CUSTOMER_NOTE", "IMPORT_CLOSE" ],
             "type" : "string"
           },
           "submitPermissions" : {
@@ -1009,7 +1009,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "CUSTOMER_NOTE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "CUSTOMER_NOTE", "IMPORT_CLOSE" ],
             "type" : "string"
           }
         },
@@ -10757,7 +10757,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "IMPORT_DUCA", "PAYROLL_RUN", "PAYROLL_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN", "PAYROLL_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE" ],
             "type" : "string"
           }
         },
@@ -12554,6 +12554,106 @@
         "required" : [ "advanceId", "amount", "attachedAt", "balance", "number" ],
         "type" : "object"
       },
+      "ImportAllocationResponse" : {
+        "description" : "A line's allocation of the costs (BR-PUR-020): the preview before the close, what the stock entered at after it",
+        "properties" : {
+          "allocated" : {
+            "description" : "Cents: the costs the line takes",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "baseGtq" : {
+            "description" : "Cents of quetzales: the line's merchandise as the live invoices booked it",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "landedTotal" : {
+            "description" : "Cents: base plus allocated",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "allocated", "baseGtq", "landedTotal", "lineNo", "productId" ],
+        "type" : "object"
+      },
+      "ImportCheckResponse" : {
+        "description" : "One check of the control panel (BR-PUR-018)",
+        "properties" : {
+          "code" : {
+            "enum" : [ "DOCUMENTS_WAITING", "ADVANCES_OPEN", "DOCUMENT_EVIDENCE", "MERCHANDISE", "DUCA_MISSING", "RUBROS_UNREVIEWED", "COST_OR_DATE" ],
+            "type" : "string"
+          },
+          "detail" : {
+            "description" : "What fails: document or advance numbers, product codes, rubros, `NO_COST` or `DATE`; empty when it passes",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "passed" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "code", "detail", "passed" ],
+        "type" : "object"
+      },
+      "ImportCloseRejectRequest" : {
+        "description" : "UC-PUR-029: the rejection of a requested close, with its reason",
+        "properties" : {
+          "reason" : {
+            "description" : "1 to 500 characters",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "ImportControlResponse" : {
+        "description" : "The control panel of a file (BR-PUR-018): the checks, their allocation, and whether the close may be requested",
+        "properties" : {
+          "allocation" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportAllocationResponse"
+            },
+            "type" : "array"
+          },
+          "canClose" : {
+            "description" : "Every check passes",
+            "type" : "boolean"
+          },
+          "checks" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportCheckResponse"
+            },
+            "type" : "array"
+          },
+          "closeDate" : {
+            "description" : "The date the close would carry if decided today",
+            "format" : "date",
+            "type" : "string"
+          },
+          "costsGtq" : {
+            "description" : "Cents of quetzales: the costs to spread, the DAI included",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "merchandiseGtq" : {
+            "description" : "Cents of quetzales: the merchandise",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "allocation", "canClose", "checks", "closeDate", "costsGtq", "merchandiseGtq" ],
+        "type" : "object"
+      },
       "ImportCounts" : {
         "properties" : {
           "exists" : {
@@ -12804,9 +12904,30 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "closeEntryId" : {
+            "description" : "The close's entry once closed (UC-PUR-028)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "closeRequestedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "closeRequestedBy" : {
+            "description" : "Who requested the close while it waits or after it closed (UC-PUR-027); null before",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "closedOn" : {
             "format" : "date",
             "type" : [ "string", "null" ]
+          },
+          "control" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ImportControlResponse"
+            }, {
+              "type" : "null"
+            } ]
           },
           "createdAt" : {
             "format" : "date-time",
@@ -39275,6 +39396,124 @@
           }
         },
         "summary" : "UC-PUR-030: Cancel an import file with nothing attached, with a reason",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/import-files/{id}/close" : {
+      "post" : {
+        "operationId" : "requestImportClose",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportFileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-027: Request the close of an import file; the checks run and another person approves",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/import-files/{id}/close/approve" : {
+      "post" : {
+        "operationId" : "approveImportClose",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportFileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-028: Approve the close: the checks again, the costs allocated, the entry posted and the stock entered",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/import-files/{id}/close/reject" : {
+      "post" : {
+        "operationId" : "rejectImportClose",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ImportCloseRejectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportFileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-029: Reject the close with a reason; the file goes back to open",
         "tags" : [ "PUR" ]
       }
     },

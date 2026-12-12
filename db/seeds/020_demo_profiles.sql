@@ -574,7 +574,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
 
 -- The import files' codes (slice 16c, the 16 list's Design, taken under the user's standing decision of 2026-12-11):
 -- import_file.read for ADMIN, COMPRAS_AUX, COMPRAS_REV, LOG_GER, CONTADOR, FIN_GER and AUDITOR; import_file.create for ADMIN,
--- COMPRAS_AUX and LOG_GER (UC-PUR-020..026; 16d adds import_file.close and import_file.approve). Its own statement.
+-- COMPRAS_AUX and LOG_GER (UC-PUR-020..026). Its own statement.
 INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'import_file.read'),
   ('ADMIN', 'import_file.create'),
@@ -586,6 +586,15 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'import_file.read'),
   ('FIN_GER', 'import_file.read'),
   ('AUDITOR', 'import_file.read');
+
+-- The import close's codes (slice 16d, the 16 list's Design, taken under the user's standing decision of 2026-12-11):
+-- import_file.close for ADMIN, LOG_GER and CONTADOR; import_file.approve for ADMIN and FIN_GER (UC-PUR-027..029). Its own statement.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('ADMIN', 'import_file.close'),
+  ('ADMIN', 'import_file.approve'),
+  ('LOG_GER', 'import_file.close'),
+  ('CONTADOR', 'import_file.close'),
+  ('FIN_GER', 'import_file.approve');
 
 -- The payment settings' code (slice 14b-5, decision 4 of the 14-rest list, taken under the user's standing decision of
 -- 2026-12-11): payment_setting.update for ADMIN and CONTADOR (UC-PAY-039). Its own statement.
