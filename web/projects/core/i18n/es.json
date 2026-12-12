@@ -80,7 +80,7 @@
       "INT_MAP_PRODUCT_NOT_ALLOWED": "El artículo elegido no está activo o no es un bien de compra. Elija otro artículo.",
       "INT_RATE_IN_USE": "No se puede anular: un documento ya se convirtió con este tipo de cambio. Anule primero ese documento.",
       "INT_RATE_VOIDED": "Este tipo de cambio ya está anulado.",
-      "INT_RATE_EXISTS": "Ya hay un tipo de cambio del {{rateDate}}: Q {{rate}} ({{source}}). Un tipo de cambio se registra una vez y no se modifica.",
+      "INT_RATE_EXISTS": "Ya hay un tipo de cambio del {{rateDate}}: Q {{rate}} ({{source}}). Un tipo de cambio se registra una vez; se corrige anulándolo.",
       "INT_ROW_MISMATCH": "La factura no corresponde al DTE de la fila: revise el campo {{field}}.",
       "INT_ROW_NOT_READY": "La fila {{row}} ya no está lista para el registro masivo, así que no se registró ninguna. Recargue el lote.",
       "INT_ROW_STATUS_INVALID": "El DTE ya no permite esta acción en su estado actual. Recargue el lote.",

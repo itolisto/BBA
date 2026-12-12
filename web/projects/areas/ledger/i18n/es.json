@@ -495,7 +495,7 @@
     },
     "fx": {
       "title": "Tipo de cambio · Banguat",
-      "subtitle": "Quetzales por US$1 de cada fecha: la referencia de Banguat o una fuente documentada. Un tipo de cambio se registra una vez y no se modifica.",
+      "subtitle": "Quetzales por US$1 de cada fecha: la referencia de Banguat o una fuente documentada. Un tipo de cambio se registra una vez; se corrige anulándolo.",
       "official": "Abrir fuente oficial (Banguat, pestaña nueva)",
       "record": "Registrar tipo de cambio",
       "recorded": "Tipo de cambio registrado.",
