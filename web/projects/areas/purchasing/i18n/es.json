@@ -9,7 +9,9 @@
       "isrWithholdings": "Retenciones ISR",
       "satPayments": "Pagos a SAT",
       "advances": "Anticipos",
-      "supplierRegularisations": "Regularizaciones"
+      "supplierRegularisations": "Regularizaciones",
+      "employeeAdvances": "Anticipos a empleados",
+      "expenseReports": "Liquidaciones de gastos"
     },
     "list": {
       "title": "Órdenes de compra",
@@ -1653,6 +1655,234 @@
       "use": {
         "OFFSET": "Compensación",
         "PAYMENT": "Regularización"
+      }
+    },
+    "expenseReportStatus": {
+      "PENDIENTE_APROBACION": "Pendiente de aprobación",
+      "CONTABILIZADO": "Contabilizada",
+      "RECHAZADO": "Rechazada",
+      "ANULADO": "Anulada"
+    },
+    "expenseReport": {
+      "date": "Fecha",
+      "number": "Número",
+      "employee": "Empleado",
+      "advance": "Anticipo",
+      "advanceAmount": "Monto del anticipo",
+      "advanceBalance": "Saldo del anticipo",
+      "total": "Total de comprobantes",
+      "refunded": "Reintegrado",
+      "statusColumn": "Estado",
+      "entry": "Partida",
+      "submittedBy": "Presentada por",
+      "lineNo": "No.",
+      "description": "Descripción",
+      "document": "Documento",
+      "documentRef": "Número del comprobante",
+      "documentDate": "Fecha del comprobante",
+      "issuer": "Emisor (opcional)",
+      "account": "Cuenta de gasto",
+      "branch": "Sucursal",
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "project": "Proyecto",
+      "amount": "Monto",
+      "invoice": "Factura",
+      "invoiceDate": "Fecha de la factura",
+      "applied": "Aplicado al anticipo"
+    },
+    "expenseReports": {
+      "title": "Liquidaciones de gastos",
+      "subtitle": "Los comprobantes con que los empleados liquidan sus anticipos.",
+      "status": "Estado",
+      "search": "Buscar por número GAS",
+      "from": "Desde",
+      "to": "Hasta",
+      "loading": "Cargando las liquidaciones…",
+      "emptyTitle": "No hay liquidaciones de gastos",
+      "emptyBody": "Una liquidación se presenta desde la página de un anticipo a empleado ya pagado."
+    },
+    "expenseReportPage": {
+      "loading": "Cargando la liquidación…",
+      "back": "Volver a las liquidaciones",
+      "subtitle": "Liquidación de {{employee}} del anticipo {{advance}}",
+      "balanceOpen": "Los comprobantes dejan Q {{amount}} del anticipo sin liquidar: se aprueba cuando facturas que lo apliquen o un reintegro lo dejen en cero.",
+      "balanceAbove": "Los comprobantes superan el saldo del anticipo en Q {{amount}}: no se puede aprobar.",
+      "rejected": "Rechazada el {{date}}. Motivo: {{reason}}",
+      "voided": "Anulada el {{date}} por {{name}}. Motivo: {{reason}}",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "void": "Anular",
+      "barred": "Usted presentó esta liquidación: debe decidirla otra persona.",
+      "voidBarred": "Usted presentó esta liquidación: debe anularla otra persona.",
+      "data": "Datos de la liquidación",
+      "approval": "Aprobación",
+      "timeline": "Aprobación de la liquidación",
+      "accounting": "Contabilidad",
+      "noEntry": "Aún sin partida",
+      "reversal": "Partida de reversión",
+      "receipts": "Comprobantes",
+      "invoices": "Facturas que aplican el anticipo",
+      "trail": "Presentada por {{name}} el {{created}}.",
+      "stageSubmitted": "Presentación",
+      "stageApproval": "Aprobación",
+      "waiting": "Espera la aprobación de un gerente financiero",
+      "advice": {
+        "JRN_PERIOD_CLOSED": "El período {{period}} está cerrado: la liquidación se podrá aprobar cuando se abra, o puede rechazarla y presentar otra con otra fecha.",
+        "JRN_PERIOD_MISSING": "No hay período contable abierto para la fecha de la liquidación: se podrá aprobar cuando se abra, o puede rechazarla y presentar otra con otra fecha."
+      },
+      "confirm": {
+        "approve": {
+          "title": "¿Aprobar la liquidación {{number}}?",
+          "message": "Los comprobantes de {{employee}} por Q {{total}} liquidan el anticipo {{advance}}.",
+          "warning": "Al aprobarla, la liquidación se contabiliza ahora y el anticipo queda liquidado.",
+          "confirm": "Aprobar"
+        },
+        "reject": {
+          "title": "¿Rechazar la liquidación {{number}}?",
+          "message": "No se contabiliza nada y el anticipo sigue abierto; habrá que presentar otra liquidación.",
+          "reason": "Motivo del rechazo",
+          "confirm": "Rechazar"
+        },
+        "void": {
+          "title": "¿Anular la liquidación {{number}}?",
+          "message": "Se reversará su partida {{entry}} y el anticipo {{advance}} volverá a tener saldo.",
+          "warning": "La anulación no se puede deshacer.",
+          "reason": "Motivo de la anulación",
+          "confirm": "Anular"
+        }
+      },
+      "done": {
+        "approved": "Se aprobó y contabilizó la liquidación {{number}} con la partida {{entry}}.",
+        "rejected": "Se rechazó la liquidación.",
+        "voided": "Se anuló la liquidación."
+      }
+    },
+    "expenseReportForm": {
+      "title": "Nueva liquidación",
+      "subtitle": "Comprobantes con que se liquida un anticipo a empleado.",
+      "back": "Volver",
+      "loading": "Cargando el anticipo…",
+      "missingTitle": "Falta el anticipo",
+      "missingBody": "Abra el anticipo del empleado, ya pagado, y use «Liquidar».",
+      "notPaid": "Este anticipo no está pagado: solo se liquida un anticipo pagado.",
+      "advance": "Anticipo que se liquida",
+      "receipt": "Comprobante {{n}}",
+      "remove": "Quitar comprobante",
+      "addReceipt": "Agregar comprobante",
+      "summary": "Resumen",
+      "left": "Saldo del anticipo tras los comprobantes",
+      "leftOpen": "Quedan Q {{amount}} sin liquidar: otra factura que aplique el anticipo o un reintegro debe cubrirlos antes de aprobar.",
+      "leftAbove": "Los comprobantes superan el saldo del anticipo en Q {{amount}}.",
+      "cancel": "Cancelar",
+      "save": "Presentar liquidación",
+      "done": "Se presentó la liquidación {{number}}."
+    },
+    "employeeAdvance": {
+      "employee": "Empleado",
+      "branch": "Sucursal",
+      "date": "Fecha",
+      "amount": "Monto",
+      "purpose": "Propósito",
+      "number": "Anticipo",
+      "balance": "Saldo"
+    },
+    "employeeAdvanceDialog": {
+      "title": "Nuevo anticipo a empleado",
+      "intro": "El anticipo no se contabiliza: queda esperando su pago.",
+      "cancel": "Cancelar",
+      "save": "Registrar anticipo",
+      "amountInvalid": "El monto debe ser mayor que cero y menor que el máximo permitido.",
+      "done": "Se registró el anticipo {{number}}."
+    },
+    "employeeAdvances": {
+      "title": "Anticipos a empleados",
+      "subtitle": "Anticipos de dinero que se entregan a un empleado y que él liquida con comprobantes.",
+      "new": "Nuevo anticipo a empleado",
+      "howTitle": "Cómo se maneja",
+      "how": "Se registra el anticipo, se paga desde su página, y el empleado lo liquida con comprobantes que otra persona aprueba.",
+      "toReports": "Ver las liquidaciones de gastos",
+      "readerTitle": "Solo lectura",
+      "readerBody": "Su perfil puede ver los anticipos pero no registrar uno nuevo."
+    },
+    "employeeAdvancePage": {
+      "loading": "Cargando el anticipo…",
+      "back": "Volver a anticipos a empleados",
+      "subtitle": "Anticipo a {{employee}}",
+      "pay": "Registrar pago",
+      "settle": "Liquidar",
+      "data": "Datos del anticipo",
+      "reports": "Liquidaciones del anticipo"
+    },
+    "employeePayment": {
+      "employee": "Empleado",
+      "advances": "Anticipos que paga",
+      "bank": "Cuenta bancaria",
+      "method": "Método",
+      "date": "Fecha de pago",
+      "reference": "Referencia",
+      "notes": "Notas (opcional)",
+      "entry": "Partida",
+      "bankAmount": "Monto al banco"
+    },
+    "employeePaymentForm": {
+      "title": "Pagar anticipo a empleado",
+      "subtitle": "Prepara el pago para que otra persona lo apruebe.",
+      "back": "Volver",
+      "loading": "Cargando el anticipo…",
+      "missingTitle": "Falta el anticipo",
+      "missingBody": "Abra el anticipo del empleado y use «Registrar pago».",
+      "notPending": "Este anticipo ya no espera pago.",
+      "noBankAccount": "No hay una cuenta bancaria activa en quetzales desde la cual pagar.",
+      "advance": "Anticipo que se paga",
+      "payment": "Pago",
+      "referenceHint": "Número de cheque o referencia de la transferencia.",
+      "referenceLater": "Se puede completar cuando el banco la confirme.",
+      "cancel": "Cancelar",
+      "save": "Preparar pago",
+      "done": "Se preparó el pago {{number}}."
+    },
+    "employeePaymentPage": {
+      "loading": "Cargando el pago…",
+      "title": "Pago a empleado",
+      "back": "Volver a anticipos a empleados",
+      "subtitle": "Pago a {{employee}}",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "void": "Anular",
+      "data": "Datos del pago",
+      "accounting": "Contabilidad",
+      "noEntry": "Aún sin partida",
+      "noReference": "Pendiente",
+      "advice": {
+        "JRN_PERIOD_CLOSED": "El período {{period}} está cerrado: el pago se podrá aprobar cuando se abra, o puede rechazarlo y preparar otro con otra fecha.",
+        "JRN_PERIOD_MISSING": "No hay período contable abierto para la fecha del pago: se podrá aprobar cuando se abra, o puede rechazarlo y preparar otro con otra fecha."
+      },
+      "confirm": {
+        "approve": {
+          "title": "¿Aprobar el pago {{number}}?",
+          "message": "Pago de Q {{amount}} a {{employee}}, con fecha {{date}}.",
+          "warning": "Al aprobarlo, el pago se contabiliza ahora. Quien lo preparó no puede aprobarlo.",
+          "confirm": "Aprobar"
+        },
+        "reject": {
+          "title": "¿Rechazar el pago {{number}}?",
+          "message": "No se contabiliza nada y el anticipo vuelve a esperar su pago.",
+          "reason": "Motivo del rechazo",
+          "confirm": "Rechazar"
+        },
+        "void": {
+          "title": "¿Anular el pago {{number}}?",
+          "message": "Se reversará su partida {{entry}} y el anticipo volverá a esperar su pago.",
+          "warning": "La anulación no se puede deshacer. Quien preparó el pago no puede anularlo.",
+          "reason": "Motivo de la anulación",
+          "confirm": "Anular"
+        }
+      },
+      "done": {
+        "approved": "Se aprobó y contabilizó el pago {{number}}.",
+        "rejected": "Se rechazó el pago.",
+        "voided": "Se anuló el pago."
       }
     }
   }

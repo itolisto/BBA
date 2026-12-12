@@ -86,6 +86,9 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'advances',
       // 14d-2 (UC-PAY-057): "Regularizaciones", in Cuentas por pagar after "Anticipos".
       'supplier-regularisations',
+      // 14c-2 (UC-PAY-047, UC-PAY-041): "Anticipos a empleados" and "Liquidaciones de gastos", after "Regularizaciones".
+      'employee-advances',
+      'expense-reports',
       'sale-invoices',
       // 15a (UC-SAL-020): "Cotizaciones".
       'quotes',

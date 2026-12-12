@@ -20,6 +20,13 @@ import { InvoiceAndPayPage } from './payments/invoice-and-pay-page';
 import { PaymentFormPage } from './payments/payment-form-page';
 import { PaymentPage } from './payments/payment-page';
 import { PaymentsPage } from './payments/payments-page';
+import { EmployeeAdvancePage } from './employees/employee-advance-page';
+import { EmployeeAdvancesPage } from './employees/employee-advances-page';
+import { EmployeePaymentFormPage } from './employees/employee-payment-form-page';
+import { EmployeePaymentPage } from './employees/employee-payment-page';
+import { ExpenseReportFormPage } from './employees/expense-report-form-page';
+import { ExpenseReportPage } from './employees/expense-report-page';
+import { ExpenseReportsPage } from './employees/expense-reports-page';
 import { RegularisationPage } from './regularisations/regularisation-page';
 import { RegularisationsPage } from './regularisations/regularisations-page';
 import { SatPaymentFormPage } from './sat/sat-payment-form-page';
@@ -74,5 +81,13 @@ export const PURCHASING_ROUTES: Routes = [
   { path: 'importaciones/:id/editar', component: ImportFormPage, canActivate: [requirePermission('import_file.create')] },
   // Slice 14d-2: the supplier's regularisation notes (UC-PAY-054..059).
   { path: 'regularizaciones', component: RegularisationsPage, canActivate: canReadInvoices },
-  { path: 'regularizaciones/:id', component: RegularisationPage, canActivate: canReadInvoices }
+  { path: 'regularizaciones/:id', component: RegularisationPage, canActivate: canReadInvoices },
+  // Slice 14c-2: employee advances, their payments and the expense reports that settle them (UC-PAY-041..048, UC-PAY-060..064).
+  { path: 'anticipos-empleados', component: EmployeeAdvancesPage, canActivate: [requirePermission('advance.read')] },
+  { path: 'anticipos-empleados/:id', component: EmployeeAdvancePage, canActivate: [requirePermission('advance.read')] },
+  { path: 'pagos-empleados/nuevo', component: EmployeePaymentFormPage, canActivate: [requirePermission('payment.prepare')] },
+  { path: 'pagos-empleados/:id', component: EmployeePaymentPage, canActivate: [requirePermission('payment.read')] },
+  { path: 'liquidaciones', component: ExpenseReportsPage, canActivate: [requirePermission('advance.read')] },
+  { path: 'liquidaciones/nueva', component: ExpenseReportFormPage, canActivate: [requirePermission('expense_report.create')] },
+  { path: 'liquidaciones/:id', component: ExpenseReportPage, canActivate: [requirePermission('advance.read')] }
 ];

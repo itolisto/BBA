@@ -72,6 +72,24 @@ export const PURCHASING_MENU: MenuGroup = {
       route: '/compras/regularizaciones',
       permission: 'supplier_invoice.read',
       group: 'payables'
+    },
+    {
+      // Slice 14c-2 (UC-PAY-047): an employee's advance, recorded here and paid from its page, in "Cuentas por pagar".
+      id: 'employee-advances',
+      label: 'purchasing.menu.employeeAdvances',
+      icon: 'badge',
+      route: '/compras/anticipos-empleados',
+      permission: 'advance.read',
+      group: 'payables'
+    },
+    {
+      // Slice 14c-2 (UC-PAY-041): the expense reports that settle them.
+      id: 'expense-reports',
+      label: 'purchasing.menu.expenseReports',
+      icon: 'receipt_long',
+      route: '/compras/liquidaciones',
+      permission: 'advance.read',
+      group: 'payables'
     }
   ]
 };

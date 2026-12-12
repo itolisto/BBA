@@ -5000,12 +5000,19 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-057 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-057-03) |
 | UC-PAY-058 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-057-03) |
 | UC-PAY-059 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web implemented 2026-12-12 (slice 14d-2 web, lane W1: "Regularizaciones", the note's dialog and page, the payment form's offsets and `REGULARIZACION` lines; e2e TC-PAY-059-02) |
-| UC-PAY-041 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-041-01); web not built |
-| UC-PAY-042 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-041-01 reads the page); web not built |
-| UC-PAY-043 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-043-01, TC-PAY-043-02); web not built |
-| UC-PAY-044 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-044-01, TC-PAY-044-02); web not built |
-| UC-PAY-045 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-045-01); web not built |
-| UC-PAY-046 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-046-01, TC-PAY-046-02, TC-PAY-046-03); web not built |
+| UC-PAY-041 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-041-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-045-02) |
+| UC-PAY-042 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-041-01 reads the page); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-043-03) |
+| UC-PAY-043 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-043-01, TC-PAY-043-02); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-043-03) |
+| UC-PAY-044 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-044-01, TC-PAY-044-02); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-043-03) |
+| UC-PAY-045 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-045-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-045-02) |
+| UC-PAY-046 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-046-01, TC-PAY-046-02, TC-PAY-046-03); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-043-03) |
+| UC-PAY-047 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-047-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-047-02) |
+| UC-PAY-048 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-048-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-047-02) |
+| UC-PAY-060 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-060-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-060-02) |
+| UC-PAY-061 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-061-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-060-02) |
+| UC-PAY-062 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-062-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-060-02) |
+| UC-PAY-063 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-063-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-063-02) |
+| UC-PAY-064 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-064-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; its void is a button of the same page as TC-PAY-060-02) |
 | UC-PAY-034 | Backend implemented 2026-12-11 (slice 14c-1 stage c; TC-PAY-034-01, TC-PAY-034-02; the payment's hold TC-PAY-010-19); web implemented 2026-12-11 (slice 14c-1 stage d: "Anular reintegro" on the refund's page, barred for its recorder; e2e TC-PAY-034-03) |
 
 Backend of increment 6c-2 built 2026-11-23 (the design committed the same day; the user's decisions after it: the copied values of a payment's debit lines are not refused for being inactive, BR-JRN-015; the payee only for `payment.prepare` and `payment.approve`; ADR-0017's note accepted as amendment 3): in `purchasing` the package `pay` (`SupplierPaymentController`, `SupplierPaymentService`, `SupplierPaymentModels`, `InvoicePayments`, and the changes to `SupplierInvoiceService`, `PayablesService` and `PayCodes`) and the migration `V20261123160200__pay_supplier_payment` (the two tables, the guards, the deferred checks, the journal-side trigger, the cheque index, `supplier_balance_write()` and `supplier_balance_drift()` replaced, the invoice's check extended); in `ledger` the migrations `V20261123160000__jrn_payment_types` (the origin `PURCHASING` posts `EG` for `SUPPLIER_PAYMENT`) and `V20261123160300__jrn_payment_line_exemption` (the line guard's exemption of BR-JRN-015), `DocumentType.SUPPLIER_PAYMENT` and `Postings.lines` with the dimension values; in `approval` the migration `V20261123160100__apr_payment_subject` and `SubjectType.PAYMENT`; in `treasury` the first `api`, `treasury.api.BankAccounts` (`JdbcBankAccounts`); in `partners` `Suppliers.lock` with the bank details and `Suppliers.terms` (the same read without a lock); `purchasing` depends on `treasury` as `implementation`; `payment.void` seeded for `FIN_GER` and `ADMIN`. The `api` tests `SupplierPaymentPrepareApiTest`, `SupplierPaymentApproveApiTest`, `SupplierPaymentVoidApiTest`, `SupplierPaymentReadApiTest` (UC-PAY-006, 007, 011) and `SupplierPaymentDatabaseApiTest` (TC-PAY-009-09), with `PaymentFixture`.
@@ -5272,6 +5279,7 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 |---|---|---|---|---|---|---|
 | TC-PAY-043-01 | A report that spends the whole advance posts its entry and settles it | A paid employee advance | Two receipts, then the approval | `201`, `200` | number GAS, entry CO, advance `LIQUIDADO`, balance 0 | api |
 | TC-PAY-043-02 | Receipts above the balance, a second live report, an unpaid advance | Paid and unpaid advances | The submissions | `422`, `409`, `409` | codes | api |
+| TC-PAY-043-03 | On screen: settle an advance, approve and void the report (slice W1) | A paid employee advance of Q200.00 | "Liquidar" on the advance's page, a receipt of Q200.00; the finance manager approves, then voids | `CONTABILIZADA`, the advance `LIQUIDADO`, then `ANULADA` | The form's balance left, the entry's link, the advance's status, the void's reason | e2e |
 
 ### UC-PAY-044: Approve an expense report, which posts it and settles the advance
 
@@ -5353,6 +5361,7 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-045-01 | A rejected report frees the advance for a new report | A pending report | Reject, submit again | `200`, `201` | status | api |
+| TC-PAY-045-02 | On screen: reject a pending report (slice W1) | A pending report | The finance manager lands on the pending reports and rejects with a reason | `RECHAZADA` | The row in the list, the reason in the banner | e2e |
 
 ### UC-PAY-046: Void a posted expense report
 
@@ -5435,6 +5444,7 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-047-01 | The call answers as the use case says | A paid or waiting employee advance as the call needs | The call | its success | status, entry | api |
+| TC-PAY-047-02 | On screen: record an advance (slice W1) | The administrator; an active employee | "Nuevo anticipo a empleado" on "Anticipos a empleados" | The advance's page, waiting for payment | The status, the amount, "Registrar pago" and no "Liquidar" | e2e |
 
 ### UC-PAY-048: See an advance to an employee
 
@@ -5513,6 +5523,7 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-060-01 | The call answers as the use case says | A paid or waiting employee advance as the call needs | The call | its success | status, entry | api |
+| TC-PAY-060-02 | On screen: prepare the payment and have it approved (slice W1) | A waiting advance of Q250.00 | "Registrar pago" on the advance's page; the finance manager approves on the payment's page | `PENDIENTE_APROBACION`, then `CONTABILIZADO`, the advance `PAGADO` | The status, the entry's link, "Liquidar" offered | e2e |
 
 ### UC-PAY-061: See a payment to an employee
 
@@ -5628,6 +5639,7 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-063-01 | The call answers as the use case says | A paid or waiting employee advance as the call needs | The call | its success | status, entry | api |
+| TC-PAY-063-02 | On screen: reject a pending payment (slice W1) | A pending payment | The finance manager rejects with a reason | `RECHAZADO` | The status, no actions left | e2e |
 
 ### UC-PAY-064: Void a payment to an employee
 
