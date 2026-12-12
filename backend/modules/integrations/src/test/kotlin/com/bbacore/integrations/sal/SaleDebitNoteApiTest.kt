@@ -343,6 +343,39 @@ class SaleDebitNoteApiTest : SaleTestBase() {
     }
 
     @Test
+    fun `TC-SAL-038-34 a debit note is authorised only on a sale still issued and certified, in the service and in the database`() {
+        val c = company()
+        val n = notes(c)
+        // E5: the sale is voided between the request and the authorisation; the service refuses and the note stays pending.
+        val voided = n.sale(100_000)
+        val id = n.debitRequested(n.debitBody(voided))
+        c.void(voided, by = n.admin).andExpect(status().isOk)
+        n.authorize(id).expectError(409, "SAL_SALE_NOTE_NOT_ALLOWED").also {
+            assertEquals("ANNULLED", it.read<String>("$.params.reason"))
+        }
+        assertEquals("PENDIENTE", n.status(id))
+        // The database's own clause (sale_note_debit_sale_live), called on the voided sale's note; and on a live sale's, which passes.
+        val clause = "a debit note is authorised only on a sale that is still issued and certified"
+        c.refused(clause, "SELECT public.sale_note_debit_sale_live('${c.tenant}', '$id')")
+        val live = n.sale(50_000)
+        val liveNote = n.debitRequested(n.debitBody(live))
+        assertNull(c.ownerError("SELECT public.sale_note_debit_sale_live('${c.tenant}', '$liveNote')"))
+        // A sale that is not certified: the same text.
+        c.refused(
+            clause,
+            "ALTER TABLE sale DISABLE TRIGGER USER",
+            "UPDATE sale SET fel_status = 'ANULACION_PENDIENTE', void_reason = 'x', void_requested_at = now(), void_requested_by = created_by WHERE id = '$live'",
+            "SELECT public.sale_note_debit_sale_live('${c.tenant}', '$liveNote')",
+        )
+        // The trigger calls it: sale_note_check's NDV branch names the function, on the transition to AUTORIZADA only.
+        val definition = c.query("SELECT pg_get_functiondef('public.sale_note_check()'::regprocedure) AS def").single()["def"] as String
+        val branch = definition.substringAfter("IF NEW.type = 'NDV' THEN").substringBefore("RETURN NULL")
+        assertTrue(branch.contains("NEW.status = 'AUTORIZADA' AND (TG_OP = 'INSERT' OR OLD.status <> 'AUTORIZADA')"), branch)
+        assertTrue(branch.contains("sale_note_debit_sale_live(NEW.tenant_id, NEW.id)"), branch)
+        assertEquals(emptyList<Any>(), c.drift())
+    }
+
+    @Test
     fun `TC-SAL-037-10 the database keeps a debit note's shape and its entry`() {
         val c = company()
         val n = notes(c)
