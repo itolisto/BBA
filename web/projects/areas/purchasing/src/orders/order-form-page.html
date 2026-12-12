@@ -147,12 +147,20 @@
                     />
                   }
                 </td>
-                <td>
+                <td [attr.data-proposed]="isProposed(row) ? 'true' : null">
                   <bba-money-input
                     data-testid="line-price"
                     [label]="'purchasing.form.price' | translate"
                     [control]="row.controls.unitPrice"
                   />
+                  @if (referenceCost(row); as reference) {
+                    <p class="reference text-caption text-secondary" data-testid="line-reference">{{ reference }}</p>
+                  }
+                  @if (isProposed(row)) {
+                    <p class="reference text-caption text-secondary" data-testid="line-proposed">
+                      {{ 'purchasing.form.proposedPrice' | translate }}
+                    </p>
+                  }
                 </td>
                 <td class="num amount" data-testid="line-amount">{{ amount(index) }}</td>
                 <td class="actions">

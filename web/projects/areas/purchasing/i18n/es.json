@@ -203,7 +203,9 @@
       "quantityInvalid": "Escriba una cantidad mayor que cero, con hasta tres decimales.",
       "inBaseUnit": "En unidades",
       "inUnits": "En unidades sueltas.",
-      "packHint": "{{presentation}} de {{factor}} · {{units}} unidades"
+      "packHint": "{{presentation}} de {{factor}} · {{units}} unidades",
+      "referenceCost": "Costo de referencia sin IVA: Q {{amount}} por {{unit}}",
+      "proposedPrice": "Precio propuesto con IVA a partir de la última compra: escriba otro para cambiarlo."
     },
     "invoices": {
       "title": "Facturas de proveedor",

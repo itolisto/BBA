@@ -120,6 +120,7 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 | UC-PUR-009 | Cancel a purchase order | `POST /api/v1/purchase-orders/{id}/cancel` | `purchase_order.create` (own draft) or `purchase_order.cancel` (approved) | BR-PUR-002, BR-PUR-010, BR-APR-005 |
 | UC-PUR-011 | Propose a revision of an approved order | `POST /api/v1/purchase-orders/{id}/revisions` | `purchase_order.create` | BR-PUR-010, BR-PUR-001, BR-PUR-003, BR-PUR-004, BR-PUR-006, BR-PUR-008, BR-APR-002 |
 | UC-PUR-015 | Withdraw one's own revision | `POST /api/v1/purchase-orders/{id}/revisions/{number}/withdraw` | `purchase_order.create` (its proposer) | BR-PUR-010 |
+| UC-PUR-030 | The proposed price of items for a supplier's order lines | `GET /api/v1/purchase-orders/cost-proposals` | `purchase_order.create` with `supplier_invoice.read` | BR-PUR-023, BR-INV-028 |
 
 ### Purchasing reviewer Use Cases
 
@@ -1588,6 +1589,82 @@ none.
 | TC-PUR-015-01 | Withdrawn | A pending revision proposed by A | A withdraws | `200`; `RETIRADA`; its round `WITHDRAWN` with the steps `SUBMIT`, `WITHDRAW` | The order unchanged; a new revision may be proposed | api |
 | TC-PUR-015-02 | Refusals | The same; an approved revision | B (with `purchase_order.create`) withdraws; A withdraws the approved one | `403 PUR_NOT_DRAFT_CREATOR`; `409 PUR_REVISION_STATUS_INVALID` | — | api |
 
+### UC-PUR-030: The proposed price of items for a supplier's order lines
+
+**Goal:** The buyer sees, as each inventory line is added, what the item last cost, in the line's presentation and with the IVA the supplier's regime adds, and may keep it or type another price.
+
+**Description:** For a supplier, an order date and 1 to 50 products, answers each product's proposal (BR-PUR-023): its last net purchase per base unit (BR-INV-028), the presentation and units its line would copy (BR-PUR-008), and the proposed price per presentation (the last net purchase times the units, plus IVA at the order date's rate when the supplier's regime is `GENERAL_12`, half up to the cent). A product never bought has `lastNetCost`, `lastPurchaseDate` and `proposedPrice` null. A read: nothing is stored, audited or approved, and the order's body is unchanged (UC-PUR-003, UC-PUR-004, UC-PUR-011 take the price the person typed or kept). The average cost is never answered.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant |
+| Trigger | Picks a product on an order line, or changes the order's supplier |
+
+**Preconditions:** Permissions `purchase_order.create` and `supplier_invoice.read` (the cost is an invoice's own price, BR-INV-028 as revised).
+
+**Postconditions (Success):** none.
+
+**Rules:** BR-PUR-023, BR-INV-028
+
+**Prototype:** V231 `costoReferencia` L25946, `sugerirCosto` L21661, the line form L21661-21671 and its label "Costo de referencia sin IVA" L21649.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Picks an inventory product on a line of the order form |
+| 2 | Web | Sends `GET /api/v1/purchase-orders/cost-proposals?supplierId=...&date=2026-12-12&productId=...` |
+| 3 | System | Reads the supplier's terms and the products, the last purchases of all of them in one statement, and the IVA rate of the date |
+| 4 | System | Answers `200` with a proposal per product, in the order asked |
+| 5 | Web | Fills the line's price with the proposal in grey until the person types over it, and labels the line "Costo de referencia sin IVA: Q..." with the last net cost of a unit; a product with none leaves the price empty |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN`: without `purchase_order.create` or without `supplier_invoice.read`, `403` (`params.permission` names the missing one in the second case).
+
+**E2: Not found** `RESOURCE_NOT_FOUND`: the supplier, or a product, does not exist, belongs to another company or is a service: `404`, the same in all cases (ADR-0004).
+
+**E3: Invalid parameters** `QUERY_PARAM_INVALID`: `supplierId` missing, repeated or not an id; no `productId`, more than 50, or one that is not an id; `date` repeated or not a date; any other parameter: `400`, `params.param` naming it.
+
+#### Alternative Flows
+
+**A1: A supplier that is not `GENERAL_12`** (at Step 3): `PEQUENO` or `EXENTO` (or `NO_APLICA`) adds no IVA: `vatAdded` is false and the proposal is the net price per presentation.
+
+#### API Endpoint
+
+`GET /api/v1/purchase-orders/cost-proposals`: synchronous, no paging. Parameters: `supplierId` (required), `productId` (required, repeated, at most 50), `date` (optional, the order's date; today when absent).
+
+**Sample Response** `200`
+
+```json
+{
+  "supplierId": "0193a5c2-8a00-7b10-9c01-0000000000b1",
+  "date": "2026-12-12",
+  "items": [
+    { "productId": "0193a5c2-8a00-7b10-9c01-0000000000c1", "presentation": "DOCENA", "factor": 12,
+      "lastNetCost": 1000, "lastPurchaseDate": "2026-12-11", "proposedPrice": 13440, "vatAdded": true },
+    { "productId": "0193a5c2-8a00-7b10-9c01-0000000000c2", "presentation": "UNIDAD", "factor": 1,
+      "lastNetCost": null, "lastPurchaseDate": null, "proposedPrice": null, "vatAdded": true }
+  ]
+}
+```
+
+**Counts:** the last purchases are one statement through `supplier_invoice_line_product_idx` for all the products asked (UC-INV-023's, at most 500 products a read).
+
+**Error codes:** `RESOURCE_NOT_FOUND` (404), `QUERY_PARAM_INVALID` (400), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-030-01 | IVA by regime | Two purchases of an item, last base 2 000 per unit | A `GENERAL_12` supplier, then a `PEQUENO` and an `EXENTO` | 2 240 with `vatAdded`; 2 000 without | `lastNetCost` 2 000 and the date of the later purchase | api |
+| TC-PUR-030-02 | A presentation of 12 | An item with a presentation of 12 and a base of 1 000 per unit | `GET` for a `GENERAL_12` supplier | 13 440 | `presentation`, `factor` 12, `lastNetCost` per base unit | api |
+| TC-PUR-030-03 | Never bought | One item bought, one never | `GET` both | The second has `proposedPrice`, `lastNetCost` and `lastPurchaseDate` null | Answered in the order asked | api |
+| TC-PUR-030-04 | Not found | Another company's product and supplier; a service | `GET` | `404 RESOURCE_NOT_FOUND` for each | Same body | api |
+| TC-PUR-030-05 | Permissions | A user with only `purchase_order.create`; one with only `supplier_invoice.read` | `GET` | `403 AUTH_FORBIDDEN` for both | | api |
+| TC-PUR-030-06 | Invalid parameters | none | No `supplierId`; no `productId`; a bad id; a bad date; 51 products; an unknown parameter | `400 QUERY_PARAM_INVALID` | `params.param` | api |
+| TC-PUR-030-07 | The line proposes its price | An item bought at 1 000 net a unit, a `GENERAL_12` supplier | New order: pick the supplier and the item; type another price | The price field holds the proposal in grey and "Costo de referencia sin IVA" shows; once typed, the typed price stays when the supplier changes | The saved order's line has the typed price | e2e |
+
 ## Implementation Status
 
 Designed 2026-11-23 (roadmap increment 6b, approved by the user: "continue"). Backend built 2026-11-23: module `purchasing` (`pur`: `PurchaseOrderController`, `PurchaseOrderService`, `PurCodes`), the migrations `V20261123120000__apr_round_step_count` (ADR-0017, amendment 2) and `V20261123120100__pur_purchase_order`, `partners.api.Suppliers` and `inventory.api.Products` for the order's references, the permissions in the seeded profiles (`db/seeds/020_demo_profiles.sql`), and the `api` tests `PurchaseOrderApiTest` and `PurchaseOrderApprovalApiTest`. Web built 2026-11-23: the area `purchasing` (`web/projects/areas/purchasing`: the list `/compras/ordenes`, the new-order and edit page `/compras/ordenes/nueva` and `/compras/ordenes/:id/editar`, the order's page `/compras/ordenes/:id`; the pure rules in `order-rules.ts` with their unit spec), the `ui` pieces it needed (`bba-button-toggle-group` for the status chips, `bba-stepper` for the timeline, the quantity helpers moved from the inventory area), the audit log's labels for the seven events, and the e2e specs `web/e2e/pur.purchase-orders.spec.ts` (TC-PUR-001-01, 002-01, 002-05, 003-01, 004-01, 005-01, 006-01, 007-01, 007-02, 008-01, 009-01). No demo orders are seeded.
@@ -1622,14 +1699,15 @@ What the web leaves out or does differently, on purpose:
 | UC-PUR-013 | Backend implemented 2026-12-07 (slice 12c stage 4, c-62 b; `PurchaseOrderRevisionService`, `V20261207235100__pur_order_revision`, tests `PurchaseOrderRevisionApiTest`); web implemented 2026-12-07 (slice 12c stage 5: "Revisiones" on the order's page, `order-revisions.ts`, `revision-dialog.ts`; e2e TC-PUR-011-01, TC-PUR-013-01 written, not run) |
 | UC-PUR-014 | Backend implemented 2026-12-07 (slice 12c stage 4, c-62 b; `PurchaseOrderRevisionService`, `V20261207235100__pur_order_revision`, tests `PurchaseOrderRevisionApiTest`); web implemented 2026-12-07 (slice 12c stage 5: "Revisiones" on the order's page, `order-revisions.ts`, `revision-dialog.ts`; e2e TC-PUR-011-01, TC-PUR-013-01 written, not run) |
 | UC-PUR-015 | Backend implemented 2026-12-07 (slice 12c stage 4, c-62 b; `PurchaseOrderRevisionService`, `V20261207235100__pur_order_revision`, tests `PurchaseOrderRevisionApiTest`); web implemented 2026-12-07 (slice 12c stage 5: "Revisiones" on the order's page, `order-revisions.ts`, `revision-dialog.ts`; e2e TC-PUR-011-01, TC-PUR-013-01 written, not run) |
+| UC-PUR-030 | Backend implemented 2026-12-12 (slice 12h, `PurchaseCostProposals`, tests `PurchaseCostProposalApiTest`); web and e2e TC-PUR-030-07 in the same slice |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-PUR-006..008, UC-PUR-012..014 |
-| `AUTH_FORBIDDEN` | 403 | UC-PUR-001..015 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-PUR-001..015 |
+| `AUTH_FORBIDDEN` | 403 | UC-PUR-001..015, UC-PUR-030 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-PUR-001..015, UC-PUR-030 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-PUR-003..009, UC-PUR-011..015 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-PUR-003 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-PUR-003 |
@@ -1644,8 +1722,8 @@ What the web leaves out or does differently, on purpose:
 | `PUR_REVISION_PENDING` | 409 | UC-PUR-009, UC-PUR-011 |
 | `PUR_REVISION_STATUS_INVALID` | 409 | UC-PUR-012..015 |
 | `PUR_SUPPLIER_NOT_ACTIVE` | 422 | UC-PUR-005..007 |
-| `QUERY_PARAM_INVALID` | 400 | UC-PUR-001, UC-PUR-010 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-PUR-002, UC-PUR-004..009, UC-PUR-011..015 |
+| `QUERY_PARAM_INVALID` | 400 | UC-PUR-001, UC-PUR-010, UC-PUR-030 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-PUR-002, UC-PUR-004..009, UC-PUR-011..015, UC-PUR-030 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-PUR-003 |
 | `SORT_FIELD_INVALID` | 400 | UC-PUR-001 |
 | `VALIDATION_FAILED` | 400 | UC-PUR-003, UC-PUR-004, UC-PUR-008, UC-PUR-009, UC-PUR-011, UC-PUR-014 |
@@ -1659,7 +1737,7 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | Permission | Use cases | Profiles |
 |---|---|---|
 | `purchase_order.read` | UC-PUR-001, UC-PUR-002 | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
-| `purchase_order.create` | UC-PUR-003, UC-PUR-004, UC-PUR-005, UC-PUR-009 (own draft), UC-PUR-011, UC-PUR-015 (own revision) | `ADMIN`, `COMPRAS_AUX` |
+| `purchase_order.create` | UC-PUR-003, UC-PUR-004, UC-PUR-005, UC-PUR-009 (own draft), UC-PUR-011, UC-PUR-015 (own revision), UC-PUR-030 (with `supplier_invoice.read`) | `ADMIN`, `COMPRAS_AUX` |
 | `purchase_order.review` | UC-PUR-006, UC-PUR-008 (pending review), UC-PUR-012, UC-PUR-014 (pending review) | `ADMIN`, `COMPRAS_REV` |
 | `purchase_order.approve` | UC-PUR-007, UC-PUR-008 (pending authorisation), UC-PUR-012 (one step above level 1), UC-PUR-013, UC-PUR-014 (pending authorisation) | `ADMIN`, `LOG_GER` |
 | `purchase_order.approve_unlimited` | UC-PUR-007, UC-PUR-008, UC-PUR-013, UC-PUR-014 (level 3, with `purchase_order.approve`) | `ADMIN` |
