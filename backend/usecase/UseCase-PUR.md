@@ -1926,7 +1926,7 @@ none.
 
 **Goal:** Release the leftover of an advance from the file, with a reason.
 
-**Description:** A leftover is detached with a reason (3.14 b, widening c-77 a): the advance stays open for its partner and no longer counts in the file. Attaching is UC-PUR-031. Applying an attached advance through the file's invoices is not built in 16c.
+**Description:** A leftover is detached with a reason (3.14 b, widening c-77 a): the advance stays open for its partner and no longer counts in the file. Attaching is UC-PUR-031. Applying an attached advance through the file's invoices is UC-PAY-003 as revised by slice 16f-a: the application shows on the file's page, `applied` of each advance and `advanceApplied` of each document, and the control's `advancesApplied`; a leftover is detached after it.
 
 | Field | Value |
 |---|---|

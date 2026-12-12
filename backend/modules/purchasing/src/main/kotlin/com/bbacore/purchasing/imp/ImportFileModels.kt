@@ -131,6 +131,7 @@ internal data class ImportAdvanceResponse(
     @field:Schema(description = "`ANT-YYYY-NNNNNN`") val number: String,
     @field:Schema(description = "Cents of quetzales: the advance's amount") val amount: Long,
     @field:Schema(description = "Cents: what it still holds, the advance's open balance") val balance: Long,
+    @field:Schema(description = "Cents: what the file's live invoices applied of it (BR-PAY-032, slice 16f-a)") val applied: Long,
     val attachedAt: Instant,
     val detachedAt: Instant?,
     val detachedReason: String?,
@@ -143,6 +144,8 @@ internal data class ImportDocumentResponse(
     val status: String,
     val invoiceDate: LocalDate,
     @field:Schema(description = "Cents of quetzales: the invoice's total") val total: Long,
+    @field:Schema(description = "Cents of quetzales: the part of it an attached import advance paid (BR-PAY-032, slice 16f-a)")
+    val advanceApplied: Long,
 )
 
 @Schema(description = "A rubro of the file with what its live documents bill (UC-PUR-021, BR-PUR-016)")
@@ -302,6 +305,8 @@ internal data class ImportControlResponse(
     @field:Schema(description = "Cents of quetzales: the costs to spread, the DAI included") val costsGtq: Long,
     @field:Schema(description = "The date the close would carry if decided today") val closeDate: LocalDate,
     @field:Schema(description = "Every check passes") val canClose: Boolean,
+    @field:Schema(description = "Cents of quetzales: what the file's live invoices applied of its attached advances (slice 16f-a)")
+    val advancesApplied: Long,
 )
 
 @Schema(description = "UC-PUR-029: the rejection of a requested close, with its reason")

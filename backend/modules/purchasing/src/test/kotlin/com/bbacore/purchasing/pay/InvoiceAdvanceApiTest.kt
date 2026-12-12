@@ -511,7 +511,8 @@ class InvoiceAdvanceApiTest : AbstractApiTest() {
         )
         refusedWith(
             unguarded("UPDATE advance SET kind = 'IMPORTACION', version = version + 1 WHERE id = '$advance'"),
-            "applies a supplier's advance only",
+            // Slice 16f-a: an import advance is applied by the invoices of its file, never by one of no file.
+            "an import advance goes on an invoice of the file it was attached to",
         )
         // advance_agrees: the balance never below 0 (the advance's check queued first, so it answers before the invoice's).
         refusedWith(

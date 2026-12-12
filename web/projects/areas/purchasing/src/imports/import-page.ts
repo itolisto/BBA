@@ -159,7 +159,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 />
               }
               @if (closing().barred) {
-                <p class="text-secondary text-caption" data-testid="close-barred">{{ 'purchasing.imports.page.closeBarred' | translate }}</p>
+                <p class="text-secondary text-caption" data-testid="close-barred">
+                  {{ 'purchasing.imports.page.closeBarred' | translate }}
+                </p>
               }
               @if (actions().recordDuca) {
                 <bba-button
@@ -334,6 +336,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           <th scope="col">{{ 'purchasing.imports.advance.number' | translate }}</th>
                           <th scope="col" class="num">{{ 'purchasing.imports.advance.amount' | translate }}</th>
                           <th scope="col" class="num hide-xs">{{ 'purchasing.imports.advance.balance' | translate }}</th>
+                          <th scope="col" class="num hide-xs">{{ 'purchasing.imports.advance.applied' | translate }}</th>
                           <th scope="col" class="hide-xs">{{ 'purchasing.imports.advance.attachedAt' | translate }}</th>
                           <th scope="col">{{ 'purchasing.imports.advance.state' | translate }}</th>
                           <th scope="col" class="actions">
@@ -355,6 +358,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                             </th>
                             <td class="num cell-nowrap">Q {{ money(a.amount) }}</td>
                             <td class="num cell-nowrap hide-xs">Q {{ money(a.balance) }}</td>
+                            <td class="num cell-nowrap hide-xs" data-testid="advance-applied">Q {{ money(a.applied) }}</td>
                             <td class="cell-nowrap hide-xs">{{ instant(a.attachedAt) }}</td>
                             <td>
                               @if (a.detachedAt) {
@@ -455,7 +459,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               <bba-status-tag
                                 data-testid="check-result"
                                 [tone]="check.passed ? 'success' : 'danger'"
-                                [label]="(check.passed ? 'purchasing.imports.control.passed' : 'purchasing.imports.control.failed') | translate"
+                                [label]="
+                                  (check.passed ? 'purchasing.imports.control.passed' : 'purchasing.imports.control.failed') | translate
+                                "
                               />
                             </td>
                             <td class="text-secondary">{{ check.detail.join(', ') }}</td>

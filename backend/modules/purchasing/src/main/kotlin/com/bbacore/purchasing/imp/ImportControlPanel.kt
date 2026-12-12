@@ -59,6 +59,8 @@ internal class ImportControl(
     val costsGtq: Long,
     val closeDate: LocalDate,
     val fingerprint: String,
+    /** BR-PAY-032 (slice 16f-a): what the live documents applied of the file's advances, attached or since detached. */
+    val advancesApplied: Long = 0,
 ) {
     val failed: List<ImportCheck> get() = checks.filter { !it.passed }.map { it.code }
     val passed: Boolean get() = failed.isEmpty()
@@ -113,7 +115,8 @@ internal class ImportControlPanel(
         val invoices =
             jdbc
                 .sql(
-                    "SELECT id, number, status, invoice_date, dte_type, support_reviewed_at IS NOT NULL AS reviewed, version, total " +
+                    "SELECT id, number, status, invoice_date, dte_type, support_reviewed_at IS NOT NULL AS reviewed, version, total, " +
+                        "advance_applied " +
                         "FROM supplier_invoice WHERE tenant_id = :tenant AND import_file_id = :file ORDER BY id",
                 ).param("tenant", tenant)
                 .param("file", fileId)
@@ -127,6 +130,7 @@ internal class ImportControlPanel(
                         rs.getBoolean("reviewed"),
                         rs.getLong("version"),
                         rs.getLong("total"),
+                        rs.getLong("advance_applied"),
                     )
                 }.list()
         // The live (posted) documents' lines by rubro and product: the base of the allocation and the cost.
@@ -242,6 +246,9 @@ internal class ImportControlPanel(
                     append(
                         "|I",
                     ).append(it[0]).append(':').append(it[2]).append(':').append(it[6]).append(':').append(it[7])
+                    // Slice 16f-a: an application is part of what the approval must find (only when there is one, so a fingerprint
+                    // stored before the slice stays valid).
+                    if (it[8] as Long > 0) append(':').append(it[8])
                 }
                 if (duca !=
                     null
@@ -266,7 +273,8 @@ internal class ImportControlPanel(
                 }
             }
         val fingerprint = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray()).joinToString("") { "%02x".format(it) }
-        return ImportControl(checks, allocation, bases.sum(), costs, today, fingerprint)
+        val applied = invoices.filter { it[2] == "CONTABILIZADA" }.sumOf { it[8] as Long }
+        return ImportControl(checks, allocation, bases.sum(), costs, today, fingerprint, applied)
     }
 
     companion object {
@@ -309,4 +317,5 @@ internal fun ImportControl.toResponse() =
         costsGtq = costsGtq,
         closeDate = closeDate,
         canClose = passed,
+        advancesApplied = advancesApplied,
     )

@@ -922,7 +922,9 @@ internal class ImportFileService(
             jdbc
                 .sql(
                     "SELECT a.id, a.number, a.amount, advance_balance(a.tenant_id, a.id) AS balance, x.attached_at, x.detached_at, " +
-                        "x.detached_reason FROM import_file_advance x " +
+                        "x.detached_reason, coalesce((SELECT sum(i.advance_applied) FROM supplier_invoice i " +
+                        "WHERE i.tenant_id = x.tenant_id AND i.advance_id = a.id AND i.import_file_id = x.file_id " +
+                        "AND i.status = 'CONTABILIZADA'), 0) AS applied FROM import_file_advance x " +
                         "JOIN advance a ON a.tenant_id = x.tenant_id AND a.id = x.advance_id " +
                         "WHERE x.tenant_id = :tenant AND x.file_id = :file ORDER BY x.attached_at, x.id",
                 ).param("tenant", tenant)
@@ -933,6 +935,7 @@ internal class ImportFileService(
                         number = rs.getString("number"),
                         amount = rs.getLong("amount"),
                         balance = rs.getLong("balance"),
+                        applied = rs.getLong("applied"),
                         attachedAt = rs.getTimestamp("attached_at").toInstant(),
                         detachedAt = rs.instantOrNull("detached_at"),
                         detachedReason = rs.getString("detached_reason"),
@@ -941,7 +944,7 @@ internal class ImportFileService(
         val documents =
             jdbc
                 .sql(
-                    "SELECT id, number, status, invoice_date, total FROM supplier_invoice " +
+                    "SELECT id, number, status, invoice_date, total, advance_applied FROM supplier_invoice " +
                         "WHERE tenant_id = :tenant AND import_file_id = :file " +
                         "ORDER BY invoice_date DESC, number DESC, id DESC",
                 ).param("tenant", tenant)
@@ -953,6 +956,7 @@ internal class ImportFileService(
                         status = rs.getString("status"),
                         invoiceDate = rs.getObject("invoice_date", LocalDate::class.java),
                         total = rs.getLong("total"),
+                        advanceApplied = rs.getLong("advance_applied"),
                     )
                 }.list()
         val all = ducas(row.id)
