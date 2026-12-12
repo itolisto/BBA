@@ -86,6 +86,12 @@ enum class SubjectType(
     SUPPLIER_REGULARISATION(setOf(1)),
 
     /**
+     * An employee advance's expense report: submitted by a holder of `expense_report.create` and approved or rejected in one step by
+     * another holder of `expense_report.approve` (BR-PAY-047, ADR-0017 amendment, slice 14c-2).
+     */
+    EXPENSE_REPORT(setOf(1)),
+
+    /**
      * A customer's regularisation note, a cargo or an abono: approved or rejected in one step by another holder of
      * `customer_note.approve`, withdrawn by its requester while pending (BR-SAL-036, ADR-0017 amendment 5 as extended again and
      * amendment 13; slice 15c).

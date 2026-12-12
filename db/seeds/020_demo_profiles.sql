@@ -583,6 +583,18 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'supplier_regularisation.approve'),
   ('FIN_GER', 'supplier_regularisation.void');
 
+-- The expense reports' codes (slice 14c-2, the 14-rest list's build stage 7, taken under the user's standing decision of 2026-12-11):
+-- expense_report.create for ADMIN, CONTADOR and TESORERIA; expense_report.approve and .void for ADMIN and FIN_GER (UC-PAY-041..046).
+-- Its own statement.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('ADMIN', 'expense_report.create'),
+  ('ADMIN', 'expense_report.approve'),
+  ('ADMIN', 'expense_report.void'),
+  ('CONTADOR', 'expense_report.create'),
+  ('TESORERIA', 'expense_report.create'),
+  ('FIN_GER', 'expense_report.approve'),
+  ('FIN_GER', 'expense_report.void');
+
 -- The import files' codes (slice 16c, the 16 list's Design, taken under the user's standing decision of 2026-12-11):
 -- import_file.read for ADMIN, COMPRAS_AUX, COMPRAS_REV, LOG_GER, CONTADOR, FIN_GER and AUDITOR; import_file.create for ADMIN,
 -- COMPRAS_AUX and LOG_GER (UC-PUR-020..026). Its own statement.

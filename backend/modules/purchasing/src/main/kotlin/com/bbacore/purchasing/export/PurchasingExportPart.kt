@@ -32,5 +32,7 @@ internal class PurchasingExportPart : ExportPart {
             "supplier_payment",
             "supplier_payment_line",
             "supplier_regularisation",
+            "expense_report",
+            "expense_report_line",
         )
 }

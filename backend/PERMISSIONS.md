@@ -304,6 +304,9 @@ From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment
 | `employee.read` | Read employees with their bank details, the account number masked to its last four characters unless the reader also holds `employee.update` or `employee.verify` (UC-SUP-010, UC-SUP-011, BR-SUP-023), and an employee's code and name on a manual entry that names it (UC-JRN-003); slice 14b stage 4 |
 | `employee.update` | Change an employee, its bank details included (UC-SUP-013; slice 14b stage 4) |
 | `employee.verify` | Verify an employee's bank details, never by whoever last set them nor by the employee's own user (UC-SUP-014, BR-SUP-023; slice 14b stage 4) |
+| `expense_report.approve` | Approve or reject an employee advance's expense report, which posts its entry and settles the advance; not one the same person submitted (UC-PAY-044, UC-PAY-045, slice 14c-2; BR-APR-002, BR-PAY-047) |
+| `expense_report.create` | Submit the expense report that settles an employee advance, for another person to approve (UC-PAY-043, slice 14c-2; BR-PAY-047) |
+| `expense_report.void` | Void a posted expense report, not one the same person submitted; its advance is open again (UC-PAY-046, slice 14c-2; BR-APR-007) |
 | `supplier.approve` | Give a supplier final approval, or reject it then (UC-SUP-006, UC-SUP-007) |
 | `supplier.block` | Deactivate, block or reactivate a supplier (UC-SUP-008, UC-SUP-009); since slice T-SUP, with `supplier.update`, remove a supplier's document (UC-SUP-023, a stated exception to one code per action, as `purchase_order.approve_unlimited`: the service checks this second code) |
 | `supplier.create` | Request a new supplier (UC-SUP-003) |
@@ -510,6 +513,8 @@ The regularisation notes' codes (slice 14d-2, the 14-rest list's build stage 11,
 | `CONTADOR` | `supplier_regularisation.request` | Provisional (standing decision of 2026-12-11, to report) |
 | `FIN_GER` | `supplier_regularisation.approve`, `supplier_regularisation.void` | Provisional (standing decision of 2026-12-11, to report) |
 | `ADMIN` | all three `supplier_regularisation.*` codes | Provisional (standing decision of 2026-12-11, to report) |
+
+The expense reports' codes (slice 14c-2, the 14-rest list's build stage 7, taken under the user's standing decision of 2026-12-11): `expense_report.create` to `TESORERIA` and `CONTADOR`; `expense_report.approve` and `expense_report.void` to `FIN_GER`; all three to `ADMIN`. Reading them, and the employee advances and payments, keeps `advance.read` and `payment.read` (UC-PAY-041, UC-PAY-042). Seeded with the stage (`db/seeds/020_demo_profiles.sql`). Provisional (standing decision of 2026-12-11, to report).
 
 The import files' codes (slice 16c, the 16 list's Design, taken under the user's standing decision of 2026-12-11): `import_file.read` to `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `FIN_GER` and `AUDITOR`; `import_file.create` to `COMPRAS_AUX` and `LOG_GER`; both to `ADMIN`. `import_file.close` and `import_file.approve` arrive with slice 16d. Seeded with the stage (`db/seeds/020_demo_profiles.sql`).
 The import files' codes (slice 16c, the 16 list's Design, taken under the user's standing decision of 2026-12-11): `import_file.read` to `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `FIN_GER` and `AUDITOR`; `import_file.create` to `COMPRAS_AUX` and `LOG_GER`; both to `ADMIN`. `import_file.close` (to `LOG_GER`, `CONTADOR` and `ADMIN`) and `import_file.approve` (to `FIN_GER` and `ADMIN`) arrive with slice 16d. Seeded with the stage (`db/seeds/020_demo_profiles.sql`).

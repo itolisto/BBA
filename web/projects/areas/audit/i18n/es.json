@@ -268,6 +268,12 @@
         "reference": "Referencia bancaria de pago a proveedor registrada",
         "void": "Pago a proveedor anulado"
       },
+      "expense_report": {
+        "submit": "Liquidación de anticipo de empleado enviada a aprobación",
+        "approve": "Liquidación de anticipo de empleado aprobada y contabilizada",
+        "reject": "Liquidación de anticipo de empleado rechazada",
+        "void": "Liquidación de anticipo de empleado anulada"
+      },
       "supplier_regularisation": {
         "request": "Regularización de proveedor solicitada",
         "approve": "Regularización de proveedor aprobada y contabilizada",
@@ -434,6 +440,7 @@
       "supplier": "Proveedor",
       "system_account": "Cuenta del sistema",
       "supplier_credit_note": "Nota de crédito de proveedor",
+      "expense_report": "Liquidación de anticipo de empleado",
       "supplier_regularisation": "Regularización de proveedor",
       "year_close": "Cierre del ejercicio",
       "supplier_invoice": "Factura de proveedor",
@@ -546,6 +553,7 @@
       "supplierCreditNoteNumber": "Nota de crédito de proveedor {{number}}",
       "supplierInvoiceNumber": "Factura de proveedor {{number}}",
       "supplierPaymentNumber": "Pago {{number}}",
+      "expenseReportNumber": "Liquidación {{number}}",
       "supplierRegularisationNumber": "Regularización de proveedor {{number}}",
       "satPaymentNumber": "Pago a SAT {{number}}",
       "bankStatement": "Estado de cuenta {{account}} {{month}}/{{year}}",
