@@ -1,0 +1,68 @@
+### UC-PRL-041: Change the company's payroll settings
+
+**Goal:** Human resources set the company's hour divisor, provision rates and default frequency.
+
+**Description:** Slice 20a (split from the list's UC-PRL-001: one endpoint per use case). A whole replacement of the settings at the version read; the first change creates the company's row (`If-Match: "0"`). A change applies to the runs computed after it (20d); it never touches a run computed before.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Human resources (`payroll.settings`) |
+| Trigger | "Editar política" on "Reglas Guatemala" |
+
+**Preconditions:** Permission `payroll.settings`.
+
+**Postconditions (Success):** The row inserted at `version` 1 or updated one up; an `audit_event` `payroll_settings.update` with the values before and after.
+
+**Rules:** BR-PRL-025, BR-PRL-029
+
+**Prototype:** None.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `PUT /api/v1/payroll/settings` with `If-Match` and the five values |
+| 2 | System | Reads the body; locks the company's row (or finds none); compares the version |
+| 3 | System | Inserts or updates; writes the audit event |
+| 4 | System | `200` with the settings and the new `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 1) `AUTH_FORBIDDEN`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403`, `params.permission` `payroll.settings` |
+
+**E2: Invalid body** (at Step 2) `VALIDATION_FAILED` (BR-PRL-025, BR-PRL-029)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A field missing (`REQUIRED`); `hourDivisor` not 1 to 744, a rate not 0 to 10 000 (`OUT_OF_RANGE`); `defaultFrequency` other than `QUINCENAL`, `MENSUAL` (`NOT_ALLOWED_VALUE`); an unknown field (`UNKNOWN_FIELD`). `400`, nothing written |
+
+**E3: Stale version** (at Step 2) `VERSION_CONFLICT`, `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; no `If-Match` `428` |
+
+#### API Endpoint
+
+`PUT /api/v1/payroll/settings`: synchronous. **`If-Match` required** (`"0"` while the company has no row).
+
+```json
+{ "hourDivisor": 240, "aguinaldoBp": 833, "bono14Bp": 833, "severanceBp": 972, "vacationBp": 417, "defaultFrequency": "QUINCENAL" }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PRL-041-01 | First change, then a second | A company with no row | PUT at `"0"`, then at `"1"` | `200` twice | `version` 1 then 2; one `audit_event` `payroll_settings.update` each, with before and after | api |
+| TC-PRL-041-02 | Every field error | none | `hourDivisor` 0, `aguinaldoBp` 10 001, `defaultFrequency` `SEMANAL`, `foo` | `400 VALIDATION_FAILED` | The four field errors; nothing written | api |
+| TC-PRL-041-03 | Stale version and no permission | The row at `version` 2 | PUT at `"1"`; PUT by `payroll.read` alone | `412`, `403` | `params.current` 2 | api |
+| TC-PRL-041-04 | Changed on screen | Human resources signed in | "Reglas Guatemala", "Editar política", the divisor, "Guardar" | The new divisor shown | | e2e |
+
+---

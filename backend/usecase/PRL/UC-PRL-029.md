@@ -1,0 +1,52 @@
+### UC-PRL-029: Void a run's payment
+
+**Goal:** Treasury's error is undone: the payment's entry reversed, the run back to `APROBADA`.
+
+**Description:** Slice 20e. By a holder of `payroll.void` other than the payment's recorder, with a reason; refused while its entry is matched in a closed reconciliation (`EntryVoidHolds`, BR-TRE-013).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager (`payroll.void`) |
+| Trigger | "Anular pago" |
+
+**Preconditions:** Permission `payroll.void`.
+
+**Postconditions (Success):** The payment voided, its entry reversed; the run `APROBADA`; an `audit_event` `payroll_payment.void` (WARNING).
+
+**Rules:** BR-PRL-033
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `POST /api/v1/payroll/runs/{id}/payment/void` with `If-Match` and `{reason}` |
+| 2 | System | Locks the period, then the run (it must be `PAGADA`); refuses the payment's recorder; `Postings.voidFor` reverses the entry; the payment `ANULADO` and the run back to `APROBADA`, which may be paid again |
+| 3 | System | `200` with the run (its `payments` list both), `ETag` its version |
+
+#### Error Flows
+
+**E1: No permission** (at Step 1) `AUTH_FORBIDDEN`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` |
+
+**E2: The recorder, reconciled** (at Step 2) `JRN_VOID_BY_AUTHOR`, `TRE_ENTRY_RECONCILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` `JRN_VOID_BY_AUTHOR` (the registry's status), `409` `TRE_ENTRY_RECONCILED` |
+
+#### API Endpoint
+
+`POST /api/v1/payroll/runs/{id}/payment/void`: synchronous. **`If-Match` required.**
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `JRN_VOID_BY_AUTHOR` (403), `TRE_ENTRY_RECONCILED` (409), `PRL_RUN_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PRL-029-01 | Voided | A paid run | Void by another person | `200` | `APROBADA`; the entry reversed | api |
+
+---

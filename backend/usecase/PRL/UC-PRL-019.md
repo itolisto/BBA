@@ -1,0 +1,52 @@
+### UC-PRL-019: See a run
+
+**Goal:** The approver checks a run whole before approving it.
+
+**Description:** Slice 20d. The run with each employee's concepts (salary, overtime, double pay, relief, absences, bonus, IGSS, ISR, store deductions, net), the employer's contributions and provisions, the totals, the entry's preview grouped by account and dimensions (BR-PRL-031), the approval round, and the flags (salary or file changed since the last approved run, BR-PRL-020; a parameter `PENDIENTE`, BR-PRL-038).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager (`payroll.read`) |
+| Trigger | Opens a run |
+
+**Preconditions:** Permission `payroll.read`.
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-PRL-026, BR-PRL-031, BR-PRL-020
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `GET /api/v1/payroll/runs/{id}` |
+| 2 | System | `200` with the run and `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 1) `AUTH_FORBIDDEN`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` |
+
+**E2: Not found** (at Step 1) `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404` |
+
+#### API Endpoint
+
+`GET /api/v1/payroll/runs/{id}`: synchronous.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PRL-019-01 | The run, its preview and flags | A draft run after a raise | GET | `200` | The preview balances; the raise flagged | api |
+| TC-PRL-019-02 | Another tenant | Company B's run | GET | `404` | | api |
+
+---

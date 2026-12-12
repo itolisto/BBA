@@ -1,0 +1,265 @@
+### UC-SAL-004: Void a sale
+
+**Goal:** A person other than the issuer annuls a certified sale while its DTE can still be cancelled. The DTE is cancelled at SAT and the sale is reversed, without erasing it.
+
+**Description:** Voids a `CERTIFICADO` sale with a reason. It works in the order of BR-SAL-012 (ADR-0018) and never asks the certifier before the local checks pass:
+
+1. In one transaction, the local checks: the person is not the sale's issuer (BR-APR-007, the user's decision 2026-11-25; checked before A3's `find` as well, so the issuer's attempt asks no certifier); the sale's state and version; today within its cancellation window (BR-SAL-001); no collections applied (BR-SAL-009; 7b-2: no posted receipt applies to it, read under the sale's lock); its period open (`Postings.checkVoid`, BR-JRN-005). Then the sale is marked `ANULACION_PENDIENTE` with the reason, with a `CANCEL` outbox row and the `audit_event` `sale.void_request`, and committed. From then on its period cannot be closed (BR-PER-005).
+2. After that commit, `FelCertifier.cancel`.
+3. On `CANCELLED`, in one transaction, the reversal:
+   - both entries through `Postings.voidFor`, on the sale's date (BR-JRN-014);
+   - the stock of its product lines given back at the value it took, dated the void's business date (BR-INV-013);
+   - on credit, the customer's balance lowered;
+   - the sale `ANULADA` / `ANULADO`, and the `audit_event` `sale.void` (CRITICAL, BR-AUD-002).
+
+A refused cancellation returns the sale to `CERTIFICADO`. An unreachable certifier leaves it `ANULACION_PENDIENTE` for the worker, which completes the same steps. A sale still `PENDIENTE` is first resolved with `find` (A3). The sale stays listed as `ANULADA` with its number (BR-NUM-002). After the window the route is a credit note (7c).
+
+**Slice 19c** (built 2026-12-09): the void of a sale of fixed assets, by a person (this use case) or by the system when the certifier rejects the DTE (BR-SAL-013), also reverses the asset's disposal entry `BAJ` (BR-JRN-019), sets the authorisation `ANULADO` with the void's reason and the asset `ACTIVO` again, in the same transaction as the sale's reversal (`FixedAssetSales.voided`); a closed month of the sale refuses the void as for any sale (`JRN_PERIOD_CLOSED`, E7), and nothing of the asset changes. BR-AST-017.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Anular venta" on the sale's page, writes the reason and confirms |
+
+**Preconditions:** Permissions `sale.read` and `sale.void`. The user did not issue the sale (BR-APR-007). A certifier configured. The sale `CERTIFICADO` within its window, with no collections (7b-2: no posted receipt; a receipt is voided first, UC-SAL-010), in an open period.
+
+**Postconditions (Success):**
+
+- The sale `ANULADA` / `ANULADO` with `void_reason`, `void_requested_*`, `fel_cancelled_at`, `voided_at` and `voided_by`; its `version` raised by each step.
+- Both entries `VOIDED`, with reversals `RV` (UC-JRN-004's postconditions).
+- An `ANULACION_VENTA` movement per `VENTA`.
+- On credit, `customer_balance` lowered by the total.
+- `audit_event` `sale.void_request` (WARNING, with the number and the reason) and `sale.void` (CRITICAL, with the number, the reason, the reversals' numbers and the DTE's cancellation), and the ledger's `journal_entry.void` and `journal_entry.post`.
+
+**Rules:** BR-SAL-001, BR-SAL-033, BR-SAL-034, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013, BR-AST-019, BR-BIL-011, BR-PRL-034
+
+**Prototype:** `anularVenta` L1018 with `pedirAnular` L1772, unreachable from the live screen. Deliberate differences: the parity table "Anular venta".
+
+**Lock order:** the first transaction: the sale `FOR NO KEY UPDATE`, (slice 19c, an asset sale) the depreciation's advisory lock, its assets and their movements, then `Postings.checkVoid` (the period shared; **10a**, built: then the sale's live entries `FOR NO KEY UPDATE` and treasury's `EntryVoidHolds`, read without a lock). The reversal: the sale, the customer (credit), (7d) the session of a sale it counted `FOR SHARE`, `Postings.voidFor`, then `StockEntries.saleReturn` ("Entities", "Lock order").
+
+**7d** (built 2026-11-26, BR-POS-005; tested under UC-POS-005, TC-POS-005-08, TC-POS-005-09): a cash sale counted in an open cash session drops out of its expected cash once `ANULADA` (its money is handed back from the drawer); one counted in a closed session leaves the session's frozen figures as they are, and its reversal credits the cash account outside any session. The issuer, the session's cashier, still cannot void it (E15). The same holds for the system's void of a rejected sale (UC-SAL-003 A2).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Anular venta". The dialog names the sale, its DTE and its entries, and says: the DTE is cancelled at SAT through the certifier, which cannot be undone; the entries are reversed and the stock returns; the sale stays visible as annulled; the deadline (`voidableUntil`). It asks for the reason (required, up to 500 characters). The user writes it and confirms |
+| 2 | Web | Sends `POST /api/v1/sales/{id}/void` with `{ "reason": "…" }`, `If-Match: "<version>"` and an `Idempotency-Key` |
+| 3 | System | Checks a certifier is configured (E13); validates the body (`reason` 1 to 500 after trimming); reads the sale and refuses its issuer (E15) before A3 asks the certifier anything |
+| 4 | System | In one transaction, locks the sale `FOR NO KEY UPDATE` where the id matches and checks, in this order:<br>- the user is not its issuer (E15, again under the lock);<br>- it is `EMITIDA` / `CERTIFICADO` (E3, E4);<br>- the version (E9);<br>- today in Guatemala is on or before `SalesParameters.dteCancellationDeadline(saleDate)` (E5);<br>- no collection applies to it (E6; 7b-2: the sale's `CONTABILIZADO` receipts read through `receipt_application_sale_idx` under the sale's lock, which every receipt writer takes first);<br>- an asset sale only (slice 19c): `FixedAssetSales.checkVoid`, under the depreciation's advisory lock and its assets' locks, refuses a later open month's run that skipped one of them (E17) and checks the disposal entries' period;<br>- `Postings.checkVoid(SALE, id)` finds its period open, holding the period shared (E7).<br>Then sets `ANULACION_PENDIENTE` with the reason, who and when, raising the version; inserts the `CANCEL` outbox row and the `audit_event` `sale.void_request`; stores the answer for the key. Commits |
+| 5 | System | After the commit, claims the outbox row and calls `FelCertifier.cancel(sale, reason)` |
+| 6 | System | The certifier answers `CANCELLED`. In one transaction:<br>- locks the sale (still `ANULACION_PENDIENTE`) and, on credit, the customer;<br>- reverses the entries through `Postings.voidFor(SALE, id, reason)`: the period shared and open, the next `RV` numbers, each reversal on its entry's date (UC-JRN-004 step 5);<br>- gives the stock back through `StockEntries.saleReturn`: an `ANULACION_VENTA` per `VENTA`, in the reverse order of the exits, dated today's business date, each of its `VENTA`'s quantity and value;<br>- sets `ANULADA` / `ANULADO` with `fel_cancelled_at`, who and when, raising the version (on credit the balance trigger lowers `customer_balance`);<br>- marks the outbox row done and inserts the `audit_event` `sale.void` |
+| 7 | System | Answers `200` with the sale and the new `ETag` |
+| 8 | Web | Shows "Se anuló la factura {VTA} y se canceló su DTE." and the page in its new state |
+
+#### Error Flows
+
+Every refusal of steps 3 and 4 changes nothing and calls no certifier.
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `sale.void` |
+| 2 | Web | A user without it sees no "Anular venta" |
+
+**E2: Not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `404` for an unknown id, another tenant's, or not a UUID |
+
+**E3: Not voidable in its state** (at Step 4) `SAL_STATUS_INVALID` (BR-SAL-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The sale is `ANULADA` (rejected or voided), or `ANULACION_PENDIENTE` (a void already asked), also when two voids run at once and the other got there first. Answers `409` with `params.status` and `params.felStatus` |
+| 2 | Web | Reloads the sale |
+
+**E4: Certification still pending** (at Step 4) `SAL_FEL_PENDING` (BR-SAL-012)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The sale is `PENDIENTE` and A3 could not resolve it (the certifier holds no DTE for it yet, or did not answer). Answers `409`; nothing changes. The worker keeps certifying it; once it is `CERTIFICADO` it can be voided, and a rejection voids it by itself (BR-SAL-013) |
+| 2 | Web | Says the invoice is still waiting for the certifier and can be voided once certified |
+
+**E5: Cancellation window over** (at Step 4) `SAL_VOID_WINDOW_CLOSED` (BR-SAL-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Today is after the sale's cancellation deadline, **the last day of the sale's own month** (a-12, slice 15d stage 1, 2026-12-12; before it, the month after). Answers `422` with `params.until` (ISO date) |
+| 2 | Web | Says the DTE can no longer be cancelled and a credit note is the route (UC-SAL-036, slice 15d); "Anular venta" is not offered after `voidableUntil` |
+
+**E6: Collections applied** (at Step 4) [api] `SAL_HAS_COLLECTIONS` (BR-SAL-009), designed with 7b-1, live with 7b-2
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A posted collection applies to the sale (its balance is below its total). Answers `409` with `params.balance` and `params.total`. In 7b-1 no collection existed, so it was never raised (until 7b-2 `SaleService.requestVoid` carried only a comment at this check, and a sale's balance was its total). **7b-2** (designed and built 2026-11-25): a `CONTABILIZADO` receipt applies to the sale; the check runs as written, nothing changes and the certifier is not asked; the database refuses the sale's `ANULACION_PENDIENTE` (and `ANULADA`) while one does ("Entities", "The receipts"). A voided receipt does not count. Tested under UC-SAL-009 (TC-SAL-009-16, TC-SAL-009-17) |
+| 2 | Web | Says the collections must be voided first; 7b-2: the sale's page disables "Anular venta" with the reason and lists its receipts for a user with `receipt.read` (UC-SAL-002) |
+
+**E7: Period closed** (at Step 4) `JRN_PERIOD_CLOSED` (BR-JRN-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The period of the sale's date is closed (`Postings.checkVoid`). Answers `409` with `year` and `month`; nothing changes, the certifier is not asked. Since slice 13b the month checked is that of the sale's entries (a sale posted late is in the month it posted, BR-JRN-018), and it stays strict for a sale (`Postings.checkVoid` with `keepDate`): a sale after its closed month is undone only by a credit note (BR-JRN-019, a-12; TC-JRN-004-38, TC-TRE-013-18). Only a cancellation already pending when a forced close shuts its month is reversed today, when the certifier confirms it (BR-SAL-013; ADR-0023 amendment 2, accepted 2026-12-08; TC-PER-003-26). |
+| 2 | Web | Says the period is closed |
+
+**E8: No reason** (at Step 3) [api] `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A missing, `null` or blank `reason` answers `REQUIRED`; one over 500 `TOO_LONG`; any other field `UNKNOWN_FIELD`. Answers `400` |
+| 2 | Web | The dialog keeps the confirm button disabled until there is a reason |
+
+**E9: Stale version** (at Step 4) `VERSION_CONFLICT`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The version does not match and the sale is still `CERTIFICADO`. Answers `412` with `params.current` (the worker's certification raised it, for one) |
+| 2 | Web | Reloads the sale |
+
+**E10: Missing `If-Match`** (at Step 3) [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `428` |
+
+**E11: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-SAL-003 E15. A replay answers the stored `200` of step 4 (`ANULACION_PENDIENTE`) and never calls `cancel` again: the outbox row carries it |
+
+**E12: The certifier refuses the cancellation** (at Step 5) `SAL_FEL_CANCEL_REFUSED` (BR-SAL-001, BR-SAL-012)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The certifier answers `REFUSED` (SAT's window over, or a DTE already in a filing). In one transaction: the sale back to `CERTIFICADO` with `fel_cancel_refusal_code`, the request fields cleared, the outbox row done, and the `audit_event` `sale.void_refused` (WARNING, with the code). Answers `422` with `params.felCode`; nothing is reversed |
+| 2 | Web | Says the certifier refused the cancellation, with its code; a credit note is the route (7c) |
+
+**E13: No certifier** (at Step 3) `SAL_CERTIFIER_NOT_CONFIGURED` (BR-INT-006)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-SAL-003 E4: `503`, nothing changes |
+
+**E15: The issuer voids it** (at Steps 3 and 4) `JRN_VOID_BY_AUTHOR` (BR-APR-007), the user's decision 2026-11-25
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The user issued the sale (`created_by`), administrator included. Answers `422` with `params.document` `SALE`; nothing changes, no certifier is asked (not even A3's `find` for a pending sale) and no outbox row is written. The database refuses the void request too (`sale_guard`: `void_requested_by` equal to `created_by`). The system's void of a rejected sale (BR-SAL-013) is not a person's void and is not barred |
+| 2 | Web | For the issuer, the sale's page shows "Anular venta" disabled with "Usted emitió esta factura: debe anularla otra persona." under the header (UC-SAL-002) |
+
+**E14: Waited too long for a lock** (at Steps 4 and 6) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A close of the period, or another writer of the sale, the customer or a product, holds it past the lock timeout. At step 4: `503` with `Retry-After`, nothing changes. At step 6: the sale stays `ANULACION_PENDIENTE` with the DTE cancelled, and the worker completes the reversal (A2) |
+
+**E16: Matched in a closed bank reconciliation** (at Step 4) `TRE_ENTRY_RECONCILED` (BR-TRE-013), built with increment 10a (2026-11-26)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A sale received on a bank account whose bank line is matched in a `CERRADO` bank reconciliation: `Postings.checkVoid` locks the sale's live entries `FOR NO KEY UPDATE` and asks treasury's `ledger.api.EntryVoidHolds`, among the local checks of step 4, so the certifier is never asked to cancel the DTE. A reconciliation cannot close while the sale is `ANULACION_PENDIENTE` (UC-TRE-013 E8), so the reversal of step 6 is never refused by it. Tested under UC-TRE-013 (TC-TRE-013-10; the close's hold, TC-TRE-013-04). Answers `409` with `params.year` and `params.month`, and `params.bankAccountId` and `params.statementId` only for a holder of `bank.read` (the user's rule "bank detail only with bank.read", fix round of 10a); nothing changes and no number is taken. The database refuses it too (treasury's guard on `journal_entry`). A match in an `ABIERTO` reconciliation does not stop the void (the match then names a voided entry, UC-TRE-011 A2). Since slice 13b unchanged for a sale: its void keeps its entries' month, a closed one refusing first (E7, BR-JRN-019, a-12), so its reversal never falls after a closed statement's month (BR-TRE-013 as revised by conflict #14; TC-TRE-013-18) |
+| 2 | Web | Says the bank reconciliation of that month must be reopened first (UC-TRE-024, by a holder of `bank.approve`) |
+
+**E17: A later month's depreciation run skipped a sold asset** (at Step 4) `AST_LATER_RUN_SKIPPED` (BR-AST-019), since 2026-12-10
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An asset sale only (slice 19c), in `FixedAssetSales.checkVoid` before the sale's own period check (E7; the depreciation's advisory lock comes before the period's row, as at the issue): under that lock and the assets' locks, a live run of a month that starts after the sale's date and is still `OPEN` skipped one of its assets that would depreciate in it once `ACTIVO` (a month closed since does not hold it, BR-AST-018). `409` with `params.year` and `params.month` of the latest such month and `params.movement` (the asset's disposal movement); nothing changes and the certifier is not asked. The certifier's rejection, and a certified sale's cancellation once requested, are not refused: the asset returns `ACTIVO` and the close's depreciation check shows the month it missed (user, 2026-12-10). Tested by TC-SAL-004-16 |
+| 2 | Web | Says that month's depreciation is voided first (UC-AST-009) |
+
+**E18: A payroll deduction applies to it** (at Step 4) `SAL_SALE_HAS_PAYROLL_DEDUCTION` (BR-PRL-034) (revision 20f, designed 2026-12-11)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Checked beside E6, under the sale's lock: a live `sale_payroll_deduction` (an approved payroll run's, not released) applies to the sale, so `409`; nothing changes and the certifier is not asked. The run's void (UC-PRL-025) releases it first. The database's sale-void guard refuses it too, as it refuses a sale with a receipt applied. Tested by TC-SAL-048-04 |
+| 2 | Web | Says the sale has payroll deductions ("Cuotas de nómina") and names the run |
+
+**E19: A live sale applies the advance** (at Step 4) `SAL_ADVANCE_APPLIED` (BR-SAL-033, BR-SAL-034) (slice 14f stage 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Beside E6, under the sale's lock (an applying sale locks its advances first): an advance some `EMITIDA` sale applies: `409` with `params.sales` (their numbers); nothing changes and the certifier is not asked. The applying sale's void frees it; the database's `sale_advance_holds` refuses a void request on an applied advance too (TC-SAL-003-81). Tested by TC-SAL-003-78 |
+| 2 | Web | Says which invoices apply the advance |
+
+**E20: A note stands on the sale** (at Step 4, since slice 15d) `SAL_HAS_NOTES` (BR-SAL-043)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Beside E6, under the sale's lock: a note of the sale `AUTORIZADA`, or `ANULADA` with `stock_kept` (its returned goods stay in stock, so the sale's own exit cannot be returned): `409` with `params.notes` (their numbers); nothing changes and the certifier is not asked. A note's void frees it (a kept one never does: a correcting amount-only note is the path) |
+
+#### Alternative Flows
+
+**A1: The user cancels** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Chooses "Cancelar". Nothing is sent |
+
+**A2: The certifier is unreachable or times out** (at Step 5) (BR-SAL-012)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The sale stays `ANULACION_PENDIENTE`, with the outbox row's `last_error`. Answers `200` with the sale `ANULACION_PENDIENTE` |
+| 2 | Web | "La anulación quedó pendiente del certificador; se completará automáticamente." |
+| 3 | System | `SaleFelWorker` claims the row; after a `TIMEOUT` it asks `find` first. `CANCELLED` runs step 6; `VALID` calls `cancel`; a `REFUSED` answer runs E12, with actor type `system` |
+
+**A3: A pending sale is resolved first** (at Step 4) (BR-SAL-012)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The sale is `PENDIENTE`. Before its transaction the request claims the sale's `CERTIFY` row and asks `find`. `VALID` records `CERTIFICADO` with the data found (`sale.certify`), and the void goes on from step 4 with the version just raised: the web's `If-Match` is accepted when it was the pending sale's. `NONE` or no answer releases the claim, and the void answers E4 |
+
+**A4: A cash sale, or one without products** (at Step 6)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A cash sale locks no customer and changes no balance; a sale without products moves no stock and has one entry to reverse |
+
+**A5: A pre-invoice's sale** (at Step 6, and in UC-SAL-003 A2's rejection) (BR-BIL-011) (revision 21b, designed 2026-12-11)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | When the sale is an `EMITIDA` pre-invoice's (`billing_bill.sale_id`), the transaction that sets it `ANULADA` also locks that pre-invoice `FOR UPDATE` (after the sale and the customer), sets it `ANULADA` and gives its extra services back (`PENDIENTE`), raising its version; the contract's period may then be generated again (UC-BIL-004 A2). The same holds for the system's void of a rejected sale. Tested by TC-BIL-010-05, TC-BIL-010-06 |
+
+#### API Endpoint
+
+`POST /api/v1/sales/{id}/void`: synchronous; the cancellation is attempted after the first commit within the request, A2 covers the rest. **`If-Match` required.** **`Idempotency-Key` required** (an action with an external, irreversible effect, `API_CONVENTIONS.md`, section 8). Body `{ "reason": "…" }` (1 to 500 characters).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "2"`
+
+```json
+{ "reason": "Se facturó al cliente equivocado; se emite de nuevo." }
+```
+
+**Sample Response** `200`, `ETag: "4"`: the sale with `"status": "ANULADA"`, `"felStatus": "ANULADO"`, `balance` 0, `voidReason`, `voidRequestedBy`, `voidedAt`, `voidedBy`, `fel.cancelledAt`, both entries `VOIDED`, and `reversal` `{ "number": "RV-2026-000011" }` and `costReversal` `{ "number": "RV-2026-000012" }`.
+
+**Error codes:** `SAL_SALE_HAS_PAYROLL_DEDUCTION` (409, 20f, designed), `AST_LATER_RUN_SKIPPED` (409, slice 19c, an asset sale), `TRE_ENTRY_RECONCILED` (409, 10a), `JRN_VOID_BY_AUTHOR` (422), `SAL_STATUS_INVALID` (409), `SAL_FEL_PENDING` (409), `SAL_VOID_WINDOW_CLOSED` (422), `SAL_HAS_COLLECTIONS` (409, live with 7b-2), `SAL_FEL_CANCEL_REFUSED` (422), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+`INV_MOVEMENT_BEFORE_LAST` comes only from the reversal of step 6, when a product's last movement is dated after today: the sale then stays `ANULACION_PENDIENTE` for the worker and an ops alert. `saleReturn` is an inflow, so no stock check refuses it.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-004-01 | Void on screen | A credit sale the spec issues as the seller, certified; the finance manager | "Anular venta", a reason, confirm | The notice; the page reads "Anulada" with the reason and the reversals' numbers | The customer's balance is back; the product's stock is back; the seller sees no "Anular venta" | e2e |
+| TC-SAL-004-02 | Void reverses everything (UC-INV-003) | A certified credit sale with two product lines of one product and a service line | Void it | `200` | Both entries `VOIDED` with `RV` reversals dated the sale date mirroring them; two `ANULACION_VENTA` dated today, the last exit returned first, each of its `VENTA`'s quantity and value, shown in the kardex with the VTA number; the stock and value at the branch as before the sale; `customer_balance` down by the total; `ANULADA`/`ANULADO` with `fel.cancelledAt`; the simulator counted one `cancel` | api |
+| TC-SAL-004-03 | The local checks come before the certifier | Sales: one rejected; one with a void already asked (the certifier unreachable); one dated in a closed period (closed after it was certified); one past its window (the test clock moved to two months later) | Void each | `409 SAL_STATUS_INVALID` with `status` and `felStatus` twice; `409 JRN_PERIOD_CLOSED`; `422 SAL_VOID_WINDOW_CLOSED` with `until` | The simulator counted no `cancel` for any; nothing changed; no `RV` number taken | api |
+| TC-SAL-004-04 | The certifier refuses (E12) | The simulated certifier set to refuse the cancellation with `"5.3"` | Void a certified sale | `422 SAL_FEL_CANCEL_REFUSED` with `felCode` `5.3` | The sale back to `CERTIFICADO` with `fel.cancelRefusalCode`; the entries `POSTED`; no stock movement; `audit_event` `sale.void_request` and `sale.void_refused` WARNING | api |
+| TC-SAL-004-05 | Unreachable, then the worker completes it (A2) | The certifier unreachable at the void | Void a certified sale; set it to succeed; run the worker | `200` with `ANULACION_PENDIENTE`; after the run `ANULADA`/`ANULADO` | During the pending state, UC-PER-003 on the sale's period answers `409 PER_DOCUMENTS_PENDING`; the reversal on the sale's date in its open period; `sale.void` CRITICAL with actor type `system`; a second void during the pending state `409 SAL_STATUS_INVALID` | api |
+| TC-SAL-004-06 | A pending sale: resolved by `find`, or refused (A3, E4) | Sale P1 `PENDIENTE` after a timeout-after-success; sale P2 `PENDIENTE` after an unreachable certifier, the certifier still holding nothing | Void P1 with the version read while pending; void P2 | `200` (P1 certified by `find`, then voided); `409 SAL_FEL_PENDING` for P2 | P1's `sale.certify` and `sale.void` events; P2 unchanged and still `PENDIENTE` with its outbox row | api |
+| TC-SAL-004-07 | Body, versions, key, audit | A certified sale at version 2 | No reason; `"   "`; 501 characters; an extra field; `If-Match: "1"`; no `If-Match`; no key; the same key and body twice | `400` (`REQUIRED`, `REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`); `412` with `current` 2; `428`; `400` naming `Idempotency-Key`; the stored answer replayed | One `cancel` and one set of reversals only; `sale.void_request` WARNING and `sale.void` CRITICAL with the number, the reason and the reversals' numbers; the ledger's `journal_entry.void` and `journal_entry.post`; UC-JRN-004 never voids the entries by itself | api |
+| TC-SAL-004-08 | Tenant isolation and no permission | A sale of tenant A | `POST` as a user of B with `sale.void`; as the seller (`sale.create` only); as the accountant | `404 RESOURCE_NOT_FOUND`; `403 AUTH_FORBIDDEN` with `sale.void` twice | Nothing changes | api |
+| TC-SAL-004-10 | The issuer cannot void it (E15, BR-APR-007) | A certified sale issued by a person holding `sale.create` and `sale.void`; a pending sale they issued (the certifier unreachable) | The issuer voids each; then the finance manager voids the certified one | `422 JRN_VOID_BY_AUTHOR` with `document` `SALE` twice; then `200` | The simulator counted no `find` and no `cancel` for the issuer's attempts; the sales unchanged (version, `fel_status`, no `CANCEL` outbox row, no `sale.void_request`); the finance manager's void completes | api |
+| TC-SAL-004-11 | The database refuses the issuer's void request (BR-APR-007) | A certified sale | As the owner role: the request's `UPDATE` (`ANULACION_PENDIENTE` with reason, time, version + 1) with `void_requested_by` = `created_by`; the same with another user id | The first refused naming BR-APR-007; the second accepted (rolled back) | `sale_guard` | api |
+| TC-SAL-004-09 | Two voids at once; a void and a stock movement at once | A certified sale; another with a product line, and a transfer of that product authorised at the same moment | Two voids of the first together; the void of the second and the transfer's authorisation together | One `200` (or `ANULACION_PENDIENTE`) and one `409 SAL_STATUS_INVALID` or `412`; the second pair both succeed in some order | One `cancel` only; no deadlock; the stock after both equals the stock before the sale less the transfer | api |
+| TC-SAL-004-12 | A void mirrors the item's accounts and business lines (revision 12b) | A sale of an item whose class named its sales and cost accounts and BL1; then the class names none | Void it | `200`; each reversal mirrors its entry line by line, accounts and business lines included | The product stays fixed on 113010201 | api |
+| TC-SAL-004-13 | A void returns the stock of a product no longer for sale (revision 12a-2, stage 2; BR-INV-017; in `integrations`) | A sale of a good, then the good turned off | Void the sale | `200` | The stock returns (`ANULACION_VENTA`) | api |
+| TC-SAL-004-14 | A rejected asset sale is voided by the system and gives the asset back (slice 19c) | A certifier that rejects; an authorised asset | Issue the sale | `201`, the sale `ANULADA` / `RECHAZADO`; the asset `ACTIVO`, its movement `ANULADO` with the reason `Rechazo FEL …` | Both entries `VOIDED`; a new authorisation and sale go through | api |
+| TC-SAL-004-15 | An asset sale whose month is closed is not voided (slice 19c, E7) | A certified asset sale in June; June closed | Void it | `409 JRN_PERIOD_CLOSED` | The asset `VENDIDO`, the movement `APLICADO`, the sale `EMITIDA` | api |
+| TC-SAL-004-16 | An asset sale is not voided after its month, by a later run or by anything (slice 19c E17, a-12; in `assets`) | A certified asset sale in June; another asset depreciated in July's run | In July, void the sale | `422 SAL_VOID_WINDOW_CLOSED`: the window ended with June, so E17 is reached only inside the sale's own month | The asset `VENDIDO` and the sale `EMITIDA` after the refusal | api |
+| TC-SAL-004-17 | The deadline is the end of the sale's own month (a-12, slice 15d stage 1; in `tax`, a unit test) | Sale dates on the first and the last day of a month, in December and in a leap February | `dteCancellationDeadline` of each | The last day of that same month (28 or 29 February); `voidableUntil` of UC-SAL-002 the same; a void the day after answers `422 SAL_VOID_WINDOW_CLOSED` (TC-SAL-004-03) | `SalesParametersTest` |

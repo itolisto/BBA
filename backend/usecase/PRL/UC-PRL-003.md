@@ -1,0 +1,107 @@
+### UC-PRL-003: Open an employee's labour file
+
+**Goal:** Human resources give an employee of the company the labour data payroll needs, with the first salary.
+
+**Description:** Slice 20a. The employee must be an `ACTIVO` employee partner (UC-SUP-012, read and locked `FOR SHARE` through `partners.api.Employees.share`) with no labour file yet. The body gives the company's `employeeCode` (1 to 20 characters, one line with no surrounding spaces, compared exactly as the customer's `employeeCode` is; unique in the company: the code a `SOCIO` customer's `employeeCode` matches, BR-PRL-034), `scheme` (`TURNOS`, `SALARIO_FIJO`), `frequency` (`QUINCENAL`, `MENSUAL`; the company's `defaultFrequency` when absent), `position`, `hireDate`, `workCentre` (`CE1`, `CE2`), `activity` (`NO_AGRICOLA`, `AGRICOLA`, `EXPORTADORA`), the optional `igssNumber` and `restWeekday` (1 Monday to 7 Sunday; null for a guard, whose rest days come from the attendance file), the `branchId` and the optional `costCentreId`, `businessLineId` and `projectId` (active values: an administrator's dimensions, BR-PRL-031), and the first `monthlySalary` (cents), in force from `salaryFrom` (on or after `hireDate`, `hireDate` when absent: an employee hired in an earlier year is opened with the salary paid now, since the minimum-wage rows start in 2026). The salary is checked against the minimum wage of the work centre and activity in force on `salaryFrom` (BR-PRL-020, BR-PRL-017): `legal_parameter` key `SALARIO_MINIMO_<workCentre>_<activity>`; a date with no such row refuses (BR-PRL-038). The check is the application's; the database keeps the salary's shape only, so a minimum wage never stored for an earlier year cannot block a fixture. The file starts `ACTIVO`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Human resources (`payroll.employee`) |
+| Trigger | "Abrir expediente" on "Expedientes" |
+
+**Preconditions:** Permission `payroll.employee`.
+
+**Postconditions (Success):** A `payroll_employee` row `ACTIVO` at `version` 1 and its first `payroll_salary` (`kind` `INGRESO`, from `salaryFrom`); an `audit_event` `payroll_employee.create` with the fields and the salary.
+
+**Rules:** BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023
+
+**Prototype:** "Nuevo empleado" (`btNewEmployeeDemo` L12724), a demo that saves nothing (parity table).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `POST /api/v1/payroll/employees` with `Idempotency-Key` and the body |
+| 2 | System | Reads the body field by field |
+| 3 | System | Shares the employee partner (`Employees.share`); checks it is `ACTIVO` and has no file, and the code unused |
+| 4 | System | Checks the dimension values active; reads the minimum wage in force on `salaryFrom`; checks the salary |
+| 5 | System | Inserts the file and its first salary; writes the audit event |
+| 6 | System | `201` with the file (UC-PRL-005's shape), `Location` and `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 1) `AUTH_FORBIDDEN`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403`, `params.permission` `payroll.employee` |
+
+**E2: Invalid body** (at Steps 2, 4) `VALIDATION_FAILED` (BR-PRL-019)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A required field missing (`REQUIRED`: `employeeId`, `employeeCode`, `scheme`, `position`, `hireDate`, `workCentre`, `activity`, `branchId`, `monthlySalary`); `employeeCode` over 20 characters, with surrounding spaces or a control character, `position` over 80 or not one line, `igssNumber` not 1 to 20 digits (`INVALID_FORMAT`, `TOO_LONG`); an enum outside its values (`NOT_ALLOWED_VALUE`); `restWeekday` not 1 to 7, `monthlySalary` not 1 to 100 000 000 cents (`OUT_OF_RANGE`); `restWeekday` given for `TURNOS` (`NOT_ALLOWED_VALUE`); a dimension value unknown or inactive (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`); an employee id that is not an employee of the company (`REFERENCE_NOT_FOUND` on `employeeId`); an unknown field (`UNKNOWN_FIELD`). `400`, nothing written |
+
+**E3: Employee not active** (at Step 3) `PRL_EMPLOYEE_NOT_ACTIVE` (BR-PRL-019)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The employee partner is `INACTIVO`: `409`, `params.status` |
+
+**E4: A file exists** (at Step 3) `PRL_EMPLOYEE_FILE_EXISTS` (BR-PRL-019)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The employee has a file (`params.field` `employeeId`), or another file has the code (`params.field` `employeeCode`): `409`. Two requests at once: the unique index decides, the same answer |
+
+**E5: No minimum wage for the date** (at Step 4) `PRL_LEGAL_PARAMETER_MISSING` (BR-PRL-038)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No row of `SALARIO_MINIMO_<workCentre>_<activity>` in force on `salaryFrom` (2027 before its acuerdo, or a year before 2026): `422`, `params.key`, `params.date` |
+
+**E6: Below the minimum wage** (at Step 4) `PRL_SALARY_BELOW_MINIMUM` (BR-PRL-020, BR-PRL-017)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `monthlySalary` below the minimum: `422`, `params.minimum` (cents), `params.key` |
+
+**E7: Idempotency** (at Step 1) [api] `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As `API_CONVENTIONS.md`, section 8 |
+
+#### Alternative Flows
+
+**A1: The same request again** (at Step 1): the stored answer, `201` with the same file.
+
+**A2: No frequency** (at Step 2): the company's `defaultFrequency` (UC-PRL-001).
+
+**A3: No `salaryFrom`** (at Step 2): the salary is in force from `hireDate`.
+
+#### API Endpoint
+
+`POST /api/v1/payroll/employees`: synchronous. **`Idempotency-Key` required.**
+
+```json
+{ "employeeId": "0193…", "employeeCode": "G-0101", "scheme": "TURNOS", "frequency": "QUINCENAL", "position": "Agente de seguridad",
+  "hireDate": "2026-02-01", "workCentre": "CE1", "activity": "NO_AGRICOLA", "igssNumber": "1234567890", "restWeekday": null,
+  "branchId": "0193…", "costCentreId": null, "businessLineId": null, "projectId": null, "monthlySalary": 400228,
+  "salaryFrom": null }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `PRL_EMPLOYEE_NOT_ACTIVE` (409), `PRL_EMPLOYEE_FILE_EXISTS` (409), `PRL_LEGAL_PARAMETER_MISSING` (422), `PRL_SALARY_BELOW_MINIMUM` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PRL-003-01 | Opened, then the same request again | An active employee partner | A full body at the CE1 non-agricultural minimum; the same key again | `201` both | `ACTIVO`, `version` 1; one salary `INGRESO` from the hire date; `audit_event` `payroll_employee.create` with the salary; the replay the same id | api |
+| TC-PRL-003-02 | Every field error | none | No `employeeCode`; `scheme` `X`; `restWeekday` 8; `monthlySalary` 0; an inactive branch; `foo` | `400 VALIDATION_FAILED` | The field errors at once; nothing written | api |
+| TC-PRL-003-03 | Inactive partner, file exists, code taken | An inactive partner; a partner with a file; a file with code `G-1` | Open each | `409` three times | `PRL_EMPLOYEE_NOT_ACTIVE` `params.status` `INACTIVO`; `PRL_EMPLOYEE_FILE_EXISTS` `field` `employeeId`, then `employeeCode` | api |
+| TC-PRL-003-04 | Below the minimum, a 2027 hire, an earlier hire | none | Q4,002.27 in CE1 non-agricultural; a hire on 2027-01-04; a hire on 2024-03-01 with no `salaryFrom`, then with `salaryFrom` 2026-01-01 | `422`, `422`, `422`, `201` | `PRL_SALARY_BELOW_MINIMUM` `minimum` 400228; `PRL_LEGAL_PARAMETER_MISSING` `key` `SALARIO_MINIMO_CE1_NO_AGRICOLA`, `date` 2027-01-04, then 2024-03-01; the last opened with its salary from 2026-01-01 | api |
+| TC-PRL-003-05 | Another tenant's employee | An employee of company B | Company A opens a file on it | `400` | `REFERENCE_NOT_FOUND` on `employeeId` | api |
+| TC-PRL-003-06 | Opened on screen | Human resources signed in; a demo employee with no file | "Abrir expediente", the fields, "Guardar" | The file's page | Its code and salary | e2e |
+
+---

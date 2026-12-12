@@ -64,6 +64,23 @@ def read(path):
         return f.read()
 
 
+USECASE_LINK = re.compile(r"^- \[(UC-[A-Z]+-\d{3}): .*\]\(([A-Z]+/UC-[A-Z]+-\d{3}\.md)\)$")
+
+
+def usecase_lines(path):
+    """A module file's lines, each link line `- [UC-…: title](MOD/UC-….md)` replaced by that use case's own file
+    (one file per use case since 2026-12-12, scripts/split-usecases.py), so the checks read the module as one text."""
+    out = []
+    for line in read(path).split("\n"):
+        link = USECASE_LINK.match(line)
+        if link:
+            text = read(os.path.join(os.path.dirname(path), link.group(2)))
+            out.extend((text[:-1] if text.endswith("\n") else text).split("\n"))
+        else:
+            out.append(line)
+    return out
+
+
 def cells(line):
     return [c.strip() for c in line.strip().strip("|").split("|")]
 
@@ -97,7 +114,7 @@ def parse_usecases():
     modules = {}
     for path in sorted(glob.glob(os.path.join(USECASE_DIR, "UseCase-*.md"))):
         module = os.path.basename(path)[len("UseCase-"):-3]
-        lines = read(path).split("\n")
+        lines = usecase_lines(path)
         ucs, rows, status = {}, {}, {}
         section, current, layer_col = None, None, None
         for line in lines:
@@ -186,7 +203,7 @@ def main(argv):
     for path in sorted(glob.glob(os.path.join(USECASE_DIR, "UseCase-*.md"))):
         own = os.path.basename(path)[len("UseCase-"):-3]
         in_list = False
-        for number, line in enumerate(read(path).split("\n"), 1):
+        for number, line in enumerate(usecase_lines(path), 1):
             if line.startswith("#"):
                 in_list = False
             if "Not written yet" in line:

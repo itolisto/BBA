@@ -1,0 +1,100 @@
+### UC-SAL-002: See a sale
+
+**Goal:** The user reads a sale, its lines with the IVA split, its DTE, its entries and what happened to it.
+
+**Description:** Returns the sale with its lines, totals, balance and due date, its FEL data, its entries (numbers and states) and, once reversed, the reversals, the reason and who voided it. The page shows the header, the receiver and the DTE (authorisation, series, number, certification date), and the lines: Producto, Descripción, Cantidad, Precio unitario, Importe, Descuento, Base, IVA, and Costo with `stock_cost.read`. Then the totals (Subtotal, Descuento, Base, IVA, Total; "Bienes" and "Servicios" under the base) and "Saldo" and "Vence" on credit. It links to each entry (with `journal.read`, UC-JRN-003) and to the customer (with `customer.read`, UC-CLI-002). "Anular venta" is offered for a user with `sale.void` while the sale is `CERTIFICADO` and today is within its cancellation window (UC-SAL-004). **7b-2** (designed and built 2026-11-25): "Saldo" is the total less the sale's receipts (BR-SAL-017), "Pagada" when it is 0; for a user with `receipt.read`, a section "Cobros" lists the receipts applied to the sale (Número, Fecha, Forma, Referencia, Monto aplicado, Estado; each a link to UC-SAL-008; "Sin cobros." when none), and "Registrar cobro" opens `/ventas/cobros/nuevo?cliente={customerId}&venta={id}` with this sale's balance prefilled for a user with `receipt.create` while it is `CERTIFICADO` with a balance; "Anular venta" is disabled with "Tiene cobros aplicados: anúlelos primero." while a posted receipt applies (UC-SAL-004 E6). Its test cases are UC-SAL-009's (TC-SAL-009-01, TC-SAL-009-21). **12d** (built 2026-12-07, stage 3): a line sold off its list price shows its list price beside the unit price and "Autorizado por {supervisor}" with the reason and the time (`priceAuthorization`), and a discount its kind ("Descuento de asociado" with the rate, or "Descuento autorizado por {supervisor}" with the reason, `discountAuthorization`); the supervisor's name is read through `auth.api.CoSignatures.find` and `ActorDirectory`.
+
+**Slice 19c** (built 2026-12-09): the page of a sale of fixed assets (`assetSale` true) shows, for each line, the asset (`fixedAsset`: `id`, `code`, `description`) where a product would be, `product` absent; quantity 1, list price equal to the price, no discount, no cost. Its summary says so: "Venta de activos fijos", with the disposal entry's number among the entries of the asset's movement (UC-AST-013). The sale's void shows the asset back (UC-SAL-004).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens a sale from the list, from a customer's page, from its entries (UC-JRN-003, for `sale.read`) or from the book; 7b-2: from a receipt's page (UC-SAL-008) |
+
+**Preconditions:** Permission `sale.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-SAL-005, BR-SAL-010, BR-SAL-017, BR-SAL-023, BR-SAL-024, BR-SAL-031, BR-SAL-033, BR-SAL-034, BR-APR-005
+
+**Prototype:** `verVenta` L3115. Deliberate differences: the parity table "Facturación y Ventas".
+
+**Counts:** none.
+
+**Slice 14f stage 3** (2026-12-11, BR-SAL-033, BR-SAL-034): the page shows the sale's `kind`; a sale applying advances "Anticipos aplicados" (each advance's number, date, amount, base and IVA) and its lines' advance share; an advance its balance and the sales that applied it, each with its status. Tested by TC-SAL-003-77 and TC-SAL-003-78.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens a sale |
+| 2 | Web | Sends `GET /api/v1/sales/{id}` |
+| 3 | System | Reads the sale under RLS with its lines and their products, the customer, the bank account (when cash on one, and only for `bank.read`), the branch and dimensions, the entries' and reversals' numbers (`Postings.states`), the names of who issued, asked the void and voided it, and the cancellation deadline (`SalesParameters.dteCancellationDeadline`); 7b-2: its receipts' applications through `receipt_application_sale_idx` (the balance, and `receipts` with `receipt.read`) |
+| 4 | System | Answers `200` with the sale's shape plus `lines` and `voidableUntil` (ISO date, `null` unless `CERTIFICADO`), and `ETag` |
+| 5 | Web | Shows the page; the state's tag and its note ("Pendiente de certificar: la factura se envió al certificador y se reintentará automáticamente."; "Anulación pendiente: …"); "Anular venta" follows the state, the window and the user's permissions (the API decides), disabled with the reason for its issuer (BR-APR-007, UC-SAL-004 E15) and while a posted receipt applies (E6) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `sale.read`, whether or not the id exists |
+
+**E2: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id does not exist, belongs to another tenant, or is not a UUID. Answers `404` |
+| 2 | Web | Shows the not-found state with a link to the list |
+
+#### Alternative Flows
+
+**A1: A rejected or voided sale** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Rechazada" with the certifier's code and the note that the system reversed it and a new invoice must be issued with the data corrected; or "Anulada" with the reason, who voided it, when, and the reversals' numbers as links. No action is offered |
+
+**A2: A cancellation refused** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | A `CERTIFICADO` sale with `fel.cancelRefusalCode` shows the certifier's code of the last refused cancellation |
+
+**A3: The ticket** (at Step 5) (slice 15b stage 6, D9; V231's `FacturaTienda`)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Imprimir ticket" |
+| 2 | Web | Reads the company's legal name and NIT once (UC-ORG-001; a refusal keeps the company's name in the system), puts the ticket in the page and opens the browser's print: on paper only the ticket (the screen is `.no-print`, the ticket `.print-only`), letter portrait as every print (patterns.md, "Print"): the company, its NIT and the branch; "Factura electrónica" with the DTE's series, number, authorisation and certification (or "Pendiente de certificación"), "ANULADA" for a voided sale (`status` `ANULADA`, a rejected one too, whose DTE line reads "Rechazada por el certificador"); the sale's number and date, the cash session, who attended and the receiver; the lines (quantity, description with the unit price, amount); subtotal, discount, IVA and total; "Forma de pago" (Caja with the cash received and the change, card or bank with the reference, a mixed sale's two parts, or "Crédito, vence el …"). From the sale's own answer: no request of its own besides the company's profile. The ticket leaves the page when the print dialog closes (`afterprint`), so the browser's own print shows the page again |
+
+#### API Endpoint
+
+`GET /api/v1/sales/{id}`: synchronous. Answers the sale's shape plus `lines` and `voidableUntil`, and from 7b-2 `receipts` (`null` without `receipt.read`); 12d: `discountKind`, `associateRate`, (stage 5) `discountSegment`, `segmentRate`, `discountAuthorization` and each line's `priceAuthorization` (`{ cosigner { id, name }, reason, authorizedAt }` or `null`; the list, UC-SAL-001, carries `discountKind`, `associateRate`, `discountSegment` and `segmentRate`, its authorisations `null`). `ETag` is the version (a receipt does not change the sale's version: the sale's row is not written).
+
+**Sample Response** `200`, `ETag: "2"`, the lines only
+
+```json
+{ "lines": [ { "lineNo": 1, "product": { "id": "…", "code": "AB-001", "name": "Agua pura 600 ml", "unit": "unidad", "kind": "PRODUCTO", "active": true },
+               "description": null, "quantity": 120000, "listPrice": 5000, "unitPrice": 5000, "amount": 600000, "discount": 10714,
+               "base": 526148, "vat": 63138, "cost": 312000 },
+             { "lineNo": 2, "product": { "id": "…", "code": "S001", "name": "Servicio de seguridad", "unit": "mes", "kind": "SERVICIO", "active": true },
+               "description": "Noviembre 2026, puesto 3", "quantity": 1000, "listPrice": 520000, "unitPrice": 520000, "amount": 520000, "discount": 9286,
+               "base": 455995, "vat": 54719, "cost": null } ],
+  "voidableUntil": "2026-12-31" }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-002-01 | Sale page on screen | A sale the spec issues as the seller with a product line and a service line, certified | Open it from the list | The header, the DTE's authorisation, series and number, the lines with discount, base and IVA, the totals, "Saldo", "Vence", the two entries' numbers | The seller sees no "Anular venta"; the finance manager (`finanzas@example.test`) does | e2e |
+| TC-SAL-002-02 | Body with lines and entries | A certified credit sale of two lines, one `PRODUCTO` | `GET /sales/{id}` as the accountant (`stock_cost.read`), then as a seller (no `stock_cost.read`) | `200`, `ETag` | Lines in order with `amount`, `discount`, `base`, `vat`, `listPrice`; `cost` set for the product line, then `null`; `entry` and `costEntry` `POSTED`; `voidableUntil` the last day of next month; `issuedBy` the issuer's name | api |
+| TC-SAL-002-03 | A rejected and a voided sale | A sale rejected by the simulated certifier; a voided sale | `GET` each | `200` | `ANULADA`/`RECHAZADO` with `fel.rejectCode`, `balance` 0, both entries `VOIDED` with reversals, `voidedBy` `null`; `ANULADA`/`ANULADO` with `voidReason`, `voidedBy`, `fel.cancelledAt`; `voidableUntil` `null` | api |
+| TC-SAL-002-05 | The bank account only for `bank.read` (2026-11-25) | A cash sale received on a bank account; the accountant (`bank.read`) and the auditor (`sale.read` only) | `GET /sales/{id}` and `GET /sales` as each | `200` each | The accountant's answers name `receivedIn.bankAccount` (id and name), the auditor's carry `receivedIn.kind` `BANK_ACCOUNT` and no `bankAccount` key, on the page and in the list | api |
+| TC-SAL-002-06 | Who authorised the prices and the discount (12d; with TC-SAL-003-35, in `integrations`) | A sale with two lines off their list prices and a manual discount, each co-signed | `GET /sales/{id}` | `200` | Each line's and the discount's authorisation with the supervisor (not the seller), the reason and the time | api |
+| TC-SAL-002-07 | The ticket (A3) | A card sale the seeded cashier issues at the counter in an open session | On its page "Imprimir ticket" (the browser's print replaced) | The print runs once; in the print media the ticket alone, with the DTE's series and number, the receiver, the total, "Tarjeta" and the voucher's reference | No ticket in the page before the click | e2e |
+| TC-SAL-002-04 | Not found, tenant isolation, no permission | A sale of tenant A; a user without `sale.read` | `GET` it as a user of B; a random id; `abc`; as the user without the permission | `404 RESOURCE_NOT_FOUND` three times; `403 AUTH_FORBIDDEN` with `sale.read` | | api |

@@ -1,6 +1,6 @@
 # Use cases
 
-One file per module (`UseCase-<module>.md`). Ids (`UC-XXX-NNN`) are stable and never reused: a removed use case keeps its number. **A use case and its endpoint are one unit: no endpoint without a use case, no use case without an endpoint.** In the design phase the `API Endpoint` section is the proposed contract.
+One index file per module (`UseCase-<module>.md`) and one file per use case (`<module>/UC-<module>-NNN.md`, since 2026-12-12). The module file keeps everything but the use cases' bodies; in its `## Use Cases` section each use case is one link line, `- [UC-XXX-NNN: Title](<module>/UC-XXX-NNN.md)`, in the place its body would have, and `scripts/contract-check.py` reads the module with every link expanded. A new use case is a new file plus its link line. A heading that documents several ids (`### UC-SUP-003..004: …`) or a group's introduction stays in the module file. Read one use case by its file, never the whole module. Ids (`UC-XXX-NNN`) are stable and never reused: a removed use case keeps its number. **A use case and its endpoint are one unit: no endpoint without a use case, no use case without an endpoint.** In the design phase the `API Endpoint` section is the proposed contract.
 
 Format adapted from residentialview-backend, plus business-rule links (`backend/rules/`).
 
@@ -18,6 +18,7 @@ Format adapted from residentialview-backend, plus business-rule links (`backend/
 ---
 ## Use Cases
 
+- [UC-XXX-NNN: Title](XXX/UC-XXX-NNN.md)   (link line; the use case's own file starts with the heading below)
 ### UC-XXX-NNN: Title
 **Goal:** …   **Description:** …
 | Field | Value |  (Primary Actor, Trigger)

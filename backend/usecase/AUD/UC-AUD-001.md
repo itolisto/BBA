@@ -1,0 +1,122 @@
+### UC-AUD-001: List the audit log
+
+**Goal:** The auditor reads what happened in the company, newest first, and narrows it down.
+
+**Description:** Lists the company's audit events by time, newest first, a page at a time by cursor (the log only grows). Filters: severity, a range of dates, the user who did it, the action, and the record it touched.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Auditor |
+| Trigger | Opens "Bitácora" |
+
+**Preconditions:** Permission `audit.read`.
+
+**Postconditions (Success):** none; a read. Reading the log is not itself logged.
+
+**Rules:** BR-AUD-001, BR-APR-005
+
+**Prototype:** `VISTAS.bitacora` L2360, `tablaBitacora` L2371. Differences: "Prototype parity" above.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Auditor | Opens "Bitácora" |
+| 2 | Web | Sends `GET /api/v1/audit-events` with the filters in the address bar |
+| 3 | System | Validates the parameters and reads the company's events under RLS, newest first (time, then id, both descending), one more than the page |
+| 4 | System | Asks `ActorDirectory` for the names of the users among the actors |
+| 5 | System | Answers `200` with the items, `hasNext` and `nextCursor` |
+| 6 | Web | Shows a table: Fecha y hora (`DD/MM/YYYY HH:mm:ss`, Guatemala time), Usuario, Evento, Descripción, Severidad (tags "Información", "Alerta", "Crítico"); "Cargar más" asks for the next page |
+
+#### Error Flows
+
+**E1: Bad parameter or cursor** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `CURSOR_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter or a value that does not parse (a severity outside the three, `dateTo` before `dateFrom`, a range over 366 days): `400` with `params.param`. A cursor of another sort or other filters: `400 CURSOR_INVALID` |
+
+**E2: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `audit.read` |
+| 2 | Web | No "Bitácora" in the menu without `audit.read` |
+
+#### Alternative Flows
+
+**A1: Filter** (at Step 2) (BR-AUD-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Auditor | Picks a severity, a date range, a user (the picker lists the company's users when the auditor also holds `user.read`; otherwise the auditor clicks a user's name in a row), an action, or opens an event and chooses "Ver historial del registro" to see that record's history |
+| 2 | System | Lists only matching events; with none, the web says no event matches and offers to clear the filters |
+
+**A2: Oldest first** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Auditor | Sorts "Fecha y hora" ascending: `sort=occurredAt` |
+
+#### API Endpoint
+
+`GET /api/v1/audit-events`: cursor mode, `size` default 50.
+
+**Query parameters:** `sort` (default `-occurredAt`; whitelist `occurredAt`, either direction; the id is always the last key, in the same direction); `severity` (`INFO`, `WARNING`, `CRITICAL`, repeatable); `dateFrom`, `dateTo` (`YYYY-MM-DD`, inclusive, days in `America/Guatemala`, at most 366 days apart); `actorId` (UUID); `action` (repeatable, at most 20, each a code such as `period.close`); `entityType` and `entityId` (the record; `entityId` needs `entityType`); `cursor`, `size`.
+
+**Sample Response** `200`
+
+```json
+{
+  "items": [
+    {
+      "id": "0193c2b0-0000-7000-8000-000000000301",
+      "occurredAt": "2026-11-20T16:02:11.482Z",
+      "severity": "CRITICAL",
+      "action": "period.close",
+      "entityType": "accounting_period",
+      "entityId": "0193c2b0-0000-7000-8000-000000000401",
+      "actor": { "type": "USER", "id": "0193c1a0-0000-7000-8000-000000000200", "name": "María Pérez" },
+      "summary": { "year": 2026, "month": 10 }
+    }
+  ],
+  "page": { "size": 50, "hasNext": true, "nextCursor": "eyJ0IjoiMjAyNi0xMS0yMFQxNjowMjoxMS40ODJaIiwiaWQiOiIwMTkzYzJiMCJ9" }
+}
+```
+
+`actor.name` is null for the system. `summary` holds at most the keys `code`, `number`, `name`, `year`, `month`, `email` and `role` (a system account's, UC-COA-007) of the event's `after` (or `before` when there is no `after`), the values the web needs to name the record ("Período 10/2026"); everything else is in UC-AUD-002.
+
+**Counts:** none (`hasNext`): the log is unbounded and the filters are free.
+
+**Indexes:** newest first with no filter, a severity other than `INFO`, one user, one record and an action are each served by an index starting with `tenant_id` and ending with the time and the id (migration V20261120160000). Measured at three years of a busy company (600 000 events, 0.5% `WARNING`, 0.05% `CRITICAL`, next to 20 small companies; `AuditIndexPlanTest`, run by `scripts/verify.sh --full`), warm, a page of 51: no filter 0.026 ms, `severity=CRITICAL` 0.118 ms, one user 0.031 ms, one record 0.035 ms, a rare action (36 period closes) 0.031 ms. Without the action index that last one walked the time index in 59.7 ms, so it was added. The same test asserts the pages after the first and the combinations (db review of 2026-11-20); the plans, warm, a page of 51:
+
+| Query | Index | Rows read | Time |
+|---|---|---|---|
+| No filter, page 1 | `audit_event_tenant_occurred_idx` | 51 | 0.03 ms |
+| Page 2 newest first; oldest first (keyset in `Index Cond`) | `audit_event_tenant_occurred_idx`, forward and backward | 51 | 0.03 ms |
+| `severity=CRITICAL` | `audit_event_tenant_notable_idx` (partial) | 51 + 396 filtered | 1.3 ms |
+| One user; page 2 | `audit_event_tenant_actor_idx` (partial) | 51 | 0.04 ms |
+| One record | `audit_event_tenant_entity_idx` | its events | 0.03 ms |
+| One rare action; two rare; two common | `audit_event_tenant_action_idx` | 51 or fewer | 0.02 to 0.04 ms |
+| A record type alone | `audit_event_tenant_entity_idx` | 51 | 0.03 ms |
+| A user and a common action they never did (nothing found) | `audit_event_tenant_actor_idx`, the action as a filter | 15 000 (all of the user's) | 2.9 ms |
+| A user and `CRITICAL` | `audit_event_tenant_notable_idx`, the user as a filter | the company's rare events | 0.8 ms |
+| A month and a user, an action or `CRITICAL` | the filter's index, the month in `Index Cond` | 51 or fewer | 0.01 to 0.04 ms |
+
+The costliest shape is a filter that matches nothing behind a large index: it reads every entry of that user. 15 000 events a user in three years is the volume measured; a user with ten times that would read ten times as much. A date range bounds it. Not measured: the cost the four new indexes add to every audit insert (estimated at tens of microseconds by the review).
+
+**Error codes:** `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `CURSOR_INVALID` (400), `PAGE_SIZE_INVALID` (400), `AUTH_FORBIDDEN` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUD-001-01 | Read the log on screen | The administrator closed a period and asked its reopening, the finance manager approved it (slice 13a) | Open "Bitácora", pick "Crítico" | The three period events, newest first: the approval with the finance manager's name, the request and the close with the administrator's, and "Crítico" | The filter is in the address bar; clearing it shows the other events | e2e |
+| TC-AUD-001-02 | Default order and a tie | Events at three times, two of them at the same instant | `GET /audit-events` | `200` | Time descending, then id descending; `actor.name` of each user; null for the system | api |
+| TC-AUD-001-03 | Pages by cursor | 120 events | `size=50` three times following `nextCursor` | 50, 50, 20 | No event repeated or skipped; `hasNext` false on the last; a cursor sent with another filter gives `400 CURSOR_INVALID` | api |
+| TC-AUD-001-04 | Filters | Events of two users, three severities, several actions and records | Each filter alone, `severity=WARNING&severity=CRITICAL`, and two combined | Only the matching events | `dateFrom`/`dateTo` cut at midnight in Guatemala, not UTC | api |
+| TC-AUD-001-05 | Bad parameters | none | `severity=ALERTA`; `dateTo` before `dateFrom`; a 400-day range; `entityId` without `entityType`; `sort=action`; `size=500`; an unknown parameter | `400` each | `QUERY_PARAM_INVALID` with `params.param`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID` | api |
+| TC-AUD-001-06 | Tenant isolation | Events in A and B | `GET /audit-events` as A's auditor, also with `actorId` of B's user | Only A's events; with B's user, none | | api |
+| TC-AUD-001-07 | Oldest first | Events at three times | `sort=occurredAt` | `200` | Time ascending, then id ascending; paging by cursor works the same way | api |
+| TC-AUD-001-08 | No permission | User without `audit.read` | `GET /audit-events` | `403 AUTH_FORBIDDEN` | `params.permission` is `audit.read` | api |
+| TC-AUD-001-09 | The summary holds only named keys | An event whose `after` has `code`, `name` and other keys | `GET /audit-events` | `200` | `summary` has `code` and `name` only | api |

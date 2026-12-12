@@ -1,0 +1,76 @@
+### UC-AUTH-004: Get the current user and permissions
+
+**Goal:** The web knows who is signed in and what to show.
+
+**Description:** Returns the user, the tenant, the profile and the effective permission codes of the session's company. The list only drives what the UI shows; every endpoint still decides on the server (BR-APR-005).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Signed-in user |
+| Trigger | The application starts or the page is reloaded |
+
+**Preconditions:** A session (checks 1 and 2 of "Every authenticated request").
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-APR-005, BR-APR-006
+
+**Prototype:** `showERP28` L6899 (rail name and profile), `can27` L6805, `profile27` L6801, `can` L7272. Deliberate differences: no profile means no permissions (the prototype falls back to `ADMIN`, and its check passes when the function is missing); `ADMIN` holds an explicit list, not `*`; the menu shows only what the user may open (the prototype shows everything).
+
+**Web, ADR-0024 1g (2026-12-08):** the menu is V231's rail (`MENU22` L14399 with its later patches): 15 groups in V231's order and labels (`web/projects/web/src/app/shell/rail.ts`), our screens with no V231 slot at the end of the nearest group. A screen not built is greyed with "Próximamente", shown only to a user who holds at least one permission; one that names codes (the pricing group's, ADR-0024 1h: `stock_cost.read`, and `sale_price.update` for "Modificar precios") only to a user who holds them all, so a group stays hidden from whoever may open nothing in it.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | On start, sends `GET /api/v1/me` |
+| 2 | System | Runs the checks of "Every authenticated request" |
+| 3 | System | Reads the user, the tenant, the profile and the permission codes the profile grants, sorted by code |
+| 4 | System | Answers `200` |
+| 5 | Web | Shows the name and the profile name in the rail, builds the menu from the permissions and opens the requested route |
+
+#### Error Flows
+
+**E1: No valid session** (at Step 2) `AUTH_UNAUTHENTICATED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `401 AUTH_UNAUTHENTICATED`, and sets the `XSRF-TOKEN` cookie if the browser has none |
+| 2 | Web | Tries one renewal (UC-AUTH-002). If it fails, shows the sign-in screen |
+
+#### Alternative Flows
+
+**A1: User without a profile** (at Step 3) (BR-APR-006)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `200` with `profile: null` and `permissions: []`. No default profile is applied |
+
+**A2: A stored permission is not in the registry** (at Step 3) [api] (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Leaves out any stored code that no module of the running backend declares, and no check accepts it. That covers a code `PERMISSIONS.md` does not list (the wildcard `*` cannot even be stored) and, while the system is being built, a code of the registry whose module has no code yet: it appears in `permissions` when its module lands |
+
+#### API Endpoint
+
+`GET /api/v1/me`: synchronous. The body is a read model, not a persisted resource: no `version`, no `ETag`, no standard resource fields. `permissions` is a plain array sorted by code, not the list shape.
+
+**Sample Response** `200`: the `me` object shown in UC-AUTH-001, on its own (no `status`, no `tenants`).
+
+**Counts:** none.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-004-01 | Reload keeps the session | Signed in | Reload the page | Same screen, rail shows name and profile | | e2e |
+| TC-AUTH-004-02 | Effective permissions | User with profile `CONTADOR` | `GET /me` | `200` | `permissions` equals the profile's codes that the backend declares, sorted; no `*` | api |
+| TC-AUTH-004-03 | No session | none | `GET /me` | `401 AUTH_UNAUTHENTICATED` | `XSRF-TOKEN` cookie is set | api |
+| TC-AUTH-004-04 | No profile, no permissions | User without a profile | `GET /me` | `200`, empty `permissions` | A permission-checked endpoint answers `403 AUTH_FORBIDDEN` with `params.permission` | api |
+| TC-AUTH-004-05 | `ADMIN` is explicit | User with `ADMIN` | `GET /me` | `200` | `permissions` equals every code the backend declares, one by one | api |
+| TC-AUTH-004-06 | Unknown stored code is ignored | Profile row with a code outside the registry | `GET /me` | `200` | The code is absent | api |
+| TC-AUTH-004-07 | Tenant isolation | Person in A and B with different profiles, signed in to A | `GET /me` | Tenant, user, profile and permissions of A only | This module has no by-id endpoint, so this replaces "id of another tenant gives 404": with tenant A bound, no row of B's users, profiles or sessions is visible, even for the same person | api |
+| TC-AUTH-004-08 | Menu follows permissions | User without `account.read` | Open the application | The chart of accounts is not in the menu | Opening its route directly shows the no-access page | e2e |

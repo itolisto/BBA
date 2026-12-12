@@ -1,0 +1,47 @@
+### UC-SAL-041: Cancel a sale's note within its month
+
+**Goal:** Someone other than the note's requester and authoriser cancels an authorised note by the end of its own month (a-12), the certifier cancelling the DTE and the entry reversed.
+
+**Description:** Designed with slice 15d, built in stage 2. The cancellation is asked in one transaction (`fel.status` `ANULACION_PENDIENTE`, the reason kept) and answered by the certifier after the commit: cancelled, the note is `ANULADA` and its entry reversed (dated by BR-JRN-019) and the sale's balance given back; refused, the note stands with the certifier's code. A note whose DTE is still pending is cancelled by the certifier's rejection, not here.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Holder of `sale.void` who neither requested nor authorised the note |
+| Trigger | The note's page |
+
+**Preconditions:** Permission `sale.void`; the note `AUTORIZADA` and `CERTIFICADO`, within its month (E4).
+
+**Postconditions (Success):** The note `ANULADA`, `fel.status` `ANULADO`, its entry voided; audit `sale_note.void_request` and `sale_note.void`.
+
+**Rules:** BR-SAL-043, BR-APR-007, BR-JRN-019
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/sale-notes/{id}/void` with `If-Match` and `{reason}` |
+| 2 | System | Takes the sale's lock, checks the goods the note returned can go out again (`StockEntries.saleNoteReturnVoidable`, the products locked first: `INV_INSUFFICIENT_STOCK` when they were sold since, `INV_RETURN_STOCK_VALUE`), marks the cancellation requested, answers after asking the certifier |
+| 3 | System | On the certifier's answer takes the returned goods out of stock again (`ANULACION_DEVOLUCION_VENTA`, at the return's value, dated today), reverses the note's entries (the credit and the cost) and writes `ANULADA` |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (403). **E2: Stale** `VERSION_CONFLICT` (412). **E3: The requester or the authoriser** `JRN_VOID_BY_AUTHOR` (422, BR-APR-007). **E4: After its month** [api] `SAL_VOID_WINDOW_CLOSED` (422, `params.until`). **E5: Not authorised, or already cancelled** `SAL_SALE_NOTE_STATUS_INVALID` (409). **E6: The certifier refuses**: the note stands (`200`, `fel.cancelRefusalCode`). **E7: The returned goods were sold since** (BR-SAL-043 terminal outcome): refused before the certifier is asked, the note stands (`200`, `fel.cancelRefusalCode` `STOCK_SOLD`); when the certifier's own cancellation arrives after that, the worker ends the note `ANULADA` / `ANULADO` with `stockKept` true, as UC-SAL-038 E6 does for a rejection. **E8: A debit note a receipt applies to** (slice 15d stage 5, BR-SAL-041) [api] `SAL_HAS_COLLECTIONS` (409, `params.balance`, `params.total`): an `NDV` with a posted receipt applied is not cancelled until the receipt is voided; the certifier is not asked.
+
+#### API Endpoint
+
+`POST /api/v1/sale-notes/{id}/void`: `@RequiresPermission("sale.void")`; `If-Match`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `VERSION_CONFLICT` (412), `JRN_VOID_BY_AUTHOR` (422), `SAL_VOID_WINDOW_CLOSED` (422), `SAL_SALE_NOTE_STATUS_INVALID` (409), `INV_INSUFFICIENT_STOCK` (422), `INV_RETURN_STOCK_VALUE` (422), `INV_MOVEMENT_BEFORE_LAST` (409).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-041-01 | Cancelled within its month | An authorised note | A third person | `200` `ANULADA` `ANULADO` | The entry voided, the balance given back, no drift; a second cancellation `409`; the credit free again | api |
+| TC-SAL-041-02 | The certifier refuses; the author's bar (E3, E6) | An authorised note | The requester; the authoriser; the certifier refusing | `422`; `403`; `200` with the code, the note standing | The entry still posted; cancelled once the certifier answers | api |
+| TC-SAL-041-03 | After its month (E4) | An authorised note, the clock 40 days on | The cancellation | `422 SAL_VOID_WINDOW_CLOSED` | The note stands | api |
+| TC-SAL-041-04 | A cancelled note takes its goods out again (stage 3, BR-SAL-043) | An authorised return, certified | The cancellation by another person | `ANULACION_DEVOLUCION_VENTA` at the return's value; both entries reversed | The stock as before the return; its quantity free for a new note | api |
+| TC-SAL-041-05 | Goods sold since stay (E: `INV_INSUFFICIENT_STOCK`) | The same, then the shelf emptied by another sale | The cancellation | `422 INV_INSUFFICIENT_STOCK`, checked at the request | The note, its entries and its movements as they were | api |
+| TC-SAL-041-06 | A note's returned goods and a purchase's void (BR-INV-012) | A purchase of a product, a sale after it, a return of the sale's goods by a note | The purchase's void; then the note cancelled, the sale voided and the purchase's void again | `409 PAY_STOCK_MOVED` while the return stands; `200` once every movement after the purchase is undone | The stock as before the purchase | api |
+| TC-SAL-004-18 | A sale with a live note is not voided | An authorised note | The sale's void; the note cancelled; the sale's void | `409 SAL_HAS_COLLECTIONS`; `200`; `200` | | api |
+| TC-SAL-004-19 | A note that kept its goods holds the sale (E20) | A credit sale, a return authorised, the goods sold again, the certifier rejecting the note | The sale's void | `409 SAL_HAS_NOTES` with `params.notes` | The sale stays `CERTIFICADO`; the certifier is not asked | api |
