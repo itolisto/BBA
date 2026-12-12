@@ -75,6 +75,9 @@ class SaleNoteAdvanceApiTest : SaleTestBase() {
         val id = n.requested(bankBody(n, c, advance, 4_480), clerk)
         n.authorized(id)
         assertEquals("AUTORIZADA", n.status(id))
+        // The certifier takes the note as any other: its lines name no product (an advance's line has none).
+        runWorkerFor(c)
+        assertEquals("CERTIFICADO", n.felStatus(id))
         // Dr CUSTOMER_ADVANCES the base, Dr IVA debit the IVA, Cr the bank the total (BR-SAL-033, BR-SAL-038).
         val bankCode =
             c
@@ -142,6 +145,8 @@ class SaleNoteAdvanceApiTest : SaleTestBase() {
             assertEquals("AUTORIZADA", it.read<String>("$.status"))
             assertEquals(session, it.read<String>("$.cashSessionId"))
         }
+        runWorkerFor(c)
+        assertEquals("CERTIFICADO", n.felStatus(id))
         assertEquals(
             10_000L - 4_480L,
             till
