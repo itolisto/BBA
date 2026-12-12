@@ -881,8 +881,8 @@ internal class ImportFileService(
                     "SELECT l.rubro, count(DISTINCT i.id) AS documents, coalesce(sum(l.amount_foreign), 0) AS usd, " +
                         "coalesce(sum(l.amount), 0) AS gtq FROM supplier_invoice i " +
                         "JOIN supplier_invoice_line l ON l.tenant_id = i.tenant_id AND l.invoice_id = i.id " +
-                        "WHERE i.tenant_id = :tenant AND i.import_file_id = :file AND i.status <> 'ANULADA' AND l.rubro IS NOT NULL " +
-                        "GROUP BY l.rubro",
+                        "WHERE i.tenant_id = :tenant AND i.import_file_id = :file AND i.status <> 'ANULADA' AND NOT i.late_cost " +
+                        "AND l.rubro IS NOT NULL GROUP BY l.rubro",
                 ).param("tenant", tenant)
                 .param("file", row.id)
                 .query { rs, _ -> rs.getString("rubro") to longArrayOf(rs.getLong("documents"), rs.getLong("usd"), rs.getLong("gtq")) }
