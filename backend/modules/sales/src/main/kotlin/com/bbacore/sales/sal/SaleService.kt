@@ -60,6 +60,8 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Clock
 import java.util.UUID
 
@@ -69,7 +71,8 @@ import java.util.UUID
  * entries through `ledger.api.Postings`, takes its stock out through `inventory.api.StockEntries` and, on credit, raises the
  * customer's balance (the definer trigger), in one transaction (ADR-0016); the certifier is asked after the commit ([SaleFel]).
  *
- * Lock order (UseCase-SAL.md, "Lock order"). Issue: (slice 15a) a conversion's quote `FOR NO KEY UPDATE` first, then the customer (`Customers.lock` on credit, `Customers.share` for cash) before
+ * Lock order (UseCase-SAL.md, "Lock order"). Issue: (slice 15a) a conversion's quote `FOR NO KEY UPDATE` first, (slice 14f) the
+ * advances the sale applies `FOR NO KEY UPDATE` in id order, then the customer (`Customers.lock` on credit, `Customers.share` for cash) before
  * anything that references it, the dimension values `FOR SHARE`, the service products `FOR SHARE` (slice 12a stage 2b), (7d) for a sale in Caja or by card the issuer's open cash session
  * `FOR SHARE` (UseCase-POS.md, "Lock order"), the bank account (`markUsed` or `FOR SHARE`), (slice 12d) the co-signatures
  * `FOR UPDATE` (the discount's, then the lines' in line order), the `VTA` counter,
@@ -98,6 +101,7 @@ internal class SaleService(
     private val cashSessions: CashSessions,
     private val coSignatures: CoSignatures,
     private val quotes: QuoteService,
+    private val advances: SaleAdvances,
     private val fixedAssets: ObjectProvider<FixedAssetSales>,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -258,6 +262,21 @@ internal class SaleService(
         // Step 3a (15a, BR-SAL-031): the quote the sale converts, locked before the sale's own locks; E24, E25.
         val quoteNumber = command.quoteId?.let { quotes.lockForSale(it, command.customerId) }
 
+        // Step 3b (slice 14f, BR-SAL-033, BR-SAL-034): an advance applies none (E30 ADVANCE_SALE); the advances the sale applies,
+        // locked `FOR NO KEY UPDATE` in id order after the quote and before the customer (a sale's void or rejection locks the sale,
+        // then the customer), each one that is not an advance of the company answered as a reference not found.
+        val advance = command.kind == SaleKind.ANTICIPO
+        if (advance && command.advanceApplications.isNotEmpty()) {
+            throw ApiException(SalErrorCode.SAL_ADVANCE_NOT_APPLICABLE, mapOf("reason" to REASON_ADVANCE_SALE))
+        }
+        val appliedAdvances = advances.lock(command.advanceApplications.map { it.advanceSaleId })
+        command.advanceApplications
+            .withIndex()
+            .filter { it.value.advanceSaleId !in appliedAdvances }
+            .map { FieldError("$ADVANCE_APPLICATIONS[${it.index}].$ADVANCE_SALE_ID", FieldErrorCode.REFERENCE_NOT_FOUND) }
+            .takeIf { it.isNotEmpty() }
+            ?.let { throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = it) }
+
         // Step 4: the customer locked before anything that references it.
         val customer =
             (if (credit) customers.lock(command.customerId) else customers.share(command.customerId))
@@ -284,6 +303,27 @@ internal class SaleService(
         val validUntil = customer.exemptionValidUntil
         if (customer.vatExempt && validUntil != null && validUntil.isBefore(command.saleDate)) {
             throw ApiException(SalErrorCode.SAL_EXEMPTION_EXPIRED, mapOf("validUntil" to validUntil.toString())) // E8
+        }
+        // Slice 14f (BR-SAL-033, Claude's decision, Draft): the consumer final takes no advance, which only its own customer applies.
+        if (advance && customer.finalConsumer) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError(KIND, FieldErrorCode.NOT_ALLOWED_VALUE)))
+        }
+        // E30, E29 (BR-SAL-034): each advance of this customer, live and certified, dated on or before the sale, within its balance
+        // read under its lock.
+        command.advanceApplications.forEachIndexed { index, application ->
+            val row = appliedAdvances.getValue(application.advanceSaleId)
+            val where = mapOf("line" to index + 1, "advance" to row.number)
+            val reason =
+                when {
+                    row.customerId != customer.id -> REASON_OTHER_CUSTOMER
+                    row.status != SaleStatus.EMITIDA || row.felStatus != FelStatus.CERTIFICADO -> REASON_NOT_CERTIFIED
+                    row.saleDate.isAfter(command.saleDate) -> REASON_LATER_DATE
+                    else -> null
+                }
+            if (reason != null) throw ApiException(SalErrorCode.SAL_ADVANCE_NOT_APPLICABLE, where + ("reason" to reason))
+            if (application.amount > row.balance) {
+                throw ApiException(SalErrorCode.SAL_ADVANCE_ABOVE_BALANCE, where + ("available" to row.balance))
+            }
         }
         val receiverNit = if (customer.finalConsumer) FINAL_CONSUMER_NIT else customer.nit
         // T-AR (BR-CLI-002 as revised): the kind of the receiver's identification, copied from the customer; CF for the consumer final.
@@ -340,13 +380,17 @@ internal class SaleService(
         // (BR-TAX-001) and the split (BR-SAL-005, BR-SAL-006).
         // An asset sale has no list: its line's price is the price asked, and its list price the same (BR-AST-017).
         val listPrices =
-            if (assetSale) null else products.salePrices(command.branchId, command.lines.map { checkNotNull(it.productId) to it.quantity })
+            if (assetSale || advance) {
+                null // an advance's line is its amount, one unit (BR-SAL-033)
+            } else {
+                products.salePrices(command.branchId, command.lines.map { checkNotNull(it.productId) to it.quantity })
+            }
         val priceErrors = mutableListOf<FieldError>()
         val prices =
             command.lines.mapIndexed { index, line ->
                 val tier =
                     if (listPrices == null) {
-                        checkNotNull(line.unitPrice) { "an asset line carries its price" }
+                        checkNotNull(line.unitPrice) { "an asset line and an advance's line carry their price" }
                     } else {
                         checkNotNull(listPrices.lines[index]) { "every product has the tier from 0" }.unitPrice
                     }
@@ -395,6 +439,15 @@ internal class SaleService(
                 fieldErrors = listOf(FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1))), // a total of 0
             )
         }
+        // Slice 14f (BR-SAL-034): the advances applied leave a balance of at least a cent (a sale's total is never 0).
+        val advanceApplied = command.advanceApplications.sumOf { it.amount }
+        if (advanceApplied > 0 && advanceApplied >= subtotal - discount) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors =
+                    listOf(FieldError(ADVANCE_APPLICATIONS, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to subtotal - discount - 1))),
+            )
+        }
         // E21 (BR-SAL-023, slice 12d): a line priced off its list price, in either direction, and a manual discount each need a
         // supervisor's co-signature; the first line without one, then the discount.
         command.lines.forEachIndexed { index, line ->
@@ -413,7 +466,11 @@ internal class SaleService(
                 else -> DISCOUNT_NONE
             }
         val rate = checkNotNull(taxRates.vatRateBp(command.saleDate)) { "the controller refuses a date before the first rate" }
-        val figures = SaleMoney.split(amounts, discount, rate, customer.vatExempt)
+        // Slice 14f (BR-SAL-034): each application's base and IVA in its advance's proportion, within what is left of each; the
+        // applied amount and its base shared among the lines as the discount is (BR-SAL-005 as widened, conflict #20).
+        val splits = command.advanceApplications.map { applicationSplit(appliedAdvances.getValue(it.advanceSaleId), it.amount) }
+        val advanceBase = splits.sumOf { it.base }
+        val figures = SaleMoney.split(amounts, discount, rate, customer.vatExempt, advanceApplied, advanceBase)
         // BR-AST-017 (slice 19c): `assets` checks each asset sellable on the sale's date at its price and locks it, after the customer
         // and before the counter and the ledger (the lock order of the 19c list); a line of an asset copies its code and description.
         val sellable =
@@ -434,14 +491,17 @@ internal class SaleService(
         val priced =
             command.lines.mapIndexed { index, line ->
                 val product = line.productId?.let { found.getValue(it) }
-                if (product == null) {
+                if (advance) {
+                    val text = checkNotNull(line.description) { "an advance's line has its description" }
+                    Priced(line, ADVANCE, text, prices[index].first, prices[index].second, figures[index])
+                } else if (product == null) {
                     val asset = sellable[index]
                     Priced(line, ASSET, asset.description, prices[index].first, prices[index].second, figures[index], asset)
                 } else {
                     Priced(line, product.kind, product.name, prices[index].first, prices[index].second, figures[index])
                 }
             }
-        val total = subtotal - discount
+        val total = subtotal - discount - advanceApplied
         val baseTotal = figures.sumOf { it.base }
         val vatTotal = figures.sumOf { it.vat }
         val goodsBase = priced.filter { it.kind == PRODUCT || it.kind == ASSET }.sumOf { it.figures.base }
@@ -504,7 +564,8 @@ internal class SaleService(
         listOfNotNull(
             customer.vatDebitAccountId?.takeIf { vatTotal > 0 }?.let { CustomerAccount.VAT_DEBIT to it },
             customer.receivablesAccountId?.takeIf { credit }?.let { CustomerAccount.RECEIVABLES to it },
-            customer.salesAccountId?.takeUnless { assetSale }?.let { CustomerAccount.SALES to it }, // an asset's revenue is its own role's
+            // an asset's revenue is its own role's, an advance's credit the CUSTOMER_ADVANCES role's (BR-SAL-033)
+            customer.salesAccountId?.takeUnless { assetSale || advance }?.let { CustomerAccount.SALES to it },
         ).firstOrNull { (kind, account) -> !customerAccounts.allowed(kind, account) }
             ?.let { (kind, account) ->
                 throw ApiException(
@@ -522,6 +583,9 @@ internal class SaleService(
         // Slice 15b stage 3 (BR-POS-012, BR-SAL-014): a mixed sale's card part, line 2 of its entry.
         val mixed = command.receivedIn as? ReceivedIn.Mixed
         val cardPartAccount = mixed?.let { roleAccount(ROLE_CARD_RECEIVABLES) }
+        // Slice 14f (BR-SAL-033, BR-SAL-034): an advance credits its base, and a sale applying advances debits their base, to the
+        // account the CUSTOMER_ADVANCES role names (E10).
+        val advancesAccount = if (advance || advanceBase > 0) roleAccount(ROLE_CUSTOMER_ADVANCES) else null
         // Slice 12b (BR-SAL-014, BR-SAL-015, BR-INV-015): each line's accounts and business line from its item, read plainly (they
         // follow the item at each posting), at the sale's branch (T-PRICE stage 4, R-21 b). The item's sales account first (its
         // own, its node's for the branch, its node's); the customer's own only where the item's would be the role's (D3 narrowed,
@@ -533,6 +597,7 @@ internal class SaleService(
         val salesAccounts =
             priced.map {
                 if (it.asset != null) return@map checkNotNull(assetRevenue)
+                if (it.kind == ADVANCE) return@map checkNotNull(advancesAccount)
                 val accounts = item(it)
                 accounts.salesAccountId?.takeIf { accounts.salesAccountSource != ItemPostingAccounts.SOURCE_ROLE }
                     ?: customer.salesAccountId
@@ -619,19 +684,18 @@ internal class SaleService(
         // BR-DIM-002 as revised (D3b): a line that names an item carries the item's business line, else the sale's; an asset line the
         // asset's (BR-AST-017).
         fun lineOf(line: Priced) =
-            if (line.asset !=
-                null
-            ) {
-                line.asset.businessLineId ?: command.businessLineId
-            } else {
-                item(line).businessLineId ?: command.businessLineId
+            when {
+                line.asset != null -> line.asset.businessLineId ?: command.businessLineId
+                line.kind == ADVANCE -> command.businessLineId // no item: the sale's (slice 14f)
+                else -> item(line).businessLineId ?: command.businessLineId
             }
 
         // Step 9: the sale entry: the debit of the total, a credit per line with a base, the IVA.
         // A card sale's debit says what it waits for, as the prototype writes it (postSale38 L10974; parity-7d P9, parity-10a P8).
         val debitDescription = CARD_DEBIT_DESCRIPTION.takeIf { command.receivedIn is ReceivedIn.Card }
         val concept =
-            ("Venta $number · $receiverName" + if (customer.vatExempt) " · Cliente exento IVA" else "").take(MAX_CONCEPT)
+            ((if (advance) "Anticipo" else "Venta") + " $number · $receiverName" + if (customer.vatExempt) " · Cliente exento IVA" else "")
+                .take(MAX_CONCEPT)
         val entry =
             postings.post(
                 PostingCommand(
@@ -652,16 +716,24 @@ internal class SaleService(
                                 )
                             }
                         ) +
-                            priced.withIndex().filter { it.value.figures.base > 0 }.map { (index, line) ->
+                            // Slice 14f (BR-SAL-034): the base of the advances applied, debited after the money's lines.
+                            listOfNotNull(
+                                advancesAccount?.takeIf { advanceBase > 0 }?.let {
+                                    posting(it, advanceBase, 0, ADVANCE_DEBIT_DESCRIPTION)
+                                },
+                            ) +
+                            // Each line's sales account credited its base and its share of the applied base (BR-SAL-014 as revised).
+                            priced.withIndex().filter { it.value.figures.base + it.value.figures.advanceBase > 0 }.map { (index, line) ->
                                 // An asset's revenue carries the asset's own branch and cost centre, as its disposal entry does (BR-AST-017).
                                 val asset = line.asset
+                                val credit = line.figures.base + line.figures.advanceBase
                                 if (asset == null) {
-                                    posting(salesAccounts[index], 0, line.figures.base, line.name, lineOf(line))
+                                    posting(salesAccounts[index], 0, credit, line.name, lineOf(line))
                                 } else {
                                     posting(
                                         salesAccounts[index],
                                         0,
-                                        line.figures.base,
+                                        credit,
                                         line.name,
                                         lineOf(line),
                                         asset.branchId,
@@ -731,7 +803,8 @@ internal class SaleService(
                     "exemption_document, vat_rate_bp, subtotal, discount, discount_kind, discount_segment, " +
                     "segment_rate_bp, discount_cosignature_id, " +
                     "total, base_total, vat_total, goods_base, services_base, " +
-                    "line_count, notes, entry_id, cost_entry_id, quote_id, asset_sale, created_at, created_by, updated_at, updated_by) " +
+                    "line_count, notes, entry_id, cost_entry_id, quote_id, asset_sale, kind, advance_applied, advance_base, created_at, " +
+                    "created_by, updated_at, updated_by) " +
                     "VALUES (:id, :tenant, :number, :customer, :receiverNit, :receiverIdKind, :receiverName, :saleDate, :dueDate, " +
                     ":stockDate, " +
                     ":branch, :costCenter, " +
@@ -739,7 +812,8 @@ internal class SaleService(
                     ":cashAmount, :cardAmount, :paymentReference, :debit, " +
                     ":exempt, :exemption, " +
                     ":rate, :subtotal, :discount, :discountKind, :discountSegment, :segmentRate, :discountProof, :total, " +
-                    ":base, :vat, :goods, :services, :lineCount, :notes, :entry, :costEntry, :quote, :assetSale, :now, :user, :now, :user)",
+                    ":base, :vat, :goods, :services, :lineCount, :notes, :entry, :costEntry, :quote, :assetSale, :kind, :advanceApplied, " +
+                    ":advanceBase, :now, :user, :now, :user)",
             ).params(
                 mapOf(
                     "id" to id,
@@ -773,6 +847,9 @@ internal class SaleService(
                     "cardAmount" to mixed?.cardAmount,
                     "quote" to command.quoteId,
                     "assetSale" to assetSale,
+                    "kind" to command.kind.name,
+                    "advanceApplied" to advanceApplied,
+                    "advanceBase" to advanceBase,
                     "debit" to debitAccount,
                     "exempt" to customer.vatExempt,
                     "exemption" to if (customer.vatExempt) customer.exemptionDocument else null,
@@ -801,9 +878,9 @@ internal class SaleService(
                 .sql(
                     "INSERT INTO sale_line (tenant_id, sale_id, line_no, product_id, fixed_asset_id, asset_code, product_kind, " +
                         "description, quantity, list_price, " +
-                        "unit_price, price_cosignature_id, discount, base, vat, cost) VALUES (:tenant, " +
+                        "unit_price, price_cosignature_id, discount, base, vat, cost, advance_share, advance_base) VALUES (:tenant, " +
                         ":sale, :lineNo, :product, :asset, :assetCode, :kind, :description, :quantity, " +
-                        ":listPrice, :unitPrice, :proof, :discount, :base, :vat, :cost)",
+                        ":listPrice, :unitPrice, :proof, :discount, :base, :vat, :cost, :advanceShare, :advanceBase)",
                 ).params(
                     mapOf(
                         "tenant" to tenant,
@@ -828,8 +905,26 @@ internal class SaleService(
                         "base" to it.figures.base,
                         "vat" to it.figures.vat,
                         "cost" to costs[index],
+                        "advanceShare" to it.figures.advanceShare,
+                        "advanceBase" to it.figures.advanceBase,
                     ),
                 ).update()
+        }
+        // Slice 14f (BR-SAL-034): the applications, written once with the sale (the database checks them at commit under each
+        // advance's lock, `sale_advance_holds`).
+        command.advanceApplications.forEachIndexed { index, application ->
+            jdbc
+                .sql(
+                    "INSERT INTO sale_advance_application (tenant_id, sale_id, line_no, advance_sale_id, amount, base, vat) " +
+                        "VALUES (:tenant, :sale, :lineNo, :advance, :amount, :base, :vat)",
+                ).param("tenant", tenant)
+                .param("sale", id)
+                .param("lineNo", index + 1)
+                .param("advance", application.advanceSaleId)
+                .param("amount", application.amount)
+                .param("base", splits[index].base)
+                .param("vat", splits[index].vat)
+                .update()
         }
         // The row is inserted claimed by this request (ADR-0018): nothing else certifies the sale until the request's own attempt
         // ends or its claim expires.
@@ -868,6 +963,9 @@ internal class SaleService(
                         "segmentRate" to segmentDiscount?.rateBp,
                         "cosignedLines" to priced.count { it.line.priceCosignatureId != null },
                         "assetSale" to assetSale,
+                        "kind" to command.kind.name,
+                        "advanceApplied" to advanceApplied,
+                        "advances" to command.advanceApplications.map { appliedAdvances.getValue(it.advanceSaleId).number },
                         "base" to baseTotal,
                         "vat" to vatTotal,
                         "lineCount" to priced.size,
@@ -932,6 +1030,11 @@ internal class SaleService(
         val collected = collections.collected(listOf(id))[id] ?: 0
         if (collected > 0) {
             throw ApiException(SalErrorCode.SAL_HAS_COLLECTIONS, mapOf("balance" to row.balance(collected), "total" to row.total))
+        }
+        // E19 (slice 14f, BR-SAL-034): an advance a live sale applies, read under the advance's lock, which a sale applying it takes.
+        if (row.kind == SaleKind.ANTICIPO) {
+            val live = advances.appliedBy(id).filter { it.status == SaleStatus.EMITIDA }
+            if (live.isNotEmpty()) throw ApiException(SalErrorCode.SAL_ADVANCE_APPLIED, mapOf("sales" to live.map { it.number }))
         }
         // Slice 19c: an asset sale's disposal entries, their assets locked first (BR-AST-017), and E17 (BR-AST-019); nothing for
         // another sale. Before the sale's own entries, so the depreciation's advisory lock comes before the period's row, the order of
@@ -1048,6 +1151,26 @@ internal class SaleService(
     private fun roleAccount(role: String): UUID =
         systemAccounts.accountFor(role) ?: throw ApiException(SalErrorCode.SAL_SYSTEM_ACCOUNT_MISSING, mapOf("role" to role)) // E10
 
+    /**
+     * BR-SAL-034: an application of [amount] (IVA included) to [row]'s base and IVA, in the advance's proportion rounded half up, kept
+     * within what its live applications leave of each, so the one that exhausts the advance takes exactly what is left.
+     */
+    private fun applicationSplit(
+        row: AdvanceRow,
+        amount: Long,
+    ): AdvanceUse {
+        val leftBase = row.baseTotal - row.used.base
+        val leftVat = row.vatTotal - row.used.vat
+        val proportional =
+            BigDecimal
+                .valueOf(amount)
+                .multiply(BigDecimal.valueOf(row.baseTotal))
+                .divide(BigDecimal.valueOf(row.total), 0, RoundingMode.HALF_UP)
+                .toLong()
+        val base = minOf(maxOf(proportional, amount - leftVat, 0L), leftBase)
+        return AdvanceUse(amount, base, amount - base)
+    }
+
     /** C-005: the stored balance, read under the customer's lock (every credit writer holds it). */
     private fun storedBalance(customerId: UUID): Long =
         jdbc
@@ -1088,6 +1211,18 @@ internal class SaleService(
         const val PRODUCT = "PRODUCTO"
         const val SERVICE = "SERVICIO"
         const val ASSET = "ACTIVO_FIJO"
+
+        /** Slice 14f (BR-SAL-033): an advance's one line. */
+        const val ADVANCE = "ANTICIPO"
+        const val KIND = "kind"
+        const val ADVANCE_APPLICATIONS = "advanceApplications"
+        const val ADVANCE_SALE_ID = "advanceSaleId"
+        const val REASON_OTHER_CUSTOMER = "OTHER_CUSTOMER"
+        const val REASON_NOT_CERTIFIED = "NOT_CERTIFIED"
+        const val REASON_LATER_DATE = "LATER_DATE"
+        const val REASON_ADVANCE_SALE = "ADVANCE_SALE"
+        private const val ROLE_CUSTOMER_ADVANCES = "CUSTOMER_ADVANCES"
+        private const val ADVANCE_DEBIT_DESCRIPTION = "Anticipos aplicados"
         const val FINAL_CONSUMER_NIT = "CF"
 
         /** BR-CLI-013: the segments that buy on cash only, the consumer final's `PUBLICO` among them. */

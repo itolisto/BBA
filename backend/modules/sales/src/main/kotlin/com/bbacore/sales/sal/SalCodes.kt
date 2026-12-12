@@ -64,6 +64,22 @@ internal class SalPermissionCatalog : PermissionCatalog {
 internal enum class SalErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
+    /**
+     * BR-SAL-034 (slice 14f): an application above the advance's open balance (UC-SAL-003 E29); `params.line` (1-based),
+     * `params.advance` (its number), `params.available` (cents).
+     */
+    SAL_ADVANCE_ABOVE_BALANCE(422),
+
+    /** BR-SAL-034 (slice 14f): an advance a live sale applies is not voided (UC-SAL-004 E19); `params.sales` (their numbers). */
+    SAL_ADVANCE_APPLIED(409),
+
+    /**
+     * BR-SAL-033, BR-SAL-034 (slice 14f): the advance cannot be applied to this sale (UC-SAL-003 E30); `params.reason` `OTHER_CUSTOMER`,
+     * `NOT_CERTIFIED`, `LATER_DATE` or `ADVANCE_SALE` (the sale is itself an advance), `params.line` and `params.advance` but for
+     * `ADVANCE_SALE`.
+     */
+    SAL_ADVANCE_NOT_APPLICABLE(422),
+
     /** BR-INT-006: no FEL certifier is configured, so no sale is issued or voided. No `Retry-After`. */
     SAL_CERTIFIER_NOT_CONFIGURED(503),
 

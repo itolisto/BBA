@@ -456,6 +456,7 @@
     "field": {
       "account": "Cuenta",
       "advanceApplied": "Anticipo aplicado",
+      "advances": "Anticipos aplicados",
       "advanceIsr": "ISR por recuperar del anticipo",
       "independentOfAdvance": "Independiente del anticipo",
       "advanceReleased": "Aplicación de anticipo devuelta",

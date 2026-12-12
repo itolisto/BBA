@@ -4,8 +4,8 @@
 -- it), UC-REP-026 (the month's list reads it); BR-SAL-035 (new: only from an agent, once per sale while live, 1 cent to the sale's
 -- IVA, Dr VAT_WITHHELD_RECEIVED), BR-SAL-017 as revised (the money received plus the IVA withheld equals the applications' sum),
 -- BR-SAL-019 as revised (the withholding's debit line; the customer's balance moves by the applications' sum), BR-SAL-022 as revised
--- (a return mirrors the withholding), BR-CLI-005 (C-005), BR-JRN-014, BR-JRN-016. After the ledger's V20261211250000 (the role) and
--- partners' V20261211250100 (the agent mark).
+-- (a return mirrors the withholding), BR-CLI-005 (C-005), BR-JRN-014, BR-JRN-016. After the ledger's V20261212005000 (the role) and
+-- partners' V20261212005100 (the agent mark).
 --
 -- 1. receipt: vat_withheld (cents, 0 or more: the sum its applications withhold, frozen like every column but the void's by
 --    receipt_guard's to_jsonb test) and vat_withheld_account_id (the account the entry's line 2 debits, read at recording from the

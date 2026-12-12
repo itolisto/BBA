@@ -2,7 +2,7 @@
 -- sales (sales.rec). Implements: BR-SAL-035 as revised (a withholding at most the IVA agents' rate times its sale's IVA, rounded half
 -- up, never above that IVA), UC-SAL-009 E16 (`SAL_VAT_WITHHOLDING_ABOVE_RATE`, the application's check before this backstop).
 --
--- sale_receipts_hold is restated (CREATE OR REPLACE) from its newest text, V20261211250200__sal_receipt_vat_withheld; only its last
+-- sale_receipts_hold is restated (CREATE OR REPLACE) from its newest text, V20261212005200__sal_receipt_vat_withheld; only its last
 -- check changes: the live withholding of a sale is at most round_half_up(vat_total x 1 500 / 10 000), the rate of 15 % in force from
 -- 2026-01-01 (tax's DatedWithholdingParameters.VAT_WITHHOLDINGS, BR-TAX-011, a-39 a provisional). The legal parameters have no store
 -- yet (ADR-0012), so the rate is written here, for every date; a new dated rate restates this function in the same change and must
@@ -11,7 +11,7 @@
 -- Integer arithmetic on non-negative cents:(v x 1 500 + 5 000) div 10 000 is the half-up rounding the application uses. The function's trigger and callers
 -- (receipt_application_check_tg, receipt_check for a receipt back to CONTABILIZADO, V20261127140100) are unchanged.
 --
--- The agent mark on customer (V20261211250100, whose header says "not a sensitive change") is a sensitive change since the same review
+-- The agent mark on customer (V20261212005100, whose header says "not a sensitive change") is a sensitive change since the same review
 -- (BR-CLI-004, BR-CLI-017 as revised): that is the application's approval round, which no database object enforces for any customer
 -- field, so nothing changes in the schema for it.
 

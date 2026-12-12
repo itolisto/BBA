@@ -3,7 +3,7 @@
 -- marked a withholding agent and ACTIVO, so a mark set or changed waits for its approval round, BR-CLI-004, before any receipt
 -- withholds), UC-SAL-009 E14 (`SAL_VAT_WITHHOLDING_NOT_AGENT` with the customer's `status`, the application's check before this one).
 --
--- receipt_insert_check is restated (CREATE OR REPLACE) from its newest text, V20261211250200__sal_receipt_vat_withheld; only the
+-- receipt_insert_check is restated (CREATE OR REPLACE) from its newest text, V20261212005200__sal_receipt_vat_withheld; only the
 -- agent's clause changes: the customer is also `ACTIVO`, read after taking it FOR SHARE (the application holds it FOR NO KEY UPDATE
 -- already, so the lock adds no wait for it; a direct writer's concurrent change of the customer waits for this receipt). A receipt
 -- without a withholding still does not depend on the customer's status (BR-SAL-017). The trigger and the grants are unchanged.

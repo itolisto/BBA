@@ -126,6 +126,7 @@ What it reads and writes in other modules, through their `api` only (`backend/CL
 
 - Issue:
   - 0. **Slice 15a** (2026-12-07): for a conversion (`quoteId`), the quote `FOR NO KEY UPDATE` by a statement of its own, then read again by the next one ("The quotes", "Lock order").
+  - 0b. **Slice 14f stage 3** (BR-SAL-034): the advances the sale applies, `FOR NO KEY UPDATE` in id order (`SaleAdvances.lock`, with their live applications read by the next statement), before the customer: a void locks its sale and then its customer, so an advance, itself a sale, keeps that order (the 14f list put them after the customer). The database's deferred `sale_advance_holds` takes the same lock at commit, and an advance's void reads the live applications under its own lock.
   1. The customer: `FOR NO KEY UPDATE` for a credit sale (`Customers.lock`), `FOR SHARE` for a cash sale (`Customers.share`, so a company's consumer-final and cash sales never queue on one row).
   2. The branch and the other dimensions, `FOR SHARE`.
   - 2b. **Slice 12a stage 2b** (2026-12-02): the service products the sale names, `FOR SHARE` in id order (`inventory.api.Products.shareServices`), right after their plain read, so a service's kind cannot change before the commit (BR-INV-010); the goods are not shared first but locked at step 6, since two sales sharing a good would each wait to upgrade the share. A kind change (UC-INV-005) locks one product `FOR UPDATE` and nothing else, so no cycle.
@@ -533,6 +534,7 @@ From prototype-scout, 2026-12-07 (V136; the last definition wins: `quoteAdd` is 
 | UC-SAL-021 | See a quote | `GET /api/v1/quotes/{id}` | `sale.read` | BR-SAL-030, BR-SAL-031, BR-APR-005 |
 | UC-SAL-006 | See the receivables aged by customer | `GET /api/v1/receivables` | `sale.read` | BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-PRL-034, BR-APR-005 |
 | UC-SAL-025 | See a customer's statement of account | `GET /api/v1/customers/{id}/account-statement` | `sale.read` + `receipt.read` | BR-SAL-032, BR-SAL-021, BR-CLI-005, BR-PRL-034, BR-APR-005 |
+| UC-SAL-026 | List customer advances | `GET /api/v1/customer-advances` | `sale.read` | BR-SAL-033, BR-SAL-034, BR-APR-005 |
 | UC-SAL-046 | See a contract's sales (21b) | `GET /api/v1/customer-contracts/{id}/sales` | `sale.read` | BR-BIL-012, BR-APR-005 |
 | UC-SAL-047 | See the payroll instalments (20f) | `GET /api/v1/payroll-instalments` | `sale.read` | BR-PRL-034, BR-CLI-005, BR-APR-005 |
 
@@ -574,6 +576,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 3. A line's `discount` is round half up(`discount × amount / subtotal`). The difference between their sum and the header discount goes on the line with the largest amount (the first of equals); no line's discount goes above its amount (BR-SAL-006).
 4. A line's net is `amount − discount`. Its `base` is round half up(`net × 10 000 / (10 000 + vatRate)`) and its `vat` the rest. For an exempt customer `base = net` and `vat = 0` (BR-SAL-005, BR-SAL-007).
 5. `total = subtotal − discount`, the sum of the nets. `base`, `vat`, `goodsBase` (the `PRODUCTO` lines) and `servicesBase` (the `SERVICIO` lines) are sums.
+6. **Slice 14f stage 3** (BR-SAL-034): a sale applying advances shares `advanceApplied` (the applications' sum, IVA included) over the lines' nets after the discount as step 3 shares the discount (each line's `advanceShare`), and the applied base (the applications' bases) over those shares the same way (`advance_base`, stored); a line's net is then `amount − discount − advanceShare` and `total = subtotal − discount − advanceApplied`. An application's base is round half up(`amount × the advance's base / its total`), kept between `amount −` the advance's IVA still unapplied and the advance's base still unapplied, so the last application takes what is left; its IVA is the rest. An advance's one line (`ANTICIPO`) is `amount`, quantity 1, its price the amount, and counts in `servicesBase` (provisional, a-63).
 
 **The balance of a sale** is its total less its collections. In 7b-1, before collections exist, a live `CREDITO` sale's balance is its total, and a `CONTADO` or `ANULADA` sale's is 0. **7b-2** (designed and built 2026-11-25): a live `CREDITO` sale's balance is its total less the applications of its `CONTABILIZADO` receipts, computed on each read and never stored (BR-SAL-017; "Entities", "The receipts"); a `CONTADO` or `ANULADA` sale's stays 0. A live credit sale whose balance is 0 reads "Pagada" in the web, beside its FEL state; there is no new status (the prototype has none). "Con saldo" (`open`, UC-SAL-001) means a live credit sale with a balance above 0.
 
@@ -611,6 +614,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `issuedBy` | `{ id, name }` |
 | `cashSession`, `cashTendered`, `change` | 7d: `{ id, number }` of the session that counts a `CASH` or `CARD` sale, else `null`; the cash tendered (cents) or `null`; `cashTendered − total` or `null` (computed, never stored; BR-POS-003). Tested under UC-POS-002 (TC-POS-002-07) |
 | `quote` | Revision 15a: `{ id, number }` of the quote the sale converts (BR-SAL-031), else `null`; the sale's page links to it (tested in TC-SAL-003-42) |
+| `kind`, `advanceApplied`, `advanceBalance`, `advanceApplications` | Slice 14f stage 3 (BR-SAL-033, BR-SAL-034): `VENTA` or `ANTICIPO`; the applied sum (cents, 0 when none); an advance's balance (its total less its live applications, 0 once voided; absent on a `VENTA`); the detail's applications: on a sale the advances it applies `[{ saleId, number, saleDate, status, amount, base, vat }]`, on an advance the sales that applied it (live and voided, each with its status). Each line of the detail also carries `advanceShare` |
 | `voidReason`, `voidRequestedAt`, `voidRequestedBy`, `voidedAt`, `voidedBy` | `voidRequestedBy` and `voidedBy` `{ id, name }` (`voidedBy` `null` for a rejection by the worker); `null` until set |
 
 The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lineNo, product: { id, code, name, unit, kind, active }, description, quantity, listPrice, unitPrice, amount, discount, base, vat, cost }]` in `lineNo` order. `cost` is `null` without `stock_cost.read` (as the stock's values, UC-INV-001) and for a `SERVICIO`. **7b-2:** the detail also adds `receipts`, `[{ id, number, status, receiptDate, form, reference, amount }]`: the receipts applied to the sale in any status, newest receipt date first (then number), `amount` the part applied to this sale; `null` when the session does not hold `receipt.read` (the sales profiles see the balance, not the receipts; the pattern of UC-PAY-002's `payments`), `[]` when there are none.
@@ -746,11 +750,13 @@ The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lin
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-SAL-005, BR-SAL-010, BR-SAL-017, BR-SAL-023, BR-SAL-024, BR-SAL-031, BR-APR-005
+**Rules:** BR-SAL-005, BR-SAL-010, BR-SAL-017, BR-SAL-023, BR-SAL-024, BR-SAL-031, BR-SAL-033, BR-SAL-034, BR-APR-005
 
 **Prototype:** `verVenta` L3115. Deliberate differences: the parity table "Facturación y Ventas".
 
 **Counts:** none.
+
+**Slice 14f stage 3** (2026-12-11, BR-SAL-033, BR-SAL-034): the page shows the sale's `kind`; a sale applying advances "Anticipos aplicados" (each advance's number, date, amount, base and IVA) and its lines' advance share; an advance its balance and the sales that applied it, each with its status. Tested by TC-SAL-003-77 and TC-SAL-003-78.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -876,7 +882,7 @@ After the commit the request asks the certifier. The sale becomes `CERTIFICADO`,
 - An `audit_event` `sale.issue` (INFO) with: the number; the customer's code; the receiver's NIT (or CUI) and its kind (`receiverIdKind`, T-AR); the sale date; the condition; the total, discount, base and IVA; the number of lines; the branch's and the dimensions' codes; the bank account (or `CASH`); the entries' numbers. The lines are summarised, not copied.
 - Then `sale.certify` (INFO, with the DTE's UUID, series and number) or `sale.reject` (WARNING, with the certifier's code), and the ledger's `journal_entry.post` for each entry.
 
-**Rules:** BR-SAL-031, BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-INV-017, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-POS-011, BR-POS-012, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-BIL-012, BR-PRL-034
+**Rules:** BR-SAL-031, BR-SAL-033, BR-SAL-034, BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-INV-017, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-POS-011, BR-POS-012, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-BIL-012, BR-PRL-034
 
 **Prototype:** `VISTAS.pos` L1421 with its wrappers L3874, L7002, L7219, and `cobrar` L7221 → `registrarVenta29` L7006 (bound at L7007); `precioAplicable` L902-909. Deliberate differences: the parity table "Nueva venta".
 
@@ -889,6 +895,8 @@ After the commit the request asks the certifier. The sale becomes `CERTIFICADO`,
 **Revision 12d (the user's approved list of 2026-12-07; built 2026-12-07, stage 3; BR-SAL-023, BR-SAL-024, BR-SAL-006 as revised, BR-AUTH-011):** each line's list price is its price at the sale's branch (`Products.salePrices`, BR-INV-024), and its unit price when none is sent (A9). A line whose unit price differs from it names a supervisor's co-signature (`lines[n].priceCosignatureId`), and a manual discount above 0 names one for the sale (`discountCosignatureId`), each asked by the seller through UC-AUTH-015 just before; without one E21, and a proof not usable E22 or E23. The proofs are consumed at step 8, before the number is taken, and come back unused if the transaction rolls back. A sale counted in a cash session whose customer is an associate takes the associate discount at the company's rate (A12; since T-PRICE stage 5 the segment's, see below). `discountKind` (`NONE`, `MANUAL`, `ASSOCIATE`) and `associateRate` are stored and answered; the audit `sale.issue` gains `discountKind`, `associateRate` and `cosignedLines`.
 
 **Revision T-PRICE stage 5 (the user's answers of 2026-12-08; BR-SAL-024, BR-SAL-006, BR-POS-004 as revised):** the associate discount becomes the discount of the customer's segment (A12). `discountKind` gains `SEGMENT`, answered with `discountSegment` (`SOCIO`, `EMPLEADO` or `INSTITUCIONAL`) and `segmentRate`; `ASSOCIATE` stays on the sales issued before, with its `associateRate`; the audit `sale.issue` gains `discountSegment` and `segmentRate`. A credit sale to a SOCIO is counted in its issuer's open cash session whatever its discount (E18 as revised; `cash.operate` is checked after E6). The decision is one function of the server, `segmentDiscountOf` (`SegmentDiscount.kt`): the customer's segment, whether the sale is counted in a session, and the rate in force (UC-INV-027); a rate of 0 takes none (Claude's choice, BR-SAL-024). No posting changes. The below-cost warning is not a sale's (BR-INV-026: only when a price is set).
+
+**Slice 14f stage 3** (2026-12-11, BR-SAL-033, BR-SAL-034, BR-SAL-005 as widened, conflict #20; a-63 a provisional): a customer's advance is a sale of kind `ANTICIPO` with its own invoice (A18), and a later sale of the customer may apply its balance, its invoice being for what is left (A19, E29, E30). Tested by TC-SAL-003-77..81.
 
 **Lock order:** as "Entities", "Lock order", "Issue".
 
@@ -1104,6 +1112,20 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 |---|---|---|
 | 1 | System | A `contractId` that is not a contract of the sale's customer, a customer not `INSTITUCIONAL`, a contract not in force on the sale's date, or a line's `contractLineId` that is not a line of that contract in force on that date (or with no rate on it): `422` with `params.contract` (its reference) and, for a line, `params.line` (1-based); nothing is written, the number is not taken. A `contractLineId` with no `contractId` is `400` `lines[n].contractLineId` `NOT_ALLOWED_VALUE` (E2). Tested by TC-SAL-046-03 |
 
+**E29: Above an advance's balance** (at Step 4) `SAL_ADVANCE_ABOVE_BALANCE` (BR-SAL-034) (slice 14f stage 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Under the advances' lock, an application above its advance's balance (its total less its live applications): `422` with `params.line` (the application, 1-based), `params.advance` (its number) and `params.available` (cents); no number is taken. The database's `sale_advance_holds` refuses it too (TC-SAL-003-81) |
+| 2 | Web | "Aplicar anticipo" offers each advance with its balance as the most it takes; when refused, says what is available and reads the advances again |
+
+**E30: The advance cannot be applied** (at Step 4) `SAL_ADVANCE_NOT_APPLICABLE` (BR-SAL-033, BR-SAL-034) (slice 14f stage 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` with `params.reason`: `ADVANCE_SALE` (an advance applying advances, checked first), else, under the advances' lock, with `params.line` and `params.advance`: `OTHER_CUSTOMER` (another customer's advance), `NOT_CERTIFIED` (not `EMITIDA` and `CERTIFICADO`: pending, in cancellation or voided) or `LATER_DATE` (dated after the sale). An id that is not an advance of the company answers E3 (`REFERENCE_NOT_FOUND` on `advanceApplications[n].advanceSaleId`) |
+| 2 | Web | Offers only the customer's open, certified advances dated on or before the sale (UC-SAL-026) |
+
 #### Alternative Flows
 
 **A1: The certifier is unreachable or times out** (at Step 13) (BR-SAL-010, BR-SAL-011)
@@ -1235,6 +1257,26 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 | 1 | System | A `CREDITO` sale to a `SOCIO` customer inserts its default instalment plan (`sale_payroll_plan`: 5 instalments, the first period the first pay period that ends after the sale date) in the sale's transaction; whether the employee code matches an `ACTIVO` labour file is read when deductions are due (UC-SAL-047), not here. A later plan is UC-SAL-048's |
 | 2 | System | E7's credit check reads the customer's balance less the live payroll deductions of its sales (BR-CLI-005 as revised), the same figure C-005 now holds. Tested by TC-SAL-047-02, TC-SAL-047-03 |
 
+**A18: A customer's advance** (at Steps 1 to 9) (BR-SAL-033, BR-SAL-014, BR-POS-004) (slice 14f stage 3, backend built 2026-12-11)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On "Nueva factura" chooses "Anticipo": a customer other than the consumer final, a description and an amount (IVA included), paid in cash (Caja, card, mixed or a bank account) |
+| 2 | Web | Sends `kind: "ANTICIPO"`, `condition: "CONTADO"` and one line `{ description, amount }` |
+| 3 | System | E2 refuses `kind` off `VENTA`/`ANTICIPO`, and for an advance: `CREDITO` on `condition`, a `discount`, `discountCosignatureId`, `quoteId` or `advanceApplications` (each `NOT_ALLOWED_VALUE`), more than one line (`lines` `OUT_OF_RANGE`), a line's `productId`, `fixedAssetId`, `quantity`, `unitPrice` or `priceCosignatureId` (`NOT_ALLOWED_VALUE`), its `description` or `amount` missing (`REQUIRED`, the amount 1 to the sale's maximum); the consumer final's advance (`kind` `NOT_ALLOWED_VALUE`, BR-SAL-033). A non-advance line with `amount` is `NOT_ALLOWED_VALUE` |
+| 4 | System | Prices the one line at its amount with no discount, the segment's none either; its base counts as a service. The entry debits the money as any cash sale and credits its base to the `CUSTOMER_ADVANCES` role's account (E10 names the role when it has none) and its IVA to `VAT_DEBIT`'s; concept "Anticipo VTA-…". No stock, no cost entry, no receivable; it is certified as any sale and counted in the issuer's session when received in Caja, by card or mixed |
+
+**A19: A sale applies the customer's advances** (at Steps 4 to 9) (BR-SAL-034, BR-SAL-005, BR-SAL-006, BR-SAL-014) (slice 14f stage 3, backend built 2026-12-11)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On "Nueva factura", for a customer with an open advance, "Aplicar anticipo": picks advances and the amount of each (at most its balance) |
+| 2 | Web | Sends `advanceApplications: [{ advanceSaleId, amount }]` (1 to 10, each advance once) |
+| 3 | System | E2: an empty list or more than 10 (`OUT_OF_RANGE`), an advance twice (`NOT_UNIQUE`), an amount off 1 to the maximum, on an asset sale (`NOT_ALLOWED_VALUE`). Locks the advances ("Lock order", 0b); an id that is not an advance of the company is E3; E30, E29 |
+| 4 | System | Splits each application in its advance's proportion, shares the sum and its base over the lines ("Money and quantities", 6); the applied sum must leave a balance of at least 1 cent (`advanceApplications` `OUT_OF_RANGE` with `max`); `total` is the balance, the credit limit and the consumer-final limit counting it |
+| 5 | System | The entry: the money's lines (the balance), then the applied base debited to `CUSTOMER_ADVANCES`'s account ("Anticipos aplicados"), each line's sales account credited its base plus its applied base, `VAT_DEBIT` the balance's IVA; the entry's total is the balance plus the applied base. The applications are written with the sale; its DTE discounts each item by its discount and advance shares |
+| 6 | System | Its void or rejection (UC-SAL-004) gives the applications back; the advance's balance is read at once (UC-SAL-002, UC-SAL-026) |
+
 #### API Endpoint
 
 `POST /api/v1/sales`: synchronous. The certification is attempted after the commit within the same request, with a timeout of 10 seconds (a setting); A1 covers the rest.
@@ -1255,6 +1297,7 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 - `lines` (1 to 50): each `{ productId, description, quantity, unitPrice }`, as E2 says; `unitPrice` optional (A9). The lines are numbered by their order in the array.
 - 12d: `discountCosignatureId` (the manual discount's proof) and `lines[n].priceCosignatureId` (a line off its list price), each from UC-AUTH-015.
 - 12d, the answer: `discountKind`, `associateRate` (null unless `ASSOCIATE`) and `discountAuthorization` (`{ cosigner { id, name }, reason, authorizedAt }`, or null); each line's `priceAuthorization` likewise.
+- Slice 14f stage 3: `kind` (optional, `VENTA` by default, or `ANTICIPO`, A18; an advance's one line is `{ description, amount }`) and `advanceApplications` (optional, A19: 1 to 10 `{ advanceSaleId, amount }`); the answer carries `kind`, `advanceApplied`, `advanceBalance` and `advanceApplications`.
 
 **Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
 
@@ -1275,7 +1318,7 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 
 The sale entry: line 1 debits the receivables account 1100000, line 2 credits the sales account 526148, line 3 credits it 455995, line 4 credits the IVA debit account 117857. The cost entry debits `COST_OF_SALES` 312000 and credits `INVENTORY` 312000.
 
-**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_SALE` (422, revision 12a-2, built), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `SAL_CUSTOMER_NOT_ACTIVE` (422), `SAL_CREDIT_NOT_ALLOWED` (422), `SAL_CREDIT_LIMIT_EXCEEDED` (422), `SAL_EXEMPTION_EXPIRED` (422), `SAL_FINAL_CONSUMER_LIMIT` (422), `SAL_SYSTEM_ACCOUNT_MISSING` (422), `SAL_CUSTOMER_ACCOUNT_NOT_ALLOWED` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `INV_INSUFFICIENT_STOCK` (422), `INV_MOVEMENT_BEFORE_LAST` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401); 7d: `POS_SESSION_REQUIRED` (409); slice 12a stage 2b: `INV_PRODUCT_KIND_CHANGED` (409); 12d: `SAL_PRICE_COSIGNATURE_REQUIRED` (422), `SAL_COSIGNATURE_INVALID` (422), `SAL_LIST_PRICE_CHANGED` (409).
+**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_SALE` (422, revision 12a-2, built), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `SAL_CUSTOMER_NOT_ACTIVE` (422), `SAL_CREDIT_NOT_ALLOWED` (422), `SAL_CREDIT_LIMIT_EXCEEDED` (422), `SAL_EXEMPTION_EXPIRED` (422), `SAL_FINAL_CONSUMER_LIMIT` (422), `SAL_SYSTEM_ACCOUNT_MISSING` (422), `SAL_CUSTOMER_ACCOUNT_NOT_ALLOWED` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `INV_INSUFFICIENT_STOCK` (422), `INV_MOVEMENT_BEFORE_LAST` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401); 7d: `POS_SESSION_REQUIRED` (409); slice 12a stage 2b: `INV_PRODUCT_KIND_CHANGED` (409); 12d: `SAL_PRICE_COSIGNATURE_REQUIRED` (422), `SAL_COSIGNATURE_INVALID` (422), `SAL_LIST_PRICE_CHANGED` (409), `SAL_ADVANCE_ABOVE_BALANCE` (422, slice 14f), `SAL_ADVANCE_NOT_APPLICABLE` (422, slice 14f).
 
 #### Test Cases
 
@@ -1368,6 +1411,12 @@ The simulated certifier is told what to do per test: succeed (the default), reje
 | TC-SAL-003-74 | The database keeps a mixed sale's shape, whoever writes (BR-POS-012) | A mixed and a Caja sale | As the owner role: a mixed sale copied with parts off the total, with a part of 0, a Caja sale with parts, a mixed sale with no reference, a mixed sale on the Caja sale's entry, a copy of the mixed sale with an entry of its own whose lines 1 and 2 swap the cash and card debits, the parts changed | Each refused (`sale_mixed_payment_ck`, `BR-POS-011`, the card part's role at the insert, `sale_entry_agrees` at the commit, `sale_guard`); the same copy with its entry's debits as posted is accepted | | api |
 | TC-SAL-003-75 | "Mixto" at the counter (BR-POS-012, A15; slice 15b stage 3) | The seeded cashier with a session at 0101 | Twice AB-002 (Q10.00), "Mixto", the reference, issue with no cash; then Q6.00 in cash | Refused on the page ("Escriba un monto en efectivo mayor que cero y menor que el total; la tarjeta cubre el resto."); then "Tarjeta" Q 4.00 shown, issued, the expected cash Q 6.00; the sale `MIXED` 600 and 400 with its reference, the session's cash sales 600 and card sales 400; the sale's page shows both parts | Voided afterwards; the session closed balanced | e2e |
 | TC-SAL-003-76 | "Revisar precio" from the counter (A11 step 5, G-43) | The administrator (every code) with a session at 0101; the seeded cashier with one too | AB-002 in the ticket; "Revisar precio"; then the cashier's counter | A new tab on "Fijación de precios" at 0101, filtered by AB-002, with "Fijar precio" of AB-002 open; the ticket unchanged; the cashier (no `sale_price.update`) sees no "Revisar precio" | Both sessions closed balanced; nothing is saved | e2e |
+| TC-SAL-003-77 | An advance with its own invoice (A18, BR-SAL-033) | `CUSTOMER_ADVANCES` set; a credit customer; a SOCIO at 5 % | An advance of Q112.00 in Caja; one to the SOCIO | `201`, certified | `kind` `ANTICIPO`, base Q100.00 as a service, IVA Q12.00, `advanceBalance` Q112.00; the entry Dr cash, Cr the role's account Q100.00, Cr IVA; no stock, no cost entry, no receivable; the audit's `kind`; the SOCIO's at face, no discount | api |
+| TC-SAL-003-78 | A sale applies an advance (A19, BR-SAL-034, UC-SAL-004 E19) | An advance of Q112.00 | A credit sale of Q224.00 applying Q112.00; the advance's void; the sale's void; the advance's void again | `201`; `409 SAL_ADVANCE_APPLIED`; `200`; `200` | The sale's total Q112.00, base Q100.00, line `advanceShare` Q112.00; the entry Dr receivables Q112.00, Dr the role Q100.00, Cr sales Q200.00, Cr IVA Q12.00, total Q212.00; the receivable Q112.00; the advance's balance 0 then Q112.00 again; `params.sales` the sale's number; no drift | api |
+| TC-SAL-003-79 | Partial applications (A19, E29) | An advance of Q112.00 | Q50.00 applied; Q62.01; Q62.00; then a two-line sale applying a second advance whole | `201`; `422 SAL_ADVANCE_ABOVE_BALANCE`; `201`; `201` | Bases Q44.64 and Q55.36 (the last takes what is left), IVA Q5.36 and Q6.64; `available` Q62.00 with `line` 1; the shares Q74.67 and Q37.33 | api |
+| TC-SAL-003-80 | The refusals (E2, E3, E10, E30) | An advance; another customer; a pending advance | Each wrong body of A18 and A19; a sale or an unknown id applied; the full total applied; an advance applying one; another customer's; an earlier sale; a pending advance; the role cleared | `400` with the field codes; `422` with `reason` `ADVANCE_SALE`, `OTHER_CUSTOMER`, `LATER_DATE`, `NOT_CERTIFIED`; `422 SAL_SYSTEM_ACCOUNT_MISSING` | Only three sales issued; the balance unchanged | api |
+| TC-SAL-003-81 | The database keeps an advance, its applications and their entries (BR-SAL-033, BR-SAL-034) | An advance, a sale applying part of it, a mixed sale applying part of it, a plain sale, another customer's advance, a quote | As the owner role, copies of the advance and the sales breaking each check and raise of `V20261212005600` (the kinds, amounts, split, totals, lines, the advance's asset, discount and quote arms, the role's line, the entry's applied base both ways and total and a mixed sale's line 3, the application's checks, guard and truncate, the applications' numbering, sums and customer, a pending cancellation and a void of an applied advance, two copies above its total); the arms other checks reach first are named in the test | Each refused, naming its check | An exact copy passes to its deferred checks; the advance unchanged; the application role cannot update or delete an application | api |
+| TC-SAL-003-82 | A mixed sale applies an advance (A15, A19; BR-SAL-034) | An advance; the roles of the cash, the card and the advances | A cash sale of the advance's customer paid part in cash and part by card, applying the whole advance | `201` | Lines 1 and 2 the cash and the card, line 3 the advances' base, then the sales and the balance's IVA; the advance used up; no drift | api |
 | TC-SAL-003-69 | An authorisation requested, approved and invoiced on screen (slice 19c, A14; with TC-AST-011-16) | An asset of the spec's own; the accountant and the finance manager | Request at Q4,500.00; the page "Factura de activos fijos" with no authorisation in force; approve; the customer, the branch, the asset (the price starts at Q4,500.00), Q4,000.00 then Q5,000.00; "Emitir factura de activos", confirm | "No hay activos con una autorización de venta vigente"; "El precio no puede ser menor que el autorizado"; the sale's page shows the asset's code and no discount; the asset's page "Vendido" | The movement `APLICADO`; the finance manager voids the sale in `finally` | e2e |
 
 
@@ -1404,7 +1453,7 @@ A refused cancellation returns the sale to `CERTIFICADO`. An unreachable certifi
 - On credit, `customer_balance` lowered by the total.
 - `audit_event` `sale.void_request` (WARNING, with the number and the reason) and `sale.void` (CRITICAL, with the number, the reason, the reversals' numbers and the DTE's cancellation), and the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-SAL-001, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013, BR-AST-019, BR-BIL-011, BR-PRL-034
+**Rules:** BR-SAL-001, BR-SAL-033, BR-SAL-034, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013, BR-AST-019, BR-BIL-011, BR-PRL-034
 
 **Prototype:** `anularVenta` L1018 with `pedirAnular` L1772, unreachable from the live screen. Deliberate differences: the parity table "Anular venta".
 
@@ -1550,6 +1599,13 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 | 1 | System | Checked beside E6, under the sale's lock: a live `sale_payroll_deduction` (an approved payroll run's, not released) applies to the sale, so `409`; nothing changes and the certifier is not asked. The run's void (UC-PRL-025) releases it first. The database's sale-void guard refuses it too, as it refuses a sale with a receipt applied. Tested by TC-SAL-048-04 |
 | 2 | Web | Says the sale has payroll deductions ("Cuotas de nómina") and names the run |
 
+**E19: A live sale applies the advance** (at Step 4) `SAL_ADVANCE_APPLIED` (BR-SAL-033, BR-SAL-034) (slice 14f stage 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Beside E6, under the sale's lock (an applying sale locks its advances first): an advance some `EMITIDA` sale applies: `409` with `params.sales` (their numbers); nothing changes and the certifier is not asked. The applying sale's void frees it; the database's `sale_advance_holds` refuses a void request on an applied advance too (TC-SAL-003-81). Tested by TC-SAL-003-78 |
+| 2 | Web | Says which invoices apply the advance |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -1640,9 +1696,11 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-REP-002, BR-INT-001, BR-SAL-011, BR-APR-005
+**Rules:** BR-REP-002, BR-INT-001, BR-SAL-011, BR-SAL-033, BR-APR-005
 
 **Prototype:** `salesBook` L5289 (mapped at L5372, wrapper L6091-6092), `salesBookRender` L5294 (rows L5298, columns L5301, footer L5303). Deliberate differences: the parity table "Libro de Ventas".
+
+**Slice 14f stage 3** (2026-12-11, BR-SAL-033): an advance is a row of the book as any certified sale, its base among the services; a sale applying advances is a row of its own DTE's amounts, the balance only (the advance's IVA was booked on the advance's own row).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -3503,6 +3561,75 @@ Every refusal changes nothing and takes no number.
 | TC-SAL-025-05 | The plans at volume | 6 000 credit sales and receipts of 40 customers, 600 returns | The movements over a year; the open documents | Under 12 ms each | `sale_credit_customer_idx` and `receipt_customer_idx` | api (volume) |
 | TC-SAL-025-07 | On screen (A2, A4) | A fresh credit sale to the seeded credit customer, part of it collected by transfer | "Estado de cuenta" on the customer's aging row; "Descargar CSV" | The statement of the customer | The four tiles and the closing row equal the API's answer; the sale a charge of its total, the receipt a credit with its running balance; the sale open for the rest with 0 days past due; the receipt's number opens its page; the file `estado-de-cuenta-cliente-{from}-{to}.csv` | e2e |
 
+### UC-SAL-026: List customer advances
+
+**Goal:** A reader sees a customer's advances with what each still holds, to apply one on a sale or follow them.
+
+**Description:** Designed and built with slice 14f stage 3 (2026-12-11, BR-SAL-033, BR-SAL-034). The advances (sales of kind `ANTICIPO`, UC-SAL-003 A18) of the company, each with what its live applications took (those of a sale still `EMITIDA`) and its balance. "Nueva factura" reads it for its customer when it offers "Aplicar anticipo" (UC-SAL-003 A19).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader (holder of `sale.read`) |
+| Trigger | "Aplicar anticipo" on "Nueva factura" (UC-SAL-003 A19) |
+
+**Preconditions:** Permission `sale.read`.
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-SAL-033, BR-SAL-034, BR-APR-005
+
+**Prototype:** V231's advances are receipts of a kind of their own (the 14f list, decision 1: not taken).
+
+**Counts:** none: an offset list with `hasNext`; the open advances of one customer are few, the company's at most its advances of a range.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/customer-advances?customerId=&open=&from=&to=&sort=&page=&size=` |
+| 2 | System | Validates the query (E2) and, in one read-only transaction, reads the company's advances: by default the open ones (`open=true`: `EMITIDA` with a balance above 0), with `open=false` all of them, of the customer named, dated `from`..`to`; each with its live applications summed |
+| 3 | System | Answers `200` with `items` `[{ id, number, saleDate, customer { id, code, legalName }, description, status, felStatus, total, applied, balance }]` sorted by `saleDate` (default ascending), or `number`, then the id, and `hasNext` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 1) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `sale.read`: `403` |
+
+**E2: A bad query** (at Step 2) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A `customerId` that is not an id, `open` not `true` or `false`, a malformed date, or an unknown parameter: `400 QUERY_PARAM_INVALID` naming it; a sort field off `saleDate` and `number`: `400 SORT_FIELD_INVALID` |
+
+#### Alternative Flows
+
+**A1: Another company's customer** (at Step 2) (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A `customerId` of another company, or of none, finds nothing: `200` with no items |
+
+#### API Endpoint
+
+`GET /api/v1/customer-advances` (`listCustomerAdvances`): `@RequiresPermission("sale.read")`. Query `customerId`, `open` (default `true`), `from`, `to`, `sort` (`saleDate`, `number`; default `saleDate`), `page`, `size`.
+
+**Sample Response** `200`
+
+```json
+{ "items": [ { "id": "…", "number": "VTA-2026-000041", "saleDate": "2026-12-11", "customer": { "id": "…", "code": "CLI-2026-000012", "legalName": "Seguridad Integral, S.A." }, "description": "Anticipo contrato 2027", "status": "EMITIDA", "felStatus": "CERTIFICADO", "total": 11200, "applied": 1000, "balance": 10200 } ], "hasNext": false }
+```
+
+**Error codes:** `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-026-01 | The list (BR-SAL-033, BR-SAL-034; E1, E2) | Three advances of two customers, one used up and one partly applied | The default; `open=false`; `customerId`; `sort=-number`; a range; `sort=total`; `open=maybe`; without `sale.read`; the partial sale voided | `200` each; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID`; `403` | The open ones by date, then number; `applied` and `balance`; the used-up one only with `open=false`; the balance back after the void | api |
+
 ### UC-SAL-046: See a contract's sales
 
 **Goal:** A reader sees what has been billed on a service contract: each sale that names it, its period and its balance.
@@ -3797,6 +3924,7 @@ Departures of the web, for the user:
 | UC-SAL-023 | Implemented (backend and web) 2026-12-07 (slice 15a stages 1 and 3; the e2e spec `sales.quotes.spec.ts` written, not run) |
 | UC-SAL-024 | Implemented (backend and web) 2026-12-07 (slice 15a stages 1 and 3; the e2e spec `sales.quotes.spec.ts` written, not run) |
 | UC-SAL-025 | Implemented (backend and web) 2026-12-07 (slice 15a stages 2 and 3; the e2e spec `sales.statement.spec.ts` written, not run) |
+| UC-SAL-026 | Backend implemented 2026-12-11 (slice 14f stage 3); "Nueva factura" reads it from stage 4 |
 | UC-SAL-046 | Designed (slice 21b / 20f, 2026-12-11) |
 | UC-SAL-047 | Designed (slice 21b / 20f, 2026-12-11) |
 | UC-SAL-048 | Designed (slice 21b / 20f, 2026-12-11) |
@@ -3888,8 +4016,8 @@ Departures of the web, for the user:
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-SAL-001..013 (UC-SAL-011 also with `bank.read` and `bank.reconcile`), UC-SAL-020..025 (UC-SAL-025 also with `receipt.read`), UC-SAL-046..048 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-SAL-001..013, UC-SAL-020..025, UC-SAL-046..048 |
+| `AUTH_FORBIDDEN` | 403 | UC-SAL-001..013 (UC-SAL-011 also with `bank.read` and `bank.reconcile`), UC-SAL-020..026 (UC-SAL-025 also with `receipt.read`), UC-SAL-046..048 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-SAL-001..013, UC-SAL-020..026, UC-SAL-046..048 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-048 |
 | `FIN_EXPORT_TOO_LARGE` | 422 | UC-SAL-005 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-011 |
@@ -3911,8 +4039,11 @@ Departures of the web, for the user:
 | `TRE_STATEMENT_STATUS_INVALID` | 409 | UC-SAL-011 (10a-2) |
 | `PAGE_SIZE_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-046, UC-SAL-047 |
 | `POS_SESSION_REQUIRED` | 409 | UC-SAL-003, UC-SAL-009 (7d, built; BR-POS-004) |
-| `QUERY_PARAM_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020, UC-SAL-025, UC-SAL-046, UC-SAL-047 |
+| `QUERY_PARAM_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020, UC-SAL-025, UC-SAL-026, UC-SAL-046, UC-SAL-047 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-SAL-002, UC-SAL-004, UC-SAL-008, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-021, UC-SAL-023, UC-SAL-024, UC-SAL-025, UC-SAL-046, UC-SAL-048 |
+| `SAL_ADVANCE_ABOVE_BALANCE` | 422 | UC-SAL-003 (E29, 14f) |
+| `SAL_ADVANCE_APPLIED` | 409 | UC-SAL-004 (E19, 14f) |
+| `SAL_ADVANCE_NOT_APPLICABLE` | 422 | UC-SAL-003 (E30, 14f) |
 | `SAL_CERTIFIER_NOT_CONFIGURED` | 503 | UC-SAL-003, UC-SAL-004 |
 | `SAL_CONTRACT_NOT_IN_FORCE` | 422 | UC-SAL-003 (E28, 21b, designed) |
 | `SAL_PAYROLL_PLAN_INVALID` | 422 | UC-SAL-048 (20f, designed) |
@@ -3940,7 +4071,7 @@ Departures of the web, for the user:
 | `SAL_SYSTEM_ACCOUNT_MISSING` | 422 | UC-SAL-003, UC-SAL-009 (`CASH`) |
 | `SAL_VOID_WINDOW_CLOSED` | 422 | UC-SAL-004 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
-| `SORT_FIELD_INVALID` | 400 | UC-SAL-001, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020, UC-SAL-046, UC-SAL-047 |
+| `SORT_FIELD_INVALID` | 400 | UC-SAL-001, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020, UC-SAL-026, UC-SAL-046, UC-SAL-047 |
 | `VALIDATION_FAILED` | 400 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-022, UC-SAL-023, UC-SAL-024, UC-SAL-048 |
 | `VERSION_CONFLICT` | 412 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024, UC-SAL-048 |
 | `VERSION_REQUIRED` | 428 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024, UC-SAL-048 |
@@ -3953,7 +4084,7 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `sale.read` | UC-SAL-001, UC-SAL-002, UC-SAL-006 (7b-2), UC-SAL-020, UC-SAL-021 (15a), UC-SAL-025 (15a, with `receipt.read`), UC-SAL-046 (21b), UC-SAL-047 (20f); the receivables balances on the customer screens (UC-CLI-001, UC-CLI-002, 7b-1) | `ADMIN`, `VENTAS_AUX`, `VENTAS_REV`, `COM_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR`; from 7d `CAJERO` |
+| `sale.read` | UC-SAL-001, UC-SAL-002, UC-SAL-006 (7b-2), UC-SAL-020, UC-SAL-021 (15a), UC-SAL-025 (15a, with `receipt.read`), UC-SAL-026 (14f), UC-SAL-046 (21b), UC-SAL-047 (20f); the receivables balances on the customer screens (UC-CLI-001, UC-CLI-002, 7b-1) | `ADMIN`, `VENTAS_AUX`, `VENTAS_REV`, `COM_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR`; from 7d `CAJERO` |
 | `sale.create` | UC-SAL-003, UC-SAL-022, UC-SAL-023, UC-SAL-024 (15a: quotes, the approved list) | `ADMIN`, `VENTAS_AUX`, `CONTADOR`; from 7d `CAJERO`; a cash sale in Caja, by card or mixed also needs an open cash session (`cash.operate`, BR-POS-004) |
 | `sale.void` | UC-SAL-004 (new with 7b-1) | `ADMIN`, `FIN_GER` |
 | `report.read` | UC-SAL-005 | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |

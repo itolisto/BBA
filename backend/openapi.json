@@ -394,6 +394,22 @@
         "required" : [ "at", "by", "kind" ],
         "type" : "object"
       },
+      "AdvanceApplicationRequest" : {
+        "properties" : {
+          "advanceSaleId" : {
+            "description" : "An EMITIDA, CERTIFICADO advance of the sale's customer dated on or before it",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "amount" : {
+            "description" : "Cents, IVA included; at most the advance's open balance",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "advanceSaleId", "amount" ],
+        "type" : "object"
+      },
       "AdvanceCancelRequest" : {
         "description" : "The body of UC-PAY-040",
         "properties" : {
@@ -7237,6 +7253,71 @@
         "required" : [ "code", "id", "name", "status" ],
         "type" : "object"
       },
+      "CustomerAdvanceCustomer" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "legalName" ],
+        "type" : "object"
+      },
+      "CustomerAdvanceResponse" : {
+        "description" : "UC-SAL-026: a customer's advance with its open balance (BR-SAL-033); cents",
+        "properties" : {
+          "applied" : {
+            "description" : "The live applications' sum",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balance" : {
+            "description" : "total - applied while EMITIDA, else 0",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/CustomerAdvanceCustomer"
+          },
+          "description" : {
+            "description" : "The advance line's description",
+            "type" : "string"
+          },
+          "felStatus" : {
+            "enum" : [ "PENDIENTE", "CERTIFICADO", "RECHAZADO", "ANULACION_PENDIENTE", "ANULADO" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "VTA-YYYY-NNNNNN",
+            "type" : "string"
+          },
+          "saleDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "EMITIDA", "ANULADA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "IVA included",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "applied", "balance", "customer", "description", "felStatus", "id", "number", "saleDate", "status", "total" ],
+        "type" : "object"
+      },
       "CustomerBatchCounts" : {
         "properties" : {
           "active" : {
@@ -13860,6 +13941,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/CleanupCandidate"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseCustomerAdvanceResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CustomerAdvanceResponse"
             },
             "type" : "array"
           },
@@ -21209,6 +21305,44 @@
         "required" : [ "monthlySalary", "reason", "validFrom" ],
         "type" : "object"
       },
+      "SaleAdvanceApplicationView" : {
+        "description" : "Slice 14f (BR-SAL-034): an advance a sale applies, or a sale that applies an advance; cents",
+        "properties" : {
+          "amount" : {
+            "description" : "IVA included",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "base" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "number" : {
+            "description" : "VTA-YYYY-NNNNNN",
+            "type" : "string"
+          },
+          "saleDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "saleId" : {
+            "description" : "The advance (on a sale) or the sale that applies it (on an advance)",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "The other sale's status: an application is live while the applying sale is EMITIDA",
+            "enum" : [ "EMITIDA", "ANULADA" ],
+            "type" : "string"
+          },
+          "vat" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "base", "number", "saleDate", "saleId", "status", "vat" ],
+        "type" : "object"
+      },
       "SaleAssetRef" : {
         "description" : "Slice 19c (BR-AST-017): the asset a line of an asset sale sold, its code and description as the sale copied them",
         "properties" : {
@@ -21367,6 +21501,11 @@
       },
       "SaleLineRequest" : {
         "properties" : {
+          "amount" : {
+            "description" : "Slice 14f (BR-SAL-033): an advance's line only, cents IVA included, with its required `description`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "description" : {
             "type" : [ "string", "null" ]
           },
@@ -21401,6 +21540,11 @@
       "SaleLineView" : {
         "description" : "One line of a sale (UC-SAL-002)",
         "properties" : {
+          "advanceShare" : {
+            "description" : "Slice 14f (BR-SAL-034): cents, IVA included, the line's share of the advances the sale applies; the line's net is its amount less its discount and this share",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "amount" : {
             "description" : "Cents",
             "format" : "int64",
@@ -21470,7 +21614,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "base", "discount", "lineNo", "listPrice", "quantity", "unitPrice", "vat" ],
+        "required" : [ "advanceShare", "amount", "base", "discount", "lineNo", "listPrice", "quantity", "unitPrice", "vat" ],
         "type" : "object"
       },
       "SalePerson" : {
@@ -21804,6 +21948,13 @@
       },
       "SaleRequest" : {
         "properties" : {
+          "advanceApplications" : {
+            "description" : "Slice 14f (BR-SAL-034): 1 to 10 advances of the customer the sale applies, each once",
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceApplicationRequest"
+            },
+            "type" : [ "array", "null" ]
+          },
           "branchId" : {
             "format" : "uuid",
             "type" : "string"
@@ -21843,6 +21994,11 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "kind" : {
+            "description" : "Slice 14f (BR-SAL-033): default VENTA; ANTICIPO is a customer's advance: CONTADO, one line `{ description, amount }`, no discount, quote or advance applied",
+            "enum" : [ "VENTA", "ANTICIPO" ],
+            "type" : [ "string", "null" ]
+          },
           "lines" : {
             "items" : {
               "$ref" : "#/components/schemas/SaleLineRequest"
@@ -21878,6 +22034,23 @@
       },
       "SaleResponse" : {
         "properties" : {
+          "advanceApplications" : {
+            "description" : "UC-SAL-002 and the writes only (slice 14f): on a sale the advances it applies, in order; on an advance the sales that apply it, oldest first; null in the list",
+            "items" : {
+              "$ref" : "#/components/schemas/SaleAdvanceApplicationView"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "advanceApplied" : {
+            "description" : "Slice 14f (BR-SAL-034): cents, IVA included, the advances the sale applies; its DTE and `total` are for the balance, `subtotal - discount - advanceApplied`",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "advanceBalance" : {
+            "description" : "Slice 14f (BR-SAL-033): an advance's open balance, its total less its live applications (0 once voided); null on a sale",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "assetSale" : {
             "description" : "Slice 19c (BR-AST-017): a sale of fixed assets (asset lines only, no discount, no quote, never in Caja, by card or at the counter: on credit or received on a bank account)",
             "type" : "boolean"
@@ -22014,6 +22187,11 @@
           "issuedBy" : {
             "$ref" : "#/components/schemas/SalePerson"
           },
+          "kind" : {
+            "description" : "Slice 14f (BR-SAL-033): VENTA, or ANTICIPO for a customer's advance with its own invoice",
+            "enum" : [ "VENTA", "ANTICIPO" ],
+            "type" : "string"
+          },
           "lineCount" : {
             "format" : "int32",
             "type" : "integer"
@@ -22083,7 +22261,7 @@
             "type" : [ "integer", "null" ]
           },
           "servicesBase" : {
-            "description" : "Cents: the bases of the SERVICIO lines",
+            "description" : "Cents: the bases of the SERVICIO lines and of an advance's line (slice 14f)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -22161,7 +22339,7 @@
             } ]
           }
         },
-        "required" : [ "assetSale", "balance", "base", "branch", "condition", "createdAt", "createdBy", "currency", "customer", "discount", "discountKind", "dueDate", "entry", "fel", "felStatus", "goodsBase", "id", "issuedBy", "lineCount", "number", "receiver", "saleDate", "servicesBase", "status", "stockDate", "subtotal", "total", "updatedAt", "vat", "vatExempt", "vatRate", "version" ],
+        "required" : [ "advanceApplied", "assetSale", "balance", "base", "branch", "condition", "createdAt", "createdBy", "currency", "customer", "discount", "discountKind", "dueDate", "entry", "fel", "felStatus", "goodsBase", "id", "issuedBy", "kind", "lineCount", "number", "receiver", "saleDate", "servicesBase", "status", "stockDate", "subtotal", "total", "updatedAt", "vat", "vatExempt", "vatRate", "version" ],
         "type" : "object"
       },
       "SaleReversalRef" : {
@@ -31489,6 +31667,81 @@
         },
         "summary" : "UC-ORG-004: Change an establishment",
         "tags" : [ "ORG" ]
+      }
+    },
+    "/api/v1/customer-advances" : {
+      "get" : {
+        "operationId" : "listCustomerAdvances",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Default `true`: the EMITIDA advances with a balance above 0; `false`: the others",
+          "in" : "query",
+          "name" : "open",
+          "schema" : {
+            "default" : true,
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Advance date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Advance date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`saleDate` (default) or `number`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseCustomerAdvanceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-026: List the customers' advances with their open balance",
+        "tags" : [ "SAL" ]
       }
     },
     "/api/v1/customer-batches" : {
