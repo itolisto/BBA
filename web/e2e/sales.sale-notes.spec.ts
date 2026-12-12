@@ -1,6 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
 import { headers, today } from './support/api';
-import { choose } from './support/inventory';
 import { openMenuEntry } from './support/menu';
 import { confirmDialog } from './support/purchase-orders';
 import { CREDIT_CUSTOMER, SALE_SERVICE, type SaleJson, customerByName, issueSale, money, saleOf, voidSales } from './support/sales';
@@ -22,6 +21,16 @@ interface NoteJson {
   readonly status: 'PENDIENTE' | 'AUTORIZADA' | 'RECHAZADA' | 'RETIRADA' | 'ANULADA';
   readonly version: number;
   readonly total: number;
+}
+
+/**
+ * Picks the note's reason. The select carries its hint under the field, so the centre of its form field falls on the hint and
+ * opens nothing; the click goes to the combobox (the select is never empty here: it starts at "Devolución de mercadería").
+ */
+async function chooseReason(page: Page, option: string): Promise<void> {
+  await page.getByTestId('note-reason-kind').getByRole('combobox').click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
 }
 
 /** A credit sale of [units] of the service to the seeded credit customer, as [page]'s user (the seller). */
@@ -128,7 +137,7 @@ test.describe('UC-SAL-036 Request a credit note', () => {
       // The refund goes to the sale's balance, the only form built.
       await expect(page.getByTestId('note-refund')).toContainText('Al saldo de la factura');
 
-      await choose(page, page.getByTestId('note-reason-kind'), 'Descuento posterior');
+      await chooseReason(page, 'Descuento posterior');
       await page.getByTestId('note-reason').getByRole('textbox').fill('Descuento por volumen pactado después de facturar');
       await page.getByTestId('line-amount').first().locator('input').fill('5.00');
       await expect(page.getByTestId('credit-total')).toHaveText('Q 5.00');
@@ -157,7 +166,7 @@ test.describe('UC-SAL-036 Request a credit note', () => {
     try {
       sale = await creditSale(page, 1);
       await page.goto(`/ventas/notas-de-credito-y-debito/nueva?venta=${sale.id}`);
-      await choose(page, page.getByTestId('note-reason-kind'), 'Descuento posterior');
+      await chooseReason(page, 'Descuento posterior');
       await page.getByTestId('note-reason').getByRole('textbox').fill('Más de lo que la línea permite');
       await page.getByTestId('line-amount').first().locator('input').fill('99999.00');
       await page.getByTestId('send-note').click();
@@ -198,7 +207,7 @@ test.describe('UC-SAL-038 Authorise a credit note', () => {
       expect((await saleOf(finance, sale.id)).balance).toBe(before - 500);
 
       // UC-SAL-041: the authoriser cannot void it (BR-APR-007); another person can, with a reason.
-      await expect(finance.getByTestId('void-note')).toBeDisabled();
+      await expect(finance.getByTestId('void-note').locator('button')).toBeDisabled();
       await finance.context().close();
       await admin.goto(`/ventas/notas-de-credito-y-debito/${note.id}`);
       await admin.getByTestId('void-note').click();

@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { headers, today } from './support/api';
+import { accountByCode, headers, today } from './support/api';
 import { openMenuEntry } from './support/menu';
 import { confirmDialog, pick } from './support/purchase-orders';
 import { CREDIT_CUSTOMER, customerByName, money } from './support/sales';
@@ -35,10 +35,7 @@ async function branchOf(page: Page, code: string): Promise<string> {
 }
 
 async function counterAccountId(page: Page): Promise<string> {
-  const answer = await page.request.get(`/api/v1/accounts?q=${COUNTER_ACCOUNT}&size=50`);
-  const found = ((await answer.json()) as { items: { id: string; code: string }[] }).items.find((item) => item.code === COUNTER_ACCOUNT);
-  if (!found) throw new Error(`account ${COUNTER_ACCOUNT} not found`);
-  return found.id;
+  return (await accountByCode(page, COUNTER_ACCOUNT, 'EXPENSE')).id;
 }
 
 /** Requests a cargo of [amount] cents to the credit customer through the API (UC-SAL-029), as [page]'s user. */
@@ -136,7 +133,7 @@ test.describe('UC-SAL-029 Request a customer note', () => {
       await expect(page).toHaveURL(/\/ventas\/notas-de-cargo-y-abono\/[0-9a-f-]{36}$/);
       noteId = page.url().split('/').pop() ?? null;
       await expect(page.getByTestId('note-status')).toHaveText('Por aprobar');
-      await expect(page.getByTestId('approve-note')).toBeDisabled();
+      await expect(page.getByTestId('approve-note').locator('button')).toBeDisabled();
       await expect(page.getByTestId('decide-barred')).toBeVisible();
 
       // UC-SAL-030: another person approves; the note posts its entry.
@@ -146,7 +143,7 @@ test.describe('UC-SAL-029 Request a customer note', () => {
       await expect(finance.getByTestId('note-status')).toHaveText('Contabilizada');
       await expect(finance.getByTestId('entry-link')).toBeVisible();
       // The approver cannot void it (BR-APR-007).
-      await expect(finance.getByTestId('void-note')).toBeDisabled();
+      await expect(finance.getByTestId('void-note').locator('button')).toBeDisabled();
 
       // UC-SAL-033: a third person voids it, with a reason.
       await admin.goto(`/ventas/notas-de-cargo-y-abono/${noteId}`);

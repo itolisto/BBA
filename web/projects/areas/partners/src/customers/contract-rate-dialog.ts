@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import type { ContractLineView, CustomerContractView } from '@bba/api';
@@ -38,7 +38,7 @@ export interface ContractRateDialogData {
       {{ 'partners.contracts.rates.title' | translate: { reference: data.contract.reference, number: data.line.number } }}
     </h2>
     <mat-dialog-content>
-      <form class="form-stack" (ngSubmit)="save()">
+      <form class="form-stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
         <p class="text-secondary">
           {{ (data.line.kind === 'PUESTO' ? 'partners.contracts.rates.perHour' : 'partners.contracts.rates.perUnit') | translate }}
           @if (data.line.rate; as rate) {
@@ -85,6 +85,8 @@ export class ContractRateDialog {
 
   protected readonly validFrom = new FormControl(todayInGuatemala(), { nonNullable: true });
   protected readonly rate = new FormControl<number | null>(null);
+  /** The group makes Angular handle the submit: a bare `<form>` would submit natively on Enter and reload the page. */
+  protected readonly form = new FormGroup({ validFrom: this.validFrom, rate: this.rate });
   protected readonly saving = signal(false);
   protected readonly failure = signal<string | null>(null);
 
