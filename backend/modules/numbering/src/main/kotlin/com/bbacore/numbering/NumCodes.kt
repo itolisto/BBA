@@ -47,6 +47,7 @@ internal val SERIES_TYPES: List<String> =
         "INI",
         "MAF",
         "MP",
+        "NCC",
         "NCV",
         "NDV",
         "OC",

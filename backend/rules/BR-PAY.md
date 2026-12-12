@@ -350,6 +350,26 @@
 | Related / Conflicts | BR-PAY-032, BR-PAY-045, BR-PAY-005, BR-PAY-025, BR-PAY-026, BR-PAY-028. No conflict found (registry searched 2026-12-11) |
 | Last reviewed | 2026-12-11 |
 
+### BR-PAY-049: A supplier's credit note
+| Field | Value |
+|---|---|
+| Statement | A supplier's credit note (NCRE, numbered `NCC-YYYY-NNNNNN`, BR-NUM-002 as widened) cites one posted invoice of a local supplier and carries 1 to 50 lines, each citing a line of that invoice: a return (`DEVOLUCION`) of thousandths of an inventory line, or an amount lowered (`IMPORTE`, IVA included) on an expense line. Together the live notes of an invoice take no more of a line than it holds (quantity, base, IVA in proportion within a cent) and no more than the invoice's total. A return leaves the stock at the cost its purchase came in at (BR-INV-001 as refined: share of the purchase's value half up, the whole rest on the last return), and is refused when the stock's value is below it or when it would leave quantity 0 with value (provisional, to the accountant). The note's total lowers the invoice's payable part (`total - advance - credit notes`) by at most what is still payable and held by no posted or pending payment (`applied_to_invoice`); the rest is the supplier's debit balance (`debit_amount`) on the role `SUPPLIER_DEBIT_BALANCES` (provisional 112040112), which nothing consumes yet. The entry `CO` debits the payables account of the invoice's first credit line for what is applied and the debit balances for the rest, and credits each line on its invoice's own entry line and the IVA. The ISR of a payment is not changed by a note. A note is voided by another person than its recorder (BR-APR-007); an invoice with a live note is not voided. |
+| Source | The list 14-rest-v231's build stage 10 (2026-12-11; gap G-22; c-107 b: outflows "al costo con que entraron"), taken under the user's standing decision of 2026-12-11 |
+| Status | Draft |
+| Enforced by | UC-PAY-050..053, UC-PAY-004 E19 (TC-PAY-004-19), UC-PAY-001, UC-PAY-002, UC-PAY-005, UC-PAY-030 and the cash-flow projection as revised (`credit_applied` in the payable part); `SupplierCreditNoteService`, `inventory.api.StockEntries.purchaseReturn` (TC-PAY-050-01..07, TC-PAY-053-01); database (migrations `inv_purchase_return`, `pay_supplier_credit_note`): `stock_movement_apply` (the return's value and its limits), `supplier_credit_note_guard`, `supplier_credit_note_void_ck`, the deferred `supplier_credit_note_agrees` (cited invoice, lines, caps, stock per invoice line, entry, accounts), `supplier_invoice_credit_agrees`, `supplier_invoice_notes_hold`, `supplier_balance_write` and `supplier_balance_drift` with the notes (TC-PAY-050-20, TC-PAY-050-21) |
+| Related / Conflicts | BR-INV-001 (Confirmed: conflict #21 of the registry, refined as BR-INV-012 was for the purchase void), BR-NUM-002 (conflict #20), BR-PAY-007, BR-PAY-011, BR-PAY-012, BR-PAY-013, BR-INV-009, BR-INV-012, BR-APR-007. Conflict #22 (not a rule conflict): the role is on a new account 112040112, not on 112040101. A free-account `IMPORTE` and an `ACTIVO_FIJO` line are not built |
+| Last reviewed | 2026-12-11 |
+
+### BR-PAY-050: A supplier's debit note
+| Field | Value |
+|---|---|
+| Statement | A supplier's debit note (NDEB) is a supplier invoice of `dteType` `NDEB` that cites a posted invoice of the same supplier dated on or before it (`citedInvoiceId`); it has expense lines only (`GASTO`) and no purchase order, posts as any invoice (BR-PAY-012), adds to the payables and is paid as any invoice. An invoice a live debit note cites is not voided. |
+| Source | The list 14-rest-v231's build stage 10 (2026-12-11; gap G-22), taken under the user's standing decision of 2026-12-11 |
+| Status | Draft |
+| Enforced by | UC-PAY-003 E27 (TC-PAY-003-27), UC-PAY-004 E19; database: `supplier_invoice_cited_ck`, `supplier_invoice_debit_note_agrees`, `supplier_invoice_notes_hold` (migration `pay_supplier_credit_note`). The purchases book's row (BR-REP-004) and the DTE import's analysis of an NCRE or NDEB are not built with this stage |
+| Related / Conflicts | BR-PAY-049, BR-PAY-012, BR-PAY-009. No conflict found (registry searched 2026-12-11) |
+| Last reviewed | 2026-12-11 |
+
 ### BR-PAY-042: The payee's bank and the method
 | Field | Value |
 |---|---|

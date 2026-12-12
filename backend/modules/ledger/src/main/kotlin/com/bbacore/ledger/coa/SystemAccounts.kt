@@ -144,6 +144,12 @@ internal enum class SystemRole {
      * to a bank movement's other side (BR-TRE-005): a deposit leaves transit only by its confirmation.
      */
     CASH_IN_TRANSIT,
+
+    /**
+     * What a supplier's credit note debits for the part that does not lower an invoice's payable: the supplier's debit balance, owed back
+     * to the company (BR-PAY-049, slice 14d-1; provisional, a new company account 112040112 under 1120401 until the accountant answers).
+     */
+    SUPPLIER_DEBIT_BALANCES,
 }
 
 /** The account a role names, as the list shows it. */

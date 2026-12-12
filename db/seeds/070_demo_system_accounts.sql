@@ -45,6 +45,9 @@
 -- employee advances live from their payment to their settlement; provisional until the accountant answers a-52.
 -- Since slice 14e (2026-12-11, BR-POS-015, a-46 a): CASH_IN_TRANSIT names V41's 111020115 "Depositos en transito", where a cash
 -- session's deposit waits for treasury's confirmation from the bank's statement line; provisional until the accountant answers a-46.
+-- Since slice 14d-1 (2026-12-11, BR-PAY-049, 14-rest conflict #5): SUPPLIER_DEBIT_BALANCES, what a supplier's credit note leaves owed
+-- back to the company, names 112040112 "Saldos a favor con proveedores (provisional)" under 1120401 OTRAS CUENTAS POR COBRAR, added
+-- here as the company's own like 112040111; provisional until the accountant answers.
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -100,6 +103,12 @@ BEGIN
     ON CONFLICT (tenant_id, code) DO NOTHING;
 
     INSERT INTO account (tenant_id, code, name, parent_id, role)
+    SELECT t, '112040112', 'Saldos a favor con proveedores (provisional)', parent.id, 'POSTING'
+    FROM account parent
+    WHERE parent.tenant_id = t AND parent.code = '1120401'
+    ON CONFLICT (tenant_id, code) DO NOTHING;
+
+    INSERT INTO account (tenant_id, code, name, parent_id, role)
     SELECT t, '421010105', 'Sobrantes de caja (provisional)', parent.id, 'POSTING'
     FROM account parent
     WHERE parent.tenant_id = t AND parent.code = '4210101'
@@ -121,7 +130,7 @@ BEGIN
       ('ISO_PAYABLE', '211020209'), ('VAT_SPECIAL_WITHHELD', '211020206'),
       ('ISR_WITHHELD', '211020204'),
       ('ADVANCES', '112040105'),
-      ('CASH_IN_TRANSIT', '111020115')
+      ('CASH_IN_TRANSIT', '111020115'), ('SUPPLIER_DEBIT_BALANCES', '112040112')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code
     ORDER BY v.role

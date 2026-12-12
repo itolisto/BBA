@@ -170,14 +170,16 @@ internal class SupplierInvoiceService(
         val independentOfAdvance: Boolean?,
         val advanceApplied: Long,
         val advanceIsr: Long,
+        /** BR-PAY-049 (slice 14d-1): the part of the total live credit notes took off. */
+        val creditApplied: Long,
         val version: Long,
         val createdAt: Instant,
         val createdBy: UUID,
         val updatedAt: Instant,
         val updatedBy: UUID?,
     ) {
-        /** BR-PAY-032 (slice 14c-1 part b): what the supplier is owed for it, the total less the advance it applies. */
-        val payable: Long get() = total - advanceApplied
+        /** BR-PAY-032, BR-PAY-049: what the supplier is owed for it, the total less the advance it applies and its credit notes. */
+        val payable: Long get() = total - advanceApplied - creditApplied
     }
 
     /** UC-PAY-003 step 4 (slice 14c-1 part b): the advance an invoice applies, locked, or its statement of independence (N-13 a). */
@@ -634,6 +636,35 @@ internal class SupplierInvoiceService(
         val purpose: Boolean,
     )
 
+    /** BR-PAY-050 (UC-PAY-003 E27): the invoice a debit note cites, read under the supplier's lock. */
+    private fun checkCited(
+        cited: UUID,
+        supplierId: UUID,
+        command: InvoiceCommand,
+    ) {
+        fun refuse(reason: String): Nothing = throw ApiException(PayErrorCode.PAY_CITED_INVOICE_INVALID, mapOf("reason" to reason))
+        val row =
+            jdbc
+                .sql("SELECT supplier_id, status, invoice_date FROM supplier_invoice WHERE tenant_id = :tenant AND id = :id")
+                .param("tenant", TenantContext.require())
+                .param("id", cited)
+                .query { rs, _ ->
+                    Triple(
+                        rs.getObject("supplier_id", UUID::class.java),
+                        rs.getString("status"),
+                        rs.getObject("invoice_date", LocalDate::class.java),
+                    )
+                }.optional()
+                .orElse(null)
+        when {
+            row == null || row.first != supplierId -> refuse("SUPPLIER")
+            row.second != InvoiceStatus.CONTABILIZADA.name -> refuse("STATUS")
+            row.third.isAfter(command.invoiceDate) -> refuse("DATE")
+            command.lines.any { it.kind != LineKind.GASTO } -> refuse("LINES")
+            command.purchaseOrderId != null -> refuse("ORDER")
+        }
+    }
+
     /** A LOCAL supplier's NIT: E21 refused any other before this point (BR-SUP-022). */
     private fun localNit(supplier: SupplierTerms): String = checkNotNull(supplier.nit) { "E21: only a LOCAL supplier records an invoice" }
 
@@ -790,6 +821,9 @@ internal class SupplierInvoiceService(
             order?.let { compare(it.id, priced.mapIndexed { index, it -> facts(index + 1, it.line) }, except = null) }
         val differences = waitFor + (compared?.differences ?: emptyList())
 
+        // BR-PAY-050 (slice 14d-1): a debit note cites a posted invoice of this supplier dated on or before it, has expense lines only
+        // and no order. Read under the supplier's lock (a void of the cited invoice takes it too, after its own lock).
+        command.citedInvoiceId?.let { checkCited(it, supplier.id, command) }
         // Step 8: the duplicate, then (posting now) the credit limit and the accounts of the posting.
         duplicateOf(supplier.id, command.dteSeries, command.dteNumber)?.let {
             throw ApiException(PayErrorCode.PAY_DUPLICATE_INVOICE, mapOf("invoice" to it)) // E9
@@ -854,13 +888,13 @@ internal class SupplierInvoiceService(
                             "business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, " +
                             "idp, line_count, notes, isr_mode, isr_base, status, entry_id, current_round_id, differences_fingerprint, " +
                             "posted_at, posted_by, support_file_id, advance_id, independent_of_advance, advance_applied, advance_isr, " +
-                            "created_at, created_by, updated_at, updated_by) VALUES (:id, " +
+                            "cited_invoice_id, created_at, created_by, updated_at, updated_by) VALUES (:id, " +
                             ":tenant, :number, " +
                             ":supplier, :supplierNit, :supplierName, :dteType, :series, :dteNumber, :authorization, :date, :due, :stock, " +
                             ":branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, :idp, " +
                             ":lineCount, :notes, :isrMode, :isrBase, :status, " +
                             ":entry, :round, :fingerprint, :postedAt, :postedBy, :support, :advance, :independent, :applied, " +
-                            ":advanceIsr, :now, :user, :now, :user)",
+                            ":advanceIsr, :cited, :now, :user, :now, :user)",
                     ).params(
                         mapOf(
                             "id" to id,
@@ -903,6 +937,7 @@ internal class SupplierInvoiceService(
                             "independent" to advance.independent,
                             "applied" to (application?.applied ?: 0L),
                             "advanceIsr" to (application?.isr ?: 0L),
+                            "cited" to command.citedInvoiceId,
                             "now" to now.toSqlTimestamp(),
                             "user" to session.userId,
                         ),
@@ -1251,6 +1286,19 @@ internal class SupplierInvoiceService(
         }
         val order = row.purchaseOrderId?.let { checkNotNull(lockOrder(it)) { "a foreign key" } }
         checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
+        // BR-PAY-049, BR-PAY-050 (slice 14d-1): a live credit note or debit note cites it, so its notes are voided first (the database
+        // refuses it again at commit, supplier_invoice_notes_hold); read after the supplier's lock, which a note's record takes.
+        jdbc
+            .sql(
+                "SELECT number FROM (SELECT number FROM supplier_credit_note WHERE tenant_id = :tenant AND cited_invoice_id = :id " +
+                    "AND status = 'CONTABILIZADA' UNION ALL SELECT number FROM supplier_invoice WHERE tenant_id = :tenant " +
+                    "AND cited_invoice_id = :id AND status IN ('CONTABILIZADA', 'PENDIENTE_AUTORIZACION', 'DIFERENCIA_RECHAZADA')) n " +
+                    "ORDER BY number LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("id", id)
+            .query(String::class.java)
+            .optional()
+            .ifPresent { throw ApiException(PayErrorCode.PAY_CREDIT_NOTE_IN_USE, mapOf("note" to it)) }
         // Slice 14c-1 part b (BR-PAY-032, BR-PAY-046): the advance it applies, after the supplier, then its withholding, which no
         // payment to SAT may hold (E15); the void gives the application back (advance_balance counts posted invoices only).
         row.advanceId?.let { advanceId ->
@@ -2147,6 +2195,7 @@ internal class SupplierInvoiceService(
             independentOfAdvance = rs.getObject("independent_of_advance", java.lang.Boolean::class.java)?.booleanValue(),
             advanceApplied = rs.getLong("advance_applied"),
             advanceIsr = rs.getLong("advance_isr"),
+            creditApplied = rs.getLong("credit_applied"),
             version = rs.getLong("version"),
             createdAt = checkNotNull(rs.instantOrNull("created_at")),
             createdBy = rs.getObject("created_by", UUID::class.java),
@@ -2363,6 +2412,7 @@ internal class SupplierInvoiceService(
                         )
                     },
                 payable = row.payable,
+                creditApplied = row.creditApplied,
                 advance =
                     row.advanceId?.let {
                         InvoiceAdvance(it, advanceNumbers.getValue(it), row.advanceApplied, row.advanceIsr)
@@ -2476,7 +2526,8 @@ internal class SupplierInvoiceService(
         /** `supplier_invoice_waiting_idx`'s own predicate, written literally (a bound list never matches a partial index). */
         private const val WAITING_CONDITION = "status IN ('PENDIENTE_AUTORIZACION', 'DIFERENCIA_RECHAZADA')"
         private const val OPEN_CONDITION =
-            "(status = 'CONTABILIZADA' AND total - advance_applied > (SELECT coalesce(sum(l.amount), 0) FROM supplier_payment_line l " +
+            "(status = 'CONTABILIZADA' AND total - advance_applied - credit_applied > " +
+                "(SELECT coalesce(sum(l.amount), 0) FROM supplier_payment_line l " +
                 "JOIN supplier_payment p ON p.tenant_id = l.tenant_id AND p.id = l.payment_id AND p.status = 'CONTABILIZADO' " +
                 "WHERE l.tenant_id = supplier_invoice.tenant_id AND l.invoice_id = supplier_invoice.id))"
         private const val COLUMNS =
@@ -2486,7 +2537,8 @@ internal class SupplierInvoiceService(
                 "vat_total, idp, line_count, notes, isr_mode, isr_base, entry_id, void_reason, voided_at, voided_by, current_round_id, " +
                 "differences_fingerprint, " +
                 "posted_at, posted_by, discard_reason, discarded_at, discarded_by, support_file_id, support_reviewed_at, " +
-                "support_reviewed_by, advance_id, independent_of_advance, advance_applied, advance_isr, version, created_at, created_by, " +
+                "support_reviewed_by, advance_id, independent_of_advance, advance_applied, advance_isr, credit_applied, version, " +
+                "created_at, created_by, " +
                 "updated_at, updated_by"
     }
 }

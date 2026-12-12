@@ -47,6 +47,7 @@ internal class SupplierInvoiceParser(
                 SUPPORT_FILE_ID,
                 ADVANCE_ID,
                 INDEPENDENT_OF_ADVANCE,
+                CITED_INVOICE_ID,
             )
         val extra = mutableListOf<FieldError>()
         val today = BusinessDate.today(clock)
@@ -77,6 +78,12 @@ internal class SupplierInvoiceParser(
         }
         if (dteType != null && dteType != InvoiceDteType.NOFEL && support != null) {
             extra += FieldError(SUPPORT_FILE_ID, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(InvoiceDteType.NOFEL.name)))
+        }
+        // BR-PAY-050 (slice 14d-1): an NDEB debit note cites the invoice it adds to; no other type does.
+        val cited = fields.optionalUuid(CITED_INVOICE_ID)
+        if (dteType == InvoiceDteType.NDEB && cited == null) extra += FieldError(CITED_INVOICE_ID, FieldErrorCode.REQUIRED)
+        if (dteType != null && dteType != InvoiceDteType.NDEB && cited != null) {
+            extra += FieldError(CITED_INVOICE_ID, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(InvoiceDteType.NDEB.name)))
         }
         val invoiceDate =
             fields.date(INVOICE_DATE)?.also {
@@ -222,6 +229,7 @@ internal class SupplierInvoiceParser(
             idp = idp,
             advanceId = advance,
             independentOfAdvance = independent ?: false,
+            citedInvoiceId = cited,
         )
     }
 
@@ -247,6 +255,7 @@ internal class SupplierInvoiceParser(
         const val LINES = "lines"
         const val IDP = "idp"
         const val SUPPORT_FILE_ID = "supportFileId"
+        const val CITED_INVOICE_ID = "citedInvoiceId"
         const val ADVANCE_ID = "advanceId"
         const val INDEPENDENT_OF_ADVANCE = "independentOfAdvance"
         const val KIND = "kind"

@@ -12,7 +12,7 @@ import java.util.UUID
 /**
  * `treasury.api.CashFlowOpenItems` for the supplier invoices, supplier payments, payments to SAT and advance refunds (slice 14g):
  * a posted supplier invoice is an open item of the projection, its balance at today the payables aging's (`total -
- * advance_applied - payments`, BR-PAY-007, BR-PAY-032); a live document of the four may fulfil a commitment (UC-TRE-039).
+ * advance_applied - credit_applied - payments`, BR-PAY-007, BR-PAY-032); a live document of the four may fulfil a commitment (UC-TRE-039).
  */
 @Component
 internal class PayCashFlowItems(
@@ -44,7 +44,8 @@ internal class PayCashFlowItems(
         val invoice =
             jdbc
                 .sql(
-                    "SELECT number, due_date, status = 'CONTABILIZADA' AS live, total - advance_applied AS net FROM supplier_invoice " +
+                    "SELECT number, due_date, status = 'CONTABILIZADA' AS live, total - advance_applied - credit_applied AS net " +
+                        "FROM supplier_invoice " +
                         "WHERE tenant_id = :tenant AND id = :id AND posted_at IS NOT NULL FOR SHARE",
                 ).param("tenant", tenant)
                 .param("id", id)

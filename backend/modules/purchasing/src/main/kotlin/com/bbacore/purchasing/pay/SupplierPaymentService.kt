@@ -179,9 +179,11 @@ internal class SupplierPaymentService(
         val isrBase: Long? = null,
         /** BR-PAY-032 (slice 14c-1 part b): the part of the total an advance paid; the payable part is [payable]. */
         val advanceApplied: Long = 0,
+        /** BR-PAY-049 (slice 14d-1): the part of the total live credit notes took off. */
+        val creditApplied: Long = 0,
     ) {
-        /** BR-PAY-032: what the supplier is owed for the invoice, the payments' bound. */
-        val payable: Long get() = total - advanceApplied
+        /** BR-PAY-032, BR-PAY-049: what the supplier is owed for the invoice, the payments' bound. */
+        val payable: Long get() = total - advanceApplied - creditApplied
     }
 
     // ---- UC-PAY-006, UC-PAY-007 ---------------------------------------------------------------------------------------------------
@@ -1313,7 +1315,7 @@ internal class SupplierPaymentService(
         return jdbc
             .sql(
                 "SELECT id, number, supplier_id, status, dte_series, dte_number, invoice_date, due_date, total, entry_id, " +
-                    "isr_mode, isr_base, advance_applied " +
+                    "isr_mode, isr_base, advance_applied, credit_applied " +
                     "FROM supplier_invoice WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id" +
                     if (lock) " FOR NO KEY UPDATE" else "",
             ).param("tenant", TenantContext.require())
@@ -1333,6 +1335,7 @@ internal class SupplierPaymentService(
                     isrMode = rs.getString("isr_mode"),
                     isrBase = rs.getObject("isr_base", java.lang.Long::class.java)?.toLong(),
                     advanceApplied = rs.getLong("advance_applied"),
+                    creditApplied = rs.getLong("credit_applied"),
                 )
             }.list()
             .associateBy { it.id }

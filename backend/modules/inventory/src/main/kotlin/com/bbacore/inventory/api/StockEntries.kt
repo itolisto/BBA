@@ -9,6 +9,9 @@ enum class StockDocumentType {
 
     /** A sale invoice (UC-SAL-003, UC-SAL-004): its `VENTA` exits and their `ANULACION_VENTA` returns (BR-INV-013). */
     SALE,
+
+    /** A supplier's credit note (UC-PAY-050, slice 14d-1): its `DEVOLUCION_COMPRA` returns and their `ANULACION_DEVOLUCION_COMPRA` undo (BR-PAY-049). */
+    SUPPLIER_CREDIT_NOTE,
 }
 
 /** The document a movement belongs to: its type, its id and the number the kardex shows. */
@@ -28,6 +31,16 @@ data class StockEntryLine(
 /** One exit of a sale: [quantity] thousandths of [productId] (a `PRODUCTO`). */
 data class StockExitLine(
     val productId: UUID,
+    val quantity: Long,
+)
+
+/**
+ * One return of a supplier credit note (slice 14d-1): [quantity] thousandths of [productId] out of the purchase line the cited invoice
+ * holds at the position [ordinal] among its lines of that product (0 for the first, in line order), which names the `COMPRA` it returns.
+ */
+data class StockReturnLine(
+    val productId: UUID,
+    val ordinal: Int,
     val quantity: Long,
 )
 
@@ -96,6 +109,34 @@ interface StockEntries {
      * Nothing happens when the sale moved no stock.
      */
     fun saleReturn(
+        document: StockDocument,
+        date: LocalDate,
+        actor: UUID,
+    )
+
+    /**
+     * BR-PAY-049 (slice 14d-1, c-107 b): a `DEVOLUCION_COMPRA` movement per line at [branchId], dated [date], naming [document] (a
+     * `SUPPLIER_CREDIT_NOTE`) and, for the `COMPRA` it returns, [invoice] (the cited `SUPPLIER_INVOICE`), in product id order (lines of
+     * one product in their given order). Each leaves at the value its `COMPRA` came in at, not the average (BR-INV-001 as refined): the
+     * trigger takes it. Answers each line's value (cents) in the order of [lines]. Refused, writing nothing, with
+     * `INV_INSUFFICIENT_STOCK` (BR-INV-002), `INV_RETURN_STOCK_VALUE` or `INV_MOVEMENT_BEFORE_LAST`, checked under the products' locks.
+     * The caller has checked each line's quantity against the invoice line and its earlier returns, under the invoice's lock.
+     */
+    fun purchaseReturn(
+        document: StockDocument,
+        invoice: StockDocument,
+        branchId: UUID,
+        date: LocalDate,
+        lines: List<StockReturnLine>,
+        actor: UUID,
+    ): List<Long>
+
+    /**
+     * Gives back the stock of [document]'s `DEVOLUCION_COMPRA` movements with `ANULACION_DEVOLUCION_COMPRA` movements dated [date], each
+     * of its return's quantity and value (the trigger takes the value), in product id order and, for one product, newest return first.
+     * An inflow: only `INV_MOVEMENT_BEFORE_LAST` refuses it. Nothing happens when the note returned no stock.
+     */
+    fun purchaseReturnVoid(
         document: StockDocument,
         date: LocalDate,
         actor: UUID,
