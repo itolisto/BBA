@@ -126,7 +126,7 @@ internal class SupplierStatementService(
             movements = movements,
             totals = SupplierStatementTotals(charges = movements.sumOf { it.charge }, credits = movements.sumOf { it.credit }),
             closingBalance = payables.totals(to, supplierId).second.total,
-            openDocuments = payables.openInvoices(to, supplierId),
+            openDocuments = payables.openInvoices(to, supplierId) + payables.openNotes(to, supplierId),
         )
     }
 
@@ -145,6 +145,8 @@ internal class SupplierStatementService(
                 SupplierStatementKind.ADVANCE_APPLICATION_VOID to "Anulación de aplicación de anticipo",
                 SupplierStatementKind.CREDIT_NOTE to "Nota de crédito de proveedor",
                 SupplierStatementKind.CREDIT_NOTE_VOID to "Anulación de nota de crédito",
+                SupplierStatementKind.REGULARISATION to "Nota de regularización de proveedor",
+                SupplierStatementKind.REGULARISATION_VOID to "Anulación de nota de regularización",
             )
 
         private const val GT = "AT TIME ZONE 'America/Guatemala')::date"
@@ -203,6 +205,16 @@ internal class SupplierStatementService(
                 "c.dte_series || '-' || c.dte_number, NULL, c.applied_to_invoice, 0, 2 FROM supplier_credit_note c " +
                 "WHERE c.tenant_id = :tenant AND c.supplier_id = :supplier AND c.status = 'ANULADA' AND c.applied_to_invoice > 0 " +
                 "AND (c.voided_at $GT BETWEEN :from AND :to" +
+                " UNION ALL " +
+                // Slice 14d-2 (BR-PAY-051): an ABONO note, once approved, is owed to the supplier on the note's date; its void gives it
+                // back on the date of the void. A CARGO note is a debit balance, outside the payables.
+                "SELECT r.note_date, r.created_at, 'REGULARISATION', 'SUPPLIER_REGULARISATION', r.id, r.number, NULL, NULL, r.amount, " +
+                "0::bigint, 0 FROM supplier_regularisation r WHERE r.tenant_id = :tenant AND r.supplier_id = :supplier AND " +
+                "r.kind = 'ABONO' AND r.status IN ('CONTABILIZADA', 'ANULADA') AND r.note_date BETWEEN :from AND :to " +
+                "UNION ALL " +
+                "SELECT (r.voided_at $GT, r.voided_at, 'REGULARISATION_VOID', 'SUPPLIER_REGULARISATION', r.id, r.number, NULL, NULL, " +
+                "0, r.amount, 0 FROM supplier_regularisation r WHERE r.tenant_id = :tenant AND r.supplier_id = :supplier AND " +
+                "r.kind = 'ABONO' AND r.status = 'ANULADA' AND (r.voided_at $GT BETWEEN :from AND :to" +
                 ") m ORDER BY day, at, document_id, rank, kind, number"
     }
 }

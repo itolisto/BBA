@@ -40,6 +40,7 @@ internal object RepCodes {
     const val SUPPLIER_INVOICE_APPROVE = "supplier_invoice.approve"
     const val PAYMENT_READ = "payment.read"
     const val PAYMENT_APPROVE = "payment.approve"
+    const val SUPPLIER_REGULARISATION_APPROVE = "supplier_regularisation.approve"
     const val STOCK_READ = "stock.read"
     const val STOCK_COST_READ = "stock_cost.read"
     const val PERIOD_READ = "period.read"
@@ -128,6 +129,9 @@ internal enum class Part(
     /** Slice 14a (BR-PAY-027): the payments to SAT another holder of `payment.approve` decides. */
     SAT_PAYMENT_APPROVAL(setOf(RepCodes.PAYMENT_APPROVE, RepCodes.PAYMENT_READ)),
 
+    /** Slice 14d-2 (BR-PAY-051): the regularisation notes another holder of `supplier_regularisation.approve` decides. */
+    SUPPLIER_REGULARISATION_APPROVAL(setOf(RepCodes.SUPPLIER_REGULARISATION_APPROVE, RepCodes.SUPPLIER_INVOICE_READ)),
+
     /** Slice 18c (BR-REP-016): the budget versions in approval another holder of `budget.approve` decides. */
     BUDGET_APPROVAL(setOf(RepPermissions.BUDGET_APPROVE, RepPermissions.BUDGET_READ)),
     STOCK_TRANSFER_APPROVAL(setOf(RepCodes.STOCK_TRANSFER_APPROVE, RepCodes.STOCK_TRANSFER_READ)),
@@ -176,6 +180,7 @@ internal enum class Part(
     ROUNDS_PURCHASE_ORDER(setOf(RepCodes.PURCHASE_ORDER_READ)),
     ROUNDS_PAYMENT(setOf(RepCodes.PAYMENT_READ)),
     ROUNDS_SAT_PAYMENT(setOf(RepCodes.PAYMENT_READ)),
+    ROUNDS_SUPPLIER_REGULARISATION(setOf(RepCodes.SUPPLIER_INVOICE_READ)),
     ROUNDS_STOCK_TRANSFER(setOf(RepCodes.STOCK_TRANSFER_READ)),
 
     /** Slice 18c: the budget versions in approval. */

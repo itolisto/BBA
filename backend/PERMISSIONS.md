@@ -198,6 +198,9 @@ The company's profile and its FEL establishments (UC-ORG-002..004, slice 23a, th
 | `payment.prepare` | Prepare a supplier payment for approval (UC-PAY-008) |
 | `payment.read` | Read supplier payments (UC-PAY-006, UC-PAY-007), and the payables aged by supplier (UC-PAY-005); since slice 15a, with `supplier_invoice.read`, a supplier's statement of account (UC-PAY-030); since slice 14h the kinds of payment to SAT and the tax types with their accounts (UC-PAY-026) |
 | `payment.void` | Void a posted supplier payment, which reverses its entry (UC-PAY-010) |
+| `supplier_regularisation.approve` | Approve or reject a supplier's regularisation note, which posts it; not one the same person requested (UC-PAY-055, UC-PAY-056, slice 14d-2; BR-APR-002) |
+| `supplier_regularisation.request` | Request a supplier's regularisation note, `CARGO` or `ABONO`, for another person to approve (UC-PAY-054, slice 14d-2) |
+| `supplier_regularisation.void` | Void a posted regularisation note, not one the same person requested (UC-PAY-059, slice 14d-2; BR-APR-007) |
 | `payment_reference.update` | Give or change the bank reference of a posted payment until its entry is first matched in a bank reconciliation: a payment to SAT's BancaSAT reference (UC-PAY-024, slice 14a) and an ACH or electronic supplier payment's reference and lot (UC-PAY-025, slice 14b) |
 | `payment_setting.update` | Change the payment settings: the account groups an adjustment line of a supplier payment may not use (UC-PAY-039, slice 14b-5; BR-PAY-043) |
 
@@ -495,6 +498,14 @@ The advances' codes (slice 14c-1, the 14-rest list's build stage 5, decision 7, 
 | `TESORERIA` | `advance.read`, `advance_refund.create` | Provisional (standing decision of 2026-12-11, to report) |
 | `FIN_GER` | `advance.read`, `advance.cancel`, `advance_refund.void` | Provisional (standing decision of 2026-12-11, to report) |
 | `AUDITOR` | `advance.read` | Provisional (standing decision of 2026-12-11, to report) |
+
+The regularisation notes' codes (slice 14d-2, the 14-rest list's build stage 11, taken under the user's standing decision of 2026-12-11): `supplier_regularisation.request` to `CONTADOR`; `supplier_regularisation.approve` and `supplier_regularisation.void` to `FIN_GER`; all three to `ADMIN`. Reading the notes keeps `supplier_invoice.read` (UC-PAY-057, UC-PAY-058). Seeded with the stage (`db/seeds/020_demo_profiles.sql`).
+
+| Profile | Adds | Status |
+|---|---|---|
+| `CONTADOR` | `supplier_regularisation.request` | Provisional (standing decision of 2026-12-11, to report) |
+| `FIN_GER` | `supplier_regularisation.approve`, `supplier_regularisation.void` | Provisional (standing decision of 2026-12-11, to report) |
+| `ADMIN` | all three `supplier_regularisation.*` codes | Provisional (standing decision of 2026-12-11, to report) |
 
 The import files' codes (slice 16c, the 16 list's Design, taken under the user's standing decision of 2026-12-11): `import_file.read` to `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `FIN_GER` and `AUDITOR`; `import_file.create` to `COMPRAS_AUX` and `LOG_GER`; both to `ADMIN`. `import_file.close` and `import_file.approve` arrive with slice 16d. Seeded with the stage (`db/seeds/020_demo_profiles.sql`).
 

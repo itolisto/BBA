@@ -24,6 +24,9 @@ internal enum class PayPermission(
     PAYMENT_REFERENCE_UPDATE(PayPermissions.PAYMENT_REFERENCE_UPDATE),
     PAYMENT_SETTING_UPDATE(PayPermissions.PAYMENT_SETTING_UPDATE),
     PAYMENT_VOID(PayPermissions.PAYMENT_VOID),
+    SUPPLIER_REGULARISATION_APPROVE(PayPermissions.SUPPLIER_REGULARISATION_APPROVE),
+    SUPPLIER_REGULARISATION_REQUEST(PayPermissions.SUPPLIER_REGULARISATION_REQUEST),
+    SUPPLIER_REGULARISATION_VOID(PayPermissions.SUPPLIER_REGULARISATION_VOID),
 }
 
 internal object PayPermissions {
@@ -39,6 +42,9 @@ internal object PayPermissions {
     const val PAYMENT_REFERENCE_UPDATE = "payment_reference.update"
     const val PAYMENT_SETTING_UPDATE = "payment_setting.update"
     const val PAYMENT_VOID = "payment.void"
+    const val SUPPLIER_REGULARISATION_APPROVE = "supplier_regularisation.approve"
+    const val SUPPLIER_REGULARISATION_REQUEST = "supplier_regularisation.request"
+    const val SUPPLIER_REGULARISATION_VOID = "supplier_regularisation.void"
 }
 
 @Component
@@ -175,6 +181,25 @@ internal enum class PayErrorCode(
 
     /** BR-PAY-049: the credit note is not `CONTABILIZADA`; `params.status`. */
     PAY_CREDIT_NOTE_STATUS_INVALID(409),
+
+    /**
+     * BR-PAY-052 (slice 14d-2): a note's debit balance or payable is held by a payment pending approval or posted, so the note is not
+     * voided (a regularisation note's, UC-PAY-059 E4, or a credit note's, UC-PAY-053 E5); `params.note` (its number), `params.payment`
+     * (that payment's number).
+     */
+    PAY_NOTE_HELD(409),
+
+    /**
+     * BR-PAY-052: an offset or an `ABONO` application is above what its source still holds, less what the source's other payments
+     * hold; `params.line`, `source` (the note's number), `open`, `amount` (cents). UC-PAY-008 E20, UC-PAY-009 E19.
+     */
+    PAY_OFFSET_ABOVE_OPEN(422),
+
+    /** BR-PAY-052: an offset or an `ABONO` application needs a line of the payment that applies an invoice (V231 offsetEligible125). */
+    PAY_OFFSET_REQUIRES_INVOICE(422),
+
+    /** BR-PAY-051: the regularisation note is not in a status the action allows; `params.status`. UC-PAY-055, 056, 059, 008. */
+    PAY_REGULARISATION_STATUS_INVALID(409),
 
     /** BR-PAY-011: a payment pending approval applies to the invoice; `params.payment` (number). */
     PAY_INVOICE_PAYMENT_PENDING(409),

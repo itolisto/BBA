@@ -388,6 +388,7 @@ class PendingApiTest : AbstractApiTest() {
                             listOf(
                                 "PAYMENT_APPROVAL",
                                 "SAT_PAYMENT_APPROVAL",
+                                "SUPPLIER_REGULARISATION_APPROVAL",
                                 "BUDGET_APPROVAL",
                                 "FIXED_ASSET_MOVEMENT_APPROVAL",
                                 "STOCK_ADJUSTMENT_APPROVAL",

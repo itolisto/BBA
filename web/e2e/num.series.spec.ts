@@ -24,10 +24,12 @@ test.describe('UC-NUM-001 List the number series of a year', () => {
     // since slice 17-adj, the payments to SAT PSA since slice 14a, the cashiers' shortage repayments RF since slice 15b stage 5, and
     // the employees EMP since slice 14b stage 4, and the advances ANT and their refunds RAN since slice 14c-1, and the batches of pre-invoices FM since slice 21a, and the import files IMP since slice 16c.
     // Slice 20d: the payroll runs NOM and their entry type PL (two more rows); slice 22: the closing entry CI (one more), forty.
-    await expect(page.locator('tbody tr')).toHaveCount(40);
+    await expect(page.locator('tbody tr')).toHaveCount(41);
     await expect(page.locator('tr[data-type="NOM"]')).toContainText('Planilla');
     // Slice 14d-1: the suppliers' credit notes NCC.
     await expect(page.locator('tr[data-type="NCC"]')).toContainText('Nota de crédito de proveedor');
+    // Slice 14d-2: the suppliers' regularisation notes REG (forty-one).
+    await expect(page.locator('tr[data-type="REG"]')).toContainText('Regularización de proveedor');
     await expect(page.locator('tr[data-type="PL"]')).toContainText('Partida de planilla');
     await expect(page.locator('tr[data-type="FM"]')).toContainText('Lote de pre-facturas');
     await expect(page.locator('tr[data-type="IMP"]')).toContainText('Expediente de importación');

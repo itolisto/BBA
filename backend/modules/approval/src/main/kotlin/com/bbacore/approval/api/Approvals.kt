@@ -78,6 +78,12 @@ enum class SubjectType(
      * validator of its period's novedades either (BR-PRL-030, ADR-0017 amendment 12, slice 20d).
      */
     PAYROLL(setOf(1)),
+
+    /**
+     * A supplier's regularisation note: requested by a holder of `supplier_regularisation.request` and approved or rejected in one step
+     * by another holder of `supplier_regularisation.approve` (BR-PAY-051, ADR-0017 amendment, slice 14d-2).
+     */
+    SUPPLIER_REGULARISATION(setOf(1)),
 }
 
 /** One object under approval. */
