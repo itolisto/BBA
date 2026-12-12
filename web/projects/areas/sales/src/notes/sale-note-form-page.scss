@@ -1,0 +1,124 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.header .form-row {
+  flex-wrap: wrap;
+}
+.header .customer {
+  flex: 2 1 22rem;
+}
+.header .sale {
+  flex: 2 1 22rem;
+}
+.header .kind {
+  flex: 1 1 14rem;
+}
+.header .date {
+  flex: 0 0 11rem;
+  @include bp.down(xs) {
+    flex: 1 1 100%;
+  }
+}
+.header .refund {
+  flex: 1 1 12rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.header .reason {
+  flex: 1 1 100%;
+}
+// A phone stacks the row (`.form-row` is a column there), where a flex basis would become a height.
+.header .form-row > * {
+  @include bp.down(xs) {
+    flex: 0 0 auto;
+  }
+}
+.sale-info,
+.note {
+  margin: 0;
+}
+.lines-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.lines-section h2 {
+  margin: 0;
+}
+.lines td,
+.lines th {
+  vertical-align: top;
+}
+.lines {
+  // Fixed columns: the inputs share the width instead of pushing the table wider than the page; narrower screens scroll inside the frame.
+  table-layout: fixed;
+  min-width: 52rem;
+}
+.lines .col-line {
+  width: 26%;
+}
+.lines .col-figure {
+  width: 12%;
+}
+.lines .col-input {
+  width: 24%;
+}
+.lines thead th {
+  white-space: normal;
+}
+.invoice {
+  font-weight: var(--font-weight-regular);
+}
+.strong {
+  font-weight: var(--font-weight-semibold);
+}
+.caption {
+  display: block;
+  font-size: var(--font-size-caption);
+}
+.figure {
+  padding-top: var(--space-4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.credited {
+  display: inline-block;
+}
+.disabled-row .figure,
+.disabled-row .invoice {
+  color: var(--text-secondary);
+}
+.totals th,
+.totals td {
+  font-weight: var(--font-weight-semibold);
+  background: var(--bg-sunken);
+}
+.totals th {
+  text-align: right;
+}
+.hide-sm {
+  @include bp.down(sm) {
+    display: none;
+  }
+}
+.form-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.submit {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

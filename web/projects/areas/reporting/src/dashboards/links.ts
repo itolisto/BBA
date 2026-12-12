@@ -146,15 +146,15 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
       return link('/inventario/ajustes', { estado: 'PENDIENTE' });
     case 'PAYROLL':
       return link('/nomina/planillas', { estado: 'EN_APROBACION' });
-    // Slice 15c: the customers' notes have no screen yet (its web stage), so the count opens the receivables.
+    // Slice 15c: "Notas de cargo y abono", its tray "Por aprobar".
     case 'CUSTOMER_NOTE':
-      return link('/ventas/cuentas-por-cobrar');
+      return link('/ventas/notas-de-cargo-y-abono', { estado: 'PENDIENTE' });
     case 'IMPORT_CLOSE':
       // Slice 16d: the files whose close waits for another person.
       return link('/compras/importaciones', { estado: 'CIERRE_SOLICITADO' });
-    // Slice 15d: the sale notes have no screen yet (their web stage), so the count opens the sales.
+    // Slice 15d: "Notas de crédito y débito", its tray "Por autorizar".
     case 'SALE_NOTE':
-      return link('/ventas');
+      return link('/ventas/notas-de-credito-y-debito', { estado: 'PENDIENTE' });
   }
 }
 
