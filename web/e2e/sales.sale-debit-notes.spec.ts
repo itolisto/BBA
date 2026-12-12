@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { today } from './support/api';
 import { CREDIT_CUSTOMER, SALE_SERVICE, customerByName, issueSale, voidSales } from './support/sales';
 import { USERS, signIn } from './support/session';
+import { confirmDialog } from './support/purchase-orders';
 import { personPage } from './support/suppliers';
 
 // Slice 15d stage 5 (UC-SAL-037, UC-SAL-038 A1): the debit note on a certified sale. Written with the stage and not run in the lane's
@@ -35,7 +36,7 @@ test.describe('UC-SAL-037 The debit note on a sale', () => {
       await page.getByTestId('debit-line-amount').first().getByRole('textbox').fill('50.00');
       await expect(page.getByTestId('debit-total')).toContainText('50.00');
       await page.getByTestId('send-debit-note').click();
-      await page.getByRole('button', { name: 'Solicitar' }).click();
+      await confirmDialog(page, 'Solicitar');
       await expect(page).toHaveURL(/\/ventas\/notas-de-credito-y-debito\/[0-9a-f-]{36}$/);
       await expect(page.getByText('Por autorizar')).toBeVisible();
 
@@ -43,7 +44,7 @@ test.describe('UC-SAL-037 The debit note on a sale', () => {
       // authorised note would hold the sale, and its cancellation needs a third person).
       await expect(page.getByText('Vence el')).toBeVisible();
       await page.getByTestId('withdraw-note').click();
-      await page.getByRole('button', { name: 'Retirar' }).click();
+      await confirmDialog(page, 'Retirar');
       await expect(page.getByText('Retirada').first()).toBeVisible();
     } finally {
       await voidSales(finance, [saleId]);
