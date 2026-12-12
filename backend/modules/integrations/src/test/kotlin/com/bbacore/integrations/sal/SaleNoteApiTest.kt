@@ -150,10 +150,11 @@ class SaleNoteApiTest : SaleTestBase() {
         // The rest of the sale is taken: nothing to credit (E6), and no second annulment.
         n.request(n.body(sale, lines = null, reasonKind = "ANULACION")).expectError(422, "SAL_SALE_NOTE_ABOVE_SALE")
         n.request(n.body(sale)).expectError(422, "SAL_SALE_NOTE_ABOVE_SALE")
-        // A sale of goods: its stock comes back with stage 3.
+        // A sale of goods: its annulment takes back every unit (stage 3, BR-SAL-039).
         val goods = c.issued(c.body(listOf(c.line(c.goods, 1000, 5_000)), customer = c.credit))
-        n.request(n.body(goods, lines = null, reasonKind = "ANULACION")).expectError(409, "SAL_SALE_NOTE_NOT_ALLOWED").also {
-            assertEquals("STOCK_RETURN_NOT_BUILT", it.read<String>("$.params.reason"))
+        n.request(n.body(goods, lines = null, reasonKind = "ANULACION")).andExpect(status().isCreated).also {
+            assertEquals(5_000L, it.read<Number>("$.total").toLong())
+            assertEquals(1000L, it.read<Number>("$.lines[0].quantityReturned").toLong())
         }
         // A collected sale cannot be annulled whole by a credit to its balance (E8).
         val paid = n.sale(60_000)

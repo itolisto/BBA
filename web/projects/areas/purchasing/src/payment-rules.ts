@@ -349,7 +349,8 @@ export function paymentBody(
   header: DraftPaymentHeader,
   lines: readonly DraftPaymentLine[],
   advances: readonly DraftAdvanceLine[] = [],
-  adjustments: readonly DraftAdjustment[] = []
+  adjustments: readonly DraftAdjustment[] = [],
+  spent: Pick<SupplierPaymentRequest, 'offsets'> & { lines: SupplierPaymentRequest['lines'] } = { lines: [] }
 ): { body: SupplierPaymentRequest; rows: number[] } {
   const rows: number[] = [];
   const sent: SupplierPaymentRequest['lines'] = [];
@@ -366,6 +367,8 @@ export function paymentBody(
   });
   // UC-PAY-008 A7 (slice 14c-1): each chosen advance after the invoices, paid whole; no invoice and no ISR on its line.
   for (const advance of advances) sent.push({ kind: 'ANTICIPO', advanceId: advance.advanceId, amount: advance.amount });
+  // UC-PAY-008 as revised by slice 14d-2 (BR-PAY-052): the `ABONO` notes the payment pays, after the advances.
+  sent.push(...spent.lines);
   const notes = header.notes.trim();
   return {
     body: {
@@ -377,6 +380,8 @@ export function paymentBody(
       paymentDate: header.paymentDate,
       ...(notes ? { notes } : {}),
       lines: sent,
+      // BR-PAY-052 (slice 14d-2): the debit balances the payment spends.
+      ...(spent.offsets && spent.offsets.length > 0 ? { offsets: spent.offsets } : {}),
       // BR-PAY-043: the complete adjustment rows, after the invoice and advance lines.
       ...(adjustments.some(adjustmentComplete)
         ? {

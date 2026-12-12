@@ -291,10 +291,11 @@ internal class SaleNoteController(
         val seen = mutableSetOf<Int>()
         return items.mapIndexedNotNull { index, line ->
             val lineNo = line.integer(SALE_LINE_NO, 1, MAX_LINE_NO)?.toInt()
-            val amount = line.integer(AMOUNT, 1, MAX_AMOUNT)
+            // Stage 3: a goods line under a return names its quantity and the server derives the credit; any other line names its amount.
             val quantity = if (line.has(QUANTITY_RETURNED)) line.integer(QUANTITY_RETURNED, 0, MAX_QUANTITY) else 0
+            val amount = if (line.has(AMOUNT) || (quantity ?: 0) == 0L) line.integer(AMOUNT, 1, MAX_AMOUNT) else null
             if (lineNo != null && !seen.add(lineNo)) extra += FieldError("$LINES[$index].$SALE_LINE_NO", FieldErrorCode.NOT_UNIQUE)
-            if (lineNo != null && amount != null) SaleNoteLineCommand(lineNo, amount, quantity ?: 0) else null
+            if (lineNo != null && (amount != null || (quantity ?: 0) > 0)) SaleNoteLineCommand(lineNo, amount, quantity ?: 0) else null
         }
     }
 

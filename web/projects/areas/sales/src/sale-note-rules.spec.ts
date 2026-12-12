@@ -1,0 +1,293 @@
+import {
+  type DraftNoteLine,
+  type LineRoom,
+  type NoteActors,
+  type RoomSaleLine,
+  addDays,
+  annulmentFits,
+  annulmentReturnsStock,
+  creditNoteOffered,
+  creditTotal,
+  estimatedCredit,
+  lineInputOf,
+  linePath,
+  lineProblem,
+  lineRooms,
+  noteBody,
+  noteDateMax,
+  noteDeadline,
+  noteOffers,
+  noteSearchOf,
+  openBalance,
+  rowOfRefusal,
+  saleNoteListQuery,
+  windowClosed
+} from './sale-note-rules';
+
+const ID = '0193c1a0-2b00-7a10-8c01-000000000c02';
+
+const GOODS: RoomSaleLine = { lineNo: 1, kind: 'PRODUCTO', quantity: 4000, net: 100_000 };
+const SERVICE: RoomSaleLine = { lineNo: 2, kind: 'SERVICIO', quantity: 1000, net: 50_000 };
+
+describe('saleNoteListQuery (UC-SAL-034)', () => {
+  it('reads the URL, drops what the API would refuse and never sends from after to', () => {
+    expect(saleNoteListQuery({}, 50)).toEqual({ sort: '-noteDate', page: 1, size: 50 });
+    expect(
+      saleNoteListQuery(
+        { tipo: 'NCV', estado: 'PENDIENTE', venta: ID, cliente: ID, sucursal: ID, desde: '2026-12-01', hasta: '2026-12-31', q: ' NCV-2026 ', orden: 'total', pagina: '3' },
+        50
+      )
+    ).toEqual({
+      type: ['NCV'],
+      status: ['PENDIENTE'],
+      saleId: ID,
+      customerId: ID,
+      branchId: ID,
+      from: '2026-12-01',
+      to: '2026-12-31',
+      q: 'NCV-2026',
+      sort: 'total',
+      page: 3,
+      size: 50
+    });
+    expect(saleNoteListQuery({ tipo: 'X', estado: 'Y', venta: 'no', orden: 'color', desde: '2026-12-10', hasta: '2026-12-01' }, 50)).toEqual({
+      from: '2026-12-10',
+      sort: '-noteDate',
+      page: 1,
+      size: 50
+    });
+  });
+
+  it('cuts the search at 40 characters (E2)', () => {
+    expect(noteSearchOf('x'.repeat(60))).toHaveLength(40);
+    expect(noteSearchOf('   ')).toBeNull();
+  });
+});
+
+describe('noteOffers (UC-SAL-038..041)', () => {
+  const certified = { status: 'AUTORIZADA', createdBy: 'ana', authorisedBy: 'bea', voidableUntil: '2026-12-31', fel: { status: 'CERTIFICADO' } } as const;
+  const pending = { status: 'PENDIENTE', createdBy: 'ana', authorisedBy: null, voidableUntil: null, fel: { status: null } } as const;
+  const actors = (me: string | null, patch: Partial<NoteActors> = {}): NoteActors => ({
+    me,
+    canCreate: true,
+    canAuthorize: true,
+    canVoid: true,
+    ...patch
+  });
+
+  it('offers the decision to an authoriser, barred for the requester (BR-APR-002)', () => {
+    expect(noteOffers(pending, actors('bea'), '2026-12-12')).toMatchObject({ decide: true, decideBarred: false, withdraw: false });
+    expect(noteOffers(pending, actors('ana'), '2026-12-12')).toMatchObject({ decide: true, decideBarred: true, withdraw: true });
+    expect(noteOffers(pending, actors('bea', { canAuthorize: false }), '2026-12-12').decide).toBe(false);
+  });
+
+  it('offers the withdrawal only to the requester who holds sale_note.create', () => {
+    expect(noteOffers(pending, actors('ana', { canCreate: false }), '2026-12-12').withdraw).toBe(false);
+    expect(noteOffers(pending, actors('zoe'), '2026-12-12').withdraw).toBe(false);
+  });
+
+  it('offers the cancellation of a certified authorised note, barred for its requester and its authoriser (BR-APR-007)', () => {
+    expect(noteOffers(certified, actors('zoe'), '2026-12-12')).toMatchObject({ void: true, voidBarred: false, voidWindowClosed: false });
+    expect(noteOffers(certified, actors('ana'), '2026-12-12').voidBarred).toBe(true);
+    expect(noteOffers(certified, actors('bea'), '2026-12-12').voidBarred).toBe(true);
+    expect(noteOffers(certified, actors('zoe', { canVoid: false }), '2026-12-12').void).toBe(false);
+    expect(noteOffers({ ...certified, fel: { status: 'PENDIENTE' } }, actors('zoe'), '2026-12-12').void).toBe(false);
+  });
+
+  it('says the month is over after voidableUntil (BR-SAL-043)', () => {
+    expect(noteOffers(certified, actors('zoe'), '2026-12-31').voidWindowClosed).toBe(false);
+    expect(noteOffers(certified, actors('zoe'), '2027-01-01').voidWindowClosed).toBe(true);
+  });
+});
+
+describe('the window (BR-TAX-003)', () => {
+  it('adds days across a month and a year end', () => {
+    expect(addDays('2026-12-12', 60)).toBe('2027-02-10');
+    expect(addDays('2026-01-31', 1)).toBe('2026-02-01');
+  });
+
+  it('dates a note at most today and at most 60 days after its sale', () => {
+    expect(noteDeadline('2026-10-01')).toBe('2026-11-30');
+    expect(noteDateMax('2026-12-01', '2026-12-12')).toBe('2026-12-12');
+    expect(noteDateMax('2026-09-01', '2026-12-12')).toBe('2026-10-31');
+    expect(windowClosed('2026-10-01', '2026-11-30')).toBe(false);
+    expect(windowClosed('2026-10-01', '2026-12-01')).toBe(true);
+  });
+});
+
+describe('creditNoteOffered (UC-SAL-036 E3, E4)', () => {
+  const sale = { status: 'EMITIDA', felStatus: 'CERTIFICADO', condition: 'CREDITO', kind: 'VENTA', assetSale: false, balance: 1000 } as const;
+
+  it('offers a certified credit sale with a balance to a holder of sale_note.create', () => {
+    expect(creditNoteOffered(sale, true)).toBe(true);
+    expect(creditNoteOffered(sale, false)).toBe(false);
+  });
+
+  it('does not offer a cash sale, an advance, an asset sale, a voided or an uncertified one, or a paid one', () => {
+    expect(creditNoteOffered({ ...sale, condition: 'CONTADO' }, true)).toBe(false);
+    expect(creditNoteOffered({ ...sale, kind: 'ANTICIPO' }, true)).toBe(false);
+    expect(creditNoteOffered({ ...sale, assetSale: true }, true)).toBe(false);
+    expect(creditNoteOffered({ ...sale, status: 'ANULADA' }, true)).toBe(false);
+    expect(creditNoteOffered({ ...sale, felStatus: 'PENDIENTE' }, true)).toBe(false);
+    expect(creditNoteOffered({ ...sale, balance: 0 }, true)).toBe(false);
+  });
+});
+
+describe('lineRooms (BR-SAL-044, BR-SAL-039)', () => {
+  it('takes what the pending and authorised notes carry and nothing of the others', () => {
+    const rooms = lineRooms(
+      [GOODS, SERVICE],
+      [
+        { status: 'AUTORIZADA', lines: [{ saleLineNo: 1, amount: 25_000, quantityReturned: 1000 }] },
+        { status: 'PENDIENTE', lines: [{ saleLineNo: 1, amount: 25_000, quantityReturned: 1000 }, { saleLineNo: 2, amount: 10_000, quantityReturned: 0 }] },
+        { status: 'RECHAZADA', lines: [{ saleLineNo: 1, amount: 99_000, quantityReturned: 4000 }] },
+        { status: 'RETIRADA', lines: [{ saleLineNo: 2, amount: 40_000, quantityReturned: 0 }] },
+        { status: 'ANULADA', lines: [{ saleLineNo: 2, amount: 40_000, quantityReturned: 0 }] }
+      ]
+    );
+    expect(rooms[0]).toMatchObject({ takenAmount: 50_000, takenQuantity: 2000, availableAmount: 50_000, availableQuantity: 2000 });
+    expect(rooms[1]).toMatchObject({ takenAmount: 10_000, takenQuantity: 0, availableAmount: 40_000, availableQuantity: 1000 });
+  });
+
+  it('never goes below zero', () => {
+    const [room] = lineRooms([SERVICE], [{ status: 'AUTORIZADA', lines: [{ saleLineNo: 2, amount: 60_000, quantityReturned: 0 }] }]);
+    expect(room.availableAmount).toBe(0);
+  });
+});
+
+describe('openBalance (BR-SAL-040)', () => {
+  it('is the balance less the pending credit notes only', () => {
+    expect(
+      openBalance({ balance: 90_000 }, [
+        { status: 'PENDIENTE', type: 'NCV', total: 30_000 },
+        { status: 'AUTORIZADA', type: 'NCV', total: 20_000 },
+        { status: 'RECHAZADA', type: 'NCV', total: 40_000 }
+      ])
+    ).toBe(60_000);
+    expect(openBalance({ balance: 10_000 }, [{ status: 'PENDIENTE', type: 'NCV', total: 30_000 }])).toBe(0);
+  });
+});
+
+describe('estimatedCredit (UC-SAL-036)', () => {
+  const room = { net: 100_000, quantity: 4000, availableAmount: 100_000 };
+
+  it('is the line net over the quantity sold, to the cent, in integers', () => {
+    expect(estimatedCredit(room, 1000)).toBe(25_000);
+    expect(estimatedCredit(room, 1500)).toBe(37_500);
+    expect(estimatedCredit({ net: 10_000, quantity: 3000, availableAmount: 10_000 }, 1000)).toBe(3333);
+    expect(estimatedCredit({ net: 10_000, quantity: 3000, availableAmount: 10_000 }, 2000)).toBe(6667);
+  });
+
+  it('is capped by the room and is zero for nothing returned', () => {
+    expect(estimatedCredit({ ...room, availableAmount: 30_000 }, 4000)).toBe(30_000);
+    expect(estimatedCredit(room, 0)).toBe(0);
+    expect(estimatedCredit({ net: 100_000, quantity: 0, availableAmount: 100_000 }, 1000)).toBe(0);
+  });
+
+  it('holds past the float range of the product', () => {
+    expect(estimatedCredit({ net: 1_000_000_000_000, quantity: 999_999_999_999, availableAmount: 1_000_000_000_000 }, 999_999_999_999)).toBe(
+      1_000_000_000_000
+    );
+  });
+});
+
+describe('noteBody (UC-SAL-036)', () => {
+  const header = { saleId: ID, reasonKind: 'DESCUENTO' as const, reason: '  Descuento pactado ', noteDate: '2026-12-10' };
+  const drafts: DraftNoteLine[] = [
+    { saleLineNo: 1, kind: 'PRODUCTO', quantity: 2500, amount: null },
+    { saleLineNo: 2, kind: 'SERVICIO', quantity: null, amount: 20_000 },
+    { saleLineNo: 3, kind: 'SERVICIO', quantity: null, amount: null }
+  ];
+
+  it('sends the amount of every line typed under DESCUENTO and ERROR, with the refund to the balance', () => {
+    const { body, rows } = noteBody(header, [{ ...drafts[0], amount: 5000 }, drafts[1], drafts[2]]);
+    expect(body).toEqual({
+      saleId: ID,
+      reasonKind: 'DESCUENTO',
+      reason: 'Descuento pactado',
+      noteDate: '2026-12-10',
+      refundForm: 'SALDO',
+      lines: [
+        { saleLineNo: 1, amount: 5000 },
+        { saleLineNo: 2, amount: 20_000 }
+      ]
+    });
+    expect(rows).toEqual([0, 1]);
+    expect(noteBody({ ...header, reasonKind: 'ERROR' }, [drafts[1]]).body.lines).toEqual([{ saleLineNo: 2, amount: 20_000 }]);
+  });
+
+  it('sends the quantity returned of a goods line and no amount under DEVOLUCION, the amount of a service line', () => {
+    const { body, rows } = noteBody({ ...header, reasonKind: 'DEVOLUCION' }, [{ ...drafts[0], amount: 99 }, drafts[1], drafts[2]]);
+    expect(body.lines).toEqual([
+      { saleLineNo: 1, quantityReturned: 2500 },
+      { saleLineNo: 2, amount: 20_000 }
+    ]);
+    expect(rows).toEqual([0, 1]);
+  });
+
+  it('sends no lines at all under ANULACION', () => {
+    const { body, rows } = noteBody({ ...header, reasonKind: 'ANULACION' }, drafts);
+    expect('lines' in body).toBe(false);
+    expect(rows).toEqual([]);
+    expect(body.refundForm).toBe('SALDO');
+  });
+
+  it('leaves out a line with nothing or zero typed', () => {
+    expect(noteBody(header, [{ saleLineNo: 1, kind: 'SERVICIO', quantity: null, amount: 0 }]).body.lines).toEqual([]);
+  });
+});
+
+describe('lines of the form', () => {
+  const rooms: LineRoom[] = lineRooms([GOODS, SERVICE], [{ status: 'PENDIENTE', lines: [{ saleLineNo: 1, amount: 25_000, quantityReturned: 1000 }] }]);
+
+  it('takes a quantity for goods under DEVOLUCION and an amount otherwise', () => {
+    expect(lineInputOf('PRODUCTO', 'DEVOLUCION')).toBe('QUANTITY');
+    expect(lineInputOf('PRODUCTO', 'DESCUENTO')).toBe('AMOUNT');
+    expect(lineInputOf('SERVICIO', 'DEVOLUCION')).toBe('AMOUNT');
+  });
+
+  it('refuses a quantity above what is left to return and an amount above what is left to credit', () => {
+    expect(lineProblem(rooms[0], 'DEVOLUCION', 3000, null)).toBeNull();
+    expect(lineProblem(rooms[0], 'DEVOLUCION', 3001, null)).toEqual({ key: 'quantityAbove', available: 3000 });
+    expect(lineProblem(rooms[0], 'DESCUENTO', null, 75_000)).toBeNull();
+    expect(lineProblem(rooms[0], 'DESCUENTO', null, 75_001)).toEqual({ key: 'amountAbove', available: 75_000 });
+    expect(lineProblem(rooms[1], 'DEVOLUCION', null, 50_001)).toEqual({ key: 'amountAbove', available: 50_000 });
+    expect(lineProblem(rooms[1], 'DEVOLUCION', null, null)).toBeNull();
+  });
+
+  it('adds up the credit: goods at their estimate, amounts as typed, and an annulment at every line rest', () => {
+    const drafts: DraftNoteLine[] = [
+      { saleLineNo: 1, kind: 'PRODUCTO', quantity: 2000, amount: null },
+      { saleLineNo: 2, kind: 'SERVICIO', quantity: null, amount: 12_345 }
+    ];
+    expect(creditTotal(rooms, 'DEVOLUCION', drafts)).toBe(50_000 + 12_345);
+    expect(creditTotal(rooms, 'DESCUENTO', [{ ...drafts[0], amount: 1000 }, drafts[1]])).toBe(1000 + 12_345);
+    expect(creditTotal(rooms, 'ANULACION', [])).toBe(75_000 + 50_000);
+  });
+
+  it('fits an annulment only when the open balance covers every rest (E7)', () => {
+    expect(annulmentFits(rooms, 125_000)).toBe(true);
+    expect(annulmentFits(rooms, 124_999)).toBe(false);
+    expect(annulmentFits([], 100)).toBe(false);
+  });
+
+  it('says whether an annulment gives goods back to stock', () => {
+    expect(annulmentReturnsStock(rooms)).toBe(true);
+    expect(annulmentReturnsStock([rooms[1]])).toBe(false);
+  });
+});
+
+describe('a refusal names its line', () => {
+  it('finds the draft row by the sent index, else by the sale line number', () => {
+    const drafts = [{ saleLineNo: 4 }, { saleLineNo: 7 }, { saleLineNo: 9 }];
+    expect(rowOfRefusal([0, 2], drafts, { index: 1, line: 9 })).toBe(2);
+    expect(rowOfRefusal([0, 2], drafts, { line: 7 })).toBe(1);
+    expect(rowOfRefusal([], drafts, { available: 5 })).toBeNull();
+    expect(rowOfRefusal([], drafts, { line: 99 })).toBeNull();
+  });
+
+  it('reads an API field path of a line', () => {
+    expect(linePath('lines[2].amount')).toEqual({ index: 2, field: 'amount' });
+    expect(linePath('reason')).toEqual({ index: null, field: 'reason' });
+  });
+});

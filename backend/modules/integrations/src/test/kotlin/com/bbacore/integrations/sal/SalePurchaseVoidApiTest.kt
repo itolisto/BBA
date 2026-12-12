@@ -98,6 +98,49 @@ class SalePurchaseVoidApiTest : SaleTestBase() {
         assertEquals("CONTABILIZADA", finance.get("/api/v1/supplier-invoices/$a").read<String>("$.status"))
     }
 
+    @Test
+    fun `TC-SAL-041-06 a sale note's returned goods, fully undone, do not block the purchase's void, live ones do`() {
+        val c = company()
+        c.role("SUPPLIERS", "211010101")
+        c.role("VAT_CREDIT", "112020101")
+        val supplier = supplier(c)
+        val buyer = signedIn(c.tenant, "supplier_invoice.read", "supplier_invoice.post")
+        val finance = signedIn(c.tenant, "supplier_invoice.read", "supplier_invoice.void")
+        val n = SaleNoteDesk(c) { permissions -> signedIn(c.tenant, *permissions) }
+        val p = c.product()
+        c.opening(p, quantity = 10_000, value = 100_000)
+        val before = c.stockOf(p)
+        val a =
+            buyer
+                .post(
+                    "/api/v1/supplier-invoices",
+                    """{"supplierId":"$supplier","dteType":"FACT","dteSeries":"A1","dteNumber":"D${UUID.randomUUID().toString().take(
+                        8,
+                    )}",""" +
+                        """"invoiceDate":"${c.today()}","branchId":"${c.b1}","vatCredit":false,""" +
+                        """"lines":[{"kind":"INVENTARIO","productId":"$p","quantity":2000,"unitPrice":5000}]}""",
+                    key(),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+
+        fun voidPurchase() =
+            finance.post(
+                "/api/v1/supplier-invoices/$a/void",
+                """{"reason":"Registrada por error"}""",
+                ifMatch(finance.get("/api/v1/supplier-invoices/$a").read<Number>("$.version")),
+            )
+        // A sale after the purchase, and its goods returned by a note: the purchase's stock has moved.
+        val sold = c.issued(c.body(listOf(c.line(p, 1_000))))
+        val note = n.requested(n.body(sold, lines = n.goodsLines(1 to 1000L), reasonKind = "DEVOLUCION"))
+        n.authorized(note)
+        voidPurchase().expectError(409, "PAY_STOCK_MOVED")
+        // The note cancelled and the sale voided: every movement after the purchase is undone, so its void goes through.
+        n.void(note).andExpect(status().isOk)
+        c.void(sold, by = n.admin).andExpect(status().isOk)
+        voidPurchase().andExpect(status().isOk)
+        assertEquals(before, c.stockOf(p))
+    }
+
     /** An active supplier taken through its round, as the owner role (purchasing's fixture, `PayCompany.supplier`). */
     private fun supplier(c: SalesCompany): UUID {
         val id = UUID.randomUUID()

@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import type { SaleDimensionRef, SaleResponse } from '@bba/api';
+import type { SaleDimensionRef, SaleNoteResponse, SaleResponse } from '@bba/api';
 import { OrgApi } from '@bba/api/org';
 import { SalApi } from '@bba/api/sal';
 import { type ApiError, IdempotencyKey, SessionStore, toApiError } from '@bba/core';
@@ -28,6 +28,7 @@ import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { RECEIPT_TONE } from '../receipt-rules';
+import { SALE_NOTE_TONE, creditNoteOffered } from '../sale-note-rules';
 import { FEL_TONE, VOID_REASON_LENGTH, collectable, collected, dteOf, isPaid, voidable } from '../sale-rules';
 import { SaleTicketComponent, type TicketIssuer } from './sale-ticket';
 
@@ -114,6 +115,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     data-testid="collect-sale"
                     [label]="'sales.page.collect' | translate"
                     (clicked)="collect(s)"
+                  />
+                }
+                @if (creditNoteOffered(s, canNote)) {
+                  <bba-button
+                    variant="outlined"
+                    icon="swap_horiz"
+                    data-testid="create-credit-note"
+                    [label]="'sales.page.creditNote' | translate"
+                    (clicked)="creditNote(s)"
                   />
                 }
                 @if (canVoid && voidableNow()) {
@@ -267,6 +277,41 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 </dl>
               </bba-card>
             </div>
+
+            @if (notes().length > 0) {
+              <!-- Slice 15d (UC-SAL-035): the sale's notes, each linking to its page. -->
+              <bba-card data-testid="sale-notes" [heading]="'sales.page.notes' | translate">
+                <bba-table [label]="'sales.page.notes' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'sales.saleNote.number' | translate }}</th>
+                      <th scope="col" class="hide-xs">{{ 'sales.saleNote.type' | translate }}</th>
+                      <th scope="col">{{ 'sales.saleNote.status' | translate }}</th>
+                      <th scope="col" class="num">{{ 'sales.saleNote.total' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (note of notes(); track note.id) {
+                      <tr [attr.data-number]="note.number">
+                        <th scope="row" class="cell-nowrap">
+                          <a class="mono link" data-testid="sale-note-link" [routerLink]="['/ventas/notas-de-credito-y-debito', note.id]">{{
+                            note.number
+                          }}</a>
+                        </th>
+                        <td class="hide-xs">{{ label('saleNoteType.' + note.type, note.type) }}</td>
+                        <td>
+                          <bba-status-tag
+                            [tone]="noteTone(note.status)"
+                            [label]="label('saleNoteStatus.' + note.status, note.status)"
+                          />
+                        </td>
+                        <td class="num cell-nowrap">{{ money(note.total) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </bba-table>
+              </bba-card>
+            }
 
             @if (s.receipts; as receipts) {
               <!-- 7b-2: the receipts applied to the sale, for who holds receipt.read (the API sends null otherwise). -->
@@ -626,6 +671,10 @@ export class SalePage {
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly canCustomers = this.session.can('customer.read');
   protected readonly canCollect = this.session.can('receipt.create');
+  protected readonly canNote = this.session.can('sale_note.create');
+  protected readonly creditNoteOffered = creditNoteOffered;
+  /** Slice 15d: the sale's fiscal notes (UC-SAL-035), read after the sale; a failure leaves the section out. */
+  protected readonly notes = signal<readonly SaleNoteResponse[]>([]);
   protected readonly load = signal<Load>({ state: 'loading' });
   /** The ticket's heading (slice 15b stage 6): the company's name in the system until its profile is read on the first print. */
   private readonly company = signal<TicketIssuer | null>(null);
@@ -818,12 +867,28 @@ export class SalePage {
     void this.router.navigate(['/ventas/cobros/nuevo'], { queryParams: { cliente: s.customer.id, venta: s.id } });
   }
 
+  /** UC-SAL-036: the credit note's request form with this sale chosen. */
+  protected creditNote(s: SaleResponse): void {
+    void this.router.navigate(['/ventas/notas-de-credito-y-debito/nueva'], { queryParams: { venta: s.id } });
+  }
+
+  protected noteTone(status: SaleNoteResponse['status']) {
+    return SALE_NOTE_TONE[status] ?? 'neutral';
+  }
+
   protected async reload(): Promise<void> {
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
     try {
       this.load.set({ state: 'ready', sale: await firstValueFrom(this.api.getSale({ path: { id: this.id() } })) });
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
+      return;
+    }
+    try {
+      const answer = await firstValueFrom(this.api.listSaleNotes({ query: { saleId: this.id(), sort: 'noteDate', page: 1, size: 50 } }));
+      this.notes.set(answer.items);
+    } catch {
+      this.notes.set([]);
     }
   }
 

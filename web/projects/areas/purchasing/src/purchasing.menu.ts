@@ -63,6 +63,42 @@ export const PURCHASING_MENU: MenuGroup = {
       route: '/compras/anticipos',
       permission: 'advance.read',
       group: 'payables'
+    },
+    {
+      // Slice 14d-2 (UC-PAY-057): the regularisation notes, in "Cuentas por pagar" after "Anticipos".
+      id: 'supplier-regularisations',
+      label: 'purchasing.menu.supplierRegularisations',
+      icon: 'balance',
+      route: '/compras/regularizaciones',
+      permission: 'supplier_invoice.read',
+      group: 'payables'
+    },
+    {
+      // Slice 14c-2 (UC-PAY-047): an employee's advance, recorded here and paid from its page, in "Cuentas por pagar".
+      id: 'employee-advances',
+      label: 'purchasing.menu.employeeAdvances',
+      icon: 'badge',
+      route: '/compras/anticipos-empleados',
+      permission: 'advance.read',
+      group: 'payables'
+    },
+    {
+      // Slice 14c-2 (UC-PAY-041): the expense reports that settle them.
+      id: 'expense-reports',
+      label: 'purchasing.menu.expenseReports',
+      icon: 'receipt_long',
+      route: '/compras/liquidaciones',
+      permission: 'advance.read',
+      group: 'payables'
+    },
+    {
+      // Slice 14d-1 (UC-PAY-051): the suppliers' credit notes, in "Cuentas por pagar".
+      id: 'supplier-credit-notes',
+      label: 'purchasing.menu.supplierCreditNotes',
+      icon: 'undo',
+      route: '/compras/notas-de-credito',
+      permission: 'supplier_invoice.read',
+      group: 'payables'
     }
   ]
 };

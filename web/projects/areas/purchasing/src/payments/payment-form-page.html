@@ -276,6 +276,7 @@
                 </ul>
               </section>
             }
+            <bba-payment-notes [supplierId]="supplier()?.id ?? null" (draftsChange)="noteDrafts.set($event)" />
             @if (canAdjust) {
             <section class="adjustments" data-testid="payment-adjustments">
               <h2 class="section-title">{{ 'purchasing.paymentForm.adjustments' | translate }}</h2>
@@ -341,6 +342,26 @@
                 <div>
                   <dt>{{ 'purchasing.paymentForm.net' | translate }}</dt>
                   <dd class="strong" data-testid="form-bank-amount-adjusted">Q {{ formatMoney(summary().net) }}</dd>
+                </div>
+              </dl>
+            }
+            @if (summary().regularisations > 0 || summary().offsets > 0) {
+              <dl class="advance-totals" data-testid="note-totals">
+                @if (summary().regularisations > 0) {
+                  <div>
+                    <dt>{{ 'purchasing.paymentForm.notes.regularisations' | translate }}</dt>
+                    <dd data-testid="form-regularisations">Q {{ formatMoney(summary().regularisations) }}</dd>
+                  </div>
+                }
+                @if (summary().offsets > 0) {
+                  <div>
+                    <dt>{{ 'purchasing.paymentForm.notes.offsets' | translate }}</dt>
+                    <dd data-testid="form-offsets">Q {{ formatMoney(summary().offsets) }}</dd>
+                  </div>
+                }
+                <div>
+                  <dt>{{ 'purchasing.paymentForm.net' | translate }}</dt>
+                  <dd class="strong" data-testid="form-bank-amount-notes">Q {{ formatMoney(summary().net) }}</dd>
                 </div>
               </dl>
             }
