@@ -225,9 +225,11 @@ test.describe('UC-PER-006 The close checks of a period', () => {
       await page.locator(`tr[data-period="${month}"]`).getByRole('button', { name: 'Ver las verificaciones del período' }).click();
       const rows = dialog(page).getByTestId('period-checks').locator('tbody tr');
       // Every check the modules answer, each with its state in words: six since slice 13a, seven with the depreciation's
-      // (19a stage 5, built at 13a's merge).
-      await expect(rows).toHaveCount(7);
-      for (const state of await rows.locator('bba-status-tag').allTextContents()) expect(['Correcto', 'Pendiente']).toContain(state.trim());
+      // (19a stage 5, built at 13a's merge), eight with the deposits in transit (slice 14e, a warning: "Aviso").
+      await expect(rows).toHaveCount(8);
+      for (const state of await rows.locator('bba-status-tag').allTextContents()) {
+        expect(['Correcto', 'Pendiente', 'Aviso']).toContain(state.trim());
+      }
       // A failing line links to its list, for who reads it (the administrator reads the cash sessions).
       const line = dialog(page).locator('tr[data-check="POS_SESSIONS_OPEN"]');
       await expect(line).toContainText('Pendiente');

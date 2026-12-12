@@ -105,7 +105,12 @@ internal data class CashShortageRepaymentResponse(
 @Schema(description = "What a cashier owes for the shortages put on them (UC-POS-020, BR-POS-014)")
 internal data class CashShortageBalanceResponse(
     val cashier: CashPerson,
-    @field:Schema(description = "The closed sessions whose shortage the cashier bears") val shortageCount: Long,
+    @field:Schema(
+        description =
+            "The closed sessions whose shortage the cashier bears, and since slice 14e the live deposit confirmations whose " +
+                "shortage the cashier bears",
+    )
+    val shortageCount: Long,
     @field:Schema(description = "Cents: those shortages") val shortages: Long,
     @field:Schema(description = "Cents: the cashier's live repayments") val repayments: Long,
     @field:Schema(description = "Cents: shortages less repayments, what the cashier owes now") val balance: Long,
@@ -477,14 +482,19 @@ internal class CashShortageRepaymentService(
         }
         val only = if (all) cashierId else session.userId.takeIf { cashierId == null || cashierId == it }
         if (!all && cashierId != null && only == null) return CashShortageBalancesResponse(emptyList())
+        // Since slice 14e a live deposit confirmation's shortage borne by the cashier counts as one more (BR-POS-014 as revised),
+        // as cash_shortage_owed counts it for the repayment's bound.
+        val one = if (only != null) " AND cashier_id = :cashier" else ""
         val rows =
             jdbc
                 .sql(
                     "SELECT b.cashier_id, b.n, b.total, coalesce(p.total, 0) AS paid FROM " +
-                        "(SELECT cashier_id, count(*) AS n, sum(-difference) AS total FROM cash_session " +
-                        "WHERE tenant_id = :tenant AND shortage_bearer = 'CASHIER'" +
-                        (if (only != null) " AND cashier_id = :cashier" else "") +
-                        " GROUP BY cashier_id) b LEFT JOIN " +
+                        "(SELECT cashier_id, count(*) AS n, sum(owed) AS total FROM (" +
+                        "SELECT cashier_id, -difference AS owed FROM cash_session " +
+                        "WHERE tenant_id = :tenant AND shortage_bearer = 'CASHIER'$one UNION ALL " +
+                        "SELECT cashier_id, -difference FROM cash_deposit_confirmation " +
+                        "WHERE tenant_id = :tenant AND shortage_bearer = 'CASHIER' AND status = 'REGISTRADA'$one" +
+                        ") s GROUP BY cashier_id) b LEFT JOIN " +
                         "(SELECT debtor_id, sum(amount) AS total FROM cash_shortage_repayment " +
                         "WHERE tenant_id = :tenant AND status = 'REGISTRADO'" +
                         (if (only != null) " AND debtor_id = :cashier" else "") +

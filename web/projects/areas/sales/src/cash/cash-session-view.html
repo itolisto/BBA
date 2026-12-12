@@ -370,6 +370,25 @@
                   <td class="num cell-nowrap hide-sm" data-testid="deposit-credited">{{ money(deposit.credited) }}</td>
                   <td class="state">
                     <bba-status-tag data-testid="deposit-status" [tone]="depositTone(deposit)" [label]="depositLabel(deposit)" />
+                    <!-- Slice 14e: in transit, its age; confirmed, its live confirmation (UC-POS-021). -->
+                    @if (deposit.status === 'EN_TRANSITO' && deposit.ageDays !== null && deposit.ageDays !== undefined) {
+                      <span class="caption text-secondary" data-testid="deposit-transit-age">{{
+                        'sales.cash.inTransitAge' | translate: { days: deposit.ageDays }
+                      }}</span>
+                    }
+                    @for (confirmation of deposit.confirmations; track confirmation.id) {
+                      @if (confirmation.status === 'REGISTRADA') {
+                        <span class="caption text-secondary" data-testid="deposit-confirmation">{{
+                          'sales.cash.confirmedAs'
+                            | translate
+                              : {
+                                  kind: label('cash.confirmationKind.' + confirmation.kind, confirmation.kind),
+                                  date: date(confirmation.confirmationDate),
+                                  entry: confirmation.entry.number
+                                }
+                        }}</span>
+                      }
+                    }
                     @if (deposit.status === 'ANULADO') {
                       <span class="caption text-secondary" data-testid="deposit-voided">{{
                         'sales.cash.depositVoided'

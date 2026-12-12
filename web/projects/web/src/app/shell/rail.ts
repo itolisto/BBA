@@ -112,7 +112,7 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'treasury',
     label: 'web.menu.group.treasury',
     icon: 'account_balance',
-    entries: ['bank-accounts', 'bank-reconciliation', 'cash-flow', 'bank-movements', 'card-settlements']
+    entries: ['bank-accounts', 'bank-reconciliation', 'deposits-in-transit', 'cash-flow', 'bank-movements', 'card-settlements']
   },
   {
     id: 'inventory',

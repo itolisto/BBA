@@ -768,7 +768,13 @@ A `FUTURE` or `CLOSED` month answers its checks as they stand now, whatever its 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The line keeps its code, severity, holder, `passed` and `readCode`, with `count` `null` (BR-REP-008) |
+| 1 | System | The line keeps its code, severity, holder, `passed` and `readCode`, with `count` `null` (BR-REP-008), and `oldestDays` `null` too |
+
+**A2: The oldest's age** (at Step 4) [api] (slice 14e, BR-PER-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line whose owner tells an age (`POS_DEPOSITS_IN_TRANSIT`: the oldest deposit still in transit, in days at the month's last day) carries `oldestDays`; every other line, and a passing one, `null` |
 
 #### API Endpoint
 
@@ -782,7 +788,8 @@ A `FUTURE` or `CLOSED` month answers its checks as they stand now, whatever its 
 { "periodId": "0193b1d0-3a00-7a10-8c01-000000000011", "year": 2026, "month": 11, "status": "OPEN",
   "items": [
     { "code": "SAL_SALES_FEL_WAITING", "severity": "BLOCKING", "holder": "SALE", "passed": false, "count": 2, "readCode": "sale.read" },
-    { "code": "TRE_RECONCILIATIONS_OPEN", "severity": "BLOCKING", "holder": "BANK_ACCOUNT", "passed": true, "count": 0, "readCode": "bank.read" }
+    { "code": "TRE_RECONCILIATIONS_OPEN", "severity": "BLOCKING", "holder": "BANK_ACCOUNT", "passed": true, "count": 0, "readCode": "bank.read" },
+    { "code": "POS_DEPOSITS_IN_TRANSIT", "severity": "WARNING", "holder": "CASH_DEPOSIT", "passed": false, "count": 2, "readCode": "cash.read", "oldestDays": 4 }
   ] }
 ```
 
@@ -798,6 +805,7 @@ A `FUTURE` or `CLOSED` month answers its checks as they stand now, whatever its 
 | TC-PER-006-04 | Counts gated by the read code | A user with `period.read` and not `report.read`; a balance check with differences | `GET` | `200` | `JRN_BALANCE_DIFFERENCES` keeps `passed` false with `count` `null` | api |
 | TC-PER-006-05 | Unknown id, parameters, no permission | | A random id; `?x=1`; without `period.read` | `404`; `400 QUERY_PARAM_INVALID`; `403 AUTH_FORBIDDEN` | | api |
 | TC-PER-006-06 | Tenant isolation | A balance check with differences in tenant A | `GET` A's period as a user of B; `GET` B's own month | `404`; B's checks all pass | No count of A reaches B | api |
+| TC-PER-006-07 | Deposits in transit (slice 14e) | Two deposits in transit of 26/11 and 28/11 | `GET` for November with `cash.read`; without it | `200` | `POS_DEPOSITS_IN_TRANSIT` `WARNING`, count 2, `oldestDays` 4; without `cash.read` `count` and `oldestDays` `null` (tested as TC-POS-021-07) | api |
 
 ### UC-PER-009: Reject a reopening
 
@@ -922,7 +930,7 @@ A `FUTURE` or `CLOSED` month answers its checks as they stand now, whatever its 
 | 4 | `JRN_BALANCE_DIFFERENCES` | BLOCKING | `BALANCE_CHECK` | `ledger` (`BalanceCheckPeriodChecks`) | the differences of the last completed run (`OK` or `DIFFERENCES`) of the weekly check; 0 when none ever completed. A `FAILED` run leaves the last completed one in force. A difference blocks every month until a later run finds none (Claude's choice, recorded) | `report.read` |
 | 5 | `PUR_INVOICES_WAITING` | BLOCKING | `SUPPLIER_INVOICE` | `purchasing` (`WaitingInvoices`) | the supplier invoices dated in the month `PENDIENTE_AUTORIZACION` or `DIFERENCIA_RECHAZADA` (BR-PAY-021) | `supplier_invoice.read` |
 | 6 | `AST_DEPRECIATION_MISSING` | BLOCKING | `ASSET` | `assets` (`DepreciationPeriodChecks`, slice 19a stage 5, built at 13a's merge) | the `ACTIVO` assets waiting for the month's depreciation (BR-AST-010: first month at or before it, no live depreciation of it, a quota above 0; `DepreciationQueue`, UC-AST-008's count) | `fixed_asset.read` |
-| warning | deposits in transit | WARNING | | `treasury` or `sales`, with 14e | | |
+| warning | `POS_DEPOSITS_IN_TRANSIT` | WARNING | `CASH_DEPOSIT` | `sales` (`CashSessionPeriodChecks`, slice 14e) | the cash deposits still `EN_TRANSITO` dated on or before the month's last day (BR-POS-015), with `oldestDays`, the oldest's age in days at that day (`CloseCheck.oldestDays`, null for a reader without the read code; `cash_deposit_status_date_idx`) | `cash.read` |
 
 The close's refusal keeps the code `PER_DOCUMENTS_PENDING` (released with 7b-1) for every blocking check, with `params.holder`, `params.count` and, since 13a, `params.check`: the first failing check in the order of UC-PER-006 (ADR-0023, [design]). A warning not confirmed answers `PER_CLOSE_WARNINGS`.
 

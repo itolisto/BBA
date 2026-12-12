@@ -1,8 +1,9 @@
 import { Routes } from '@angular/router';
-import { requirePermission } from '@bba/core';
+import { requireAnyPermission, requirePermission } from '@bba/core';
 import { BankAccountPage } from './bank-accounts/bank-account-page';
 import { BankAccountsPage } from './bank-accounts/bank-accounts-page';
 import { RubrosPage } from './cash-flow/rubros-page';
+import { DepositsPage } from './deposits/deposits-page';
 import { MovementPage } from './movements/movement-page';
 import { MovementsPage } from './movements/movements-page';
 import { ImportPage } from './reconciliation/import-page';
@@ -26,6 +27,7 @@ export const TREASURY_ROUTES: Routes = [
   { path: 'conciliacion/estado', component: ReconciliationReportPage, canActivate: canRead },
   { path: 'conciliacion/:id', component: StatementPage, canActivate: canRead },
   { path: 'liquidaciones', component: SettlementsPage, canActivate: canRead },
+  { path: 'depositos-en-transito', component: DepositsPage, canActivate: [requireAnyPermission('bank.reconcile', 'cash.read')] },
   { path: 'liquidaciones/:id', component: SettlementPage, canActivate: canRead },
   // Slice 18e (UC-TRE-026..031): the cash-flow rubros and the map of accounts to them; read with `report.read`, as the statement.
   { path: 'rubros-de-flujo', component: RubrosPage, canActivate: [requirePermission('report.read')] }

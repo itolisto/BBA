@@ -18,7 +18,8 @@ import java.util.UUID
 /**
  * `treasury.api.BookItemDetails` for the documents of `sales` that reach a bank account (UC-TRE-021, UC-TRE-022): a sale received on
  * it (the name it was issued to), a receipt into it (its reference and the customer's legal name), a cash session's deposit (its
- * slip's number) and, since 10a-2, a deposit's correction (its deposit's slip) and a cheque's return (its receipt's cheque number and
+ * slip's number) and, since 10a-2, a deposit's correction (its deposit's slip), since 14e its confirmation (the same), and a cheque's
+ * return (its receipt's cheque number and
  * the customer's legal name). Read without a lock, by id.
  */
 @Component
@@ -56,6 +57,17 @@ internal class SalesBookItems(
                 alias = "c.",
             ).forEach { (id, slip, _) ->
                 found[DocumentRef(DocumentType.CASH_DEPOSIT_CORRECTION, id)] = BookItemDetail(slip, null)
+            }
+        }
+        // Slice 14e (UC-POS-021): a deposit's confirmation shows its deposit's slip and no party.
+        ids(documents, DocumentType.CASH_DEPOSIT_CONFIRMATION).takeIf { it.isNotEmpty() }?.let { ids ->
+            rows(
+                "SELECT k.id, d.slip_reference AS a, NULL::text AS b FROM cash_deposit_confirmation k JOIN cash_deposit d " +
+                    "ON d.tenant_id = k.tenant_id AND d.id = k.cash_deposit_id",
+                ids,
+                alias = "k.",
+            ).forEach { (id, slip, _) ->
+                found[DocumentRef(DocumentType.CASH_DEPOSIT_CONFIRMATION, id)] = BookItemDetail(slip, null)
             }
         }
         // 10a-2 (UC-SAL-011): a cheque's return shows its receipt's cheque number and the customer's legal name.
@@ -98,7 +110,7 @@ internal class SalesBookItems(
 /**
  * `treasury.api.BookItemChains` (UC-TRE-011 A5, BR-TRE-011 as revised with the user's decision of 2026-11-27): the document chains of
  * `sales` that reach a bank account. A cash deposit heads its own chain and its corrections' (`cash_deposit_correction.cash_deposit_id`,
- * UC-POS-010); a receipt heads its own and its cheque's returns' (`receipt_return.receipt_id`, UC-SAL-011). A deposit's or a receipt's
+ * UC-POS-010) and, since slice 14e, its confirmations' (`cash_deposit_confirmation.cash_deposit_id`, UC-POS-021); a receipt heads its own and its cheque's returns' (`receipt_return.receipt_id`, UC-SAL-011). A deposit's or a receipt's
  * own entry names it, and its agreement check keeps it existing, so neither is read; a correction's and a return's head is read by
  * primary key, without a lock (neither column ever changes, their guards freeze them). A sale has no chain beyond its own entry.
  */
@@ -113,6 +125,10 @@ internal class SalesBookItemChains(
         heads(documents, DocumentType.CASH_DEPOSIT_CORRECTION, "SELECT id, cash_deposit_id AS head FROM cash_deposit_correction")
             .forEach { (id, head) ->
                 found[DocumentRef(DocumentType.CASH_DEPOSIT_CORRECTION, id)] = DocumentRef(DocumentType.CASH_DEPOSIT, head)
+            }
+        heads(documents, DocumentType.CASH_DEPOSIT_CONFIRMATION, "SELECT id, cash_deposit_id AS head FROM cash_deposit_confirmation")
+            .forEach { (id, head) ->
+                found[DocumentRef(DocumentType.CASH_DEPOSIT_CONFIRMATION, id)] = DocumentRef(DocumentType.CASH_DEPOSIT, head)
             }
         heads(documents, DocumentType.RECEIPT_RETURN, "SELECT id, receipt_id AS head FROM receipt_return")
             .forEach { (id, head) ->

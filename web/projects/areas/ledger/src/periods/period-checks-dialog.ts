@@ -88,6 +88,14 @@ type Checks = { state: 'loading' } | { state: 'error'; key: string } | { state: 
               }
             </tbody>
           </bba-table>
+          <!-- Slice 14e (UC-PER-006 A2): a failing line that tells its oldest's age, the deposits in transit. -->
+          @for (item of items(); track item.code) {
+            @if (!item.passed && item.oldestDays !== null && item.oldestDays !== undefined) {
+              <p class="note text-secondary" [attr.data-oldest]="item.code">
+                {{ 'ledger.periods.checks.oldestDays' | translate: { days: item.oldestDays } }}
+              </p>
+            }
+          }
           @if (data.mode === 'close' && blocking() > 0) {
             <p class="note text-secondary" data-testid="checks-blocking">{{ 'ledger.periods.checks.blocking' | translate }}</p>
           }

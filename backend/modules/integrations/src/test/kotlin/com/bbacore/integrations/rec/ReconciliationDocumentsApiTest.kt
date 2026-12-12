@@ -43,7 +43,7 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
         val receipt = b.receipt(44_000)
         val session = b.till.opened()
         b.till.sold(55_000)
-        val deposit = b.till.deposited(session, 55_000)
+        val deposit = b.till.depositedLegacy(session, 55_000)
         val manual = b.manual(66_000, b.day(21))
         // Stage 2: a card sale at the counter, settled by its processor (UC-TRE-015, matched when recorded).
         val card = b.till.sold(77_000, kind = "CARD")
@@ -101,7 +101,7 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
         b.receipt(4_000)
         val session = b.till.opened()
         b.till.sold(5_000)
-        b.till.deposited(session, 5_000)
+        b.till.depositedLegacy(session, 5_000)
         b.manual(6_000, b.day(5))
         b.movement(7_000, LocalDate.of(2026, 12, 1)) // after the month end
         b.manual(8_000, b.day(6)).also { /* the other side, 311010101, is another account's line */ }
@@ -215,11 +215,11 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
         val receipt = b.receipt(20_000)
         val open = b.till.opened()
         b.till.sold(30_000)
-        val openDeposit = b.till.deposited(open, 30_000)
+        val openDeposit = b.till.depositedLegacy(open, 30_000)
         val closing = b.till.opened(by = b.till.cashier2)
         b.till.sold(40_000, by = b.till.cashier2)
         b.till.close(closing, counted = 40_000, by = b.till.cashier2).andExpect(status().isOk)
-        val afterClose = b.till.deposited(closing, 40_000, by = b.till.cashier2)
+        val afterClose = b.till.depositedLegacy(closing, 40_000, by = b.till.cashier2)
         val manual = b.manual(50_000, b.day(25))
         val entries =
             mapOf(
@@ -323,8 +323,8 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
         val b = Bank()
         val session = b.till.opened()
         b.till.sold(90_000)
-        b.till.deposited(session, 30_000)
-        b.till.deposited(session, 40_000)
+        b.till.depositedLegacy(session, 30_000)
+        b.till.depositedLegacy(session, 40_000)
 
         fun reconciliation(by: TestClient): Map<Int, Any?> =
             b.till
@@ -357,7 +357,7 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
         val closing = b.till.opened(by = b.till.cashier2)
         b.till.sold(40_000, by = b.till.cashier2)
         b.till.close(closing, counted = 40_000, by = b.till.cashier2).andExpect(status().isOk)
-        val deposit = b.till.deposited(closing, 40_000, by = b.till.cashier2)
+        val deposit = b.till.depositedLegacy(closing, 40_000, by = b.till.cashier2)
         val movement = b.movement(50_000, b.day(20))
         val sale = b.bankSale(60_000)
         b.till.opened()

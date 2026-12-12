@@ -222,7 +222,7 @@ class CashCorrectionApiTest : SaleTestBase() {
         val d = signedIn(c.tenant, *CAJERO)
         val orphan = k.till.opened(d)
         k.till.sold(60_000, by = d)
-        val orphanDeposit = k.till.deposited(orphan, 60_000, by = d)
+        val orphanDeposit = k.till.depositedLegacy(orphan, 60_000, by = d)
         val plain = signedIn(c.tenant, "sale.read")
         c.owner(
             "UPDATE app_user SET profile_id = (SELECT profile_id FROM app_user WHERE id = '${c.idOf(
@@ -286,7 +286,7 @@ class CashCorrectionApiTest : SaleTestBase() {
         val c = k.c
         val (session, _) = k.closedWithDeposit(sold = 150_000)
         val treasurer = k.till.treasurer
-        val after = k.till.deposited(session, 50_000, by = treasurer)
+        val after = k.till.depositedLegacy(session, 50_000, by = treasurer)
         val before = c.query("SELECT 1 FROM journal_entry WHERE document_type = 'CASH_DEPOSIT_CORRECTION'").size
         k
             .correct(session, after, k.body("FALTANTE", 50_000), by = treasurer)
@@ -296,7 +296,7 @@ class CashCorrectionApiTest : SaleTestBase() {
         val author =
             signedIn(c.tenant, CASH_READ, CASH_OPERATE, "bank.read", "bank.reconcile", "bank_movement.create", "journal.read")
         val (second, _) = k.closedWithDeposit(sold = 150_000)
-        val own = k.till.deposited(second, 50_000, by = author)
+        val own = k.till.depositedLegacy(second, 50_000, by = author)
         val line = k.lineId(k.statement(listOf(day(26) to 40_000L)), 40_000)
         k
             .correct(second, own, k.body("FALTANTE", line = line), by = author)
@@ -322,7 +322,7 @@ class CashCorrectionApiTest : SaleTestBase() {
         val body = k.body("FALTANTE", 1_000)
         val open = k.till.opened()
         k.till.sold(10_000)
-        val openDeposit = k.till.deposited(open, 5_000)
+        val openDeposit = k.till.depositedLegacy(open, 5_000)
         k
             .correct(
                 open,
@@ -333,7 +333,7 @@ class CashCorrectionApiTest : SaleTestBase() {
         // A session in review.
         val review = k.till.opened(k.till.cashier2)
         k.till.sold(500_000, by = k.till.cashier2)
-        val reviewDeposit = k.till.deposited(review, 100_000, by = k.till.cashier2)
+        val reviewDeposit = k.till.depositedLegacy(review, 100_000, by = k.till.cashier2)
         k.till.close(review, counted = 0, notes = "Faltante grande", by = k.till.cashier2).andExpect(status().isOk)
         k
             .correct(
@@ -346,9 +346,9 @@ class CashCorrectionApiTest : SaleTestBase() {
         val closed = k.till.opened(k.till.accountant)
         k.till.sold(200_000, by = k.till.accountant)
         k.till.close(closed, counted = 200_000, by = k.till.accountant).andExpect(status().isOk)
-        val voided = k.till.deposited(closed, 50_000, by = k.till.accountant)
+        val voided = k.till.depositedLegacy(closed, 50_000, by = k.till.accountant)
         k.till.voidDeposit(closed, voided).andExpect(status().isOk)
-        val live = k.till.deposited(closed, 50_000, by = k.till.accountant)
+        val live = k.till.depositedLegacy(closed, 50_000, by = k.till.accountant)
         k
             .correct(
                 closed,
@@ -684,7 +684,7 @@ class CashCorrectionApiTest : SaleTestBase() {
             two.single { it.andReturn().response.status == 422 }.andExpect(jsonPath("$.params.available").value(40_000))
             assertEquals(40_000L, k.credited(session, deposit))
             // A correction of an after-close deposit and its void (UC-POS-006) at once.
-            val after = k.till.deposited(session, 1, by = k.till.cashier)
+            val after = k.till.depositedLegacy(session, 1, by = k.till.cashier)
             val raced =
                 k.till.concurrently(
                     { k.correct(session, after, k.body("FALTANTE", 1)) },
@@ -741,7 +741,7 @@ class CashCorrectionApiTest : SaleTestBase() {
         refused(*forgedCorrection(k, session, deposit, kind = "SOBRANTE", amount = 100_001), expect = "overages above its amount")
         val open = k.till.opened(k.till.cashier2)
         k.till.sold(10_000, by = k.till.cashier2)
-        val openDeposit = k.till.deposited(open, 5_000, by = k.till.cashier2)
+        val openDeposit = k.till.depositedLegacy(open, 5_000, by = k.till.cashier2)
         refused(*forgedCorrection(k, open, openDeposit), expect = "only a live deposit of a closed session")
         refused(*forgedCorrection(k, session, deposit, author = c.idOf(k.till.cashier)), expect = "cashier does not correct")
         refused(*forgedCorrection(k, session, deposit, kind = "OTRA_CUENTA", target = c.bank), expect = "OTRA_CUENTA debits another")
@@ -766,7 +766,7 @@ class CashCorrectionApiTest : SaleTestBase() {
             expect = "an entry of a deposit correction is that correction's entry",
         )
         // The deposit's guard: an after-close deposit with a live correction is not voided.
-        val after = k.till.deposited(session, 1, by = k.till.cashier)
+        val after = k.till.depositedLegacy(session, 1, by = k.till.cashier)
         k.corrected(session, after, k.body("FALTANTE", 1))
         refused(
             "UPDATE cash_deposit SET status = 'ANULADO', void_reason = 'x', voided_at = now(), " +
@@ -896,8 +896,8 @@ class CashCorrectionApiTest : SaleTestBase() {
         // another deposit of the same session, which the cashier sees on that deposit.
         val both = k.till.opened()
         k.till.sold(100_000)
-        val first = k.till.deposited(both, 60_000)
-        val second = k.till.deposited(both, 40_000, bank = k.other)
+        val first = k.till.depositedLegacy(both, 60_000)
+        val second = k.till.depositedLegacy(both, 40_000, bank = k.other)
         k.till.close(both, counted = 0).andExpect(status().isOk)
         k.corrected(both, first, k.body("OTRA_CUENTA", 60_000, target = k.other))
         for (reader in listOf(k.till.cashier, k.till.accountant, k.till.treasurer)) {

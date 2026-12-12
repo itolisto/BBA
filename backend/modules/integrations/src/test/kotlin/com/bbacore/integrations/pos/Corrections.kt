@@ -51,7 +51,8 @@ internal class Corrections(
     ): Pair<String, String> {
         val session = till.opened(by)
         till.sold(sold, by = by)
-        val deposit = till.deposited(session, amount, by = by, bank = bank)
+        // A deposit of before slice 14e: one in transit is confirmed, never corrected (BR-POS-009 as revised).
+        val deposit = till.depositedLegacy(session, amount, by = by, bank = bank)
         // Counted as expected: what was sold less the deposit stays in the safe (toDeposit, UC-POS-004 A3).
         till.close(session, counted = sold - amount, by = by).andExpect(status().isOk)
         return session to deposit

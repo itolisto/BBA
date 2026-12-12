@@ -26,6 +26,15 @@ export const TREASURY_MENU: MenuGroup = {
       route: '/tesoreria/conciliacion',
       permission: 'bank.read'
     },
+    // Slice 14e (UC-POS-023): the cash deposits waiting for treasury's confirmation with the bank's line.
+    {
+      id: 'deposits-in-transit',
+      label: 'treasury.menu.depositsInTransit',
+      icon: 'local_shipping',
+      route: '/tesoreria/depositos-en-transito',
+      permission: 'bank.reconcile',
+      anyOf: ['cash.read']
+    },
     {
       id: 'card-settlements',
       label: 'treasury.menu.cardSettlements',

@@ -86,6 +86,12 @@ internal data class PeriodCheckItem(
     @field:Schema(description = "Null when the session lacks `readCode` (BR-REP-008)")
     val count: Long?,
     val readCode: String,
+    @field:Schema(
+        description =
+            "Since slice 14e: the oldest failing item's age in days at the month's end, for a check that has one; " +
+                "null otherwise or without `readCode`",
+    )
+    val oldestDays: Long?,
 )
 
 /** UC-PER-006's answer. */
@@ -251,6 +257,7 @@ internal class PeriodService(
                     passed = it.passed,
                     count = it.count.takeIf { _ -> it.readCode in session.permissions },
                     readCode = it.readCode,
+                    oldestDays = it.oldestDays.takeIf { _ -> it.readCode in session.permissions },
                 )
             }
         return PeriodChecksResponse(period.id, period.year, period.month, period.status, items)
