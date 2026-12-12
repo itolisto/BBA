@@ -141,7 +141,7 @@ class ReceiptReturnVoidApiTest : SaleTestBase() {
                 "UPDATE receipt SET status = 'CONTABILIZADO', version = version + 1 WHERE id = '$cheque'",
                 "SET CONSTRAINTS receipt_check_tg IMMEDIATE",
             )
-        assertTrue(held.orEmpty().contains("its posted receipts apply 200000 of a total of 100000"), held)
+        assertTrue(held.orEmpty().contains("its posted receipts and abonos apply 200000 of a total of 100000"), held)
         r.desk.void(transfer).andExpect(status().isOk)
         r.voidReturn(cheque).andExpect(status().isOk)
         assertEquals(0L, r.saleBalance(sale))

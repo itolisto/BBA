@@ -153,7 +153,9 @@
         "YEAR_CLOSE": "Asiento de cierre del ejercicio",
         "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja",
         "BUDGET": "Versión del presupuesto anual",
-        "STOCK_ADJUSTMENT": "Ajuste de inventario"
+        "STOCK_ADJUSTMENT": "Ajuste de inventario",
+        "CUSTOMER_NOTE": "Nota de regularización de cliente: cargo o abono",
+        "IMPORT_CLOSE": "Cierre de un expediente de importación (costo puesto en bodega)"
       },
       "tier": {
         "any": "Cualquier monto",

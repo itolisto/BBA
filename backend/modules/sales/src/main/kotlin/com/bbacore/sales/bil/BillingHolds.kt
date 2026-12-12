@@ -51,6 +51,8 @@ internal class BillingHolds(
                     "SELECT contract_line_id FROM billing_bill_line WHERE tenant_id = :tenant AND contract_line_id IN (:lines) " +
                         "UNION SELECT contract_line_id FROM billing_extra_service WHERE tenant_id = :tenant AND " +
                         "contract_line_id IN (:lines) " +
+                        // Slice 21b: a sale's line names a contract line too (its foreign key keeps the row).
+                        "UNION SELECT contract_line_id FROM sale_line WHERE tenant_id = :tenant AND contract_line_id IN (:lines) " +
                         "ORDER BY 1",
                 ).param("tenant", TenantContext.require())
                 .param("lines", lineIds.toSet())
@@ -66,7 +68,8 @@ internal class BillingHolds(
         } else {
             jdbc
                 .sql(
-                    "SELECT DISTINCT contract_id FROM billing_bill WHERE tenant_id = :tenant AND contract_id IN (:contracts) ORDER BY 1",
+                    "SELECT contract_id FROM billing_bill WHERE tenant_id = :tenant AND contract_id IN (:contracts) " +
+                        "UNION SELECT contract_id FROM sale WHERE tenant_id = :tenant AND contract_id IN (:contracts) ORDER BY 1",
                 ).param("tenant", TenantContext.require())
                 .param("contracts", contractIds.toSet())
                 .query(UUID::class.java)

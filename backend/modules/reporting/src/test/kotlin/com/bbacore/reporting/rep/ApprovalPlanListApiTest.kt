@@ -43,6 +43,7 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
                 "SUPPLIER_INVOICE",
                 "SUPPLIER_REGULARISATION",
                 "BUDGET",
+                "CUSTOMER_NOTE",
             ),
             json.read<List<String>>("$.items[*].subjectType"),
         )
@@ -63,6 +64,7 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
                 "purchasing",
                 "purchasing",
                 "reporting",
+                "sales",
             ),
             json.read<List<String>>("$.items[*].module"),
         )

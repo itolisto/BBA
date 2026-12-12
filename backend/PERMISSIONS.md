@@ -246,6 +246,8 @@ Supplier invoices are shared with UC-PAY. `purchase_order.approve_unlimited` and
 
 | Code | Meaning |
 |---|---|
+| `import_file.approve` | Approve or reject the close of an import file, which allocates its costs, posts its entry and enters its stock (UC-PUR-028, UC-PUR-029; slice 16d); another person than the one who requested it (BR-APR-002) |
+| `import_file.close` | Request the close of an import file; the control panel's checks run (UC-PUR-027; slice 16d) |
 | `import_file.create` | Open, change and cancel an import file, attach and detach its advances (UC-PUR-022, UC-PUR-023, UC-PUR-026; slice 16c); the DUCA's record and void use `supplier_invoice.post` and `supplier_invoice.void` |
 | `import_file.read` | Read the import files with their lines, rubros, DUCA, advances and documents (UC-PUR-020, UC-PUR-021; slice 16c) |
 | `purchase_order.approve` | Approve a purchase order up to Q25,000.00 in its single step (levels 1 and 2, R3; BR-PUR-001), or authorise a reviewed two-step one up to that amount; or reject it then (UC-PUR-007, UC-PUR-008); the same for a revision of an approved order by its revised total (UC-PUR-013, UC-PUR-014) |
@@ -279,6 +281,8 @@ From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment
 
 | Code | Meaning |
 |---|---|
+| `customer_note.approve` | Approve, reject or void a customer regularisation note (UC-SAL-030, UC-SAL-031, UC-SAL-033; slice 15c): approving posts its entry; never its requester, and a void is never by its requester or its approver (BR-SAL-036, BR-APR-007) |
+| `customer_note.create` | Request a customer regularisation note, a cargo or an abono, or a returned cheque's fee, and withdraw one's own pending note (UC-SAL-029, UC-SAL-032; slice 15c); the lists and pages need `receipt.read` (BR-SAL-036) |
 | `price_override.approve` | Co-sign, on a seller's screen, a sale line priced off its list price or a manual discount (UC-AUTH-015's purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT`, BR-SAL-023; slice 12d). Held by the co-signer, never checked on the session that asks |
 | `price_override.read` | Read the price changes at sale and who authorised them (UC-SAL-013; slice 12d) |
 | `receipt.create` | Record a receipt of a customer, which posts its entry and lowers the sales' balances (UC-SAL-009); a bank form needs `bank.read` too |
@@ -508,16 +512,17 @@ The regularisation notes' codes (slice 14d-2, the 14-rest list's build stage 11,
 | `ADMIN` | all three `supplier_regularisation.*` codes | Provisional (standing decision of 2026-12-11, to report) |
 
 The import files' codes (slice 16c, the 16 list's Design, taken under the user's standing decision of 2026-12-11): `import_file.read` to `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `FIN_GER` and `AUDITOR`; `import_file.create` to `COMPRAS_AUX` and `LOG_GER`; both to `ADMIN`. `import_file.close` and `import_file.approve` arrive with slice 16d. Seeded with the stage (`db/seeds/020_demo_profiles.sql`).
+The import files' codes (slice 16c, the 16 list's Design, taken under the user's standing decision of 2026-12-11): `import_file.read` to `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `FIN_GER` and `AUDITOR`; `import_file.create` to `COMPRAS_AUX` and `LOG_GER`; both to `ADMIN`. `import_file.close` (to `LOG_GER`, `CONTADOR` and `ADMIN`) and `import_file.approve` (to `FIN_GER` and `ADMIN`) arrive with slice 16d. Seeded with the stage (`db/seeds/020_demo_profiles.sql`).
 
 | Profile | Adds | Status |
 |---|---|---|
 | `COMPRAS_AUX` | `import_file.read`, `import_file.create` | Provisional (standing decision of 2026-12-11, to report) |
 | `COMPRAS_REV` | `import_file.read` | Provisional (standing decision of 2026-12-11, to report) |
-| `LOG_GER` | `import_file.read`, `import_file.create` | Provisional (standing decision of 2026-12-11, to report) |
-| `CONTADOR` | `import_file.read` | Provisional (standing decision of 2026-12-11, to report) |
-| `FIN_GER` | `import_file.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `LOG_GER` | `import_file.read`, `import_file.create`, `import_file.close` | Provisional (standing decision of 2026-12-11, to report) |
+| `CONTADOR` | `import_file.read`, `import_file.close` | Provisional (standing decision of 2026-12-11, to report) |
+| `FIN_GER` | `import_file.read`, `import_file.approve` | Provisional (standing decision of 2026-12-11, to report) |
 | `AUDITOR` | `import_file.read` | Provisional (standing decision of 2026-12-11, to report) |
-| `ADMIN` | `import_file.read`, `import_file.create` | Provisional (standing decision of 2026-12-11, to report) |
+| `ADMIN` | `import_file.read`, `import_file.create`, `import_file.close`, `import_file.approve` | Provisional (standing decision of 2026-12-11, to report) |
 
 The cash-flow planning codes (slice 14g, the 14g list's permissions, taken under the user's standing decision of 2026-12-11): `cash_flow_plan.read` to `TESORERIA`, `CONTADOR` and `FIN_GER`; `cash_flow_plan.update` to `TESORERIA` and `FIN_GER`; both to `ADMIN`. The treasury tray (UC-REP-025) has no code of its own: each kind of row needs its own document's read code. Seeded with the slice (`db/seeds/020_demo_profiles.sql`).
 
@@ -533,6 +538,15 @@ The payment settings' code (slice 14b-5, decision 4 of the 14-rest list, taken u
 |---|---|---|
 | `CONTADOR` | `payment_setting.update` | Provisional (standing decision of 2026-12-11, to report) |
 | `ADMIN` | `payment_setting.update` | Provisional (standing decision of 2026-12-11, to report) |
+
+The customer regularisation notes' codes (slice 15c, the 15c list, decision 5, taken under the user's standing decision of 2026-12-11): `customer_note.create` requests and withdraws a note and `customer_note.approve` approves, rejects and voids one (UC-SAL-029..033; the lists and pages need `receipt.read`, which these profiles hold).
+
+| Profile | Adds | Status |
+|---|---|---|
+| `CONTADOR` | `customer_note.create`, `customer_note.approve` | Provisional (standing decision of 2026-12-11, to report) |
+| `TESORERIA` | `customer_note.create` | Provisional (standing decision of 2026-12-11, to report) |
+| `FIN_GER` | `customer_note.approve` | Provisional (standing decision of 2026-12-11, to report) |
+| `ADMIN` | `customer_note.create`, `customer_note.approve` | Provisional (standing decision of 2026-12-11, to report) |
 
 ## Not ported
 

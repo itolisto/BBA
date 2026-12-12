@@ -52,6 +52,7 @@ class ReceiptReadApiTest : SaleTestBase() {
                 "voidedAt",
                 "voidedBy",
                 "applications",
+                "noteApplications",
                 // 10a-2 (UC-SAL-011): the live return, and every return on the receipt's page only.
                 "return",
                 "returns",

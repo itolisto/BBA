@@ -16,8 +16,26 @@ export const RUN_STATUS_TONE: Readonly<Record<RunStatus, StatusTone>> = {
   DESCARTADA: 'neutral'
 };
 
-/** The kinds a person prepares from the screen (the aguinaldo and Bono 14 come with slice 20h). */
-export const PREPARABLE_KINDS = ['ORDINARIA', 'COMPLEMENTARIA'] as const;
+/** The kinds a person prepares from the screen (BR-PRL-036: the aguinaldo and Bono 14 come with slice 20h). */
+export const PREPARABLE_KINDS = RUN_KINDS;
+
+/** The parts of an aguinaldo a run pays (BR-PRL-036): the whole one by default, or a half for the employees chosen. */
+export const AGUINALDO_PARTS = ['FULL', 'FIRST_HALF', 'SECOND_HALF'] as const;
+export type AguinaldoPart = (typeof AGUINALDO_PARTS)[number];
+
+/** Whether a part of the aguinaldo is paid to the employees chosen (a half) rather than to everyone not yet paid. */
+export function isHalf(part: string | null | undefined): boolean {
+  return part === 'FIRST_HALF' || part === 'SECOND_HALF';
+}
+
+/**
+ * Whether a validated period (`kind`, `YYYY-MM`) can carry a benefit run of [kind]: the period that closes the benefit's year, the
+ * last of November for the aguinaldo and the last of June for Bono 14 (BR-PRL-036). Every other kind takes any period.
+ */
+export function periodSuits(kind: string | null, periodKind: string, month: string): boolean {
+  if (kind !== 'AGUINALDO' && kind !== 'BONO14') return true;
+  return periodKind !== 'Q1' && month.endsWith(kind === 'AGUINALDO' ? '-11' : '-06');
+}
 
 /** The concepts of a run's lines, in the order the API answers them (BR-PRL-026), by the side of the pay slip they sit on. */
 export const EARNING_CONCEPTS = [

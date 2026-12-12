@@ -214,3 +214,15 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 - **Where it is kept.** The registration migration `V20261212000000__reg_v231_codes` added the type to `approval_round_subject_type_ck`, `approval_round_step_count_ck` and `approval_subject_steps()`. Slice 20d's `payroll_run_guard` ties `EN_APROBACION` to an `OPEN` round of subject `PAYROLL` and of that run, and `APROBADA` to the `APPROVED` one.
 - **Proof.** TC-PRL-022-02 refuses the preparer (submitter or editor) and the validator; the owner-SQL test of the run's guard breaks the status and round ties.
 - **Consequences.** The plans screen (UC-APR-001) shows the plan; "Por atender" gains "Planillas por aprobar" for `payroll.approve` and "Novedades por validar" for `payroll.validate`; the control centre counts the open `PAYROLL` rounds among the rounds by subject.
+
+## Amendment 13 (2026-12-12)
+
+**Proposed** (slice 15c, lane A of the parity sprint; for the user's acceptance). The status of the ADR stays Accepted.
+
+**`CUSTOMER_NOTE` allows {1}.** A customer regularisation note (BR-SAL-036) is requested (the `SUBMIT` step, by its requester with `customer_note.create`) and approved or rejected straight after by another holder of `customer_note.approve` (BR-APR-002). The approval posts the note's entry (UC-SAL-030). The count does not depend on the amount, so the closed list holds it, as for `PAYMENT` and `SAT_PAYMENT`.
+
+- **The requester may withdraw it while pending** (amendment 5's `WITHDRAWN`): `CUSTOMER_NOTE` joins `approval_round_withdrawn_ck`, and `JdbcApprovals.WITHDRAWABLE`. The subject module decides who may withdraw: only the requester (`AUTH_FORBIDDEN`, `reason` `NOT_REQUESTER`, otherwise). A rejected or withdrawn note keeps its number and is requested again as a new one; `approval_step_guard` is restated whole from its live text with the type in its list of withdrawable subjects (`approval_round_guard` and `approval_step_close` name no subject type and are not restated).
+- **Where it is kept.** The registration migration `V20261212000000__reg_v231_codes` added the type to `approval_round_subject_type_ck`, `approval_round_step_count_ck` and `approval_subject_steps()`. Slice 15c's `customer_note_guard` ties `PENDIENTE` to an `OPEN` round of subject `CUSTOMER_NOTE` and of that note, `CONTABILIZADA` to the `APPROVED` one whose approver is not the note's creator, `RECHAZADA` to the `REJECTED` one and `RETIRADA` to the `WITHDRAWN` one.
+- **Void.** A posted note is voided by a holder of `customer_note.approve` who is neither its requester nor its approver (BR-APR-007; the approver read from the round's `closedBy`).
+- **Proof.** TC-SAL-030-02 refuses the requester, an administrator included; the owner-SQL tests of the note's guard break each tie.
+- **Consequences.** The plans screen (UC-APR-001) shows the plan. "Por atender" (UC-REP-004) is to gain "Notas de cliente por aprobar" for `customer_note.approve` once the note's screens exist (not in this slice).

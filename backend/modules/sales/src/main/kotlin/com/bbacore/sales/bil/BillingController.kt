@@ -51,6 +51,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 internal class BillingController(
     private val extras: ExtraServices,
     private val billing: BillingService,
+    private val emission: BillingEmission,
     private val idempotency: Idempotency,
     private val clock: Clock,
 ) {
@@ -337,6 +338,18 @@ internal class BillingController(
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
     ): ReviewResponse = billing.review(parseReview(body), session)
+
+    @RequiresPermission(BilPermissions.EMIT)
+    @PostMapping("$BILLS/emit")
+    @Operation(
+        operationId = "emitBillingBills",
+        summary = "UC-BIL-010: Emit reviewed pre-invoices as credit sales, each on its own transaction",
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = ReviewRequest::class))])
+    fun emit(
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): EmitResponse = emission.emit(parseReview(body), session)
 
     @RequiresPermission(BilPermissions.PREPARE)
     @PostMapping("$BILLS/{id}/discard")

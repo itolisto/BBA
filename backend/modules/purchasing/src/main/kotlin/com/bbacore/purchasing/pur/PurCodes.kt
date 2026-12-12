@@ -14,6 +14,8 @@ import org.springframework.stereotype.Component
 internal enum class PurPermission(
     override val code: String,
 ) : PermissionCode {
+    IMPORT_FILE_APPROVE(PurPermissions.IMPORT_FILE_APPROVE),
+    IMPORT_FILE_CLOSE(PurPermissions.IMPORT_FILE_CLOSE),
     IMPORT_FILE_CREATE(PurPermissions.IMPORT_FILE_CREATE),
     IMPORT_FILE_READ(PurPermissions.IMPORT_FILE_READ),
     PURCHASE_ORDER_APPROVE(PurPermissions.PURCHASE_ORDER_APPROVE),
@@ -30,6 +32,8 @@ internal enum class PurPermission(
 }
 
 internal object PurPermissions {
+    const val IMPORT_FILE_APPROVE = "import_file.approve"
+    const val IMPORT_FILE_CLOSE = "import_file.close"
     const val IMPORT_FILE_CREATE = "import_file.create"
     const val IMPORT_FILE_READ = "import_file.read"
     const val PURCHASE_ORDER_APPROVE = "purchase_order.approve"
@@ -103,6 +107,12 @@ internal enum class PurErrorCode(
 
     /** BR-PUR-021: the advance is already attached to a file, or the detach finds it not live; `params.advance` (number). */
     PUR_IMPORT_ADVANCE_ATTACHED(409),
+
+    /** BR-PUR-018: the close is refused while a check fails; `params.failed` is the list of the failed check codes (UC-PUR-027, UC-PUR-028). */
+    PUR_IMPORT_CHECKS_FAILED(422),
+
+    /** BR-PUR-018: what the control looked at changed between the request and the approval; `params.file`. */
+    PUR_IMPORT_CLOSE_CHANGED(409),
     ;
 
     override val code: String get() = name

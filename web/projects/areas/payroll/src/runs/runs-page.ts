@@ -112,7 +112,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <a class="mono" data-testid="run-link" [routerLink]="['/nomina/planillas', run.id]">{{ run.number }}</a>
                   </td>
                   <td class="cell-nowrap">{{ date(run.periodStart) }} - {{ date(run.periodEnd) }}</td>
-                  <td class="hide-sm">{{ 'payroll.runs.kind.' + run.kind | translate }}</td>
+                  <td class="hide-sm">
+                    {{ 'payroll.runs.kind.' + run.kind | translate }}
+                    @if (run.aguinaldoPart && run.aguinaldoPart !== 'FULL') {
+                      <span class="text-secondary">({{ 'payroll.runs.aguinaldoPart.' + run.aguinaldoPart | translate }})</span>
+                    }
+                  </td>
                   <td class="cell-nowrap">
                     <bba-status-tag [tone]="tone(run.status)" [label]="'payroll.runs.status.' + run.status | translate" />
                     @if (run.stale) {

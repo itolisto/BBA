@@ -76,6 +76,8 @@ internal class ReceiptService(
     private val numbers: NumberSequences,
     private val postings: Postings,
     private val collections: SaleCollections,
+    /** Since slice 15c: the cargos a receipt may collect (BR-SAL-017 as revised). */
+    private val noteRows: CustomerNoteRows,
     private val cashSessions: CashSessions,
     private val dimensions: Dimensions,
     private val returnReads: ReceiptReturnReads,
@@ -116,7 +118,8 @@ internal class ReceiptService(
 
     private class StoredApplication(
         val lineNo: Int,
-        val saleId: UUID,
+        val saleId: UUID?,
+        val noteId: UUID?,
         val amount: Long,
         val vatWithheld: VatWithholdingView?,
     )
@@ -256,14 +259,25 @@ internal class ReceiptService(
         }
 
         // Step 4: the sales, locked in id order; each the company's, of the customer and on credit (E3).
-        val sales = lockSales(command.applications.map { it.saleId })
+        val sales = lockSales(command.applications.mapNotNull { it.saleId })
+        // Slice 15c: then the cargos, in id order (the sales come first, as everywhere); each the customer's and a cargo.
+        val notes = noteRows.lock(command.applications.mapNotNull { it.customerNoteId })
         val errors = mutableListOf<FieldError>()
         command.applications.forEachIndexed { index, application ->
-            val sale = sales[application.saleId]
-            when {
-                sale == null -> errors += FieldError("$APPLICATIONS[$index].$SALE_ID", FieldErrorCode.REFERENCE_NOT_FOUND)
-                sale.customerId != command.customerId || sale.condition != SaleCondition.CREDITO ->
-                    errors += FieldError("$APPLICATIONS[$index].$SALE_ID", FieldErrorCode.REFERENCE_NOT_ALLOWED)
+            if (application.saleId != null) {
+                val sale = sales[application.saleId]
+                when {
+                    sale == null -> errors += FieldError("$APPLICATIONS[$index].$SALE_ID", FieldErrorCode.REFERENCE_NOT_FOUND)
+                    sale.customerId != command.customerId || sale.condition != SaleCondition.CREDITO ->
+                        errors += FieldError("$APPLICATIONS[$index].$SALE_ID", FieldErrorCode.REFERENCE_NOT_ALLOWED)
+                }
+            } else {
+                val note = notes[application.customerNoteId]
+                when {
+                    note == null -> errors += FieldError("$APPLICATIONS[$index].$CUSTOMER_NOTE_ID", FieldErrorCode.REFERENCE_NOT_FOUND)
+                    note.customerId != command.customerId || note.kind != CustomerNoteKind.CARGO ->
+                        errors += FieldError("$APPLICATIONS[$index].$CUSTOMER_NOTE_ID", FieldErrorCode.REFERENCE_NOT_ALLOWED)
+                }
             }
         }
         // Step 5: the customer, locked before anything that references it; its status is not checked (A4, BR-SAL-017).
@@ -296,6 +310,7 @@ internal class ReceiptService(
             }
         // Step 4, E6 (BR-SAL-011): each sale a live certified one, read under its lock.
         command.applications.forEachIndexed { index, application ->
+            if (application.saleId == null) return@forEachIndexed
             val sale = sales.getValue(application.saleId)
             if (sale.status != SaleStatus.EMITIDA || sale.felStatus != FelStatus.CERTIFICADO) {
                 throw ApiException(
@@ -304,8 +319,18 @@ internal class ReceiptService(
                 )
             }
         }
-        // Step 4, E3: not dated before the latest of its sales.
-        val latest = sales.values.maxOf { it.saleDate }
+        // Slice 15c (BR-SAL-036): a cargo is collected only while posted.
+        command.applications.forEachIndexed { index, application ->
+            val note = application.customerNoteId?.let { notes.getValue(it) } ?: return@forEachIndexed
+            if (!note.collectable) {
+                throw ApiException(
+                    SalErrorCode.SAL_CUSTOMER_NOTE_STATUS_INVALID,
+                    mapOf("line" to index + 1, "note" to note.number, "status" to note.status.name),
+                )
+            }
+        }
+        // Step 4, E3: not dated before the latest of its sales and cargos.
+        val latest = (sales.values.map { it.saleDate } + notes.values.map { it.noteDate }).max()
         if (command.receiptDate.isBefore(latest)) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,
@@ -317,14 +342,26 @@ internal class ReceiptService(
 
         // Step 6, E7 (BR-SAL-017): each application within its sale's balance, read under the sales' locks.
         val collected = collections.collected(sales.keys)
+        val noteCollected = noteRows.collected(notes.keys)
         command.applications.forEachIndexed { index, application ->
-            val sale = sales.getValue(application.saleId)
-            val balance = sale.balance(collected[sale.id] ?: 0)
-            if (application.amount > balance) {
-                throw ApiException(
-                    SalErrorCode.SAL_RECEIPT_ABOVE_BALANCE,
-                    mapOf("line" to index + 1, "sale" to sale.number, "balance" to balance, "amount" to application.amount),
-                )
+            if (application.saleId != null) {
+                val sale = sales.getValue(application.saleId)
+                val balance = sale.balance(collected[sale.id] ?: 0)
+                if (application.amount > balance) {
+                    throw ApiException(
+                        SalErrorCode.SAL_RECEIPT_ABOVE_BALANCE,
+                        mapOf("line" to index + 1, "sale" to sale.number, "balance" to balance, "amount" to application.amount),
+                    )
+                }
+            } else {
+                val note = notes.getValue(checkNotNull(application.customerNoteId))
+                val balance = note.amount - (noteCollected[note.id] ?: 0)
+                if (application.amount > balance) {
+                    throw ApiException(
+                        SalErrorCode.SAL_RECEIPT_ABOVE_BALANCE,
+                        mapOf("line" to index + 1, "note" to note.number, "balance" to balance, "amount" to application.amount),
+                    )
+                }
             }
         }
 
@@ -377,15 +414,27 @@ internal class ReceiptService(
         val formText = if (command.form.bank) "${command.form.name} · ${command.reference}" else CASH_DESCRIPTION
         val credits =
             command.applications.map { application ->
-                val sale = sales.getValue(application.saleId)
+                // Slice 15c: a cargo's entry debits its receivables account on line 1 (BR-SAL-036), as a sale's does.
+                val (label, entryId, accountId) =
+                    if (application.saleId != null) {
+                        val sale = sales.getValue(application.saleId)
+                        Triple("factura ${sale.number}", sale.entryId, sale.debitAccountId)
+                    } else {
+                        val note = notes.getValue(checkNotNull(application.customerNoteId))
+                        Triple(
+                            "nota ${note.number}",
+                            checkNotNull(note.entryId) { "a posted cargo has its entry" },
+                            checkNotNull(note.receivableAccountId) { "a posted cargo names its receivables account" },
+                        )
+                    }
                 val debit =
-                    postings.lines(sale.entryId).firstOrNull { it.lineNo == 1 && it.debit > 0 && it.accountId == sale.debitAccountId }
-                        ?: error("a sale's entry debits its debit account on line 1 (BR-SAL-014)")
+                    postings.lines(entryId).firstOrNull { it.lineNo == 1 && it.debit > 0 && it.accountId == accountId }
+                        ?: error("a receivable document's entry debits its receivables account on line 1 (BR-SAL-014, BR-SAL-036)")
                 PostingLine(
                     accountId = debit.accountId,
                     debit = 0,
                     credit = application.amount,
-                    description = "Abono a factura ${sale.number}",
+                    description = "Abono a $label",
                     branchId = debit.branchId,
                     costCenterId = debit.costCenterId,
                     businessLineId = debit.businessLineId,
@@ -449,13 +498,16 @@ internal class ReceiptService(
         command.applications.forEachIndexed { index, application ->
             jdbc
                 .sql(
-                    "INSERT INTO receipt_application (tenant_id, receipt_id, line_no, sale_id, amount, vat_withheld, " +
-                        "vat_certificate_number, vat_certificate_date) " +
-                        "VALUES (:tenant, :receipt, :lineNo, :sale, :amount, :withheld, :certificate, :certificateDate)",
+                    "INSERT INTO receipt_application (tenant_id, receipt_id, line_no, document_type, sale_id, customer_note_id, " +
+                        "amount, vat_withheld, vat_certificate_number, vat_certificate_date) " +
+                        "VALUES (:tenant, :receipt, :lineNo, :documentType, :sale, :note, :amount, :withheld, :certificate, " +
+                        ":certificateDate)",
                 ).param("tenant", tenant)
                 .param("receipt", id)
                 .param("lineNo", index + 1)
+                .param("documentType", if (application.saleId != null) "SALE" else "CUSTOMER_NOTE")
                 .param("sale", application.saleId)
+                .param("note", application.customerNoteId)
                 .param("amount", application.amount)
                 .param("withheld", application.vatWithheld?.amount ?: 0L)
                 .param("certificate", application.vatWithheld?.certificateNumber)
@@ -483,7 +535,14 @@ internal class ReceiptService(
                         "cashSession" to cashSession?.number,
                         "sales" to
                             command.applications.map { application ->
-                                mapOf("sale" to sales.getValue(application.saleId).number, "amount" to application.amount) +
+                                mapOf(
+                                    if (application.saleId != null) {
+                                        "sale" to sales.getValue(application.saleId).number
+                                    } else {
+                                        "note" to notes.getValue(checkNotNull(application.customerNoteId)).number
+                                    },
+                                    "amount" to application.amount,
+                                ) +
                                     (
                                         application.vatWithheld?.let {
                                             mapOf(
@@ -516,7 +575,9 @@ internal class ReceiptService(
             throw ApiException(SalErrorCode.SAL_RECEIPT_STATUS_INVALID, mapOf("status" to row.status.name)) // E3
         }
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version)) // E6
-        lockSales(applications(id).map { it.saleId })
+        val voidApplications = applications(id)
+        lockSales(voidApplications.mapNotNull { it.saleId })
+        noteRows.lock(voidApplications.mapNotNull { it.noteId })
         checkNotNull(customers.lock(row.customerId)) { "a foreign key" }
         row.cashSessionId?.let { cashSessions.share(it) } // 7d, BR-POS-005
         val voided = postings.voidFor(DocumentRef(DocumentType.RECEIPT, id), reason, session.userId) // E4
@@ -578,7 +639,7 @@ internal class ReceiptService(
         val errors = mutableListOf<FieldError>()
         command.applications.forEachIndexed { index, application ->
             val withholding = application.vatWithheld ?: return@forEachIndexed
-            val sale = sales.getValue(application.saleId)
+            val sale = sales.getValue(checkNotNull(application.saleId) { "a withholding is a sale's alone (BR-SAL-035)" })
             val max = minOf(sale.vatTotal, (sale.vatTotal * rateBp + HALF_BASIS) / BASIS)
             if (withholding.amount > max) {
                 throw ApiException(
@@ -596,14 +657,15 @@ internal class ReceiptService(
             }
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
-        val taken = takenWithholdings(command.applications.filter { it.vatWithheld != null }.map { it.saleId })
+        val taken = takenWithholdings(command.applications.filter { it.vatWithheld != null }.mapNotNull { it.saleId })
         command.applications.forEachIndexed { index, application ->
-            val receipt = taken[application.saleId] ?: return@forEachIndexed
+            val saleId = application.saleId ?: return@forEachIndexed
+            val receipt = taken[saleId] ?: return@forEachIndexed
             throw ApiException(
                 SalErrorCode.SAL_VAT_WITHHOLDING_TAKEN,
                 mapOf(
                     "line" to index + 1,
-                    "sale" to sales.getValue(application.saleId).number,
+                    "sale" to sales.getValue(saleId).number,
                     "receiptId" to receipt.first,
                     "receipt" to receipt.second,
                 ),
@@ -669,7 +731,8 @@ internal class ReceiptService(
     private fun applications(receiptId: UUID): List<StoredApplication> =
         jdbc
             .sql(
-                "SELECT line_no, sale_id, amount, vat_withheld, vat_certificate_number, vat_certificate_date FROM receipt_application " +
+                "SELECT line_no, sale_id, customer_note_id, amount, vat_withheld, vat_certificate_number, " +
+                    "vat_certificate_date FROM receipt_application " +
                     "WHERE tenant_id = :tenant AND receipt_id = :receipt ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("receipt", receiptId)
@@ -677,6 +740,7 @@ internal class ReceiptService(
                 StoredApplication(
                     lineNo = rs.getInt("line_no"),
                     saleId = rs.getObject("sale_id", UUID::class.java),
+                    noteId = rs.getObject("customer_note_id", UUID::class.java),
                     amount = rs.getLong("amount"),
                     vatWithheld =
                         rs.getLong("vat_withheld").takeIf { it > 0 }?.let {
@@ -737,14 +801,34 @@ internal class ReceiptService(
         permissions: Set<String>,
     ): ReceiptResponse {
         val stored = applications(row.id)
-        val sales = saleRows(stored.map { it.saleId }, lock = false)
+        val sales = saleRows(stored.mapNotNull { it.saleId }, lock = false)
         val collected = collections.collected(sales.keys)
+        val notes = noteRows.find(stored.mapNotNull { it.noteId })
+        val noteCollected = noteRows.collected(notes.keys)
         return responses(listOf(row), permissions).single().copy(
             // 10a-2 (UC-SAL-008): every return of the receipt, newest first.
             returns = returnReads.views(returnReads.of(listOf(row.id), liveOnly = false), permissions).map { it.second },
+            noteApplications =
+                stored.filter { it.noteId != null }.map { application ->
+                    val note = notes.getValue(checkNotNull(application.noteId))
+                    ReceiptNoteApplicationView(
+                        lineNo = application.lineNo,
+                        note =
+                            ReceiptNoteRef(
+                                id = note.id,
+                                number = note.number,
+                                noteDate = note.noteDate,
+                                dueDate = note.dueDate ?: note.noteDate,
+                                amount = note.amount,
+                                balance = if (note.collectable) note.amount - (noteCollected[note.id] ?: 0) else 0,
+                                status = note.status,
+                            ),
+                        amount = application.amount,
+                    )
+                },
             applications =
-                stored.map { application ->
-                    val sale = sales.getValue(application.saleId)
+                stored.filter { it.saleId != null }.map { application ->
+                    val sale = sales.getValue(checkNotNull(application.saleId))
                     ReceiptApplicationView(
                         lineNo = application.lineNo,
                         sale =
@@ -849,6 +933,7 @@ internal class ReceiptService(
         const val RECEIPT_DATE = "receiptDate"
         const val APPLICATIONS = "applications"
         const val SALE_ID = "saleId"
+        const val CUSTOMER_NOTE_ID = "customerNoteId"
         const val VAT_WITHHELD = "vatWithheld"
         const val CERTIFICATE_DATE = "certificateDate"
         const val CURRENCY = "GTQ"

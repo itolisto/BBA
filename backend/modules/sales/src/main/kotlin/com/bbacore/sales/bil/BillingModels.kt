@@ -225,6 +225,30 @@ internal data class ReviewResponse(
     val results: List<BillResult>,
 )
 
+@Schema(description = "The sale an emitted pre-invoice made (UC-BIL-010): its id, number and the certifier's state")
+internal data class EmitSale(
+    val id: UUID,
+    val number: String,
+    val felStatus: String?,
+)
+
+@Schema(
+    description =
+        "One pre-invoice's result of its emission: EMITIDA (or ANULADA when the certifier rejected the sale at once) with its sale, " +
+            "or its error (UC-BIL-010)",
+)
+internal data class EmitResult(
+    val id: UUID,
+    val status: BillStatus?,
+    val version: Long?,
+    val sale: EmitSale?,
+    val error: BillResultError?,
+)
+
+internal data class EmitResponse(
+    val results: List<EmitResult>,
+)
+
 internal data class CoveragePost(
     val line: BillContractLineRef,
     @field:Schema(description = "The monthly hours prorated by the range's days in its month (thousandths)") val contractedHours: Long,

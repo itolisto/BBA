@@ -22,10 +22,22 @@ internal enum class CustomerStatementKind {
 
     /** The void of a cheque's return (UC-SAL-012): a credit on the date of that void. */
     CHEQUE_RETURN_VOID,
+
+    /** Slice 15c: a posted cargo, a charge of its amount on its date. */
+    NOTE_CARGO,
+
+    /** A cargo's void: a credit on the date of the void. */
+    NOTE_CARGO_VOID,
+
+    /** An abono: a credit of its amount on its date. */
+    NOTE_ABONO,
+
+    /** An abono's void: a charge on the date of the void. */
+    NOTE_ABONO_VOID,
 }
 
-/** The document a movement belongs to: a sale, or a receipt (a return is shown on its receipt). */
-internal enum class CustomerStatementDocument { SALE, RECEIPT }
+/** The document a movement belongs to: a sale, a receipt (a return is shown on its receipt), or (15c) a customer note. */
+internal enum class CustomerStatementDocument { SALE, RECEIPT, NOTE }
 
 internal data class StatementCustomerRef(
     val id: UUID,
@@ -63,6 +75,8 @@ internal data class StatementOpenDocument(
     val total: Long,
     val balance: Long,
     val daysPastDue: Int,
+    /** Slice 15c: `SALE` or `NOTE` (a cargo). */
+    val documentType: CustomerStatementDocument = CustomerStatementDocument.SALE,
 )
 
 internal data class CustomerStatementResponse(

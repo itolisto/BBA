@@ -103,6 +103,7 @@ internal class SaleService(
     private val quotes: QuoteService,
     private val issuers: SaleIssuerSnapshot,
     private val advances: SaleAdvances,
+    private val saleContracts: SaleContracts,
     private val fixedAssets: ObjectProvider<FixedAssetSales>,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -330,6 +331,9 @@ internal class SaleService(
                 throw ApiException(SalErrorCode.SAL_ADVANCE_ABOVE_BALANCE, where + ("available" to row.balance))
             }
         }
+        // Slice 21b (BR-BIL-012, E28, A16): the contract the sale names, read after the customer's lock; its project comes before none.
+        val contractSale = saleContracts.resolve(command, customer.id)
+        val projectId = command.projectId ?: contractSale?.contract?.projectId
         val receiverNit = if (customer.finalConsumer) FINAL_CONSUMER_NIT else customer.nit
         // T-AR (BR-CLI-002 as revised): the kind of the receiver's identification, copied from the customer; CF for the consumer final.
         val receiverIdKind = if (customer.finalConsumer) FINAL_CONSUMER_KIND else customer.idKind
@@ -343,7 +347,7 @@ internal class SaleService(
                 DimensionKind.BRANCH to command.branchId,
                 command.costCenterId?.let { DimensionKind.COST_CENTER to it },
                 command.businessLineId?.let { DimensionKind.BUSINESS_LINE to it },
-                command.projectId?.let { DimensionKind.PROJECT to it },
+                projectId?.let { DimensionKind.PROJECT to it },
             )
         val values = dimensions.findAll(wanted.associate { (kind, id) -> kind to listOf(id) }, forShare = true)
         wanted.forEach { (kind, id) ->
@@ -388,7 +392,10 @@ internal class SaleService(
             if (assetSale || advance) {
                 null // an advance's line is its amount, one unit (BR-SAL-033)
             } else {
-                products.salePrices(command.branchId, command.lines.map { checkNotNull(it.productId) to it.quantity })
+                // Slice 21b (A16): a contract line lists at its rate in force; the other lines at the branch's price.
+                val ordinary = command.lines.filter { it.contractLineId == null }
+                val fromList = products.salePrices(command.branchId, ordinary.map { checkNotNull(it.productId) to it.quantity })
+                contractSale?.listPrices(command.lines, fromList) ?: fromList
             }
         val priceErrors = mutableListOf<FieldError>()
         val prices =
@@ -420,7 +427,9 @@ internal class SaleService(
         // BR-AST-017 (user decision 2026-12-09): an asset sale is exempt from the segment rules: no segment discount, INSTITUCIONAL
         // included, and never counted in a cash session. The controller refuses a discount on it; the database refuses both (sale_asset_sale_ck).
         val counted = countedInCash || socioCredit
-        val segmentDiscount = if (listPrices == null) null else segmentDiscountOf(customer.segment, counted, listPrices.rates)
+        // BR-BIL-012: a sale naming a contract sells at the contract's rates, so the segment's discount does not apply.
+        val segmentDiscount =
+            if (listPrices == null || contractSale != null) null else segmentDiscountOf(customer.segment, counted, listPrices.rates)
         if (assetSale && (command.discount > 0 || command.discountCosignatureId != null || command.quoteId != null)) {
             priceErrors += FieldError(DISCOUNT, FieldErrorCode.NOT_ALLOWED_VALUE)
         }
@@ -683,7 +692,7 @@ internal class SaleService(
             branchId = branch,
             costCenterId = costCenter,
             businessLineId = businessLine,
-            projectId = command.projectId,
+            projectId = projectId,
         )
 
         // BR-DIM-002 as revised (D3b): a line that names an item carries the item's business line, else the sale's; an asset line the
@@ -808,7 +817,7 @@ internal class SaleService(
                     "exemption_document, vat_rate_bp, subtotal, discount, discount_kind, discount_segment, " +
                     "segment_rate_bp, discount_cosignature_id, " +
                     "total, base_total, vat_total, goods_base, services_base, " +
-                    "line_count, notes, entry_id, cost_entry_id, quote_id, asset_sale, kind, advance_applied, advance_base, " +
+                    "line_count, notes, entry_id, cost_entry_id, quote_id, asset_sale, kind, advance_applied, advance_base, contract_id, " +
                     "issuer_nit, issuer_legal_name, issuer_trade_name, issuer_fiscal_address, issuer_dte_email, " +
                     "establishment_code, establishment_name, establishment_address, " +
                     "created_at, created_by, updated_at, updated_by) " +
@@ -820,7 +829,7 @@ internal class SaleService(
                     ":exempt, :exemption, " +
                     ":rate, :subtotal, :discount, :discountKind, :discountSegment, :segmentRate, :discountProof, :total, " +
                     ":base, :vat, :goods, :services, :lineCount, :notes, :entry, :costEntry, :quote, :assetSale, :kind, :advanceApplied, " +
-                    ":advanceBase, :issuerNit, :issuerLegalName, :issuerTradeName, :issuerAddress, :issuerEmail, " +
+                    ":advanceBase, :contract, :issuerNit, :issuerLegalName, :issuerTradeName, :issuerAddress, :issuerEmail, " +
                     ":establishmentCode, :establishmentName, :establishmentAddress, " +
                     ":now, :user, :now, :user)",
             ).params(
@@ -838,7 +847,7 @@ internal class SaleService(
                     "branch" to command.branchId,
                     "costCenter" to command.costCenterId,
                     "businessLine" to command.businessLineId,
-                    "project" to command.projectId,
+                    "project" to projectId,
                     "condition" to command.condition.name,
                     "bank" to bank?.id,
                     "receivedIn" to
@@ -859,6 +868,7 @@ internal class SaleService(
                     "kind" to command.kind.name,
                     "advanceApplied" to advanceApplied,
                     "advanceBase" to advanceBase,
+                    "contract" to command.contractId,
                     "issuerNit" to issuer.issuer?.nit,
                     "issuerLegalName" to issuer.issuer?.legalName,
                     "issuerTradeName" to issuer.issuer?.tradeName,
@@ -895,9 +905,10 @@ internal class SaleService(
                 .sql(
                     "INSERT INTO sale_line (tenant_id, sale_id, line_no, product_id, fixed_asset_id, asset_code, product_kind, " +
                         "description, quantity, list_price, " +
-                        "unit_price, price_cosignature_id, discount, base, vat, cost, advance_share, advance_base) VALUES (:tenant, " +
+                        "unit_price, price_cosignature_id, discount, base, vat, cost, advance_share, advance_base, " +
+                        "contract_line_id) VALUES (:tenant, " +
                         ":sale, :lineNo, :product, :asset, :assetCode, :kind, :description, :quantity, " +
-                        ":listPrice, :unitPrice, :proof, :discount, :base, :vat, :cost, :advanceShare, :advanceBase)",
+                        ":listPrice, :unitPrice, :proof, :discount, :base, :vat, :cost, :advanceShare, :advanceBase, :contractLine)",
                 ).params(
                     mapOf(
                         "tenant" to tenant,
@@ -924,6 +935,7 @@ internal class SaleService(
                         "cost" to costs[index],
                         "advanceShare" to it.figures.advanceShare,
                         "advanceBase" to it.figures.advanceBase,
+                        "contractLine" to it.line.contractLineId,
                     ),
                 ).update()
         }
@@ -989,7 +1001,10 @@ internal class SaleService(
                         "branch" to code(values, DimensionKind.BRANCH, command.branchId),
                         "costCenter" to command.costCenterId?.let { code(values, DimensionKind.COST_CENTER, it) },
                         "businessLine" to command.businessLineId?.let { code(values, DimensionKind.BUSINESS_LINE, it) },
-                        "project" to command.projectId?.let { code(values, DimensionKind.PROJECT, it) },
+                        "project" to projectId?.let { code(values, DimensionKind.PROJECT, it) },
+                        "contractId" to command.contractId?.toString(),
+                        "contract" to contractSale?.contract?.reference,
+                        "billBillId" to command.billId?.toString(),
                         "receivedIn" to
                             when {
                                 credit -> null

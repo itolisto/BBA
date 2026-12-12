@@ -191,6 +191,12 @@ internal data class ImportFileResponse(
     val cancelReason: String?,
     val cancelledAt: Instant?,
     val cancelledBy: UUID?,
+    @field:Schema(description = "Who requested the close while it waits or after it closed (UC-PUR-027); null before") val closeRequestedBy:
+        UUID?,
+    val closeRequestedAt: Instant?,
+    @field:Schema(description = "The close's entry once closed (UC-PUR-028)") val closeEntryId: UUID?,
+    @field:Schema(description = "The control panel (UC-PUR-021, BR-PUR-018) of a file not yet closed or cancelled; null otherwise")
+    val control: ImportControlResponse?,
     val lines: List<ImportFileLineResponse>,
     val rubros: List<ImportRubroResponse>,
     @field:Schema(description = "The live DUCA, null when none") val duca: DucaResponse?,
@@ -257,5 +263,39 @@ internal data class ImportAdvanceAttachRequest(
 
 @Schema(description = "UC-PUR-026: detach an advance's leftover from the file, with a reason")
 internal data class ImportAdvanceDetachRequest(
+    @field:Schema(description = "1 to 500 characters") val reason: String,
+)
+
+@Schema(description = "One check of the control panel (BR-PUR-018)")
+internal data class ImportCheckResponse(
+    val code: ImportCheck,
+    val passed: Boolean,
+    @field:Schema(description = "What fails: document or advance numbers, product codes, rubros, `NO_COST` or `DATE`; empty when it passes")
+    val detail: List<String>,
+)
+
+@Schema(description = "A line's allocation of the costs (BR-PUR-020): the preview before the close, what the stock entered at after it")
+internal data class ImportAllocationResponse(
+    val lineNo: Int,
+    val productId: UUID,
+    @field:Schema(description = "Cents of quetzales: the line's merchandise as the live invoices booked it") val baseGtq: Long,
+    @field:Schema(description = "Cents: the costs the line takes") val allocated: Long,
+    @field:Schema(description = "Cents: base plus allocated") val landedTotal: Long,
+)
+
+@Schema(
+    description = "The control panel of a file (BR-PUR-018): the checks, their allocation, and whether the close may be requested",
+)
+internal data class ImportControlResponse(
+    val checks: List<ImportCheckResponse>,
+    val allocation: List<ImportAllocationResponse>,
+    @field:Schema(description = "Cents of quetzales: the merchandise") val merchandiseGtq: Long,
+    @field:Schema(description = "Cents of quetzales: the costs to spread, the DAI included") val costsGtq: Long,
+    @field:Schema(description = "The date the close would carry if decided today") val closeDate: LocalDate,
+    @field:Schema(description = "Every check passes") val canClose: Boolean,
+)
+
+@Schema(description = "UC-PUR-029: the rejection of a requested close, with its reason")
+internal data class ImportCloseRejectRequest(
     @field:Schema(description = "1 to 500 characters") val reason: String,
 )

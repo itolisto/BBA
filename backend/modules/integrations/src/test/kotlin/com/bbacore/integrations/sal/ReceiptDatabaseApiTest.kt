@@ -175,12 +175,12 @@ class ReceiptDatabaseApiTest : SaleTestBase() {
             expect = "its amount plus the IVA withheld is not its applications' sum",
         )
         refused(*forge(listOf(open to 1_000L), header = mapOf("application_count" to "2")), expect = "but application_count is 2")
-        refused(*forge(listOf(otherSale to 1_000L)), expect = "collects a credit sale of its customer")
-        refused(*forge(listOf(cash to 1_000L)), expect = "collects a credit sale of its customer")
+        refused(*forge(listOf(otherSale to 1_000L)), expect = "collects a credit sale or a cargo of its customer")
+        refused(*forge(listOf(cash to 1_000L)), expect = "collects a credit sale or a cargo of its customer")
         refused(*forge(listOf(open to 1_000L), date = c.today().minusDays(2)), expect = "dated on or before it")
         refused(*forge(listOf(pending to 1_000L)), expect = "PENDIENTE sale has a posted receipt")
         refused(*forge(listOf(voidPending to 1_000L)), expect = "ANULACION_PENDIENTE sale has a posted receipt")
-        refused(*forge(listOf(early to 40_001L)), expect = "its posted receipts apply 100001 of a total of 100000")
+        refused(*forge(listOf(early to 40_001L)), expect = "its posted receipts and abonos apply 100001 of a total of 100000")
 
         // No void of a sale while a posted receipt applies (BR-SAL-009): asked, or done (a forged receipt on a sale whose void is
         // pending, then the cancellation, in one transaction).
