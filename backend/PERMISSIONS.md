@@ -312,6 +312,8 @@ From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment
 | `bank_movement.create` | Record a bank movement of the company, which posts its entry (UC-TRE-007, and from a statement line UC-TRE-012); record a card settlement (UC-TRE-015) |
 | `bank_movement.void` | Void a bank movement, which reverses its entry (UC-TRE-008); void a card settlement (UC-TRE-018) |
 | `cash_flow_map.update` | Create and change the rubros of cash flow, and set or clear the rubro of an account (UC-TRE-028..031, BR-TRE-017; slice 18e, the user's approved list, 2026-12-08: `ADMIN`, `CONTADOR` and `FIN_GER`). Reading the rubros and the map, like the cash-flow statement itself, needs `report.read` (UC-TRE-026, UC-TRE-027, UC-FIN-011, UC-FIN-012) |
+| `cash_flow_plan.read` | Read the cash-flow planning: the commitments, the moved expected dates and the minimum reserve (UC-TRE-036, UC-TRE-042), and the projected cash flow with its totals from every source (UC-REP-027, BR-TRE-024); a row behind a figure shows only with its document's own read code (slice 14g, decision 5: `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER`) |
+| `cash_flow_plan.update` | Create, change and close commitments, move or clear an open item's expected date, and change the minimum reserve (UC-TRE-037..041, UC-TRE-043; slice 14g: `ADMIN`, `TESORERIA`, `FIN_GER`) |
 
 Codes the prototype never had but the contract needs (tenant settings, exports) are added with their use cases in UC-ORG and UC-REP; the users and profiles codes are under AUTH.
 
@@ -487,6 +489,14 @@ The advances' codes (slice 14c-1, the 14-rest list's build stage 5, decision 7, 
 | `TESORERIA` | `advance.read`, `advance_refund.create` | Provisional (standing decision of 2026-12-11, to report) |
 | `FIN_GER` | `advance.read`, `advance.cancel`, `advance_refund.void` | Provisional (standing decision of 2026-12-11, to report) |
 | `AUDITOR` | `advance.read` | Provisional (standing decision of 2026-12-11, to report) |
+
+The cash-flow planning codes (slice 14g, the 14g list's permissions, taken under the user's standing decision of 2026-12-11): `cash_flow_plan.read` to `TESORERIA`, `CONTADOR` and `FIN_GER`; `cash_flow_plan.update` to `TESORERIA` and `FIN_GER`; both to `ADMIN`. The treasury tray (UC-REP-025) has no code of its own: each kind of row needs its own document's read code. Seeded with the slice (`db/seeds/020_demo_profiles.sql`).
+
+| Profile | Adds | Status |
+|---|---|---|
+| `TESORERIA` | `cash_flow_plan.read`, `cash_flow_plan.update` | Provisional (standing decision of 2026-12-11, to report) |
+| `CONTADOR` | `cash_flow_plan.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `FIN_GER` | `cash_flow_plan.read`, `cash_flow_plan.update` | Provisional (standing decision of 2026-12-11, to report) |
 
 ## Not ported
 

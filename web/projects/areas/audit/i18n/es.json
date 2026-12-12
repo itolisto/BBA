@@ -303,6 +303,18 @@
         "rebuild": "Pre-factura reconstruida",
         "review": "Pre-factura revisada",
         "discard": "Pre-factura descartada"
+      },
+      "cash_flow_commitment": {
+        "close": "Compromiso de flujo de caja cerrado",
+        "create": "Compromiso de flujo de caja planificado",
+        "update": "Compromiso de flujo de caja modificado"
+      },
+      "cash_flow_expected_date": {
+        "clear": "Fecha esperada devuelta al vencimiento",
+        "set": "Fecha esperada movida"
+      },
+      "cash_flow_setting": {
+        "update": "Reserva mínima de caja modificada"
       }
     },
     "entity": {
@@ -361,7 +373,10 @@
       "attendance_row": "Registro de asistencia",
       "billing_extra_service": "Servicio adicional",
       "billing_batch": "Lote de pre-facturas",
-      "billing_bill": "Pre-factura"
+      "billing_bill": "Pre-factura",
+      "cash_flow_commitment": "Compromiso de flujo de caja",
+      "cash_flow_expected_date": "Fecha esperada de cobro o pago",
+      "cash_flow_setting": "Configuración del flujo de caja"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -429,7 +444,9 @@
       "attendanceRow": "Asistencia de {{code}} del {{date}}",
       "billingBatch": "Lote de pre-facturas {{number}}",
       "advanceNumber": "Anticipo {{number}}",
-      "advanceRefundNumber": "Reintegro de anticipo {{number}}"
+      "advanceRefundNumber": "Reintegro de anticipo {{number}}",
+      "cashFlowCommitment": "Compromiso «{{description}}»",
+      "cashFlowExpectedDate": "Fecha esperada de {{number}}"
     },
     "field": {
       "account": "Cuenta",
@@ -584,7 +601,16 @@
       "advanceDate": "Fecha del anticipo",
       "purchaseOrder": "Orden de compra",
       "purpose": "Propósito",
-      "bankAmount": "Neto al banco"
+      "bankAmount": "Neto al banco",
+      "direction": "Sentido",
+      "rubro": "Rubro",
+      "rubroId": "Rubro (identificador)",
+      "counterparty": "Contraparte",
+      "expectedDate": "Fecha esperada",
+      "documentType": "Tipo de documento",
+      "documentNumber": "Documento",
+      "dueDate": "Vencimiento",
+      "minimumReserve": "Reserva mínima"
     },
     "detail": {
       "after": "Después",

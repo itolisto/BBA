@@ -221,6 +221,19 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 | UC-TRE-030 | Set an account's rubro | `PUT /api/v1/cash-flow-map/{accountId}` | `cash_flow_map.update` | BR-TRE-017, BR-APR-005 |
 | UC-TRE-031 | Clear an account's rubro | `DELETE /api/v1/cash-flow-map/{accountId}` | `cash_flow_map.update` | BR-TRE-017, BR-APR-005 |
 
+### Treasurer: cash-flow planning Use Cases (slice 14g)
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-TRE-036 | List commitments | `GET /api/v1/cash-flow/commitments` | `cash_flow_plan.read` | BR-TRE-021, BR-APR-005 |
+| UC-TRE-037 | Create a commitment | `POST /api/v1/cash-flow/commitments` | `cash_flow_plan.update` | BR-TRE-021, BR-TRE-017 |
+| UC-TRE-038 | Change a commitment | `PATCH /api/v1/cash-flow/commitments/{id}` | `cash_flow_plan.update` | BR-TRE-021, BR-TRE-017 |
+| UC-TRE-039 | Close a commitment | `POST /api/v1/cash-flow/commitments/{id}/close` | `cash_flow_plan.update` | BR-TRE-021 |
+| UC-TRE-040 | Move an open item's expected date | `PUT /api/v1/cash-flow/expected-dates/{documentType}/{documentId}` | `cash_flow_plan.update` | BR-TRE-022 |
+| UC-TRE-041 | Clear a moved date | `DELETE /api/v1/cash-flow/expected-dates/{documentType}/{documentId}` | `cash_flow_plan.update` | BR-TRE-022 |
+| UC-TRE-042 | See the planning settings | `GET /api/v1/cash-flow/settings` | `cash_flow_plan.read` | BR-TRE-023 |
+| UC-TRE-043 | Change the minimum reserve | `PUT /api/v1/cash-flow/settings` | `cash_flow_plan.update` | BR-TRE-023 |
+
 ### Reader Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
@@ -3234,6 +3247,464 @@ Designed 2026-12-08 with slice 18e (the user's approved list: the map lives in `
 | TC-TRE-031-02 | Nothing to clear | An account with no rubro; an unknown id | `DELETE` | `404` | | api |
 | TC-TRE-031-03 | Stale or missing version, permission, tenant | A mapped account; tenant B's account | The old `If-Match`; none; no permission; B's account | `412`; `428`; `403`; `404` | | api |
 
+### Cash-flow planning (slice 14g)
+
+Designed 2026-12-11 with slice 14g (G-08 c-90 c, §5d; the approved list `14efg-15cd-v231.md`, section 14g, every decision taken on its recommendation under the user's standing decision of 2026-12-11). Package `treasury.flow`. Treasury keeps what a person plans: **commitments** (BR-TRE-021: an expected entry or exit of cash no document holds yet, by rubro of BR-TRE-017), **moved expected dates** of open items (BR-TRE-022: a credit sale's receivable or a supplier invoice's payable expected on another date than its due date) and the company's **minimum reserve** (BR-TRE-023). Nothing here posts. The projection that reads them, with the open documents of the modules above, is `reporting`'s (UC-REP-027), and so is the treasury tray (UC-REP-025).
+
+**Entities** (owner `treasury`, migration `V20261211240000__tre_cash_flow_planning`):
+
+| Table | Holds |
+|---|---|
+| `cash_flow_commitment` | `direction` (`ENTRADA`, `SALIDA`), `rubro_id`, `description` (1 to 200), `counterparty` (1 to 120 or null; free text, no partner link), `amount` (cents, 1 to 10^12), `expected_date`, `status` (`PLANIFICADO`, `CUMPLIDO`, `CANCELADO`), the fulfilling document (`document_type`, `document_id`, `document_number`) or `cancel_reason`, `closed_at`, `closed_by`; full standard columns |
+| `cash_flow_commitment_change` | One row per change of a commitment's amount or date: the version it produced, old and new amount and date, `reason` (1 to 500), `changed_at`, `changed_by`; written once |
+| `cash_flow_expected_date` | `document_type` (`SALE`, `SUPPLIER_INVOICE`), `document_id`, `expected_date`, `reason` (1 to 500); one per document; full standard columns |
+| `cash_flow_setting` | `minimum_reserve` (cents or null); one per company; full standard columns |
+
+**What `treasury.api` offers for it:** `CashFlowOpenItems` (new; implemented by `sales`, the sales and receipts, and by `purchasing`, the supplier invoices, supplier payments, payments to SAT and advance refunds, the `PeriodCloseChecks` pattern): `open(type, id)`, the document shared-locked with its number, due date and open balance at today (UC-TRE-040), and `live(type, id)`, a live document's number (UC-TRE-039); `CashFlowPlans` (new): the planned commitments of a range, the moved dates and the reserve, read by `reporting`'s projection.
+
+**Shapes.** A commitment (`CashFlowCommitmentResponse`): `id`, `version`, the standard columns, `direction`, `rubro` (`{ id, code, name, activity, active }`), `description`, `counterparty`, `amount`, `expectedDate`, `status`, `document` (`{ type, id, number }` or `null`), `cancelReason`, `closedAt`, `closedBy`, `changes` (each `{ version, oldAmount, newAmount, oldDate, newDate, reason, changedAt, changedBy }`, by version). A moved date (`CashFlowExpectedDateResponse`): `documentType`, `documentId`, `number`, `dueDate`, `expectedDate`, `reason`, `version` and the standard columns. The settings (`CashFlowSettingsResponse`): `minimumReserve` (cents or `null`), `version` (0 before the first change), `updatedAt`, `updatedBy`.
+
+**Audit:** every write inserts an `audit_event` in its transaction (ADR-0010): `cash_flow_commitment.create`, `.update` (the changed fields and the reason), `.close` (entity `cash_flow_commitment`); `cash_flow_expected_date.set`, `.clear` (entity `cash_flow_expected_date`, the id the document's), INFO; `cash_flow_setting.update` (entity `cash_flow_setting`), WARNING.
+
+**Prototype parity (V231):**
+
+| V231 | Use case | Parity |
+|---|---|---|
+| `savePlan113` L27008: a manual plan, IN or OUT, activity, amount, name, partner, category | UC-TRE-037 | deliberate: the category is 18e's rubro (c-90 c), which carries the activity; the partner is free text (decision 6) |
+| `changeDate` L26343: a scheduled item's date moved with a required reason, audited | UC-TRE-038 (a commitment), UC-TRE-040 (an open item) | same; the amount of a commitment moves the same way |
+| `replacePlan`/`confirmReplace` L26344-26345: a plan replaced by a real document | UC-TRE-039 | same: `CUMPLIDO` naming the document (decision 4); also `CANCELADO` with a reason |
+| `reserve110` L26382, `traffic110` L26383 | UC-TRE-042, UC-TRE-043, UC-REP-027 | same (BR-TRE-023) |
+| `categories113` L27005 | none | deliberate: 18e's rubros (UC-TRE-026) |
+
+### UC-TRE-036: List commitments
+
+**Goal:** The treasurer sees the planned, fulfilled and cancelled commitments of cash flow.
+
+**Description:** The company's commitments, filtered by `status`, `direction`, `rubroId` and a range of expected dates (`from`, `to`), sorted by expected date then id (`expectedDate` by default, or `-expectedDate`), offset pages with `hasNext`. Each with its changes.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer (`cash_flow_plan.read`) |
+| Trigger | Opens "Compromisos" in "Flujo de caja histórico y proyectado" |
+
+**Preconditions:** Permission `cash_flow_plan.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-TRE-021, BR-APR-005
+
+**Prototype:** V231 `commitments111` L26923 (the planned items, projection only).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the commitments, filters |
+| 2 | Web | Sends `GET /api/v1/cash-flow/commitments?status=PLANIFICADO&from=2026-12-01&to=2027-03-31&page=1&size=50` |
+| 3 | System | Reads the page and its changes (one statement for the page's changes) |
+| 4 | System | Answers `200` with `items` and `page.hasNext` |
+
+#### Error Flows
+
+**E1: Bad parameter** [api] `QUERY_PARAM_INVALID` (BR-APR-005): an unknown parameter, a `status` or `direction` outside its values, `rubroId` not a UUID, a date not `YYYY-MM-DD`, `from` after `to`; `params.param` names it. A bad `sort` answers `SORT_FIELD_INVALID`, a bad `size` `PAGE_SIZE_INVALID`.
+
+#### API Endpoint
+
+`GET /api/v1/cash-flow/commitments`: synchronous, offset paged (`page`, `size` up to 200, default 50; `page.hasNext`, no total). Filters `status`, `direction`, `rubroId`, `from`, `to` (inclusive, on `expectedDate`). Sort `expectedDate` (default) or `-expectedDate`, then `id`. No `If-Match`.
+
+**Counts:** none (`hasNext`, the page read one row beyond its size).
+
+**Sample Response** `200`
+
+```json
+{
+  "items": [
+    { "id": "0193a5c2-7d10-7001-8a00-0000000d0001", "version": 2, "direction": "SALIDA",
+      "rubro": { "id": "0193a5c2-7d10-7001-8a00-0000000c0007", "code": "NOMINA", "name": "Salarios y prestaciones", "activity": "OPERACION", "active": true },
+      "description": "Aguinaldo diciembre", "counterparty": null, "amount": 4500000, "expectedDate": "2026-12-15", "status": "PLANIFICADO",
+      "document": null, "cancelReason": null, "closedAt": null, "closedBy": null,
+      "changes": [ { "version": 2, "oldAmount": 4000000, "newAmount": 4500000, "oldDate": "2026-12-15", "newDate": "2026-12-15",
+        "reason": "Incluye bono", "changedAt": "2026-12-11T16:00:00Z", "changedBy": "0193a5c2-7d10-7001-8a00-000000000101" } ],
+      "createdAt": "2026-12-11T15:00:00Z", "createdBy": "0193a5c2-7d10-7001-8a00-000000000101", "updatedAt": "2026-12-11T16:00:00Z",
+      "updatedBy": "0193a5c2-7d10-7001-8a00-000000000101" }
+  ],
+  "page": { "size": 50, "hasNext": false }
+}
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-036-01 | The list, its filters and order | Three commitments, one cancelled, two on the same date | `GET`; `?status=PLANIFICADO`; `?direction=ENTRADA`; `?rubroId=`; `?from=&to=`; `?sort=-expectedDate` | Each filter keeps its rows; the tie by id | `hasNext` at `size=1`; a commitment's `changes` | api |
+| TC-TRE-036-02 | Bad parameters | | `?status=X`, `?from=2026-13-01`, `?from` after `to`, `?q=a`, `?sort=amount` | `400 QUERY_PARAM_INVALID` naming each; `SORT_FIELD_INVALID` | | api |
+| TC-TRE-036-03 | Permission, tenant | Tenant B's commitment | No `cash_flow_plan.read`; A's session | `403`; B's never listed | | api |
+
+### UC-TRE-037: Create a commitment
+
+**Goal:** The treasurer records an expected entry or exit of cash no document holds yet.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer (`cash_flow_plan.update`) |
+| Trigger | "Nuevo compromiso" |
+
+**Preconditions:** Permission `cash_flow_plan.update`; an active rubro.
+
+**Postconditions (Success):** a `PLANIFICADO` commitment at version 1; an audit event `cash_flow_commitment.create`.
+
+**Rules:** BR-TRE-021, BR-TRE-017
+
+**Prototype:** V231 `savePlan113` L27008.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Picks the direction and the rubro, types the description, the counterparty, the amount and the date |
+| 2 | Web | Sends `POST /api/v1/cash-flow/commitments` with an `Idempotency-Key` |
+| 3 | System | Validates the body, locks the rubro `FOR SHARE` and checks it active (E3) |
+| 4 | System | Inserts the commitment `PLANIFICADO`, writes the audit event |
+| 5 | System | Answers `201` with the commitment and its `ETag` |
+
+#### Error Flows
+
+**E1: Invalid body** `VALIDATION_FAILED` (400): `direction` missing or not `ENTRADA`/`SALIDA` (`REQUIRED`, `NOT_ALLOWED_VALUE`); `description` missing or above 200 (`REQUIRED`, `TOO_LONG`); `counterparty` above 120; `amount` missing, not a whole number of cents or outside 1 to 10^12 (`OUT_OF_RANGE`); `expectedDate` missing, not `YYYY-MM-DD` or before 2026-01-01; an unknown field (`UNKNOWN_FIELD`).
+
+**E2: Unknown rubro** `VALIDATION_FAILED` (400) with `rubroId` `REFERENCE_NOT_FOUND` (another company's included).
+
+**E3: Inactive rubro** `TRE_RUBRO_INACTIVE` (422) with `rubroId` (BR-TRE-021: an inactive rubro takes no new commitment).
+
+**E4: Replayed key** the stored answer; another body with the same key `IDEMPOTENCY_KEY_REUSED` (422); one in flight `IDEMPOTENCY_IN_PROGRESS` (409).
+
+#### API Endpoint
+
+`POST /api/v1/cash-flow/commitments`: synchronous. **`Idempotency-Key` required.** Answers `201` with `ETag`.
+
+**Sample Request**
+
+```json
+{ "direction": "SALIDA", "rubroId": "0193a5c2-7d10-7001-8a00-0000000c0007", "description": "Aguinaldo diciembre",
+  "counterparty": null, "amount": 4000000, "expectedDate": "2026-12-15" }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `TRE_RUBRO_INACTIVE` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-037-01 | Create | An active rubro | The sample | `201`, `PLANIFICADO`, version 1 | The `audit_event` `cash_flow_commitment.create`; the replay of the key answers the same | api |
+| TC-TRE-037-02 | Invalid body, unknown and inactive rubro | An inactive rubro; tenant B's rubro | Each field of E1; B's rubro; the inactive one | `400` with each field's code; `400 REFERENCE_NOT_FOUND`; `422 TRE_RUBRO_INACTIVE` | | api |
+| TC-TRE-037-03 | Permission, tenant, the database | | No `cash_flow_plan.update`; as the owner role a commitment inserted `CUMPLIDO`, or on an inactive rubro; a planned one updated `CUMPLIDO` with no document | `403`; each insert refused by the guard; the update by `cash_flow_commitment_close_ck` | | api |
+| TC-TRE-037-04 | Commitments on screen | The treasurer | "Nuevo compromiso", then change its amount with a reason, then cancel it | The row in "Compromisos" with its change; "Cancelado" | | e2e |
+
+### UC-TRE-038: Change a commitment
+
+**Goal:** The treasurer corrects a planned commitment; a new amount or date keeps its reason.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer (`cash_flow_plan.update`) |
+| Trigger | "Editar" on a planned commitment |
+
+**Preconditions:** Permission `cash_flow_plan.update`; the commitment `PLANIFICADO`; its version as `If-Match`.
+
+**Postconditions (Success):** the fields changed, the version one up; a change record when the amount or the date moved; an audit event `cash_flow_commitment.update`.
+
+**Rules:** BR-TRE-021, BR-TRE-017
+
+**Prototype:** V231 `changeDate` L26343.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Changes any of rubro, description, counterparty, amount and date; a reason when the amount or the date moves |
+| 2 | Web | Sends `PATCH /api/v1/cash-flow/commitments/{id}` with `If-Match` and the fields changed, plus `reason` |
+| 3 | System | Locks the commitment `FOR NO KEY UPDATE`, compares the version, checks it planned (E5) |
+| 4 | System | A new rubro locked `FOR SHARE` and checked active (E4); the reason required when the amount or the date changes (E3) |
+| 5 | System | Writes the change record (old and new values, the reason, the new version) then the commitment, and the audit event |
+| 6 | System | Answers `200` with the commitment and its `ETag` |
+
+#### Alternative Flows
+
+**A1: Nothing changes** the body's values equal the stored ones: `200` with the commitment as it is, no write, no event.
+
+#### Error Flows
+
+**E1: Invalid body** `VALIDATION_FAILED` (400), as UC-TRE-037 E1 for each field sent; `direction` cannot change (`UNKNOWN_FIELD`); `reason` above 500.
+
+**E2: Stale or missing version** `VERSION_CONFLICT` (412) with `params.current`; no `If-Match` `VERSION_REQUIRED` (428). Unknown or another company's id: `RESOURCE_NOT_FOUND` (404).
+
+**E3: No reason** `VALIDATION_FAILED` (400) with `reason` `REQUIRED` when the amount or the date changes (BR-TRE-021).
+
+**E4: Unknown or inactive rubro** as UC-TRE-037 E2, E3.
+
+**E5: Closed** `TRE_COMMITMENT_STATUS_INVALID` (409) with `status` (BR-TRE-021: a closed commitment never changes).
+
+#### API Endpoint
+
+`PATCH /api/v1/cash-flow/commitments/{id}`: synchronous. **`If-Match` required.** No `Idempotency-Key`.
+
+**Sample Request**
+
+```json
+{ "amount": 4500000, "reason": "Incluye bono" }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `TRE_RUBRO_INACTIVE` (422), `TRE_COMMITMENT_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-038-01 | Change the amount with its reason | A planned commitment | The sample | `200`, version 2, `changes` has the old and new amount and the reason | The `audit_event` `cash_flow_commitment.update` with the reason | api |
+| TC-TRE-038-02 | No reason; description alone | | The amount without `reason`; the description alone | `400 REQUIRED` on `reason`; `200` with no change record | | api |
+| TC-TRE-038-03 | Closed, stale, tenant, the database | A cancelled commitment; tenant B's | A change of it; an old `If-Match`; B's id; as the owner role a date changed with no record, a change record no update made, one of amount 0 | `409 TRE_COMMITMENT_STATUS_INVALID`; `412`; `404`; refused by the guard; by the agreement trigger at commit; by `cash_flow_commitment_change_bounds_ck` | | api |
+
+### UC-TRE-039: Close a commitment
+
+**Goal:** The treasurer closes a commitment: fulfilled by a real document, so it leaves the projection, or cancelled.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer (`cash_flow_plan.update`) |
+| Trigger | "Marcar cumplido" or "Cancelar" on a planned commitment |
+
+**Preconditions:** Permission `cash_flow_plan.update`; the commitment `PLANIFICADO`; its version as `If-Match`.
+
+**Postconditions (Success):** `CUMPLIDO` with the document's type, id and number, or `CANCELADO` with the reason; who and when; an audit event `cash_flow_commitment.close`.
+
+**Rules:** BR-TRE-021
+
+**Prototype:** V231 `replacePlan`/`confirmReplace` L26344-26345.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Marcar cumplido", picks the kind of document and the document |
+| 2 | Web | Sends `POST /api/v1/cash-flow/commitments/{id}/close` with `If-Match` and `{ "status": "CUMPLIDO", "documentType", "documentId" }` |
+| 3 | System | Locks the commitment, compares the version, checks it planned (E3) |
+| 4 | System | Asks the document's owner whether it is a live document of the company (`CashFlowOpenItems.live`; a bank movement is treasury's own) (E4) |
+| 5 | System | Writes the close with the document's number, and the audit event; answers `200` |
+
+#### Alternative Flows
+
+**A1: Cancel** `{ "status": "CANCELADO", "reason" }`: closed with the reason (1 to 500).
+
+#### Error Flows
+
+**E1: Invalid body** `VALIDATION_FAILED` (400): `status` not `CUMPLIDO` or `CANCELADO`; for `CUMPLIDO`, `documentType` outside `SALE`, `RECEIPT`, `SUPPLIER_INVOICE`, `SUPPLIER_PAYMENT`, `SAT_PAYMENT`, `ADVANCE_REFUND`, `BANK_MOVEMENT` or `documentId` not a UUID, and `reason` sent (`UNKNOWN_FIELD`); for `CANCELADO`, `reason` missing or above 500 and a document sent.
+
+**E2: Stale or missing version, unknown id** as UC-TRE-038 E2.
+
+**E3: Not planned** `TRE_COMMITMENT_STATUS_INVALID` (409) with `status`.
+
+**E4: No such live document** `VALIDATION_FAILED` (400) with `documentId` `REFERENCE_NOT_FOUND`: unknown, another company's, voided, rejected or awaiting approval.
+
+#### API Endpoint
+
+`POST /api/v1/cash-flow/commitments/{id}/close`: synchronous. **`If-Match` required.** No `Idempotency-Key` (the version makes a repeat a `412`).
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `TRE_COMMITMENT_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-039-01 | Fulfilled by a bank movement | A planned commitment; a live bank movement | `CUMPLIDO` with the movement | `200`, the document with the movement's reference as number | The `audit_event`; the projection no longer counts it (TC-REP-027-03) | api |
+| TC-TRE-039-02 | Fulfilled by a sale, a supplier payment | A live credit sale; a posted supplier payment; a voided payment | Each | `200`; the voided one `400 REFERENCE_NOT_FOUND` | | api |
+| TC-TRE-039-03 | Cancel; closed twice | | `CANCELADO` with a reason; then a second close | `200`; `409 TRE_COMMITMENT_STATUS_INVALID` | | api |
+| TC-TRE-039-04 | Invalid body, tenant | Tenant B's movement | `CUMPLIDO` with `reason`; `CANCELADO` without; B's movement | `400` each; `400 REFERENCE_NOT_FOUND` | | api |
+
+### UC-TRE-040: Move an open item's expected date
+
+**Goal:** The treasurer expects a receivable or a payable on another date than its due date.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer (`cash_flow_plan.update`) |
+| Trigger | "Mover fecha" on a row behind a figure of the projection |
+
+**Preconditions:** Permission `cash_flow_plan.update`; the document open; the moved date's version as `If-Match` (`"0"` for a document with none).
+
+**Postconditions (Success):** the document's one moved date set with its reason; an audit event `cash_flow_expected_date.set` with the old and new dates.
+
+**Rules:** BR-TRE-022
+
+**Prototype:** V231 `changeDate` L26343.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Picks the new date and types the reason |
+| 2 | Web | Sends `PUT /api/v1/cash-flow/expected-dates/{documentType}/{documentId}` with `If-Match` and `{ "expectedDate", "reason" }` |
+| 3 | System | Asks the document's owner, `CashFlowOpenItems.open`, which locks it `FOR SHARE` and answers its number, due date and open balance (E3) |
+| 4 | System | Locks the document's row of moved date, compares its version (0 when none) |
+| 5 | System | Inserts or updates the row, writes the audit event; answers `200` with the moved date and its `ETag` |
+
+#### Error Flows
+
+**E1: Invalid body** `VALIDATION_FAILED` (400): `expectedDate` missing, not `YYYY-MM-DD` or before 2026-01-01; `reason` missing or above 500; an unknown field.
+
+**E2: Unknown document** `RESOURCE_NOT_FOUND` (404): a `documentType` other than `SALE` or `SUPPLIER_INVOICE`, an id not a UUID, unknown or another company's, a cash sale or a waiting invoice (not an item of the projection).
+
+**E3: Not open** `TRE_OPEN_ITEM_NOT_OPEN` (422) with `documentType`, `documentId` (BR-TRE-022: collected, paid or voided).
+
+**E4: Stale or missing version** `VERSION_CONFLICT` (412) with `params.current`; `VERSION_REQUIRED` (428).
+
+#### API Endpoint
+
+`PUT /api/v1/cash-flow/expected-dates/{documentType}/{documentId}`: synchronous. **`If-Match` required** (`"0"` for the first move). No `Idempotency-Key` (a `PUT`).
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `TRE_OPEN_ITEM_NOT_OPEN` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-040-01 | Move a sale's and an invoice's date | An open credit sale; an open supplier invoice | `PUT` with `"0"`, then again with `"1"` | `200`, version 1 then 2; the number and due date answered | The `audit_event` with old and new; the projection places them on the moved date (TC-REP-027-02) | api |
+| TC-TRE-040-02 | Not open, unknown | A sale collected in full; a cash sale; tenant B's invoice | `PUT` | `422 TRE_OPEN_ITEM_NOT_OPEN`; `404`; `404` | | api |
+| TC-TRE-040-03 | Invalid, stale, permission | | No reason; `"0"` when a row exists; no `cash_flow_plan.update` | `400`; `412`; `403` | | api |
+| TC-TRE-040-04 | "Mover fecha" on screen | An open credit sale due next week | From the projection's rows, "Mover fecha" to a later week with a reason | The sale's amount leaves its week and enters the other | | e2e |
+
+### UC-TRE-041: Clear a moved date
+
+**Goal:** The treasurer puts an open item back on its due date.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer (`cash_flow_plan.update`) |
+| Trigger | "Volver al vencimiento" on a moved row |
+
+**Preconditions:** Permission `cash_flow_plan.update`; the row's version as `If-Match`.
+
+**Postconditions (Success):** the row deleted; an audit event `cash_flow_expected_date.clear`.
+
+**Rules:** BR-TRE-022
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Volver al vencimiento" |
+| 2 | Web | Sends `DELETE /api/v1/cash-flow/expected-dates/{documentType}/{documentId}` with `If-Match` |
+| 3 | System | Locks the row, compares the version, deletes it, writes the audit event; answers `204` |
+
+#### Error Flows
+
+**E1: Nothing to clear** `RESOURCE_NOT_FOUND` (404): no moved date for the document (any type or id). A closed document's row may be cleared.
+
+**E2: Stale or missing version** `VERSION_CONFLICT` (412); `VERSION_REQUIRED` (428).
+
+#### API Endpoint
+
+`DELETE /api/v1/cash-flow/expected-dates/{documentType}/{documentId}`: synchronous. **`If-Match` required.** Answers `204`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-041-01 | Clear | A moved sale | `DELETE` with its version | `204`; the projection places it on its due date | The `audit_event` | api |
+| TC-TRE-041-02 | Nothing to clear, stale, tenant | No row; tenant B's row | `DELETE`; the old version | `404`; `412`; `404` | | api |
+
+### UC-TRE-042: See the planning settings
+
+**Goal:** The treasurer sees the minimum reserve.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer (`cash_flow_plan.read`) |
+| Trigger | Opens "Flujo de caja histórico y proyectado" or its settings |
+
+**Preconditions:** Permission `cash_flow_plan.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-TRE-023
+
+**Prototype:** V231 `reserve110` L26382.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/cash-flow/settings` |
+| 2 | System | Reads the company's row; answers `200` with it, or `{ "minimumReserve": null, "version": 0 }` before the first change, with its `ETag` |
+
+#### Error Flows
+
+**E1: Unknown parameter** `QUERY_PARAM_INVALID` (400).
+
+#### API Endpoint
+
+`GET /api/v1/cash-flow/settings`: synchronous; answers `ETag`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-042-01 | None set, then set; permission; tenant | Tenant B with a reserve | `GET`; no code; A's session | `null`, version 0; `403`; never B's | | api |
+
+### UC-TRE-043: Change the minimum reserve
+
+**Goal:** The treasurer sets the cash the company should never fall below.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer (`cash_flow_plan.update`) |
+| Trigger | "Reserva mínima" on the projection's page |
+
+**Preconditions:** Permission `cash_flow_plan.update`; the settings' version as `If-Match` (`"0"` the first time).
+
+**Postconditions (Success):** the reserve set or cleared (`null`); an audit event `cash_flow_setting.update` (WARNING) with the old and new reserve.
+
+**Rules:** BR-TRE-023
+
+**Prototype:** V231 `reserve110` L26382.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Types the reserve, or clears it |
+| 2 | Web | Sends `PUT /api/v1/cash-flow/settings` with `If-Match` and `{ "minimumReserve": 2500000 }` |
+| 3 | System | Locks the company's row (or inserts it, its first time), compares the version, writes it and the audit event; answers `200` with `ETag` |
+
+#### Alternative Flows
+
+**A1: Same value** `200` with no write and no event.
+
+#### Error Flows
+
+**E1: Invalid body** `VALIDATION_FAILED` (400): `minimumReserve` absent, not a whole number of cents or outside 0 to 10^12; an unknown field.
+
+**E2: Stale or missing version** `VERSION_CONFLICT` (412) with `params.current`; `VERSION_REQUIRED` (428).
+
+#### API Endpoint
+
+`PUT /api/v1/cash-flow/settings`: synchronous. **`If-Match` required.**
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-043-01 | Set, change, clear | | `"0"` with Q25,000.00; `"1"` with Q30,000.00; `"2"` with `null` | `200` each, versions 1, 2, 3 | The `audit_event` `cash_flow_setting.update` WARNING with old and new | api |
+| TC-TRE-043-02 | Invalid, stale, permission, tenant | Tenant B's settings | `-1`; `"0"` again; no code | `400`; `412`; `403`; B's row untouched | | api |
+
 ---
 
 ## Implementation Status
@@ -3283,32 +3754,41 @@ Fix round of increment 10a built 2026-11-27 (the security review and the parity 
 | UC-TRE-029 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, "Editar" in the tab "Rubros": name, activity and active; the code is shown, not editable) |
 | UC-TRE-030 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, "Asignar rubro" and "Cambiar" in the map, the version of the account's mapping (0 when it has none) as `If-Match`) |
 | UC-TRE-031 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, "Quitar" in the map, with a confirmation) |
+| UC-TRE-036 | Implemented (backend), 2026-12-11 (slice 14g stage 1: package `treasury.flow`, migration `V20261211240000__tre_cash_flow_planning`, `treasury.api.CashFlowOpenItems` answered by `sales` and `purchasing`); web pending (stage 3) |
+| UC-TRE-037 | Implemented (backend), 2026-12-11 (slice 14g stage 1: package `treasury.flow`, migration `V20261211240000__tre_cash_flow_planning`, `treasury.api.CashFlowOpenItems` answered by `sales` and `purchasing`); web pending (stage 3) |
+| UC-TRE-038 | Implemented (backend), 2026-12-11 (slice 14g stage 1: package `treasury.flow`, migration `V20261211240000__tre_cash_flow_planning`, `treasury.api.CashFlowOpenItems` answered by `sales` and `purchasing`); web pending (stage 3) |
+| UC-TRE-039 | Implemented (backend), 2026-12-11 (slice 14g stage 1: package `treasury.flow`, migration `V20261211240000__tre_cash_flow_planning`, `treasury.api.CashFlowOpenItems` answered by `sales` and `purchasing`); web pending (stage 3) |
+| UC-TRE-040 | Implemented (backend), 2026-12-11 (slice 14g stage 1: package `treasury.flow`, migration `V20261211240000__tre_cash_flow_planning`, `treasury.api.CashFlowOpenItems` answered by `sales` and `purchasing`); web pending (stage 3) |
+| UC-TRE-041 | Implemented (backend), 2026-12-11 (slice 14g stage 1: package `treasury.flow`, migration `V20261211240000__tre_cash_flow_planning`, `treasury.api.CashFlowOpenItems` answered by `sales` and `purchasing`); web pending (stage 3) |
+| UC-TRE-042 | Implemented (backend), 2026-12-11 (slice 14g stage 1: package `treasury.flow`, migration `V20261211240000__tre_cash_flow_planning`, `treasury.api.CashFlowOpenItems` answered by `sales` and `purchasing`); web pending (stage 3) |
+| UC-TRE-043 | Implemented (backend), 2026-12-11 (slice 14g stage 1: package `treasury.flow`, migration `V20261211240000__tre_cash_flow_planning`, `treasury.api.CashFlowOpenItems` answered by `sales` and `purchasing`); web pending (stage 3) |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-TRE-001..031 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-TRE-001..031 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-TRE-003, UC-TRE-004, UC-TRE-007, UC-TRE-008, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025, UC-TRE-028..031 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-TRE-003, UC-TRE-007, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-015, UC-TRE-028 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-TRE-003, UC-TRE-007, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-015, UC-TRE-028 |
+| `AUTH_FORBIDDEN` | 403 | UC-TRE-001..031, UC-TRE-036..043 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-TRE-001..031, UC-TRE-036..043 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-TRE-003, UC-TRE-004, UC-TRE-007, UC-TRE-008, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025, UC-TRE-028..031, UC-TRE-037..041, UC-TRE-043 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-TRE-003, UC-TRE-007, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-015, UC-TRE-028, UC-TRE-037 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-TRE-003, UC-TRE-007, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-015, UC-TRE-028, UC-TRE-037 |
 | `JRN_ACCOUNT_INACTIVE` | 422 | UC-TRE-007, UC-TRE-012, UC-TRE-015 |
 | `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-TRE-007, UC-TRE-012, UC-TRE-015 |
 | `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-TRE-007, UC-TRE-012, UC-TRE-015 |
 | `JRN_PERIOD_CLOSED` | 409 | UC-TRE-007, UC-TRE-008, UC-TRE-012, UC-TRE-015, UC-TRE-018 |
 | `JRN_PERIOD_MISSING` | 409 | UC-TRE-007, UC-TRE-012, UC-TRE-015 |
 | `JRN_VOID_BY_AUTHOR` | 422 | UC-TRE-008, UC-TRE-018 (BR-APR-007) |
-| `PAGE_SIZE_INVALID` | 400 | UC-TRE-001, UC-TRE-005, UC-TRE-010, UC-TRE-016, UC-TRE-020, UC-TRE-021 |
-| `QUERY_PARAM_INVALID` | 400 | UC-TRE-001, UC-TRE-005, UC-TRE-010, UC-TRE-014, UC-TRE-016, UC-TRE-020, UC-TRE-021, UC-TRE-022, UC-TRE-026, UC-TRE-027 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-TRE-002, UC-TRE-004, UC-TRE-006, UC-TRE-008, UC-TRE-009, UC-TRE-011..015, UC-TRE-017..025, UC-TRE-029..031 |
+| `PAGE_SIZE_INVALID` | 400 | UC-TRE-001, UC-TRE-005, UC-TRE-010, UC-TRE-016, UC-TRE-020, UC-TRE-021, UC-TRE-036 |
+| `QUERY_PARAM_INVALID` | 400 | UC-TRE-001, UC-TRE-005, UC-TRE-010, UC-TRE-014, UC-TRE-016, UC-TRE-020, UC-TRE-021, UC-TRE-022, UC-TRE-026, UC-TRE-027, UC-TRE-036, UC-TRE-042 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-TRE-002, UC-TRE-004, UC-TRE-006, UC-TRE-008, UC-TRE-009, UC-TRE-011..015, UC-TRE-017..025, UC-TRE-029..031, UC-TRE-038..041 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-TRE-007, UC-TRE-008, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-018 |
-| `SORT_FIELD_INVALID` | 400 | UC-TRE-001, UC-TRE-005, UC-TRE-010, UC-TRE-016, UC-TRE-020, UC-TRE-021 |
+| `SORT_FIELD_INVALID` | 400 | UC-TRE-001, UC-TRE-005, UC-TRE-010, UC-TRE-016, UC-TRE-020, UC-TRE-021, UC-TRE-036 |
 | `TRE_BANK_ACCOUNT_HAS_MOVEMENTS` | 409 | UC-TRE-004 |
 | `TRE_BANK_ACCOUNT_INACTIVE` | 409 | UC-TRE-009 |
 | `TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE` | 422 | UC-TRE-015 |
 | `TRE_CARD_SETTLEMENT_STATUS_INVALID` | 409 | UC-TRE-018 |
 | `TRE_CASH_FLOW_ACCOUNT_IS_CASH` | 422 | UC-TRE-030 |
+| `TRE_COMMITMENT_STATUS_INVALID` | 409 | UC-TRE-038, UC-TRE-039 |
 | `TRE_ENTRY_RECONCILED` | 409 | UC-TRE-008, UC-TRE-018 (and the voids of other modules: UC-PAY-010, UC-SAL-004, UC-SAL-010, UC-POS-006, UC-JRN-004) |
 | `TRE_LINE_AMOUNT_MISMATCH` | 422 | UC-TRE-012, UC-TRE-015 |
 | `TRE_LINE_STATUS_INVALID` | 409 | UC-TRE-011, UC-TRE-012, UC-TRE-015, UC-TRE-025 |
@@ -3317,12 +3797,14 @@ Fix round of increment 10a built 2026-11-27 (the security review and the parity 
 | `TRE_MATCH_STATUS_INVALID` | 409 | UC-TRE-018, UC-TRE-023 |
 | `TRE_MATCH_UNBALANCED` | 422 | UC-TRE-011 |
 | `TRE_MOVEMENT_STATUS_INVALID` | 409 | UC-TRE-008 |
+| `TRE_OPEN_ITEM_NOT_OPEN` | 422 | UC-TRE-040 |
 | `TRE_RECONCILIATION_DOCUMENT_PENDING` | 409 | UC-TRE-013 |
 | `TRE_RECONCILIATION_LINES_INCOMPLETE` | 422 | UC-TRE-013 |
 | `TRE_RECONCILIATION_MATCH_VOIDED` | 409 | UC-TRE-013 |
 | `TRE_RECONCILIATION_NOT_LAST` | 409 | UC-TRE-024 |
 | `TRE_RECONCILIATION_UNBALANCED` | 422 | UC-TRE-013 |
 | `TRE_REOPEN_BY_CLOSER` | 422 | UC-TRE-024 |
+| `TRE_RUBRO_INACTIVE` | 422 | UC-TRE-037, UC-TRE-038 |
 | `TRE_STATEMENT_BALANCE_CHAIN` | 422 | UC-TRE-009 |
 | `TRE_STATEMENT_BEFORE_FIRST` | 409 | UC-TRE-009 |
 | `TRE_STATEMENT_LINE_DUPLICATE` | 409 | UC-TRE-009 |
@@ -3330,9 +3812,9 @@ Fix round of increment 10a built 2026-11-27 (the security review and the parity 
 | `TRE_STATEMENT_PREVIOUS_OPEN` | 409 | UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015 |
 | `TRE_STATEMENT_STATUS_INVALID` | 409 | UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-023, UC-TRE-024, UC-TRE-025 |
 | `TRE_SYSTEM_ACCOUNT_MISSING` | 422 | UC-TRE-015 |
-| `VALIDATION_FAILED` | 400 | UC-TRE-003, UC-TRE-004, UC-TRE-007, UC-TRE-008, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025, UC-TRE-028..030 |
-| `VERSION_CONFLICT` | 412 | UC-TRE-004, UC-TRE-008, UC-TRE-013, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025, UC-TRE-029..031 |
-| `VERSION_REQUIRED` | 428 | UC-TRE-004, UC-TRE-008, UC-TRE-013, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025, UC-TRE-029..031 |
+| `VALIDATION_FAILED` | 400 | UC-TRE-003, UC-TRE-004, UC-TRE-007, UC-TRE-008, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025, UC-TRE-028..030, UC-TRE-037..040, UC-TRE-043 |
+| `VERSION_CONFLICT` | 412 | UC-TRE-004, UC-TRE-008, UC-TRE-013, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025, UC-TRE-029..031, UC-TRE-038..041, UC-TRE-043 |
+| `VERSION_REQUIRED` | 428 | UC-TRE-004, UC-TRE-008, UC-TRE-013, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025, UC-TRE-029..031, UC-TRE-038..041, UC-TRE-043 |
 
 The field errors are the generic ones (`REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `NOT_UNIQUE`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`).
 
@@ -3348,6 +3830,8 @@ The field errors are the generic ones (`REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`,
 | `bank_movement.create` | UC-TRE-007, UC-TRE-012, UC-TRE-015 | `ADMIN`, `TESORERIA`, `FIN_GER` |
 | `bank_movement.void` | UC-TRE-008, UC-TRE-018 | `ADMIN`, `FIN_GER` |
 | `cash_flow_map.update` | UC-TRE-028..031 | `ADMIN`, `CONTADOR`, `FIN_GER` |
+| `cash_flow_plan.read` | UC-TRE-036, UC-TRE-042 (and UC-REP-027) | `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER` |
+| `cash_flow_plan.update` | UC-TRE-037..041, UC-TRE-043 | `ADMIN`, `TESORERIA`, `FIN_GER` |
 | `report.read` | UC-TRE-026, UC-TRE-027 | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 
-Audit actions written by this module: `bank_account.create`, `bank_account.update` (INFO), entity type `bank_account`; `bank_movement.create`, `bank_movement.void` (INFO), entity type `bank_movement`. Built with increment 10a (stage 1 and, for the settlements and the report, stage 2): `bank_statement.import`, `bank_statement.discard` (INFO), `bank_statement.close`, `bank_statement.reopen` (WARNING), entity type `bank_statement`; `bank_match.create`, `bank_match.remove` (INFO), entity type `bank_match`; `card_settlement.create`, `card_settlement.void` (INFO), entity type `card_settlement`; `report.export` for the reconciliation's CSV (UC-TRE-014). The ledger writes `journal_entry.post` and `journal_entry.void` for the entries (UC-JRN).
+Audit actions written by this module: `bank_account.create`, `bank_account.update` (INFO), entity type `bank_account`; `bank_movement.create`, `bank_movement.void` (INFO), entity type `bank_movement`. Built with increment 10a (stage 1 and, for the settlements and the report, stage 2): `bank_statement.import`, `bank_statement.discard` (INFO), `bank_statement.close`, `bank_statement.reopen` (WARNING), entity type `bank_statement`; `bank_match.create`, `bank_match.remove` (INFO), entity type `bank_match`; `card_settlement.create`, `card_settlement.void` (INFO), entity type `card_settlement`; `report.export` for the reconciliation's CSV (UC-TRE-014). The ledger writes `journal_entry.post` and `journal_entry.void` for the entries (UC-JRN). Since slice 14g: `cash_flow_commitment.create`, `.update`, `.close` (INFO), entity type `cash_flow_commitment`; `cash_flow_expected_date.set`, `.clear` (INFO), entity type `cash_flow_expected_date`; `cash_flow_setting.update` (WARNING), entity type `cash_flow_setting`.
