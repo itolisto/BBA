@@ -280,8 +280,13 @@ export function openBalance(sale: Pick<SaleResponse, 'balance'>, notes: readonly
  * line's net unit price and shows it back, UC-SAL-036): the line's net times the quantity over what was sold, rounded to the cent,
  * never above the line's room. Integer arithmetic only (a big integer for the product).
  */
-export function estimatedCredit(room: Pick<LineRoom, 'net' | 'quantity' | 'availableAmount'>, quantityReturned: number): number {
+export function estimatedCredit(
+  room: Pick<LineRoom, 'net' | 'quantity' | 'availableAmount'> & Partial<Pick<LineRoom, 'availableQuantity'>>,
+  quantityReturned: number
+): number {
   if (room.quantity <= 0 || quantityReturned <= 0) return 0;
+  // The server credits what is left of the line when the whole of what is left comes back (UC-SAL-036): the cash refund's proof binds the total.
+  if (quantityReturned === room.availableQuantity) return room.availableAmount;
   const exact = (BigInt(room.net) * BigInt(quantityReturned) * 2n + BigInt(room.quantity)) / (2n * BigInt(room.quantity));
   return Math.min(Number(exact), room.availableAmount);
 }
@@ -306,10 +311,33 @@ export interface NoteHeader {
   readonly reasonKind: SaleNoteReasonKind;
   readonly reason: string;
   readonly noteDate: string;
+  /** Slice 15d stage 4 (UC-SAL-036 A1, A2): how a cash sale's note is refunded; none is `SALDO`, a credit sale's. */
+  readonly refund?: NoteRefund;
+}
+
+/** The refund of a note on a cash sale: in cash at the till (the supervisor's co-signature) or to a bank account with its reference. */
+export type NoteRefund =
+  | { readonly form: 'EFECTIVO'; readonly coSignatureId: string }
+  | { readonly form: 'BANCO'; readonly bankAccountId: string; readonly reference: string };
+
+/** The bank reference's shape (the server's `^[A-Za-z0-9/ -]{1,30}$`). */
+export const REFERENCE_PATTERN = /^[A-Za-z0-9/ -]{1,30}$/;
+
+/**
+ * Whether the sale's page offers "Crear nota de crédito" for a cash sale (UC-SAL-036 A1, A2): a live, certified cash sale of goods or
+ * services, not a fixed-asset sale, not an advance, to a holder of `sale_note.create`. The API decides.
+ */
+export function cashNoteOffered(
+  sale: Pick<SaleResponse, 'status' | 'felStatus' | 'condition' | 'kind' | 'assetSale'>,
+  canCreate: boolean
+): boolean {
+  return (
+    canCreate && sale.status === 'EMITIDA' && sale.felStatus === 'CERTIFICADO' && sale.condition === 'CONTADO' && sale.kind === 'VENTA' && !sale.assetSale
+  );
 }
 
 /**
- * The body of `POST /sale-notes/credit` (UC-SAL-036): the refund form is always `SALDO` (the others come in a later stage). Under
+ * The body of `POST /sale-notes/credit` (UC-SAL-036): the refund form is `SALDO` unless the header names a cash or bank refund. Under
  * `DEVOLUCION` a goods line sends the quantity returned and no amount (the server derives the credit), a service line its amount;
  * under `DESCUENTO` and `ERROR` every line sends its amount; `ANULACION` sends no lines (the whole open total, UC-SAL-036 E7).
  * Lines with nothing typed are left out. `rows` maps each sent line to the draft's index (the API's `lines[n]`).
@@ -320,7 +348,9 @@ export function noteBody(header: NoteHeader, lines: readonly DraftNoteLine[]): {
     reasonKind: header.reasonKind,
     reason: header.reason.trim(),
     noteDate: header.noteDate,
-    refundForm: 'SALDO' as const
+    refundForm: header.refund?.form ?? ('SALDO' as 'SALDO' | 'EFECTIVO' | 'BANCO'),
+    ...(header.refund?.form === 'EFECTIVO' ? { coSignatureId: header.refund.coSignatureId } : {}),
+    ...(header.refund?.form === 'BANCO' ? { bankAccountId: header.refund.bankAccountId, reference: header.refund.reference } : {})
   };
   if (header.reasonKind === 'ANULACION') return { body: base, rows: [] };
   const sent: SaleNoteLineRequest[] = [];

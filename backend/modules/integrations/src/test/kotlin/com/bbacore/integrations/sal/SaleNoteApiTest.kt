@@ -75,13 +75,13 @@ class SaleNoteApiTest : SaleTestBase() {
         val c = company()
         val n = notes(c)
         val sale = n.sale(100_000)
-        // A cash sale refunds nothing to a balance (E8); the debit note and the other forms are built later.
+        // A cash sale refunds nothing to a balance (E8); a credit sale refunds to its balance only (stage 4); the debit note is built later.
         val cash = c.issued(c.cash(listOf(c.line(c.service, 1000, 5_000))))
         n.request(n.body(cash)).expectError(422, "SAL_SALE_NOTE_REFUND_NOT_ALLOWED").also {
             assertEquals("NOT_CREDIT", it.read<String>("$.params.reason"))
         }
         n.request(n.body(sale, form = "EFECTIVO")).expectError(422, "SAL_SALE_NOTE_REFUND_NOT_ALLOWED").also {
-            assertEquals("FORM_NOT_BUILT", it.read<String>("$.params.reason"))
+            assertEquals("NOT_PAID", it.read<String>("$.params.reason"))
         }
         n.requester.post("$SALE_NOTES/debit", "{}").expectError(409, "SAL_SALE_NOTE_NOT_ALLOWED").also {
             assertEquals("DEBIT_NOT_BUILT", it.read<String>("$.params.reason"))

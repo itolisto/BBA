@@ -237,8 +237,8 @@ test.describe('UC-REP-020, UC-REP-021 The workbench reports', () => {
       await expect(admin.getByTestId('date-note')).toContainText('fecha de su documento');
       await expect(admin.getByTestId('csv')).toBeVisible();
       await admin.goto('/inventario/precios?vista=abc');
-      // By family (the default): "Sin notas de crédito" until slice 15d allocates notes (BR-REP-026).
-      await expect(admin.getByTestId('abc-no-notes')).toBeVisible();
+      // By family (the default); the credit notes are netted since slice 15d stage 6 (BR-REP-026).
+      await expect(admin.getByTestId('abc-no-notes')).toHaveCount(0);
       await expect(admin.getByTestId('abc-table').locator('tbody tr').first()).toBeVisible();
       await expect(admin.getByTestId('abc-total-net')).not.toHaveText('—');
       await admin.goto('/inventario/precios?vista=cedula');

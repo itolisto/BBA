@@ -87,7 +87,6 @@ internal data class AbcResponse(
     val to: LocalDate,
     val branch: GroupRef?,
     @field:Schema(allowableValues = ["ITEM", "CLASS", "FAMILY", "BUSINESS_LINE", "SUPPLIER"]) val groupBy: String,
-    @field:Schema(description = "True until 15d: credit and debit notes are not allocated (BR-REP-026)") val withoutNotes: Boolean,
     @field:Schema(description = "A and B and C by gain (largest first), then SIN_COSTO, SIN_APORTE and PERDIDA; ties by code, then id")
     val items: List<AbcRow>,
     val totals: AbcRow,
@@ -227,7 +226,7 @@ internal class ProductProfitService(
                 if (positive > 0) BP else 0,
                 "",
             )
-        return AbcResponse(from, to, branch, groupBy, WITHOUT_NOTES, rows, totals)
+        return AbcResponse(from, to, branch, groupBy, rows, totals)
     }
 
     /**
@@ -333,9 +332,6 @@ internal class ProductProfitService(
 
     private companion object {
         val NONE = GroupRef(null, null, null)
-
-        /** BR-REP-026 before 15d: credit and debit notes are not allocated (none exist). */
-        const val WITHOUT_NOTES = true
     }
 }
 
@@ -466,7 +462,6 @@ internal class ProductProfitController(
         val (from, to) = query.range(today())
         val report = service.abc(from, to, query.branchId(), groupBy)
         val csv = Csv()
-        if (report.withoutNotes) csv.row("SIN NOTAS DE CRÉDITO")
         csv.row(
             "Código",
             "Nombre",

@@ -1540,12 +1540,14 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report"):
 | TC-REP-020-01 | Per family | Goods in two families of one class, one on the class alone, one on no node, a service; sales of each, one voided, one at another branch | The month; then the first branch | A row per family, one for the class alone and one for no node, the service and the voided sale left out; net, cost, gain and margin; the totals; the branch's rows only | BR-REP-025 | api |
 | TC-REP-020-02 | Faults | none | A user without `stock_cost.read`; no `to`; `from` after `to`; 367 days; `to` tomorrow; a bad branch; another company's branch; `sort` | `403`; `400` with the parameter each time | BR-APR-005 | api |
 | TC-REP-020-03 | The CSV | A sale | `Accept: text/csv` | The rows and the totals; one `report.export` | | api |
+| TC-REP-020-09 | A credit note is netted | 10 waters sold and 2 returned by an authorised credit note (refund to the balance) the same month | The range, all branches | Net sales, cost and gain are those of 8 waters; a note cancelled with its goods kept (BR-SAL-043) takes off the goods and their cost only (not tested: needs a stock-short rejection) | BR-REP-025, BR-SAL-043 | api |
+| TC-REP-020-10 | A note whose sale is out of the range, and the branch filter | 10 waters sold two days ago, 2 returned by a note today | The range of today alone, all branches, each branch, the ABC report by item and family, the CSV | Net sales -2 000 and cost -1 400 (negative, no line of its own), the note's branch only, `200` everywhere | BR-REP-025, BR-REP-026 | api |
 
 ### UC-REP-021: ABC profitability ("Rentabilidad ABC")
 
 **Goal:** The price manager sees which items, families, classes, business lines or suppliers bring the company's gain, and which bring none or lose.
 
-**Description:** For a range of dates (as UC-REP-020) and optionally one branch, the live sales (goods and services) grouped by item, class, family, business line (the product's, else its nearest node's, BR-INV-015) or main supplier: the quantity, net sales, cost, gain, margin, the share of the positive gain and the class of BR-REP-026 (A, B, C, "Pérdida", "Sin aporte", "Sin costo"). Credit and debit notes are not allocated before slice 15d (none exist): the answer says so (`withoutNotes`) and the screen labels it "Sin notas de crédito". Grouping by the customer's segment waits for T-AR's segments. Read only, CSV and print. T-PRICE stage 3.
+**Description:** For a range of dates (as UC-REP-020) and optionally one branch, the live sales (goods and services) grouped by item, class, family, business line (the product's, else its nearest node's, BR-INV-015) or main supplier: the quantity, net sales, cost, gain, margin, the share of the positive gain and the class of BR-REP-026 (A, B, C, "Pérdida", "Sin aporte", "Sin costo"). Since slice 15d stage 6 the credit notes of the range are netted from the sales and the cost by the note's own date (BR-REP-025, BR-REP-026): the answer no longer carries `withoutNotes` and the screen's label "Sin notas de crédito" is gone; a note cancelled with its goods kept in stock (BR-SAL-043) nets the goods and their cost, not the revenue. Grouping by the customer's segment waits for T-AR's segments. Read only, CSV and print. T-PRICE stage 3.
 
 **Dates (user, 2026-12-09):** the report counts a sale by its own date and leaves out a voided sale altogether, so a sale certified or voided in a later month (since slice 13b a document dated in a closed month posts today, BR-JRN-018, and a void across a closed month reverses today, BR-JRN-019) can differ from the books and the income statement, which take it in the month of its posting. The page says so under the filters ("Las ventas se cuentan por la fecha de su documento…", `inventory.pricing.report.dateNote`); `SaleLineFacts` is unchanged.
 
@@ -1560,7 +1562,7 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report"):
 
 **Rules:** BR-REP-026, BR-SAL-015, BR-JRN-014, BR-INV-015, BR-APR-005
 
-**Prototype:** V231 "Rentabilidad ABC": the groupings (L25016), the columns (L25309), the classes (L25354-25356), the notes allocated pro rata (L25326-25358). Deliberate differences: no brand (no product has one), no note allocation until 15d.
+**Prototype:** V231 "Rentabilidad ABC": the groupings (L25016), the columns (L25309), the classes (L25354-25356), the notes allocated pro rata (L25326-25358). Deliberate differences: no brand (no product has one), the notes are netted by their own date, not pro rata to the sale (15d stage 6).
 
 **Counts:** none: at most one row per product.
 
@@ -1603,12 +1605,12 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report"):
 
 #### API Endpoint
 
-`GET /api/v1/reports/abc-profitability`: synchronous, read only, not paginated. Parameters: `groupBy`, `from`, `to` (required), `branchId`. `Accept: text/csv`: the same rows as a file, headed "SIN NOTAS DE CRÉDITO" before 15d.
+`GET /api/v1/reports/abc-profitability`: synchronous, read only, not paginated. Parameters: `groupBy`, `from`, `to` (required), `branchId`. `Accept: text/csv`: the same rows as a file, with no note line since 15d stage 6.
 
 **Sample Response** `200`
 
 ```json
-{ "from": "2026-11-01", "to": "2026-11-30", "branch": null, "groupBy": "FAMILY", "withoutNotes": true,
+{ "from": "2026-11-01", "to": "2026-11-30", "branch": null, "groupBy": "FAMILY",
   "items": [ { "group": { "id": "…", "code": "AB/BEB", "name": "Bebidas" }, "quantity": 480000, "netSales": 535700, "cost": 384000,
     "gain": 151700, "marginBp": 2832, "shareBp": 6100, "cumulativeBp": 6100, "abc": "A" } ],
   "totals": { "group": { "id": null, "code": null, "name": null }, "quantity": 480000, "netSales": 535700, "cost": 384000,

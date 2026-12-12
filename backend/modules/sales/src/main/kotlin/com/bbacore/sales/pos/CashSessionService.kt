@@ -101,6 +101,7 @@ internal class CashSessionService(
         val cashSales: Long?,
         val cashReceipts: Long?,
         val shortageRepayments: Long,
+        val noteRefunds: Long,
         val cardSales: Long?,
         val deposits: Long?,
         val expectedCash: Long?,
@@ -499,7 +500,8 @@ internal class CashSessionService(
                         "card_sales = :cardSales, deposits = :deposits, expected_cash = :expected, counted_cash = :counted, " +
                         "difference = :difference, close_notes = :notes, closed_at = :now, closed_by = :user, close_date = :today, " +
                         "close_cost_center_id = :costCenter, close_business_line_id = :businessLine, close_project_id = :project, " +
-                        "close_entry_id = :entry, shortage_bearer = :bearer, shortage_repayments = :repayments, updated_at = :now, " +
+                        "close_entry_id = :entry, shortage_bearer = :bearer, shortage_repayments = :repayments, " +
+                        "note_refunds = :refunds, updated_at = :now, " +
                         "updated_by = :user, " +
                         "version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'ABIERTA'",
                 ).param("status", status.name)
@@ -507,6 +509,7 @@ internal class CashSessionService(
                 .param("cashSales", totals.cashSales)
                 .param("cashReceipts", totals.cashReceipts)
                 .param("repayments", totals.shortageRepayments)
+                .param("refunds", totals.noteRefunds)
                 .param("cardSales", totals.cardSales)
                 .param("deposits", totals.deposits)
                 .param("expected", expected)
@@ -540,6 +543,7 @@ internal class CashSessionService(
                         "cashSales" to totals.cashSales,
                         "cashReceipts" to totals.cashReceipts,
                         "shortageRepayments" to totals.shortageRepayments,
+                        "noteRefunds" to totals.noteRefunds,
                         "cardSales" to totals.cardSales,
                         "deposits" to totals.deposits,
                         "expectedCash" to expected,
@@ -617,6 +621,7 @@ internal class CashSessionService(
                 jdbc
                     .sql(
                         "UPDATE cash_session SET status = 'ABIERTA', cash_sales = NULL, cash_receipts = NULL, shortage_repayments = 0, " +
+                            "note_refunds = 0, " +
                             "card_sales = NULL, " +
                             "deposits = NULL, expected_cash = NULL, counted_cash = NULL, difference = NULL, close_notes = NULL, " +
                             "closed_at = NULL, closed_by = NULL, close_date = NULL, close_cost_center_id = NULL, " +
@@ -1324,6 +1329,7 @@ internal class CashSessionService(
                 cashSales = now?.cashSales ?: checkNotNull(row.cashSales),
                 cashReceipts = now?.cashReceipts ?: checkNotNull(row.cashReceipts),
                 shortageRepayments = now?.shortageRepayments ?: row.shortageRepayments,
+                noteRefunds = now?.noteRefunds ?: row.noteRefunds,
                 cardSales = now?.cardSales ?: checkNotNull(row.cardSales),
                 deposits = now?.deposits ?: checkNotNull(row.deposits),
                 expectedCash = now?.expected(row.openingFloat) ?: checkNotNull(row.expectedCash),
@@ -1371,6 +1377,7 @@ internal class CashSessionService(
             cashSales = long("cash_sales"),
             cashReceipts = long("cash_receipts"),
             shortageRepayments = rs.getLong("shortage_repayments"),
+            noteRefunds = rs.getLong("note_refunds"),
             cardSales = long("card_sales"),
             deposits = long("deposits"),
             expectedCash = long("expected_cash"),
@@ -1439,6 +1446,6 @@ internal class CashSessionService(
             "id, number, status, branch_id, terminal_id, cashier_id, opening_date, opened_at, opening_float, cash_sales, cash_receipts, " +
                 "card_sales, deposits, expected_cash, counted_cash, difference, close_notes, closed_at, closed_by, close_date, " +
                 "close_cost_center_id, close_business_line_id, close_project_id, close_entry_id, reviewed_by, reviewed_at, " +
-                "review_reason, shortage_bearer, shortage_repayments, version, created_at, created_by, updated_at, updated_by"
+                "review_reason, shortage_bearer, shortage_repayments, note_refunds, version, created_at, created_by, updated_at, updated_by"
     }
 }

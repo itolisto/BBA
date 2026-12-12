@@ -359,6 +359,18 @@ interface Postings {
     ): List<VoidedEntry>
 
     /**
+     * [voidFor] for the live entries of [document] whose purpose is among [purposes] only; the others stay posted. A credit note whose
+     * returned goods could not go out of stock again voids its MAIN entry and keeps its COST entry (slice 15d, BR-SAL-043's terminal
+     * outcome); the caller's own agreement proves the pair. Answers the entries voided, none when no live entry has such a purpose.
+     */
+    fun voidPurposes(
+        document: DocumentRef,
+        purposes: Set<PostingPurpose>,
+        reason: String,
+        actor: UUID,
+    ): List<VoidedEntry>
+
+    /**
      * What [voidFor] would refuse for the period, checked without writing (UC-SAL-004 step 4): the period each live entry of
      * [document] would be reversed in ([voidFor]'s rule) is locked shared until the end of the caller's transaction (a close waits)
      * and must be open, else `JRN_PERIOD_CLOSED` with its `year` and `month`; then the live entries are locked `FOR NO KEY UPDATE` in

@@ -1641,6 +1641,12 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 | 1 | System | Beside E6, under the sale's lock (an applying sale locks its advances first): an advance some `EMITIDA` sale applies: `409` with `params.sales` (their numbers); nothing changes and the certifier is not asked. The applying sale's void frees it; the database's `sale_advance_holds` refuses a void request on an applied advance too (TC-SAL-003-81). Tested by TC-SAL-003-78 |
 | 2 | Web | Says which invoices apply the advance |
 
+**E20: A note stands on the sale** (at Step 4, since slice 15d) `SAL_HAS_NOTES` (BR-SAL-043)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Beside E6, under the sale's lock: a note of the sale `AUTORIZADA`, or `ANULADA` with `stock_kept` (its returned goods stay in stock, so the sale's own exit cannot be returned): `409` with `params.notes` (their numbers); nothing changes and the certifier is not asked. A note's void frees it (a kept one never does: a correcting amount-only note is the path) |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -4668,7 +4674,7 @@ Departures of the web, for the user:
 | 1 | Web | Sends `POST /api/v1/sale-notes/credit` with `Idempotency-Key` and `{saleId, reasonKind, reason, noteDate, refundForm, lines[{saleLineNo, amount?, quantityReturned?}]}` (no `lines` for `ANULACION`). Since stage 3 a goods line under `DEVOLUCION` sends `quantityReturned` (thousandths) and no amount: the credit is that quantity's share of the line's net, half up, or the line's rest when the quantity is every unit left (an `amount` sent with it is not read); any other line (a service, a discount, an error) sends its `amount` and no quantity. Under `ANULACION` the server takes every line's rest, money and units |
 | 2 | System | Validates the body (E1), locks the sale then reads what its live notes already carry and its open balance (E3 to E7) |
 | 3 | System | Takes the next `NCV` number, splits each line at the sale's rate, writes the note with its lines and submits its round |
-| 4 | System | Answers `201` with the note and `ETag` `"1"` |
+| 4 | System | Answers `201` with the note and its `ETag` (`"1"`, pending; a cash note at the till is already `AUTORIZADA`, A1) |
 
 #### Error Flows
 
@@ -4678,7 +4684,9 @@ Departures of the web, for the user:
 
 **E3: The sale takes no note** [api] `SAL_SALE_NOTE_NOT_ALLOWED` (409) with `params.reason`: `ANNULLED`, `NOT_CERTIFIED`, `ASSET_SALE`, `ADVANCE`, `DEBIT_NOT_BUILT` (UC-SAL-037). (`STOCK_RETURN_NOT_BUILT`, a goods line's refusal of stage 2, is gone: stage 3 returns the stock.)
 
-**E4: The refund form** [api] `SAL_SALE_NOTE_REFUND_NOT_ALLOWED` (422, BR-SAL-040) with `params.reason`: `NOT_CREDIT` (a cash sale), `FORM_NOT_BUILT` (`EFECTIVO`, `BANCO`), `ABOVE_BALANCE` (with `params.available`, the open balance less the pending notes).
+**E4: The refund form** [api] `SAL_SALE_NOTE_REFUND_NOT_ALLOWED` (422, BR-SAL-040) with `params.reason`: `NOT_CREDIT` (`SALDO` on a cash sale), `NOT_PAID` (`EFECTIVO` or `BANCO` on a credit sale: a credit sale refunds to its balance), `ABOVE_BALANCE` (with `params.available`, the open balance less the pending notes), `NOT_CASH_SALE` (`EFECTIVO` on a sale that took no cash in), `CASH_NEEDS_COSIGN` (`EFECTIVO` with no `coSignatureId`), `ABOVE_CASH` (with `params.available`: the cash the sale brought in, or the cash part of a mixed sale, less the earlier cash refunds), `FORM_FIELDS` (the fields of another form), `CASH_AT_THE_TILL` (a cash note authorised from a queue).
+
+**A1: A cash refund at the till** (at Step 1, UC-SAL-036 A1, BR-SAL-040, BR-SAL-042; slice 15d stage 4) `refundForm` `EFECTIVO` needs `cash.operate`, `coSignatureId` (purpose `CREDIT_NOTE`, `POST /auth/co-signatures` with `{saleId, refundForm, total}`, the co-signer holding `sale_note.authorize`) and the requester's open cash session at the sale's branch (`POS_SESSION_REQUIRED` otherwise, shared so a close waits). In the same transaction the proof is consumed, the co-signer approves the note's round and authorises it: `201` with the note `AUTORIZADA`, `cashSessionId` set, its entry credited to the CASH role's account, the session's expected cash lowered by the refund (`cash_session_totals.note_refunds`, frozen at the close). A proof is used once and is for that sale, form and total (`SAL_COSIGNATURE_INVALID`). **A2: A refund to a bank account** `refundForm` `BANCO` needs `bank.read`, `bankAccountId` (active, GTQ) and `reference` (1 to 30 characters, `[A-Za-z0-9/ -]`); the note waits for another person's authorisation (UC-SAL-038) and credits the bank account's ledger account; the bank account is marked used (BR-TRE-008).
 
 **E5: The window** [api] `SAL_SALE_NOTE_WINDOW_CLOSED` (409, BR-TAX-003) with `params.deadline`.
 
@@ -4702,6 +4710,10 @@ Departures of the web, for the user:
 | TC-SAL-036-02 | The body (E1) | As above | Each bad body | `400 VALIDATION_FAILED` with the field | No note, no number consumed | api |
 | TC-SAL-036-03 | The sale it may be made on (E3, E4) | A cash sale, a voided sale | A note on each; `EFECTIVO`; the debit endpoint | `409`/`422` with their reasons | Nothing written | api |
 | TC-SAL-036-04 | The window, the lines and the balance (E4 to E6) | A sale 70 days old; a sale with a note of Q700; a sale part collected | Each | `409 WINDOW_CLOSED` with the deadline; `422 ABOVE_SALE` with `available`; `422 REFUND_NOT_ALLOWED` `ABOVE_BALANCE` | The available amounts | api |
+| TC-SAL-036-15 | A cash refund at the till (A1) | A cash sale; the cashier's open session with a float of Q100.00 | `EFECTIVO` of Q40.00 with a supervisor's proof | `201` `AUTORIZADA`, `authorisedBy` the co-signer, its `cashSessionId`; expected cash Q60.00 | The entry's credit is the whole note; no drift | api |
+| TC-SAL-036-16 | The till's refusals (E4) | A cash sale, a credit sale, a mixed sale of Q100.00 with Q40.00 in cash | No session; no proof; a proof of another total; a credit sale; no `cash.operate`; Q50.00 of the mixed sale's cash; a proof twice | `POS_SESSION_REQUIRED`; `CASH_NEEDS_COSIGN`; `SAL_COSIGNATURE_INVALID`; `NOT_PAID`; `403`; `ABOVE_CASH` with `available` 4000; `SAL_COSIGNATURE_INVALID` | | api |
+| TC-SAL-036-17 | A refund to a bank account (A2) | A cash sale | `BANCO` with no account or reference; an inactive account; then the right body, authorised by another person, then cancelled | `400` with each field; `PENDIENTE`; `AUTORIZADA` with the bank's ledger account credited; `ANULADA` | No drift | api |
+| TC-SAL-036-18 | On screen: a cash sale offers a note with a refund choice (A1, A2) | A cash sale issued by the seller | The sale's page, "Crear nota de crédito"; a note request `EFECTIVO` with no co-signature | The form shows the refund select, not the balance's; `422` `SAL_SALE_NOTE_REFUND_NOT_ALLOWED` `CASH_NEEDS_COSIGN` | BR-SAL-040, BR-SAL-042 | e2e |
 | TC-SAL-036-05 | A total annulment (E3, E4, E6) | A sale; a goods sale; a part-collected sale | `ANULACION` | `201` for the whole total; `ABOVE_SALE` for the second; the goods sale `201` with every unit of its line; `REFUND_NOT_ALLOWED` | The total is the sale's open total | api |
 | TC-SAL-036-10 | The database keeps the lines | A pending note | Owner SQL: change or delete a line, add a stray one | Each refused with the check's text | | api (database) |
 | TC-SAL-036-11 | On screen | A certified credit sale | The seller requests a note | The note pending | | e2e (web stage) |
@@ -4783,7 +4795,7 @@ Departures of the web, for the user:
 
 **E5: What the sale left** [api] the sale was voided meanwhile: `SAL_SALE_NOTE_NOT_ALLOWED` (409); a receipt took the balance: `SAL_SALE_NOTE_REFUND_NOT_ALLOWED` `ABOVE_BALANCE` (422, `available`).
 
-**E6: The certifier rejects**: the note is cancelled by the system with `fel.status` `RECHAZADO`, its entries reversed, the returned goods out of stock again and the balance given back (still `200`); when the goods were sold meanwhile the stock refuses (`INV_INSUFFICIENT_STOCK`, `INV_RETURN_STOCK_VALUE` or `INV_MOVEMENT_BEFORE_LAST`) and the whole answer is rolled back: the note stays pending with its error and the worker retries (BR-SAL-043; known gap: no way out from the application until the stock allows it).
+**E6: The certifier rejects**: the note is cancelled by the system with `fel.status` `RECHAZADO`, its entries reversed, the returned goods out of stock again and the balance given back (still `200`); when the goods were sold meanwhile the stock refuses (`INV_INSUFFICIENT_STOCK`, `INV_RETURN_STOCK_VALUE` or `INV_MOVEMENT_BEFORE_LAST`) and the worker ends the note in a new transaction as `ANULADA` / `RECHAZADO` with `stockKept` true: its main entry reversed and the balance given back, the returned stock and its cost entry left standing, the returned quantities still counted against the sale's lines (BR-SAL-043 terminal outcome, provisional; a cancellation asked by a person is refused first with `fel.cancelRefusalCode` `STOCK_SOLD`).
 
 **E7: The stock refuses the return** [api] `INV_MOVEMENT_BEFORE_LAST` (409) when the product's last movement at the branch is later than the day of the authorisation (the clock of the authorisation never is, so only a movement dated later by hand).
 
@@ -4809,7 +4821,13 @@ Departures of the web, for the user:
 | TC-SAL-038-14 | Each line returns against its own exit; the annulment takes every unit | A sale with the same product on lines 1 and 3 and another product on line 2 | A return of line 3; then a total annulment | The return's source is the second exit of the product; the annulment's lines are the rest of lines 1 and 2; four cost lines | The stock of both products back; nothing left to credit | api |
 | TC-SAL-038-15 | A note on services only | A service sale | A discount note, authorised | No stock movement, no COST entry | | api |
 | TC-SAL-038-16 | The certifier's rejection | The simulated certifier rejecting | The authorisation of a return | The note `ANULADA` / `RECHAZADO` in the same transaction, the goods out again, both entries reversed | The stock as before | api |
+| TC-SAL-038-19 | A rejection after the goods were resold keeps the stock | A return authorised while the certifier is down; the shelf emptied; the certifier then rejecting | The worker runs | `ANULADA` / `RECHAZADO`, `stockKept` true; main entry voided, cost entry posted, balance restored, no month hold | The returned quantity still counted (a second return above the sold quantity refused `SAL_SALE_NOTE_RETURN_ABOVE_SOLD`); an amount-only note accepted | api |
+| TC-SAL-041-08 | A cash refund's void puts the cash back | A cash refund at the till, certified | The note's void, then the worker | `ANULADA`, its entry `VOIDED`; the session's expected cash back to the float | | api |
+| TC-SAL-041-07 | A cancellation after the goods were resold is refused first | An authorised and certified return; the shelf emptied | A void asked while the certifier is down, then the worker | The note stays `AUTORIZADA` / `CERTIFICADO` with `fel.cancelRefusalCode` `STOCK_SOLD` | No retry loop | api |
+| TC-SAL-038-20 | The database: the flag is for a cancelled note | Owner SQL | `stock_kept` set on an authorised note; cleared on a cancelled one (guard); the flag off on a kept note with its returns standing | Each refused with the check's own text (`is not a change of BR-SAL-002`, `its returns are undone exactly when it is cancelled`); not broken apart: the flag on a note with no returns and `sale_note_stock_kept_ck` (shadowed by earlier checks) and the kept note's cost entry staying posted (a void needs its whole reversal, `journal_entry_void_ck`) | | api (database) |
 | TC-SAL-038-17 | The database: a return is of its own exit | A goods sale with a return | Owner SQL: a return naming no exit or another kind, above the exit, of a voided sale; an undo of another quantity; the sale's `ANULACION_VENTA` while the return stands | Each refused with the check's text | | api (database) |
+| TC-SAL-038-21 | The database keeps each refund form as it was proved | A cash refund | Owner SQL: the session, the bank, the form or the reference changed; `note_refunds` set on an open session | Each refused (`sale_note_refund_shape_ck`, `sale_note_refund_form_ck`, `sale_note_reference_ck`, the session's guard) | `cash_session_totals` counts the refund | api (database) |
+| TC-SAL-038-22 | The authorisation proves a bank refund's account | A `BANCO` note pending; its bank account deactivated afterwards by the owner | Authorise | 400 `VALIDATION_FAILED`, `bankAccountId` `REFERENCE_INACTIVE`; the note stays `PENDIENTE`, no drift | BR-SAL-040 | api |
 | TC-SAL-038-18 | The database: the returns agree with the note | An authorised return | Owner SQL: a line's quantity or the authorisation's day changed, an undo of an authorised note, the cost entry removed or its line's account changed, a cost entry on a valueless note, a movement of a pending note or of no note | Each refused by `sale_note_entry_agrees` or the movement's trigger with its text | | api (database) |
 
 ### UC-SAL-039: Reject a sale's note
@@ -4919,7 +4937,7 @@ Departures of the web, for the user:
 
 #### Error Flows
 
-**E1: No permission** `AUTH_FORBIDDEN` (403). **E2: Stale** `VERSION_CONFLICT` (412). **E3: The requester or the authoriser** `JRN_VOID_BY_AUTHOR` (422, BR-APR-007). **E4: After its month** [api] `SAL_VOID_WINDOW_CLOSED` (422, `params.until`). **E5: Not authorised, or already cancelled** `SAL_SALE_NOTE_STATUS_INVALID` (409). **E6: The certifier refuses**: the note stands (`200`, `fel.cancelRefusalCode`).
+**E1: No permission** `AUTH_FORBIDDEN` (403). **E2: Stale** `VERSION_CONFLICT` (412). **E3: The requester or the authoriser** `JRN_VOID_BY_AUTHOR` (422, BR-APR-007). **E4: After its month** [api] `SAL_VOID_WINDOW_CLOSED` (422, `params.until`). **E5: Not authorised, or already cancelled** `SAL_SALE_NOTE_STATUS_INVALID` (409). **E6: The certifier refuses**: the note stands (`200`, `fel.cancelRefusalCode`). **E7: The returned goods were sold since** (BR-SAL-043 terminal outcome): refused before the certifier is asked, the note stands (`200`, `fel.cancelRefusalCode` `STOCK_SOLD`); when the certifier's own cancellation arrives after that, the worker ends the note `ANULADA` / `ANULADO` with `stockKept` true, as UC-SAL-038 E6 does for a rejection.
 
 #### API Endpoint
 
@@ -4938,6 +4956,7 @@ Departures of the web, for the user:
 | TC-SAL-041-05 | Goods sold since stay (E: `INV_INSUFFICIENT_STOCK`) | The same, then the shelf emptied by another sale | The cancellation | `422 INV_INSUFFICIENT_STOCK`, checked at the request | The note, its entries and its movements as they were | api |
 | TC-SAL-041-06 | A note's returned goods and a purchase's void (BR-INV-012) | A purchase of a product, a sale after it, a return of the sale's goods by a note | The purchase's void; then the note cancelled, the sale voided and the purchase's void again | `409 PAY_STOCK_MOVED` while the return stands; `200` once every movement after the purchase is undone | The stock as before the purchase | api |
 | TC-SAL-004-18 | A sale with a live note is not voided | An authorised note | The sale's void; the note cancelled; the sale's void | `409 SAL_HAS_COLLECTIONS`; `200`; `200` | | api |
+| TC-SAL-004-19 | A note that kept its goods holds the sale (E20) | A credit sale, a return authorised, the goods sold again, the certifier rejecting the note | The sale's void | `409 SAL_HAS_NOTES` with `params.notes` | The sale stays `CERTIFICADO`; the certifier is not asked | api |
 
 ### Revision, slice 15c (2026-12-12): a receipt applies to receivable documents
 

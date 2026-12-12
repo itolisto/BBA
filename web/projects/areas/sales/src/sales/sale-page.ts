@@ -28,7 +28,7 @@ import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { RECEIPT_TONE } from '../receipt-rules';
-import { SALE_NOTE_TONE, creditNoteOffered } from '../sale-note-rules';
+import { SALE_NOTE_TONE, cashNoteOffered, creditNoteOffered } from '../sale-note-rules';
 import { FEL_TONE, VOID_REASON_LENGTH, collectable, collected, dteOf, isPaid, voidable } from '../sale-rules';
 import { SaleTicketComponent, type TicketIssuer } from './sale-ticket';
 
@@ -117,7 +117,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     (clicked)="collect(s)"
                   />
                 }
-                @if (creditNoteOffered(s, canNote)) {
+                @if (creditNoteOffered(s, canNote) || cashNoteOffered(s, canNote)) {
                   <bba-button
                     variant="outlined"
                     icon="swap_horiz"
@@ -673,6 +673,7 @@ export class SalePage {
   protected readonly canCollect = this.session.can('receipt.create');
   protected readonly canNote = this.session.can('sale_note.create');
   protected readonly creditNoteOffered = creditNoteOffered;
+  protected readonly cashNoteOffered = cashNoteOffered;
   /** Slice 15d: the sale's fiscal notes (UC-SAL-035), read after the sale; a failure leaves the section out. */
   protected readonly notes = signal<readonly SaleNoteResponse[]>([]);
   protected readonly load = signal<Load>({ state: 'loading' });

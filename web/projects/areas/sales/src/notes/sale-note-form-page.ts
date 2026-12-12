@@ -9,8 +9,10 @@ import {
   type ValidationErrors,
   Validators
 } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
-import type { CustomerResponse, SaleNoteResponse, SaleResponse } from '@bba/api';
+import type { BankAccountResponse, CustomerResponse, SaleNoteResponse, SaleResponse } from '@bba/api';
+import { TreApi } from '@bba/api/tre';
 import { CliApi } from '@bba/api/cli';
 import { SalApi } from '@bba/api/sal';
 import { type ApiError, IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
@@ -30,6 +32,7 @@ import {
   SelectComponent,
   SpinnerComponent,
   ToastService,
+  dialogSize,
   formatDate,
   formatMoney,
   formatQuantity,
@@ -47,7 +50,10 @@ import {
   type SaleNoteReasonKind,
   annulmentFits,
   annulmentReturnsStock,
+  cashNoteOffered,
   creditNoteOffered,
+  type NoteRefund,
+  REFERENCE_PATTERN,
   creditTotal,
   estimatedCredit,
   lineInputOf,
@@ -62,7 +68,8 @@ import {
   rowOfRefusal,
   windowClosed
 } from '../sale-note-rules';
-import { loadCustomers } from '../sales/sale-choices';
+import { type CoSignRequest, type CoSignResult, type CoSignStale, CoSignDialog } from '../cosign/cosign-dialog';
+import { loadBankAccounts, loadCustomers } from '../sales/sale-choices';
 import { noteRefusalParams } from './note-errors';
 
 const PAGE_SIZE = 200;
@@ -144,9 +151,25 @@ export class SaleNoteFormPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
+  private readonly dialog = inject(MatDialog);
+  private readonly treasury = inject(TreApi);
 
   protected readonly today = todayInGuatemala();
   protected readonly canCustomers = this.session.can('customer.read');
+  protected readonly canBanks = this.session.can('bank.read');
+  protected readonly canCash = this.session.can('cash.operate');
+  /** Slice 15d stage 4 (UC-SAL-036 A1, A2): how a cash sale's note is refunded; a credit sale's is always the balance. */
+  protected readonly refundForm = new FormControl<'SALDO' | 'EFECTIVO' | 'BANCO'>('SALDO', { nonNullable: true });
+  protected readonly bankAccountId = new FormControl<string | null>(null);
+  protected readonly reference = new FormControl('', { nonNullable: true, validators: Validators.pattern(REFERENCE_PATTERN) });
+  protected readonly banks = signal<readonly BankAccountResponse[]>([]);
+  protected readonly bankOptions = computed<SelectOption[]>(() =>
+    this.banks().map((account) => ({ value: account.id, label: `${account.name} · ${account.bankName}` }))
+  );
+  protected readonly refundOptions = computed<SelectOption[]>(() => [
+    ...(this.canCash ? [{ value: 'EFECTIVO', label: this.t('refundForm.EFECTIVO') }] : []),
+    ...(this.canBanks ? [{ value: 'BANCO', label: this.t('refundForm.BANCO') }] : [])
+  ]);
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly detail = signal<Detail>({ state: 'idle' });
   protected readonly creditSales = signal<readonly SaleResponse[]>([]);
@@ -213,9 +236,12 @@ export class SaleNoteFormPage implements OnInit {
     const sale = this.sale();
     return sale ? lineRooms(roomLines(sale), this.notes()) : [];
   });
+  /** The most a note may credit: a credit sale's open balance, a cash sale's lines' rooms (the server bounds the refund too). */
+  protected readonly isCash = computed(() => this.sale()?.condition === 'CONTADO');
   protected readonly open = computed(() => {
     const sale = this.sale();
-    return sale ? openBalance(sale, this.notes()) : 0;
+    if (!sale) return 0;
+    return sale.condition === 'CONTADO' ? this.rooms().reduce((sum, room) => sum + room.availableAmount, 0) : openBalance(sale, this.notes());
   });
   protected readonly dateMin = computed(() => this.sale()?.saleDate ?? null);
   protected readonly dateMax = computed(() => {
@@ -317,7 +343,15 @@ export class SaleNoteFormPage implements OnInit {
       for (const _line of sale.lines ?? []) this.lines.push(newLine());
       this.noteDate.setValue(noteDateMax(sale.saleDate, this.today));
       this.detail.set({ state: 'ready', sale, notes });
-      if (!creditNoteOffered(sale, true)) this.failure.set({ key: 'sales.noteForm.saleNotOffered', params: {} });
+      this.reference.setValue('');
+      this.bankAccountId.setValue(null);
+      const offered = this.refundOptions();
+      this.refundForm.setValue(sale.condition !== 'CONTADO' ? 'SALDO' : ((offered[0]?.value as 'EFECTIVO' | 'BANCO' | undefined) ?? 'EFECTIVO'));
+      if (sale.condition === 'CONTADO' && sale.status === 'EMITIDA' && !sale.assetSale) {
+        if (this.canBanks) void this.readBanks();
+      }
+      if (sale.condition === 'CONTADO' && this.refundOptions().length === 0) this.failure.set({ key: 'sales.noteForm.noRefundForm', params: {} });
+      else if (!creditNoteOffered(sale, true) && !cashNoteOffered(sale, true)) this.failure.set({ key: 'sales.noteForm.saleNotOffered', params: {} });
     } catch (error) {
       if (generation === this.generation) this.detail.set({ state: 'error', error: toApiError(error) });
     }
@@ -375,6 +409,46 @@ export class SaleNoteFormPage implements OnInit {
   protected back(): void {
     const sale = this.venta();
     void this.router.navigate(sale ? ['/ventas', sale] : ['/ventas/notas-de-credito-y-debito']);
+  }
+
+  /** The active bank accounts of a cash sale's bank refund (UC-SAL-036 A2). */
+  private async readBanks(): Promise<void> {
+    try {
+      this.banks.set(await loadBankAccounts(this.treasury));
+    } catch {
+      this.banks.set([]);
+    }
+  }
+
+  /** UC-SAL-036 A1: a cash refund at the till asks the supervisor's co-signature, bound to the sale, the form and the total. */
+  private cosign(request: CoSignRequest): Promise<CoSignResult | CoSignStale | undefined> {
+    return firstValueFrom(
+      this.dialog
+        .open<CoSignDialog, CoSignRequest, CoSignResult | CoSignStale>(CoSignDialog, { ...dialogSize('sm'), data: request })
+        .afterClosed()
+    );
+  }
+
+  /** The refund the body names, or null when the page refused (the failure is said above the button). */
+  private async refundOf(sale: SaleResponse, total: number): Promise<NoteRefund | null | undefined> {
+    if (sale.condition !== 'CONTADO') return undefined;
+    const form = this.refundForm.value;
+    if (form === 'EFECTIVO') {
+      const answer = await this.cosign({
+        purpose: 'CREDIT_NOTE',
+        subject: { saleId: sale.id, refundForm: 'EFECTIVO', total },
+        summary: this.t('noteForm.cosignSummary', { sale: sale.number, total: formatMoney(total) })
+      });
+      if (!answer || 'stale' in answer) return null;
+      return { form: 'EFECTIVO', coSignatureId: answer.id };
+    }
+    const bank = this.bankAccountId.value;
+    if (form !== 'BANCO' || !bank || this.reference.value.trim() === '' || this.reference.invalid) {
+      this.reference.markAsTouched();
+      this.failure.set({ key: 'sales.noteForm.refundInvalid', params: {} });
+      return null;
+    }
+    return { form: 'BANCO', bankAccountId: bank, reference: this.reference.value.trim() };
   }
 
   /** "Solicitar nota": checks the page, asks, then requests it; another person authorises it (UC-SAL-038). */
@@ -436,6 +510,14 @@ export class SaleNoteFormPage implements OnInit {
       this.failure.set({ key: 'sales.noteForm.failure.aboveBalance', params: { available: formatMoney(this.open()) } });
       return;
     }
+    if (sale.condition === 'CONTADO' && this.refundForm.value === 'BANCO') {
+      this.bankAccountId.markAsTouched();
+      this.reference.markAsTouched();
+      if (!this.bankAccountId.value || this.reference.value.trim() === '' || this.reference.invalid) {
+        this.failure.set({ key: 'sales.noteForm.refundInvalid', params: {} });
+        return;
+      }
+    }
     this.saving.set(true);
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
@@ -457,7 +539,15 @@ export class SaleNoteFormPage implements OnInit {
       this.saving.set(false);
       return;
     }
-    const { body, rows } = noteBody({ saleId: sale.id, reasonKind: kind, reason: this.reason.value, noteDate: this.noteDate.value }, drafts);
+    const refund = await this.refundOf(sale, total);
+    if (refund === null) {
+      this.saving.set(false);
+      return;
+    }
+    const { body, rows } = noteBody(
+      { saleId: sale.id, reasonKind: kind, reason: this.reason.value, noteDate: this.noteDate.value, refund },
+      drafts
+    );
     const text = JSON.stringify(body);
     if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
     this.sentBody = text;
