@@ -53,6 +53,8 @@
     "action": {
       "account": {
         "create": "Cuenta creada",
+        "deactivate": "Cuenta inactivada",
+        "reactivate": "Cuenta reactivada",
         "update": "Cuenta modificada"
       },
       "advance": {
@@ -163,6 +165,12 @@
         "reopen": "Reapertura aprobada",
         "reopen_request": "Reapertura solicitada",
         "reopen_reject": "Reapertura rechazada"
+      },
+      "year_close": {
+        "approve": "Cierre del ejercicio contabilizado",
+        "reject": "Cierre del ejercicio rechazado",
+        "request": "Cierre del ejercicio solicitado",
+        "void": "Cierre del ejercicio anulado"
       },
       "product.create": "Artículo creado",
       "product.update": "Artículo modificado",
@@ -393,6 +401,7 @@
       "stock_transfer": "Traslado",
       "supplier": "Proveedor",
       "system_account": "Cuenta del sistema",
+      "year_close": "Cierre del ejercicio",
       "supplier_invoice": "Factura de proveedor",
       "supplier_payment": "Pago a proveedor",
       "sat_payment": "Pago a SAT",
@@ -486,6 +495,7 @@
         "PROVISION_BONO14": "Cuenta del sistema: Provisión de Bono 14",
         "PROVISION_SEVERANCE": "Cuenta del sistema: Provisión de indemnización",
         "PROVISION_VACATION": "Cuenta del sistema: Provisión de vacaciones",
+        "YEAR_RESULT": "Cuenta del sistema: Ganancia del ejercicio",
         "ISR_PAYABLE": "Cuenta del sistema: ISR por pagar",
         "ISR_ANNUAL_PAYABLE": "Cuenta del sistema: ISR por pagar anual",
         "ISR_PREPAYMENT": "Cuenta del sistema: ISR pagos trimestrales",

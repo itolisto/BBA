@@ -76,6 +76,9 @@ Screen "Períodos Contables": `ledgerPeriods` L2913 (`VISTAS.periodos` L2927), c
 | UC-PER-005 | Approve a reopening | `POST /api/v1/period-reopen-requests/{id}/approve` | `period.reopen` | BR-PER-009, BR-PER-003, BR-APR-001, BR-APR-002, BR-AUD-002, BR-APR-005 |
 | UC-PER-006 | The close checks of a period | `GET /api/v1/periods/{id}/checks` | `period.read` | BR-PER-008, BR-PER-005, BR-REP-008, BR-APR-005 |
 | UC-PER-009 | Reject a reopening | `POST /api/v1/period-reopen-requests/{id}/reject` | `period.reopen` | BR-PER-009, BR-APR-001, BR-APR-002, BR-AUD-002, BR-APR-005 |
+| UC-PER-010 | Request a fiscal year's closing entry | `POST /api/v1/year-closes` | `year_close.post` | BR-JRN-020, BR-JRN-022, BR-PER-012, BR-PER-013, BR-FIN-015, BR-APR-001, BR-APR-002, BR-APR-005 |
+| UC-PER-011 | Approve a year's closing | `POST /api/v1/year-closes/{id}/approve` | `year_close.post` | BR-JRN-020, BR-JRN-021, BR-JRN-022, BR-FIN-015, BR-APR-001, BR-APR-002, BR-APR-005 |
+| UC-PER-012 | Reject a year's closing | `POST /api/v1/year-closes/{id}/reject` | `year_close.post` | BR-JRN-020, BR-APR-001, BR-APR-002, BR-APR-005 |
 
 ---
 
@@ -917,6 +920,340 @@ A `FUTURE` or `CLOSED` month answers its checks as they stand now, whatever its 
 | TC-PER-009-06 | No reason, stale version | A pending request | `{}`; a blank reason; 501 characters; an extra field; `If-Match: "0"` | `400 VALIDATION_FAILED`; `412 VERSION_CONFLICT` | `REQUIRED`, `REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`; nothing changes | api |
 | TC-PER-009-07 | No permission, XSRF, unknown id, tenant isolation | A pending request of tenant A | Without `period.reopen`; without XSRF; a random id; as a holder of B | `403`; `403`; `404`; `404` | A's request pending | api |
 
+### UC-PER-010: Request a fiscal year's closing entry
+
+**Goal:** A holder of `year_close.post` asks for the closing entry of a year that has ended, which another person approves.
+
+**Description:** The request is made from 1 January of the next year while December of the year is `OPEN` (BR-JRN-022). It checks December's other blocking checks (BR-PER-008), reads the year's result lines (families 4 to 6, the closing lines left out, BR-FIN-015) and keeps their SHA-256 as the request's `fingerprint`; it opens a one-step `YEAR_CLOSE` round (ADR-0017 amendment 12) and posts nothing. The preview of what the entry would post is UC-JRN-005. Slice 22.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user (CONTADOR, FIN_GER or ADMIN) |
+| Trigger | On "Cierre del ejercicio" under Periodos, picks the year and clicks "Solicitar cierre" |
+
+**Preconditions:** Permission `year_close.post`. The year has ended in America/Guatemala; its December is `OPEN`; the role `YEAR_RESULT` names an account; no closing of the year is `PENDIENTE` or `CONTABILIZADO`.
+
+**Postconditions (Success):** A `year_close` row `PENDIENTE` with its round `OPEN` (one step) and the fingerprint; no entry; an `audit_event` `year_close.request` (`CRITICAL`) with the year, the lines, the parts and the fingerprint.
+
+**Rules:** BR-JRN-020, BR-JRN-022, BR-PER-012, BR-PER-013, BR-FIN-015, BR-APR-001, BR-APR-002, BR-APR-005, BR-AUD-002
+
+**Prototype:** none (V231 has no year-end closing). Deliberate: c-20 c restricted by c-130 a, c-56 a, c-131 a (user, 2026-12-07); the standing decision of 2026-12-11.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Reads the preview (UC-JRN-005), clicks "Solicitar cierre" and confirms |
+| 2 | Web | Sends `POST /api/v1/year-closes` with `{ "year": 2025 }`, `Idempotency-Key` and `X-XSRF-TOKEN` |
+| 3 | System | Runs the checks of "Every authenticated request" and validates the body |
+| 4 | System | In one transaction: December `FOR SHARE`, December's other blocking checks, the preview, the round, the closing row (`year_close_live_uq` makes a second live request fail), the audit event |
+| 5 | System | Answers `201` with the closing and `Location` |
+
+#### Error Flows
+
+**E1: Invalid year** (at Step 3) `VALIDATION_FAILED` (BR-JRN-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `year` missing or not an integer of 2000 to 2999. Answers `400` |
+
+**E2: The year has not ended** (at Step 4) `PER_YEAR_NOT_ENDED` (BR-JRN-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Today (America/Guatemala) is before 31 December of the year. Answers `409` with `params.year` |
+
+**E3: A closing is live** (at Step 4) `PER_YEAR_CLOSE_EXISTS` (BR-JRN-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `PENDIENTE` or `CONTABILIZADO` already. Answers `409` with `params.closeId` and `params.status` |
+
+**E4: December is closed** (at Step 4) `PER_DECEMBER_CLOSED` (BR-JRN-022, BR-PER-013)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `409` with `params.year`; reopen December first (UC-PER-004) |
+
+**E5: Nothing to close** (at Step 4) `PER_YEAR_CLOSE_NOTHING` (BR-JRN-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The year has no December or no result account at a balance. Answers `422` |
+
+**E6: No year result account** (at Step 4) `PER_SYSTEM_ACCOUNT_MISSING` (BR-COA-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The role `YEAR_RESULT` names no account. Answers `422` with `params.role` |
+
+**E7: December's other checks** (at Step 4) `PER_YEAR_CLOSE_CHECKS_FAILED` (BR-PER-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A blocking check of December other than the closing's own fails. Answers `409` with `params.failed` (the codes) |
+
+**E8: No permission; XSRF; repeated key** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403`; `403 CSRF_TOKEN_INVALID`; the same `Idempotency-Key` answers the first answer |
+
+#### Alternative Flows
+
+**A1: Preview first** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the page and sees UC-JRN-005's preview before asking |
+
+#### API Endpoint
+
+`POST /api/v1/year-closes`: synchronous. **`Idempotency-Key` required.**
+
+**Headers Required:** `Idempotency-Key`, `X-XSRF-TOKEN`, `Content-Type: application/json`.
+
+**Sample Request**
+
+```json
+{ "year": 2025 }
+```
+
+**Sample Response** `201`, `Location: /api/v1/year-closes/{id}`, `ETag: "1"`:
+
+```json
+{ "id": "01a1...", "fiscalYear": 2025, "status": "PENDIENTE", "requestedBy": "...", "requestedAt": "2026-01-05T16:00:00Z", "decidedBy": null, "fingerprint": "3baea294...", "parts": [], "version": 1 }
+```
+
+**Error codes:** `PER_YEAR_NOT_ENDED` (409), `PER_YEAR_CLOSE_EXISTS` (409), `PER_DECEMBER_CLOSED` (409), `PER_YEAR_CLOSE_NOTHING` (422), `PER_SYSTEM_ACCOUNT_MISSING` (422), `PER_YEAR_CLOSE_CHECKS_FAILED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401)
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PER-010-01 | Request | A year ended, 2025's result 600.00 | `POST` `{year: 2025}` | `201` `PENDIENTE` | The fingerprint equals the preview's; one round `OPEN` with one step; no entry posted; one `year_close.request`, `CRITICAL` | api |
+| TC-PER-010-02 | The year has not ended | Today in 2026 | `POST` `{year: 2026}` | `409 PER_YEAR_NOT_ENDED` |  | api |
+| TC-PER-010-03 | One live closing | A closing `PENDIENTE` | `POST` again | `409 PER_YEAR_CLOSE_EXISTS` | `params.closeId` | api |
+| TC-PER-010-04 | Nothing to close | A year with no December | `POST` `{year: 2024}` | `422 PER_YEAR_CLOSE_NOTHING` |  | api |
+| TC-PER-010-05 | No year result account | A rejected closing; the role removed | `POST` | `422 PER_SYSTEM_ACCOUNT_MISSING` | `params.role` | api |
+| TC-PER-010-06 | December closed | December `CLOSED` | `POST` | `409 PER_DECEMBER_CLOSED` |  | api |
+| TC-PER-010-07 | December's other checks | A blocking check of December failing | `POST` | `409 PER_YEAR_CLOSE_CHECKS_FAILED` | `params.failed` | api |
+| TC-PER-010-08 | Request from the screen | A year ended with result lines | Open "Cierre del ejercicio", pick the year, click "Solicitar cierre" | The page shows the closing "Pendiente" and its fingerprint |  | e2e |
+
+### UC-PER-011: Approve a year's closing
+
+**Goal:** Another holder of `year_close.post` approves the closing, which posts the closing entry.
+
+**Description:** The approval (one step, BR-APR-002 bars the requester) locks the closing, then the year's periods `FOR NO KEY UPDATE` in month order (a posting in flight finishes first and later postings see the standing closing, BR-JRN-022), takes December's other blocking checks with `lock`, approves the round, reads the preview again and refuses a changed book (`PER_YEAR_CLOSE_CHANGED`), then posts each part as an entry `CI` dated 31 December through `Postings` (BR-JRN-020) and marks the closing `CONTABILIZADO`. Slice 22.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user (the approver) |
+| Trigger | Opens the pending closing and clicks "Aprobar y contabilizar" |
+
+**Preconditions:** Permission `year_close.post`; the closing `PENDIENTE`; the person is not its requester; December `OPEN`.
+
+**Postconditions (Success):** The closing `CONTABILIZADO` with `decidedBy`, `decidedAt` and its parts; one entry `CI-YYYY-NNNNNN` per part posted with closing lines; the stored balances' closing columns; the round `APPROVED`; an `audit_event` `year_close.approve` (`CRITICAL`).
+
+**Rules:** BR-JRN-020, BR-JRN-021, BR-JRN-022, BR-FIN-015, BR-PER-012, BR-APR-001, BR-APR-002, BR-AUD-002, BR-APR-005
+
+**Prototype:** none. Deliberate: c-20 c restricted by c-130 a.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Reads the preview and the fingerprint, clicks "Aprobar y contabilizar" and confirms |
+| 2 | Web | Sends `POST /api/v1/year-closes/{id}/approve` with `If-Match: "<version>"` and `X-XSRF-TOKEN` |
+| 3 | System | Runs the checks of "Every authenticated request" |
+| 4 | System | In one transaction: the closing `FOR NO KEY UPDATE`, the version and status, the year's periods `FOR NO KEY UPDATE`, December's other checks, the round's approval, the preview and its fingerprint, the year result account, each part's number, entry and `year_close_part` row, then the closing's update and the audit event |
+| 5 | System | Answers `200` with the closing, its parts and the new `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` |
+
+**E2: Not found** (at Step 4) `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404` for an unknown id, another tenant's id and a malformed one |
+
+**E3: The requester approves** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` with `params.role` `SUBMITTER`; nothing changes |
+
+**E4: Not pending** (at Step 4) `PER_YEAR_CLOSE_STATUS_INVALID` (BR-JRN-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.status` |
+
+**E5: Stale version; missing `If-Match`** (at Step 4) `VERSION_CONFLICT` (BR-JRN-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428` `VERSION_REQUIRED` |
+
+**E6: The books changed** (at Step 4) `PER_YEAR_CLOSE_CHANGED` (BR-JRN-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The preview's fingerprint differs from the request's: a result line was posted or voided since. Answers `409`; nothing posts; reject and request again |
+
+**E7: December's other checks, or December closed** (at Step 4) `PER_YEAR_CLOSE_CHECKS_FAILED` (BR-PER-008, BR-JRN-022)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` `PER_YEAR_CLOSE_CHECKS_FAILED` with `params.failed`, or `409 PER_DECEMBER_CLOSED` |
+
+**E8: No year result account; period or account refusals** (at Step 4) `PER_SYSTEM_ACCOUNT_MISSING` (BR-COA-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422`; the posting's own codes (`JRN_PERIOD_CLOSED`, ...) otherwise; nothing posts |
+
+#### Alternative Flows
+
+**A1: Reject** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Rechazar" instead: UC-PER-012 |
+
+#### API Endpoint
+
+`POST /api/v1/year-closes/{id}/approve`: synchronous. **`If-Match` required.** `Idempotency-Key` not used (the version makes a repeat harmless).
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+(no body)
+```
+
+**Sample Response** `200`, `ETag: "2"`: the closing as in UC-PER-010 with `"status": "CONTABILIZADO"`, `"decidedBy"`, `"decidedAt"` and `"parts": [{ "partNo": 1, "entryNumber": "CI-2025-000001", "lineCount": 3 }]`.
+
+**Error codes:** `APR_SEGREGATION_OF_DUTIES` (422), `PER_YEAR_CLOSE_STATUS_INVALID` (409), `PER_YEAR_CLOSE_CHANGED` (409), `PER_YEAR_CLOSE_CHECKS_FAILED` (409), `PER_DECEMBER_CLOSED` (409), `PER_SYSTEM_ACCOUNT_MISSING` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401)
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PER-011-01 | Approve | A pending closing | `POST approve` by another holder | `200` `CONTABILIZADO` | One entry `CI-2025-000001` dated 2025-12-31, origin `LEDGER`, three lines all `closing`; the round `APPROVED`; one `year_close.approve` | api |
+| TC-PER-011-02 | Every result account at zero | The 2025 books | Approve | Result accounts net zero | Sales and salaries net 0 at 2025-12-31 operations and closing together, the year result account holds 600.00 credit; the stored closing columns agree with the lines; no drift | api |
+| TC-PER-011-03 | The requester cannot approve | A pending closing | Approve by its requester | `422 APR_SEGREGATION_OF_DUTIES` | Nothing posts | api |
+| TC-PER-011-04 | The books changed since the request; a stale version | A pending closing, then a new sale in 2025 | Approve; approve with version 7 | `409 PER_YEAR_CLOSE_CHANGED`; `412 VERSION_CONFLICT` | No `CI` entry | api |
+| TC-PER-011-05 | Approve from the screen | A pending closing by another user | Click "Aprobar y contabilizar" and confirm | The page shows "Contabilizado" with its entry |  | e2e |
+| TC-PER-011-06 | The closing flag is the database's | A posted closing | Read the lines; try to update `closing` as the owner | Closing entries' lines are `closing`, others not; `never update` |  | api |
+| TC-PER-011-07 | The stored closing columns and their drift | A posted closing | Tamper a stored closing column as the owner | `account_period_balance_drift()` returns the account until it is put back |  | api |
+| TC-PER-011-08 | The line guard refuses a result line in a closed year | A posted closing | As the owner, insert a manual entry with a sales line dated 2025-12-20 | Refused: `BR-JRN-021` |  | api |
+| TC-PER-011-09 | An entry of the closing agrees with its part | A posted closing | As the owner, void the `CI` entry alone | Refused at commit; the entry stays `POSTED` |  | api |
+| TC-PER-011-10 | An inactive result account is still closed | An income account made inactive with its balance | Request and approve | `CONTABILIZADO`; the closing line on it posts | The exemption of conflict #24 | api |
+| TC-PER-011-11 | The year result account is held by its closing | A posted closing | Inactivate `311040101` as the owner | Refused: a balance-sheet account is inactivated at a zero balance | The guard counts the closing columns | api |
+| TC-PER-011-12 | The approval waits for a posting in flight | A posting holding December `FOR SHARE` | Approve meanwhile | The approval waits and then answers `200` | BR-JRN-022 | api |
+| TC-PER-011-13 | A result line in a closed year | A posted closing | Post a sale dated 2025-12-20 | `409 JRN_YEAR_CLOSED` | BR-JRN-021 | api |
+| TC-PER-011-14 | The void of a result entry in a closed year | A posted closing | Void a 2025 sale | `409 JRN_YEAR_CLOSED` |  | api |
+| TC-PER-011-15 | A balance-sheet line in a closed year | A posted closing | Post cash against capital dated 2025-12-20 | `201` |  | api |
+| TC-PER-011-16 | The readers answer the same before, after and after the void | The 2025 and 2026 books | Read the income statement, the balance sheets and the trial balances before, after and after the void | The income statement is identical; the sheets balance with the same totals; 2026 opens with 600.00 on the year result account and nothing in the earlier years' result; after the void the earlier years' result is 600.00 again | BR-FIN-015 | api |
+| TC-PER-011-17 | The trial balance's closing columns | A posted closing | Read the 2025 trial balance | The movement columns are the operations; "Cierre" holds the closing entry and balances; the closing balances are zero on result accounts |  | api |
+| TC-PER-011-18 | A closing line on another account | A posted closing | As the owner, move one closing line to the cash account and check at commit | Refused at commit by the closing's agreement | BR-JRN-020 | api |
+| TC-PER-011-19 | A part only while pending | A posted closing | As the owner, insert another part | Refused by `year_close_part_guard` | BR-JRN-020 | api |
+
+### UC-PER-012: Reject a year's closing
+
+**Goal:** Another holder refuses the closing request, with a reason.
+
+**Description:** One step (BR-APR-002 bars the requester). Nothing posts; the requester may ask again. Slice 22.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user (the approver) |
+| Trigger | Clicks "Rechazar" on a pending closing |
+
+**Preconditions:** Permission `year_close.post`; the closing `PENDIENTE`; the person is not its requester.
+
+**Postconditions (Success):** The closing `RECHAZADO` with `decidedBy`, `decidedAt` and `rejectReason`; the round `REJECTED`; an `audit_event` `year_close.reject` (`CRITICAL`).
+
+**Rules:** BR-JRN-020, BR-APR-001, BR-APR-002, BR-AUD-002, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Rechazar", writes the reason and confirms |
+| 2 | Web | Sends `POST /api/v1/year-closes/{id}/reject` with `{ "reason": "..." }`, `If-Match` and `X-XSRF-TOKEN` |
+| 3 | System | Runs the checks and validates the body |
+| 4 | System | Locks the closing, checks version and status, rejects the round with the reason, updates the closing, writes the audit event |
+| 5 | System | Answers `200` with the closing |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` |
+
+**E2: Not pending** (at Step 4) `PER_YEAR_CLOSE_STATUS_INVALID` (BR-JRN-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.status` |
+
+**E3: The requester rejects** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` |
+
+**E4: No reason** (at Step 3) `VALIDATION_FAILED` (BR-APR-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `reason` of 1 to 500 characters (trimmed): `REQUIRED` or `TOO_LONG`; an unknown field `UNKNOWN_FIELD`. `400` |
+
+#### Alternative Flows
+
+**A1: Approve** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Aprobar y contabilizar" instead: UC-PER-011 |
+
+#### API Endpoint
+
+`POST /api/v1/year-closes/{id}/reject`: synchronous. **`If-Match` required.**
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`, `Content-Type: application/json`.
+
+**Sample Request**
+
+```json
+{ "reason": "Falta un asiento de ajuste" }
+```
+
+**Sample Response** `200`, `ETag: "2"`: the closing with `"status": "RECHAZADO"` and `"rejectReason"`.
+
+**Error codes:** `APR_SEGREGATION_OF_DUTIES` (422), `PER_YEAR_CLOSE_STATUS_INVALID` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401)
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PER-012-01 | Reject | A pending closing | `POST reject` by another holder | `200` `RECHAZADO` | `rejectReason`; approving it later answers `409 PER_YEAR_CLOSE_STATUS_INVALID` | api |
+| TC-PER-012-02 | A new request after a rejection | A rejected closing | `POST` the year again | `201` `PENDIENTE` | Two rows: `RECHAZADO`, `PENDIENTE` | api |
+| TC-PER-012-03 | December does not close without its closing | December with result balances, no closing | `POST` December's close; approve a closing; close again | `409 PER_DOCUMENTS_PENDING` with `params.check` `PER_YEAR_CLOSE_MISSING`; then `200` | BR-PER-012 | api |
+
 ## The close checks (BR-PER-008, slice 13a)
 
 `ledger.api.PeriodCloseChecks` replaces `ledger.api.PeriodHolds` (the 13 list's design; the other tracks code against this shape): `checks(period: PeriodRef, lock: Boolean): List<CloseCheck>`, a `CloseCheck` with `code`, `severity` (`BLOCKING`, `WARNING`), `count`, `holder` and `readCode`. Each implementation answers every one of its checks, `count` 0 when it passes. The close calls it with `lock = true` after it holds the period's row; UC-PER-006, UC-PER-001's summary and the control centre with `lock = false`. A module locks or reads what it needs, as the holds did: the documents that post in the period hold its row shared, so the close's lock orders them; a reconciliation's close, a cash session's opening and the weekly balance check take no period lock and are read as committed (Claude's choice, recorded). The depreciation check (6) is ordered with a generation or a void of the month and with an asset whose first month is the month (each holds the month's row shared); an asset whose first month is an earlier open month holds that month's row, so it may start waiting for this month while the close runs, uncounted, and its quota for the month is then lost as for any closed month (the 19 list's decision 7; Claude's choice at 13a's merge, recorded).
@@ -928,6 +1265,7 @@ A `FUTURE` or `CLOSED` month answers its checks as they stand now, whatever its 
 | 2 | `TRE_RECONCILIATIONS_OPEN` | BLOCKING | `BANK_ACCOUNT` | `treasury` (`ReconciliationPeriodChecks`) | the bank accounts with book items of the month on their ledger account (`account_book_lines`) or a statement of the month not `DESCARTADO`, and no `CERRADO` statement of the month (Decision 5); a month the bank shows nothing in passes with an empty statement closed at the previous balance (UC-TRE-009 A5, slice 13b) | `bank.read` |
 | 3 | `POS_SESSIONS_OPEN` | BLOCKING | `CASH_SESSION` | `sales` (`CashSessionPeriodChecks`) | the cash sessions opened in the month still `ABIERTA` | `cash.read` |
 | 4 | `JRN_BALANCE_DIFFERENCES` | BLOCKING | `BALANCE_CHECK` | `ledger` (`BalanceCheckPeriodChecks`) | the differences of the last completed run (`OK` or `DIFFERENCES`) of the weekly check; 0 when none ever completed. A `FAILED` run leaves the last completed one in force. A difference blocks every month until a later run finds none (Claude's choice, recorded) | `report.read` |
+| 5 | `PER_YEAR_CLOSE_MISSING` | BLOCKING | `YEAR_CLOSE` | `ledger` (`YearCloseCheck`) | for December only: 1 while some result account of the year has a balance and no closing entry stands, from 31 December of the year (BR-PER-012, slice 22); 0 otherwise and for every other month | `period.read` |
 | 5 | `PUR_INVOICES_WAITING` | BLOCKING | `SUPPLIER_INVOICE` | `purchasing` (`WaitingInvoices`) | the supplier invoices dated in the month `PENDIENTE_AUTORIZACION` or `DIFERENCIA_RECHAZADA` (BR-PAY-021) | `supplier_invoice.read` |
 | 6 | `AST_DEPRECIATION_MISSING` | BLOCKING | `ASSET` | `assets` (`DepreciationPeriodChecks`, slice 19a stage 5, built at 13a's merge) | the `ACTIVO` assets waiting for the month's depreciation (BR-AST-010: first month at or before it, no live depreciation of it, a quota above 0; `DepreciationQueue`, UC-AST-008's count) | `fixed_asset.read` |
 | warning | `POS_DEPOSITS_IN_TRANSIT` | WARNING | `CASH_DEPOSIT` | `sales` (`CashSessionPeriodChecks`, slice 14e) | the cash deposits still `EN_TRANSITO` dated on or before the month's last day (BR-POS-015), with `oldestDays`, the oldest's age in days at that day (`CloseCheck.oldestDays`, null for a reader without the read code; `cash_deposit_status_date_idx`) | `cash.read` |
@@ -972,6 +1310,9 @@ For the tracks that add a check after 13a (19's depreciation, check 6; 14e's dep
 | UC-PER-005 | Implemented (backend and web, slice 13a stages 2 and 3) |
 | UC-PER-006 | Implemented (backend and web, slice 13a stages 2 and 3) |
 | UC-PER-009 | Implemented (backend and web, slice 13a stages 2 and 3) |
+| UC-PER-010 | Implemented (backend and web, slice 22) |
+| UC-PER-011 | Implemented (backend and web, slice 22) |
+| UC-PER-012 | Implemented (backend and web, slice 22) |
 
 The web (2026-11-18): the periods screen at `/contabilidad/periodos` with the year in the URL. A year that is not opened offers "Abrir ejercicio" to a user with `period.open`. The e2e case TC-PER-002-01 opens the first unopened year in range and is skipped when there is none, because an opened year cannot be undone on a persistent stack.
 
@@ -994,6 +1335,14 @@ The number of entries (2026-11-20): `entryCount` on every period the API returns
 | `PER_PERIOD_FUTURE` | 409 | UC-PER-003 (E9), UC-PER-004 (E4), slice 13a |
 | `PER_REOPEN_NOT_PENDING` | 409 | UC-PER-005, UC-PER-009 (slice 13a) |
 | `PER_REOPEN_PENDING` | 409 | UC-PER-004 (slice 13a) |
+| `PER_YEAR_CLOSE_EXISTS` | 409 | UC-PER-010 (E3, slice 22) |
+| `PER_YEAR_CLOSE_STATUS_INVALID` | 409 | UC-PER-011, UC-PER-012, UC-JRN-006 (slice 22) |
+| `PER_YEAR_CLOSE_CHANGED` | 409 | UC-PER-011 (E6, slice 22) |
+| `PER_YEAR_CLOSE_NOTHING` | 422 | UC-PER-010 (E5, slice 22) |
+| `PER_DECEMBER_CLOSED` | 409 | UC-PER-010, UC-PER-011, UC-JRN-006 (slice 22) |
+| `PER_YEAR_NOT_ENDED` | 409 | UC-PER-010 (E2, slice 22) |
+| `PER_YEAR_CLOSE_CHECKS_FAILED` | 409 | UC-PER-010, UC-PER-011 (slice 22) |
+| `PER_SYSTEM_ACCOUNT_MISSING` | 422 | UC-PER-010, UC-PER-011 (slice 22) |
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-PER-005, UC-PER-009 (slice 13a) |
 | `PER_DOCUMENTS_PENDING` | 409 | UC-PER-003 (E7, increment 7b-1; `holder` `CASH_SESSION` since the fix round of 7d, `SUPPLIER_INVOICE` since slice 12c) |
 | `PER_YEAR_EXISTS` | 409 | UC-PER-002 |
@@ -1011,5 +1360,6 @@ The number of entries (2026-11-20): `entryCount` on every period the API returns
 | `period.open` | UC-PER-002 | `ADMIN`, `FIN_GER` |
 | `period.close` | UC-PER-003 | `ADMIN`, `FIN_GER` |
 | `period.reopen` | UC-PER-004, UC-PER-005, UC-PER-009 (another holder than the requester) | `ADMIN`, `FIN_GER` |
+| `year_close.post` | UC-PER-010, UC-PER-011, UC-PER-012, UC-JRN-006 (the approver is another holder than the requester; the voider a third) | `ADMIN`, `CONTADOR`, `FIN_GER` |
 
-Audit actions written by this module (ADR-0010): `fiscal_year.open`, `period.close` (since slice 13b also the system's forced close, A3), `period.reopen` (since 13a written by the approval, UC-PER-005), and since slice 13a `period.open` (the system's opening of a `FUTURE` month, CRITICAL), `period.reopen_request` (CRITICAL) and `period.reopen_reject` (WARNING).
+Audit actions written by this module (ADR-0010): `year_close.request`, `year_close.approve`, `year_close.reject` and `year_close.void` (since slice 22, all `CRITICAL`), `fiscal_year.open`, `period.close` (since slice 13b also the system's forced close, A3), `period.reopen` (since 13a written by the approval, UC-PER-005), and since slice 13a `period.open` (the system's opening of a `FUTURE` month, CRITICAL), `period.reopen_request` (CRITICAL) and `period.reopen_reject` (WARNING).

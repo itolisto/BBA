@@ -69,6 +69,15 @@
     background: var(--bg-sunken);
     border-top: 2px solid var(--text-primary);
   }
+  // BR-FIN-017's named rows: a subtotal of the section, set in from it and above its accounts.
+  .group th,
+  .group td {
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-primary);
+  }
+  .group th {
+    padding-left: var(--space-4);
+  }
   .detail th {
     padding-left: var(--space-6);
     font-weight: var(--font-weight-regular);

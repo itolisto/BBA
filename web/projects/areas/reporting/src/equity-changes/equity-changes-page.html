@@ -8,6 +8,7 @@
 
 <div class="filters no-print" role="search">
   <bba-months-filter [range]="range()" (changed)="setRange($event)" />
+  <bba-dimension-filter [value]="dimensions()" (changed)="setDimensions($event)" />
 </div>
 
 @switch (loader.load().state) {
@@ -19,6 +20,9 @@
   }
   @case ('ready') {
     @if (report(); as report) {
+      @if (report.filtered) {
+        <bba-banner tone="info" data-testid="filtered">{{ 'reporting.dimensionFilter.filtered' | translate }}</bba-banner>
+      }
       <bba-table
         class="statement"
         data-testid="equity-changes"

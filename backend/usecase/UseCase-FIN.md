@@ -95,7 +95,7 @@ One prototype screen holds the books and two statements: the IIFE of V136 L12660
 | Balance sheet comparative at 31 December of the year before (L12785), "Año anterior (Q)" or "Anterior sin datos" (L12808); its result line from January to December of that year (L12787) | UC-FIN-005 | same since slice 18a (BR-FIN-010): December of the year before by default; deliberate: any earlier month-end the user picks or removes, and the variation |
 | Balance sheet groups 11; 12 and 13; 21; 22 and 23; 3 (L12790); "Resultado del ejercicio no trasladado al patrimonio" (L12803); "TOTAL ACTIVO", "TOTAL PASIVO + PATRIMONIO + RESULTADO", "DIFERENCIA DE CUADRE" (L12804-12807) | UC-FIN-005 | same; deliberate: the result of earlier years is its own line of equity |
 | Changes in equity: "Saldo patrimonial inicial", "Aportes, retiros y movimientos directos", "Resultado integral del período", "PATRIMONIO AL CIERRE" (V52 L3826-3827) | UC-FIN-006 | same; deliberate: earlier years' results are in the opening |
-| Changes in equity filters by company, region, agency, branch, cost centre and business line (V52 L3823, L3689-3692) | UC-REP-002 (the result by dimension) | deliberate: the period result by dimension is UC-REP-002 (built 2026-11-30, slice 11a-1, review P8); deferred: the changes in equity by dimension, by the user (2026-11-28, again 2026-11-30 with slice 11a-2: the accountant's question 11a-2-B; `UseCase-REP.md`, "Not written yet") |
+| Changes in equity filters by company, region, agency, branch, cost centre and business line (V52 L3823, L3689-3692) | UC-REP-002 (the result by dimension) | the period result by dimension is UC-REP-002 (built 2026-11-30, slice 11a-1, review P8); the changes in equity by dimension, deferred by the user (2026-11-28 and 2026-11-30), is built since slice 18g (2026-12-12) with the four filters of BR-FIN-016, under the standing decision of 2026-12-11 (the user may put the deferral back; accountant question 11a-2-B stays open) |
 | Cash flow by activity and month (V52 L3829-3836; V231 `cashFlowView` L11834, `cashFlowRender` L11837-11839) | UC-FIN-011, UC-FIN-012 | deliberate: the cash is group 111 (F-1 b), not the legacy 110101..110104; each movement is classified by its counterpart through the map of accounts to rubros (BR-TRE-001 revised, BR-TRE-017, BR-FIN-013; provisional on a-67), where the prototype classified by document type, origin and concept; an opening entry apart ("Saldos de apertura"), never financing; "Sin clasificar" apart (BR-FIN-014); a column per month and the figures open the entries behind them |
 | V231 menu "Flujo de caja histórico y proyectado" and the report centre's card "Flujo de Efectivo" (L14399, L13303, `VISTAS.flujo` L27050: Treasury's dashboard) | none | deliberate (c-114 a): the statement is its own screen among the statements; the planning is slice 14g's, on the same map |
 
@@ -345,7 +345,9 @@ One prototype screen holds the books and two statements: the IIFE of V136 L12660
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-FIN-001, BR-FIN-002, BR-FIN-007, BR-APR-005
+**Rules:** BR-FIN-001, BR-FIN-002, BR-FIN-007, BR-FIN-016, BR-APR-005
+
+**Revised by slice 18g (BR-FIN-016, V231 `renderMA41` L20439):** each line carries `branch` and `businessLine` (`{code, name}` or null, shown "Sin asignar"), and four optional filters `regionId`, `branchId`, `costCenterId` and `businessLineId` keep the lines of that value: "Saldo anterior", the running balance and the totals are then those of the matching lines (read from the journal, not the stored balances), the answer says `filtered: true` (absent otherwise), a filter naming another company's value is `404 RESOURCE_NOT_FOUND`, one that is not an id `400 QUERY_PARAM_INVALID`, and a cursor is bound to the filter it was made with (`CURSOR_INVALID` otherwise). The CSV gains "Sucursal" and "Línea de negocio". Unfiltered answers are unchanged.
 
 **Prototype:** V136 `renderMA` L12861-12884 (columns Fecha, Partida, Explicación, Debe, Haber, Saldo; "Cuenta seleccionada" or "Todas las cuentas", L12927; "SALDO ANTERIOR" from 1900 with no year reset). Deliberate differences: one account per request (every account or a range of codes is UC-FIN-010); the year reset; pages by cursor.
 
@@ -424,6 +426,8 @@ One prototype screen holds the books and two statements: the IIFE of V136 L12660
 | TC-FIN-003-08 | CSV | Entries on an account | `Accept: text/csv` | Opening row, lines, totals | `report.export` written | api |
 | TC-FIN-003-09 | No permission | User without `report.read` | `GET` | `403 AUTH_FORBIDDEN` | | api |
 | TC-FIN-003-10 | Posting order inside a day | The same entries, on the cash account | `size=1` and each `nextCursor` | Four pages | The lines in the order their entries were posted, the reversal's last | api |
+| TC-FIN-003-11 | By branch (slice 18g, BR-FIN-016) | Four sales lines in March, three with a branch and a business line, one with none | The account's ledger with and without `branchId`; April with the branch | Each line has `branch` and `businessLine` (null for the one with none); the filtered ledger holds the branch's line only, `filtered: true`, "Saldo anterior" of April is the branch's March | Unfiltered answer unchanged and without `filtered`; the CSV has the two columns and "0102 · Sucursal 0102" | api |
+| TC-FIN-003-12 | By branch on screen (slice 18g) | An entry with no branch | Open the general ledger of every account; choose a branch | The columns "Sucursal" and "Línea de negocio" with "Sin asignar" on the entry's line; with the branch, the banner says the figures are the filtered lines' and the entry is gone | The choice is in the URL | e2e |
 
 ---
 
@@ -442,7 +446,9 @@ One prototype screen holds the books and two statements: the IIFE of V136 L12660
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-FIN-011, BR-FIN-001, BR-FIN-002, BR-FIN-007, BR-APR-005
+**Rules:** BR-FIN-011, BR-FIN-016, BR-FIN-001, BR-FIN-002, BR-FIN-007, BR-APR-005
+
+**Revised by slice 18g (BR-FIN-016, V231 `renderMayor41` L20439):** as UC-FIN-003, each line carries `branch` and `businessLine` and the four filters `regionId`, `branchId`, `costCenterId` and `businessLineId` apply to every block: the accounts shown are those with an opening other than zero or a line among the matching lines, each block's opening, running balance, totals and closing are the matching lines', the answer says `filtered: true`, and the cursor is bound to the filter. The stored line counts that size a page stay an upper bound. The CSV gains "Sucursal" and "Línea de negocio" and carries the filter in its `report.export` event.
 
 **Prototype:** V136 `renderMA` L12861-12884 with "Alcance: Todas las cuentas" (L12927): a block "CÓDIGO · NOMBRE" per account with an opening or a movement, "SALDO ANTERIOR", the lines, "TOTALES … · SALDO FINAL", and "(CONTINUACIÓN) · SALDO TRASLADADO" at a page break of 28 units. Deliberate differences: the range of codes; pages by cursor (the legal folios later, BR-REP-001); the year reset (BR-FIN-007); every status.
 
@@ -550,6 +556,7 @@ A page takes the accounts by code from the cursor and counts each by the stored 
 | TC-FIN-010-09 | No permission | User without `report.read` | `GET` | `403 AUTH_FORBIDDEN` | `params.permission` is `report.read` | api |
 | TC-FIN-010-10 | Tenant isolation | Entries in tenants A and B | `GET` as a user of B | Only B's accounts and lines | | api |
 | TC-FIN-010-11 | Nothing in the range | A tenant with no entries; a range of codes with none | `GET` | `200` with no items | `hasNext` false | api |
+| TC-FIN-010-12 | By branch (slice 18g, BR-FIN-016) | Lines on three branches in March and April | The book with and without `branchId`; a cursor of the unfiltered book used with the filter | Only the accounts with lines of the branch, `filtered: true`; the cursor is `CURSOR_INVALID` | Each block's totals are the branch's; each line carries `branch`; the CSV has the two columns | api |
 
 ---
 
@@ -568,7 +575,9 @@ A page takes the accounts by code from the cursor and counts each by the stored 
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-FIN-004, BR-FIN-007, BR-FIN-010, BR-APR-005
+**Rules:** BR-FIN-004, BR-FIN-007, BR-FIN-010, BR-FIN-016, BR-FIN-017, BR-APR-005
+
+**Revised by slice 18g (BR-FIN-016, BR-FIN-017):** four optional filters `regionId`, `branchId`, `costCenterId` and `businessLineId` (all together, ANDed) read the journal lines they keep instead of the stored balances; the comparative column is filtered alike; the answer says `filtered: true` (absent otherwise), and its result for one value equals UC-REP-002's row for it (BR-REP-005). A filter naming another company's value is `404 RESOURCE_NOT_FOUND`; one that is not an id, `400 QUERY_PARAM_INVALID`. Each section of gross sales, cost of sales and operating expenses also carries `groups`, the named rows of BR-FIN-017 (`GOODS_SALES`, `SERVICE_INCOME`, `OTHER_SALES`; `PRODUCT_COSTS`, `SERVICE_COSTS`, `OTHER_COSTS`; `OPERATING_612`, `OTHER_EXPENSES`; "the rest" only when not zero), which add up to the section and, with a comparative, carry their own `compare`. The sections' amounts are unchanged. The CSV lists the named rows before the section's accounts.
 
 **Prototype:** V136 `renderER` L12775-12780, `resultRows` L12756-12772, `statementCompare` L12754 (the same dates a year earlier, "Comparativo sin datos" and the note of L12755). Deliberate differences: whole months; the sections are computed so that their result always equals income less costs and expenses of the range (the figure the other two statements use); the comparative's period chosen by the user, and the variation (V136 shows none).
 
@@ -664,6 +673,10 @@ A page takes the accounts by code from the cursor and counts each by the stored 
 | TC-FIN-004-08 | No data | Nothing in 2025; then an entry and its void in March 2025 | The same | `hasData` false, every comparative figure `null`; then `hasData` true with zeros | | api |
 | TC-FIN-004-09 | Without a comparative | Entries this year | `from`, `to` only | The answer before slice 18a | No `comparative` key and no `compare` key anywhere | api |
 | TC-FIN-004-10 | Invalid comparative | none | `compareFrom` alone; `compareTo=2025-13`; `compareFrom=2025-05&compareTo=2025-03`; two years; `compareTo` equal to `from` | `400 QUERY_PARAM_INVALID` | `params.param` as E1 | api |
+| TC-FIN-004-11 | By dimension (slice 18g, BR-FIN-016) | Lines on two regions, three branches, a cost centre and two business lines, and a line with none | The statement with `branchId`, `regionId`, `businessLineId`, `costCenterId`, two together, and a comparative | `filtered: true`; the result of each filter is that of the matching lines, the region's that of its branches, two filters ANDed, the comparative filtered alike | The branch's result equals UC-REP-002's row for it; an unfiltered answer is unchanged and has no `filtered` | api |
+| TC-FIN-004-12 | The named rows (BR-FIN-017) | Sales of goods, a service cost, a 612 expense and another family-6 expense | `GET` | `groups` on gross sales, cost of sales and operating expenses | Each section's groups add up to its amount; "the rest" rows only when not zero; the sections' amounts are unchanged | api |
+| TC-FIN-004-13 | Bad filters | Another company's branch | `branchId` of another company; `branchId=no`; `projectId` | `404 RESOURCE_NOT_FOUND`; `400 QUERY_PARAM_INVALID` for the others | UC-FIN-006 answers the same | api |
+| TC-FIN-004-14 | By dimension on screen, the named rows (slice 18g) | The demo company | Open the income statement; choose a branch; reload; choose "Todas" | The named rows "Ventas de bienes y productos", "Ingresos por servicios y arrendamientos" and "Gastos de operación (612)"; with a branch the banner of the filtered figures and `sucursal=` in the URL, kept on reload and removed by "Todas" | | e2e |
 
 ---
 
@@ -768,7 +781,9 @@ A page takes the accounts by code from the cursor and counts each by the stored 
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-FIN-006, BR-FIN-007, BR-APR-005
+**Rules:** BR-FIN-006, BR-FIN-007, BR-FIN-016, BR-APR-005
+
+**Revised by slice 18g (BR-FIN-016, V231 `equityView` L11827):** the same four optional filters: the opening, the movements of the equity accounts and the period result read only the matching lines, the answer says `filtered: true`, and equity accounts rarely carry a dimension (accountant flag 11a-2-B), so a filtered answer is often only the result. Errors as UC-FIN-004.
 
 **Prototype:** `equityView` L3822, `equityRender` L3825. Deliberate differences: whole months; prior years' results are in the opening (BR-FIN-007).
 
@@ -819,6 +834,7 @@ A page takes the accounts by code from the cursor and counts each by the stored 
 | TC-FIN-006-03 | Agrees with the balance sheet | The same | The year to March | `closingEquity` equals the balance sheet's equity group plus its two result lines as of March | | api |
 | TC-FIN-006-04 | Invalid parameters, permission, tenant | none | Two years; no permission; tenant B | `400`, `403`, B's figures only | | api |
 | TC-FIN-006-05 | CSV | Entries this year | `Accept: text/csv` | The four parts and the movements | `report.export` written | api |
+| TC-FIN-006-06 | By dimension (slice 18g, BR-FIN-016) | Capital lines with and without a branch, and results on two regions | `GET` with `branchId` and with `regionId` | `filtered: true`; only the matching lines | The period result is the income statement's for the same filter | api |
 
 ### UC-FIN-011: Cash-flow statement ("Estado de flujo de efectivo")
 
@@ -1006,6 +1022,10 @@ Amounts are cents; an inflow and an outflow are never negative (`net` is inflow 
 | UC-FIN-012 | Implemented (backend and web), 2026-12-09 (slice 18e: the side panel of the statement's page) |
 
 Slice 18e web (built 2026-12-09, area `reporting`, `/reportes/flujo-de-efectivo`): the statement is a table of a column per month and one for the range, with the opening cash, the three activities with the rubros that had cash, "Sin clasificar" and "Saldos de apertura" when they hold any, the net change and the closing cash; the check "Cuadra con Caja y bancos" or, when a month's books and lines disagree, a notice naming the months; and a notice with the amount and a link to the map (`/tesoreria/rubros-de-flujo?vista=mapa&filtro=sin-rubro`) while cash has no rubro (BR-FIN-014). The switch "Entradas y salidas" (`?detalle=1`) adds each figure's inflows and outflows, the outflows negative; the year and the months are in the URL as in the other statements. A month's figure opens UC-FIN-012 in a side panel (`drawerSize`, the design system's `bba-drawer`): the figure's totals, the filter "Solo entradas" and "Solo salidas", the month's entries with their counterpart lines (the ones that make the figure plain, the others grey), "Cargar más" by fifty and the CSV; the range's own column opens nothing, since UC-FIN-012 answers one month. The entry's number links to it for whoever holds `journal.read`. The page prints landscape with the heading and the note "PRELIMINAR" (A3). The menu entry "Flujo de efectivo" (`cash-flow-statement`) closes Reportería, since V231 has none: its "Flujo de caja histórico y proyectado" opens Treasury's planning (slice 14g), which stays "Próximamente".
+
+Slice T1-inact (2026-12-12, G-01; BR-COA-009): an inactivated account still appears in the books wherever it has an opening balance or movements, and the answer says so: every row of the trial balance (UC-FIN-001), every account row of the income statement and the balance sheet with their comparative (UC-FIN-004, UC-FIN-005) and the account block of the general ledger of one account (UC-FIN-003) carries `accountStatus` (`ACTIVE` or `INACTIVE`), shown as "Inactiva" beside the name. UC-FIN-010's account block already carried `status` and keeps that name. The figures, the selection of rows and the totals are unchanged: only the label is new.
+
+Slice 18g (2026-12-12, G-03, G-04; BR-FIN-016, BR-FIN-017): the two general ledgers, the income statement and the changes in equity take `regionId`, `branchId`, `costCenterId` and `businessLineId` (UC-FIN-003, UC-FIN-004, UC-FIN-006, UC-FIN-010), the ledgers show each line's branch and business line, and the income statement's gross sales, cost of sales and operating expenses carry named rows. The decisions taken under the standing decision of 2026-12-11: all four filters on every reader (V231 puts only the business line on the income statement); no balance sheet by dimension; under a filter "Saldo anterior" follows the filter; the page sizing of UC-FIN-010 and the "has data" test of a filtered comparative still use the stored counts, an upper bound; the named rows' grouping is Claude's reading (provisional P9). **Counts:** a filtered answer reads the journal lines (no balance is stored per dimension, no new index), measured by `ReportPlanTest` at three years of a busy tenant (720 000 lines, whole requests, warm, median of 5): the income statement of January to November 17 ms for one business line (4 ms unfiltered) and 30 ms with 2025's comparative; the ledger of every account, the year's first page (100 lines) 17 ms for one branch and the CSV's read of March and April 28 ms; the changes in equity for one region 81 ms, over the 60 ms budget (the region goes through its branches), recorded, not asserted, as the result by dimension's year (user, 2026-11-30).
 
 Slice 18a (designed and built 2026-12-07): UC-FIN-001 revised for any dates of one fiscal year, and UC-FIN-004 and UC-FIN-005 revised with their comparative, have their backend since stage 2 (the trial balance takes dates; the ledger's chart, the bank accounts' balances and the demo script ask for dates too). UC-FIN-010 has its backend since stage 3 (`GeneralLedgerBookService`). The screens came with stage 4: the trial balance's quick choices ("Este mes", "Del año a la fecha", a month) and its dates, a link in the old month form read as the days of its months; "Comparar con" on the income statement and the balance sheet (`?comparar=`, absent for the default, `no` to remove it) with the columns Comparativo, Variación and Var. %; and the general ledger's scope "Una cuenta", "Todas las cuentas" or "Rango de cuentas" (`?alcance=todas|rango&codigoDesde=&codigoHasta=`). Their e2e specs (TC-FIN-001-01, TC-FIN-004-01, TC-FIN-005-01 revised, TC-FIN-010-01 new) are written and were not run in the slice's build.
 

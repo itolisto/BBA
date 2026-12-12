@@ -58,7 +58,7 @@
       "emptyBody": "Esta familia todavía no tiene cuentas.",
       "emptyTitle": "Sin cuentas",
       "expandAll": "Desplegar todo",
-      "inactiveTag": "Baja",
+      "inactiveTag": "Inactiva",
       "loading": "Cargando cuentas…",
       "search": "Buscar por código o nombre",
       "subAccounts": "{{count}} sub.",
@@ -185,6 +185,7 @@
     "menu": {
       "chart": "Plan de cuentas",
       "periods": "Períodos contables",
+      "yearClose": "Cierre del ejercicio",
       "register": "Partidas",
       "newEntry": "Partida de diario"
     },
@@ -201,6 +202,53 @@
       "10": "Octubre",
       "11": "Noviembre",
       "12": "Diciembre"
+    },
+    "yearClose": {
+      "title": "Cierre del ejercicio",
+      "subtitle": "El asiento que lleva las cuentas de resultados del año a la ganancia o pérdida del ejercicio",
+      "loading": "Cargando el cierre…",
+      "previewTitle": "Qué contabilizaría el cierre de {{year}}",
+      "net": "Resultado del ejercicio",
+      "profit": "Ganancia",
+      "loss": "Pérdida",
+      "lines": "Líneas del asiento",
+      "parts": "{{parts}} asiento(s) de cierre",
+      "code": "Código",
+      "account": "Cuenta",
+      "debit": "Debe",
+      "credit": "Haber",
+      "cut": "Se muestran {{shown}} de {{total}} líneas.",
+      "request": "Solicitar cierre",
+      "requestTitle": "¿Solicitar el cierre del ejercicio {{year}}?",
+      "requestMessage": "Otra persona con permiso deberá aprobarlo antes de que se contabilice. Los libros del año no deben cambiar entre la solicitud y la aprobación.",
+      "requested": "Se solicitó el cierre del ejercicio {{year}}.",
+      "emptyTitle": "El ejercicio {{year}} no tiene cierre",
+      "emptyBody": "No hay cuentas de resultados con saldo que cerrar, o el ejercicio todavía no existe.",
+      "closesTitle": "Cierres del ejercicio",
+      "requestedAt": "Solicitado",
+      "status": "Estado",
+      "entries": "Asientos",
+      "fingerprint": "Huella",
+      "state": {
+        "PENDIENTE": "Pendiente",
+        "CONTABILIZADO": "Contabilizado",
+        "RECHAZADO": "Rechazado",
+        "ANULADO": "Anulado"
+      },
+      "motive": "Motivo",
+      "approve": "Aprobar y contabilizar",
+      "approveTitle": "¿Aprobar el cierre del ejercicio {{year}}?",
+      "approveMessage": "Se contabilizará el asiento de cierre con fecha 31 de diciembre.",
+      "approveWarning": "Después no se podrá contabilizar en cuentas de resultados de ese año, salvo anulando el cierre con otra persona.",
+      "approved": "El cierre del ejercicio {{year}} quedó contabilizado.",
+      "reject": "Rechazar",
+      "rejectTitle": "¿Rechazar el cierre del ejercicio {{year}}?",
+      "rejectMessage": "No se contabilizará nada; se puede solicitar de nuevo.",
+      "rejected": "Se rechazó el cierre del ejercicio {{year}}.",
+      "void": "Anular cierre",
+      "voidTitle": "¿Anular el cierre del ejercicio {{year}}?",
+      "voidMessage": "Se revierte el asiento de cierre y las cuentas de resultados vuelven a aceptar partidas. Diciembre debe estar abierto.",
+      "voided": "Se anuló el cierre del ejercicio {{year}}."
     },
     "periods": {
       "actions": "Acciones",
@@ -281,7 +329,8 @@
           "AST_DEPRECIATION_MISSING": "Activos fijos sin la depreciación del mes",
           "POS_DEPOSITS_IN_TRANSIT": "Depósitos de caja en tránsito sin confirmar",
           "PRL_PERIODS_UNPAID": "Períodos de nómina sin planilla aprobada",
-          "PRL_RUNS_UNPAID": "Planillas aprobadas sin pagar"
+          "PRL_RUNS_UNPAID": "Planillas aprobadas sin pagar",
+          "PER_YEAR_CLOSE_MISSING": "Asiento de cierre del ejercicio pendiente"
         },
         "oldestDays": "El más antiguo lleva {{days}} día(s) en tránsito al cierre del mes."
       }
@@ -312,6 +361,32 @@
     "role": {
       "GROUP": "Cuenta de agrupación",
       "POSTING": "Recibe movimientos"
+    },
+    "status": {
+      "cancel": "Cancelar",
+      "deactivate": "Inactivar",
+      "deactivateNote": "La cuenta {{code}} · {{name}} dejará de recibir movimientos nuevos. No se borra ni cambia su saldo, y sigue en los reportes con la marca «Inactiva».",
+      "deactivated": "Se inactivó la cuenta {{code}}.",
+      "deactivateTitle": "Inactivar cuenta",
+      "holder": {
+        "ASSET_CLASS": "la clase de activo fijo",
+        "BANK_ACCOUNT": "la cuenta bancaria",
+        "CUSTOMER": "el cliente",
+        "ITEM": "el artículo",
+        "ITEM_CLASS": "la clase del catálogo",
+        "SUPPLIER": "el proveedor",
+        "SYSTEM_ROLE": "la cuenta del sistema"
+      },
+      "reactivate": "Reactivar",
+      "reactivated": "Se reactivó la cuenta {{code}}.",
+      "reactivateNote": "La cuenta {{code}} · {{name}} volverá a recibir movimientos.",
+      "reactivateTitle": "Reactivar cuenta",
+      "reason": "Motivo",
+      "reasonHeading": "Motivo de la inactivación",
+      "side": {
+        "CREDIT": "haber",
+        "DEBIT": "debe"
+      }
     },
     "subAccount": {
       "cancel": "Cancelar",
@@ -509,6 +584,10 @@
         "PROVISION_VACATION": {
           "name": "Provisión de vacaciones",
           "use": "Provisión mensual de vacaciones que la planilla acredita y las vacaciones gozadas debitan (provisional)"
+        },
+        "YEAR_RESULT": {
+          "name": "Ganancia del ejercicio",
+          "use": "Cuenta de patrimonio que recibe la ganancia o pérdida del año al cerrar el ejercicio (provisional)"
         },
         "ISR_PAYABLE": {
           "name": "ISR por pagar",

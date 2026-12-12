@@ -225,19 +225,19 @@ class GeneralLedgerBookApiTest : ReportApiTest() {
 
         assertEquals(
             listOf(
-                "\"Código\",\"Cuenta\",\"Fecha\",\"Partida\",\"Descripción\",\"Debe\",\"Haber\",\"Saldo\"",
-                "\"$CASH\",\"Caja Tienda\",\"2026-01-01\",\"\",\"Saldo anterior\",0.00,0.00,500.00",
+                "\"Código\",\"Cuenta\",\"Fecha\",\"Partida\",\"Descripción\",\"Sucursal\",\"Línea de negocio\",\"Debe\",\"Haber\",\"Saldo\"",
+                "\"$CASH\",\"Caja Tienda\",\"2026-01-01\",\"\",\"Saldo anterior\",\"\",\"\",0.00,0.00,500.00",
             ),
             rows.take(2),
         )
         assertTrue(
             rows[2].startsWith("\"$CASH\",\"Caja Tienda\",\"2026-03-05\",\"") &&
-                rows[2].endsWith("\"Venta de mostrador\",10.00,0.00,510.00"),
+                rows[2].endsWith("\"Venta de mostrador\",\"Sin asignar\",\"Sin asignar\",10.00,0.00,510.00"),
             csv,
         )
-        assertEquals("\"$CASH\",\"Caja Tienda\",\"2026-12-31\",\"\",\"Totales\",10.00,0.00,510.00", rows[3])
-        assertTrue(rows.any { it.startsWith("\"$CAPITAL\",") && it.contains("\"Saldo anterior\",0.00,0.00,-500.00") }, csv)
-        assertTrue(rows.any { it.startsWith("\"$SALES\",") && it.contains("\"Totales\",0.00,10.00,-10.00") }, csv)
+        assertEquals("\"$CASH\",\"Caja Tienda\",\"2026-12-31\",\"\",\"Totales\",\"\",\"\",10.00,0.00,510.00", rows[3])
+        assertTrue(rows.any { it.startsWith("\"$CAPITAL\",") && it.contains("\"Saldo anterior\",\"\",\"\",0.00,0.00,-500.00") }, csv)
+        assertTrue(rows.any { it.startsWith("\"$SALES\",") && it.contains("\"Totales\",\"\",\"\",0.00,10.00,-10.00") }, csv)
         assertEquals(9, rows.size)
         val export = w.exports().single()
         assertTrue(export.contains("general-ledger-book") && export.contains("accountTo") && export.contains("2026-12-31"), export)

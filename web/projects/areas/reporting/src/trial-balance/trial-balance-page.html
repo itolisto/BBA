@@ -56,6 +56,8 @@
               <th scope="col" class="num hide-xs">{{ 'reporting.trialBalance.openingCredit' | translate }}</th>
               <th scope="col" class="num">{{ 'reporting.common.debit' | translate }}</th>
               <th scope="col" class="num">{{ 'reporting.common.credit' | translate }}</th>
+              <th scope="col" class="num hide-xs">{{ 'reporting.trialBalance.closingEntryDebit' | translate }}</th>
+              <th scope="col" class="num hide-xs">{{ 'reporting.trialBalance.closingEntryCredit' | translate }}</th>
               <th scope="col" class="num">{{ 'reporting.trialBalance.closingDebit' | translate }}</th>
               <th scope="col" class="num">{{ 'reporting.trialBalance.closingCredit' | translate }}</th>
             </tr>
@@ -64,11 +66,18 @@
             @for (row of report.rows; track row.code) {
               <tr [attr.data-code]="row.code">
                 <td class="mono cell-nowrap">{{ row.code }}</td>
-                <th scope="row">{{ row.name }}</th>
+                <th scope="row">
+                  {{ row.name }}
+                  @if (row.accountStatus === 'INACTIVE') {
+                    <span class="text-caption" data-testid="inactive-account">({{ 'reporting.accountInactive' | translate }})</span>
+                  }
+                </th>
                 <td class="num hide-xs">{{ amount(row.openingDebit) }}</td>
                 <td class="num hide-xs">{{ amount(row.openingCredit) }}</td>
                 <td class="num">{{ amount(row.debit) }}</td>
                 <td class="num">{{ amount(row.credit) }}</td>
+                <td class="num hide-xs">{{ amount(row.closingEntryDebit) }}</td>
+                <td class="num hide-xs">{{ amount(row.closingEntryCredit) }}</td>
                 <td class="num">{{ amount(row.closingDebit) }}</td>
                 <td class="num">{{ amount(row.closingCredit) }}</td>
               </tr>
@@ -81,6 +90,8 @@
                 <td class="num hide-xs">{{ amount(report.priorYearsResult.openingCredit) }}</td>
                 <td class="num">—</td>
                 <td class="num">—</td>
+                <td class="num hide-xs">—</td>
+                <td class="num hide-xs">—</td>
                 <td class="num">{{ amount(report.priorYearsResult.closingDebit) }}</td>
                 <td class="num">{{ amount(report.priorYearsResult.closingCredit) }}</td>
               </tr>
@@ -94,6 +105,8 @@
               <td class="num hide-xs">{{ formatMoney(report.totals.openingCredit) }}</td>
               <td class="num">{{ formatMoney(report.totals.debit) }}</td>
               <td class="num">{{ formatMoney(report.totals.credit) }}</td>
+              <td class="num hide-xs">{{ formatMoney(report.totals.closingEntryDebit) }}</td>
+              <td class="num hide-xs">{{ formatMoney(report.totals.closingEntryCredit) }}</td>
               <td class="num">{{ formatMoney(report.totals.closingDebit) }}</td>
               <td class="num">{{ formatMoney(report.totals.closingCredit) }}</td>
             </tr>

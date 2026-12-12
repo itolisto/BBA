@@ -124,6 +124,9 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
       return link('/inventario/traslados', { estado: 'PENDIENTE' });
     case 'PERIOD_REOPEN':
       return link('/contabilidad/periodos');
+    case 'YEAR_CLOSE':
+      // Slice 22: the closing of a year (the control centre does not count it yet; the periods screen's December check names it).
+      return link('/contabilidad/cierre-del-ejercicio');
     case 'FIXED_ASSET_MOVEMENT':
       // Slice 19b: "Traslados y bajas", its tab "Por autorizar".
       return link('/activos-fijos/movimientos', { estado: 'PENDIENTE' });

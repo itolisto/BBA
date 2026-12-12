@@ -10,7 +10,7 @@ import {
   Validators
 } from '@angular/forms';
 import { Router } from '@angular/router';
-import type { PurchaseOrderResponse, SupplierResponse } from '@bba/api';
+import type { CostProposalView, PurchaseOrderResponse, SupplierResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
 import { PurApi } from '@bba/api/pur';
@@ -164,6 +164,13 @@ export class OrderFormPage implements OnInit {
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly conflict = signal(false);
   private readonly key = new IdempotencyKey();
+  /** UC-PUR-032: the proposals of the lines' items for the chosen supplier and date, by product (BR-PUR-023). */
+  private readonly proposals = signal<ReadonlyMap<string, CostProposalView>>(new Map());
+  /** The lines whose price a person typed: a proposal never overwrites one. */
+  private readonly typed = new WeakSet<Line>();
+  private applying = false;
+  private proposalRun = 0;
+  private readonly canPropose = this.session.can('supplier_invoice.read');
 
   protected readonly supplierId = new FormControl<string | null>(null, Validators.required);
   protected readonly orderDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
@@ -226,6 +233,9 @@ export class OrderFormPage implements OnInit {
 
   ngOnInit(): void {
     void this.start();
+    // The proposal depends on the supplier (its IVA regime) and the date (the rate): ask again when either changes.
+    this.supplierId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => void this.refreshProposals());
+    this.orderDate.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => void this.refreshProposals());
   }
 
   protected isEdit(): boolean {
@@ -288,6 +298,7 @@ export class OrderFormPage implements OnInit {
       });
       if (order) this.fill(order);
       else if (this.lines.length === 0) this.addLine();
+      void this.refreshProposals();
     } catch (error) {
       this.choices.set({ state: 'error', error: toApiError(error) });
     }
@@ -333,6 +344,14 @@ export class OrderFormPage implements OnInit {
       row.controls.productId.updateValueAndValidity();
       row.controls.description.updateValueAndValidity();
     });
+    // UC-PUR-032: a typed price is kept for good; an emptied one takes the proposal again.
+    row.controls.unitPrice.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      if (this.applying) return;
+      if (value === null) this.typed.delete(row);
+      else this.typed.add(row);
+    });
+    row.controls.productId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => void this.refreshProposals());
+    row.controls.inBaseUnit.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.applyProposals());
     if (this.lines.length < MAX_LINES) this.lines.push(row);
     return row;
   }
@@ -343,6 +362,73 @@ export class OrderFormPage implements OnInit {
 
   protected kindOf(row: Line): string | null {
     return row.controls.kind.value;
+  }
+
+  /** UC-PUR-032: asks for the proposals of the inventory lines' items, then fills the lines whose price nobody typed. */
+  private async refreshProposals(): Promise<void> {
+    const supplier = this.supplierId.value;
+    const ids = [
+      ...new Set(
+        this.lines.controls
+          .filter((row) => row.controls.kind.value === 'INVENTARIO')
+          .map((row) => row.controls.productId.value)
+          .filter((id): id is string => !!id)
+      )
+    ].slice(0, MAX_LINES);
+    const run = ++this.proposalRun;
+    if (!this.canPropose || !supplier || ids.length === 0) {
+      this.proposals.set(new Map());
+      return;
+    }
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(this.orderDate.value) ? { date: this.orderDate.value } : {};
+    try {
+      const answer = await firstValueFrom(this.api.proposePurchaseCosts({ query: { supplierId: supplier, productId: ids, ...date } }));
+      if (run !== this.proposalRun) return;
+      this.proposals.set(new Map(answer.items.map((item) => [item.productId, item])));
+      this.applyProposals();
+    } catch {
+      // A proposal is only a suggestion: a failure leaves the lines as they are.
+      if (run === this.proposalRun) this.proposals.set(new Map());
+    }
+  }
+
+  /** The proposal's price for a line: per presentation, or per unit when the line is in single units. */
+  private proposedFor(row: Line): number | null {
+    const proposal = this.proposals().get(row.controls.productId.value ?? '');
+    if (!proposal || proposal.proposedPrice === null || proposal.proposedPrice === undefined) return null;
+    return row.controls.inBaseUnit.value && proposal.factor > 1
+      ? Math.round(proposal.proposedPrice / proposal.factor)
+      : proposal.proposedPrice;
+  }
+
+  private applyProposals(): void {
+    this.applying = true;
+    try {
+      for (const row of this.lines.controls) {
+        if (row.controls.kind.value !== 'INVENTARIO' || this.typed.has(row)) continue;
+        row.controls.unitPrice.setValue(this.proposedFor(row));
+      }
+    } finally {
+      this.applying = false;
+    }
+  }
+
+  /** The line's price is still the proposal (nobody typed it): shown in grey. */
+  protected isProposed(row: Line): boolean {
+    return !this.typed.has(row) && this.proposedFor(row) !== null;
+  }
+
+  /** "Costo de referencia sin IVA: Q ... por Caja": the last net purchase in the line's own unit (UC-PUR-032). */
+  protected referenceCost(row: Line): string | null {
+    const proposal = this.proposals().get(row.controls.productId.value ?? '');
+    if (row.controls.kind.value !== 'INVENTARIO' || !proposal || proposal.lastNetCost === null || proposal.lastNetCost === undefined) {
+      return null;
+    }
+    const inUnits = row.controls.inBaseUnit.value || proposal.factor === 1;
+    return this.t('form.referenceCost', {
+      amount: formatMoney(inUnits ? proposal.lastNetCost : proposal.lastNetCost * proposal.factor),
+      unit: this.t(`presentation.${inUnits ? 'UNIDAD' : proposal.presentation}`).toLowerCase()
+    });
   }
 
   private packOf(productId: string | null): Pack | null {

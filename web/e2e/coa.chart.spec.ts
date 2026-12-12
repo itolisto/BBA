@@ -2,6 +2,7 @@ import { type Page, expect, test } from '@playwright/test';
 import { ORIGINAL, accountByCode, accountsOf, headers, postEntry, restoreSettings } from './support/api';
 import { USERS, signIn } from './support/session';
 import { openMenuEntry } from './support/menu';
+import { WEB_URL } from './support/stack';
 
 const rail = (page: Page) => page.getByRole('group', { name: 'Familias de cuentas' });
 const tree = (page: Page) => page.getByRole('tree', { name: 'Cuentas' });
@@ -31,8 +32,8 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     // CASH_OVERAGE (provisional on a-32); slice 14h: twenty-seven, the five tax roles (provisional on N-9);
     // slice 14c-1: twenty-eight, ADVANCES on V41's 112040105 (provisional on a-52); slice 14e: twenty-nine, CASH_IN_TRANSIT;
     // slice 14f: CUSTOMER_ADVANCES and VAT_WITHHELD_RECEIVED (provisional on a-63 and a-39); slice 20d: the sixteen payroll roles
-    // (provisional on a-71 a, a-72 a): forty-seven; slice 16c: forty-eight, DUCA_PAYABLE.
-    await expect(table.locator('tbody tr')).toHaveCount(48);
+    // (provisional on a-71 a, a-72 a): forty-seven; slice 16c: forty-eight, DUCA_PAYABLE; slice 22: forty-nine, YEAR_RESULT on 311040101 (provisional on a-55).
+    await expect(table.locator('tbody tr')).toHaveCount(49);
     // Slice 14f: a customer's advance on the provisional 211020111, the IVA a customer withholds on V41's 112020106 (seed 070).
     await expect(table.locator('tr[data-role="CUSTOMER_ADVANCES"]').getByTestId('role-account')).toContainText('211020111');
     await expect(table.locator('tr[data-role="VAT_WITHHELD_RECEIVED"]').getByTestId('role-account')).toContainText('112020106');
@@ -189,8 +190,8 @@ test.describe('UC-COA-002 List the accounts of a family', () => {
       .getByRole('button', { name: /Ingresos/ })
       .click();
     await page.getByLabel('Buscar por código o nombre').fill('4110103');
-    await expect(row(page, '4110103')).toContainText('Baja');
-    await expect(row(page, '411010301')).not.toContainText('Baja');
+    await expect(row(page, '4110103')).toContainText('Inactiva');
+    await expect(row(page, '411010301')).not.toContainText('Inactiva');
   });
 });
 
@@ -410,5 +411,42 @@ test.describe('UC-COA-005 Create a sub-account', () => {
     await expect(card(auditor).getByRole('heading', { name: 'CAJA GENERAL' })).toBeVisible();
     await expect(card(auditor).getByRole('button', { name: 'Nueva subcuenta' })).toHaveCount(0);
     await context.close();
+  });
+});
+
+test.describe('UC-COA-008 and UC-COA-009 Inactivate and reactivate an account', () => {
+  test('TC-COA-008-09 inactivate from the card', async ({ page }) => {
+    // The second demo company, whose counts no spec asserts; the account is reactivated at the end, whatever happens.
+    await signIn(page, USERS.admin2);
+    const code = '421010102';
+    const account = await accountByCode(page, code, 'INCOME');
+    const reactivate = async (): Promise<void> => {
+      const current = await accountByCode(page, code, 'INCOME');
+      if (current.status !== 'INACTIVE') return;
+      const xsrf = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '';
+      await page.request.post(`/api/v1/accounts/${account.id}/reactivate`, {
+        headers: { 'If-Match': `"${current.version}"`, 'X-XSRF-TOKEN': xsrf, Origin: WEB_URL }
+      });
+    };
+    try {
+      await page.goto(`/contabilidad/plan-de-cuentas?familia=INCOME&cuenta=${account.id}`);
+      await expect(card(page).getByRole('heading', { name: account.name })).toBeVisible();
+      await card(page).getByTestId('deactivate-account').click();
+      const dialog = page.locator('mat-dialog-container');
+      await expect(dialog.getByRole('heading', { name: 'Inactivar cuenta' })).toBeVisible();
+      await dialog.getByLabel('Motivo').fill('Cuenta en desuso (e2e)');
+      await dialog.getByTestId('status-confirm').click();
+      await expect(page.getByText(`Se inactivó la cuenta ${code}.`)).toBeVisible();
+      await expect(card(page)).toContainText('Inactiva');
+      await expect(card(page).getByTestId('status-reason')).toContainText('Cuenta en desuso (e2e)');
+
+      await card(page).getByTestId('reactivate-account').click();
+      await expect(dialog.getByRole('heading', { name: 'Reactivar cuenta' })).toBeVisible();
+      await dialog.getByTestId('status-confirm').click();
+      await expect(page.getByText(`Se reactivó la cuenta ${code}.`)).toBeVisible();
+      await expect(card(page).getByTestId('deactivate-account')).toBeVisible();
+    } finally {
+      await reactivate();
+    }
   });
 });

@@ -98,3 +98,23 @@
 | Enforced by | UC-REP-004 (the line `PERIOD_CLOSE_DUE`), slice 13a; the emails, UC-PER-003 A4, slice 13b stage 3 (`ledger.per.PeriodWarnings`, once per company, month and day through `period_close_warning`; TC-PER-003-25) |
 | Related / Conflicts | BR-PER-006, BR-REP-009 |
 | Last reviewed | 2026-12-08 |
+
+### BR-PER-012: December does not close without its year's closing entry
+| Field | Value |
+|---|---|
+| Statement | A blocking close check of December, `PER_YEAR_CLOSE_MISSING`, fails while some result account of the year has a balance and no closing entry stands (BR-JRN-020); a person's close is then refused (`PER_DOCUMENTS_PENDING`) and the month's forced close records it as closed with what was pending (BR-PER-007). Every other month passes it, and December passes it before 31 December of its year, when the closing cannot yet be requested (a December closed earlier is reopened to close its year, BR-PER-013). The request of the closing does not meet this check itself, but meets December's others (`PER_YEAR_CLOSE_CHECKS_FAILED`). |
+| Source | The user's c-20 c restricted by c-130 a, c-56 a and c-131 a (2026-12-07), the 22 list; the standing decision of 2026-12-11. The accountant's a-55 (the account of the year's result) is open: 311040101 is provisional |
+| Status | Draft |
+| Enforced by | UC-PER-003 (the check list), UC-PER-006, UC-PER-012 (TC-PER-012-03); `ledger.per.YearCloseCheck`; UC-PER-010, UC-PER-011 (slice 22) |
+| Related / Conflicts | BR-PER-007, BR-PER-008, BR-JRN-020, BR-JRN-022 |
+| Last reviewed | 2026-12-12 (slice 22) |
+
+### BR-PER-013: A closing after a forced close needs December reopened
+| Field | Value |
+|---|---|
+| Statement | A December closed by force without its closing entry (BR-PER-012, BR-PER-007) is reopened by the request of BR-PER-009 before the closing is requested; the closing entry never posts in a closed month (BR-JRN-022). |
+| Source | The user's c-20 c restricted by c-130 a, c-56 a and c-131 a (2026-12-07), the 22 list; the standing decision of 2026-12-11. The accountant's a-55 (the account of the year's result) is open: 311040101 is provisional |
+| Status | Draft |
+| Enforced by | UC-PER-010 E4 (`PER_DECEMBER_CLOSED`) |
+| Related / Conflicts | BR-PER-009, BR-PER-012, BR-JRN-022 |
+| Last reviewed | 2026-12-12 (slice 22) |

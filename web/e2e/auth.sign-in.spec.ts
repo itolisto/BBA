@@ -26,6 +26,7 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'journal-register',
       'new-entry',
       'periods',
+      'year-close',
       'trial-balance',
       'journal-book',
       'general-ledger',

@@ -166,7 +166,9 @@ internal class JournalService(
         val copied =
             spec.lines.indices
                 .filter {
-                    (type?.copiesDebits == true && spec.lines[it].debit > 0) || (type?.copiesCredits == true && spec.lines[it].credit > 0)
+                    type?.copiesAllLines == true ||
+                        (type?.copiesDebits == true && spec.lines[it].debit > 0) ||
+                        (type?.copiesCredits == true && spec.lines[it].credit > 0)
                 }.toSet()
         val accounts = checkAccounts(spec.lines, copied)
         if (spec.origin == ORIGIN_MANUAL) checkPartner(spec.lines, accounts, spec.partner)
@@ -181,6 +183,9 @@ internal class JournalService(
         // its own month while that month is open, else in the current month dated today (BR-JRN-018, slice 13b; A-late); a manual
         // entry only on its own date.
         val (date, period) = if (spec.document != null) postingPeriod(spec.date) else spec.date to lockPeriod(spec.date)
+        // BR-JRN-021: with the period locked shared (a closing's approval holds the year's open periods exclusively), a result account
+        // takes no line in a year whose closing entry stands; the closing's own entries are not asked.
+        if (spec.origin != ORIGIN_LEDGER) refuseResultLinesInClosedYear(date.year, spec.lines.map { accounts.getValue(it.accountId).code })
         val number = numbers.next(spec.type, date.year)
         val id =
             insertEntry(
@@ -231,6 +236,46 @@ internal class JournalService(
         )
         return PostedEntry(id, number, STATUS_POSTED, date)
     }
+
+    /**
+     * BR-JRN-021: [codes] are the accounts of the lines about to be written on a date of [year]; one of families 4 to 6 while the year's
+     * closing entry stands is refused (`JRN_YEAR_CLOSED`).
+     */
+    private fun refuseResultLinesInClosedYear(
+        year: Int,
+        codes: List<String>,
+    ) {
+        if (codes.none { it.first() in RESULT_FAMILIES } || !yearClosed(year)) return
+        throw ApiException(JrnErrorCode.JRN_YEAR_CLOSED, mapOf("year" to year))
+    }
+
+    /** [refuseResultLinesInClosedYear] for the lines already written of the entry [entryId] (a reversal's mirror). */
+    private fun refuseResultLinesOfEntryInClosedYear(
+        year: Int,
+        entryId: UUID,
+    ) {
+        if (!yearClosed(year)) return
+        val result =
+            jdbc
+                .sql(
+                    "SELECT EXISTS (SELECT 1 FROM journal_entry_line l " +
+                        "JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
+                        "WHERE l.tenant_id = :tenant AND l.entry_id = :entry AND left(a.code, 1) IN ('4', '5', '6'))",
+                ).param("tenant", TenantContext.require())
+                .param("entry", entryId)
+                .query(Boolean::class.java)
+                .single()
+        if (result) throw ApiException(JrnErrorCode.JRN_YEAR_CLOSED, mapOf("year" to year))
+    }
+
+    /** Whether the fiscal [year] has a posted closing (`year_close_live_uq` serves the lookup). */
+    private fun yearClosed(year: Int): Boolean =
+        jdbc
+            .sql("SELECT EXISTS (SELECT 1 FROM year_close WHERE tenant_id = :tenant AND fiscal_year = :year AND status = 'CONTABILIZADO')")
+            .param("tenant", TenantContext.require())
+            .param("year", year)
+            .query(Boolean::class.java)
+            .single()
 
     /** UC-JRN-002. */
     @Transactional(readOnly = true)
@@ -369,6 +414,9 @@ internal class JournalService(
             }
         val original = lockEntry(id)
         if (original.status != STATUS_POSTED) throw ApiException(JrnErrorCode.JRN_ENTRY_NOT_POSTED) // E4, a second void got here first
+        // BR-JRN-021: the reversal of an entry with a result line is dated in a year whose closing entry stands: refused (a closing's
+        // own reversal is the way back).
+        if (original.type != TYPE_CLOSING) refuseResultLinesOfEntryInClosedYear(date.year, id)
         if (expectedVersion != null && original.version != expectedVersion) {
             throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to original.version))
         }
@@ -934,6 +982,9 @@ internal class JournalService(
         private const val TYPE_REVERSAL = "RV"
         const val ORIGIN_MANUAL = "MANUAL"
         const val ORIGIN_REVERSAL = "REVERSAL"
+        const val ORIGIN_LEDGER = "LEDGER"
+        const val TYPE_CLOSING = "CI"
+        val RESULT_FAMILIES = setOf('4', '5', '6')
         const val STATUS_POSTED = "POSTED"
         private const val STATUS_OPEN = "OPEN"
 

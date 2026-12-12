@@ -271,11 +271,21 @@ class SupplierPaymentApproveApiTest : AbstractApiTest() {
         // The invoice's cost centre and payables account deactivated since: the copied values are not refused (BR-JRN-015).
         c.owner("UPDATE cost_center SET active = false, version = version + 1 WHERE id = '${c.cc}'")
         d.approved(dimension)
-        c.owner("UPDATE account SET status = 'INACTIVE', version = version + 1 WHERE id = '${c.account(Codes.SUPPLIERS_SIBLING)}'")
+        // A balance-sheet account with a balance is inactivated through the screen only at zero (BR-COA-009): the fixture sets its guard aside.
+        c.owner(
+            "ALTER TABLE account DISABLE TRIGGER account_status_guard_tg",
+            "UPDATE account SET status = 'INACTIVE', version = version + 1 WHERE id = '${c.account(Codes.SUPPLIERS_SIBLING)}'",
+            "ALTER TABLE account ENABLE TRIGGER account_status_guard_tg",
+        )
         d.approved(payables)
         assertEquals((eg ?: 0) + 2, c.counter("EG", 2026))
         // The bank's ledger account is checked as ever.
-        c.owner("UPDATE account SET status = 'INACTIVE', version = version + 1 WHERE id = '${c.account(Codes.OTHER_BANK)}'")
+        // A balance-sheet account with a balance is inactivated through the screen only at zero (BR-COA-009): the fixture sets its guard aside.
+        c.owner(
+            "ALTER TABLE account DISABLE TRIGGER account_status_guard_tg",
+            "UPDATE account SET status = 'INACTIVE', version = version + 1 WHERE id = '${c.account(Codes.OTHER_BANK)}'",
+            "ALTER TABLE account ENABLE TRIGGER account_status_guard_tg",
+        )
         d
             .approve(
                 bankLine,

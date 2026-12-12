@@ -17,10 +17,15 @@ internal data class TrialBalanceRow(
     val name: String,
     val family: String,
     val level: Int,
+    /** `ACTIVE` or `INACTIVE` (BR-COA-009): the web tags an inactive account "Inactiva". */
+    val accountStatus: String,
     val openingDebit: Long,
     val openingCredit: Long,
     val debit: Long,
     val credit: Long,
+    /** The year-end closing entry's lines of the range, kept apart from the movement (BR-FIN-015, BR-JRN-020). */
+    val closingEntryDebit: Long,
+    val closingEntryCredit: Long,
     val closingDebit: Long,
     val closingCredit: Long,
 )
@@ -37,6 +42,8 @@ internal data class TrialBalanceTotals(
     val openingCredit: Long,
     val debit: Long,
     val credit: Long,
+    val closingEntryDebit: Long,
+    val closingEntryCredit: Long,
     val closingDebit: Long,
     val closingCredit: Long,
 )
@@ -74,6 +81,20 @@ internal data class StatementRow(
     val code: String,
     val name: String,
     val amount: Long,
+    /** `ACTIVE` or `INACTIVE` (BR-COA-009): the status of the account the row's code names. */
+    val accountStatus: String,
+    /** Only when a comparative is asked (BR-FIN-010); absent from the answer otherwise. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val compare: Compared? = null,
+)
+
+/**
+ * A named row inside an income statement's section (BR-FIN-017, provisional P9): `key` is a code the web labels, `amount` in the
+ * section's direction. The groups of a section add up to it.
+ */
+internal data class StatementGroup(
+    val key: String,
+    val amount: Long,
     /** Only when a comparative is asked (BR-FIN-010); absent from the answer otherwise. */
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val compare: Compared? = null,
@@ -86,6 +107,9 @@ internal data class StatementSection(
     /** Only when a comparative is asked (BR-FIN-010); absent from the answer otherwise. */
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val compare: Compared? = null,
+    /** The named rows of BR-FIN-017: only the income statement's sales, cost and expense sections have them. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val groups: List<StatementGroup>? = null,
 )
 
 /** The comparative of an income statement (UC-FIN-004): its months, whether they hold any line, and its result compared. */
@@ -116,6 +140,9 @@ internal data class IncomeStatementResponse(
     /** Only when a comparative is asked (BR-FIN-010); absent from the answer otherwise. */
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val comparative: IncomeComparative? = null,
+    /** True when a dimension filter was applied (BR-FIN-016); absent from an unfiltered answer. */
+    @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    val filtered: Boolean = false,
 )
 
 internal data class BalanceSheetResponse(
@@ -143,6 +170,9 @@ internal data class EquityChangesResponse(
     val movements: List<StatementRow>,
     val periodResult: Long,
     val closingEquity: Long,
+    /** True when a dimension filter was applied (BR-FIN-016); absent from an unfiltered answer. */
+    @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    val filtered: Boolean = false,
 )
 
 /**
@@ -163,7 +193,7 @@ internal class StatementService(
         level: Int,
     ): TrialBalanceResponse {
         val accounts = data.accountsByCode()
-        val balances = data.balancesBetween(from, to)
+        val balances = data.balancesBetween(from, to).map { it.withClosingBefore() }
         val rows =
             balances
                 .groupBy { rollUp(it.account.code, level) }
@@ -172,8 +202,9 @@ internal class StatementService(
                     val account = accounts[code] ?: group.first().account
                     val opening = group.fold(Sides()) { sum, balance -> sum + balance.opening }.net
                     val movement = group.fold(Sides()) { sum, balance -> sum + balance.range }
-                    val closing = opening + movement.net
-                    if (opening == 0L && movement.debit == 0L && movement.credit == 0L) {
+                    val entry = group.fold(Sides()) { sum, balance -> sum + balance.rangeClosing }
+                    val closing = opening + movement.net + entry.net
+                    if (opening == 0L && movement.debit == 0L && movement.credit == 0L && entry.debit == 0L && entry.credit == 0L) {
                         null
                     } else {
                         TrialBalanceRow(
@@ -182,10 +213,13 @@ internal class StatementService(
                             name = account.name,
                             family = account.family,
                             level = account.level,
+                            accountStatus = account.status,
                             openingDebit = debtor(opening),
                             openingCredit = creditor(opening),
                             debit = movement.debit,
                             credit = movement.credit,
+                            closingEntryDebit = entry.debit,
+                            closingEntryCredit = entry.credit,
                             closingDebit = debtor(closing),
                             closingCredit = creditor(closing),
                         )
@@ -200,6 +234,8 @@ internal class StatementService(
                 openingCredit = rows.sumOf { it.openingCredit } + priorRow.openingCredit,
                 debit = rows.sumOf { it.debit },
                 credit = rows.sumOf { it.credit },
+                closingEntryDebit = rows.sumOf { it.closingEntryDebit },
+                closingEntryCredit = rows.sumOf { it.closingEntryCredit },
                 closingDebit = rows.sumOf { it.closingDebit } + priorRow.closingDebit,
                 closingCredit = rows.sumOf { it.closingCredit } + priorRow.closingCredit,
             )
@@ -228,15 +264,20 @@ internal class StatementService(
         from: YearMonth,
         to: YearMonth,
         compare: Pair<YearMonth, YearMonth>? = null,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): IncomeStatementResponse {
+        data.requireExists(filter)
         val accounts = data.accountsByCode()
-        val current = income(data.balances(from.year, from.monthValue, to.monthValue), accounts, from.toString(), to.toString())
+        val current =
+            income(data.balances(from.year, from.monthValue, to.monthValue, filter), accounts, from.toString(), to.toString())
+                .copy(filtered = !filter.isEmpty)
         if (compare == null) return current
         val (compareFrom, compareTo) = compare
+        // With a filter the comparative is filtered alike (BR-FIN-016), and "has data" is the filtered lines' own.
         val hasData = data.hasLines(compareFrom, compareTo)
         val other =
             income(
-                data.balances(compareFrom.year, compareFrom.monthValue, compareTo.monthValue),
+                data.balances(compareFrom.year, compareFrom.monthValue, compareTo.monthValue, filter),
                 accounts,
                 compareFrom.toString(),
                 compareTo.toString(),
@@ -265,13 +306,26 @@ internal class StatementService(
     ): IncomeStatementResponse {
         val balances = all.filter { !it.account.carriesAcrossYears }
 
-        fun section(key: IncomeSection): StatementSection =
-            section(
-                key.name,
-                balances.filter { IncomeSection.of(it.account.code) == key },
-                accounts,
-                INCOME_DETAIL_LEVEL,
-            ) { key.ownDirection(it.range) }
+        fun section(key: IncomeSection): StatementSection {
+            val members = balances.filter { IncomeSection.of(it.account.code) == key }
+            val built = section(key.name, members, accounts, INCOME_DETAIL_LEVEL) { key.ownDirection(it.range) }
+            val named = NAMED_ROWS[key] ?: return built
+            // BR-FIN-017: each named row takes the accounts under its prefix; "the rest" takes what no named row did and shows only
+            // when it is not zero, so the rows add up to the section.
+            val taken = named.prefixes.map { (name, prefix) -> name to members.filter { it.account.code.startsWith(prefix) } }
+            val groups =
+                taken.map { (name, part) -> StatementGroup(name, part.sumOf { key.ownDirection(it.range) }) } +
+                    listOfNotNull(
+                        named.rest
+                            ?.let { name ->
+                                StatementGroup(
+                                    name,
+                                    built.amount - taken.sumOf { (_, part) -> part.sumOf { key.ownDirection(it.range) } },
+                                )
+                            }?.takeIf { it.amount != 0L },
+                    )
+            return built.copy(groups = groups)
+        }
 
         val grossSales = section(IncomeSection.GROSS_SALES)
         val discounts = section(IncomeSection.SALES_DISCOUNTS)
@@ -345,6 +399,14 @@ internal class StatementService(
         accounts: Map<String, AccountInfo>,
         asOf: String,
         level: Int,
+    ): BalanceSheetResponse = sheetOf(balances.map { it.withClosing() }, accounts, asOf, level)
+
+    /** [sheet] over balances that already count the year-end closing lines (BR-FIN-015). */
+    private fun sheetOf(
+        balances: List<PostingBalance>,
+        accounts: Map<String, AccountInfo>,
+        asOf: String,
+        level: Int,
     ): BalanceSheetResponse {
         val carried = balances.filter { it.account.carriesAcrossYears }
 
@@ -388,9 +450,11 @@ internal class StatementService(
     fun equityChanges(
         from: YearMonth,
         to: YearMonth,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): EquityChangesResponse {
+        data.requireExists(filter)
         val accounts = data.accountsByCode()
-        val balances = data.balances(from.year, from.monthValue, to.monthValue)
+        val balances = data.balances(from.year, from.monthValue, to.monthValue, filter).map { it.withClosingBefore() }
         val equity = balances.filter { it.account.family == "EQUITY" }
         val results = balances.filter { !it.account.carriesAcrossYears }
         val opening = equity.sumOf { -it.opening.net } + priorYearsResult(balances) + results.sumOf { -it.yearBefore.net }
@@ -404,6 +468,7 @@ internal class StatementService(
             movements = movements.rows,
             periodResult = periodResult,
             closingEquity = opening + movements.amount + periodResult,
+            filtered = !filter.isEmpty,
         )
     }
 
@@ -421,8 +486,10 @@ internal class StatementService(
         val rows =
             members
                 .groupBy { rollUp(it.account.code, detailLevel) }
-                .map { (code, group) -> StatementRow(code, accounts[code]?.name ?: group.first().account.name, group.sumOf(amount)) }
-                .filter { it.amount != 0L }
+                .map { (code, group) ->
+                    val named = accounts[code] ?: group.first().account
+                    StatementRow(code, named.name, group.sumOf(amount), named.status)
+                }.filter { it.amount != 0L }
                 .sortedBy { it.code }
         return StatementSection(key, members.sumOf(amount), rows)
     }
@@ -453,10 +520,25 @@ internal class StatementService(
                         code = code,
                         name = row?.name ?: theirs.getValue(code).name,
                         amount = amount,
+                        accountStatus = (row ?: theirs.getValue(code)).accountStatus,
                         compare = compared(amount, theirs[code]?.amount ?: 0, hasData),
                     )
                 }
-            section.copy(rows = rows, compare = compared(section.amount, against.amount, hasData))
+            val groups =
+                section.groups?.map { group ->
+                    group.copy(
+                        compare =
+                            compared(
+                                group.amount,
+                                against.groups
+                                    .orEmpty()
+                                    .firstOrNull { it.key == group.key }
+                                    ?.amount ?: 0,
+                                hasData,
+                            ),
+                    )
+                }
+            section.copy(rows = rows, compare = compared(section.amount, against.amount, hasData), groups = groups)
         }
 
     private fun debtor(net: Long): Long = if (net > 0) net else 0
@@ -480,6 +562,24 @@ internal class StatementService(
         internal const val FINANCIAL_INCOME = "6130102"
 
         private val BASIS = BigInteger.valueOf(10_000)
+
+        /** BR-FIN-017's named rows of one section: the prefixes each takes by key, and the key of "the rest" when the section has one. */
+        private class NamedRows(
+            val prefixes: List<Pair<String, String>>,
+            val rest: String?,
+        )
+
+        /**
+         * The income statement's named rows (provisional P9, V231's `finance` and `resultRows`): net sales' goods and services
+         * (the returns and discounts are their own section), the costs of products and of services, and the operating expenses'
+         * 612 apart from the other family-6 expenses (the financial accounts are sections of their own).
+         */
+        private val NAMED_ROWS =
+            mapOf(
+                IncomeSection.GROSS_SALES to NamedRows(listOf("GOODS_SALES" to "41101", "SERVICE_INCOME" to "41102"), "OTHER_SALES"),
+                IncomeSection.COST_OF_SALES to NamedRows(listOf("PRODUCT_COSTS" to "51101", "SERVICE_COSTS" to "51102"), "OTHER_COSTS"),
+                IncomeSection.OPERATING_EXPENSES to NamedRows(listOf("OPERATING_612" to "612"), "OTHER_EXPENSES"),
+            )
 
         /** [amount] against [comparative] (BR-FIN-010); every figure null when the compared period has no data. */
         fun compared(

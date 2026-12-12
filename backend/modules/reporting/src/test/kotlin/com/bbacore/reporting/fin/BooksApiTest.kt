@@ -414,14 +414,15 @@ class BooksApiTest : ReportApiTest() {
         val lines = w.csv("general-ledger", "accountId" to w.id(CASH).toString(), *march).trim().split("\r\n")
 
         assertEquals("\"Cuenta\",\"$CASH\",\"Caja Tienda\"", lines[0])
-        assertEquals("\"Fecha\",\"Partida\",\"Descripción\",\"Debe\",\"Haber\",\"Saldo\"", lines[1])
-        assertEquals("\"2026-03-01\",\"\",\"Saldo anterior\",0.00,0.00,90.00", lines[2])
+        assertEquals("\"Fecha\",\"Partida\",\"Descripción\",\"Sucursal\",\"Línea de negocio\",\"Debe\",\"Haber\",\"Saldo\"", lines[1])
+        assertEquals("\"2026-03-01\",\"\",\"Saldo anterior\",\"\",\"\",0.00,0.00,90.00", lines[2])
         assertTrue(
-            lines[3].startsWith("\"2026-03-05\",\"DI-2026-") && lines[3].endsWith(",\"Venta al contado\",100.00,0.00,190.00"),
+            lines[3].startsWith("\"2026-03-05\",\"DI-2026-") &&
+                lines[3].endsWith(",\"Venta al contado\",\"Sin asignar\",\"Sin asignar\",100.00,0.00,190.00"),
             lines[3],
         )
         assertTrue(lines[4].endsWith(",0.00,40.00,150.00"), lines[4])
-        assertEquals("\"2026-03-31\",\"\",\"Totales\",100.00,40.00,150.00", lines[5])
+        assertEquals("\"2026-03-31\",\"\",\"Totales\",\"\",\"\",100.00,40.00,150.00", lines[5])
         assertTrue(w.exports().single().contains(w.id(CASH).toString()))
 
         World("journal.read").get("general-ledger", "accountId" to w.id(CASH).toString(), *march).expectError(403, "AUTH_FORBIDDEN")

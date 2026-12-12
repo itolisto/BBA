@@ -316,6 +316,57 @@ class ReportPlanTest : AbstractApiTest() {
         }
     }
 
+    /**
+     * Slice 18g (UseCase-FIN.md, UC-FIN-003, UC-FIN-004, UC-FIN-006, UC-FIN-010, "Counts"): the filtered statements and ledgers on
+     * 11a-1's busy tenant, whose lines carry dimensions ([RepVolume]): the year's income statement of one business line, the year's
+     * ledger of every account for one branch (first page, and the CSV's read of a quarter) and the changes in equity of one region.
+     * A filtered answer reads the journal lines, so a year is recorded, not asserted, as the result by dimension's (user, 2026-11-30);
+     * written to `build/fin-18g-plans.txt` with the plan of the filtered year's balances.
+     */
+    @Test
+    fun `the filtered statements and ledgers at three years of a busy tenant`() {
+        val busy = TestTenants.create()
+        val dims = RepVolume.load(busy, YEARS, PER_YEAR, INVOICES)
+        repeat(SMALL_TENANTS) { LedgerSeed.openYear(TestTenants.create(), YEARS.last()) }
+        val firstOf = { table: String ->
+            TestTenants.query(busy, "SELECT id FROM $table ORDER BY code LIMIT 1").single()["id"] as UUID
+        }
+        val line = DimensionFilter(businessLineId = firstOf("business_line"))
+        val branch = DimensionFilter(branchId = firstOf("branch"))
+        val region = DimensionFilter(regionId = firstOf("region"))
+        val from = java.time.YearMonth.parse("2026-01")
+        val to = java.time.YearMonth.parse("2026-11")
+        val year = LocalDate.parse("2026-01-01")
+        val yearEnd = LocalDate.parse("2026-12-31")
+        val requests =
+            listOf(
+                "UC-FIN-004, January to November, one business line" to
+                    timed(busy) { statements.incomeStatement(from, to, null, line) },
+                "UC-FIN-004, January to November with 2025's, one business line" to
+                    timed(busy) {
+                        statements.incomeStatement(
+                            from,
+                            to,
+                            java.time.YearMonth.parse("2025-01") to java.time.YearMonth.parse("2025-11"),
+                            line,
+                        )
+                    },
+                "UC-FIN-006, January to November, one region" to timed(busy) { statements.equityChanges(from, to, region) },
+                "UC-FIN-010, the year's first page (100 lines), one branch" to
+                    timed(busy) { ledgerBook.page(year, yearEnd, null, null, null, 100, branch) },
+                "UC-FIN-010, the CSV's read of March and April, one branch" to
+                    timed(busy) { ledgerBook.all(LocalDate.parse("2026-03-01"), LocalDate.parse("2026-04-30"), null, null, branch) },
+            )
+        val unfiltered = timed(busy) { statements.incomeStatement(from, to, null) }
+        val report = StringBuilder("-- ${dims.lines} lines\n-- Whole requests (service, warm, $RUNS runs: min / median / max ms)\n")
+        report.append("--   UC-FIN-004, January to November, unfiltered: ${unfiltered.joinToString(" / ") { "%.1f".format(it) }}\n")
+        requests.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        File("build").mkdirs()
+        File("build/fin-18g-plans.txt").writeText(report.toString())
+        // Recorded, not held to the 60 ms budget (a filtered read cannot use the stored balances); it must stay under a second.
+        requests.forEach { (title, ms) -> assertTrue(ms[1] < PLAN_CEILING_MS, "$title: $ms") }
+    }
+
     @Autowired private lateinit var dashboards: DashboardService
 
     @Autowired private lateinit var pendingWork: PendingService
@@ -1192,6 +1243,9 @@ class ReportPlanTest : AbstractApiTest() {
 
         /** The latency budget of a read (db/CLAUDE.md, "Counters"); a keyset page or a stored figure should take a fraction of it. */
         const val BUDGET_MS = 60.0
+
+        /** A filtered year read is recorded, not held to [BUDGET_MS] (slice 18g); it must still stay under a second. */
+        const val PLAN_CEILING_MS = 1000.0
 
         /** `bba.reports.csv-max-lines`' default. */
         const val CSV_LIMIT = 50_000

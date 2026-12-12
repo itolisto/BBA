@@ -35,6 +35,30 @@ internal enum class PerErrorCode(
 
     /** BR-PER-004: the fiscal year has been opened already. */
     PER_YEAR_EXISTS(409),
+
+    /** BR-JRN-020 (slice 22): the year already has a pending or posted closing; params `closeId`, `status` (UC-PER-010 E3). */
+    PER_YEAR_CLOSE_EXISTS(409),
+
+    /** BR-JRN-020: the closing is not in the state the act needs; params `status` (UC-PER-011, UC-PER-012, UC-JRN-006). */
+    PER_YEAR_CLOSE_STATUS_INVALID(409),
+
+    /** BR-JRN-020: the year's result lines changed between the request and the approval (the fingerprint differs). */
+    PER_YEAR_CLOSE_CHANGED(409),
+
+    /** BR-JRN-020: the year has no result line to close (UC-PER-010 E5). */
+    PER_YEAR_CLOSE_NOTHING(422),
+
+    /** BR-JRN-022: December of the year is closed: it is reopened first by request (BR-PER-009); params `year`. */
+    PER_DECEMBER_CLOSED(409),
+
+    /** BR-JRN-020: the year has not ended; params `year`. */
+    PER_YEAR_NOT_ENDED(409),
+
+    /** BR-JRN-020: a blocking close check of December fails; params `failed`, the failing codes. */
+    PER_YEAR_CLOSE_CHECKS_FAILED(409),
+
+    /** BR-COA-007: the role `YEAR_RESULT` names no account; params `role`. */
+    PER_SYSTEM_ACCOUNT_MISSING(422),
     ;
 
     override val code: String get() = name
@@ -48,6 +72,7 @@ internal enum class PerPermission(
     PERIOD_OPEN(PerPermissions.PERIOD_OPEN),
     PERIOD_CLOSE(PerPermissions.PERIOD_CLOSE),
     PERIOD_REOPEN(PerPermissions.PERIOD_REOPEN),
+    YEAR_CLOSE_POST(PerPermissions.YEAR_CLOSE_POST),
 }
 
 internal object PerPermissions {
@@ -55,6 +80,7 @@ internal object PerPermissions {
     const val PERIOD_OPEN = "period.open"
     const val PERIOD_CLOSE = "period.close"
     const val PERIOD_REOPEN = "period.reopen"
+    const val YEAR_CLOSE_POST = "year_close.post"
 }
 
 @Component

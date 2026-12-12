@@ -15,6 +15,9 @@ enum class PostingOrigin {
     /** Since slice 12f (ADR-0016, amendment 4): an opening load of stock; since slice 17-adj, an approved stock adjustment. */
     INVENTORY,
 
+    /** Since slice 22 (ADR-0016 amendment 6): a document the ledger itself owns, the year-end closing entry (`CI`, BR-JRN-020). */
+    LEDGER,
+
     /** Since slice 20d (ADR-0016 amendment 6): a payroll run's entry `PL`; since 20e and 20g its payments' entries `EG`. */
     PAYROLL,
 }
@@ -36,6 +39,12 @@ enum class DocumentType(
      * deferred check proves the copy (migration `sal_receipt`).
      */
     val copiesCredits: Boolean = false,
+    /**
+     * BR-JRN-020: every line of this document's entry copies a balance (the year-end closing's), so the ledger does not refuse any of
+     * them for an account or a dimension value inactive now, or for a dimension the account requires now; the database's line guard
+     * keeps the same exemption through `journal_entry_line.closing`.
+     */
+    val copiesAllLines: Boolean = false,
 ) {
     BANK_MOVEMENT(PostingOrigin.TREASURY),
 
@@ -134,6 +143,13 @@ enum class DocumentType(
      * proof is the migration `pur_import_file`). Voided by UC-PUR-025.
      */
     IMPORT_DUCA(PostingOrigin.PURCHASING),
+
+    /**
+     * One part of a fiscal year's closing entry (UC-PER-011, slice 22): its entry `CI`, dated 31 December, takes each result account's
+     * balance for the year, by dimension, to zero and the net to the `YEAR_RESULT` role's account, at most 499 result lines a part
+     * (BR-JRN-020; the proof is the migration `jrn_year_close`). Voided by UC-JRN-006.
+     */
+    YEAR_CLOSE(PostingOrigin.LEDGER, copiesAllLines = true),
 
     /**
      * An approved payroll run (UC-PRL-022, slice 20d; ADR-0016 amendment 6): its entry `PL`, dated the period's last day, debits the

@@ -53,6 +53,8 @@
 -- Both provisional until the accountant answers a-63 and a-39.
 -- Since slice 20d (2026-12-12, BR-PRL-031, a-71 a): the sixteen payroll roles, on V41's 6120101xx, 211030101, 2110201xx, 2310102xx
 -- accounts and the provisional 211020112 (IRTRA); provisional until the accountant answers a-71.
+-- Since slice 22 (2026-12-12, BR-JRN-020, c-56 a): YEAR_RESULT names V41's 311040101 "Ganancia del Ejercicio", where the year-end closing entry
+-- takes the year's result; provisional until the accountant answers a-55.
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -151,7 +153,8 @@ BEGIN
       ('PAYROLL_EMPLOYER_CONTRIBUTIONS', '612010108'), ('SALARIES_PAYABLE', '211030101'), ('IGSS_EMPLOYEE_PAYABLE', '211020103'),
       ('IGSS_EMPLOYER_PAYABLE', '211020104'), ('IRTRA_PAYABLE', '211020112'), ('ISR_SALARIES_WITHHELD', '211020203'),
       ('PROVISION_AGUINALDO', '231010201'), ('PROVISION_BONO14', '231010202'), ('PROVISION_SEVERANCE', '231010203'),
-      ('PROVISION_VACATION', '231010204')
+      ('PROVISION_VACATION', '231010204'),
+      ('YEAR_RESULT', '311040101')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code
     ORDER BY v.role
