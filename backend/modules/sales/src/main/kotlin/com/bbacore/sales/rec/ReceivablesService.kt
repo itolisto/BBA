@@ -209,8 +209,13 @@ internal class ReceivablesService(
         AGGREGATE_TEMPLATE
             .replace("SALE_FILTER", if (customerId != null) "AND s.customer_id = :customer " else "")
             .replace("RECEIPT_FILTER", if (customerId != null) "AND r.customer_id = :customer " else "")
+            .replace("PAYROLL_FILTER", payrollFilter(customerId))
             .replace("SALE_NOTE_FILTER", if (customerId != null) "AND t.customer_id = :customer " else "")
             .replace("NOTE_FILTER", if (customerId != null) "AND n.customer_id = :customer " else "")
+
+    /** Slice 20f: a deduction of one customer's sales (the sale's customer, not stored on the deduction). */
+    private fun payrollFilter(customerId: UUID?): String =
+        if (customerId == null) "" else "AND p.sale_id IN (SELECT id FROM sale WHERE tenant_id = :tenant AND customer_id = :customer) "
 
     private fun item(rs: ResultSet) =
         ReceivablesItem(
@@ -269,6 +274,11 @@ internal class ReceivablesService(
                 "WHERE t.tenant_id = :tenant AND t.note_date <= :asOf SALE_NOTE_FILTER" +
                 "AND t.type = 'NCV' AND t.refund_form = 'SALDO' AND (t.status = 'AUTORIZADA' " +
                 "OR (t.status = 'ANULADA' AND (t.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
+                "UNION ALL " +
+                // Slice 20f (BR-PRL-034, BR-SAL-021 as revised): what the payroll runs deducted, from the day applied until released.
+                "SELECT p.sale_id, p.amount FROM sale_payroll_deduction p " +
+                "WHERE p.tenant_id = :tenant AND (p.applied_at AT TIME ZONE 'America/Guatemala')::date <= :asOf PAYROLL_FILTER" +
+                "AND (p.released_at IS NULL OR (p.released_at AT TIME ZONE 'America/Guatemala')::date > :asOf) " +
                 ") y GROUP BY doc_id" +
                 "), open AS (" +
                 "SELECT s.customer_id, s.id, s.number, s.sale_date AS doc_date, s.due_date, s.total, " +

@@ -14,6 +14,7 @@ import com.bbacore.sales.pos.CashSessions
 import com.bbacore.tax.api.SalesParameters
 import com.bbacore.treasury.api.BankAccounts
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
 import java.sql.ResultSet
 import java.time.Instant
@@ -255,6 +256,22 @@ internal class SaleReads(
         )
     }
 
+    /** Slice 20f (BR-PRL-014): the payroll plans of [ids], in one statement; a sale with none is missing. */
+    private fun payrollPlans(ids: List<UUID>): Map<UUID, PayrollInstalmentPlan> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT sale_id, instalments, first_period_end FROM sale_payroll_plan WHERE tenant_id = :tenant " +
+                    "AND sale_id = ANY(:ids) ORDER BY sale_id",
+            ).param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
+            .query { rs, _ ->
+                rs.getObject("sale_id", UUID::class.java) to
+                    PayrollInstalmentPlan(rs.getInt("instalments"), rs.getObject("first_period_end", LocalDate::class.java))
+            }.list()
+            .toMap()
+    }
+
     /**
      * The answers of [rows], in their order. A cash sale's bank account is named only for a holder of `bank.read` (the user's
      * decision 2026-11-25, security review L3); without it `receivedIn` says only that it was a bank account.
@@ -273,6 +290,7 @@ internal class SaleReads(
         val sessions = cashSessions.refs(rows.mapNotNull { it.cashSessionId }.distinct())
         val quotes = quoteNumbers(rows.mapNotNull { it.quoteId }.distinct())
         val used = advances.used(rows.filter { it.kind == SaleKind.ANTICIPO }.map { it.id })
+        val plans = payrollPlans(rows.filter { it.condition == SaleCondition.CREDITO }.map { it.id })
         val people =
             actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidRequestedBy } + rows.mapNotNull { it.voidedBy }).toSet())
         return rows.map { row ->
@@ -336,6 +354,7 @@ internal class SaleReads(
                 goodsBase = row.goodsBase,
                 servicesBase = row.servicesBase,
                 balance = row.balance(collected[row.id] ?: 0),
+                payrollPlan = plans[row.id],
                 lineCount = row.lineCount,
                 assetSale = row.assetSale,
                 kind = row.kind,

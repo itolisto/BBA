@@ -386,6 +386,7 @@ The codes of payroll (slice 20, module `payroll`, enum `PrlErrorCode`), declared
 | `PRL_CONTRIBUTION_EXISTS` | 409 | A live payment of the kind and month exists | `payment` (its number) | BR-PRL-035 | UC-PRL-030 (E4; built, slice 20g) |
 | `PRL_CONTRIBUTION_NOTHING_DUE` | 422 | The month's approved runs owe nothing of the kind | none | BR-PRL-035 | UC-PRL-030 (E3; built, slice 20g) |
 | `PRL_CONTRIBUTION_STATUS_INVALID` | 409 | The contribution payment is not `PAGADO`, so it is not voided again | `status` | BR-PRL-035 | UC-PRL-032 (built, slice 20g) |
+| `PRL_DEDUCTION_CHANGED` | 409 | A store deduction due at approval differs from the run's; the preparer recomputes | `employees` (their codes) | BR-PRL-034 | UC-PRL-022 (E6) |
 | `PRL_EMPLOYEE_FILE_EXISTS` | 409 | The employee already has a labour file, or another file has the employee code | `field` (`employeeId` or `employeeCode`) | BR-PRL-019 | UC-PRL-003 (E4) |
 | `PRL_EMPLOYEE_NOT_ACTIVE` | 409 | The employee is not `ACTIVO` (opening a file), or the labour file is `BAJA` (a change, a salary, a termination, an assignment) | `status` | BR-PRL-019 | UC-PRL-003 (E3), UC-PRL-006 (E3), UC-PRL-007 (E3), UC-PRL-008 (E3), UC-PRL-009 (E3) |
 | `PRL_ENTRY_TOO_LARGE` | 422 | The run's entry would hold more lines than an entry may (500: one per role, branch, cost centre, business line and project); a payment's entry holds a line per branch, cost centre and business line the run's lines carry, and the bank's | `lines`, `maximum` | BR-PRL-031, BR-JRN-001 | UC-PRL-022 (E7), UC-PRL-026 |
@@ -403,14 +404,6 @@ The codes of payroll (slice 20, module `payroll`, enum `PrlErrorCode`), declared
 | `PRL_SALARY_BELOW_MINIMUM` | 422 | The monthly salary is below the minimum wage of the file's work centre and activity in force on its date | `minimum` (cents), `key` | BR-PRL-020, BR-PRL-017 | UC-PRL-003 (E6), UC-PRL-006 (E6), UC-PRL-007 (E4) |
 | `PRL_SYSTEM_ACCOUNT_MISSING` | 422 | A system role the run's entry posts to names no account (`SALARIES_PAYABLE` too, at its payment) | `role` | BR-TRE-005, BR-PRL-031 | UC-PRL-022 (E5), UC-PRL-026 |
 | `PRL_VALIDATOR_IS_CONTRIBUTOR` | 403 | The validator imported, corrected or recorded something of the period | none | BR-PRL-023 | UC-PRL-015 (E4) |
-
-### PRL (planned)
-
-The codes of payroll's later stages (20e..20h), written with the text of slices 20 and 21 (2026-12-11); each moves under PRL when its stage declares it.
-
-| Code | HTTP | Meaning | Params | Rule | Raised by |
-|---|---|---|---|---|---|
-| `PRL_DEDUCTION_CHANGED` | 409 | A store deduction due at approval differs from the run's; the preparer recomputes | `employees` (their codes) | BR-PRL-034 | UC-PRL-022 (E6) |
 
 ### PUR
 
@@ -484,6 +477,7 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 | `SAL_HAS_COLLECTIONS` | 409 | Collections are applied to the sale (its balance is below its total), so it cannot be voided until they are voided; from 7b-2 a posted receipt | `balance`, `total` (cents) | BR-SAL-009 | UC-SAL-004 (designed with 7b-1, live with 7b-2) |
 | `SAL_LIST_PRICE_CHANGED` | 409 | A line's list price at the branch moved since its co-signature; the supervisor co-signs again | `lineNo`, `listPrice` (cents, the price now) | BR-SAL-023, BR-INV-024 | UC-SAL-003 (slice 12d) |
 | `SAL_MIXED_SUM_MISMATCH` | 422 | A mixed sale's cash and card parts do not add up exactly to the sale's total (its segment discount taken) | `total`, `cashAmount`, `cardAmount` (cents) | BR-POS-012 | UC-SAL-003 (E27; slice 15b stage 3) |
+| `SAL_PAYROLL_PLAN_INVALID` | 422 | An instalment plan below 5 or above 24 periods, shortened below what is due, or starting before the first period that ends after the sale | `min`, `max` | BR-PRL-034, BR-PRL-014 | UC-SAL-048 (E3) |
 | `SAL_PRICE_COSIGNATURE_REQUIRED` | 422 | A line priced off its list price (up or down, goods or service), or a manual discount, names no supervisor's co-signature | `lineNo` and `listPrice` (cents), or `field` (`discount`) | BR-SAL-023 | UC-SAL-003 (slice 12d; a sale converted from a quote too, A13, slice 15a) |
 | `SAL_QUOTE_CUSTOMER_MISMATCH` | 422 | A sale converts a quote made for another customer | `customer` (the quote's customer code) | BR-SAL-031 | UC-SAL-003 |
 | `SAL_QUOTE_STATUS_INVALID` | 409 | The action is not allowed in the quote's state: it is cancelled, or a live sale converted it | `status` (`ANULADA`, `CONVERTIDA`), `sale` (the live sale's number, when converted) | BR-SAL-030, BR-SAL-031 | UC-SAL-003, UC-SAL-023, UC-SAL-024 |
@@ -491,6 +485,7 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 | `SAL_RECEIPT_STATUS_INVALID` | 409 | The action is not allowed in the receipt's status (it is already voided; since 10a-2: its cheque was returned, so it is neither voided nor returned again, or it was not, so there is no return to void) | `status` (`ANULADO`; since 10a-2 `DEVUELTO`, `CONTABILIZADO`) | BR-SAL-020, BR-SAL-022 | UC-SAL-010; UC-SAL-011 (E5), UC-SAL-012 (E4), 10a-2, built 2026-11-27 |
 | `SAL_RECEIPT_UNAPPLIED` | 422 | A receipt's amount differs from the sum of its applications: nothing may be left unapplied (no advance) nor applied above what was received; since slice 14f the amount plus the IVA withheld equals that sum | `amount`, `applied`, `vatWithheld` (cents) | BR-SAL-017 | UC-SAL-009 |
 | `SAL_RETURN_NOT_CHEQUE` | 422 | Only a receipt received by cheque (`CHEQUE`) is returned by the bank; another form's mistake is a receipt's void | `form` | BR-SAL-018, BR-SAL-022 | UC-SAL-011 (E4; 10a-2, backend built 2026-11-27) |
+| `SAL_SALE_HAS_PAYROLL_DEDUCTION` | 409 | The sale has a live payroll deduction, so it is not voided | none | BR-PRL-034 | UC-SAL-004 (E18) |
 | `SAL_SALE_NOTE_ABOVE_SALE` | 422 | A credit note is above what the sale, or a line of it, still carries after the earlier live notes (slice 15d) | `available` (cents), `line` | BR-SAL-044 | UC-SAL-036 (E6), UC-SAL-038 |
 | `SAL_SALE_NOTE_ANNULMENT_TOTAL` | 422 | A total annulment is for the sale's whole open total and takes no lines (slice 15d) | `open` (cents) | BR-SAL-044 | UC-SAL-036 (E7) |
 | `SAL_SALE_NOTE_NOT_ALLOWED` | 409 | No note on this sale: an asset sale, a consumer final's debit note, an advance, a rejected, annulled or uncertified sale, or a kind not built yet (slice 15d) | `reason`: `ASSET_SALE`, `FINAL_CONSUMER`, `ADVANCE`, `REJECTED`, `ANNULLED`, `NOT_CERTIFIED`, `DEBIT_NOT_BUILT`, `STOCK_RETURN_NOT_BUILT` | BR-SAL-002, BR-SAL-041, BR-SAL-044 | UC-SAL-036 (E4), UC-SAL-037 |
@@ -505,15 +500,6 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 | `SAL_VAT_WITHHOLDING_NOT_AGENT` | 422 | A receipt withholds IVA for a customer not marked a withholding agent, or marked but not `ACTIVO` (its mark waiting for approval, or stopped or rejected; slice 14f, the security review of 2026-12-11) | none; `status` (the customer's) when it is marked but not `ACTIVO` | BR-SAL-035, BR-CLI-017 | UC-SAL-009 (E14) |
 | `SAL_VAT_WITHHOLDING_TAKEN` | 409 | Another live receipt already withholds the sale's IVA: at most one does while it is live (slice 14f); also a returned cheque's withholding that would come back at its return's void beside a newer one | `line` (1-based), `sale` (its number), `receiptId`, `receipt` (its number) | BR-SAL-035 | UC-SAL-009 (E15), UC-SAL-012 (E12) |
 | `SAL_VOID_WINDOW_CLOSED` | 422 | Today is after the sale's DTE cancellation deadline, so it cannot be voided (a credit note is the route) | `until` (ISO date) | BR-SAL-001 | UC-SAL-004 |
-
-### SAL (planned)
-
-The codes slices 20f and 21b add to sales (UC-SAL-003, UC-SAL-004 and UC-SAL-048), written with the text of slices 20 and 21 (2026-12-11); they move under SAL when declared.
-
-| Code | HTTP | Meaning | Params | Rule | Raised by |
-|---|---|---|---|---|---|
-| `SAL_PAYROLL_PLAN_INVALID` | 422 | An instalment plan below 5 or above 24 periods, shortened below what is due, or starting before the first period that ends after the sale | `min`, `max` | BR-PRL-034, BR-PRL-014 | UC-SAL-048 (E3) |
-| `SAL_SALE_HAS_PAYROLL_DEDUCTION` | 409 | The sale has a live payroll deduction, so it is not voided | none | BR-PRL-034 | UC-SAL-004 (E18) |
 
 ### SUP
 

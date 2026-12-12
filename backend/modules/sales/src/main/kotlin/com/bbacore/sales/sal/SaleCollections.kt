@@ -35,7 +35,11 @@ internal class SaleCollections(
                     "UNION ALL " +
                     // Slice 15d (BR-SAL-040): an authorised credit note refunded to the balance lowers it like a receipt.
                     "SELECT t.sale_id, t.total FROM sale_note t WHERE t.tenant_id = :tenant AND t.sale_id = ANY(:ids) " +
-                    "AND t.status = 'AUTORIZADA' AND t.type = 'NCV' AND t.refund_form = 'SALDO') y " +
+                    "AND t.status = 'AUTORIZADA' AND t.type = 'NCV' AND t.refund_form = 'SALDO' " +
+                    "UNION ALL " +
+                    // Slice 20f (BR-PRL-034): a payroll deduction not released lowers it like a receipt.
+                    "SELECT p.sale_id, p.amount FROM sale_payroll_deduction p WHERE p.tenant_id = :tenant " +
+                    "AND p.sale_id = ANY(:ids) AND p.released_at IS NULL) y " +
                     "GROUP BY y.sale_id ORDER BY y.sale_id",
             ).param("tenant", TenantContext.require())
             .param("ids", SqlArrayValue("uuid", *saleIds.distinct().toTypedArray()))
@@ -43,6 +47,17 @@ internal class SaleCollections(
             .list()
             .toMap()
     }
+
+    /** BR-PRL-034 (UC-SAL-004 E18): whether a payroll run holds a live deduction of [saleId], read under the sale's lock. */
+    fun hasPayrollDeduction(saleId: UUID): Boolean =
+        jdbc
+            .sql(
+                "SELECT EXISTS (SELECT 1 FROM sale_payroll_deduction WHERE tenant_id = :tenant AND sale_id = :sale " +
+                    "AND released_at IS NULL)",
+            ).param("tenant", TenantContext.require())
+            .param("sale", saleId)
+            .query(Boolean::class.java)
+            .single()
 
     /** UC-SAL-002 (7b-2): the receipts applied to [saleId] in any status, newest receipt date first, then number and id. */
     fun receiptsOf(saleId: UUID): List<SaleReceiptRef> =
@@ -80,6 +95,9 @@ internal class SaleCollections(
                 "AND a.sale_id = sale.id AND n.status = 'CONTABILIZADA'), 0) " +
                 // Slice 15d (BR-SAL-040): the authorised credit notes refunded to the balance.
                 "+ coalesce((SELECT sum(t.total) FROM sale_note t WHERE t.tenant_id = sale.tenant_id AND t.sale_id = sale.id " +
-                "AND t.status = 'AUTORIZADA' AND t.type = 'NCV' AND t.refund_form = 'SALDO'), 0))"
+                "AND t.status = 'AUTORIZADA' AND t.type = 'NCV' AND t.refund_form = 'SALDO'), 0) " +
+                // Slice 20f (BR-PRL-034): the payroll deductions not released.
+                "+ coalesce((SELECT sum(p.amount) FROM sale_payroll_deduction p WHERE p.tenant_id = sale.tenant_id " +
+                "AND p.sale_id = sale.id AND p.released_at IS NULL), 0))"
     }
 }

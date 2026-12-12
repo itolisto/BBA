@@ -402,6 +402,8 @@ internal data class SaleResponse(
     val advanceApplications: List<SaleAdvanceApplicationView>? = null,
     @field:Schema(description = "Slice 21b (BR-BIL-012): the service contract the sale names, else null")
     val contract: SaleContractRef? = null,
+    @field:Schema(description = "Slice 20f (BR-PRL-014): an associate's credit sale's payroll instalment plan, else null")
+    val payrollPlan: PayrollInstalmentPlan? = null,
     @field:Schema(description = "UC-SAL-002 and the writes only: the lines in order")
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val lines: List<SaleLineView>? = null,

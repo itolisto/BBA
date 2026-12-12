@@ -219,6 +219,8 @@ internal data class LineCommand(
     val costCenterId: UUID? = null,
     val businessLineId: UUID? = null,
     val projectId: UUID? = null,
+    /** A line the document marks as a copy of another entry's line ([DocumentType.copiesMarkedCredits]). */
+    val copied: Boolean = false,
 ) {
     /** The value of [kind] the line names, or null. */
     fun dimension(kind: com.bbacore.org.api.DimensionKind): UUID? =
