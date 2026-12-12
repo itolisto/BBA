@@ -4996,7 +4996,7 @@ A customer's receivable documents are its credit sales and, since slice 15c, its
 
 ### Revision, slice 15d stage 5 (2026-12-12): a receipt applies to a debit note
 
-A sale's debit note (`NDV`, UC-SAL-037, BR-SAL-041) is a receivable document of its own, like a cargo (decided under the standing decision of 2026-12-11, conflict #38). What changes in the existing use cases, behaviour of a receipt on a sale or a cargo unchanged:
+A sale's debit note (`NDV`, UC-SAL-037, BR-SAL-041) is a receivable document of its own, like a cargo (decided under the standing decision of 2026-12-11 and by the user on 2026-12-12, conflict #38). What changes in the existing use cases, behaviour of a receipt on a sale or a cargo unchanged:
 
 - **UC-SAL-009** (record a receipt): an application names `saleId`, `customerNoteId` or `saleNoteId`, exactly one (`VALIDATION_FAILED`, `REQUIRED` or `NOT_UNIQUE` on the line), each document once; a debit note must be `AUTORIZADA` and `CERTIFICADO`, the customer's and dated on or before the receipt (`SAL_SALE_NOT_COLLECTABLE` with `line`), and its balance is read under its lock (`SAL_RECEIPT_ABOVE_BALANCE`); an IVA withholding is refused on it (`VALIDATION_FAILED`, `OUT_OF_RANGE`). The answer's `debitApplications` carry the note (`id`, `number`, `balance`) and the amount. The credit line copies line 1 (the receivable debit) of the note's entry. Lock order: the debit notes in id order, then the sales in id order, then the cargos in id order, then the customer (an authorisation locks the note before its sale, never the other way).
 - **UC-SAL-010**, **UC-SAL-011** and **UC-SAL-012** (voids and the cheque return): the same locks; the return's void re-checks a debit note as collectable with its balance.
