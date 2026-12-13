@@ -4,7 +4,7 @@
 
 Batch billing ("Facturación masiva"): an institutional customer's service contracts (posts with their guards, and rentals, `UseCase-CLI.md`, UC-CLI-015 and UC-CLI-023..025) are billed for each billing period from the hours payroll verified (`UseCase-PRL.md`, BR-PRL-023). Each contract's period gets one pre-invoice ("pre-factura"): generated in a batch `FM` (BR-BIL-013), corrected with reasons, reviewed by another person, then emitted as a credit sale `VTA` through UC-SAL-003's own path and certified as any sale (ADR-0018). The customer's extra services ("servicios adicionales") are recorded as asked and billed on their own line only when covered. Backend module `sales`, package `sales.bil`; web area `sales`, "Facturación masiva" (`batch-billing`) in the rail's sales group, with the tabs "Cobertura", "Pre-facturas" and "Servicios adicionales".
 
-Designed with slice 21 (2026-12-11), from the 20-21 list (`~/.claude/plans/v231-parity/lists/20-21-v231.md`) taken under the user's standing decision of 2026-12-11 (every open point takes the recommended option, provisional, reported after). Stage 21a: UC-BIL-001..009, UC-BIL-011..013 (no posting). Stage 21b: UC-BIL-010 with the sale naming a contract (UC-SAL-003 and UC-SAL-004 as revised, UC-SAL-046).
+Designed with slice 21 (2026-12-11), from the 20-21 list (`docs/decisions/sources/v231-parity/lists/20-21-v231.md`) taken under the user's standing decision of 2026-12-11 (every open point takes the recommended option, provisional, reported after). Stage 21a: UC-BIL-001..009, UC-BIL-011..013 (no posting). Stage 21b: UC-BIL-010 with the sale naming a contract (UC-SAL-003 and UC-SAL-004 as revised, UC-SAL-046).
 
 Not written yet, with where each belongs:
 

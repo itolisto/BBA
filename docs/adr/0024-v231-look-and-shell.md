@@ -15,7 +15,7 @@ On 2026-12-08 V231 (`docs/prototype3/ASTRA_V231.html`) replaced V136 as the froz
 - **W, the navy workspace**, on the screens V231 restyled: the five boards (`#ex214`), Cuentas por cobrar, the suppliers (`#bp137`), the third parties and the stock adjustments. A flat navy header (the boards add a 3 px orange rule), a white tab bar with a navy active tab, an **orange** main action with dark text, corners of 6 to 8 px, **no shadows**, cards and dialogs with a navy title band. These screens open full screen, without the rail.
 - **B, the fullscreen apps** (Tesorería, Compras, Precios), as in V136; still not copied (ADR-0020).
 
-V231 has no dark mode and no topbar. Its boards draw no chart. The user's answers of round 1 (2026-12-08, `~/.claude/plans/v231-parity/answers-2026-12-08.md`; analysis per point in `rounds/round-1-look-shell.md`) are the decision below.
+V231 has no dark mode and no topbar. Its boards draw no chart. The user's answers of round 1 (2026-12-08, `docs/decisions/sources/v231-parity/answers-2026-12-08.md`; analysis per point in `docs/decisions/sources/v231-parity/rounds/round-1-look-shell.md`) are the decision below.
 
 ## Options considered
 

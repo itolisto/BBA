@@ -10,3 +10,4 @@ description: Use when an architecture or technology decision is made or needs to
 3. Status: `Proposed` until the user decides; `Accepted` only on their explicit decision. If it replaces an ADR, mark the old one `Superseded by ADR-NNNN`.
 4. **Staleness check.** Search for documents the decision contradicts (especially `docs/architecture/arquitectura-tecnica.md`, `CLAUDE.md` files, use cases, rules) and list them under Consequences. If the architecture doc is now wrong, revise it in the same change and add its version line to `docs/status.md`, "Architecture document revisions".
 5. If the decision creates or changes a business rule, run `add-business-rule`.
+6. **Record the decision.** A decision the user takes with the ADR gets a row in `docs/decisions/register.md`; a question left open gets an item in `docs/decisions/pending.md`. Plan files are never the home of a decision.

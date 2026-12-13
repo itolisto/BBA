@@ -1,0 +1,460 @@
+# Pending decisions
+
+Every decision still waiting for an answer, one item per decision, grouped by who decides: the user, the accountant, the labour reviewer, the client. This file lists; it decides nothing, and every "as built" line below is a provisional choice, not an answer.
+Nothing here is decided until its decider answers. The answer then goes to `docs/decisions/register.md` (and, where it applies, into the rule, ADR or use case it changes) and the item leaves this file.
+Last reviewed 2026-12-12.
+
+| Decider | Items |
+|---|---|
+| The user | 15 |
+| The accountant | 51 (28 headed items and 23 rows of the card table) |
+| The labour reviewer | 6 |
+| The client | 8 |
+
+Total 80. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
+
+## The user
+
+### Conflict 1: close the legacy 4-digit account map
+- **Question.** BR-COA-001 (the official 9-digit V41 chart) and BR-COA-002 (the prototype's legacy 4-digit and 6-digit codes) are still an open conflict. Verified 2026-12-12: no production code in `backend/modules` or `backend/app`, and no seed or migration in `db/`, reads a legacy account code (2106, 2118, 1101.. or a MAP41 table); the only "legacy" hits are the business line's `legacy_code` dimension field. The ISR-withheld part was decided on 2026-12-02 (a-01 c: 211020204). BR-FIN-006 reads families 3 to 6 only. So the conflict is a cleanup: close it with BR-COA-001 winning and BR-COA-002 `Superseded by BR-COA-001` (or kept as a historical note).
+- **Options.** (a) close: BR-COA-001 wins, BR-COA-002 superseded (recommended); (b) keep it open.
+- **Provisional, as built.** The 9-digit V41 chart only; BR-COA-002 is Draft with "Enforced by: none (do not port without a decision)".
+- **Blocks / if answered otherwise.** Nothing blocked; option (b) changes no code.
+- **Links.** BR-COA-001, BR-COA-002, BR-FIN-006, conflict #1.
+
+### Conflicts 6 and 18 to 22: confirm the standing decision
+- **Question.** These six conflicts still read "decided under the user's standing decision of 2026-12-11, to report" (conflicts #23 to #38 were confirmed by the user on 2026-12-12 and are not in this item). Confirm each, or reopen it. #6: one credit/debit-note flow for sales (BR-SAL-003 superseded; the notes' accounts stay with the accountant, item a-05). #18: BR-NUM-002 widened by EMP. #19: BR-TRE-005 closes 111020115 to bank movements. #20: BR-SAL-005's net less the share of advances applied. #21: BR-PRL-037's close check counts only periods that exist (see also the labour reviewer's item "Conflict 21"). #22: BR-NUM-002 widened by IMP.
+- **Options.** (a) confirm all as built (recommended); (b) reopen the ones named.
+- **Provisional, as built.** Each as its row in `backend/rules/README.md`.
+- **Blocks / if answered otherwise.** A reopened row needs a rule revision and the code that follows; nothing else waits.
+- **Links.** Conflicts #6, #18, #19, #20, #21, #22; B-024.
+
+### ADR-0017 amendment 9: the `THIRD_PARTY` approval subject
+- **Question.** Accept amendment 9 (a new approval subject `THIRD_PARTY`, one step) so the master of authorised third parties can be built. It is Proposed and unbuilt on purpose: it waits for the client's real case (item N-8, the client's section).
+- **Options.** (a) leave Proposed until the client's answer (recommended); (b) accept now.
+- **Provisional, as built.** Designed only (UC-SUP-024..031); no migration, no code.
+- **Blocks / if answered otherwise.** G-17 and G-18 (V231 parity exceptions). Accepting early changes nothing built.
+- **Links.** ADR-0017 amendment 9, B-019, BR-SUP-021.
+
+### ADR-0022: the AWS demo environment
+- **Question.** The ADR is Proposed. The user decided its points while building it (dedicated account, RDS, one EC2 instance, plain HTTP, a demo seed guard, one guarded change to `db/bootstrap/010-roles.sh`); the text is Claude's, "to be accepted on review". Accept it.
+- **Options.** (a) accept as written (recommended); (b) accept with edits.
+- **Provisional, as built.** `infra/aws-demo/` runs as the ADR describes.
+- **Blocks / if answered otherwise.** Nothing blocked.
+- **Links.** ADR-0022, B-024.
+
+### ADR-0018 amendment 3: the real certifier switch
+- **Question.** Amendment 3 (slice 23e: the issuer and establishment on the DTE, the local refusal `SAL_FEL_ISSUER_INCOMPLETE`, and the switch `bba.fel.certifier=infile` that fails closed) was taken under the standing decision "to confirm". Confirm it.
+- **Options.** (a) confirm as built (recommended); (b) change.
+- **Provisional, as built.** The simulated certifier everywhere; selecting `infile` refuses to start the application.
+- **Blocks / if answered otherwise.** Nothing blocked; the real connector waits for the client's contract (item G-51).
+- **Links.** ADR-0018 amendment 3, BR-INT-013, BR-INT-006, B-019.
+
+### ADR-0020: three deviations from V136's look
+- **Question.** Review Claude's three deviations: (1) the primary button's top stop `#0A63F3` instead of V136's `#1477FF` (contrast 5.1:1 against 4.1:1); (2) `border-control` `#7A93AD` instead of `#BFD0DF` (3:1 for a control's boundary); (3) Arial has two weights, so `medium` and `semibold` map to 400 and 700.
+- **Options.** (a) accept all three (recommended: each is a WCAG measurement); (b) revert one to V136's value.
+- **Provisional, as built.** The three values above, in `references/tokens.json`.
+- **Blocks / if answered otherwise.** A token change; the audit script (`scripts/design-audit.sh`) re-checks it.
+- **Links.** ADR-0020 "Deviations from V136"; ADR-0024 closed its own deviations 8 and 11.
+
+### Design system: open questions 1, 2, 4 and 8
+- **Question.** From `.claude/skills/design-system/artifact/open-questions.md`: (1) type scale in px (fixed, dense) or rem (user-scalable); (2) one density or a user-level density setting; (4) the dark palette (every value new, seen only on the artifact page): approve or change direction; (8) the Spanish register for instructions and errors: "usted" ("Revise su conexión") or impersonal ("No se pudo guardar").
+- **Options.** Per question, the two named; the page's recommendations are not recorded, so none is marked here.
+- **Provisional, as built.** px scale; one density (forms comfortable, tables compact); the dark theme as drawn; no register has been chosen (strings are written case by case).
+- **Blocks / if answered otherwise.** (1) and (2) touch every screen's tokens; (4) a token set; (8) every Spanish string. Nothing is blocked.
+- **Links.** `foundations.md` "Type" and "Density", `accessibility.md`; ADR-0008, ADR-0020.
+
+### B-001: a "Por atender" line for rejected supplier-invoice differences
+- **Question.** An invoice whose price or quantity difference was rejected (`DIFERENCIA_RECHAZADA`) holds its month's close but shows on nobody's "Por atender". Who should see it: the buyer and the accountant, or the buyer only while no revision is pending?
+- **Options.** (a) buyer and accountant; (b) buyer only while no revision is pending. No recommendation recorded.
+- **Provisional, as built.** No line.
+- **Blocks / if answered otherwise.** A revision of UC-REP-004 and BR-REP-009; nothing else.
+- **Links.** B-001, B-002, B-003, BR-PER-005.
+
+### B-025: a departed petty-cash custodian blocks the fund's handover
+- **Question.** A custodian is not changed while the fund has an open voucher, and only the custodian discards one, so a custodian who leaves with open vouchers blocks the handover. Which fix: an administrator's discard of an open voucher (with reason and audit), or a handover flow?
+- **Options.** (a) administrator's discard; (b) handover flow. No recommendation recorded.
+- **Provisional, as built.** UC-TRE-035 E9 refuses the change (`TRE_FUND_CUSTODIAN_LOCKED`).
+- **Blocks / if answered otherwise.** A fund whose custodian leaves stays stuck until built.
+- **Links.** B-025, UC-TRE-035, BR-TRE-019.
+
+### B-014: backfill of open `SOCIO` credit sales
+- **Question.** Credit sales to a `SOCIO` issued before slice 20f have no deduction plan and are neither deducted nor listed. Backfill a plan for the open ones, and how?
+- **Options.** (a) backfill a plan for each open sale; (b) leave them to be paid by receipts. No recommendation recorded.
+- **Provisional, as built.** Not deducted, not listed.
+- **Blocks / if answered otherwise.** Their balances are recovered only by the customer's own receipts.
+- **Links.** B-014, BR-PRL-034, UseCase-PRL.md.
+
+### B-022: the demo's re-translation and the AWS reseed
+- **Question.** Give the go to reseed the AWS demo with release 0.231.0, and have `docs/demo/manual-demo.es.md` re-translated from the refreshed English manual. Also decide whether the "Por atender" payroll lines should show to the payer and the validator without `payroll.read` (B-022 lists it as seen, not changed).
+- **Options.** (a) go now; (b) later.
+- **Provisional, as built.** The AWS demo runs the earlier data; the Spanish manual is behind.
+- **Blocks / if answered otherwise.** Nothing in the code.
+- **Links.** B-022, ADR-0022, `infra/aws-demo/README.md`.
+
+### B-007: an employee's linked user can unlink and then verify
+- **Question.** A holder of both `employee.update` and `employee.verify` (the seeds: ADMIN alone) can unlink themselves from an unverified employee and then verify it. Build the refusal of a `user_id` change written by the old linked user (one arm in `employee_guard()`, an error flow in UC-SUP-013, two tests)?
+- **Options.** (a) build it with 14c-2's follow-ups or before production (recommended by the backlog); (b) accept the risk.
+- **Provisional, as built.** The audit event `employee.update` records the unlink.
+- **Blocks / if answered otherwise.** Nothing blocked.
+- **Links.** B-007, BR-SUP-023.
+
+### The customer's default project
+- **Question.** "Contrato / servicio principal" (V231 L6990) is taken as the customer's default project (UC-DIM) rather than free text. Confirm. Slice 21 keeps it as the fallback behind a contract's own project (BR-BIL-005, BR-BIL-012).
+- **Options.** (a) a default project (as built); (b) free text.
+- **Provisional, as built.** A dimension value on the customer.
+- **Blocks / if answered otherwise.** (b) changes UC-CLI and the sale's dimension defaulting.
+- **Links.** UseCase-CLI.md "Open questions", BR-CLI, UC-DIM.
+
+### Record retention (ADR-0010)
+- **Question.** For how long are the audit log and the records kept? The candidates (4-year prescription, records kept until prescription, 5 years for documents, books for the life of the business, FEL's XML until prescription) rest on a 2022 copy of the Código Tributario and unofficial text. `docs/domain/guatemala.md` says the accountant decides the period; ADR-0010 needs it before the first production release.
+- **Options.** The five candidates in `guatemala.md` "Record retention"; none adopted.
+- **Provisional, as built.** Nothing purges `audit_event`.
+- **Blocks / if answered otherwise.** The first production release (ADR-0010).
+- **Links.** ADR-0010, `docs/domain/guatemala.md`; the accountant gives the legal input.
+
+### a-24: is the purchases book's format answered? (a discrepancy)
+- **Question.** BR-REP-002's Source says "Answered on the Decisiones page: a-24 a (2026-12-02)", but its Enforced by, UC-REP-001 (`preliminary: true`, "PRELIMINAR" on screen and in print), `PurchasesBook.kt` (`preliminary`) and UseCase-REP.md still wait for the accountant's answer, and the review of 2026-12-02 says the answer covers only part of the statement (the rule stays Draft). State which is right: the book's format answered, so `preliminary` can go, or still open.
+- **Options.** (a) answered: drop the preliminary mark and the waiting text; (b) still open: correct the Source line of BR-REP-002.
+- **Provisional, as built.** The book is marked preliminary; fixed-asset lines show under "Compras"; the columns T.M. and I.TUR are dropped.
+- **Blocks / if answered otherwise.** Nothing blocked.
+- **Links.** BR-REP-002, UC-REP-001, `docs/reviews/2026-12-01-prototype-v136-and-manuals.md` 4i.
+
+## The accountant
+
+### a-05: the sales notes' accounts
+- **Question.** Which accounts do the credit notes (returns, discounts, errors, a customer's advance) and debit notes of sales post to?
+- **Options.** The card's options are in the 14-split list; no recommendation is recorded here.
+- **Provisional, as built.** A credit note debits `SALES_RETURNS` (411010501) and `VAT_DEBIT`, credits the sale's receivable, cash or bank; a note on an advance debits `CUSTOMER_ADVANCES`; a debit note credits each line's sales account and `VAT_DEBIT`. V231's legacy 4190 is not used.
+- **Blocks / if answered otherwise.** A data fix of the role's account; BR-SAL-038..044 stay Draft until answered.
+- **Links.** BR-SAL-002, BR-SAL-038..044, conflicts #6 and #35 to #38; `14efg-15cd-v231.md` "15d".
+
+### a-12: the deadline to cancel a sale
+- **Question.** How long can a sale be voided or its DTE cancelled? `docs/domain/guatemala.md` suggests the due date of the sale month's IVA return, not verified.
+- **Options.** As built: the end of the sale's own month; the earlier build allowed the last day of the following month.
+- **Provisional, as built.** `dteCancellationDeadline` in `tax.api.SalesParameters`, a placeholder; a sale is voided only until the end of its issue month, after that only by a note.
+- **Blocks / if answered otherwise.** One dated parameter; BR-SAL-001's window.
+- **Links.** BR-SAL-001, BR-SAL-002, ADR-0018, `guatemala.md` "Pending".
+
+### a-53: the DUCA's payable account
+- **Question.** Which account holds what the DUCA declares (DAI and IVA) until SAT is paid?
+- **Provisional, as built.** `DUCA_PAYABLE` names V41's 211020208 "Impuestos arancelarios".
+- **Blocks / if answered otherwise.** Re-map the role's account by data fix; nothing blocked.
+- **Links.** BR-PUR-017, `SystemAccounts.kt`, seed 070.
+
+### a-55: the account of the year's result
+- **Question.** Which account takes the profit or loss in the year-end closing entry?
+- **Provisional, as built.** `YEAR_RESULT` names V41's 311040101 "Ganancia del Ejercicio"; the move to 311020101 or 311040102 is a manual entry when the assembly decides (c-56 a).
+- **Blocks / if answered otherwise.** Re-map by data fix.
+- **Links.** BR-JRN-020, conflicts #23 and #24, slice 22.
+
+### a-61: ISR withheld when an advance covers a whole invoice (with a-45)
+- **Question.** When an advance covers the whole invoice, when is the ISR withheld, and only on the applied part?
+- **Options.** The card's recommendation is a.
+- **Provisional, as built.** The whole invoice's ISR is taken when the advance is applied, so the invoice's later payment withholds none; paid by the payment to SAT.
+- **Blocks / if answered otherwise.** BR-PAY-028's stance and the suggested ISR of BR-PAY-026.
+- **Links.** BR-PAY-026, BR-PAY-028, 14-rest list stage 5.
+
+### a-65: a late import cost
+- **Question.** An import cost that arrives after the file's close, when part of the goods is already sold: where does it go?
+- **Options.** The card's recommendation is b.
+- **Provisional, as built.** BR-PUR-024: a `late_cost` invoice adds value-only `COSTO_POSTERIOR` movements; its void is allowed on the closed file. Also open: a rule that a late cost is dated on or after the file's close (B-012).
+- **Blocks / if answered otherwise.** B-012's leftovers; the kardex readers.
+- **Links.** BR-PUR-024, B-012.
+
+### a-66: the account of fuel's IDP
+- **Question.** Which account receives the IDP of fuel purchases? (a-13 a and a-14 b are answered.)
+- **Options.** The card's recommendation is b.
+- **Provisional, as built.** `FUEL_IDP` names the company account 612010161 "IDP sobre combustibles (provisional)"; V41's 612010128 and 612010129 stay as they are.
+- **Blocks / if answered otherwise.** Re-map by data fix.
+- **Links.** BR-TAX-030, BR-PAY-009, seed 070.
+
+### a-70: write-off and sale of an asset
+- **Question.** Which accounts does the entry of an asset's write-off or sale use?
+- **Options.** (a) gross: revenue and cost on their own accounts (recommended on the card); (b) the net result on 613010205 or 613010106.
+- **Provisional, as built.** `ASSET_WRITE_OFF` on V41's 613010106; `ASSET_SALE_REVENUE` on 421010101; `ASSET_SALE_COST` on 511020801.
+- **Blocks / if answered otherwise.** Option (b) changes UC-AST-016's entry; (a) only data.
+- **Links.** BR-AST-015, BR-AST-017, `19b.md`, `19c.md`.
+
+### a-71: the payroll run's accounts
+- **Question.** Which accounts does a payroll run post to, and are the benefits provisioned in every run?
+- **Options.** The card's recommendation is a (V41 accounts, every benefit provisioned each run); option c (a cost-of-service account in group 5 for the guards) was not taken.
+- **Provisional, as built.** Sixteen roles: salaries 612010101, severance 612010103, vacation 612010104, aguinaldo 612010105, Bono 14 612010106, incentive bonus 612010107, employer contributions 612010108; net pay 211030101, worker IGSS 211020103, employer IGSS and INTECAP 211020104, IRTRA the company account 211020112 "Cuota IRTRA por pagar (provisional)", ISR on salaries 211020203; provisions 231010201..204. Rates 8.33, 8.33, 9.72, 4.17 %.
+- **Blocks / if answered otherwise.** Re-map by data fix; a group-5 cost account changes BR-PRL-031.
+- **Links.** BR-PRL-029, BR-PRL-031, BR-PRL-033, `20-21-v231.md`.
+
+### a-46: deposits in transit
+- **Question.** Which account holds a cash session's deposit until the bank confirms it?
+- **Provisional, as built.** `CASH_IN_TRANSIT` names V41's 111020115 "Depósitos en tránsito", closed to bank movements (conflict #19).
+- **Blocks / if answered otherwise.** Re-map by data fix.
+- **Links.** BR-POS-015, BR-TRE-005, B-009.
+
+### a-52: advances, imports and employee advances
+- **Question.** Which account holds supplier, import and employee advances from payment to settlement?
+- **Provisional, as built.** `ADVANCES` names V41's 112040105 "Cuentas por Liquidar", shared by all three; import documents are debited to it until the close.
+- **Blocks / if answered otherwise.** Re-map by data fix; B-012 notes a per-branch residue.
+- **Links.** BR-PAY-031, BR-PAY-045, BR-PUR-016, BR-PUR-025.
+
+### a-63: customer advances (with a-39)
+- **Question.** How is an advance already invoiced to a customer kept and later applied; and how is the IVA that a withholding customer or card processor withholds recorded?
+- **Provisional, as built.** `CUSTOMER_ADVANCES` names the company account 211020111 "Anticipos de clientes (provisional)"; `VAT_WITHHELD_RECEIVED` names V41's 112020106 "IVA Retenciones" (the receipt suggests 15 % of the IVA at Q2,500 or more; c-88 b).
+- **Blocks / if answered otherwise.** Re-map by data fix.
+- **Links.** BR-SAL-033..035, BR-TAX-011, BR-TRE-014.
+
+### a-32: cash shortage and overage (with c-52)
+- **Question.** Which accounts take a till's shortage and overage?
+- **Provisional, as built.** `CASH_SHORTAGE_RECEIVABLE` on the company account 112040111 "Faltantes de caja por cobrar a cajeros (provisional)"; `CASH_OVERAGE` on 421010105 "Sobrantes de caja (provisional)"; `CASH_DIFFERENCE` keeps 613010108 for what the company bears (item below).
+- **Blocks / if answered otherwise.** Re-map by data fix.
+- **Links.** BR-POS-013, BR-POS-015, UC-POS.
+
+### N-9: the five tax payment accounts
+- **Question.** Which accounts do payments to SAT of other taxes debit?
+- **Provisional, as built.** `ISR_PAYABLE` 211020202, `ISR_ANNUAL_PAYABLE` 211020205, `ISR_PREPAYMENT` 112020103 (an asset), `ISO_PAYABLE` 211020209, `VAT_SPECIAL_WITHHELD` 211020206 (the accounts V231 names). Each is closed to bank movements and invoice expense lines.
+- **Blocks / if answered otherwise.** Re-map by data fix.
+- **Links.** BR-TAX-026, BR-PAY-030, BR-TRE-005, conflict #30.
+
+### R-11: the stock adjustment's account
+- **Question.** Which account takes an approved stock adjustment (shortages, gifts, exchanges)?
+- **Provisional, as built.** `INVENTORY_ADJUSTMENT` on the company account 612010160 "Ajuste de inventario de mermas y regalías (provisional)"; gifts and exchanges were asked to the accountant as well.
+- **Blocks / if answered otherwise.** Re-map by data fix.
+- **Links.** BR-INV-031, c-53 a.
+
+### R-21: the sales account per branch
+- **Question.** Sales revenue per branch: by a separate account or by the branch dimension; which branch is 411010202; the cards a-78 and later (Souvenirs revenue, ABC cost label) were never put on the page.
+- **Provisional, as built.** R-21 b: the sales account sits on a catalogue node; the item's account comes first, the customer's only for lines without one.
+- **Blocks / if answered otherwise.** Data and item-account mapping; no migration.
+- **Links.** BR-INV-015, BR-CLI-012, `answers-2026-12-08.md` R-21.
+
+### N-22: a CUI instead of a NIT
+- **Question.** Whether a credit invoice may name a CUI, its check digit, whether it may start with 0, and how it appears in the sales book.
+- **Provisional, as built.** A CUI is accepted for a person of the new type `PERSONA` (`sale.receiver_id_kind`); a NIT and a CUI with the same digits are two keys.
+- **Blocks / if answered otherwise.** BR-CLI-002's check; the sales book column.
+- **Links.** BR-CLI-002, `guatemala.md` "Pending".
+
+### P9: the income statement's named rows
+- **Question.** Are the grouping and prefixes of BR-FIN-017's named rows right (gross sales under 41101 and 41102, cost of sales under 51101 and 51102, discounts apart)?
+- **Provisional, as built.** Claude's reading of the list's wording; the rows add up to their section.
+- **Blocks / if answered otherwise.** The statement's presentation only.
+- **Links.** BR-FIN-017, `docs/reviews/2026-11-20-prototype-coverage.md`.
+
+### SUPPLIER_DEBIT_BALANCES: the balance a credit note leaves owed back
+- **Question.** (No card id.) Which account holds the balance a supplier's credit note leaves owed back to the company? The list named V41's 112040101, which the seeds and prototype use for other things.
+- **Provisional, as built.** The company account 112040112 "Saldos a favor con proveedores (provisional)". The supplier-side of a `CARGO` regularisation note uses it too (conflict #32).
+- **Blocks / if answered otherwise.** Re-map the role by data fix.
+- **Links.** BR-PAY-049, BR-PAY-051, BR-PAY-052, conflicts #27 and #32, seed 070.
+
+### SUPPLIERS_FOREIGN: payables of a supplier from abroad
+- **Question.** (No card id.) Does V41's 211010105 "Proveedores Importaciones" hold the payables of every supplier from abroad?
+- **Provisional, as built.** `SUPPLIERS_FOREIGN` names 211010105 (V231 L27127).
+- **Blocks / if answered otherwise.** Re-map by data fix.
+- **Links.** BR-SUP-010, BR-SUP-022.
+
+### CASH_DIFFERENCE: the company's own cash differences
+- **Question.** (No card id.) Which account takes a cash difference the company bears and a deposit's correction?
+- **Provisional, as built.** The company account 613010108 "Diferencias de caja (provisional)" under 6130101.
+- **Blocks / if answered otherwise.** Re-map by data fix.
+- **Links.** BR-POS-013, BR-COA-007, seed 070 (user's decision of 2026-11-26).
+
+### RECEIVABLES: the customers' account
+- **Question.** (No card id.) Which account holds every customer's receivable? V231 uses one for all.
+- **Provisional, as built.** The company account 112010107 "Clientes locales (provisional)" (N-7 b); 112010101 and 112010102 stay for the customers that name them. A database seeded earlier keeps 112010102 until someone names the new one.
+- **Blocks / if answered otherwise.** Re-map by data fix; no entry is moved.
+- **Links.** BR-COA-007, BR-CLI-012, seed 070.
+
+### INV_RETURN_STOCK_VALUE: a return that empties the stock
+- **Question.** (No card id.) A return to the supplier leaves stock at the purchase's cost. What happens when the stock holds less value than the return, or the return empties the stock and leaves value behind?
+- **Provisional, as built.** The return is refused with `INV_RETURN_STOCK_VALUE` (422); the average cost is unchanged for every other outflow.
+- **Blocks / if answered otherwise.** B-011's readers wait for it; the refusal is the only code.
+- **Links.** BR-INV-001, BR-INV-012, BR-PAY-049, UC-PAY-050 E7, conflict #26.
+
+### 411020112: the security services revenue account
+- **Question.** (No card id.) V41 has no revenue account for security services; the demo's service item uses a new one.
+- **Provisional, as built.** The company account 411020112 "Servicios de seguridad (provisional)" under 4110201 (`db/seeds/090_demo_inventory.sql`).
+- **Blocks / if answered otherwise.** Re-map the item's sales account.
+- **Links.** `20-21-v231.md` "Accountant and client flags", R-21 b.
+
+### Conflicts 35 to 38: the sale-note flows
+- **Question.** Four choices taken under the standing decision and confirmed "as built" on 2026-12-12, with the accounts left to the accountant: #35 the till's credit note keeps its round (the co-signer approves and the authorisation posts in one request; the row says "provisional"); #36 a paid credit sale has no refund form (a customer's receipt return instead); #37 a returned note whose goods were sold since ends `ANULADA` with `stock_kept`; #38 a debit note stays outside the credit notes' caps, `NINGUNO` refund form, collected by receipts only.
+- **Options.** The recommended option of each list was built; the alternatives are in the rows.
+- **Provisional, as built.** As the rows in `backend/rules/README.md`.
+- **Blocks / if answered otherwise.** Rule revisions (BR-SAL-040, BR-SAL-042, BR-SAL-043, BR-SAL-044) and code for the one changed.
+- **Links.** Conflicts #35, #36, #37, #38; item a-05.
+
+### B-005: the IVA of a gift certificate
+- **Question.** Is the IVA of a gift certificate due at the sale or at the redemption? V231's 15 certificates and vouchers are held out of every import and seed.
+- **Provisional, as built.** BR-INV-015 allows only an income sales account; BR-INV-041 stays Draft, held (conflict #17, decided 2026-12-10).
+- **Blocks / if answered otherwise.** The redemption's design, BR-INV-015's revision and the 15 rows (G-55).
+- **Links.** B-005, B-019, BR-INV-041.
+
+### B-014: the payroll run's 500-line entry cap
+- **Question.** A run's entry holds at most 500 lines (`PRL_ENTRY_TOO_LARGE`), a risk above some 60 to 85 projects. Split the entry by project?
+- **Options.** (a) split by project (the backlog's proposal); (b) raise the cap (ADR-0015's status records the user accepting the cost of 500-line entries).
+- **Provisional, as built.** One entry per run, refused above 500 lines.
+- **Blocks / if answered otherwise.** A revision of the run's entry and UC-REP-004; the demo is far below the cap.
+- **Links.** B-014, B-024, ADR-0015, BR-PRL-031.
+
+### Legal texts to verify (tax and books)
+- **Question.** The accountant verifies, from SAT or Congress sources, the items in `docs/domain/guatemala.md` "Pending": ISO (Decreto 73-2008) rate and base; Decreto 17-2025; Decreto 22-2026 (fuel IDP and IVA); Decreto 31-2024; Decreto 27-92's current text; a Q500 limit for final-consumer invoices; the FEL cancellation deadline as a date; the days before certification a DTE may be dated (placeholder of 5); Código de Comercio on electronic books, folios and the stamp tariff; the NIT check digit; NIIF; inventory valuation methods; withholding on non-residents; remeasurement; whether the ISR Q30,000 threshold applies per invoice or per month; the holiday of 15 August (kept by the user on 2026-12-10) and the legal calendar of 2026 to 2028.
+- **Provisional, as built.** Dated parameters in `tax.api.TaxRates` and `tax.api.SalesParameters`, and the calendar typed in `tax`; not cited as law.
+- **Blocks / if answered otherwise.** Dated rows only; a year not typed has weekends as its only non-business days.
+- **Links.** `guatemala.md` "Pending", BR-TAX-025, BR-SAL-008, ADR-0012.
+
+### Accountant's recommended-option cards
+Cards whose recommended or chosen option is already built; each waits for the accountant's confirmation. Any other answer is a rule revision plus the code named.
+
+| Id | Question | Option built | Rule |
+|---|---|---|---|
+| a-09 | The ISR a customer withholds from a receipt | Not recorded: stays the sale's balance (the IVA the customer withholds is built, with a-39) | UC-SAL-009, BR-TAX-011 |
+| a-15, a-16 | Amount of other taxes paid to SAT | Typed by the payer, nothing computes it | BR-TAX-026 |
+| a-17 | Withholding of ISR from suppliers: rate and floor | At payment, 5 % and 7 %, none under Q2,500 (c-48 a, provisional) | BR-TAX-009 |
+| a-31 | IVA of bank and card fees | Inside the commission, not split out | BR-TRE-014 |
+| a-33 | The card fees account | V41's 613010104 "Comisiones Tarjeta de credito" (`CARD_FEES`) | BR-TRE-014, BR-COA-007 |
+| a-34 | The processor's withholdings in a card settlement | An editable "IVA retenido" field on the settlement, role `VAT_WITHHELD_RECEIVED` (c-50 a) | BR-TRE-014 |
+| a-42 | Inventory, sales and cost accounts per item class | The demo catalogue's provisional accounts; none on any node in a new company | BR-INV-014, BR-INV-015 |
+| a-48 c / a-54 a | Import rate and the import's credit invoices as cost | The DUCA's stored rate (or the latest of the 7 days before); credit invoices count as cost | BR-PUR-017, BR-PUR-019 |
+| a-51 a | Is IVA ever capitalised in an import | Never; every cost rubro is | BR-PUR-016 |
+| a-59 | Counter account of an opening stock load | b: any active family-3 posting account, not a role's or a bank's | BR-INV-021 |
+| a-60 | When December stays open | Until 31 March of the next year, a company parameter | BR-PER-006 |
+| a-62 | Due date of the ISR withheld from suppliers | b: the first ten business days of the next month | BR-TAX-025 |
+| a-64 | The rate of a commercial invoice from abroad that arrives before the DUCA | a: the DUCA fixes the file's rate; a goods line waits for it | BR-PUR-017 |
+| a-67 | Cash flow statement: activity of each movement | a: direct method, by the counterpart | BR-TRE-001, BR-TRE-017, BR-TRE-024 |
+| a-68 | When an asset starts to depreciate | c: from the month it starts to be used, full month, no proration | BR-AST-002 |
+| a-69 | Asset classes and rates | a: the nine V41 own-property classes at the legal maximum rates | BR-AST-001 |
+| a-72 | ISR on salaries: computed by BBA | a: annual projection, spread over the months left | BR-PRL-028 |
+| a-73 | Which month's book lists a document recorded late | The month it is recorded | BR-JRN-018 |
+| a-74 | The month of an ISR retention record | The payment date's month | BR-PAY-005 |
+| a-75 | Base of an invoice recorded without IVA credit | The DTE's amount without IVA | BR-PAY-025 |
+| a-76 | An opening asset's depreciation rate | Keeps its own rate, at most its class's | BR-AST-002 |
+| a-77 | The acquisition date of an asset on a late invoice | Keeps the invoice's date | ADR-0023 amendment 1, TC-AST-004-09 |
+| a-79 | A closed month's missing depreciation quota | Booked by a manual adjusting entry (a procedure) | BR-AST-019 |
+
+## The labour reviewer
+
+The reviewer is not named, and every rule of payroll (slice 20) carries "the labour reviewer: pendiente". The user said on 2026-12-02 that the Laboral answers were reviewed by a labour reviewer, yet card c-15 (who) is blank; item "c-15" below states the three places that disagree.
+
+### c-15: who is the labour reviewer
+- **Question.** Who reviews payroll and labour rules? `BR-PRL.md` line 5 says "a labour lawyer"; `docs/domain/guatemala.md` says "to be named by the user; until named, every rule in this column stays Draft"; the review of 2026-12-02 (4i) records the user saying a labour reviewer had reviewed the Laboral cards while c-15 stayed blank.
+- **Options.** (a) a named lawyer; (b) the accountant covers payroll temporarily. No recommendation recorded.
+- **Provisional, as built.** "pendiente" everywhere.
+- **Blocks / if answered otherwise.** Nothing in the code; the reviewer's answer unlocks the sign-offs below.
+- **Links.** BR-PRL.md header, `guatemala.md` "Reviewers", ADR-0012 amendment 1.
+
+### c-55: signing the legal parameters
+- **Question.** The reviewer signs each `legal_parameter` row, turning `PENDIENTE` into `FIRMADO` by a migration that records who and when. Until then the application uses each row and flags it "Parámetro pendiente de revisión" (BR-PRL-038).
+- **Provisional, as built.** Every row loads `PENDIENTE` (ADR-0012 amendment 1). Runs dated 2027 are refused until the 2027 minimum-wage acuerdo and the ISR deduction tied to it are loaded.
+- **Blocks / if answered otherwise.** A changed value is a new dated row; nothing blocked.
+- **Links.** ADR-0012 amendment 1, BR-PRL-038, BR-TAX-012.
+
+### BR-PRL rules marked "pendiente"
+- **Question.** Review BR-PRL-019, 020, 021, 022, 023, 024, 025, 026, 027, 034 and 036. Points the status cells name as labour points: the hour divisor 240 for 12-hour guards (025); the bonus for a partial period in proportion to days, and the net never below 0 (026); Bono 14 outside the IGSS base (BR-TAX-021), the IGSS minimum base not applied, INTECAP's 1 % unrevised (027); whether a written authorisation allows fewer than five periods of store credit, and whether that changes for the Asociación (034, R-19 a); the minimum wage of a guard posted at a client's site; relief pay (c-122 b).
+- **Provisional, as built.** Each as its rule states, Draft.
+- **Blocks / if answered otherwise.** A rule revision and a dated parameter each; BR-PRL-022 also waits for the client's attendance file (d-06).
+- **Links.** BR-PRL-019..027, BR-PRL-034, BR-PRL-036, `20-21-v231.md`.
+
+### Conflict 21: widening the close check
+- **Question.** BR-PRL-037's close check counts only the pay periods that exist (`PRL_PERIODS_UNPAID`), so a company that has not started payroll is never blocked. Also taken in slice 20d: a part-period is paid by calendar days employed, the salary in force at the period's end applies to the whole period, holiday and rest-day hours are paid at 200 %, and the ISR of a month's last period is the annual projection spread over the months left. Widen the check, and confirm these four?
+- **Provisional, as built.** As in conflict #21's row (decided under the standing decision, to report: see the user's item).
+- **Blocks / if answered otherwise.** BR-PRL-037's statement and the check's code.
+- **Links.** Conflict #21, BR-PRL-037, BR-PER-008, BR-PRL-007, BR-PRL-028.
+
+### B-014: ISR on a late aguinaldo
+- **Question.** An aguinaldo approved after December's closing ordinary run is never taxed. How should its ISR be taken?
+- **Provisional, as built.** Not taxed.
+- **Blocks / if answered otherwise.** A revision of the run and its ISR; nothing else.
+- **Links.** B-014, BR-PRL-028, BR-PRL-036.
+
+### The six unverified labour-law points
+- **Question.** The labour lawyer verifies (`docs/domain/guatemala.md` "Pending", Labour): (1) whether art. 124(c) of the Código de Trabajo and AG 346-1960 cover private security agencies' guards (overtime); (2) the statutory hourly and daily divisors, and the weekly day-work limit (44 or 45 hours); (3) Bono 14 under IGSS, Decreto 78-89, and AG 417-2013; (4) IGSS: the 2026 minimum base, who is exempt from IVS, Resolución 08-SGF/2026; (5) IRTRA's scope, INTECAP's 1 %, and the work centre that sets a guard's minimum wage at a client's site; (6) the SAT form numbers for the income certificate, the declaration's deadline and Mintrab's contract-registration deadline.
+- **Provisional, as built.** Conflicts #9, #10 and #11 (decided 2026-12-02) give guards art. 124(c), overtime past 12 hours a day, and 200 % on holidays; the rest is the rules' Draft text.
+- **Blocks / if answered otherwise.** Rule revisions and dated parameters.
+- **Links.** `guatemala.md` lines 105 to 112, BR-PRL.md, BR-TAX.
+
+## The client
+
+### N-8: a real authorised third party
+- **Question.** Does ASTRA have a real case of a person authorised by a supplier to collect its cheques? Without one, the master (UC-SUP-024..031, subject `THIRD_PARTY`, series `TE`) is not built.
+- **Options.** (a) a real case: build G-17 and G-18 with our controls (cheque only, the master approved by another person, the payment keeps its approval, the fingerprint gains the party); (b) none: drop them.
+- **Provisional, as built.** Designed, unbuilt; one of the four exceptions to V231 parity.
+- **Blocks / if answered otherwise.** G-17 and G-18; ADR-0017 amendment 9.
+- **Links.** B-019, BR-SUP-021, ADR-0017 amendment 9, `answers-2026-12-08.md` N-8.
+
+### G-51: INFILE contract and credentials (a-11, c-57)
+- **Question.** ASTRA's INFILE contract, its test environment and credentials, and the contingency, rejection and cancellation policy; the DTE issuer data of each establishment.
+- **Provisional, as built.** The simulated certifier; the real switch fails closed; the code range 1 to 999 and the profile fields are Draft until checked against INFILE's specification.
+- **Blocks / if answered otherwise.** The connector (23e), BR-INT-002, the verification of the Draft parameters.
+- **Links.** B-019, ADR-0018 amendment 3, BR-INT-013, UseCase-INT.md.
+
+### ORG: the company's establishments and profile fields
+- **Question.** ASTRA's establishments registered with SAT (the demo's establishments 1 and 2 are synthetic), and whether the profile's fields (legal name, trade name, NIT, fiscal address, DTE email) and an establishment's fields are complete.
+- **Provisional, as built.** The list's assumptions, `db/seeds/130_demo_company_profiles.sql`.
+- **Blocks / if answered otherwise.** Data; confirm with the CFO.
+- **Links.** UseCase-ORG.md, BR-ORG-002, BR-ORG-003.
+
+### d-06: how the guards record attendance
+- **Question.** How do guards record attendance today, and what is the file's layout?
+- **Options.** The card's recommendation is a: the attendance app exports a file, imported each quincena.
+- **Provisional, as built.** A file import (BR-PRL-022); the three simulated apps and "Validar integración" are not ported.
+- **Blocks / if answered otherwise.** BR-PRL-022 and slice 20c's reader.
+- **Links.** BR-PRL-022, UseCase-PRL.md, `20-21-v231.md`.
+
+### c-124: the bank's file layout for the payroll payment
+- **Question.** Which bank and which file layout does ASTRA's payroll payment use? The user chose a bank file with a printed payslip to sign (c-124 b).
+- **Provisional, as built.** A bank file and one bank movement for the total; no cheque per employee.
+- **Blocks / if answered otherwise.** The file's format only.
+- **Links.** BR-PRL (run payment), `20-21-v231.md`.
+
+### d-07: who are the employees of the related company
+- **Question.** Who are the "empleados Gentrac" (employees of a related company) in the store's credit, and how are they charged?
+- **Options.** The card's recommendation is a.
+- **Provisional, as built.** A `SOCIO` customer's credit sale that matches an active labour file is deducted by payroll in at least five periods (BR-PRL-034); an unmatched one is listed and not deducted.
+- **Blocks / if answered otherwise.** BR-PRL-034's matching; B-014's backfill.
+- **Links.** BR-PRL-034, B-014, `decisions-2026-12-07.txt` d-07.
+
+### B-004: a real "DTE recibidos" export
+- **Question.** A real SAT "DTE recibidos" export, redacted, to confirm the column names.
+- **Provisional, as built.** Assumed aliases in `DTE_HEADER_ALIASES` (`web/projects/areas/integrations/src/dte-csv.ts`).
+- **Blocks / if answered otherwise.** Only the alias table changes.
+- **Links.** B-004, UseCase-INT.md.
+
+### Contribuyente especial: is ASTRA an IVA withholding agent
+- **Question.** Whether ASTRA is a contribuyente especial (an IVA withholding agent), a client fact.
+- **Provisional, as built.** The company records the IVA customers withhold from it (BR-TAX-011); it does not withhold from suppliers.
+- **Blocks / if answered otherwise.** BR-TAX-011's other half and supplier invoices' IVA withholding.
+- **Links.** `guatemala.md` "Pending", BR-TAX-011, card a-09.
+
+## Review queues
+
+Counts, not rule text. They are heuristics over the rule files (a rule's own "Enforced by" and "Last reviewed" cells), re-run any time with the script below; confirming a rule is the user's or the reviewer's call and none of these queues confirms anything.
+
+```
+python3 -I - <<'EOF'
+import re, glob, collections
+R = {}
+for f in sorted(glob.glob('backend/rules/BR-*.md')):
+    mod, cur = f.split('/')[-1][3:-3], None
+    for l in open(f):
+        m = re.match(r'^### (BR-[A-Z]+-\d+)', l)
+        if m: cur = m.group(1); R[cur] = {'mod': mod}; continue
+        m = re.match(r'^\| (Status|Enforced by|Last reviewed) \| (.*)\|\s*$', l)
+        if cur and m: R[cur][m.group(1)] = m.group(2)
+D = {k: v for k, v in R.items() if v.get('Status', '').startswith('Draft')}
+pat = re.compile(r'TC-\d|\btests?\b|trigger|_guard|_ck\b|constraint|database|`[a-z_]+_(?:uq|agrees|check)`', re.I)
+no = lambda v: v['Enforced by'].strip().lower().startswith(('none', 'nothing'))
+c = collections.Counter(v['mod'] for v in D.values() if not no(v) and pat.search(v['Enforced by']))
+print('queue 1:', sum(c.values()), dict(sorted(c.items())))
+print('queue 2:', [k for k, v in D.items() if no(v)])
+print('queue 3:', sorted(k for k, v in D.items() if (d := re.findall(r'\d{4}-\d{2}-\d{2}', v.get('Last reviewed', ''))) and max(d) < '2026-11-12'))
+EOF
+```
+
+### 1. Draft rules already enforced by tests or database guards
+378 rules are Draft of 434 (48 Confirmed, 8 Superseded). Of the Draft ones, 215 name a test (`TC-`) or a database guard, trigger or constraint in "Enforced by", per module: PAY 36, SAL 27, PUR 18, AST 15, INV 15, TRE 15, POS 14, JRN 12, BIL 9, CLI 9, SUP 7, TAX 6, INT 5, ORG 5, COA 4, REP 4, DIM 3, PRL 3, APR 2, AUTH 2, PER 2, FIN 1, NUM 1. Each is a candidate for the user's confirmation as built; for a rule with a provisional account or a pending reviewer, the item above comes first.
+
+### 2. Draft rules with no use case
+14 Draft rules say "none" or "nothing" in "Enforced by": BR-AUD-003 (enforced by the database, no report), BR-COA-002, BR-COA-003, BR-INT-002 (waits for the INFILE contract), BR-INV-007, BR-INV-041 (held, conflict #17), BR-REP-001, BR-REP-003, BR-TAX-005, BR-TAX-007, BR-TAX-008, BR-TAX-010 (the special invoice is not designed), BR-TAX-013, BR-TAX-015. BR-SAL-039 and BR-SAL-042, named in the audit, are enforced (`SaleNoteService`, `sale_note_guard`) and are not in this queue.
+
+### 3. Draft rules last reviewed before 2026-11-12
+19 rules: BR-COA-002, BR-COA-003, BR-INT-002, BR-INV-007, BR-PRL-001, BR-PRL-003, BR-PRL-004, BR-PRL-006, BR-PRL-008, BR-PRL-009, BR-PRL-017, BR-REP-001, BR-REP-003, BR-TAX-005, BR-TAX-007, BR-TAX-008, BR-TAX-013, BR-TAX-014, BR-TAX-015 (all last reviewed 2026-11-09).
+
+### 4. Conflicts awaiting the user's confirmation
+Conflicts #6, #18, #19, #20, #21 and #22 (the user's item "Conflicts 6 and 18 to 22" above).

@@ -206,7 +206,7 @@ Two read-only inventories of the code (journal and numbering; inventory, purchas
 
 Proposed and not yet answered (changed at the slice's use-case list if the user wishes; since 4i, D2 is answered by c-17 a, one partner per entry, and D7 by 4g): D2 a partner per line, optional unless the account is flagged, customer and supplier kinds now; D7 kind and class change only while the product has no history; accounts on the class, overridable per item, with the system roles as the company default.
 
-Slices: 12a item catalogue and accounts (L), 12a-2 item card (M), 12b posting per item (L), 12c presentation, factor and the price authorisation (L), 12d price setting and associate (M), 12e journal: AJ/RV, reversal date, partner (L), 12f opening stock (M). Proposal and facts: the plan file `increment-12-foundations-proposal.md` in `~/.claude/plans/`; each slice's use-case list goes to the user before any use case is edited.
+Slices: 12a item catalogue and accounts (L), 12a-2 item card (M), 12b posting per item (L), 12c presentation, factor and the price authorisation (L), 12d price setting and associate (M), 12e journal: AJ/RV, reversal date, partner (L), 12f opening stock (M). Proposal and facts: `docs/decisions/sources/increment-12-foundations-proposal.md`; each slice's use-case list goes to the user before any use case is edited.
 
 ### 4g. Decisions taken for slice 12a, the item catalogue and accounts (user, 2026-12-01)
 

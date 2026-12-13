@@ -46,5 +46,5 @@ Who bumps: the bump is a commit of its own, `(release) 0.200.N`, made right afte
   - root `CLAUDE.md`, "Git";
   - `db/README.md`, the `VERSION` row;
   - `scripts/verify.sh`, the "versions in step" step;
-  - the build brief of the parallel tracks (`~/.claude/plans/v136-parity/BUILD-BRIEF.md`).
+  - the build brief of the parallel tracks (`docs/decisions/sources/v136-parity/BUILD-BRIEF.md`).
 - `docs/architecture/arquitectura-tecnica.md` says nothing about release numbers, so it stays correct.

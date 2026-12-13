@@ -17,6 +17,7 @@ The format is in `backend/usecase/README.md`; the rules are in `backend/rules/`.
 6. **Update the module file's** actors, "Use Cases by Actor" table, Implementation Status (`Designed`), Error Codes Used, Permissions Summary; and the module index row in `backend/usecase/README.md`.
 7. **Update the rules.** In each cited rule's `Enforced by`, add this UC and flow id. A rule that is Confirmed must end with at least one enforcer.
 8. **Check.** Every endpoint has a UC and the reverse; every `BR-` reference resolves to a rule that exists; every row of the parity table is accounted for by a use case, a deferral or a reason.
+9. **Record the decisions.** Each answer the user gave for this use case gets a row in `docs/decisions/register.md`; each question left open (to the user, the accountant, the labour reviewer, the client) an item in `docs/decisions/pending.md` with the provisional choice as built.
 
 ## Checklist
 

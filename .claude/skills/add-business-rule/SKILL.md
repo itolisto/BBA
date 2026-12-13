@@ -19,6 +19,7 @@ Format, statuses and the conflict protocol are in `backend/rules/README.md`. Thi
 4. **Write the rule** in the right `BR-<module>.md` with the next free id (check the highest, never reuse a retired id). Status `Draft` unless the user confirms it now.
 5. **Link.** Add the rule to the `**Rules:**` line and an error flow of each use case that enforces it, and to the rule's `Enforced by`.
 6. **Set `Last reviewed`** to today.
+7. **Record the decision.** An answer that settles the rule (the user, the accountant, the labour reviewer, the client) gets a row in `docs/decisions/register.md`, cited by its id in the rule's Source; a question still open gets an item in `docs/decisions/pending.md` with the provisional choice as built. Plan files are never the home of a decision.
 
 ## Reviewing (periodic)
 

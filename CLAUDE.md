@@ -28,6 +28,7 @@ One fact, one home: every other mention is a link. Do not copy a rule into anoth
 | Which model runs a session, the advisor, agent models | `.claude/settings.json`; rules below under "Models and the advisor"; how it grows in `docs/harness.md` |
 | The AWS demo environment (Terraform, deploy, load the demo story) | `infra/aws-demo/README.md` (decision: ADR-0022) |
 | Why we decided X | `docs/adr/` |
+| Business decisions (asked, answered, by whom) and every decision still pending | `docs/decisions/` (`register.md`, `pending.md`; the original question pages and lists in `sources/`, frozen) |
 | What is built, ADR states, history | `docs/status.md` |
 | Work the user deferred (the backlog) | `docs/backlog.md` |
 | How the prototype file works | `docs/prototype-map.md` |
@@ -79,7 +80,7 @@ Off switch: `/advisor off` for one session, `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`
 
 ## Docs that drift
 
-`docs/architecture/arquitectura-tecnica.md` (client-facing, Spanish; v1.42, 2026-12-12) drifts behind the code. A decision that contradicts it gets an ADR and a revision of the document in the same change; what each version added is listed in `docs/status.md`.
+`docs/architecture/arquitectura-tecnica.md` (client-facing, Spanish; v1.43, 2026-12-12) drifts behind the code. A decision that contradicts it gets an ADR and a revision of the document in the same change; what each version added is listed in `docs/status.md`.
 
 ## Directory access
 
