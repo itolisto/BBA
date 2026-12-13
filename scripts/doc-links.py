@@ -27,6 +27,8 @@ ALLOW = {
     ("plans", ".claude/skills/design-system/references/tokens.json"),
     ("plans", "docs/adr/0020-v136-visual-parity.md"),
     ("plans", "docs/adr/0024-v231-look-and-shell.md"),
+    # The archive's README says where each source came from.
+    ("plans", "docs/decisions/README.md"),
     # Files of other projects, cited by the ADRs that compared them.
     ("path", "docs/adr/0006-token-handling.md", "docs/overview/seguridad.md"),
     ("path", "docs/adr/0007-migration-tool.md", "scripts/migrate.py"),
@@ -59,7 +61,7 @@ def adr_status():
             continue
         with open(os.path.join(adr_dir, name), encoding="utf-8") as f:
             for line in f:
-                s = re.match(r"\s*(?:\*\*)?Status:?(?:\*\*)?:?\s*(?:\*\*)?\s*([A-Za-z]+)", line)
+                s = re.match(r"\s*-?\s*\*\*Status:?\*\*:?\s*\**\s*([A-Za-z]+)", line)  # "- **Status:** Accepted ..."
                 if s:
                     status[m.group(1)] = s.group(1)
                     break
@@ -98,8 +100,8 @@ def main():
             for m in LINK.finditer(line):
                 if not exists(m.group(1), here, rel):
                     errors.append(f"{rel}:{n}: link {m.group(1)} does not exist")
-            if rel.startswith("docs/adr/") or rel == "docs/status.md":
-                continue  # the ADRs and the history record their own past states
+            if rel.startswith(("docs/adr/", "docs/reviews/")) or rel == "docs/status.md":
+                continue  # the ADRs, the reviews and the history record the states of their day
             for m in ADR_PROPOSED.finditer(line):
                 if status.get(m.group(1)) == "Accepted":
                     errors.append(f"{rel}:{n}: ADR-{m.group(1)} called {m.group(2)}, but its Status is Accepted")

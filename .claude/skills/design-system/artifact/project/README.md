@@ -20,7 +20,7 @@ The look is the shell of the prototype V136 (ADR-0020, 2026-12-07): a navy-gradi
 
 Source of truth for every value: `tokens.json`. This file explains what each token is for and the rules for using it; it does not repeat the values. A token change goes through `tokens.json` first, then `python3 -I .claude/skills/design-system/scripts/contrast-check.py` must pass and the inventory at the end of this file is regenerated (`--inventory`).
 
-Status: since ADR-0020 (2026-12-07) the light values are measured on the rendered look of the prototype V136's shell (each token's `prototype` field names the element); the dark values are ours (V136 has no dark mode). Before it, they came from the prototype's original paper/navy/gold base block (ADR-0008). Since ADR-0024 (2026-12-08, Proposed) the splash, the rail's footer and the navy workspace are measured on the rendered V231 (their `prototype` fields say "V231"); V231 has no dark mode either.
+Status: since ADR-0020 (2026-12-07) the light values are measured on the rendered look of the prototype V136's shell (each token's `prototype` field names the element); the dark values are ours (V136 has no dark mode). Before it, they came from the prototype's original paper/navy/gold base block (ADR-0008). Since ADR-0024 (2026-12-08, Accepted) the splash, the rail's footer and the navy workspace are measured on the rendered V231 (their `prototype` fields say "V231"); V231 has no dark mode either.
 
 ### Theming
 
