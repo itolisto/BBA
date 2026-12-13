@@ -1,0 +1,1079 @@
+[
+  {
+    "increment": "15",
+    "section": "Caja: pago mixto y terminales",
+    "title": "Pago mixto en la caja: ¿qué combinaciones y con vuelto o sin vuelto?",
+    "rules": [
+      "BR-POS-003",
+      "BR-POS-001"
+    ],
+    "facts": [
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "Una venta de contado en la caja se cobra con una sola forma: efectivo, tarjeta o transferencia. El pago mixto ya se adoptó (B3, 01/12/2026); falta su forma."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "Solo efectivo + tarjeta: ambos importes mayores que cero, la suma exactamente igual al total y sin vuelto («no se devuelve efectivo»). Si el efectivo cubre todo, pide elegir Efectivo."
+      },
+      {
+        "dt": "Qué dice el manual",
+        "dd": "Efectivo + tarjeta, ambos positivos, suma exacta y vuelto cero; dos cargos en la partida: caja y tarjetas por liquidar (MT-VT-01 p.6 y p.7, V135)."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción a: es lo que el cliente ya usa y deja el efectivo esperado del turno exacto sin registrar vueltos parciales."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Efectivo + tarjeta, suma exacta y sin vuelto",
+        "e": "Como el prototipo."
+      },
+      {
+        "k": "b",
+        "l": "Efectivo + tarjeta, con vuelto sobre la parte en efectivo",
+        "e": "El cajero digita lo recibido en efectivo y el sistema calcula el vuelto."
+      },
+      {
+        "k": "c",
+        "l": "Cualquier combinación de efectivo, tarjeta y transferencia",
+        "e": "Dos o más formas en una misma venta, suma exacta."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "backend/rules/BR-POS.md:28",
+      "docs/prototype2/ASTRA_V136.html:11486",
+      "docs/prototype2/ASTRA_V136.html:11488",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:154",
+      "docs/prototype2/BBA_CORE_Manual_Tecnico_03_Facturacion_Tienda_POS_V135.pdf (MT-VT-01 p.6)"
+    ],
+    "why_en": "Decides which payment forms a mixed counter sale may combine and whether change is given; the sale's debit lines and the session's expected cash depend on it."
+  },
+  {
+    "increment": "15",
+    "section": "Caja: pago mixto y terminales",
+    "title": "Terminales de caja: ¿cuántos turnos puede tener abiertos una terminal?",
+    "rules": [
+      "BR-POS-001",
+      "BR-POS-007"
+    ],
+    "facts": [
+      {
+        "dt": "Lo ya decidido",
+        "dd": "c-42 (c): el cajero se asigna a una terminal; las terminales son nuevas."
+      },
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "Un turno por cajero y sucursal; no existe la terminal (caja física)."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "No hay terminales; el turno es del cajero en su sucursal."
+      },
+      {
+        "dt": "Qué dice el manual",
+        "dd": "Un turno activo por empresa + sucursal + caja/cajero «según política»; definir caja/terminal como pendiente (MT-VT-01 p.3 y p.14, PROPUESTA)."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción a: una gaveta, un arqueo; si dos cajeros comparten la misma terminal a la vez, el faltante no tiene responsable."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Un turno abierto por terminal",
+        "e": "El cajero elige una terminal libre de su sucursal al abrir; para el cambio de turno, uno cierra y el otro abre."
+      },
+      {
+        "k": "b",
+        "l": "Terminal fija por cajero",
+        "e": "El administrador asigna a cada cajero su terminal; el turno se abre siempre en ella."
+      },
+      {
+        "k": "c",
+        "l": "Varios turnos en una terminal",
+        "e": "La terminal es solo un dato del turno; varios cajeros pueden usarla a la vez."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "backend/rules/BR-POS.md:8",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:263",
+      "docs/prototype2/BBA_CORE_Manual_Tecnico_03_Facturacion_Tienda_POS_V135.pdf (MT-VT-01 p.3, p.14)"
+    ],
+    "why_en": "Follows c-42 (c): fixes what a terminal is and the uniqueness of open sessions, which decides who is accountable for a drawer's count."
+  },
+  {
+    "increment": "15",
+    "section": "Diferencias de caja",
+    "title": "Un faltante de caja se carga al cajero: ¿siempre, o quien revisa puede decidir que lo absorba la empresa?",
+    "rules": [
+      "BR-POS-006",
+      "BR-POS-007"
+    ],
+    "facts": [
+      {
+        "dt": "Lo ya decidido",
+        "dd": "a-32: el faltante es una cuenta por cobrar al cajero y el sobrante, otro ingreso (los códigos de cuenta se resuelven aparte). c-43 (b): toda diferencia, desde Q0.01, la revisa otra persona."
+      },
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "La diferencia va a la cuenta del rol «Diferencias de caja» (provisional 613010108 en la demostración); sobre el límite la confirma otra persona con un motivo."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "El cierre guarda la diferencia y no contabiliza nada."
+      },
+      {
+        "dt": "Cómo se recupera",
+        "dd": "Descontarlo del salario necesita autorización escrita y la planilla (b-21); el cajero también puede pagarlo en efectivo."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción b: con límite Q0 toda diferencia pasa por un revisor, que ya da un motivo; puede distinguir un error de conteo justificado de un faltante del cajero."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Siempre al cajero",
+        "e": "Todo faltante confirmado queda por cobrar al cajero, que lo paga en efectivo o por descuento autorizado en planilla."
+      },
+      {
+        "k": "b",
+        "l": "Quien revisa decide: al cajero o pérdida de la empresa",
+        "e": "Con motivo obligatorio y en la bitácora."
+      },
+      {
+        "k": "c",
+        "l": "Al cajero solo sobre un monto",
+        "e": "Por debajo, pérdida de la empresa. Escriba el monto en el comentario."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "backend/rules/BR-POS.md:58",
+      "backend/rules/BR-POS.md:68",
+      "backend/usecase/UseCase-POS.md:15",
+      "backend/usecase/UseCase-POS.md:50",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:264",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:267",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:274"
+    ],
+    "why_en": "Designs a-32's receivable from the cashier (codes aside): whether every reviewed shortage is charged to the cashier and how it is recovered."
+  },
+  {
+    "increment": "15",
+    "section": "Cheques devueltos",
+    "title": "Cargo al cliente por un cheque devuelto: ¿de cuánto es la nota administrativa?",
+    "rules": [
+      "BR-SAL-022"
+    ],
+    "facts": [
+      {
+        "dt": "Lo ya decidido",
+        "dd": "a-36: una nota administrativa interna, sin DTE; el cliente vuelve a deber."
+      },
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "La devolución reabre los saldos de las ventas; no se cobra ningún cargo al cliente. La comisión del banco se registra como nota de débito bancaria (UC-TRE-012)."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "No hay cheques de clientes ni devoluciones."
+      },
+      {
+        "dt": "Cómo se cobra",
+        "dd": "La nota quedaría como un documento por cobrar del cliente, con su antigüedad, y se cobraría con un cobro igual que una venta."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción a: el cliente reembolsa lo que el banco cobró, sin inventar una tarifa; el importe sale de la línea del estado de cuenta ya registrada."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Lo que cobró el banco",
+        "e": "El importe de la nota de débito bancaria de esa devolución."
+      },
+      {
+        "k": "b",
+        "l": "Una tarifa fija de la empresa",
+        "e": "Un parámetro; escriba el monto en el comentario."
+      },
+      {
+        "k": "c",
+        "l": "Lo digita quien registra la devolución",
+        "e": "Con motivo."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "backend/rules/BR-SAL.md:218",
+      "backend/usecase/UseCase-SAL.md:26",
+      "backend/usecase/UseCase-SAL.md:2323",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:268"
+    ],
+    "why_en": "Follows a-36: sets the amount of the non-fiscal fee note and makes it a collectible receivable; without it the note cannot be designed."
+  },
+  {
+    "increment": "15",
+    "section": "Cotizaciones",
+    "title": "¿Qué lleva una cotización y a quién se hace?",
+    "rules": [
+      "BR-SAL-006",
+      "BR-NUM-002"
+    ],
+    "facts": [
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "No hay cotizaciones; ahora entran al alcance (respuesta Q2, 06/12/2026)."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "Cliente escrito a mano, descripción y un total estimado; sin líneas ni vigencia. Número COT-000001, estado ABIERTA y «Convertir a venta», que solo la marca CONVERTIDA."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción b: una cotización con líneas puede convertirse en venta sin volver a digitar, y un prospecto aún no aprobado como cliente también recibe precios."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Cliente, descripción y total estimado",
+        "e": "Como el prototipo; sin líneas."
+      },
+      {
+        "k": "b",
+        "l": "Cliente registrado o prospecto, con líneas, descuento y vigencia",
+        "e": "Artículos del catálogo con precio, descuento y días de vigencia; se imprime en PDF para enviarla."
+      },
+      {
+        "k": "c",
+        "l": "Solo clientes aprobados, con líneas y vigencia",
+        "e": "Sin prospectos."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "docs/prototype2/ASTRA_V136.html:3080",
+      "docs/prototype2/ASTRA_V136.html:3081",
+      "docs/prototype2/ASTRA_V136.html:3082",
+      "backend/usecase/UseCase-SAL.md:29",
+      "backend/usecase/UseCase-SAL.md:348",
+      "/Users/mauricioflores/.claude/plans/v136-parity-plan.md:158"
+    ],
+    "why_en": "Quotes are now in scope; this decides whether they are a free-text note (V136) or a priced document with lines, validity and prospects."
+  },
+  {
+    "increment": "15",
+    "section": "Cotizaciones",
+    "title": "Al convertir una cotización en venta, ¿qué precio se usa y puede facturarse por partes?",
+    "rules": [
+      "BR-SAL-006",
+      "BR-INV-006",
+      "BR-SAL-004"
+    ],
+    "facts": [
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "Una venta toma el precio de la escala del artículo o el que escribe el vendedor; el límite de crédito se revisa al emitir."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "Convertir solo cambia el estado; un aviso dice que en producción las líneas se copiarán a la orden o venta."
+      },
+      {
+        "dt": "Condición",
+        "dd": "Un prospecto tendría que registrarse y aprobarse como cliente antes de facturarle (BR-CLI)."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción a: respeta lo ofrecido al cliente mientras la cotización está vigente y la venta sigue con todas sus validaciones."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Se copian las líneas a una venta nueva, con los precios cotizados si está vigente",
+        "e": "Una cotización da una venta; el vendedor puede ajustar antes de emitir."
+      },
+      {
+        "k": "b",
+        "l": "Se copian las líneas y se recalculan con el precio del día",
+        "e": "La cotización solo ahorra la digitación."
+      },
+      {
+        "k": "c",
+        "l": "Varias ventas parciales hasta facturar todo lo cotizado",
+        "e": "La cotización lleva lo pendiente por facturar."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "docs/prototype2/ASTRA_V136.html:3082",
+      "backend/rules/BR-SAL.md:58",
+      "backend/rules/BR-SAL.md:38"
+    ],
+    "why_en": "Decides the quote-to-sale conversion: frozen quoted prices or current ones, and one or several sales per quote."
+  },
+  {
+    "increment": "15",
+    "section": "Estados de cuenta",
+    "title": "Estado de cuenta del cliente y del proveedor: ¿qué muestra y cómo se entrega?",
+    "rules": [
+      "BR-SAL-021",
+      "BR-PAY-007"
+    ],
+    "facts": [
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "Hay antigüedad de saldos de clientes y de proveedores a una fecha, y la ficha del cliente lista sus cobros; no hay estado de cuenta. Ahora entra al alcance (Q2, 06/12/2026)."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "Solo el del proveedor: todos sus movimientos (fecha, tipo, documento, pago, factura, saldo corrido) en una pestaña de su ficha, con «PDF / Imprimir»; el CSV está deshabilitado."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción b: un rango de fechas con saldo inicial cuadra con la antigüedad y con el mayor, y es lo que un cliente pide para conciliar."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Todos los movimientos con saldo corrido",
+        "e": "Como el prototipo, en la ficha, imprimible."
+      },
+      {
+        "k": "b",
+        "l": "Rango de fechas: saldo inicial, movimientos, saldo final y documentos abiertos",
+        "e": "Facturas, cobros o pagos, notas y cheques devueltos; PDF y CSV."
+      },
+      {
+        "k": "c",
+        "l": "Lo anterior y envío por correo al cliente desde BBA CORE",
+        "e": "Con el correo saliente que ya existe."
+      },
+      {
+        "k": "d",
+        "l": "Solo los documentos abiertos con su antigüedad",
+        "e": "Sin movimientos pagados."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "docs/prototype2/ASTRA_V136.html:6188",
+      "docs/prototype2/ASTRA_V136.html:6271",
+      "backend/usecase/UseCase-SAL.md:24",
+      "backend/rules/BR-SAL.md:208",
+      "/Users/mauricioflores/.claude/plans/v136-parity-plan.md:158"
+    ],
+    "why_en": "Statements of account are now in scope; this sets their content (period with opening balance or open items) and delivery."
+  },
+  {
+    "increment": "15",
+    "section": "Notas de crédito y débito",
+    "title": "Una nota de crédito por devolución de mercadería: ¿regresa existencias?",
+    "rules": [
+      "BR-SAL-002",
+      "BR-SAL-003",
+      "BR-INV-013"
+    ],
+    "facts": [
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "No hay notas. La anulación de una venta regresa las existencias al costo con que salieron (BR-INV-013)."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "La nota fiscal es solo un importe: reparte base e IVA en proporción al total. Solo una anulación total marcada «regresar inventario» devuelve todas las líneas al costo de salida; la nota de socios nunca mueve existencias."
+      },
+      {
+        "dt": "Fuera de esta pregunta",
+        "dd": "El flujo y la aprobación de las notas (conflicto #6, a-05) y su cuenta se proponen aparte."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción b: en una tienda se devuelven artículos sueltos; sin cantidades, el inventario y el costo de ventas quedan altos."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Solo importe; existencias solo en anulación total marcada",
+        "e": "Como el prototipo."
+      },
+      {
+        "k": "b",
+        "l": "Por línea, con la cantidad devuelta",
+        "e": "Regresa esa cantidad a la sucursal al costo con que salió y revierte su costo de venta."
+      },
+      {
+        "k": "c",
+        "l": "Solo importe, nunca existencias",
+        "e": "La mercadería devuelta entra por otro documento."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "docs/prototype2/ASTRA_V136.html:3474",
+      "docs/prototype2/ASTRA_V136.html:4165",
+      "backend/rules/BR-SAL.md:18",
+      "backend/rules/BR-SAL.md:28",
+      "backend/usecase/UseCase-SAL.md:363"
+    ],
+    "why_en": "A 7c design point independent of conflict #6: whether a credit note can carry returned quantities that move stock and reverse cost of sales."
+  },
+  {
+    "increment": "15",
+    "section": "Notas de crédito y débito",
+    "title": "Nota de crédito sobre una venta ya pagada: ¿qué recibe el cliente?",
+    "rules": [
+      "BR-SAL-002",
+      "BR-SAL-017",
+      "BR-POS-005"
+    ],
+    "facts": [
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "Un cobro nunca deja saldo a favor; los anticipos de clientes solo entran con su factura (R2). Una venta de contado no deja cuenta por cobrar."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "En crédito baja el saldo y nunca bajo cero (lo que sobra se pierde); en contado abona caja o banco, es decir, devuelve el dinero sin registrar a quién ni de dónde."
+      },
+      {
+        "dt": "Fuera de esta pregunta",
+        "dd": "Quién autoriza la nota y su cuenta (a-05, conflicto #6)."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción a: el dinero que sale queda en un documento con su forma de pago, y en caja dentro del turno que lo entrega."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Devolución de dinero registrada",
+        "e": "En efectivo desde el turno de caja abierto, o por transferencia o cheque con un pago aprobado."
+      },
+      {
+        "k": "b",
+        "l": "Saldo a favor aplicable a compras futuras",
+        "e": "Sin devolver dinero; requiere un saldo a favor del cliente."
+      },
+      {
+        "k": "c",
+        "l": "Solo sobre el saldo pendiente",
+        "e": "Una venta pagada no admite nota de crédito por más de lo que se debe."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "docs/prototype2/ASTRA_V136.html:3474",
+      "docs/prototype2/ASTRA_V136.html:4171",
+      "backend/rules/BR-SAL.md:168",
+      "backend/rules/BR-POS.md:48",
+      "backend/usecase/UseCase-SAL.md:426",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:248"
+    ],
+    "why_en": "A 7c design point independent of conflict #6: how the credited amount reaches the customer when nothing is owed (refund through the till or a payment, or a credit balance)."
+  },
+  {
+    "increment": "15",
+    "section": "Perfiles de ventas",
+    "title": "¿Quién es la «otra persona» en la tienda: un perfil de supervisor nuevo o los perfiles de ventas actuales?",
+    "rules": [
+      "BR-APR-007",
+      "BR-POS-007",
+      "BR-POS-008"
+    ],
+    "facts": [
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "Perfiles de ventas: VENTAS_AUX (emite), VENTAS_REV y COM_GER (revisan y aprueban clientes) y CAJERO. Los permisos «revisar venta» y «aprobar venta» existen y no controlan nada. Revisar un arqueo pide «leer caja» y «operar caja»: hoy solo CONTADOR, TESORERIA y ADMIN los tienen."
+      },
+      {
+        "dt": "Lo que lo vuelve urgente",
+        "dd": "Con límite Q0 (c-43) todo arqueo con diferencia espera a otra persona, y el cambio de precio en caja pide un supervisor (c-41); en la tienda no hay contador."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "Los tres perfiles de ventas existen; no hay supervisor de tienda."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción a: un supervisor en la sucursal revisa arqueos y autoriza en caja sin dar a la tienda permisos de contabilidad."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Nuevo perfil «Supervisor de tienda»",
+        "e": "Revisa arqueos, cierra turnos huérfanos y autoriza en caja; VENTAS_REV y COM_GER siguen con clientes."
+      },
+      {
+        "k": "b",
+        "l": "COM_GER hace de supervisor",
+        "e": "Recibe los permisos de caja y usa «aprobar venta»."
+      },
+      {
+        "k": "c",
+        "l": "Sin perfil nuevo",
+        "e": "Las revisiones siguen en Contabilidad y Tesorería; se quitan los permisos de venta sin uso."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "backend/PERMISSIONS.md:242",
+      "backend/PERMISSIONS.md:243",
+      "backend/PERMISSIONS.md:249",
+      "backend/PERMISSIONS.md:253",
+      "backend/PERMISSIONS.md:259",
+      "backend/PERMISSIONS.md:191",
+      "backend/rules/BR-POS.md:68",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:262",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:264"
+    ],
+    "why_en": "Sets which profile performs the second-person controls at the store (cash reviews, orphaned closes, till authorisations) and what becomes of the unused sale.review/sale.approve codes."
+  },
+  {
+    "increment": "16",
+    "section": "Moneda extranjera",
+    "title": "Además de las importaciones, ¿qué documentos pueden ir en dólares?",
+    "rules": [
+      "BR-INT-003",
+      "BR-TRE-002"
+    ],
+    "facts": [
+      {
+        "dt": "Lo ya decidido",
+        "dd": "c-47 (b): moneda, monto original y tipo de cambio por línea, importe contable en quetzales. a-49 (a): el saldo del proveedor del exterior queda fijo en quetzales."
+      },
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "Todo en quetzales: las cuentas bancarias solo admiten GTQ y una venta es GTQ."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "La factura de venta tiene «Moneda del documento» GTQ o USD, según la moneda del cliente, contabilizada en quetzales con el tipo del día. Tesorería lista cuentas en dólares pero solo trabaja en quetzales."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción a: nada en los registros dice que ASTRA facture o tenga cuentas en dólares; lo demás se agrega cuando aparezca el primer caso."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Solo compras del exterior e importaciones",
+        "e": "Ventas y bancos siguen en quetzales."
+      },
+      {
+        "k": "b",
+        "l": "También facturas de venta en USD",
+        "e": "Como el prototipo; saldo del cliente fijo en quetzales, como a-49."
+      },
+      {
+        "k": "c",
+        "l": "También cuentas bancarias en USD",
+        "e": "Con remedición de saldos al tipo de cada operación (a-27 b)."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "docs/prototype2/ASTRA_V136.html:7661",
+      "docs/prototype2/ASTRA_V136.html:7663",
+      "backend/rules/BR-TRE.md:21",
+      "backend/rules/BR-INT.md:26",
+      "backend/usecase/UseCase-SAL.md:9",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:81",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+    ],
+    "why_en": "Bounds the foreign-currency work of increment 16: imports only, or also USD sales (V136) and USD bank accounts with remeasurement."
+  },
+  {
+    "increment": "16",
+    "section": "Importaciones",
+    "title": "La factura comercial del exterior llega antes que la DUCA: ¿con qué tipo de cambio se registra?",
+    "rules": [
+      "BR-INT-003",
+      "BR-INV-001"
+    ],
+    "facts": [
+      {
+        "dt": "Lo ya decidido",
+        "dd": "a-48 (c): tipo de referencia de Banguat a la fecha de la DUCA, consultado. a-49 (a): saldo del proveedor fijo en quetzales, sin diferencial cambiario."
+      },
+      {
+        "dt": "Qué dice el manual",
+        "dd": "Al registrar la factura comercial: cargo 112040105 Cuentas por liquidar y abono 211010105 Proveedores importaciones, antes de recibir la mercadería; un solo tipo para el expediente (ej. Q7.85) (MT-CO-01/02 p.9 y p.11, V135)."
+      },
+      {
+        "dt": "El problema",
+        "dd": "Si la factura usa el tipo de su fecha y el costo el de la DUCA, la cuenta transitoria no cuadra al cierre, y a-49 no deja registrar la diferencia como diferencial cambiario."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción a: un solo tipo para la deuda y el costo, sin diferencia, que es lo que piden a-48 y a-49 juntos."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Se registra al llegar la DUCA, con el tipo de la DUCA",
+        "e": "Mientras tanto queda en el expediente sin partida."
+      },
+      {
+        "k": "b",
+        "l": "Tipo provisional de su fecha, ajustado al de la DUCA",
+        "e": "El ajuste cambia la deuda y el costo, nunca el diferencial."
+      },
+      {
+        "k": "c",
+        "l": "Tipo de su fecha y se queda así",
+        "e": "La DUCA usa el suyo solo para sus impuestos; la diferencia queda en el costo."
+      }
+    ],
+    "addressee": "contabilidad",
+    "sources": [
+      "backend/rules/BR-INT.md:26",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270",
+      "docs/prototype2/BBA_CORE_Manual_Tecnico_04_Compras_e_Importaciones_V135 (1).pdf (MT-CO-01/02 p.9, p.11)"
+    ],
+    "why_en": "Follows a-48 (c) and a-49 (a): the commercial invoice usually precedes the DUCA, so its posting rate must be fixed or the transit account will not clear at close."
+  },
+  {
+    "increment": "16",
+    "section": "Importaciones",
+    "title": "¿Cómo se paga la DUCA (aranceles e IVA de importación)?",
+    "rules": [
+      "BR-PAY-017",
+      "BR-PAY-018"
+    ],
+    "facts": [
+      {
+        "dt": "Lo ya decidido",
+        "dd": "a-53 (a): la DUCA es un documento propio con IVA crédito, en el libro de compras. a-54 (a): se cierra la importación con los gastos registrados y pagados."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "La aduana es un proveedor (IMP86-ADUANA); la DUCA queda por pagar y se paga con un pago por BancaSAT."
+      },
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "Todo pago a un tercero es un pago de proveedor con aprobación (BR-PAY-017)."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción a: usa el pago con aprobación y la referencia única que ya existen, y el saldo de la DUCA prueba que está pagada al cerrar."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Por pagar a SAT y pagada con un pago aprobado (BancaSAT)",
+        "e": "Como el prototipo."
+      },
+      {
+        "k": "b",
+        "l": "Registrada ya pagada desde una cuenta bancaria",
+        "e": "Un paso: se paga al declarar, sin aprobación aparte."
+      },
+      {
+        "k": "c",
+        "l": "La paga el agente aduanero y la cobra en su factura",
+        "e": "Los impuestos llegan como reembolso en la factura del agente."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "docs/prototype2/ASTRA_V136.html:14025",
+      "docs/prototype2/ASTRA_V136.html:14384",
+      "backend/rules/BR-PAY.md:163",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+    ],
+    "why_en": "Decides whether the DUCA is a payable to SAT settled through approved supplier payments (V136) or a one-step paid document; it drives the close's 'paid' check (a-54 a)."
+  },
+  {
+    "increment": "16",
+    "section": "Importaciones",
+    "title": "El cierre de una importación: ¿lo hace quien la preparó o lo aprueba otra persona?",
+    "rules": [
+      "BR-APR-007",
+      "BR-INV-009",
+      "BR-INV-011"
+    ],
+    "facts": [
+      {
+        "dt": "Lo ya decidido",
+        "dd": "c-37 (a): una importación cerrada no se revierte; se corrige con un documento nuevo. a-54 (a): existencias con la fecha del cierre."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "Cualquiera con acceso a la pantalla cierra; queda solo el evento CIERRE_IMPORTACION en la bitácora."
+      },
+      {
+        "dt": "Qué dice el manual",
+        "dd": "El cierre es una sola transacción irreversible por la vía ordinaria: partida IM, Kardex y mayor auxiliar (MT-CO-01/02 p.12, PROPUESTA)."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción b: el cierre fija el costo de todo el embarque y no se deshace; un segundo par de ojos es barato frente a un error que solo se corrige con otro documento."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Lo cierra quien tiene el permiso",
+        "e": "Como el prototipo."
+      },
+      {
+        "k": "b",
+        "l": "Lo aprueba otra persona",
+        "e": "Quien preparó la cédula no puede cerrarla."
+      },
+      {
+        "k": "c",
+        "l": "Otra persona solo sobre un monto",
+        "e": "Escriba el monto en el comentario."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "docs/prototype2/ASTRA_V136.html:15187",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:86",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270",
+      "docs/prototype2/BBA_CORE_Manual_Tecnico_04_Compras_e_Importaciones_V135 (1).pdf (MT-CO-01/02 p.12)"
+    ],
+    "why_en": "Decides segregation of duties on the irreversible import close that posts inventory and stock."
+  },
+  {
+    "increment": "16",
+    "section": "Importaciones",
+    "title": "Un gasto de importación que llega después del cierre, cuando parte de la mercadería ya se vendió: ¿a dónde va?",
+    "rules": [
+      "BR-INV-001",
+      "BR-SAL-015"
+    ],
+    "facts": [
+      {
+        "dt": "Lo ya decidido",
+        "dd": "c-37 (a): la importación cerrada se corrige con un documento nuevo. a-50 (a): los gastos se reparten por valor."
+      },
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "El costo es promedio ponderado por sucursal (BR-INV-001)."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "Exige gastos liquidados antes de cerrar; no tiene corrección posterior."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción b: lo vendido ya pasó a costo de ventas; cargar todo al inventario infla el costo de lo que queda."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Todo al inventario de los artículos",
+        "e": "Sube el costo promedio de lo que queda en existencia."
+      },
+      {
+        "k": "b",
+        "l": "Se reparte entre existencia y costo de ventas",
+        "e": "En proporción a lo que queda y a lo ya vendido de cada artículo."
+      },
+      {
+        "k": "c",
+        "l": "Al gasto del período",
+        "e": "No toca el inventario."
+      }
+    ],
+    "addressee": "contabilidad",
+    "sources": [
+      "backend/rules/BR-INV.md:5",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270",
+      "docs/prototype2/BBA_CORE_Manual_Tecnico_04_Compras_e_Importaciones_V135 (1).pdf (MT-CO-01/02 p.12)"
+    ],
+    "why_en": "Follows c-37 (a): the correcting document needs an allocation rule for costs that arrive after part of the goods were sold."
+  },
+  {
+    "increment": "17",
+    "section": "Consumo interno",
+    "title": "¿El consumo interno necesita la autorización de otra persona?",
+    "rules": [
+      "BR-INV-017",
+      "BR-INV-005",
+      "BR-APR-007"
+    ],
+    "facts": [
+      {
+        "dt": "Lo ya decidido",
+        "dd": "c-24 (c): se registra, con la cuenta que se elija al registrar, sin cuenta predeterminada."
+      },
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "Un artículo tiene la marca «consumo»; un traslado entre sucursales lo autoriza otra persona (c-08 a)."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "Solo la marca en la ficha; la salida «pendiente en esta ficha» (MT-IN-01 p.5)."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción b: es la única salida de existencias sin venta ni destino; con la misma regla del traslado, nadie saca mercadería solo."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Se registra con permiso",
+        "e": "Sale de existencias al guardar."
+      },
+      {
+        "k": "b",
+        "l": "Otra persona lo autoriza",
+        "e": "Como un traslado: solicitud y autorización; sale al autorizar."
+      },
+      {
+        "k": "c",
+        "l": "Otra persona solo sobre un monto",
+        "e": "Escriba el monto en el comentario."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "backend/rules/BR-INV.md:45",
+      "backend/rules/BR-INV.md:156",
+      "backend/usecase/UseCase-INV.md:234",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270",
+      "docs/prototype2/BBA_CORE_Manual_Tecnico_02_Inventarios_V135.pdf (MT-IN-01 p.5)"
+    ],
+    "why_en": "Follows c-24 (c): decides whether a stock exit without a sale is a one-person write or an approval-engine subject like transfers."
+  },
+  {
+    "increment": "17",
+    "section": "Reabastecimiento",
+    "title": "Reporte de reabastecimiento: ¿cuánto sugiere comprar?",
+    "rules": [
+      "BR-INV-004"
+    ],
+    "facts": [
+      {
+        "dt": "Lo ya decidido",
+        "dd": "c-39 (a): los tres reportes de compras ahora. BR-INV-004 (marca de existencia baja por sucursal) no cambia."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "Lista los bienes con existencia + pendiente de recibir de órdenes aprobadas por debajo del mínimo, y sugiere lo que falta para llegar al mínimo. No genera órdenes."
+      },
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "La ficha guarda «cobertura deseada (días)», que nada lee todavía."
+      },
+      {
+        "dt": "Qué dice el manual",
+        "dd": "Mínimo y cobertura deseada en días en la ficha; «Por reabastecer» no genera la orden (MT-IN-01 p.4 y p.10, V135)."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción b: da uso a la cobertura ya capturada y sugiere según lo que realmente se vende."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Hasta el mínimo",
+        "e": "Como el prototipo."
+      },
+      {
+        "k": "b",
+        "l": "Para cubrir los días de cobertura",
+        "e": "Venta diaria promedio de los últimos 90 días × días de cobertura, menos existencia y pendiente."
+      },
+      {
+        "k": "c",
+        "l": "Hasta un máximo por sucursal",
+        "e": "Un dato nuevo en la ficha."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "docs/prototype2/ASTRA_V136.html:13671",
+      "docs/prototype2/ASTRA_V136.html:13674",
+      "backend/rules/BR-INV.md:35",
+      "backend/usecase/UseCase-INV.md:164",
+      "docs/prototype2/BBA_CORE_Manual_Tecnico_02_Inventarios_V135.pdf (MT-IN-01 p.4, p.10)"
+    ],
+    "why_en": "Sets the replenishment report's suggested quantity; option b gives the stored coverage days their first reader."
+  },
+  {
+    "increment": "17",
+    "section": "Notas recibidas de proveedores",
+    "title": "Una nota de crédito o débito recibida de un proveedor (NCRE, NDEB): ¿qué hace?",
+    "rules": [
+      "BR-INT-005",
+      "BR-PAY-013",
+      "BR-INV-012"
+    ],
+    "facts": [
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "La importación de DTE de SAT las deja como excepción (NOTE_NOT_SUPPORTED) y la factura de proveedor no las admite."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "Notas de socios por importe contra la factura, sin existencias."
+      },
+      {
+        "dt": "Fuera de esta pregunta",
+        "dd": "Las notas que emite ASTRA a sus clientes (conflicto #6, a-05)."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción b: la devolución al proveedor es el caso frecuente de una nota de crédito de mercadería; sin cantidades el inventario queda alto."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "Solo importe, contra la factura que cita",
+        "e": "La NCRE baja su saldo pendiente y la NDEB lo sube; si ya está pagada, queda saldo a favor para la siguiente factura del proveedor."
+      },
+      {
+        "k": "b",
+        "l": "Lo anterior y devolución por línea",
+        "e": "Con la cantidad devuelta; las existencias salen al costo con que entraron."
+      },
+      {
+        "k": "c",
+        "l": "Solo mientras la factura tenga saldo",
+        "e": "Sobre una factura pagada se rechaza; el proveedor devuelve el dinero aparte."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "backend/usecase/UseCase-INT.md:66",
+      "backend/rules/BR-INT.md:36",
+      "docs/prototype2/ASTRA_V136.html:4165"
+    ],
+    "why_en": "Defines received supplier notes (now an import exception): effect on the payable, a credit balance on paid invoices, and stock for returns."
+  },
+  {
+    "increment": "17",
+    "section": "IDP en combustibles",
+    "title": "¿Qué cuenta recibe el IDP de las compras de combustible?",
+    "rules": [
+      "BR-TAX-024",
+      "BR-COA-007"
+    ],
+    "facts": [
+      {
+        "dt": "Lo ya decidido",
+        "dd": "a-13 (a): el IDP va a una cuenta propia, aparte del costo del combustible."
+      },
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "Un DTE recibido con IDP es una excepción y no se registra hasta que la cuenta exista."
+      },
+      {
+        "dt": "Catálogo V41",
+        "dd": "No tiene cuenta de IDP. Están 612010129 Combustibles y lubricantes y 612010128 Impuestos y contribuciones."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "Usa cuentas antiguas de 4 dígitos: muestra 6109 y registra 6115."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción b: separa el IDP de otros impuestos sin mezclarlo con el combustible, como pide a-13."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "612010128 Impuestos y contribuciones",
+        "e": "Cuenta existente del catálogo."
+      },
+      {
+        "k": "b",
+        "l": "Una subcuenta nueva «IDP sobre combustibles» bajo 6120101",
+        "e": "Escriba el código en el comentario."
+      },
+      {
+        "k": "c",
+        "l": "Otra cuenta",
+        "e": "Escríbala en el comentario."
+      }
+    ],
+    "addressee": "contabilidad",
+    "sources": [
+      "backend/rules/BR-TAX.md:243",
+      "backend/usecase/UseCase-INT.md:37",
+      "db/seeds/data/chart_of_accounts_v41.csv",
+      "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:266"
+    ],
+    "why_en": "Names the account a-13 (a) left blank; without it received fuel DTEs with IDP stay exceptions."
+  },
+  {
+    "increment": "17",
+    "section": "Gastos sin factura",
+    "title": "Gastos sin factura de proveedor: ¿de dónde se pagan y quién los aprueba?",
+    "rules": [
+      "BR-TRE-004",
+      "BR-TRE-005",
+      "BR-PAY-017"
+    ],
+    "facts": [
+      {
+        "dt": "Hoy en BBA CORE",
+        "dd": "Todo gasto entra por factura de proveedor. El efectivo de caja solo sale a un banco por depósito de un turno (BR-TRE-005), y retiros y cheques son pagos con aprobación (BR-TRE-004). Ahora entran al alcance (Q6, 06/12/2026)."
+      },
+      {
+        "dt": "En el prototipo V136",
+        "dd": "«Gastos y servicios»: concepto, monto y cuenta de gasto o costo; se paga en efectivo (Caja) o por transferencia (Banco), número GAS, sin aprobación, sin IVA ni beneficiario."
+      },
+      {
+        "dt": "Recomendación",
+        "dd": "Opción c: los gastos menores sin factura son de caja chica; un fondo con responsable no rompe la regla de que el efectivo de caja solo se deposita."
+      }
+    ],
+    "options": [
+      {
+        "k": "a",
+        "l": "De caja o banco, sin aprobación",
+        "e": "Como el prototipo."
+      },
+      {
+        "k": "b",
+        "l": "Solo desde banco, como un pago aprobado",
+        "e": "Con beneficiario y aprobación de otra persona; sin IVA."
+      },
+      {
+        "k": "c",
+        "l": "Desde un fondo de caja chica",
+        "e": "Un responsable registra cada gasto con su comprobante; el fondo se repone con un pago aprobado."
+      }
+    ],
+    "addressee": "mauricio",
+    "sources": [
+      "docs/prototype2/ASTRA_V136.html:1553",
+      "docs/prototype2/ASTRA_V136.html:2440",
+      "docs/prototype2/ASTRA_V136.html:4273",
+      "docs/prototype2/ASTRA_V136.html:13725",
+      "backend/rules/BR-TRE.md:38",
+      "backend/rules/BR-TRE.md:48",
+      "/Users/mauricioflores/.claude/plans/v136-parity-plan.md:164"
+    ],
+    "why_en": "Expenses without an invoice are now in scope; V136 pays them from the till or bank with no approval, which BR-TRE-004/005 forbid, so the funding route and control must be chosen."
+  }
+]

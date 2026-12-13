@@ -1,0 +1,212 @@
+c-48 [14] ¿Aprueba como provisionales los valores del ISR: retención a proveedores por factura y deducción de sueldos según la ley?
+   -> a) Valor provisional propuesto: retención por factura y las cifras de la ley vigente — Retención a proveedores por factura (umbral Q2,500.00, 5 % y 7 %); deducción de sueldos con las cifras de BR-TAX-012 como parámetros con fecha, la de 2027 como fórmula de doce salarios mínimos.
+c-49 [14] ¿Qué cuentas pueden usar las líneas de ajuste de un pago, como valor provisional?
+   -> a) Valor provisional propuesto: cualquier cuenta imputable activa, salvo las controladas y los grupos de caja, cobros, inventarios y pasivos — Como el prototipo, pero editable: se excluyen las cuentas controladas de BR-TRE-005 y los grupos 111, 112, 113, 211, 221 y 231; 112040101 solo para compensar con el mismo proveedor.
+c-50 [14] ¿Cómo registra BBA CORE una retención del procesador de tarjetas mientras el contador no responde?
+   -> a) Valor provisional propuesto: un campo «IVA retenido» en la liquidación, editable, que puede ser Q0.00 — Se sugiere el 15 % del IVA incluido en el bruto; quien registra lo corrige con la constancia del procesador. Se debita en 112020106 «IVA Retenciones» por un rol nuevo compartido con a-39; neto = bruto − comisión − IVA retenido. Sin ISR.
+c-51 [15] ¿Aprueba un solo flujo de notas de crédito y débito como valor provisional del conflicto 6?
+   -> b) Como el prototipo desde la venta: el flujo fiscal (BR-SAL-002) — La nota parcial se contabiliza al emitirla, sin aprobación; solo la anulación total pasa por solicitud, autorización y contabilización.  <<< NOT RECOMMENDED (rec a)
+c-52 [15] ¿Qué cuentas reciben el faltante y el sobrante del arqueo, como valor provisional?
+   -> a) Valor provisional propuesto: 112040111 «Faltantes de caja por cobrar (provisional)» y 421010105 «Sobrantes de caja (provisional)» — Subcuentas propias bajo 1120401 «OTRAS CUENTAS POR COBRAR» y 4210101 «INGRESOS VARIOS».
+c-53 [17] ¿Qué código lleva la cuenta «Ajuste de inventario de mermas y regalías», como valor provisional?
+   -> a) Valor provisional propuesto: 612010160 «Ajuste de inventario de mermas y regalías (provisional)» — Subcuenta propia bajo 6120101 «GASTOS DE OPERACIÓN», nombrada por un rol nuevo del sistema; recibe faltantes y sobrantes.
+c-54 [17] ¿Cómo deja BBA CORE fuera del registro masivo un DTE que es un activo fijo, como valor provisional?
+   -> a) Valor provisional propuesto: excluir del masivo las filas de un proveedor cuya compra habitual es «Activo» o cuya cuenta de débito es de activo (familia 1) — Esas filas no quedan listas para el masivo y se registran una por una.
+c-55 [20] ¿Quién es el revisor laboral? (no hay valor que proponer)
+   -> a) Valor provisional propuesto: ninguno; se pide el nombre al diseñar la nómina — Los parámetros laborales quedan con revisor «pendiente» hasta entonces.
+c-56 [22] ¿Aprueba este procedimiento de partida de cierre anual como valor provisional?
+   -> a) Valor provisional propuesto: partida CI generada al 31/12 en diciembre, con el neto a 311040101 — Como se describe arriba; el traslado a 311020101 «Resultados Acumulados» o a 311040102 «Ganacia periodo anterior» lo hace Contabilidad con una partida manual cuando la asamblea lo decida.
+c-57 [23] Contrato y credenciales de INFILE: ¿cómo se planifica sin ellos? (no hay valor que proponer)
+   -> a) Valor provisional propuesto: ninguno; simulador hasta tener el ambiente de pruebas — Pida a ASTRA el contrato y el acceso de pruebas de INFILE; el conector se construye al recibirlos.
+c-58 [transversal] La Asociación Solidarista: ¿es una entidad legal aparte? (no hay valor que proponer)
+   -> b) Es entidad aparte: crearla como otra empresa ahora — Con su catálogo y sus libros; sus préstamos y ahorros esperan su propio diseño.  <<< NOT RECOMMENDED (rec a)
+c-59 [transversal] Las pruebas de aceptación de los manuales: ¿cómo se usan sin la respuesta del cliente? (no hay valor que proponer)
+   -> a) Valor provisional propuesto: ninguno; las pruebas son una guía cruzada con los casos de prueba de cada incremento — Las que no se cumplan se listan con su motivo al entregar el módulo.
+c-60 [12c] ¿Cuántas presentaciones de compra puede tener un artículo?
+   -> a) Una por artículo, en su ficha — Como el prototipo: la línea toma la presentación y el factor de la ficha y los guarda.
+c-61 [12c] ¿Quién autoriza una factura cuyo precio o cantidad difiere de la orden de compra?
+   -> a) Quien tenga «Aprobar factura de proveedor» — Hoy ADMIN y LOG_GER; nunca quien registró la factura.
+c-62 [12c] Si se rechaza la diferencia de precio o de cantidad, ¿qué pasa con la factura?
+   -> b) Se corrige la orden y se compara otra vez — Cerca del prototipo: Compras cambia la orden, que pasa otra vez por su aprobación, y la factura sigue en espera.  <<< NOT RECOMMENDED (rec a)
+c-64 [12d] ¿Quién fija los precios de venta por sucursal?
+   -> a) Un permiso de precios para ADMIN y FIN_GER — Como el prototipo; los precios base y por escala también pasan a este permiso.
+c-65 [12d] ¿Dónde se aplica el descuento de asociado y cómo se combina con otro descuento?
+   -> c) Solo en la caja — Como el prototipo; una factura de Ventas a un asociado no lo recibe.  <<< NOT RECOMMENDED (rec a)
+c-66 [12d] ¿Cómo autoriza el supervisor un cambio de precio al vender?
+   -> a) En el momento, con el usuario del supervisor — El supervisor escribe su usuario y contraseña en la pantalla de quien vende; la venta sigue y queda quién autorizó y por qué.
+c-68 [12e] ¿Cómo sabe el sistema que una cuenta exige socio?
+   -> a) Una marca con el tipo de socio en cada cuenta — La cuenta se marca de clientes, proveedores o empleados; el socio debe ser de ese tipo.
+c-69 [12e] Una partida manual con socio, ¿cambia el saldo de ese cliente o proveedor?
+   -> c) Solo con un documento de regularización — Cerca del prototipo: una nota de cargo o abono, autorizada por otra persona, cambia el saldo; la partida manual no.  <<< NOT RECOMMENDED (rec a)
+c-70 [12f] ¿Cómo se hace la carga inicial de inventario?
+   -> b) Varias líneas por sucursal, escritas o desde un CSV — Cada artículo sin movimientos en esa sucursal; una partida AP por carga.
+a-59 [12f] En la carga inicial, ¿qué cuentas se pueden elegir de contrapartida y se puede anular?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec b)
+c-71 [13] Cuando llega el cierre forzado, ¿qué pasa con lo que hoy impide cerrar el mes?
+   -> a) Cierra igual y marca el mes «cerrado con pendientes» — Lo que se resuelva después (la anulación de una venta rechazada, la diferencia de una caja) va al mes actual; igual con una verificación que falle; el Centro de control lo muestra hasta resolverse.
+c-72 [13] ¿Qué verificaciones impiden cerrar un mes?
+   -> b) Lo anterior y la verificación de saldos — Además, la última verificación de saldos sin diferencias y ninguna factura esperando autorización de precio o cantidad.
+c-73 [13] ¿Quién recibe el aviso de que el mes anterior debe cerrarse, cuándo y dónde?
+   -> b) Lo anterior y un correo — El día 20 y el último día del mes, a las mismas personas.
+c-74 [13] ¿Cómo se reabre un mes cerrado si solo puede haber dos meses abiertos?
+   -> b) Cualquier mes, por un plazo — Queda abierto hasta que se cierre a mano o, a más tardar, 7 días después; entonces se cierra por la fuerza.
+c-75 [13] Un documento fechado en un mes ya cerrado, ¿se puede anular?
+   -> a) Se anula en el mes actual — La reversión lleva la fecha de hoy; el documento conserva su fecha y los libros muestran la anulación en el mes en que ocurre. Las ventas siguen con nota de crédito (a-12).
+a-60 [13] ¿Diciembre se cierra a la fuerza como los demás meses?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec b)
+c-67 [12d] ¿Qué pasa si un precio de venta queda por debajo del costo promedio?
+   -> a) Como el prototipo: avisar y pedir confirmación al fijar el precio — Queda anotado en el historial de precios.
+c-63 [12c] DTE recibidos registrados en bloque con diferencia de precio o cantidad contra la orden: ¿qué pasa?
+   -> a) Se registra y espera la autorización — Como una factura registrada una a una.
+c-76 [14] Una factura mayor que el saldo del anticipo, o con varios anticipos: ¿qué pasa?
+   -> a) Se rechaza: un solo anticipo que cubra toda la factura — Como el prototipo.  <<< NOT RECOMMENDED (rec b)
+c-77 [14] Si a un anticipo de proveedor le sobra saldo, ¿cómo se liquida?
+   -> a) Queda abierto hasta la próxima factura — Como el prototipo: solo se liquida aplicándolo a facturas; el saldo se ve en el auxiliar.  <<< NOT RECOMMENDED (rec b)
+c-78 [14] ¿Cómo se liquida un anticipo a un empleado (viáticos o fondos para compras)?
+   -> b) Con una liquidación de gastos aprobada por otra persona — Un documento con los comprobantes, cada uno a su cuenta de gasto; el sobrante se deposita.
+a-61 [14] Si un anticipo cubre toda la factura, ¿cómo queda el ISR que se retiene al aplicarlo?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec a)
+c-79 [14] Empleados como beneficiarios: ¿qué controles tienen antes de recibir un pago?
+   -> b) Ficha mínima; otra persona verifica los datos bancarios — Los mismos controles de pago que un proveedor (BR-PAY-015 y BR-PAY-020).
+c-80 [14] ¿Quien prepara el pago puede cambiar el ISR que calcula el sistema?
+   -> b) Sí, con motivo — Como el prototipo; quien aprueba el pago ve el cambio.
+a-62 [14] ¿Qué fecha de vencimiento lleva el ISR retenido a proveedores?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec b)
+c-81 [14] Pago de retenciones de ISR a SAT: ¿qué incluye y quién lo aprueba?
+   -> b) Las de un mes, preparado y aprobado por otra persona — Como un pago a proveedor (BR-PAY-017).
+c-82 [14] Referencia bancaria única (c-28): ¿qué cuenta como repetida?
+   -> c) Como b, pero un cheque propio anulado conserva su número — Como hoy en los pagos.
+c-83 [14] Medios de pago: ¿cuáles quedan y para qué sirve BancaSAT?
+   -> b) Los mismos, con BancaSAT solo para pagos a SAT — Retenciones, IVA de importación e impuestos; nunca a un proveedor.
+c-84 [14] Compensación con un proveedor: ¿qué se puede descontar de sus facturas?
+   -> a) Solo lo que el proveedor debe en 112040101 — Como el prototipo: saldos identificados con su socio, como línea del pago.
+c-85 [14] Depósito de caja pendiente: ¿cómo lo confirma Tesorería?
+   -> a) Desde la línea del estado de cuenta — Con la fecha y el monto del banco, conciliado en el mismo acto.
+c-86 [14] Si el banco acreditó otro monto u otra cuenta, ¿qué pasa al confirmar el depósito?
+   -> a) Se confirma lo acreditado y la diferencia se registra en el mismo acto — Faltante o sobrante según a-32; reemplaza las correcciones de hoy.
+c-87 [14] ¿Un depósito de caja sin confirmar impide cerrar el mes?
+   -> c) No lo impide, pero aparece como aviso en las verificaciones del cierre — Lista los depósitos en tránsito con su antigüedad.
+a-63 [14] Anticipo de cliente ya facturado: ¿cómo se factura después la venta?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec a)
+c-88 [14] Retención de IVA que hace un cliente (a-39): ¿cuándo y cómo se registra?
+   -> b) En el cobro en que el cliente la descuenta, una vez por factura — Con número y fecha de constancia; abonos y otros meses permitidos; cliente marcado como agente de retención.
+c-89 [14] La bandeja única de pagos y cobros de Tesorería: ¿qué es?
+   -> a) Una consulta que reúne todo, con enlace a cada documento — Cada documento se crea en su pantalla; cada fila se ve solo con el permiso de su documento.
+c-90 [14] Rubros del flujo de caja: ¿lista fija o catálogo?
+   -> c) Catálogo, y cada cuenta contrapartida se asigna a un rubro — Real y previsto se comparan rubro por rubro.
+c-91 [14] Una factura con retención de ISR que se paga en abonos: ¿qué pasa si el primer abono es menor que el ISR?
+   -> b) Como el prototipo: sin abonos hasta pagar la factura completa — Mientras la factura tenga ISR pendiente.  <<< NOT RECOMMENDED (rec a)
+c-92 [15] Pago mixto en la caja: ¿qué combinaciones y con vuelto o sin vuelto?
+   -> a) Efectivo + tarjeta, suma exacta y sin vuelto — Como el prototipo.
+c-93 [15] Terminales de caja: ¿cuántos turnos puede tener abiertos una terminal?
+   -> a) Un turno abierto por terminal — El cajero elige una terminal libre de su sucursal al abrir; para el cambio de turno, uno cierra y el otro abre.
+c-94 [15] Un faltante de caja se carga al cajero: ¿siempre, o quien revisa puede decidir que lo absorba la empresa?
+   -> b) Quien revisa decide: al cajero o pérdida de la empresa — Con motivo obligatorio y en la bitácora.
+c-95 [15] Cargo al cliente por un cheque devuelto: ¿de cuánto es la nota administrativa?
+   -> a) Lo que cobró el banco — El importe de la nota de débito bancaria de esa devolución.
+c-96 [15] ¿Qué lleva una cotización y a quién se hace?
+   -> b) Cliente registrado o prospecto, con líneas, descuento y vigencia — Artículos del catálogo con precio, descuento y días de vigencia; se imprime en PDF para enviarla.
+c-97 [15] Al convertir una cotización en venta, ¿qué precio se usa y puede facturarse por partes?
+   -> a) Se copian las líneas a una venta nueva, con los precios cotizados si está vigente — Una cotización da una venta; el vendedor puede ajustar antes de emitir.
+c-98 [15] Estado de cuenta del cliente y del proveedor: ¿qué muestra y cómo se entrega?
+   -> b) Rango de fechas: saldo inicial, movimientos, saldo final y documentos abiertos — Facturas, cobros o pagos, notas y cheques devueltos; PDF y CSV.
+c-99 [15] Una nota de crédito por devolución de mercadería: ¿regresa existencias?
+   -> b) Por línea, con la cantidad devuelta — Regresa esa cantidad a la sucursal al costo con que salió y revierte su costo de venta.
+c-100 [15] Nota de crédito sobre una venta ya pagada: ¿qué recibe el cliente?
+   -> a) Devolución de dinero registrada — En efectivo desde el turno de caja abierto, o por transferencia o cheque con un pago aprobado.
+c-101 [15] ¿Quién es la «otra persona» en la tienda: un perfil de supervisor nuevo o los perfiles de ventas actuales?
+   -> a) Nuevo perfil «Supervisor de tienda» — Revisa arqueos, cierra turnos huérfanos y autoriza en caja; VENTAS_REV y COM_GER siguen con clientes.
+c-102 [16] Además de las importaciones, ¿qué documentos pueden ir en dólares?
+   -> a) Solo compras del exterior e importaciones — Ventas y bancos siguen en quetzales.
+a-64 [16] La factura comercial del exterior llega antes que la DUCA: ¿con qué tipo de cambio se registra?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec a)
+c-103 [16] ¿Cómo se paga la DUCA (aranceles e IVA de importación)?
+   -> a) Por pagar a SAT y pagada con un pago aprobado (BancaSAT) — Como el prototipo.
+c-104 [16] El cierre de una importación: ¿lo hace quien la preparó o lo aprueba otra persona?
+   -> b) Lo aprueba otra persona — Quien preparó la cédula no puede cerrarla.
+a-65 [16] Un gasto de importación que llega después del cierre, cuando parte de la mercadería ya se vendió: ¿a dónde va?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec b)
+c-105 [17] ¿El consumo interno necesita la autorización de otra persona?
+   -> b) Otra persona lo autoriza — Como un traslado: solicitud y autorización; sale al autorizar.
+c-106 [17] Reporte de reabastecimiento: ¿cuánto sugiere comprar?
+   -> b) Para cubrir los días de cobertura — Venta diaria promedio de los últimos 90 días × días de cobertura, menos existencia y pendiente.
+c-107 [17] Una nota de crédito o débito recibida de un proveedor (NCRE, NDEB): ¿qué hace?
+   -> b) Lo anterior y devolución por línea — Con la cantidad devuelta; las existencias salen al costo con que entraron.
+a-66 [17] ¿Qué cuenta recibe el IDP de las compras de combustible?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec b)
+c-108 [17] Gastos sin factura de proveedor: ¿de dónde se pagan y quién los aprueba?
+   -> c) Desde un fondo de caja chica — Un responsable registra cada gasto con su comprobante; el fondo se repone con un pago aprobado.
+c-109 [18] ¿Cuándo se puede inactivar una cuenta contable?
+   -> c) Saldo cero en cuentas de balance; las de resultados en cualquier momento — Activo, pasivo y patrimonio piden saldo cero; ingresos, costos y gastos no.
+c-110 [18] Presupuesto por cuenta (sigue a c-46 b): ¿cómo se captura y cómo se reparte por mes?
+   -> b) Monto anual en la ficha y reparto mensual editable — Por defecto doce partes iguales; en «Presupuestos» se ajusta mes a mes y la suma debe dar el monto anual.
+c-111 [18] Presupuesto: ¿se aprueba y queda congelado?
+   -> b) Aprobación de otra persona y versiones — El aprobado queda congelado; un cambio es una versión nueva que también se aprueba; se ven el original y el modificado.
+c-112 [18] Presupuesto contra real: ¿dónde se muestra?
+   -> b) El reporte, Junta directiva y la gráfica mensual — Además, la tarjeta «Presupuesto ingresos» con su variación y la serie de presupuesto junto a ventas y resultado.
+c-113 [18] Comparativos (sigue a c-44 c): ¿en qué estados y con qué columnas?
+   -> a) Balance general y estado de resultados — Columna del período elegido y variación en Q y en %; «Sin datos» cuando ese período no tiene movimientos.
+c-114 [18] Estado de flujo de efectivo y flujo de caja de Tesorería: ¿uno o dos?
+   -> a) Dos pantallas con el mismo efectivo — El estado por actividad y mes con los estados financieros; la planeación en Tesorería; ambos sobre caja y bancos.
+a-67 [18] Estado de flujo de efectivo: ¿cómo se clasifica cada movimiento por actividad?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec a)
+c-115 [18] Rentabilidad por cliente: ¿qué costos se cargan a cada cliente?
+   -> b) Como el prototipo: un centro de costo por cliente — Los costos directos se cargan al centro de costo del cliente o de sus puestos; luego gastos administrativos asignados, utilidad operativa y margen con semáforo de 18 % y 10 %.
+c-116 [18] Rentabilidad por cliente: ¿se construye antes o después de la nómina?
+   -> b) Después de la nómina — Se construye con el incremento 20 o 21, cuando cada cliente tiene el costo de sus guardias.
+c-117 [18] Panel de Control y Gerencia: ¿páginas propias o dentro de Inicio?
+   -> a) Como el prototipo: dos páginas propias — Panel de Control y Gerencia con sus tarjetas; cada cifra se lee de la misma fuente que Inicio.
+c-130 [22] Partida de cierre anual (sigue a c-20 c): ¿quién la genera y quién la aprueba?
+   -> a) La genera el sistema; otra persona la aprueba — Lleva los saldos de ingresos, costos y gastos a resultados; quien tiene el permiso de cierre la pide y otra persona la autoriza.
+c-131 [22] Cierre anual con dos meses abiertos: ¿cuándo se hace y qué pasa con un ajuste posterior?
+   -> a) Se reabre diciembre con aprobación — El cierre anual y sus ajustes se hacen con diciembre reabierto; un ajuste posterior anula la partida de cierre, se registra y se genera otra.
+c-132 [23] Perfil de la empresa: ¿un establecimiento FEL o uno por sucursal?
+   -> c) Lista de establecimientos; cada sucursal apunta a uno — Varias sucursales pueden compartir un establecimiento.
+c-133 [23] Planes de autorización: ¿pantalla de consulta o editable?
+   -> a) Consulta, como el prototipo — Cada documento con sus pasos, el permiso de cada paso, sus montos y la regla de segregación; no se edita.
+c-134 [23] Respaldos: ¿qué puede hacer una empresa desde la aplicación?
+   -> a) Exportar los datos de la empresa — Un archivo con todos sus registros, solo para el administrador y anotado en la bitácora; sin restaurar.
+c-135 [23] Centro de integraciones: ¿enlaces, estado o acciones?
+   -> b) Estado de cada conexión, solo consulta — Ventas pendientes o rechazadas por el certificador, últimos lotes de DTE, últimos estados de cuenta y último tipo de cambio, con enlace a cada pantalla.
+c-136 [23] Exportar la bitácora: ¿con qué detalle y quién?
+   -> c) Con detalle, solo con un permiso propio — Lo de b, pero exportar pide un permiso aparte que el administrador da a quien lo necesite.
+c-137 [23] Perfiles: ¿la empresa puede crear o editar los suyos ahora?
+   -> b) Perfiles propios a partir de uno sembrado — El administrador copia un perfil y agrega o quita permisos; los sembrados no cambian; todo queda en la bitácora.
+c-118 [19] ¿Cómo se genera la depreciación de cada mes?
+   -> b) Una persona la genera y el cierre del mes la exige — El período no se cierra mientras falte la depreciación del mes (una verificación más del cierre, c-22).
+a-68 [19] ¿Desde qué mes se empieza a depreciar un activo?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec c)
+a-69 [19] ¿Qué clases de activo y qué cuentas usa la depreciación?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec a)
+c-119 [19] Una factura con una línea «Activo fijo»: ¿cuántos activos crea y quién completa sus datos?
+   -> b) Un activo por unidad, pendiente de completar — Una línea de 3 computadoras crea 3 activos pendientes; Activos fijos completa clase, sucursal, centro de costo e inicio de depreciación antes de que se deprecien.
+a-70 [19] Venta o baja de un activo: ¿qué cuentas usa la partida?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec a)
+c-120 [19] ¿Cómo entran los activos que ASTRA ya tiene antes de usar BBA CORE?
+   -> a) Carga inicial sin partida — Costo, fecha, clase, depreciación acumulada y ubicación de cada bien; el libro de activos debe cuadrar con los saldos de apertura.
+c-121 [20] ¿La nómina de BBA CORE es solo de los guardias o de todo el personal?
+   -> b) Todo el personal desde el principio — Guardias con asistencia y turnos; administrativos con salario fijo y novedades.  <<< NOT RECOMMENDED (rec c)
+d-06 [20] ¿Cómo registran hoy los guardias su asistencia?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec a)
+c-122 [20] Horas de relevo: ¿todas se pagan como extra, o solo las que pasan de 12 horas en el día?
+   -> b) Ordinaria hasta 12 horas en el día; extra lo que pase — Un relevo de 6 horas en un día sin turno se paga a la hora ordinaria; en asueto o descanso, al doble (b-03).
+c-123 [20] ¿Quién aprueba la planilla antes de contabilizarla y pagarla?
+   -> a) Como el prototipo: tres personas — RRHH prepara, la jefatura de operaciones valida las novedades y Gerencia autoriza.
+a-71 [20] ¿Qué partida genera cada planilla?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec a)
+c-124 [20] ¿Cómo se paga el neto de la planilla y cómo recibe cada guardia su boleta de pago?
+   -> b) Archivo del banco y boleta impresa para firma — Un movimiento bancario por el total; la boleta firmada queda como constancia.
+a-72 [20] Retención de ISR sobre salarios: ¿la calcula BBA CORE?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec a)
+d-07 [20] Crédito de empleados en la tienda: ¿quiénes son los «empleados Gentrac» y cómo se les cobra?
+   -> None) (sin respuesta) —   <<< NOT RECOMMENDED (rec a)
+c-126 [21] ¿Qué es un contrato de servicio de seguridad en BBA CORE?
+   -> b) Contrato con puestos, cobro por hora — Cada contrato tiene uno o más puestos con su horario, sus horas del mes y su tarifa por hora; cada guardia se asigna a un puesto.
+c-127 [21] ¿Qué horas se facturan al cliente?
+   -> b) Verificadas hasta el contrato, más los servicios adicionales pedidos — Un servicio extra que el cliente solicita se registra con su referencia y se cobra aparte.
+c-128 [21] ¿Quién revisa la pre-factura de cada cliente y qué puede cambiar?
+   -> b) Otra persona revisa; el monto solo cambia corrigiendo horas, con motivo — Fecha y descripción editables; la base se recalcula de las horas.
+c-129 [21] ¿Cada cuánto se factura y cuántas facturas recibe cada cliente?
+   -> b) Frecuencia por contrato; una factura por contrato y período — Una línea por puesto; fechada al fin del período facturado.
+c-125 [20] ¿El costo de la nómina se asigna al cliente donde trabaja cada guardia?
+   -> b) Un proyecto por contrato — Cada línea de sueldos lleva el proyecto del contrato donde trabajó el guardia.

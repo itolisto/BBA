@@ -6,7 +6,8 @@
     "deny": [
       "Edit(docs/prototype/**)",
       "Edit(docs/prototype2/**)",
-      "Edit(docs/prototype3/**)"
+      "Edit(docs/prototype3/**)",
+      "Edit(docs/decisions/sources/**)"
     ]
   },
   "enabledPlugins": {

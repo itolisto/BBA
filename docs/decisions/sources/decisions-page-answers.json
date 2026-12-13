@@ -1,0 +1,1535 @@
+[
+ {
+  "id": "a-01",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:08:33.508Z"
+ },
+ {
+  "id": "a-02",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:11:50.754Z"
+ },
+ {
+  "id": "a-03",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:13:27.386Z"
+ },
+ {
+  "id": "a-04",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:14:52.148Z"
+ },
+ {
+  "id": "a-05",
+  "choice": null,
+  "other": "",
+  "note": "Pendiente de validar el módulo que está utilizando los flujos de nota de crédito",
+  "at": "2026-12-02T01:17:57.521Z"
+ },
+ {
+  "id": "a-06",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:21:21.536Z"
+ },
+ {
+  "id": "a-07",
+  "choice": "otra",
+  "other": "Si es pequeño contribuyente o no, no es relevante, si se pasan de los 125 salarios no es problema de ASTRA.",
+  "note": "",
+  "at": "2026-12-02T01:26:00.963Z"
+ },
+ {
+  "id": "a-08",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:27:45.626Z"
+ },
+ {
+  "id": "a-09",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:28:27.850Z"
+ },
+ {
+  "id": "a-10",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:30:59.428Z"
+ },
+ {
+  "id": "a-11",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:31:12.462Z"
+ },
+ {
+  "id": "a-12",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:32:22.330Z"
+ },
+ {
+  "id": "a-13",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:33:34.029Z"
+ },
+ {
+  "id": "a-14",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:34:42.955Z"
+ },
+ {
+  "id": "a-15",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:39:30.742Z"
+ },
+ {
+  "id": "a-16",
+  "choice": "otra",
+  "other": "Al estar por Utilidades se paga anualmente aunque esto no lo hace el software, ya con los estados financieros ellos por su cuenta deciden cuanto pagar",
+  "note": "",
+  "at": "2026-12-02T01:41:00.716Z"
+ },
+ {
+  "id": "a-19",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:41:10.208Z"
+ },
+ {
+  "id": "a-20",
+  "choice": "otra",
+  "other": "No aplica para el software determinarlo sino es la administración quién lo decide",
+  "note": "",
+  "at": "2026-12-02T01:43:29.773Z"
+ },
+ {
+  "id": "a-21",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:43:57.039Z"
+ },
+ {
+  "id": "a-22",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:44:34.494Z"
+ },
+ {
+  "id": "a-23",
+  "choice": "otra",
+  "other": "Se da de baja por medio de una facturación con valor que la persona indique",
+  "note": "",
+  "at": "2026-12-02T01:45:40.408Z"
+ },
+ {
+  "id": "a-24",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:54:19.691Z"
+ },
+ {
+  "id": "a-25",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:54:57.188Z"
+ },
+ {
+  "id": "a-26",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:55:36.368Z"
+ },
+ {
+  "id": "a-27",
+  "choice": "b",
+  "other": "",
+  "note": "Referencia del día de Banguat",
+  "at": "2026-12-02T01:56:36.041Z"
+ },
+ {
+  "id": "a-28",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:56:48.609Z"
+ },
+ {
+  "id": "a-29",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:47:39.414Z"
+ },
+ {
+  "id": "a-30",
+  "choice": "otra",
+  "other": "Ajuste de inventario de mermas y regalías",
+  "note": "",
+  "at": "2026-12-02T01:52:17.107Z"
+ },
+ {
+  "id": "a-31",
+  "choice": "otra",
+  "other": "No se maneja actualmente",
+  "note": "",
+  "at": "2026-12-02T01:36:19.383Z"
+ },
+ {
+  "id": "a-32",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:53:14.273Z"
+ },
+ {
+  "id": "a-33",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:57:50.814Z"
+ },
+ {
+  "id": "a-35",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T01:59:52.134Z"
+ },
+ {
+  "id": "a-36",
+  "choice": "otra",
+  "other": "Se hace una nota interna administrativa indicando que uno vuelve a deber esa cantidad",
+  "note": "",
+  "at": "2026-12-02T01:38:40.961Z"
+ },
+ {
+  "id": "a-37",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:00:42.595Z"
+ },
+ {
+  "id": "a-38",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:01:32.589Z"
+ },
+ {
+  "id": "a-39",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:01:43.885Z"
+ },
+ {
+  "id": "a-40",
+  "choice": null,
+  "other": "",
+  "note": "Revisar luego",
+  "at": "2026-12-02T02:02:35.370Z"
+ },
+ {
+  "id": "a-41",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:02:55.548Z"
+ },
+ {
+  "id": "a-42",
+  "choice": null,
+  "other": "",
+  "note": "Revisar luego",
+  "at": "2026-12-02T02:04:01.181Z"
+ },
+ {
+  "id": "a-43",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:06:19.133Z"
+ },
+ {
+  "id": "a-44",
+  "choice": "otra",
+  "other": "Cualquier pago requiere su factura, no se puede dar recibo.",
+  "note": "",
+  "at": "2026-12-02T02:07:40.794Z"
+ },
+ {
+  "id": "a-45",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:08:02.889Z"
+ },
+ {
+  "id": "a-46",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:08:16.509Z"
+ },
+ {
+  "id": "a-47",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:10:15.522Z"
+ },
+ {
+  "id": "a-48",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:10:25.780Z"
+ },
+ {
+  "id": "a-49",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:10:54.099Z"
+ },
+ {
+  "id": "a-50",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:11:19.871Z"
+ },
+ {
+  "id": "a-51",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:13:51.608Z"
+ },
+ {
+  "id": "a-52",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:13:58.590Z"
+ },
+ {
+  "id": "a-53",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:14:14.440Z"
+ },
+ {
+  "id": "a-54",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:14:30.324Z"
+ },
+ {
+  "id": "a-56",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:20:06.242Z"
+ },
+ {
+  "id": "a-57",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T02:21:35.934Z"
+ },
+ {
+  "id": "a-58",
+  "choice": null,
+  "other": "",
+  "note": "Revisar luego",
+  "at": "2026-12-02T02:22:05.491Z"
+ },
+ {
+  "id": "b-01",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:19:21.357Z"
+ },
+ {
+  "id": "b-02",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:19:29.630Z"
+ },
+ {
+  "id": "b-03",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:19:43.827Z"
+ },
+ {
+  "id": "b-04",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:19:47.466Z"
+ },
+ {
+  "id": "b-05",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:19:51.704Z"
+ },
+ {
+  "id": "b-06",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:20:03.656Z"
+ },
+ {
+  "id": "b-07",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:20:15.479Z"
+ },
+ {
+  "id": "b-08",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:20:26.090Z"
+ },
+ {
+  "id": "b-09",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:20:32.183Z"
+ },
+ {
+  "id": "b-10",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:20:47.296Z"
+ },
+ {
+  "id": "b-11",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:20:51.203Z"
+ },
+ {
+  "id": "b-12",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:21:05.188Z"
+ },
+ {
+  "id": "b-13",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:21:29.637Z"
+ },
+ {
+  "id": "b-14",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:21:40.707Z"
+ },
+ {
+  "id": "b-15",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:21:50.075Z"
+ },
+ {
+  "id": "b-16",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:22:03.847Z"
+ },
+ {
+  "id": "b-17",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:22:09.147Z"
+ },
+ {
+  "id": "b-18",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:22:25.093Z"
+ },
+ {
+  "id": "b-19",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:22:31.097Z"
+ },
+ {
+  "id": "b-20",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:22:38.797Z"
+ },
+ {
+  "id": "b-21",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:22:54.472Z"
+ },
+ {
+  "id": "b-22",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:23:02.766Z"
+ },
+ {
+  "id": "b-23",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:23:06.492Z"
+ },
+ {
+  "id": "b-24",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:23:09.425Z"
+ },
+ {
+  "id": "b-25",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:23:17.858Z"
+ },
+ {
+  "id": "c-01",
+  "choice": "b",
+  "other": "",
+  "note": "Respondida en conversación el 2026-11-20; registrada por Claude el 2026-11-22.",
+  "at": "2026-11-22T00:00:00.000Z"
+ },
+ {
+  "id": "c-02",
+  "choice": "a",
+  "other": "",
+  "note": "Respondida en conversación el 2026-11-24: la cartera vence en la fecha de vencimiento de cada venta (fecha de la venta más los días de crédito del cliente). Registrada por Claude el 2026-11-24.",
+  "at": "2026-11-24T00:00:00.000Z"
+ },
+ {
+  "id": "c-03",
+  "choice": "a",
+  "other": "",
+  "note": "Respondida en conversación el 2026-11-18: un clic con confirmación; más adelante una empresa podrá exigir el plan de aprobación del período. Registrada por Claude el 2026-11-22.",
+  "at": "2026-11-22T00:00:00.000Z"
+ },
+ {
+  "id": "c-04",
+  "choice": "c",
+  "other": "",
+  "note": "Respondida en conversación el 2026-11-20; registrada por Claude el 2026-11-22.",
+  "at": "2026-11-22T00:00:00.000Z"
+ },
+ {
+  "id": "c-05",
+  "choice": "a",
+  "other": "",
+  "note": "Respondida en conversación el 2026-11-20 (por ahora); registrada por Claude el 2026-11-22.",
+  "at": "2026-11-22T00:00:00.000Z"
+ },
+ {
+  "id": "c-06",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:10:06.796Z"
+ },
+ {
+  "id": "c-07",
+  "choice": "b",
+  "other": "",
+  "note": "Solo para partidas manuales; los documentos no cambian. Respondida en conversación el 2026-12-01 (decisiones B3 y D6 sobre los manuales técnicos): la reversión de una partida manual lleva una fecha elegida en un período abierto, igual o posterior a la de la original. Los documentos conservan la fecha original; su anulación en un período cerrado tendrá su propio diseño. Registrada por Claude el 2026-12-01.",
+  "at": "2026-12-01T00:00:00.000Z"
+ },
+ {
+  "id": "c-08",
+  "choice": "a",
+  "other": "",
+  "note": "Respondida en conversación el 2026-11-21; registrada por Claude el 2026-11-22.",
+  "at": "2026-11-22T00:00:00.000Z"
+ },
+ {
+  "id": "c-09",
+  "choice": "a",
+  "other": "",
+  "note": "Respondida en conversación el 2026-11-21; registrada por Claude el 2026-11-22.",
+  "at": "2026-11-22T00:00:00.000Z"
+ },
+ {
+  "id": "c-10",
+  "choice": "a",
+  "other": "",
+  "note": "Respondida en conversación el 2026-11-24: fondo configurable con valor inicial Q0.00; los depósitos declarados se restan del efectivo esperado; un solo motor de caja. Registrada por Claude el 2026-11-24.",
+  "at": "2026-11-24T00:00:00.000Z"
+ },
+ {
+  "id": "c-11",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:10:25.524Z"
+ },
+ {
+  "id": "c-12",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:10:37.647Z"
+ },
+ {
+  "id": "c-13",
+  "choice": "a",
+  "other": "",
+  "note": "Respondida en conversación el 2026-11-18; registrada por Claude el 2026-11-22.",
+  "at": "2026-11-22T00:00:00.000Z"
+ },
+ {
+  "id": "c-14",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:10:50.057Z"
+ },
+ {
+  "id": "c-16",
+  "choice": "b",
+  "other": "",
+  "note": "Respondida en conversación el 2026-11-23; registrada por Claude el 2026-11-23.",
+  "at": "2026-11-23T00:00:00.000Z"
+ },
+ {
+  "id": "c-17",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:11:18.124Z"
+ },
+ {
+  "id": "c-18",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:11:20.491Z"
+ },
+ {
+  "id": "c-19",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:11:29.836Z"
+ },
+ {
+  "id": "c-20",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:12:20.236Z"
+ },
+ {
+  "id": "c-21",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:12:25.200Z"
+ },
+ {
+  "id": "c-22",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:12:40.993Z"
+ },
+ {
+  "id": "c-23",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:12:46.862Z"
+ },
+ {
+  "id": "c-24",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:13:15.903Z"
+ },
+ {
+  "id": "c-25",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:13:22.292Z"
+ },
+ {
+  "id": "c-26",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:13:29.845Z"
+ },
+ {
+  "id": "c-27",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:13:45.575Z"
+ },
+ {
+  "id": "c-28",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:13:56.432Z"
+ },
+ {
+  "id": "c-29",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:14:05.290Z"
+ },
+ {
+  "id": "c-30",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:14:38.318Z"
+ },
+ {
+  "id": "c-31",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:14:50.634Z"
+ },
+ {
+  "id": "c-32",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:15:38.388Z"
+ },
+ {
+  "id": "c-33",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:15:56.784Z"
+ },
+ {
+  "id": "c-34",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:16:12.423Z"
+ },
+ {
+  "id": "c-35",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:16:21.984Z"
+ },
+ {
+  "id": "c-36",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:16:26.252Z"
+ },
+ {
+  "id": "c-37",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:16:46.962Z"
+ },
+ {
+  "id": "c-38",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:16:51.959Z"
+ },
+ {
+  "id": "c-39",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:16:57.286Z"
+ },
+ {
+  "id": "c-40",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:17:06.018Z"
+ },
+ {
+  "id": "c-41",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:17:16.086Z"
+ },
+ {
+  "id": "c-42",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:17:48.870Z"
+ },
+ {
+  "id": "c-43",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:17:56.388Z"
+ },
+ {
+  "id": "c-44",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:18:05.508Z"
+ },
+ {
+  "id": "c-45",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:18:11.476Z"
+ },
+ {
+  "id": "c-46",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:18:24.304Z"
+ },
+ {
+  "id": "c-47",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-02T03:18:37.978Z"
+ },
+ {
+  "id": "c-48",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:20:04.259Z"
+ },
+ {
+  "id": "c-49",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:20:34.171Z"
+ },
+ {
+  "id": "c-50",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:20:40.032Z"
+ },
+ {
+  "id": "c-51",
+  "choice": "a",
+  "other": "",
+  "note": "Cambiada en conversación el 2026-12-07 de b a a: con b, una nota parcial sin aprobación más la devolución en efectivo (c-100 a) dejaba anular una venta o perdonar una deuda sin otra persona. Toda nota la autoriza otra persona; en caja, el supervisor en el momento (12d). Registrada por Claude.",
+  "at": "2026-12-07T20:30:00.000Z"
+ },
+ {
+  "id": "c-52",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:21:13.279Z"
+ },
+ {
+  "id": "c-53",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:21:20.567Z"
+ },
+ {
+  "id": "c-54",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:21:37.678Z"
+ },
+ {
+  "id": "c-55",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:21:45.406Z"
+ },
+ {
+  "id": "c-56",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:21:57.135Z"
+ },
+ {
+  "id": "c-57",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:23:41.994Z"
+ },
+ {
+  "id": "c-58",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:23:50.824Z"
+ },
+ {
+  "id": "c-59",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:24:24.031Z"
+ },
+ {
+  "id": "c-60",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:24:30.548Z"
+ },
+ {
+  "id": "c-61",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:25:27.993Z"
+ },
+ {
+  "id": "c-62",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:25:38.236Z"
+ },
+ {
+  "id": "c-63",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:25:58.830Z"
+ },
+ {
+  "id": "c-64",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:26:03.419Z"
+ },
+ {
+  "id": "c-65",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:26:30.584Z"
+ },
+ {
+  "id": "c-66",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:26:39.583Z"
+ },
+ {
+  "id": "c-67",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:26:50.506Z"
+ },
+ {
+  "id": "c-68",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:27:09.120Z"
+ },
+ {
+  "id": "c-69",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:28:19.479Z"
+ },
+ {
+  "id": "c-70",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:29:14.563Z"
+ },
+ {
+  "id": "c-71",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:28:30.751Z"
+ },
+ {
+  "id": "c-72",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:29:10.201Z"
+ },
+ {
+  "id": "c-73",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:29:26.583Z"
+ },
+ {
+  "id": "c-74",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:29:29.402Z"
+ },
+ {
+  "id": "c-75",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:30:19.320Z"
+ },
+ {
+  "id": "c-76",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:32:45.528Z"
+ },
+ {
+  "id": "c-77",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:33:26.354Z"
+ },
+ {
+  "id": "c-78",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:33:54.167Z"
+ },
+ {
+  "id": "c-79",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:34:23.470Z"
+ },
+ {
+  "id": "c-80",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:34:33.798Z"
+ },
+ {
+  "id": "c-81",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:34:38.539Z"
+ },
+ {
+  "id": "c-82",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:35:29.744Z"
+ },
+ {
+  "id": "c-83",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:35:43.820Z"
+ },
+ {
+  "id": "c-84",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:35:48.167Z"
+ },
+ {
+  "id": "c-85",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:35:53.115Z"
+ },
+ {
+  "id": "c-86",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:35:56.180Z"
+ },
+ {
+  "id": "c-87",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:36:02.088Z"
+ },
+ {
+  "id": "c-88",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:36:40.441Z"
+ },
+ {
+  "id": "c-89",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:36:50.534Z"
+ },
+ {
+  "id": "c-90",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:36:58.564Z"
+ },
+ {
+  "id": "c-91",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:37:21.004Z"
+ },
+ {
+  "id": "c-92",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:37:25.594Z"
+ },
+ {
+  "id": "c-93",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:37:30.409Z"
+ },
+ {
+  "id": "c-94",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:37:38.669Z"
+ },
+ {
+  "id": "c-95",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:38:33.305Z"
+ },
+ {
+  "id": "c-96",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:38:43.490Z"
+ },
+ {
+  "id": "c-97",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:38:58.716Z"
+ },
+ {
+  "id": "c-98",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:39:59.834Z"
+ },
+ {
+  "id": "c-99",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:41:24.478Z"
+ },
+ {
+  "id": "c-100",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:41:30.872Z"
+ },
+ {
+  "id": "c-101",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:41:33.826Z"
+ },
+ {
+  "id": "c-102",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:41:50.765Z"
+ },
+ {
+  "id": "c-103",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:42:35.853Z"
+ },
+ {
+  "id": "c-104",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:42:44.376Z"
+ },
+ {
+  "id": "c-105",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:43:16.915Z"
+ },
+ {
+  "id": "c-106",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:44:48.248Z"
+ },
+ {
+  "id": "c-107",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:45:05.941Z"
+ },
+ {
+  "id": "c-108",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:45:11.040Z"
+ },
+ {
+  "id": "c-109",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:45:18.171Z"
+ },
+ {
+  "id": "c-110",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:45:36.150Z"
+ },
+ {
+  "id": "c-111",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:45:42.664Z"
+ },
+ {
+  "id": "c-112",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:45:48.557Z"
+ },
+ {
+  "id": "c-113",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:45:57.411Z"
+ },
+ {
+  "id": "c-114",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:46:01.171Z"
+ },
+ {
+  "id": "c-115",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:46:08.220Z"
+ },
+ {
+  "id": "c-116",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:46:11.206Z"
+ },
+ {
+  "id": "c-117",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:46:16.450Z"
+ },
+ {
+  "id": "c-118",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:46:34.493Z"
+ },
+ {
+  "id": "c-119",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:46:37.876Z"
+ },
+ {
+  "id": "c-120",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:47:06.574Z"
+ },
+ {
+  "id": "c-121",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:47:25.689Z"
+ },
+ {
+  "id": "c-122",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:47:37.072Z"
+ },
+ {
+  "id": "c-123",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:48:33.514Z"
+ },
+ {
+  "id": "c-124",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:48:36.834Z"
+ },
+ {
+  "id": "c-125",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:48:43.286Z"
+ },
+ {
+  "id": "c-126",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:48:51.228Z"
+ },
+ {
+  "id": "c-127",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:48:56.780Z"
+ },
+ {
+  "id": "c-128",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:49:12.440Z"
+ },
+ {
+  "id": "c-129",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:49:29.903Z"
+ },
+ {
+  "id": "c-130",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:49:43.637Z"
+ },
+ {
+  "id": "c-131",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:49:47.266Z"
+ },
+ {
+  "id": "c-132",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:50:08.204Z"
+ },
+ {
+  "id": "c-133",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:50:22.412Z"
+ },
+ {
+  "id": "c-134",
+  "choice": "a",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:50:30.087Z"
+ },
+ {
+  "id": "c-135",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:51:33.470Z"
+ },
+ {
+  "id": "c-136",
+  "choice": "c",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:52:00.130Z"
+ },
+ {
+  "id": "c-137",
+  "choice": "b",
+  "other": "",
+  "note": "",
+  "at": "2026-12-07T17:52:11.601Z"
+ },
+ {
+  "id": "d-01",
+  "choice": "otra",
+  "other": "Simultáneo",
+  "note": "",
+  "at": "2026-12-02T02:23:08.806Z"
+ },
+ {
+  "id": "d-02",
+  "choice": "otra",
+  "other": "No se detiene nada (venta o compra), sigue",
+  "note": "",
+  "at": "2026-12-02T02:24:30.720Z"
+ },
+ {
+  "id": "d-03",
+  "choice": "otra",
+  "other": "Solo un período abierto a la vez, esto los obliga a tener que cerrar",
+  "note": "",
+  "at": "2026-12-02T02:25:42.221Z"
+ },
+ {
+  "id": "d-04",
+  "choice": "otra",
+  "other": "La Asociación lleva préstamos y ahorros",
+  "note": "",
+  "at": "2026-12-02T02:26:59.239Z"
+ }
+]

@@ -1,0 +1,948 @@
+[
+ {
+  "increment": "14",
+  "section": "Anticipos",
+  "title": "Una factura mayor que el saldo del anticipo, o con varios anticipos: ¿qué pasa?",
+  "rules": [
+   "BR-PAY-006",
+   "BR-PAY-013",
+   "BR-PAY-018",
+   "BR-PAY-012"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "No hay anticipos. Ya decidido: Compras registra el anticipo y Tesorería lo paga con aprobación (c-25 a); una orden con anticipo sin liquidar se bloquea hasta liquidarlo, como el prototipo (c-27 a), es decir, su factura aplica el anticipo; el ISR se retiene al aplicar el anticipo (a-45 a). Lo que c-27 deja abierto: el anticipo que no alcanza y la factura con varios anticipos."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "La factura se registra con condición «Anticipo» y acredita 112040105 «Cuentas por Liquidar» por su total, en lugar de proveedores. Exige un solo anticipo del mismo proveedor y sucursal, registrado antes, con saldo igual o mayor que el total; si no alcanza, la factura se rechaza."
+   },
+   {
+    "dt": "Qué dice el manual",
+    "dd": "Los manuales de Tesorería, Compras e Inventarios cuentan con anticipos aplicados a facturas sin un segundo desembolso (MT-TS-01, MT-CO-01, MT-IN-01; V135)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: conserva la aplicación en la factura que eligió en c-27 y no obliga a partir una compra real en varias facturas para que quepa en el anticipo."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Se rechaza: un solo anticipo que cubra toda la factura",
+    "e": "Como el prototipo."
+   },
+   {
+    "k": "b",
+    "l": "La factura aplica lo que quede del anticipo y el resto queda por pagar",
+    "e": "Un solo anticipo por factura; el resto se paga como siempre."
+   },
+   {
+    "k": "c",
+    "l": "La factura aplica uno o varios anticipos del proveedor, y el resto queda por pagar",
+    "e": "Quien registra elige los anticipos y cuánto de cada uno."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:13539",
+   "docs/prototype2/ASTRA_V136.html:13633",
+   "docs/prototype2/ASTRA_V136.html:13635",
+   "docs/prototype2/ASTRA_V136.html:13637",
+   "backend/rules/BR-PAY.md:53",
+   "backend/rules/BR-PAY.md:173",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:118",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "Follows c-27 a (the invoice applies the advance, as V136): decides what happens when the advance does not cover the invoice or several advances apply; V136 refuses both."
+ },
+ {
+  "increment": "14",
+  "section": "Anticipos",
+  "title": "Si a un anticipo de proveedor le sobra saldo, ¿cómo se liquida?",
+  "rules": [
+   "BR-PAY-018",
+   "BR-TRE-004",
+   "BR-JRN-003"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "No hay anticipos. Las partidas manuales pueden usar estas cuentas libremente (c-18 a), con el socio obligatorio en las cuentas de anticipos (a-56 b)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "«Anticipos por liquidar» muestra el saldo de cada anticipo, pero no hay devolución ni baja del saldo de un anticipo de proveedor; solo los anticipos de clientes se pueden devolver."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: la devolución del proveedor es el caso frecuente y hoy no tiene documento; una baja excepcional ya se puede hacer con una partida manual con socio."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Queda abierto hasta la próxima factura",
+    "e": "Como el prototipo: solo se liquida aplicándolo a facturas; el saldo se ve en el auxiliar."
+   },
+   {
+    "k": "b",
+    "l": "El proveedor lo devuelve: un ingreso al banco contra el anticipo",
+    "e": "Acredita 112040105 con el socio; mientras tanto el saldo queda abierto."
+   },
+   {
+    "k": "c",
+    "l": "Además, una baja a gasto aprobada por otra persona",
+    "e": "Para saldos que no se recuperarán, con motivo."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:16254",
+   "docs/prototype2/ASTRA_V136.html:13538",
+   "backend/rules/BR-TRE.md:35",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "Without it an advance whose invoices total less than it stays open forever; decides whether a supplier refund document (and a write-off) is built."
+ },
+ {
+  "increment": "14",
+  "section": "Anticipos",
+  "title": "¿Cómo se liquida un anticipo a un empleado (viáticos o fondos para compras)?",
+  "rules": [
+   "BR-PAY-006",
+   "BR-PRL-014",
+   "BR-COA-007"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "No hay empleados como socios ni anticipos. Ya decidido: anticipos y viáticos a empleados desde Tesorería ya (c-31 a); un descuento en planilla solo con autorización escrita y en cinco o más períodos (b-21 b)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "«Entrega de fondos para compra» a un responsable: debe 112040105, haber la cuenta de fondos. La pantalla de anticipos dice: «Los anticipos de empleados requieren todavía su liquidación específica»; no la tiene."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: los viáticos traen comprobantes que no son facturas de un proveedor registrado (peajes, pequeños comercios); una liquidación con aprobación los recoge y cierra el anticipo."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Con facturas de proveedores aplicadas al anticipo y devolución del sobrante",
+    "e": "Cada compra se registra como factura de proveedor y acredita el anticipo del empleado."
+   },
+   {
+    "k": "b",
+    "l": "Con una liquidación de gastos aprobada por otra persona",
+    "e": "Un documento con los comprobantes, cada uno a su cuenta de gasto; el sobrante se deposita."
+   },
+   {
+    "k": "c",
+    "l": "Como b y, si no devuelve el sobrante, descuento en planilla",
+    "e": "Cuando exista la nómina y con la autorización escrita de b-21."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:13636",
+   "docs/prototype2/ASTRA_V136.html:13637",
+   "docs/prototype2/ASTRA_V136.html:16254",
+   "backend/rules/BR-PRL.md:137",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "V136 has no settlement for employee advances; decides the document that closes them (supplier invoices vs an expense report) and whether payroll deduction is a fallback."
+ },
+ {
+  "increment": "14",
+  "section": "Anticipos",
+  "title": "Si un anticipo cubre toda la factura, ¿cómo queda el ISR que se retiene al aplicarlo?",
+  "rules": [
+   "BR-TAX-009",
+   "BR-PAY-004"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Ya decidido: no se retiene al entregar el anticipo; se retiene al aplicarlo a la factura (a-45 a), a la cuenta 211020204 «Retenciones por pagar» (a-01 c). Ejemplo: anticipo Q11,200.00; factura Q11,200.00 con base Q10,000.00; ISR 5 % Q500.00. Al aplicar: debe proveedores Q11,200.00; haber anticipo Q10,700.00 y retenciones Q500.00. El proveedor ya recibió Q11,200.00, así que al anticipo le quedan Q500.00."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "El camino del anticipo rechaza a un proveedor sujeto a ISR («validar y registrar por el flujo especializado»)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: funciona en todos los casos y deja el monto visible en el auxiliar del proveedor."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Los Q500.00 quedan como saldo del anticipo por recuperar",
+    "e": "Se descuentan de la siguiente factura o el proveedor los devuelve."
+   },
+   {
+    "k": "b",
+    "l": "El anticipo se entrega desde el inicio por el monto neto esperado",
+    "e": "Compras calcula el ISR al pedirlo; la diferencia que quede se trata como en a."
+   }
+  ],
+  "addressee": "contabilidad",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:13633",
+   "docs/prototype2/ASTRA_V136.html:16017",
+   "backend/rules/BR-TAX.md:89",
+   "backend/rules/BR-PAY.md:33",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "Withholding at application (a-45 a) leaves an advance that paid the gross short by the ISR; the accountant must say how that amount is recovered."
+ },
+ {
+  "increment": "14",
+  "section": "Empleados como beneficiarios",
+  "title": "Empleados como beneficiarios: ¿qué controles tienen antes de recibir un pago?",
+  "rules": [
+   "BR-PAY-014",
+   "BR-PAY-015",
+   "BR-PAY-020",
+   "BR-SUP-001"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Solo se paga a proveedores aprobados; transferencia, ACH y electrónico exigen datos bancarios verificados; un pago se aprueba solo para el beneficiario con que se preparó. Ya decidido: empleados como socios desde ya (c-31 a); la nómina llega después (incremento 20)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Tesorería y la partida eligen al socio «EM» (empleado) de la lista de socios de la empresa; no se vio una aprobación ni una verificación bancaria propias del empleado."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: evita pagar a una cuenta que nadie revisó (empleado inexistente) sin exigir la calificación completa de un proveedor."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Ficha mínima, se paga al guardarla",
+    "e": "Código, nombre, DPI y cuenta bancaria, sin otra revisión."
+   },
+   {
+    "k": "b",
+    "l": "Ficha mínima; otra persona verifica los datos bancarios",
+    "e": "Los mismos controles de pago que un proveedor (BR-PAY-015 y BR-PAY-020)."
+   },
+   {
+    "k": "c",
+    "l": "Validación y aprobación completas, como un proveedor",
+    "e": "Dos personas antes del primer pago."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-PAY.md:133",
+   "backend/rules/BR-PAY.md:143",
+   "backend/rules/BR-PAY.md:193",
+   "docs/prototype2/ASTRA_V136.html:16254",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "Employees become payees before the payroll module exists; decides their master record and whether a payment to them gets the supplier's bank-detail controls."
+ },
+ {
+  "increment": "14",
+  "section": "ISR en el pago",
+  "title": "¿Quien prepara el pago puede cambiar el ISR que calcula el sistema?",
+  "rules": [
+   "BR-TAX-009",
+   "BR-PAY-004",
+   "BR-PAY-017"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "No se retiene ISR: hasta construirlo se rechazan las facturas de proveedores sujetos (BR-PAY-010). Ya decidido: ISR al pagar (B1), todo en el primer pago (a-37 a)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Propone 5 % de la base hasta Q30,000.00 y 7 % del exceso, nada con base menor de Q2,500.00. La propuesta se puede modificar con motivo; el motivo es obligatorio si el proveedor está en «Revisión manual»."
+   },
+   {
+    "dt": "Qué dice el manual",
+    "dd": "Las reglas de ISR de Tesorería son las del prototipo (V135)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: hay casos que el cálculo no conoce (constancia de exención, régimen cambiado) y quien aprueba el pago es el segundo control."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "No: el monto calculado es fijo",
+    "e": "Un caso especial se corrige en el proveedor antes de pagar."
+   },
+   {
+    "k": "b",
+    "l": "Sí, con motivo",
+    "e": "Como el prototipo; quien aprueba el pago ve el cambio."
+   },
+   {
+    "k": "c",
+    "l": "Solo en proveedores en «Revisión manual»",
+    "e": "Los automáticos retienen exactamente lo calculado."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:16017",
+   "docs/prototype2/ASTRA_V136.html:16021",
+   "docs/prototype2/ASTRA_V136.html:16200",
+   "backend/rules/BR-PAY.md:93",
+   "docs/domain/glossary.md:28",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:152"
+  ],
+  "why_en": "Decides whether a tax computation may be overridden by the preparer; affects the payment's approval display and audit."
+ },
+ {
+  "increment": "14",
+  "section": "ISR en el pago",
+  "title": "¿Qué fecha de vencimiento lleva el ISR retenido a proveedores?",
+  "rules": [
+   "BR-TAX-009",
+   "BR-PAY-005"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Ya decidido: la constancia se emite en SAT y BBA CORE guarda su número (a-38 c), «con el vencimiento que usted indique»; no se indicó. La fecha alimenta los avisos y el flujo de caja. BR-TAX-009 anota, sin verificar en SAT: constancia a más tardar el día 5 y pago dentro de los primeros diez días hábiles del mes siguiente."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Vence el día 10 del mes siguiente a la retención."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b, si usted lo confirma: es lo que anotamos de SAT y el día 10 calendario puede caer antes del plazo legal."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Día 10 del mes siguiente",
+    "e": "Como el prototipo."
+   },
+   {
+    "k": "b",
+    "l": "Primeros diez días hábiles del mes siguiente",
+    "e": "El sistema cuenta los días hábiles con los asuetos."
+   }
+  ],
+  "addressee": "contabilidad",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:16020",
+   "backend/rules/BR-TAX.md:89",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "a-38 c left the SAT due date for the accountant; the retention record, alerts and the cash-flow projection need it."
+ },
+ {
+  "increment": "14",
+  "section": "ISR en el pago",
+  "title": "Pago de retenciones de ISR a SAT: ¿qué incluye y quién lo aprueba?",
+  "rules": [
+   "BR-PAY-005",
+   "BR-PAY-017",
+   "BR-APR-001"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "No existe. BR-PAY-005 (borrador): el pago a SAT lleva referencia, paga todas las retenciones pendientes de una vez (debe 211020204, haber banco) y las marca pagadas."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "No tiene pago a SAT de las retenciones hechas al pagar: la pantalla anterior «Registrar pago SAT» paga todas las pendientes al instante, sin aprobación, contra otra cuenta (2106), y se niega cuando hay retenciones de Tesorería en 211020204. La declaración ante SAT es mensual."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: un pago por cada declaración mensual, y toda salida de dinero conserva la segunda persona que ya tienen los pagos."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Todas las pendientes, al instante",
+    "e": "Como la pantalla anterior del prototipo."
+   },
+   {
+    "k": "b",
+    "l": "Las de un mes, preparado y aprobado por otra persona",
+    "e": "Como un pago a proveedor (BR-PAY-017)."
+   },
+   {
+    "k": "c",
+    "l": "Las de un mes, al instante",
+    "e": "El pago ya se hizo en BancaSAT; solo se registra."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:6367",
+   "docs/prototype2/ASTRA_V136.html:6368",
+   "backend/rules/BR-PAY.md:43",
+   "backend/rules/BR-PAY.md:163"
+  ],
+  "why_en": "Decides the grouping of the SAT payment (all pending vs one month) and whether it goes through the payment approval."
+ },
+ {
+  "increment": "14",
+  "section": "Pagos",
+  "title": "Referencia bancaria única (c-28): ¿qué cuenta como repetida?",
+  "rules": [
+   "BR-SAL-018",
+   "BR-POS-002",
+   "BR-TRE-004",
+   "BR-PAY-016"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Solo el número de cheque de un pago es único por cuenta (un pago anulado lo conserva, uno rechazado lo libera). Ya decidido: única por cuenta bancaria y referencia también en cobros, depósitos y movimientos (c-28 a). Queda abierto: un cobro con cheque guarda el número del cheque del cliente (BR-SAL-018) y dos clientes pueden traer el mismo; cheques, boletas y transferencias son series distintas del banco que pueden coincidir; un documento anulado por error se vuelve a registrar con la misma referencia."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Tesorería rechaza una referencia ya usada en la misma cuenta bancaria, en cualquier operación; los números de cheque se comparan sin ceros a la izquierda."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción c: evita rechazos falsos entre series distintas y conserva el control de cheques que ya existe."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "La misma referencia en la misma cuenta, en cualquier documento",
+    "e": "Como el prototipo y la lectura literal de c-28."
+   },
+   {
+    "k": "b",
+    "l": "Por cuenta y tipo de comprobante; los anulados la liberan",
+    "e": "Cheque propio, boleta de depósito, transferencia; el cheque del cliente queda fuera."
+   },
+   {
+    "k": "c",
+    "l": "Como b, pero un cheque propio anulado conserva su número",
+    "e": "Como hoy en los pagos."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-SAL.md:175",
+   "backend/rules/BR-PAY.md:153",
+   "backend/rules/BR-TRE.md:35",
+   "backend/rules/BR-POS.md:15",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:259",
+   "docs/prototype2/ASTRA_V136.html:16001",
+   "docs/prototype2/ASTRA_V136.html:16368"
+  ],
+  "why_en": "c-28 a's literal reading collides with customers' cheque numbers and the bank's separate series; decides the uniqueness key and whether a void frees it."
+ },
+ {
+  "increment": "14",
+  "section": "Pagos",
+  "title": "Medios de pago: ¿cuáles quedan y para qué sirve BancaSAT?",
+  "rules": [
+   "BR-PAY-006",
+   "BR-PAY-015"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Cheque, transferencia, ACH y electrónico, sin revisar el banco de destino. Ya decidido: ACH solo a otro banco y «electrónico» solo al mismo banco (c-30 a); la pregunta por BancaSAT quedó sin respuesta."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Cheque, pago electrónico (mismo banco), ACH (entre bancos) y BancaSAT; «Transferencia» solo para registros anteriores. BancaSAT se usa en anticipos y en pagos de importación, como el IVA de la DUCA."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: BancaSAT solo paga a SAT; usarlo con un proveedor sería un error de registro."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Cheque, electrónico, ACH y BancaSAT",
+    "e": "Como el prototipo; transferencia solo en pagos ya registrados."
+   },
+   {
+    "k": "b",
+    "l": "Los mismos, con BancaSAT solo para pagos a SAT",
+    "e": "Retenciones, IVA de importación e impuestos; nunca a un proveedor."
+   },
+   {
+    "k": "c",
+    "l": "Los cuatro de hoy, solo con la revisión del banco de destino",
+    "e": "Sin BancaSAT."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:15887",
+   "docs/prototype2/ASTRA_V136.html:15875",
+   "docs/prototype2/ASTRA_V136.html:15890",
+   "docs/prototype2/ASTRA_V136.html:13636",
+   "backend/rules/BR-PAY.md:53",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:106"
+  ],
+  "why_en": "Completes c-30: which payment methods exist after the destination-bank check and where BancaSAT is allowed."
+ },
+ {
+  "increment": "14",
+  "section": "Compensaciones",
+  "title": "Compensación con un proveedor: ¿qué se puede descontar de sus facturas?",
+  "rules": [
+   "BR-PAY-006",
+   "BR-PAY-018",
+   "BR-SAL-017"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Un pago solo aplica facturas y acredita el banco; no hay compensación. Ya decidido: el socio va en la partida, copiado a cada línea (c-17 a), y es obligatorio en clientes, proveedores, anticipos y empleados (a-56 b)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Una línea adicional del pago acredita 112040101 «Cuentas por cobrar varias» contra saldos deudores del mismo proveedor, identificados por partida y con socio. No se permite en pagos con orden o importación."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: cada auxiliar sigue en su módulo; cruzar con la cartera de clientes exige un diseño propio."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Solo lo que el proveedor debe en 112040101",
+    "e": "Como el prototipo: saldos identificados con su socio, como línea del pago."
+   },
+   {
+    "k": "b",
+    "l": "Además, lo que el mismo socio debe como cliente",
+    "e": "Si también es cliente, sus ventas a crédito se cobran con la compensación."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:16068",
+   "docs/prototype2/ASTRA_V136.html:16070",
+   "docs/prototype2/ASTRA_V136.html:16071",
+   "docs/prototype2/ASTRA_V136.html:16072",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "Supplier offsets were never decided; decides their scope (a receivable from the same supplier vs the party's customer balance)."
+ },
+ {
+  "increment": "14",
+  "section": "Depósitos en tránsito",
+  "title": "Depósito de caja pendiente: ¿cómo lo confirma Tesorería?",
+  "rules": [
+   "BR-POS-002",
+   "BR-TRE-005",
+   "BR-TRE-011",
+   "BR-TRE-015"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "El depósito contabiliza al instante (debe banco, haber caja) y queda «pendiente de conciliación». Ya decidido: caja a «Depósitos en tránsito» (111020115) al registrar, y a banco cuando Tesorería confirma (a-46 a). BR-TRE-005 (confirmada): el efectivo llega al banco solo por el depósito de una sesión, así que la confirmación contabiliza ese mismo depósito, no un movimiento bancario aparte."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "El depósito queda pendiente para siempre, sin partida."
+   },
+   {
+    "dt": "Qué dice el manual",
+    "dd": "El depósito queda pendiente hasta que Tesorería lo confirma (MT-VT-01 p.8, PROPUESTA)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: el registro del banco prueba el depósito y lo concilia en un paso, como las liquidaciones de tarjeta."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Desde la línea del estado de cuenta",
+    "e": "Con la fecha y el monto del banco, conciliado en el mismo acto."
+   },
+   {
+    "k": "b",
+    "l": "Con un botón «Confirmar» y la fecha que se escriba",
+    "e": "Se concilia después, como hoy."
+   },
+   {
+    "k": "c",
+    "l": "Ambas",
+    "e": "La línea cuando el estado ya se importó; el botón mientras tanto."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-POS.md:15",
+   "backend/rules/BR-TRE.md:45",
+   "backend/rules/BR-TRE.md:135",
+   "backend/rules/BR-TRE.md:145",
+   "backend/usecase/UseCase-TRE.md:130",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:98",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:150",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "Designs A3's confirmation: the source and date of the bank-side entry, and how it meets statement matching."
+ },
+ {
+  "increment": "14",
+  "section": "Depósitos en tránsito",
+  "title": "Si el banco acreditó otro monto u otra cuenta, ¿qué pasa al confirmar el depósito?",
+  "rules": [
+   "BR-POS-009",
+   "BR-POS-007",
+   "BR-POS-006"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Un depósito de una sesión cerrada mal acreditado se arregla con una corrección (otra cuenta, faltante o sobrante contra «Diferencias de caja»), hecha por quien no es el cajero ni el autor del depósito. Ya decidido: un faltante es una cuenta por cobrar al cajero y un sobrante, otro ingreso (a-32 b; faltan los códigos). Toda diferencia de arqueo la revisa otra persona (c-43 b)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: quien confirma ya es una segunda persona; un solo paso deja el tránsito en cero y la diferencia en su cuenta."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Se confirma lo acreditado y la diferencia se registra en el mismo acto",
+    "e": "Faltante o sobrante según a-32; reemplaza las correcciones de hoy."
+   },
+   {
+    "k": "b",
+    "l": "Solo se confirma el monto exacto; lo demás con las correcciones de hoy",
+    "e": "La corrección pasa a mover «Depósitos en tránsito»."
+   },
+   {
+    "k": "c",
+    "l": "Se confirma lo acreditado; la diferencia espera la revisión de otra persona",
+    "e": "Como una diferencia de arqueo (BR-POS-007)."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-POS.md:85",
+   "backend/rules/BR-POS.md:65",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:150",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:267"
+  ],
+  "why_en": "A3 changes where a deposit's error is found; decides whether the built deposit corrections (BR-POS-009) stay, move or are replaced by the confirmation."
+ },
+ {
+  "increment": "14",
+  "section": "Depósitos en tránsito",
+  "title": "¿Un depósito de caja sin confirmar impide cerrar el mes?",
+  "rules": [
+   "BR-PER-005",
+   "BR-POS-007",
+   "BR-PER-002"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Un mes no cierra mientras un documento suyo espera a un tercero: una venta pendiente de certificar o una sesión de caja en revisión (BR-PER-005). Ya decidido: verificaciones que bloquean el cierre, a definir con R1 (c-22 c); a lo sumo dos meses abiertos y cierre forzado cuando empieza el tercero (R1). Con a-46 (a), el depósito sin confirmar queda en «Depósitos en tránsito», un saldo normal a fin de mes."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "No aplica: el depósito queda pendiente sin partida y no toca el cierre."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción c: el depósito en tránsito es legítimo al cierre, y retener el mes chocaría con el cierre forzado de R1; el aviso lo mantiene a la vista."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "No: queda en tránsito y el cierre sigue",
+    "e": "Se confirma en el mes siguiente con la fecha del banco."
+   },
+   {
+    "k": "b",
+    "l": "Sí, como una venta pendiente de certificar",
+    "e": "El mes no cierra hasta confirmarlo."
+   },
+   {
+    "k": "c",
+    "l": "No lo impide, pero aparece como aviso en las verificaciones del cierre",
+    "e": "Lista los depósitos en tránsito con su antigüedad."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-PER.md:42",
+   "backend/rules/BR-POS.md:65",
+   "backend/rules/BR-TRE.md:145",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:170",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:247",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:258"
+  ],
+  "why_en": "A3 creates a document that waits on Treasury at month end; decides whether it joins BR-PER-005's holds, only the c-22 checks, or neither (R1 forces closes)."
+ },
+ {
+  "increment": "14",
+  "section": "Anticipos de clientes",
+  "title": "Anticipo de cliente ya facturado: ¿cómo se factura después la venta?",
+  "rules": [
+   "BR-SAL-017",
+   "BR-SAL-019",
+   "BR-SAL-014"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Ya decidido: el anticipo de un cliente se recibe solo con su factura electrónica, emitida al recibirlo (IVA cobrado entonces); es un pasivo que se aplica a ventas posteriores; no hay sobrepagos (R2, 02/12/2026). «Cualquier pago requiere su factura» (a-44). Falta la cuenta del pasivo: escríbala en el comentario (el prototipo usa 211020101)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "El anticipo se acredita a 211020101 «Anticipos y Varios por pagar» sin factura y se puede devolver «sin nota de crédito». Las notas de crédito esperan a-05."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: el IVA se cobra una sola vez y no hace falta una nota de crédito, que hoy no se puede emitir."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "La factura final solo por el saldo",
+    "e": "La factura del anticipo cubre su parte; el pasivo se cancela contra la venta."
+   },
+   {
+    "k": "b",
+    "l": "La factura final por el total, restando el anticipo y su IVA",
+    "e": "El DTE final muestra el anticipo aplicado."
+   },
+   {
+    "k": "c",
+    "l": "La factura final por el total y una nota de crédito anula la del anticipo",
+    "e": "Necesita las notas de crédito (a-05)."
+   }
+  ],
+  "addressee": "contabilidad",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:16010",
+   "docs/prototype2/ASTRA_V136.html:16254",
+   "backend/rules/BR-SAL.md:165",
+   "backend/rules/BR-SAL.md:185",
+   "db/seeds/data/chart_of_accounts_v41.csv:138",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:248"
+  ],
+  "why_en": "R2 invoices the advance at receipt; the accountant must say how the final sale's DTE avoids charging IVA twice, and which liability account holds the advance."
+ },
+ {
+  "increment": "14",
+  "section": "Retención de IVA de clientes",
+  "title": "Retención de IVA que hace un cliente (a-39): ¿cuándo y cómo se registra?",
+  "rules": [
+   "BR-TAX-011",
+   "BR-SAL-017",
+   "BR-SAL-019"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Ya decidido: los clientes retienen el 15 % del IVA en los casos elegibles, con constancia, a 112020106 «IVA Retenciones» (a-39 a). El cobro registra solo el dinero y la venta queda con saldo por lo retenido (UC-SAL-009 A6); no hay marca de cliente agente de retención."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Al cobrar: solo facturas de Q2,500.00 o más, sin abonos previos y cobradas en el mismo mes de la factura; pide número y fecha de la constancia; el cobro aplica el total y entra al banco el neto."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: los clientes pagan en abonos y en otro mes; registrar la retención donde la descuentan cierra la venta sin un documento aparte."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Solo al cobrar la factura completa en su mismo mes",
+    "e": "Como el prototipo."
+   },
+   {
+    "k": "b",
+    "l": "En el cobro en que el cliente la descuenta, una vez por factura",
+    "e": "Con número y fecha de constancia; abonos y otros meses permitidos; cliente marcado como agente de retención."
+   },
+   {
+    "k": "c",
+    "l": "Como un documento aparte al recibir la constancia",
+    "e": "Se aplica a la venta aunque el dinero llegue en otro cobro."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:16039",
+   "docs/prototype2/ASTRA_V136.html:16050",
+   "backend/usecase/UseCase-SAL.md:1943",
+   "docs/domain/glossary.md:100",
+   "db/seeds/data/chart_of_accounts_v41.csv:41",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "Designs a-39 a: where the customer's IVA withholding is recorded and which invoices qualify; without it receipts leave sales partly open."
+ },
+ {
+  "increment": "14",
+  "section": "Bandeja de Tesorería",
+  "title": "La bandeja única de pagos y cobros de Tesorería: ¿qué es?",
+  "rules": [
+   "BR-PAY-017",
+   "BR-SAL-017",
+   "BR-TRE-004"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Pagos a proveedores, cobros, depósitos, movimientos bancarios y liquidaciones tienen cada uno su lista. Ya decidido: Compras registra y Tesorería paga con aprobación, no una sola operación de Tesorería para todo (c-25 a)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "«Pagos y cobros emitidos» reúne en una tabla lo que Tesorería pagó y recibió (fecha, referencia, banco y medio, socio, documento, importe, partida); desde ella se crean pagos e ingresos."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: da la vista única sin duplicar formularios; lo que espera aprobación ya aparece en «Inicio»."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Una consulta que reúne todo, con enlace a cada documento",
+    "e": "Cada documento se crea en su pantalla; cada fila se ve solo con el permiso de su documento."
+   },
+   {
+    "k": "b",
+    "l": "También se crean pagos y cobros desde ella",
+    "e": "Como el prototipo: un formulario de Tesorería para cualquier pago o ingreso."
+   },
+   {
+    "k": "c",
+    "l": "La consulta más la cola de pagos por aprobar",
+    "e": "Lo que espera la firma de quien aprueba, en la misma pantalla."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:16222",
+   "docs/prototype2/ASTRA_V136.html:16331",
+   "docs/prototype2/ASTRA_V136.html:15851",
+   "backend/rules/BR-PAY.md:163",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "Decides whether the treasury tray is a cross-module read view or a second place to create payments and receipts (which c-25 a argues against)."
+ },
+ {
+  "increment": "14",
+  "section": "Flujo de caja",
+  "title": "Rubros del flujo de caja: ¿lista fija o catálogo?",
+  "rules": [
+   "BR-TRE-001"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "No hay flujo de caja. BR-TRE-001 (borrador) clasifica lo real en operación, inversión y financiamiento por tipo y origen del documento."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Los compromisos programados eligen entre 13 rubros fijos en el código (salarios, arrendamientos, servicios, combustible, impuestos, proveedores, importaciones, intereses, capital de préstamo, inversión, cobros, financiamiento, otros); lo real se agrupa por origen, no por rubro. El «Catálogo de rubros» de Tesorería es el de costos de importación (a-51), no el del flujo."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción c: solo así se compara lo real con lo previsto rubro por rubro, que es para lo que sirve el flujo analítico."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Rubros fijos, solo para compromisos",
+    "e": "Como el prototipo."
+   },
+   {
+    "k": "b",
+    "l": "Catálogo que mantiene Finanzas, solo para compromisos",
+    "e": "Lo real sigue por origen del documento."
+   },
+   {
+    "k": "c",
+    "l": "Catálogo, y cada cuenta contrapartida se asigna a un rubro",
+    "e": "Real y previsto se comparan rubro por rubro."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:16346",
+   "docs/prototype2/ASTRA_V136.html:16349",
+   "docs/prototype2/ASTRA_V136.html:16337",
+   "docs/prototype2/ASTRA_V136.html:15721",
+   "docs/prototype2/ASTRA_V136.html:16357",
+   "backend/rules/BR-TRE.md:5"
+  ],
+  "why_en": "Decides what a cash-flow line is (fixed list vs company catalogue, mapped to accounts or not); also feeds the cash-flow statement of increment 18."
+ },
+ {
+  "increment": "14",
+  "section": "Retención de ISR al pagar",
+  "title": "Una factura con retención de ISR que se paga en abonos: ¿qué pasa si el primer abono es menor que el ISR?",
+  "rules": [
+   "BR-PAY-013",
+   "BR-TAX-009"
+  ],
+  "facts": [
+   {
+    "dt": "Decidido",
+    "dd": "El ISR se retiene completo en el primer pago (a-37)."
+   },
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Una factura se puede pagar en partes."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Rechaza un pago parcial de una factura sujeta a ISR mientras no tenga su retención (L16021)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: cumple a-37 sin prohibir los abonos."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "El primer abono debe cubrir al menos el ISR",
+    "e": "Retiene todo el ISR; los siguientes abonos ya no retienen."
+   },
+   {
+    "k": "b",
+    "l": "Como el prototipo: sin abonos hasta pagar la factura completa",
+    "e": "Mientras la factura tenga ISR pendiente."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:16021",
+   "backend/rules/BR-PAY.md"
+  ],
+  "why_en": "Reconciles a-37 a with part payments (BR-PAY-013)."
+ }
+]

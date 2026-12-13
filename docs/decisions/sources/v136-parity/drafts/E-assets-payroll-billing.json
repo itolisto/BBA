@@ -1,0 +1,982 @@
+[
+ {
+  "increment": "19",
+  "section": "Activos fijos",
+  "title": "¿Cómo se genera la depreciación de cada mes?",
+  "rules": [
+   "BR-AST-002",
+   "BR-APR-001",
+   "BR-PER-002"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "No hay activos fijos. Una línea «Activo fijo» de la factura de proveedor contabiliza su base en la cuenta que nombra y no crea ningún activo."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "El botón «Generar depreciación mensual» solo está en una pantalla que el menú ya no abre: una persona elige el mes y el sistema contabiliza al instante una partida por activo, al último día del mes, sin aprobación. La pantalla vigente solo muestra el maestro y el libro."
+   },
+   {
+    "dt": "Lo ya decidido",
+    "dd": "a-21: sin valor residual."
+   },
+   {
+    "dt": "Qué dicen las reglas (borrador)",
+    "dd": "La cuota del mes es costo × tasa anual ÷ 12, hasta el valor en libros, y un activo no se deprecia dos veces en el mismo mes (BR-AST-002). Según el reglamento del ISR, la cuota que no se registra se pierde (BR-TAX-013, pendiente de verificar)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: la depreciación es un cálculo, no una decisión, y exigirla al cerrar evita perder un mes; se contabiliza una partida por mes con una línea por activo."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Como el prototipo: una persona la genera",
+    "e": "Con un permiso propio elige el mes y se contabiliza al instante, una partida por activo."
+   },
+   {
+    "k": "b",
+    "l": "Una persona la genera y el cierre del mes la exige",
+    "e": "El período no se cierra mientras falte la depreciación del mes (una verificación más del cierre, c-22)."
+   },
+   {
+    "k": "c",
+    "l": "Automática al final de cada mes",
+    "e": "El sistema la contabiliza solo el último día; nadie la genera."
+   },
+   {
+    "k": "d",
+    "l": "Una persona la prepara y otra la aprueba",
+    "e": "Pasa por el motor de aprobación antes de contabilizarse."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-AST.md:15",
+   "backend/rules/BR-TAX.md:129",
+   "docs/prototype2/ASTRA_V136.html:3522",
+   "docs/prototype2/ASTRA_V136.html:3527",
+   "docs/prototype2/ASTRA_V136.html:4292",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:258",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "Decides who triggers the monthly depreciation, its approval and whether the period close requires it; V136's run is unreachable, so UC-AST has no design for it without this."
+ },
+ {
+  "increment": "19",
+  "section": "Activos fijos",
+  "title": "¿Desde qué mes se empieza a depreciar un activo?",
+  "rules": [
+   "BR-AST-002",
+   "BR-TAX-013"
+  ],
+  "facts": [
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Si la fecha de adquisición cae dentro del mes, se deprecia el mes completo, sin prorrateo por días. El formulario pedía además una «Inicio depreciación» aparte de la fecha de adquisición, pero el cálculo no la usaba."
+   },
+   {
+    "dt": "Qué dice la ley",
+    "dd": "LAT art. 28 fija las tasas máximas; según el reglamento, la tasa elegida no se cambia después y la cuota no registrada se pierde (BR-TAX-013, borrador)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción c: un bien puede comprarse en un mes y empezar a usarse en otro, y el prototipo ya pedía esa fecha."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Como el prototipo: el mes de adquisición, completo",
+    "e": "Un bien comprado el 28/02/2027 deprecia todo febrero."
+   },
+   {
+    "k": "b",
+    "l": "Desde el mes siguiente a la adquisición",
+    "e": "El mes de compra no deprecia."
+   },
+   {
+    "k": "c",
+    "l": "Desde el mes de inicio de uso, completo",
+    "e": "Cada activo guarda su fecha de inicio de depreciación, que puede ser posterior a la compra."
+   },
+   {
+    "k": "d",
+    "l": "Prorrateo por días el primer mes",
+    "e": "Del día de inicio al fin del mes."
+   }
+  ],
+  "addressee": "contabilidad",
+  "sources": [
+   "backend/rules/BR-AST.md:15",
+   "backend/rules/BR-TAX.md:129",
+   "docs/prototype2/ASTRA_V136.html:3524",
+   "docs/prototype2/ASTRA_V136.html:3527"
+  ],
+  "why_en": "Fixes the first depreciation month, which changes every asset's monthly amount and book value; BR-AST-002 is Draft and copies V136's full-month rule."
+ },
+ {
+  "increment": "19",
+  "section": "Activos fijos",
+  "title": "¿Qué clases de activo y qué cuentas usa la depreciación?",
+  "rules": [
+   "BR-AST-001",
+   "BR-TAX-013",
+   "BR-COA-002"
+  ],
+  "facts": [
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Nueve clases fiscales (Terrenos 0 %, Edificios 5 %, Plantaciones 15 %, Mobiliario 20 %, Maquinaria 20 %, Vehículos 20 %, Computación 33.33 %, Herramientas 25 %, Otros 10 %) con cuentas de 4 dígitos que no existen en el catálogo oficial (1201-1216; la depreciación a 6117 y 1290)."
+   },
+   {
+    "dt": "En el catálogo V41",
+    "dd": "Nueve cuentas de activo propio con su depreciación acumulada (121010101-109 y 121010185-193: Inmuebles, Mobiliario y Equipo, Computación, Herramientas, Lavandería, Camiones, Motocicletas, Vehículos, Otros depreciables) y su gasto (612010144-152). No hay cuenta de Terrenos ni de Maquinaria propia (sí existe el gasto 612010153). Los activos en arrendamiento (1210201) quedan fuera hasta que se pidan."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: usa cuentas que ya existen en el catálogo oficial y cada clase cae en una tasa de la ley."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Las clases del catálogo V41, con la tasa máxima de la ley",
+    "e": "Inmuebles 5 %, Mobiliario 20 %, Computación 33.33 %, Herramientas 25 %, Lavandería 20 %, Camiones 20 %, Motocicletas 20 %, Vehículos 20 %, Otros 10 %; cada una con su cuenta de activo, de depreciación acumulada y de gasto."
+   },
+   {
+    "k": "b",
+    "l": "Como el prototipo: las nueve clases fiscales",
+    "e": "Hay que crear en el catálogo Terrenos, Maquinaria y Plantaciones con sus cuentas; escriba los códigos en el comentario."
+   },
+   {
+    "k": "c",
+    "l": "Clases del V41, con tasa propia por activo hasta el máximo legal",
+    "e": "La clase propone la tasa; quien registra el activo puede bajarla y no la cambia después."
+   }
+  ],
+  "addressee": "contabilidad",
+  "sources": [
+   "backend/rules/BR-AST.md:5",
+   "backend/rules/BR-TAX.md:129",
+   "docs/prototype2/ASTRA_V136.html:3380",
+   "docs/prototype2/ASTRA_V136.html:3527",
+   "db/seeds/data/chart_of_accounts_v41.csv:75",
+   "db/seeds/data/chart_of_accounts_v41.csv:84",
+   "db/seeds/data/chart_of_accounts_v41.csv:335"
+  ],
+  "why_en": "Names the asset classes, rates and the V41 asset, accumulated-depreciation and expense accounts; V136's codes are legacy 4-digit ones that do not exist in our chart."
+ },
+ {
+  "increment": "19",
+  "section": "Activos fijos",
+  "title": "Una factura con una línea «Activo fijo»: ¿cuántos activos crea y quién completa sus datos?",
+  "rules": [
+   "BR-AST-003",
+   "BR-AST-004",
+   "BR-AST-001"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "La línea «Activo fijo» contabiliza su base en la cuenta que nombra y no crea ningún activo (se dejó para este incremento)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Crea un activo AF-0000N por línea, aunque la cantidad sea mayor que 1, al contabilizar la factura. La clase sale de la cuenta de la línea; si ninguna coincide toma la primera clase (Terrenos, 0 %) y el activo nunca se deprecia."
+   },
+   {
+    "dt": "Lo ya decidido",
+    "dd": "a-20: la gerencia decide qué se capitaliza, sin umbral en el sistema."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: cada bien tiene su propia ubicación, custodio y baja, y nada se deprecia con una clase adivinada."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Como el prototipo: un activo por línea, al contabilizar",
+    "e": "Con la cantidad de la línea; la clase sale de la cuenta."
+   },
+   {
+    "k": "b",
+    "l": "Un activo por unidad, pendiente de completar",
+    "e": "Una línea de 3 computadoras crea 3 activos pendientes; Activos fijos completa clase, sucursal, centro de costo e inicio de depreciación antes de que se deprecien."
+   },
+   {
+    "k": "c",
+    "l": "Un activo por línea, pendiente de completar",
+    "e": "Activos fijos lo completa y lo divide en unidades si hace falta."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/usecase/UseCase-PAY.md:20",
+   "backend/usecase/UseCase-PAY.md:192",
+   "backend/rules/BR-AST.md:25",
+   "docs/prototype2/ASTRA_V136.html:6496",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "Decides how BR-AST-003's invoice line becomes assets (per line or per unit, complete or pending); V136 creates one per line and can fall back to a non-depreciating class."
+ },
+ {
+  "increment": "19",
+  "section": "Activos fijos",
+  "title": "Venta o baja de un activo: ¿qué cuentas usa la partida?",
+  "rules": [
+   "BR-AST-002",
+   "BR-APR-001"
+  ],
+  "facts": [
+   {
+    "dt": "Lo ya decidido",
+    "dd": "a-23: un activo se da de baja con una factura por el valor que indique la persona. No dice qué pasa con un bien robado o inservible, que no se vende."
+   },
+   {
+    "dt": "En el catálogo V41",
+    "dd": "421010101 «Venta de activos fijos» (ingreso), 511020801 «Costo en venta de activos», 613010205 «Ganancia en venta de Activos fijos» y 613010106 «Pérdida en venta de Activos fijos»."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "No hay baja: solo un estado BAJA que la depreciación salta, y un plan de autorización «Baja / traslado de activo» (custodio solicita, Activos revisa, Gerencia autoriza) que nada usa."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: la factura electrónica ya lleva el precio completo al libro de ventas, y el mayor muestra lo mismo."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Venta en bruto; baja sin venta a pérdida",
+    "e": "La factura acredita 421010101 y el valor en libros va a 511020801. Un bien robado o inservible se da de baja a 613010106, sin factura."
+   },
+   {
+    "k": "b",
+    "l": "Venta en neto; baja sin venta a pérdida",
+    "e": "Solo la diferencia entre precio y valor en libros, a 613010205 o 613010106; el bien sin venta, a 613010106."
+   },
+   {
+    "k": "c",
+    "l": "Solo por venta, como dice a-23",
+    "e": "Un bien sin venta sigue en libros hasta venderse, aunque sea como chatarra."
+   }
+  ],
+  "addressee": "contabilidad",
+  "sources": [
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270",
+   "db/seeds/data/chart_of_accounts_v41.csv:255",
+   "db/seeds/data/chart_of_accounts_v41.csv:281",
+   "db/seeds/data/chart_of_accounts_v41.csv:357",
+   "db/seeds/data/chart_of_accounts_v41.csv:364",
+   "docs/prototype2/ASTRA_V136.html:3527",
+   "docs/prototype2/ASTRA_V136.html:7225"
+  ],
+  "why_en": "Follows a-23: the disposal entry's accounts (gross revenue and cost, or net gain/loss) and whether a write-off without a sale exists at all."
+ },
+ {
+  "increment": "19",
+  "section": "Activos fijos",
+  "title": "¿Cómo entran los activos que ASTRA ya tiene antes de usar BBA CORE?",
+  "rules": [
+   "BR-AST-004",
+   "BR-AST-002"
+  ],
+  "facts": [
+   {
+    "dt": "Qué dice la regla",
+    "dd": "Un activo manual exige código, descripción, factura y costo mayor que cero (BR-AST-004, borrador). Un bien comprado hace años no tiene factura en BBA CORE y ya trae depreciación acumulada."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "El alta manual pedía elegir una factura de compra registrada en el sistema y empezaba la depreciación en cero; no hay carga inicial."
+   },
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Los saldos iniciales del balance se cargan con el plan de arranque, aparte de este incremento."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: los saldos contables ya entran con la apertura, y cargarlos otra vez con una partida los contaría dos veces."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Carga inicial sin partida",
+    "e": "Costo, fecha, clase, depreciación acumulada y ubicación de cada bien; el libro de activos debe cuadrar con los saldos de apertura."
+   },
+   {
+    "k": "b",
+    "l": "Carga inicial con partida",
+    "e": "Contra la cuenta que se indique en cada carga, como el inventario inicial (a-29 c)."
+   },
+   {
+    "k": "c",
+    "l": "Alta manual uno por uno",
+    "e": "Con la factura original como referencia escrita y la depreciación acumulada digitada."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-AST.md:35",
+   "docs/prototype2/ASTRA_V136.html:3524",
+   "/Users/mauricioflores/.claude/plans/v136-parity-plan.md:152",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "Decides how pre-existing assets with accumulated depreciation enter the register; BR-AST-004 requires an invoice, which old assets do not have in BBA CORE."
+ },
+ {
+  "increment": "20",
+  "section": "Nómina",
+  "title": "¿La nómina de BBA CORE es solo de los guardias o de todo el personal?",
+  "rules": [
+   "BR-PRL-004",
+   "BR-PRL-010"
+  ],
+  "facts": [
+   {
+    "dt": "En el prototipo V136",
+    "dd": "La pantalla vigente «Nómina y Operación de Guardias» es una demostración comercial con guardias de datos fijos. La anterior, ya reemplazada, tenía empleados de cualquier puesto con salario y centro de costo."
+   },
+   {
+    "dt": "Lo ya decidido",
+    "dd": "b-01 b (guardias exceptuados por el art. 124 c), b-20 a (pago quincenal) y las demás respuestas laborales se escribieron para los guardias."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción c: las reglas confirmadas son de guardias, y el personal administrativo cabe después en el mismo maestro de empleados."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Solo guardias",
+    "e": "El personal administrativo sigue en su sistema actual y su planilla entra como partida."
+   },
+   {
+    "k": "b",
+    "l": "Todo el personal desde el principio",
+    "e": "Guardias con asistencia y turnos; administrativos con salario fijo y novedades."
+   },
+   {
+    "k": "c",
+    "l": "Guardias ahora, administrativos en un segundo paso",
+    "e": "El mismo maestro de empleados sirve para ambos."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:5096",
+   "docs/prototype2/ASTRA_V136.html:3101",
+   "backend/rules/BR-PRL.md:37",
+   "backend/rules/BR-PRL.md:97"
+  ],
+  "why_en": "Sets the payroll increment's scope (guards only or all staff); every labour answer so far is about guards."
+ },
+ {
+  "increment": "20",
+  "section": "Nómina",
+  "title": "¿Cómo registran hoy los guardias su asistencia?",
+  "rules": [
+   "BR-PRL-010",
+   "BR-PRL-012",
+   "BR-BIL-001"
+  ],
+  "facts": [
+   {
+    "dt": "En el prototipo V136",
+    "dd": "«Sincronizar» simula tres aplicaciones (APP-01 marcaciones móviles, APP-02 cliente, puesto y relevo, APP-03 fuente alterna). Cada marcación tiene guardia, cliente, entrada, salida, horas, fuente y resultado (validado, ausencia o relevo)."
+   },
+   {
+    "dt": "Por qué importa",
+    "dd": "La misma marcación paga al guardia y respalda el cobro al cliente: las horas verificadas deciden la facturación masiva (BR-BIL-001)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a, si existe: un archivo se revisa antes de pagar y no ata BBA CORE a un proveedor."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Una aplicación de marcación que exporta un archivo",
+    "e": "BBA CORE importa el archivo cada quincena. Indique la aplicación en el comentario."
+   },
+   {
+    "k": "b",
+    "l": "Una aplicación con conexión directa (API)",
+    "e": "BBA CORE se integra con ella. Indique el proveedor y si hay documentación."
+   },
+   {
+    "k": "c",
+    "l": "Los supervisores en papel o en hoja de cálculo",
+    "e": "BBA CORE ofrece una pantalla de captura por puesto y día."
+   }
+  ],
+  "addressee": "cliente",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:5104",
+   "docs/prototype2/ASTRA_V136.html:5106",
+   "docs/prototype2/ASTRA_V136.html:5047",
+   "backend/rules/BR-BIL.md:3"
+  ],
+  "why_en": "Decides the attendance source that both payroll and batch billing read; V136 only simulates it, so we must know what ASTRA uses before designing capture or import."
+ },
+ {
+  "increment": "20",
+  "section": "Nómina",
+  "title": "Horas de relevo: ¿todas se pagan como extra, o solo las que pasan de 12 horas en el día?",
+  "rules": [
+   "BR-PRL-012",
+   "BR-PRL-010",
+   "BR-PRL-006",
+   "BR-PRL-007"
+  ],
+  "facts": [
+   {
+    "dt": "Lo ya decidido",
+    "dd": "c-12 b: las horas de relevo se pagan como extra. b-01 b: para los guardias solo es extra lo que pase de 12 horas en el día. b-03 b: en asueto o descanso, al doble. Las dos primeras chocan cuando un relevo no lleva el día del guardia a más de 12 horas."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "La pantalla dice que las horas del relevo se reconocen al guardia que cubrió, pero el cálculo cuenta 12 horas por relevo y nunca las paga."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: aplica a todos los guardias la regla de 12 horas de b-01, y lo que excede sí se paga como extra, como pide c-12."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Toda hora de relevo como extra",
+    "e": "1.5 veces la hora ordinaria, aunque el día no pase de 12 horas; al doble en asueto o descanso."
+   },
+   {
+    "k": "b",
+    "l": "Ordinaria hasta 12 horas en el día; extra lo que pase",
+    "e": "Un relevo de 6 horas en un día sin turno se paga a la hora ordinaria; en asueto o descanso, al doble (b-03)."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-PRL.md:97",
+   "backend/rules/BR-PRL.md:117",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:274",
+   "docs/prototype2/ASTRA_V136.html:5044",
+   "docs/prototype2/ASTRA_V136.html:5104"
+  ],
+  "why_en": "Follow-up the review left for payroll's design: c-12 (relief paid as overtime) against b-01 (only time past 12 hours a day is overtime)."
+ },
+ {
+  "increment": "20",
+  "section": "Nómina",
+  "title": "¿Quién aprueba la planilla antes de contabilizarla y pagarla?",
+  "rules": [
+   "BR-APR-001",
+   "BR-APR-002",
+   "BR-APR-007"
+  ],
+  "facts": [
+   {
+    "dt": "En el prototipo V136",
+    "dd": "El plan de autorización «Nómina» dice: RRHH prepara, Jefatura valida, Gerencia autoriza. «Procesar planilla» no contabiliza ni paga; su aviso dice que el siguiente paso sería aprobación, partida, archivo bancario y boleta de pago."
+   },
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "La planilla figura entre los documentos aprobables (BR-APR-001); quien crea no aprueba (BR-APR-002) y quien registra no anula (BR-APR-007)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: la validación de novedades es la misma verificación de horas que respalda el cobro al cliente (BR-BIL-001), y conviene que la haga operaciones, no quien calcula."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Como el prototipo: tres personas",
+    "e": "RRHH prepara, la jefatura de operaciones valida las novedades y Gerencia autoriza."
+   },
+   {
+    "k": "b",
+    "l": "Dos personas",
+    "e": "RRHH prepara y otra persona con permiso autoriza."
+   },
+   {
+    "k": "c",
+    "l": "Una persona con permiso",
+    "e": "Se contabiliza al terminar el cálculo."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:7225",
+   "docs/prototype2/ASTRA_V136.html:5107",
+   "backend/rules/BR-APR.md:6",
+   "backend/rules/BR-APR.md:13",
+   "backend/rules/BR-APR.md:53"
+  ],
+  "why_en": "Sets the PAYROLL approval round (steps and segregation of duties) before posting and payment; V136's payroll posts nothing, so nothing is ported."
+ },
+ {
+  "increment": "20",
+  "section": "Nómina",
+  "title": "¿Qué partida genera cada planilla?",
+  "rules": [
+   "BR-PRL-002",
+   "BR-PRL-018",
+   "BR-TAX-017",
+   "BR-TAX-018",
+   "BR-TAX-019",
+   "BR-COA-007"
+  ],
+  "facts": [
+   {
+    "dt": "En el catálogo V41",
+    "dd": "Gasto: 612010101 Salarios, 612010107 Bonificación, 612010108 «Cuota IGSS, IRTRA e INTECAP». Pasivo: 211030101 Sueldos por pagar, 211030103 Bonificaciones por pagar, 211020103 Cuota laboral IGSS, 211020104 Cuota patronal IGSS, 211020203 ISR empleados. Provisiones: 231010201-204 (aguinaldo, Bono 14, indemnización, vacaciones) con su gasto en 612010103-106."
+   },
+   {
+    "dt": "Lo que falta",
+    "dd": "No hay pasivo propio para IRTRA e INTECAP, y no hay cuenta de costo del servicio para los salarios de los guardias: todo el gasto de personal está en 6120101."
+   },
+   {
+    "dt": "Lo ya decidido",
+    "dd": "b-23 a: BBA CORE calcula la provisión de indemnización. El INTECAP se paga junto con el IGSS (BR-TAX-019)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "La planilla no contabiliza nada."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: provisionar cada quincena reparte aguinaldo, Bono 14 y vacaciones en los meses que los generan, como ya se hará con la indemnización (b-23)."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Esas cuentas, con provisión de prestaciones en cada planilla",
+    "e": "Aguinaldo, Bono 14, indemnización y vacaciones se provisionan cada quincena en 2310102; IRTRA e INTECAP por pagar en 211020104, junto con la cuota patronal (propuesta)."
+   },
+   {
+    "k": "b",
+    "l": "Esas cuentas; solo la indemnización se provisiona",
+    "e": "Aguinaldo, Bono 14 y vacaciones van a gasto cuando se pagan; la indemnización se provisiona, como dice b-23."
+   },
+   {
+    "k": "c",
+    "l": "Salarios de guardias a una cuenta de costo del servicio",
+    "e": "Hay que crearla en el grupo 5; escriba el código en el comentario. Lo demás como en a."
+   }
+  ],
+  "addressee": "contabilidad",
+  "sources": [
+   "db/seeds/data/chart_of_accounts_v41.csv:291",
+   "db/seeds/data/chart_of_accounts_v41.csv:298",
+   "db/seeds/data/chart_of_accounts_v41.csv:140",
+   "db/seeds/data/chart_of_accounts_v41.csv:141",
+   "db/seeds/data/chart_of_accounts_v41.csv:148",
+   "db/seeds/data/chart_of_accounts_v41.csv:160",
+   "db/seeds/data/chart_of_accounts_v41.csv:178",
+   "docs/prototype2/ASTRA_V136.html:5107",
+   "backend/rules/BR-PRL.md:127"
+  ],
+  "why_en": "Names payroll's posting accounts, where IRTRA/INTECAP payables go and whether benefits accrue each run; without it the payroll entry cannot be designed."
+ },
+ {
+  "increment": "20",
+  "section": "Nómina",
+  "title": "¿Cómo se paga el neto de la planilla y cómo recibe cada guardia su boleta de pago?",
+  "rules": [
+   "BR-PRL-015",
+   "BR-PRL-004"
+  ],
+  "facts": [
+   {
+    "dt": "En el prototipo V136",
+    "dd": "El aviso de «Procesar planilla» nombra el archivo bancario y la boleta de pago como pasos futuros; cada guardia de la demostración tiene una cuenta bancaria."
+   },
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Los pagos a proveedores salen uno por uno de Tesorería, con aprobación (BR-PAY-017). El sistema ya envía correos (ADR-0014)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: la boleta firmada por el guardia es la constancia de pago más simple de conservar, y no depende de que cada guardia tenga correo."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Archivo del banco y boleta por correo",
+    "e": "Un movimiento bancario por el total; cada guardia recibe su boleta en PDF por correo."
+   },
+   {
+    "k": "b",
+    "l": "Archivo del banco y boleta impresa para firma",
+    "e": "Un movimiento bancario por el total; la boleta firmada queda como constancia."
+   },
+   {
+    "k": "c",
+    "l": "Un pago por guardia desde Tesorería",
+    "e": "Cheque o transferencia por persona, cada uno con su aprobación."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:5107",
+   "docs/prototype2/ASTRA_V136.html:4985",
+   "backend/rules/BR-PRL.md:147"
+  ],
+  "why_en": "Decides how net pay leaves treasury (one bank file or one payment per guard) and how payslips are delivered, which shapes treasury posting and the payslip output."
+ },
+ {
+  "increment": "20",
+  "section": "Nómina",
+  "title": "Retención de ISR sobre salarios: ¿la calcula BBA CORE?",
+  "rules": [
+   "BR-TAX-012",
+   "BR-PRL-016"
+  ],
+  "facts": [
+   {
+    "dt": "Qué dice la regla",
+    "dd": "Se proyecta el salario anual de cada trabajador, se resta la deducción única (2026: Q51,024.00 según SAT) y las cuotas del IGSS, se aplica 5 % hasta Q300,000.00 y Q15,000.00 más 7 % arriba, y se retiene un doceavo cada mes (BR-TAX-012, borrador)."
+   },
+   {
+    "dt": "Lo ya decidido",
+    "dd": "b-25 a: aguinaldo y Bono 14 exentos hasta 100 % del salario mensual. a-18 (confirmar las cifras de la deducción) sigue sin respuesta."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "No hay ISR de salarios."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: es la regla de la ley con valores propuestos y marcados provisionales hasta que a-18 se responda, como se decidió para los bloqueos externos."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "BBA CORE la calcula con la regla, como valor provisional",
+    "e": "Proyección anual por empleado y un doceavo por mes; se ajusta cuando a-18 se confirme."
+   },
+   {
+    "k": "b",
+    "l": "Contabilidad digita el monto mensual de cada empleado",
+    "e": "BBA CORE solo lo descuenta, lo acumula y lo muestra para la constancia."
+   }
+  ],
+  "addressee": "contabilidad",
+  "sources": [
+   "backend/rules/BR-TAX.md:119",
+   "backend/rules/BR-PRL.md:157",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:276",
+   "/Users/mauricioflores/.claude/plans/v136-parity-plan.md:162"
+  ],
+  "why_en": "Follows the blank a-18: whether payroll computes the BR-TAX-012 projection or takes a typed monthly amount; the mechanism decides what the payroll run stores."
+ },
+ {
+  "increment": "20",
+  "section": "Nómina",
+  "title": "Crédito de empleados en la tienda: ¿quiénes son los «empleados Gentrac» y cómo se les cobra?",
+  "rules": [
+   "BR-SAL-004",
+   "BR-PRL-014"
+  ],
+  "facts": [
+   {
+    "dt": "En el prototipo V136",
+    "dd": "El punto de venta solo permite «Crédito empleado» a clientes de tipo «Empleado Gentrac» con crédito (la demostración: límite Q5,000.00 a 30 días). El catálogo V41 tiene 112010106 «Cuentas por cobrar Gentrac» y 211020108 «Cuentas por pagar Gentrac», y aparte 211020301 «Asociacion solidarista de Corporacion Gral de…» (nombre cortado en el catálogo). Ningún registro nuestro dice qué es Gentrac."
+   },
+   {
+    "dt": "Lo ya decidido",
+    "dd": "c-31 a: los empleados son socios y clientes a crédito desde ya. Un descuento en planilla necesita la revisión laboral: b-21 b solo trata uniforme y equipo (autorización escrita, cinco o más períodos), y BR-PRL-014 (cinco o más períodos para deudas con el patrono) sigue en borrador. d-04: la asociación maneja préstamos y ahorro."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a, si son empleados de ASTRA: el descuento en planilla es el cobro más seguro, con la autorización escrita y los plazos que confirme la revisión laboral."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Empleados de ASTRA; se descuenta en planilla",
+    "e": "Con autorización escrita y en los períodos que confirme la revisión laboral."
+   },
+   {
+    "k": "b",
+    "l": "Empleados de Gentrac, otra empresa del grupo; se cobra a Gentrac",
+    "e": "Gentrac paga el saldo de sus empleados, a 112010106."
+   },
+   {
+    "k": "c",
+    "l": "Empleados de ASTRA; pagan en caja como cualquier cliente a crédito",
+    "e": "Sin descuento en planilla."
+   }
+  ],
+  "addressee": "cliente",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:11344",
+   "docs/prototype2/ASTRA_V136.html:11406",
+   "docs/prototype2/ASTRA_V136.html:11535",
+   "db/seeds/data/chart_of_accounts_v41.csv:32",
+   "backend/usecase/UseCase-POS.md:42",
+   "backend/rules/BR-PRL.md:137",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270",
+   "db/seeds/data/chart_of_accounts_v41.csv:156",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:274"
+  ],
+  "why_en": "V136's employee credit is for 'Gentrac' employees, which no record explains; who they are decides whether recovery is a payroll deduction (c-31, b-21) or a receivable from another company."
+ },
+ {
+  "increment": "21",
+  "section": "Facturación masiva",
+  "title": "¿Qué es un contrato de servicio de seguridad en BBA CORE?",
+  "rules": [
+   "BR-BIL-001",
+   "BR-SAL-005"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "El cliente no tiene tarifa, meta de horas ni puestos. El «Contrato / servicio principal» del prototipo se tomó como el proyecto predeterminado del cliente (por confirmar)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Cada cliente tiene una sola tarifa por hora (de Q47.50 a Q63.50) y la misma meta de 360 horas al mes (180 por quincena), datos de demostración; la ficha del cliente guarda el contrato solo como texto."
+   },
+   {
+    "dt": "Lo ya decidido",
+    "dd": "a-03 a: las tarifas de los contratos incluyen IVA."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: un cliente con varios sitios o turnos necesita metas y tarifas por puesto, y la asistencia ya se registra por puesto."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Como el prototipo: tarifa y horas en la ficha del cliente",
+    "e": "Una tarifa por hora y una meta de horas por cliente."
+   },
+   {
+    "k": "b",
+    "l": "Contrato con puestos, cobro por hora",
+    "e": "Cada contrato tiene uno o más puestos con su horario, sus horas del mes y su tarifa por hora; cada guardia se asigna a un puesto."
+   },
+   {
+    "k": "c",
+    "l": "Contrato con puestos, cuota fija mensual",
+    "e": "Cada puesto se cobra por mes; las horas no cubiertas se descuentan a su tarifa."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/usecase/UseCase-CLI.md:38",
+   "backend/rules/BR-BIL.md:3",
+   "docs/prototype2/ASTRA_V136.html:4975",
+   "docs/prototype2/ASTRA_V136.html:5047",
+   "docs/prototype2/ASTRA_V136.html:9038",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:251"
+  ],
+  "why_en": "Defines the contract model (per customer, per post by the hour, or fixed fee per post) that batch billing and guard assignment both rest on; V136 has only demo constants."
+ },
+ {
+  "increment": "21",
+  "section": "Facturación masiva",
+  "title": "¿Qué horas se facturan al cliente?",
+  "rules": [
+   "BR-BIL-001",
+   "BR-PRL-012"
+  ],
+  "facts": [
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Se factura la menor entre la meta del contrato y las horas verificadas; un relevo cuenta como cobertura y una ausencia sin relevo no se cobra. Lo cubierto por encima de la meta no se cobra."
+   },
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "BR-BIL-001 copia esa regla y está en borrador. Las horas verificadas serán la asistencia validada para la planilla."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: protege al cliente de horas que no pidió y permite cobrar un servicio adicional que sí pidió."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Como el prototipo: la menor entre contrato y verificadas",
+    "e": "Lo que pase del contrato no se cobra."
+   },
+   {
+    "k": "b",
+    "l": "Verificadas hasta el contrato, más los servicios adicionales pedidos",
+    "e": "Un servicio extra que el cliente solicita se registra con su referencia y se cobra aparte."
+   },
+   {
+    "k": "c",
+    "l": "Todas las verificadas, sin tope",
+    "e": "Si se cubrió más, se cobra más."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-BIL.md:3",
+   "docs/prototype2/ASTRA_V136.html:5047",
+   "docs/prototype2/ASTRA_V136.html:5104"
+  ],
+  "why_en": "Confirms or changes Draft BR-BIL-001 (billable = lesser of contract target and verified hours), including what happens to hours above the target."
+ },
+ {
+  "increment": "21",
+  "section": "Facturación masiva",
+  "title": "¿Quién revisa la pre-factura de cada cliente y qué puede cambiar?",
+  "rules": [
+   "BR-BIL-004",
+   "BR-APR-002"
+  ],
+  "facts": [
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Borrador, revisada, emitida. Quien revisa puede cambiar la base, la fecha y la descripción sin motivo, y puede ser la misma persona que generó el borrador."
+   },
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "En compras y pagos quien crea no aprueba (BR-APR-002); BR-BIL-004 anota que la revisión del prototipo no lo controla."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: la factura sigue a la asistencia y todo cambio de monto queda explicado en la bitácora."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Como el prototipo: cualquiera con permiso revisa y cambia la base",
+    "e": "Sin motivo y sin otra persona."
+   },
+   {
+    "k": "b",
+    "l": "Otra persona revisa; el monto solo cambia corrigiendo horas, con motivo",
+    "e": "Fecha y descripción editables; la base se recalcula de las horas."
+   },
+   {
+    "k": "c",
+    "l": "Otra persona revisa, sin cambiar montos",
+    "e": "Un error se corrige en la asistencia y el borrador se genera de nuevo."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-BIL.md:33",
+   "docs/prototype2/ASTRA_V136.html:9046",
+   "docs/prototype2/ASTRA_V136.html:9048",
+   "backend/rules/BR-APR.md:13"
+  ],
+  "why_en": "Decides segregation of duties and what a reviewer may edit on a batch draft; V136 lets the creator review and change the base freely."
+ },
+ {
+  "increment": "21",
+  "section": "Facturación masiva",
+  "title": "¿Cada cuánto se factura y cuántas facturas recibe cada cliente?",
+  "rules": [
+   "BR-BIL-003",
+   "BR-BIL-004",
+   "BR-PRL-004"
+  ],
+  "facts": [
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Una factura por cliente por quincena o por mes, según el lote, fechada el 15 o el último día del mes (BR-BIL-003). Emite las revisadas una por una y deja pendientes, con su motivo, las que fallan por crédito o período cerrado."
+   },
+   {
+    "dt": "Lo ya decidido",
+    "dd": "b-20 a: los guardias se pagan cada quincena. c-36 b: el registro masivo da resultado por documento. Toda venta a crédito respeta el límite del cliente (BR-SAL-004)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: cada cliente pactó su propia frecuencia, y una línea por puesto deja ver qué se cobró en cada sitio."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Como el prototipo: por cliente, quincenal o mensual según el lote",
+    "e": "Fechada el 15 o el último día del mes."
+   },
+   {
+    "k": "b",
+    "l": "Frecuencia por contrato; una factura por contrato y período",
+    "e": "Una línea por puesto; fechada al fin del período facturado."
+   },
+   {
+    "k": "c",
+    "l": "Una factura mensual por cliente",
+    "e": "Una línea por contrato, aunque el cliente tenga varios."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-BIL.md:23",
+   "backend/rules/BR-BIL.md:33",
+   "docs/prototype2/ASTRA_V136.html:9048",
+   "docs/prototype2/ASTRA_V136.html:9049",
+   "backend/rules/BR-PRL.md:37"
+  ],
+  "why_en": "Sets billing frequency, invoice grouping and date (Draft BR-BIL-003); V136 picks the period per batch, not per contract."
+ },
+ {
+  "increment": "20",
+  "section": "Nómina",
+  "title": "¿El costo de la nómina se asigna al cliente donde trabaja cada guardia?",
+  "rules": [
+   "BR-DIM-002",
+   "BR-JRN-013"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Las dimensiones de una línea son sucursal, centro de costo, línea de negocio y proyecto; una partida lleva un solo socio (c-17)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "La rentabilidad por cliente supone un centro de costo por cliente (L5190)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: un proyecto por contrato no llena el catálogo de centros de costo y permite la rentabilidad por cliente y por puesto."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Como el prototipo: un centro de costo por cliente",
+    "e": "Cada línea de sueldos lleva el centro de costo del cliente."
+   },
+   {
+    "k": "b",
+    "l": "Un proyecto por contrato",
+    "e": "Cada línea de sueldos lleva el proyecto del contrato donde trabajó el guardia."
+   },
+   {
+    "k": "c",
+    "l": "Sin asignar",
+    "e": "La rentabilidad por cliente muestra solo el margen bruto."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:5190"
+  ],
+  "why_en": "Payroll cost per client feeds customer profitability (increment 18)."
+ }
+]

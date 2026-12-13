@@ -1,0 +1,894 @@
+[
+ {
+  "increment": "12c",
+  "section": "Presentaciones y diferencias en compras",
+  "title": "¿Cuántas presentaciones de compra puede tener un artículo?",
+  "rules": [
+   "BR-PUR-006",
+   "BR-PUR-004"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Las líneas de la orden y de la factura llevan la cantidad en la unidad del artículo; no hay presentación ni factor. Usted adoptó la presentación y el factor en las líneas de orden y factura (B2, 01/12/2026), por ejemplo 2 cajas de 12 = 24 unidades."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "La ficha del artículo tiene una sola «Presentación de compra» (Unidad, Docena, Caja, Paquete) y las «Unidades por presentación», un entero de 1 en adelante. La línea de la orden guarda ese factor y su precio es por presentación."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: cubre las compras de ASTRA con menos captura, y cada línea guarda su factor aunque la ficha cambie después."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Una por artículo, en su ficha",
+    "e": "Como el prototipo: la línea toma la presentación y el factor de la ficha y los guarda."
+   },
+   {
+    "k": "b",
+    "l": "Varias por artículo",
+    "e": "La ficha lista varias (caja de 12, paquete de 6...) y quien captura elige una en cada línea."
+   },
+   {
+    "k": "c",
+    "l": "El factor se escribe en cada línea",
+    "e": "Sin presentaciones en la ficha: quien captura indica cuántas unidades trae cada presentación."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:13403",
+   "docs/prototype2/ASTRA_V136.html:13547",
+   "docs/prototype2/ASTRA_V136.html:13572",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:153",
+   "~/.claude/plans/increment-12-foundations-proposal.md:23"
+  ],
+  "why_en": "Decides whether a presentation is an item attribute (one or several) or a factor typed per line; shapes the 12c presentations use case and the base-unit conversion on order and invoice lines."
+ },
+ {
+  "increment": "12c",
+  "section": "Presentaciones y diferencias en compras",
+  "title": "¿Quién autoriza una factura cuyo precio o cantidad difiere de la orden de compra?",
+  "rules": [
+   "BR-PUR-005",
+   "BR-PUR-004",
+   "BR-APR-002"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "La factura acepta cualquier precio (BR-PUR-005) y rechaza una cantidad mayor que lo pendiente (BR-PUR-004). Usted decidió que una diferencia de precio, al centavo, espere la autorización de otra persona (D4) y que el exceso de cantidad se autorice igual (c-34 b). Falta decidir quién autoriza."
+   },
+   {
+    "dt": "Permisos actuales",
+    "dd": "El permiso «Aprobar factura de proveedor» existe sin uso; lo tienen ADMIN y LOG_GER. Las facturas las registra CONTADOR."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "No hay autorización: la factura se rechaza con «Diferencia de precio: revise y autorice la orden antes de facturar» o con «Cantidad excede lo pendiente»."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: usa un permiso que ya existe, lo tiene quien autoriza las órdenes y separa a quien registra de quien autoriza; una sola autorización cubre todas las diferencias de la factura."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Quien tenga «Aprobar factura de proveedor»",
+    "e": "Hoy ADMIN y LOG_GER; nunca quien registró la factura."
+   },
+   {
+    "k": "b",
+    "l": "Según el nivel de la orden",
+    "e": "Las mismas personas que pueden autorizar una orden de ese monto (hasta Q25,000.00 o más)."
+   },
+   {
+    "k": "c",
+    "l": "Gerencia financiera",
+    "e": "FIN_GER y ADMIN autorizan, porque cambia lo que se pagará."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-PUR.md:46",
+   "backend/rules/BR-PUR.md:36",
+   "backend/PERMISSIONS.md:175",
+   "backend/PERMISSIONS.md:241",
+   "backend/PERMISSIONS.md:242",
+   "docs/prototype2/ASTRA_V136.html:13572",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:204",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:260"
+  ],
+  "why_en": "Follows D4 and c-34 b: names the permission and people for the new approval subject (ADR-0017 amendment) that releases an invoice with a price or quantity difference."
+ },
+ {
+  "increment": "12c",
+  "section": "Presentaciones y diferencias en compras",
+  "title": "Si se rechaza la diferencia de precio o de cantidad, ¿qué pasa con la factura?",
+  "rules": [
+   "BR-PUR-005",
+   "BR-PUR-002"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Con D4, mientras espera la autorización la factura no tiene partida, no mueve existencias, no es cuenta por pagar y no aparece en el libro de compras, que solo lista facturas contabilizadas. El DTE del proveedor sí existe en SAT."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "No hay espera: la factura no se registra hasta que la orden se corrige y se autoriza de nuevo."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: un DTE solo lo corrige el proveedor, así que una factura rechazada no debe quedar abierta."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Se descarta y se resuelve con el proveedor",
+    "e": "Queda «Rechazada» con su número; el proveedor anula el DTE o emite una nota de crédito, y se registra de nuevo."
+   },
+   {
+    "k": "b",
+    "l": "Se corrige la orden y se compara otra vez",
+    "e": "Cerca del prototipo: Compras cambia la orden, que pasa otra vez por su aprobación, y la factura sigue en espera."
+   },
+   {
+    "k": "c",
+    "l": "Se decide en cada caso",
+    "e": "Quien rechaza elige entre a y b y escribe el motivo."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:13572",
+   "backend/usecase/UseCase-REP.md:39",
+   "~/.claude/plans/increment-12-foundations-proposal.md:24"
+  ],
+  "why_en": "Follows D4: defines the end state of an invoice whose difference is rejected (discarded, or back to the order), which the waiting state of UC-PAY-003 needs."
+ },
+ {
+  "increment": "12d",
+  "section": "Precios por sucursal, asociado y cambio de precio",
+  "title": "¿Quién fija los precios de venta por sucursal?",
+  "rules": [
+   "BR-INV-006"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Los precios por escala se cambian con «Modificar artículo», que tienen ADMIN y LOG_GER. Usted adoptó precios por sucursal con historial (B2, D5)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Solo ADMIN y FIN_GER fijan precios, con motivo obligatorio; cada cambio queda en el historial (fecha, sucursal, precio anterior, nuevo, usuario y motivo). La vista de márgenes muestra costo promedio, precio público, precio de asociado y ambos márgenes."
+   },
+   {
+    "dt": "Qué dice el manual",
+    "dd": "Precios por sucursal con historial (MT-IN-01 p.5, V135)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: separa a quien compra (LOG_GER) de quien fija el margen, como el prototipo; el motivo y el historial aplican en todas las opciones."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Un permiso de precios para ADMIN y FIN_GER",
+    "e": "Como el prototipo; los precios base y por escala también pasan a este permiso."
+   },
+   {
+    "k": "b",
+    "l": "Quien hoy modifica el artículo",
+    "e": "ADMIN y LOG_GER, con el permiso de siempre."
+   },
+   {
+    "k": "c",
+    "l": "Un permiso de precios para ADMIN, FIN_GER y LOG_GER",
+    "e": "Logística y finanzas pueden fijar precios."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:15362",
+   "docs/prototype2/ASTRA_V136.html:15369",
+   "docs/prototype2/ASTRA_V136.html:15373",
+   "backend/PERMISSIONS.md:109",
+   "backend/PERMISSIONS.md:281",
+   "backend/rules/BR-INV.md:58",
+   "backend/rules/BR-INV.md:59",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:74",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:83"
+  ],
+  "why_en": "Decides the permission and profiles behind branch prices, the price history and the margins view (V136 PRICE67); without it 12d cannot name its permission."
+ },
+ {
+  "increment": "12d",
+  "section": "Precios por sucursal, asociado y cambio de precio",
+  "title": "¿Dónde se aplica el descuento de asociado y cómo se combina con otro descuento?",
+  "rules": [
+   "BR-SAL-006",
+   "BR-INV-006"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Una venta admite un descuento de encabezado que se reparte entre sus líneas (BR-SAL-006). Usted decidió que el asociado reciba por esa vía un descuento automático del 5 %, parámetro de la empresa (D5), mostrado en cada línea del DTE con el ingreso neto en el mayor (a-47 a)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Solo la caja lo aplica: 5 % sobre el total del ticket a un cliente activo marcado como asociado, nunca a consumidor final; la caja no tiene otro descuento."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: el asociado recibe lo mismo en la caja y en una factura, y un solo descuento evita rebajas dobles."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "En toda venta; reemplaza al descuento manual",
+    "e": "Caja y facturas de Ventas; una venta a un asociado no lleva otro descuento."
+   },
+   {
+    "k": "b",
+    "l": "En toda venta; se suma al descuento manual",
+    "e": "Los dos juntos no pasan del subtotal."
+   },
+   {
+    "k": "c",
+    "l": "Solo en la caja",
+    "e": "Como el prototipo; una factura de Ventas a un asociado no lo recibe."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:11355",
+   "docs/prototype2/ASTRA_V136.html:11358",
+   "backend/rules/BR-SAL.md:58",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:205",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "Follows D5 and a-47 a: decides whether the associate discount applies outside the counter and whether it stacks with BR-SAL-006's manual header discount."
+ },
+ {
+  "increment": "12d",
+  "section": "Precios por sucursal, asociado y cambio de precio",
+  "title": "¿Cómo autoriza el supervisor un cambio de precio al vender?",
+  "rules": [
+   "BR-INV-006",
+   "BR-SAL-006",
+   "BR-APR-002"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Quien vende puede cambiar el precio propuesto; el sistema guarda el precio de lista al lado. Usted decidió que un precio distinto requiera un supervisor y un motivo (c-41 c)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "La caja pone el precio que resuelve el sistema al agregar el artículo; no encontramos cómo cambiarlo."
+   },
+   {
+    "dt": "En todas las opciones",
+    "dd": "Propuesta: un descuento manual de encabezado también baja el precio, así que se trata igual que un cambio de precio."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: el cliente espera frente a la caja; la autorización queda registrada con el usuario del supervisor."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "En el momento, con el usuario del supervisor",
+    "e": "El supervisor escribe su usuario y contraseña en la pantalla de quien vende; la venta sigue y queda quién autorizó y por qué."
+   },
+   {
+    "k": "b",
+    "l": "Solicitud que el supervisor aprueba desde su sesión",
+    "e": "La venta espera la aprobación, como la diferencia de precio en compras."
+   },
+   {
+    "k": "c",
+    "l": "Solo en facturas de Ventas, nunca en la caja",
+    "e": "La caja no cambia precios, como el prototipo; en Ventas el supervisor autoriza como en a."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/usecase/UseCase-SAL.md:330",
+   "docs/prototype2/ASTRA_V136.html:11464",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:262",
+   "backend/rules/BR-SAL.md:58"
+  ],
+  "why_en": "Follows c-41 c: decides the mechanism of the supervisor's authorisation (step-up at the till or an approval round) and whether manual discounts are covered; it drives the security design of the counter."
+ },
+ {
+  "increment": "12e",
+  "section": "Partidas: socio y cuentas auxiliares",
+  "title": "¿Cómo sabe el sistema que una cuenta exige socio?",
+  "rules": [
+   "BR-JRN-013",
+   "BR-COA-004"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Las partidas no llevan socio. Usted decidió un socio por partida, copiado a cada línea (c-17 a), obligatorio cuando una línea va a una cuenta de clientes, proveedores, anticipos o empleados (a-56 b). Ninguna cuenta tiene hoy esa marca, y los empleados no existen hasta la nómina."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Cuatro tipos de socio: CL clientes locales, PL proveedores locales, PE proveedores del exterior y EM colaboradores; el socio elegido se copia a cada línea."
+   },
+   {
+    "dt": "En todas las opciones",
+    "dd": "Propuesta: hasta que exista la nómina, una cuenta de empleados no exige socio."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: Contabilidad decide cuenta por cuenta, y el tipo impide poner un proveedor en una cuenta de clientes."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Una marca con el tipo de socio en cada cuenta",
+    "e": "La cuenta se marca de clientes, proveedores o empleados; el socio debe ser de ese tipo."
+   },
+   {
+    "k": "b",
+    "l": "Una marca sin tipo",
+    "e": "La cuenta exige un socio de cualquier tipo."
+   },
+   {
+    "k": "c",
+    "l": "Deducido de lo ya configurado",
+    "e": "Las cuentas propias de clientes y proveedores y las de los roles de cobrar, pagar y anticipos, con sus grupos; sin marca nueva."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:9533",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:64",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270",
+   "backend/rules/BR-JRN.md:127"
+  ],
+  "why_en": "Follows c-17 a and a-56 b: decides how a 'subledger' account is recognised (flag with kind, flag, or derived) and what employee accounts do before payroll."
+ },
+ {
+  "increment": "12e",
+  "section": "Partidas: socio y cuentas auxiliares",
+  "title": "Una partida manual con socio, ¿cambia el saldo de ese cliente o proveedor?",
+  "rules": [
+   "BR-CLI-005",
+   "BR-JRN-013"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "El saldo y la antigüedad de un cliente salen de sus ventas y cobros (BR-CLI-005), y los de un proveedor de sus facturas y pagos. Una partida manual puede usar esas cuentas libremente (c-18 a), pero no cambia esos saldos."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Además de la partida manual, tiene una «regularización»: una nota de cargo o abono a un cliente o proveedor que se solicita, se autoriza (sin impedir que autorice quien la pidió) y se contabiliza como partida AJ con el socio, contra la cuenta por cobrar o por pagar."
+   },
+   {
+    "dt": "Relacionado",
+    "dd": "Contabilidad ya pidió una nota administrativa sin DTE para cobrar de nuevo un cheque devuelto (a-36): es un documento de ese mismo tipo, todavía sin diseñar."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: los cobros y pagos se aplican a documentos, así que un saldo creado por una partida no podría cobrarse ni pagarse; cuando haga falta mover un saldo, el camino es un documento como el de a-36."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "No: el socio informa y filtra",
+    "e": "El saldo sigue saliendo de los documentos; el diario y el mayor muestran el socio y filtran por él."
+   },
+   {
+    "k": "b",
+    "l": "Sí: entra al saldo y a la antigüedad",
+    "e": "Vence en la fecha de la partida; habría que diseñar cómo se cobra o se paga."
+   },
+   {
+    "k": "c",
+    "l": "Solo con un documento de regularización",
+    "e": "Cerca del prototipo: una nota de cargo o abono, autorizada por otra persona, cambia el saldo; la partida manual no."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-CLI.md:46",
+   "docs/prototype2/ASTRA_V136.html:3301",
+   "docs/prototype2/ASTRA_V136.html:3303",
+   "docs/prototype2/ASTRA_V136.html:3304",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:268",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:251",
+   "~/.claude/plans/increment-12-foundations-proposal.md:16"
+  ],
+  "why_en": "Decides whether the journal partner is informative or feeds the customer/supplier subledger balances and aging; without it the receivables and payables can silently diverge from their ledger accounts."
+ },
+ {
+  "increment": "12f",
+  "section": "Carga inicial de inventario",
+  "title": "¿Cómo se hace la carga inicial de inventario?",
+  "rules": [
+   "BR-INV-009",
+   "BR-INV-001",
+   "BR-NUM-001"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "No existe; las existencias iniciales solo vienen de los datos de demostración. Usted la incluyó en este incremento (D8): se registra al guardar, con permiso (c-23 a), contra la cuenta que se indique en cada carga (a-29 c), con una partida de clase AP."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Un artículo y una bodega por vez, con fecha de corte en un período abierto, unidades y valor total sin IVA; se rechaza si el artículo ya tiene movimientos en esa bodega; referencia INI-código-bodega."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: al arrancar ASTRA se cargan cientos de artículos por sucursal, y una carga con varias líneas da una sola partida por sucursal y fecha."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Un artículo por vez",
+    "e": "Como el prototipo; solo si el artículo no tiene movimientos en esa sucursal."
+   },
+   {
+    "k": "b",
+    "l": "Varias líneas por sucursal, escritas o desde un CSV",
+    "e": "Cada artículo sin movimientos en esa sucursal; una partida AP por carga."
+   },
+   {
+    "k": "c",
+    "l": "Como b, también con movimientos previos",
+    "e": "Serviría de ajuste de entrada; los conteos físicos y sus ajustes no están en el prototipo."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:13417",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:200",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "Decides the shape of UC-INV opening load (single item or batch/CSV) and whether it is limited to items without movements in the branch."
+ },
+ {
+  "increment": "12f",
+  "section": "Carga inicial de inventario",
+  "title": "En la carga inicial, ¿qué cuentas se pueden elegir de contrapartida y se puede anular?",
+  "rules": [
+   "BR-INV-001",
+   "BR-INV-012",
+   "BR-APR-007"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Contabilidad respondió que la cuenta se elige en cada carga (a-29 c). La anulación de una compra saca exactamente lo que la compra metió (BR-INV-012), y quien registró un documento no lo anula (BR-APR-007)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Solo ofrece cuentas imputables y activas de patrimonio («Contrapartida autorizada por Contabilidad»); no encontramos cómo anular una carga."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: limita la contrapartida como el prototipo y da una salida a un error de captura, ya que no existen ajustes de inventario."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Solo patrimonio, sin anulación",
+    "e": "Como el prototipo."
+   },
+   {
+    "k": "b",
+    "l": "Solo patrimonio; la anula otra persona",
+    "e": "Mientras el artículo no tenga movimientos posteriores en esa sucursal."
+   },
+   {
+    "k": "c",
+    "l": "Cualquier cuenta imputable; la anula otra persona",
+    "e": "Permite una cuenta transitoria de apertura que no sea de patrimonio."
+   }
+  ],
+  "addressee": "contabilidad",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:13417",
+   "backend/rules/BR-INV.md:115",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "Follows a-29 c: bounds the counter-account list of the opening load and decides whether a load can be voided."
+ },
+ {
+  "increment": "13",
+  "section": "Períodos: dos meses abiertos y cierre forzado",
+  "title": "Cuando llega el cierre forzado, ¿qué pasa con lo que hoy impide cerrar el mes?",
+  "rules": [
+   "BR-PER-004",
+   "BR-PER-005",
+   "BR-PER-002"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Un mes no se cierra mientras tenga una venta esperando al certificador o una caja con el cierre en revisión (BR-PER-005); así la anulación de una venta rechazada cae en su propio mes (ADR-0018)."
+   },
+   {
+    "dt": "Lo que usted decidió",
+    "dd": "Como máximo dos meses abiertos; el anterior se cierra por la fuerza cuando empieza el siguiente, para que las ventas no se detengan (R1); y verificaciones que impiden el cierre (c-22 c). R1 dejó abierto qué hace el cierre forzado con esos documentos."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "El cierre es una acción simple, sin cierre forzado ni verificaciones previas."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: las ventas no se detienen y nada se pierde: lo pendiente se contabiliza en el mes actual con su propia fecha para los libros, como ya decidió para un documento tardío."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Cierra igual y marca el mes «cerrado con pendientes»",
+    "e": "Lo que se resuelva después (la anulación de una venta rechazada, la diferencia de una caja) va al mes actual; igual con una verificación que falle; el Centro de control lo muestra hasta resolverse."
+   },
+   {
+    "k": "b",
+    "l": "Cierra igual, sin marca",
+    "e": "Lo pendiente va al mes actual y nada queda señalado."
+   },
+   {
+    "k": "c",
+    "l": "Espera solo por esos documentos",
+    "e": "El mes cierra en cuanto se resuelven; por unos días puede haber tres meses abiertos, contra R1."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-PER.md:39",
+   "backend/rules/BR-PER.md:45",
+   "backend/rules/BR-PER.md:17",
+   "backend/usecase/UseCase-PER.md:354",
+   "docs/adr/0018-fel-certification.md:37",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:247",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:53"
+  ],
+  "why_en": "R1 open point: what the forced close does with BR-PER-005 holds and failing c-22 checks; it decides whether a rejected sale's reversal may fall outside its own month (ADR-0018 amendment)."
+ },
+ {
+  "increment": "13",
+  "section": "Períodos: dos meses abiertos y cierre forzado",
+  "title": "¿Qué verificaciones impiden cerrar un mes?",
+  "rules": [
+   "BR-PER-002",
+   "BR-PER-005"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Solo los documentos que esperan a un tercero impiden el cierre (BR-PER-005). El Centro de control ya muestra la verificación semanal de saldos, los documentos en espera, las conciliaciones bancarias abiertas y las alertas de DTE recibidos. Usted pidió verificaciones que bloqueen el cierre mientras haya una diferencia (c-22 c)."
+   },
+   {
+    "dt": "Límite",
+    "dd": "Una partida manual puede usar cuentas de inventario, clientes y proveedores (c-18 a), así que el valor de las existencias y los saldos por documento pueden diferir de sus cuentas del mayor por una partida legítima, sin forma de «corregirlo»; una verificación de igualdad bloquearía el cierre."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: todo lo que revisa se puede medir hoy y se resuelve dentro del mes; las igualdades con el mayor quedan como aviso, no como bloqueo."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Conciliaciones y cajas",
+    "e": "Cada cuenta bancaria con la conciliación del mes cerrada y ninguna caja del mes sin cerrar."
+   },
+   {
+    "k": "b",
+    "l": "Lo anterior y la verificación de saldos",
+    "e": "Además, la última verificación de saldos sin diferencias y ninguna factura esperando autorización de precio o cantidad."
+   },
+   {
+    "k": "c",
+    "l": "Lo anterior y las igualdades con el mayor",
+    "e": "Además, existencias, cuentas por cobrar y por pagar iguales a sus cuentas del mayor, o cada diferencia justificada por escrito."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-PER.md:45",
+   "backend/usecase/UseCase-REP.md:982",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:258",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:251",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:101"
+  ],
+  "why_en": "Follows c-22 c, whose answer left 'which checks' to R1's design; lists the blocking checks of UC-PER-003."
+ },
+ {
+  "increment": "13",
+  "section": "Períodos: dos meses abiertos y cierre forzado",
+  "title": "¿Quién recibe el aviso de que el mes anterior debe cerrarse, cuándo y dónde?",
+  "rules": [
+   "BR-PER-004"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "No hay avisos de cierre. «Por atender» en Inicio muestra a cada persona el trabajo que le toca, y el sistema ya envía correos (ADR-0014). Usted decidió que el sistema avise, cerca del fin del mes actual, que el anterior debe cerrarse (R1)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: el correo llega aunque nadie entre a Inicio esos días, y el último aviso sale el día antes del cierre forzado. Si prefiere otro día, escríbalo en el comentario."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "En «Por atender» desde el día 20",
+    "e": "A quienes pueden cerrar períodos (hoy FIN_GER y ADMIN)."
+   },
+   {
+    "k": "b",
+    "l": "Lo anterior y un correo",
+    "e": "El día 20 y el último día del mes, a las mismas personas."
+   },
+   {
+    "k": "c",
+    "l": "Lo anterior y un aviso a quienes registran partidas",
+    "e": "Un aviso en pantalla los últimos 3 días del mes."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-PER.md:39",
+   "backend/usecase/UseCase-REP.md:784",
+   "docs/adr/0014-outgoing-email.md:29",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:247"
+  ],
+  "why_en": "R1 open point: who is warned, when and where before the forced close."
+ },
+ {
+  "increment": "13",
+  "section": "Períodos: dos meses abiertos y cierre forzado",
+  "title": "¿Cómo se reabre un mes cerrado si solo puede haber dos meses abiertos?",
+  "rules": [
+   "BR-PER-003",
+   "BR-APR-001",
+   "BR-APR-002"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Reabrir pide el permiso «Reabrir período» (FIN_GER y ADMIN) y un motivo. Usted decidió que otra persona apruebe la reapertura (c-21 b) y que no haya más de dos meses abiertos (R1)."
+   },
+   {
+    "dt": "En todas las opciones",
+    "dd": "Propuesta: un paso; lo pide quien tiene el permiso y lo aprueba otra persona con el mismo permiso."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: los ajustes a meses antiguos siguen siendo posibles y el mes reabierto no queda abierto por olvido."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Solo el mes anterior",
+    "e": "Un mes más antiguo no se reabre; sus correcciones van en el mes actual."
+   },
+   {
+    "k": "b",
+    "l": "Cualquier mes, por un plazo",
+    "e": "Queda abierto hasta que se cierre a mano o, a más tardar, 7 días después; entonces se cierra por la fuerza."
+   },
+   {
+    "k": "c",
+    "l": "Cualquier mes, sin plazo",
+    "e": "Queda abierto hasta que alguien lo cierre; mientras tanto hay tres meses abiertos."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-PER.md:25",
+   "backend/usecase/UseCase-PER.md:404",
+   "backend/PERMISSIONS.md:308",
+   "backend/rules/BR-APR.md:6",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:257"
+  ],
+  "why_en": "Follows c-21 b under R1's two-month cap: which months may be reopened, for how long, and the approval round's shape (PERIOD subject, ADR-0017)."
+ },
+ {
+  "increment": "13",
+  "section": "Períodos: dos meses abiertos y cierre forzado",
+  "title": "Un documento fechado en un mes ya cerrado, ¿se puede anular?",
+  "rules": [
+   "BR-JRN-005",
+   "BR-INV-012",
+   "BR-SAL-001"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "La anulación de un documento lleva la fecha del documento, así que un mes cerrado la rechaza. Usted decidió que solo la anulación de una partida manual elija su fecha (D6), que pasado su mes una venta se corrija solo con nota de crédito (a-12) y, con R1, que un documento de un mes cerrado se anule en el mes actual o no se anule. Falta elegir."
+   },
+   {
+    "dt": "Libros",
+    "dd": "El libro de compras lista solo las facturas contabilizadas de su mes; anular después una factura la quitaría de un mes ya declarado, salvo que el libro muestre la anulación en el mes en que ocurre."
+   },
+   {
+    "dt": "Excepción",
+    "dd": "Con cualquier opción, una venta que el certificador rechaza después del cierre forzado de su mes la anula el sistema (BR-SAL-013); dónde cae esa anulación lo decide la pregunta del cierre forzado."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: aplica a los documentos la regla de las partidas manuales (D6), y la nota de crédito de a-12 ya cubre las ventas."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Se anula en el mes actual",
+    "e": "La reversión lleva la fecha de hoy; el documento conserva su fecha y los libros muestran la anulación en el mes en que ocurre. Las ventas siguen con nota de crédito (a-12)."
+   },
+   {
+    "k": "b",
+    "l": "No se anula",
+    "e": "Se corrige con un documento nuevo: nota de crédito del proveedor, devolución u otro pago."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-JRN.md:48",
+   "backend/rules/BR-JRN.md:78",
+   "backend/usecase/UseCase-REP.md:39",
+   "backend/usecase/UseCase-REP.md:158",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:199",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:247",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:265"
+  ],
+  "why_en": "R1 open point: a document dated in a closed month is voided in the current month or not at all; decides every module's void date and how the books show such voids."
+ },
+ {
+  "increment": "13",
+  "section": "Períodos: dos meses abiertos y cierre forzado",
+  "title": "¿Diciembre se cierra a la fuerza como los demás meses?",
+  "rules": [
+   "BR-PER-004",
+   "BR-FIN-007"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Con R1, diciembre se cerraría por la fuerza el 01/02 del año siguiente. La partida de cierre anual espera la respuesta a-55. Con las opciones b y c habría tres meses abiertos (diciembre, enero y febrero) por un tiempo."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: los ajustes de cierre de diciembre suelen llegar después de enero, y una fecha fija evita dejar el año abierto sin límite."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Igual que los demás",
+    "e": "Los ajustes de diciembre se hacen reabriendo el mes con aprobación (c-21)."
+   },
+   {
+    "k": "b",
+    "l": "Diciembre queda abierto hasta una fecha fija",
+    "e": "Por ejemplo, el 31/03; los demás meses siguen la regla. Escriba la fecha en el comentario."
+   },
+   {
+    "k": "c",
+    "l": "Diciembre queda abierto hasta el cierre anual",
+    "e": "Se cierra con la partida de cierre (a-55)."
+   }
+  ],
+  "addressee": "contabilidad",
+  "sources": [
+   "backend/rules/BR-PER.md:39",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:247",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:276"
+  ],
+  "why_en": "Decides whether R1's forced close applies to December, the month that receives year-end adjustments after the year ends."
+ },
+ {
+  "increment": "12d",
+  "section": "Precios por sucursal y asociado",
+  "title": "¿Qué pasa si un precio de venta queda por debajo del costo promedio?",
+  "rules": [
+   "BR-INV-006",
+   "BR-INV-001"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "El precio de venta no se compara con el costo."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Al fijar un precio por debajo del costo pide confirmación (L15373)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: avisa sin frenar la operación; un cambio de precio al vender ya exige supervisor y motivo (c-41)."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Como el prototipo: avisar y pedir confirmación al fijar el precio",
+    "e": "Queda anotado en el historial de precios."
+   },
+   {
+    "k": "b",
+    "l": "Rechazar el precio",
+    "e": "Ni al fijarlo ni al vender."
+   },
+   {
+    "k": "c",
+    "l": "Avisar al fijarlo y pedir supervisor al vender bajo costo",
+    "e": "Aunque el precio sea el de lista."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/prototype2/ASTRA_V136.html:15373"
+  ],
+  "why_en": "Whether pricing below cost is allowed, warned or refused."
+ },
+ {
+  "increment": "12c",
+  "section": "Presentaciones y diferencias de precio",
+  "title": "DTE recibidos registrados en bloque con diferencia de precio o cantidad contra la orden: ¿qué pasa?",
+  "rules": [
+   "BR-PUR-005",
+   "BR-INT-005"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "El registro en bloque crea las facturas al momento, todo o nada por solicitud (c-36)."
+   },
+   {
+    "dt": "Decidido",
+    "dd": "Una factura con precio o cantidad distinta de la orden espera la autorización de otra persona (D4, c-34)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: el mismo control que una factura individual, sin sacar la fila del lote."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Se registra y espera la autorización",
+    "e": "Como una factura registrada una a una."
+   },
+   {
+    "k": "b",
+    "l": "Se excluye del lote",
+    "e": "Se lista aparte y se registra una a una."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/usecase/UseCase-INT.md",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:204"
+  ],
+  "why_en": "How D4 applies to the bulk DTE record."
+ }
+]

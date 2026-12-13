@@ -1,0 +1,895 @@
+[
+ {
+  "increment": "18",
+  "section": "Catálogo de cuentas",
+  "title": "¿Cuándo se puede inactivar una cuenta contable?",
+  "rules": [
+   "BR-JRN-011",
+   "BR-JRN-015",
+   "BR-COA-007",
+   "BR-INV-015"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Se adoptó inactivar cuentas (B4, 01/12/2026), pero no hay acción para hacerlo: una cuenta solo llega activa o de baja desde el catálogo. Una cuenta de baja no recibe movimientos; un pago sí copia las líneas de sus facturas aunque la cuenta se haya dado de baja después (BR-JRN-015)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "No hay inactivación en el código vigente: la capa que la tenía no se alcanza desde el menú."
+   },
+   {
+    "dt": "Qué dice el manual",
+    "dd": "No borrar ni recodificar una cuenta usada: inactivarla y preservar sus referencias (MT-CT-01 p.4, PROPUESTA)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción c: las cuentas de resultados vuelven a cero cada año (BR-FIN-007), así que solo las de balance necesitan saldo cero. En todos los casos se rechaza si un rol del sistema, un artículo, una clase o una cuenta bancaria la nombra, y la cuenta se puede reactivar."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Solo con saldo cero",
+    "e": "Ninguna cuenta se inactiva mientras tenga saldo a la fecha."
+   },
+   {
+    "k": "b",
+    "l": "Con cualquier saldo",
+    "e": "Solo deja de recibir movimientos nuevos; su saldo sigue en los reportes."
+   },
+   {
+    "k": "c",
+    "l": "Saldo cero en cuentas de balance; las de resultados en cualquier momento",
+    "e": "Activo, pasivo y patrimonio piden saldo cero; ingresos, costos y gastos no."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/usecase/UseCase-COA.md:11",
+   "backend/usecase/UseCase-COA.md:74",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:155",
+   "backend/rules/BR-JRN.md:105",
+   "backend/rules/BR-JRN.md:144",
+   "backend/rules/BR-COA.md:66",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:127"
+  ],
+  "why_en": "Decides the precondition for deactivating an account (adopted in B4); without it the endpoint cannot be written and a deactivated account with a balance could strand balances or break system-role, item and bank-account references."
+ },
+ {
+  "increment": "18",
+  "section": "Presupuestos",
+  "title": "Presupuesto por cuenta (sigue a c-46 b): ¿cómo se captura y cómo se reparte por mes?",
+  "rules": [
+   "BR-COA-004"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "c-46 b: un monto por cuenta y ejercicio, sin dimensión. La ficha de la cuenta ya tiene la marca «presupuestable», solo en cuentas de movimiento (BR-COA-004); no se guarda ningún monto."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "La ficha de la cuenta pide «Presupuesto anual 2026» y dice que «la distribución mensual se gestiona en Presupuestos» (L12276-12278). La pantalla «Presupuesto y Ejecución» que queda vigente (L4496, L4685) no captura nada: sus montos mensuales son datos de demostración (L4036)."
+   },
+   {
+    "dt": "Qué dice el manual",
+    "dd": "Cuenta presupuestada: indicador y monto anual; no genera una partida (MT-CT-01 p.5, V135). Tabla presupuesto_cuenta: cuenta, ejercicio e importe (p.17, PROPUESTA)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: sigue la ficha del prototipo y da los meses que la comparación mensual necesita, sin obligar a escribir doce montos."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Monto anual en la ficha, en doce partes iguales",
+    "e": "El sistema calcula cada mes; diciembre toma los centavos que sobren."
+   },
+   {
+    "k": "b",
+    "l": "Monto anual en la ficha y reparto mensual editable",
+    "e": "Por defecto doce partes iguales; en «Presupuestos» se ajusta mes a mes y la suma debe dar el monto anual."
+   },
+   {
+    "k": "c",
+    "l": "Cuadro de cuentas por doce meses, con importación CSV",
+    "e": "Se captura mes a mes; la ficha muestra el total anual, solo de consulta."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270",
+   "backend/usecase/UseCase-COA.md:60",
+   "backend/rules/BR-COA.md:36",
+   "docs/prototype2/ASTRA_V136.html:12276",
+   "docs/prototype2/ASTRA_V136.html:12278",
+   "docs/prototype2/ASTRA_V136.html:4496",
+   "docs/prototype2/ASTRA_V136.html:4685",
+   "docs/prototype2/ASTRA_V136.html:4036",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:127"
+  ],
+  "why_en": "Fixes the budget's data shape (annual only vs monthly amounts) and its entry screen; the monthly budget-vs-actual views cannot be built until the monthly split is decided."
+ },
+ {
+  "increment": "18",
+  "section": "Presupuestos",
+  "title": "Presupuesto: ¿se aprueba y queda congelado?",
+  "rules": [
+   "BR-APR-002",
+   "BR-COA-004"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "No hay presupuesto guardado. Los documentos que otra persona aprueba pasan por el motor de aprobaciones (ADR-0017)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Sin aprobación ni versiones: el monto anual se guarda en la ficha de la cuenta, sin permiso ni bitácora (L12276-12278)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: la Junta compara contra un presupuesto que nadie cambió sin autorización, y el original se conserva junto al modificado."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Se guarda y se cambia con un permiso",
+    "e": "Cada cambio queda en la bitácora; no hay versiones."
+   },
+   {
+    "k": "b",
+    "l": "Aprobación de otra persona y versiones",
+    "e": "El aprobado queda congelado; un cambio es una versión nueva que también se aprueba; se ven el original y el modificado."
+   },
+   {
+    "k": "c",
+    "l": "Libre hasta que empieza el ejercicio; después, congelado",
+    "e": "Un cambio posterior solo con la aprobación de otra persona, sin versiones."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/adr/0017-approval-engine.md:53",
+   "backend/rules/BR-APR.md:13",
+   "docs/prototype2/ASTRA_V136.html:12276"
+  ],
+  "why_en": "Decides whether budgets carry approval and versions (a new approval subject type amending ADR-0017) or are plain audited settings; changes the data model and who can alter the figures the board sees."
+ },
+ {
+  "increment": "18",
+  "section": "Presupuestos",
+  "title": "Presupuesto contra real: ¿dónde se muestra?",
+  "rules": [
+   "BR-REP-006",
+   "BR-REP-008"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Quedaron pendientes por falta de presupuesto: la tarjeta «Presupuesto ingresos» de Junta directiva, su semáforo y la serie de presupuesto en la gráfica «Ventas y resultado por mes»."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "«Presupuesto y Ejecución»: solo ingresos, mes a mes, con presupuesto, real, variación y %, y filtros de compañía y región (L4496-4520). Junta directiva suma el presupuesto de ingresos de enero a agosto de 2026 (L4451)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: cubre las pantallas del prototipo que usan el presupuesto, sin agregar semáforos que nadie pidió."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Solo un reporte «Presupuesto y ejecución»",
+    "e": "Por cuenta y mes, de ingresos, costos y gastos: presupuesto, real y variación en Q y en %."
+   },
+   {
+    "k": "b",
+    "l": "El reporte, Junta directiva y la gráfica mensual",
+    "e": "Además, la tarjeta «Presupuesto ingresos» con su variación y la serie de presupuesto junto a ventas y resultado."
+   },
+   {
+    "k": "c",
+    "l": "Lo anterior y un semáforo en Inicio",
+    "e": "Verde, ámbar o rojo según la variación de ingresos y gastos del año."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/usecase/UseCase-REP.md:17",
+   "backend/usecase/UseCase-REP.md:285",
+   "backend/usecase/UseCase-REP.md:292",
+   "backend/usecase/UseCase-REP.md:311",
+   "docs/prototype2/ASTRA_V136.html:4496",
+   "docs/prototype2/ASTRA_V136.html:4451"
+  ],
+  "why_en": "Sets the scope of the budget-vs-actual work: one report, or also the board tile, the monthly chart series and a home-page signal, each a separate endpoint or field."
+ },
+ {
+  "increment": "18",
+  "section": "Estados financieros",
+  "title": "Comparativos (sigue a c-44 c): ¿en qué estados y con qué columnas?",
+  "rules": [
+   "BR-FIN-003",
+   "BR-FIN-004",
+   "BR-FIN-005",
+   "BR-FIN-007"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "c-44 c: contra un período anterior que el usuario elige. Ningún estado compara todavía, y no hay datos antes del 01/01/2026."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "El estado de resultados y el balance general traen una columna del año anterior."
+   },
+   {
+    "dt": "Qué dice el manual",
+    "dd": "Mostrar el período anterior si tiene datos; no presentar cero cuando los datos no existen. Añade que Contabilidad valida los comparativos y la presentación definitiva (MT-CT-01 p.14, V135)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: son los dos estados que el prototipo y el manual comparan; los demás pueden sumarse después sin cambiar la regla."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Balance general y estado de resultados",
+    "e": "Columna del período elegido y variación en Q y en %; «Sin datos» cuando ese período no tiene movimientos."
+   },
+   {
+    "k": "b",
+    "l": "Además balanza de comprobación y cambios en el patrimonio",
+    "e": "Los cuatro estados con la misma columna y variación."
+   },
+   {
+    "k": "c",
+    "l": "Además resultado por dimensión y Junta directiva",
+    "e": "Todo reporte de cifras contables compara."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270",
+   "backend/usecase/UseCase-FIN.md:23",
+   "backend/usecase/UseCase-FIN.md:88",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:110",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:126"
+  ],
+  "why_en": "c-44 c says what to compare against but not which statements get the comparative column, whether a variance is shown, or how an empty period displays; each statement's endpoint and print layout changes."
+ },
+ {
+  "increment": "18",
+  "section": "Flujo de efectivo",
+  "title": "Estado de flujo de efectivo y flujo de caja de Tesorería: ¿uno o dos?",
+  "rules": [
+   "BR-TRE-001"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "El estado de flujo de efectivo volvió al plan (06/12/2026). La planeación de Tesorería (proyección, compromisos, escenarios y rubros) se pregunta en otro grupo."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "El menú «Flujo de Efectivo» y la tarjeta del Centro de reportería abren el «Dashboard de liquidez» de Tesorería: posición y trayectoria de caja, cobros previstos y compromisos de pago (L16369, L16312, L5707). El estado por actividad y mes (L4221-4229) queda reemplazado y lee cuentas de caja antiguas que el catálogo V41 no tiene."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: el estado es histórico y cierra por mes, la planeación mira hacia adelante; si ambos usan la caja y las cuentas contables de los bancos, como «Caja y bancos» de Inicio, sus saldos cuadran."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Dos pantallas con el mismo efectivo",
+    "e": "El estado por actividad y mes con los estados financieros; la planeación en Tesorería; ambos sobre caja y bancos."
+   },
+   {
+    "k": "b",
+    "l": "Una pantalla en Tesorería",
+    "e": "Una pestaña «Por actividad» dentro del flujo de caja histórico y proyectado."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "/Users/mauricioflores/.claude/plans/v136-parity-plan.md:160",
+   "backend/usecase/UseCase-FIN.md:93",
+   "backend/usecase/UseCase-REP.md:205",
+   "backend/rules/BR-TRE.md:5",
+   "docs/prototype2/ASTRA_V136.html:16369",
+   "docs/prototype2/ASTRA_V136.html:5707",
+   "docs/prototype2/ASTRA_V136.html:4221",
+   "docs/prototype2/ASTRA_V136.html:16312"
+  ],
+  "why_en": "V136's menu entry actually opens Treasury's projection, not the by-activity statement; decides whether the statement is its own report beside Treasury's planning and that both read the same cash accounts."
+ },
+ {
+  "increment": "18",
+  "section": "Flujo de efectivo",
+  "title": "Estado de flujo de efectivo: ¿cómo se clasifica cada movimiento por actividad?",
+  "rules": [
+   "BR-TRE-001",
+   "BR-COA-007"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "BR-TRE-001 (borrador) copia el prototipo: método directo y clasificación por tipo de partida. Nada lo usa todavía."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Inversión si la partida es AF o viene de Activos; financiamiento si es AP o CI, o si el concepto dice «capital» o «préstamo»; operación todo lo demás (L4226)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: el tipo de partida y el texto del concepto no dicen qué se compró o pagó; la cuenta de contrapartida sí, y Contabilidad controla la tabla."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Directo, por la cuenta de contrapartida",
+    "e": "Cada entrada o salida de caja y bancos toma la actividad de su contrapartida, según una tabla cuenta → actividad que mantiene Contabilidad."
+   },
+   {
+    "k": "b",
+    "l": "Indirecto, desde el resultado",
+    "e": "Resultado del período más las variaciones de las cuentas del balance, cada grupo en su actividad."
+   },
+   {
+    "k": "c",
+    "l": "Como el prototipo: por tipo de partida y concepto",
+    "e": "AF = inversión; AP, CI, «capital» o «préstamo» = financiamiento; lo demás, operación."
+   }
+  ],
+  "addressee": "contabilidad",
+  "sources": [
+   "backend/rules/BR-TRE.md:5",
+   "docs/prototype2/ASTRA_V136.html:4226"
+  ],
+  "why_en": "Revises Draft BR-TRE-001: the method and the classification key decide the statement's figures and whether a company-maintained account-to-activity map is needed."
+ },
+ {
+  "increment": "18",
+  "section": "Rentabilidad por cliente",
+  "title": "Rentabilidad por cliente: ¿qué costos se cargan a cada cliente?",
+  "rules": [
+   "BR-REP-005",
+   "BR-DIM-002",
+   "BR-JRN-013",
+   "BR-BIL-001"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Las ventas y su costo de ventas ya llevan cliente, y el resultado por dimensión (por centro de costo, entre otras) ya existe. Decidido y por construir (12e): un socio por partida, copiado a cada línea (c-17 a). El costo de los guardias por puesto llega con la nómina (incremento 20)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Una columna por cliente, «como centro de ingreso/costo»: ingresos, costos directos «trazables por centro de costo» (agentes, supervisión, combustible, vehículos, armas, motos, uniformes), gastos administrativos asignados, utilidad operativa y margen con semáforo (verde desde 18 %, ámbar desde 10 %). Los costos de agentes «provienen de nómina»; todos los valores son fijos de demostración (L5173, L5186, L5190)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: es lo que describe el prototipo y reusa el resultado por dimensión ya construido. Los gastos administrativos se repartirían por participación en ingresos: propuesta nuestra, porque el prototipo usa un valor fijo."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Margen bruto",
+    "e": "Ventas menos costo de ventas de las facturas del cliente; sin otros costos ni gastos asignados."
+   },
+   {
+    "k": "b",
+    "l": "Como el prototipo: un centro de costo por cliente",
+    "e": "Los costos directos se cargan al centro de costo del cliente o de sus puestos; luego gastos administrativos asignados, utilidad operativa y margen con semáforo de 18 % y 10 %."
+   },
+   {
+    "k": "c",
+    "l": "Por el socio de la partida",
+    "e": "Los costos directos son las partidas y la planilla que nombran al cliente como socio; luego gastos asignados, utilidad y margen como en b."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/usecase/UseCase-REP.md:215",
+   "backend/usecase/UseCase-REP.md:5",
+   "docs/prototype2/ASTRA_V136.html:5173",
+   "docs/prototype2/ASTRA_V136.html:5186",
+   "docs/prototype2/ASTRA_V136.html:5190",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270"
+  ],
+  "why_en": "V136's view is static demo data, so the source of each customer's costs (and any allocation) must be defined before a use case can be written."
+ },
+ {
+  "increment": "18",
+  "section": "Rentabilidad por cliente",
+  "title": "Rentabilidad por cliente: ¿se construye antes o después de la nómina?",
+  "rules": [
+   "BR-BIL-001"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "El plan lo pone en el incremento 18 (reportes); la nómina es el 20 y la facturación por horas el 21. Casi todo lo que vende ASTRA son servicios, que no tienen costo de ventas."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "La nota del reporte dice que los costos de agentes provienen de la nómina (L5190). La Junta directiva lleva un aviso «Rentabilidad por Cliente» con «Abrir rentabilidad» (L5196)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: antes de la nómina un servicio no tiene costo, y cada cliente aparecería con un margen cercano al 100 %."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "En el incremento 18, con lo que haya",
+    "e": "La planilla se suma cuando exista la nómina; mientras tanto, un aviso de que faltan esos costos."
+   },
+   {
+    "k": "b",
+    "l": "Después de la nómina",
+    "e": "Se construye con el incremento 20 o 21, cuando cada cliente tiene el costo de sus guardias."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "/Users/mauricioflores/.claude/plans/v136-parity-plan.md:145",
+   "/Users/mauricioflores/.claude/plans/v136-parity-plan.md:147",
+   "docs/prototype2/ASTRA_V136.html:5190",
+   "docs/prototype2/ASTRA_V136.html:5196",
+   "backend/usecase/UseCase-REP.md:281"
+  ],
+  "why_en": "Moves the report in the build order: built before payroll it shows near-100 % margins for a services company."
+ },
+ {
+  "increment": "18",
+  "section": "Tableros",
+  "title": "Panel de Control y Gerencia: ¿páginas propias o dentro de Inicio?",
+  "rules": [
+   "BR-REP-006",
+   "BR-REP-007",
+   "BR-REP-008"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "El 28/11/2026 se fundieron en Inicio: sus cifras (ventas, resultado, liquidez corriente, prueba ácida, márgenes con nivel, saldos) ya están allí. El 06/12/2026 se pidió incluirlos (Q2)."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Panel de Control (L3427): ventas, resultado, cuentas por cobrar, inventario, situación financiera (activo, pasivo, patrimonio), desempeño y control operativo con eventos críticos. Gerencia (L5977): los mismos indicadores con una columna de interpretación e impresión. El endeudamiento (pasivo ÷ activo, hasta 60 %) está en otro tablero, el Panel de Dirección (L4877), que se dejó fuera el 30/11/2026."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: es lo que piden Q1 y Q2 (cada pantalla del menú del prototipo); las cifras salen de las mismas consultas de Inicio, sin otra fuente."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Como el prototipo: dos páginas propias",
+    "e": "Panel de Control y Gerencia con sus tarjetas; cada cifra se lee de la misma fuente que Inicio."
+   },
+   {
+    "k": "b",
+    "l": "Siguen en Inicio, con lo que falta",
+    "e": "Inicio agrega los totales del balance, la interpretación de cada indicador y los eventos críticos; los menús «Panel de Control» y «Gerencia» abren Inicio."
+   },
+   {
+    "k": "c",
+    "l": "Dos páginas propias, más el endeudamiento",
+    "e": "Como la opción a, con pasivo ÷ activo y su nivel según 60 % y 75 %."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/usecase/UseCase-REP.md:251",
+   "backend/usecase/UseCase-REP.md:266",
+   "backend/usecase/UseCase-REP.md:219",
+   "/Users/mauricioflores/.claude/plans/v136-parity-plan.md:158",
+   "docs/prototype2/ASTRA_V136.html:3427",
+   "docs/prototype2/ASTRA_V136.html:5977",
+   "docs/prototype2/ASTRA_V136.html:4877"
+  ],
+  "why_en": "Q2 brought these dashboards in after they were merged into Inicio; decides whether they are new pages or additions to Inicio, and whether the excluded debt ratio comes back."
+ },
+ {
+  "increment": "22",
+  "section": "Cierre anual",
+  "title": "Partida de cierre anual (sigue a c-20 c): ¿quién la genera y quién la aprueba?",
+  "rules": [
+   "BR-FIN-007",
+   "BR-NUM-001",
+   "BR-PER-003"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "c-20 c: la clase CI solo con un permiso de cierre. a-55 (cuándo y cómo) sigue sin respuesta; su valor lo propone otro grupo. BR-FIN-007 exige que todos los reportes den las mismas cifras con o sin la partida de cierre."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "No tiene cierre anual: los reportes suman todo desde el inicio."
+   },
+   {
+    "dt": "Qué dice el manual",
+    "dd": "Clase CI; «Cierre anual y traspaso del resultado requieren procedimiento aprobado»; prueba 15: resultado trasladado una vez (MT-CT-01 p.7 y p.18, PROPUESTA)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: reabrir un período ya pide a otra persona (c-21 b); el cierre del año pesa más, y que el sistema arme la partida evita errores de digitación."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "La genera el sistema; otra persona la aprueba",
+    "e": "Lleva los saldos de ingresos, costos y gastos a resultados; quien tiene el permiso de cierre la pide y otra persona la autoriza."
+   },
+   {
+    "k": "b",
+    "l": "La genera el sistema, sin segunda persona",
+    "e": "Quien tiene el permiso de cierre la registra."
+   },
+   {
+    "k": "c",
+    "l": "El contador la escribe como partida CI",
+    "e": "El sistema solo verifica que deje ingresos, costos y gastos en cero."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/rules/BR-FIN.md:60",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:148",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:257",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:270",
+   "backend/usecase/UseCase-PER.md:13",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:96"
+  ],
+  "why_en": "c-20 c settles the permission only; decides whether the closing entry is system-built and whether it needs a second person (a new approval subject), independent of a-55's accounting procedure."
+ },
+ {
+  "increment": "22",
+  "section": "Cierre anual",
+  "title": "Cierre anual con dos meses abiertos: ¿cuándo se hace y qué pasa con un ajuste posterior?",
+  "rules": [
+   "BR-PER-004",
+   "BR-PER-003",
+   "BR-FIN-007"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "R1 (02/12/2026): a lo sumo dos meses abiertos; diciembre se cierra a la fuerza cuando empieza febrero. Reabrir pide la aprobación de otra persona (c-21 b). Los ajustes del contador o del auditor del año suelen llegar después de enero."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: no hace excepción a la regla de dos meses y usa la reapertura aprobada que ya se decidió."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Se reabre diciembre con aprobación",
+    "e": "El cierre anual y sus ajustes se hacen con diciembre reabierto; un ajuste posterior anula la partida de cierre, se registra y se genera otra."
+   },
+   {
+    "k": "b",
+    "l": "Diciembre no se cierra a la fuerza",
+    "e": "Queda abierto hasta que se registre el cierre anual, aunque haya tres meses abiertos."
+   },
+   {
+    "k": "c",
+    "l": "Los ajustes posteriores van al año nuevo",
+    "e": "Contra «Resultados de ejercicios anteriores»; el año cerrado no se toca."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:247",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:257",
+   "backend/rules/BR-PER.md:39",
+   "backend/rules/BR-FIN.md:63"
+  ],
+  "why_en": "R1's forced December close collides with a year-end close and late audit adjustments; decides the exception (or none) and how a closed year is corrected."
+ },
+ {
+  "increment": "23",
+  "section": "Perfil de la empresa",
+  "title": "Perfil de la empresa: ¿un establecimiento FEL o uno por sucursal?",
+  "rules": [
+   "BR-INT-001",
+   "BR-ORG-001"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "No hay perfil de la empresa (UC-ORG sin escribir): la razón social, el NIT y el establecimiento no están en el sistema, y el certificador es simulado. Cada venta ya lleva su sucursal."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "La pantalla FEL guarda un NIT emisor y un solo «Establecimiento» para toda la empresa (L3110)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción c: sirve igual a una empresa con un establecimiento y a otra con varios. Conviene confirmar con el CFO cuántos establecimientos tiene ASTRA inscritos en SAT."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Como el prototipo: uno para toda la empresa",
+    "e": "Todas las ventas salen con el mismo código de establecimiento."
+   },
+   {
+    "k": "b",
+    "l": "Uno por sucursal",
+    "e": "Cada sucursal que vende tiene su código; la venta usa el de su sucursal."
+   },
+   {
+    "k": "c",
+    "l": "Lista de establecimientos; cada sucursal apunta a uno",
+    "e": "Varias sucursales pueden compartir un establecimiento."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/usecase/README.md:73",
+   "backend/usecase/UseCase-DIM.md:11",
+   "backend/usecase/UseCase-INT.md:40",
+   "docs/prototype2/ASTRA_V136.html:3110"
+  ],
+  "why_en": "The establishment code goes on every DTE; decides whether the company profile holds one code or a branch-to-establishment map before the real certifier is connected."
+ },
+ {
+  "increment": "23",
+  "section": "Planes de autorización",
+  "title": "Planes de autorización: ¿pantalla de consulta o editable?",
+  "rules": [
+   "BR-APR-001",
+   "BR-APR-002",
+   "BR-PUR-001"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Los pasos están fijos en la base de datos (ADR-0017): proveedor y cliente, dos pasos; traspaso y pago, uno; orden de compra, uno o dos según el monto (R3, por construir: un paso hasta Q25,000.00). No hay pantalla; editar exige enmendar el ADR-0017."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Pestañas «Planes de autorización» (ocho planes de tres niveles, solo texto: ningún código los lee) y «Segregación de funciones» (L7225-7253)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: muestra lo que el sistema de verdad exige; dejar que cada empresa cambie pasos o permisos puede debilitar un control sin que nadie lo note."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Consulta, como el prototipo",
+    "e": "Cada documento con sus pasos, el permiso de cada paso, sus montos y la regla de segregación; no se edita."
+   },
+   {
+    "k": "b",
+    "l": "Consulta y montos editables",
+    "e": "La empresa cambia los montos límite (por ejemplo, los de las órdenes de compra) con permiso de administrador y bitácora."
+   },
+   {
+    "k": "c",
+    "l": "Editable",
+    "e": "Pasos, permiso de cada paso y montos por empresa; la segregación de funciones sigue fija."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/adr/0017-approval-engine.md:11",
+   "docs/adr/0017-approval-engine.md:53",
+   "backend/rules/BR-APR.md:3",
+   "docs/reviews/2026-12-01-prototype-v136-and-manuals.md:249",
+   "backend/usecase/UseCase-AUTH.md:110",
+   "/Users/mauricioflores/.claude/plans/v136-parity-plan.md:164",
+   "docs/prototype2/ASTRA_V136.html:7225",
+   "docs/prototype2/ASTRA_V136.html:7252"
+  ],
+  "why_en": "Q6 brought the screen in and left read-only vs editable open; editing needs plan tables per tenant and an ADR-0017 amendment, read-only needs neither."
+ },
+ {
+  "increment": "23",
+  "section": "Configuración y respaldos",
+  "title": "Respaldos: ¿qué puede hacer una empresa desde la aplicación?",
+  "rules": [],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Los datos de todas las empresas están en una base de datos compartida en el servidor, separados por empresa (ADR-0004). La arquitectura prevé copias automáticas cifradas de esa base y recuperación a un punto en el tiempo, con pérdida máxima de 5 minutos."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "«Datos y respaldo»: descargar respaldo completo, restaurar respaldo y restablecer datos locales (L3773). Los datos viven en el navegador."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción a: restaurar una empresa sobre una base compartida rompería numeración, bitácora y conciliaciones; una exportación le entrega sus datos sin ese riesgo, y una restauración se pide a soporte."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Exportar los datos de la empresa",
+    "e": "Un archivo con todos sus registros, solo para el administrador y anotado en la bitácora; sin restaurar."
+   },
+   {
+    "k": "b",
+    "l": "Como el prototipo: exportar, restaurar y restablecer",
+    "e": "La empresa reemplaza o borra sus propios datos desde la aplicación."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "docs/adr/0004-multi-tenancy.md:11",
+   "/Users/mauricioflores/.claude/plans/v136-parity-plan.md:165",
+   "docs/prototype2/ASTRA_V136.html:3773",
+   "docs/architecture/arquitectura-tecnica.md:19",
+   "docs/architecture/arquitectura-tecnica.md:89"
+  ],
+  "why_en": "V136's local-storage backup has no server equivalent; decides whether a company admin gets an export, a restore, or nothing, given the shared-schema tenancy of ADR-0004."
+ },
+ {
+  "increment": "23",
+  "section": "Integraciones",
+  "title": "Centro de integraciones: ¿enlaces, estado o acciones?",
+  "rules": [
+   "BR-INT-001",
+   "BR-INT-003",
+   "BR-INT-007"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "Ya existen la certificación FEL por cola (reintenta sola, ADR-0018), cuyo estado se ve en cada venta y como conteo de pendientes en el Centro de control, y las importaciones de DTE del SAT y de estados de cuenta, cada una en su pantalla. El tipo de cambio de Banguat llega con el incremento 16."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Tres tarjetas con enlaces y sin datos: asistencia y cobertura (nómina), SAT/FEL y estados de cuenta (L5714-5722). La pantalla FEL muestra una «Cola de documentos» de demostración (L3110)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: una sola vista de qué conexión falla vale más que enlaces, y el reintento ya es automático."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Como el prototipo: enlaces",
+    "e": "Tarjetas que llevan a cada pantalla, sin cifras."
+   },
+   {
+    "k": "b",
+    "l": "Estado de cada conexión, solo consulta",
+    "e": "Ventas pendientes o rechazadas por el certificador, últimos lotes de DTE, últimos estados de cuenta y último tipo de cambio, con enlace a cada pantalla."
+   },
+   {
+    "k": "c",
+    "l": "Estado y acciones",
+    "e": "Lo anterior más reintentar una certificación o pedir de nuevo el tipo de cambio, con un permiso propio."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "/Users/mauricioflores/.claude/plans/v136-parity-plan.md:112",
+   "docs/adr/0018-fel-certification.md:26",
+   "backend/usecase/UseCase-REP.md:304",
+   "docs/prototype2/ASTRA_V136.html:5714",
+   "docs/prototype2/ASTRA_V136.html:3110"
+  ],
+  "why_en": "V136's centre is a static sketch; decides whether ours is links, a read-only status page over existing data, or adds manual actions with a new permission."
+ },
+ {
+  "increment": "23",
+  "section": "Bitácora",
+  "title": "Exportar la bitácora: ¿con qué detalle y quién?",
+  "rules": [
+   "BR-AUD-001",
+   "BR-AUD-002"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "La bitácora se consulta en pantalla (administrador y auditor). Cada evento guarda quién, qué, cuándo, desde dónde y los campos que cambió, antes y después; nunca contraseñas ni tokens. No hay exportación."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Sin exportación."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción c: un auditor necesita ver qué cambió, y una exportación saca de una vez lo que la pantalla muestra por páginas; un permiso aparte deja al administrador decidir quién puede."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "CSV sin el detalle",
+    "e": "Fecha y hora, usuario, evento, registro y severidad, con los filtros de la pantalla; la exportación queda en la bitácora."
+   },
+   {
+    "k": "b",
+    "l": "CSV con el detalle antes y después",
+    "e": "Lo mismo, con los campos que cambió cada evento."
+   },
+   {
+    "k": "c",
+    "l": "Con detalle, solo con un permiso propio",
+    "e": "Lo de b, pero exportar pide un permiso aparte que el administrador da a quien lo necesite."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/usecase/UseCase-AUD.md:7",
+   "backend/usecase/UseCase-AUD.md:15",
+   "backend/usecase/UseCase-AUD.md:42",
+   "backend/PERMISSIONS.md:273"
+  ],
+  "why_en": "Decides how much of the audit log leaves the system (before/after values can carry personal and bank data) and whether an export exists at all."
+ },
+ {
+  "increment": "23",
+  "section": "Usuarios y perfiles",
+  "title": "Perfiles: ¿la empresa puede crear o editar los suyos ahora?",
+  "rules": [
+   "BR-APR-005",
+   "BR-APR-006",
+   "BR-APR-002"
+  ],
+  "facts": [
+   {
+    "dt": "Hoy en BBA CORE",
+    "dd": "El 20/11/2026 se decidió que la empresa asigna los perfiles sembrados y no los edita, «más adelante»; la pestaña «Perfiles y permisos» es de consulta."
+   },
+   {
+    "dt": "En el prototipo V136",
+    "dd": "Perfiles y matriz de permisos, solo de consulta (pestañas en L7246)."
+   },
+   {
+    "dt": "Recomendación",
+    "dd": "Opción b: una empresa real necesita ajustar un perfil sin tocar los de base, y la segregación de funciones se impone por persona, no por perfil, así que un perfil a la medida no la debilita."
+   }
+  ],
+  "options": [
+   {
+    "k": "a",
+    "l": "Todavía no, como el prototipo",
+    "e": "Solo los perfiles sembrados."
+   },
+   {
+    "k": "b",
+    "l": "Perfiles propios a partir de uno sembrado",
+    "e": "El administrador copia un perfil y agrega o quita permisos; los sembrados no cambian; todo queda en la bitácora."
+   },
+   {
+    "k": "c",
+    "l": "Además editar los sembrados",
+    "e": "El administrador cambia los permisos de cualquier perfil."
+   }
+  ],
+  "addressee": "mauricio",
+  "sources": [
+   "backend/usecase/UseCase-AUTH.md:12",
+   "backend/usecase/UseCase-AUTH.md:109",
+   "backend/rules/BR-APR.md:13",
+   "docs/prototype2/ASTRA_V136.html:7246"
+  ],
+  "why_en": "Reopens the 2026-11-20 'not now' on profile editing; custom profiles need new endpoints, a permission and a rule on which permissions a company profile may combine."
+ }
+]
