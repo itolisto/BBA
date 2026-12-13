@@ -106,7 +106,7 @@ Since 2026-12-07 "Por atender" also has **"Facturas de proveedor por autorizar"*
 
 ### 1.4 Repeating the demo
 
-**Which load this manual describes: a fresh one, on 2026-12-12 or later (release 0.200.53).** A database loaded before cannot be brought up to §1.3 by re-running the seeds: the associates come from the customer seed, which skips customers that already exist, and `OC-2026-000007` and `…000008`, `CMP-2026-000014` and `…000015`, the quotes, the adjustment and the voided entry, the branch price of AB-009, the associate's sale and the fixed assets in the opening entry, September's payroll run and the §19c acts come only from a run of today's script on an empty database. Reload as below.
+**Which load this manual describes: a fresh one, on 2026-12-12 or later (release 0.200.53).** Release 0.231.0 (2026-12-12) added nothing to the story: after 0.200.53 only two fixes merged (the petty-cash custodian and the debit note's sale), and `demo-data.py` runs to the end on 0.231.0; the figures here are those of the 0.200.53 run. A database loaded before cannot be brought up to §1.3 by re-running the seeds: the associates come from the customer seed, which skips customers that already exist, and `OC-2026-000007` and `…000008`, `CMP-2026-000014` and `…000015`, the quotes, the adjustment and the voided entry, the branch price of AB-009, the associate's sale and the fixed assets in the opening entry, September's payroll run and the §19c acts come only from a run of today's script on an empty database. Reload as below.
 
 Journal entries, invoices and orders are never deleted, so a second rehearsal needs a clean database. From the repository root, **with the owner's yes** (it deletes all local data):
 

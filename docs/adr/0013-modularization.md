@@ -96,4 +96,5 @@ Initial bundle 729 kB (158 kB transferred); the warning budget is 800 kB. `npm r
 - Nothing here is exercised by more than one developer until a git host is chosen. The other developers cannot join before that; the pull and rebase flow and CI start then.
 - Closed 2026-11-21: the approval engine design and the state-change guard (ADR-0017).
 - Open: whether `sales` depends on `payroll` for billed hours or attendance arrives through `integrations` (UC-BIL); the base package name (`com.bbacore` is in the code since the skeleton of 2026-11-13; still to confirm, and renaming it is a mechanical move).
+  - Status note (2026-12-12): `com.bbacore` is the base package of every module and has never been renamed; no separate confirmation is recorded in the repository, so treat it as settled in practice and the decision as still the user's to name.
 - The build-time baseline (clean, after a leaf change, after a hub body change) is measured when the first slice exists and added here.

@@ -24,7 +24,7 @@ Status tags (used in every law citation of the rules): *VERIFIED* read on a prim
 | Reglamento IVA, AG 5-2013 | CF limit, invoice content, books, credit | BR-TAX-004, 016, 024; BR-REP-002 | Accountant | SAT copy 2024-05-27, VERIFIED (predates Decreto 31-2024) |
 | Ley de Actualización Tributaria, Decreto 10-2012 Libro I, Reglamento AG 213-2013 | ISR regimes, withholding, depreciation, tax period, dividends, FX | BR-TAX-005, 008, 009, 012, 013, 014, 015; BR-INT-003 | Accountant | SAT consolidated (2024-05-27 and 2026-10-26 copies; the 2026 copy already shows the 2027 text of art. 72), VERIFIED |
 | Decreto 13-2026 | Employment-income ISR deduction | BR-TAX-012 | Accountant | Diario de Centro América 2026-05-15, SAT scan, OCR |
-| Decreto 38-92 | IDP | BR-TAX-024 | Accountant | SAT, VERIFIED |
+| Decreto 38-92 | IDP | BR-TAX-024, BR-TAX-030 | Accountant | SAT, VERIFIED |
 | FEL: AD 13-2018, 26-2019, 15-2020; Reglas y Validaciones v2.1 (Oct 2026) | DTE types, CF, cancellation, contingency, certifier | BR-INT-001, 002; BR-SAL-001; BR-TAX-004 | Accountant | SAT, VERIFIED (Reglas is a technical document, not a decree) |
 | Código Tributario, Decreto 6-91 | Books current, records until prescription | BR-REP-003 | Accountant | SAT copy 2022-09-27, PARTIAL |
 | Código de Comercio, Decreto 2-70 | Mandatory books, records | BR-REP-001; BR-INV-008; BR-JRN-005 | Accountant | ICNL copy, off-list, PARTIAL |
@@ -94,7 +94,7 @@ SAT files are addressed by the numeric id in the path; if a title segment change
 - Decreto 31-2024: publication and effective dates; whether the Reglamento IVA small-taxpayer articles were updated.
 - Current full text of Decreto 27-92 from a SAT or Congress host.
 - A reported Q500 limit for final-consumer invoices of basic services; the final-consumer branch of the FEL cancellation rule (§3.22.6).
-- The FEL cancellation deadline as a date: the due date of the sale month's IVA return (BR-SAL-001). Increment 7b-1 uses a placeholder (the last day of the following month) in `tax.api.SalesParameters`, not verified (ADR-0018).
+- The FEL cancellation deadline as a date: the due date of the sale month's IVA return (BR-SAL-001). The rule in force (BR-SAL-001, a-12 taken under the standing decision of 2026-12-11) is the end of the sale's own month, `dteCancellationDeadline` in `tax.api.SalesParameters`: a provisional placeholder pending the accountant, not verified (ADR-0018); before slice 15d it was the last day of the following month.
 - How many days before its certification a DTE's emission date may be (BR-SAL-008). Increment 7b-1 uses a placeholder of 5 days, not verified; to read in the Reglas y Validaciones or ask the chosen certifier (a-11, ADR-0018).
 - Código de Comercio current text, electronic accounting books, folio rules and the stamp tariff per folio (Q0.50 against a reported Q0.20).
 - The CUI (the 13 digits of the DPI, RENAP) as the DTE receiver of a person instead of a NIT (T-AR, 2026-12-08: BR-CLI-002 as revised, `sale.receiver_id_kind`; provisional): whether a credit invoice may name a CUI, the CUI's own check digit, whether it may start with 0, its check against RENAP through the certifier, and how it appears in the sales book (N-22).
