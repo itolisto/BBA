@@ -2,16 +2,16 @@
 
 Every decision still waiting for an answer, one item per decision, grouped by who decides: the user, the accountant, the labour reviewer, the client. This file lists; it decides nothing, and every "as built" line below is a provisional choice, not an answer.
 Nothing here is decided until its decider answers. The answer then goes to `docs/decisions/register.md` (and, where it applies, into the rule, ADR or use case it changes) and the item leaves this file.
-Last reviewed 2026-12-13.
+Last reviewed 2026-12-14.
 
 | Decider | Items |
 |---|---|
-| The user | 15 |
+| The user | 17 |
 | The accountant | 47 (28 headed items and 19 rows of the card table) |
 | The labour reviewer | 7 |
 | The client | 7 |
 
-Total 76. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
+Total 78. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
 
 ## The user
 
@@ -28,6 +28,20 @@ Total 76. The accountant's minor cards, each with its option already built, are 
 - **Provisional, as built.** Each as its row in `backend/rules/README.md`.
 - **Blocks / if answered otherwise.** A reopened row needs a rule revision and the code that follows; nothing else waits.
 - **Links.** Conflicts #6, #18, #19, #20, #21, #22; B-024.
+
+### ADR-0028: V270's menu (side panel, rail restyle, 16 groups)
+- **Question.** Accept ADR-0028, which amends ADR-0024. The user decided its round-1 points (2026-12-13) and its title face (Arial 700, 2026-12-14). Claude's own choices still wait for review: the panel overlays every page, the splash included (V270 shifts its start page), and below md it is a drill-in inside the rail's overlay; the rail marks the current page's group; the panel gets dark values of ours; the titles use a fixed 13 px token.
+- **Options.** (a) accept as written (recommended); (b) change any of Claude's choices.
+- **Provisional, as built.** Nothing is built. T-UI starts only after acceptance.
+- **Blocks / if answered otherwise.** T-UI (`track/ui-v270`).
+- **Links.** ADR-0028, review §5, register "V270" (R-49..R-51, "ADR-0028 op. 6").
+
+### ADR-0029: budgets' warning, reservations and the actual by dimension
+- **Question.** Accept ADR-0029. Its open points 1 to 3 are answered (2026-12-14). Point 4 stays open: if T-BUD's `ReportPlanTest` measurement of the year by account × centre × line × month fails the 60 ms budget, should the parked `journal_entry_line_result_idx` (with `closing`) be applied? That would reverse ADR-0015's follow-up of 2026-11-30.
+- **Options.** Acceptance: (a) accept (recommended); (b) change the design. The index, only if the measurement fails: (a) apply it; (b) accept the slower year read, as on 2026-11-30.
+- **Provisional, as built.** Nothing is built. T-BUD starts only after acceptance.
+- **Blocks / if answered otherwise.** T-BUD. Point 1 also puts `purchasing` changes into T-BUD: new purchase-order columns and the order form.
+- **Links.** ADR-0029, ADR-0015, `backend/usecase/UseCase-REP.md` "Volume plan", register "ADR-0029 op. 1-3".
 
 ### ADR-0017 amendment 9: the `THIRD_PARTY` approval subject
 - **Question.** Accept amendment 9 (a new approval subject `THIRD_PARTY`, one step) so the master of authorised third parties can be built. It is Proposed and unbuilt on purpose: it waits for the client's real case (item N-8, the client's section).
