@@ -555,6 +555,7 @@ The review is `docs/reviews/2026-12-13-prototype-v270.md`. `review §3A` and `§
 | ADR-0029 op. 2 | 2026-12-14 | Who sees the documents' budget warning (`budget.read` excludes the document writers) | new narrow code / widen `budget.read` | **A new narrow code** that reads only a cell's available budget and state, for the profiles that create the documents | user (chat); as recommended | `PERMISSIONS.md` in T-BUD's list | ADR-0029 |
 | ADR-0029 op. 3 | 2026-12-14 | Budget rows with no cost centre or business line ("Sin asignar") | rows may leave them empty / require both on lines | **Rows may leave them empty**; document entry unchanged | user (chat); as recommended | `budget_line` key in T-BUD's migration; BR-REP-014 | ADR-0029 |
 | ADR-0028 op. 6 | 2026-12-14 | The rail's group-title face (V270: system-ui 650) | Arial 700 / system-ui 650 | **Arial 700**, the body face (as ADR-0024 deviation 6) | user (chat); as recommended | tokens (T-UI) | ADR-0028 |
+| ADR-0028, ADR-0029 | 2026-12-14 | Accept the menu ADR (Claude's choices: overlay on every page, drill-in below md, the current group's mark, dark values, a fixed 13 px title) and the budget ADR (warning composed by the web, reservations in `reporting` settled on read, the actual from the journal lines, no module-order change) | accept / change | **Accepted as written**; ADR-0029 point 4 (the index) stays open in `pending.md` | user (chat) | T-UI and T-BUD may write their lists | ADR-0028, ADR-0029 |
 
 ## G: the V231 parity gaps
 

@@ -1,6 +1,6 @@
 # ADR-0029: Budgets of V270: the documents' warning, the reservations and the actual by dimension, with no change to the module order
 
-- **Status:** Proposed
+- **Status:** Accepted 2026-12-14 (the user, in chat: "Accept"; open points 1 to 3 answered the same day, point 4 still open)
 - **Date:** 2026-12-14
 - **Deciders:** Mauricio Flores
 - **Builds on:** 18c Decision 1 (`reporting` owns the budget tables, which feed no posting; it stands after V270 R-24), ADR-0013 (the module order), ADR-0015 (dimensions on the journal lines; its follow-up of 2026-11-30 settled statements by dimension as an aggregate over the lines, with no stored balance per dimension and no `journal_entry_line_result_idx`). It amends none of them.

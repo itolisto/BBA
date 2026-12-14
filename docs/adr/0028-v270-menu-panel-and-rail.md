@@ -1,6 +1,6 @@
 # ADR-0028: The menu of the prototype V270: a side panel, the rail's restyle and 16 groups
 
-- **Status:** Proposed
+- **Status:** Accepted 2026-12-14 (the user, in chat: "Accept", with Claude's choices as written; the round-1 points are the user's of 2026-12-13, option 6 of 2026-12-14)
 - **Date:** 2026-12-14
 - **Deciders:** Mauricio Flores
 - **Amends:** ADR-0024 (the look and the shell of V231): its menu (1g: the accordion and V231's 15 groups), the rail's group titles (1b: Open Sans 800 at a fixed 15 px) and the rail's brand card. Everything else in ADR-0024 stands, 1d (only the boards go full screen) included, re-decided by the user for V270 (R-49).

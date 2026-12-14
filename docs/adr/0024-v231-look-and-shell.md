@@ -2,6 +2,7 @@
 
 - **Status:** Accepted 2026-12-08 (the decisions are the user's, round 1 of the V231 parity; the user accepted the record on 2026-12-08 and answered deviations 8 and 11: see stage 5b)
 - **Date:** 2026-12-08
+- **Amended by:** ADR-0028 (accepted 2026-12-14): V270's menu: the side panel in place of 1g's accordion, V270's 16 groups in place of V231's 15, the rail's restyle (the group titles in Arial 700 at a fixed 13 px in place of 1b's Open Sans 800, which stays for the splash's signature only; the brand card). 1d stands. The rest of this ADR stands.
 - **Deciders:** Mauricio Flores
 - **Amends:** ADR-0020 (visual parity with V136): its landing ("the home page gets V136's blue hero"), its "Orange is not part of the palette", its typeface sentence (Open Sans 800 joins Arial for two places), its topbar, its "routed pages" (the boards get a full-screen parent route), and its menu ("The menu follows V136's groups, order and labels": V231's 15 groups since stage 1g). ADR-0008's charts amendment: `chart-negative` becomes a red, not an orange. Everything else in both stands (Look A, Arial 15 px, the dark theme, the permission-filtered menu, Material Symbols, our own SVG charts).
 - **Number:** 0023 is slice 13a's (two open months, on `main` since 2026-12-08).

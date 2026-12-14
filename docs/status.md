@@ -15,7 +15,7 @@ answers live in their rules (`backend/rules/`, look for "provisional" and the `a
 - **ADRs.** Each ADR's own `Status` line is the record. On 2026-12-12 every ADR was Accepted except ADR-0022 (the AWS
   demo) and ADR-0017 amendment 9 (`THIRD_PARTY`), both still Proposed; ADR-0018 amendment 3 (the real certifier's switch)
   and ADR-0020's three deviations wait for the user's review. ADR-0028 (V270's menu: side panel, rail restyle, 16 groups) and ADR-0029 (budgets: the documents'
-  warning, reservations and the actual by dimension, no change to the module order) are Proposed since 2026-12-14. Every open decision: `docs/decisions/pending.md`. The history below still
+  warning, reservations and the actual by dimension, no change to the module order) were accepted on 2026-12-14. Every open decision: `docs/decisions/pending.md`. The history below still
   calls 0026, 0027 and the sprint amendments Proposed: that was true when it was written.
 - **Architecture document** (`docs/architecture/arquitectura-tecnica.md`): v1.43, 2026-12-12. What each version added is under
   "Architecture document revisions" below.
