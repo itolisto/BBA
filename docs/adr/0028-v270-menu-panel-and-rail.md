@@ -1,0 +1,79 @@
+# ADR-0028: The menu of the prototype V270: a side panel, the rail's restyle and 16 groups
+
+- **Status:** Proposed
+- **Date:** 2026-12-14
+- **Deciders:** Mauricio Flores
+- **Amends:** ADR-0024 (the look and the shell of V231): its menu (1g: the accordion and V231's 15 groups), the rail's group titles (1b: Open Sans 800 at a fixed 15 px) and the rail's brand card. Everything else in ADR-0024 stands, 1d (only the boards go full screen) included, re-decided by the user for V270 (R-49).
+
+## Context
+
+On 2026-12-13 V270 (`docs/prototype4/ASTRA_V270.html`) replaced V231 as the frozen reference (`docs/reviews/2026-12-13-prototype-v270.md`, §4a Q-A). Its shell differs from V231's in four ways (review §2.4; measured in Chromium, review §2.6):
+
+- **The rail lists only the groups.** A click on a group's header opens its entries in a **side panel**, `#bbaSubmenu` (`astra-v63-menu-script`, V270 L21684; `bba-menu-columnas`, V270 L30104): fixed beside the rail, 324 px wide, full height, its own header with the group's name and "‹ Menú principal". On V270's start page the content shifts right to make room (`margin-left: 324px` from 1050 px wide); below the room for it, the panel goes full width (`bba-compacto`).
+- **Full-screen work mode.** Every screen but the start page hides the rail and the panel and asks the browser for full screen.
+- **The rail's restyle.** Group titles in system-ui at weight 650 (`clamp(13px, .95vw, 15px)`), headers 40 px with radius 4, the open header on `#165476` with a 3 px inset edge in `#EAB479`, a brand card 288×83 with radius 9 and no shadow.
+- **16 groups.** "Presupuestos" is new, with two headings ("Preparación", "Después de la aprobación"); "Nómina y Operación" becomes "Nóminas" with six entries; Cuentas por cobrar gains "Descuentos por planilla" and Tesorería "Lotes de nómina". V270 gates the payroll and pricing entries by profile name.
+
+V270's panel behaviour (V270 L21799-21850): a click on a header opens its panel and moves focus to the first entry; a second click, Escape, ArrowLeft, "‹ Menú principal", a pointer or focus outside, or choosing an entry closes it. Escape and the back button return focus to the header. ArrowUp and ArrowDown move between entries and wrap. Headers carry `aria-expanded` and `aria-controls`; the panel is a `section` labelled by its title. The rail's search stays at the rail's top; its results open in the panel, under one heading per group. **V270 has no dark theme and never shows the panel over a work screen with the rail beside it** (it hides the rail there), so neither case can be measured: this ADR decides them.
+
+The user's answers of round 1 (2026-12-13, `docs/decisions/register.md`, "V270"; review §4b): **R-51 V270's side panel; R-49 ADR-0024 1d stands** (the rail stays on every work screen, only the boards go full screen, no full-screen request); **R-50 V270's restyle, measured values from the render; V270's 16 groups**, the entries filtered by permission codes (BR-APR-005), never by profile names.
+
+Today's rail: `bba-sidenav` (`web/projects/ui/src/lib/sidenav.ts`, an accordion inside a `MatSidenav`, `side` from md, `over` below it), the groups in `web/projects/web/src/app/shell/rail.ts`, the e2e helper `web/e2e/support/menu.ts` that 80 specs open screens through.
+
+## Options considered
+
+The user chose among these in round 1 (the costs as put then):
+
+1. **R-51, the menu.** V270's side panel (cost: the shell's navigation component is rebuilt, and every spec that opens a screen goes through a new helper) or ADR-0024's accordion (cost: a departure from the reference in its most visible place).
+2. **R-49, full screen.** Keep 1d; hide the rail on work screens without the browser's full screen; V270 as is (cost of the last two: every module needs its own way back, and a browser full-screen request on a click surprises the user and breaks print and dialogs in some browsers).
+3. **R-50, the rail.** V270's restyle or ADR-0024's Open Sans 800 titles.
+
+Left to this ADR, since V270 never shows them:
+
+4. **The panel over a work screen.** (a) **Over the content**, beside the rail, closing when an entry is chosen. (b) **Pushing the content** right by 324 px, as V270's start page does. Cost of (b): every group click reflows the screen under it, wide tables and forms included, and the panel is transient.
+5. **Below md.** (a) **The panel replaces the group list inside the rail's overlay** (a drill-in with "‹ Menú principal" back). (b) A second overlay over the first. Cost of (b): two stacked overlays, two Escape levels, two focus returns.
+6. **The rail's title face.** (a) V270's system-ui 650. (b) **Arial 700**, the body face. Cost of (a): the same screen renders differently on Windows, macOS and Linux, the cost ADR-0024 1b named when it rejected the system stack. Cost of (b): not V270's face (its weight 650 and its metrics differ).
+
+## Decision
+
+**The user's (round 1, 2026-12-13):** V270's side panel (R-51); ADR-0024 1d stands (R-49): no work mode, no browser full screen, the rail stays on every page but the boards; V270's rail restyle with the measured values (R-50); V270's 16 groups, filtered by permission codes.
+
+**Claude's, proposed here for the user's review** (each marked as ours where V270 shows nothing or differs):
+
+**The panel**
+
+- **Opening and closing are V270's:** a click (or Enter, Space) on a group's header opens its panel and moves focus to its first entry; the header shows the open state; a second click on it, Escape, ArrowLeft inside the panel, "‹ Menú principal", a click or focus outside rail and panel, or choosing an entry closes it. Escape and "‹ Menú principal" return focus to the header (to the search box after a search). ArrowUp and ArrowDown move between the panel's entries and wrap.
+- **Accessibility, a disclosure (ours where V270 is silent):** the header is a `button` with `aria-expanded` and `aria-controls` naming the panel; the panel is a `nav` region labelled by its title (a group's name); no focus trap (the panel is not modal), so Tab leaves it into the page. The active entry keeps `aria-current="page"`; "Próximamente" entries stay as today (not focusable, `aria-disabled`).
+- **Over the content (option 4a), on every page.** The panel sits beside the rail, over the page, with V270's shadow; nothing shifts. **Departure from V270 on the splash**, where V270 shifts the start page: one behaviour everywhere, and the splash is decorative.
+- **Its width** is V270's `min(324px, 100vw − rail)`.
+- **Below md (option 5a)** the rail is already an overlay (`MatSidenav` `over`): there a group's header replaces the group list with that group's entries, under "‹ Menú principal". Choosing an entry closes the overlay, as today.
+- **The search** stays at the rail's top, accent-insensitive as today; while it has text, the panel shows the matches under one heading per group (V270's "Resultados de búsqueda"), and no header is open; Escape clears it (today's behaviour).
+- **The rail marks the group of the page you are on (ours).** With the accordion gone, a closed panel would leave no trace of where the user is; the header of the group holding the active entry carries a mark distinct from the open state (a text weight and a dot, values set in T-UI's stage with the contrast check). V270 has no such mark. An entry listed in two groups (the books in Finanzas and Reportería) marks the group it was opened from, else the first, as today.
+
+**The rail (R-50)**
+
+- **V270's measured values:** group headers 40 px high, radius 4, padding 7 px 10 px; hover `#153C59`; the open header `#165476` with a 3 px inset left edge; the group icon 25 px in `#A4D2EF`; titles in `#F7FBFF`, `clamp(13px, .95vw, 15px)`; the brand card 288×83, radius 9, no shadow (rail header 112 px). The footer is unchanged (identical in V270).
+- **The open edge's orange is the existing `splash-accent` `#E9B073`**, one step from V270's `#EAB479` (ADR-0024 deviation 2: one value per role). Decorative: the open state is carried by `aria-expanded` and the header's background too.
+- **The title face (option 6), for the user:** Claude proposes **(b) Arial 700**, as ADR-0024 deviation 6 did for "BBA CORE" on the splash (V231's system-ui 730), keeping one body face. If the user takes (a), the token is the system stack at weight 650 and the screens differ by OS.
+- **Open Sans 800 stays for the splash's signature only.**
+- **The panel's values (V270, light):** background `#123C57`, header `#10354F`, borders `#42627A` / `#33566D`, title 21 px weight 700 (V270's 720 is not a weight Arial has), "‹ Menú principal" 12 px, entries 14 px weight 400 (Arial has no 550; V270's 550 sits between, and the entries stay regular as today), 45 px tall, a hairline `#FFFFFF25` between them, hover and current `#215776`, the budget headings 11 px uppercase with 0.05em tracking (V270 L30687, which wins over the generic heading at L30104; the render agrees). The search results' group headings 13 px bold `#BEE0EF`.
+- **Dark theme (ours; V270 has none).** The rail's tokens already have dark values (`nav-*`); the panel's new tokens get dark values of ours, darker than the rail's surface so the panel reads as a layer, each with its contrast pair in `tokens.json` and checked by `contrast-check.py`. The light values above are V270's.
+- **The focus ring stays ours** (`focus-ring-on-dark` on the rail and panel), not V270's orange outline (ADR-0024 deviation 5).
+
+**The groups**
+
+- **V270's 16 groups in V270's order**, with V270's labels: Dashboards, Finanzas y Contabilidad, **Presupuestos** (new: "Preparación", then "Después de la aprobación"), Cuentas por pagar, Compras, Ventas y Facturación, Cuentas por cobrar (+ "Descuentos por planilla"), Tesorería y Bancos (+ "Lotes de nómina"), Inventarios de mercadería, Fijación de precios, Activos Fijos, **Nóminas** (V270's six entries), Integraciones, Reportería, Auditoría y Control, Configuración.
+- **A group may hold headings** (a new, optional field of a rail group); only Presupuestos uses them now.
+- **Existing entries move now:** the budgets (`budgets` and `budget-execution`, today at the end of Reportería through `MenuEntry.group`) go to Presupuestos; our payroll entries take V270's six slots where one matches and stay at the end of Nóminas where none does (ADR-0024 1g c).
+- **V270's entries with no screen yet show as "Próximamente"** (as 1g did for V231's), each naming the permission codes it will need when they are known, so it shows only to who may open it; they give way to the real entry when its track builds it (T-BUD, T-PRL, T-AR).
+- **Gating by permission codes, never profile names** (BR-APR-005; ADR-0024 1h b rejected profile names).
+
+## Consequences
+
+- **Built by T-UI** (`track/ui-v270`), after this ADR is accepted, as one slice with the usual stages: `bba-sidenav` rebuilt (the accordion gives way to the rail and the panel), `rail.ts` (16 groups, headings, the moves, the "Próximamente" entries), the shell's narrow mode, tokens and the design-system references.
+- **e2e:** the helper's contract stays: `data-group-head`, `data-entries`, `aria-expanded` on the header and `data-menu` on an entry. `openMenuEntry` in `web/e2e/support/menu.ts` opens the panel instead of the accordion, so the 80 specs that open screens through it change only there; `menu.rail.spec.ts` is rewritten (the panel, the keys, the search, narrow widths, dark), and `reporting.home.spec.ts` and `coa.chart.spec.ts` (which read `aria-expanded` directly) are checked. The whole `verify.sh --e2e` runs before the merge.
+- **Design system:** `tokens.json` (the panel's tokens with light and dark values and contrast pairs; the rail's header values; the title face), `foundations.md:89` (Open Sans for the splash's signature only, now stale), `components.md` (`bba-sidenav`'s row and the Navigation table: the panel, the disclosure, the drill-in below md, the group mark), `patterns.md` (navigation), `prototype-audit.md`; `_tokens.scss` regenerated; the Design System artifact republished at merge.
+- **Docs:** ADR-0024 gets a note pointing here (1b, 1g); `web/CLAUDE.md`'s "Decided" line ("V231's 15 menu groups", Open Sans "only for the rail's group titles and the splash's signature") changes with the track; `docs/prototype-map.md` already holds V270's menu anchors. `docs/architecture/arquitectura-tecnica.md` names neither the menu's form nor its groups (to re-check at the merge): not stale.
+- **No backend, endpoint or rule changes.** BR-APR-005 holds as written.
+- Harder: a panel layered over the page must not hide a dialog or a toast (its z-order is set below the overlays'), and print hides it (as V270, `@media print`).
+- **For the user's review with this ADR:** option 6 (the title face), the panel over the splash (a departure), the group mark (ours).
