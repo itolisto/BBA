@@ -103,7 +103,8 @@ def source_files():
     for dirpath, dirnames, filenames in os.walk(ROOT):
         dirnames[:] = [d for d in dirnames if d not in PRUNE and not (d == "api" and dirpath.endswith(os.path.join("web", "projects")))
                        and not (d == "worktrees" and dirpath == os.path.join(ROOT, ".claude"))  # other sessions' checkouts
-                       and not (d == "sources" and dirpath == os.path.join(ROOT, "docs", "decisions"))]  # frozen history: ids as they were then
+                       and not (d == "sources" and dirpath == os.path.join(ROOT, "docs", "decisions"))  # frozen history: ids as they were then
+                       and not (d == "lists" and dirpath == os.path.join(ROOT, "docs", "decisions"))]  # proposals: they name ids before the build defines them
         for name in filenames:
             if name.endswith(SCANNED):
                 yield os.path.join(dirpath, name)
