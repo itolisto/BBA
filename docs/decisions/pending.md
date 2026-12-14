@@ -319,7 +319,7 @@ Cards whose recommended or chosen option is already built and which the page did
 | a-67 | Cash flow statement: activity of each movement | a: direct method, by the counterpart | BR-TRE-001, BR-TRE-017, BR-TRE-024 |
 | a-68 | When an asset starts to depreciate | c: from the month it starts to be used, full month, no proration | BR-AST-002 |
 | a-69 | Asset classes and rates | a: the nine V41 own-property classes at the legal maximum rates | BR-AST-001 |
-| a-72 | ISR on salaries: computed by BBA | a: annual projection, spread over the months left | BR-PRL-028 |
+| a-72 | ISR on salaries: computed by BBA (V270, 2026-12-13: counts the incentive bonus as income; the user kept BR-PRL-028, R-42) | a: annual projection, spread over the months left | BR-PRL-028 |
 | a-73 | Which month's book lists a document recorded late | The month it is recorded | BR-JRN-018 |
 | a-74 | The month of an ISR retention record | The payment date's month | BR-PAY-005 |
 | a-75 | Base of an invoice recorded without IVA credit | The DTE's amount without IVA | BR-PAY-025 |
@@ -366,7 +366,7 @@ The reviewer is not named, and every rule of payroll (slice 20) carries "the lab
 - **Question.** The user's round-4 answers on V270 (2026-12-13, register section "V270") that the labour reviewer confirms: (1) the IGSS opt-in for the incentive bonus and the productivity incentive (conflict #39, BR-PRL-002); (2) commissions and the extra salary bonus in the IGSS base; (3) vacation days usable as they accrue, 1.25 a month (conflict #40, BR-PRL-011); (4) employee loans and association fees as payroll deductions on a written authorisation, and a negative net refused (BR-PRL-026).
 - **Provisional, as built.** As V270, built provisional by the T-PRL track; the Confirmed rules' text unchanged until the reviewer answers.
 - **Blocks / if answered otherwise.** A "no" on (1) or (3) closes its conflict for the Confirmed rule and removes the option; (4) revises BR-PRL-026.
-- **Links.** Conflicts #39, #40; BR-PRL-002, BR-PRL-011, BR-PRL-026; R-38, R-43, R-47.
+- **Links.** Conflicts #39, #40; BR-PRL-002, BR-PRL-011, BR-PRL-026; R-38, R-43, R-47. Waits on c-15, the reviewer still unnamed.
 
 ### The six unverified labour-law points
 - **Question.** The labour lawyer verifies (`docs/domain/guatemala.md` "Pending", Labour): (1) whether art. 124(c) of the Código de Trabajo and AG 346-1960 cover private security agencies' guards (overtime); (2) the statutory hourly and daily divisors, and the weekly day-work limit (44 or 45 hours); (3) Bono 14 under IGSS, Decreto 78-89, and AG 417-2013; (4) IGSS: the 2026 minimum base, who is exempt from IVS, Resolución 08-SGF/2026; (5) IRTRA's scope, INTECAP's 1 %, and the work centre that sets a guard's minimum wage at a client's site; (6) the SAT form numbers for the income certificate, the declaration's deadline and Mintrab's contract-registration deadline.
