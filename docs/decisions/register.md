@@ -16,6 +16,7 @@ Sources are under `docs/decisions/sources/` unless a path says otherwise. Built 
 | D, A/B, R1–R3 | the decisions of the 2026-12-01 review |
 | The standing decision of 2026-12-11 | its wording, scope and exclusions |
 | R-1..R-23, N-1..N-22, Q, F | the V231 review's conflicts, new features and gates |
+| V270:Q-A..Q-D, R-24..R-51, N-23..N-50 | the V270 review's gates, conflicts and new features |
 | G | the V231 parity gaps |
 | Slice lists | each list's numbered decisions and conflicts (`<list>:Decision N`) |
 | V136 plan sections | "plan §5x" references |
@@ -496,6 +497,21 @@ Round 7's F-points are under "Q and F". Recommendation in the Options cell; "Aga
 | Gate-2 | 2026-12-08 | 19a: who may void an opening asset | another person only / loader may | Another person only: the loader is refused, ADMIN included (BR-APR-007); built in the 19a merge branch | user | slice 19a, BR-AST (opening-asset void) | answers:5 |
 | Gate-3 | 2026-12-08 | 19a: invoice details on an asset's page | as built / narrower | Visible with `fixed_asset.read`; the link to the invoice needs `supplier_invoice.read` | user | slice 19a | answers:6 |
 | Gate-4 | 2026-12-08 | The GitHub remote `origin` | n/a | The repo is private; pushing V231 with its real data is OK; root CLAUDE.md corrected ("no remote yet" removed) | user | root CLAUDE.md "Git" | answers:7,103 |
+
+## V270: the review's gates, conflicts and new features (2026-12-13)
+
+The review is `docs/reviews/2026-12-13-prototype-v270.md`. `review §3A` and `§3C` are its tables, and `§4b` its answers by round. Every answer is the user's, in chat (AskUserQuestion), on 2026-12-13. "Against rec." means the answer differs from the recommendation the question gave. The ids go on from V231's series. V270's gates are prefixed `V270:` so they do not collide with V231's Q-A..Q-D. A point not listed here is still open: it is asked in its round (§4b).
+
+| Id | Date | Question | Options | Answer | Decided by | Produced | Source |
+|---|---|---|---|---|---|---|---|
+| V270:Q-A | 2026-12-13 | Does V270 replace V231 as the frozen reference? | replace / input for four areas only / not a reference | Replace: V231, V136 and V52 kept for history; payroll counts as additive (guards, attendance, our reports and void stand) | user (chat); as recommended | root CLAUDE.md "The prototype", prototype-scout, prototype-map, README, the edit freeze | review §4a |
+| V270:Q-B | 2026-12-13 | How are V270's conflicts decided? | chat rounds, ours stands / chat rounds, V270 default / one batch | Chat rounds by module, with "ours stands" as the default | user (chat); as recommended | review §4b | review §4a |
+| V270:Q-C | 2026-12-13 | Ask the client for the manuals' missing SQL and Python package, and how RR.HH. deducts store credit? | ask and wait / ask, don't wait / don't ask | Don't ask: design from the prototype and the manuals' text; R-32 is the user's call | user (chat); against rec. | review Limits | review §4a |
+| V270:Q-D | 2026-12-13 | What release number does V270 parity set? | 0.270.0 / keep 0.231.N | 0.270.0 at full parity (ADR-0025's convention), set with the user's approval | user (chat); as recommended | none yet | review §4a |
+| R-24 | 2026-12-13 | V270 refuses an expense posting over its month's budget (closed mode, the default; POS cost lines included); 18c Decision 1 says budgets feed no posting | report and alerts only / warn on documents / block at source documents / block at posting | **Warn on documents**: purchase orders, supplier invoices and expenses show the available budget and a warning, never block; nothing posts or refuses because of a budget | user (chat); against rec. | an ADR to come (a lower module reads the budget, which `reporting` owns, the top module), before T-BUD builds it; 18c Decision 1 stands for posting | review §3A R-24 |
+| R-25 | 2026-12-13 | V270 budgets per account × cost centre × business line; c-46 b and BR-REP-014 per account | per account (ours) / account × centre × line / dimensions optional | **Account × cost centre × business line**: reverses c-46 b | user (chat); against rec. | BR-REP-014 to revise (Draft; `add-business-rule`) with the T-BUD list; 18c/18d tables and reports reworked | review §3A R-25 |
+| R-28, R-29, N-25 | 2026-12-13 | Segments sent by line managers, approved one by one and merged into the version in force, several open at once, against one draft a year (BR-REP-015) edited by its creator (BR-REP-016) | whole versions (ours) / segments | **Segments by line managers** (V270). Who may edit inside a segment is settled in the T-BUD list; another person still approves (BR-APR-002) | user (chat); against rec. | BR-REP-015, BR-REP-016 to revise (Draft) with the T-BUD list | review §3A R-28, R-29; §3C N-25 |
+| N-28 | 2026-12-13 | Commitments: reserve, release and settle a budget amount before the expense | none now / from approved POs / manual reservations | **Manual reservations** as V270 (reserve, release, settle by reference) | user (chat); against rec. | T-BUD scope | review §3C N-28 |
 
 ## G: the V231 parity gaps
 

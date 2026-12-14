@@ -18,7 +18,8 @@ are never read: the file is read up to line 6 and no further.
 The script prints counts only, never a row, and refuses to write when the counts differ from the T-INV list's (2,574 rows: AB 1,060,
 SO 1,471, RE 43; 26 families, 124 subfamilies; 19 blank units, 247 review notes).
 
-Usage, from the repository root: python3 -I scripts/catalogue-seed.py docs/prototype3/ASTRA_V231.html
+Usage, from the repository root: python3 -I scripts/catalogue-seed.py docs/prototype4/ASTRA_V270.html (V270's line 6 is identical to
+V231's, so either file gives the same data files)
 """
 import csv
 import io
@@ -91,7 +92,7 @@ def read_rows(path):
 
 def main():
     if len(sys.argv) != 2:
-        raise SystemExit('usage: python3 -I scripts/catalogue-seed.py docs/prototype3/ASTRA_V231.html')
+        raise SystemExit('usage: python3 -I scripts/catalogue-seed.py docs/prototype4/ASTRA_V270.html')
     root = Path(__file__).resolve().parent.parent
     rows = read_rows(sys.argv[1])
     items = [r for r in rows if text(r[STATUS]).upper() not in BLOCKED and text(r[KIND]).upper() == 'PRODUCTO']
