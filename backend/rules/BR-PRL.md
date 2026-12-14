@@ -23,7 +23,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Source | Prototype `btPayroll` L4653 (winner); a second sample payroll at L4220-4226 uses the full salary instead. Answered on the Decisiones page: b-02 b; conflict #9 decided (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-02 b; conflict #9 decided, on the Decisiones page; the labour reviewer's review) |
 | Enforced by | UC-PRL-017 (designed, slice 20d: BR-PRL-027 computes it; relief and vacation pay in the base, conflict 2b of the 20-21 list) |
-| Related / Conflicts | BR-PRL-001 (conflict #9): whether the incentive bonus belongs in the base depends on Decreto 78-89, whose text was not found. Conflict 2b of the 20-21 list (decided under the user's standing decision of 2026-12-11, `README.md`): relief pay at the ordinary rate (c-122 b) is salary under BR-PRL-001 and joins the base for IGSS, INTECAP and IRTRA (BR-PRL-027); this statement is not edited (labour reviewer flag) |
+| Related / Conflicts | BR-PRL-001 (conflict #9): whether the incentive bonus belongs in the base depends on Decreto 78-89, whose text was not found. Conflict 2b of the 20-21 list (decided under the user's standing decision of 2026-12-11, `README.md`): relief pay at the ordinary rate (c-122 b) is salary under BR-PRL-001 and joins the base for IGSS, INTECAP and IRTRA (BR-PRL-027); this statement is not edited (labour reviewer flag) **Open conflict #39** (`README.md`; V270 round 4, 2026-12-13): the user chose V270's behaviour, built provisional, this text unchanged until the labour reviewer answers. |
 | Last reviewed | 2026-12-11 (slice 20 text); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-PRL-003: Incentive bonus per pay period
@@ -113,7 +113,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Source | Prototype: text only (L4702), no accrual. Law: Código de Trabajo arts. 130-134 (Mintrab edition Oct 2024, VERIFIED per researcher). Answered on the Decisiones page: b-22 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-22 a, on the Decisiones page; the labour reviewer's review) |
 | Enforced by | UC-PRL-005 (the vacation balance, slice 20a), UC-PRL-014 (vacation days as novedades, slice 20c), UC-PRL-017 (designed, slice 20d) |
-| Related / Conflicts | BR-PRL-013 |
+| Related / Conflicts | BR-PRL-013. **Open conflict #40** (`README.md`; V270 round 4, 2026-12-13): the user chose V270's behaviour, built provisional, this text unchanged until the labour reviewer answers. |
 | Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-PRL-012: Relief hours

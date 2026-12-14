@@ -2,16 +2,16 @@
 
 Every decision still waiting for an answer, one item per decision, grouped by who decides: the user, the accountant, the labour reviewer, the client. This file lists; it decides nothing, and every "as built" line below is a provisional choice, not an answer.
 Nothing here is decided until its decider answers. The answer then goes to `docs/decisions/register.md` (and, where it applies, into the rule, ADR or use case it changes) and the item leaves this file.
-Last reviewed 2026-12-12.
+Last reviewed 2026-12-13.
 
 | Decider | Items |
 |---|---|
 | The user | 15 |
 | The accountant | 47 (28 headed items and 19 rows of the card table) |
-| The labour reviewer | 6 |
+| The labour reviewer | 7 |
 | The client | 7 |
 
-Total 75. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
+Total 76. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
 
 ## The user
 
@@ -174,6 +174,7 @@ Total 75. The accountant's minor cards, each with its option already built, are 
 - **Options.** The card's recommendation is a (V41 accounts, every benefit provisioned each run); option c (a cost-of-service account in group 5 for the guards) was not taken.
 - **Provisional, as built.** Sixteen roles: salaries 612010101, severance 612010103, vacation 612010104, aguinaldo 612010105, Bono 14 612010106, incentive bonus 612010107, employer contributions 612010108; net pay 211030101, worker IGSS 211020103, employer IGSS and INTECAP 211020104, IRTRA the company account 211020112 "Cuota IRTRA por pagar (provisional)", ISR on salaries 211020203; provisions 231010201..204. Rates 8.33, 8.33, 9.72, 4.17 %.
 - **Blocks / if answered otherwise.** Re-map by data fix; a group-5 cost account changes BR-PRL-031.
+- **Since V270 (user, 2026-12-13, R-45, R-46, R-44).** Provisions move to V270's exact fractions on two bases (aguinaldo and Bono 14 ÷ 12 of ordinary pay; vacation ÷ 24 and severance ÷ 12 + ÷ 72 of pay with overtime), provisional. Four new provisional roles: commissions 612010102, the fortnight advance 112040105, employee loans 112040101, association fees 211020301. IRTRA and INTECAP stay as built.
 - **Links.** BR-PRL-029, BR-PRL-031, BR-PRL-033, `20-21-v231.md`.
 
 ### a-63: customer advances (with a-39)
@@ -360,6 +361,12 @@ The reviewer is not named, and every rule of payroll (slice 20) carries "the lab
 - **Provisional, as built.** Not taxed.
 - **Blocks / if answered otherwise.** A revision of the run and its ISR; nothing else.
 - **Links.** B-014, BR-PRL-028, BR-PRL-036.
+
+### V270 round 4: payroll points built provisional
+- **Question.** The user's round-4 answers on V270 (2026-12-13, register section "V270") that the labour reviewer confirms: (1) the IGSS opt-in for the incentive bonus and the productivity incentive (conflict #39, BR-PRL-002); (2) commissions and the extra salary bonus in the IGSS base; (3) vacation days usable as they accrue, 1.25 a month (conflict #40, BR-PRL-011); (4) employee loans and association fees as payroll deductions on a written authorisation, and a negative net refused (BR-PRL-026).
+- **Provisional, as built.** As V270, built provisional by the T-PRL track; the Confirmed rules' text unchanged until the reviewer answers.
+- **Blocks / if answered otherwise.** A "no" on (1) or (3) closes its conflict for the Confirmed rule and removes the option; (4) revises BR-PRL-026.
+- **Links.** Conflicts #39, #40; BR-PRL-002, BR-PRL-011, BR-PRL-026; R-38, R-43, R-47.
 
 ### The six unverified labour-law points
 - **Question.** The labour lawyer verifies (`docs/domain/guatemala.md` "Pending", Labour): (1) whether art. 124(c) of the Código de Trabajo and AG 346-1960 cover private security agencies' guards (overtime); (2) the statutory hourly and daily divisors, and the weekly day-work limit (44 or 45 hours); (3) Bono 14 under IGSS, Decreto 78-89, and AG 417-2013; (4) IGSS: the 2026 minimum base, who is exempt from IVS, Resolución 08-SGF/2026; (5) IRTRA's scope, INTECAP's 1 %, and the work centre that sets a guard's minimum wage at a client's site; (6) the SAT form numbers for the income certificate, the declaration's deadline and Mintrab's contract-registration deadline.
