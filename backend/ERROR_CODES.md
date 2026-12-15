@@ -454,12 +454,20 @@ The codes of the budget (slice 18c, the user's approved 18c list, 2026-12-08; mo
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` | 422 | A new budget line names an account the budget may not carry | `accountId`, `reason` (`NOT_POSTING`, `NOT_BUDGETABLE`, `INACTIVE`) | BR-REP-014, BR-COA-004 | UC-REP-013 |
+| `REP_BUDGET_BASE_CHANGED` | 409 | A cell of the version in force is no longer what the segment saw, or a whole draft's base is no longer the version in force | `accountId`, `costCenterId`, `businessLineId` (a segment), or `year` (a draft) | BR-REP-030, BR-REP-015 | UC-REP-015, UC-REP-037 |
+| `REP_BUDGET_BELOW_FLOOR` | 422 | An approval lowers or newly sets an open month below the cell's Real + Comprometido | `accountId`, `costCenterId`, `businessLineId`, `month` (1..12), `amount`, `floor` (cents) | BR-REP-032 | UC-REP-015, UC-REP-037 |
 | `REP_BUDGET_CELL_DUPLICATE` | 422 | Two lines of one request name the same cell: account, cost centre and business line (an empty one equals another empty one) | `accountId`, `costCenterId`, `businessLineId` (each may be absent) | BR-REP-014 | UC-REP-013 |
 | `REP_BUDGET_DIMENSION_INVALID` | 422 | A new budget line names a cost centre or a business line that does not exist or is inactive | `field` (`costCenterId`, `businessLineId`), `reason` (`NOT_FOUND`, `INACTIVE`) | BR-REP-014, BR-DIM-003 | UC-REP-013 |
 | `REP_BUDGET_EMPTY` | 422 | A draft with no line cannot be submitted | none | BR-REP-015 | UC-REP-014 |
+| `REP_BUDGET_LINE_NOT_MANAGED` | 403 | A segment names a cell of a business line the user does not manage (or a cell with none) and the user does not hold `budget.prepare` | `businessLineId` (absent for a cell with no line) | BR-REP-030 | UC-REP-035 |
+| `REP_BUDGET_MANAGER_INVALID` | 422 | A line manager names a business line or a user that does not exist, or is inactive | `field` (`businessLineId`, `userIds`), `reason`, `userId` | BR-REP-030 | UC-REP-031 |
 | `REP_BUDGET_MONTHS_MISMATCH` | 422 | A line's twelve months do not add up to the annual amount sent with them | `accountId`, `annual`, `sum` (cents) | BR-REP-014 | UC-REP-013 |
 | `REP_BUDGET_NOT_DRAFT_CREATOR` | 403 | Only the draft's creator changes, submits or discards it (a discard also by a holder of `budget.approve`) | none | BR-REP-016 | UC-REP-013, UC-REP-014, UC-REP-023 |
+| `REP_BUDGET_NOT_EDITOR` | 403 | Only an editor of the segment sends it for approval | none | BR-REP-031 | UC-REP-036 |
+| `REP_BUDGET_NO_VERSION_IN_FORCE` | 409 | An adjustment segment needs a version in force and the year has none | `year` | BR-REP-030 | UC-REP-034 |
 | `REP_BUDGET_PAST_MONTH_CHANGED` | 422 | A modification changes the amount in force of a month whose period is closed | `accountId`, `month` (1..12) | BR-REP-018 | UC-REP-013, UC-REP-014, UC-REP-015 |
+| `REP_BUDGET_SEGMENT_CELL_IN_FORCE` | 422 | An initial segment names a cell the version in force already carries | `accountId`, `costCenterId`, `businessLineId` | BR-REP-030 | UC-REP-035, UC-REP-037 |
+| `REP_BUDGET_SEGMENT_OVERLAP` | 409 | A cell is already in another open segment of the year | `segmentId`, `accountId`, `costCenterId`, `businessLineId` | BR-REP-030 | UC-REP-035 |
 | `REP_BUDGET_STATUS_INVALID` | 409 | The version's status does not allow the action | `status` | BR-REP-015 | UC-REP-013, UC-REP-014, UC-REP-015, UC-REP-023, UC-REP-024 |
 | `REP_BUDGET_TOO_MANY_LINES` | 422 | A version would carry more than 2 000 cells | `max` (2000) | BR-REP-014 | UC-REP-013 |
 | `REP_BUDGET_VERSION_OPEN` | 409 | The year already has a version in the works (a draft or one in approval) | `versionId` | BR-REP-015 | UC-REP-012 |

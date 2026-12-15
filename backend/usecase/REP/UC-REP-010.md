@@ -23,7 +23,7 @@
 |---|---|---|
 | 1 | Web | Sends `GET /api/v1/budget-versions?year=2026` (the card adds `accountId`) |
 | 2 | System | Validates the parameters: `year` four digits (default the current fiscal year, BR-FIN-007, `America/Guatemala`), `accountId` a UUID, `sort` from the whitelist |
-| 3 | System | In one read-only transaction reads the tenant's versions of the year (`budget_version_year_number_uq`), the version in force (`status = 'APROBADA'`) and the original (the lowest `number` among `APROBADA` and `REEMPLAZADA`, BR-REP-017); with `accountId`, that account's cells in the version in force and in the original (`budget_line_cell_uq`, which starts with the tenant, the version and the account) |
+| 3 | System | In one read-only transaction reads the tenant's versions of the year (`budget_version_year_number_uq`), the version in force (`status = 'APROBADA'`) and the original (the lowest `number` among `APROBADA` and `REEMPLAZADA`, BR-REP-017); with `accountId`, that account's cells in the version in force and, as the original, each cell in the first approved version that carried it (per cell since V270, BR-REP-017; `budget_line_cell_uq`, which starts with the tenant, the version and the account) |
 | 4 | System | Answers `200` |
 | 5 | Web | Shows the list: "Versión", status tag, "Basada en", "Motivo", "Creada por", "Fecha", "Cuentas"; the header says "Vigente: versión n" and "Original: versión m" when they differ, or "Sin presupuesto" when the year has none approved. "Nuevo presupuesto" (no version in force) or "Modificar presupuesto" (one in force), for `budget.prepare`, while the year has no version in the works and is the current or the next one |
 

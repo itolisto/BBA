@@ -25,6 +25,7 @@ internal enum class RepPermission(
     BUDGET_PREPARE(RepPermissions.BUDGET_PREPARE),
     BUDGET_APPROVE(RepPermissions.BUDGET_APPROVE),
     BUDGET_CONFIGURE(RepPermissions.BUDGET_CONFIGURE),
+    BUDGET_SEGMENT_PREPARE(RepPermissions.BUDGET_SEGMENT_PREPARE),
 }
 
 internal object RepPermissions {
@@ -37,6 +38,9 @@ internal object RepPermissions {
 
     /** The year's warning threshold (UC-REP-030, BR-REP-029), and the line managers of B2; V270, T-BUD B1. */
     const val BUDGET_CONFIGURE = "budget.configure"
+
+    /** A line manager prepares the segments of the business lines assigned to them (UC-REP-034, 035; BR-REP-030); V270, T-BUD B2. */
+    const val BUDGET_SEGMENT_PREPARE = "budget_segment.prepare"
 }
 
 @Component

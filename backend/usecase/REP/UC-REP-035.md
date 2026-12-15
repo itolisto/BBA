@@ -1,0 +1,73 @@
+### UC-REP-035: Change a segment's lines
+
+**Goal:** The people who prepare a segment write the cells it sends, one after another.
+
+**Description:** *V270, N-25 (T-BUD B2).* Replaces the segment's whole set of cells (as UC-REP-013 does a version's), each with its annual or its twelve months, in cents. For each cell the amounts in force are kept as its `before` (0 for a cell the version in force does not carry). Whoever saves is added to the segment's editors (BR-REP-031). A line manager may name only cells of a business line assigned to them; a holder of `budget.prepare` any cell. Closed months bind the segment like any modification (BR-REP-018). Only a `BORRADOR` segment changes.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Line manager or preparer |
+| Trigger | "Guardar" in the segment |
+
+**Preconditions:** Permission `budget_segment.prepare` or `budget.prepare`; the segment is `BORRADOR`.
+
+**Postconditions (Success):** The segment's `budget_segment_line` rows replaced; the user among its `budget_segment_editor` rows; `version` one higher; an `audit_event` `budget_segment.update`.
+
+**Rules:** BR-REP-014, BR-REP-018, BR-REP-030, BR-REP-031
+
+**Prototype:** V270 `bgSegments` (the segment workflow of the budget manual), the approval key not ported.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Changes the cells and clicks "Guardar" |
+| 2 | Web | Sends `PUT /api/v1/budget-segments/{id}/lines` with `If-Match` and the lines (UC-REP-013's shape) |
+| 3 | System | Locks the segment `FOR NO KEY UPDATE` where the version matches, takes the year's advisory lock and parses the lines (at most 2 000, one per cell) |
+| 4 | System | Checks that the user may edit each cell, that a new cell's account is a budgetable posting account and its dimensions exist, that no other open segment names a cell, that an `INICIAL` segment names none in force and that no closed month changes |
+| 5 | System | Replaces the lines with their `before`, adds the user as an editor, raises the version and writes the `audit_event` |
+| 6 | System | Answers `200` with the segment and its new `ETag` |
+
+#### Error Flows
+
+**E1: A cell of a business line the user does not manage** (at Step 4) `REP_BUDGET_LINE_NOT_MANAGED` (BR-REP-030): `403` with `params.businessLineId`, absent for a cell with no business line; no manager edits an empty line, and no cell the save removes may be another line's either.
+
+**E2: Not a draft** (at Step 3) `REP_BUDGET_STATUS_INVALID` (BR-REP-030): `409` with `params.status`.
+
+**E3: A year out of range** (at Step 3) `REP_BUDGET_YEAR_INVALID` (BR-REP-015): `422`.
+
+**E4: An account or a dimension that does not fit** (at Step 4) `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE`, `REP_BUDGET_DIMENSION_INVALID` (BR-REP-014): `422`, as UC-REP-013.
+
+**E5: A cell in another open segment** (at Step 4) `REP_BUDGET_SEGMENT_OVERLAP` (BR-REP-030): `409` with `params.segmentId` and the cell.
+
+**E6: A cell the version in force carries, in an initial segment** (at Step 4) `REP_BUDGET_SEGMENT_CELL_IN_FORCE` (BR-REP-030): `422` with the cell.
+
+**E7: A closed month changed** (at Step 4) `REP_BUDGET_PAST_MONTH_CHANGED` (BR-REP-018): `422` with `params.accountId`, `params.month` and the dimensions; the cells the segment does not name keep their closed months.
+
+**E8: Invalid lines** (at Step 3) [api] `VALIDATION_FAILED`, `REP_BUDGET_MONTHS_MISMATCH`, `REP_BUDGET_CELL_DUPLICATE`, `REP_BUDGET_TOO_MANY_LINES`: as UC-REP-013.
+
+**E9: Stale or missing version** [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`: `412`; `428`.
+
+#### Alternative Flows
+
+**A1: The database keeps the draft** [api]: `budget_segment_line_guard` and `budget_segment_editor_guard` refuse a change of a line or an editor of a segment that is not `BORRADOR`, a group account, a changed key, and a status that jumps past its round (TC-REP-035-06).
+
+#### API Endpoint
+
+`PUT /api/v1/budget-segments/{id}/lines`: synchronous, **`If-Match` required**, no `Idempotency-Key` (the version guards it). Body `{ "lines": [{ "accountId", "costCenterId"?, "businessLineId"?, "annual" | "months" }] }` as UC-REP-013. `200` with UC-REP-033's body and `ETag`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `REP_BUDGET_LINE_NOT_MANAGED` (403), `REP_BUDGET_STATUS_INVALID` (409), `REP_BUDGET_SEGMENT_OVERLAP` (409), `REP_BUDGET_YEAR_INVALID` (422), `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` (422), `REP_BUDGET_DIMENSION_INVALID` (422), `REP_BUDGET_SEGMENT_CELL_IN_FORCE` (422), `REP_BUDGET_PAST_MONTH_CHANGED` (422), `REP_BUDGET_MONTHS_MISMATCH` (422), `REP_BUDGET_CELL_DUPLICATE` (422), `REP_BUDGET_TOO_MANY_LINES` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404)
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-035-01 | A manager changes a cell of their line | A line manager; a version in force | `PUT` one cell of their line; `PUT` two | `200`; `before` is the amount in force, `after` the one sent; the manager an editor | `audit_event` `budget_segment.update`; the version in force untouched; a save replaces the set | api |
+| TC-REP-035-02 | A cell of another line | A manager of line 01; a cell of line 02; a cell with no line; a preparer | `PUT` each | `403 REP_BUDGET_LINE_NOT_MANAGED` with `params.businessLineId`; `403` with none; the preparer `200` |  | api |
+| TC-REP-035-03 | No two open segments share a cell | Segment 1 names a cell; segment 2 | `PUT` the same cell in 2; discard 1; again | `409 REP_BUDGET_SEGMENT_OVERLAP` with `params.segmentId`; then `200` | The same segment may save its cell again | api |
+| TC-REP-035-04 | An initial segment | A cell in force; an `INICIAL` segment | `PUT` that cell; `PUT` a new one | `422 REP_BUDGET_SEGMENT_CELL_IN_FORCE`; `200` with `before` 0 |  | api |
+| TC-REP-035-05 | A closed month | March closed; an adjustment | `PUT` a cell changing March; `PUT` one changing January | `422 REP_BUDGET_PAST_MONTH_CHANGED` `month` 3; `200` | The cells the segment does not name are untouched | api |
+| TC-REP-035-06 | The database refuses what the application would not, as the owner role | A segment with a line; one in approval | A status past its round; a changed key; a group account; a duplicate cell; an editor deleted or updated; a line or an editor of a segment in approval; a version for a segment with no approved round; a segment's version left in the works, or whose segment is not `APROBADA` naming it | Each refused with its guard's text; the version whose segment is approved and naming it is whole |  | api |
+| TC-REP-035-07 | Two segments saved at once | Two segments, two editors | Both `PUT` the same cell at once | One `200`, one `409` | One line in all | api |
+
+---

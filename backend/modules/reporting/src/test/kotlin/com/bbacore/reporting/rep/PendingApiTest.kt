@@ -405,6 +405,7 @@ class PendingApiTest : AbstractApiTest() {
                                 "SUPPLIER_REGULARISATION_APPROVAL",
                                 "EXPENSE_REPORT_APPROVAL",
                                 "BUDGET_APPROVAL",
+                                "BUDGET_SEGMENT_APPROVAL",
                                 "FIXED_ASSET_MOVEMENT_APPROVAL",
                                 "STOCK_ADJUSTMENT_APPROVAL",
                                 "PERIOD_CLOSE_DUE",

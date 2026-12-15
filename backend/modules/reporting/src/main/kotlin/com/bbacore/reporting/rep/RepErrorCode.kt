@@ -38,6 +38,32 @@ internal enum class RepErrorCode(
 
     /** A year outside the current fiscal year -3 to +5 (BR-REP-015; `year`, `min`, `max`). */
     REP_BUDGET_YEAR_INVALID(422),
+
+    // ---- V270 T-BUD B2: the segments (UC-REP-031..039; BR-REP-030..032) ----
+
+    /** A cell is already in another open segment of the year (BR-REP-030; `segmentId`, `accountId`, `costCenterId`, `businessLineId`). */
+    REP_BUDGET_SEGMENT_OVERLAP(409),
+
+    /** An INICIAL segment names a cell the version in force already carries (BR-REP-030; `accountId`, `costCenterId`, `businessLineId`). */
+    REP_BUDGET_SEGMENT_CELL_IN_FORCE(422),
+
+    /** The user manages no business line for a cell, or the cell has none (BR-REP-030; `businessLineId`, absent for an empty line). */
+    REP_BUDGET_LINE_NOT_MANAGED(403),
+
+    /** A cell of the version in force is not what it was when the segment saved it (BR-REP-030; `accountId`, `costCenterId`, `businessLineId`). */
+    REP_BUDGET_BASE_CHANGED(409),
+
+    /** An approval lowers an open month below what the cell has spent and committed (BR-REP-032; cell, `month`, `amount`, `floor`). */
+    REP_BUDGET_BELOW_FLOOR(422),
+
+    /** The year has no version in force where the call needs one (BR-REP-030; `year`). */
+    REP_BUDGET_NO_VERSION_IN_FORCE(409),
+
+    /** The user is not an editor of the segment, so does not send it (BR-REP-031). */
+    REP_BUDGET_NOT_EDITOR(403),
+
+    /** A line manager names a user or a business line that does not exist or is inactive (BR-REP-030; `field`, `reason`). */
+    REP_BUDGET_MANAGER_INVALID(422),
     ;
 
     override val code: String get() = name

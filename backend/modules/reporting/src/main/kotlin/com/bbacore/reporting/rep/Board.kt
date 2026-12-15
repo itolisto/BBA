@@ -153,7 +153,7 @@ internal class BoardService(
             actual = actual,
             variation = actual - toDate,
             executionBp = Threshold.basisPoints(actual, annual),
-            original = versions.original?.let { budgets.lines(it).netSales(annualMonths) },
+            original = versions.original?.let { budgets.originalLines(range.year).netSales(annualMonths) },
         )
     }
 

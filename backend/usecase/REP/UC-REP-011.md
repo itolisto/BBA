@@ -66,10 +66,11 @@ A line is a cell: `costCenter` and `businessLine` are `null` for "Sin asignar"; 
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-REP-011-01 | A version with its original | Versions 1 and 2 approved; 2 adds an account and changes another | `GET` version 2 | `200` | Lines by section, then code; each `original` as version 1 carries it, the new account's zeros; each line's `account.creditSide` (the sales `true`, the cost and the salaries `false`); the rounds; `closedMonths` the closed periods of the year | api |
+| TC-REP-011-01 | A version with its original | Versions 1 and 2 approved; 2 adds an account and changes another | `GET` version 2 | `200` | Lines by section, then code; each `original` as the first approved version that carried the cell has it (per cell, BR-REP-017: version 1's for the old cells, the new account's own amounts in version 2), zeros only for a cell no approved version carried; each line's `account.creditSide` (the sales `true`, the cost and the salaries `false`); the rounds; `closedMonths` the closed periods of the year | api |
 | TC-REP-011-02 | The original itself; a rejected round | Version 1 in force; a draft rejected once and resubmitted | `GET` each | Version 1: every `original` `null`, `original` `null`; the draft: two rounds, the first `REJECTED` with its reason | | api |
 | TC-REP-011-03 | CSV | Version 2 | `Accept: text/csv` | A file of the lines | Byte order mark; amounts as decimal text; one `report.export` audit event naming the version | api |
 | TC-REP-011-05 | Cells, families 1 to 6 and negatives | A version with account A in three cells (one "Sin asignar"), a liability account and a month of −500 | `GET` | `200` | Three lines of A in code order, "Sin asignar" last; the liability line `section` `null` with its `creditSide` `true`; the negative month and `annual` as stored | api |
+| TC-REP-011-06 | The original per cell (BR-REP-017, V270 T-BUD B2) | Version 1 with cell A; segment 1 approved raising A and adding cell B; segment 2 approved changing both | `GET` version 3; the year's list with `accountId` B | `200` | A's `original` is version 1's; B's is its own first approved amounts, never version 3's; the list's `account.original` is B's | api |
 | TC-REP-011-04 | Tenant isolation and permission | A version in tenant A | `GET` A's id as a user of B; as a user of A without `budget.read` | `404`; `403` | | api |
 
 ---

@@ -11,6 +11,10 @@ internal class ReportingExportPart : ExportPart {
     override val tables =
         setOf(
             "budget_line",
+            "budget_line_manager",
+            "budget_segment",
+            "budget_segment_editor",
+            "budget_segment_line",
             "budget_version",
             "budget_warning_threshold",
         )

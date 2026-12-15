@@ -143,6 +143,9 @@ internal enum class Part(
 
     /** Slice 18c (BR-REP-016): the budget versions in approval another holder of `budget.approve` decides. */
     BUDGET_APPROVAL(setOf(RepPermissions.BUDGET_APPROVE, RepPermissions.BUDGET_READ)),
+
+    /** V270, T-BUD B2 (BR-REP-031): the budget segments in approval another holder of `budget.approve`, none of their editors, decides. */
+    BUDGET_SEGMENT_APPROVAL(setOf(RepPermissions.BUDGET_APPROVE, RepPermissions.BUDGET_READ)),
     STOCK_TRANSFER_APPROVAL(setOf(RepCodes.STOCK_TRANSFER_APPROVE, RepCodes.STOCK_TRANSFER_READ)),
 
     /** Slice 19b (BR-AST-016): the assets' movements another holder of `fixed_asset.move` decides. */
@@ -195,6 +198,9 @@ internal enum class Part(
 
     /** Slice 18c: the budget versions in approval. */
     ROUNDS_BUDGET(setOf(RepPermissions.BUDGET_READ)),
+
+    /** V270, T-BUD B2: the budget segments in approval. */
+    ROUNDS_BUDGET_SEGMENT(setOf(RepPermissions.BUDGET_READ)),
 
     /**
      * Slice 18d: the budget beside the actual, the board's `budget` (UC-REP-005) and each month's `budget` (UC-REP-007), whose

@@ -95,6 +95,12 @@ internal class BudgetReads(
      */
     fun lines(version: ApprovedVersion): List<BudgetLineRow> = budgets.lines(version.id).filter { it.account.section != null }
 
+    /** The year's original per cell (BR-REP-017, V270): each cell in the first approved version that carried it. */
+    fun originalCells(year: Int): List<BudgetLineRow> = budgets.originalLines(year)
+
+    /** The same for the result families 4 to 6 only, as [lines]. */
+    fun originalLines(year: Int): List<BudgetLineRow> = budgets.originalLines(year).filter { it.account.section != null }
+
     /** Every cell of the version, the balance-sheet families included: what UC-REP-016 reads (BR-REP-028). */
     fun cells(version: ApprovedVersion): List<BudgetLineRow> = budgets.lines(version.id)
 
@@ -415,7 +421,7 @@ internal class BudgetExecutionService(
         val percent = years.percentIn(year)
         val versions = reads.approved(year)
         val inForce = versions.inForce?.let(reads::cells).orEmpty()
-        val original = versions.original?.let(reads::cells)
+        val original = versions.original?.let { reads.originalCells(year) }
         val history = view == BudgetView.HISTORY
         val previousInForce =
             if (history) {
