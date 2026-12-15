@@ -36,6 +36,7 @@ internal class SalesExportPart : ExportPart {
             "sale_note_line",
             "sale_payroll_deduction",
             "sale_payroll_plan",
+            "sale_store_credit",
         )
 
     override val neverExported =
