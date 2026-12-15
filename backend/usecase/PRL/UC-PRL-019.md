@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-026, BR-PRL-031, BR-PRL-020, BR-PRL-030, BR-PRL-019
 
-**Implementation Status:** Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the statuses, the reviewer, approver and closer, and the step count and validator of the round. Also built (2026-12-14): `returnReason`, the reason of the last return to draft (the newest rejected round, kept after the run is sent again), and each employee's `paymentMethod` and `chequeNumber`, the run's `payments` with their `transferAmount`, `transferReference` and `cheques`. `PayrollRunService.get`; TC-PRL-019-03, TC-PRL-021-01, TC-PRL-049-01.
+**Implementation Status:** Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the statuses, the reviewer, approver and closer, and the step count and validator of the round. Also built (2026-12-14): `returnReason`, the reason of the last return to draft (the newest rejected round, kept after the run is sent again), and each employee's `paymentMethod` and `chequeNumber`, the run's `payments` with their `transferAmount`, `transferReference` and `cheques`. `PayrollRunService.get`; TC-PRL-019-03, TC-PRL-021-01, TC-PRL-049-01. Web built (T-PRL P1 stage 3, 2026-12-15): the run's page shows the four people with their times (preparer, reviewer, approver, closer), the return reason (a banner on a draft and a line of the people's card), each employee's method and cheque number, the payments' split (transfer and reference, one line per cheque) and the entry's number only from `CERRADA`; its route opens for the holders of `payroll.read` and of a step's permission (treasury pays without reading salaries).
 
 #### Main Success Scenario (Basic Flow)
 

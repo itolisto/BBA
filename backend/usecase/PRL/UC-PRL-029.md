@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-033
 
-**Implementation Status:** Built (slice 20e; revised by T-PRL P1, 2026-12-14; web pending): the run returns to `CERRADA`; the transfer's bank reference is released (`BankReferences.release(document, kind, actor)`, a kind-scoped release added to treasury's api) and the cheques' numbers stay claimed. `PayrollPaymentService`; TC-PRL-029-01, TC-PRL-029-02.
+**Implementation Status:** Built (slice 20e; revised by T-PRL P1, 2026-12-14; web: the button stays, the run returns to "Cerrada"): the run returns to `CERRADA`; the transfer's bank reference is released (`BankReferences.release(document, kind, actor)`, a kind-scoped release added to treasury's api) and the cheques' numbers stay claimed. `PayrollPaymentService`; TC-PRL-029-01, TC-PRL-029-02.
 
 #### Main Success Scenario (Basic Flow)
 

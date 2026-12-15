@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-030, BR-APR-001, BR-APR-002
 
-**Implementation Status:** Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the path stays `/reject`, the permission is read by status (`payroll.review` from `EN_REVISION`, `payroll.approve` from `VALIDADA`), the audit event is `payroll_run.return` and `reviewed_by` and `reviewed_at` are cleared. `PayrollRunService.reject`; TC-PRL-023-01, TC-PRL-023-03, TC-PRL-023-04.
+**Implementation Status:** Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the path stays `/reject`, the permission is read by status (`payroll.review` from `EN_REVISION`, `payroll.approve` from `VALIDADA`), the audit event is `payroll_run.return` and `reviewed_by` and `reviewed_at` are cleared. `PayrollRunService.reject`; TC-PRL-023-01, TC-PRL-023-03, TC-PRL-023-04. Web built (T-PRL P1 stage 3, 2026-12-15): "Devolver" with a reason (a confirmation dialog), offered to `payroll.review` on an `EN_REVISION` run and to `payroll.approve` on a `VALIDADA` one; the draft shows the reason in a banner; TC-PRL-023-05.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -60,5 +60,6 @@
 | TC-PRL-023-02 | No reason | A submitted run | Return without one | `400` | `VALIDATION_FAILED` | api |
 | TC-PRL-023-03 | Returned by the approver | A reviewed run | Return as the approver; a reviewer returns a `VALIDADA` run | `200`; `403` | `BORRADOR`; the reviewer lacks `payroll.approve` for that status | api |
 | TC-PRL-023-04 | An approved run | An `APROBADA` run | Return | `409` | `PRL_RUN_STATUS_INVALID`; it is voided instead | api |
+| TC-PRL-023-05 | On screen | The accountant opens a submitted run | "Devolver" with a reason | "Borrador"; the preparer sees the reason on the draft and discards it | | e2e |
 
 ---

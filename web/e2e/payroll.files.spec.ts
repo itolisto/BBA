@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { choose } from './support/inventory';
 import { openMenuEntry } from './support/menu';
 import { createEmployee, freshEmployeeCode, labourFile, openFile, retire } from './support/payroll';
 import { pick } from './support/purchase-orders';
@@ -44,11 +45,16 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       await dialog.getByLabel('Fecha de ingreso').fill('01/06/2026');
       await pick(page, dialog, 'Sucursal', '0101');
       await dialog.getByLabel('Salario mensual').fill('4100.00');
+      // T-PRL P1 (UC-PRL-003): the file says how the employee is paid; the default is the transfer, here a cheque is chosen.
+      await expect(dialog.getByTestId('file-payment-method')).toContainText('Transferencia');
+      await choose(page, dialog.getByTestId('file-payment-method'), 'Cheque');
       await dialog.getByTestId('save-file').click();
 
       await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
       fileId = /\/nomina\/expedientes\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? null;
       await expect(page.getByTestId('file-general')).toContainText(code);
+      await expect(page.getByTestId('file-general')).toContainText('Forma de pago');
+      await expect(page.getByTestId('file-general')).toContainText('Cheque');
       await expect(page.getByTestId('salaries').getByTestId('salary-amount')).toHaveText('4,100.00');
       await expect(page.getByTestId('file-status')).toHaveText('Activo');
     } finally {

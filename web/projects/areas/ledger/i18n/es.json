@@ -328,8 +328,8 @@
           "PUR_INVOICES_WAITING": "Facturas de proveedor por autorizar",
           "AST_DEPRECIATION_MISSING": "Activos fijos sin la depreciación del mes",
           "POS_DEPOSITS_IN_TRANSIT": "Depósitos de caja en tránsito sin confirmar",
-          "PRL_PERIODS_UNPAID": "Períodos de nómina sin planilla aprobada",
-          "PRL_RUNS_UNPAID": "Planillas aprobadas sin pagar",
+          "PRL_PERIODS_UNPAID": "Períodos de nómina sin planilla cerrada",
+          "PRL_RUNS_UNPAID": "Planillas cerradas sin pagar",
           "PER_YEAR_CLOSE_MISSING": "Asiento de cierre del ejercicio pendiente"
         },
         "oldestDays": "El más antiguo lleva {{days}} día(s) en tránsito al cierre del mes."

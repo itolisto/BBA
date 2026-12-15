@@ -34,6 +34,7 @@ describe('payroll rules', () => {
       hireDate: '2026-01-05',
       workCentre: 'CE1',
       activity: 'NO_AGRICOLA',
+      paymentMethod: 'TRANSFERENCIA',
       igssNumber: null,
       restWeekday: null,
       branchId: 'b',
@@ -43,5 +44,6 @@ describe('payroll rules', () => {
     };
     expect(fileDiff(before, before)).toEqual({});
     expect(fileDiff(before, { ...before, position: 'Supervisor', projectId: null })).toEqual({ position: 'Supervisor', projectId: null });
+    expect(fileDiff(before, { ...before, paymentMethod: 'CHEQUE' })).toEqual({ paymentMethod: 'CHEQUE' });
   });
 });

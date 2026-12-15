@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { openMenuEntry } from './support/menu';
 import { USERS, signIn } from './support/session';
 
-// Slice 20g. The demo company has no approved payroll run, so the screens are read as they stand: the month's two cuotas with nothing
+// Slice 20g. The demo company has no closed payroll run, so the screens are read as they stand: the month's two cuotas with nothing
 // owed, and the reports' empty states. Nothing here writes; the payment and its void are the API tests' (TC-PRL-030-01, TC-PRL-032-01).
 
 test.describe('UC-PRL-030..032, UC-PRL-043 Pagos de cuotas', () => {

@@ -26,6 +26,7 @@ import { firstValueFrom } from 'rxjs';
 import {
   ACTIVITIES,
   FREQUENCIES,
+  PAYMENT_METHODS,
   type FileValues,
   IGSS_PATTERN,
   LIMITS,
@@ -156,6 +157,13 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
               [options]="activities"
             />
           </div>
+          <bba-select
+            data-testid="file-payment-method"
+            [label]="'payroll.fields.paymentMethod' | translate"
+            [control]="form.controls.paymentMethod"
+            [options]="paymentMethods"
+            [hint]="'payroll.dialog.paymentMethodHint' | translate"
+          />
           @if (fixedSalary()) {
             <bba-select
               data-testid="file-rest"
@@ -273,6 +281,7 @@ export class FileDialog implements OnInit {
   protected readonly workCentres = this.options('workCentre', WORK_CENTRES);
   protected readonly activities = this.options('activity', ACTIVITIES);
   protected readonly weekdays = this.options('weekday', WEEKDAYS);
+  protected readonly paymentMethods = this.options('paymentMethods', PAYMENT_METHODS);
 
   protected readonly form = new FormGroup({
     employeeId: new FormControl<string | null>(null, this.current ? [] : [Validators.required]),
@@ -284,6 +293,7 @@ export class FileDialog implements OnInit {
     scheme: new FormControl<string | null>(this.current?.scheme ?? 'TURNOS', [Validators.required]),
     frequency: new FormControl<string | null>(this.current?.frequency ?? null),
     hireDate: new FormControl(this.current?.hireDate ?? '', { nonNullable: true, validators: [Validators.required] }),
+    paymentMethod: new FormControl<string | null>(this.current?.paymentMethod ?? 'TRANSFERENCIA', [Validators.required]),
     igssNumber: new FormControl(this.current?.igssNumber ?? '', { nonNullable: true, validators: [igssValidator] }),
     workCentre: new FormControl<string | null>(this.current?.workCentre ?? 'CE1', [Validators.required]),
     activity: new FormControl<string | null>(this.current?.activity ?? 'NO_AGRICOLA', [Validators.required]),
@@ -395,6 +405,7 @@ export class FileDialog implements OnInit {
       hireDate: v.hireDate,
       workCentre: v.workCentre,
       activity: v.activity,
+      paymentMethod: v.paymentMethod,
       igssNumber: blank(v.igssNumber),
       restWeekday: v.scheme === 'SALARIO_FIJO' && v.restWeekday ? Number(v.restWeekday) : null,
       branchId: v.branchId,
@@ -413,6 +424,7 @@ export class FileDialog implements OnInit {
       hireDate: file.hireDate,
       workCentre: file.workCentre,
       activity: file.activity,
+      paymentMethod: file.paymentMethod,
       igssNumber: file.igssNumber ?? null,
       restWeekday: file.restWeekday ?? null,
       branchId: file.branchId,

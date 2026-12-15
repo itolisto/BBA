@@ -363,8 +363,11 @@
       "payroll_run": {
         "create": "Planilla preparada",
         "recompute": "Planilla recalculada",
-        "submit": "Planilla enviada a aprobación",
-        "approve": "Planilla aprobada y contabilizada",
+        "submit": "Planilla enviada a revisión",
+        "review": "Planilla revisada",
+        "approve": "Planilla autorizada",
+        "close": "Planilla cerrada y contabilizada",
+        "return": "Planilla devuelta a borrador",
         "reject": "Planilla rechazada",
         "discard": "Planilla descartada",
         "void": "Planilla anulada"

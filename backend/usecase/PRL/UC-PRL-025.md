@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-032, BR-APR-007
 
-**Implementation Status:** Built (slice 20d, revised by T-PRL P1 on 2026-12-14): an `APROBADA` run is voided with no entry, a `CERRADA` one reverses its entry and releases its deductions; the preparer is barred, and the closer from a `CERRADA` run. `PayrollRunService.void`; TC-PRL-025-01, TC-PRL-025-02, TC-PRL-025-03, TC-PRL-032-05.
+**Implementation Status:** Built (slice 20d, revised by T-PRL P1 on 2026-12-14): an `APROBADA` run is voided with no entry, a `CERRADA` one reverses its entry and releases its deductions; the preparer is barred, and the closer from a `CERRADA` run. `PayrollRunService.void`; TC-PRL-025-01, TC-PRL-025-02, TC-PRL-025-03, TC-PRL-032-05. Web built (T-PRL P1 stage 3, 2026-12-15): "Anular" for `payroll.void` on an `APROBADA` or `CERRADA` run, with a reason.
 
 #### Main Success Scenario (Basic Flow)
 

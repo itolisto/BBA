@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-035
 
-**Implementation Status:** Built (slice 20g, revised by T-PRL P1 on 2026-12-14): the month's contributions are what the `CERRADA` and `PAGADA` runs carry. `PayrollContributionService`; TC-PRL-032-01, TC-PRL-032-02, TC-PRL-032-03, TC-PRL-032-05.
+**Implementation Status:** Built (slice 20g, revised by T-PRL P1 on 2026-12-14): the month's contributions are what the `CERRADA` and `PAGADA` runs carry. `PayrollContributionService`; TC-PRL-032-01, TC-PRL-032-02, TC-PRL-032-03, TC-PRL-032-05. Web: the page's texts read "cerradas" (2026-12-15).
 
 #### Main Success Scenario (Basic Flow)
 

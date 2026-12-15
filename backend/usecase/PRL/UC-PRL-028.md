@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-033
 
-**Implementation Status:** Built (T-PRL P1, 2026-12-14; web pending): each payslip carries `paymentMethod` (the file's method until the run is paid, then the method its live payment used) and `chequeNumber` (the cheque of the live payment, null for a transfer employee). `PayrollRunService.staff`; TC-PRL-028-01, TC-PRL-028-02 (`PayrollRunApiTest`, TC-PRL-026-04 and TC-PRL-026-09).
+**Implementation Status:** Built (T-PRL P1, 2026-12-14); web built (T-PRL P1 stage 3, 2026-12-15: each slip shows the method and the cheque's number; the page opens from a `CERRADA` or `PAGADA` run; TC-PRL-028-04): each payslip carries `paymentMethod` (the file's method until the run is paid, then the method its live payment used) and `chequeNumber` (the cheque of the live payment, null for a transfer employee). `PayrollRunService.staff`; TC-PRL-028-01, TC-PRL-028-02 (`PayrollRunApiTest`, TC-PRL-026-04 and TC-PRL-026-09).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -50,5 +50,6 @@
 |---|---|---|---|---|---|---|
 | TC-PRL-028-01 | The payslips | A closed run | GET | `200` | One per employee, its net the run's; the method of each | api |
 | TC-PRL-028-02 | A cheque employee, a run not closed | A paid run with a cheque employee; a run `APROBADA` | GET each | `200`; `409` | The cheque's number on that payslip only; `PRL_RUN_STATUS_INVALID` | api |
+| TC-PRL-028-04 | On screen | A paid run with a cheque employee and a transfer employee | The pay slips page | The cheque employee's slip shows "Cheque" and its number, the other "Transferencia" | | e2e |
 
 ---

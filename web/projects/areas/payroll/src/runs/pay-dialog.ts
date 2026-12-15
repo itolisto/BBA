@@ -1,24 +1,42 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import type { PayrollRunResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { TreApi } from '@bba/api/tre';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, DateInputComponent, type SelectOption, SelectComponent, formatMoney, todayInGuatemala } from '@bba/ui';
+import {
+  ButtonComponent,
+  DateInputComponent,
+  FieldComponent,
+  type SelectOption,
+  SelectComponent,
+  formatMoney,
+  todayInGuatemala
+} from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { CHEQUE_NUMBER, REFERENCE_LIMITS, paymentSplit } from './runs-rules';
 
 /** What the dialog is opened with: the run to pay. */
 export interface PayRunData {
   readonly run: PayrollRunResponse;
 }
 
+function chequeValidator(control: AbstractControl<string>): ValidationErrors | null {
+  return control.value === '' || CHEQUE_NUMBER.test(control.value)
+    ? null
+    : { server: { key: 'core.fieldErrors.INVALID_FORMAT', params: {} } };
+}
+
 /**
- * "Pagar planilla" (UC-PRL-026): the bank account the net leaves and the payment's date, not before the period's end. One payment pays
- * the run's whole net in one entry; the API refuses employees whose bank details are not verified (`PRL_BANK_NOT_VERIFIED`). Closes
- * with the paid run.
+ * "Pagar planilla" (UC-PRL-026): the bank account the net leaves, the payment's date (not before the period's end), the transfer's bank
+ * reference when anyone is paid by transfer, and the number of the cheque of each employee paid by cheque. One payment pays the run's
+ * net in one entry whose bank credit has a line for the transfer and one for each cheque. The API refuses a transfer employee whose bank
+ * details are not verified (`PRL_BANK_NOT_VERIFIED`), a payer who prepared, reviewed, approved or closed the run
+ * (`PRL_PAYER_NOT_INDEPENDENT`), cheques that are not the run's (`PRL_CHEQUES_MISMATCH`) and a reference the account already holds
+ * (`TRE_REFERENCE_DUPLICATE`). Closes with the paid run.
  */
 @Component({
   selector: 'bba-pay-run-dialog',
@@ -30,6 +48,7 @@ export interface PayRunData {
     ReactiveFormsModule,
     ButtonComponent,
     DateInputComponent,
+    FieldComponent,
     SelectComponent,
     TranslatePipe
   ],
@@ -39,6 +58,18 @@ export interface PayRunData {
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <p class="text-secondary intro">{{ 'payroll.runs.pay.intro' | translate: { number: run.number, net: net } }}</p>
+        <p class="text-secondary intro" data-testid="pay-split">
+          {{
+            'payroll.runs.pay.summary'
+              | translate
+                : {
+                    transfers: split.transfer,
+                    transferTotal: money(split.transferTotal),
+                    cheques: split.cheques,
+                    chequeTotal: money(split.chequeTotal)
+                  }
+          }}
+        </p>
         <div class="form-stack">
           <bba-select
             data-testid="pay-bank"
@@ -53,6 +84,27 @@ export interface PayRunData {
             [control]="form.controls.date"
             [min]="run.periodEnd"
           />
+          @if (split.transfer > 0) {
+            <bba-field
+              data-testid="pay-reference"
+              name="transferReference"
+              [label]="'payroll.runs.pay.reference' | translate"
+              [hint]="'payroll.runs.pay.referenceHint' | translate"
+              [control]="form.controls.transferReference"
+              [maxLength]="limits.max"
+            />
+          }
+          @for (cheque of cheques; track cheque.employee.fileId) {
+            <bba-field
+              data-testid="pay-cheque"
+              [attr.data-code]="cheque.employee.employeeCode"
+              inputMode="numeric"
+              [name]="'cheque-' + cheque.employee.employeeCode"
+              [label]="'payroll.runs.pay.cheque' | translate: { code: cheque.employee.employeeCode, amount: money(cheque.employee.net) }"
+              [control]="cheque.control"
+              [maxLength]="20"
+            />
+          }
         </div>
         @if (failure(); as failure) {
           <div class="form-error" role="alert" data-testid="pay-run-error">
@@ -91,14 +143,31 @@ export class PayRunDialog implements OnInit {
 
   protected readonly run = this.data.run;
   protected readonly net = formatMoney(this.data.run.net);
+  protected readonly split = paymentSplit(this.data.run.employees);
+  protected readonly limits = REFERENCE_LIMITS;
+  /** One number to type for each employee paid by cheque (a net of 0 is paid by neither method). */
+  protected readonly cheques = this.data.run.employees
+    .filter((employee) => employee.paymentMethod === 'CHEQUE' && employee.net > 0)
+    .map((employee) => ({
+      employee,
+      control: new FormControl('', { nonNullable: true, validators: [Validators.required, chequeValidator] })
+    }));
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly bankOptions = signal<SelectOption[]>([]);
 
   protected readonly form = new FormGroup({
     bankAccountId: new FormControl<string | null>(null, [Validators.required]),
-    date: new FormControl(laterOf(todayInGuatemala(), this.data.run.periodEnd), { nonNullable: true, validators: [Validators.required] })
+    date: new FormControl(laterOf(todayInGuatemala(), this.data.run.periodEnd), { nonNullable: true, validators: [Validators.required] }),
+    transferReference: new FormControl('', {
+      nonNullable: true,
+      validators: this.split.transfer > 0 ? [Validators.required, Validators.minLength(3), Validators.maxLength(40)] : []
+    })
   });
+
+  protected money(cents: number): string {
+    return formatMoney(cents);
+  }
 
   async ngOnInit(): Promise<void> {
     try {
@@ -121,7 +190,8 @@ export class PayRunDialog implements OnInit {
   protected async save(): Promise<void> {
     if (this.saving()) return;
     this.form.markAllAsTouched();
-    if (this.form.invalid) return;
+    for (const cheque of this.cheques) cheque.control.markAsTouched();
+    if (this.form.invalid || this.cheques.some((cheque) => cheque.control.invalid)) return;
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;
@@ -129,7 +199,12 @@ export class PayRunDialog implements OnInit {
       const run = await firstValueFrom(
         this.api.payPayrollRun(
           { path: { id: this.run.id }, header: { 'Idempotency-Key': this.key.current() } },
-          { bankAccountId: this.form.controls.bankAccountId.value as string, date: this.form.controls.date.value }
+          {
+            bankAccountId: this.form.controls.bankAccountId.value as string,
+            date: this.form.controls.date.value,
+            transferReference: this.split.transfer > 0 ? this.form.controls.transferReference.value.trim() : null,
+            cheques: this.cheques.map((cheque) => ({ employeeId: cheque.employee.fileId, number: cheque.control.value.trim() }))
+          }
         )
       );
       this.dialogRef.close(run);

@@ -19,7 +19,7 @@
 
 **Prototype:** V270's close (L33729): the accountant "closes" and the entries post; ours posts one PL with the provisions where V270 has separate NOM and PROV entries (parity notes of the T-PRL list).
 
-**Implementation Status:** Built (T-PRL P1, 2026-12-14). `PayrollRunController.close`, `PayrollRunService.close`; TC-PRL-049-01, TC-PRL-049-02, TC-PRL-049-03, TC-PRL-049-05, TC-PRL-049-07, TC-PRL-049-08, TC-PRL-049-10 (the migration's backfill), TC-DB-20F-P1.
+**Implementation Status:** Built (T-PRL P1, 2026-12-14). `PayrollRunController.close`, `PayrollRunService.close`; TC-PRL-049-01, TC-PRL-049-02, TC-PRL-049-03, TC-PRL-049-05, TC-PRL-049-07, TC-PRL-049-08, TC-PRL-049-10 (the migration's backfill), TC-DB-20F-P1. Web built (T-PRL P1 stage 3, 2026-12-15): "Cerrar y contabilizar" on an `APROBADA` run for `payroll.close`, with one `Idempotency-Key` for the intention; the run reads "Cerrada" with its entry's number; TC-PRL-049-09.
 
 #### Main Success Scenario (Basic Flow)
 

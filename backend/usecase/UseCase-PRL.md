@@ -267,10 +267,10 @@ The run's flow, cheques and Lotes de nómina (R-39, R-40, R-48, N-42); the list 
 |---|---|
 | UC-PRL-001 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-002 | Implemented (backend and web, slice 20a, 2026-12-11) |
-| UC-PRL-003 | Backend implemented 2026-12-14 (T-PRL P1: `paymentMethod`; web pending); first built in backend and web, slice 20a, 2026-12-11 |
+| UC-PRL-003 | Implemented 2026-12-15 (T-PRL P1: `paymentMethod`, backend and web); first built in backend and web, slice 20a, 2026-12-11 |
 | UC-PRL-004 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-005 | Implemented (backend and web, slice 20a, 2026-12-11) |
-| UC-PRL-006 | Backend implemented 2026-12-14 (T-PRL P1: `paymentMethod`; web pending); first built in backend and web, slice 20a, 2026-12-11 |
+| UC-PRL-006 | Implemented 2026-12-15 (T-PRL P1: `paymentMethod`, backend and web); first built in backend and web, slice 20a, 2026-12-11 |
 | UC-PRL-007 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-008 | Implemented (backend and web, slice 20b, 2026-12-11) |
 | UC-PRL-009 | Implemented (backend and web, slice 20a, 2026-12-11) |
@@ -282,18 +282,18 @@ The run's flow, cheques and Lotes de nómina (R-39, R-40, R-48, N-42); the list 
 | UC-PRL-015 | Implemented (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-016 | Implemented (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-017 | Implemented (backend and web, slice 20d, 2026-12-11; the kinds AGUINALDO and BONO14 in 20h) |
-| UC-PRL-018 | Backend implemented 2026-12-14 (T-PRL P1; web pending); first built in backend and web, slice 20d, 2026-12-11 |
-| UC-PRL-019 | Backend implemented 2026-12-14 (T-PRL P1: the statuses, the four people, the last return's reason, each employee's payment method and cheque, the payment's split; web pending); first built in backend and web, slice 20d, 2026-12-11 |
+| UC-PRL-018 | Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
+| UC-PRL-019 | Backend implemented 2026-12-14 (T-PRL P1: the statuses, the four people, the last return's reason, each employee's payment method and cheque, the payment's split; web built 2026-12-15); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-020 | Implemented (backend and web, slice 20d, 2026-12-11) |
-| UC-PRL-021 | Backend implemented 2026-12-14 (T-PRL P1; web pending); first built in backend and web, slice 20d, 2026-12-11 |
-| UC-PRL-022 | Backend implemented 2026-12-14 (T-PRL P1; web pending); first built in backend and web, slice 20d, 2026-12-11 |
-| UC-PRL-023 | Backend implemented 2026-12-14 (T-PRL P1; web pending); first built in backend and web, slice 20d, 2026-12-11 |
+| UC-PRL-021 | Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
+| UC-PRL-022 | Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
+| UC-PRL-023 | Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-024 | Implemented (backend and web, slice 20d, 2026-12-11) |
-| UC-PRL-025 | Backend implemented 2026-12-14 (T-PRL P1; web pending); first built in backend and web, slice 20d, 2026-12-11 |
-| UC-PRL-026 | Backend implemented 2026-12-14 (T-PRL P1: one transfer and a cheque per cheque employee, bank references, the payer bar; web pending); first built in backend and web, slice 20e, 2026-12-12 |
-| UC-PRL-027 | Backend implemented 2026-12-14 (T-PRL P1: the transfer employees only; web pending); first built in backend and web, slice 20e, 2026-12-12 |
-| UC-PRL-028 | Backend implemented 2026-12-14 (T-PRL P1: the method and the cheque number; web pending); first built in backend and web, slice 20e, 2026-12-12 |
-| UC-PRL-029 | Backend implemented 2026-12-14 (T-PRL P1: the run returns to `CERRADA`, the transfer reference is released and the cheque numbers stay claimed; web pending); slice 20 built the flow it replaces (backend and web, slice 20e, 2026-12-12) |
+| UC-PRL-025 | Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
+| UC-PRL-026 | Backend implemented 2026-12-14 (T-PRL P1: one transfer and a cheque per cheque employee, bank references, the payer bar; web built 2026-12-15); first built in backend and web, slice 20e, 2026-12-12 |
+| UC-PRL-027 | Backend implemented 2026-12-14 (T-PRL P1: the transfer employees only; web built 2026-12-15); first built in backend and web, slice 20e, 2026-12-12 |
+| UC-PRL-028 | Backend implemented 2026-12-14 (T-PRL P1: the method and the cheque number; web built 2026-12-15); first built in backend and web, slice 20e, 2026-12-12 |
+| UC-PRL-029 | Backend implemented 2026-12-14 (T-PRL P1: the run returns to `CERRADA`, the transfer reference is released and the cheque numbers stay claimed; web built 2026-12-15); slice 20 built the flow it replaces (backend and web, slice 20e, 2026-12-12) |
 | UC-PRL-030 | Implemented (backend and web, slice 20g, 2026-12-12) |
 | UC-PRL-031 | Implemented (backend and web, slice 20g, 2026-12-12) |
 | UC-PRL-032 | Implemented (backend and web, slice 20g, 2026-12-12) |
@@ -302,9 +302,9 @@ The run's flow, cheques and Lotes de nómina (R-39, R-40, R-48, N-42); the list 
 | UC-PRL-035 | Implemented (backend and web, slice 20g, 2026-12-12) |
 | UC-PRL-041 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-042 | Implemented (backend and web, slice 20g, 2026-12-12) |
-| UC-PRL-043 | Backend implemented 2026-12-14 (T-PRL P1; web pending); first built in backend and web, slice 20g, 2026-12-12 |
+| UC-PRL-043 | Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20g, 2026-12-12 |
 | UC-PRL-044 | Implemented (backend and web, slice 20g, 2026-12-12) |
 | UC-PRL-047 | Implemented (backend and web, slice 20c, 2026-12-11) |
-| UC-PRL-048 | Backend implemented 2026-12-14 (T-PRL P1; web pending) |
-| UC-PRL-049 | Backend implemented 2026-12-14 (T-PRL P1; web pending) |
-| UC-PRL-050 | Backend implemented 2026-12-14 (T-PRL P1 stage 2; web pending) |
+| UC-PRL-048 | Implemented 2026-12-15 (T-PRL P1, backend and web) |
+| UC-PRL-049 | Implemented 2026-12-15 (T-PRL P1, backend and web) |
+| UC-PRL-050 | Implemented 2026-12-15 (T-PRL P1, backend stage 2 and web stage 3) |

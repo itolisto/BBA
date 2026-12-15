@@ -25,6 +25,25 @@ export const PAYROLL_MENU: MenuGroup = {
       permission: 'payroll.read',
       group: 'payroll'
     },
+    // T-PRL P1: the runs waiting for the person (T-UI's id; the run's review needs it), and treasury's batches (group "Tesorería").
+    {
+      id: 'payroll-approvals',
+      label: 'payroll.menu.approvals',
+      icon: 'inbox',
+      route: '/nomina/autorizaciones',
+      permission: 'payroll.read',
+      anyOf: ['payroll.review', 'payroll.approve', 'payroll.close'],
+      group: 'payroll'
+    },
+    {
+      id: 'payroll-batches',
+      label: 'payroll.menu.batches',
+      icon: 'payments',
+      route: '/nomina/lotes',
+      permission: 'payroll.pay',
+      anyOf: ['payroll.read'],
+      group: 'treasury'
+    },
     {
       id: 'legal-rules',
       label: 'payroll.menu.rules',

@@ -1,16 +1,27 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
-import { createEmployee, freshEmployeeCode, openFile, retire } from './support/payroll';
+import {
+  createEmployee,
+  createVerifiedEmployee,
+  fileByCode,
+  freshEmployeeCode,
+  openFile,
+  readRun,
+  retire,
+  setPaymentMethod,
+  undoRun,
+  validatedPeriod
+} from './support/payroll';
 import { choose } from './support/inventory';
 import { confirmDialog } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 
-// Slice 20d: the payroll run (UC-PRL-017..025; BR-PRL-030..032). Each spec opens a monthly period of its own month (a month no
-// other spec or seed uses), validates it as the operations head over the API, and puts back what can be put back: a draft is
-// discarded, an approved run is voided by a person who is not its preparer, its employee's file is terminated. The run's three
-// people are three users (RRHH prepares, OPE_JEF validates, FIN_GER approves and voids). These specs are written to the use cases'
-// test cases and are run at the wave's end with the stack (lane D did not run them).
+// Slice 20d, revised by T-PRL P1: the payroll run (UC-PRL-017..029, UC-PRL-048, UC-PRL-049; BR-PRL-030..033, BR-PRL-040). Each spec
+// opens a monthly period of its own month (a month no other spec or seed uses), validates it as the operations head over the API,
+// and puts back what can be put back: a draft is discarded, a closed or paid run is voided by a person who is neither its closer nor
+// its preparer, its employee's file is terminated. The run's people are different users (RRHH prepares, OPE_JEF validates the
+// period's novedades, CONTADOR reviews and closes, FIN_GER authorizes and voids, TESORERIA pays).
 
 interface PeriodJson {
   id: string;
@@ -18,10 +29,11 @@ interface PeriodJson {
   noveltyStatus?: string;
 }
 
-// Months after the employees' hire (2026-06-01) that no other spec or seed opens as a monthly period (attendance uses 2026-07 and
-// 2026-08): each spec its own, because a validated period stays validated.
+// Months that no other spec or seed opens as a monthly period (attendance uses 2026-07 and 2026-08): each spec its own, because a
+// validated period stays validated. The paid run's month comes before the other specs' employees were hired (2026-06-01), so their
+// files, which stay active and unverified, are not in it; its own employee is hired earlier and the demo's assistant (2026-03-02) is in.
 const DISCARD_MONTH = '2026-09';
-const APPROVAL_MONTH = '2026-10';
+const APPROVAL_MONTH = '2026-05';
 // The month that closes the aguinaldo's year (30 November): no other spec or seed opens it.
 const BENEFIT_MONTH = '2026-11';
 const monthLabel = (month: string): string =>
@@ -127,39 +139,212 @@ test.describe('UC-PRL-017 Prepare an aguinaldo or Bono 14 run (slice 20h, BR-PRL
   });
 });
 
-test.describe('UC-PRL-022 Approve a run', () => {
-  test('TC-PRL-022-03 another person approves the run on screen, it is voided', async ({ page, browser }) => {
+test.describe('UC-PRL-023 Return a run', () => {
+  test('TC-PRL-023-05 the accountant returns a submitted run with a reason, the preparer sees it and discards the draft', async ({
+    page,
+    browser
+  }) => {
     await signIn(page, USERS.hr);
-    const employeeId = await createEmployee(page, `Administrador planilla aprobada e2e ${Date.now()}`);
+    const employeeId = await createEmployee(page, `Administrador planilla devuelta e2e ${Date.now()}`);
     let fileId: string | null = null;
     const operations = await personPage(browser, USERS.operations);
-    const finance = await personPage(browser, USERS.finance);
+    const accountant = await personPage(browser, USERS.contador);
     try {
       fileId = (await openFile(page, employeeId, freshEmployeeCode())).id;
-      const period = await openPeriod(page, APPROVAL_MONTH);
-      await validate(operations, period.id);
-      const run = await prepareOnScreen(page, APPROVAL_MONTH);
+      await validatedPeriod({ hr: page, operations }, DISCARD_MONTH);
+      const run = await prepareOnScreen(page, DISCARD_MONTH);
       await page.getByTestId('submit-run').click();
       await confirmDialog(page, 'Enviar');
-      await expect(page.getByTestId('run-status')).toContainText('En aprobación');
-      // The preparer is barred from approving: the action is not offered to the person who prepared it (BR-PRL-030).
-      await expect(page.getByTestId('approve-run')).toHaveCount(0);
+      await expect(page.getByTestId('run-status')).toContainText('En revisión');
 
-      await finance.goto(`/nomina/planillas/${run}`);
-      await finance.getByTestId('approve-run').click();
-      await confirmDialog(finance, 'Aprobar');
-      await expect(finance.getByTestId('run-status')).toContainText('Aprobada');
-      await expect(finance.getByTestId('run-entry')).toBeVisible();
+      await accountant.goto(`/nomina/planillas/${run}`);
+      await expect(accountant.getByTestId('run-status')).toContainText('En revisión');
+      // The accountant may review or return it; the approval's actions are not hers.
+      await expect(accountant.getByTestId('review-run')).toBeVisible();
+      await expect(accountant.getByTestId('approve-run')).toHaveCount(0);
+      await accountant.getByTestId('return-run').click();
+      await confirmDialog(accountant, 'Devolver', 'Falta revisar las horas extra');
+      await expect(accountant.getByTestId('run-status')).toContainText('Borrador');
+      await expect(accountant.getByTestId('run-returned')).toContainText('Falta revisar las horas extra');
 
-      // Anyone but the preparer may void it, with a reason: the finance manager, who holds payroll.void (BR-APR-007).
-      await finance.getByTestId('void-run').click();
-      await confirmDialog(finance, 'Anular', 'Planilla de prueba e2e');
-      await expect(finance.getByTestId('run-status')).toContainText('Anulada');
-      await expect(finance.getByTestId('run-voided')).toBeVisible();
+      // The preparer finds the draft with the reason, and may discard it (BR-PRL-030).
+      await page.reload();
+      await expect(page.getByTestId('run-status')).toContainText('Borrador');
+      await expect(page.getByTestId('run-returned')).toContainText('Falta revisar las horas extra');
+      await page.getByTestId('discard-run').click();
+      await confirmDialog(page, 'Descartar');
+      await expect(page.getByTestId('run-status')).toContainText('Descartada');
     } finally {
       await retire(browser, page, fileId, employeeId);
       await operations.context().close();
-      await finance.context().close();
+      await accountant.context().close();
     }
   });
 });
+
+// One run through its whole flow, with a person for each step: RRHH sends it, the accountant reviews it, the finance manager
+// authorizes it, the accountant closes it (the entry PL) and treasury pays it, a transfer for one employee and a cheque for the
+// demo's assistant (switched to cheque for the spec). The state is shared by the tests of the block, which run one after the other.
+test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-049, UC-PRL-026 The run through review, authorization, close and payment', () => {
+  const people = {} as { hr: Page; operations: Page; contador: Page; finance: Page; treasury: Page };
+  let employeeId = '';
+  let fileId = '';
+  let assistantFileId = '';
+  let assistantMethod: 'TRANSFERENCIA' | 'CHEQUE' = 'TRANSFERENCIA';
+  let runId = '';
+  let runNumber = '';
+  const chequeNumber = String(Date.now());
+  const transferReference = `TR-${Date.now()}`;
+
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(180_000);
+    people.hr = await personPage(browser, USERS.hr);
+    people.operations = await personPage(browser, USERS.operations);
+    people.contador = await personPage(browser, USERS.contador);
+    people.finance = await personPage(browser, USERS.finance);
+    people.treasury = await personPage(browser, USERS.treasury);
+    // An employee paid by transfer, with verified bank details; the demo's assistant (A-0001, details not verified) paid by cheque.
+    employeeId = await createVerifiedEmployee(browser, `Administrador planilla pagada e2e ${Date.now()}`);
+    fileId = (await openFile(people.hr, employeeId, freshEmployeeCode(), '2026-01-15')).id;
+    const assistant = await fileByCode(people.hr, 'A-0001');
+    assistantFileId = assistant.id;
+    assistantMethod = (await setPaymentMethod(people.hr, assistant.id, 'CHEQUE')).paymentMethod;
+    await validatedPeriod(people, APPROVAL_MONTH);
+  });
+
+  test.afterAll(async ({ browser }) => {
+    try {
+      if (runId) await undoRun(people, runId);
+    } finally {
+      if (assistantFileId) await setPaymentMethod(people.hr, assistantFileId, assistantMethod);
+      await retire(browser, people.hr, fileId || null, employeeId || null);
+      for (const person of Object.values(people)) await person.context().close();
+    }
+  });
+
+  test('TC-PRL-048-07 TC-PRL-022-03 RRHH sends the run, the accountant reviews it, the finance manager authorizes it', async () => {
+    const { hr, contador, finance } = people;
+    // "Autorizaciones" has nothing for a person with no step of the flow.
+    await hr.goto('/nomina/autorizaciones');
+    await expect(hr.getByTestId('approvals-none')).toBeVisible();
+
+    runId = await prepareOnScreen(hr, APPROVAL_MONTH);
+    runNumber = (await hr.getByRole('heading', { level: 1 }).first().textContent())?.trim() ?? '';
+    await hr.getByTestId('submit-run').click();
+    await confirmDialog(hr, 'Enviar');
+    await expect(hr.getByTestId('run-status')).toContainText('En revisión');
+    // The preparer has no step of the flow after sending (BR-PRL-030).
+    await expect(hr.getByTestId('review-run')).toHaveCount(0);
+    await expect(hr.getByTestId('approve-run')).toHaveCount(0);
+
+    // The accountant finds it in her tray and reviews it.
+    await contador.goto('/nomina/autorizaciones');
+    await expect(contador.getByTestId('tray-review').locator(`tr[data-number="${runNumber}"]`)).toBeVisible();
+    await contador.getByTestId('tray-review').locator(`tr[data-number="${runNumber}"]`).getByTestId('approval-link').click();
+    await expect(contador).toHaveURL(new RegExp(`/nomina/planillas/${runId}$`));
+    await contador.getByTestId('review-run').click();
+    await confirmDialog(contador, 'Revisar');
+    await expect(contador.getByTestId('run-status')).toContainText('Validada');
+    await expect(contador.getByTestId('approve-run')).toHaveCount(0);
+    await expect(contador.getByTestId('return-run')).toHaveCount(0);
+
+    // "Autorizar" appears for the finance manager, who does not close.
+    await finance.goto(`/nomina/planillas/${runId}`);
+    await expect(finance.getByTestId('run-status')).toContainText('Validada');
+    await expect(finance.getByTestId('return-run')).toBeVisible();
+    await finance.getByTestId('approve-run').click();
+    await confirmDialog(finance, 'Autorizar');
+    await expect(finance.getByTestId('run-status')).toContainText('Autorizada');
+    await expect(finance.getByTestId('close-run')).toHaveCount(0);
+    // Nothing is posted yet: the entry is a preview (BR-PRL-031).
+    await expect(finance.getByTestId('run-entry')).toBeVisible();
+    await expect(finance.getByTestId('run-approval')).not.toContainText('PL-');
+  });
+
+  test('TC-PRL-049-09 the accountant closes the authorized run, which gets its entry', async () => {
+    const { contador } = people;
+    await contador.goto('/nomina/autorizaciones');
+    const row = contador.getByTestId('tray-close').locator(`tr[data-number="${runNumber}"]`);
+    await expect(row).toBeVisible();
+    await row.getByTestId('approval-link').click();
+    await contador.getByTestId('close-run').click();
+    await confirmDialog(contador, 'Cerrar y contabilizar');
+    await expect(contador.getByTestId('run-status')).toContainText('Cerrada');
+    await expect(contador.getByTestId('run-approval')).toContainText('PL-');
+    await expect(contador.getByTestId('close-run')).toHaveCount(0);
+    await expect(contador.getByTestId('void-run')).toHaveCount(0);
+  });
+
+  test('TC-PRL-026-08 TC-PRL-026-05 TC-PRL-050-07 treasury pays the closed run: a transfer and a cheque', async () => {
+    const { treasury, hr } = people;
+    // "Lotes de nómina" lists the closed run with its split: one employee by transfer, one by cheque.
+    await treasury.goto('/nomina/lotes');
+    const batch = treasury.getByTestId('batches').locator(`tr[data-number="${runNumber}"]`);
+    await expect(batch).toHaveAttribute('data-status', 'CERRADA');
+    // The run holds every active employee: the count of transfers is read from the run, the cheque is the assistant's alone.
+    const before = await readRun(treasury, runId);
+    const transfers = before.employees.filter((e) => e.paymentMethod === 'TRANSFERENCIA' && e.net > 0).length;
+    expect(transfers).toBeGreaterThan(0);
+    await expect(batch.getByTestId('batch-transfer')).toContainText(`(${transfers})`);
+    await expect(batch.getByTestId('batch-cheques')).toContainText('(1)');
+    await batch.getByTestId('batch-pay').click();
+    await expect(treasury).toHaveURL(new RegExp(`/nomina/planillas/${runId}$`));
+    await expect(treasury.getByTestId('run-status')).toContainText('Cerrada');
+    await expect(treasury.getByTestId('bank-file')).toHaveCount(0);
+
+    await treasury.getByTestId('pay-run').click();
+    const dialog = treasury.getByRole('dialog');
+    await expect(dialog.getByTestId('pay-split')).toContainText(`${transfers} empleado(s) por transferencia`);
+    await expect(dialog.getByTestId('pay-cheque')).toHaveCount(1);
+    await expect(dialog.getByTestId('pay-cheque')).toHaveAttribute('data-code', 'A-0001');
+    await dialog.getByTestId('pay-bank').locator('mat-form-field').click();
+    await treasury.getByRole('option', { name: /BAC Monetaria quetzales/ }).click();
+    await dialog.getByTestId('pay-reference').locator('input').fill(transferReference);
+    await dialog.getByTestId('pay-cheque').locator('input').fill(chequeNumber);
+
+    // The employee's method changes while the dialog is open: the cheques no longer match what the run needs (UC-PRL-026 E6).
+    await setPaymentMethod(hr, assistantFileId, 'TRANSFERENCIA');
+    await dialog.getByTestId('save-pay').click();
+    await expect(dialog.getByTestId('pay-run-error')).toContainText('Los cheques no corresponden');
+    await setPaymentMethod(hr, assistantFileId, 'CHEQUE');
+    await dialog.getByTestId('save-pay').click();
+    await expect(treasury.getByRole('dialog')).toHaveCount(0);
+
+    await expect(treasury.getByTestId('run-status')).toContainText('Pagada');
+    await expect(treasury.getByTestId('run-payment-split')).toContainText(transferReference);
+    await expect(treasury.getByTestId('run-payment-cheque')).toContainText(chequeNumber);
+    await expect(treasury.locator('tr[data-code="A-0001"] [data-testid="run-employee-method"]')).toContainText(chequeNumber);
+    expect((await readRun(treasury, runId)).status).toBe('PAGADA');
+
+    // The bank's file holds the transfer employee only (UC-PRL-027): the cheque employee is not in it.
+    const [download] = await Promise.all([treasury.waitForEvent('download'), treasury.getByTestId('bank-file').click()]);
+    const file = await readStream(await download.createReadStream());
+    expect(file).not.toContain('A-0001');
+    expect(file.trim().split('\n')).toHaveLength(transfers + 1);
+
+    // The batch is now a paid one, with its bank, reference and the payment's entry.
+    await treasury.goto('/nomina/lotes?estado=PAGADA');
+    const paid = treasury.getByTestId('batches').locator(`tr[data-number="${runNumber}"]`);
+    await expect(paid).toHaveAttribute('data-status', 'PAGADA');
+    await expect(paid).toContainText(transferReference);
+    await expect(paid.getByTestId('batch-entry')).toContainText('EG-');
+    await expect(paid.getByTestId('batch-pay')).toHaveCount(0);
+  });
+
+  test('TC-PRL-028-04 the pay slip shows the method and, for a cheque, its number', async () => {
+    const { finance } = people;
+    await finance.goto(`/nomina/planillas/${runId}/boletas`);
+    const cheque = finance.locator('article[data-code="A-0001"]');
+    await expect(cheque.getByTestId('payslip-method')).toContainText('Cheque');
+    await expect(cheque.getByTestId('payslip-method')).toContainText(chequeNumber);
+    const transfer = finance.getByTestId('payslip').filter({ hasNotText: 'A-0001' }).first();
+    await expect(transfer.getByTestId('payslip-method')).toContainText('Transferencia');
+  });
+});
+
+async function readStream(stream: NodeJS.ReadableStream | null): Promise<string> {
+  if (!stream) return '';
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk as Buffer));
+  return Buffer.concat(chunks).toString('utf-8');
+}

@@ -9,6 +9,7 @@ export interface LabourFileJson {
   employee: { id: string; code: string; name: string; status: string };
   employeeCode: string;
   status: 'ACTIVO' | 'BAJA';
+  paymentMethod: 'TRANSFERENCIA' | 'CHEQUE';
   salaryInForce: number | null;
   version: number;
 }
@@ -38,8 +39,8 @@ export async function branch0101(page: Page): Promise<string> {
   return found.id;
 }
 
-/** Opens a fixed-salary file through the API (UC-PRL-003), hired 2026-06-01 at Q4,500.00, as [page]'s user. */
-export async function openFile(page: Page, employeeId: string, code: string): Promise<LabourFileJson> {
+/** Opens a fixed-salary file through the API (UC-PRL-003), hired on [hireDate] (2026-06-01 by default) at Q4,500.00, as [page]'s user. */
+export async function openFile(page: Page, employeeId: string, code: string, hireDate = '2026-06-01'): Promise<LabourFileJson> {
   const answer = await page.request.post('/api/v1/payroll/employees', {
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
     data: {
@@ -48,7 +49,7 @@ export async function openFile(page: Page, employeeId: string, code: string): Pr
       scheme: 'SALARIO_FIJO',
       frequency: 'MENSUAL',
       position: 'Auxiliar e2e',
-      hireDate: '2026-06-01',
+      hireDate,
       workCentre: 'CE1',
       activity: 'NO_AGRICOLA',
       restWeekday: 7,
@@ -88,5 +89,156 @@ export async function retire(browser: Browser, hr: Page, fileId: string | null, 
       });
   } finally {
     await finance.context().close();
+  }
+}
+
+/** A labour file's payment method, as the file shows it (T-PRL P1, UC-PRL-003). */
+export type PaymentMethod = 'TRANSFERENCIA' | 'CHEQUE';
+
+/** The labour file of an employee code, read as [page]'s user (`payroll.read`). */
+export async function fileByCode(page: Page, code: string): Promise<LabourFileJson> {
+  const answer = await page.request.get(`/api/v1/payroll/employees?q=${encodeURIComponent(code)}&size=200`);
+  const found = ((await answer.json()) as { items: LabourFileJson[] }).items.find((item) => item.employeeCode === code);
+  if (!found) throw new Error(`labour file ${code} not found`);
+  return labourFile(page, found.id);
+}
+
+/** Changes how a file's employee is paid, as human resources (UC-PRL-006); answers the file before the change. */
+export async function setPaymentMethod(hr: Page, fileId: string, paymentMethod: PaymentMethod): Promise<LabourFileJson> {
+  const before = await labourFile(hr, fileId);
+  const answer = await hr.request.patch(`/api/v1/payroll/employees/${fileId}`, {
+    headers: await headers(hr, { 'If-Match': `"${before.version}"` }),
+    data: { paymentMethod }
+  });
+  if (answer.status() !== 200) throw new Error(`file change answered ${answer.status()}: ${await answer.text()}`);
+  return before;
+}
+
+/**
+ * Registers an employee with bank details set by the accountant and verified by the finance manager (BR-SUP-023), so that a run can
+ * pay it by transfer; answers its id. The employee is deactivated by `retire`, as every spec's.
+ */
+export async function createVerifiedEmployee(browser: Browser, name: string): Promise<string> {
+  const accountant = await personPage(browser, USERS.contador);
+  const finance = await personPage(browser, USERS.finance);
+  try {
+    const created = await accountant.request.post('/api/v1/employees', {
+      headers: await headers(accountant, { 'Idempotency-Key': crypto.randomUUID() }),
+      data: {
+        name,
+        cui: freshCui(),
+        bankName: 'Banco Demo',
+        bankAccountType: 'MONETARIA',
+        bankAccountNumber: `0008${Date.now() % 1_000_000}`
+      }
+    });
+    if (created.status() !== 201) throw new Error(`employee answered ${created.status()}: ${await created.text()}`);
+    const employee = (await created.json()) as { id: string; version: number };
+    const verified = await finance.request.post(`/api/v1/employees/${employee.id}/verify-bank`, {
+      headers: await headers(finance, { 'If-Match': `"${employee.version}"` })
+    });
+    if (verified.status() !== 200) throw new Error(`verification answered ${verified.status()}: ${await verified.text()}`);
+    return employee.id;
+  } finally {
+    await accountant.context().close();
+    await finance.context().close();
+  }
+}
+
+/** A run as the specs read it through the API. */
+export interface RunJson {
+  id: string;
+  number: string;
+  status: string;
+  version: number;
+  periodMonth: string;
+  entryNumber: string | null;
+  employees: { fileId: string; employeeCode: string; paymentMethod: string; net: number }[];
+}
+
+/** Opens the period of [kind] (`MES`, `Q1`, `Q2`) of [month] as human resources and validates its novedades as the operations head, over the API (UC-PRL-010, UC-PRL-016). */
+export async function validatedPeriod(
+  people: { hr: Page; operations: Page },
+  month: string,
+  kind: 'MES' | 'Q1' | 'Q2' = 'MES'
+): Promise<string> {
+  const { hr, operations } = people;
+  const opened = await hr.request.post('/api/v1/payroll/periods', {
+    headers: await headers(hr, { 'Idempotency-Key': crypto.randomUUID() }),
+    data: { kind, month }
+  });
+  if (opened.status() !== 200 && opened.status() !== 201) throw new Error(`period answered ${opened.status()}: ${await opened.text()}`);
+  const id = ((await opened.json()) as { id: string }).id;
+  const read = (await (await operations.request.get(`/api/v1/payroll/periods/${id}/attendance`)).json()) as {
+    period: { version: number; noveltyStatus?: string };
+  };
+  if (read.period.noveltyStatus !== 'VALIDADO') {
+    const validated = await operations.request.post(`/api/v1/payroll/periods/${id}/validate`, {
+      headers: await headers(operations, { 'If-Match': `"${read.period.version}"` })
+    });
+    if (validated.status() !== 200) throw new Error(`validation answered ${validated.status()}: ${await validated.text()}`);
+  }
+  return id;
+}
+
+/** One step of a run's flow over the API as [page]'s user: `submit`, `review`, `approve`, `close`, `reject` (a return), `void`. */
+export async function runStep(page: Page, run: RunJson, step: string, data?: Record<string, unknown>): Promise<RunJson> {
+  const extra: Record<string, string> = { 'If-Match': `"${run.version}"` };
+  if (step === 'close') extra['Idempotency-Key'] = crypto.randomUUID();
+  const answer = await page.request.post(`/api/v1/payroll/runs/${run.id}/${step}`, { headers: await headers(page, extra), data });
+  if (answer.status() !== 200) throw new Error(`${step} answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as RunJson;
+}
+
+/** Prepares an ordinary run of [periodId] as human resources, over the API (UC-PRL-017). */
+export async function prepareRun(hr: Page, periodId: string, frequency: 'MENSUAL' | 'QUINCENAL' = 'MENSUAL'): Promise<RunJson> {
+  const answer = await hr.request.post('/api/v1/payroll/runs', {
+    headers: await headers(hr, { 'Idempotency-Key': crypto.randomUUID() }),
+    data: { periodId, kind: 'ORDINARIA', frequency }
+  });
+  if (answer.status() !== 201) throw new Error(`run answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as RunJson;
+}
+
+/** The run through its whole flow up to `CERRADA` over the API: submitted by human resources, reviewed and closed by the accountant, authorized by the finance manager. */
+export async function closedRun(
+  people: { hr: Page; contador: Page; finance: Page },
+  periodId: string,
+  frequency: 'MENSUAL' | 'QUINCENAL' = 'MENSUAL'
+): Promise<RunJson> {
+  let run = await prepareRun(people.hr, periodId, frequency);
+  run = await runStep(people.hr, run, 'submit');
+  run = await runStep(people.contador, run, 'review');
+  run = await runStep(people.finance, run, 'approve');
+  return runStep(people.contador, run, 'close');
+}
+
+/** The run as [page]'s user reads it. */
+export async function readRun(page: Page, id: string): Promise<RunJson> {
+  return (await (await page.request.get(`/api/v1/payroll/runs/${id}`)).json()) as RunJson;
+}
+
+/**
+ * Puts a run back as the specs found the company: a payment is voided by the finance manager (not its recorder), then the run, by
+ * the finance manager as well (neither its closer nor its preparer, BR-PRL-032), with a reason; a run still in its flow is returned
+ * by who holds its step (UC-PRL-023) and discarded by its preparer.
+ */
+export async function undoRun(people: { hr: Page; contador: Page; finance: Page }, id: string): Promise<void> {
+  let run = await readRun(people.finance, id);
+  if (run.status === 'PAGADA') {
+    const voided = await people.finance.request.post(`/api/v1/payroll/runs/${id}/payment/void`, {
+      headers: await headers(people.finance, { 'If-Match': `"${run.version}"` }),
+      data: { reason: 'Prueba e2e' }
+    });
+    if (voided.status() !== 200) throw new Error(`payment void answered ${voided.status()}: ${await voided.text()}`);
+    run = await readRun(people.finance, id);
+  }
+  if (run.status === 'APROBADA' || run.status === 'CERRADA') {
+    await runStep(people.finance, run, 'void', { reason: 'Prueba e2e' });
+  } else if (run.status === 'EN_REVISION' || run.status === 'VALIDADA') {
+    await runStep(run.status === 'VALIDADA' ? people.finance : people.contador, run, 'reject', { reason: 'Prueba e2e' });
+    await runStep(people.hr, await readRun(people.hr, id), 'discard');
+  } else if (run.status === 'BORRADOR') {
+    await runStep(people.hr, run, 'discard');
   }
 }

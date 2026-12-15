@@ -15,6 +15,8 @@ export type Frequency = (typeof FREQUENCIES)[number];
 
 export const WORK_CENTRES = ['CE1', 'CE2'] as const;
 export const ACTIVITIES = ['NO_AGRICOLA', 'AGRICOLA', 'EXPORTADORA'] as const;
+/** How an employee is paid (UC-PRL-003, UC-PRL-026): by bank transfer, or by a cheque whose number is typed at the payment. */
+export const PAYMENT_METHODS = ['TRANSFERENCIA', 'CHEQUE'] as const;
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 
 /** The limits UC-PRL-003 E2 and UC-PRL-041 E2 check, so the form refuses what the API would. */
@@ -84,6 +86,7 @@ export const FILE_FIELDS = [
   'hireDate',
   'workCentre',
   'activity',
+  'paymentMethod',
   'igssNumber',
   'restWeekday',
   'branchId',

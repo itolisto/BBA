@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-033, BR-APR-005
 
-**Implementation Status:** Backend implemented (T-PRL P1 stage 2, 2026-12-14; web pending). `PayrollBatchController`, `PayrollBatchService` (`@AuthenticatedOnly`, the service refuses a session with neither `payroll.pay` nor `payroll.read`). One query pages the runs with their live payment and both entries; the waiting runs' split is one aggregate per page over the run's lines and each file's current `payment_method`, the paid ones' from `payroll_payment.transfer_amount` and `payroll_payment_cheque`; the bank's name through `treasury.api.BankAccounts`. TC-PRL-050-01..06 (`PayrollRunApiTest`); TC-PRL-050-07 waits for the web.
+**Implementation Status:** Implemented (T-PRL P1; backend stage 2, 2026-12-14; web stage 3, 2026-12-15: "Lotes de nómina", menu entry `payroll-batches` in Tesorería through `MenuEntry.group`, route `/nomina/lotes` for `payroll.pay` or `payroll.read`, the filters `?estado=&tipo=&anio=`, the sort `?orden=` and the page `?pagina=` in the URL, "Pagar" opening the run for `payroll.pay`). `PayrollBatchController`, `PayrollBatchService` (`@AuthenticatedOnly`, the service refuses a session with neither `payroll.pay` nor `payroll.read`). One query pages the runs with their live payment and both entries; the waiting runs' split is one aggregate per page over the run's lines and each file's current `payment_method`, the paid ones' from `payroll_payment.transfer_amount` and `payroll_payment_cheque`; the bank's name through `treasury.api.BankAccounts`. TC-PRL-050-01..06 (`PayrollRunApiTest`); TC-PRL-050-07 and TC-PRL-050-08 on screen (`payroll.batches.spec.ts`).
 
 **Prototype:** V270's "Lotes de nómina" list (N-42, the register): the treasury's list of batches with their method and reference.
 
@@ -69,5 +69,6 @@
 | TC-PRL-050-05 | Permission | A holder of `payroll.pay` only; a holder of `payroll.read` only; neither | `GET` each | `200`, `200`, `403` | | api |
 | TC-PRL-050-06 | Another tenant | Runs of company B | Company A lists | `200` | None of B's rows | api |
 | TC-PRL-050-07 | On screen | Treasury opens "Lotes de nómina" | The list; the status filter | Waiting and paid rows with their split; "Pagar" opens the run | | e2e |
+| TC-PRL-050-08 | A reader of payroll without payment, a user with neither | A holder of `payroll.read` only; a holder of neither | Opens "Lotes de nómina" | The first sees the list without "Pagar"; the second is refused | | e2e |
 
 ---

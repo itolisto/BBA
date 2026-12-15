@@ -11,7 +11,7 @@ const ASSOCIATE = 'Lucía Morales Ejemplo';
 /**
  * "Cuotas de nómina" (slice 20f; UC-SAL-047, UC-SAL-048, BR-PRL-034): the seller issues a credit sale to the associate, which gets its
  * default plan of 5 instalments; the commercial manager opens the page, finds the row with its next instalment, changes the plan to 8
- * and sees 8 instalments left. Nothing is deducted (no payroll run is approved here), so the sale is voided in `finally`. Written, not
+ * and sees 8 instalments left. Nothing is deducted (the deduction lands when a payroll run is closed, T-PRL P1, UC-PRL-049; none is here), so the sale is voided in `finally`. Written, not
  * yet run on the e2e stack (the parity sprint runs the whole suite at its end).
  */
 test.describe('UC-SAL-047 List the payroll instalments', () => {
