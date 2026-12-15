@@ -20,10 +20,10 @@ Not written yet, with where each belongs:
 
 | Table | Scope | Holds |
 |---|---|---|
-| `purchase_order` | tenant, RLS (owner `purchasing`) | `revision_no` (since slice 12c stage 4: the approved revision its content is, 0 the original, BR-PUR-010), `number` (`OC-YYYY-NNNNNN`, BR-NUM-002, unique per tenant, never changes), `order_date`, `required_date` (not before `order_date`), `supplier_id` (a composite foreign key to `supplier`), `branch_id` (a composite foreign key to `branch`), `cost_center_id` (nullable, a composite foreign key to `cost_center`), `quote_reference` (null or 1 to 60, trimmed), `notes` (null or 1 to 500), `currency` (`GTQ`, by a check), `status` (`BORRADOR`, `PENDIENTE_REVISION`, `PENDIENTE_AUTORIZACION`, `APROBADA`, `RECHAZADA`, `CANCELADA`; `FACTURADA_PARCIAL` and `FACTURADA` with increment 6c-1), `total` (cents, the sum of the lines' amounts), `line_count` (1 to 50), `approval_level` (smallint, a generated column: 1 when `total` ≤ 500 000, 2 when ≤ 2 500 000, else 3), `current_round_id` (nullable while a draft, a composite foreign key to `approval_round`), `cancel_reason`, `cancelled_at`, `cancelled_by`; standard columns |
-| `purchase_order_line` | tenant, RLS (owner `purchasing`) | `order_id`, `line_no` (1 to 50), `kind` (`INVENTARIO`, `ACTIVO_FIJO`, `GASTO`), `product_id` (an `INVENTARIO` line's only, a composite foreign key to `product`), `description` (null or 1 to 200; required unless `INVENTARIO`), `quantity` (thousandths, 1 to 1 000 000 000), `unit_price` (cents, 1 to 1 000 000 000 000), `amount` (cents, a generated column: quantity × unit price / 1000 rounded half up, computed in `numeric`; from 1 to 1 000 000 000 000 by a check); primary key `(tenant_id, order_id, line_no)` |
+| `purchase_order` | tenant, RLS (owner `purchasing`) | `revision_no` (since slice 12c stage 4: the approved revision its content is, 0 the original, BR-PUR-010), `number` (`OC-YYYY-NNNNNN`, BR-NUM-002, unique per tenant, never changes), `order_date`, `required_date` (not before `order_date`), `supplier_id` (a composite foreign key to `supplier`), `branch_id` (a composite foreign key to `branch`), `cost_center_id` (nullable, a composite foreign key to `cost_center`), `quote_reference` (null or 1 to 60, trimmed), `notes` (null or 1 to 500), `currency` (`GTQ`, by a check), `status` (`BORRADOR`, `PENDIENTE_REVISION`, `PENDIENTE_AUTORIZACION`, `APROBADA`, `RECHAZADA`, `CANCELADA`; `FACTURADA_PARCIAL` and `FACTURADA` with increment 6c-1), `total` (cents, the sum of the lines' amounts), `line_count` (1 to 50), `approval_level` (smallint, a generated column: 1 when `total` ≤ 500 000, 2 when ≤ 2 500 000, else 3), `current_round_id` (nullable while a draft, a composite foreign key to `approval_round`), `cancel_reason`, `cancelled_at`, `cancelled_by`; standard columns Since V270 T-BUD B3 (BR-PUR-026, migration `pur_order_budget_columns`): `business_line_id` (nullable, an active business line, composite foreign key to `business_line`; partial index `purchase_order_business_line_idx`), an optional dimension an invoice that bills the order proposes; an order saved before keeps it null. |
+| `purchase_order_line` | tenant, RLS (owner `purchasing`) | `order_id`, `line_no` (1 to 50), `kind` (`INVENTARIO`, `ACTIVO_FIJO`, `GASTO`), `product_id` (an `INVENTARIO` line's only, a composite foreign key to `product`), `description` (null or 1 to 200; required unless `INVENTARIO`), `quantity` (thousandths, 1 to 1 000 000 000), `unit_price` (cents, 1 to 1 000 000 000 000), `amount` (cents, a generated column: quantity × unit price / 1000 rounded half up, computed in `numeric`; from 1 to 1 000 000 000 000 by a check); primary key `(tenant_id, order_id, line_no)` Since V270 T-BUD B3 (BR-PUR-026): `account_id` (nullable, composite foreign key to `account`; partial index `purchase_order_line_account_idx`): the account a `GASTO` or `ACTIVO_FIJO` line saved from B3 names, null on an `INVENTARIO` line (check `purchase_order_line_account_kind_ck`: `kind <> 'INVENTARIO' OR account_id IS NULL`) and on every line saved before; the application requires it on a new `GASTO` or `ACTIVO_FIJO` line (`PUR_LINE_ACCOUNT_REQUIRED`). |
 | `purchase_order_revision` | tenant, RLS (owner `purchasing`; slice 12c stage 4, BR-PUR-010) | `order_id`, `revision_no` (1, 2, … per order, unique), `invoice_id` (the `DIFERENCIA_RECHAZADA` invoice that prompted it), `reason` (1 to 500), `quote_reference`, `total` and `line_count` (its proposed content), `approval_level` (generated, BR-PUR-001), `status` (`PENDIENTE_REVISION`, `PENDIENTE_AUTORIZACION`, `APROBADA`, `RECHAZADA`, `RETIRADA`), `current_round_id` (its `PURCHASE_ORDER_REVISION` round), standard columns. One pending per order (`purchase_order_revision_pending_uq`); never deleted; its content never changes |
-| `purchase_order_revision_line` | tenant, RLS (owner `purchasing`) | The order's lines as proposed: `line_no`, `kind`, `product_id`, `description`, `presentation`, `factor`, `quantity`, `unit_price`, `amount` and `presentation_quantity` (generated, as the order line's), and for an existing line `quantity_before` and `unit_price_before` (the order line at the proposal; `null` on a new line). Written once with its revision |
+| `purchase_order_revision_line` | tenant, RLS (owner `purchasing`) | The order's lines as proposed: `line_no`, `kind`, `product_id`, `description`, `presentation`, `factor`, `quantity`, `unit_price`, `amount` and `presentation_quantity` (generated, as the order line's), and for an existing line `quantity_before` and `unit_price_before` (the order line at the proposal; `null` on a new line). Written once with its revision Since V270 T-BUD B3: `account_id`, as the order line's (same check and index `purchase_order_revision_line_account_idx`); a kept line copies its order line's, an added line names its own; the order line's guard and the applied-revision check compare it. |
 | `import_file` | tenant, RLS (owner `purchasing`; slice 16c, BR-PUR-015) | `number` (`IMP-YYYY-NNNNNN`), `supplier_id` (from abroad), `branch_id`, `file_date`, `eta`, `shipment_ref`, `currency` (`USD`), `rate` and `rate_id` (null until the DUCA), `status` (`ABIERTO`, `CIERRE_SOLICITADO`, `CERRADO`, `CANCELADO`), `rubros_reviewed`, the close's columns (`current_round_id`, `close_entry_id`, `closed_on`, slice 16d), the cancellation, the standard columns |
 | `import_file_line` | tenant, RLS (owner `purchasing`) | `file_id`, `line_no`, `product_id`, `quantity`, `amount_usd`, and `base_gtq`, `allocated`, `landed_total` (null until the close, slice 16d) |
 | `import_duca` | tenant, RLS (owner `purchasing`; BR-PUR-017) | `file_id`, `duca_number`, `duca_date`, `rate`, `rate_id`, `rate_date`, `dai`, `iva`, the three accounts it posted to, `status` (`CONTABILIZADA`, `ANULADA`), `entry_id`, the void's trace |
@@ -118,11 +118,11 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-PUR-003 | Create a purchase order as a draft | `POST /api/v1/purchase-orders` | `purchase_order.create` | BR-PUR-002, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-INV-003, BR-DIM-001, BR-NUM-002, BR-APR-005 |
-| UC-PUR-004 | Change a draft | `PUT /api/v1/purchase-orders/{id}` | `purchase_order.create` | BR-PUR-002, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-INV-003, BR-APR-005 |
+| UC-PUR-003 | Create a purchase order as a draft | `POST /api/v1/purchase-orders` | `purchase_order.create` | BR-PUR-002, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-INV-003, BR-DIM-001, BR-NUM-002, BR-APR-005, BR-PUR-026, BR-PUR-027, BR-AST-007, BR-PAY-009, BR-REP-034 |
+| UC-PUR-004 | Change a draft | `PUT /api/v1/purchase-orders/{id}` | `purchase_order.create` | BR-PUR-002, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-INV-003, BR-APR-005, BR-PUR-026, BR-PUR-027, BR-AST-007, BR-PAY-009, BR-DIM-001, BR-REP-034 |
 | UC-PUR-005 | Submit a draft for approval | `POST /api/v1/purchase-orders/{id}/submit` | `purchase_order.create` | BR-PUR-001, BR-PUR-002, BR-PUR-003, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-APR-001, BR-APR-005 |
 | UC-PUR-009 | Cancel a purchase order | `POST /api/v1/purchase-orders/{id}/cancel` | `purchase_order.create` (own draft) or `purchase_order.cancel` (approved) | BR-PUR-002, BR-PUR-010, BR-APR-005 |
-| UC-PUR-011 | Propose a revision of an approved order | `POST /api/v1/purchase-orders/{id}/revisions` | `purchase_order.create` | BR-PUR-010, BR-PUR-001, BR-PUR-003, BR-PUR-004, BR-PUR-006, BR-PUR-008, BR-APR-002 |
+| UC-PUR-011 | Propose a revision of an approved order | `POST /api/v1/purchase-orders/{id}/revisions` | `purchase_order.create` | BR-PUR-010, BR-PUR-001, BR-PUR-003, BR-PUR-004, BR-PUR-006, BR-PUR-008, BR-APR-002, BR-PUR-026, BR-PUR-027, BR-AST-007, BR-REP-034 |
 | UC-PUR-015 | Withdraw one's own revision | `POST /api/v1/purchase-orders/{id}/revisions/{number}/withdraw` | `purchase_order.create` (its proposer) | BR-PUR-010 |
 | UC-PUR-020 | List import files | `GET /api/v1/import-files` | `import_file.read` | BR-PUR-015 |
 | UC-PUR-021 | See an import file | `GET /api/v1/import-files/{id}` | `import_file.read` | BR-PUR-015..017, BR-PUR-021 |
@@ -137,6 +137,7 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 | UC-PUR-030 | Cancel an import file | `POST /api/v1/import-files/{id}/cancel` | `import_file.create` | BR-PUR-015 |
 | UC-PUR-031 | Attach an advance to an import file | `POST /api/v1/import-files/{id}/advances` | `import_file.create` | BR-PUR-021 |
 | UC-PUR-032 | The proposed price of items for a supplier's order lines | `GET /api/v1/purchase-orders/cost-proposals` | `purchase_order.create` with `supplier_invoice.read` | BR-PUR-023, BR-INV-028 |
+| UC-PUR-033 | The budget cells of a document's draft lines, as they would post | `GET /api/v1/purchasing/budget-cells` | `purchase_order.create` or `supplier_invoice.post` | BR-PUR-027, BR-REP-034, BR-APR-005 |
 
 ### Purchasing reviewer Use Cases
 
@@ -159,14 +160,14 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-PUR-010 | List a supplier's orders open for invoicing | `GET /api/v1/purchase-orders/open-for-invoice` | `supplier_invoice.post` | BR-PUR-004, BR-PUR-005, BR-APR-005 |
+| UC-PUR-010 | List a supplier's orders open for invoicing | `GET /api/v1/purchase-orders/open-for-invoice` | `supplier_invoice.post` | BR-PUR-004, BR-PUR-005, BR-APR-005, BR-PUR-026, BR-PUR-027 |
 
 ### Reader Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-PUR-001 | List purchase orders | `GET /api/v1/purchase-orders` | `purchase_order.read` | BR-PUR-002, BR-APR-005 |
-| UC-PUR-002 | See a purchase order and its approval | `GET /api/v1/purchase-orders/{id}` | `purchase_order.read` | BR-PUR-001, BR-APR-002, BR-APR-005 |
+| UC-PUR-002 | See a purchase order and its approval | `GET /api/v1/purchase-orders/{id}` | `purchase_order.read` | BR-PUR-001, BR-APR-002, BR-APR-005, BR-PUR-026, BR-PUR-027, BR-REP-034 |
 
 ---
 
@@ -270,6 +271,8 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 
 - [UC-PUR-032: The proposed price of items for a supplier's order lines](PUR/UC-PUR-032.md)
 
+- [UC-PUR-033: The budget cells of a document's draft lines, as they would post](PUR/UC-PUR-033.md)
+
 ## Implementation Status
 
 Designed 2026-11-23 (roadmap increment 6b, approved by the user: "continue"). Backend built 2026-11-23: module `purchasing` (`pur`: `PurchaseOrderController`, `PurchaseOrderService`, `PurCodes`), the migrations `V20261123120000__apr_round_step_count` (ADR-0017, amendment 2) and `V20261123120100__pur_purchase_order`, `partners.api.Suppliers` and `inventory.api.Products` for the order's references, the permissions in the seeded profiles (`db/seeds/020_demo_profiles.sql`), and the `api` tests `PurchaseOrderApiTest` and `PurchaseOrderApprovalApiTest`. Web built 2026-11-23: the area `purchasing` (`web/projects/areas/purchasing`: the list `/compras/ordenes`, the new-order and edit page `/compras/ordenes/nueva` and `/compras/ordenes/:id/editar`, the order's page `/compras/ordenes/:id`; the pure rules in `order-rules.ts` with their unit spec), the `ui` pieces it needed (`bba-button-toggle-group` for the status chips, `bba-stepper` for the timeline, the quantity helpers moved from the inventory area), the audit log's labels for the seven events, and the e2e specs `web/e2e/pur.purchase-orders.spec.ts` (TC-PUR-001-01, 002-01, 002-05, 003-01, 004-01, 005-01, 006-01, 007-01, 007-02, 008-01, 009-01). No demo orders are seeded.
@@ -317,14 +320,15 @@ What the web leaves out or does differently, on purpose:
 | UC-PUR-030 | Backend implemented 2026-12-11 (slice 16c), a use case the list did not name (it cancelled through the PATCH) |
 | UC-PUR-031 | Backend implemented 2026-12-11 (slice 16c), a use case the list did not name (a detach needs an attach) |
 | UC-PUR-032 | Backend implemented 2026-12-12 (slice 12h, `PurchaseCostProposals`, tests `PurchaseCostProposalApiTest`); web and e2e TC-PUR-032-07 in the same slice |
+| UC-PUR-033 | Designed 2026-12-15 (V270 T-BUD B3 stage 1) |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-PUR-006..008, UC-PUR-012..014, UC-PUR-028, UC-PUR-029 |
-| `AUTH_FORBIDDEN` | 403 | UC-PUR-001..015, UC-PUR-032 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-PUR-001..015, UC-PUR-032 |
+| `AUTH_FORBIDDEN` | 403 | UC-PUR-001..015, UC-PUR-032, UC-PUR-033 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-PUR-001..015, UC-PUR-032, UC-PUR-033 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-PUR-003..009, UC-PUR-011..015 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-PUR-003 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-PUR-003 |
@@ -338,6 +342,8 @@ What the web leaves out or does differently, on purpose:
 | `PUR_IMPORT_NOT_EMPTY` | 409 | UC-PUR-023, UC-PUR-030 |
 | `PUR_IMPORT_RATE_MISSING` | 422 | UC-PUR-024 |
 | `PUR_IMPORT_STATUS_INVALID` | 409 | UC-PUR-023..026, UC-PUR-030, UC-PUR-031 |
+| `PUR_LINE_ACCOUNT_NOT_ALLOWED` | 422 | UC-PUR-003 (E8), UC-PUR-004 (E9), UC-PUR-011 (E11) |
+| `PUR_LINE_ACCOUNT_REQUIRED` | 422 | UC-PUR-003 (E7), UC-PUR-004 (E8), UC-PUR-011 (E10) |
 | `PUR_NOT_DRAFT_CREATOR` | 403 | UC-PUR-004, UC-PUR-005, UC-PUR-009, UC-PUR-015 |
 | `PUR_ORDER_STATUS_INVALID` | 409 | UC-PUR-004..009, UC-PUR-011 |
 | `PUR_QUOTE_REFERENCE_REQUIRED` | 422 | UC-PUR-005, UC-PUR-011 |
@@ -347,8 +353,8 @@ What the web leaves out or does differently, on purpose:
 | `PUR_REVISION_PENDING` | 409 | UC-PUR-009, UC-PUR-011 |
 | `PUR_REVISION_STATUS_INVALID` | 409 | UC-PUR-012..015 |
 | `PUR_SUPPLIER_NOT_ACTIVE` | 422 | UC-PUR-005..007 |
-| `QUERY_PARAM_INVALID` | 400 | UC-PUR-001, UC-PUR-010, UC-PUR-032 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-PUR-002, UC-PUR-004..009, UC-PUR-011..015, UC-PUR-032 |
+| `QUERY_PARAM_INVALID` | 400 | UC-PUR-001, UC-PUR-010, UC-PUR-032, UC-PUR-033 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-PUR-002, UC-PUR-004..009, UC-PUR-011..015, UC-PUR-032, UC-PUR-033 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-PUR-003 |
 | `SORT_FIELD_INVALID` | 400 | UC-PUR-001 |
 | `VALIDATION_FAILED` | 400 | UC-PUR-003, UC-PUR-004, UC-PUR-008, UC-PUR-009, UC-PUR-011, UC-PUR-014 |
@@ -362,13 +368,13 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | Permission | Use cases | Profiles |
 |---|---|---|
 | `purchase_order.read` | UC-PUR-001, UC-PUR-002 | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
-| `purchase_order.create` | UC-PUR-003, UC-PUR-004, UC-PUR-005, UC-PUR-009 (own draft), UC-PUR-011, UC-PUR-015 (own revision), UC-PUR-032 (with `supplier_invoice.read`) | `ADMIN`, `COMPRAS_AUX` |
+| `purchase_order.create` | UC-PUR-003, UC-PUR-004, UC-PUR-005, UC-PUR-009 (own draft), UC-PUR-011, UC-PUR-015 (own revision), UC-PUR-032 (with `supplier_invoice.read`), UC-PUR-033 (or `supplier_invoice.post`) | `ADMIN`, `COMPRAS_AUX` |
 | `purchase_order.review` | UC-PUR-006, UC-PUR-008 (pending review), UC-PUR-012, UC-PUR-014 (pending review) | `ADMIN`, `COMPRAS_REV` |
 | `purchase_order.approve` | UC-PUR-007, UC-PUR-008 (pending authorisation), UC-PUR-012 (one step above level 1), UC-PUR-013, UC-PUR-014 (pending authorisation) | `ADMIN`, `LOG_GER` |
 | `purchase_order.approve_unlimited` | UC-PUR-007, UC-PUR-008, UC-PUR-013, UC-PUR-014 (level 3, with `purchase_order.approve`) | `ADMIN` |
 | `purchase_order.cancel` | UC-PUR-009 (approved order) | `ADMIN`, `COMPRAS_REV`, `LOG_GER` |
 | `import_file.read` | UC-PUR-020, UC-PUR-021 | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `import_file.create` | UC-PUR-022, UC-PUR-023, UC-PUR-026, UC-PUR-030, UC-PUR-031 | `ADMIN`, `COMPRAS_AUX`, `LOG_GER` |
-| `supplier_invoice.post` | UC-PUR-010 (and UC-PAY-003) | `ADMIN`, `CONTADOR` |
+| `supplier_invoice.post` | UC-PUR-010 (and UC-PAY-003), UC-PUR-033 (or `purchase_order.create`) | `ADMIN`, `CONTADOR` |
 
 Audit actions written by this module: `purchase_order.create`, `purchase_order.update`, `purchase_order.submit`, `purchase_order.review`, `purchase_order.approve` (INFO), `purchase_order.reject`, `purchase_order.cancel` (WARNING), and since slice 12c stage 4 `purchase_order.revision.propose`, `purchase_order.revision.review`, `purchase_order.revision.approve` (INFO), `purchase_order.revision.reject`, `purchase_order.revision.withdraw` (WARNING), entity type `purchase_order`. Lines are summarised (total, level, number of lines), never copied whole.

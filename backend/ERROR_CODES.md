@@ -440,6 +440,8 @@ The codes of the use cases UC-PUR-001..009 (purchase orders, increment 6b); UC-P
 | `PUR_IMPORT_NOT_EMPTY` | 409 | The file has a DUCA, a live invoice or an attached advance, so it is not cancelled and its lines do not change | `file` | BR-PUR-015 | UC-PUR-023 |
 | `PUR_IMPORT_RATE_MISSING` | 422 | No stored rate of US dollars for the DUCA's date or the 7 days before it, or merchandise recorded before the file's DUCA fixes its rate | `date` or `file` | BR-PUR-017, BR-PUR-022 | UC-PUR-024, UC-PAY-003 |
 | `PUR_IMPORT_STATUS_INVALID` | 409 | The action is not allowed in the import file's status | `status`, `file` | BR-PUR-015 | UC-PUR-023..026, UC-PAY-003 |
+| `PUR_LINE_ACCOUNT_NOT_ALLOWED` | 422 | An order line names an account its kind may not have: any account on an `INVENTARIO` line, an account BR-PAY-009 refuses on a `GASTO` line, an account that is no active class's asset account on an `ACTIVO_FIJO` line | `lineNo`, `reason` (`NOT_FOR_INVENTORY`, `EXPENSE_ACCOUNT`, `ASSET_ACCOUNT`) | BR-PUR-026, BR-PAY-009, BR-AST-007 | UC-PUR-003, UC-PUR-004, UC-PUR-011 |
+| `PUR_LINE_ACCOUNT_REQUIRED` | 422 | A `GASTO` or `ACTIVO_FIJO` line saved from V270 T-BUD B3 on names no account | `lineNo` (the first such line) | BR-PUR-026 | UC-PUR-003, UC-PUR-004, UC-PUR-011 |
 | `PUR_NOT_DRAFT_CREATOR` | 403 | Only the person who created a draft purchase order may change, submit or cancel it; only the person who proposed a revision may withdraw it | none | BR-PUR-002; BR-PUR-010 for a revision | UC-PUR-004, UC-PUR-005, UC-PUR-009, UC-PUR-015 |
 | `PUR_ORDER_HAS_WAITING_INVOICE` | 409 | A supplier invoice billing the order waits for its authorisation, so the order cannot be cancelled | `invoice` (its number) | BR-PUR-002 | UC-PUR-009 |
 | `PUR_ORDER_STATUS_INVALID` | 409 | The action is not allowed in the purchase order's status | `status` | BR-PUR-002; BR-PUR-010 for a revision | UC-PUR-004..009, UC-PUR-011 |
@@ -470,6 +472,9 @@ The codes of the budget (slice 18c, the user's approved 18c list, 2026-12-08; mo
 | `REP_BUDGET_NOT_EDITOR` | 403 | Only an editor of the segment sends it for approval | none | BR-REP-031 | UC-REP-036 |
 | `REP_BUDGET_NO_VERSION_IN_FORCE` | 409 | An adjustment segment needs a version in force and the year has none | `year` | BR-REP-030 | UC-REP-034 |
 | `REP_BUDGET_PAST_MONTH_CHANGED` | 422 | A modification changes the amount in force of a month whose period is closed | `accountId`, `month` (1..12) | BR-REP-018 | UC-REP-013, UC-REP-014, UC-REP-015 |
+| `REP_BUDGET_RESERVATION_CELL_INVALID` | 422 | A reservation names a cell that cannot be reserved on: an account or dimension that does not exist, is inactive, is no posting account, or an account that budgets credits | `field` (`accountId`, `costCenterId`, `businessLineId`), `reason` (`NOT_FOUND`, `INACTIVE`, `NOT_POSTING`, `NOT_DEBIT_SIDE`) | BR-REP-033, BR-REP-014 | UC-REP-042 |
+| `REP_BUDGET_RESERVATION_NOT_OPEN` | 409 | Only a `PENDIENTE` reservation is released | `status` | BR-REP-033 | UC-REP-043 |
+| `REP_BUDGET_RESERVATION_REFERENCE_TAKEN` | 409 | The reference is already a reservation's of the company in that year | `reference` | BR-REP-033 | UC-REP-042 |
 | `REP_BUDGET_SEGMENT_CELL_IN_FORCE` | 422 | An initial segment names a cell the version in force already carries | `accountId`, `costCenterId`, `businessLineId` | BR-REP-030 | UC-REP-035, UC-REP-037 |
 | `REP_BUDGET_SEGMENT_OVERLAP` | 409 | A cell is already in another open segment of the year | `segmentId`, `accountId`, `costCenterId`, `businessLineId` | BR-REP-030 | UC-REP-035 |
 | `REP_BUDGET_STATUS_INVALID` | 409 | The version's status does not allow the action | `status` | BR-REP-015 | UC-REP-013, UC-REP-014, UC-REP-015, UC-REP-023, UC-REP-024 |

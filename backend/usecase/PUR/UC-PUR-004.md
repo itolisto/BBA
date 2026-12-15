@@ -15,7 +15,9 @@
 
 **Postconditions (Success):** The draft holds the new header and lines, `version` one higher; an `audit_event` `purchase_order.update` with the number and, before and after, the changed header fields and the total, level and number of lines.
 
-**Rules:** BR-PUR-002, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-INV-003, BR-INV-017, BR-APR-005
+**Revision B3 (V270, T-BUD B3, the list approved 2026-12-14; ADR-0029, BR-PUR-026, BR-PUR-027, BR-REP-034):** as UC-PUR-003: the body carries `businessLineId` and each `GASTO` or `ACTIVO_FIJO` line its `accountId`, checked the same way (E8, E9), and A1 compares the business line and the lines' accounts too, so a save that changes only them is no "nothing changes"; the audit event's changed fields include `businessLineId`.
+
+**Rules:** BR-PUR-002, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-INV-003, BR-INV-017, BR-APR-005, BR-PUR-026, BR-PUR-027, BR-AST-007, BR-PAY-009, BR-DIM-001, BR-REP-034
 
 **Revision 12a-2 (designed 2026-12-03; built 2026-12-03, stage 2):** an `INVENTARIO` line's product must be available for purchase (E7, BR-INV-017).
 
@@ -79,6 +81,10 @@
 |---|---|---|
 | 1 | System | An `INVENTARIO` line names a product that is not available for purchase, read under the share lock the order takes on its products: `422` with `params.product` (its code) and `params.lineNo`, the first such line; nothing is saved. The form's picker offers only products for purchase (UC-INV-001's `purchasable=true`), so this answers a product turned off while the form was open. Submitting, reviewing and authorising the order check nothing more |
 
+**E8: A line without its account** (at Step 3) `PUR_LINE_ACCOUNT_REQUIRED` (BR-PUR-026): as UC-PUR-003 E7: `422` with `params.lineNo`.
+
+**E9: An account the line may not have** (at Step 3) `PUR_LINE_ACCOUNT_NOT_ALLOWED` (BR-PUR-026): as UC-PUR-003 E8: `422` with `params.lineNo` and `params.reason`.
+
 #### Alternative Flows
 
 **A1: Nothing changes** (at Step 4) [api]
@@ -93,6 +99,8 @@
 |---|---|---|
 | 1 | Web | As UC-PUR-003 A1, with the `ETag` of this answer |
 
+**A3: The budget hint** (at Step 1) (BR-REP-034, ADR-0029; web, B3 stage 4): with `budget_availability.read` or `budget.read`, the web asks UC-PUR-033 for the cells of the draft's lines and UC-REP-040 for each cell with an account, with the order's date month and the line's base (IVA credited out); beside the line it shows "Disponible Q…" and the state, and a notice when the line would leave the cell below zero or at or above the year's threshold. Saving, submitting and approving go on exactly as without it: nothing is stored on the order and nothing is refused because of a budget (R-24).
+
 #### API Endpoint
 
 `PUT /api/v1/purchase-orders/{id}`: synchronous. **A difference from `API_CONVENTIONS.md`, section 4:** a draft's header and lines are replaced as a whole, so the edit is a `PUT` of the whole state (the draft's body), not a merge patch; it keeps the conventions of an edit: **`If-Match` required** (`412`, `428`), only while the state allows editing. `Idempotency-Key` not used (guarded by the version).
@@ -103,7 +111,7 @@
 
 **Sample Response** `200`, `ETag: "2"`: the order with `total` 660000, `approvalLevel` 2 and its `lines`.
 
-**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2, built), `PUR_ORDER_STATUS_INVALID` (409), `PUR_NOT_DRAFT_CREATOR` (403), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2, built), `PUR_ORDER_STATUS_INVALID` (409), `PUR_NOT_DRAFT_CREATOR` (403), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401)., `PUR_LINE_ACCOUNT_REQUIRED` (422), `PUR_LINE_ACCOUNT_NOT_ALLOWED` (422)
 
 #### Test Cases
 

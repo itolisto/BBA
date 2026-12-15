@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** The round `APPROVED`; a new version `APROBADA` (the year's version in force), the previous one `REEMPLAZADA` with `superseded_at`; the segment `APROBADA` with `merged_version_id`; an `audit_event` `budget_segment.approve` with the version's number and the one it replaced.
 
-**Rules:** BR-REP-030, BR-REP-031, BR-REP-032, BR-REP-018, BR-APR-002, BR-APR-005
+**Rules:** BR-REP-030, BR-REP-031, BR-REP-032, BR-REP-018, BR-APR-002, BR-APR-005, BR-REP-033
 
 **Prototype:** V270 `bgSegments` (the segment workflow of the budget manual), the approval key not ported.
 

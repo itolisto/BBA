@@ -289,7 +289,7 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 | UC-PAY-036 | Confirm the uploaded support | `PUT /api/v1/invoice-supports/{uploadId}/confirm` | `supplier_invoice.post` | BR-PAY-041 |
 | UC-PAY-037 | Mark an invoice's support reviewed | `POST /api/v1/supplier-invoices/{id}/support/review` | `supplier_invoice.post` | BR-PAY-041, BR-APR-002 |
 | UC-PAY-017 | Record a withholding's SAT certificate | `PATCH /api/v1/isr-withholdings/{id}` | `isr_withholding.update` | BR-PAY-005 |
-| UC-PAY-003 | Record a supplier invoice | `POST /api/v1/supplier-invoices` | `supplier_invoice.post` | BR-PAY-001, BR-PAY-002, BR-PAY-003, BR-PAY-007, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-PUR-004, BR-PUR-005, BR-SUP-003, BR-SUP-006, BR-SUP-010, BR-DIM-002, BR-INV-003, BR-INV-009, BR-INV-010, BR-INV-011, BR-TAX-001, BR-TAX-016, BR-COA-007, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-INV-015, BR-APR-005 |
+| UC-PAY-003 | Record a supplier invoice | `POST /api/v1/supplier-invoices` | `supplier_invoice.post` | BR-PAY-001, BR-PAY-002, BR-PAY-003, BR-PAY-007, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-PUR-004, BR-PUR-005, BR-SUP-003, BR-SUP-006, BR-SUP-010, BR-DIM-002, BR-INV-003, BR-INV-009, BR-INV-010, BR-INV-011, BR-TAX-001, BR-TAX-016, BR-COA-007, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-INV-015, BR-APR-005, BR-PUR-026, BR-PUR-027, BR-REP-034 |
 
 ### Finance manager Use Cases
 
@@ -313,8 +313,8 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 | UC-PAY-058 | See a supplier's regularisation note | `GET /api/v1/supplier-regularisations/{id}` | `supplier_invoice.read` | BR-PAY-051 |
 | UC-PAY-059 | Void a supplier's regularisation note | `POST /api/v1/supplier-regularisations/{id}/void` | `supplier_regularisation.void` | BR-PAY-051, BR-PAY-052, BR-APR-007, BR-JRN-019 |
 | UC-PAY-041 | List the expense reports of employee advances | `GET /api/v1/expense-reports` | `advance.read` | BR-PAY-047 |
-| UC-PAY-042 | See an expense report | `GET /api/v1/expense-reports/{id}` | `advance.read` | BR-PAY-047 |
-| UC-PAY-043 | Submit an expense report of an employee advance | `POST /api/v1/expense-reports` | `expense_report.create` | BR-PAY-047, BR-PAY-043, BR-NUM-002 |
+| UC-PAY-042 | See an expense report | `GET /api/v1/expense-reports/{id}` | `advance.read` | BR-PAY-047, BR-REP-034 |
+| UC-PAY-043 | Submit an expense report of an employee advance | `POST /api/v1/expense-reports` | `expense_report.create` | BR-PAY-047, BR-PAY-043, BR-NUM-002, BR-REP-034 |
 | UC-PAY-044 | Approve an expense report, which posts it and settles the advance | `POST /api/v1/expense-reports/{id}/approve` | `expense_report.approve` | BR-PAY-047, BR-APR-002, BR-JRN-018 |
 | UC-PAY-045 | Reject an expense report | `POST /api/v1/expense-reports/{id}/reject` | `expense_report.approve` | BR-PAY-047, BR-APR-002 |
 | UC-PAY-046 | Void a posted expense report | `POST /api/v1/expense-reports/{id}/void` | `expense_report.void` | BR-PAY-047, BR-APR-007, BR-JRN-019 |
@@ -326,9 +326,9 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 | UC-PAY-063 | Reject a payment to an employee | `POST /api/v1/employee-payments/{id}/reject` | `payment.approve` | BR-PAY-044, BR-APR-002 |
 | UC-PAY-064 | Void a payment to an employee | `POST /api/v1/employee-payments/{id}/void` | `payment.void` | BR-PAY-044, BR-APR-007 |
 | UC-PAY-049 | List the vouchers of the petty-cash funds | `GET /api/v1/petty-cash-vouchers` | `petty_cash.read` | BR-PAY-048 |
-| UC-PAY-065 | Record a voucher of a petty-cash fund | `POST /api/v1/petty-cash-vouchers` | `petty_cash.operate` | BR-PAY-048, BR-PAY-043 |
+| UC-PAY-065 | Record a voucher of a petty-cash fund | `POST /api/v1/petty-cash-vouchers` | `petty_cash.operate` | BR-PAY-048, BR-PAY-043, BR-REP-034 |
 | UC-PAY-066 | Discard an open voucher | `POST /api/v1/petty-cash-vouchers/{id}/discard` | `petty_cash.operate` | BR-PAY-048 |
-| UC-PAY-067 | See a voucher of a petty-cash fund | `GET /api/v1/petty-cash-vouchers/{id}` | `petty_cash.read` | BR-PAY-048 |
+| UC-PAY-067 | See a voucher of a petty-cash fund | `GET /api/v1/petty-cash-vouchers/{id}` | `petty_cash.read` | BR-PAY-048, BR-REP-034 |
 | UC-PAY-068 | List the advances to employees | `GET /api/v1/employee-advances` | `advance.read` | BR-PAY-044 |
 | UC-PAY-069 | List the payments to employees | `GET /api/v1/employee-payments` | `payment.read` | BR-PAY-044 |
 | UC-PAY-034 | Void an advance's refund | `POST /api/v1/advance-refunds/{id}/void` | `advance_refund.void` | BR-PAY-031, BR-APR-007, BR-JRN-019, BR-TRE-013, BR-TRE-016, BR-TRE-018, BR-APR-005 |
@@ -364,7 +364,7 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-PAY-001 | List supplier invoices | `GET /api/v1/supplier-invoices` | `supplier_invoice.read` | BR-PAY-013, BR-APR-005 |
-| UC-PAY-002 | See a supplier invoice | `GET /api/v1/supplier-invoices/{id}` | `supplier_invoice.read` | BR-PAY-008, BR-PAY-013, BR-APR-005 |
+| UC-PAY-002 | See a supplier invoice | `GET /api/v1/supplier-invoices/{id}` | `supplier_invoice.read` | BR-PAY-008, BR-PAY-013, BR-APR-005, BR-PUR-027, BR-REP-034 |
 
 ### Payables reader Use Cases
 

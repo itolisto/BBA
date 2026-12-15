@@ -21,7 +21,9 @@
 
 **Revision 14c-1 stage b (2026-12-11; BR-PAY-032, BR-PAY-046):** the answer adds `payable`, `advance` `{ id, number, applied, isr }` or null and `independentOfAdvance` (true when the supplier had open advances and the invoice applied none, else null); `balance` is the payable part less what is paid; the ISR withheld at the application is in `isr.withheld`, and `isr.suggested` is 0 then (TC-PAY-003-61).
 
-**Rules:** BR-PAY-008, BR-PAY-013, BR-PAY-021, BR-PUR-009, BR-PAY-041, BR-APR-005
+**Revision B3 (V270, T-BUD B3, the list approved 2026-12-14; ADR-0029, BR-PUR-026, BR-PUR-027, BR-REP-034):** each line answers its `cell` `{ account, costCenter, businessLine }`, the account and dimensions the line posts, or will post, to (BR-PUR-027): a posted invoice's, as its entry line carries them; a waiting one's, resolved as the posting would (an `INVENTARIO` line the item's inventory account and business line, else the invoice's; the others their account and the invoice's business line; the cost centre the invoice's; an `IMPORTACION` line and a late cost the role's account, so `cell.account` is null); `account` keeps its meaning.
+
+**Rules:** BR-PAY-008, BR-PAY-013, BR-PAY-021, BR-PUR-009, BR-PAY-041, BR-APR-005, BR-PUR-027, BR-REP-034
 
 **Prototype:** the row of "Documentos contabilizados" L7736 with its "Partida" button (the prototype has no invoice page). Deliberate differences: rows of "Prototype parity".
 
@@ -59,6 +61,8 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Shows "Anulada" with the reason, who voided it and when, and the reversal's number as a link; no action is offered |
+
+**A2: The budget hint** (at Step 2) (BR-REP-034, ADR-0029; web, B3 stage 4): with `budget_availability.read` or `budget.read`, the web asks UC-PUR-033 for the cells of the invoice's lines and UC-REP-040 for each cell with an account, with the invoice date's month and the line's base (IVA credited out); beside the line it shows "Disponible Q…" and the state, and a notice when the line would leave the cell below zero or at or above the year's threshold. Authorising and posting go on exactly as without it: nothing is stored on the invoice and nothing is refused because of a budget (R-24). It shows on an invoice that waits (`PENDIENTE_AUTORIZACION`, `DIFERENCIA_RECHAZADA`); a posted one is in the Real, so no amount is added (UC-REP-040 A1).
 
 #### API Endpoint
 

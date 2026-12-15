@@ -203,6 +203,16 @@ Migration `V20261214300100__rep_budget_segment` (the user's approved T-BUD list,
 
 That no two open segments of a year share a cell is the application's check under the year's advisory lock (TC-REP-035-03, TC-REP-035-07 with two threads); the database holds no index across the two tables. The floor (BR-REP-032) is `rep.BudgetFloor`: the cell's Real from `reporting.fin.DimensionActuals` (the one actual aggregate) plus Comprometido (0 until slice B3), for each month the approval lowers or newly sets.
 
+### V270, T-BUD B3: reservations and the available budget (designed 2026-12-15, built in B3 stage 3)
+
+Migration `rep_budget_reservation` (stage 3; the user's approved T-BUD list, 2026-12-14; ADR-0029; BR-REP-033, BR-REP-034). `reporting` owns the table; the documents' state it settles by is read through `purchasing.api.BudgetDocuments` (B3 stage 2), never from `purchasing`'s tables.
+
+| Table | Owner | Notes |
+|---|---|---|
+| `budget_reservation` (new) | reporting | `id`, `tenant_id`, `fiscal_year`, `month` 1..12, the cell (`account_id`, `cost_center_id`, `business_line_id`, the two dimensions optional), `amount` (1..3 000 000 000 000), `reference` (1..80, unique per tenant and year, compared without case), `document_type` + `document_id` (both or neither: `SUPPLIER_INVOICE`, `EXPENSE_REPORT`, `PETTY_CASH_VOUCHER`, `PURCHASE_ORDER`), `status` (`PENDIENTE`, `LIBERADA`), `created_by/at`, `released_by/at`, `version`. Settled is never stored: it is derived on read. `budget_reservation_guard`: insert `PENDIENTE`; `PENDIENTE` to `LIBERADA` by its creator or a holder of `budget.approve` (`budget_version_may_approve`); nothing else changes; no delete. Indexes `(tenant_id, fiscal_year, status)` (the year's list and Comprometido) and `(tenant_id, document_type, document_id) WHERE document_id IS NOT NULL` (a document's own reservations). A reservation takes the year's advisory lock, so the floor of BR-REP-032 sees it. Audit `budget_reservation.create` and `.release`. |
+
+The available budget (UC-REP-040) reads the same figures as UC-REP-016 for 1 to 50 cells of one month: no table, no index of its own.
+
 ### V270, T-BUD B1: what the execution report reads (UC-REP-016)
 
 No table, column or index of its own. UC-REP-016 reads the year's approved versions (`budget_version_year_number_uq`), their cells (`budget_line`, by `(tenant_id, version_id, …)`), the year's threshold (`budget_warning_threshold`, newest row of the year) and **the actual by cell and month from `reporting.fin.DimensionActuals`** (BR-FIN-018: one statement over the year's `journal_entry_line`, grouped by account, cost centre, business line and month, closing lines apart), only the families the cells and the families 4 to 6 need. The year before's cells and actual only in the view `HISTORY`. The figures, states, groups, metrics and `result` are computed in memory from those rows; no second aggregate exists. The 18d statement `FinData.MONTHS_OF_YEAR_SQL` no longer serves it (UC-REP-007 still reads it).
@@ -586,7 +596,7 @@ Four flags of slice 18b for ASTRA's accountant (the 18b list's "Accountant flags
 | UC-REP-015 | Approve a budget version | `POST /api/v1/budget-versions/{id}/approve` | `budget.approve` | BR-REP-015, BR-REP-016, BR-REP-018, BR-APR-001, BR-APR-002, BR-APR-005 V270 T-BUD B1 stage 2a (2026-12-14): the year range is the current year -3 to +5 (R-31), `REP_BUDGET_YEAR_INVALID` with `min` and `max`; `BudgetApiTest` TC-REP-012-05 changed. |
 | UC-REP-023 | Discard a budget draft | `POST /api/v1/budget-versions/{id}/discard` | `budget.prepare` (the draft's creator) or `budget.approve` | BR-REP-015, BR-REP-016, BR-APR-005 |
 | UC-REP-024 | Reject a budget version | `POST /api/v1/budget-versions/{id}/reject` | `budget.approve` | BR-REP-015, BR-REP-016, BR-APR-001, BR-APR-002, BR-APR-005 |
-| UC-REP-016 | Budget execution and alerts ("Ejecución y alertas"; views GROUPS, CELLS, ALERTS, HISTORY; CSV, print) | `GET /api/v1/reports/budget-execution` | `budget.read` and `report.read` | BR-REP-020, BR-REP-028, BR-REP-029, BR-REP-017, BR-REP-014, BR-FIN-018, BR-FIN-004, BR-FIN-001, BR-FIN-007, BR-REP-008, BR-APR-005 |
+| UC-REP-016 | Budget execution and alerts ("Ejecución y alertas"; views GROUPS, CELLS, ALERTS, HISTORY; CSV, print) | `GET /api/v1/reports/budget-execution` | `budget.read` and `report.read` | BR-REP-020, BR-REP-028, BR-REP-029, BR-REP-017, BR-REP-014, BR-FIN-018, BR-FIN-004, BR-FIN-001, BR-FIN-007, BR-REP-008, BR-REP-033, BR-APR-005 |
 | UC-REP-029 | A fiscal year's warning threshold and its history | `GET /api/v1/budget-years/{year}` | `budget.read` | BR-REP-029, BR-APR-005 |
 | UC-REP-030 | Set a fiscal year's warning threshold | `PUT /api/v1/budget-years/{year}/threshold` | `budget.configure` | BR-REP-029, BR-REP-015, BR-APR-005 |
 | UC-REP-031 | Assign and remove line managers | `PUT /api/v1/budget-line-managers` | `budget.configure` | BR-REP-030, BR-APR-005 |
@@ -599,6 +609,10 @@ Four flags of slice 18b for ASTRA's accountant (the 18b list's "Accountant flags
 | UC-REP-038 | Return a segment with a reason | `POST /api/v1/budget-segments/{id}/reject` | `budget.approve` (none of its editors) | BR-REP-031, BR-APR-002 |
 | UC-REP-039 | Discard a segment draft | `POST /api/v1/budget-segments/{id}/discard` | its creator or `budget.approve` | BR-REP-030, BR-REP-031 |
 | UC-REP-047 | The business lines and their budget managers | `GET /api/v1/budget-line-managers` | `budget.read` | BR-REP-030, BR-APR-005 |
+| UC-REP-040 | The available budget of 1 to 50 cells in a month, optionally with a document's amount | `GET /api/v1/budget-availability` | `budget_availability.read` or `budget.read` | BR-REP-028, BR-REP-029, BR-REP-033, BR-REP-034, BR-REP-008, BR-APR-005 |
+| UC-REP-041 | List a year's reservations | `GET /api/v1/budget-reservations` | `budget.read` or `budget_reservation.create` (own) | BR-REP-033, BR-APR-005 |
+| UC-REP-042 | Reserve an amount on a cell | `POST /api/v1/budget-reservations` | `budget_reservation.create` (`Idempotency-Key`) | BR-REP-033, BR-REP-014, BR-REP-028, BR-APR-005 |
+| UC-REP-043 | Release a reservation | `POST /api/v1/budget-reservations/{id}/release` | its creator or `budget.approve` | BR-REP-033, BR-APR-005 |
 
 ### Signed-in user Use Cases
 
@@ -684,6 +698,14 @@ Four flags of slice 18b for ASTRA's accountant (the 18b list's "Accountant flags
 - [UC-REP-039: Discard a segment draft](REP/UC-REP-039.md)
 
 - [UC-REP-047: The business lines and their budget managers](REP/UC-REP-047.md)
+
+- [UC-REP-040: The available budget of cells in a month, for a document's lines](REP/UC-REP-040.md)
+
+- [UC-REP-041: List a year's reservations](REP/UC-REP-041.md)
+
+- [UC-REP-042: Reserve an amount on a cell](REP/UC-REP-042.md)
+
+- [UC-REP-043: Release a reservation](REP/UC-REP-043.md)
 - [UC-REP-008: Panel de control](REP/UC-REP-008.md)
 
 - [UC-REP-009: Gerencia](REP/UC-REP-009.md)
@@ -738,6 +760,10 @@ Four flags of slice 18b for ASTRA's accountant (the 18b list's "Accountant flags
 | UC-REP-038 | Implemented (backend and web), 2026-12-14 (B2 stage 1: `BudgetSegmentService.reject`; TC-REP-038-01). Web (B2 stage 3): "Rechazar" with a required reason. |
 | UC-REP-039 | Implemented (backend and web), 2026-12-14 (B2 stage 1: `BudgetSegmentService.discard`; TC-REP-039-01). Web (B2 stage 3): "Descartar". |
 | UC-REP-047 | Implemented (backend and web), 2026-12-14 (B2 stage 1: `BudgetLineManagerService.list`; TC-REP-047-01). Web (B2 stage 3): read by the card "Gerentes de línea" and by the picker of a manager without `dimension.read`. |
+| UC-REP-040 | Designed 2026-12-15 (V270 T-BUD B3 stage 1) |
+| UC-REP-041 | Designed 2026-12-15 (V270 T-BUD B3 stage 1) |
+| UC-REP-042 | Designed 2026-12-15 (V270 T-BUD B3 stage 1) |
+| UC-REP-043 | Designed 2026-12-15 (V270 T-BUD B3 stage 1) |
 | UC-REP-026 | Implemented (backend and web), 2026-12-11 (slice 14f stage 4: `reporting.rep`, `VatWithheldReport.kt` (`VatWithheldService`, `VatWithheldExport`, `VatWithheldController`), `RepQuery.yearMonth`; TC-REP-026-01, TC-REP-026-02 in `rep.VatWithheldApiTest`; the page `/reportes/retenciones-iva-recibidas`, `vat-withheld/`, TC-REP-026-03 in `rep.vat-withheld.spec.ts`) |
 
 ## Error Codes Used
@@ -751,7 +777,7 @@ Four flags of slice 18b for ASTRA's accountant (the 18b list's "Accountant flags
 | `VALIDATION_FAILED` | 400 | UC-REP-001 (TC-REP-001-07, raised by UC-PAY-003); UC-REP-012, UC-REP-013, UC-REP-024 |
 | `FIN_EXPORT_TOO_LARGE` | 422 | UC-REP-001 |
 | `PAGE_SIZE_INVALID` | 400 | UC-REP-001, UC-REP-025 |
-| `QUERY_PARAM_INVALID` | 400 | UC-REP-001..009, UC-REP-010, UC-REP-016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-025, UC-REP-026, UC-REP-027, UC-REP-028 |
+| `QUERY_PARAM_INVALID` | 400 | UC-REP-001..009, UC-REP-010, UC-REP-016, UC-REP-040, UC-REP-041, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-025, UC-REP-026, UC-REP-027, UC-REP-028 |
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-REP-004 (TC-REP-004-02: the step a count leaves out, raised by UC-SUP-006); UC-REP-015 E1, UC-REP-024 E1 |
 | `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` | 422 | UC-REP-013, UC-REP-035 |
 | `REP_BUDGET_BASE_CHANGED` | 409 | UC-REP-015, UC-REP-037 |
@@ -761,8 +787,11 @@ Four flags of slice 18b for ASTRA's accountant (the 18b list's "Accountant flags
 | `REP_BUDGET_EMPTY` | 422 | UC-REP-014, UC-REP-036 |
 | `REP_BUDGET_LINE_NOT_MANAGED` | 403 | UC-REP-035 |
 | `REP_BUDGET_MANAGER_INVALID` | 422 | UC-REP-031 |
-| `REP_BUDGET_NO_VERSION_IN_FORCE` | 409 | UC-REP-034 |
+| `REP_BUDGET_NO_VERSION_IN_FORCE` | 409 | UC-REP-034, UC-REP-042 |
 | `REP_BUDGET_NOT_EDITOR` | 403 | UC-REP-036 |
+| `REP_BUDGET_RESERVATION_CELL_INVALID` | 422 | UC-REP-042 |
+| `REP_BUDGET_RESERVATION_NOT_OPEN` | 409 | UC-REP-043 |
+| `REP_BUDGET_RESERVATION_REFERENCE_TAKEN` | 409 | UC-REP-042 |
 | `REP_BUDGET_SEGMENT_CELL_IN_FORCE` | 422 | UC-REP-035, UC-REP-037 |
 | `REP_BUDGET_SEGMENT_OVERLAP` | 409 | UC-REP-035 |
 | `REP_BUDGET_MONTHS_MISMATCH` | 422 | UC-REP-013, UC-REP-035 |
@@ -771,7 +800,7 @@ Four flags of slice 18b for ASTRA's accountant (the 18b list's "Accountant flags
 | `REP_BUDGET_STATUS_INVALID` | 409 | UC-REP-013, UC-REP-014, UC-REP-015, UC-REP-023, UC-REP-024, UC-REP-035..039 |
 | `REP_BUDGET_TOO_MANY_LINES` | 422 | UC-REP-013, UC-REP-035, UC-REP-037 |
 | `REP_BUDGET_VERSION_OPEN` | 409 | UC-REP-012 |
-| `REP_BUDGET_YEAR_INVALID` | 422 | UC-REP-012..015, UC-REP-030, UC-REP-034..037 |
+| `REP_BUDGET_YEAR_INVALID` | 422 | UC-REP-012..015, UC-REP-030, UC-REP-034..037, UC-REP-042 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-REP-011, UC-REP-013..015, UC-REP-023, UC-REP-024 |
 | `SORT_FIELD_INVALID` | 400 | UC-REP-010, UC-REP-025 |
 | `VERSION_CONFLICT`, `VERSION_REQUIRED` | 412, 428 | UC-REP-013..015, UC-REP-023, UC-REP-024 |
@@ -787,11 +816,13 @@ Slice 18b adds no code: its five boards refuse only a parameter (`QUERY_PARAM_IN
 | Permission | Use cases | Profiles |
 |---|---|---|
 | `report.read` | UC-REP-026 and its CSV (slice 14f); UC-REP-020, UC-REP-021 (with `stock_cost.read`, T-PRICE stage 3); UC-REP-001, UC-REP-002, and their CSV downloads; since slice 18b UC-REP-008, UC-REP-009 and UC-REP-018 (and its CSV), each part also by its own code (BR-REP-008), and in UC-REP-003 `results` and `byLine`; UC-REP-005, UC-REP-006, UC-REP-007 (since slice 11b, the card "Ventas y resultado por mes" of "Inicio ejecutivo" and of the board); the tiles `results` and `liquidity` of UC-REP-003, and in it `cashAndBanks` (with `bank.read`) and `inventory` before today (with `stock.read` and `stock_cost.read`); UC-REP-016 with `budget.read` (slice 18d) | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
-| `budget.read` | UC-REP-047 (B2), UC-REP-010, UC-REP-011 (and its CSV), UC-COA-003's card amount; the `BUDGET` subject of UC-REP-006 (slice 18c); UC-REP-016 (with `report.read`, and its CSV), UC-REP-005's `budget` and UC-REP-007's `budget` (slice 18d) | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `budget.read` | UC-REP-040 (B3, besides `budget_availability.read`), UC-REP-041 (B3), UC-REP-047 (B2), UC-REP-010, UC-REP-011 (and its CSV), UC-COA-003's card amount; the `BUDGET` subject of UC-REP-006 (slice 18c); UC-REP-016 (with `report.read`, and its CSV), UC-REP-005's `budget` and UC-REP-007's `budget` (slice 18d) | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `budget.configure` | UC-REP-030 (V270 T-BUD B1), UC-REP-031 (B2) | `ADMIN`, `FIN_GER` |
 | `budget_segment.prepare` | UC-REP-032..036 (own lines; V270 T-BUD B2); UC-REP-004's visibility of its own segments | `ADMIN`, `CONTADOR`, `LOG_GER` |
+| `budget_availability.read` | UC-REP-040 (V270 T-BUD B3, list approved 2026-12-14; ADR-0029 op. 2: the narrow code for the people who write documents) | `ADMIN`, `COMPRAS_AUX`, `CONTADOR`, `TESORERIA` |
+| `budget_reservation.create` | UC-REP-041 (own), UC-REP-042; UC-REP-043 (its creator) (V270 T-BUD B3) | `ADMIN`, `CONTADOR` |
 | `budget.prepare` | UC-REP-012, UC-REP-013, UC-REP-014, UC-REP-023 (the draft's creator only, BR-REP-016) | `ADMIN`, `CONTADOR` |
-| `budget.approve` | UC-REP-015, UC-REP-024; the discard of another person's draft (UC-REP-023); UC-REP-004's line `BUDGET_APPROVAL` (with `budget.read`) | `ADMIN`, `FIN_GER` |
+| `budget.approve` | UC-REP-015, UC-REP-024; UC-REP-043 (B3: release another person's reservation); the discard of another person's draft (UC-REP-023); UC-REP-004's line `BUDGET_APPROVAL` (with `budget.read`) | `ADMIN`, `FIN_GER` |
 | `cash_flow_plan.read` | UC-REP-027, UC-REP-028 (slice 14g; the code is treasury's, `PERMISSIONS.md`, "TRE") | `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER` |
 | none (`@AuthenticatedOnly`), slice 14g | UC-REP-025: each kind by its document's read code (`payment.read`, `advance.read`, `receipt.read`, `cash.read`, `bank.read`), `403` with none (BR-TRE-025) | every profile holding one of them |
 | none (`@AuthenticatedOnly`) | UC-REP-003, UC-REP-004: every signed-in user; each tile, line or section by the code that shows its data, the tables of UC-REP-003 ("The tiles"), UC-REP-004 ("The lines") and UC-REP-006 (BR-REP-008) | every profile |

@@ -64,6 +64,15 @@ internal enum class RepErrorCode(
 
     /** A line manager names a user or a business line that does not exist or is inactive (BR-REP-030; `field`, `reason`). */
     REP_BUDGET_MANAGER_INVALID(422),
+
+    /** The reference is already a reservation's of the company in that year (BR-REP-033; `reference`). */
+    REP_BUDGET_RESERVATION_REFERENCE_TAKEN(409),
+
+    /** Only a `PENDIENTE` reservation is released (BR-REP-033; `status`). */
+    REP_BUDGET_RESERVATION_NOT_OPEN(409),
+
+    /** A reservation names a cell it cannot be made on (BR-REP-033, BR-REP-014; `field`, `reason`). */
+    REP_BUDGET_RESERVATION_CELL_INVALID(422),
     ;
 
     override val code: String get() = name

@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** The round `APPROVED` with the `APPROVE` step by the caller; the version `APROBADA`; the previous version in force `REEMPLAZADA` with `superseded_at`; `version` one higher on each; an `audit_event` `budget_version.approve` (with the replaced version's number).
 
-**Rules:** BR-REP-015, BR-REP-016, BR-REP-018, BR-APR-001, BR-APR-002, BR-APR-005
+**Rules:** BR-REP-015, BR-REP-016, BR-REP-018, BR-APR-001, BR-APR-002, BR-APR-005, BR-REP-033
 
 **Prototype:** none (parity table "Presupuestos (slice 18c)").
 

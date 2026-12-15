@@ -65,12 +65,12 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 ### BR-AST-007: An asset line names a class's asset account
 | Field | Value |
 |---|---|
-| Statement | A purchase order's or a supplier invoice's `ACTIVO_FIJO` line names an active class's asset account, in whole units from 1 to 100. |
+| Statement | A purchase order's or a supplier invoice's `ACTIVO_FIJO` line names an active class's asset account, in whole units from 1 to 100. Revised 2026-12-15 (V270 T-BUD B3, ADR-0029 op. 1 (a), the user, 2026-12-14): an order's line saved from then on names the account too (BR-PUR-026); an order saved before keeps none. |
 | Source | The slice 19 list, decision 1 (user, 2026-12-07: approved); derived from c-119 b. Decision 2 (user, 2026-12-07: no): the classes' accounts are not controlled accounts |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (E2: whole units 1 to 100; E3: an active class's asset account, `purchasing.api.FixedAssetIntake.assetAccountsAmong`; TC-PAY-003-45), UC-PAY-012 and UC-PAY-014 (checked again when a waiting invoice posts), UC-PUR-003, UC-PUR-004 and UC-PUR-011 (whole units only: an order line names no account; TC-PUR-003-12), UC-AST-004 (E5: the class is the one the account names, `AST_CLASS_ACCOUNT_MISMATCH`); database: the deferred `fixed_asset_invoice_check` (an invoice asset's line is `ACTIVO_FIJO`, of whole units 1 to 100, on the asset's account) and `fixed_asset_guard` (an asset sits on its class's asset account) (V20261208140000). Slice 19a stage 2, built 2026-12-08 |
-| Related / Conflicts | Narrows BR-PAY-009 (Draft, revised with stage 2); BR-AST-001. An order's asset line names no account, so a class's asset account is checked only at the invoice: an approved order may still be refused at invoicing for its account, not for its units |
-| Last reviewed | 2026-12-08 (stage 2 built: Enforced by); 2026-12-07 |
+| Enforced by | UC-PAY-003 (E2: whole units 1 to 100; E3: an active class's asset account, `purchasing.api.FixedAssetIntake.assetAccountsAmong`; TC-PAY-003-45), UC-PAY-012 and UC-PAY-014 (checked again when a waiting invoice posts), UC-PUR-003, UC-PUR-004 and UC-PUR-011 (whole units, TC-PUR-003-12; since B3 also the account, `purchasing.api.FixedAssetIntake.assetAccountsAmong`, BR-PUR-026), UC-AST-004 (E5: the class is the one the account names, `AST_CLASS_ACCOUNT_MISMATCH`); database: the deferred `fixed_asset_invoice_check` (an invoice asset's line is `ACTIVO_FIJO`, of whole units 1 to 100, on the asset's account) and `fixed_asset_guard` (an asset sits on its class's asset account) (V20261208140000). Slice 19a stage 2, built 2026-12-08 |
+| Related / Conflicts | Narrows BR-PAY-009 (Draft, revised with stage 2); BR-AST-001; BR-PUR-026 (the order's account since B3). An order saved before B3 names no account, so for it a class's asset account is checked only at the invoice |
+| Last reviewed | 2026-12-15 (T-BUD B3: the order's line names the account); 2026-12-08 (stage 2 built: Enforced by); 2026-12-07 |
 
 ### BR-AST-008: The opening load
 | Field | Value |

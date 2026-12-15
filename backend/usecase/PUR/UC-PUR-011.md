@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** A `purchase_order_revision` `PENDIENTE_REVISION` with its lines and its open round, submitted by the caller; the order unchanged (its `version` too); an `audit_event` `purchase_order.revision.propose` on the order with the revision's number, the invoice, the reason, the total before and after, the level and the step count.
 
-**Rules:** BR-PUR-010, BR-PUR-001, BR-PUR-003, BR-PUR-004, BR-PUR-006, BR-PUR-008, BR-APR-002
+**Revision B3 (V270, T-BUD B3, the list approved 2026-12-14; ADR-0029, BR-PUR-026, BR-PUR-027, BR-REP-034):** an existing line of the revision keeps the order line's account, which the body does not change; a line the revision adds names its `accountId` as UC-PUR-003 does (`GASTO` or `ACTIVO_FIJO`, absent on `INVENTARIO`). Each revision line answers its `account` and `cell`; approving the revision writes the lines' accounts onto the order's lines with the rest of their content (the database proves the two agree). A line of an order saved before B3 may still have no account.
+
+**Rules:** BR-PUR-010, BR-PUR-001, BR-PUR-003, BR-PUR-004, BR-PUR-006, BR-PUR-008, BR-APR-002, BR-PUR-026, BR-PUR-027, BR-AST-007, BR-REP-034
 
 **Prototype:** none: V136 refuses a different invoice instead ("revise y autorice la orden antes de facturar", L13572) and has no revision; c-62 b.
 
@@ -85,9 +87,15 @@
 |---|---|---|
 | 1 | System | A revised total above Q5,000.00 with no quote reference: `422` with `params.threshold` and `params.total` |
 
+**E10: An added line without its account** (at Step 3) `PUR_LINE_ACCOUNT_REQUIRED` (BR-PUR-026): `422` with `params.lineNo` (the number the new line would take).
+
+**E11: An account the added line may not have** (at Step 3) `PUR_LINE_ACCOUNT_NOT_ALLOWED` (BR-PUR-026, BR-AST-007): `422` with `params.lineNo` and `params.reason`, as UC-PUR-003 E8.
+
 #### Alternative Flows
 
 **A1: Only a quote reference or a price.** A revision may change prices alone, quantities alone, add lines alone, or keep every line (a new quote reference); it is approved the same way.
+
+**A2: The budget hint** (at Step 1) (BR-REP-034, ADR-0029; web, B3 stage 4): as UC-PUR-003 A3, on each line of the revision whose amount rises: the line's amount is the increase over the order's line, the month the order's date's (no hint on a line that does not rise).
 
 #### API Endpoint
 
@@ -107,7 +115,7 @@
 
 **Sample Response** `201`, `Location: /api/v1/purchase-orders/{id}/revisions/1`, `ETag: "4"`: the order, unchanged, with `pendingRevision` 1 and `revisions[0]` `PENDIENTE_REVISION`, its lines with `baseQuantityBefore` and `unitPriceBefore`, its `round` open with `stepCount`, and its own `version` 2.
 
-**Error codes:** `VALIDATION_FAILED` (400), `PUR_ORDER_STATUS_INVALID` (409), `PUR_REVISION_PENDING` (409), `PUR_REVISION_NOT_ALLOWED` (422), `PUR_REVISION_BELOW_BILLED` (422), `PUR_QUOTE_REFERENCE_REQUIRED` (422), `INV_PRODUCT_NOT_FOR_PURCHASE` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `PUR_ORDER_STATUS_INVALID` (409), `PUR_REVISION_PENDING` (409), `PUR_REVISION_NOT_ALLOWED` (422), `PUR_REVISION_BELOW_BILLED` (422), `PUR_QUOTE_REFERENCE_REQUIRED` (422), `INV_PRODUCT_NOT_FOR_PURCHASE` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401)., `PUR_LINE_ACCOUNT_REQUIRED` (422), `PUR_LINE_ACCOUNT_NOT_ALLOWED` (422)
 
 #### Test Cases
 

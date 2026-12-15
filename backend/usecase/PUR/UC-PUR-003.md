@@ -15,7 +15,9 @@
 
 **Postconditions (Success):** An order in `BORRADOR` with its number, lines, `total`, `lineCount`, `approvalLevel` and the caller as its creator; an `audit_event` `purchase_order.create` with the number, the supplier, the branch, the total, the level and the number of lines (the lines summarised, not copied).
 
-**Rules:** BR-PUR-002, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-INV-003, BR-INV-017, BR-DIM-001, BR-NUM-002, BR-APR-005
+**Revision B3 (V270, T-BUD B3, the list approved 2026-12-14; ADR-0029, BR-PUR-026, BR-PUR-027, BR-REP-034):** the body gains `businessLineId` (optional, an active business line, BR-DIM-001) and each line `accountId`: required on a `GASTO` or `ACTIVO_FIJO` line (an `ACTIVO_FIJO` line's must be an active class's asset account, BR-AST-007; a `GASTO` line's an account BR-PAY-009 accepts, the test the invoice applies), absent on an `INVENTARIO` line. The answer carries the order's `businessLine` and each line's `account` and `cell` (UC-PUR-002). The audit event's `after` gains `businessLineId`. The cells of the draft's lines are answered before saving by UC-PUR-033.
+
+**Rules:** BR-PUR-002, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-INV-003, BR-INV-017, BR-DIM-001, BR-NUM-002, BR-APR-005, BR-PUR-026, BR-PUR-027, BR-AST-007, BR-PAY-009, BR-REP-034
 
 **Revision 12a-2 (designed 2026-12-03; built 2026-12-03, stage 2):** an `INVENTARIO` line's product must be available for purchase (E6, BR-INV-017).
 
@@ -72,6 +74,18 @@
 |---|---|---|
 | 1 | System | An `INVENTARIO` line names a product that is not available for purchase, read under the share lock the order takes on its products: `422` with `params.product` (its code) and `params.lineNo`, the first such line; nothing is saved. The form's picker offers only products for purchase (UC-INV-001's `purchasable=true`), so this answers a product turned off while the form was open. Submitting, reviewing and authorising the order check nothing more |
 
+**E7: A line without its account** (at Step 3, after E2 and E3) `PUR_LINE_ACCOUNT_REQUIRED` (BR-PUR-026)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A `GASTO` or `ACTIVO_FIJO` line names no account: `422` with `params.lineNo` (the first such line); nothing is saved |
+
+**E8: An account the line may not have** (at Step 3, after E2 and E3) `PUR_LINE_ACCOUNT_NOT_ALLOWED` (BR-PUR-026, BR-PAY-009, BR-AST-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An `INVENTARIO` line with an account (`params.reason` `NOT_FOR_INVENTORY`), a `GASTO` line whose account fails BR-PAY-009's test (a system role's, a subledger's, a bank's, an item's or a node's account or one in their groups: `EXPENSE_ACCOUNT`), an `ACTIVO_FIJO` line whose account is no active class's asset account (`ASSET_ACCOUNT`): `422` with `params.lineNo` and `params.reason`; an account or business line that does not exist or is inactive is E3's `REFERENCE_NOT_FOUND` or `REFERENCE_INACTIVE` on `lines[n].accountId` or `businessLineId` |
+
 #### Alternative Flows
 
 **A1: Save and submit** (at Step 1)
@@ -86,6 +100,8 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Changing a line's kind clears its product and description (as the prototype) |
+
+**A3: The budget hint** (at Step 1) (BR-REP-034, ADR-0029; web, B3 stage 4): with `budget_availability.read` or `budget.read`, the web asks UC-PUR-033 for the cells of the draft's lines and UC-REP-040 for each cell with an account, with the order's date month and the line's base (IVA credited out); beside the line it shows "Disponible Q…" and the state, and a notice when the line would leave the cell below zero or at or above the year's threshold. Saving, submitting and approving go on exactly as without it: nothing is stored on the order and nothing is refused because of a budget (R-24).
 
 #### API Endpoint
 
@@ -105,7 +121,7 @@
 
 **Sample Response** `201`, `Location: /api/v1/purchase-orders/{id}`, `ETag: "1"`: the order with `number` `OC-2026-000001`, `status` `BORRADOR`, `currency` `GTQ`, `total` 690000, `lineCount` 2, `approvalLevel` 2, `creator` the caller, `round` `null`, and its `lines` with `amount` 540000 and 150000.
 
-**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2, built), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2, built), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401)., `PUR_LINE_ACCOUNT_REQUIRED` (422), `PUR_LINE_ACCOUNT_NOT_ALLOWED` (422)
 
 #### Test Cases
 

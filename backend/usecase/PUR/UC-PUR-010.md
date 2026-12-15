@@ -17,7 +17,9 @@
 
 **Revision 12c, the waiting invoice (slice 12c stage 3, list approved by the user 2026-12-07; BR-PUR-004 as revised):** the pending is the line's quantity plus the authorised excess of its posted lines, minus what posted invoices bill and what waiting invoices hold, never below 0; each line also answers `heldQuantity`, and `invoicedQuantity` counts posted invoices only. An order whose lines are all held by waiting invoices is not listed. Tested by TC-PAY-003-40.
 
-**Rules:** BR-PUR-004, BR-PUR-005, BR-APR-005
+**Revision B3 (V270, T-BUD B3, the list approved 2026-12-14; ADR-0029, BR-PUR-026, BR-PUR-027, BR-REP-034):** each open order answers its `businessLine` and each open line its `account` (the order line's, null for `INVENTARIO` and for an order saved before B3) and its `cell` (BR-PUR-027), so the invoice that bills the order proposes the account and the business line (editable) and the web can ask the hint (UC-REP-040) with them.
+
+**Rules:** BR-PUR-004, BR-PUR-005, BR-APR-005, BR-PUR-026, BR-PUR-027
 
 **Prototype:** "Órdenes de compra disponibles para convertir" of `invoicesView` L7735, `openOrdersForSupplier` L7724, `pendingQty` L7720, `pendingAmount` L7721. Deliberate differences: rows of "Prototype parity" (here and in `UseCase-PAY.md`).
 

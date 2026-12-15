@@ -57,6 +57,12 @@ internal class PurPermissionCatalog : PermissionCatalog {
 internal enum class PurErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
+    /** BR-PUR-026: a `GASTO` or `ACTIVO_FIJO` line saved from V270 T-BUD B3 on names no account; `params.lineNo`. */
+    PUR_LINE_ACCOUNT_REQUIRED(422),
+
+    /** BR-PUR-026: the account a line names is not one its kind may have; `params.lineNo`, `params.reason`. */
+    PUR_LINE_ACCOUNT_NOT_ALLOWED(422),
+
     /** BR-PUR-002: only the creator of a draft changes, submits or cancels it. */
     PUR_NOT_DRAFT_CREATOR(403),
 

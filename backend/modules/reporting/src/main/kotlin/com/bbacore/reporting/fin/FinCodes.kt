@@ -26,6 +26,8 @@ internal enum class RepPermission(
     BUDGET_APPROVE(RepPermissions.BUDGET_APPROVE),
     BUDGET_CONFIGURE(RepPermissions.BUDGET_CONFIGURE),
     BUDGET_SEGMENT_PREPARE(RepPermissions.BUDGET_SEGMENT_PREPARE),
+    BUDGET_AVAILABILITY_READ(RepPermissions.BUDGET_AVAILABILITY_READ),
+    BUDGET_RESERVATION_CREATE(RepPermissions.BUDGET_RESERVATION_CREATE),
 }
 
 internal object RepPermissions {
@@ -41,6 +43,12 @@ internal object RepPermissions {
 
     /** A line manager prepares the segments of the business lines assigned to them (UC-REP-034, 035; BR-REP-030); V270, T-BUD B2. */
     const val BUDGET_SEGMENT_PREPARE = "budget_segment.prepare"
+
+    /** The available budget of a cell beside a document's line (UC-REP-040, BR-REP-034); V270, T-BUD B3. */
+    const val BUDGET_AVAILABILITY_READ = "budget_availability.read"
+
+    /** Reserve an amount on a budget cell and read or release one's own reservations (UC-REP-041..043, BR-REP-033); V270, T-BUD B3. */
+    const val BUDGET_RESERVATION_CREATE = "budget_reservation.create"
 }
 
 @Component
