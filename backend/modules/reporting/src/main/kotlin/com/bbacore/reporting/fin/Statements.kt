@@ -63,6 +63,9 @@ internal data class TrialBalanceResponse(
     val priorYearsResult: OpeningClosing,
     val totals: TrialBalanceTotals,
     val balanced: TrialBalanceChecks,
+    /** True when a dimension filter was applied (BR-FIN-016); absent from an unfiltered answer. */
+    @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    val filtered: Boolean = false,
 )
 
 /**
@@ -143,6 +146,11 @@ internal data class IncomeStatementResponse(
     /** True when a dimension filter was applied (BR-FIN-016); absent from an unfiltered answer. */
     @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
     val filtered: Boolean = false,
+    /**
+     * BR-FIN-019: the posting accounts under 612 with a debit or a credit in the range, each its debit less credit, in code order;
+     * they add up to the posting part of the "Gastos de operación (612)" named row. Filtered with the statement; no comparative.
+     */
+    val operatingExpenseAccounts: List<StatementRow> = emptyList(),
 )
 
 internal data class BalanceSheetResponse(
@@ -160,6 +168,9 @@ internal data class BalanceSheetResponse(
     /** Only when a comparative is asked (BR-FIN-010); absent from the answer otherwise. */
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val comparative: SheetComparative? = null,
+    /** True when a dimension filter was applied (BR-FIN-016); absent from an unfiltered answer. */
+    @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    val filtered: Boolean = false,
 )
 
 internal data class EquityChangesResponse(
@@ -185,15 +196,21 @@ internal data class EquityChangesResponse(
 internal class StatementService(
     private val data: FinData,
 ) {
-    /** UC-FIN-001: any two dates of one fiscal year (the controller checks). */
+    /**
+     * UC-FIN-001: any two dates of one fiscal year (the controller checks). Under a [filter] (BR-FIN-016) the lines it keeps: the
+     * closing entry's lines are left out (BR-FIN-015), so the "Cierre" columns are empty and the earlier years' result row is
+     * computed from the matching result lines.
+     */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun trialBalance(
         from: LocalDate,
         to: LocalDate,
         level: Int,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): TrialBalanceResponse {
+        data.requireExists(filter)
         val accounts = data.accountsByCode()
-        val balances = data.balancesBetween(from, to).map { it.withClosingBefore() }
+        val balances = data.balancesBetween(from, to, filter).map { if (filter.isEmpty) it.withClosingBefore() else it.operationsOnly() }
         val rows =
             balances
                 .groupBy { rollUp(it.account.code, level) }
@@ -252,6 +269,7 @@ internal class StatementService(
                     period = totals.debit == totals.credit,
                     closing = totals.closingDebit == totals.closingCredit,
                 ),
+            filtered = !filter.isEmpty,
         )
     }
 
@@ -338,6 +356,23 @@ internal class StatementService(
         val grossProfit = netSales - costOfSales.amount
         val operatingResult = grossProfit - operating.amount
         val result = operatingResult + otherIncome.amount + financialIncome.amount - financialExpenses.amount
+        val operatingAccounts =
+            balances
+                .filter {
+                    IncomeSection.of(
+                        it.account.code,
+                    ) == IncomeSection.OPERATING_EXPENSES &&
+                        it.account.code.startsWith(OPERATING_612)
+                }.filter { it.range.debit != 0L || it.range.credit != 0L }
+                .sortedBy { it.account.code }
+                .map {
+                    StatementRow(
+                        it.account.code,
+                        it.account.name,
+                        it.range.net,
+                        accounts[it.account.code]?.status ?: it.account.status,
+                    )
+                }
         return IncomeStatementResponse(
             from = from,
             to = to,
@@ -357,6 +392,7 @@ internal class StatementService(
                     computed("RESULT_BEFORE_TAX", result),
                 ),
             result = result,
+            operatingExpenseAccounts = operatingAccounts,
         )
     }
 
@@ -369,12 +405,30 @@ internal class StatementService(
         asOf: YearMonth,
         level: Int = DEFAULT_LEVEL,
         compareAsOf: YearMonth? = null,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): BalanceSheetResponse {
+        data.requireExists(filter)
         val accounts = data.accountsByCode()
-        val current = sheet(data.balances(asOf.year, 1, asOf.monthValue), accounts, asOf.toString(), level)
+
+        // Under a filter the closing lines are left out and the earlier years' result is computed (BR-FIN-015 revised).
+        fun sheetAt(month: YearMonth) =
+            sheetOf(
+                data
+                    .balances(
+                        month.year,
+                        1,
+                        month.monthValue,
+                        filter,
+                    ).map { if (filter.isEmpty) it.withClosing() else it.operationsOnly() },
+                accounts,
+                month.toString(),
+                level,
+            ).copy(filtered = !filter.isEmpty)
+        val current = sheetAt(asOf)
         if (compareAsOf == null) return current
+        // "Has data" is the stored counts' upper bound, as the filtered income statement's comparative (slice 18g).
         val hasData = data.hasLines(null, compareAsOf)
-        val other = sheet(data.balances(compareAsOf.year, 1, compareAsOf.monthValue), accounts, compareAsOf.toString(), level)
+        val other = sheetAt(compareAsOf)
         return current.copy(
             groups = compared(current.groups, other.groups, hasData),
             comparative =
@@ -454,7 +508,10 @@ internal class StatementService(
     ): EquityChangesResponse {
         data.requireExists(filter)
         val accounts = data.accountsByCode()
-        val balances = data.balances(from.year, from.monthValue, to.monthValue, filter).map { it.withClosingBefore() }
+        val balances =
+            data.balances(from.year, from.monthValue, to.monthValue, filter).map {
+                if (filter.isEmpty) it.withClosingBefore() else it.operationsOnly()
+            }
         val equity = balances.filter { it.account.family == "EQUITY" }
         val results = balances.filter { !it.account.carriesAcrossYears }
         val opening = equity.sumOf { -it.opening.net } + priorYearsResult(balances) + results.sumOf { -it.yearBefore.net }
@@ -561,6 +618,9 @@ internal class StatementService(
         internal const val FINANCIAL_EXPENSES = "6130101"
         internal const val FINANCIAL_INCOME = "6130102"
 
+        /** The prefix of the named row "Gastos de operación (612)" and of the breakdown under it (BR-FIN-017, BR-FIN-019). */
+        private const val OPERATING_612 = "612"
+
         private val BASIS = BigInteger.valueOf(10_000)
 
         /** BR-FIN-017's named rows of one section: the prefixes each takes by key, and the key of "the rest" when the section has one. */
@@ -578,7 +638,7 @@ internal class StatementService(
             mapOf(
                 IncomeSection.GROSS_SALES to NamedRows(listOf("GOODS_SALES" to "41101", "SERVICE_INCOME" to "41102"), "OTHER_SALES"),
                 IncomeSection.COST_OF_SALES to NamedRows(listOf("PRODUCT_COSTS" to "51101", "SERVICE_COSTS" to "51102"), "OTHER_COSTS"),
-                IncomeSection.OPERATING_EXPENSES to NamedRows(listOf("OPERATING_612" to "612"), "OTHER_EXPENSES"),
+                IncomeSection.OPERATING_EXPENSES to NamedRows(listOf("OPERATING_612" to OPERATING_612), "OTHER_EXPENSES"),
             )
 
         /** [amount] against [comparative] (BR-FIN-010); every figure null when the compared period has no data. */

@@ -1,5 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
-import { postEntry, today, voidEntry } from './support/api';
+import { type EntryJson, accountByCode, headers, postEntry, today, voidEntry } from './support/api';
 import { USERS, expireAccessToken, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 import { openMenuEntry } from './support/menu';
@@ -33,6 +33,41 @@ async function loadAll(page: Page): Promise<void> {
       expect(!(await more.isVisible()) || (await more.getByRole('button').isEnabled())).toBe(true);
     }).toPass();
   }
+}
+
+/** Picks the first branch of the dimension filter bar (the demo has branches) and waits until its panel is gone. */
+async function chooseFirstBranch(page: Page): Promise<void> {
+  await page.getByTestId('filter-branch').locator('mat-select').click();
+  await page.getByRole('option').nth(1).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+}
+
+/** Takes the branch filter away with "Todas". */
+async function clearBranch(page: Page): Promise<void> {
+  await page.getByTestId('filter-branch').locator('mat-select').click();
+  await page.getByRole('option', { name: 'Todas', exact: true }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+}
+
+/** The 612 account the breakdown spec posts to ("Comisiones" of the V41 chart), and a posting of 125.00 against the cash account. */
+const COMMISSIONS = '612010102';
+async function postCommission(page: Page, concept: string): Promise<EntryJson> {
+  const expense = await accountByCode(page, COMMISSIONS, 'EXPENSE');
+  const cash = await accountByCode(page, '111010101', 'ASSET');
+  const answer = await page.request.post('/api/v1/journal-entries', {
+    data: {
+      date: today(),
+      concept,
+      reference: null,
+      lines: [
+        { accountId: expense.id, description: null, debit: 12500, credit: 0 },
+        { accountId: cash.id, description: null, debit: 0, credit: 12500 }
+      ]
+    },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (!answer.ok()) throw new Error(`posting the commission answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as EntryJson;
 }
 
 test.describe('UC-FIN Books and financial statements', () => {
@@ -300,6 +335,118 @@ test.describe('UC-FIN Books and financial statements', () => {
     await page.getByRole('option', { name: 'Todas', exact: true }).click();
     await expect(page.getByTestId('filtered')).toHaveCount(0);
     await expect(page).not.toHaveURL(/sucursal=/);
+  });
+
+  test('TC-FIN-001-15 trial balance by dimension, with no warning of a mismatch', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await postEntry(page, `e2e balanza por sucursal ${Date.now()}`);
+    await openMenuEntry(page, 'trial-balance');
+    await expect(page.getByRole('heading', { name: 'Balanza de comprobación' })).toBeVisible();
+    await expect(page.getByTestId('trial-balance')).toBeVisible();
+    await expect(page.getByTestId('filtered')).toHaveCount(0);
+
+    // A branch narrows the figures to the lines that carry it: the answer says so, the choice is in the URL, and the lines of one
+    // branch are not expected to balance, so no warning of a mismatch is shown (BR-FIN-016).
+    await chooseFirstBranch(page);
+    await expect(page.getByTestId('filtered')).toContainText('Las cifras son las de las líneas');
+    await expect(page).toHaveURL(/sucursal=/);
+    await expect(page.getByTestId('unbalanced')).toHaveCount(0);
+    await expect(page.getByTestId('totals').or(page.locator('bba-empty-state'))).toBeVisible();
+    // A reload keeps the filter and the CSV carries it; "Todas" takes it away.
+    await page.reload();
+    await expect(page.getByTestId('filtered')).toBeVisible();
+    const download = page.waitForEvent('download');
+    const request = page.waitForRequest((r) => r.url().includes('/reports/trial-balance') && r.url().includes('branchId='));
+    await page.getByTestId('csv').getByRole('button').click();
+    expect((await download).suggestedFilename()).toMatch(/^balanza-/);
+    await request;
+    await clearBranch(page);
+    await expect(page.getByTestId('filtered')).toHaveCount(0);
+    await expect(page).not.toHaveURL(/sucursal=/);
+  });
+
+  test('TC-FIN-002-12 journal book by dimension, from its first page', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    const entry = await postEntry(page, `e2e libro por sucursal ${Date.now()}`);
+    await openMenuEntry(page, 'journal-book');
+    await expect(page.getByRole('heading', { name: 'Libro diario' })).toBeVisible();
+    await loadAll(page);
+    const posted = page.locator(`tbody[data-number="${entry.number}"]`);
+    await expect(posted.getByTestId('entry-sums')).toContainText('Sumas iguales');
+    await expect(page.getByTestId('filtered')).toHaveCount(0);
+
+    // The entry carries no branch, so a branch filter leaves it out; the lines that stay do not repeat the entry's sums.
+    await chooseFirstBranch(page);
+    await expect(page.getByTestId('filtered')).toContainText('Las cifras son las de las líneas');
+    await expect(page).toHaveURL(/sucursal=/);
+    await expect(page.getByTestId('entry-sums')).toHaveCount(0);
+    await loadAll(page);
+    await expect(posted).toHaveCount(0);
+    await expect(page.getByTestId('range-problem')).toHaveCount(0);
+
+    // A reload keeps the filter; "Todas" starts again from the first page with the entry back.
+    await page.reload();
+    await expect(page.getByTestId('filtered')).toBeVisible();
+    await clearBranch(page);
+    await expect(page.getByTestId('filtered')).toHaveCount(0);
+    await loadAll(page);
+    await expect(posted.getByTestId('entry-sums')).toBeVisible();
+  });
+
+  test('TC-FIN-005-12 balance sheet by dimension, with no warning of a difference', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await postEntry(page, `e2e balance por sucursal ${Date.now()}`);
+    await openMenuEntry(page, 'balance-sheet');
+    await expect(page.getByRole('heading', { name: 'Balance general' })).toBeVisible();
+    await expect(page.getByTestId('assets')).toBeVisible();
+    await expect(page.getByTestId('filtered')).toHaveCount(0);
+
+    await chooseFirstBranch(page);
+    await expect(page.getByTestId('filtered')).toContainText('Las cifras son las de las líneas');
+    await expect(page).toHaveURL(/sucursal=/);
+    // The lines of one branch need not balance: the sheet says it is filtered, not that it differs.
+    await expect(page.getByTestId('unbalanced')).toHaveCount(0);
+    await expect(page.getByTestId('assets').locator('tr[data-key="totalAssets"]')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('filtered')).toBeVisible();
+    await clearBranch(page);
+    await expect(page.getByTestId('filtered')).toHaveCount(0);
+    await expect(page).not.toHaveURL(/sucursal=/);
+  });
+
+  test('TC-FIN-004-16 income statement: the operating expense accounts, collapsed', async ({ page, browser }) => {
+    await signIn(page, USERS.admin);
+    const commission = await postCommission(page, `e2e comisiones ${Date.now()}`);
+    try {
+      await openMenuEntry(page, 'income-statement');
+      await expect(page.getByRole('heading', { name: 'Estado de resultados' })).toBeVisible();
+      const list = page.getByTestId('operating-accounts');
+      await expect(list).toBeVisible();
+      // Closed at first: only its summary shows.
+      await expect(list.getByTestId('operating-accounts-table')).toBeHidden();
+      await list.getByText('Ver cuentas de gastos de operación').click();
+      const table = list.getByTestId('operating-accounts-table');
+      await expect(table.locator('thead')).toContainText('N.º de cuenta');
+      await expect(table.locator('thead')).toContainText('Descripción de la cuenta');
+      await expect(table.locator('thead')).toContainText('Gasto del período');
+      const row = table.locator(`tr[data-code="${COMMISSIONS}"]`);
+      await expect(row).toContainText('Comisiones');
+      await expect(row).toContainText('125.00');
+      // Every row is a 612 account.
+      const codes = await table.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-code') ?? ''));
+      expect(codes.length).toBeGreaterThan(0);
+      expect(codes.every((code) => code.startsWith('612'))).toBe(true);
+
+      // The entry has no branch: a branch filter leaves its account out of the list.
+      await chooseFirstBranch(page);
+      await expect(page.getByTestId('filtered')).toBeVisible();
+      await expect(page.locator(`tr[data-code="${COMMISSIONS}"]`)).toHaveCount(0);
+      await clearBranch(page);
+      await expect(page.getByTestId('filtered')).toHaveCount(0);
+    } finally {
+      // Whoever posted an entry cannot void it (BR-APR-007): the finance manager does, so the 612 account nets to zero again.
+      await voidEntry(await personPage(browser, USERS.finance), commission);
+    }
   });
 
   test('TC-FIN-003-12 general ledger by branch, with its branch and business line columns', async ({ page }) => {
