@@ -152,10 +152,18 @@ test.describe('UC-REP-005 Board view of a year', () => {
       expect(monthly.preliminary).toBe(true);
       await expect(months.getByTestId('monthly-preliminary')).toHaveText('Preliminar');
       const monthsTable = await tableView(months);
-      expect(monthsTable.rows.map((row) => row.slice(1))).toEqual(
+      // With a version in force the budget's two series sit beside the figures they plan (net sales, budgeted net sales, result,
+      // budgeted result); other specs leave the current year with one, so the actual's columns are picked either way.
+      const actual = (cells: string[]) => (cells.length === 4 ? [cells[0], cells[2]] : cells);
+      expect(monthsTable.rows.map((row) => actual(row.slice(1)))).toEqual(
         monthly.months.map((item) => [amount(item.netSales), amount(item.result)])
       );
-      expect(monthsTable.total).toEqual(['Total', amount(card.netSales), amount(board.results.result)]);
+      expect(monthsTable.total).not.toBeNull();
+      expect([monthsTable.total![0], ...actual(monthsTable.total!.slice(1))]).toEqual([
+        'Total',
+        amount(card.netSales),
+        amount(board.results.result)
+      ]);
       await months.getByRole('button', { name: 'Ver gráfica' }).click();
 
       // "Ventas netas por región": a bar per row of the regions table, "Sin asignar" included, the largest net sales first, each
