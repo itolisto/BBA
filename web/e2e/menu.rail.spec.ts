@@ -349,13 +349,13 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
   }) => {
     await signIn(page, USERS.admin);
     await head(page, 'payroll').click();
-    const payroll = page.locator('[data-group="payroll"]');
+    const payroll = panel(page, 'payroll');
     await expect(payroll.locator('[data-menu="payroll"]')).toHaveText(/Elaboración de nómina/);
     await expect(payroll.locator('[data-menu="labour-files"]')).toHaveText(/Expedientes y sueldos/);
     await expect(payroll.locator('[data-menu="payroll-approvals"]')).toHaveText(/Autorizaciones/);
     await expect(payroll.locator('[data-menu="payroll-batches"]')).toHaveCount(0);
     await head(page, 'treasury').click();
-    await expect(page.locator('[data-group="treasury"] [data-menu="payroll-batches"]')).toHaveText(/Lotes de nómina/);
+    await expect(panel(page, 'treasury').locator('[data-menu="payroll-batches"]')).toHaveText(/Lotes de nómina/);
     await openMenuEntry(page, 'payroll-batches');
     await expect(page).toHaveURL(/\/nomina\/lotes/);
 
