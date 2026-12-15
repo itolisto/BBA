@@ -365,8 +365,10 @@ export class BudgetSegmentsPage implements OnInit {
       let segments = await firstValueFrom(this.api.listBudgetSegments({ query: { year } }));
       // The link of "Por atender" (UC-REP-004) names no year, and a segment may wait in any year the budget works in: with a status
       // asked and none in the current year, the nearest year that has one (the next ones first, then the earlier).
+      // Only when the URL names the status (the tray link): a plain open of "Aprobación" stays in the current year.
       const status = this.statusFilter();
-      if (!/^\d{4}$/.test(this.anio() ?? '') && status && !segments.items.some((item) => item.status === status)) {
+      const named = (SEGMENT_STATUSES as readonly string[]).includes(this.estado() ?? '');
+      if (!/^\d{4}$/.test(this.anio() ?? '') && named && status && !segments.items.some((item) => item.status === status)) {
         const current = year;
         for (const next of [1, 2, 3, 4, 5, -1, -2, -3].map((delta) => current + delta)) {
           const other = await firstValueFrom(this.api.listBudgetSegments({ query: { year: next } }));

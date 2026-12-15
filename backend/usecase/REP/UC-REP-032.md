@@ -2,7 +2,7 @@
 
 **Goal:** Anyone who prepares or approves the budget sees the year's segments and where each stands.
 
-**Description:** *V270, N-25 (T-BUD B2).* Lists the year's segments by number descending with their status, scope, creator and how many cells they name. A holder of `budget.read` sees all; a holder of `budget_segment.prepare` without it sees only the segments they created or saved, or that name a business line they manage (BR-REP-031). Unpaged: a year holds tens.
+**Description:** *V270, N-25 (T-BUD B2).* Lists the year's segments by number descending with their status, scope, creator and how many cells they name. A holder of `budget.read` or `budget.approve` sees all (an approver decides every segment); a holder of `budget_segment.prepare` without it sees only the segments they created or saved, or that name a business line they manage (BR-REP-031). Unpaged: a year holds tens.
 
 | Field | Value |
 |---|---|

@@ -52,6 +52,20 @@ class JournalPostingCostTest : AbstractApiTest() {
 
     @Test
     fun `posting and voiding at 1, 8 and 32 posters in a busy tenant, TC-DIM-001-09 bounded usage at volume`() {
+        // POSTING_COST_INDEX=1: measure the posting with the budget reader's parked index (T-BUD, ADR-0029, point 4; never a migration).
+        val withIndex = System.getenv("POSTING_COST_INDEX") == "1"
+        try {
+            measure(withIndex)
+        } finally {
+            if (withIndex) {
+                PostgresTestContainer.ownerConnection().use { c ->
+                    c.createStatement().use { st -> st.execute("DROP INDEX IF EXISTS journal_entry_line_result_idx") }
+                }
+            }
+        }
+    }
+
+    private fun measure(withIndex: Boolean) {
         val tenant = TestTenants.create()
         val region = TestDimensions.region(tenant, "01")
         val branch = TestDimensions.branch(tenant, region, "0101")
@@ -68,8 +82,6 @@ class JournalPostingCostTest : AbstractApiTest() {
                 LedgerSeed.VolumeDimensions(branch, costCenters, businessLine),
             )
         LedgerSeed.openYear(tenant, POSTING_YEAR)
-        // POSTING_COST_INDEX=1: measure the posting with the budget reader's parked index (T-BUD, ADR-0029, point 4; never a migration).
-        val withIndex = System.getenv("POSTING_COST_INDEX") == "1"
         if (withIndex) {
             PostgresTestContainer.ownerConnection().use { connection ->
                 connection.createStatement().use { st ->
@@ -259,13 +271,6 @@ class JournalPostingCostTest : AbstractApiTest() {
         )
         assertTrue(p95(times) < COUNT_BUDGET_MS, "the bounded count stays within 20% of the list budget (db/CLAUDE.md, rule 3)")
 
-        if (withIndex) {
-            PostgresTestContainer.ownerConnection().use {
-                it.createStatement().use { st ->
-                    st.execute("DROP INDEX journal_entry_line_result_idx")
-                }
-            }
-        }
         File(if (withIndex) "build/posting-cost-with-index.txt" else "build/posting-cost.txt").writeText(report.toString())
         println(report)
     }

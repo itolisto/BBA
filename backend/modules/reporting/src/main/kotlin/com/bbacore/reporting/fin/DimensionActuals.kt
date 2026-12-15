@@ -73,7 +73,8 @@ internal class DimensionActuals(
      * the grid and picks it, or asks for it in [scope] with the one account. An account with no line in a month has no cell.
      *
      * The statement reads the year's period ids first and aggregates the lines by `period_id = ANY(...)` before it joins anything, so
-     * the year is an index range of the lines and not a hash join with `accounting_period` over every line of the tenant.
+     * the year is a filter on the line itself and not a hash join with `accounting_period` over every line of the tenant. Without the
+     * parked `journal_entry_line_result_idx` that filter is still a sequential scan of the table (`UseCase-REP.md`, "Re-measured").
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun cells(
@@ -105,7 +106,8 @@ internal class DimensionActuals(
         if (families != null) statement = statement.param("families", SqlArrayValue("text", *families.sorted().toTypedArray()))
         statement = scope.bind(statement)
         // The grouping of a year (about 240 000 lines, 34 000 groups) spills a sort to disk at the default 4 MB and hashes in memory at
-        // 16 MB (recorded in UseCase-REP.md, "Volume plan"); the setting ends with the statement.
+        // 16 MB (recorded in UseCase-REP.md, "Volume plan"); it is set for the statement and put back to the default after it, so a
+        // caller that had set its own `work_mem` in the same transaction would lose it (none does).
         jdbc.sql("SET LOCAL work_mem = '$WORK_MEM'").update()
         val rows =
             filter

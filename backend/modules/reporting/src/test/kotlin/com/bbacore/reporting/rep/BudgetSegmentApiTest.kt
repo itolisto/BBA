@@ -272,6 +272,27 @@ class BudgetSegmentApiTest : BudgetApiBase() {
     }
 
     @Test
+    fun `TC-REP-035-09 a manager who sees part of a segment cannot replace its set, the cells they do not see being dropped`() {
+        val c = Company()
+        val mine = TestDimensions.businessLine(c.tenant, "01")
+        val other = TestDimensions.businessLine(c.tenant, "02")
+        c.force(Triple(SALARIES, mine, 1_000L), Triple(SALARIES, other, 500L))
+        val p = c.person(*preparer)
+        val m = c.person(*manager)
+        c.manage(mine, m)
+        val id = p.client.newSegment()
+        c.save(p, id, c.cell(SALARIES, mine, 2_000), c.cell(SALARIES, other, 900)).ok()
+        // The page shows the manager only their line's cell (UC-REP-033); a save of that set alone drops the other line's cell, which
+        // is not theirs to drop (BR-REP-030): refused, the segment unchanged. An unsettled choice, kept as built and reported.
+        c
+            .save(m, id, c.cell(SALARIES, mine, 2_500))
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.code").value("REP_BUDGET_LINE_NOT_MANAGED"))
+            .andExpect(jsonPath("$.params.businessLineId").value(other.toString()))
+        assertEquals(2, TestTenants.query(c.tenant, "SELECT 1 FROM budget_segment_line WHERE segment_id = ?", id).size)
+    }
+
+    @Test
     fun `TC-REP-035-03 no two open segments share a cell`() {
         val c = Company()
         val line = TestDimensions.businessLine(c.tenant, "01")
