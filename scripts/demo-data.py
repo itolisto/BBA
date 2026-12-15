@@ -950,6 +950,29 @@ def main():
         "year": TODAY.year, "month": TODAY.month, "cell": {"accountId": accounts["511010101"]},
         "amount": money(12000), "reference": o2["number"], "document": {"type": "PURCHASE_ORDER", "id": o2["id"]}})
     made["budget_reservation"] = (reservation["reference"], q(reservation["amount"]))
+    # V270 T-BUD B4 (UC-REP-044, UC-REP-045, UC-REP-013): next year's draft from this year's actual plus 5 %. The accountant reads the
+    # base (the actual by cell of the budgetable accounts, December averaged while it is open), simulates +5 % (500 basis points) over
+    # every month, stores nothing there, and saves the result as the lines of a new draft with the simulation's parameters beside it.
+    next_year = TODAY.year + 1
+    base = contador.get("/budget-years/%d/base" % next_year)
+    if base["items"]:
+        cells = [{k: item[k] for k in ("accountId", "costCenterId", "businessLineId", "months")} for item in base["items"]]
+        adjustment = {"kind": "PERCENT", "value": 500}
+        simulated = contador.post("/budget-simulations", {"year": next_year, "rows": cells, "adjustment": adjustment})
+        draft = contador.post("/budget-versions", {"year": next_year})
+        lines = []
+        for item in simulated["items"]:
+            line = {"accountId": item["accountId"], "annual": item["annual"], "months": item["months"]}
+            if item["costCenterId"]:
+                line["costCenterId"] = item["costCenterId"]
+            if item["businessLineId"]:
+                line["businessLineId"] = item["businessLineId"]
+            lines.append(line)
+        draft = contador.call("PUT", "/budget-versions/%s/lines" % draft["id"],
+                              {"lines": lines, "simulation": {"year": next_year, "adjustment": adjustment, "base": "ACTUAL_PREVIOUS_YEAR"}},
+                              etag=draft["version"])[0]
+        made["budget_goal_draft"] = (next_year, len(lines), q(simulated["totals"]["annual"]))
+        print("budget %d draft: %d cells from %d's actual plus 5%%, annual %s" % (next_year, len(lines), TODAY.year, q(simulated["totals"]["annual"])))
     print("budget %d: version %d approved, version %d waiting for the finance manager" % (TODAY.year, v1["number"], v2["number"]))
 
     # ---- 10. Files for the live imports -----------------------------------------------------------------------------
