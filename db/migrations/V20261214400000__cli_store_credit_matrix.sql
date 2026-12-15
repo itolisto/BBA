@@ -17,8 +17,7 @@
 --     before the new one APROBADA;
 --   - DESCARTADA and REEMPLAZADA are final; the number, the copy and the creator never change.
 --   The round is read by current_round_id. The subject type STORE_CREDIT_MATRIX is admitted by the approval engine's registration
---   migration (ADR-0017, amendment for T-AR; db/CLAUDE.md, "Migrations"), never restated here: until it runs no matrix can be
---   submitted. The tie is one way (ADR-0017, amendment 3): nothing of partners sits on approval_round.
+--   migration (ADR-0017 amendment 21; db/CLAUDE.md, "Migrations"), never restated here. The tie is one way (ADR-0017, amendment 3): nothing of partners sits on approval_round.
 -- store_credit_matrix_range: (tenant_id, matrix_id, row_no), the ceiling in cents (1 to 10^12) and the instalments of a first and a
 --   second purchase (1 to 120, V270 L28759). Written, changed and deleted only while its matrix is BORRADOR, under the matrix's row
 --   lock. The ceilings strictly increase with the row number and the rows are numbered 1..n without gaps (V270 L28758): a deferred
@@ -267,8 +266,8 @@ CREATE TRIGGER store_credit_matrix_range_guard_tg BEFORE INSERT OR UPDATE OR DEL
 CREATE TRIGGER store_credit_matrix_range_no_truncate_tg BEFORE TRUNCATE ON store_credit_matrix_range
   FOR EACH STATEMENT EXECUTE FUNCTION refuse_truncate();
 
--- BR-CLI-019: at commit, a matrix's ranges are numbered 1..n and their ceilings strictly increase (V270 L28758). It runs once per
--- matrix and statement-batch of changes (a whole replacement is one check), by a constraint trigger deferred to commit.
+-- BR-CLI-019: at commit, a matrix's ranges are numbered 1..n and their ceilings strictly increase (V270 L28758). A constraint trigger deferred to commit runs it for each row
+-- changed (at most 30 rows per matrix, so a whole replacement checks a few times; the check is idempotent).
 CREATE FUNCTION store_credit_matrix_range_check() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp

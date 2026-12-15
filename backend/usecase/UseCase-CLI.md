@@ -46,7 +46,7 @@ Other modules read a customer through `partners.api`, designed with 7b-1 (`UseCa
 
 Since slice 20b (designed 2026-12-11), for the contracts: `partners.api.CustomerContracts` (declared and implemented here: `line(id)` with its kind, dates, the contract's dates, project, frequency and branch and the customer's segment; `shareLine(id)` the same `FOR SHARE`; `linesByRef(customerCode, reference, number)` set-based, for payroll's attendance file; the lines and their rates in force on a date, for billing; readers `payroll` and `sales`) and `partners.api.ContractReferences` (declared here and implemented by `payroll`, its post assignments and attendance rows, and `sales`, its pre-invoices and sales: whether something names a contract or a line, and the end of a line's last billed period; asked under the customer's lock, as `inventory.api.ProductHistory` is asked before a kind change), and `partners.api.ContractServices` (declared here and implemented by `inventory`, which `partners` may not depend on: a new line's items read `FOR SHARE` with their kind and active flag, so UC-CLI-023 checks an active `SERVICIO`; `customer_contract_line.product_id` is a composite foreign key to `product`; with no implementation wired a new line is refused `NOT_SERVICE`, and `partners`' own tests wire a stub, as `purchasing`'s wire one for `FixedAssetIntake`).
 
-V270 build, slice A1 (designed 2026-12-14): `partners.api.StoreCreditMatrices` (declared and implemented here: `inForce(): MatrixInForce?` with the version's id, number and ranges, `null` while none is approved, and `byId(id)`; read by `sales` without a lock, because a version in force is never changed, only replaced by a newer one, and a plan keeps the version stamped on it). **Lock order:** the version `FOR NO KEY UPDATE`, then its round; at an approval, then the company's matrix lock and the version in force; a creation takes the company's transaction-level advisory lock, then the version in force `FOR SHARE`. A sale keeps its own lock order (`UseCase-SAL.md`). **Audit:** `store_credit_matrix.create`, `.update`, `.discard`, `.submit`, `.approve`, `.reject` (entity type `store_credit_matrix`).
+V270 build, slice A1 (built 2026-12-14): `partners.api.StoreCreditMatrices` (declared and implemented here: `inForce(): StoreCreditMatrix?` with the version's id, number and ranges, `null` while none is approved, and `byId(id)`; read by `sales` without a lock, because a version in force is never changed, only replaced by a newer one, and a plan keeps the version stamped on it). **Lock order:** the version `FOR NO KEY UPDATE`, then its round; at an approval, then the company's matrix lock and the version in force; a creation takes the company's transaction-level advisory lock, then the version in force `FOR SHARE`. A sale keeps its own lock order (`UseCase-SAL.md`). **Audit:** `store_credit_matrix.create`, `.update`, `.discard`, `.submit`, `.approve`, `.reject` (entity type `store_credit_matrix`).
 
 ### Open questions
 
@@ -341,16 +341,16 @@ Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the use
 | UC-CLI-023 | Implemented (backend and web, slice 20b, 2026-12-11) |
 | UC-CLI-024 | Implemented (backend and web, slice 20b, 2026-12-11) |
 | UC-CLI-025 | Implemented (backend and web, slice 20b, 2026-12-11) |
-| UC-CLI-026 | Designed 2026-12-14 (V270 A1) |
-| UC-CLI-027 | Designed 2026-12-14 (V270 A1) |
-| UC-CLI-028 | Designed 2026-12-14 (V270 A1) |
-| UC-CLI-029 | Designed 2026-12-14 (V270 A1) |
-| UC-CLI-030 | Designed 2026-12-14 (V270 A1) |
-| UC-CLI-031 | Designed 2026-12-14 (V270 A1) |
-| UC-CLI-032 | Designed 2026-12-14 (V270 A1) |
-| UC-CLI-033 | Designed 2026-12-14 (V270 A1) |
+| UC-CLI-026 | Implemented 2026-12-14 (V270 A1; backend and web) |
+| UC-CLI-027 | Implemented 2026-12-14 (V270 A1; backend and web) |
+| UC-CLI-028 | Implemented 2026-12-14 (V270 A1; backend and web) |
+| UC-CLI-029 | Implemented 2026-12-14 (V270 A1; backend and web) |
+| UC-CLI-030 | Implemented 2026-12-14 (V270 A1; backend and web) |
+| UC-CLI-031 | Implemented 2026-12-14 (V270 A1; backend and web) |
+| UC-CLI-032 | Implemented 2026-12-14 (V270 A1; backend and web) |
+| UC-CLI-033 | Implemented 2026-12-14 (V270 A1; backend and web) |
 
-V270 build, track T-AR, slice A1 (designed 2026-12-14, the user's approved list of the same day): UC-CLI-026..033, the store-credit matrix and its versions. Backend and web not built yet; `Designed` until they land. The slice also adds the migration `cli_store_credit_matrix`, `partners.api.StoreCreditMatrices` and the subject `STORE_CREDIT_MATRIX` (ADR-0017 amendment 21, registered by the orchestrator's registration migration).
+V270 build, track T-AR, slice A1 (designed 2026-12-14, the user's approved list of the same day): UC-CLI-026..033, the store-credit matrix and its versions. Built 2026-12-14 (backend and web; api tests TC-CLI-026-01..04, 027-01..04, 028-01..06, 029-02..05, 030-02..06, 031-01..02, 032-01..02, 033-01..02; e2e TC-CLI-029-01 and TC-CLI-030-01). The slice also adds the migration `cli_store_credit_matrix`, `partners.api.StoreCreditMatrices` and the subject `STORE_CREDIT_MATRIX` (ADR-0017 amendment 21, registered by the orchestrator's registration migration).
 
 Slice 20f (designed 2026-12-11 with the payroll text, BR-PRL-034) changes UC-CLI-001 and UC-CLI-002 (A3: the balance less live payroll deductions), with their test case under UC-SAL-047 (TC-SAL-047-03); their status above is unchanged until it is built.
 

@@ -657,6 +657,22 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'cash_flow_plan.read'),
   ('FIN_GER', 'cash_flow_plan.update');
 
+-- The store-credit matrix's codes (V270 build, track T-AR slice A1, the user's approved list of 2026-12-14; UC-CLI-026..033, UC-SAL-049):
+-- store_credit_matrix.prepare for ADMIN and COM_GER; store_credit_matrix.approve for ADMIN and FIN_GER (the submitter never approves,
+-- BR-APR-002); store_credit.read for ADMIN, COM_GER, FIN_GER, TESORERIA, CONTADOR, AUDITOR and RRHH. Its own statement.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('ADMIN', 'store_credit_matrix.prepare'),
+  ('ADMIN', 'store_credit_matrix.approve'),
+  ('ADMIN', 'store_credit.read'),
+  ('COM_GER', 'store_credit_matrix.prepare'),
+  ('COM_GER', 'store_credit.read'),
+  ('FIN_GER', 'store_credit_matrix.approve'),
+  ('FIN_GER', 'store_credit.read'),
+  ('TESORERIA', 'store_credit.read'),
+  ('CONTADOR', 'store_credit.read'),
+  ('AUDITOR', 'store_credit.read'),
+  ('RRHH', 'store_credit.read');
+
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$
 DECLARE

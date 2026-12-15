@@ -67,13 +67,30 @@ class StoreCreditMatrixReadApiTest : StoreCreditMatrixTestBase() {
         c.submitted(u, c.draft(u))
 
         assertEquals(listOf(1), a.client.get(path, "status" to "APROBADA").read<List<Int>>("$.items[*].number"))
-        assertEquals(listOf(3, 2), a.client.get(path, "status" to "EN_APROBACION", "status" to "DESCARTADA").read<List<Int>>("$.items[*].number"))
+        assertEquals(
+            listOf(3, 2),
+            a.client.get(path, "status" to "EN_APROBACION", "status" to "DESCARTADA").read<List<Int>>("$.items[*].number"),
+        )
         assertEquals(listOf(1, 2, 3), a.client.get(path, "sort" to "number").read<List<Int>>("$.items[*].number"))
-        a.client.get(path, "sort" to "status").andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("SORT_FIELD_INVALID"))
-        a.client.get(path, "status" to "X").andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("QUERY_PARAM_INVALID"))
-        a.client.get(path, "foo" to "1").andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("QUERY_PARAM_INVALID"))
-        c.person("customer.read").client.get(path).andExpect(status().isForbidden)
-            .andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN")).andExpect(jsonPath("$.params.permission").value("store_credit.read"))
+        a.client
+            .get(path, "sort" to "status")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("SORT_FIELD_INVALID"))
+        a.client
+            .get(path, "status" to "X")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("QUERY_PARAM_INVALID"))
+        a.client
+            .get(path, "foo" to "1")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("QUERY_PARAM_INVALID"))
+        c
+            .person("customer.read")
+            .client
+            .get(path)
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
+            .andExpect(jsonPath("$.params.permission").value("store_credit.read"))
     }
 
     @Test
@@ -82,7 +99,12 @@ class StoreCreditMatrixReadApiTest : StoreCreditMatrixTestBase() {
         val b = Company()
         a.draft(a.person(*preparer))
         val own = b.draft(b.person(*preparer))
-        val list = b.person("store_credit.read").client.get(path).andExpect(status().isOk)
+        val list =
+            b
+                .person("store_credit.read")
+                .client
+                .get(path)
+                .andExpect(status().isOk)
         assertEquals(listOf(own), list.read<List<String>>("$.items[*].id"))
         assertEquals(listOf(1), list.read<List<Int>>("$.items[*].number"))
     }
@@ -124,8 +146,18 @@ class StoreCreditMatrixReadApiTest : StoreCreditMatrixTestBase() {
         val a = Company()
         val id = a.draft(a.person(*preparer))
         val b = Company()
-        b.person("store_credit.read").client.get("$path/$id").andExpect(status().isNotFound)
-        a.person("customer.read").client.get("$path/$id").andExpect(status().isForbidden).andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
+        b
+            .person("store_credit.read")
+            .client
+            .get("$path/$id")
+            .andExpect(status().isNotFound)
+        a
+            .person(
+                "customer.read",
+            ).client
+            .get("$path/$id")
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
         val reader = a.person("store_credit.read")
         reader.client.get("$path/${UUID.randomUUID()}").andExpect(status().isNotFound)
         reader.client.get("$path/not-an-id").andExpect(status().isNotFound)

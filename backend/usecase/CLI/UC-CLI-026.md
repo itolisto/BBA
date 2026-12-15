@@ -62,7 +62,7 @@
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-CLI-026-01 | The versions | Version 1 approved then replaced, version 2 approved, version 3 in approval, version 4 discarded | `GET` | `200`, versions 4, 3, 2, 1 (default `-number`) | `inForce` 2 (`id`, `number`, `approvedAt`); each item's `status`, `basedOn`, `createdBy`, `approvedAt`, `supersededAt`, `discardedBy`, `discardedAt`, `inForce` (only version 2), `rangeCount` | api |
+| TC-CLI-026-01 | The versions | Version 1 approved then replaced, version 2 discarded, version 3 approved, version 4 in approval | `GET` | `200`, versions 4, 3, 2, 1 (default `-number`) | `inForce` 3 (`id`, `number`, `approvedAt`); each item's `status`, `basedOn`, `createdBy`, `approvedAt`, `supersededAt`, `discardedBy`, `discardedAt`, `inForce` (only version 3), `rangeCount` | api |
 | TC-CLI-026-02 | No version in force | A company with no matrix, then one with only a draft | `GET` | `200`, `inForce` `null`, `items` `[]`, then the draft alone | The draft's `inForce` `false` | api |
 | TC-CLI-026-03 | Filter, sort, parameters, permission | Versions in each state | `?status=APROBADA`; `?status=EN_APROBACION&status=BORRADOR`; `?sort=number`; `?sort=status`; `?status=X`; `?foo=1`; a user without `store_credit.read` | The version in force; the two; ascending by number; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID` ×2; `403 AUTH_FORBIDDEN` with `permission` `store_credit.read` | | api |
 | TC-CLI-026-04 | Tenant isolation | Versions in tenants A and B | `GET` as a user of B | B's versions only | | api |

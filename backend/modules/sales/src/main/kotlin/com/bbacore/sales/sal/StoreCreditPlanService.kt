@@ -17,7 +17,7 @@ import java.time.YearMonth
 import java.util.UUID
 
 /**
- * UC-SAL-003 A18 and UC-SAL-047 (V270 build, track T-AR, slice A1; BR-SAL-046): an associate's credit sale gets its store-credit plan
+ * UC-SAL-003 A20 and UC-SAL-049 (V270 build, track T-AR, slice A1; BR-SAL-046): an associate's credit sale gets its store-credit plan
  * written with it, and the plans per invoice are read. The matrix in force is read through `partners.api.StoreCreditMatrices`
  * without a lock; a sale keeps the version stamped on it. Plain SQL under the sale's own locks (the customer's lock is held).
  */
@@ -28,7 +28,7 @@ internal class StoreCreditPlanService(
     private val collections: SaleCollections,
     private val clock: Clock,
 ) {
-    // ---- UC-SAL-003 A18 -----------------------------------------------------------------------------------------------------------
+    // ---- UC-SAL-003 A20 -----------------------------------------------------------------------------------------------------------
 
     /**
      * The plan of a `SOCIO`'s credit sale, in the sale's transaction, after its lines are in: the split of its total into Abarrotes,
@@ -116,7 +116,7 @@ internal class StoreCreditPlanService(
             .query(Int::class.java)
             .single()
 
-    // ---- UC-SAL-047 ---------------------------------------------------------------------------------------------------------------
+    // ---- UC-SAL-049 ---------------------------------------------------------------------------------------------------------------
 
     fun currentMonth(): YearMonth = YearMonth.from(BusinessDate.today(clock))
 
@@ -150,8 +150,14 @@ internal class StoreCreditPlanService(
         val summary =
             StoreCreditPlansSummary(
                 plans = all.size,
-                groceriesDue = all.sumOf { item -> item.schedule.filter { it.group == StoreCreditPlanMath.AB && it.month == month.toString() }.sumOf { it.amount } },
-                souvenirsDue = all.sumOf { item -> item.schedule.filter { it.group == StoreCreditPlanMath.SO && it.month == month.toString() }.sumOf { it.amount } },
+                groceriesDue =
+                    all.sumOf { item ->
+                        item.schedule.filter { it.group == StoreCreditPlanMath.AB && it.month == month.toString() }.sumOf { it.amount }
+                    },
+                souvenirsDue =
+                    all.sumOf { item ->
+                        item.schedule.filter { it.group == StoreCreditPlanMath.SO && it.month == month.toString() }.sumOf { it.amount }
+                    },
                 pending = all.count { it.state == StoreCreditPlanState.SOUVENIRS_PENDIENTES },
             )
         val kept = all.filter { states.isEmpty() || it.state in states }
@@ -185,6 +191,7 @@ internal class StoreCreditPlanService(
         month: YearMonth,
     ): List<StoreCreditPlanItem> {
         if (ids.isEmpty()) return emptyList()
+
         class Row(
             val id: UUID,
             val number: String,
@@ -208,14 +215,18 @@ internal class StoreCreditPlanService(
             jdbc
                 .sql(
                     "SELECT s.id, s.number, s.sale_date, s.total, c.id AS customer_id, c.code, c.legal_name, c.employee_code, " +
-                        "q.groceries, q.souvenirs, q.other, q.turn, q.instalments, q.first_month, q.matrix_id, m.number AS matrix_number, " +
+                        "q.groceries, q.souvenirs, q.other, q.turn, q.instalments, q.first_month, q.matrix_id, " +
+                        "m.number AS matrix_number, " +
                         "q.version FROM sale s JOIN sale_store_credit q ON q.tenant_id = s.tenant_id AND q.sale_id = s.id " +
                         "JOIN customer c ON c.tenant_id = s.tenant_id AND c.id = s.customer_id " +
                         "LEFT JOIN store_credit_matrix m ON m.tenant_id = q.tenant_id AND m.id = q.matrix_id " +
                         "WHERE s.tenant_id = :tenant AND s.id = ANY(:ids) ORDER BY s.id",
                 ).param("tenant", TenantContext.require())
-                .param("ids", org.springframework.jdbc.support.SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
-                .query { rs, _ ->
+                .param(
+                    "ids",
+                    org.springframework.jdbc.support
+                        .SqlArrayValue("uuid", *ids.distinct().toTypedArray()),
+                ).query { rs, _ ->
                     Row(
                         rs.getObject("id", UUID::class.java),
                         rs.getString("number"),

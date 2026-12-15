@@ -12,7 +12,7 @@ import java.time.YearMonth
 import java.util.UUID
 
 /**
- * UC-SAL-003 A20 and UC-SAL-047 (V270 build, track T-AR slice A1; BR-SAL-046): an associate's credit sale stamps its store-credit plan with
+ * UC-SAL-003 A20 and UC-SAL-049 (V270 build, track T-AR slice A1; BR-SAL-046): an associate's credit sale stamps its store-credit plan with
  * the matrix version in force, the plans are listed, and the database's guard on the plan, broken as the owner role. Every person is
  * invented. The matrix's own versions are `partners`' test (TC-CLI-026..030): here a version is approved through its endpoints.
  */
@@ -46,6 +46,7 @@ class StoreCreditPlanApiTest : SaleTestBase() {
         val approver = signedIn(tenant, "store_credit.read", "store_credit_matrix.approve")
         val path = "/api/v1/store-credit-matrices"
         val id = preparer.post(path, null, key()).andExpect(status().isCreated).read<String>("$.id")
+
         fun version() = query("SELECT version FROM store_credit_matrix WHERE id = ?::uuid", id).single()["version"]!!
         if (ranges != null) preparer.put("$path/$id/ranges", ranges, "\"${version()}\"").andExpect(status().isOk)
         preparer.post("$path/$id/submit", null, ifMatch(version())).andExpect(status().isOk)
@@ -94,7 +95,14 @@ class StoreCreditPlanApiTest : SaleTestBase() {
         assertEquals(40_000L, plan["souvenirs"].long())
         assertEquals(20_000L, plan["other"].long())
         assertEquals(total, plan["groceries"].long() + plan["souvenirs"].long() + plan["other"].long())
-        assertEquals(YearMonth.from(c.today()).plusMonths(1).atDay(1).toString(), plan["first_month"].toString())
+        assertEquals(
+            YearMonth
+                .from(c.today())
+                .plusMonths(1)
+                .atDay(1)
+                .toString(),
+            plan["first_month"].toString(),
+        )
         assertEquals(1, plan["turn"].long().toInt())
         assertEquals(4, plan["instalments"].long().toInt(), "the first range, first purchase")
         assertEquals(UUID.fromString(matrix), plan["matrix_id"])
@@ -102,7 +110,12 @@ class StoreCreditPlanApiTest : SaleTestBase() {
 
         val institutional = c.issued(c.body(listOf(c.line(ab)), customer = c.customer()))
         assertNull(c.plan(institutional))
-        val cash = c.issue(c.body(listOf(c.line(so)), customer = socio, condition = "CONTADO")).andExpect(status().isCreated).read<String>("$.id")
+        val cash =
+            c
+                .issue(
+                    c.body(listOf(c.line(so)), customer = socio, condition = "CONTADO"),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
         assertNull(c.plan(cash))
     }
 
@@ -137,8 +150,12 @@ class StoreCreditPlanApiTest : SaleTestBase() {
         assertEquals(
             2,
             reader
-                .get("/api/v1/store-credit/plans", "month" to YearMonth.from(c.today()).plusMonths(1).toString(), "state" to "SOUVENIRS_PENDIENTES")
-                .read<Number>("$.summary.pending").toInt(),
+                .get(
+                    "/api/v1/store-credit/plans",
+                    "month" to YearMonth.from(c.today()).plusMonths(1).toString(),
+                    "state" to "SOUVENIRS_PENDIENTES",
+                ).read<Number>("$.summary.pending")
+                .toInt(),
         )
     }
 
@@ -157,20 +174,46 @@ class StoreCreditPlanApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-SAL-003-90 the split follows the sale's discount, and the first month the sale's date`() {
-        val c = plansCompany()
+    fun `TC-SAL-003-90 the split follows the sale's discount and the advance applied, and the first month the sale's date`() {
+        val c = company()
         c.matrixInForce()
         c.rates(socio = 500)
+        c.role("CUSTOMER_ADVANCES", "211020101")
         val ab = c.item(100_000, c.klass("AB"))
         val so = c.item(40_000, c.klass("SO"))
         val socio = c.customer(associate = true)
-        val sale = c.socioSale(socio, c.line(ab), c.line(so))
+        val advance =
+            c
+                .issue(
+                    c.body(
+                        listOf("""{"description":"Anticipo contrato 2027","amount":11200}"""),
+                        socio,
+                        "CONTADO",
+                        extra = """"kind":"ANTICIPO"""",
+                    ),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+        val sale =
+            c.socioSale(
+                socio,
+                c.line(ab),
+                c.line(so),
+                extra = """"advanceApplications":[{"advanceSaleId":"$advance","amount":11200}]""",
+            )
         val total = c.sale(sale).read<Number>("$.total").toLong()
         val plan = c.plan(sale)!!
-        assertTrue(total < 140_000, "the segment's 5 % came off: $total")
+        assertTrue(total < 133_000, "the segment's 5 % and the advance came off: $total")
         assertEquals(total, plan["groceries"].long() + plan["souvenirs"].long() + plan["other"].long())
         assertEquals(0L, plan["other"].long())
         assertTrue(plan["souvenirs"].long() < 40_000)
+        assertEquals(
+            YearMonth
+                .from(c.today())
+                .plusMonths(1)
+                .atDay(1)
+                .toString(),
+            plan["first_month"].toString(),
+        )
     }
 
     @Test
@@ -183,8 +226,14 @@ class StoreCreditPlanApiTest : SaleTestBase() {
         val sale = c.socioSale(socio, c.line(ab), c.line(so))
         c.socioSale(socio, c.line(so)) // the second purchase
         val pendingSale = c.socioSale(socio, c.line(so)) // the third: pending
-        val cash = c.issue(c.body(listOf(c.line(ab)), customer = socio, condition = "CONTADO")).andExpect(status().isCreated).read<String>("$.id")
+        val cash =
+            c
+                .issue(
+                    c.body(listOf(c.line(ab)), customer = socio, condition = "CONTADO"),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
         val other = c.customer()
+
         fun touch(set: String) = "UPDATE sale_store_credit SET $set, version = version + 1 WHERE sale_id = '$sale'"
         c.refused("never change", touch("groceries = groceries + 1"))
         c.refused("never change", touch("souvenirs = souvenirs - 1"))
@@ -203,7 +252,10 @@ class StoreCreditPlanApiTest : SaleTestBase() {
         )
         // Instalments on a plan with no Souvenirs; a pending plan set once, then never again.
         val groceriesOnly = c.socioSale(socio, c.line(ab))
-        c.refused("set once", "UPDATE sale_store_credit SET turn = 1, instalments = 4, version = version + 1 WHERE sale_id = '$groceriesOnly'")
+        c.refused(
+            "set once",
+            "UPDATE sale_store_credit SET turn = 1, instalments = 4, version = version + 1 WHERE sale_id = '$groceriesOnly'",
+        )
         c.refused("set once", "UPDATE sale_store_credit SET instalments = 3, version = version + 1 WHERE sale_id = '$sale'")
         val before = c.plan(pendingSale)!!
         assertNull(before["instalments"], "a pending plan")
@@ -212,6 +264,35 @@ class StoreCreditPlanApiTest : SaleTestBase() {
                 "version = version + 1 WHERE sale_id = '$pendingSale'",
         )
         c.refused("set once", "UPDATE sale_store_credit SET instalments = 6, version = version + 1 WHERE sale_id = '$pendingSale'")
+
+        // A pending plan (a fourth purchase): never stamped with a draft version, never a turn without a matrix; a plan written with
+        // instalments and no matrix is refused, while the instalments set by hand later (UC-SAL-054, slice A2) pass.
+        val fourth = c.socioSale(socio, c.line(so))
+        val draft =
+            signedIn(c.tenant, "store_credit_matrix.prepare")
+                .post("/api/v1/store-credit-matrices", null, key())
+                .andExpect(status().isCreated)
+                .read<String>("$.id")
+        c.refused(
+            "stamped is an approved version",
+            "UPDATE sale_store_credit SET turn = 1, instalments = 4, matrix_id = '$draft', version = version + 1 WHERE sale_id = '$fourth'",
+        )
+        c.refused(
+            "sale_store_credit_turn_matrix_ck",
+            "UPDATE sale_store_credit SET turn = 1, instalments = 4, version = version + 1 WHERE sale_id = '$fourth'",
+        )
+        c.refused(
+            "stamped with its matrix and instalments",
+            "ALTER TABLE sale_store_credit DISABLE TRIGGER sale_store_credit_no_delete_tg",
+            "DELETE FROM sale_store_credit WHERE sale_id = '$fourth'",
+            "ALTER TABLE sale_store_credit ENABLE TRIGGER sale_store_credit_no_delete_tg",
+            "INSERT INTO sale_store_credit (tenant_id, sale_id, customer_id, groceries, souvenirs, other, instalments, first_month, " +
+                "created_by) SELECT tenant_id, id, customer_id, 0, total, 0, 3, " +
+                "date_trunc('month', sale_date::timestamp)::date + interval '1 month', created_by FROM sale WHERE id = '$fourth'",
+        )
+        c.owner("UPDATE sale_store_credit SET instalments = 3, version = version + 1 WHERE sale_id = '$fourth'")
+        assertEquals(3, c.plan(fourth)!!["instalments"].long().toInt())
+        assertNull(c.plan(fourth)!!["matrix_id"])
     }
 
     @Test
@@ -228,10 +309,41 @@ class StoreCreditPlanApiTest : SaleTestBase() {
         assertEquals(4, next["instalments"].long().toInt())
     }
 
+    @Test
+    fun `TC-SAL-003-93 the migration's backfill classifies a sale as the plan does`() {
+        val c = plansCompany()
+        c.matrixInForce()
+        val ab = c.item(100_000, c.klass("AB"))
+        val so = c.item(40_000, c.klass("SO"))
+        val other = c.item(20_000, null)
+        val socio = c.customer(associate = true)
+        val sales =
+            listOf(
+                c.socioSale(socio, c.line(ab), c.line(so), c.line(other)),
+                c.socioSale(socio, c.line(other)),
+                c.socioSale(socio, c.line(so)),
+            )
+        // The backfill's SELECT, read from the migration (ADR-0013 lets the backend tests read ../db/migrations), run over the company's sales.
+        val migration = java.io.File("../db/migrations/V20261214400100__sal_sale_store_credit.sql").readText()
+        val select =
+            migration
+                .substringAfter(
+                    "INSERT INTO sale_store_credit (tenant_id, sale_id, customer_id, groceries, souvenirs, other, first_month, created_by)\n",
+                ).substringBefore(";")
+        assertTrue(select.startsWith("SELECT"), select)
+        val backfilled =
+            c.query(
+                "SELECT sale_id, groceries, souvenirs, other, first_month FROM ($select) x(tenant_id, sale_id, customer_id, groceries, souvenirs, other, first_month, created_by) ORDER BY sale_id",
+            )
+        val stored = c.query("SELECT sale_id, groceries, souvenirs, other, first_month FROM sale_store_credit ORDER BY sale_id")
+        assertEquals(sales.size, stored.size)
+        assertEquals(stored.map { it.mapValues { (_, v) -> v.toString() } }, backfilled.map { it.mapValues { (_, v) -> v.toString() } })
+    }
+
     // ---- UC-SAL-047 -----------------------------------------------------------------------------------------------------------------
 
     @Test
-    fun `TC-SAL-047-07 the plans and their schedule`() {
+    fun `TC-SAL-049-01 the plans and their schedule`() {
         val c = plansCompany()
         // One range up to Q2,000.00 with 3 instalments (the example's ranges would give 6 for Q1,000.01).
         c.matrixInForce("""{"ranges":[{"ceiling":200000,"firstPurchase":3,"secondPurchase":2}]}""")
@@ -260,7 +372,7 @@ class StoreCreditPlanApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-SAL-047-08 pending Souvenirs and the state filter`() {
+    fun `TC-SAL-049-02 pending Souvenirs and the state filter`() {
         val c = plansCompany()
         val so = c.item(40_000, c.klass("SO"))
         val ab = c.item(30_000, c.klass("AB"))
@@ -277,12 +389,15 @@ class StoreCreditPlanApiTest : SaleTestBase() {
         assertNull(item["instalments"])
         assertNull(item["matrix"])
         assertEquals(1, all.read<Number>("$.summary.pending").toInt())
-        assertEquals(1, reader.get("/api/v1/store-credit/plans", "month" to month, "state" to "SOUVENIRS_PENDIENTES").read<List<Any>>("$.items").size)
+        assertEquals(
+            1,
+            reader.get("/api/v1/store-credit/plans", "month" to month, "state" to "SOUVENIRS_PENDIENTES").read<List<Any>>("$.items").size,
+        )
         assertEquals(1, reader.get("/api/v1/store-credit/plans", "month" to month, "state" to "PROGRAMADA").read<List<Any>>("$.items").size)
     }
 
     @Test
-    fun `TC-SAL-047-09 the default month is the current one in Guatemala`() {
+    fun `TC-SAL-049-03 the default month is the current one in Guatemala`() {
         val c = plansCompany()
         c.matrixInForce()
         val ab = c.item(30_000, c.klass("AB"))
@@ -290,10 +405,21 @@ class StoreCreditPlanApiTest : SaleTestBase() {
         c.socioSale(socio, c.line(ab))
         val first = YearMonth.from(c.today()).plusMonths(1)
         // The sale's first month is next month: not yet listed this month, listed from then on.
-        assertEquals(0, c.reader().get("/api/v1/store-credit/plans").read<List<Any>>("$.items").size)
+        assertEquals(
+            0,
+            c
+                .reader()
+                .get("/api/v1/store-credit/plans")
+                .read<List<Any>>("$.items")
+                .size,
+        )
         assertEquals(
             1,
-            c.reader().get("/api/v1/store-credit/plans", "month" to first.toString()).read<List<Any>>("$.items").size,
+            c
+                .reader()
+                .get("/api/v1/store-credit/plans", "month" to first.toString())
+                .read<List<Any>>("$.items")
+                .size,
         )
         // 2027-01-01T03:00Z is still 2026-12-31 in Guatemala.
         clock.setTo(Instant.parse("2027-01-01T03:00:00Z"))
@@ -301,7 +427,7 @@ class StoreCreditPlanApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-SAL-047-10 sort, page, parameters and permission`() {
+    fun `TC-SAL-049-04 sort, page, parameters and permission`() {
         val c = plansCompany()
         c.matrixInForce()
         val ab = c.item(30_000, c.klass("AB"))
@@ -311,7 +437,13 @@ class StoreCreditPlanApiTest : SaleTestBase() {
         val reader = c.reader()
 
         fun names(vararg params: Pair<String, String>) =
-            reader.get("/api/v1/store-credit/plans", "month" to month, *params).andExpect(status().isOk).read<List<String>>("$.items[*].customer.legalName")
+            reader
+                .get(
+                    "/api/v1/store-credit/plans",
+                    "month" to month,
+                    *params,
+                ).andExpect(status().isOk)
+                .read<List<String>>("$.items[*].customer.legalName")
         assertEquals(listOf("Alfa, S.A.", "Mu, S.A.", "Zeta, S.A."), names())
         assertEquals(sales.size, names("sort" to "saleDate").size)
         assertEquals(listOf("Zeta, S.A.", "Mu, S.A.", "Alfa, S.A."), names("sort" to "-customer"))
@@ -323,12 +455,15 @@ class StoreCreditPlanApiTest : SaleTestBase() {
         for (bad in listOf("month" to "2027-13", "state" to "X", "customerId" to "x", "foo" to "1")) {
             reader.get("/api/v1/store-credit/plans", bad).expectError(400, "QUERY_PARAM_INVALID")
         }
-        c.accountant.get("/api/v1/store-credit/plans").andExpect(status().isForbidden)
-            .andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN")).andExpect(jsonPath("$.params.permission").value("store_credit.read"))
+        c.accountant
+            .get("/api/v1/store-credit/plans")
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
+            .andExpect(jsonPath("$.params.permission").value("store_credit.read"))
     }
 
     @Test
-    fun `TC-SAL-047-11 the customer filter and tenant isolation`() {
+    fun `TC-SAL-049-05 the customer filter and tenant isolation`() {
         val a = plansCompany()
         a.matrixInForce()
         val ab = a.item(30_000, a.klass("AB"))
@@ -342,13 +477,31 @@ class StoreCreditPlanApiTest : SaleTestBase() {
         b.socioSale(b.customer(associate = true), b.line(bab))
         val month = YearMonth.from(a.today()).plusMonths(1).toString()
 
-        assertEquals(2, a.reader().get("/api/v1/store-credit/plans", "month" to month).read<List<Any>>("$.items").size)
+        assertEquals(
+            2,
+            a
+                .reader()
+                .get("/api/v1/store-credit/plans", "month" to month)
+                .read<List<Any>>("$.items")
+                .size,
+        )
         val filtered = a.reader().get("/api/v1/store-credit/plans", "month" to month, "customerId" to one.toString())
         assertEquals(listOf(one.toString()), filtered.read<List<String>>("$.items[*].customer.id"))
         assertEquals(
             0,
-            b.reader().get("/api/v1/store-credit/plans", "month" to month, "customerId" to one.toString()).read<List<Any>>("$.items").size,
+            b
+                .reader()
+                .get("/api/v1/store-credit/plans", "month" to month, "customerId" to one.toString())
+                .read<List<Any>>("$.items")
+                .size,
         )
-        assertEquals(1, b.reader().get("/api/v1/store-credit/plans", "month" to month).read<List<Any>>("$.items").size)
+        assertEquals(
+            1,
+            b
+                .reader()
+                .get("/api/v1/store-credit/plans", "month" to month)
+                .read<List<Any>>("$.items")
+                .size,
+        )
     }
 }

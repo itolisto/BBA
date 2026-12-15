@@ -34,7 +34,8 @@ abstract class StoreCreditMatrixTestBase : AbstractApiTest() {
         fun row(
             id: String,
             columns: String,
-        ): Map<String, Any?> = TestTenants.query(tenant, "SELECT $columns FROM store_credit_matrix WHERE id = ?", UUID.fromString(id)).single()
+        ): Map<String, Any?> =
+            TestTenants.query(tenant, "SELECT $columns FROM store_credit_matrix WHERE id = ?", UUID.fromString(id)).single()
 
         fun version(id: String): Long = (row(id, "version")["version"] as Number).toLong()
 
@@ -57,7 +58,13 @@ abstract class StoreCreditMatrixTestBase : AbstractApiTest() {
         fun events(action: String) = auditEvents(tenant, action)
 
         /** UC-CLI-027 as [who]: a draft. */
-        fun draft(who: Person): String = createdBy(who).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isCreated).read("$.id")
+        fun draft(who: Person): String =
+            createdBy(who)
+                .andExpect(
+                    org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .status()
+                        .isCreated,
+                ).read("$.id")
 
         fun createdBy(who: Person): ResultActions = who.client.post(path, null, mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
 
@@ -74,7 +81,14 @@ abstract class StoreCreditMatrixTestBase : AbstractApiTest() {
             id: String,
             body: String,
             version: Long? = version(id),
-        ): ResultActions = if (version == null) who.client.put("$path/$id/ranges", body) else who.client.put("$path/$id/ranges", body, "\"$version\"")
+        ): ResultActions =
+            if (version ==
+                null
+            ) {
+                who.client.put("$path/$id/ranges", body)
+            } else {
+                who.client.put("$path/$id/ranges", body, "\"$version\"")
+            }
 
         /** [id] submitted by [by]. */
         fun submitted(
@@ -103,5 +117,8 @@ abstract class StoreCreditMatrixTestBase : AbstractApiTest() {
     protected fun <T> ResultActions.read(path: String): T = JsonPath.read(body(), path)
 
     protected fun ranges(vararg rows: Triple<Long, Int, Int>): String =
-        rows.joinToString(prefix = "{\"ranges\":[", postfix = "]}") { (c, f, s) -> "{\"ceiling\":$c,\"firstPurchase\":$f,\"secondPurchase\":$s}" }
+        rows.joinToString(
+            prefix = "{\"ranges\":[",
+            postfix = "]}",
+        ) { (c, f, s) -> "{\"ceiling\":$c,\"firstPurchase\":$f,\"secondPurchase\":$s}" }
 }

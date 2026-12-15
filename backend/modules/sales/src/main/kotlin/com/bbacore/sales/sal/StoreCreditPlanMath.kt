@@ -2,7 +2,7 @@ package com.bbacore.sales.sal
 
 import java.time.YearMonth
 
-/** One line of an associate's store-credit schedule (UC-SAL-047): [group] `AB` or `SO`, instalment [no] of [of], due in [month]. */
+/** One line of an associate's store-credit schedule (UC-SAL-049): [group] `AB` or `SO`, instalment [no] of [of], due in [month]. */
 internal data class ScheduledLine(
     val group: String,
     val no: Int,

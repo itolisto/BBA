@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RestController
 import java.time.YearMonth
 
-/** UC-SAL-047 (V270 build, T-AR A1): "Descuentos por planilla", the plans per invoice (BR-SAL-046). */
+/** UC-SAL-049 (V270 build, T-AR A1): "Descuentos por planilla", the plans per invoice (BR-SAL-046). */
 @RestController
 @Tag(name = "SAL")
 internal class StoreCreditController(
@@ -32,10 +32,22 @@ internal class StoreCreditController(
 
     @RequiresPermission(SalPermissions.STORE_CREDIT_READ)
     @GetMapping("/api/v1/store-credit/plans")
-    @Operation(operationId = "listStoreCreditPlans", summary = "UC-SAL-047: The store-credit plans per invoice")
+    @Operation(operationId = "listStoreCreditPlans", summary = "UC-SAL-049: The store-credit plans per invoice")
     @Parameter(name = MONTH, `in` = ParameterIn.QUERY, schema = Schema(type = "string", example = "2026-12"))
     @Parameter(name = STATE, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = StoreCreditPlanState::class)))
     @Parameter(name = CUSTOMER_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
+    @Parameter(
+        name = "size",
+        `in` = ParameterIn.QUERY,
+        schema = Schema(type = "integer", minimum = "1", maximum = "200", defaultValue = "50"),
+    )
+    @Parameter(
+        name = "sort",
+        `in` = ParameterIn.QUERY,
+        description = "`customer` (default) or `saleDate`, with `-` for descending",
+        schema = Schema(type = "string"),
+    )
     fun list(request: HttpServletRequest): StoreCreditPlansResponse {
         val list = plansSpec.parse(request.parameterMap)
         val months = list.filter(MONTH)

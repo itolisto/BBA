@@ -56,8 +56,9 @@ internal class StoreCreditMatrixService(
                 .list()
         val counts =
             jdbc
-                .sql("SELECT matrix_id, count(*) AS n FROM store_credit_matrix_range WHERE tenant_id = :tenant GROUP BY matrix_id ORDER BY matrix_id")
-                .param("tenant", tenant)
+                .sql(
+                    "SELECT matrix_id, count(*) AS n FROM store_credit_matrix_range WHERE tenant_id = :tenant GROUP BY matrix_id ORDER BY matrix_id",
+                ).param("tenant", tenant)
                 .query { rs, _ -> rs.getObject("matrix_id", UUID::class.java) to rs.getInt("n") }
                 .list()
                 .toMap()
@@ -180,7 +181,12 @@ internal class StoreCreditMatrixService(
             .param("id", id)
             .update()
         ranges.forEachIndexed { index, range ->
-            insertRange(tenant, id, index + 1, StoreCreditRangeValue(range.ceiling, range.firstPurchase.toInt(), range.secondPurchase.toInt()))
+            insertRange(
+                tenant,
+                id,
+                index + 1,
+                StoreCreditRangeValue(range.ceiling, range.firstPurchase.toInt(), range.secondPurchase.toInt()),
+            )
         }
         val updated =
             jdbc
@@ -210,7 +216,8 @@ internal class StoreCreditMatrixService(
                         "added" to maxOf(0, ranges.size - old.size),
                         "changed" to
                             ranges.zip(old).count { (new, was) ->
-                                new.ceiling != was.ceiling || new.firstPurchase.toInt() != was.first ||
+                                new.ceiling != was.ceiling ||
+                                    new.firstPurchase.toInt() != was.first ||
                                     new.secondPurchase.toInt() != was.second
                             },
                         "removed" to maxOf(0, old.size - ranges.size),
@@ -375,8 +382,10 @@ internal class StoreCreditMatrixService(
             val superseded =
                 jdbc
                     .sql(
-                        "UPDATE store_credit_matrix SET status = 'REEMPLAZADA', superseded_at = :now, updated_at = :now, updated_by = :user, " +
-                            "version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'APROBADA'",
+                        "UPDATE store_credit_matrix SET status = 'REEMPLAZADA', superseded_at = :now, updated_at = :now, " +
+                            "updated_by = :user, " +
+                            "version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version " +
+                            "AND status = 'APROBADA'",
                     ).param("now", now)
                     .param("user", session.userId)
                     .param("tenant", tenant)
@@ -521,7 +530,12 @@ internal class StoreCreditMatrixService(
                 ).param("tenant", tenant)
                 .param("id", row.id)
                 .query { rs, _ ->
-                    MatrixRangeResponse(rs.getInt("row_no"), rs.getLong("ceiling"), rs.getInt("first_purchase"), rs.getInt("second_purchase"))
+                    MatrixRangeResponse(
+                        rs.getInt("row_no"),
+                        rs.getLong("ceiling"),
+                        rs.getInt("first_purchase"),
+                        rs.getInt("second_purchase"),
+                    )
                 }.list()
         val basedOn =
             row.basedOnId?.let { based ->

@@ -112,14 +112,16 @@ describe('the rail catalogue against the real menu', () => {
 
   it('holds the customers, their balances, their approvals and the receipts in Cuentas por cobrar (ADR-0024 1g)', () => {
     const rail = buildRail(MENU, () => true, true);
-    // Slice 15c's `customer-notes` ("Notas de cargo y abono") closes the group, after the receipts.
+    // Slice 15c's `customer-notes` ("Notas de cargo y abono") follows the receipts; V270's slice A1 `payroll-deductions` ("Descuentos por
+    // planilla", `store_credit.read`) closes the group (T-UI places it among the rail's entries).
     expect(ids(rail, 'receivables')).toEqual([
       'customers',
       'receivables',
       'customer-approvals',
       'segment-discounts',
       'receipts',
-      'customer-notes'
+      'customer-notes',
+      'payroll-deductions'
     ]);
     expect(ids(rail, 'sales')).not.toContain('customers');
     expect(ids(rail, 'payables')[0]).toBe('suppliers');

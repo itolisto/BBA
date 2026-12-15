@@ -65,7 +65,7 @@ internal class StoreCreditMatrixController(
 
     @RequiresPermission(CliPermissions.STORE_CREDIT_READ)
     @GetMapping("$PATH/{id}")
-    @Operation(operationId = "getStoreCreditMatrix", summary = "UC-CLI-026: See a version of the store-credit matrix")
+    @Operation(operationId = "getStoreCreditMatrix", summary = "UC-CLI-031: See a version of the store-credit matrix")
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
     ): ResponseEntity<MatrixResponse> = answer(matrices.get(uuid(id)))
@@ -127,7 +127,7 @@ internal class StoreCreditMatrixController(
     @PostMapping("$PATH/{id}/discard")
     @Operation(
         operationId = "discardStoreCreditMatrix",
-        summary = "UC-CLI-028: Discard a draft (its creator with store_credit_matrix.prepare, or a holder of store_credit_matrix.approve)",
+        summary = "UC-CLI-032: Discard a draft (its creator with store_credit_matrix.prepare, or a holder of store_credit_matrix.approve)",
     )
     fun discard(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
@@ -172,7 +172,7 @@ internal class StoreCreditMatrixController(
     @PostMapping("$PATH/{id}/reject")
     @Operation(
         operationId = "rejectStoreCreditMatrix",
-        summary = "UC-CLI-030: Reject a version back to its creator with a reason (never by its submitter)",
+        summary = "UC-CLI-033: Reject a version back to its creator with a reason (never by its submitter)",
     )
     @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = MatrixRejectRequest::class))])
     fun reject(

@@ -979,7 +979,7 @@
             "type" : "array"
           },
           "subjectType" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE" ],
             "type" : "string"
           },
           "submitPermissions" : {
@@ -1010,7 +1010,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE" ],
             "type" : "string"
           }
         },
@@ -18026,6 +18026,326 @@
         "required" : [ "costOfSales", "goodsSales", "grossProfit", "netSales", "operatingExpenses", "operatingResult", "otherCosts", "productCost", "returnsAndDiscounts", "serviceCost", "servicesSales" ],
         "type" : "object"
       },
+      "MatrixInForceRef" : {
+        "description" : "The version in force, with the time its round closed",
+        "properties" : {
+          "approvedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "MatrixItem" : {
+        "description" : "UC-CLI-026: one version",
+        "properties" : {
+          "approvedAt" : {
+            "description" : "Its round's closing time, for APROBADA and REEMPLAZADA",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "basedOn" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MatrixRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/MatrixPersonRef"
+          },
+          "discardedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "discardedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MatrixPersonRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "inForce" : {
+            "description" : "True for the version in force (APROBADA)",
+            "type" : "boolean"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rangeCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "REEMPLAZADA", "DESCARTADA" ],
+            "type" : "string"
+          },
+          "supersededAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdAt", "createdBy", "id", "inForce", "number", "rangeCount", "status", "version" ],
+        "type" : "object"
+      },
+      "MatrixListResponse" : {
+        "description" : "UC-CLI-026: the versions, newest first",
+        "properties" : {
+          "inForce" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MatrixInForceRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MatrixItem"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "MatrixPersonRef" : {
+        "description" : "A user named by id",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
+      "MatrixRangeRequest" : {
+        "description" : "UC-CLI-028: one row of the set",
+        "properties" : {
+          "ceiling" : {
+            "description" : "Cents, 1 to 1 000 000 000 000, above the previous row's",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "firstPurchase" : {
+            "description" : "1 to 120",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "secondPurchase" : {
+            "description" : "1 to 120",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "ceiling", "firstPurchase", "secondPurchase" ],
+        "type" : "object"
+      },
+      "MatrixRangeResponse" : {
+        "description" : "UC-CLI-026: one row of a version",
+        "properties" : {
+          "ceiling" : {
+            "description" : "Cents: the Souvenirs amount up to which the row applies",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "firstPurchase" : {
+            "description" : "Monthly instalments of a first open purchase, 1 to 120",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rowNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "secondPurchase" : {
+            "description" : "Monthly instalments of a second open purchase, 1 to 120",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "ceiling", "firstPurchase", "rowNo", "secondPurchase" ],
+        "type" : "object"
+      },
+      "MatrixRangesRequest" : {
+        "description" : "UC-CLI-028: a draft's whole set of ranges",
+        "properties" : {
+          "ranges" : {
+            "description" : "1 to 30 rows, numbered by their order",
+            "items" : {
+              "$ref" : "#/components/schemas/MatrixRangeRequest"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "ranges" ],
+        "type" : "object"
+      },
+      "MatrixRef" : {
+        "description" : "A version named by its id and number",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "MatrixRejectRequest" : {
+        "description" : "UC-CLI-030: a rejection",
+        "properties" : {
+          "reason" : {
+            "description" : "Why, for the version's creator",
+            "maxLength" : 500,
+            "minLength" : 5,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "MatrixResponse" : {
+        "description" : "UC-CLI-026: a version of the matrix with its ranges and rounds",
+        "properties" : {
+          "approvedAt" : {
+            "description" : "Its round's closing time, for APROBADA and REEMPLAZADA",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "basedOn" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MatrixRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/MatrixPersonRef"
+          },
+          "discardedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "discardedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MatrixPersonRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "inForce" : {
+            "description" : "True for the version in force (APROBADA)",
+            "type" : "boolean"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "ranges" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MatrixRangeResponse"
+            },
+            "type" : "array"
+          },
+          "rounds" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MatrixRoundResponse"
+            },
+            "type" : "array"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "REEMPLAZADA", "DESCARTADA" ],
+            "type" : "string"
+          },
+          "supersededAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdAt", "createdBy", "id", "inForce", "number", "ranges", "rounds", "status", "version" ],
+        "type" : "object"
+      },
+      "MatrixRoundResponse" : {
+        "description" : "UC-CLI-026: one approval round of the version",
+        "properties" : {
+          "closedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "closedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reason" : {
+            "description" : "A rejection's reason",
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "description" : "OPEN, APPROVED, REJECTED",
+            "type" : "string"
+          },
+          "stepCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "submittedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id", "number", "status", "stepCount" ],
+        "type" : "object"
+      },
       "MeResponse" : {
         "properties" : {
           "permissions" : {
@@ -29678,6 +29998,209 @@
           }
         },
         "required" : [ "cells", "product", "quantity" ],
+        "type" : "object"
+      },
+      "StoreCreditPlanCustomer" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "description" : "The associate's employee code",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "legalName" ],
+        "type" : "object"
+      },
+      "StoreCreditPlanItem" : {
+        "properties" : {
+          "balance" : {
+            "description" : "Cents: the invoice's total less what receipts, abonos and credit notes took",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/StoreCreditPlanCustomer"
+          },
+          "dueInMonth" : {
+            "description" : "Cents: the lines due in the month asked",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "firstMonth" : {
+            "description" : "`YYYY-MM`: the month after the sale",
+            "type" : "string"
+          },
+          "groceries" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "instalments" : {
+            "description" : "The Souvenirs instalments (1 to 120); null while pending or when there are none",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "matrix" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/StoreCreditPlanMatrix"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "other" : {
+            "description" : "Cents: goods other than Abarrotes and Souvenirs, left to ordinary receipts",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sale" : {
+            "$ref" : "#/components/schemas/StoreCreditPlanSale"
+          },
+          "schedule" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditScheduleLine"
+            },
+            "type" : "array"
+          },
+          "souvenirs" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "state" : {
+            "enum" : [ "PROGRAMADA", "SOUVENIRS_PENDIENTES" ],
+            "type" : "string"
+          },
+          "turn" : {
+            "description" : "1 or 2; null while the Souvenirs are pending or there are none",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "version" : {
+            "description" : "The plan's version",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "balance", "customer", "dueInMonth", "firstMonth", "groceries", "other", "sale", "schedule", "souvenirs", "state", "version" ],
+        "type" : "object"
+      },
+      "StoreCreditPlanMatrix" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "StoreCreditPlanSale" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "saleDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "number", "saleDate", "total" ],
+        "type" : "object"
+      },
+      "StoreCreditPlansResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditPlanItem"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/StoreCreditPlansSummary"
+          }
+        },
+        "required" : [ "items", "month", "page", "summary" ],
+        "type" : "object"
+      },
+      "StoreCreditPlansSummary" : {
+        "properties" : {
+          "groceriesDue" : {
+            "description" : "Cents: Abarrotes due in the month",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pending" : {
+            "description" : "How many plans wait for their Souvenirs plan",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "plans" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "souvenirsDue" : {
+            "description" : "Cents: Souvenirs instalments due in the month",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "groceriesDue", "pending", "plans", "souvenirsDue" ],
+        "type" : "object"
+      },
+      "StoreCreditScheduleLine" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "group" : {
+            "description" : "AB (Abarrotes) or SO (Souvenirs)",
+            "type" : "string"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "no" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "of" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "group", "month", "no", "of" ],
         "type" : "object"
       },
       "SuggestionResponse" : {
@@ -52650,6 +53173,386 @@
         },
         "summary" : "UC-INV-011: Reject a stock transfer",
         "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/store-credit-matrices" : {
+      "get" : {
+        "operationId" : "listStoreCreditMatrices",
+        "parameters" : [ {
+          "description" : "One status",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "REEMPLAZADA", "DESCARTADA" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "`number`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-026: The store-credit matrix's versions",
+        "tags" : [ "CLI" ]
+      },
+      "post" : {
+        "operationId" : "createStoreCreditMatrix",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/JsonNode"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixResponse"
+                }
+              }
+            },
+            "description" : "The draft created",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-CLI-027: Create a draft of the store-credit matrix (a copy of the version in force, or V270's example)",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit-matrices/{id}" : {
+      "get" : {
+        "operationId" : "getStoreCreditMatrix",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-031: See a version of the store-credit matrix",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit-matrices/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveStoreCreditMatrix",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-030: Approve a version, which replaces the one in force (never by its submitter)",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit-matrices/{id}/discard" : {
+      "post" : {
+        "operationId" : "discardStoreCreditMatrix",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-032: Discard a draft (its creator with store_credit_matrix.prepare, or a holder of store_credit_matrix.approve)",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit-matrices/{id}/ranges" : {
+      "put" : {
+        "operationId" : "replaceStoreCreditMatrixRanges",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MatrixRangesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-028: Change a draft's ranges",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit-matrices/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectStoreCreditMatrix",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MatrixRejectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-033: Reject a version back to its creator with a reason (never by its submitter)",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit-matrices/{id}/submit" : {
+      "post" : {
+        "operationId" : "submitStoreCreditMatrix",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-029: Submit a draft for approval (its creator)",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit/plans" : {
+      "get" : {
+        "operationId" : "listStoreCreditPlans",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "example" : "2026-12",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "state",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PROGRAMADA", "SOUVENIRS_PENDIENTES" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`customer` (default) or `saleDate`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditPlansResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-049: The store-credit plans per invoice",
+        "tags" : [ "SAL" ]
       }
     },
     "/api/v1/supplier-credit-notes" : {

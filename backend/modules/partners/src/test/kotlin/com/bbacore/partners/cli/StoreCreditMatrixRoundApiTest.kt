@@ -33,7 +33,13 @@ class StoreCreditMatrixRoundApiTest : StoreCreditMatrixTestBase() {
         assertEquals(1, answer.read<Int>("$.rounds[0].stepCount"))
         assertEquals(u.id.toString(), answer.read<String>("$.rounds[0].submittedBy"))
         assertEquals(1, c.events("store_credit_matrix.submit").size)
-        c.put(u, id, ranges(Triple(100, 4, 2))).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("CLI_MATRIX_STATUS_INVALID"))
+        c
+            .put(
+                u,
+                id,
+                ranges(Triple(100, 4, 2)),
+            ).andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("CLI_MATRIX_STATUS_INVALID"))
     }
 
     @Test
@@ -43,12 +49,22 @@ class StoreCreditMatrixRoundApiTest : StoreCreditMatrixTestBase() {
         val v = c.person(*preparer)
         val empty = c.emptyDraft(u)
         c.act(v, empty, "submit").andExpect(status().isForbidden).andExpect(jsonPath("$.code").value("CLI_MATRIX_NOT_DRAFT_CREATOR"))
-        c.act(u, empty, "submit").andExpect(status().isUnprocessableContent).andExpect(jsonPath("$.code").value("CLI_MATRIX_RANGES_INVALID"))
-            .andExpect(jsonPath("$.params.row").value(0)).andExpect(jsonPath("$.params.reason").value("EMPTY"))
+        c
+            .act(
+                u,
+                empty,
+                "submit",
+            ).andExpect(status().isUnprocessableContent)
+            .andExpect(jsonPath("$.code").value("CLI_MATRIX_RANGES_INVALID"))
+            .andExpect(jsonPath("$.params.row").value(0))
+            .andExpect(jsonPath("$.params.reason").value("EMPTY"))
         assertNotNull(c.attempt("UPDATE store_credit_matrix SET status = 'EN_APROBACION', version = version + 1 WHERE id = '$empty'"))
         c.put(u, empty, ranges(Triple(100, 4, 2))).ok()
         c.submitted(u, empty)
-        c.act(u, empty, "submit").andExpect(status().isConflict).andExpect(jsonPath("$.code").value("CLI_MATRIX_STATUS_INVALID"))
+        c
+            .act(u, empty, "submit")
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("CLI_MATRIX_STATUS_INVALID"))
             .andExpect(jsonPath("$.params.status").value("EN_APROBACION"))
     }
 
@@ -76,7 +92,11 @@ class StoreCreditMatrixRoundApiTest : StoreCreditMatrixTestBase() {
         c.act(u, id, "submit", version = 99).andExpect(status().isPreconditionFailed)
         c.act(u, id, "submit", version = null).andExpect(status().isPreconditionRequired)
         c.act(c.person(*approver), id, "submit").andExpect(status().isForbidden).andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
-        Company().person(*preparer).client.post("$path/$id/submit", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isNotFound)
+        Company()
+            .person(*preparer)
+            .client
+            .post("$path/$id/submit", null, mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isNotFound)
     }
 
     // ---- UC-CLI-030 ---------------------------------------------------------------------------------------------------------------
@@ -86,8 +106,12 @@ class StoreCreditMatrixRoundApiTest : StoreCreditMatrixTestBase() {
         val c = Company()
         val u = c.person(*preparer, "store_credit_matrix.approve")
         val id = c.submitted(u, c.draft(u))
-        c.act(u, id, "approve").andExpect(status().isUnprocessableContent).andExpect(jsonPath("$.code").value("APR_SEGREGATION_OF_DUTIES"))
-            .andExpect(jsonPath("$.params.step").value("APPROVE")).andExpect(jsonPath("$.params.role").value("SUBMITTER"))
+        c
+            .act(u, id, "approve")
+            .andExpect(status().isUnprocessableContent)
+            .andExpect(jsonPath("$.code").value("APR_SEGREGATION_OF_DUTIES"))
+            .andExpect(jsonPath("$.params.step").value("APPROVE"))
+            .andExpect(jsonPath("$.params.role").value("SUBMITTER"))
         assertEquals("EN_APROBACION", c.status(id))
     }
 
@@ -122,7 +146,10 @@ class StoreCreditMatrixRoundApiTest : StoreCreditMatrixTestBase() {
         val u = c.person(*preparer)
         val a = c.person(*approver)
         val draft = c.draft(u)
-        c.act(a, draft, "approve").andExpect(status().isConflict).andExpect(jsonPath("$.code").value("CLI_MATRIX_STATUS_INVALID"))
+        c
+            .act(a, draft, "approve")
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("CLI_MATRIX_STATUS_INVALID"))
             .andExpect(jsonPath("$.params.status").value("BORRADOR"))
         c.act(u, draft, "discard").ok()
         c.act(a, draft, "approve").andExpect(status().isConflict).andExpect(jsonPath("$.params.status").value("DESCARTADA"))
@@ -139,7 +166,11 @@ class StoreCreditMatrixRoundApiTest : StoreCreditMatrixTestBase() {
         c.act(a, id, "approve", version = 99).andExpect(status().isPreconditionFailed)
         c.act(a, id, "approve", version = null).andExpect(status().isPreconditionRequired)
         c.act(c.person(*preparer), id, "approve").andExpect(status().isForbidden).andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
-        Company().person(*approver).client.post("$path/$id/approve", null, mapOf("If-Match" to "\"2\"")).andExpect(status().isNotFound)
+        Company()
+            .person(*approver)
+            .client
+            .post("$path/$id/approve", null, mapOf("If-Match" to "\"2\""))
+            .andExpect(status().isNotFound)
     }
 
     // ---- UC-CLI-033 ---------------------------------------------------------------------------------------------------------------
@@ -151,7 +182,14 @@ class StoreCreditMatrixRoundApiTest : StoreCreditMatrixTestBase() {
         val a = c.person(*approver)
         val id = c.submitted(u, c.draft(u))
         c.act(a, id, "reject", "{}").andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-        c.act(a, id, "reject", "{\"reason\":\"abc\"}").andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        c
+            .act(
+                a,
+                id,
+                "reject",
+                "{\"reason\":\"abc\"}",
+            ).andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
         val rejected = c.act(a, id, "reject", "{\"reason\":\"Revisar los rangos\"}").ok()
         assertEquals("BORRADOR", rejected.read<String>("$.status"))
         assertEquals("REJECTED", rejected.read<String>("$.rounds[0].status"))
@@ -171,16 +209,33 @@ class StoreCreditMatrixRoundApiTest : StoreCreditMatrixTestBase() {
         val a = c.person(*approver)
         val id = c.submitted(u, c.draft(u))
         val reason = "{\"reason\":\"Revisar los rangos\"}"
-        c.act(u, id, "reject", reason).andExpect(status().isUnprocessableContent).andExpect(jsonPath("$.code").value("APR_SEGREGATION_OF_DUTIES"))
-            .andExpect(jsonPath("$.params.step").value("REJECT")).andExpect(jsonPath("$.params.role").value("SUBMITTER"))
-        c.act(c.person(*preparer), id, "reject", reason).andExpect(status().isForbidden).andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
+        c
+            .act(
+                u,
+                id,
+                "reject",
+                reason,
+            ).andExpect(status().isUnprocessableContent)
+            .andExpect(jsonPath("$.code").value("APR_SEGREGATION_OF_DUTIES"))
+            .andExpect(jsonPath("$.params.step").value("REJECT"))
+            .andExpect(jsonPath("$.params.role").value("SUBMITTER"))
+        c
+            .act(
+                c.person(*preparer),
+                id,
+                "reject",
+                reason,
+            ).andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
         c.act(a, id, "reject", reason, version = 99).andExpect(status().isPreconditionFailed)
         c.act(a, id, "reject", reason, version = null).andExpect(status().isPreconditionRequired)
-        Company().person(*approver).client.post("$path/$id/reject", reason, mapOf("If-Match" to "\"2\"")).andExpect(status().isNotFound)
-        val draft = c.draft(c.person(*preparer))
-        // The first draft is still in approval: a second cannot exist, so the draft case uses the discarded copy of a rejected version.
-        assertNotNull(draft.takeIf { false } ?: id)
+        Company()
+            .person(*approver)
+            .client
+            .post("$path/$id/reject", reason, mapOf("If-Match" to "\"2\""))
+            .andExpect(status().isNotFound)
         c.act(a, id, "reject", reason).ok()
+        // Back in draft: a draft is not rejected.
         c.act(a, id, "reject", reason).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("CLI_MATRIX_STATUS_INVALID"))
     }
 }

@@ -28,7 +28,13 @@ class StoreCreditMatrixWriteApiTest : StoreCreditMatrixTestBase() {
         assertEquals(listOf(2, 3, 3, 3), answer.read<List<Int>>("$.ranges[*].secondPurchase"))
         val id = answer.read<String>("$.id")
         assertEquals("\"${c.version(id)}\"", answer.andReturn().response.getHeader("ETag"))
-        assertTrue(answer.andReturn().response.getHeader("Location")!!.endsWith("$path/$id"))
+        assertTrue(
+            answer
+                .andReturn()
+                .response
+                .getHeader("Location")!!
+                .endsWith("$path/$id"),
+        )
         val event = c.events("store_credit_matrix.create").single()
         assertTrue(event.after!!.contains("\"number\": 1") && event.after!!.contains("\"rangeCount\": 4"), event.after)
         assertEquals(u.id, event.actorId)
@@ -49,7 +55,13 @@ class StoreCreditMatrixWriteApiTest : StoreCreditMatrixTestBase() {
         assertEquals(listOf(3, 9), copy.read<List<Int>>("$.ranges[*].firstPurchase"))
         assertEquals(listOf(2, 4), copy.read<List<Int>>("$.ranges[*].secondPurchase"))
         c.act(u, copy.read("$.id"), "discard").ok()
-        assertEquals(3, u.client.post(path, null, key()).andExpect(status().isCreated).read<Int>("$.number"))
+        assertEquals(
+            3,
+            u.client
+                .post(path, null, key())
+                .andExpect(status().isCreated)
+                .read<Int>("$.number"),
+        )
     }
 
     @Test
@@ -57,10 +69,16 @@ class StoreCreditMatrixWriteApiTest : StoreCreditMatrixTestBase() {
         val c = Company()
         val u = c.person(*preparer)
         val draft = c.draft(u)
-        u.client.post(path, null, key()).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("CLI_MATRIX_OPEN"))
+        u.client
+            .post(path, null, key())
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("CLI_MATRIX_OPEN"))
             .andExpect(jsonPath("$.params.matrixId").value(draft))
         c.submitted(u, draft)
-        u.client.post(path, null, key()).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("CLI_MATRIX_OPEN"))
+        u.client
+            .post(path, null, key())
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("CLI_MATRIX_OPEN"))
             .andExpect(jsonPath("$.params.matrixId").value(draft))
 
         val free = Company()
@@ -68,7 +86,24 @@ class StoreCreditMatrixWriteApiTest : StoreCreditMatrixTestBase() {
         val two = free.person(*preparer)
         val pool = Executors.newFixedThreadPool(2)
         try {
-            val answers = pool.invokeAll(listOf(Callable { one.client.post(path, null, key()).andReturn().response.status }, Callable { two.client.post(path, null, key()).andReturn().response.status })).map { it.get() }
+            val answers =
+                pool
+                    .invokeAll(
+                        listOf(
+                            Callable {
+                                one.client
+                                    .post(path, null, key())
+                                    .andReturn()
+                                    .response.status
+                            },
+                            Callable {
+                                two.client
+                                    .post(path, null, key())
+                                    .andReturn()
+                                    .response.status
+                            },
+                        ),
+                    ).map { it.get() }
             assertEquals(listOf(201, 409), answers.sorted())
         } finally {
             pool.shutdown()
@@ -84,10 +119,27 @@ class StoreCreditMatrixWriteApiTest : StoreCreditMatrixTestBase() {
         val again = u.client.post(path, null, sameKey).andExpect(status().isCreated)
         assertEquals(first.read<String>("$.id"), again.read<String>("$.id"))
         assertEquals(1, c.events("store_credit_matrix.create").size)
-        u.client.post(path, null).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-        c.person("store_credit.read").client.post(path, null, key()).andExpect(status().isForbidden).andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
+        u.client
+            .post(path, null)
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        c
+            .person(
+                "store_credit.read",
+            ).client
+            .post(path, null, key())
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
         val b = Company()
-        assertEquals(1, b.person(*preparer).client.post(path, null, key()).andExpect(status().isCreated).read<Int>("$.number"))
+        assertEquals(
+            1,
+            b
+                .person(*preparer)
+                .client
+                .post(path, null, key())
+                .andExpect(status().isCreated)
+                .read<Int>("$.number"),
+        )
     }
 
     // ---- UC-CLI-028 ---------------------------------------------------------------------------------------------------------------
@@ -122,8 +174,12 @@ class StoreCreditMatrixWriteApiTest : StoreCreditMatrixTestBase() {
             row: Int,
             reason: String,
         ) {
-            c.put(u, id, body).andExpect(status().isUnprocessableContent).andExpect(jsonPath("$.code").value("CLI_MATRIX_RANGES_INVALID"))
-                .andExpect(jsonPath("$.params.row").value(row)).andExpect(jsonPath("$.params.reason").value(reason))
+            c
+                .put(u, id, body)
+                .andExpect(status().isUnprocessableContent)
+                .andExpect(jsonPath("$.code").value("CLI_MATRIX_RANGES_INVALID"))
+                .andExpect(jsonPath("$.params.row").value(row))
+                .andExpect(jsonPath("$.params.reason").value(reason))
         }
         refused("{\"ranges\":[]}", 0, "EMPTY")
         refused(ranges(Triple(0, 4, 2)), 1, "CEILING")
@@ -137,7 +193,14 @@ class StoreCreditMatrixWriteApiTest : StoreCreditMatrixTestBase() {
         refused(ranges(Triple(100, 4, 2), Triple(0, 0, 2)), 2, "CEILING")
         assertEquals(saved, c.rangeRows(id), "nothing is written on a refusal")
         val thirty = (1..30).map { Triple(it * 100L, 1, 120) }.toTypedArray()
-        assertEquals(30, c.put(u, id, ranges(*thirty)).ok().read<List<Any>>("$.ranges").size)
+        assertEquals(
+            30,
+            c
+                .put(u, id, ranges(*thirty))
+                .ok()
+                .read<List<Any>>("$.ranges")
+                .size,
+        )
         c.put(u, id, ranges(Triple(1, 1, 1), Triple(1_000_000_000_000, 120, 120))).ok()
     }
 
@@ -151,8 +214,12 @@ class StoreCreditMatrixWriteApiTest : StoreCreditMatrixTestBase() {
             body: String,
             field: String,
             code: String,
-        ) = c.put(u, id, body).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-            .andExpect(jsonPath("$.fieldErrors[0].field").value(field)).andExpect(jsonPath("$.fieldErrors[0].code").value(code))
+        ) = c
+            .put(u, id, body)
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+            .andExpect(jsonPath("$.fieldErrors[0].field").value(field))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value(code))
         invalid(ranges(*(1..31).map { Triple(it * 100L, 1, 1) }.toTypedArray()), "ranges", "TOO_LONG")
         invalid("{\"ranges\":[{\"ceiling\":\"x\",\"firstPurchase\":1,\"secondPurchase\":1}]}", "ranges[0].ceiling", "INVALID_FORMAT")
         invalid("{\"ranges\":[{\"ceiling\":1.5,\"firstPurchase\":1,\"secondPurchase\":1}]}", "ranges[0].ceiling", "INVALID_FORMAT")
@@ -173,7 +240,10 @@ class StoreCreditMatrixWriteApiTest : StoreCreditMatrixTestBase() {
         c.put(v, id, body).andExpect(status().isForbidden).andExpect(jsonPath("$.code").value("CLI_MATRIX_NOT_DRAFT_CREATOR"))
         c.put(c.person("store_credit.read"), id, body).andExpect(status().isForbidden).andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
         c.submitted(u, id)
-        c.put(u, id, body).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("CLI_MATRIX_STATUS_INVALID"))
+        c
+            .put(u, id, body)
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("CLI_MATRIX_STATUS_INVALID"))
             .andExpect(jsonPath("$.params.status").value("EN_APROBACION"))
         c.act(a, id, "approve").ok()
         c.put(u, id, body).andExpect(status().isConflict).andExpect(jsonPath("$.params.status").value("APROBADA"))
@@ -187,7 +257,11 @@ class StoreCreditMatrixWriteApiTest : StoreCreditMatrixTestBase() {
         val body = ranges(Triple(100, 4, 2))
         u.client.put("$path/$id/ranges", body, "\"99\"").andExpect(status().isPreconditionFailed)
         u.client.put("$path/$id/ranges", body).andExpect(status().isPreconditionRequired)
-        Company().person(*preparer).client.put("$path/$id/ranges", body, "\"1\"").andExpect(status().isNotFound)
+        Company()
+            .person(*preparer)
+            .client
+            .put("$path/$id/ranges", body, "\"1\"")
+            .andExpect(status().isNotFound)
     }
 
     // ---- UC-CLI-032 ---------------------------------------------------------------------------------------------------------------
@@ -220,12 +294,26 @@ class StoreCreditMatrixWriteApiTest : StoreCreditMatrixTestBase() {
         val approved = c.inForce(u, a)
         val inApproval = c.submitted(u, c.draft(u))
 
-        c.act(u, inApproval, "discard").andExpect(status().isConflict).andExpect(jsonPath("$.code").value("CLI_MATRIX_STATUS_INVALID"))
+        c
+            .act(u, inApproval, "discard")
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("CLI_MATRIX_STATUS_INVALID"))
             .andExpect(jsonPath("$.params.status").value("EN_APROBACION"))
         c.act(u, approved, "discard").andExpect(status().isConflict).andExpect(jsonPath("$.params.status").value("APROBADA"))
-        c.act(c.person("store_credit.read"), inApproval, "discard").andExpect(status().isForbidden).andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
+        c
+            .act(
+                c.person("store_credit.read"),
+                inApproval,
+                "discard",
+            ).andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"))
         c.act(u, inApproval, "discard", version = 99).andExpect(status().isPreconditionFailed)
         c.act(u, inApproval, "discard", version = null).andExpect(status().isPreconditionRequired)
-        Company().person(*preparer).client.post("$path/$inApproval/discard", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isNotFound)
+        Company()
+            .person(
+                *preparer,
+            ).client
+            .post("$path/$inApproval/discard", null, mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isNotFound)
     }
 }

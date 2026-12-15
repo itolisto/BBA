@@ -5,7 +5,7 @@ import java.util.UUID
 /**
  * The store-credit instalment matrix a credit sale of an associate is planned by (V270 build, track T-AR; BR-CLI-019, BR-CLI-020).
  * `partners` owns the versions and their approval (UC-CLI-026..030); `sales` reads the version in force when it stamps a plan
- * (UC-SAL-003 A18), without a lock: a version in force is never changed, only replaced by a newer one (a plan keeps the version
+ * (UC-SAL-003 A20), without a lock: a version in force is never changed, only replaced by a newer one (a plan keeps the version
  * stamped on it, BR-SAL-046). It joins the caller's transaction and reads under the request's tenant.
  */
 interface StoreCreditMatrices {

@@ -517,6 +517,7 @@
         "CUSTOMER_NOTE": "Notas de cliente por aprobar",
         "SALE_NOTE": "Notas de crédito de venta por aprobar",
         "IMPORT_CLOSE": "Cierres de importación por aprobar",
+        "STORE_CREDIT_MATRIX": "Matrices de cuotas por aprobar",
         "PAYROLL": "Planillas en aprobación"
       },
       "openedSince": "La más antigua desde el {{date}}",

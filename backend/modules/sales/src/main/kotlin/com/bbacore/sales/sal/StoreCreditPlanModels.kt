@@ -5,9 +5,9 @@ import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
 import java.util.UUID
 
-// UC-SAL-047 (T-AR A1): the plans per invoice of an associate's store credit (BR-SAL-046).
+// UC-SAL-049 (T-AR A1): the plans per invoice of an associate's store credit (BR-SAL-046).
 
-/** Where a plan stands (UC-SAL-047). */
+/** Where a plan stands (UC-SAL-049). */
 internal enum class StoreCreditPlanState {
     /** The Souvenirs have their instalments (or there are none) and the invoice's balance is open. */
     PROGRAMADA,
