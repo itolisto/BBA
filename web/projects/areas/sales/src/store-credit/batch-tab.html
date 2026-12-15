@@ -1,0 +1,411 @@
+<bba-card>
+  <bba-select
+    class="select"
+    data-testid="batch-month"
+    [label]="'sales.storeCredit.batch.month' | translate"
+    [control]="monthControl"
+    [options]="monthOptions()"
+  />
+</bba-card>
+
+@switch (preview().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'sales.storeCredit.batch.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="previewError()!" (retry)="reloadPreview()" />
+  }
+  @default {
+    @if (answer(); as data) {
+      @if (conflict()) {
+        <bba-banner tone="warning" data-testid="conflict-notice">{{ 'sales.storeCredit.batch.conflict' | translate }}</bba-banner>
+      }
+
+      <div class="tiles" data-testid="batch-summary">
+        <bba-kpi-tile
+          data-testid="tile-groceries"
+          [label]="'sales.storeCredit.batch.tiles.groceries' | translate"
+          [value]="'Q ' + money(data.totals.groceries)"
+        />
+        <bba-kpi-tile
+          data-testid="tile-souvenirs"
+          [label]="'sales.storeCredit.batch.tiles.souvenirs' | translate"
+          [value]="'Q ' + money(data.totals.souvenirs)"
+        />
+        <bba-kpi-tile
+          data-testid="tile-total"
+          [label]="'sales.storeCredit.batch.tiles.total' | translate"
+          [value]="'Q ' + money(data.totals.total)"
+        />
+        <bba-kpi-tile
+          data-testid="tile-associates"
+          [label]="'sales.storeCredit.batch.tiles.associates' | translate"
+          [value]="'' + data.totals.associates"
+        />
+      </div>
+      @if (arrears() > 0) {
+        <p class="note" data-testid="arrears-note">
+          {{ 'sales.storeCredit.batch.arrearsNote' | translate: { amount: money(arrears()) } }}
+        </p>
+      }
+
+      <!-- The batch of the month: its status, its file, its return and its application. -->
+      <bba-card [heading]="'sales.storeCredit.batch.card' | translate: { month: monthLabel() }">
+        @if (detailError(); as failed) {
+          <bba-error-state [error]="failed" [compact]="true" (retry)="reloadPreview()" />
+        } @else if (detail(); as batch) {
+          <div class="head">
+            <div class="tags">
+              <bba-status-tag data-testid="batch-status" [tone]="tone[batch.status]" [label]="statusLabel(batch.status)" />
+              <span class="text-secondary" data-testid="batch-emitted">
+                {{ 'sales.storeCredit.batch.emittedAt' | translate: { at: instant(batch.emittedAt) } }}
+              </span>
+            </div>
+            <div class="header-actions">
+              <bba-button
+                variant="outlined"
+                icon="download"
+                data-testid="download-batch"
+                [label]="'sales.storeCredit.batch.download' | translate"
+                [loading]="downloading()"
+                (clicked)="download(batch)"
+              />
+              @if (apply() !== 'hidden') {
+                <bba-button
+                  variant="filled"
+                  icon="payments"
+                  data-testid="apply-payment"
+                  [label]="'sales.storeCredit.batch.apply' | translate"
+                  [disabled]="apply() !== 'enabled'"
+                  (clicked)="openApply()"
+                />
+              }
+            </div>
+          </div>
+          @if (apply() === 'emitter') {
+            <p class="note" data-testid="apply-barred">{{ 'sales.storeCredit.batch.applyBarred' | translate }}</p>
+          } @else if (apply() === 'no-return') {
+            <p class="note" data-testid="apply-needs-return">{{ 'sales.storeCredit.batch.applyNeedsReturn' | translate }}</p>
+          }
+
+          @if (batch.status === 'EMITIDA' && canPrepare) {
+            <bba-file-upload
+              data-testid="return-upload"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              [extensions]="['.xlsx']"
+              [label]="'sales.storeCredit.batch.loadReturn' | translate"
+              [hint]="'sales.storeCredit.batch.loadReturnHint' | translate"
+              (fileChange)="pickReturn($event)"
+            />
+            @if (fileFailure(); as key) {
+              <p class="form-error" role="alert" data-testid="return-file-error">{{ key | translate }}</p>
+            }
+          }
+
+          @if (pending(); as file) {
+            <section class="pending" data-testid="return-preview" [attr.aria-label]="'sales.storeCredit.batch.returnPreview' | translate">
+              <h3 class="subheading">{{ 'sales.storeCredit.batch.returnPreviewOf' | translate: { name: file.name } }}</h3>
+              @if (file.problems.length > 0) {
+                <ul class="problems" data-testid="return-problems" role="alert">
+                  @for (problem of file.problems; track $index) {
+                    <li data-testid="return-problem" [attr.data-reason]="problem.reason">{{ problemText(problem) }}</li>
+                  }
+                </ul>
+              }
+              <ng-container
+                [ngTemplateOutlet]="linesTable"
+                [ngTemplateOutletContext]="{ lines: file.lines, total: file.total, testid: 'return-line' }"
+              />
+              <div class="header-actions">
+                <bba-button
+                  variant="filled"
+                  icon="upload"
+                  data-testid="send-return"
+                  [label]="'sales.storeCredit.batch.sendReturn' | translate"
+                  [loading]="sending()"
+                  [disabled]="file.problems.length > 0"
+                  (clicked)="sendReturn()"
+                />
+                <bba-button
+                  variant="text"
+                  [label]="'sales.storeCredit.batch.discardReturn' | translate"
+                  data-testid="discard-return"
+                  (clicked)="discardReturn()"
+                />
+              </div>
+            </section>
+          }
+          @if (returnFailure(); as failed) {
+            <p class="form-error" role="alert" data-testid="return-failure">{{ failed.key | translate: failed.params }}</p>
+          }
+
+          @if (returnedLines().length > 0 && !pending()) {
+            <section [attr.aria-label]="'sales.storeCredit.batch.returnLoaded' | translate">
+              <h3 class="subheading" data-testid="return-loaded">
+                {{ 'sales.storeCredit.batch.returnLoadedTotal' | translate: { total: money(batch.returnTotal ?? 0) } }}
+              </h3>
+              <ng-container
+                [ngTemplateOutlet]="linesTable"
+                [ngTemplateOutletContext]="{ lines: returnedLines(), total: batch.returnTotal, testid: 'loaded-line' }"
+              />
+            </section>
+          }
+
+          @if (batch.status === 'APLICADA') {
+            <section [attr.aria-label]="'sales.storeCredit.batch.receipts' | translate">
+              <h3 class="subheading">
+                {{
+                  'sales.storeCredit.batch.appliedOn'
+                    | translate
+                      : { date: batch.payDate ? date(batch.payDate) : '—', reference: batch.reference, total: money(batch.received ?? 0) }
+                }}
+              </h3>
+              <bba-table data-testid="batch-receipts" [label]="'sales.storeCredit.batch.receipts' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'sales.storeCredit.batch.receiptNumber' | translate }}</th>
+                    <th scope="col" class="num">{{ 'sales.storeCredit.batch.cols.total' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (receipt of batch.receipts; track receipt.receiptId) {
+                    <tr data-testid="receipt-row">
+                      <th scope="row" class="mono">
+                        @if (canOpenReceipt) {
+                          <a class="link" [routerLink]="['/ventas/cobros', receipt.receiptId]">{{ receipt.number }}</a>
+                        } @else {
+                          {{ receipt.number }}
+                        }
+                      </th>
+                      <td class="num">{{ money(receipt.amount) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </bba-table>
+            </section>
+          }
+        } @else {
+          <!-- No batch for the month: the preview is what would be sent. -->
+          <div class="head">
+            <span class="text-secondary" data-testid="batch-none">{{
+              'sales.storeCredit.batch.noBatch' | translate: { month: monthLabel() }
+            }}</span>
+            @if (canPrepare) {
+              <bba-button
+                variant="filled"
+                icon="description"
+                data-testid="emit-batch"
+                [label]="'sales.storeCredit.batch.emit.button' | translate"
+                [loading]="emitting()"
+                [disabled]="!data.canEmit"
+                (clicked)="emit()"
+              />
+            }
+          </div>
+          @if (!data.canEmit && canPrepare) {
+            <p class="note" data-testid="emit-barred">{{ 'sales.storeCredit.batch.cannotEmit' | translate }}</p>
+          }
+        }
+      </bba-card>
+
+      @if (data.associates.length === 0) {
+        <bba-empty-state
+          data-testid="batch-empty"
+          icon="payments"
+          [title]="'sales.storeCredit.batch.empty' | translate: { month: monthLabel() }"
+          [body]="'sales.storeCredit.batch.emptyBody' | translate"
+        />
+      } @else {
+        <bba-table data-testid="batch-associates" [label]="'sales.storeCredit.batch.associatesOf' | translate: { month: monthLabel() }">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'sales.storeCredit.batch.cols.sap' | translate }}</th>
+              <th scope="col">{{ 'sales.storeCredit.batch.cols.associate' | translate }}</th>
+              <th scope="col" class="num">{{ 'sales.storeCredit.batch.cols.groceries' | translate }}</th>
+              <th scope="col" class="num">{{ 'sales.storeCredit.batch.cols.souvenirs' | translate }}</th>
+              <th scope="col" class="num">{{ 'sales.storeCredit.batch.cols.total' | translate }}</th>
+              <th scope="col" class="num hide-sm">{{ 'sales.storeCredit.batch.cols.arrears' | translate }}</th>
+              <th scope="col" class="num hide-sm">{{ 'sales.storeCredit.batch.cols.invoices' | translate }}</th>
+              <th scope="col">
+                <span class="sr-only">{{ 'sales.storeCredit.batch.cols.ledger' | translate }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (associate of data.associates; track associate.customerId) {
+              <tr data-testid="associate-row" [attr.data-sap]="associate.employeeCode ?? associate.customerCode">
+                <td class="mono cell-nowrap">{{ associate.employeeCode ?? '—' }}</td>
+                <th scope="row">
+                  {{ associate.legalName }}
+                  <span class="sub mono">{{ associate.customerCode }}</span>
+                </th>
+                <td class="num" data-testid="associate-groceries">{{ money(associate.groceries) }}</td>
+                <td class="num" data-testid="associate-souvenirs">{{ money(associate.souvenirs) }}</td>
+                <td class="num strong" data-testid="associate-total">{{ money(associate.total) }}</td>
+                <td class="num hide-sm">{{ money(associate.arrears) }}</td>
+                <td class="num hide-sm">{{ associate.lineCount }}</td>
+                <td class="actions">
+                  <a
+                    class="link"
+                    data-testid="associate-ledger"
+                    [routerLink]="[]"
+                    [queryParams]="{ vista: 'cedula', cliente: associate.customerId, mes: month() === monthOfToday ? null : month() }"
+                    >{{ 'sales.storeCredit.batch.openLedger' | translate }}</a
+                  >
+                </td>
+              </tr>
+            }
+          </tbody>
+        </bba-table>
+      }
+
+      @if (data.holds.length > 0) {
+        <details class="holds" data-testid="holds" open>
+          <summary>{{ 'sales.storeCredit.batch.holds' | translate: { count: data.holds.length } }}</summary>
+          <p class="note">{{ 'sales.storeCredit.batch.holdsNote' | translate }}</p>
+          <bba-table data-testid="holds-table" [label]="'sales.storeCredit.batch.holdsTable' | translate">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'sales.storeCredit.batch.holdCols.sale' | translate }}</th>
+                <th scope="col">{{ 'sales.storeCredit.batch.holdCols.associate' | translate }}</th>
+                <th scope="col">{{ 'sales.storeCredit.batch.holdCols.reasons' | translate }}</th>
+                <th scope="col" class="hide-sm">{{ 'sales.storeCredit.batch.holdCols.part' | translate }}</th>
+                <th scope="col">
+                  <span class="sr-only">{{ 'sales.storeCredit.batch.holdCols.action' | translate }}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (hold of data.holds; track hold.saleId) {
+                <tr data-testid="hold-row" [attr.data-sale]="hold.saleNumber">
+                  <th scope="row" class="mono cell-nowrap">{{ hold.saleNumber }}</th>
+                  <td class="mono cell-nowrap">{{ hold.customerCode }}</td>
+                  <td>
+                    <span class="tags">
+                      @for (reason of hold.reasons; track reason) {
+                        <bba-status-tag tone="warning" [label]="reasonLabel(reason)" />
+                      }
+                    </span>
+                  </td>
+                  <td class="hide-sm">{{ partLabel(hold.part) }}</td>
+                  <td class="actions">
+                    @if (canReconcile(hold)) {
+                      <bba-button
+                        variant="outlined"
+                        size="sm"
+                        icon="rule"
+                        data-testid="reconcile-hold"
+                        [label]="'sales.storeCredit.batch.reconcile' | translate"
+                        (clicked)="openReconcile(hold)"
+                      />
+                    } @else if (!hold.liftable) {
+                      <span class="text-secondary text-caption">{{ 'sales.storeCredit.batch.notLiftable' | translate }}</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </bba-table>
+        </details>
+      }
+    }
+  }
+}
+
+<!-- The history of the batches, newest month first, filtered by status. -->
+<bba-card [heading]="'sales.storeCredit.batch.history' | translate">
+  <div class="head">
+    <bba-select
+      class="select"
+      data-testid="history-status"
+      [label]="'sales.storeCredit.batch.historyStatus' | translate"
+      [control]="statusControl"
+      [options]="statusOptions"
+      [emptyLabel]="'sales.storeCredit.batch.allStatuses' | translate"
+    />
+  </div>
+  @switch (history().state) {
+    @case ('loading') {
+      <bba-spinner [label]="'sales.storeCredit.batch.historyLoading' | translate" />
+    }
+    @case ('error') {
+      <bba-error-state [error]="historyError()!" (retry)="reloadHistory()" />
+    }
+    @default {
+      @if (historyItems().length === 0) {
+        <bba-empty-state
+          data-testid="history-empty"
+          icon="history"
+          [variant]="statuses().length > 0 ? 'filtered' : 'default'"
+          [title]="
+            (statuses().length > 0 ? 'sales.storeCredit.batch.historyEmptyFiltered' : 'sales.storeCredit.batch.historyEmpty') | translate
+          "
+          (clearFilters)="clearStatus()"
+        />
+      } @else {
+        <bba-table data-testid="batch-history" [label]="'sales.storeCredit.batch.history' | translate">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'sales.storeCredit.batch.historyCols.month' | translate }}</th>
+              <th scope="col">{{ 'sales.storeCredit.batch.historyCols.status' | translate }}</th>
+              <th scope="col" class="num">{{ 'sales.storeCredit.batch.cols.total' | translate }}</th>
+              <th scope="col" class="num hide-sm">{{ 'sales.storeCredit.batch.tiles.associates' | translate }}</th>
+              <th scope="col" class="hide-sm">{{ 'sales.storeCredit.batch.historyCols.emitted' | translate }}</th>
+              <th scope="col" class="hide-xs">{{ 'sales.storeCredit.batch.historyCols.applied' | translate }}</th>
+              <th scope="col" class="num hide-xs">{{ 'sales.storeCredit.batch.historyCols.received' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of historyItems(); track item.id) {
+              <tr data-testid="history-row" [attr.data-month]="item.month" [attr.data-status]="item.status">
+                <th scope="row">
+                  <a
+                    class="link"
+                    data-testid="history-open"
+                    [routerLink]="[]"
+                    [queryParams]="{ mes: item.month }"
+                    queryParamsHandling="merge"
+                    >{{ monthShown(item.month) }}</a
+                  >
+                </th>
+                <td><bba-status-tag [tone]="tone[item.status]" [label]="statusLabel(item.status)" /></td>
+                <td class="num">{{ money(item.total) }}</td>
+                <td class="num hide-sm">{{ item.associateCount }}</td>
+                <td class="cell-nowrap hide-sm">{{ instant(item.emittedAt) }}</td>
+                <td class="cell-nowrap hide-xs">{{ item.appliedAt ? instant(item.appliedAt) : '—' }}</td>
+                <td class="num hide-xs">{{ item.received === null || item.received === undefined ? '—' : money(item.received) }}</td>
+              </tr>
+            }
+          </tbody>
+        </bba-table>
+      }
+    }
+  }
+</bba-card>
+
+<!-- One table of associates against what was sent and returned, for the file waiting to be sent and the return already loaded. -->
+<ng-template #linesTable let-lines="lines" let-total="total" let-testid="testid">
+  <bba-table [attr.data-testid]="testid + 's'" [label]="'sales.storeCredit.batch.returnTable' | translate">
+    <thead>
+      <tr>
+        <th scope="col">{{ 'sales.storeCredit.batch.cols.sap' | translate }}</th>
+        <th scope="col">{{ 'sales.storeCredit.batch.cols.associate' | translate }}</th>
+        <th scope="col" class="num">{{ 'sales.storeCredit.batch.cols.sent' | translate }}</th>
+        <th scope="col" class="num">{{ 'sales.storeCredit.batch.cols.returned' | translate }}</th>
+        <th scope="col" class="num">{{ 'sales.storeCredit.batch.cols.shortfall' | translate }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (line of lines; track line.customerCode) {
+        <tr [attr.data-testid]="testid" [attr.data-sap]="line.sap" [attr.data-shortfall]="line.shortfall">
+          <td class="mono cell-nowrap">{{ line.sap }}</td>
+          <th scope="row">{{ line.legalName }}</th>
+          <td class="num">{{ money(line.sentGroceries + line.sentSouvenirs) }}</td>
+          <td class="num">{{ money(line.returnedGroceries + line.returnedSouvenirs) }}</td>
+          <td class="num" [class.short]="line.shortfall > 0">{{ money(line.shortfall) }}</td>
+        </tr>
+      }
+    </tbody>
+  </bba-table>
+  <p class="note" data-testid="return-total">{{ 'sales.storeCredit.batch.returnTotal' | translate: { total: money(total ?? 0) } }}</p>
+</ng-template>

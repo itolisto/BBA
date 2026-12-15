@@ -229,6 +229,13 @@ enum class DocumentType(
      * BR-JRN-016 as widened; the proof is the migration `sal_sale_note`). Voided by UC-SAL-041.
      */
     SALE_NOTE(PostingOrigin.SALES, copiesCredits = true),
+
+    /**
+     * A store-credit batch to RR.HH. (UC-SAL-053, slice A2): posts no entry itself (its receipts post theirs as UC-SAL-009's receipts
+     * do, `receipt.store_credit_batch_id`); the document type exists only as the holder of the batch's one bank-reference claim
+     * (BR-TRE-018, `bank_reference_document_kind_ck`: `STORE_CREDIT_BATCH` / `TRANSFERENCIA`).
+     */
+    STORE_CREDIT_BATCH(PostingOrigin.SALES),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */

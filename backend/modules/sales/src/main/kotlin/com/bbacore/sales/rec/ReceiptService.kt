@@ -243,8 +243,27 @@ internal class ReceiptService(
     fun record(
         command: ReceiptCommand,
         session: CurrentSession,
+    ): ReceiptResponse = recordIn(command, session, null)
+
+    /**
+     * Slice A2 (UC-SAL-056, BR-SAL-048, BR-TRE-018): one receipt of a store-credit batch's application, in the transaction of the
+     * application. The batch holds the reference's one claim, so the receipt claims none.
+     * Everything else is UC-SAL-009's: the sales' balances, the entry, the number.
+     */
+    @Transactional
+    fun recordForBatch(
+        command: ReceiptCommand,
+        batchId: UUID,
+        session: CurrentSession,
+    ): ReceiptResponse = recordIn(command, session, batchId)
+
+    private fun recordIn(
+        command: ReceiptCommand,
+        session: CurrentSession,
+        batchId: UUID?,
     ): ReceiptResponse {
-        // Step 3, E4 (BR-SAL-018): a bank form needs the treasury's bank.read as well, decided here before any lock.
+        // Step 3, E4 (BR-SAL-018): a bank form needs the treasury's bank.read as well, decided here before any lock (a batch's application
+        // too: UC-SAL-056 E1).
         if (command.form.bank && SalPermissions.BANK_READ !in session.permissions) {
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to SalPermissions.BANK_READ))
         }
@@ -432,7 +451,7 @@ internal class ReceiptService(
         val id = UuidV7.generate(now)
         // Since slice 14b (E16, BR-TRE-018): a transfer's or a deposit's reference once per bank account and kind of voucher; a
         // customer's cheque number is its drawer bank's and claims nothing.
-        if (bank != null) {
+        if (bank != null && batchId == null) {
             voucherKindOf(command.form)?.let { kind ->
                 bankReferences.claim(bank.id, kind, checkNotNull(command.reference), DocumentRef(DocumentType.RECEIPT, id), session.userId)
             }
@@ -511,9 +530,9 @@ internal class ReceiptService(
             .sql(
                 "INSERT INTO receipt (id, tenant_id, number, customer_id, receipt_date, form, bank_account_id, debit_account_id, " +
                     "reference, amount, vat_withheld, vat_withheld_account_id, application_count, notes, entry_id, cash_session_id, " +
-                    "created_at, created_by, updated_at, updated_by) " +
+                    "store_credit_batch_id, created_at, created_by, updated_at, updated_by) " +
                     "VALUES (:id, :tenant, :number, :customer, :date, :form, :bank, :debit, :reference, :amount, :withheld, " +
-                    ":withholdingAccount, :count, :notes, :entry, :cashSession, :now, :user, :now, :user)",
+                    ":withholdingAccount, :count, :notes, :entry, :cashSession, :batch, :now, :user, :now, :user)",
             ).params(
                 mapOf(
                     "id" to id,
@@ -532,6 +551,7 @@ internal class ReceiptService(
                     "notes" to command.notes,
                     "entry" to entry.id,
                     "cashSession" to cashSession?.id,
+                    "batch" to batchId,
                     "now" to now.toSqlTimestamp(),
                     "user" to session.userId,
                 ),

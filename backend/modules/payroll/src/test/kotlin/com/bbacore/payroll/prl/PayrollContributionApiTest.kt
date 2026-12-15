@@ -933,6 +933,122 @@ class PayrollContributionApiTest : AbstractApiTest() {
         c.reader.get("$reports/salary-book?year=2026&employeeId=$alien").expectError(404, "RESOURCE_NOT_FOUND")
     }
 
+    // ---- T-PRL P4: UC-PRL-064..066 ------------------------------------------------------------------------------------------------
+
+    @Test
+    fun `TC-PRL-064-01 the month's provisions per employee, grouped, and a voided run left out`() {
+        val c = Company()
+        val run = c.approvedRun()
+        val report = c.reader.get("$reports/provisions?month=2026-11").andExpect(status().isOk)
+        assertEquals("2026-11", report.read<String>("$.month"))
+        assertEquals(listOf("G-1"), report.read<List<String>>("$.rows[*].employee.code"))
+        // The run's exact fractions (UC-PRL-017): 16 398, 16 398, 8 408 and 19 548.
+        assertEquals(16_398, report.read<Int>("$.rows[0].aguinaldo"))
+        assertEquals(16_398, report.read<Int>("$.rows[0].bono14"))
+        assertEquals(8_408, report.read<Int>("$.rows[0].vacation"))
+        assertEquals(19_548, report.read<Int>("$.rows[0].severance"))
+        assertEquals(60_752, report.read<Int>("$.rows[0].total"))
+        assertEquals("0101", report.read<String>("$.rows[0].branch.code"))
+        assertEquals(60_752, report.read<Int>("$.totals.total"))
+        report.andExpect(jsonPath("$.groups").doesNotExist())
+        val grouped = c.reader.get("$reports/provisions?month=2026-11&groupBy=BRANCH").andExpect(status().isOk)
+        assertEquals(listOf("0101"), grouped.read<List<String>>("$.groups[*].code"))
+        assertEquals(60_752, grouped.read<Int>("$.groups[0].total"))
+        assertEquals(0, c.reader.get("$reports/provisions?month=2026-10").read<List<Any>>("$.rows").size)
+        c.act(run, "void", c.voider, """{"reason":"Error"}""").andExpect(status().isOk)
+        assertEquals(0, c.reader.get("$reports/provisions?month=2026-11").read<List<Any>>("$.rows").size)
+    }
+
+    @Test
+    fun `TC-PRL-064-02 the CSV twin`() {
+        val c = Company()
+        c.approvedRun()
+        val file = csv(c.reader.getWith("$reports/provisions?month=2026-11", mapOf("Accept" to "text/csv")))
+        assertEquals(4, file.size, "title, header, one row, the total")
+        assertTrue(file[2].startsWith("\"G-1\""), file[2])
+        assertTrue(file[3].startsWith("\"Total\""), file[3])
+        assertEquals(1, auditEvents(c.tenant, "report.export").size)
+    }
+
+    @Test
+    fun `TC-PRL-064-03 refused and no permission`() {
+        val c = Company()
+        c.reader.get("$reports/provisions").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/provisions?month=2026-13").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/provisions?month=2026-11&groupBy=PROJECT").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/provisions?month=2026-11&employeeId=abc").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/provisions?month=2026-11&page=2").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/provisions?month=2026-11&sort=bogus").expectError(400, "SORT_FIELD_INVALID")
+        c.reader.get("$reports/provisions?month=2026-11&sort=-total").andExpect(status().isOk)
+        c.payer.get("$reports/provisions?month=2026-11").expectError(403, "AUTH_FORBIDDEN")
+    }
+
+    @Test
+    fun `TC-PRL-065-01 every employee's balances at a date, its CSV and its refusals`() {
+        val c = Company()
+        c.approvedRun()
+        val report = c.reader.get("$reports/benefits?date=2026-11-30").andExpect(status().isOk)
+        assertEquals("2026-11-30", report.read<String>("$.date"))
+        assertEquals(listOf("G-1"), report.read<List<String>>("$.items[*].employee.code"))
+        assertEquals("ACTIVO", report.read<String>("$.items[0].status"))
+        // With no opening and nothing paid, the balance is what the run provisioned.
+        assertEquals(16_398, report.read<Int>("$.items[0].aguinaldo"))
+        assertEquals(16_398, report.read<Int>("$.items[0].bono14"))
+        assertEquals(19_548, report.read<Int>("$.items[0].severance"))
+        assertEquals(report.read<Int>("$.items[0].aguinaldo"), report.read<Int>("$.totals.aguinaldo"))
+        assertEquals(0, c.reader.get("$reports/benefits?date=2026-11-30&status=BAJA").read<List<Any>>("$.items").size)
+        c.reader.get("$reports/benefits").andExpect(status().isOk).andExpect(jsonPath("$.items.length()").value(1))
+        val file = csv(c.reader.getWith("$reports/benefits?date=2026-11-30", mapOf("Accept" to "text/csv")))
+        assertEquals(4, file.size, "title, header, one row, the total")
+        c.reader.get("$reports/benefits?status=OTRO").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/benefits?date=2026-13-01").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/benefits?size=201").expectError(400, "PAGE_SIZE_INVALID")
+        c.reader.get("$reports/benefits?sort=bogus").expectError(400, "SORT_FIELD_INVALID")
+        c.reader.get("$reports/benefits?sort=-aguinaldo").andExpect(status().isOk)
+        c.payer.get("$reports/benefits").expectError(403, "AUTH_FORBIDDEN")
+    }
+
+    @Test
+    fun `TC-PRL-065-02 another tenant's employees are not listed`() {
+        val c = Company()
+        val other = Company()
+        c.approvedRun()
+        other.reader.get("$reports/benefits").andExpect(status().isOk).andExpect(jsonPath("$.items.length()").value(0))
+    }
+
+    @Test
+    fun `TC-PRL-066-01 the log of payroll's events, filtered and paged`() {
+        val c = Company()
+        c.approvedRun()
+        val all = c.reader.get("$reports/events").andExpect(status().isOk)
+        assertTrue(all.read<List<String>>("$.items[*].action").isNotEmpty())
+        all.andExpect(jsonPath("$.items[0].before").doesNotExist())
+        val runs = c.reader.get("$reports/events?entityType=payroll_run").andExpect(status().isOk)
+        assertTrue(runs.read<List<String>>("$.items[*].entityType").all { it == "payroll_run" })
+        val close = c.reader.get("$reports/events?entityType=payroll_run&action=payroll_run.close").andExpect(status().isOk)
+        assertEquals(listOf("payroll_run.close"), close.read<List<String>>("$.items[*].action").distinct())
+        // Newest first by default; paged by cursor, the second page starting after the first.
+        val first = c.reader.get("$reports/events?size=1").andExpect(status().isOk)
+        assertEquals(true, first.read<Boolean>("$.page.hasNext"))
+        val second = c.reader.get("$reports/events?size=1&cursor=${first.read<String>("$.page.nextCursor")}").andExpect(status().isOk)
+        assertTrue(first.read<String>("$.items[0].id") != second.read<String>("$.items[0].id"))
+        c.reader.get("$reports/events?sort=occurredAt").andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-066-02 refused and no permission`() {
+        val c = Company()
+        c.reader.get("$reports/events?entityType=journal_entry").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/events?entityId=${UUID.randomUUID()}").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/events?entityType=payroll_run&entityId=abc").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/events?dateFrom=2026-01-01&dateTo=2028-01-01").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/events?severity=FATAL").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/events?sort=actor").expectError(400, "SORT_FIELD_INVALID")
+        c.reader.get("$reports/events?size=0").expectError(400, "PAGE_SIZE_INVALID")
+        c.reader.get("$reports/events?cursor=garbage").expectError(400, "CURSOR_INVALID")
+        c.payer.get("$reports/events").expectError(403, "AUTH_FORBIDDEN")
+    }
+
     @Test
     fun `TC-PRL-035-01 the ISR withheld in a month equals the run's, and TC-PRL-044-01 the employee's certificate`() {
         val c = Company()

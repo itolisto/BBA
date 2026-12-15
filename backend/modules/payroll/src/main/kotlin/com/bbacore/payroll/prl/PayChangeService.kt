@@ -46,7 +46,7 @@ internal class PayChangeInput(
  * UC-PRL-051..054 (BR-PRL-042, BR-PRL-043, BR-PRL-046): the pay changes. A change is proposed by one person and approved or rejected by
  * another in a `PAYROLL_CHANGE` round of one step; approving writes the salary row, the standing concept or the loan. Plain SQL under
  * locks taken in one order: the change, its round (the engine's step), the file, then the insert; the database's guards keep each
- * invariant again (`V20261214530000__prl_pay_changes`).
+ * invariant again (`V20261214550000__prl_pay_changes`).
  */
 @Service
 internal class PayChangeService(

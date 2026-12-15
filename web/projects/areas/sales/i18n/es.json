@@ -1636,10 +1636,12 @@
     },
     "storeCredit": {
       "title": "Descuentos por planilla",
-      "subtitle": "Los planes de crédito de tienda de los asociados: lo que se descuenta por planilla cada mes y la matriz de cuotas que los define.",
+      "subtitle": "Los planes de crédito de tienda de los asociados: lo que se descuenta por planilla cada mes, el condensado que se envía a RR. HH., la matriz de cuotas que los define y la cédula de cada asociado.",
       "tabs": {
         "planes": "Planes por factura",
-        "matriz": "Matriz general de cuotas"
+        "matriz": "Matriz general de cuotas",
+        "condensado": "Condensado para RR. HH.",
+        "cedula": "Cédula analítica"
       },
       "planState": {
         "PROGRAMADA": "Programada",
@@ -1801,6 +1803,226 @@
           "approved": "Se aprobó la matriz: es la vigente.",
           "rejected": "Se rechazó la matriz: volvió a borrador.",
           "discarded": "Se descartó el borrador."
+        }
+      },
+      "cancel": "Cancelar",
+      "batchStatus": {
+        "EMITIDA": "Emitida",
+        "APLICADA": "Aplicada"
+      },
+      "holdReason": {
+        "OTHER": "Se cobra con cobros ordinarios",
+        "OUTSIDE_PAYMENT": "Pago fuera de la planilla",
+        "CHANGED": "Factura modificada",
+        "NO_MATRIX": "Sin matriz vigente",
+        "OUT_OF_RANGE": "Compra fuera de la matriz",
+        "THIRD_PURCHASE": "Tercera compra"
+      },
+      "holdPart": {
+        "WHOLE": "Toda la factura",
+        "SOUVENIRS": "Souvenirs"
+      },
+      "reconcileKind": {
+        "OUTSIDE_PAYMENT": "Pago fuera de la planilla: indicar cuánto fue de Abarrotes y de Souvenirs",
+        "CHANGED": "Factura modificada por una nota: indicar en qué rubro está",
+        "OUT_OF_RANGE": "Compra fuera de la matriz: fijar las cuotas de los Souvenirs",
+        "THIRD_PURCHASE": "Tercera compra: fijar las cuotas de los Souvenirs"
+      },
+      "batch": {
+        "month": "Mes",
+        "loading": "Cargando el condensado…",
+        "conflict": "La planilla cambió mientras la revisaba: se muestra lo que está guardado ahora. Revise y vuelva a intentarlo.",
+        "tiles": {
+          "groceries": "Abarrotes",
+          "souvenirs": "Souvenirs",
+          "total": "Total a descontar",
+          "associates": "Asociados"
+        },
+        "arrearsNote": "{{amount}} del total corresponde a cuotas de meses anteriores que no se cobraron (mora).",
+        "card": "Planilla de {{month}}",
+        "emittedAt": "Emitida el {{at}}",
+        "download": "Descargar planilla emitida",
+        "apply": "Aplicar pago",
+        "applyBarred": "Quien emitió la planilla no puede aplicarla",
+        "applyNeedsReturn": "Cargue primero el retorno de RR. HH. para poder aplicar el pago.",
+        "loadReturn": "Cargar retorno de RR. HH.",
+        "loadReturnHint": "El archivo .xlsx devuelto por RR. HH. (hoja PLANILLA). Se lee en este navegador; no se sube.",
+        "returnPreview": "Retorno por revisar",
+        "returnPreviewOf": "Retorno leído de {{name}}",
+        "returnTable": "Lo enviado, lo devuelto y lo que falta por asociado",
+        "returnTotal": "Total del archivo: Q {{total}}",
+        "returnLoaded": "Retorno cargado",
+        "returnLoadedTotal": "Retorno cargado: Q {{total}}",
+        "sendReturn": "Enviar retorno",
+        "discardReturn": "Descartar archivo",
+        "receipts": "Cobros de la planilla",
+        "receiptNumber": "Cobro",
+        "appliedOn": "Aplicada el {{date}} con la referencia {{reference}} por Q {{total}}",
+        "noBatch": "No hay planilla emitida para {{month}}: abajo se ve lo que se enviaría.",
+        "cannotEmit": "Por ahora no se puede generar la planilla de este mes: no hay nada por descontar, ya hay otra planilla emitida o el mes no corresponde.",
+        "empty": "No hay nada por descontar en {{month}}.",
+        "emptyBody": "Una cuota aparece desde su mes mientras su factura tenga saldo y no esté retenida.",
+        "associatesOf": "Asociados con descuento en {{month}}",
+        "cols": {
+          "sap": "Código SAP",
+          "associate": "Asociado",
+          "groceries": "Abarrotes",
+          "souvenirs": "Souvenirs",
+          "total": "Total",
+          "arrears": "Mora",
+          "invoices": "Facturas",
+          "ledger": "Cédula",
+          "sent": "Enviado",
+          "returned": "Devuelto",
+          "shortfall": "Faltante"
+        },
+        "openLedger": "Ver cédula",
+        "holds": "Facturas retenidas ({{count}})",
+        "holdsNote": "Estas facturas no entran en la planilla hasta que se concilien: un pago fuera de la planilla, una nota que la cambió o unas cuotas por fijar.",
+        "holdsTable": "Facturas retenidas",
+        "holdCols": {
+          "sale": "Factura",
+          "associate": "Asociado",
+          "reasons": "Motivos",
+          "part": "Retenido",
+          "action": "Acción"
+        },
+        "reconcile": "Conciliar",
+        "notLiftable": "Se cobra con cobros ordinarios",
+        "emit": {
+          "button": "Generar planilla para RR. HH. (.xlsx)",
+          "title": "¿Generar la planilla de {{month}}?",
+          "message": "Se emite la planilla con lo que cae este mes y se descarga el archivo .xlsx para RR. HH.",
+          "warning": "Una planilla emitida no se puede deshacer: hasta que se aplique su retorno no se puede emitir otra.",
+          "confirm": "Generar planilla"
+        },
+        "done": {
+          "emitted": "Se emitió la planilla de {{month}} por Q {{total}}.",
+          "returnLoaded": "Se cargó el retorno por Q {{total}}.",
+          "applied": "Se aplicó el pago: {{count}} cobros por Q {{total}}.",
+          "reconciled": "Se concilió la factura {{sale}}."
+        },
+        "history": "Historial de planillas",
+        "historyStatus": "Estado",
+        "allStatuses": "Todos los estados",
+        "historyLoading": "Cargando el historial…",
+        "historyEmpty": "Aún no se ha emitido ninguna planilla.",
+        "historyEmptyFiltered": "Ninguna planilla tiene ese estado.",
+        "historyCols": {
+          "month": "Mes",
+          "status": "Estado",
+          "emitted": "Emitida",
+          "applied": "Aplicada",
+          "received": "Recibido"
+        },
+        "problem": {
+          "HEADERS": "El archivo no es la planilla: faltan los encabezados «Código SAP», «Abarrotes» y «Souvenirs» en la fila 9.",
+          "EMPTY": "El archivo no trae ninguna fila de asociados desde la fila 10.",
+          "BATCH": "El archivo es de otra planilla: el número de la celda L7 no es el de esta planilla.",
+          "PERIOD": "El archivo es de otro período: la celda D5 no es el mes de esta planilla.",
+          "UNKNOWN": "Fila {{row}}: el código SAP {{sap}} no está en esta planilla.",
+          "REPEATED": "Fila {{row}}: el código SAP {{sap}} aparece más de una vez.",
+          "ABOVE_SENT": "Fila {{row}}: el monto de {{group}} de {{sap}} supera lo enviado ({{sent}}).",
+          "NOT_CENTS": "Fila {{row}}: el monto de {{group}} de {{sap}} no es un número en quetzales con máximo dos decimales."
+        },
+        "xlsxProblem": {
+          "XLS": "El archivo es un Excel antiguo (.xls): guárdelo como .xlsx.",
+          "NOT_XLSX": "El archivo no es un libro de Excel (.xlsx) válido.",
+          "UNSUPPORTED": "El libro usa un formato que no se puede leer (cifrado o comprimido de otra manera).",
+          "TOO_LARGE": "El libro es demasiado grande.",
+          "NO_SHEET": "El libro no tiene la hoja PLANILLA."
+        }
+      },
+      "reconcile": {
+        "title": "Conciliar la factura {{sale}}",
+        "hold": "La factura {{sale}} del asociado {{customer}} está retenida: {{reasons}}.",
+        "kind": "Qué se concilia",
+        "outsideHint": "Indique cuánto del dinero que se cobró fuera de la planilla corresponde a Abarrotes y cuánto a Souvenirs. La suma debe ser igual a ese dinero; el servidor la comprueba.",
+        "groceriesOutside": "Abarrotes cobrado fuera",
+        "souvenirsOutside": "Souvenirs cobrado fuera",
+        "instalments": "Cuotas de los Souvenirs",
+        "instalmentsHint": "De {{min}} a {{max}} cuotas mensuales.",
+        "instalmentsRange": "Escriba un número de cuotas entre {{min}} y {{max}}.",
+        "reason": "Motivo",
+        "reasonHint": "De {{min}} a {{max}} caracteres.",
+        "confirm": "Conciliar",
+        "invalid": "Revise los datos marcados.",
+        "refusal": {
+          "NOT_HELD": "La factura ya no tiene esa retención: recargue la página.",
+          "MIXED": "La factura tiene movimientos mezclados y no se puede conciliar.",
+          "VOIDED": "La factura está anulada y no se puede conciliar.",
+          "NOT_LIFTABLE": "La factura se cobra con cobros ordinarios y no se puede conciliar.",
+          "OUTSIDE_TOTAL": "Abarrotes y Souvenirs no suman el dinero cobrado fuera de la planilla.",
+          "ABOVE_PART": "Un monto supera la parte de la factura que le corresponde.",
+          "AMOUNTS": "Los montos no corresponden a la factura: no pueden superar su Abarrotes ni su Souvenirs.",
+          "INSTALMENTS_SET": "Las cuotas de esta factura ya estaban fijadas.",
+          "INSTALMENTS": "Las cuotas deben ser un número de 1 a 120, sin montos.",
+          "WHOLE_HOLD": "Primero hay que conciliar la retención de toda la factura."
+        }
+      },
+      "apply": {
+        "title": "Aplicar el pago de la planilla de {{month}}",
+        "sent": "Enviado a RR. HH.",
+        "returned": "Total del retorno",
+        "shortfall": "Faltante",
+        "needsBank": "Para aplicar el pago también se necesita el permiso de ver cuentas bancarias.",
+        "bank": "Cuenta bancaria",
+        "banksFailed": "No se pudieron cargar las cuentas bancarias: cierre y vuelva a intentar.",
+        "reference": "Referencia de la transferencia",
+        "referenceHint": "Hasta 40 caracteres: letras, números, guiones y diagonales.",
+        "referenceRequired": "Escriba la referencia de la transferencia de RR. HH.",
+        "payDate": "Fecha de pago",
+        "received": "Monto recibido",
+        "receivedHint": "Debe ser igual al total del retorno: Q {{total}}.",
+        "receivedRequired": "Escriba el monto recibido.",
+        "mismatch": "El monto recibido (Q {{received}}) no es el total del retorno (Q {{file}}).",
+        "confirm": "Aplicar pago",
+        "invalid": "Revise los datos marcados."
+      },
+      "ledger": {
+        "associate": "Asociado",
+        "month": "Mes",
+        "optionsFromPlans": "Se ofrecen los asociados con plan en el mes elegido.",
+        "optionsFailed": "No se pudo cargar la lista de asociados.",
+        "pick": "Elija un asociado",
+        "pickBody": "Busque por nombre, código SAP o código de cliente para ver su cédula.",
+        "loading": "Cargando la cédula…",
+        "codes": "Código SAP {{sap}} · Cliente {{code}}",
+        "download": "Descargar .xlsx",
+        "tiles": {
+          "groceriesScheduled": "Abarrotes programado",
+          "groceriesPaid": "Abarrotes pagado",
+          "groceriesDue": "Abarrotes por cobrar a {{month}}",
+          "souvenirsScheduled": "Souvenirs programado",
+          "souvenirsPaid": "Souvenirs pagado",
+          "souvenirsDue": "Souvenirs por cobrar a {{month}}"
+        },
+        "empty": "Este asociado no tiene planes hasta {{month}}.",
+        "emptyBody": "Sus facturas al crédito aparecen aquí desde su primer mes.",
+        "split": "Abarrotes Q {{groceries}} · Souvenirs Q {{souvenirs}} · Otros Q {{other}}",
+        "purchase": {
+          "PRIMERA": "Primera compra",
+          "SEGUNDA": "Segunda compra",
+          "NUMBER": "Compra {{turn}}.ª",
+          "PLAZO_ANTERIOR": "Plazo anterior"
+        },
+        "noLines": "Esta factura aún no tiene cuotas.",
+        "linesOf": "Cuotas de {{group}} de la factura {{sale}}",
+        "cols": {
+          "scheduled": "Programado",
+          "paid": "Pagado",
+          "left": "Por cobrar"
+        },
+        "payments": "Pagos aplicados",
+        "noPayments": "Todavía no se aplicó ningún pago de planilla.",
+        "payCols": {
+          "receipt": "Cobro",
+          "date": "Fecha",
+          "batch": "Planilla",
+          "sale": "Factura",
+          "group": "Rubro",
+          "amount": "Monto",
+          "status": "Estado"
         }
       }
     },

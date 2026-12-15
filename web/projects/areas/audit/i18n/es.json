@@ -421,6 +421,14 @@
         "download": "Respaldo de datos descargado",
         "request": "Respaldo de datos solicitado"
       },
+      "sale_store_credit": {
+        "reconcile": "Factura conciliada del crédito de tienda"
+      },
+      "store_credit_batch": {
+        "emit": "Planilla de crédito de tienda emitida para RR. HH.",
+        "return": "Retorno de RR. HH. cargado",
+        "apply": "Pago de la planilla de crédito de tienda aplicado"
+      },
       "store_credit_matrix": {
         "create": "Versión de la matriz de cuotas creada",
         "update": "Rangos de la matriz de cuotas modificados",
@@ -519,7 +527,9 @@
       "company_export": "Respaldo de datos",
       "store_credit_matrix": "Matriz de cuotas de crédito de tienda",
       "payroll_pay_change": "Cambio de pago",
-      "payroll_staff_document": "Documento de personal"
+      "payroll_staff_document": "Documento de personal",
+      "sale_store_credit": "Plan de crédito de tienda de una factura",
+      "store_credit_batch": "Planilla de crédito de tienda"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",

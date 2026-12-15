@@ -19,7 +19,7 @@
 -- or after the hire date, the guard; the hire anniversary itself is the application's, a leap-day hire having no fixed anniversary). It is
 -- recorded PENDIENTE at version 1 by its creator (`recorded_by`), and turns APROBADO or RECHAZADO (with its trimmed reason) once, by a
 -- resolver who is not its recorder (`payroll_benefit_opening_sod_ck`, BR-PRL-048: the database keeps it for every writer, the owner role
--- included); after that nothing changes. No approval round: as the staff document (V20261214530000), whose guard it follows, the pair is
+-- included); after that nothing changes. No approval round: as the staff document (V20261214550000), whose guard it follows, the pair is
 -- recorded-by and resolved-by. At most ONE live (PENDIENTE or APROBADO) opening per file, benefit and cycle
 -- (`payroll_benefit_opening_live_uq`); a rejected one frees the cycle. An opening posts nothing and never moves the provisions' accounts.
 --
