@@ -284,7 +284,7 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(page).toHaveURL(/\/socios\/clientes/);
   });
 
-  test('ADR-0028 Presupuestos holds two headings, its three built screens and five "Próximamente" entries for ADMIN', async ({ page }) => {
+  test('ADR-0028 Presupuestos holds two headings, its six built screens and two "Próximamente" entries for ADMIN', async ({ page }) => {
     await signIn(page, USERS.admin);
     await head(page, 'budgets').click();
     const budgets = panel(page, 'budgets');
@@ -303,9 +303,12 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
       'budget-reservations',
       'budget-execution'
     ]);
-    // T-BUD B1 built "Control presupuestario" (`budget-control`), which took its slot.
-    await expect(budgets.locator('[data-soon]')).toHaveCount(5);
-    await expect(budgets.locator('[data-menu="budget-control"]')).toBeVisible();
+    // T-BUD B1 built "Control presupuestario" (`budget-control`) and B2 "Aprobación", "Mantenimiento" and "Ampliaciones o
+    // disminuciones" (`budget-approvals`, `budget-maintenance`, `budget-revisions`); each took its slot.
+    await expect(budgets.locator('[data-soon]')).toHaveCount(2);
+    for (const id of ['budget-control', 'budget-approvals', 'budget-maintenance', 'budget-revisions']) {
+      await expect(budgets.locator(`[data-menu="${id}"]`)).toBeVisible();
+    }
     // A "Próximamente" entry is greyed, no link and not focusable.
     const soon = budgets.locator('[data-soon="budget-simulation"]');
     await expect(soon).toHaveAttribute('aria-disabled', 'true');

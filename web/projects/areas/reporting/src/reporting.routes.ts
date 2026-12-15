@@ -1,8 +1,11 @@
 import { Routes } from '@angular/router';
-import { requirePermission } from '@bba/core';
+import { requireAnyPermission, requirePermission } from '@bba/core';
 import { BalanceSheetPage } from './balance-sheet/balance-sheet-page';
 import { BudgetControlPage } from './budgets/budget-control-page';
 import { BudgetExecutionPage } from './budget-execution/budget-execution-page';
+import { BudgetMaintenancePage } from './budgets/budget-maintenance-page';
+import { BudgetSegmentPage } from './budgets/budget-segment-page';
+import { BudgetSegmentsPage } from './budgets/budget-segments-page';
 import { BudgetVersionPage } from './budgets/budget-version-page';
 import { BudgetsPage } from './budgets/budgets-page';
 import { CashFlowPage } from './cash-flow/cash-flow-page';
@@ -22,6 +25,8 @@ import { VatWithheldPage } from './vat-withheld/vat-withheld-page';
 
 const canRead = [requirePermission('report.read')];
 const canReadBudget = [requirePermission('budget.read')];
+// V270 T-BUD B2: the segments are read by who reads the budget and by a line manager (who prepares segments), as the API's list says.
+const canSeeSegments = [requireAnyPermission('budget.read', 'budget_segment.prepare')];
 
 export const REPORTING_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'balanza' },
@@ -46,6 +51,11 @@ export const REPORTING_ROUTES: Routes = [
   { path: 'presupuestos/:id', component: BudgetVersionPage, canActivate: canReadBudget },
   // UC-REP-029, UC-REP-030 (V270 T-BUD B1): the year's warning threshold and its history.
   { path: 'control-presupuestario', component: BudgetControlPage, canActivate: canReadBudget },
+  // UC-REP-032..039, UC-REP-047 (V270 T-BUD B2): "Aprobación", "Mantenimiento", "Ampliaciones o disminuciones" and one segment.
+  { path: 'aprobacion-presupuestaria', component: BudgetSegmentsPage, data: { mode: 'approval' }, canActivate: canSeeSegments },
+  { path: 'mantenimiento-presupuestario', component: BudgetMaintenancePage, canActivate: canReadBudget },
+  { path: 'ampliaciones-presupuestarias', component: BudgetSegmentsPage, data: { mode: 'revisions' }, canActivate: canSeeSegments },
+  { path: 'segmentos-presupuestarios/:id', component: BudgetSegmentPage, canActivate: canSeeSegments },
   // UC-REP-016 (slice 18d): the budget against the books, for whoever reads both (the actual is the books', decision 3).
   // V270 T-BUD B1: "Ejecución y alertas"; the 18d address keeps working, with its query.
   { path: 'ejecucion-y-alertas', component: BudgetExecutionPage, canActivate: [...canReadBudget, ...canRead] },

@@ -51,6 +51,10 @@ test.describe('UC-AUTH-001 Sign in', () => {
       // 18d (UC-REP-016): "Presupuesto y ejecución", after it.
       'budget-execution',
       'budget-control',
+      // V270 T-BUD B2 (UC-REP-032..039): "Aprobación", "Mantenimiento" and "Ampliaciones o disminuciones", in place of their "Próximamente".
+      'budget-approvals',
+      'budget-maintenance',
+      'budget-revisions',
       // 18e (UC-FIN-011): "Flujo de efectivo", in Reportería, and (UC-TRE-026, UC-TRE-027) the rubros and their map, in Tesorería.
       'cash-flow-statement',
       'cash-flow-rubros',

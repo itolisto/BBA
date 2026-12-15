@@ -24,7 +24,10 @@
       "replenishment": "Reabastecimiento",
       "purchasesBySupplier": "Compras por proveedor",
       "vatWithheld": "Retenciones de IVA recibidas",
-      "budgetControl": "Control presupuestario"
+      "budgetControl": "Control presupuestario",
+      "budgetApprovals": "Aprobación",
+      "budgetMaintenance": "Mantenimiento",
+      "budgetRevisions": "Ampliaciones o disminuciones"
     },
     "month": {
       "1": "Enero",
@@ -394,6 +397,7 @@
         "SUPPLIER_REGULARISATION_APPROVAL": "Regularizaciones de proveedor por aprobar",
         "EXPENSE_REPORT_APPROVAL": "Liquidaciones de gastos por aprobar",
         "BUDGET_APPROVAL": "Presupuestos por aprobar",
+        "BUDGET_SEGMENT_APPROVAL": "Segmentos de presupuesto por aprobar",
         "STOCK_TRANSFER_APPROVAL": "Traslados por autorizar",
         "STOCK_ADJUSTMENT_APPROVAL": "Ajustes de inventario por autorizar",
         "PAYROLL_NOVELTIES_TO_VALIDATE": "Períodos de nómina con novedades por validar",
@@ -521,6 +525,7 @@
         "SUPPLIER_INVOICE": "Facturas de proveedor por autorizar",
         "STOCK_TRANSFER": "Traslados por autorizar",
         "BUDGET": "Presupuestos en aprobación",
+        "BUDGET_SEGMENT": "Segmentos de presupuesto en aprobación",
         "STOCK_ADJUSTMENT": "Ajustes de inventario por autorizar",
         "CUSTOMER_NOTE": "Notas de cliente por aprobar",
         "SALE_NOTE": "Notas de crédito de venta por aprobar",
@@ -1033,6 +1038,130 @@
       "noHistory": "Este ejercicio no tiene cambios: rige el valor inicial.",
       "setBy": "Cambió",
       "setAt": "Fecha"
+    },
+    "segments": {
+      "title": {
+        "approval": "Aprobación",
+        "revisions": "Ampliaciones o disminuciones"
+      },
+      "subtitle": {
+        "approval": "Los segmentos del presupuesto que esperan una decisión, y las versiones completas en aprobación",
+        "revisions": "Cambios al presupuesto vigente por partes: cada segmento se aprueba y se une a una nueva versión"
+      },
+      "loading": "Cargando los segmentos…",
+      "loadingOne": "Cargando el segmento…",
+      "tableLabel": "Segmentos del presupuesto {{year}}",
+      "emptyTitle": "El {{year}} no tiene segmentos",
+      "emptyBody": {
+        "approval": "Cuando alguien envíe un segmento a aprobación aparecerá aquí.",
+        "revisions": "Cree un segmento para ampliar o disminuir el presupuesto vigente, o para agregar celdas que aún no tiene."
+      },
+      "number": "Segmento",
+      "segmentNumber": "Segmento {{number}}",
+      "page": "Segmento {{number}} del presupuesto {{year}}",
+      "kind": "Tipo",
+      "kindName": {
+        "INICIAL": "Inicial",
+        "AJUSTE": "Ampliación o disminución"
+      },
+      "kindHint": {
+        "INICIAL": "Agrega celdas que el presupuesto vigente aún no tiene.",
+        "AJUSTE": "Sube o baja celdas que el presupuesto vigente ya tiene."
+      },
+      "status": {
+        "BORRADOR": "Borrador",
+        "EN_APROBACION": "En aprobación",
+        "APROBADA": "Aprobada",
+        "DESCARTADA": "Descartada"
+      },
+      "scope": "Alcance",
+      "scopeHint": "Qué cubre el segmento, por ejemplo la línea y el tipo de gasto",
+      "cells": "Celdas",
+      "new": {
+        "heading": "Nuevo segmento",
+        "button": "Nuevo segmento"
+      },
+      "created": "Se creó el segmento {{number}} del presupuesto {{year}}.",
+      "saved": "Se guardaron las celdas del segmento.",
+      "versionsInApproval": "Versiones completas en aprobación",
+      "noVersionsInApproval": "No hay versiones completas esperando una decisión.",
+      "back": "Volver",
+      "basedOn": "Hecho sobre",
+      "noBase": "Sin presupuesto vigente",
+      "editors": "Quienes lo prepararon",
+      "merged": "Versión que originó",
+      "inForce": "Vigente",
+      "before": "Vigente al guardar",
+      "after": "Propuesto",
+      "difference": "Diferencia",
+      "months": "Meses",
+      "monthsChanged": {
+        "one": "{{count}} mes cambia",
+        "other": "{{count}} meses cambian"
+      },
+      "addCell": "Agregar celda",
+      "noCells": "El segmento no tiene celdas.",
+      "noCellsEdit": "El segmento aún no tiene celdas: agregue una cuenta con su centro de costo y línea de negocio.",
+      "submit": "Enviar a aprobación",
+      "barred": "Usted preparó o envió este segmento: otra persona con permiso para aprobar presupuestos debe aprobarlo o rechazarlo.",
+      "conflict": "Otra persona cambió este segmento. Se muestra lo guardado; revise y vuelva a hacer sus cambios.",
+      "confirm": {
+        "submit": {
+          "title": "¿Enviar el segmento {{number}} a aprobación?",
+          "message": "Sus celdas quedan fijas hasta que otra persona lo apruebe o lo rechace.",
+          "confirm": "Enviar"
+        },
+        "approve": {
+          "title": "¿Aprobar el segmento {{number}} del presupuesto {{year}}?",
+          "message": "Sus celdas se unen al presupuesto vigente: nace una nueva versión vigente.",
+          "confirm": "Aprobar"
+        },
+        "reject": {
+          "title": "¿Rechazar el segmento {{number}} del presupuesto {{year}}?",
+          "message": "Vuelve a borrador a quienes lo prepararon, con el motivo, para que lo corrijan y lo envíen de nuevo.",
+          "reason": "Motivo del rechazo",
+          "confirm": "Rechazar"
+        },
+        "discard": {
+          "title": "¿Descartar el segmento {{number}} del presupuesto {{year}}?",
+          "message": "El borrador se deja de lado y sus celdas quedan libres para otro segmento.",
+          "confirm": "Descartar",
+          "keep": "Conservarlo"
+        }
+      },
+      "done": {
+        "submitted": "Se envió a aprobación el segmento {{number}} del presupuesto {{year}}.",
+        "approved": "Se aprobó el segmento {{number}}: ya rige una nueva versión del presupuesto {{year}}.",
+        "rejected": "Se rechazó el segmento {{number}} del presupuesto {{year}}.",
+        "discarded": "Se descartó el segmento {{number}} del presupuesto {{year}}."
+      }
+    },
+    "maintenance": {
+      "title": "Mantenimiento",
+      "subtitle": "El presupuesto vigente celda por celda y la versión de la que viene",
+      "revisions": "Ampliaciones o disminuciones",
+      "loading": "Cargando el presupuesto vigente…",
+      "allLines": "Todas las líneas",
+      "tableLabel": "Celdas de la versión {{number}} del presupuesto {{year}}",
+      "noneTitle": "El {{year}} no tiene presupuesto vigente",
+      "noneBody": "Cuando se apruebe una versión o un segmento inicial, sus celdas aparecerán aquí."
+    },
+    "managers": {
+      "heading": "Gerentes de línea",
+      "meaning": "Quien gestiona una línea de negocio prepara los segmentos de sus celdas; su perfil debe darle el permiso para preparar segmentos. Vale para todos los años.",
+      "loading": "Cargando los gerentes…",
+      "noLines": "La empresa aún no tiene líneas de negocio.",
+      "managers": "Gerentes",
+      "none": "Sin gerente",
+      "actions": "Acciones",
+      "edit": "Cambiar",
+      "editLine": "Cambiar los gerentes de la línea {{code}}",
+      "editing": "Gerentes de {{code}} · {{name}}",
+      "loadingUsers": "Cargando los usuarios…",
+      "noUsers": "No hay usuarios activos para elegir.",
+      "save": "Guardar gerentes",
+      "cancel": "Cancelar",
+      "saved": "Se guardaron los gerentes de la línea."
     }
   }
 }

@@ -32,6 +32,7 @@ describe('pendingLink (UC-REP-004 "The lines")', () => {
     ['SUPPLIER_REGULARISATION_APPROVAL', '/compras/regularizaciones', { estado: 'PENDIENTE_APROBACION' }],
     ['EXPENSE_REPORT_APPROVAL', '/compras/liquidaciones', { estado: 'PENDIENTE_APROBACION' }],
     ['BUDGET_APPROVAL', '/reportes/presupuestos', { estado: 'EN_APROBACION' }],
+    ['BUDGET_SEGMENT_APPROVAL', '/reportes/aprobacion-presupuestaria', { estado: 'EN_APROBACION' }],
     ['STOCK_TRANSFER_APPROVAL', '/inventario/traslados', { estado: 'PENDIENTE' }],
     ['FIXED_ASSET_MOVEMENT_APPROVAL', '/activos-fijos/movimientos', { estado: 'PENDIENTE' }],
     ['STOCK_ADJUSTMENT_APPROVAL', '/inventario/ajustes', { estado: 'PENDIENTE' }],
@@ -111,6 +112,7 @@ describe('the control centre and the tiles', () => {
     expect(approvalLink('CUSTOMER_NOTE')).toEqual({ route: '/ventas/notas-de-cargo-y-abono', query: { estado: 'PENDIENTE' } });
     expect(approvalLink('SALE_NOTE')).toEqual({ route: '/ventas/notas-de-credito-y-debito', query: { estado: 'PENDIENTE' } });
     expect(approvalLink('BUDGET')).toEqual({ route: '/reportes/presupuestos', query: { estado: 'EN_APROBACION' } });
+    expect(approvalLink('BUDGET_SEGMENT')).toEqual({ route: '/reportes/aprobacion-presupuestaria', query: { estado: 'EN_APROBACION' } });
     expect(approvalLink('STOCK_ADJUSTMENT')).toEqual({ route: '/inventario/ajustes', query: { estado: 'PENDIENTE' } });
     expect(approvalLink('PAYROLL')).toEqual({ route: '/nomina/planillas', query: { estado: 'EN_APROBACION' } });
     expect(openStatementsLink()).toEqual({ route: '/tesoreria/conciliacion', query: { estado: 'ABIERTO' } });

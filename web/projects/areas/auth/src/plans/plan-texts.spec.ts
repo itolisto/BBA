@@ -30,6 +30,7 @@ describe('plan texts (UC-APR-001)', () => {
     expect(subjectText('FIXED_ASSET_MOVEMENT').key).toBe('auth.plans.subject.FIXED_ASSET_MOVEMENT');
     expect(subjectText('CUSTOMER_NOTE').key).toBe('auth.plans.subject.CUSTOMER_NOTE');
     expect(subjectText('BUDGET').key).toBe('auth.plans.subject.BUDGET');
+    expect(subjectText('BUDGET_SEGMENT').key).toBe('auth.plans.subject.BUDGET_SEGMENT');
     expect(subjectText('NEW_SUBJECT').key).toBe('NEW_SUBJECT');
     expect(barText('VALIDATOR_NOT_APPROVE').key).toBe('auth.plans.bar.VALIDATOR_NOT_APPROVE');
     expect(barText('NEW_BAR').key).toBe('NEW_BAR');

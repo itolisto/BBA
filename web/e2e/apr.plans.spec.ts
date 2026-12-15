@@ -16,12 +16,13 @@ test('TC-APR-001-01 plans on screen', async ({ page }) => {
   // step by another holder of `stock_adjustment.approve`), and those the sprint of 2026-12-11 added: the year's closing entry (22), a
   // payroll run (20d), the regularisation notes of a supplier (14d-2) and of a customer (15c), an expense report (14c-2), a sale's
   // credit note (15d), an import file's close (16d) and a supplier's SAT payment (14a).
-  await expect(plans.locator('[data-subject]')).toHaveCount(19);
+  await expect(plans.locator('[data-subject]')).toHaveCount(20);
   await expect(plans.locator('[data-subject="PAYROLL"]')).toContainText('Planilla de nómina');
   await expect(plans.locator('[data-subject="FIXED_ASSET_MOVEMENT"]')).toContainText('Movimiento de activo fijo');
   await expect(plans.locator('[data-subject="STOCK_ADJUSTMENT"]')).toContainText('Ajuste de inventario');
   await expect(plans.locator('[data-subject="PERIOD_REOPEN"]')).toContainText('Reapertura de un período contable cerrado');
   await expect(plans.locator('[data-subject="BUDGET"]')).toContainText('Versión del presupuesto anual');
+  await expect(plans.locator('[data-subject="BUDGET_SEGMENT"]')).toContainText('Segmento del presupuesto anual');
   await expect(page.getByRole('tab', { name: 'Usuarios', exact: true })).toHaveCount(0);
 
   // The purchase order: three tiers of its total, one step up to Q 25,000.00 since R3 (slice 12c), two above.

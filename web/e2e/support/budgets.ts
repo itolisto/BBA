@@ -57,7 +57,7 @@ export async function versionsOf(page: Page, year: number): Promise<BudgetListJs
   return (await answer.json()) as BudgetListJson;
 }
 
-async function act(page: Page, version: BudgetVersionJson, action: string, data?: unknown): Promise<BudgetVersionJson> {
+export async function act(page: Page, version: BudgetVersionJson, action: string, data?: unknown): Promise<BudgetVersionJson> {
   const answer = await page.request.post(`/api/v1/budget-versions/${version.id}/${action}`, {
     ...(data ? { data } : {}),
     headers: await headers(page, { 'If-Match': `"${version.version}"` })

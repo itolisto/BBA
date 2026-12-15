@@ -23,6 +23,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { BudgetLineManagers } from './budget-line-managers';
 import { workableYear, yearChoices, yearOf } from './budget-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; answer: BudgetYearResponse };
@@ -46,6 +47,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     StatusTagComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    BudgetLineManagers,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -131,6 +133,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         }
       }
     }
+
+    <!-- UC-REP-031, UC-REP-047 (V270 T-BUD B2): who prepares the segments of each business line; not per year. -->
+    <bba-budget-line-managers data-testid="line-managers-card" />
   `,
   styles: `
     :host {
