@@ -10,6 +10,8 @@ Designed 2026-11-24 (roadmap increment 7a, the use case list approved by the use
 
 **Track T-AR, stage 1** (the user's approved list of 2026-12-08, `T-AR.md`; answers N-5 a, N-22 b, N-7 b): every customer has a **segment** (BR-CLI-013): `SOCIO` ("Empleado asociado"), `EMPLEADO` ("Empleado no asociado"), `PUBLICO` ("Público general"), `INSTITUCIONAL` or, for a customer that existed before the segments, `ANTERIOR` ("Pendiente de clasificar"), which is never chosen. The segment replaces slice 12d's `associate`: an associate is a `SOCIO`, and the response keeps `associate` as a read-only field derived from it until the segment discount (track T-PRICE) reads the segment itself. Credit only for `SOCIO`, `INSTITUCIONAL` and `ANTERIOR`; a `SOCIO` carries the company's **employee code**, unique per company; a **person** (`customerType` `PERSONA`, new) may be identified by a **CUI** of 13 digits instead of a NIT (`idKind`, BR-CLI-002 as revised, provisional for the accountant). The segment, the employee code and the id kind are sensitive (BR-CLI-004 as revised). The consumer final is `PUBLICO` (BR-CLI-007 as revised). Since then the demo's `RECEIVABLES` role names the provisional company account 112010107 "Clientes locales (provisional)" (N-7 b, seed `070_demo_system_accounts.sql`; no entry is moved). The roster batch is built since stage 3 (UC-CLI-010..012 and UC-CLI-016..018, "Implementation Status"), and the clean-up (UC-CLI-013, UC-CLI-014, BR-CLI-015) and the institutional contracts (UC-CLI-015, BR-CLI-016) since stage 4; a sale to a CUI customer before stage 2 issues its receiver as a NIT (the simulated certifier only, stage 2 adds `receiver_id_kind`).
 
+**V270 build, track T-AR, slice A1** (the user's approved list of 2026-12-14, `docs/decisions/lists/v270/T-AR.md`; R-32, R-33, R-36, N-31, N-32; not to be confused with the V231 "track T-AR" above): the company's **store-credit matrix**, V270's ranges of an amount ceiling with the Souvenirs instalments for an associate's first and second purchase (1 to 120 months), kept in numbered versions another person approves (BR-CLI-019, BR-CLI-020; UC-CLI-026..033; ADR-0017 amendment 21, subject `STORE_CREDIT_MATRIX`, one step). `partners` owns only the matrix, which reads no sale; `sales` reads the version in force through `partners.api.StoreCreditMatrices` to stamp each credit sale of a `SOCIO` with its plan (UC-SAL-003 A20, BR-SAL-046). Provisional on R-33 (the labour reviewer, `docs/decisions/pending.md`, item "BR-PRL rules marked pendiente"). One operation per use case (`scripts/contract-check.py`): the list's UC-CLI-026, 028 and 030 each joined two operations, so their second halves are UC-CLI-031 (one version), UC-CLI-032 (discard) and UC-CLI-033 (reject). UC-CLI-034..039 are spare.
+
 Not written yet, with where each belongs:
 
 - The customer's receivables balance on the list and its page ("Saldo", "Disponible", the tile "Cartera abierta"), its latest sales and "Facturar": designed with UC-SAL (increment 7b-1, 2026-11-24) as UC-CLI-001 A3 and UC-CLI-002 A3, marked "7b-1", built with it; its receipts and "Registrar cobro": designed with UC-SAL (increment 7b-2, 2026-11-25) in UC-CLI-002 A3, marked "7b-2"; its statement of account: later (not in the prototype, `UseCase-SAL.md`, "Not written yet").
@@ -33,6 +35,8 @@ Not written yet, with where each belongs:
 | `customer_contract` | tenant, RLS (owner `partners`) | T-AR stage 4, BR-CLI-016: an `INSTITUCIONAL` customer's contracts: `customer_id`, `reference` (unique per customer ignoring case), `unit`, `business_line_id`, `valid_from`, `valid_to`, the standard columns; written only while its customer is `INSTITUCIONAL` (a trigger), replaced whole by UC-CLI-015. Since slice 20b (designed 2026-12-11, BR-BIL-005): `frequency` (`QUINCENAL`, `MENSUAL` or null: not batch-billed), `branch_id` (its sales' branch), `project_id` (an active project, required once a `PUESTO` line exists); `last_line_number` (the counter of its lines' numbers, raised only by the line's own trigger and never lowered; that raise alone leaves the contract's `version`). A contract or line something names is kept from a delete by the foreign keys of the rows that name it (payroll's post assignment on its line); the application asks `partners.api.ContractReferences` first and ends it instead |
 | `customer_contract_line` | tenant, RLS (owner `partners`) | Slice 20b, BR-BIL-005: `contract_id`, `number` (1 to n within its contract, never reused: payroll's attendance file names a post by the customer's code, the contract's reference and this number), `kind` (`PUESTO` or `RENTA`), `product_id` (an active `SERVICIO` item), `description` (1 to 200); for a `PUESTO` `schedule` (1 to 60), `shift_hours` and `monthly_hours` (thousandths); for a `RENTA` `quantity` (thousandths, per billing period); `valid_from`, `valid_to`, the standard columns. Its kind and item never change; deleted only while nothing names it, else ended (UC-CLI-023) |
 | `customer_contract_rate` | tenant, RLS (owner `partners`); append-only | Slice 20b, BR-BIL-006: `contract_line_id`, `valid_from`, `rate` (cents, IVA included: per hour for a `PUESTO`, per unit for a `RENTA`), `created_by`, `created_at`; unique `(tenant_id, contract_line_id, valid_from)` (UC-CLI-024) |
+| `store_credit_matrix` | tenant, RLS (owner `partners`); no delete or truncate | V270 build, slice A1, BR-CLI-019, BR-CLI-020: `number` (unique per company, never reused), `status` (`BORRADOR`, `EN_APROBACION`, `APROBADA`, `REEMPLAZADA`, `DESCARTADA`), `based_on_id`, `current_round_id` (a composite foreign key to `approval_round`), `created_by`/`created_at`, `approved_at`, `superseded_at`, `discarded_by`/`discarded_at`, `version` (`If-Match`); two partial unique indexes: one draft or submitted per company (`store_credit_matrix_open_uq`), one in force (`store_credit_matrix_in_force_uq`); `store_credit_matrix_guard` ties the status to its round (BR-CLI-020) |
+| `store_credit_matrix_range` | tenant, RLS (owner `partners`) | `(tenant_id, matrix_id, row_no)` (1 to 30), `ceiling` (cents, 1 to 10^12), `first_purchase` and `second_purchase` (each 1 to 120); a deferred check keeps the ceilings strictly increasing; changed only while its matrix is `BORRADOR` (UC-CLI-028) |
 
 A trigger on `customer` keeps the transitions of BR-CLI-001 (ACTIVO only from PENDIENTE_APROBACION with its round `APPROVED`, or from INACTIVO; a status that starts a round names a round that is `OPEN`; a change of the customer's data during a round only by a person the round records) and keeps `code` and `nit` well formed, and the shape of the consumer final (BR-CLI-007): the one row per tenant with `final_consumer` true is inserted ACTIVO with no round, NIT `CF`, type `CONSUMIDOR_FINAL`, credit off, not exempt, no account or dimension of its own, and never changes those columns, its status, `legal_name` or `final_consumer`; no other row has NIT `CF` or type `CONSUMIDOR_FINAL`, and `final_consumer` is never set on an update. The customer's code comes from `numbering` (`NumberSequences.next("CLI", year)`, BR-NUM-002; the series type `CLI` is in numbering's `SERIES_TYPES`), gap-free. Indexes: `(tenant_id, code)` unique serves the default sort; `(tenant_id, nit)` unique refuses a second customer with the NIT; `(tenant_id, status, code)` serves the status filter and its counts; `(tenant_id) WHERE final_consumer` unique keeps one consumer final per company; the foreign keys to accounts and dimensions have partial indexes. A company has hundreds of customers (the prototype seeds 50); the search reads them through the tenant's index. EXPLAIN evidence: in the migration `cli_customer`. Since 2026-11-24 the NIT's check refuses a leading zero (`cli_nit_leading_zeros`, which normalised the stored NITs and stops on two customers of a company that would share one).
 
@@ -41,6 +45,8 @@ The consumer final is created with the company by one function of the migration 
 Other modules read a customer through `partners.api`, designed with 7b-1 (`UseCase-SAL.md`, "Entities"): `Customers` (`find`; `lock`, `FOR NO KEY UPDATE`, for a credit sale; `share`, `FOR SHARE`, for a cash sale; both taken before the sale inserts anything that references the customer), `CustomerAccounts` (BR-CLI-012 published from `partners.common.RoleSiblingAccounts`, asked again at the sale's posting), and `CustomerHolds` (declared with 7a), implemented by `sales` from `customer_balance` and widened with `balances(ids, permissions)` and `total(permissions)` as `SupplierHolds` (UC-CLI-001 A3, UC-CLI-002 A3, UC-CLI-008 E5).
 
 Since slice 20b (designed 2026-12-11), for the contracts: `partners.api.CustomerContracts` (declared and implemented here: `line(id)` with its kind, dates, the contract's dates, project, frequency and branch and the customer's segment; `shareLine(id)` the same `FOR SHARE`; `linesByRef(customerCode, reference, number)` set-based, for payroll's attendance file; the lines and their rates in force on a date, for billing; readers `payroll` and `sales`) and `partners.api.ContractReferences` (declared here and implemented by `payroll`, its post assignments and attendance rows, and `sales`, its pre-invoices and sales: whether something names a contract or a line, and the end of a line's last billed period; asked under the customer's lock, as `inventory.api.ProductHistory` is asked before a kind change), and `partners.api.ContractServices` (declared here and implemented by `inventory`, which `partners` may not depend on: a new line's items read `FOR SHARE` with their kind and active flag, so UC-CLI-023 checks an active `SERVICIO`; `customer_contract_line.product_id` is a composite foreign key to `product`; with no implementation wired a new line is refused `NOT_SERVICE`, and `partners`' own tests wire a stub, as `purchasing`'s wire one for `FixedAssetIntake`).
+
+V270 build, slice A1 (designed 2026-12-14): `partners.api.StoreCreditMatrices` (declared and implemented here: `inForce(): MatrixInForce?` with the version's id, number and ranges, `null` while none is approved, and `byId(id)`; read by `sales` without a lock, because a version in force is never changed, only replaced by a newer one, and a plan keeps the version stamped on it). **Lock order:** the version `FOR NO KEY UPDATE`, then its round; at an approval, then the company's matrix lock and the version in force; a creation takes the company's transaction-level advisory lock, then the version in force `FOR SHARE`. A sale keeps its own lock order (`UseCase-SAL.md`). **Audit:** `store_credit_matrix.create`, `.update`, `.discard`, `.submit`, `.approve`, `.reject` (entity type `store_credit_matrix`).
 
 ### Open questions
 
@@ -57,6 +63,8 @@ Since slice 20b (designed 2026-12-11), for the contracts: `partners.api.Customer
 | Reader | Sees customers (`customer.read`): the profiles above and `CONTADOR`, `TESORERIA`, `AUDITOR` |
 
 The administrator holds every permission and is bound by segregation of duties like anyone (BR-APR-002).
+
+V270 slice A1 adds to the table above: **Matrix preparer** (creates, changes, submits and discards a version of the store-credit matrix: `store_credit_matrix.prepare`, profile `COM_GER`), **Matrix approver** (approves or rejects a submitted version, discards another person's draft: `store_credit_matrix.approve`, profile `FIN_GER`) and **Store-credit reader** (`store_credit.read`: `COM_GER`, `FIN_GER`, `TESORERIA`, `CONTADOR`, `AUDITOR`, `RRHH`). `ADMIN` holds all three and is bound like anyone.
 
 ## Prototype parity
 
@@ -89,6 +97,23 @@ Re-cited by track T-AR (stage 4, 2026-12-08) to the reference prototype V231 (`d
 | "Descuentos" (L28328-28338) | slice 12d / T-PRICE (the segment discount) | same where built: `UseCase-SAL.md` |
 | "Cuotas de nómina" (L28406-28505); "Créditos de prueba" (L28253-28255) | UC-SAL-047, UC-SAL-048, BR-PRL-034 | deliberate (slice 20f, designed 2026-12-11): the plan per sale, at least five pay periods (R-19 a), deducted by the payroll run; the test credits are not ported |
 | The income account in the form (L28356, L28383); notes (L28366, L28225, L28241) | UC-CLI-003 (sales account) | same where built: the customer's own sales account (BR-CLI-012) |
+
+### V270 (`PlanillaBBA`, track T-AR slice A1)
+
+The reference prototype is V270 (`docs/prototype4/ASTRA_V270.html`, the winning `const PlanillaBBA` at L28739). Designed from the lines the approved list cites (`docs/decisions/lists/v270/T-AR.md`); no `prototype-scout` pass was run for this slice. V270 holds one saved matrix per portfolio with its version number and author, and no approval: R-36 replaces that.
+
+| V270 (element and line) | Here | Status |
+|---|---|---|
+| `ejemploRangos` `[[50000,4,2],[100000,6,3],[150000,6,3],[200000,6,3]]` (L28740), shown until a matrix is saved (L29192) | UC-CLI-027 A1 | same ranges, read as cents (a call of the V270 build plan); the first draft starts from them |
+| `validarRangos`: the limits positive and increasing, "Use de 1 a 120 cuotas mensuales por compra" (L28756-28760) | UC-CLI-028 E3, BR-CLI-019 | same, with 1 to 30 rows and a ceiling of at most 10^12 cents added |
+| Tab "Matriz general de cuotas de souvenirs", columns "Desde / Hasta inclusive / Cuotas · primera compra / Cuotas · segunda compra" (L29192-29195) | UC-CLI-031 step 4 | same columns |
+| "Propuesta pendiente de confirmar" while no version exists; "Matriz n · actor" (L29194) | UC-CLI-026 A1, step 5 | same: shown while no version is approved |
+| "Agregar rango de importe", "Quitar último rango de importe", "Guardar matriz" for who `autoriza()` (L29197) | UC-CLI-028 | deliberate: "Agregar rango", "Quitar último rango", "Guardar" for the draft's creator only; "Enviar a aprobación", "Aprobar" and "Rechazar" are added (R-36) |
+| Saving appends a version with no approval and fails when the matrix changed meanwhile "La matriz cambió. Actualice antes de guardar." (L28866-28871, L29235-29238) | UC-CLI-028, UC-CLI-029, UC-CLI-030, UC-CLI-033 | deliberate: a draft saved with `If-Match` (`VERSION_CONFLICT`), submitted and approved by another person; only the approved version applies |
+| Each invoice keeps the term assigned: "Cada factura conserva el plazo asignado" (L29194, L29237) | BR-CLI-020, UC-SAL-003 A20 | same: a sale stamps the version in force |
+| One `client.approve` code for the matrix (L29035) | `store_credit_matrix.prepare`, `store_credit_matrix.approve` | deliberate: codes of their own, so that R-36 holds (provisional B5) |
+| The portfolios `prueba`, `ejemplo`, `muestra10` (L29185) | none | deliberate: exist only in the prototype |
+| "Plazo anterior" (L28792, L29082-29088) | slice A3 | deferred: the carry-over is A3's |
 
 ### Before V231 (history)
 
@@ -159,6 +184,12 @@ From the prototype inventory of 2026-11-24 (`prototype-scout`, the customer laye
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
+| UC-CLI-027 | Create a draft of the store-credit matrix | `POST /api/v1/store-credit-matrices` | `store_credit_matrix.prepare` | BR-CLI-019, BR-CLI-020, BR-APR-005 |
+| UC-CLI-028 | Change a draft's ranges | `PUT /api/v1/store-credit-matrices/{id}/ranges` | `store_credit_matrix.prepare` (the creator) | BR-CLI-019, BR-CLI-020, BR-APR-005 |
+| UC-CLI-032 | Discard a matrix draft | `POST /api/v1/store-credit-matrices/{id}/discard` | `store_credit_matrix.prepare` (the creator) or `store_credit_matrix.approve` | BR-CLI-020, BR-APR-005 |
+| UC-CLI-029 | Submit a matrix draft for approval | `POST /api/v1/store-credit-matrices/{id}/submit` | `store_credit_matrix.prepare` | BR-CLI-020, BR-CLI-019, BR-APR-001, BR-APR-002, BR-APR-005 |
+| UC-CLI-030 | Approve a matrix version | `POST /api/v1/store-credit-matrices/{id}/approve` | `store_credit_matrix.approve` | BR-CLI-020, BR-APR-001, BR-APR-002, BR-APR-005 |
+| UC-CLI-033 | Reject a matrix version | `POST /api/v1/store-credit-matrices/{id}/reject` | `store_credit_matrix.approve` | BR-CLI-020, BR-APR-001, BR-APR-002, BR-APR-005 |
 | UC-CLI-006 | Approve a customer | `POST /api/v1/customers/{id}/approve` | `customer.approve` | BR-CLI-001, BR-CLI-010, BR-APR-002, BR-APR-005 |
 | UC-CLI-017 | Approve a roster batch | `POST /api/v1/customer-batches/{id}/approve` | `customer.approve` | BR-CLI-014, BR-CLI-001, BR-CLI-010, BR-APR-002, BR-APR-005 |
 | UC-CLI-008 | Deactivate or block a customer | `POST /api/v1/customers/{id}/stop` | `customer.block` | BR-CLI-001, BR-CLI-007, BR-CLI-009, BR-APR-005 |
@@ -170,6 +201,8 @@ From the prototype inventory of 2026-11-24 (`prototype-scout`, the customer laye
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
+| UC-CLI-026 | The store-credit matrix versions | `GET /api/v1/store-credit-matrices` | `store_credit.read` | BR-CLI-019, BR-CLI-020, BR-APR-002, BR-APR-005 |
+| UC-CLI-031 | See a store-credit matrix version | `GET /api/v1/store-credit-matrices/{id}` | `store_credit.read` | BR-CLI-019, BR-CLI-020, BR-APR-002, BR-APR-005 |
 | UC-CLI-001 | List customers | `GET /api/v1/customers` | `customer.read` | BR-CLI-001, BR-CLI-005, BR-PRL-034, BR-APR-005 |
 | UC-CLI-002 | See a customer and its approval history | `GET /api/v1/customers/{id}` | `customer.read` | BR-CLI-005, BR-CLI-007, BR-PRL-034, BR-APR-002, BR-APR-005 |
 | UC-CLI-025 | List service contracts | `GET /api/v1/customer-contracts` | `customer.read` | BR-BIL-005, BR-BIL-006, BR-CLI-016, BR-APR-005 |
@@ -252,6 +285,22 @@ The request body of UC-CLI-003 and UC-CLI-004 holds the same fields but `code`, 
 
 - [UC-CLI-025: List service contracts](CLI/UC-CLI-025.md)
 
+- [UC-CLI-026: The store-credit matrix versions](CLI/UC-CLI-026.md)
+
+- [UC-CLI-027: Create a draft of the store-credit matrix](CLI/UC-CLI-027.md)
+
+- [UC-CLI-028: Change a draft's ranges](CLI/UC-CLI-028.md)
+
+- [UC-CLI-029: Submit a matrix draft for approval](CLI/UC-CLI-029.md)
+
+- [UC-CLI-030: Approve a matrix version](CLI/UC-CLI-030.md)
+
+- [UC-CLI-031: See a store-credit matrix version](CLI/UC-CLI-031.md)
+
+- [UC-CLI-032: Discard a matrix draft](CLI/UC-CLI-032.md)
+
+- [UC-CLI-033: Reject a matrix version](CLI/UC-CLI-033.md)
+
 ## Implementation Status
 
 Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the user as is on 2026-11-24). Backend built 2026-11-24, with the user's decisions after the design: `VENTAS_AUX` holds `account.read` and `dimension.read`; the consumer final's exception to the state-change guard is accepted (ADR-0017, amendment 4); BR-NUM-002 and BR-APR-005 name `CLI` and the sales profiles.
@@ -292,6 +341,16 @@ Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the use
 | UC-CLI-023 | Implemented (backend and web, slice 20b, 2026-12-11) |
 | UC-CLI-024 | Implemented (backend and web, slice 20b, 2026-12-11) |
 | UC-CLI-025 | Implemented (backend and web, slice 20b, 2026-12-11) |
+| UC-CLI-026 | Designed 2026-12-14 (V270 A1) |
+| UC-CLI-027 | Designed 2026-12-14 (V270 A1) |
+| UC-CLI-028 | Designed 2026-12-14 (V270 A1) |
+| UC-CLI-029 | Designed 2026-12-14 (V270 A1) |
+| UC-CLI-030 | Designed 2026-12-14 (V270 A1) |
+| UC-CLI-031 | Designed 2026-12-14 (V270 A1) |
+| UC-CLI-032 | Designed 2026-12-14 (V270 A1) |
+| UC-CLI-033 | Designed 2026-12-14 (V270 A1) |
+
+V270 build, track T-AR, slice A1 (designed 2026-12-14, the user's approved list of the same day): UC-CLI-026..033, the store-credit matrix and its versions. Backend and web not built yet; `Designed` until they land. The slice also adds the migration `cli_store_credit_matrix`, `partners.api.StoreCreditMatrices` and the subject `STORE_CREDIT_MATRIX` (ADR-0017 amendment 21, registered by the orchestrator's registration migration).
 
 Slice 20f (designed 2026-12-11 with the payroll text, BR-PRL-034) changes UC-CLI-001 and UC-CLI-002 (A3: the balance less live payroll deductions), with their test case under UC-SAL-047 (TC-SAL-047-03); their status above is unchanged until it is built.
 
@@ -303,28 +362,32 @@ Increment 7b-2 (designed 2026-11-25 with UC-SAL-006..010, backend built 2026-11-
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-CLI-005..007, UC-CLI-012, UC-CLI-017, UC-CLI-018 |
-| `AUTH_FORBIDDEN` | 403 | UC-CLI-001..018, UC-CLI-023..025 (UC-CLI-024 also with `sale_price.update`) |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-CLI-001..018, UC-CLI-023..025 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-CLI-005..007, UC-CLI-012, UC-CLI-017, UC-CLI-018, UC-CLI-030, UC-CLI-033 |
+| `AUTH_FORBIDDEN` | 403 | UC-CLI-001..018, UC-CLI-023..033 (UC-CLI-024 also with `sale_price.update`) |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-CLI-001..018, UC-CLI-023..033 |
 | `CLI_CLEANUP_REFUSED` | 409 | UC-CLI-014 |
 | `CLI_CONTRACT_LINE_KIND_INVALID` | 422 | UC-CLI-023 (20b) |
 | `CLI_CONTRACT_PROJECT_REQUIRED` | 422 | UC-CLI-015 (20b), UC-CLI-023 |
 | `CLI_RATE_BEFORE_BILLED` | 422 | UC-CLI-024 (20b) |
 | `CLI_FINAL_CONSUMER_FIXED` | 409 | UC-CLI-004, UC-CLI-008 |
 | `CLI_HAS_BALANCE` | 409 | UC-CLI-008 |
+| `CLI_MATRIX_NOT_DRAFT_CREATOR` | 403 | UC-CLI-028, UC-CLI-029, UC-CLI-032 (V270 A1) |
+| `CLI_MATRIX_OPEN` | 409 | UC-CLI-027 (V270 A1) |
+| `CLI_MATRIX_RANGES_INVALID` | 422 | UC-CLI-028 (E3), UC-CLI-029 (E3) (V270 A1) |
+| `CLI_MATRIX_STATUS_INVALID` | 409 | UC-CLI-028, UC-CLI-029, UC-CLI-030, UC-CLI-032, UC-CLI-033 (V270 A1) |
 | `CLI_NOT_QUALIFIED` | 422 | UC-CLI-005, UC-CLI-006, UC-CLI-012, UC-CLI-017 |
 | `CLI_STATUS_INVALID` | 409 | UC-CLI-004..009, UC-CLI-012, UC-CLI-015, UC-CLI-017, UC-CLI-018, UC-CLI-023, UC-CLI-024 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-CLI-003..009, UC-CLI-010, UC-CLI-012, UC-CLI-014, UC-CLI-015, UC-CLI-017, UC-CLI-018, UC-CLI-023, UC-CLI-024 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-CLI-003, UC-CLI-010, UC-CLI-014 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-CLI-003, UC-CLI-010, UC-CLI-014 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-CLI-003..009, UC-CLI-010, UC-CLI-012, UC-CLI-014, UC-CLI-015, UC-CLI-017, UC-CLI-018, UC-CLI-023, UC-CLI-024, UC-CLI-027..030, UC-CLI-032, UC-CLI-033 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-CLI-003, UC-CLI-010, UC-CLI-014, UC-CLI-027 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-CLI-003, UC-CLI-010, UC-CLI-014, UC-CLI-027 |
 | `PAGE_SIZE_INVALID` | 400 | UC-CLI-001, UC-CLI-011, UC-CLI-013, UC-CLI-025 |
-| `QUERY_PARAM_INVALID` | 400 | UC-CLI-001, UC-CLI-011, UC-CLI-013, UC-CLI-025 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-CLI-002..009, UC-CLI-012, UC-CLI-015..018, UC-CLI-023, UC-CLI-024 |
+| `QUERY_PARAM_INVALID` | 400 | UC-CLI-001, UC-CLI-011, UC-CLI-013, UC-CLI-025, UC-CLI-026 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-CLI-002..009, UC-CLI-012, UC-CLI-015..018, UC-CLI-023, UC-CLI-024, UC-CLI-028..033 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-CLI-003, UC-CLI-010 |
-| `SORT_FIELD_INVALID` | 400 | UC-CLI-001, UC-CLI-011, UC-CLI-013, UC-CLI-025 |
-| `VALIDATION_FAILED` | 400 | UC-CLI-003, UC-CLI-004, UC-CLI-007, UC-CLI-008, UC-CLI-010, UC-CLI-014, UC-CLI-015, UC-CLI-018, UC-CLI-023, UC-CLI-024 |
-| `VERSION_CONFLICT` | 412 | UC-CLI-004..009, UC-CLI-012, UC-CLI-015, UC-CLI-017, UC-CLI-018, UC-CLI-023 |
-| `VERSION_REQUIRED` | 428 | UC-CLI-004..009, UC-CLI-012, UC-CLI-015, UC-CLI-017, UC-CLI-018, UC-CLI-023 |
+| `SORT_FIELD_INVALID` | 400 | UC-CLI-001, UC-CLI-011, UC-CLI-013, UC-CLI-025, UC-CLI-026 |
+| `VALIDATION_FAILED` | 400 | UC-CLI-003, UC-CLI-004, UC-CLI-007, UC-CLI-008, UC-CLI-010, UC-CLI-014, UC-CLI-015, UC-CLI-018, UC-CLI-023, UC-CLI-024, UC-CLI-027 (the missing key), UC-CLI-028, UC-CLI-033 |
+| `VERSION_CONFLICT` | 412 | UC-CLI-004..009, UC-CLI-012, UC-CLI-015, UC-CLI-017, UC-CLI-018, UC-CLI-023, UC-CLI-028..030, UC-CLI-032, UC-CLI-033 |
+| `VERSION_REQUIRED` | 428 | UC-CLI-004..009, UC-CLI-012, UC-CLI-015, UC-CLI-017, UC-CLI-018, UC-CLI-023, UC-CLI-028..030, UC-CLI-032, UC-CLI-033 |
 
 No field error code is added: the generic list covers every field refusal.
 
@@ -338,5 +401,8 @@ No field error code is added: the generic list covers every field refusal.
 | `customer.review` | UC-CLI-005, UC-CLI-007 (under review), UC-CLI-012, UC-CLI-018 (step `VALIDATION`) | `ADMIN`, `VENTAS_REV` |
 | `customer.approve` | UC-CLI-006, UC-CLI-007 (awaiting approval), UC-CLI-017, UC-CLI-018 (step `APPROVAL`) | `ADMIN`, `COM_GER` |
 | `customer.block` | UC-CLI-008, UC-CLI-009, UC-CLI-013, UC-CLI-014 | `ADMIN`, `COM_GER` |
+| `store_credit.read` | UC-CLI-026, UC-CLI-031 (V270 A1; also UC-SAL-049, `sales`) | `ADMIN`, `COM_GER`, `FIN_GER`, `TESORERIA`, `CONTADOR`, `AUDITOR`, `RRHH` |
+| `store_credit_matrix.prepare` | UC-CLI-027, UC-CLI-028, UC-CLI-029, UC-CLI-032 (the creator's discard) (V270 A1) | `ADMIN`, `COM_GER` |
+| `store_credit_matrix.approve` | UC-CLI-030, UC-CLI-033, and UC-CLI-032 (the discard of another person's draft) (V270 A1) | `ADMIN`, `FIN_GER` |
 
-Audit actions written by this module: `customer.create`, `customer.update`, `customer.validate`, `customer.approve`, `customer.reactivate` (INFO), `customer.reject`, `customer.stop` (WARNING), entity type `customer`; since T-AR stage 3 `customer_batch.create`, `customer_batch.validate`, `customer_batch.approve` and `customer_batch.reject`, entity type `customer_batch` (each member's own event carries `batchId`); since T-AR stage 4 `customer.contracts` (INFO, the set before and after) and `customer.cleanup` (WARNING, the count, the reason and the codes; each customer's own `customer.stop` carries `cleanup: true`), entity type `customer`; since slice 20b (designed) `customer.contract_lines` (INFO, a contract's lines before and after, the ended and the deleted) and `customer.contract_rate` (INFO, the line, the date, the rate before and after), entity type `customer`, and `customer.contracts` also lists the contracts ended.
+Audit actions written by this module: `customer.create`, `customer.update`, `customer.validate`, `customer.approve`, `customer.reactivate` (INFO), `customer.reject`, `customer.stop` (WARNING), entity type `customer`; since T-AR stage 3 `customer_batch.create`, `customer_batch.validate`, `customer_batch.approve` and `customer_batch.reject`, entity type `customer_batch` (each member's own event carries `batchId`); since T-AR stage 4 `customer.contracts` (INFO, the set before and after) and `customer.cleanup` (WARNING, the count, the reason and the codes; each customer's own `customer.stop` carries `cleanup: true`), entity type `customer`; since slice 20b (designed) `customer.contract_lines` (INFO, a contract's lines before and after, the ended and the deleted) and `customer.contract_rate` (INFO, the line, the date, the rate before and after), entity type `customer`, and `customer.contracts` also lists the contracts ended; since V270 slice A1 (designed 2026-12-14) `store_credit_matrix.create` (the number, `basedOn`, the range count), `.update` (the ranges added, changed and removed), `.discard` (the number), `.submit` (the number and the round), `.approve` (the replaced version's number) and `.reject` (the reason), entity type `store_credit_matrix`.

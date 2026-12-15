@@ -1,5 +1,7 @@
 ### UC-SAL-047: See the payroll instalments
 
+**Slice A1 of the V270 build (track T-AR, designed 2026-12-14):** this use case's content, slice 20f's endpoint `GET /api/v1/payroll-instalments`, its page "Cuotas de nómina" and its test cases, stays **until slice A3**, which removes slice 20f. V270's plans per invoice, `GET /api/v1/store-credit/plans`, are UC-SAL-049 (one operation per use case, `scripts/contract-check.py`), which A2 and A3 build on.
+
 **Goal:** A reader sees each associate's credit sale recovered by payroll deduction: its plan, what has been deducted and what the next pay period will deduct; human resources sees the month's total.
 
 **Description:** Slice 20f (designed 2026-12-11, BR-PRL-034; V231's "Cuotas de nómina"). Every `CREDITO` sale of a `SOCIO` customer with an open balance or a deduction in the month: its plan (UC-SAL-048), the deductions so far, the balance less them (BR-CLI-005 as revised), the instalments left and the next instalment (the pay period's end and amount: the balance divided by the instalments left, the last taking the remainder), and whether the customer's employee code matches an `ACTIVO` labour file (`payroll.api.EmployeeFiles`): an unmatched one is listed `SIN_EXPEDIENTE` and not deducted. The summary gives, per pay period ending in the month, the number of sales and the amount due, the figure the payroll run will deduct (`StoreCreditDeductions.due`). Served by `sales`.
@@ -59,6 +61,7 @@
 `GET /api/v1/payroll-instalments`: synchronous. **Offset pagination** (`size` up to 200); the summary covers every row. Filters: `month`, `state` (repeatable), `customerId`. Sortable: `saleDate`, `balance`, `customer`; default the customer's legal name, then the sale date and the id. Volume plan: 2 000 open `SOCIO` sales, read through `sale_credit_customer_idx` and `(tenant_id, sale_id)` on `sale_payroll_deduction`.
 
 **Error codes:** `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
 
 #### Test Cases
 

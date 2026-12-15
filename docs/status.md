@@ -27,7 +27,7 @@ No CLAUDE.md file records what was built.
 
 ## Slices since parity
 
-(none yet)
+- **V270 T-AR slice A1 (designed 2026-12-14, `track/store-credit-v270`):** the store-credit matrix and its versions approved by another person (UC-CLI-026..033, BR-CLI-019, BR-CLI-020, ADR-0017 amendment 21 `STORE_CREDIT_MATRIX`) and the plan of an associate's credit sale (UC-SAL-003 A20, UC-SAL-049, BR-SAL-046); provisional on R-33 (`docs/decisions/pending.md`, item "BR-PRL rules marked pendiente") and on the list's B1..B6 (`docs/decisions/register.md`, "T-AR A1 docs").
 
 ## History until 0.231.0 (verbatim from the root CLAUDE.md "Phase" paragraph, 2026-12-12)
 
