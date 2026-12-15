@@ -164,7 +164,7 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
         assertEquals(listOf("BR-APR-001", "BR-APR-002", "BR-REP-016"), json.read<List<String>>("$budget.rules"))
 
         // V270, T-BUD B2: a budget segment, one step by a holder of `budget.approve` who is none of its editors (BR-REP-031).
-        val segment = "$.items[17]"
+        val segment = "$.items[18]"
         assertEquals("BUDGET_SEGMENT", json.read<String>("$segment.subjectType"))
         assertEquals(listOf("APPROVE"), json.read<List<String>>("$segment.tiers[0].steps[*].kind"))
         assertEquals(listOf("budget.approve"), json.read<List<String>>("$segment.tiers[0].steps[0].permissions"))
