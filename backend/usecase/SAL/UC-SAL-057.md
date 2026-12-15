@@ -9,7 +9,7 @@
 | Primary Actor | Commercial manager (`store_credit.prepare`) |
 | Trigger | "Conciliar" on a held invoice in the holds of "Condensado para RR. HH." (UC-SAL-050); chooses the kind, fills the amounts or the instalments and the reason; confirms |
 
-**Preconditions:** Permission `store_credit.prepare`. The sale is a live certified `CREDITO` sale of a `SOCIO` with its plan, whose first month is not after the current one, with no slice 20f plan row or live deduction, held (whole for the two outside kinds, its Souvenirs for the other two) and with `other` 0.
+**Preconditions:** Permission `store_credit.prepare`. The sale is a live certified `CREDITO` sale of a `SOCIO` with its plan, whose first month is not after the current one, held (whole for the two outside kinds, its Souvenirs for the other two) and with `other` 0.
 
 **Postconditions (Success):**
 

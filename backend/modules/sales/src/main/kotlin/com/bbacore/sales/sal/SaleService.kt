@@ -104,7 +104,6 @@ internal class SaleService(
     private val issuers: SaleIssuerSnapshot,
     private val advances: SaleAdvances,
     private val saleContracts: SaleContracts,
-    private val payrollInstalments: PayrollInstalmentService,
     private val storeCreditPlans: StoreCreditPlanService,
     private val fixedAssets: ObjectProvider<FixedAssetSales>,
     private val audit: AuditWriter,
@@ -957,9 +956,7 @@ internal class SaleService(
                 .param("vat", splits[index].vat)
                 .update()
         }
-        // UC-SAL-003 A17 (slice 20f, BR-PRL-014): a SOCIO's credit sale is recovered by payroll; its default plan is written with it.
-        if (socioCredit) payrollInstalments.insertDefault(id, customer.id, command.saleDate, session)
-        // UC-SAL-003 A20 (V270 build, T-AR A1, BR-SAL-046): the same sale's store-credit plan of the monthly path; A3 removes A17.
+        // UC-SAL-003 (V270 build, T-AR A1, BR-SAL-046): a SOCIO's credit sale is recovered by the monthly batch; its plan is written with it.
         if (socioCredit) storeCreditPlans.insert(id, customer.id, command.saleDate, total, session)
         // The row is inserted claimed by this request (ADR-0018): nothing else certifies the sale until the request's own attempt
         // ends or its claim expires.
@@ -1064,8 +1061,6 @@ internal class SaleService(
         if (now.atZone(BusinessDate.ZONE).toLocalDate().isAfter(until)) {
             throw ApiException(SalErrorCode.SAL_VOID_WINDOW_CLOSED, mapOf("until" to until.toString())) // E5
         }
-        // E18 (slice 20f, BR-PRL-034): a payroll run's deduction is not a receipt to void with; the run's void releases it.
-        if (collections.hasPayrollDeduction(id)) throw ApiException(SalErrorCode.SAL_SALE_HAS_PAYROLL_DEDUCTION)
         // E6 (BR-SAL-009, 7b-2): no posted receipt applies to it, read under the sale's lock, which every receipt writer takes first.
         val collected = collections.collected(listOf(id))[id] ?: 0
         if (collected > 0) {

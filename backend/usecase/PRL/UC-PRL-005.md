@@ -1,8 +1,8 @@
 ### UC-PRL-005: See a labour file
 
-**Goal:** Human resources and the approvers see one file whole: its data, salary history, post (20b), vacation balance and deductions (20f).
+**Goal:** Human resources and the approvers see one file whole: its data, salary history, post (20b), vacation balance.
 
-**Description:** Slice 20a. The file with the employee partner's `EMP-` code, name and status; `salaries`, every row newest first (with who set it and why); `salaryInForce` today; `vacation`: days earned (15 per completed year of service from `hireDate`, BR-PRL-011, in thousandths), days taken (the `VACACION_DIAS` novedades of the file, from 20c) and the balance; from 20b `postAssignments` and from 20f the store deductions. A path id that is not a file of the company answers `404`.
+**Description:** Slice 20a. The file with the employee partner's `EMP-` code, name and status; `salaries`, every row newest first (with who set it and why); `salaryInForce` today; `vacation`: days earned (15 per completed year of service from `hireDate`, BR-PRL-011, in thousandths), days taken (the `VACACION_DIAS` novedades of the file, from 20c) and the balance; from 20b `postAssignments` (slice 20f's store deductions were removed by V270 slice A3). A path id that is not a file of the company answers `404`.
 
 | Field | Value |
 |---|---|

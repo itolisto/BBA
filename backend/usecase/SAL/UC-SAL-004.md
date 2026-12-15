@@ -31,7 +31,7 @@ A refused cancellation returns the sale to `CERTIFICADO`. An unreachable certifi
 - On credit, `customer_balance` lowered by the total.
 - `audit_event` `sale.void_request` (WARNING, with the number and the reason) and `sale.void` (CRITICAL, with the number, the reason, the reversals' numbers and the DTE's cancellation), and the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-SAL-001, BR-SAL-033, BR-SAL-034, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013, BR-AST-019, BR-BIL-011, BR-PRL-034
+**Rules:** BR-SAL-001, BR-SAL-033, BR-SAL-034, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013, BR-AST-019, BR-BIL-011
 
 **Prototype:** `anularVenta` L1018 with `pedirAnular` L1772, unreachable from the live screen. Deliberate differences: the parity table "Anular venta".
 
@@ -170,12 +170,7 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 | 1 | System | An asset sale only (slice 19c), in `FixedAssetSales.checkVoid` before the sale's own period check (E7; the depreciation's advisory lock comes before the period's row, as at the issue): under that lock and the assets' locks, a live run of a month that starts after the sale's date and is still `OPEN` skipped one of its assets that would depreciate in it once `ACTIVO` (a month closed since does not hold it, BR-AST-018). `409` with `params.year` and `params.month` of the latest such month and `params.movement` (the asset's disposal movement); nothing changes and the certifier is not asked. The certifier's rejection, and a certified sale's cancellation once requested, are not refused: the asset returns `ACTIVO` and the close's depreciation check shows the month it missed (user, 2026-12-10). Tested by TC-SAL-004-16 |
 | 2 | Web | Says that month's depreciation is voided first (UC-AST-009) |
 
-**E18: A payroll deduction applies to it** (at Step 4) `SAL_SALE_HAS_PAYROLL_DEDUCTION` (BR-PRL-034) (revision 20f, designed 2026-12-11)
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | System | Checked beside E6, under the sale's lock: a live `sale_payroll_deduction` (an approved payroll run's, not released) applies to the sale, so `409`; nothing changes and the certifier is not asked. The run's void (UC-PRL-025) releases it first. The database's sale-void guard refuses it too, as it refuses a sale with a receipt applied. Tested by TC-SAL-048-04 |
-| 2 | Web | Says the sale has payroll deductions ("Cuotas de nómina") and names the run |
+**E18: Retired** (V270 slice A3, 2026-12-15; the id is never reused). Slice 20f's flow refused the void of a sale that a live payroll deduction applied to (`SAL_SALE_HAS_PAYROLL_DEDUCTION`, retired, never reused). No payroll deduction exists any more; a sale whose receipts apply to it is refused by E6, and a batch receipt is voided by UC-SAL-010 A4 (BR-SAL-048).
 
 **E19: A live sale applies the advance** (at Step 4) `SAL_ADVANCE_APPLIED` (BR-SAL-033, BR-SAL-034) (slice 14f stage 3)
 
@@ -238,7 +233,7 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 
 **Sample Response** `200`, `ETag: "4"`: the sale with `"status": "ANULADA"`, `"felStatus": "ANULADO"`, `balance` 0, `voidReason`, `voidRequestedBy`, `voidedAt`, `voidedBy`, `fel.cancelledAt`, both entries `VOIDED`, and `reversal` `{ "number": "RV-2026-000011" }` and `costReversal` `{ "number": "RV-2026-000012" }`.
 
-**Error codes:** `SAL_SALE_HAS_PAYROLL_DEDUCTION` (409, 20f, designed), `AST_LATER_RUN_SKIPPED` (409, slice 19c, an asset sale), `TRE_ENTRY_RECONCILED` (409, 10a), `JRN_VOID_BY_AUTHOR` (422), `SAL_STATUS_INVALID` (409), `SAL_FEL_PENDING` (409), `SAL_VOID_WINDOW_CLOSED` (422), `SAL_HAS_COLLECTIONS` (409, live with 7b-2), `SAL_FEL_CANCEL_REFUSED` (422), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `AST_LATER_RUN_SKIPPED` (409, slice 19c, an asset sale), `TRE_ENTRY_RECONCILED` (409, 10a), `JRN_VOID_BY_AUTHOR` (422), `SAL_STATUS_INVALID` (409), `SAL_FEL_PENDING` (409), `SAL_VOID_WINDOW_CLOSED` (422), `SAL_HAS_COLLECTIONS` (409, live with 7b-2), `SAL_FEL_CANCEL_REFUSED` (422), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 `INV_MOVEMENT_BEFORE_LAST` comes only from the reversal of step 6, when a product's last movement is dated after today: the sale then stays `ANULACION_PENDIENTE` for the worker and an ops alert. `saleReturn` is an inflow, so no stock check refuses it.
 

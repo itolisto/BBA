@@ -95,8 +95,7 @@ internal data class DueResult(
 /**
  * BR-SAL-047 and BR-SAL-048: what the store-credit plans owe a month's batch. Plain SQL under the caller's transaction and tenant.
  * It works from each invoice's outstanding receivable, never from the plan's split alone (a plan is written for every live `SOCIO`
- * credit sale, those already paid or recovered by slice 20f's payroll deduction included): the instalments due are cut to what the
- * invoice still owes, and an invoice with a 20f plan or a live deduction is left out until slice A3 (BR-SAL-048).
+ * credit sale, those already paid by receipts included): the instalments due are cut to what the invoice still owes (BR-SAL-048).
  */
 @Component
 internal class StoreCreditDue(
@@ -354,10 +353,7 @@ internal class StoreCreditDue(
         private const val CANDIDATE_FILTER =
             "q.tenant_id = :tenant AND s.status = 'EMITIDA' AND s.condition = 'CREDITO' " +
                 "AND s.fel_status = 'CERTIFICADO' AND q.first_month <= :month " +
-                "AND (CAST(:customer AS uuid) IS NULL OR s.customer_id = CAST(:customer AS uuid)) " +
-                "AND NOT EXISTS (SELECT 1 FROM sale_payroll_plan p WHERE p.tenant_id = s.tenant_id AND p.sale_id = s.id) " +
-                "AND NOT EXISTS (SELECT 1 FROM sale_payroll_deduction d WHERE d.tenant_id = s.tenant_id AND d.sale_id = s.id " +
-                "AND d.released_at IS NULL)"
+                "AND (CAST(:customer AS uuid) IS NULL OR s.customer_id = CAST(:customer AS uuid))"
 
         /** The group labels of a hold's `part`. */
         const val WHOLE = "WHOLE"

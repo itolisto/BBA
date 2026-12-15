@@ -46,13 +46,19 @@ the result):
     by a later credit sale whose invoice is for the balance; and a new IVA withholding agent customer, requested by the sales
     assistant with the mark, validated and approved by two other people (BR-CLI-004), whose receipt withholds 15 % of its
     sale's IVA with the certificate (BR-SAL-035): a row of "Retenciones de IVA recibidas" (UC-REP-026).
-  * Slices 20a-20d, 15d, 14c-2, 14c-3 and 20f (release 0.200.53): September's payroll run prepared by `rrhh@`, reviewed by
+  * Slices 20a-20d, 15d, 14c-2 and 14c-3 (release 0.200.53): September's payroll run prepared by `rrhh@`, reviewed by
     `contador@`, approved by `finanzas@` and closed by `contador@` (seed 180's validated period would otherwise hold September's
     close, PRL_PERIODS_UNPAID), a Q50.00 credit note
-    requested by `ventas@` and left waiting for `finanzas@`, a petty-cash fund with one voucher by its custodian, an employee
-    advance waiting for its payment, and the associate's payroll plan stretched from 5 to 6 instalments by `comercial@`.
+    requested by `ventas@` and left waiting for `finanzas@`, a petty-cash fund with one voucher by its custodian and an employee
+    advance waiting for its payment.
+  * V270 build, track T-AR, slices A1 to A3: the store-credit matrix (UC-CLI-026..030), version 1 prepared by `comercial@` and
+    approved by `finanzas@`, then the month's batch to RR.HH. (UC-SAL-053) emitted by `comercial@` for seed 190's associate
+    (DEMO-0001, a credit sale of November, so its first instalments fall due in December). RR.HH.'s return, a workbook with
+    what the batch sent, is written to `docs/demo/out/` for `tesoreria@` to load and apply live (UC-SAL-055, UC-SAL-056;
+    never the emitter). Nothing is deducted by the payroll run: slice 20f's payroll instalments are gone.
   * `docs/demo/out/`: the December bank statement (CSV), the SAT received-DTE file (CSV) written from what was
-    recorded, and a sample product photo (PNG), for the presenter to import or upload live. No product has a photo
+    recorded, RR.HH.'s return of the store-credit batch (XLSX), and a sample product photo (PNG), for the presenter to import or
+    upload live. No product has a photo
     after the load: the photo is a live act (manual, section 16).
 
 Dates are computed from today (America/Guatemala): a sale can be dated at most five days back, stock never moves
@@ -65,6 +71,7 @@ Run it on the development stack once; rehearse on the throwaway stack of scripts
 
 import csv
 import datetime
+import io
 import json
 import os
 import struct
@@ -73,6 +80,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+import zipfile
 import zlib
 from zoneinfo import ZoneInfo
 
@@ -1129,7 +1137,7 @@ def main():
 
 def new_features(admin, finanzas, tesoreria, contador, ventas, comercial, accounts, branches, cost_centres, lines_of_business,
                  credit_sale, made):
-    """Slices 14c-2, 14c-3, 15d and 20f, one short step each, each by a seeded user who holds its permission."""
+    """Slices 14c-2, 14c-3 and 15d, one short step each, each by a seeded user who holds its permission."""
     today = TODAY.isoformat()
     # A customer's credit note (UC-SAL-036, BR-SAL-040): the sales assistant (`sale_note.create`) asks for a Q50.00 discount on the
     # first line of the foundation's unpaid credit sale, to its balance. It waits for another person: the finance manager
@@ -1158,13 +1166,69 @@ def new_features(admin, finanzas, tesoreria, contador, ventas, comercial, accoun
                                                    "amount": money(500), "purpose": "Viáticos de una visita a la sucursal"})
     made["employee_advance"] = (advance["number"], employee["name"], q(money(500)), advance["status"])
     print("employee advance %s for %s of %s: %s" % made["employee_advance"])
-    # A payroll store deduction plan (UC-SAL-048, BR-PRL-034): the associate's credit sale of the till story (5 instalments by
-    # default) is stretched to 6 by the commercial manager (`customer.approve`); the next payroll run takes its first instalment.
-    row = next(r for r in items(comercial.get("/payroll-instalments?size=200")) if r["plan"]["instalments"] == 5)
-    comercial.call("PUT", "/sales/%s/payroll-plan" % row["sale"]["id"],
-                   {"instalments": 6, "firstPeriodEnd": row["plan"]["firstPeriodEnd"]}, etag=row["version"])
-    made["payroll_plan"] = (row["sale"]["number"], row["plan"]["instalments"], 6)
-    print("payroll plan of %s: %d instalments changed to %d" % made["payroll_plan"])
+    store_credit_batch(finanzas, comercial, made)
+
+
+def store_credit_batch(finanzas, comercial, made):
+    """V270 build, slices A1 to A3 (UC-CLI-026..030, UC-SAL-053, BR-CLI-019, BR-CLI-020, BR-SAL-048): the matrix's version 1 prepared
+    by the commercial manager (`store_credit_matrix.prepare`) and approved by the finance manager (`store_credit_matrix.approve`,
+    never the submitter), then the month's batch emitted by the commercial manager (`store_credit.prepare`). RR.HH.'s return is
+    written to `docs/demo/out/` for the treasurer (`store_credit.post`, never the emitter) to load and apply live."""
+    matrices = comercial.get("/store-credit-matrices")
+    if not matrices.get("inForce"):
+        draft = comercial.post("/store-credit-matrices")
+        draft = comercial.act("/store-credit-matrices/%s/submit" % draft["id"], {})
+        matrix = finanzas.act("/store-credit-matrices/%s/approve" % draft["id"], {})
+        made["matrix"] = (matrix["number"], matrix["status"])
+        print("store-credit matrix version %s: %s (prepared by the commercial manager, approved by the finance manager)" % made["matrix"])
+    month = TODAY.strftime("%Y-%m")
+    # Nothing falls due when the seed 190 sale is absent (a database seeded before slice A2): the story goes on without a batch.
+    batch, _ = comercial.call("POST", "/store-credit-batches", {"month": month}, ok=(201, 409, 422))
+    if not batch or "code" in batch:
+        print("store-credit batch of %s not emitted: %s" % (month, (batch or {}).get("code")))
+        return
+    batch = comercial.get("/store-credit-batches/%s" % batch["id"])
+    path = os.path.join(OUT_DIR, "retorno-rrhh-planilla-%s.xlsx" % month)
+    os.makedirs(OUT_DIR, exist_ok=True)
+    rows = [(a["employeeCode"], a["sentGroceries"], a["sentSouvenirs"]) for a in batch["associates"] if a.get("employeeCode")]
+    with open(path, "wb") as f:
+        f.write(returned_workbook(batch, rows))
+    made["store_credit_batch"] = (month, q(batch["total"]), len(batch["associates"]), path)
+    print("store-credit batch of %s: %s for %d associate(s) emitted by the commercial manager, RR.HH.'s return in %s" % (
+        month, q(batch["total"]), len(batch["associates"]), path))
+
+
+def returned_workbook(batch, rows):
+    """RR.HH.'s return of a batch as a minimal workbook, sheet PLANILLA (UC-SAL-054's layout: the period in D5, the batch in L7,
+    headers in row 9, rows from 10; Abarrotes in H and Souvenirs in I, in quetzales): the whole of what the batch sent."""
+    def text(ref, value):
+        return '<c r="%s" t="inlineStr"><is><t>%s</t></is></c>' % (ref, value.replace("&", "&amp;").replace("<", "&lt;"))
+
+    def number(ref, cents):
+        return '<c r="%s"><v>%d.%02d</v></c>' % (ref, cents // 100, cents % 100)
+
+    sheet = {
+        1: [text("A1", "Descuentos por planilla: tienda de crédito para asociados")],
+        5: [text("B5", "Período"), text("D5", batch["month"])],
+        7: [text("K7", "Planilla"), text("L7", batch["id"])],
+        9: [text("B9", "Código SAP"), text("H9", "Abarrotes"), text("I9", "Souvenirs")],
+    }
+    for index, (sap, groceries, souvenirs) in enumerate(rows):
+        at = 10 + index
+        sheet[at] = [text("B%d" % at, sap), number("H%d" % at, groceries), number("I%d" % at, souvenirs)]
+    data = "".join('<row r="%d">%s</row>' % (r, "".join(cells)) for r, cells in sorted(sheet.items()))
+    parts = {
+        "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+        "_rels/.rels": '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+        "xl/workbook.xml": '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="PLANILLA" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        "xl/worksheets/sheet1.xml": '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>%s</sheetData></worksheet>' % data,
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in parts.items():
+            archive.writestr(name, content)
+    return buffer.getvalue()
 
 
 def reconcile_month(tesoreria, bank_id, year, month, first):
@@ -1243,7 +1307,7 @@ def summary(admin, made, today):
     for key in ("sales", "quotes", "session1", "repayment", "mixed_sale", "transit", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
                 "price_batch", "practice", "tar", "asset_movements", "asset_sale", "isr", "advance", "customer_advance", "agent_receipt",
-                "budget", "stock_adjustments"):
+                "budget", "stock_adjustments", "matrix", "store_credit_batch"):
         print(key, "=", made.get(key))
     # Track T-AR: the customers by segment, and the clean-up's proposal (UC-CLI-013).
     by_segment = {}
