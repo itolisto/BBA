@@ -213,7 +213,8 @@ class BudgetBaseApiTest : BudgetApiBase() {
             .get(base)
             .ok()
             .andExpect(jsonPath("$.items.length()").value(0))
-        c.person("budget.prepare")
+        c
+            .person("budget.prepare")
             .client
             .get(base)
             .ok()

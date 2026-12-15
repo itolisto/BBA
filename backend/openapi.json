@@ -4681,6 +4681,20 @@
         "required" : [ "accountId" ],
         "type" : "object"
       },
+      "BudgetSimulationExceptionCellRequest" : {
+        "description" : "UC-REP-045: the rows of an exception's account, by cost centre and business line (the exception's account)",
+        "properties" : {
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
       "BudgetSimulationExceptionRequest" : {
         "description" : "UC-REP-045: an account's exception",
         "properties" : {
@@ -4691,7 +4705,7 @@
           "cells" : {
             "description" : "Cost centre and business line of the rows it covers; absent: every row",
             "items" : {
-              "$ref" : "#/components/schemas/BudgetSimulationCellRequest"
+              "$ref" : "#/components/schemas/BudgetSimulationExceptionCellRequest"
             },
             "type" : [ "array", "null" ]
           },

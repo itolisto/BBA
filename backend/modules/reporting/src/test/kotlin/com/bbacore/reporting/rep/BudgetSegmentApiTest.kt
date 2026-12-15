@@ -830,7 +830,12 @@ class BudgetSegmentApiTest : BudgetApiBase() {
                 .ok()
                 .read<Int>("$.simulation.year"),
         )
-        assertNull(m.client.get("$SEGMENTS/$id").ok().read<Any?>("$.simulation"))
+        assertNull(
+            m.client
+                .get("$SEGMENTS/$id")
+                .ok()
+                .read<Any?>("$.simulation"),
+        )
         assertEquals(
             1,
             m.client
