@@ -19,7 +19,7 @@
 
 **Prototype:** None.
 
-**Implementation Status:** Retired by T-PRL P3 (designed 2026-12-14, not built): replaced by UC-PRL-051 for `SUELDO`; its endpoint is removed with the code stage; as built before it: built (backend and web, slice 20a, 2026-12-11).
+**Implementation Status:** Retired by T-PRL P3 (built 2026-12-15): replaced by UC-PRL-051 for `SUELDO`; its endpoint `POST /employees/{id}/salaries` and its tests are removed (TC-PRL-007-04 is now TC-PRL-005-05); as built before it: built (backend and web, slice 20a, 2026-12-11).
 
 #### Main Success Scenario (Basic Flow)
 

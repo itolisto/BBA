@@ -166,9 +166,10 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
             file: String,
             from: String,
             salary: Long,
-        ) = hr
-            .post("$files/$file/salaries", """{"validFrom":"$from","monthlySalary":$salary,"reason":"Ajuste"}""", ifMatch(file))
-            .andExpect(status().isCreated)
+        ) = owner(
+            "INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, valid_from, monthly_salary, kind, reason) VALUES " +
+                "('${UUID.randomUUID()}', '$tenant', '$file', '$from', $salary, 'CAMBIO', 'Ajuste')",
+        )
 
         fun open(
             kind: String,

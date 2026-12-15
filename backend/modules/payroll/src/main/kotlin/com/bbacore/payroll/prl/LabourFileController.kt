@@ -36,7 +36,7 @@ import tools.jackson.databind.JsonNode
 import java.util.UUID
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 
-/** UC-PRL-003..007, UC-PRL-009: the labour files ("Expedientes"; BR-PRL-019, BR-PRL-020). */
+/** UC-PRL-003..006, UC-PRL-009 (UC-PRL-007 is retired, T-PRL P3): the labour files ("Expedientes"; BR-PRL-019, BR-PRL-020). */
 @RestController
 @RequestMapping(LabourFileController.PATH)
 @Tag(name = "PRL")
@@ -158,39 +158,6 @@ internal class LabourFileController(
         val values = readFields(body!!, fields, extra, create = false)
         refuse(fields, extra)
         return answer(files.update(fileId, version, values, session))
-    }
-
-    @RequiresPermission(PrlPermissions.EMPLOYEE)
-    @PostMapping("/{id}/salaries")
-    @Operation(
-        operationId = "addLabourFileSalary",
-        summary = "UC-PRL-007: Set a salary from a date",
-        responses = [
-            ApiResponse(
-                responseCode = "201",
-                description = "The file with its new salary",
-                headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
-                content = [Content(schema = Schema(implementation = LabourFileResponse::class))],
-            ),
-        ],
-    )
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = SalaryRequest::class))])
-    fun addSalary(
-        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-        @Parameter(description = IF_MATCH_TEXT, required = true)
-        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
-        @RequestBody(required = false) body: JsonNode?,
-        @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<LabourFileResponse> {
-        val fileId = uuid(id)
-        val version = IfMatch.parse(ifMatch)
-        val fields = JsonBody.of(body, VALID_FROM, MONTHLY_SALARY, REASON)
-        val from = fields.date(VALID_FROM)
-        val amount = fields.integer(MONTHLY_SALARY, 1, MAX_SALARY)
-        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true, singleLine = true)
-        fields.validate()
-        val saved = files.addSalary(fileId, version, checkNotNull(from), checkNotNull(amount), checkNotNull(reason), session)
-        return ResponseEntity.status(201).header(HttpHeaders.ETAG, IfMatch.etag(saved.version)).body(saved)
     }
 
     @RequiresPermission(PrlPermissions.EMPLOYEE)

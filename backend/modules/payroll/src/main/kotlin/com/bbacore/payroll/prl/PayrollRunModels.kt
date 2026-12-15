@@ -144,6 +144,8 @@ internal data class RunEmployeeResponse(
     val paymentMethod: PaymentMethod,
     @field:Schema(description = "The number of the employee's cheque once the run is paid by cheque; null otherwise")
     val chequeNumber: String?,
+    @field:Schema(description = "T-PRL P3, UC-PRL-019: the employee's loan balance before this run's instalment; null with no loan")
+    val loanBalance: Long?,
     val lines: List<RunLineResponse>,
 )
 
@@ -233,6 +235,12 @@ internal data class PayrollRunResponse(
     )
     val returnReason: String?,
     val employees: List<RunEmployeeResponse>,
+    @field:Schema(
+        description =
+            "T-PRL P3, UC-PRL-019: the codes of the run's employees with a pay change or a staff document still `PENDIENTE` that the " +
+                "submission of a `BORRADOR` run would refuse (`PRL_CHANGES_PENDING`); empty otherwise, at most 100",
+    )
+    val pendingEmployees: List<String>,
     val entryPreview: List<EntryPreviewLine>,
     @field:Schema(description = "The run's payments, oldest first: at most one `PAGADO` (BR-PRL-033)")
     val payments: List<RunPaymentResponse>,

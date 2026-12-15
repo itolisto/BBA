@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-030, BR-APR-001, BR-PRL-031, BR-JRN-001, BR-PRL-042, BR-PRL-047
 
-**Implementation Status:** Revised, not built (T-PRL P3, designed 2026-12-14: E5). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the round has two steps and the run turns `EN_REVISION`. `PayrollRunService.submit`; TC-PRL-021-01, TC-PRL-017-03. Web built (T-PRL P1 stage 3, 2026-12-15): "Enviar a revisión" for the preparer of a draft; the run shows "En revisión".
+**Implementation Status:** Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending; `PayrollRunService.submit` answers `PRL_CHANGES_PENDING`; TC-PRL-021-03, TC-PRL-021-04 in `PayrollConceptsRunApiTest`). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the round has two steps and the run turns `EN_REVISION`. `PayrollRunService.submit`; TC-PRL-021-01, TC-PRL-017-03. Web built (T-PRL P1 stage 3, 2026-12-15): "Enviar a revisión" for the preparer of a draft; the run shows "En revisión".
 
 #### Main Success Scenario (Basic Flow)
 

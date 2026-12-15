@@ -17,7 +17,7 @@
 
 **Prototype:** V270's staff documents (N-40).
 
-**Implementation Status:** Not built (T-PRL P3).
+**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web pending). `StaffDocumentController.list`; `PayChangeApiTest` TC-PRL-057-01, -02, -03.
 
 #### Main Success Scenario (Basic Flow)
 

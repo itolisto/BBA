@@ -51,6 +51,9 @@ internal class LabourFileService(
     private val clock: Clock,
     private val posts: PostAssignments,
     private val contracts: CustomerContracts,
+    private val changes: PayChangeService,
+    private val loans: PayLoanService,
+    private val documents: StaffDocumentService,
 ) {
     private class Row(
         val id: UUID,
@@ -278,47 +281,6 @@ internal class LabourFileService(
                 entityId = id,
                 before = mapOf("employeeCode" to row.code) + changed.keys.associate { it.json to display(row.values[it]) },
                 after = mapOf("employeeCode" to row.code) + changed.entries.associate { (field, value) -> field.json to display(value) },
-            ),
-        )
-        return get(id)
-    }
-
-    // ---- UC-PRL-007 ---------------------------------------------------------------------------------------------------------
-
-    @Transactional
-    fun addSalary(
-        id: UUID,
-        expectedVersion: Long,
-        validFrom: LocalDate,
-        amount: Long,
-        reason: String,
-        session: CurrentSession,
-    ): LabourFileResponse {
-        val row = locked(id, expectedVersion) // E3, E6
-        val salaries = salaries(id)
-        val errors = mutableListOf<FieldError>()
-        if (validFrom < row.hireDate) {
-            errors += FieldError(VALID_FROM, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to row.hireDate.toString()))
-        } else if (salaries.any { it.validFrom == validFrom }) {
-            errors += FieldError(VALID_FROM, FieldErrorCode.NOT_UNIQUE)
-        } else if (validFrom < salaries.minOf { it.validFrom }) {
-            // The opening's salary is the first (BR-PRL-020): a change never goes before it.
-            errors += FieldError(VALID_FROM, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to salaries.minOf { it.validFrom }.toString()))
-        }
-        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
-        checkMinimum(row.values, validFrom, amount) // E4, E5
-        val before = salaries.filter { it.validFrom <= validFrom }.maxByOrNull { it.validFrom }?.monthlySalary
-        insertSalary(id, validFrom, amount, SalaryKind.CAMBIO, reason, session)
-        write(row, emptyList(), emptyMap(), session) // the salary is part of what a reader saw: the file one version up
-        audit.write(
-            AuditEvent(
-                actor = AuditActor.User(session.userId),
-                action = "payroll_employee.salary",
-                entityType = ENTITY,
-                entityId = id,
-                before = mapOf("employeeCode" to row.code, "monthlySalary" to before),
-                after =
-                    mapOf("employeeCode" to row.code, "validFrom" to validFrom.toString(), "monthlySalary" to amount, "reason" to reason),
             ),
         )
         return get(id)
@@ -580,8 +542,11 @@ internal class LabourFileService(
     private fun salaries(fileId: UUID): List<SalaryItem> =
         jdbc
             .sql(
-                "SELECT valid_from, monthly_salary, kind, reason, created_by, created_at FROM payroll_salary " +
-                    "WHERE tenant_id = :tenant AND payroll_employee_id = :file ORDER BY valid_from DESC",
+                "SELECT s.valid_from, s.monthly_salary, s.kind, s.reason, s.created_by, s.created_at, " +
+                    "(SELECT c.id FROM payroll_pay_change c WHERE c.tenant_id = s.tenant_id AND " +
+                    "c.payroll_employee_id = s.payroll_employee_id " +
+                    "AND c.kind = 'SUELDO' AND c.status = 'APROBADO' AND c.effective_from = s.valid_from) AS change_id " +
+                    "FROM payroll_salary s WHERE s.tenant_id = :tenant AND s.payroll_employee_id = :file ORDER BY s.valid_from DESC",
             ).param("tenant", TenantContext.require())
             .param("file", fileId)
             .query { rs, _ ->
@@ -592,6 +557,7 @@ internal class LabourFileService(
                     reason = rs.getString("reason"),
                     setBy = rs.getObject("created_by", UUID::class.java),
                     setAt = rs.instant("created_at"),
+                    changeId = rs.getObject("change_id", UUID::class.java),
                 )
             }.list()
 
@@ -655,6 +621,10 @@ internal class LabourFileService(
             salaries = salaries,
             postAssignments = posts.views(posts.of(row.id)),
             vacation = VacationBalance(earned, taken, earned - taken),
+            pendingChange = changes.pendingChange(row.id),
+            concepts = changes.conceptsInForce(row.id, today),
+            loans = loans.ofFile(row.id),
+            pendingDocuments = documents.pendingCount(row.id),
             version = row.version,
             createdAt = row.createdAt,
             createdBy = row.createdBy,

@@ -111,6 +111,13 @@ enum class SubjectType(
      * of `import_file.approve` (BR-PUR-019, ADR-0017 amendment 14, slice 16d).
      */
     IMPORT_CLOSE(setOf(1)),
+
+    /**
+     * A payroll pay change (a salary, a concept, a loan, a fee or the IGSS opt-in): proposed by a holder of `payroll.employee` and
+     * approved or rejected in one step by another holder of `payroll_change.approve`, never withdrawn (BR-PRL-042, ADR-0017
+     * amendment 20, slice P3 of T-PRL; registered by `V20261214000000`).
+     */
+    PAYROLL_CHANGE(setOf(1)),
 }
 
 /** One object under approval. */

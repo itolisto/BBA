@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-032, BR-APR-007, BR-PRL-046
 
-**Implementation Status:** Revised, not built (T-PRL P3, designed 2026-12-14: the loans' balances restored). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): an `APROBADA` run is voided with no entry, a `CERRADA` one reverses its entry and releases its deductions; the preparer is barred, and the closer from a `CERRADA` run. `PayrollRunService.void`; TC-PRL-025-01, TC-PRL-025-02, TC-PRL-025-03, TC-PRL-032-05. Web built (T-PRL P1 stage 3, 2026-12-15): "Anular" for `payroll.void` on an `APROBADA` or `CERRADA` run, with a reason.
+**Implementation Status:** Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending; `PayLoanService.restoreForVoid`; TC-PRL-025-04 with TC-PRL-049-14 in `PayrollConceptsRunApiTest`). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): an `APROBADA` run is voided with no entry, a `CERRADA` one reverses its entry and releases its deductions; the preparer is barred, and the closer from a `CERRADA` run. `PayrollRunService.void`; TC-PRL-025-01, TC-PRL-025-02, TC-PRL-025-03, TC-PRL-032-05. Web built (T-PRL P1 stage 3, 2026-12-15): "Anular" for `payroll.void` on an `APROBADA` or `CERRADA` run, with a reason.
 
 #### Main Success Scenario (Basic Flow)
 

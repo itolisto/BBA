@@ -17,7 +17,7 @@
 
 **Prototype:** V270's pending pay changes (L33672); ours adds the value each replaces.
 
-**Implementation Status:** Not built (T-PRL P3).
+**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web pending). `PayChangeController.list`; `PayChangeApiTest` TC-PRL-052-01, -02, -03. The range filters are `effectiveFromFrom` and `effectiveFromTo`.
 
 #### Main Success Scenario (Basic Flow)
 

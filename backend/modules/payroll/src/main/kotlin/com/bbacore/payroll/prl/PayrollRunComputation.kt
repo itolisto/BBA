@@ -14,6 +14,7 @@ import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
 import java.math.BigInteger
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.UUID
 
 /** The concept of an employee's store deduction (BR-PRL-034): in the deductions, after the ISR. */
@@ -55,13 +56,23 @@ internal class Computation(
                 PayrollCalculator.HORAS_DOBLES,
                 PayrollCalculator.VACACION,
                 PayrollCalculator.BONIFICACION,
+                PayrollCalculator.COMISION,
+                PayrollCalculator.BONO_EXTRA,
+                PayrollCalculator.INCENTIVO_PRODUCTIVIDAD,
                 PayrollCalculator.AGUINALDO_PAGO,
                 PayrollCalculator.BONO14_PAGO,
                 "AJUSTE",
                 PayrollCalculator.ANTICIPO,
             )
         val DEDUCTIONS =
-            setOf(PayrollCalculator.IGSS_LABORAL, PayrollCalculator.ISR, PayrollCalculator.ANTICIPO_APLICADO, STORE_CONCEPT)
+            setOf(
+                PayrollCalculator.IGSS_LABORAL,
+                PayrollCalculator.ISR,
+                PayrollCalculator.ANTICIPO_APLICADO,
+                PayrollCalculator.PRESTAMO_ABONO,
+                PayrollCalculator.CUOTA_ASOCIACION,
+                STORE_CONCEPT,
+            )
         val EMPLOYER = setOf(PayrollCalculator.IGSS_PATRONAL, PayrollCalculator.INTECAP, PayrollCalculator.IRTRA)
         val PROVISIONS =
             setOf(
@@ -81,14 +92,19 @@ internal class Computation(
                 PayrollCalculator.HORAS_DOBLES,
                 PayrollCalculator.VACACION,
                 PayrollCalculator.BONIFICACION,
+                PayrollCalculator.COMISION,
+                PayrollCalculator.BONO_EXTRA,
+                PayrollCalculator.INCENTIVO_PRODUCTIVIDAD,
                 PayrollCalculator.AGUINALDO_PAGO,
                 PayrollCalculator.BONO14_PAGO,
                 "AJUSTE",
                 PayrollCalculator.ANTICIPO,
                 PayrollCalculator.IGSS_LABORAL,
                 PayrollCalculator.ISR,
-                // The advance is netted before the store's cut (BR-PRL-026): the store takes what is left.
+                // The advance, the loan's instalment and the fee are netted before the store's cut (BR-PRL-026): the store takes what is left.
                 PayrollCalculator.ANTICIPO_APLICADO,
+                PayrollCalculator.PRESTAMO_ABONO,
+                PayrollCalculator.CUOTA_ASOCIACION,
                 "DESCUENTO_TIENDA",
                 PayrollCalculator.IGSS_PATRONAL,
                 PayrollCalculator.INTECAP,
@@ -112,6 +128,7 @@ internal class PayrollRunComputation(
     private val legal: LegalParameters,
     private val settings: PayrollSettingsService,
     private val storeCredit: StoreCreditDeductions,
+    private val documents: StaffDocumentService,
 ) {
     private class FileRow(
         val id: UUID,
@@ -156,6 +173,18 @@ internal class PayrollRunComputation(
         val ytd = if (facts.closesMonth) yearToDate(period, selfRun) else emptyMap()
         // BR-PRL-034 (20f): the instalments of the associates' store credit due on this period, one read for every employee.
         val storeDue = storeCredit.due(files.map { it.code }, period.endDate).groupBy { it.employeeCode }
+        // T-PRL P3: the standing concepts, the loans' instalments and the fees (only the run that closes the month pays them), and the
+        // approved staff documents' absence days of the period (every ordinary run).
+        val fileIds = files.map { it.id }
+        val closing = if (facts.closesMonth) concepts(fileIds, period) else emptyMap()
+        val loans = if (facts.closesMonth) loanInstalments(fileIds) else emptyMap()
+        val documentDays =
+            documents
+                .approvedDays(
+                    period.startDate,
+                    period.endDate,
+                ).groupBy({ it.fileId }, { it.days })
+                .mapValues { it.value.sum() }
         val rows = mutableListOf<RunLineRow>()
         val negative = sortedSetOf<String>()
         for (file in files) {
@@ -175,23 +204,29 @@ internal class PayrollRunComputation(
                         hireDate = file.hireDate,
                         terminationDate = file.terminationDate,
                         attendance = days.map { it.fact },
-                        absenceDays = novelty[NoveltyKind.AUSENCIA_DIAS.name] ?: 0,
+                        absenceDays = (novelty[NoveltyKind.AUSENCIA_DIAS.name] ?: 0) + (documentDays[file.id] ?: 0),
                         vacationDays = novelty[NoveltyKind.VACACION_DIAS.name] ?: 0,
                         extraHours = novelty[NoveltyKind.HORAS_EXTRA.name] ?: 0,
                         doubleHours = novelty[NoveltyKind.HORAS_DOBLES.name] ?: 0,
                         yearToDate = ytd[file.id] ?: YearToDate(),
+                        commission = closing[file.id]?.commission ?: 0,
+                        extraBonus = closing[file.id]?.extraBonus ?: 0,
+                        productivity = closing[file.id]?.productivity ?: 0,
+                        optIn = closing[file.id]?.optIn ?: false,
+                        loanInstalment = loans[file.id] ?: 0,
+                        fee = closing[file.id]?.fee ?: 0,
                     ),
                     parameters,
                 )
             val shares = if (file.guard) shares(days, file.projectId) else listOf(file.projectId to 1L)
             var first = true
-            // BR-PRL-026: the earnings less the IGSS, the ISR and the advance netted never leave an employee below 0.
+            // BR-PRL-026: the earnings less the IGSS, the ISR, the advance netted, the loan's instalment and the fee never leave an
+            // employee below 0.
             val before =
                 result.lines.filter { it.concept in Computation.GROSS }.sumOf { it.amount } -
                     result.lines
-                        .filter {
-                            it.concept == PayrollCalculator.IGSS_LABORAL || it.concept == PayrollCalculator.ISR
-                        }.sumOf { it.amount } -
+                        .filter { it.concept in BEFORE_STORE }
+                        .sumOf { it.amount } -
                     advance
             if (before < 0) negative += file.code
             val netted = if (advance > 0) listOf(ComputedLine(PayrollCalculator.ANTICIPO_APLICADO, null, advance)) else emptyList()
@@ -683,7 +718,7 @@ internal class PayrollRunComputation(
         selfRun: UUID?,
     ): Map<UUID, YearToDate> {
         val month = period.month.atDay(1)
-        val taxable = "('SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', 'HORAS_DOBLES', 'VACACION')"
+        val taxable = "('SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', 'HORAS_DOBLES', 'VACACION', 'COMISION', 'BONO_EXTRA')"
         return jdbc
             .sql(
                 "SELECT l.payroll_employee_id, " +
@@ -728,8 +763,103 @@ internal class PayrollRunComputation(
         return hours.ifEmpty { listOf(fileProject to 1L) }
     }
 
+    /** The standing concepts of one employee that the closing run pays (BR-PRL-043), the fee and the opt-in (BR-PRL-045). */
+    private class ClosingConcepts(
+        val commission: Long = 0,
+        val extraBonus: Long = 0,
+        val productivity: Long = 0,
+        val fee: Long = 0,
+        val optIn: Boolean = false,
+    )
+
+    /**
+     * BR-PRL-043, BR-PRL-045: the concept of each kind in force on the period's end (the latest row on or before it; 0 ends it). For a
+     * monthly period whose row took effect on the 16th of the month, the month is split in two halves on the ÷ 30 basis (15 days at the
+     * previous value, 15 at the new), rounded half up to the cent. One statement for every employee.
+     */
+    private fun concepts(
+        ids: List<UUID>,
+        period: PayrollPeriodService.Stored,
+    ): Map<UUID, ClosingConcepts> {
+        if (ids.isEmpty()) return emptyMap()
+
+        class Row(
+            val file: UUID,
+            val kind: String,
+            val from: LocalDate,
+            val amount: Long,
+            val optIn: Boolean?,
+            val previous: Long,
+        )
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT payroll_employee_id, kind, valid_from, amount, opt_in, " +
+                        "coalesce(lag(amount) OVER (PARTITION BY payroll_employee_id, kind ORDER BY valid_from), 0) AS previous " +
+                        "FROM payroll_pay_concept WHERE tenant_id = :tenant AND payroll_employee_id = ANY(:ids) AND valid_from <= :end " +
+                        "ORDER BY payroll_employee_id, kind, valid_from",
+                ).param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
+                .param("end", period.endDate)
+                .query { rs, _ ->
+                    Row(
+                        rs.getObject("payroll_employee_id", UUID::class.java),
+                        rs.getString("kind"),
+                        rs.getObject("valid_from", LocalDate::class.java),
+                        rs.getLong("amount"),
+                        rs.getBoolean("opt_in").takeUnless { rs.wasNull() },
+                        rs.getLong("previous"),
+                    )
+                }.list()
+        val monthly = period.kind == PayrollPeriodKind.MES
+        return rows
+            .groupBy { it.file }
+            .mapValues { (_, byFile) ->
+                val latest = byFile.groupBy { it.kind }.mapValues { it.value.last() }
+
+                fun value(kind: String): Long {
+                    val row = latest[kind] ?: return 0
+                    val splits = monthly && row.from.dayOfMonth == SIXTEENTH && YearMonth.from(row.from) == period.month
+                    return if (splits) PayrollMath.mulDiv(row.previous + row.amount, HALF_MONTH, MONTH) else row.amount
+                }
+                ClosingConcepts(
+                    commission = value("COMISION"),
+                    extraBonus = value("BONO_EXTRA"),
+                    productivity = value("INCENTIVO_PRODUCTIVIDAD"),
+                    fee = value("CUOTA_ASOCIACION"),
+                    optIn = latest["COTIZACION_INCENTIVO"]?.optIn ?: false,
+                )
+            }
+    }
+
+    /** BR-PRL-046: what each employee's `ACTIVO` loan deducts now: the instalment capped at the balance. */
+    private fun loanInstalments(ids: List<UUID>): Map<UUID, Long> =
+        if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            jdbc
+                .sql(
+                    "SELECT payroll_employee_id, least(instalment, balance) AS due FROM payroll_loan WHERE tenant_id = :tenant " +
+                        "AND payroll_employee_id = ANY(:ids) AND status = 'ACTIVO' ORDER BY payroll_employee_id",
+                ).param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
+                .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to rs.getLong("due") }
+                .list()
+                .toMap()
+        }
+
     companion object {
         private val STORE_ORDER = Computation.ORDER.indexOf(STORE_CONCEPT)
+        private val BEFORE_STORE =
+            setOf(
+                PayrollCalculator.IGSS_LABORAL,
+                PayrollCalculator.ISR,
+                PayrollCalculator.PRESTAMO_ABONO,
+                PayrollCalculator.CUOTA_ASOCIACION,
+            )
+        private const val SIXTEENTH = 16
+        private const val HALF_MONTH = 15L
+        private const val MONTH = 30L
 
         /**
          * [amount] split over [shares] by the largest remainder, so the pieces add up to it (BR-PRL-031); the sign is kept, a piece of

@@ -113,6 +113,27 @@ internal enum class PrlErrorCode(
 
     /** BR-PRL-031 (slice 20d): the run's entry would hold more lines than an entry may (500); `params.lines`, `params.maximum`. */
     PRL_ENTRY_TOO_LARGE(422),
+
+    /** BR-PRL-042 (T-PRL P3): the employee already has a pay change waiting for its decision; `params.change` (its id). */
+    PRL_CHANGE_PENDING(409),
+
+    /** BR-PRL-042 (T-PRL P3): the pay change is not `PENDIENTE`; `params.status`. */
+    PRL_CHANGE_STATUS_INVALID(409),
+
+    /** BR-PRL-042 (T-PRL P3): the effective date is not the 1st or the 16th, is before the hire or is already taken; `params.reason`. */
+    PRL_CHANGE_DATE_INVALID(422),
+
+    /** BR-PRL-042 (T-PRL P3): the salary typed back to approve a `SUELDO` change is not the proposed one. */
+    PRL_CHANGE_CONFIRMATION_MISMATCH(422),
+
+    /** BR-PRL-047 (T-PRL P3): the staff document is not `PENDIENTE`; `params.status`. */
+    PRL_DOCUMENT_STATUS_INVALID(409),
+
+    /** BR-PRL-042, BR-PRL-047 (T-PRL P3): a run is not submitted while a change or a document of its employees is pending; `params.employees`. */
+    PRL_CHANGES_PENDING(409),
+
+    /** BR-PRL-046 (T-PRL P3): the instalment of a loan is outside the principal's 24th to 5th; `params.minimum`, `params.maximum` (cents). */
+    PRL_LOAN_INSTALMENT_INVALID(422),
     ;
 
     override val code: String get() = name
@@ -124,6 +145,7 @@ internal enum class PrlPermission(
 ) : PermissionCode {
     APPROVE(PrlPermissions.APPROVE),
     ATTENDANCE(PrlPermissions.ATTENDANCE),
+    CHANGE_APPROVE(PrlPermissions.CHANGE_APPROVE),
     CLOSE(PrlPermissions.CLOSE),
     EMPLOYEE(PrlPermissions.EMPLOYEE),
     PAY(PrlPermissions.PAY),
@@ -138,6 +160,7 @@ internal enum class PrlPermission(
 internal object PrlPermissions {
     const val APPROVE = "payroll.approve"
     const val ATTENDANCE = "payroll.attendance"
+    const val CHANGE_APPROVE = "payroll_change.approve"
     const val CLOSE = "payroll.close"
     const val EMPLOYEE = "payroll.employee"
     const val PAY = "payroll.pay"

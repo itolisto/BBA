@@ -30,7 +30,7 @@ A field the kind does not take is refused. The effective date is the 1st or the 
 
 **Prototype:** V270's pay changes with one pending per employee (L33672): ours takes the V270 kinds that the register approves (N-37, N-38, R-38, R-43); V270's overtime hours as a change (L33677) stay novedades (UC-PRL-014) and its sample floor of Q4,500 (L33681) is not taken, BR-PRL-017's minimum applies.
 
-**Implementation Status:** Not built (T-PRL P3).
+**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web pending). `PayChangeController.propose`, `PayChangeService.propose`; `PayChangeApiTest` TC-PRL-051-01, -02, -03, -05, -06, -07, -08; TC-PRL-051-04 in `PayrollConceptsRunApiTest`. The ledger roles and the approval plan `PayrollChangeApprovalPlans` (`PAYROLL_CHANGE`) with it. A second change of the same concept and date answers `PRL_CHANGE_DATE_INVALID` with `reason` `CONCEPT_DATE_TAKEN` (a choice of the code stage).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -73,7 +73,7 @@ A field the kind does not take is refused. The effective date is the 1st or the 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `effectiveFrom` is not the 1st or the 16th (`params.reason` `NOT_FIRST_OR_SIXTEENTH`), is before the file's `hireDate` (`BEFORE_HIRE`) or, for `SUELDO`, is a date the file already has a salary from (`SALARY_DATE_TAKEN`): `422` |
+| 1 | System | `effectiveFrom` is not the 1st or the 16th (`params.reason` `NOT_FIRST_OR_SIXTEENTH`), is before the file's `hireDate` (`BEFORE_HIRE`) or, for `SUELDO`, is a date the file already has a salary from (`SALARY_DATE_TAKEN`), or, for a concept, a date the file already has a change of that kind from (`CONCEPT_DATE_TAKEN`): `422` |
 
 **E6: Below the minimum** (at Step 4) `PRL_SALARY_BELOW_MINIMUM` (BR-PRL-020, BR-PRL-017)
 

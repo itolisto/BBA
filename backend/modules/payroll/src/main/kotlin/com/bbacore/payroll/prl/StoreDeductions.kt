@@ -33,14 +33,14 @@ internal object StoreDeductions {
     }
 
     /**
-     * What an employee's lines leave to pay before the store: the gross less the worker's IGSS, the ISR and, in a `MENSUAL_ANTICIPO`
-     * settlement, the advance netted, which is applied before the store's cut (BR-PRL-026, T-PRL P2).
+     * What an employee's lines leave to pay before the store: the gross less the worker's IGSS, the ISR, the loan's instalment and the
+     * fee (T-PRL P3) and, in a `MENSUAL_ANTICIPO` settlement, the advance netted, all applied before the store's cut (BR-PRL-026).
      */
     fun availableOf(lines: List<RunLineRow>): Long =
         lines.filter { it.concept in Computation.GROSS }.sumOf { it.amount } -
             lines.filter { it.concept in BEFORE_STORE }.sumOf { it.amount }
 
-    private val BEFORE_STORE = setOf("IGSS_LABORAL", "ISR", "ANTICIPO_APLICADO")
+    private val BEFORE_STORE = setOf("IGSS_LABORAL", "ISR", "ANTICIPO_APLICADO", "PRESTAMO_ABONO", "CUOTA_ASOCIACION")
 }
 
 /** The `ACTIVO` labour files by employee code, for `sales` (UC-SAL-003 A17, UC-SAL-047). */

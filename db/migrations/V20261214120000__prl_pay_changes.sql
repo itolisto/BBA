@@ -1,8 +1,8 @@
 -- Pay changes, standing concepts, loans, the IGSS opt-in and staff documents (slice P3 of track T-PRL, 2026-12-14). Owning module: payroll
 -- (package prl). Implements: BR-PRL-042 (a pay change is proposed and approved by another holder of payroll_change.approve, through a
 -- one-step PAYROLL_CHANGE round; one pending change per employee; its date is the 1st or the 16th), BR-PRL-043 (the approved change writes
--- the standing concept or the loan; an amount of 0 ends a concept), BR-PRL-044 (the loan: its instalment is at least a 24th and at most a
--- 5th of the principal, rounded up), BR-PRL-045 (a loan's balance goes down at a run's close and is restored by its void), BR-PRL-046 (the IGSS
+-- the standing concept or the loan; an amount of 0 ends a concept), BR-PRL-046 (the loan: its instalment is at least a 24th and at most a
+-- 5th of the principal, rounded up), BR-PRL-046 too (a loan's balance goes down at a run's close and is restored by its void), BR-PRL-045 (the IGSS
 -- opt-in of the incentive, R-38), BR-PRL-047 (a staff document is recorded by one person and resolved by another), BR-PRL-023 (the period's
 -- validator sees the documents' days), BR-PRL-026 and BR-PRL-030 (the lines' kinds and the totals). UC-PRL-051..059. Source:
 -- docs/decisions/lists/v270/T-PRL.md, P3, "Entities" and "Design"; user-approved.
@@ -18,9 +18,10 @@
 -- Its guard follows the customer note's (V20261213010000): a new change is PENDIENTE at version 1, for an ACTIVO file, with its own OPEN
 -- PAYROLL_CHANGE round (subject id = the change's id, round number 1, one step, the SUBMIT of the proposer); it turns APROBADO only with that
 -- round APPROVED by the resolver, RECHAZADO only with it REJECTED by the resolver with the same reason, and the resolver is never the
--- proposer (the engine bars it too: a CHECK as well as the guard). A change cannot be withdrawn (the round has no WITHDRAW for this
--- subject) and, once resolved, never changes. Every column but the decision's is frozen, nothing deletes. A rejected proposal is final: a
--- new proposal is a new row with a new round.
+-- proposer (the engine bars it too: a CHECK as well as the guard). The effective date alone may also move later, with the approval (a run passed BORRADOR since the proposal, UC-PRL-053 A1). A change cannot be withdrawn (the round has no WITHDRAW for this
+-- subject) and, once resolved, never changes. Every column but the decision's and that later-moving date is frozen, nothing deletes. A rejected proposal is final: a
+-- new proposal is a new row with a new round. The reason is stored trimmed (the CHECK), and
+-- it is the very text the round's REJECT step carries, which the guard compares: the application trims it once and sends both.
 --
 -- The standing concept. `payroll_pay_concept` is append-only, like `payroll_salary` (never updated, deleted or truncated): the concept in
 -- force at a date is the row of the greatest `valid_from` on or before it (the index `payroll_pay_concept_file_from_uq` serves it). Its kinds
@@ -39,9 +40,11 @@
 -- The loan. `payroll_loan` is created by the application in the transaction that approves a PRESTAMO change; its guard requires that
 -- approved change (same file, principal = the change's, instalment = the change's amount), the opening balance = the principal, ACTIVO,
 -- version 1 (`payroll_loan_change_uq`: one loan per change). The instalment bounds are a CHECK, in integer arithmetic: ceil(principal / 24) <=
--- instalment <= ceil(principal / 5), written (principal + 23) / 24 and (principal + 4) / 5 (BR-PRL-044), also on the change itself. After it
+-- instalment <= ceil(principal / 5), written (principal + 23) / 24 and (principal + 4) / 5 (BR-PRL-046), also on the change itself. After it
 -- only `balance` and `status` move: the application lowers the balance when a run is CLOSED and restores it when the run is voided; the
--- table proves 0 <= balance <= principal and that SALDADO is exactly balance = 0. NOT enforced by the database (the application's, kept
+-- table proves 0 <= balance <= principal and that SALDADO is exactly balance = 0. `balance` is document state (what the loan still owes), not a
+-- counter of COUNTERS.md: the application only ever writes it as one atomic conditional update, `UPDATE payroll_loan SET balance = balance - :x
+-- WHERE balance >= :x` at a close and `balance = balance + :x` at a void, never a read followed by a write. NOT enforced by the database (the application's, kept
 -- simple on purpose): that a CERRADA run's PRESTAMO_ABONO lines equal the balance movement, and that a run's loan line never exceeds the
 -- balance at the close; the loan's own `authorisation` is free text of 3 to 160 characters, not tied to the change's support.
 --
@@ -50,6 +53,8 @@
 -- application's), a reference. No approval round: the DATABASE requires the recorder to differ from the resolver (BR-PRL-047,
 -- `payroll_staff_document_sod_ck`), a PENDIENTE document turns APROBADO or RECHAZADO (with its reason) once, by its resolver, and never changes
 -- again; only the decision's columns change.
+-- An absence kind (AUSENCIA_SIN_GOCE, SUSPENSION) does not overlap another live document of the same file and kind: the guard checks it on
+-- insert, and the application serialises recorders by locking the file first.
 --
 -- The run's lines. `payroll_run_line.concept` gains COMISION, BONO_EXTRA, INCENTIVO_PRODUCTIVIDAD (earnings), PRESTAMO_ABONO and
 -- CUOTA_ASOCIACION (deductions: positive amounts inside `deductions`, so net = gross - deductions holds as before; `payroll_run_line_sign_ck`
@@ -78,7 +83,8 @@
 --     history; also the file's foreign key;
 --   - `payroll_pay_concept_change_uq (tenant_id, change_id)`: one concept per change, and the change's foreign key;
 --   - `payroll_loan_file_idx (tenant_id, payroll_employee_id, id)`: UC-PRL-055's loans of a file, and the file's foreign key;
---   - `payroll_loan_active_idx (tenant_id, payroll_employee_id, id) WHERE status = 'ACTIVO'`: the run's active loans of an employee in id order
+--   - `payroll_loan_active_idx UNIQUE (tenant_id, payroll_employee_id) WHERE status = 'ACTIVO'`: at most one ACTIVO loan per employee
+--     (BR-PRL-046) and the run's read of the active loans, which the close locks in loan-id order
 --     (the close's lock order);
 --   - `payroll_loan_change_uq (tenant_id, change_id)`: one loan per change, and the change's foreign key;
 --   - `payroll_staff_document_file_idx (tenant_id, payroll_employee_id, date_from, id)`: UC-PRL-057's documents of a file and the period
@@ -123,7 +129,7 @@ CREATE TABLE payroll_pay_change (
   version              bigint      NOT NULL DEFAULT 1,
   CONSTRAINT payroll_pay_change_tenant_id_uq UNIQUE (tenant_id, id),
   CONSTRAINT payroll_pay_change_round_uq UNIQUE (tenant_id, round_id),
-  -- Which columns each kind carries (BR-PRL-042, BR-PRL-044, BR-PRL-046).
+  -- Which columns each kind carries (BR-PRL-042, BR-PRL-045, BR-PRL-046).
   CONSTRAINT payroll_pay_change_shape_ck CHECK (
     (kind = 'SUELDO' AND amount BETWEEN 1 AND 100000000 AND principal IS NULL AND opt_in IS NULL AND agreement IS NULL AND indicator IS NULL)
     OR (kind IN ('COMISION', 'BONO_EXTRA', 'CUOTA_ASOCIACION') AND principal IS NULL AND opt_in IS NULL AND agreement IS NULL AND indicator IS NULL)
@@ -154,7 +160,7 @@ DECLARE
   f_status text;
   f_hire   date;
   r        record;
-  own      text[] := ARRAY['status', 'resolved_by', 'resolved_at', 'reject_reason', 'updated_at', 'updated_by', 'version'];
+  own      text[] := ARRAY['status', 'resolved_by', 'resolved_at', 'reject_reason', 'effective_from', 'updated_at', 'updated_by', 'version'];
 BEGIN
   SELECT subject_type, subject_id, status, number INTO r FROM public.approval_round
    WHERE tenant_id = NEW.tenant_id AND id = NEW.round_id FOR SHARE;
@@ -190,6 +196,10 @@ BEGIN
   END IF;
   IF NEW.version <> OLD.version + 1 THEN
     RAISE EXCEPTION 'payroll_pay_change %: version goes up by one', OLD.id USING ERRCODE = 'check_violation';
+  END IF;
+  -- The date applied may move later at approval (a run passed BORRADOR since the proposal, BR-PRL-042), never earlier.
+  IF NEW.effective_from < OLD.effective_from OR (NEW.effective_from <> OLD.effective_from AND NEW.status <> 'APROBADO') THEN
+    RAISE EXCEPTION 'payroll_pay_change %: the date moves later and only with the approval (BR-PRL-042)', OLD.id USING ERRCODE = 'check_violation';
   END IF;
   IF OLD.status <> 'PENDIENTE' THEN
     RAISE EXCEPTION 'payroll_pay_change %: a resolved change never changes (BR-PRL-042)', OLD.id USING ERRCODE = 'check_violation';
@@ -301,7 +311,7 @@ CREATE TABLE payroll_loan (
   updated_at           timestamptz NOT NULL DEFAULT now(),
   updated_by           uuid,
   version              bigint      NOT NULL DEFAULT 1,
-  -- BR-PRL-044: ceil(principal / 24) <= instalment <= ceil(principal / 5), in integers.
+  -- BR-PRL-046: ceil(principal / 24) <= instalment <= ceil(principal / 5), in integers.
   CONSTRAINT payroll_loan_instalment_ck CHECK (instalment >= (principal + 23) / 24 AND instalment <= (principal + 4) / 5),
   CONSTRAINT payroll_loan_balance_ck CHECK (balance BETWEEN 0 AND principal),
   CONSTRAINT payroll_loan_settled_ck CHECK ((status = 'SALDADO') = (balance = 0)),
@@ -312,7 +322,8 @@ CREATE TABLE payroll_loan (
 );
 
 CREATE INDEX payroll_loan_file_idx ON payroll_loan (tenant_id, payroll_employee_id, id);
-CREATE INDEX payroll_loan_active_idx ON payroll_loan (tenant_id, payroll_employee_id, id) WHERE status = 'ACTIVO';
+-- BR-PRL-046: an employee has at most one ACTIVO loan; the run's read of it and the close's lock order (by id) use it.
+CREATE UNIQUE INDEX payroll_loan_active_idx ON payroll_loan (tenant_id, payroll_employee_id) WHERE status = 'ACTIVO';
 
 CREATE FUNCTION payroll_loan_guard() RETURNS trigger
 LANGUAGE plpgsql
@@ -331,12 +342,12 @@ BEGIN
         USING ERRCODE = 'check_violation';
     END IF;
     IF NEW.balance <> NEW.principal OR NEW.status <> 'ACTIVO' OR NEW.version <> 1 THEN
-      RAISE EXCEPTION 'payroll_loan: a new loan is ACTIVO at version 1 owing its whole principal (BR-PRL-044)' USING ERRCODE = 'check_violation';
+      RAISE EXCEPTION 'payroll_loan: a new loan is ACTIVO at version 1 owing its whole principal (BR-PRL-046)' USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
   END IF;
   IF (to_jsonb(NEW) - own) IS DISTINCT FROM (to_jsonb(OLD) - own) THEN
-    RAISE EXCEPTION 'payroll_loan %: only the balance and the status change (BR-PRL-045)', OLD.id USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'payroll_loan %: only the balance and the status change (BR-PRL-046)', OLD.id USING ERRCODE = 'check_violation';
   END IF;
   IF NEW.version <> OLD.version + 1 THEN
     RAISE EXCEPTION 'payroll_loan %: version goes up by one', OLD.id USING ERRCODE = 'check_violation';
@@ -404,6 +415,14 @@ BEGIN
     IF f_status IS DISTINCT FROM 'ACTIVO' THEN
       RAISE EXCEPTION 'payroll_staff_document %: only an active file takes a document (BR-PRL-047)', NEW.id USING ERRCODE = 'check_violation';
     END IF;
+    -- UC-PRL-056: an absence kind does not overlap another live (PENDIENTE or APROBADO) document of the same file and kind.
+    IF NEW.kind IN ('AUSENCIA_SIN_GOCE', 'SUSPENSION') AND NEW.status = 'PENDIENTE' AND EXISTS (
+         SELECT 1 FROM public.payroll_staff_document d
+          WHERE d.tenant_id = NEW.tenant_id AND d.payroll_employee_id = NEW.payroll_employee_id AND d.kind = NEW.kind
+            AND d.status IN ('PENDIENTE', 'APROBADO') AND d.date_from <= NEW.date_to AND d.date_to >= NEW.date_from) THEN
+      RAISE EXCEPTION 'payroll_staff_document %: an absence kind does not overlap a live document of the same file and kind (BR-PRL-047)', NEW.id
+        USING ERRCODE = 'check_violation';
+    END IF;
     IF NEW.status <> 'PENDIENTE' OR NEW.version <> 1 OR NEW.created_by IS DISTINCT FROM NEW.recorded_by THEN
       RAISE EXCEPTION 'payroll_staff_document %: a new document is PENDIENTE at version 1, recorded by its creator (BR-PRL-047)', NEW.id
         USING ERRCODE = 'check_violation';
@@ -449,13 +468,13 @@ ALTER TABLE payroll_staff_document FORCE ROW LEVEL SECURITY;
 CREATE POLICY payroll_staff_document_isolation ON payroll_staff_document
   USING (tenant_id = app_current_tenant()) WITH CHECK (tenant_id = app_current_tenant());
 
--- UC-PRL-051 proposes a change and UC-PRL-053 resolves it (the status and the decision's columns); UC-PRL-054 writes the concept and the
--- loan with the approval; the close and the void of a run move a loan's balance and status; UC-PRL-057..059 record and resolve a document.
+-- UC-PRL-051 proposes a change and UC-PRL-053 resolves it (the status and the decision's columns) and, in the same transaction, writes the
+-- concept and the loan; the close and the void of a run move a loan's balance and status; UC-PRL-057..059 record and resolve a document.
 -- Nothing deletes; a concept is never updated (no grant).
 GRANT SELECT ON payroll_pay_change TO bba_app;
 GRANT INSERT (id, tenant_id, payroll_employee_id, kind, amount, principal, opt_in, effective_from, support, agreement, indicator, status,
   round_id, proposed_by, created_at, created_by, updated_at, updated_by) ON payroll_pay_change TO bba_app;
-GRANT UPDATE (status, resolved_by, resolved_at, reject_reason, updated_at, updated_by, version) ON payroll_pay_change TO bba_app;
+GRANT UPDATE (status, resolved_by, resolved_at, reject_reason, effective_from, updated_at, updated_by, version) ON payroll_pay_change TO bba_app;
 GRANT SELECT ON payroll_pay_concept TO bba_app;
 GRANT INSERT (id, tenant_id, payroll_employee_id, kind, valid_from, amount, opt_in, change_id, created_at, created_by)
   ON payroll_pay_concept TO bba_app;

@@ -56,7 +56,23 @@ internal data class PayrollPeriodResponse(
     val contributed: Boolean,
     val attendanceRows: Long,
     val novelties: Long,
+    @field:Schema(
+        description =
+            "T-PRL P3, UC-PRL-015: for each employee, the days of approved `AUSENCIA_SIN_GOCE` and `SUSPENSION` documents inside the " +
+                "period (thousandths) that the run adds to `AUSENCIA_DIAS`; no novelty row is written",
+    )
+    val documentDays: List<PeriodDocumentDays>,
     val version: Long,
+)
+
+/** One employee's approved absence-document days inside a period (BR-PRL-047). */
+internal data class PeriodDocumentDays(
+    @field:Schema(description = "The labour file's id")
+    val employeeId: UUID,
+    val employeeCode: String,
+    @field:Schema(description = "Thousandths of a day")
+    val days: Long,
+    val documents: List<UUID>,
 )
 
 internal data class PayrollPeriodListResponse(

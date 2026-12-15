@@ -17,7 +17,7 @@
 
 **Prototype:** V270's loans and their instalments' range (L33683); the report is N-43's.
 
-**Implementation Status:** Not built (T-PRL P3).
+**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web pending). `PayChangeController.loans`, `PayLoanService`; `PayChangeApiTest` TC-PRL-055-03 and TC-PRL-055-05 (the database keeps the balance, added by the code stage); the balances through a close and a void in `PayrollConceptsRunApiTest` TC-PRL-049-14, TC-PRL-025-04.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -63,5 +63,6 @@
 | TC-PRL-055-02 | The last instalment | A loan whose balance is below its instalment | Close the month's run | The balance 0 | `SALDADO`; the instalment taken equals the balance | api |
 | TC-PRL-055-03 | Invalid sort and filter, no permission, another tenant | A user with `payroll.validate` alone; a loan of company B | `sort=foo`; `status=OTRO`; GET each | `400`, `400`, `403`; none of B's | `SORT_FIELD_INVALID`, `QUERY_PARAM_INVALID`; `params.permission` `payroll.read` | api |
 | TC-PRL-055-04 | On screen | Human resources; a file with a loan | The tab "Préstamos" | The principal, the instalment and the balance | | e2e |
+| TC-PRL-055-05 | The database keeps the balance | An `ACTIVO` loan | The owner role raises the balance above the principal, sets it to 0 while `ACTIVO`, changes the instalment, deletes the loan | Refused each | The guard's own text | api |
 
 ---

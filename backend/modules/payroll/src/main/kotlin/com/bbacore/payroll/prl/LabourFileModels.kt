@@ -97,6 +97,8 @@ internal data class SalaryItem(
     val reason: String?,
     val setBy: UUID?,
     val setAt: Instant,
+    @field:Schema(description = "The approved `SUELDO` pay change that wrote the row (T-PRL P3); null for the opening salary")
+    val changeId: UUID?,
 )
 
 /** BR-PRL-011: vacation days in thousandths. */
@@ -108,7 +110,7 @@ internal data class VacationBalance(
     val balance: Long,
 )
 
-/** UC-PRL-005..007, UC-PRL-009: a labour file whole. */
+/** UC-PRL-005, UC-PRL-006, UC-PRL-009: a labour file whole. */
 internal data class LabourFileResponse(
     val id: UUID,
     val employee: FileEmployee,
@@ -138,6 +140,14 @@ internal data class LabourFileResponse(
     @field:Schema(description = "Slice 20b, UC-PRL-008: a guard's posts, newest first; at most one open (no `validTo`)")
     val postAssignments: List<PostAssignmentItem>,
     val vacation: VacationBalance,
+    @field:Schema(description = "T-PRL P3, UC-PRL-051: the file's one `PENDIENTE` pay change; null when none (the previous value is paid)")
+    val pendingChange: PayChangeResponse?,
+    @field:Schema(description = "T-PRL P3: the standing concepts and the opt-in in force today; a concept the last change ended is absent")
+    val concepts: List<ConceptInForce>,
+    @field:Schema(description = "T-PRL P3, UC-PRL-055: the file's loans, newest first")
+    val loans: List<LoanResponse>,
+    @field:Schema(description = "T-PRL P3, UC-PRL-057: how many staff documents of the file are `PENDIENTE`")
+    val pendingDocuments: Long,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID?,
@@ -207,13 +217,6 @@ internal data class LabourFilePatch(
     val projectId: UUID?,
     @field:Schema(description = "`TRANSFERENCIA` or `CHEQUE`; never null")
     val paymentMethod: PaymentMethod?,
-)
-
-/** UC-PRL-007's body. */
-internal data class SalaryRequest(
-    val validFrom: LocalDate,
-    val monthlySalary: Long,
-    val reason: String,
 )
 
 /** UC-PRL-009's body. */

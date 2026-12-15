@@ -305,29 +305,29 @@ Pay changes, pay concepts, loans and association fees, the IGSS opt-in and staff
 |---|---|
 | UC-PRL-001 | Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the rates leave); as built before it: built (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-002 | Implemented (backend and web, slice 20a, 2026-12-11) |
-| UC-PRL-003 | Revised, not built (T-PRL P3, designed 2026-12-14: a note, the first salary only); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the frequency `MENSUAL_ANTICIPO`); as built before it: built 2026-12-15 (T-PRL P1: `paymentMethod`, backend and web); first built in backend and web, slice 20a, 2026-12-11 |
+| UC-PRL-003 | Revised, built 2026-12-15 (T-PRL P3: a note, the first salary only; no code beyond the retirement of UC-PRL-007); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the frequency `MENSUAL_ANTICIPO`); as built before it: built 2026-12-15 (T-PRL P1: `paymentMethod`, backend and web); first built in backend and web, slice 20a, 2026-12-11 |
 | UC-PRL-004 | Implemented (backend and web, slice 20a, 2026-12-11) |
-| UC-PRL-005 | Revised, not built (T-PRL P3, designed 2026-12-14: the pending change, the concepts, the loans, the pending documents); as built before it: built (backend and web, slice 20a, 2026-12-11) |
+| UC-PRL-005 | Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending); as built before it: built (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-006 | Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the frequency `MENSUAL_ANTICIPO`); as built before it: built 2026-12-15 (T-PRL P1: `paymentMethod`, backend and web); first built in backend and web, slice 20a, 2026-12-11 |
-| UC-PRL-007 | Retired by T-PRL P3 (designed 2026-12-14, not built): replaced by UC-PRL-051 for `SUELDO`, its endpoint removed with the code stage and its id never reused; as built before it: built (backend and web, slice 20a, 2026-12-11) |
+| UC-PRL-007 | Retired by T-PRL P3 (built 2026-12-15): replaced by UC-PRL-051 for `SUELDO`, its endpoint and its tests (TC-PRL-007-01 to -03) removed, TC-PRL-007-04 moved to TC-PRL-005-05 and its id never reused; as built before it: built (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-008 | Implemented (backend and web, slice 20b, 2026-12-11) |
 | UC-PRL-009 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-010 | Implemented (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-011 | Implemented (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-012 | Implemented (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-013 | Implemented (backend and web, slice 20c, 2026-12-11) |
-| UC-PRL-014 | Revised, not built (T-PRL P3, designed 2026-12-14: a note, V270's overtime change stays here); as built before it: built (backend and web, slice 20c, 2026-12-11) |
-| UC-PRL-015 | Revised, not built (T-PRL P3, designed 2026-12-14: the documents' days shown to the validator); as built before it: built (backend and web, slice 20c, 2026-12-11) |
+| UC-PRL-014 | Revised, built 2026-12-15 (T-PRL P3: a note, V270's overtime change stays here; no code beyond the retirement of UC-PRL-007); as built before it: built (backend and web, slice 20c, 2026-12-11) |
+| UC-PRL-015 | Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending); as built before it: built (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-016 | Implemented (backend and web, slice 20c, 2026-12-11) |
-| UC-PRL-017 | Revised, not built (T-PRL P3, designed 2026-12-14: the concepts, the contribution base, the loan, the fee, the documents' days); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the `ANTICIPO` run, the settlement, the provisions at exact fractions, the per-dimension check); as built before it: built (backend and web, slice 20d, 2026-12-11; the kinds AGUINALDO and BONO14 in 20h) |
+| UC-PRL-017 | Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the `ANTICIPO` run, the settlement, the provisions at exact fractions, the per-dimension check); as built before it: built (backend and web, slice 20d, 2026-12-11; the kinds AGUINALDO and BONO14 in 20h) |
 | UC-PRL-018 | Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
-| UC-PRL-019 | Revised, not built (T-PRL P3, designed 2026-12-14: the concept and deduction lines, the new roles, the pending flag); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the advance, `ANTICIPO_APLICADO`, the preview by pair); as built before it: Backend built 2026-12-14 (T-PRL P1: the statuses, the four people, the last return's reason, each employee's payment method and cheque, the payment's split; web built 2026-12-15); first built in backend and web, slice 20d, 2026-12-11 |
+| UC-PRL-019 | Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the advance, `ANTICIPO_APLICADO`, the preview by pair); as built before it: Backend built 2026-12-14 (T-PRL P1: the statuses, the four people, the last return's reason, each employee's payment method and cheque, the payment's split; web built 2026-12-15); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-020 | Implemented (backend and web, slice 20d, 2026-12-11) |
-| UC-PRL-021 | Revised, not built (T-PRL P3, designed 2026-12-14: a pending change or document refuses the submission); as built before it: built 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
+| UC-PRL-021 | Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending); as built before it: built 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-022 | Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-023 | Implemented 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-024 | Implemented (backend and web, slice 20d, 2026-12-11) |
-| UC-PRL-025 | Revised, not built (T-PRL P3, designed 2026-12-14: the loans' balances restored); as built before it: built 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
+| UC-PRL-025 | Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending); as built before it: built 2026-12-15 (T-PRL P1, backend and web); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-026 | Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the advance's payment); as built before it: Backend built 2026-12-14 (T-PRL P1: one transfer and a cheque per cheque employee, bank references, the payer bar; web built 2026-12-15); first built in backend and web, slice 20e, 2026-12-12 |
 | UC-PRL-027 | Backend implemented 2026-12-14 (T-PRL P1: the transfer employees only; web built 2026-12-15); first built in backend and web, slice 20e, 2026-12-12 |
 | UC-PRL-028 | Backend implemented 2026-12-14 (T-PRL P1: the method and the cheque number; web built 2026-12-15); first built in backend and web, slice 20e, 2026-12-12 |
@@ -344,14 +344,14 @@ Pay changes, pay concepts, loans and association fees, the IGSS opt-in and staff
 | UC-PRL-044 | Implemented (backend and web, slice 20g, 2026-12-12) |
 | UC-PRL-047 | Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: `Q1` and `MES` for the new frequency); as built before it: built (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-048 | Implemented 2026-12-15 (T-PRL P1, backend and web) |
-| UC-PRL-049 | Revised, not built (T-PRL P3, designed 2026-12-14: the loans' balances, the new PL lines); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the advance credit, the per-dimension check); as built before it: built 2026-12-15 (T-PRL P1, backend and web) |
+| UC-PRL-049 | Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the advance credit, the per-dimension check); as built before it: built 2026-12-15 (T-PRL P1, backend and web) |
 | UC-PRL-050 | Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the advances in the list); as built before it: built 2026-12-15 (T-PRL P1, backend stage 2 and web stage 3) |
-| UC-PRL-051 | Designed 2026-12-14, not built (T-PRL P3) |
-| UC-PRL-052 | Designed 2026-12-14, not built (T-PRL P3) |
-| UC-PRL-053 | Designed 2026-12-14, not built (T-PRL P3) |
-| UC-PRL-054 | Designed 2026-12-14, not built (T-PRL P3) |
-| UC-PRL-055 | Designed 2026-12-14, not built (T-PRL P3) |
-| UC-PRL-056 | Designed 2026-12-14, not built (T-PRL P3) |
-| UC-PRL-057 | Designed 2026-12-14, not built (T-PRL P3) |
-| UC-PRL-058 | Designed 2026-12-14, not built (T-PRL P3) |
-| UC-PRL-059 | Designed 2026-12-14, not built (T-PRL P3) |
+| UC-PRL-051 | Backend built 2026-12-15 (T-PRL P3 code stage; web pending) |
+| UC-PRL-052 | Backend built 2026-12-15 (T-PRL P3 code stage; web pending) |
+| UC-PRL-053 | Backend built 2026-12-15 (T-PRL P3 code stage; web pending) |
+| UC-PRL-054 | Backend built 2026-12-15 (T-PRL P3 code stage; web pending) |
+| UC-PRL-055 | Backend built 2026-12-15 (T-PRL P3 code stage; web pending) |
+| UC-PRL-056 | Backend built 2026-12-15 (T-PRL P3 code stage; web pending) |
+| UC-PRL-057 | Backend built 2026-12-15 (T-PRL P3 code stage; web pending) |
+| UC-PRL-058 | Backend built 2026-12-15 (T-PRL P3 code stage; web pending) |
+| UC-PRL-059 | Backend built 2026-12-15 (T-PRL P3 code stage; web pending) |

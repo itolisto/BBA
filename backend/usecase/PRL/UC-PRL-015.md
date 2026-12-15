@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-023, BR-PRL-047
 
-**Implementation Status:** Revised, not built (T-PRL P3, designed 2026-12-14: the documents' days shown to the validator). As built before it: built (backend and web, slice 20c, 2026-12-11).
+**Implementation Status:** Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending; `PayrollPeriodService` answers `documentDays` (`StaffDocumentService.approvedDays`); TC-PRL-015-05 in `PayChangeApiTest`). As built before it: built (backend and web, slice 20c, 2026-12-11).
 **Prototype:** "Jefatura valida" (`PLANS27` L14828); V231's attendance shows a static "VALIDADO" mark.
 
 #### Main Success Scenario (Basic Flow)

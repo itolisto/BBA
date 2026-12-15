@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-019, BR-PRL-011, BR-PRL-042, BR-PRL-043, BR-PRL-046, BR-PRL-047
 
-**Implementation Status:** Revised, not built (T-PRL P3, designed 2026-12-14: the pending change, the concepts, the loans and the pending documents); as built before it: built (backend and web, slice 20a, 2026-12-11).
+**Implementation Status:** Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending; `LabourFileService.responseOf` reads `pendingChange`, `concepts`, `loans`, `pendingDocuments` and `changeId` on each salary; TC-PRL-005-04 and TC-PRL-005-05 (the database keeps salaries, moved from TC-PRL-007-04) in `PayChangeApiTest` and `LabourFileApiTest`); as built before it: built (backend and web, slice 20a, 2026-12-11).
 
 **Prototype:** "Abrir ficha" (`btShowEmployee` L12721).
 
@@ -71,5 +71,6 @@
 | TC-PRL-005-02 | Another tenant's file, and a bad id | A file of company B | Company A GETs it; GETs `abc` | `404` twice | `RESOURCE_NOT_FOUND` | api |
 | TC-PRL-005-03 | No permission | A user with `payroll.validate` alone | GET | `403` | Salaries are `payroll.read`'s (BR-PRL-019) | api |
 | TC-PRL-005-04 | The pending change, the concepts and the documents (T-PRL P3) | A file with a pending salary change, a commission in force, an ended fee, a loan and two pending documents | GET | `200` | `pendingChange` the pending one; `concepts` holds the commission and not the fee; `loans` the loan; `pendingDocuments` 2; the raise's row of `salaries` has its `changeId` | api |
+| TC-PRL-005-05 | The database keeps salaries | A file with its opening salary | The application role updates and deletes it; the owner role updates and deletes it | Refused each | `permission denied`; the table is append-only (moved from TC-PRL-007-04) | api |
 
 ---

@@ -19,7 +19,7 @@
 
 **Prototype:** V270's staff documents (the register's N-40): ours keeps the days and drops the typed cut (R-37).
 
-**Implementation Status:** Not built (T-PRL P3).
+**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web pending). `StaffDocumentController.record`, `StaffDocumentService.record`; `PayChangeApiTest` TC-PRL-056-01 to -05. A `CONTRATO` with no `dateTo` is stored with `date_to` = `date_from` and `days` 1 000 (the table needs both). The database also refuses an overlapping live absence of the same file (guard added to the migration).
 
 #### Main Success Scenario (Basic Flow)
 
