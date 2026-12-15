@@ -58,6 +58,12 @@
 -- accounts and the provisional 211020112 (IRTRA); provisional until the accountant answers a-71.
 -- Since slice 22 (2026-12-12, BR-JRN-020, c-56 a): YEAR_RESULT names V41's 311040101 "Ganancia del Ejercicio", where the year-end closing entry
 -- takes the year's result; provisional until the accountant answers a-55.
+-- Since slice P2 of track T-PRL (2026-12-14, BR-PRL-021, BR-COA-007, the user's decision D-1): PAYROLL_ADVANCES, the fortnight advance's debit
+-- until its settlement nets it, names 112040113 "Anticipos de nómina (provisional)", a company sub-account under 1120401 OTRAS CUENTAS POR
+-- COBRAR added here as 112040111 is (V41 ends that group at 112040110; 112040111 and 112040112 are the company's own), provisional until the
+-- accountant answers; and the three roles of slice P3 name V41's accounts, unclaimed until now: PAYROLL_COMMISSIONS 612010102
+-- "Comisiones", EMPLOYEE_LOANS 112040101 "Cuentas por cobrar varias" and ASSOCIATION_FEES_PAYABLE 211020301 "Asociacion solidarista de
+-- Corporacion Gral de".
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -130,6 +136,12 @@ BEGIN
     WHERE parent.tenant_id = t AND parent.code = '2110201'
     ON CONFLICT (tenant_id, code) DO NOTHING;
 
+    INSERT INTO account (tenant_id, code, name, parent_id, role)
+    SELECT t, '112040113', 'Anticipos de nómina (provisional)', parent.id, 'POSTING'
+    FROM account parent
+    WHERE parent.tenant_id = t AND parent.code = '1120401'
+    ON CONFLICT (tenant_id, code) DO NOTHING;
+
     -- Since slice 20d (2026-12-12, a-71 a): IRTRA is paid to another payee than IGSS, so its payable is a new provisional account
     -- beside 211020104; every other payroll role names a V41 account.
     INSERT INTO account (tenant_id, code, name, parent_id, role)
@@ -163,7 +175,9 @@ BEGIN
       ('IGSS_EMPLOYER_PAYABLE', '211020104'), ('IRTRA_PAYABLE', '211020112'), ('ISR_SALARIES_WITHHELD', '211020203'),
       ('PROVISION_AGUINALDO', '231010201'), ('PROVISION_BONO14', '231010202'), ('PROVISION_SEVERANCE', '231010203'),
       ('PROVISION_VACATION', '231010204'),
-      ('YEAR_RESULT', '311040101')
+      ('YEAR_RESULT', '311040101'),
+      ('PAYROLL_ADVANCES', '112040113'), ('PAYROLL_COMMISSIONS', '612010102'), ('EMPLOYEE_LOANS', '112040101'),
+      ('ASSOCIATION_FEES_PAYABLE', '211020301')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code
     ORDER BY v.role

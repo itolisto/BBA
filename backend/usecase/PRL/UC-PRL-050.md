@@ -2,7 +2,7 @@
 
 **Goal:** Treasury sees every payroll batch in one list: what waits to be paid, and what was paid, how, from which bank and under which reference.
 
-**Description:** T-PRL P1 (N-42; V270's "Lotes de nómina" in Tesorería). A `payroll` read, because `treasury` sits below `payroll` and needs nothing of it (UC-TRE-045..049 stay unused). Offset-paged list of runs in `CERRADA` (waiting for payment; P2's `APROBADA` advances join the waiting ones) and `PAGADA`. Each row: the run's `id` and `number`, `kind`, the period (`start`, `end`), `status`, `netTotal` (cents), the method split (`transferTotal`, `transferCount`, `chequeTotal`, `chequeCount`), and, from the live payment, the `bankAccount` (`id`, name), `transferReference`, the payment's `date` and `entryNumber` (the payment's entry EG); the run's own entry PL (`plEntryNumber`). A waiting run has no payment: its split is computed from each employee's method now (the method is read at payment, so it is a forecast until then) and its bank, reference, date and payment entry are `null`. A payment voided returns its run to `CERRADA`, so it appears among the waiting ones again. Filters `status` (`CERRADA`, `PAGADA`), `kind`, `year` (the period's); default sort `-number`, then id; sortable `number`, `periodStart` (each served by the runs' index that starts with `tenant_id`; no index is added for the totals). No per-employee figure: the list shows totals only, so it is gated by `payroll.pay` or `payroll.read` like UC-PRL-043.
+**Description:** T-PRL P1 (N-42; V270's "Lotes de nómina" in Tesorería). A `payroll` read, because `treasury` sits below `payroll` and needs nothing of it (UC-TRE-045..049 stay unused). Offset-paged list of runs in `CERRADA` (waiting for payment) and `PAGADA`, and, from T-PRL P2 (designed 2026-12-14, not built), the `APROBADA` runs of kind `ANTICIPO`, which wait for payment too (they are never `CERRADA`; R-44): an advance has no `plEntryNumber`, its payment's `entryNumber` once paid, and its payment's void returns it to `APROBADA`, among the waiting. The same runs make the "to pay" line of "Por atender" (UC-REP-004). Each row: the run's `id` and `number`, `kind`, the period (`start`, `end`), `status`, `netTotal` (cents), the method split (`transferTotal`, `transferCount`, `chequeTotal`, `chequeCount`), and, from the live payment, the `bankAccount` (`id`, name), `transferReference`, the payment's `date` and `entryNumber` (the payment's entry EG); the run's own entry PL (`plEntryNumber`). A waiting run has no payment: its split is computed from each employee's method now (the method is read at payment, so it is a forecast until then) and its bank, reference, date and payment entry are `null`. A payment voided returns its run to `CERRADA`, so it appears among the waiting ones again. Filters `status` (`CERRADA`, `PAGADA`, and from P2 `APROBADA`, which answers only `ANTICIPO` runs), `kind`, `year` (the period's); default sort `-number`, then id; sortable `number`, `periodStart` (each served by the runs' index that starts with `tenant_id`; no index is added for the totals). No per-employee figure: the list shows totals only, so it is gated by `payroll.pay` or `payroll.read` like UC-PRL-043.
 
 | Field | Value |
 |---|---|
@@ -15,9 +15,9 @@
 
 **Entities:** reads `payroll_run`, `payroll_payment` and `payroll_payment_cheque`, and `payroll_employee.payment_method` for a waiting run; no table of its own.
 
-**Rules:** BR-PRL-033, BR-APR-005
+**Rules:** BR-PRL-033, BR-PRL-021, BR-APR-005
 
-**Implementation Status:** Implemented (T-PRL P1; backend stage 2, 2026-12-14; web stage 3, 2026-12-15: "Lotes de nómina", menu entry `payroll-batches` in Tesorería through `MenuEntry.group`, route `/nomina/lotes` for `payroll.pay` or `payroll.read`, the filters `?estado=&tipo=&anio=`, the sort `?orden=` and the page `?pagina=` in the URL, "Pagar" opening the run for `payroll.pay`). `PayrollBatchController`, `PayrollBatchService` (`@AuthenticatedOnly`, the service refuses a session with neither `payroll.pay` nor `payroll.read`). One query pages the runs with their live payment and both entries; the waiting runs' split is one aggregate per page over the run's lines and each file's current `payment_method`, the paid ones' from `payroll_payment.transfer_amount` and `payroll_payment_cheque`; the bank's name through `treasury.api.BankAccounts`. TC-PRL-050-01..06 (`PayrollRunApiTest`); TC-PRL-050-07 and TC-PRL-050-08 on screen (`payroll.batches.spec.ts`).
+**Implementation Status:** The advances: not built (T-PRL P2). Implemented (T-PRL P1; backend stage 2, 2026-12-14; web stage 3, 2026-12-15: "Lotes de nómina", menu entry `payroll-batches` in Tesorería through `MenuEntry.group`, route `/nomina/lotes` for `payroll.pay` or `payroll.read`, the filters `?estado=&tipo=&anio=`, the sort `?orden=` and the page `?pagina=` in the URL, "Pagar" opening the run for `payroll.pay`). `PayrollBatchController`, `PayrollBatchService` (`@AuthenticatedOnly`, the service refuses a session with neither `payroll.pay` nor `payroll.read`). One query pages the runs with their live payment and both entries; the waiting runs' split is one aggregate per page over the run's lines and each file's current `payment_method`, the paid ones' from `payroll_payment.transfer_amount` and `payroll_payment_cheque`; the bank's name through `treasury.api.BankAccounts`. TC-PRL-050-01..06 (`PayrollRunApiTest`); TC-PRL-050-07 and TC-PRL-050-08 on screen (`payroll.batches.spec.ts`).
 
 **Prototype:** V270's "Lotes de nómina" list (N-42, the register): the treasury's list of batches with their method and reference.
 
@@ -41,7 +41,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `400`: a `status` other than `CERRADA` or `PAGADA`, a `year` that is not a number, a sort field outside the whitelist |
+| 1 | System | `400`: a `status` other than `CERRADA`, `PAGADA` or `APROBADA`, a `year` that is not a number, a sort field outside the whitelist |
 
 #### API Endpoint
 
@@ -70,5 +70,7 @@
 | TC-PRL-050-06 | Another tenant | Runs of company B | Company A lists | `200` | None of B's rows | api |
 | TC-PRL-050-07 | On screen | Treasury opens "Lotes de nómina" | The list; the status filter | Waiting and paid rows with their split; "Pagar" opens the run | | e2e |
 | TC-PRL-050-08 | A reader of payroll without payment, a user with neither | A holder of `payroll.read` only; a holder of neither | Opens "Lotes de nómina" | The first sees the list without "Pagar"; the second is refused | | e2e |
+| TC-PRL-050-09 | The advances (T-PRL P2) | An `APROBADA` `ANTICIPO` run, a paid one, an `APROBADA` `ORDINARIA` run and a closed run | `GET`; `status=APROBADA`; the paid advance's payment voided | `200`, `200`, `200` | The unpaid advance among the waiting with its split and no payment fields; the paid one with its bank, reference, date and `entryNumber`, no `plEntryNumber`; `status=APROBADA` lists the advance only, never the `ORDINARIA` run; the voided advance back among the waiting | api |
+| TC-PRL-050-10 | The advance on screen (T-PRL P2) | Treasury opens "Lotes de nómina" with an approved advance | The list; "Pagar" | The advance row with kind "Anticipo"; the run opens | | e2e |
 
 ---

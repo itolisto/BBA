@@ -4,6 +4,8 @@
 
 **Description:** T-PRL P1 (R-39, R-48; V270: CONTADOR or ADMIN closes and posts). The posting that UC-PRL-022 did at the approval moves here. At the run's version, while `APROBADA`, by a holder of `payroll.close` who is neither the run's preparer nor its approver (payroll's own check, BR-PRL-040; the reviewer may close, taken provisionally). In one transaction, in this lock order: the period `FOR NO KEY UPDATE`, the run, 20f's store-credit sales and deductions (`StoreCreditDeductions.apply`, the block moved unchanged from the approval; a changed amount refuses with `PRL_DEDUCTION_CHANGED`, BR-PRL-034), then `Postings.post` of the entry PL (origin `PAYROLL`, document `PAYROLL_RUN`, dated on the period's end, BR-JRN-018; BR-PRL-031's lines; a role with no account refuses with the ledger's code), and the run `CERRADA` with `closed_by` and `closed_at`. The entry exists from `CERRADA` on.
 
+**T-PRL P2 (R-46, N-45; designed 2026-12-14, not built).** A settlement's PL (a `MENSUAL_ANTICIPO` month's `ORDINARIA` run, UC-PRL-017) also credits the role `PAYROLL_ADVANCES` with what was netted (the sum of the run's `ANTICIPO_APLICADO` lines, on each employee's own dimensions), clearing what the advance's payment debited (UC-PRL-026); the PL is dated at the period's end. Before `Postings.post` the close runs payroll's own check (BR-PRL-041): every line carries a cost centre and a business line (`PRL_EMPLOYEE_DIMENSION_MISSING`, E9), and each pair of business line and cost centre nets to 0, which preparation guarantees, so a pair that does not net is a defect and stops as an internal error. BR-JRN-001 is unchanged. An `ANTICIPO` run is never closed here: it is paid from `APROBADA` (UC-PRL-026).
+
 | Field | Value |
 |---|---|
 | Primary Actor | Accountant (`payroll.close`, profile `CONTADOR`) |
@@ -15,11 +17,11 @@
 
 **Entities:** `payroll_run` (`closed_by`, `closed_at`, the entry link, the status), `journal_entry` and its lines through `Postings`, 20f's deduction rows through `StoreCreditDeductions`. `payroll_run_guard` checks on the transition that `closed_by` is neither the preparer nor the approver and that the entry is the run's own PL; `payroll_run_entry_agrees` proves the entry against the run (restated for the new statuses).
 
-**Rules:** BR-PRL-030, BR-PRL-031, BR-PRL-040, BR-PRL-034, BR-JRN-016, BR-NUM-001, BR-COA-007, BR-APR-005, BR-PRL-035, BR-JRN-001
+**Rules:** BR-PRL-041, BR-PRL-021, BR-PRL-030, BR-PRL-031, BR-PRL-040, BR-PRL-034, BR-JRN-016, BR-NUM-001, BR-COA-007, BR-APR-005, BR-PRL-035, BR-JRN-001
 
 **Prototype:** V270's close (L33729): the accountant "closes" and the entries post; ours posts one PL with the provisions where V270 has separate NOM and PROV entries (parity notes of the T-PRL list).
 
-**Implementation Status:** Built (T-PRL P1, 2026-12-14). `PayrollRunController.close`, `PayrollRunService.close`; TC-PRL-049-01, TC-PRL-049-02, TC-PRL-049-03, TC-PRL-049-05, TC-PRL-049-07, TC-PRL-049-08, TC-PRL-049-10 (the migration's backfill), TC-DB-20F-P1. Web built (T-PRL P1 stage 3, 2026-12-15): "Cerrar y contabilizar" on an `APROBADA` run for `payroll.close`, with one `Idempotency-Key` for the intention; the run reads "Cerrada" with its entry's number; TC-PRL-049-09.
+**Implementation Status:** The advance role and the per-dimension check: not built (T-PRL P2). Built (T-PRL P1, 2026-12-14). `PayrollRunController.close`, `PayrollRunService.close`; TC-PRL-049-01, TC-PRL-049-02, TC-PRL-049-03, TC-PRL-049-05, TC-PRL-049-07, TC-PRL-049-08, TC-PRL-049-10 (the migration's backfill), TC-DB-20F-P1. Web built (T-PRL P1 stage 3, 2026-12-15): "Cerrar y contabilizar" on an `APROBADA` run for `payroll.close`, with one `Idempotency-Key` for the intention; the run reads "Cerrada" with its entry's number; TC-PRL-049-09.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -28,7 +30,7 @@
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/close` with `If-Match` and `Idempotency-Key` |
 | 2 | System | Locks the period, then the run; checks it `APROBADA` and that no live contribution payment of its month blocks it (`PRL_RUN_CONTRIBUTIONS_PAID`, BR-PRL-035) |
 | 3 | System | Checks the closer is neither the preparer nor the approver |
-| 4 | System | Applies 20f's deductions (a changed amount refuses); posts the entry PL; updates the run |
+| 4 | System | Applies 20f's deductions (a changed amount refuses); checks every line has its two dimensions and each pair nets to 0 (BR-PRL-041); posts the entry PL; updates the run |
 | 5 | System | Writes the audit event; `200` with the run and its entry's number |
 
 #### Error Flows
@@ -75,6 +77,12 @@
 |---|---|---|
 | 1 | System | A store deduction due now differs from the run's: `409`, `params.employees`. The run stays `APROBADA`: it is voided (UC-PRL-025, which has no entry to reverse) and prepared again, since only a run in review or `VALIDADA` is returned (UC-PRL-023) |
 
+**E9: A line without its dimensions** (at Step 4) `PRL_EMPLOYEE_DIMENSION_MISSING` (BR-PRL-041)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line of the entry has no cost centre or no business line: `422`, `params.employees`; nothing is posted and the run stays `APROBADA` (T-PRL P2, N-45). An `ANTICIPO` run answers `PRL_RUN_STATUS_INVALID` here: it is not closed |
+
 **E8: Not found, stale, no version, idempotency** (at Steps 1, 2) `RESOURCE_NOT_FOUND`, `VERSION_CONFLICT`, `VERSION_REQUIRED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
 
 | Step | Actor/System | Action |
@@ -89,7 +97,7 @@
 
 `POST /api/v1/payroll/runs/{id}/close`: synchronous, no body. **`If-Match` and `Idempotency-Key` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_CLOSER_NOT_INDEPENDENT` (422), `PRL_RUN_CONTRIBUTIONS_PAID` (409), `PRL_SYSTEM_ACCOUNT_MISSING` (422), `PRL_ENTRY_TOO_LARGE` (422), `PRL_DEDUCTION_CHANGED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), and the ledger's posting codes.
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_CLOSER_NOT_INDEPENDENT` (422), `PRL_RUN_CONTRIBUTIONS_PAID` (409), `PRL_SYSTEM_ACCOUNT_MISSING` (422), `PRL_ENTRY_TOO_LARGE` (422), `PRL_DEDUCTION_CHANGED` (409), `PRL_EMPLOYEE_DIMENSION_MISSING` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), and the ledger's posting codes.
 
 #### Test Cases
 
@@ -105,5 +113,8 @@
 | TC-PRL-049-08 | The database refuses | The owner role writes `CERRADA` with `closed_by` the preparer, then the approver, and with no entry or another document's entry | Write each | Refused with the guard's own text | `payroll_run_guard`, `payroll_run_entry_agrees` | api |
 | TC-PRL-049-09 | On screen | The accountant opens an approved run | "Cerrar y contabilizar" | "Cerrada" with the entry's number; "Pagar" for treasury | | e2e |
 | TC-PRL-049-10 | The migration's backfill | A scratch database before the migration: an `APROBADA` run holding its PL entry, a `PAGADA` and an `ANULADA` run with theirs, a draft, a discarded run, and a payment | Migrate | The rest of the schema | `APROBADA` becomes `CERRADA` with `closed_by` and `closed_at` taken from its approval, the same entry and no second one; the others keep their status; the payment gets its transfer split; a run still `EN_APROBACION` stops the migration | api |
+| TC-PRL-049-11 | The settlement credits the advance role (T-PRL P2) | An approved settlement netting two advances paid | Close | `200` | The PL credits `PAYROLL_ADVANCES` for the sum of the `ANTICIPO_APLICADO` lines and `SALARIES_PAYABLE` for the net; the PL dated on the period's end; the entry's debits equal its credits | api |
+| TC-PRL-049-12 | The per-dimension check (T-PRL P2) | A settlement with files on two pairs and one with a store deduction; a line with no business line written by the owner role | Close; run payroll's check on the second | `200`; `422` | Every pair's debits equal its credits in the first; `PRL_EMPLOYEE_DIMENSION_MISSING` with `params.employees` in the second, nothing posted, the run `APROBADA`; a pair that does not net is an internal error in a unit test | api |
+| TC-PRL-049-13 | An advance is not closed (T-PRL P2) | An `APROBADA` `ANTICIPO` run | Close | `409` | `PRL_RUN_STATUS_INVALID`; no entry | api |
 
 ---

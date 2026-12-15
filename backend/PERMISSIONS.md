@@ -235,13 +235,13 @@ Payroll (slice 20, the 20-21 list taken under the user's standing decision of 20
 | `payroll.attendance` | Import attendance files, correct their rows and record novedades of a period not validated (UC-PRL-011..014) |
 | `payroll.close` | Close an approved run, which posts its entry PL, when neither its preparer nor its approver (UC-PRL-049; BR-PRL-030, BR-PRL-040; T-PRL P1, built 2026-12-14) |
 | `payroll.employee` | Open, change and end labour files, set salaries and assign guards to posts (UC-PRL-003, UC-PRL-006..009) |
-| `payroll.pay` | Pay a closed run, by transfer and by cheque, when none of its four people (UC-PRL-026, BR-PRL-040), get its bank file (UC-PRL-027) and see the batches (UC-PRL-050); record a month's IGSS or IRTRA payment (UC-PRL-030) and read them (UC-PRL-031, UC-PRL-042, UC-PRL-043) |
+| `payroll.pay` | Pay a closed run, or from T-PRL P2 an approved `ANTICIPO` advance, by transfer and by cheque, when none of its four people (UC-PRL-026, BR-PRL-040), get its bank file (UC-PRL-027) and see the batches (UC-PRL-050); record a month's IGSS or IRTRA payment (UC-PRL-030) and read them (UC-PRL-031, UC-PRL-042, UC-PRL-043) |
 | `payroll.prepare` | Prepare, recompute, submit and discard runs (UC-PRL-017, UC-PRL-020, UC-PRL-021, UC-PRL-024) |
 | `payroll.read` | Read the payroll settings, legal parameters, labour files with their salaries, periods, runs, payslips, contribution payments, the batches and payroll reports (UC-PRL-001, 002, 004, 005, 010, 018, 019, 028, 031, 033..035, 042..044, 050) |
 | `payroll.review` | Review a submitted run, or return it to draft, when it is neither the preparer nor an editor of its round nor the period's validator (UC-PRL-048, UC-PRL-023; BR-PRL-030; T-PRL P1, built 2026-12-14) |
 | `payroll.settings` | Change the company's payroll settings (UC-PRL-041) |
 | `payroll.validate` | Validate a period's novedades nobody of whose work was theirs, and reopen a validated period (UC-PRL-015, UC-PRL-016; BR-PRL-023); read periods and their attendance (UC-PRL-010, UC-PRL-012) without salaries |
-| `payroll.void` | Void an approved or closed unpaid run (not its closer nor its preparer), a run's payment or a contribution payment another person recorded (UC-PRL-025, UC-PRL-029, UC-PRL-032; BR-APR-007) |
+| `payroll.void` | Void an approved or closed unpaid run (not its closer nor its preparer), a run's payment (an advance's too, T-PRL P2) or a contribution payment another person recorded (UC-PRL-025, UC-PRL-029, UC-PRL-032; BR-APR-007) |
 
 ### PUR
 

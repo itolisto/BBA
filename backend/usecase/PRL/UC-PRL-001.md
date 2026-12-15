@@ -1,8 +1,8 @@
 ### UC-PRL-001: See the company's payroll settings
 
-**Goal:** Who prepares payroll sees the company's own policy beside the law: the hour divisor and the provision rates.
+**Goal:** Who prepares payroll sees the company's own policy beside the law: the hour divisor and the default frequency.
 
-**Description:** Slice 20a. Answers the company's `payroll_settings`; a company that never changed them gets the defaults with `version` 0 (as UC-POS-008): `hourDivisor` 240 (30 × 8, the prototype's, BR-PRL-025), the provision rates in basis points `aguinaldoBp` 833, `bono14Bp` 833, `severanceBp` 972, `vacationBp` 417 (BR-PRL-029) and `defaultFrequency` `QUINCENAL`. All of them are company policy, not law (ADR-0012): the law's values are UC-PRL-002's.
+**Description:** Slice 20a. Answers the company's `payroll_settings`; a company that never changed them gets the defaults with `version` 0 (as UC-POS-008): `hourDivisor` 240 (30 × 8, the prototype's, BR-PRL-025) and `defaultFrequency` `QUINCENAL`. **From T-PRL P2 (R-45; designed 2026-12-14, not built) the four provision rates leave the answer and the screen**: the provisions are V270's exact fractions (BR-PRL-029), so `aguinaldoBp`, `bono14Bp`, `severanceBp` and `vacationBp` are no longer read; their columns stay in `payroll_settings`, unread, until the accountant answers a-71. All of them are company policy, not law (ADR-0012): the law's values are UC-PRL-002's.
 
 | Field | Value |
 |---|---|
@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** Nothing changes.
 
-**Rules:** BR-PRL-025, BR-PRL-029
+**Rules:** BR-PRL-025, BR-PRL-029 (the rates leave, P2)
+
+**Implementation Status (T-PRL P2):** The rates leave: not built (T-PRL P2).
 
 **Prototype:** None: V231 hard-codes salary / 30 / 8 and computes no provision.
 
@@ -38,8 +40,7 @@
 `GET /api/v1/payroll/settings`: synchronous.
 
 ```json
-{ "hourDivisor": 240, "aguinaldoBp": 833, "bono14Bp": 833, "severanceBp": 972, "vacationBp": 417,
-  "defaultFrequency": "QUINCENAL", "version": 0, "updatedAt": null, "updatedBy": null }
+{ "hourDivisor": 240, "defaultFrequency": "QUINCENAL", "version": 0, "updatedAt": null, "updatedBy": null }
 ```
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403).
@@ -48,7 +49,7 @@
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PRL-001-01 | The defaults, then the company's own | A new company; then UC-PRL-041 changed them | GET twice | `200` | First the defaults at `version` 0; then the stored row at `version` 1; another company still sees its defaults | api |
+| TC-PRL-001-01 | The defaults, then the company's own | A new company; then UC-PRL-041 changed them | GET twice | `200` | First the defaults at `version` 0; then the stored row at `version` 1; another company still sees its defaults; from T-PRL P2 the four `*Bp` rates are not in the answer | api |
 | TC-PRL-001-02 | No permission | A user without `payroll.read` | GET | `403 AUTH_FORBIDDEN` | `params.permission` `payroll.read` | api |
 
 ---

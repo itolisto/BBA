@@ -19,6 +19,8 @@
 
 **Revised by T-PRL P1 (designed 2026-12-14, not built):** the two checks read the run's new statuses: the blocking one counts a month whose `ORDINARIA` run is not `CERRADA` or `PAGADA`, the warning a `CERRADA` run unpaid (BR-PRL-037, UC-PER-003).
 
+**Revised by T-PRL P2 (designed 2026-12-14, not built):** the blocking check counts, for the frequency `MENSUAL_ANTICIPO`, the month's settlement and leaves out a `Q1` with no `QUINCENAL` file active; the warning also counts an approved `ANTICIPO` run unpaid at the month's end (BR-PRL-037, UC-PER-003).
+
 **Prototype:** none (no checks, `cerrarPeriodo` L2337). Deliberate: c-22 c, c-72 b, c-87 c, c-118 b.
 
 #### Main Success Scenario (Basic Flow)
