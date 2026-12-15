@@ -298,3 +298,22 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     }
   });
 });
+
+/** The panel in the dark theme (ADR-0028: V270 has none, so the values are ours and darker than the rail's surface). */
+test.describe('UC-AUTH-004 The side panel in the dark theme', () => {
+  test.use({ colorScheme: 'dark' });
+
+  test('UC-AUTH-004 the panel takes its dark surface and still marks the current group', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await expect(page.locator('body')).toHaveClass(/dark-theme/);
+    await openMenuEntry(page, 'chart-of-accounts');
+    await expect(page).toHaveURL(/plan-de-cuentas/);
+    await page.locator('[data-group="finance"] [data-group-head]').click();
+    const panel = page.locator('[data-panel="finance"]');
+    await expect(panel).toBeVisible();
+    // `nav-panel-bg` in the dark theme (tokens.json): #050B16, darker than the rail's own surface (#070F1D to #050B15).
+    expect(await panel.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(5, 11, 22)');
+    await expect(panel.locator('[data-menu="chart-of-accounts"]')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('[data-group-head][data-current]')).toHaveCount(1);
+  });
+});

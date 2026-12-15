@@ -63,6 +63,7 @@ The original base block: palette (navy ink, warm paper, gold, debit/credit blues
 | `.a43-node`, `.coa22-row` tree | Replaced | `bba-tree-table` |
 | Per-screen filter rows | Replaced | `bba-filters-bar` |
 | Three sidebar generations | Replaced | `bba-sidenav` |
+| `#bbaSubmenu` (V270's side panel, `astra-v63-menu-script`, `bba-menu-columnas`) | Adopted (ADR-0028) | `bba-sidenav`'s panel: V270's width, header, entry height, hover and keys; ours: over the page on every screen (no shift, no work mode), a drill-in below md, the current-group mark, dark values, Arial 700 titles, `focus-ring-on-dark` |
 | `.rail-pie` | Replaced | `bba-topbar` |
 | 9 tab implementations | Replaced | `bba-tabs` |
 | ~14 stepper classes | Replaced | `bba-stepper`, `bba-wizard` |
