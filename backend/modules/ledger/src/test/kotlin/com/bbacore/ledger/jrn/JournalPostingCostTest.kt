@@ -68,10 +68,27 @@ class JournalPostingCostTest : AbstractApiTest() {
                 LedgerSeed.VolumeDimensions(branch, costCenters, businessLine),
             )
         LedgerSeed.openYear(tenant, POSTING_YEAR)
+        // POSTING_COST_INDEX=1: measure the posting with the budget reader's parked index (T-BUD, ADR-0029, point 4; never a migration).
+        val withIndex = System.getenv("POSTING_COST_INDEX") == "1"
+        if (withIndex) {
+            PostgresTestContainer.ownerConnection().use { connection ->
+                connection.createStatement().use { st ->
+                    st.execute(
+                        "CREATE INDEX journal_entry_line_result_idx ON journal_entry_line " +
+                            "(tenant_id, period_id, account_id, cost_center_id, business_line_id) INCLUDE (debit, credit, closing)",
+                    )
+                    st.execute("ANALYZE journal_entry_line")
+                }
+            }
+        }
         val session = CurrentSession(tenant, UUID.randomUUID(), UUID.randomUUID(), setOf("journal.post", "journal.void"))
         // Whoever posted a manual entry cannot void it (BR-APR-007, since 2026-11-25): the voids are another person's.
         val voider = CurrentSession(tenant, UUID.randomUUID(), UUID.randomUUID(), setOf("journal.void"))
-        val report = StringBuilder("-- Posting cost, ${LocalDate.now()}: one tenant with $PER_YEAR entries of $VOLUME_YEAR loaded\n")
+        val report =
+            StringBuilder(
+                "-- Posting cost, ${LocalDate.now()}: one tenant with $PER_YEAR entries of $VOLUME_YEAR loaded" +
+                    (if (withIndex) ", with journal_entry_line_result_idx" else "") + "\n",
+            )
 
         fun command(
             lines: Int,
@@ -242,7 +259,14 @@ class JournalPostingCostTest : AbstractApiTest() {
         )
         assertTrue(p95(times) < COUNT_BUDGET_MS, "the bounded count stays within 20% of the list budget (db/CLAUDE.md, rule 3)")
 
-        File("build/posting-cost.txt").writeText(report.toString())
+        if (withIndex) {
+            PostgresTestContainer.ownerConnection().use {
+                it.createStatement().use { st ->
+                    st.execute("DROP INDEX journal_entry_line_result_idx")
+                }
+            }
+        }
+        File(if (withIndex) "build/posting-cost-with-index.txt" else "build/posting-cost.txt").writeText(report.toString())
         println(report)
     }
 

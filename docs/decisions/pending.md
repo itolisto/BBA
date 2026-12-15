@@ -32,7 +32,8 @@ Total 77. The accountant's minor cards, each with its option already built, are 
 ### ADR-0029 open point 4: the index for the budget's actual
 - **Question.** Only if T-BUD's `ReportPlanTest` measurement of the year by account × centre × line × month fails the 60 ms budget: should the parked `journal_entry_line_result_idx` (with `closing`) be applied? It would reverse ADR-0015's follow-up of 2026-11-30 ("no `journal_entry_line_result_idx`").
 - **Options.** (a) apply it; (b) accept the slower year read, as on 2026-11-30. Claude recommends deciding on the measured figures.
-- **Provisional, as built.** Nothing is built; ADR-0029 was accepted on 2026-12-14 with this point open.
+- **Measured (T-BUD, 2026-12-14; `backend/usecase/UseCase-REP.md`, "Re-measured").** The 60 ms of the year by cell is missed in every variant, medians of the whole `CELLS` request: 445 ms before; **A** (period ids first, the filters in SQL, `work_mem` 16 MB; built) 189 ms, one account 28 ms; **B** (the index, test only) 170 ms; **A + B** 112 ms. The index's posting cost: 2-line and 500-line entries within the noise of the test at 1, 8 and 32 posters (a 500-line entry +4 % at 1 poster), WAL +4 % for a 2-line entry and +16 % for a 500-line one (ADR-0015's gate is +15 %). So the index would save about 77 ms on a year read that stays over 60 ms.
+- **Provisional, as built.** Option A is built; the index is not applied (ADR-0029 was accepted on 2026-12-14 with this point open).
 - **Blocks / if answered otherwise.** Nothing until T-BUD measures.
 - **Links.** ADR-0029, ADR-0015, `backend/usecase/UseCase-REP.md` "Volume plan".
 

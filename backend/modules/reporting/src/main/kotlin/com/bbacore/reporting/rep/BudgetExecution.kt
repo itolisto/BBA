@@ -11,8 +11,10 @@ import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.reporting.fin.CellScope
 import com.bbacore.reporting.fin.DimensionActuals
 import com.bbacore.reporting.fin.DimensionCell
+import com.bbacore.reporting.fin.DimensionFilter
 import com.bbacore.reporting.fin.IncomeSection
 import com.bbacore.reporting.fin.RepPermissions
 import io.swagger.v3.oas.annotations.Hidden
@@ -449,8 +451,12 @@ internal class BudgetExecutionService(
         (inForce + original.orEmpty() + previousInForce).forEach { families += budgetFamily(it.account.code) }
         filter.accountId?.let { id -> reads.resultAccount(id)?.let { families += budgetFamily(it.code) } }
 
-        val books = actuals.cells(year, fromMonth, toMonth, families)
-        val previousBooks = if (history) actuals.cells(year - 1, fromMonth, toMonth, families) else emptyList()
+        // The filters of the report go to the statement (UC-REP-016): one account reads that account's lines, not the year's. A
+        // balance-sheet cell is shown only when a version carries it, whatever the filter.
+        val dimensionFilter = DimensionFilter(costCenterId = filter.costCenter, businessLineId = filter.businessLine)
+        val scope = CellScope(filter.accountId, filter.costCenterNone, filter.businessLineNone)
+        val books = actuals.cells(year, fromMonth, toMonth, families, dimensionFilter, scope)
+        val previousBooks = if (history) actuals.cells(year - 1, fromMonth, toMonth, families, dimensionFilter, scope) else emptyList()
         // Names of the accounts and dimension values the books name and the lines did not.
         val unknownAccounts = (books + previousBooks).map { it.accountId }.filter { it !in lineAccounts }.toSet()
         if (unknownAccounts.isNotEmpty()) accounts(unknownAccounts).forEach { lineAccounts[it.id] = it }
