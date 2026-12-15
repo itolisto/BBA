@@ -282,9 +282,15 @@ export class BudgetSegmentsPage implements OnInit {
     validators: [Validators.required, Validators.maxLength(SCOPE_LENGTH), Validators.pattern(/\S/)]
   });
 
-  protected readonly statusFilter = computed(() =>
-    (SEGMENT_STATUSES as readonly string[]).includes(this.estado() ?? '') ? (this.estado() as SegmentStatus) : null
-  );
+  /**
+   * The status shown: the one in the URL; with none at all, "Aprobación" opens on the segments waiting for a decision; `TODOS`
+   * (what clearing the filter writes there) shows every status.
+   */
+  protected readonly statusFilter = computed(() => {
+    const asked = this.estado();
+    if ((SEGMENT_STATUSES as readonly string[]).includes(asked ?? '')) return asked as SegmentStatus;
+    return asked === undefined && this.mode() === 'approval' ? ('EN_APROBACION' as SegmentStatus) : null;
+  });
   protected readonly segments = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.segments : null;
@@ -316,7 +322,9 @@ export class BudgetSegmentsPage implements OnInit {
       emitEvent: false
     });
     this.yearControl.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((year) => this.navigate({ anio: year }));
-    this.statusControl.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((status) => this.navigate({ estado: status }));
+    this.statusControl.valueChanges
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe((status) => this.navigate({ estado: status ?? this.noStatus() }));
   }
 
   protected tone(status: SegmentStatus) {
@@ -337,7 +345,12 @@ export class BudgetSegmentsPage implements OnInit {
 
   protected clearStatus(): void {
     this.statusControl.setValue(null, { emitEvent: false });
-    this.navigate({ estado: null });
+    this.navigate({ estado: this.noStatus() });
+  }
+
+  /** What the URL says for "every status": nothing, except in "Aprobación", where nothing means the open ones. */
+  private noStatus(): string | null {
+    return this.mode() === 'approval' ? 'TODOS' : null;
   }
 
   private navigate(params: Record<string, string | null>): void {
@@ -347,9 +360,24 @@ export class BudgetSegmentsPage implements OnInit {
   protected async reload(): Promise<void> {
     const generation = ++this.generation;
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
-    const year = yearOf(this.anio(), this.today);
+    let year = yearOf(this.anio(), this.today);
     try {
-      const segments = await firstValueFrom(this.api.listBudgetSegments({ query: { year } }));
+      let segments = await firstValueFrom(this.api.listBudgetSegments({ query: { year } }));
+      // The link of "Por atender" (UC-REP-004) names no year, and a segment may wait in any year the budget works in: with a status
+      // asked and none in the current year, the nearest year that has one (the next ones first, then the earlier).
+      const status = this.statusFilter();
+      if (!/^\d{4}$/.test(this.anio() ?? '') && status && !segments.items.some((item) => item.status === status)) {
+        const current = year;
+        for (const next of [1, 2, 3, 4, 5, -1, -2, -3].map((delta) => current + delta)) {
+          const other = await firstValueFrom(this.api.listBudgetSegments({ query: { year: next } }));
+          if (other.items.some((item) => item.status === status)) {
+            segments = other;
+            year = next;
+            break;
+          }
+        }
+      }
+      this.yearControl.setValue(String(year), { emitEvent: false });
       // The whole versions waiting for a decision are those of "Aprobación"; a reader of the budget sees them.
       const versions =
         this.mode() === 'approval' && this.session.can('budget.read')

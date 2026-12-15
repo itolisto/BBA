@@ -770,6 +770,81 @@ class BudgetSegmentApiTest : BudgetApiBase() {
     }
 
     @Test
+    fun `TC-REP-033-02 a line manager sees only the cells of the lines they manage, and a manager of another line nothing`() {
+        val c = Company()
+        val one = TestDimensions.businessLine(c.tenant, "01")
+        val two = TestDimensions.businessLine(c.tenant, "02")
+        val three = TestDimensions.businessLine(c.tenant, "03")
+        c.force(Triple(SALARIES, one, 1_000L), Triple(SALARIES, two, 500L))
+        val p = c.person(*preparer)
+        val m = c.person("budget_segment.prepare")
+        val other = c.person("budget_segment.prepare")
+        c.manage(one, m)
+        c.manage(three, other)
+        val id = p.client.newSegment()
+        c.save(p, id, c.cell(SALARIES, one, 2_000), c.cell(SALARIES, two, 900)).ok()
+
+        // The reader and the preparer who saved it see both cells; the manager of line 01 only line 01's, in the page and the list.
+        assertEquals(
+            2,
+            p.client
+                .get("$SEGMENTS/$id")
+                .ok()
+                .read<List<Any>>("$.lines")
+                .size,
+        )
+        val seen = m.client.get("$SEGMENTS/$id").ok()
+        assertEquals(listOf(one.toString()), seen.read<List<String>>("$.lines[*].businessLine.id"))
+        assertEquals(
+            1,
+            m.client
+                .get(SEGMENTS, "year" to "$YEAR")
+                .ok()
+                .read<Int>("$.items[0].lineCount"),
+        )
+        assertEquals(
+            2,
+            p.client
+                .get(SEGMENTS, "year" to "$YEAR")
+                .ok()
+                .read<Int>("$.items[0].lineCount"),
+        )
+
+        // A manager of a line the segment does not name sees nothing: the list is empty and the page is not found.
+        assertEquals(
+            0,
+            other.client
+                .get(SEGMENTS, "year" to "$YEAR")
+                .ok()
+                .read<List<Any>>("$.items")
+                .size,
+        )
+        other.client.get("$SEGMENTS/$id").andExpect(status().isNotFound)
+    }
+
+    @Test
+    fun `TC-REP-035-08 saving, sending or discarding a segment one may not see is not found`() {
+        val c = Company()
+        val one = TestDimensions.businessLine(c.tenant, "01")
+        val three = TestDimensions.businessLine(c.tenant, "03")
+        c.force(Triple(SALARIES, one, 1_000L), Triple(SALARIES, three, 500L))
+        val p = c.person(*preparer)
+        val other = c.person("budget_segment.prepare")
+        c.manage(three, other)
+        val id = p.client.newSegment()
+        c.save(p, id, c.cell(SALARIES, one, 2_000)).ok()
+        // The version in the header is wrong on purpose: who may not see the segment learns nothing of it, not even that.
+        val stale = etag(c.segmentVersion(id) + 5)
+        other.client
+            .put("$SEGMENTS/$id/lines", "{\"lines\":[" + c.cell(SALARIES, three, 700) + "]}", stale)
+            .andExpect(status().isNotFound)
+        other.client.post("$SEGMENTS/$id/submit", null, mapOf("If-Match" to stale)).andExpect(status().isNotFound)
+        other.client.post("$SEGMENTS/$id/discard", null, mapOf("If-Match" to stale)).andExpect(status().isNotFound)
+        assertEquals("BORRADOR", c.segmentStatus(id))
+        assertEquals(1, auditEvents(c.tenant, "budget_segment.update").size, "only the preparer's own save")
+    }
+
+    @Test
     fun `TC-REP-033-01 one segment, who may read it, and another company's`() {
         val c = Company()
         val line = TestDimensions.businessLine(c.tenant, "01")
@@ -788,12 +863,12 @@ class BudgetSegmentApiTest : BudgetApiBase() {
         assertEquals("612010101", answer.read<String>("$.lines[0].account.code"))
         assertNull(answer.read<Any?>("$.mergedVersion"))
         assertNotNull(answer.andReturn().response.getHeader("ETag"))
-        // A manager of another line sees none of it; a stranger's id is not found.
+        // Someone with the permission and no part in it does not see it: it is not found, as another company's is.
         c
             .person("budget_segment.prepare")
             .client
             .get("$SEGMENTS/$id")
-            .andExpect(status().isForbidden)
+            .andExpect(status().isNotFound)
         Company()
             .person("budget.read")
             .client

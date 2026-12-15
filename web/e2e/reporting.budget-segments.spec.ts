@@ -20,7 +20,9 @@ import { personPage } from './support/suppliers';
 // 185_demo_budget_managers.sql), `finanzas@` approves, `contador@` prepares whole versions but holds no `budget.approve`. TC-REP-034-03
 // and TC-REP-037-05 work a year nothing else reads (the current one +3); an approved segment is merged for good (BR-REP-030), so the
 // year keeps its versions. TC-REP-037-06 needs a Real, so it works the current year, where it posts an expense of its own and voids it
-// in `finally` (as another user, BR-APR-007) and rejects and discards its segment.
+// in `finally` (as another user, BR-APR-007) and rejects and discards its segment. What it leaves in the current year for good: an approved
+// version with the cell expense x line 01 (the expense 612010109 of line 01), which per-cell originals keep as a row of UC-REP-016.
+// The barring of an editor who also holds `budget.approve` is tested at the api (TC-REP-037-02).
 
 test.describe.configure({ mode: 'serial' });
 

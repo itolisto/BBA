@@ -165,19 +165,24 @@ describe('the rail catalogue against the real menu', () => {
   });
 
   it('drops a heading with no visible entry before the next heading or the end of its group', () => {
-    // A reader of budgets with no other code: "Preparación" keeps its built entry, "Después de la aprobación" keeps the control and
-    // reservations (budget.read) and the execution needs report.read too, so it is the one left out.
+    // A reader of budgets with no other code: "Preparación" keeps "Presupuestos" and "Aprobación" (T-BUD B2, `budget.read`),
+    // "Después de la aprobación" keeps the maintenance, the control and the reservations (budget.read); the execution needs
+    // report.read too, so it is the one left out, and the simulation and the revisions need `budget_segment.prepare`.
     const reader = buildRail(MENU, only('budget.read'), true);
     expect(ids(reader, 'budgets')).toEqual([
       'web.menu.heading.preparation',
       'budgets',
+      'budget-approvals',
       'web.menu.heading.afterApproval',
+      'budget-maintenance',
       'budget-control',
       'budget-reservations'
     ]);
-    // The approver sees "Aprobación" under "Preparación" and nothing after the approval: that heading goes.
-    const approver = buildRail(MENU, only('budget.approve'), true);
-    expect(ids(approver, 'budgets')).toEqual(['web.menu.heading.preparation', 'budget-approvals']);
+    // A manager who prepares segments reads the budget: the revisions join the reader's entries.
+    const manager = buildRail(MENU, only('budget.read', 'budget_segment.prepare'), true);
+    expect(ids(manager, 'budgets')).toContain('budget-revisions');
+    // `budget.approve` alone opens nothing of Presupuestos: V270's entries (T-BUD B2) are for who reads the budget; an approver reads it.
+    expect(buildRail(MENU, only('budget.approve'), true).some((group) => group.id === 'budgets')).toBe(false);
     // Nobody with none of the codes sees the group.
     expect(buildRail(MENU, only('product.read'), true).some((group) => group.id === 'budgets')).toBe(false);
     // A heading never stands first alone with nothing after it, in any group.
@@ -195,9 +200,6 @@ describe('the rail catalogue against the real menu', () => {
     };
     const slots: [string, string, string][] = [
       ['budgets', 'budget-simulation', 'budget.prepare'],
-      ['budgets', 'budget-approvals', 'budget.approve'],
-      ['budgets', 'budget-maintenance', 'budget.prepare'],
-      ['budgets', 'budget-revisions', 'budget.prepare'],
       ['budgets', 'budget-reservations', 'budget.read'],
       ['treasury', 'payroll-batches', 'payroll.pay'],
       ['payroll', 'payroll-approvals', 'payroll.read'],

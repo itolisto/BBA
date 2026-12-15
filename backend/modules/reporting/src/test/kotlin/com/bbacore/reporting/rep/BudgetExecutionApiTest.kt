@@ -414,11 +414,14 @@ class BudgetExecutionApiTest : AbstractApiTest() {
                 "CAJERO" to Profiles.CAJERO,
                 "COMPRAS_AUX" to Profiles.COMPRAS_AUX,
                 "COMPRAS_REV" to Profiles.COMPRAS_REV,
-                "LOG_GER" to Profiles.LOG_GER,
                 "no permission" to emptyArray(),
             )
-        (missingBudget.mapValues { "budget.read" } + mapOf("budget.read alone" to "report.read")).forEach { (profile, missing) ->
-            val codes = missingBudget[profile] ?: arrayOf("budget.read")
+        // V270 T-BUD B2: LOG_GER reads the budget (to see the amounts in force) but not the reports: the execution needs both.
+        val lineManager = arrayOf(*Profiles.LOG_GER)
+        (
+            missingBudget.mapValues { "budget.read" } + mapOf("budget.read alone" to "report.read", "LOG_GER" to "report.read")
+        ).forEach { (profile, missing) ->
+            val codes = missingBudget[profile] ?: if (profile == "LOG_GER") lineManager else arrayOf("budget.read")
             listOf(c.client(*codes).get(PATH), c.client(*codes).getWith(PATH, mapOf("Accept" to "text/csv"))).forEach {
                 val response = it.andReturn().response
                 assertEquals(403, response.status, profile)

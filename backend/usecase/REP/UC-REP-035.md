@@ -30,6 +30,8 @@
 
 #### Error Flows
 
+**E0: A segment the user may not see** (at Step 3, before the version is compared) `RESOURCE_NOT_FOUND`: `404`, as UC-REP-033 E2 says; the same for submit, approve, reject and discard.
+
 **E1: A cell of a business line the user does not manage** (at Step 4) `REP_BUDGET_LINE_NOT_MANAGED` (BR-REP-030): `403` with `params.businessLineId`, absent for a cell with no business line; no manager edits an empty line, and no cell the save removes may be another line's either.
 
 **E2: Not a draft** (at Step 3) `REP_BUDGET_STATUS_INVALID` (BR-REP-030): `409` with `params.status`.
@@ -69,5 +71,6 @@
 | TC-REP-035-05 | A closed month | March closed; an adjustment | `PUT` a cell changing March; `PUT` one changing January | `422 REP_BUDGET_PAST_MONTH_CHANGED` `month` 3; `200` | The cells the segment does not name are untouched | api |
 | TC-REP-035-06 | The database refuses what the application would not, as the owner role | A segment with a line; one in approval | A status past its round; a changed key; a group account; a duplicate cell; an editor deleted or updated; a line or an editor of a segment in approval; a version for a segment with no approved round; a segment's version left in the works, or whose segment is not `APROBADA` naming it | Each refused with its guard's text; the version whose segment is approved and naming it is whole |  | api |
 | TC-REP-035-07 | Two segments saved at once | Two segments, two editors | Both `PUT` the same cell at once | One `200`, one `409` | One line in all | api |
+| TC-REP-035-08 | A segment one may not see | A preparer's segment; a manager of a line it does not name, with a stale `If-Match` | `PUT` the cells, `POST` submit and discard | `404 RESOURCE_NOT_FOUND` each, before the version is compared | The segment stays `BORRADOR`; no `budget_segment.update` event of the manager | api |
 
 ---

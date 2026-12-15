@@ -736,7 +736,13 @@ internal class BudgetService(
      * families 1 to 3 after the five sections, by family), then its code, then the cost centre's and the business line's codes,
      * "Sin asignar" last.
      */
-    fun lines(versionId: UUID): List<BudgetLineRow> =
+    fun lines(versionId: UUID): List<BudgetLineRow> = lineRows("l.version_id = :id", mapOf("id" to versionId))
+
+    /** The lines that satisfy [condition] (over `budget_line l`, with the tenant already named), read as [lines] reads them. */
+    private fun lineRows(
+        condition: String,
+        binds: Map<String, Any>,
+    ): List<BudgetLineRow> =
         jdbc
             .sql(
                 "SELECT l.id, a.id AS account_id, a.code, a.name, a.status, a.budgetable, " +
@@ -745,9 +751,9 @@ internal class BudgetService(
                     "FROM budget_line l JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
                     "LEFT JOIN cost_center cc ON cc.tenant_id = l.tenant_id AND cc.id = l.cost_center_id " +
                     "LEFT JOIN business_line bl ON bl.tenant_id = l.tenant_id AND bl.id = l.business_line_id " +
-                    "WHERE l.tenant_id = :tenant AND l.version_id = :id",
+                    "WHERE l.tenant_id = :tenant AND $condition",
             ).param("tenant", TenantContext.require())
-            .param("id", versionId)
+            .params(binds)
             .query { rs, _ ->
                 val code = rs.getString("code")
                 BudgetLineRow(
@@ -775,20 +781,14 @@ internal class BudgetService(
      * approved version of the year (the lowest number ever `APROBADA`, in force or replaced) that carried it, so a later segment
      * never moves an earlier cell's original and a cell a segment adds starts its own. A year with no approved version has none.
      */
-    fun originalLines(year: Int): List<BudgetLineRow> {
-        val ids =
-            jdbc
-                .sql(
-                    "SELECT id FROM budget_version WHERE tenant_id = :tenant AND fiscal_year = :year " +
-                        "AND status IN ('APROBADA', 'REEMPLAZADA') ORDER BY number",
-                ).param("tenant", TenantContext.require())
-                .param("year", year)
-                .query { rs, _ -> rs.getObject(1, UUID::class.java) }
-                .list()
-        val first = LinkedHashMap<BudgetCell, BudgetLineRow>()
-        for (id in ids) for (line in lines(id)) first.putIfAbsent(line.cell, line)
-        return first.values.sortedWith(LINE_ORDER)
-    }
+    fun originalLines(year: Int): List<BudgetLineRow> =
+        lineRows(
+            "l.id IN (SELECT DISTINCT ON (o.account_id, o.cost_center_id, o.business_line_id) o.id " +
+                "FROM budget_line o JOIN budget_version v ON v.tenant_id = o.tenant_id AND v.id = o.version_id " +
+                "WHERE o.tenant_id = :tenant AND v.fiscal_year = :year AND v.status IN ('APROBADA', 'REEMPLAZADA') " +
+                "ORDER BY o.account_id, o.cost_center_id, o.business_line_id, v.number)",
+            mapOf("year" to year),
+        )
 
     /** The response of UC-REP-011 for [row] (read in the caller's transaction). */
     fun detail(row: BudgetVersionRow): BudgetVersionResponse {

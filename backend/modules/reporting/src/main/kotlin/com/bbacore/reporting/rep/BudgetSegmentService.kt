@@ -66,13 +66,12 @@ internal class BudgetSegmentService(
                 .let { if (status != null) it.param("status", status.name) else it }
                 .query { rs, _ -> row(rs) to rs.getInt("line_count") }
                 .list()
+        // Without `budget.read` only what is theirs; a manager who sees a segment only for a line they manage counts the cells of
+        // their lines alone, as the segment's page shows them (UC-REP-032, UC-REP-033).
         val visible =
-            if (RepPermissions.BUDGET_READ in
-                session.permissions
-            ) {
-                rows
-            } else {
-                rows.filter { (segment, _) -> mine(segment, session) }
+            rows.filter { (segment, _) -> seen(segment, session) }.map { (segment, count) ->
+                val only = scope(segment, session)
+                segment to if (only == null) count else lines(segment.id).count { it.businessLine?.id in only }
             }
         val names = actors.namesOf(visible.map { it.first.createdBy }.toSet())
         return BudgetSegmentListResponse(
@@ -99,11 +98,9 @@ internal class BudgetSegmentService(
         id: UUID,
         session: CurrentSession,
     ): BudgetSegmentResponse {
-        val row = find(id, lock = false) ?: throw notFound()
-        if (RepPermissions.BUDGET_READ !in session.permissions && !mine(row, session)) {
-            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to RepPermissions.BUDGET_READ))
-        }
-        return detail(row)
+        // A segment the caller may not see is not found (as another company's), so its existence is not told.
+        val row = find(id, lock = false)?.takeIf { seen(it, session) } ?: throw notFound()
+        return detail(row, session)
     }
 
     // ---- UC-REP-034 ----------------------------------------------------------------------------------------------------------------
@@ -157,7 +154,7 @@ internal class BudgetSegmentService(
                 after = mapOf("year" to year, "number" to number, "kind" to kind.name, "scope" to scope, "basedOn" to inForce?.number),
             ),
         )
-        return detail(checkNotNull(find(id, lock = false)))
+        return detail(checkNotNull(find(id, lock = false)), session)
     }
 
     // ---- UC-REP-035 ----------------------------------------------------------------------------------------------------------------
@@ -170,7 +167,7 @@ internal class BudgetSegmentService(
         session: CurrentSession,
     ): BudgetSegmentResponse {
         mayPrepare(session)
-        val row = lock(id, expectedVersion)
+        val row = lock(id, expectedVersion, session)
         if (row.status != SegmentStatus.BORRADOR) throw statusInvalid(row) // E2
         budgets.checkYear(row.year) // E3
         val tenant = TenantContext.require()
@@ -257,7 +254,7 @@ internal class BudgetSegmentService(
                 after = mapOf("year" to row.year, "number" to row.number, "lineCount" to sent.size),
             ),
         )
-        return detail(checkNotNull(find(id, lock = false)))
+        return detail(checkNotNull(find(id, lock = false)), session)
     }
 
     // ---- UC-REP-036 ----------------------------------------------------------------------------------------------------------------
@@ -269,7 +266,7 @@ internal class BudgetSegmentService(
         session: CurrentSession,
     ): BudgetSegmentResponse {
         mayPrepare(session)
-        val row = lock(id, expectedVersion)
+        val row = lock(id, expectedVersion, session)
         if (row.status != SegmentStatus.BORRADOR) throw statusInvalid(row) // E2
         val editors = editors(id)
         if (session.userId !in editors) throw ApiException(RepErrorCode.REP_BUDGET_NOT_EDITOR) // E1
@@ -308,7 +305,7 @@ internal class BudgetSegmentService(
                     ),
             ),
         )
-        return detail(checkNotNull(find(id, lock = false)))
+        return detail(checkNotNull(find(id, lock = false)), session)
     }
 
     // ---- UC-REP-037 ----------------------------------------------------------------------------------------------------------------
@@ -325,7 +322,7 @@ internal class BudgetSegmentService(
         expectedVersion: Long,
         session: CurrentSession,
     ): BudgetSegmentResponse {
-        val row = lock(id, expectedVersion)
+        val row = lock(id, expectedVersion, session)
         if (row.status != SegmentStatus.EN_APROBACION) throw statusInvalid(row) // E2
         budgets.checkYear(row.year) // E3
         approvals.approve(checkNotNull(row.currentRoundId), session.userId) // E1
@@ -487,7 +484,7 @@ internal class BudgetSegmentService(
                     ),
             ),
         )
-        return detail(checkNotNull(find(id, lock = false)))
+        return detail(checkNotNull(find(id, lock = false)), session)
     }
 
     // ---- UC-REP-038 ----------------------------------------------------------------------------------------------------------------
@@ -499,7 +496,7 @@ internal class BudgetSegmentService(
         reason: String,
         session: CurrentSession,
     ): BudgetSegmentResponse {
-        val row = lock(id, expectedVersion)
+        val row = lock(id, expectedVersion, session)
         if (row.status != SegmentStatus.EN_APROBACION) throw statusInvalid(row) // E2
         approvals.reject(checkNotNull(row.currentRoundId), session.userId, reason) // E1
         val updated =
@@ -524,7 +521,7 @@ internal class BudgetSegmentService(
                 after = mapOf("year" to row.year, "number" to row.number, "status" to SegmentStatus.BORRADOR.name, REASON to reason),
             ),
         )
-        return detail(checkNotNull(find(id, lock = false)))
+        return detail(checkNotNull(find(id, lock = false)), session)
     }
 
     // ---- UC-REP-039 ----------------------------------------------------------------------------------------------------------------
@@ -535,7 +532,7 @@ internal class BudgetSegmentService(
         expectedVersion: Long,
         session: CurrentSession,
     ): BudgetSegmentResponse {
-        val row = lock(id, expectedVersion)
+        val row = lock(id, expectedVersion, session)
         if (row.status != SegmentStatus.BORRADOR) throw statusInvalid(row) // E2
         if (row.createdBy != session.userId && RepPermissions.BUDGET_APPROVE !in session.permissions) {
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to RepPermissions.BUDGET_APPROVE)) // E1
@@ -564,7 +561,7 @@ internal class BudgetSegmentService(
                 after = mapOf("year" to row.year, "number" to row.number, "status" to SegmentStatus.DESCARTADA.name),
             ),
         )
-        return detail(checkNotNull(find(id, lock = false)))
+        return detail(checkNotNull(find(id, lock = false)), session)
     }
 
     // ---- shared --------------------------------------------------------------------------------------------------------------------
@@ -572,8 +569,10 @@ internal class BudgetSegmentService(
     private fun lock(
         id: UUID,
         expectedVersion: Long,
+        session: CurrentSession,
     ): BudgetSegmentRow {
-        val row = find(id, lock = true) ?: throw notFound()
+        // Before the version is compared: whoever may not see the segment learns nothing of it, a stale `If-Match` included.
+        val row = find(id, lock = true)?.takeIf { seen(it, session) } ?: throw notFound()
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
         return row
     }
@@ -632,6 +631,34 @@ internal class BudgetSegmentService(
             .query { rs, _ -> rs.getObject(1, UUID::class.java) }
             .list()
             .toSet()
+
+    /**
+     * Whether [session] may see the segment: a holder of `budget.read` (or of `budget.approve`, who decides it), or, without them,
+     * [mine]. A refusal answers `404`, never `403` (the pattern of another company's id).
+     */
+    private fun seen(
+        row: BudgetSegmentRow,
+        session: CurrentSession,
+    ): Boolean =
+        RepPermissions.BUDGET_READ in session.permissions || RepPermissions.BUDGET_APPROVE in session.permissions || mine(row, session)
+
+    /**
+     * The business lines whose cells [session] sees in the segment, or `null` for all of them: whoever reads, approves or prepares
+     * whole budgets, and whoever created or saved the segment, sees every cell; a line manager who sees it only because it names a
+     * line they manage sees the cells of the lines they manage (BR-REP-030), and the cell count is counted the same.
+     */
+    private fun scope(
+        row: BudgetSegmentRow,
+        session: CurrentSession,
+    ): Set<UUID>? {
+        val whole =
+            RepPermissions.BUDGET_READ in session.permissions ||
+                RepPermissions.BUDGET_APPROVE in session.permissions ||
+                RepPermissions.BUDGET_PREPARE in session.permissions ||
+                row.createdBy == session.userId ||
+                session.userId in editors(row.id)
+        return if (whole) null else managedLines(session.userId)
+    }
 
     /** A segment a user without `budget.read` may see: theirs (created or saved) or one that touches a line they manage. */
     private fun mine(
@@ -735,7 +762,11 @@ internal class BudgetSegmentService(
                 ),
             )
 
-    private fun detail(row: BudgetSegmentRow): BudgetSegmentResponse {
+    private fun detail(
+        row: BudgetSegmentRow,
+        session: CurrentSession,
+    ): BudgetSegmentResponse {
+        val only = scope(row, session)
         val tenant = TenantContext.require()
         val editorIds = editors(row.id)
         val people = actors.namesOf((editorIds + row.createdBy).toSet())
@@ -764,7 +795,7 @@ internal class BudgetSegmentService(
             editors = editorIds.map { BudgetPersonRef(it, people[it]) },
             closedMonths = if (row.year < BusinessDate.today(clock).year) emptyList() else budgets.closedMonths(row.year),
             lines =
-                lines(row.id).map {
+                lines(row.id).filter { only == null || it.businessLine?.id in only }.map {
                     BudgetSegmentLineResponse(
                         it.id,
                         it.account,

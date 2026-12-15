@@ -28,9 +28,9 @@
 
 #### Error Flows
 
-**E1: No permission, or not theirs** `AUTH_FORBIDDEN`: `403` with `params.permission` `budget.read`.
+**E1: No permission** `AUTH_FORBIDDEN`: `403` with `params.permission` `budget.read`, for a user with neither `budget.read` nor `budget_segment.prepare`.
 
-**E2: Not found** `RESOURCE_NOT_FOUND`: `404`, another company's id included (ADR-0004).
+**E2: Not found, or not theirs** `RESOURCE_NOT_FOUND`: `404`, another company's id included (ADR-0004). Also a segment the user may not see: without `budget.read` or `budget.approve`, one they neither created nor saved and that names no business line they manage (BR-REP-030); the same `404` answers every action on it (UC-REP-035..039), before its version is compared.
 
 #### Alternative Flows
 
@@ -42,10 +42,13 @@ None.
 
 **Error codes:** `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404)
 
+**What a line manager sees (BR-REP-030):** without `budget.read`, `budget.approve` and `budget.prepare`, a user who neither created nor saved the segment and sees it only because it names a business line they manage gets the cells of the lines they manage; `lines` and the list's `lineCount` (UC-REP-032) hold those cells alone. Its creator and its editors see every cell.
+
 #### Test Cases
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-REP-033-01 | One segment, who may read it, another company's | A segment with a cell and February closed; a reader; a user of `budget_segment.prepare` with no line; another company | `GET` as each; a malformed id | `200` with `closedMonths` [2], the cell's account, no merged version and an `ETag`; `403`; `404`; `404` |  | api |
+| TC-REP-033-01 | One segment, who may read it, another company's | A segment with a cell and February closed; a reader; a user of `budget_segment.prepare` with no line; another company | `GET` as each; a malformed id | `200` with `closedMonths` [2], the cell's account, no merged version and an `ETag`; `404` (not theirs); `404`; `404` |  | api |
+| TC-REP-033-02 | A line manager sees only their lines' cells | A segment of a preparer with cells of lines 01 and 02; a manager of 01 and one of 03, neither with `budget.read` | `GET` the segment and the list as the preparer, as each manager | `200`; the manager of 01: `lines` holds line 01's cell and `lineCount` 1 (the preparer's 2); the manager of 03: an empty list and `404` |  | api |
 
 ---
