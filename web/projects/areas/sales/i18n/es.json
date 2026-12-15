@@ -14,7 +14,8 @@
       "batchBilling": "Facturación masiva",
       "customerNotes": "Notas de cargo y abono",
       "creditDebitNotes": "Notas de crédito y débito",
-      "payrollInstalments": "Cuotas de nómina"
+      "payrollInstalments": "Cuotas de nómina",
+      "payrollDeductions": "Descuentos por planilla"
     },
     "felStatus": {
       "PENDIENTE": "Pendiente de certificar",
@@ -1631,6 +1632,176 @@
         "conflict": "Otra persona cambió el plan: se leyó de nuevo la lista.",
         "save": "Guardar plan",
         "saved": "Plan de cuotas guardado."
+      }
+    },
+    "storeCredit": {
+      "title": "Descuentos por planilla",
+      "subtitle": "Los planes de crédito de tienda de los asociados: lo que se descuenta por planilla cada mes y la matriz de cuotas que los define.",
+      "tabs": {
+        "planes": "Planes por factura",
+        "matriz": "Matriz general de cuotas"
+      },
+      "planState": {
+        "PROGRAMADA": "Programada",
+        "SOUVENIRS_PENDIENTES": "Souvenirs pendientes"
+      },
+      "group": {
+        "AB": "Abarrotes",
+        "SO": "Souvenirs"
+      },
+      "plans": {
+        "month": "Mes",
+        "state": "Estado",
+        "allStates": "Todos los estados",
+        "customer": "Asociado: {{name}}",
+        "clearCustomer": "Quitar filtro",
+        "loading": "Cargando los planes…",
+        "empty": "No hay planes por descontar en {{month}}.",
+        "emptyBody": "Un plan aparece desde su primer mes mientras su factura tenga saldo.",
+        "emptyFiltered": "Ningún plan de {{month}} coincide con los filtros.",
+        "tiles": {
+          "plans": "Planes",
+          "groceriesDue": "Abarrotes del mes",
+          "souvenirsDue": "Souvenirs del mes",
+          "pending": "Souvenirs pendientes",
+          "pendingHint": "Esperan su plan de cuotas."
+        },
+        "cols": {
+          "customer": "Asociado",
+          "sale": "Factura",
+          "date": "Fecha",
+          "groceries": "Abarrotes",
+          "souvenirs": "Souvenirs",
+          "other": "Otros",
+          "turn": "Turno",
+          "instalments": "Cuotas",
+          "firstMonth": "Primer mes",
+          "matrix": "Matriz",
+          "state": "Estado",
+          "schedule": "Calendario"
+        },
+        "turnOf": "{{turn}}.ª compra",
+        "matrixNumber": "Matriz {{number}}",
+        "showSchedule": "Ver calendario",
+        "hideSchedule": "Ocultar calendario",
+        "dueInMonth": "A descontar en {{month}}: Q {{amount}}",
+        "pendingSouvenirs": "Los Souvenirs de esta factura aún no tienen plan de cuotas.",
+        "noSchedule": "Esta factura no tiene cuotas que mostrar.",
+        "scheduleOf": "Calendario de la factura {{sale}}",
+        "sched": {
+          "group": "Rubro",
+          "no": "Cuota",
+          "month": "Mes",
+          "amount": "Monto",
+          "noOf": "{{no}} de {{of}}",
+          "inMonth": "Del mes"
+        }
+      },
+      "matrix": {
+        "pending": {
+          "title": "Propuesta pendiente de confirmar",
+          "body": "Ninguna versión está aprobada: las ventas que se emitan ahora no toman plan de cuotas para sus Souvenirs."
+        },
+        "provisional": "La matriz es provisional mientras la revisión laboral no confirme los plazos (decisión R-33).",
+        "versions": "Versiones",
+        "loading": "Cargando las versiones…",
+        "loadingVersion": "Cargando la versión…",
+        "new": "Nueva versión",
+        "empty": "La empresa aún no tiene versiones de la matriz.",
+        "emptyBody": "«Nueva versión» crea un borrador con rangos de ejemplo para ajustarlos y enviarlos a aprobación.",
+        "cols": {
+          "version": "Versión",
+          "status": "Estado",
+          "basedOn": "Basada en",
+          "createdBy": "Creada por",
+          "approvedAt": "Aprobada",
+          "since": "Desde",
+          "ceiling": "Hasta inclusive",
+          "first": "Cuotas · primera compra",
+          "second": "Cuotas · segunda compra"
+        },
+        "versionNumber": "Matriz {{number}}",
+        "basedOn": "Basada en",
+        "noBasis": "Ninguna: rangos de ejemplo",
+        "created": "Creada",
+        "createdBy": "{{name}} · {{at}}",
+        "approvedAt": "Aprobada el",
+        "supersededAt": "Reemplazada el",
+        "discarded": "Descartada por",
+        "open": "Abierta",
+        "inForce": "Vigente",
+        "status": {
+          "BORRADOR": "Borrador",
+          "EN_APROBACION": "En aprobación",
+          "APROBADA": "Aprobada",
+          "REEMPLAZADA": "Reemplazada",
+          "DESCARTADA": "Descartada"
+        },
+        "save": "Guardar",
+        "submit": "Enviar a aprobación",
+        "discard": "Descartar",
+        "approve": "Aprobar",
+        "reject": "Rechazar",
+        "addRange": "Agregar rango",
+        "removeRange": "Quitar último rango",
+        "barred": "Usted envió esta versión: otra persona con permiso para aprobar la matriz debe decidirla.",
+        "unsaved": "Hay cambios sin guardar: guarde antes de enviar a aprobación.",
+        "conflict": "Otra persona cambió esta versión: se muestra lo guardado. Revise y repita su cambio.",
+        "ranges": "Rangos",
+        "rangesOf": "Rangos de la matriz {{number}}",
+        "ceilingOf": "Hasta inclusive de la fila {{row}}",
+        "rounds": "Rondas de aprobación",
+        "round": "Ronda {{number}}",
+        "roundStatus": {
+          "APPROVED": "Aprobada el {{at}}",
+          "REJECTED": "Rechazada el {{at}}"
+        },
+        "waiting": "Esperando la decisión de otra persona",
+        "problem": {
+          "marked": "La fila {{row}} no es válida: corríjala y guarde de nuevo.",
+          "EMPTY": "La matriz necesita al menos un rango.",
+          "CEILING": "El tope debe estar entre Q 0.01 y Q 10,000,000,000.00 y ser mayor que el de la fila anterior.",
+          "INSTALMENTS": "Las cuotas de cada compra deben ser de 1 a 120 meses."
+        },
+        "confirm": {
+          "create": {
+            "title": "¿Crear una nueva versión de la matriz?",
+            "copy": "Se crea un borrador con los rangos de la matriz {{number}}, la vigente, para que los ajuste.",
+            "example": "Se crea un borrador con rangos de ejemplo para que los ajuste.",
+            "confirm": "Crear versión"
+          },
+          "submit": {
+            "title": "¿Enviar la matriz {{number}} a aprobación?",
+            "message": "Otra persona con permiso para aprobar la matriz la decidirá; usted no puede. Una vez enviada, sus rangos ya no se pueden cambiar.",
+            "confirm": "Enviar a aprobación"
+          },
+          "approve": {
+            "title": "¿Aprobar la matriz {{number}}?",
+            "message": "Será la matriz vigente y se aplica a las ventas que se emitan desde ahora. Las ya emitidas conservan su plan.",
+            "replaces": "Será la matriz vigente y reemplaza a la matriz {{replaced}}. Las ventas ya emitidas conservan su plan.",
+            "confirm": "Aprobar"
+          },
+          "reject": {
+            "title": "¿Rechazar la matriz {{number}}?",
+            "message": "Vuelve a su creador como borrador, con el motivo que escriba.",
+            "reason": "Motivo (de 5 a 500 caracteres)",
+            "confirm": "Rechazar"
+          },
+          "discard": {
+            "title": "¿Descartar el borrador de la matriz {{number}}?",
+            "message": "El borrador se conserva como descartado y la empresa queda libre para crear otra versión.",
+            "confirm": "Descartar",
+            "keep": "Conservar"
+          }
+        },
+        "done": {
+          "created": "Se creó el borrador de la matriz {{number}}.",
+          "saved": "Se guardó la matriz.",
+          "submitted": "Se envió la matriz a aprobación.",
+          "approved": "Se aprobó la matriz: es la vigente.",
+          "rejected": "Se rechazó la matriz: volvió a borrador.",
+          "discarded": "Se descartó el borrador."
+        }
       }
     },
     "customerNoteKind": {

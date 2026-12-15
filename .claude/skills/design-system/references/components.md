@@ -305,6 +305,13 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Budget cell | `AGOTADO` (available 0) | warning | Agotado (UC-REP-016) |
 | Budget cell | `ALERTA` (used at or above the year's threshold, BR-REP-029) | warning | Alerta (UC-REP-016) |
 | Budget cell | `DISPONIBLE` | success | Disponible (UC-REP-016) |
+| Store-credit matrix version (V270 build, slice A1) | `BORRADOR` (its creator edits its ranges, UC-CLI-028) | neutral | Borrador (UC-CLI-026, UC-CLI-031) |
+| Store-credit matrix version | `EN_APROBACION` (one round open, its ranges fixed, BR-CLI-020) | warning | En aprobación (UC-CLI-026, UC-CLI-031) |
+| Store-credit matrix version | `APROBADA` (the version in force, tagged "Vigente" beside it) | success | Aprobada (UC-CLI-026, UC-CLI-031) |
+| Store-credit matrix version | `REEMPLAZADA` (a later version was approved) | neutral | Reemplazada (UC-CLI-026, UC-CLI-031) |
+| Store-credit matrix version | `DESCARTADA` (a draft set aside, terminal, UC-CLI-032) | neutral | Descartada (UC-CLI-026, UC-CLI-031) |
+| Store-credit plan (V270 build, slice A1) | `PROGRAMADA` (its schedule is computed) | info | Programada (UC-SAL-049) |
+| Store-credit plan | `SOUVENIRS_PENDIENTES` (its Souvenirs have no instalment plan yet, BR-SAL-046) | warning | Souvenirs pendientes (UC-SAL-049) |
 | Pre-invoice (batch billing, slice 21a) | `BORRADOR` (waiting for its review) | warning | Borrador (UC-BIL-006, UC-BIL-013) |
 | Pre-invoice | `REVISADA` | info | Revisada (UC-BIL-006, UC-BIL-013) |
 | Pre-invoice | `EMITIDA` (its sale issued, slice 21b) | success | Emitida (UC-BIL-006, UC-BIL-013) |

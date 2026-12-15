@@ -160,7 +160,8 @@
         "STOCK_ADJUSTMENT": "Ajuste de inventario",
         "CUSTOMER_NOTE": "Nota de regularización de cliente: cargo o abono",
         "SALE_NOTE": "Nota de crédito de venta (NCRE): su anulación o devolución",
-        "IMPORT_CLOSE": "Cierre de un expediente de importación (costo puesto en bodega)"
+        "IMPORT_CLOSE": "Cierre de un expediente de importación (costo puesto en bodega)",
+        "STORE_CREDIT_MATRIX": "Versión de la matriz de cuotas de crédito de tienda"
       },
       "tier": {
         "any": "Cualquier monto",

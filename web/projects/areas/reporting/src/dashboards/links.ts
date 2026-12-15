@@ -164,6 +164,9 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
     // Slice 15d: "Notas de crédito y débito", its tray "Por autorizar".
     case 'SALE_NOTE':
       return link('/ventas/notas-de-credito-y-debito', { estado: 'PENDIENTE' });
+    // V270 build, slice A1: the matrix version in approval, on "Descuentos por planilla" (its tab opens on the version in the works).
+    case 'STORE_CREDIT_MATRIX':
+      return link('/ventas/descuentos-por-planilla', { vista: 'matriz' });
   }
 }
 

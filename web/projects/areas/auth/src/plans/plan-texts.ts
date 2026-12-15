@@ -9,7 +9,7 @@ export interface Text {
 
 /**
  * The subject types the engine runs today (UC-APR-001); one not listed shows its raw code. Since slice 13a's merge also the reopening
- * of a period, since slice 19b an asset's movement, since slice 18c a budget version, since slice 17-adj a stock adjustment, since slice 15c a customer's regularisation note, and since slice 20d a payroll run.
+ * of a period, since slice 19b an asset's movement, since slice 18c a budget version, since slice 17-adj a stock adjustment, since slice 15c a customer's regularisation note, since slice 20d a payroll run, and since V270's slice A1 a version of the store-credit matrix.
  */
 export const SUBJECT_TYPES = [
   'SUPPLIER',
@@ -31,7 +31,8 @@ export const SUBJECT_TYPES = [
   'STOCK_ADJUSTMENT',
   'CUSTOMER_NOTE',
   'SALE_NOTE',
-  'IMPORT_CLOSE'
+  'IMPORT_CLOSE',
+  'STORE_CREDIT_MATRIX'
 ] as const;
 
 /** The bars of segregation the API names (`approval.api.SegregationBar`); one not listed shows its raw code. */

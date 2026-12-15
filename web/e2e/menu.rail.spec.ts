@@ -264,10 +264,9 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     const receivables = panel(page, 'receivables');
     await expect(receivables.locator('[data-menu="customers"]')).toHaveText(/Maestro de clientes/);
     await expect(receivables.locator('[data-menu="receivables"]')).toHaveText(/Saldos y vencimientos/);
-    // V270's third slot, "Descuentos por planilla" (T-AR), is a "Próximamente" until its screen is built, for who holds `customer.read`.
-    await expect(receivables.locator('[data-soon="payroll-deductions"]')).toContainText('Descuentos por planilla');
-    await expect(receivables.locator('[data-soon="payroll-deductions"]')).toContainText('Próximamente');
-    await expect(receivables.locator('[data-menu], [data-soon]').nth(2)).toHaveAttribute('data-soon', 'payroll-deductions');
+    // V270's third slot, "Descuentos por planilla" (T-AR), is built since slice A1 (for who holds `store_credit.read`): no longer a "Próximamente".
+    await expect(receivables.locator('[data-menu="payroll-deductions"]')).toHaveText(/Descuentos por planilla/);
+    await expect(receivables.locator('[data-menu], [data-soon]').nth(2)).toHaveAttribute('data-menu', 'payroll-deductions');
     await expect(receivables.locator('[data-menu="customer-approvals"]')).toHaveText(/Solicitudes y autorizaciones/);
     // Built since T-PRICE stage 5: an entry of the inventory area (the user holds `product.read`), no longer a "Próximamente".
     await expect(receivables.locator('[data-menu="segment-discounts"]')).toHaveText(/Descuentos por segmento/);

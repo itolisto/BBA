@@ -41,7 +41,7 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002; BR-PUR-002 for `REJECT` by the `VALIDATOR` of a purchase order; BR-PAY-017 for a supplier payment's preparer | UC-SUP-005..007, UC-INV-010, UC-INV-011, UC-PUR-006..008, UC-PAY-009, UC-PAY-011, UC-CLI-005..007, UC-AST-013, UC-AST-014, UC-REP-015, UC-REP-024, UC-PUR-028, UC-PUR-029 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002; BR-PUR-002 for `REJECT` by the `VALIDATOR` of a purchase order; BR-PAY-017 for a supplier payment's preparer | UC-SUP-005..007, UC-INV-010, UC-INV-011, UC-PUR-006..008, UC-PAY-009, UC-PAY-011, UC-CLI-005..007, UC-AST-013, UC-AST-014, UC-REP-015, UC-REP-024, UC-PUR-028, UC-PUR-029, UC-CLI-030, UC-CLI-033 |
 
 ### AUD
 
@@ -124,6 +124,10 @@ The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-1
 | `CLI_CONTRACT_PROJECT_REQUIRED` | 422 | A contract with a `PUESTO` line names no project | `contract` (its reference) | BR-BIL-005, BR-CLI-016 | UC-CLI-015 (E6), UC-CLI-023 (E5) |
 | `CLI_FINAL_CONSUMER_FIXED` | 409 | The customer is the company's consumer final: the fields named cannot change, or it cannot be stopped | `fields` (the body's fields refused; absent for a stop) | BR-CLI-007 | UC-CLI-004 (E7), UC-CLI-008 (E6) |
 | `CLI_HAS_BALANCE` | 409 | The customer has a receivables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.CustomerHolds` (implemented by `sales` from `customer_balance`, increment 7b-1) | `balance` (cents) | BR-CLI-009 | UC-CLI-008 (E5, designed and coded with 7a; live with 7b-1, tested under UC-SAL-003) |
+| `CLI_MATRIX_NOT_DRAFT_CREATOR` | 403 | Only the draft's creator changes or submits it (a discard also by a holder of `store_credit_matrix.approve`) | none | BR-CLI-020 | UC-CLI-028, UC-CLI-029, UC-CLI-032 |
+| `CLI_MATRIX_OPEN` | 409 | The company already has a matrix version in the works (a draft or one in approval) | `matrixId` (that version) | BR-CLI-020 | UC-CLI-027 |
+| `CLI_MATRIX_RANGES_INVALID` | 422 | The ranges of a draft are not valid: none, a ceiling out of 1 to 10^12 cents or not above the previous one, or an instalment count out of 1 to 120 | `row` (1-based, the first such row in the body's order; 0 for `EMPTY`), `reason` (`EMPTY`, `CEILING`, `INSTALMENTS`) | BR-CLI-019 | UC-CLI-028 (E3), UC-CLI-029 (E3) |
+| `CLI_MATRIX_STATUS_INVALID` | 409 | The version's status does not allow the action | `status` | BR-CLI-020 | UC-CLI-028, UC-CLI-029, UC-CLI-030, UC-CLI-032, UC-CLI-033 |
 | `CLI_NOT_QUALIFIED` | 422 | The customer lacks what validation needs, at validation or again at final approval; in a batch's bulk step, some members do | `missing` (list of `FISCAL_VERIFIED`, `EXEMPTION_EXPIRED`); in a batch, `members` (list of `{code, missing}`) | BR-CLI-010, BR-CLI-014 | UC-CLI-005, UC-CLI-006 (E5), UC-CLI-012, UC-CLI-017 |
 | `CLI_RATE_BEFORE_BILLED` | 422 | A new rate starts on or before the end of the line's last billed period | `billedThrough` (ISO date) | BR-BIL-006 | UC-CLI-024 (E4) |
 | `CLI_STATUS_INVALID` | 409 | The action is not allowed in the customer's status; in a batch's bulk step, no member waits at the step | `status`; in a batch, `step` (`VALIDATION`, `APPROVAL`) | BR-CLI-001, BR-CLI-014, BR-CLI-016 | UC-CLI-004..009, UC-CLI-012, UC-CLI-015 (E5), UC-CLI-017, UC-CLI-018; UC-CLI-023 (E3), UC-CLI-024 (E3) |
