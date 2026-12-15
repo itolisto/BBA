@@ -1,6 +1,6 @@
 ### UC-SAL-047: See the payroll instalments
 
-**Slice A1 of the V270 build (track T-AR, designed 2026-12-14):** this use case's content, slice 20f's endpoint `GET /api/v1/payroll-instalments`, its page "Cuotas de nómina" and its test cases, stays **until slice A3**, which removes slice 20f. V270's plans per invoice, `GET /api/v1/store-credit/plans`, are UC-SAL-049 (one operation per use case, `scripts/contract-check.py`), which A2 and A3 build on.
+**Slice A1 of the V270 build (track T-AR, designed 2026-12-14):** this use case's content, slice 20f's endpoint `GET /api/v1/payroll-instalments`, its page "Cuotas de nómina" and its test cases, stays **until slice A3**, which removes slice 20f. V270's plans per invoice, `GET /api/v1/store-credit/plans`, are UC-SAL-049 (one operation per use case, `scripts/contract-check.py`), which A2 and A3 build on; its A2 part, the ledger per associate ("Cédula analítica", on screen and as `.xlsx`), is UC-SAL-058 and UC-SAL-059 (one operation per use case), and the month, the batches and the holds are UC-SAL-050..057.
 
 **Goal:** A reader sees each associate's credit sale recovered by payroll deduction: its plan, what has been deducted and what the next pay period will deduct; human resources sees the month's total.
 

@@ -428,6 +428,12 @@ The reviewer is not named, and every rule of payroll (slice 20) carries "the lab
 - **Blocks / if answered otherwise.** Only the alias table changes.
 - **Links.** B-004, UseCase-INT.md.
 
+### T-AR A2: points of the monthly batch left open
+- **Question.** (1) The workbook is rebuilt from the lines and the customers, so a change of an associate's code or name after the emission changes the file: add `employee_code` and `legal_name` to the batch's lines? (2) Settled in the build, no longer a question: the application records its receipts through UC-SAL-009's recorder in its own lock order (the batch first, the bank account within each receipt), so there is no inversion; (3) After one of a batch's receipts is voided the lines return as arrears and the batch's reference stays claimed: how is the money RR.HH. already deposited applied again (a customer's advance, a later batch)? (4) A receipt applies at most 50 invoices: an associate with more gets several receipts.
+- **Provisional, as built.** (1) no copy; (2) UC-SAL-009's order; (3) the lines return as arrears and nothing else is done; (4) several receipts. All in `docs/decisions/register.md`, "T-AR A2 calls".
+- **Blocks / if answered otherwise.** (1) two columns and the rebuild; (2) none; (3) a new use case or a rule; (4) the receipt's 50 limit.
+- **Links.** UC-SAL-054, UC-SAL-056, UC-SAL-010 A4, BR-SAL-048.
+
 ## Review queues
 
 Counts, not rule text. They are heuristics over the rule files (a rule's own "Enforced by" and "Last reviewed" cells), re-run any time with the script below; confirming a rule is the user's or the reviewer's call and none of these queues confirms anything.

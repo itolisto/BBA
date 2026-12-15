@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** The receipt `ANULADO` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `RV` (UC-JRN-004's postconditions); each sale's balance higher by its application; `customer_balance` higher by the amount; an `audit_event` `receipt.void` (INFO) with the number, the reason and the reversal's number, and the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-SAL-020, BR-SAL-022, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013
+**Rules:** BR-SAL-020, BR-SAL-022, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013, BR-SAL-048
 
 **Prototype:** none: the prototype voids no receipt (the parity table "Registrar cobro").
 
@@ -22,6 +22,8 @@
 **7d** (built 2026-11-26, BR-POS-005; TC-POS-005-08): a cash receipt counted in an open session drops out of its expected cash once `ANULADO`; one counted in a closed session leaves the session's figures as frozen.
 
 **Revision 14b stage 1** (2026-12-11, BR-TRE-018): the void releases the receipt's reference in the bank reference registry.
+
+**Revision A2** (designed 2026-12-14, BR-SAL-048, BR-APR-007; V270 build, track T-AR): a receipt of a store-credit batch (UC-SAL-056) is voided here like any other, by a person other than its recorder, who is the person that applied the batch (E9, BR-APR-007). The batch stays `APLICADA`, its `store_credit_application` rows stay as history, and the void releases no reference (the batch holds the one claim). Its invoices' lines come back as arrears: the next preview (UC-SAL-050) and the ledger (UC-SAL-058) count only the applications of receipts that are `CONTABILIZADO` (A4). The test cases of this revision are UC-SAL-056's (TC-SAL-056-17, TC-SAL-056-18), so this use case keeps its built status.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -123,6 +125,14 @@
 |---|---|---|
 | 1 | System | The customer was made `INACTIVO` or `BLOQUEADO` once its balance reached 0. The void goes on: the receipt was a mistake, so the customer owes again (a returned cheque is UC-SAL-011, A3 there). Its balance is above 0 while stopped; an `INACTIVO` customer is reactivated at once to sell to it again (UC-CLI-009), and it can be collected in any status (UC-SAL-009 A4) |
 | 2 | Web | The dialog adds that the customer is stopped and will show a balance again |
+
+**A4: A receipt of a store-credit batch** (at Step 4, since slice A2; BR-SAL-048, BR-APR-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Steps 3 and 4 run as for any receipt: the recorder (the batch's applier) is refused (E9), and the void reverses the receipt's entry and raises its sales' balances and the customer's balance as always. The reference is not released: the receipt claimed none (UC-SAL-009 A8) |
+| 2 | System | The receipt is `ANULADO`; the batch stays `APLICADA` with its `received`, `reference` and applications as they were; the lines the receipt collected are due again as arrears, oldest first, in the next batch. Voiding every receipt of a batch does not reopen it: there is no undo (BR-SAL-048) |
+| 3 | Web | The batch's page (UC-SAL-052) lists the receipt as `ANULADO`; the receipt's page says it belongs to the batch of its month |
 
 #### API Endpoint
 
