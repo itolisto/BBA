@@ -385,6 +385,10 @@
       "billing_batch": {
         "generate": "Pre-facturas generadas"
       },
+      "budget_reservation": {
+        "create": "Reserva de presupuesto creada",
+        "release": "Reserva de presupuesto liberada"
+      },
       "billing_bill": {
         "annul": "Pre-factura anulada con su factura",
         "emit": "Pre-factura emitida como factura",
@@ -497,6 +501,7 @@
       "attendance_row": "Registro de asistencia",
       "billing_extra_service": "Servicio adicional",
       "billing_batch": "Lote de pre-facturas",
+      "budget_reservation": "Reserva de presupuesto",
       "billing_bill": "Pre-factura",
       "cash_flow_commitment": "Compromiso de flujo de caja",
       "cash_flow_expected_date": "Fecha esperada de cobro o pago",

@@ -52,5 +52,6 @@ None.
 | TC-REP-043-01 | Release | A reservation by one accountant; another accountant; an approver | The other accountant; the creator; again; the approver on a second reservation; no `If-Match`; a stale one | `403` with `params.permission` `budget.approve`; `200` `LIBERADA`; `409 REP_BUDGET_RESERVATION_NOT_OPEN`; `200`; `428`; `412` | Comprometido falls back; two `audit_event`s `budget_reservation.release` | api |
 | TC-REP-043-02 | The database keeps it | A `LIBERADA` reservation | An update of it, a delete, a change of its amount, as the owner role | Refused by `budget_reservation_guard` | | api |
 | TC-REP-043-03 | Tenant isolation | A reservation of another company | `POST` release | `404 RESOURCE_NOT_FOUND` | | api |
+| TC-REP-043-04 | Release on screen | A `PENDIENTE` reservation by the accountant | "Liberar" on its row and confirm | The row leaves "Pendiente", shows `LIBERADA` counting 0.00 and the cell's Comprometido goes back | `counted`, `committed` | e2e |
 
 ---

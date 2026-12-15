@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import type { SupplierInvoiceResponse } from '@bba/api';
+import type { BudgetCellView, SupplierInvoiceResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
@@ -22,6 +22,7 @@ import {
   formatQuantity
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { BudgetHintComponent, type HintInput, budgetHints, cellLabel, cellOf } from '@bba/widgets';
 import { firstValueFrom } from 'rxjs';
 import { INVOICE_TONE, VOID_REASON_LENGTH } from '../invoice-rules';
 import { packQuantity } from '../order-rules';
@@ -58,6 +59,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     SpinnerComponent,
     ErrorStateComponent,
     InvoiceDifferences,
+    BudgetHintComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -338,6 +340,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           'purchasing.invoiceLine.orderLine' | translate: { line: line.orderLineNo }
                         }}</span>
                       }
+                      <span class="description text-secondary text-caption" data-testid="line-cell">
+                        {{ 'purchasing.line.cell' | translate }}: {{ cellText(line.cell) }}
+                      </span>
+                      <bba-budget-hint [hint]="hints().get(line.lineNo - 1)" />
                     </th>
                     <td class="num cell-nowrap" data-testid="line-quantity">{{ lineQuantity(line) }}</td>
                     <td class="num cell-nowrap">{{ money(line.unitPrice) }}</td>
@@ -513,6 +519,23 @@ export class InvoicePage {
     const load = this.load();
     return load.state === 'ready' ? load.invoice : null;
   });
+  /**
+   * BR-REP-034 (UC-PAY-002 A2): a waiting invoice asks the budget hint for each line's own cell (BR-PUR-027), its base, the invoice
+   * date's month and the invoice's own reservations left out; a posted one is in the Real already, so it shows none.
+   */
+  private readonly hintInput = computed<HintInput | null>(() => {
+    const i = this.invoice();
+    if (!i || (i.status !== 'PENDIENTE_AUTORIZACION' && i.status !== 'DIFERENCIA_RECHAZADA')) return null;
+    return {
+      date: i.invoiceDate,
+      document: { type: 'SUPPLIER_INVOICE', id: i.id },
+      lines: (i.lines ?? []).map((line) => ({ amount: line.base, cell: cellOf(line.cell) }))
+    };
+  });
+  protected readonly hints = budgetHints(() => this.hintInput());
+  protected cellText(cell: BudgetCellView): string {
+    return cellLabel(cell, this.t('cell.unassigned'));
+  }
   protected readonly tone = computed(() => {
     const i = this.invoice();
     return i ? (INVOICE_TONE[i.status] ?? 'neutral') : 'neutral';

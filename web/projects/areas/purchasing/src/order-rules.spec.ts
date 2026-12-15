@@ -109,6 +109,32 @@ describe('draftTotal and draftBody', () => {
   });
 });
 
+describe('draftBody (UC-PUR-003, B3: the business line and the line account)', () => {
+  const header = {
+    supplierId: 's',
+    orderDate: '2026-11-23',
+    requiredDate: '2026-11-30',
+    branchId: 'b',
+    costCenterId: null,
+    quoteReference: '',
+    notes: ''
+  };
+
+  it('sends the business line and the account of a non-inventory line only', () => {
+    const body = draftBody({ ...header, businessLineId: 'bl' }, [
+      { kind: 'INVENTARIO', productId: 'p', accountId: 'a', description: '', quantity: '1', unitPrice: 100 },
+      { kind: 'GASTO', productId: null, accountId: 'a', description: 'Fumigación', quantity: '1', unitPrice: 100 },
+      { kind: 'ACTIVO_FIJO', productId: null, accountId: null, description: 'Equipo', quantity: '1', unitPrice: 100 }
+    ]);
+    expect(body.businessLineId).toBe('bl');
+    expect(body.lines.map((line) => line.accountId)).toEqual([undefined, 'a', undefined]);
+  });
+
+  it('leaves an empty business line out', () => {
+    expect(draftBody({ ...header, businessLineId: null }, []).businessLineId).toBeUndefined();
+  });
+});
+
 describe('orderListQuery (UC-PUR-001)', () => {
   it('reads the URL and drops what the API would refuse', () => {
     expect(

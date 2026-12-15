@@ -55,6 +55,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'budget-approvals',
       'budget-maintenance',
       'budget-revisions',
+      // V270 T-BUD B3 (UC-REP-041..043): "Reservas y compromisos", in place of its "Próximamente".
+      'budget-reservations',
       // 18e (UC-FIN-011): "Flujo de efectivo", in Reportería, and (UC-TRE-026, UC-TRE-027) the rubros and their map, in Tesorería.
       'cash-flow-statement',
       'cash-flow-rubros',

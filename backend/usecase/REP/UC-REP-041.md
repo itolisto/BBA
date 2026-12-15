@@ -53,5 +53,6 @@
 | TC-REP-041-03 | Default order and a tie | Two reservations of one instant | `GET` | Newest first, the id breaks the tie | | api |
 | TC-REP-041-04 | Invalid sort and filters, no permission | A user with neither code | `sort=oops`; `status=OTRO`; `month=13`; `GET` as the user | `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID`; `403 AUTH_FORBIDDEN` | `params.param` | api |
 | TC-REP-041-05 | Tenant isolation | A reservation of another company | `GET` | Not in the page | | api |
+| TC-REP-041-06 | The page "Reservas y compromisos" on screen | A reader with `budget.read` and no `budget_reservation.create` | Open the page | The list shows, with no "Reservar" form and no "Liberar" | `reserve-form`, `release` | e2e |
 
 ---

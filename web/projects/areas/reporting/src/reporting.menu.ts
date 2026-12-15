@@ -158,6 +158,15 @@ export const REPORTING_MENU: MenuGroup = {
       permission: 'budget_segment.prepare',
       group: 'budgets'
     },
+    // UC-REP-041..043 (V270 T-BUD B3): V270's "Reservas y compromisos" slot of the rail's Presupuestos; it replaces the "Próximamente" entry.
+    {
+      id: 'budget-reservations',
+      label: 'reporting.menu.budgetReservations',
+      icon: 'lock',
+      route: '/reportes/reservas-y-compromisos',
+      permission: 'budget.read',
+      group: 'budgets'
+    },
     // UC-REP-016 (slice 18d): after "Presupuestos"; the actual is the books', so it also needs report.read (decision 3).
     {
       id: 'budget-execution',

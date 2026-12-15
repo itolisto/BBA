@@ -27,7 +27,8 @@
       "budgetControl": "Control presupuestario",
       "budgetApprovals": "Aprobación",
       "budgetMaintenance": "Mantenimiento",
-      "budgetRevisions": "Ampliaciones o disminuciones"
+      "budgetRevisions": "Ampliaciones o disminuciones",
+      "budgetReservations": "Reservas y compromisos"
     },
     "month": {
       "1": "Enero",
@@ -1163,6 +1164,73 @@
       "save": "Guardar gerentes",
       "cancel": "Cancelar",
       "saved": "Se guardaron los gerentes de la línea."
+    },
+    "reservations": {
+      "title": "Reservas y compromisos",
+      "subtitle": "Montos apartados en el presupuesto: cuentan como comprometidos hasta que se liberan o su documento se contabiliza",
+      "loading": "Cargando las reservas…",
+      "tableLabel": "Reservas del presupuesto {{year}}",
+      "emptyTitle": "El {{year}} no tiene reservas",
+      "emptyBody": "Una reserva aparta un monto de una celda del presupuesto para un documento que viene.",
+      "month": "Mes",
+      "allMonths": "Todos los meses",
+      "cell": "Celda",
+      "document": "Documento",
+      "amount": "Monto",
+      "counted": "Comprometido",
+      "reference": "Referencia",
+      "actions": "Acciones",
+      "settled": "Liquidada",
+      "unassigned": "Sin asignar",
+      "more": "Cargar más",
+      "optional": "Opcional",
+      "status": {
+        "PENDIENTE": "Pendiente",
+        "LIBERADA": "Liberada"
+      },
+      "documentName": {
+        "PURCHASE_ORDER": "Orden de compra",
+        "SUPPLIER_INVOICE": "Factura de proveedor",
+        "EXPENSE_REPORT": "Liquidación de gastos",
+        "PETTY_CASH_VOUCHER": "Comprobante de caja chica"
+      },
+      "new": {
+        "heading": "Reservar",
+        "button": "Reservar"
+      },
+      "account": "Cuenta",
+      "accountHint": "Cuentas de activo, costo y gasto",
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "referenceHint": "Única en el año, por ejemplo el número de la orden",
+      "documentType": "Documento",
+      "noDocument": "Sin documento",
+      "cellReason": {
+        "NOT_FOUND": "no existe",
+        "INACTIVE": "está inactiva",
+        "NOT_POSTING": "no es una cuenta de movimiento",
+        "NOT_DEBIT_SIDE": "su presupuesto es del lado del crédito"
+      },
+      "availability": {
+        "heading": "Disponible de la celda",
+        "none": "Elija el mes y la cuenta para ver lo que queda de la celda.",
+        "authorized": "Autorizado",
+        "actual": "Real",
+        "committed": "Comprometido",
+        "available": "Disponible",
+        "after": "Con esta reserva: Q {{amount}}"
+      },
+      "release": {
+        "button": "Liberar",
+        "title": "Liberar la reserva",
+        "message": "La reserva {{reference}} por Q {{amount}} deja de contar como comprometida y la celda recupera ese disponible.",
+        "confirm": "Liberar",
+        "keep": "Conservar"
+      },
+      "done": {
+        "created": "Reserva {{reference}} registrada.",
+        "released": "Reserva {{reference}} liberada."
+      }
     }
   }
 }

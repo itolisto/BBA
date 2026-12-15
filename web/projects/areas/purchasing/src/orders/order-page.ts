@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import type { PurchaseOrderResponse } from '@bba/api';
+import type { BudgetCellView, PurchaseOrderResponse } from '@bba/api';
 import { PurApi } from '@bba/api/pur';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
@@ -25,6 +25,7 @@ import {
   formatQuantity
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { BudgetHintComponent, type HintInput, baseOf, budgetHints, cellLabel, cellOf, vatRateOn } from '@bba/widgets';
 import { type Observable, firstValueFrom } from 'rxjs';
 import { INVOICE_TONE } from '../invoice-rules';
 import {
@@ -39,6 +40,9 @@ import {
   timelineOf
 } from '../order-rules';
 import { OrderRevisions } from './order-revisions';
+
+/** The statuses of an order that still waits for its approval: the budget hint is for the decision (BR-REP-034). */
+const HINTED: readonly string[] = ['BORRADOR', 'PENDIENTE_REVISION', 'PENDIENTE_AUTORIZACION'];
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; order: PurchaseOrderResponse };
 
@@ -73,6 +77,7 @@ export interface SubmitRefusal {
     SpinnerComponent,
     ErrorStateComponent,
     OrderRevisions,
+    BudgetHintComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -247,6 +252,10 @@ export interface SubmitRefusal {
                       @if (line.description) {
                         <span class="description" [class.text-secondary]="!!line.product">{{ line.description }}</span>
                       }
+                      <span class="cell text-caption text-secondary" data-testid="line-cell">
+                        {{ 'purchasing.line.cell' | translate }}: {{ cellText(line.cell) }}
+                      </span>
+                      <bba-budget-hint [hint]="hints().get(line.lineNo - 1)" />
                     </th>
                     <td class="num cell-nowrap" data-testid="line-quantity">{{ lineQuantity(line) }}</td>
                     <td class="num cell-nowrap">{{ money(line.unitPrice) }}</td>
@@ -333,6 +342,9 @@ export interface SubmitRefusal {
       flex-direction: column;
       gap: var(--space-4);
     }
+    .cell {
+      display: block;
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -393,6 +405,9 @@ export class OrderPage {
     const load = this.load();
     return load.state === 'ready' ? load.order : null;
   });
+  protected cellText(cell: BudgetCellView): string {
+    return cellLabel(cell, this.t('cell.unassigned'));
+  }
   protected readonly tone = computed(() => {
     const o = this.order();
     return o ? (ORDER_TONE[o.status] ?? 'neutral') : 'neutral';
@@ -400,6 +415,21 @@ export class OrderPage {
   private readonly me = computed(() => this.session.me()?.user.id ?? null);
   protected readonly actions = computed(() => actionsOf(this.order()!, this.me(), (permission) => this.session.can(permission)));
   protected readonly canInvoices = this.session.can('supplier_invoice.read');
+  /**
+   * BR-REP-034 (UC-PUR-002 A2): an order still waiting for its approval asks the budget hint for each line's own cell (the API's,
+   * BR-PUR-027), with the order's own reservations left out. The answer names no IVA regime, so the base takes the IVA out (BR-PAY-008).
+   */
+  private readonly hintInput = computed<HintInput | null>(() => {
+    const o = this.order();
+    if (!o || !HINTED.includes(o.status)) return null;
+    const rate = vatRateOn(o.orderDate);
+    return {
+      date: o.orderDate,
+      document: { type: 'PURCHASE_ORDER', id: o.id },
+      lines: (o.lines ?? []).map((line) => ({ amount: baseOf(line.amount, true, rate), cell: cellOf(line.cell) }))
+    };
+  });
+  protected readonly hints = budgetHints(() => this.hintInput());
   /** UC-PUR-002, UC-PAY-003 A1: "Registrar factura" on an order an invoice may bill, for who records invoices. */
   protected readonly canInvoice = computed(() => {
     const o = this.order();
@@ -438,6 +468,7 @@ export class OrderPage {
       { label: this.t('order.requiredDate'), value: formatDate(o.requiredDate) },
       { label: this.t('order.branch'), value: ref(o.branch) },
       { label: this.t('order.costCenter'), value: ref(o.costCenter) },
+      { label: this.t('order.businessLine'), value: ref(o.businessLine) },
       { label: this.t('order.quoteReference'), value: o.quoteReference ?? null },
       { label: this.t('order.notes'), value: o.notes ?? null },
       { label: this.t('order.currency'), value: o.currency },

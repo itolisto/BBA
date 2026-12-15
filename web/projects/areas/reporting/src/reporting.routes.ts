@@ -4,6 +4,7 @@ import { BalanceSheetPage } from './balance-sheet/balance-sheet-page';
 import { BudgetControlPage } from './budgets/budget-control-page';
 import { BudgetExecutionPage } from './budget-execution/budget-execution-page';
 import { BudgetMaintenancePage } from './budgets/budget-maintenance-page';
+import { BudgetReservationsPage } from './budgets/budget-reservations-page';
 import { BudgetSegmentPage } from './budgets/budget-segment-page';
 import { BudgetSegmentsPage } from './budgets/budget-segments-page';
 import { BudgetVersionPage } from './budgets/budget-version-page';
@@ -56,6 +57,12 @@ export const REPORTING_ROUTES: Routes = [
   { path: 'mantenimiento-presupuestario', component: BudgetMaintenancePage, canActivate: canReadBudget },
   { path: 'ampliaciones-presupuestarias', component: BudgetSegmentsPage, data: { mode: 'revisions' }, canActivate: canSeeSegments },
   { path: 'segmentos-presupuestarios/:id', component: BudgetSegmentPage, canActivate: canSeeSegments },
+  // UC-REP-041..043 (V270 T-BUD B3): "Reservas y compromisos", read by who reads the budget and by a creator of reservations (their own).
+  {
+    path: 'reservas-y-compromisos',
+    component: BudgetReservationsPage,
+    canActivate: [requireAnyPermission('budget.read', 'budget_reservation.create')]
+  },
   // UC-REP-016 (slice 18d): the budget against the books, for whoever reads both (the actual is the books', decision 3).
   // V270 T-BUD B1: "Ejecución y alertas"; the 18d address keeps working, with its query.
   { path: 'ejecucion-y-alertas', component: BudgetExecutionPage, canActivate: [...canReadBudget, ...canRead] },

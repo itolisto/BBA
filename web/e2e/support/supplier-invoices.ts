@@ -1,7 +1,7 @@
 import { type Page } from '@playwright/test';
 import { accountByCode, headers } from './api';
 import { productByCode } from './inventory';
-import { branchId, supplierId, todayGT } from './purchase-orders';
+import { branchId, lineAccounts, supplierId, todayGT } from './purchase-orders';
 
 /** Supplier invoice fields the specs read. */
 export interface InvoiceJson {
@@ -90,7 +90,14 @@ export async function voidAll(page: Page, ids: readonly (string | null)[]): Prom
 export async function createStockOrder(page: Page): Promise<{ id: string; number: string }> {
   const product = await productByCode(page, STOCK_PRODUCT_CODE);
   const goods = { kind: 'INVENTARIO', productId: product.id, quantity: 12_000, unitPrice: 45_000 };
-  const service = { kind: 'GASTO', description: 'Servicio de fumigación de bodega', quantity: 1_000, unitPrice: 150_000 };
+  const accounts = await lineAccounts(page);
+  const service = {
+    kind: 'GASTO',
+    description: 'Servicio de fumigación de bodega',
+    accountId: accounts.expense,
+    quantity: 1_000,
+    unitPrice: 150_000
+  };
   const answer = await page.request.post('/api/v1/purchase-orders', {
     data: {
       orderDate: todayGT(),

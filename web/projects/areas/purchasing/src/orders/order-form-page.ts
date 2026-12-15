@@ -11,10 +11,12 @@ import {
 } from '@angular/forms';
 import { Router } from '@angular/router';
 import type { CostProposalView, PurchaseOrderResponse, SupplierResponse } from '@bba/api';
+import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
 import { PurApi } from '@bba/api/pur';
 import { SupApi } from '@bba/api/sup';
+import { TreApi } from '@bba/api/tre';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
@@ -38,7 +40,7 @@ import {
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom, startWith } from 'rxjs';
+import { firstValueFrom, merge, startWith } from 'rxjs';
 import {
   DESCRIPTION_LENGTH,
   type DraftLine,
@@ -55,8 +57,15 @@ import {
   quoteNeeded
 } from '../order-rules';
 import {
+  BudgetHintComponent,
+  type HintInput,
   type Pack,
+  baseOf,
   branchOptions,
+  budgetHints,
+  loadLineAccounts,
+  vatCreditAllowed,
+  vatRateOn,
   linePack,
   packsOf,
   loadBranches,
@@ -81,6 +90,9 @@ type Choices =
       /** Each offered product's purchase presentation (BR-INV-016), which its line copies (BR-PUR-008). */
       packs: ReadonlyMap<string, Pack>;
       costCenterOptions: ComboOption[];
+      businessLineOptions: ComboOption[];
+      /** BR-PUR-026: the accounts a `GASTO` or `ACTIVO_FIJO` line may name (the API decides, UC-PUR-003 E8); empty without `account.read`. */
+      accountOptions: ComboOption[];
     };
 
 /** A quantity above zero and within the limit, typed with at most three decimals (UC-PUR-003 E2). */
@@ -102,6 +114,8 @@ function newLine(kind: LineKind = 'INVENTARIO') {
       validators:
         kind === 'INVENTARIO' ? [Validators.maxLength(DESCRIPTION_LENGTH)] : [Validators.required, Validators.maxLength(DESCRIPTION_LENGTH)]
     }),
+    /** BR-PUR-026: a `GASTO` or `ACTIVO_FIJO` line's account. */
+    accountId: new FormControl<string | null>(null),
     quantity: new FormControl('', { nonNullable: true, validators: [Validators.required, lineQuantity] }),
     unitPrice: new FormControl<number | null>(null, [Validators.required, Validators.min(1)]),
     /** BR-PUR-008: an inventory line in single units instead of its product's presentation. */
@@ -133,6 +147,7 @@ type Line = ReturnType<typeof newLine>;
     SelectComponent,
     SwitchComponent,
     BannerComponent,
+    BudgetHintComponent,
     SpinnerComponent,
     ErrorStateComponent,
     TranslatePipe
@@ -149,6 +164,8 @@ export class OrderFormPage implements OnInit {
   private readonly suppliersApi = inject(SupApi);
   private readonly inventory = inject(InvApi);
   private readonly dimensions = inject(DimApi);
+  private readonly coa = inject(CoaApi);
+  private readonly treasury = inject(TreApi);
   protected readonly session = inject(SessionStore);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
@@ -157,6 +174,7 @@ export class OrderFormPage implements OnInit {
 
   protected readonly today = todayInGuatemala();
   protected readonly canCostCenter = this.session.can('dimension.read');
+  protected readonly canAccount = this.session.can('account.read');
   protected readonly choices = signal<Choices>({ state: 'loading' });
   /** The draft being edited, as last read; its version is the `If-Match` of the save. */
   protected readonly existing = signal<PurchaseOrderResponse | null>(null);
@@ -177,6 +195,7 @@ export class OrderFormPage implements OnInit {
   protected readonly requiredDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
   protected readonly branchId = new FormControl<string | null>(null, Validators.required);
   protected readonly costCenterId = new FormControl<string | null>(null);
+  protected readonly businessLineId = new FormControl<string | null>(null);
   protected readonly quoteReference = new FormControl('', { nonNullable: true, validators: Validators.maxLength(QUOTE_LENGTH) });
   protected readonly notes = new FormControl('', { nonNullable: true, validators: Validators.maxLength(NOTES_LENGTH) });
   protected readonly lines = new FormArray<Line>([]);
@@ -186,6 +205,7 @@ export class OrderFormPage implements OnInit {
     requiredDate: this.requiredDate,
     branchId: this.branchId,
     costCenterId: this.costCenterId,
+    businessLineId: this.businessLineId,
     quoteReference: this.quoteReference,
     notes: this.notes,
     lines: this.lines
@@ -200,6 +220,10 @@ export class OrderFormPage implements OnInit {
   private readonly lineChanges = toSignal(this.lines.valueChanges.pipe(startWith(null)));
   private readonly quoteChanges = toSignal(this.quoteReference.valueChanges.pipe(startWith('')), { initialValue: '' });
   private readonly supplierChanges = toSignal(this.supplierId.valueChanges.pipe(startWith(null)));
+  private readonly dateChanges = toSignal(this.orderDate.valueChanges.pipe(startWith('')));
+  private readonly dimensionChanges = toSignal(
+    merge(this.costCenterId.valueChanges, this.businessLineId.valueChanges).pipe(startWith(null))
+  );
 
   protected readonly summary = computed(() => {
     this.lineChanges();
@@ -229,6 +253,37 @@ export class OrderFormPage implements OnInit {
     });
   });
 
+  /**
+   * BR-REP-034 (UC-PUR-003 A3): the draft's lines for the budget hint: the order date's month, the order's cost centre and business
+   * line, and each line's base (the IVA credited out when the supplier gives credit, BR-PAY-008). The cell is the API's (UC-PUR-033).
+   */
+  private readonly hintInput = computed<HintInput | null>(() => {
+    this.lineChanges();
+    this.supplierChanges();
+    this.dateChanges();
+    this.dimensionChanges();
+    const choices = this.choices();
+    if (choices.state !== 'ready') return null;
+    const supplier = choices.suppliers.find((item) => item.id === this.supplierId.value) ?? null;
+    const credit = vatCreditAllowed(supplier);
+    const rate = vatRateOn(this.orderDate.value);
+    const lines = this.draftLines();
+    return {
+      date: this.orderDate.value,
+      costCenterId: this.costCenterId.value,
+      businessLineId: this.businessLineId.value,
+      document: this.existing() ? { type: 'PURCHASE_ORDER', id: this.existing()!.id } : null,
+      lines: lines.map((line, index) => {
+        const amount = this.summary().amounts[index];
+        return {
+          amount: amount === null || amount === undefined ? null : baseOf(amount, credit, rate),
+          draft: { kind: line.kind, id: line.kind === 'INVENTARIO' ? line.productId : (line.accountId ?? null) }
+        };
+      })
+    };
+  });
+  protected readonly hints = budgetHints(() => this.hintInput());
+
   protected readonly formatMoney = formatMoney;
 
   ngOnInit(): void {
@@ -252,16 +307,19 @@ export class OrderFormPage implements OnInit {
         void this.router.navigate(['/compras/ordenes', order.id], { replaceUrl: true });
         return;
       }
-      const [suppliers, branches, products, dimensions] = await Promise.all([
+      const [suppliers, branches, products, dimensions, lineAccounts] = await Promise.all([
         loadSuppliers(this.suppliersApi, 'ACTIVO'),
         loadBranches(this.inventory),
         loadProducts(this.inventory),
-        this.canCostCenter ? loadDimensionOptions(this.dimensions) : Promise.resolve(null)
+        this.canCostCenter ? loadDimensionOptions(this.dimensions) : Promise.resolve(null),
+        this.canAccount ? loadLineAccounts(this.coa, this.treasury, this.session.can('bank.read')) : Promise.resolve(null)
       ]);
       let supplierChoices = supplierOptions(suppliers);
       let branchChoices = branchOptions(branches.filter((branch) => branch.active));
       let productChoices = productOptions(products);
       let costCenterChoices = [...(dimensions?.['cost-centers'] ?? [])];
+      let businessLineChoices = [...(dimensions?.['business-lines'] ?? [])];
+      let accountChoices = [...(lineAccounts?.options ?? [])];
       if (order) {
         // A reference made inactive since the draft was saved stays shown; the API names it on save or submission (UC-PUR-005 E5).
         supplierChoices = withSaved(supplierChoices, {
@@ -277,7 +335,18 @@ export class OrderFormPage implements OnInit {
             label: order.costCenter.name
           });
         }
+        if (order.businessLine) {
+          businessLineChoices = withSaved(businessLineChoices, {
+            value: order.businessLine.id,
+            code: order.businessLine.code,
+            label: order.businessLine.name
+          });
+        }
         for (const line of order.lines ?? []) {
+          // An account made inactive since the draft was saved stays shown; the API names it on save (UC-PUR-003 E3).
+          if (line.account) {
+            accountChoices = withSaved(accountChoices, { value: line.account.id, code: line.account.code, label: line.account.name });
+          }
           if (line.product) {
             productChoices = withSaved(productChoices, {
               value: line.product.id,
@@ -294,7 +363,9 @@ export class OrderFormPage implements OnInit {
         branchOptions: branchChoices,
         productOptions: productChoices,
         packs: packsOf(products),
-        costCenterOptions: costCenterChoices
+        costCenterOptions: costCenterChoices,
+        businessLineOptions: businessLineChoices,
+        accountOptions: accountChoices
       });
       if (order) this.fill(order);
       else if (this.lines.length === 0) this.addLine();
@@ -312,6 +383,7 @@ export class OrderFormPage implements OnInit {
       requiredDate: order.requiredDate,
       branchId: order.branch.id,
       costCenterId: order.costCenter?.id ?? null,
+      businessLineId: order.businessLine?.id ?? null,
       quoteReference: order.quoteReference ?? '',
       notes: order.notes ?? ''
     });
@@ -323,6 +395,7 @@ export class OrderFormPage implements OnInit {
       row.patchValue({
         productId: line.product?.id ?? null,
         description: line.description ?? '',
+        accountId: line.account?.id ?? null,
         quantity: quantityText(line.quantity),
         unitPrice: line.unitPrice,
         inBaseUnit: line.kind === 'INVENTARIO' && line.factor === 1 && !!card && card.factor > 1
@@ -337,6 +410,10 @@ export class OrderFormPage implements OnInit {
       const inventory = value === 'INVENTARIO';
       row.controls.productId.setValue(null);
       row.controls.description.setValue('');
+      // BR-PUR-026: changing the kind clears the account too; a `GASTO` or `ACTIVO_FIJO` line needs one (when the user can pick it).
+      row.controls.accountId.setValue(null);
+      row.controls.accountId.setValidators(!inventory && this.canAccount ? Validators.required : null);
+      row.controls.accountId.updateValueAndValidity();
       row.controls.productId.setValidators(inventory ? Validators.required : null);
       row.controls.description.setValidators(
         inventory ? [Validators.maxLength(DESCRIPTION_LENGTH)] : [Validators.required, Validators.maxLength(DESCRIPTION_LENGTH)]
@@ -457,7 +534,9 @@ export class OrderFormPage implements OnInit {
     });
   }
 
-  protected choiceList(name: 'supplierOptions' | 'branchOptions' | 'productOptions' | 'costCenterOptions'): ComboOption[] {
+  protected choiceList(
+    name: 'supplierOptions' | 'branchOptions' | 'productOptions' | 'costCenterOptions' | 'businessLineOptions' | 'accountOptions'
+  ): ComboOption[] {
     const choices = this.choices();
     return choices.state === 'ready' ? choices[name] : [];
   }
@@ -484,6 +563,7 @@ export class OrderFormPage implements OnInit {
         kind: (value.kind ?? 'INVENTARIO') as LineKind,
         productId: value.productId,
         description: value.description,
+        accountId: value.accountId,
         quantity: value.quantity,
         unitPrice: value.unitPrice,
         inBaseUnit: value.inBaseUnit
@@ -514,6 +594,7 @@ export class OrderFormPage implements OnInit {
         requiredDate: this.requiredDate.value,
         branchId: this.branchId.value!,
         costCenterId: this.costCenterId.value,
+        businessLineId: this.businessLineId.value,
         quoteReference: this.quoteReference.value,
         notes: this.notes.value
       },
@@ -585,7 +666,12 @@ export class OrderFormPage implements OnInit {
         control.markAsTouched();
       }
     }
-    this.failure.set({ key: errorKey(error.code), params: { ...error.params } });
+    // BR-PUR-026: the reason a line's account is refused is said in words (`NOT_FOR_INVENTORY`, `EXPENSE_ACCOUNT`, `ASSET_ACCOUNT`).
+    const params: Record<string, unknown> = { ...error.params };
+    if (error.code === 'PUR_LINE_ACCOUNT_NOT_ALLOWED' && typeof params['reason'] === 'string') {
+      params['reason'] = this.t(`accountReason.${params['reason']}`);
+    }
+    this.failure.set({ key: errorKey(error.code), params });
   }
 
   /** The control an API field error names (`supplierId`, `lines[1].productId`); a whole line's error goes on its price. */

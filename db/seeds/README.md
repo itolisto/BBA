@@ -8,7 +8,7 @@ Files run in name order and are idempotent. They only add (or fill a column that
 |---|---|
 | `000_guard.sql` | Nothing; refuses to continue outside a local or test database |
 | `010_demo_tenants.sql` | Four demo tenants: the second one for a person with users in two companies (BR-AUTH-005), since slice 23a the Asociación Solidarista, and since T-PRICE the practice company (both below) |
-| `020_demo_profiles.sql` | The eight confirmed profiles of `backend/PERMISSIONS.md` and, since increment 7a, the three sales profiles, and since increment 7d `CAJERO`, and since slice 15b `SUPERVISOR_TIENDA` (with `COM_GER` no longer co-signing), and since slice 20a `RRHH` and `OPE_JEF` (with the payroll and billing codes of the others), with their permissions, in the four tenants. Kept in step with that file by hand |
+| `020_demo_profiles.sql` | The eight confirmed profiles of `backend/PERMISSIONS.md` and, since increment 7a, the three sales profiles, and since increment 7d `CAJERO`, and since slice 15b `SUPERVISOR_TIENDA` (with `COM_GER` no longer co-signing), and since slice 20a `RRHH` and `OPE_JEF` (with the payroll and billing codes of the others), with their permissions, in the four tenants; since V270 T-BUD B3 `budget_availability.read` (ADMIN, COMPRAS_AUX, CONTADOR, TESORERIA) and `budget_reservation.create` (ADMIN, CONTADOR). Kept in step with that file by hand |
 | `030_demo_users.sql` | The demo people and their users (below) |
 | `040_demo_chart.sql` | The V41 chart of accounts in the four tenants, from `data/chart_of_accounts_v41.csv`. Run from this directory: it reads the file by a relative path |
 | `050_demo_periods.sql` | The fiscal year 2026 opened (twelve open periods) in the four tenants |

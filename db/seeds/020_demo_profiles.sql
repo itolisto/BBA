@@ -60,7 +60,8 @@
 -- The budget codes (the user's approved 18c list, 2026-12-08; slice 18c): budget.read for ADMIN, CONTADOR, FIN_GER and AUDITOR;
 -- budget.prepare for ADMIN and CONTADOR; budget.approve for ADMIN and FIN_GER (UC-REP-010..015, BR-REP-016); budget.configure for
 -- ADMIN and FIN_GER (V270 T-BUD B1, UC-REP-030); budget_segment.prepare for ADMIN, CONTADOR and LOG_GER and budget.read for LOG_GER
--- (V270 T-BUD B2, UC-REP-031..039).
+-- (V270 T-BUD B2, UC-REP-031..039); budget_availability.read for ADMIN, COMPRAS_AUX, CONTADOR and TESORERIA and
+-- budget_reservation.create for ADMIN and CONTADOR (V270 T-BUD B3, UC-REP-040..043; both of the second hold budget.read).
 -- The cash-flow map code (the user's approved 18e list, 2026-12-08; slice 18e): cash_flow_map.update for ADMIN, CONTADOR and FIN_GER
 -- (UC-TRE-028..031, BR-TRE-017).
 -- The employee record's codes (slice 14b stage 4, the 14-rest list, taken under the user's standing decision of 2026-12-11):
@@ -498,6 +499,14 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'budget_segment.prepare'),
   ('LOG_GER', 'budget.read'),
   ('LOG_GER', 'budget_segment.prepare'),
+  -- V270 T-BUD B3 (the approved T-BUD list, 2026-12-14): the narrow code of the people who write documents (UC-REP-040) and the
+  -- accountant's reservations (UC-REP-041..043, BR-REP-033); ADMIN and CONTADOR hold budget.read, which their screen needs.
+  ('ADMIN', 'budget_availability.read'),
+  ('COMPRAS_AUX', 'budget_availability.read'),
+  ('CONTADOR', 'budget_availability.read'),
+  ('TESORERIA', 'budget_availability.read'),
+  ('ADMIN', 'budget_reservation.create'),
+  ('CONTADOR', 'budget_reservation.create'),
   -- The cash-flow map (the user's approved 18e list, 2026-12-08; slice 18e stage 1): cash_flow_map.update for ADMIN, CONTADOR and
   -- FIN_GER (UC-TRE-028..031, BR-TRE-017); the reads need report.read, which they hold.
   ('ADMIN', 'cash_flow_map.update'),

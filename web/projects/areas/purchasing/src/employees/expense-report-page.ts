@@ -24,6 +24,7 @@ import {
 } from '@bba/ui';
 import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { BudgetHintComponent, type HintInput, budgetHints } from '@bba/widgets';
 import { firstValueFrom } from 'rxjs';
 import { ADVISED_REFUSALS, type ActionOptions, confirmAndRun, shapedParams } from '../doc-actions';
 
@@ -55,6 +56,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     TableComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    BudgetHintComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -228,7 +230,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 </tr>
               </thead>
               <tbody>
-                @for (line of r.lines; track line.lineNo) {
+                @for (line of r.lines; track line.lineNo; let i = $index) {
                   <tr>
                     <td class="cell-nowrap">{{ line.lineNo }}</td>
                     <td>
@@ -241,6 +243,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       @if (line.issuerName) {
                         <span class="text-secondary"> · {{ line.issuerName }}</span>
                       }
+                      <bba-budget-hint [hint]="hints().get(i)" />
                     </td>
                     <td class="cell-nowrap hide-xs">{{ line.documentRef }} · {{ date(line.documentDate) }}</td>
                     <td class="mono hide-xs">{{ line.account.code }}</td>
@@ -346,6 +349,23 @@ export class ExpenseReportPage {
     const load = this.load();
     return load.state === 'ready' ? load.report : null;
   });
+  /**
+   * BR-REP-034 (UC-PAY-042 A1): while it waits for its approval, each line's own cell (its account and dimensions, as they will
+   * post) and amount in the report date's month, with the report's own reservations left out.
+   */
+  private readonly hintInput = computed<HintInput | null>(() => {
+    const r = this.report();
+    if (!r || r.status !== 'PENDIENTE_APROBACION') return null;
+    return {
+      date: r.reportDate,
+      document: { type: 'EXPENSE_REPORT', id: r.id },
+      lines: r.lines.map((line) => ({
+        amount: line.amount,
+        cell: { accountId: line.account.id, costCenterId: line.costCenter?.id ?? null, businessLineId: line.businessLine?.id ?? null }
+      }))
+    };
+  });
+  protected readonly hints = budgetHints(() => this.hintInput());
   protected readonly tone = computed(() => {
     const r = this.report();
     return r ? (EXPENSE_REPORT_TONE[r.status] ?? 'neutral') : 'neutral';

@@ -200,7 +200,6 @@ describe('the rail catalogue against the real menu', () => {
     };
     const slots: [string, string, string][] = [
       ['budgets', 'budget-simulation', 'budget.prepare'],
-      ['budgets', 'budget-reservations', 'budget.read'],
       ['treasury', 'payroll-batches', 'payroll.pay'],
       ['payroll', 'payroll-approvals', 'payroll.read'],
       ['payroll', 'payroll-entries', 'payroll.read'],

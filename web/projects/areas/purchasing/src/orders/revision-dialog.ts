@@ -19,6 +19,7 @@ import {
   quantityText
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { BudgetHintComponent, type HintInput, baseOf, budgetHints, cellOf, vatRateOn } from '@bba/widgets';
 import { firstValueFrom, map, merge } from 'rxjs';
 import {
   QUOTE_LENGTH,
@@ -26,6 +27,7 @@ import {
   type RevisionRow,
   approvalLevel,
   changedRows,
+  draftLineAmount,
   packQuantity,
   quoteNeeded,
   rejectedInvoices,
@@ -61,6 +63,7 @@ type LineForm = FormGroup<{ quantity: FormControl<string>; unitPrice: FormContro
     MoneyInputComponent,
     SelectComponent,
     TableComponent,
+    BudgetHintComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -96,6 +99,7 @@ type LineForm = FormGroup<{ quantity: FormControl<string>; unitPrice: FormContro
                       {{ order.lines![index].description }}
                     }
                     <span class="caption text-secondary">{{ before(index) }}</span>
+                    <bba-budget-hint [hint]="hints().get(index)" />
                   </th>
                   <td>
                     <bba-field
@@ -228,6 +232,25 @@ export class RevisionDialog {
     this.rows();
     return quoteNeeded(this.total(), this.form.controls.quoteReference.value);
   });
+  /**
+   * BR-REP-034 (UC-PUR-011 A2): on each line whose amount rises, the hint of the line's own cell for the increase over the order's
+   * line, in the order date's month, with the order's own reservations left out. The order's answer names no IVA regime, so the
+   * base takes the IVA out (BR-PAY-008).
+   */
+  private readonly hintInput = computed<HintInput | null>(() => {
+    const rate = vatRateOn(this.order.orderDate);
+    const rows = this.rows();
+    return {
+      date: this.order.orderDate,
+      document: { type: 'PURCHASE_ORDER', id: this.order.id },
+      lines: (this.order.lines ?? []).map((line, index) => {
+        const after = draftLineAmount({ quantity: rows[index].quantity, unitPrice: rows[index].unitPrice });
+        const rise = after === null ? 0 : after - line.amount;
+        return rise > 0 ? { amount: baseOf(rise, true, rate), cell: cellOf(line.cell) } : { amount: null };
+      })
+    };
+  });
+  protected readonly hints = budgetHints(() => this.hintInput());
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
 

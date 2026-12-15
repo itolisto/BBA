@@ -283,7 +283,7 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(page).toHaveURL(/\/socios\/clientes/);
   });
 
-  test('ADR-0028 Presupuestos holds two headings, its six built screens and two "Próximamente" entries for ADMIN', async ({ page }) => {
+  test('ADR-0028 Presupuestos holds two headings, its seven built screens and one "Próximamente" entry for ADMIN', async ({ page }) => {
     await signIn(page, USERS.admin);
     await head(page, 'budgets').click();
     const budgets = panel(page, 'budgets');
@@ -303,9 +303,10 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
       'budget-execution'
     ]);
     // T-BUD B1 built "Control presupuestario" (`budget-control`) and B2 "Aprobación", "Mantenimiento" and "Ampliaciones o
-    // disminuciones" (`budget-approvals`, `budget-maintenance`, `budget-revisions`); each took its slot.
-    await expect(budgets.locator('[data-soon]')).toHaveCount(2);
-    for (const id of ['budget-control', 'budget-approvals', 'budget-maintenance', 'budget-revisions']) {
+    // disminuciones" (`budget-approvals`, `budget-maintenance`, `budget-revisions`); B3 "Reservas y compromisos"
+    // (`budget-reservations`); each took its slot. Only the simulation (T-BUD B4) is left to come.
+    await expect(budgets.locator('[data-soon]')).toHaveCount(1);
+    for (const id of ['budget-control', 'budget-approvals', 'budget-maintenance', 'budget-revisions', 'budget-reservations']) {
       await expect(budgets.locator(`[data-menu="${id}"]`)).toBeVisible();
     }
     // A "Próximamente" entry is greyed, no link and not focusable.

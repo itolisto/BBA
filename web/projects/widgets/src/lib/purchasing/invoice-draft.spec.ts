@@ -245,6 +245,27 @@ describe('orderLines (UC-PAY-003 A1)', () => {
     ]);
   });
 
+  it("proposes the account the order's line names, else the supplier's (UC-PUR-010, B3)", () => {
+    const line = (account: { id: string } | null) =>
+      ({
+        lines: [
+          {
+            lineNo: 1,
+            kind: 'GASTO',
+            product: null,
+            account,
+            description: 'Fumigación',
+            presentation: 'UNIDAD',
+            factor: 1,
+            pendingQuantity: 1_000,
+            unitPrice: 100
+          }
+        ]
+      }) as unknown as OpenOrderView;
+    expect(orderLines(line({ id: ID }), SUPPLIER)[0].accountId).toBe(ID);
+    expect(orderLines(line(null), SUPPLIER)[0].accountId).toBe(SUPPLIER);
+  });
+
   it('fills a boxed line in boxes when the pending is whole ones, else in units (BR-PUR-008)', () => {
     const line = (pending: number) =>
       ({

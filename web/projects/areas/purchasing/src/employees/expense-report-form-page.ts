@@ -25,6 +25,7 @@ import {
   formatMoney,
   todayInGuatemala
 } from '@bba/ui';
+import { BudgetHintComponent, type HintInput, budgetHints } from '@bba/widgets';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { type DimensionChoices, loadDimensionChoices, loadPostingAccountChoices } from '../account-choices';
@@ -92,6 +93,7 @@ function receiptGroup() {
     MoneyInputComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    BudgetHintComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -207,6 +209,7 @@ function receiptGroup() {
                       name="amount"
                     />
                   </div>
+                  <bba-budget-hint [hint]="hints().get(i)" />
                   <div class="trio">
                     <bba-combobox
                       [label]="'purchasing.expenseReport.costCenter' | translate"
@@ -388,11 +391,27 @@ export class ExpenseReportFormPage implements OnInit {
     this.changes();
     return this.receipts.controls.map((group) => group.getRawValue());
   });
+  /**
+   * BR-REP-034 (UC-PAY-043 A1): each receipt's own cell (its account and dimensions, as posted) and amount in the report date's month.
+   * The report is not saved yet, so it names no document.
+   */
+  private readonly hintInput = computed<HintInput | null>(() => {
+    this.changes();
+    return {
+      date: this.form.controls.reportDate.value,
+      lines: this.drafts().map((receipt) => ({
+        amount: receipt.amount ?? null,
+        cell: { accountId: receipt.accountId, costCenterId: receipt.costCenterId, businessLineId: receipt.businessLineId }
+      }))
+    };
+  });
+  protected readonly hints = budgetHints(() => this.hintInput());
   protected readonly total = computed(() => receiptsTotal(this.drafts()));
   protected readonly left = computed(() => balanceLeft(this.advance()?.balance ?? 0, this.drafts()));
 
   constructor() {
     this.receipts.valueChanges.subscribe(() => this.changes.update((n) => n + 1));
+    this.form.controls.reportDate.valueChanges.subscribe(() => this.changes.update((n) => n + 1));
   }
 
   ngOnInit(): void {

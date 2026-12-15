@@ -305,6 +305,10 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Budget cell | `AGOTADO` (available 0) | warning | Agotado (UC-REP-016) |
 | Budget cell | `ALERTA` (used at or above the year's threshold, BR-REP-029) | warning | Alerta (UC-REP-016) |
 | Budget cell | `DISPONIBLE` | success | Disponible (UC-REP-016) |
+| Budget cell (the hint beside a document's line) | the same six states, as `HINT_TONES` of `@bba/widgets` (`bba-budget-hint`) | as the cell's | as the cell's (UC-REP-040) |
+| Budget reservation | `PENDIENTE` (counts as Comprometido) | warning | Pendiente (UC-REP-041) |
+| Budget reservation | `LIBERADA` (final) | neutral | Liberada (UC-REP-041) |
+| Budget reservation | settled (its document posted and not voided; a tag beside the state, never stored) | success | Liquidada (UC-REP-041) |
 | Store-credit matrix version (V270 build, slice A1) | `BORRADOR` (its creator edits its ranges, UC-CLI-028) | neutral | Borrador (UC-CLI-026, UC-CLI-031) |
 | Store-credit matrix version | `EN_APROBACION` (one round open, its ranges fixed, BR-CLI-020) | warning | En aprobación (UC-CLI-026, UC-CLI-031) |
 | Store-credit matrix version | `APROBADA` (the version in force, tagged "Vigente" beside it) | success | Aprobada (UC-CLI-026, UC-CLI-031) |

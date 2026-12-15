@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import type { PettyCashFundResponse } from '@bba/api';
@@ -28,7 +29,8 @@ import {
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom } from 'rxjs';
+import { BudgetHintComponent, type HintInput, budgetHints } from '@bba/widgets';
+import { firstValueFrom, startWith } from 'rxjs';
 import { type DimensionChoices, loadDimensionChoices, loadPostingAccountChoices } from '../account-choices';
 import {
   MAX_VOUCHER_AMOUNT,
@@ -70,6 +72,7 @@ const FUNDS_PAGE = 200;
     MoneyInputComponent,
     SelectComponent,
     SpinnerComponent,
+    BudgetHintComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -213,6 +216,7 @@ const FUNDS_PAGE = 200;
                     [options]="dimensions().projects"
                   />
                 </div>
+                <bba-budget-hint [hint]="hints().get(0)" />
               </div>
             </bba-card>
 
@@ -337,6 +341,25 @@ export class PettyCashVoucherFormPage implements OnInit {
     })
   });
   private readonly fundId = signal<string | null>(null);
+  private readonly formChanges = toSignal(this.form.valueChanges.pipe(startWith(null)));
+  /**
+   * BR-REP-034 (UC-PAY-065 A1): the voucher's one line, its own cell (the account and dimensions it is charged to) and amount in the
+   * voucher date's month. The voucher is not recorded yet, so it names no document.
+   */
+  private readonly hintInput = computed<HintInput | null>(() => {
+    this.formChanges();
+    const value = this.form.getRawValue();
+    return {
+      date: value.voucherDate,
+      lines: [
+        {
+          amount: value.amount ?? null,
+          cell: { accountId: value.accountId, costCenterId: value.costCenterId, businessLineId: value.businessLineId }
+        }
+      ]
+    };
+  });
+  protected readonly hints = budgetHints(() => this.hintInput());
 
   protected readonly funds = computed(() => {
     const load = this.load();

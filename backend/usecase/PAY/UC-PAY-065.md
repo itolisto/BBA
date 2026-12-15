@@ -46,3 +46,4 @@
 |---|---|---|---|---|---|---|
 | TC-PAY-065-01 | The custodian records within the amount; another person and an excess are refused | A fund of Q5,000 | The vouchers | `201`, `403`, `422` | number 1, status `ABIERTO`, codes | api |
 | TC-PAY-065-02 | The database keeps a fund, its vouchers, its report and its payment together | A funded fund | Owner SQL | refused | messages (the fund's account and close, the voucher's custodian, cap and transitions, the report's lines, the restoring line, the custodian replaced) | api |
+| TC-PAY-065-06 | The hint on a voucher on screen (B3; A1) | The shared fund; a cell with nothing left | A voucher on the expense account | The form shows the overdraw warning; the voucher records and its page shows the hint while it is open | `data-warning` | e2e |

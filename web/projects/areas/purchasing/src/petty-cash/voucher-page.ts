@@ -20,6 +20,7 @@ import {
   formatMoney
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { BudgetHintComponent, type HintInput, budgetHints } from '@bba/widgets';
 import { firstValueFrom } from 'rxjs';
 import { confirmAndRun, shapedParams } from '../doc-actions';
 import { VOUCHER_REASON_LENGTH, VOUCHER_TONE, type VoucherStatus, voucherActionsOf } from './petty-cash-rules';
@@ -44,6 +45,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     StatusTagComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    BudgetHintComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -110,6 +112,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </bba-card>
             <bba-card [heading]="'purchasing.voucherPage.charge' | translate">
               <bba-key-value data-testid="voucher-charge" [items]="charge()" />
+              <bba-budget-hint [hint]="hints().get(0)" />
             </bba-card>
           </div>
         }
@@ -157,6 +160,25 @@ export class PettyCashVoucherPage {
     const load = this.load();
     return load.state === 'ready' ? load.voucher : null;
   });
+  /**
+   * BR-REP-034 (UC-PAY-067 A1): while no fund report has posted the voucher, its one line's own cell (the account and dimensions
+   * it is charged to) and amount in the voucher date's month, with the voucher's own reservations left out.
+   */
+  private readonly hintInput = computed<HintInput | null>(() => {
+    const v = this.voucher();
+    if (!v || (v.status !== 'ABIERTO' && v.status !== 'EN_REPOSICION')) return null;
+    return {
+      date: v.voucherDate,
+      document: { type: 'PETTY_CASH_VOUCHER', id: v.id },
+      lines: [
+        {
+          amount: v.amount,
+          cell: { accountId: v.account.id, costCenterId: v.costCenter?.id ?? null, businessLineId: v.businessLine?.id ?? null }
+        }
+      ]
+    };
+  });
+  protected readonly hints = budgetHints(() => this.hintInput());
   protected readonly actions = computed(() => {
     const voucher = this.voucher();
     return voucherActionsOf(voucher ?? { status: 'DESCARTADO' }, (code) => this.session.can(code));

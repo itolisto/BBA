@@ -236,6 +236,7 @@
                         [options]="choiceList('accountOptions')"
                       />
                     }
+                    <bba-budget-hint [hint]="hints().get(index)" />
                     @if (pendingText(row); as pending) {
                       <p class="pending text-secondary" data-testid="line-pending">{{ pending }}</p>
                     }
