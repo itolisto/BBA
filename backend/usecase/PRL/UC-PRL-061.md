@@ -19,7 +19,7 @@
 
 **Prototype:** V270's opening of the benefit accounts (L33843; its date is no longer fixed at 2026-10-31, an opening carries its own cycle).
 
-**Implementation Status:** Designed 2026-12-15 (T-PRL P4 stage 1).
+**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending).
 
 #### Main Success Scenario (Basic Flow)
 

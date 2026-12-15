@@ -23,7 +23,7 @@
 
 **Prototype:** V270's approval of a pay change (L33672): the approver is another person and types the salary again (R-37's typed cut of a staff document is not taken, BR-PRL-047); ours also refuses the proposer in the database (the engine's step guard).
 
-**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web pending). `PayChangeService.approve`; `PayChangeApiTest` TC-PRL-053-01, -02, -03, -04, -05, -06, -08, -09; TC-PRL-053-07 in `PayrollConceptsRunApiTest`. The migration's guard lets `effective_from` move later together with the approval (A1).
+**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/approve-dialog.ts` (the salary typed back) and `changes/change-actions.ts`; e2e TC-PRL-053-03, TC-PRL-053-10). `PayChangeService.approve`; `PayChangeApiTest` TC-PRL-053-01, -02, -03, -04, -05, -06, -08, -09; TC-PRL-053-07 in `PayrollConceptsRunApiTest`. The migration's guard lets `effective_from` move later together with the approval (A1).
 
 #### Main Success Scenario (Basic Flow)
 

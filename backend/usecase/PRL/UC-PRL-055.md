@@ -17,7 +17,7 @@
 
 **Prototype:** V270's loans and their instalments' range (L33683); the report is N-43's.
 
-**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web pending). `PayChangeController.loans`, `PayLoanService`; `PayChangeApiTest` TC-PRL-055-03 and TC-PRL-055-05 (the database keeps the balance, added by the code stage); the balances through a close and a void in `PayrollConceptsRunApiTest` TC-PRL-049-14, TC-PRL-025-04.
+**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/loans-panel.ts`, the tab "Préstamos"; e2e TC-PRL-055-04). `PayChangeController.loans`, `PayLoanService`; `PayChangeApiTest` TC-PRL-055-03 and TC-PRL-055-05 (the database keeps the balance, added by the code stage); the balances through a close and a void in `PayrollConceptsRunApiTest` TC-PRL-049-14, TC-PRL-025-04.
 
 #### Main Success Scenario (Basic Flow)
 

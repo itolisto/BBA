@@ -76,6 +76,7 @@ internal class PayrollRunService(
     private val storeCredit: StoreCreditDeductions,
     private val loans: PayLoanService,
     private val documents: StaffDocumentService,
+    private val benefitReads: BenefitRunReads,
 ) {
     internal class Run(
         val id: UUID,
@@ -598,7 +599,13 @@ internal class PayrollRunService(
             payments = paymentsOf(run.id),
             // An advance has no run entry: its EG is its payment's (BR-PRL-031).
             entryPreview =
-                (if (run.kind == RunKind.ANTICIPO) emptyList() else PayrollRunEntry.build(entrySums(run.id), appliedOf(run))).map { group ->
+                (
+                    if (run.kind == RunKind.ANTICIPO) {
+                        emptyList()
+                    } else {
+                        PayrollRunEntry.build(entrySums(run.id), appliedOf(run), run.kind)
+                    }
+                ).map { group ->
                     EntryPreviewLine(
                         role = group.role,
                         accountId = group.accountId ?: systemAccounts.accountFor(group.role),
@@ -825,7 +832,7 @@ internal class PayrollRunService(
         versionCheck(run, expectedVersion)
         requireStamp(run, period)
         // E4: the store lines' accounts are read at the close; an advance has no entry to size.
-        if (run.kind != RunKind.ANTICIPO) checkEntrySize(PayrollRunEntry.build(entrySums(id)))
+        if (run.kind != RunKind.ANTICIPO) checkEntrySize(PayrollRunEntry.build(entrySums(id), null, run.kind))
         // E5, BR-PRL-042, BR-PRL-047 (T-PRL P3): an ordinary run or an advance is not sent while a change or a document of its employees is pending.
         if (run.kind == RunKind.ORDINARIA || run.kind == RunKind.ANTICIPO) {
             val pending = documents.pendingFiles(storedFiles(id), run.periodStart, run.periodEnd)
@@ -943,6 +950,9 @@ internal class PayrollRunService(
         // BR-PRL-046 (T-PRL P3): the loans' balances go down first, locked in id order after the run, before the sales are locked.
         val changed = loans.lowerForClose(run.id, session.userId)
         if (changed.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_DEDUCTION_CHANGED, mapOf("employees" to changed))
+        // BR-PRL-036, BR-PRL-050 (T-PRL P4): a 20h run's netted applications are locked and compared with its lines, after the loans and
+        // before the posting; they are marked once the run is CERRADA (the database allows `netted_run_id` only then).
+        val netted = benefitReads.lockForClose(run)
         // BR-PRL-034 (20f): the store deductions are applied under the sales' locks before the entry posts, so its receivable lines copy
         // what the sales' own entries debited.
         val applied = applyStoreDeductions(run, session)
@@ -965,6 +975,7 @@ internal class PayrollRunService(
             mapOf("user" to session.userId, "at" to clock.instant().toSqlTimestamp(), "entry" to entry.id),
             session,
         )
+        benefitReads.markNetted(run, netted, session.userId)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -1020,7 +1031,7 @@ internal class PayrollRunService(
         applied: List<AppliedDeduction>,
     ): List<PostingLine> {
         val sums = entrySums(run.id)
-        val groups = PayrollRunEntry.build(sums, applied)
+        val groups = PayrollRunEntry.build(sums, applied, run.kind)
         checkEntrySize(groups)
         // BR-PRL-041: payroll's own check before the entry is posted; a pair that does not net is a defect, an internal error.
         PayrollRunEntry.checkPairs(sums, groups)
@@ -1216,6 +1227,7 @@ internal class PayrollRunService(
         if (run.status != RunStatus.APROBADA && run.status != RunStatus.CERRADA) throw statusInvalid(run)
         versionCheck(run, expectedVersion)
         if (run.aguinaldoPart == AguinaldoPart.FIRST_HALF) refuseWhileSecondHalfLive(run) // E4, BR-PRL-036
+        var netted = emptyList<BenefitRunReads.Application>()
         if (run.status == RunStatus.CERRADA) {
             // BR-PRL-035: only a closed run carries the month's contributions; the void of one approved and not yet closed carried nothing.
             contributionHolds.refuse(run.id)
@@ -1225,6 +1237,8 @@ internal class PayrollRunService(
             storeCredit.release(id, session.userId)
             // BR-PRL-032 (T-PRL P3): each loan the close lowered gets its instalment back.
             loans.restoreForVoid(id, checkNotNull(run.closedAt), session.userId)
+            // BR-PRL-036 (T-PRL P4): the applications the run netted are locked (id order, after the loans) to be freed below.
+            netted = benefitReads.lockNetted(id)
             postings.voidFor(DocumentRef(DocumentType.PAYROLL_RUN, id), reason, session.userId)
         }
         update(
@@ -1233,6 +1247,8 @@ internal class PayrollRunService(
             mapOf("reason" to reason, "at" to clock.instant().toSqlTimestamp(), "user" to session.userId),
             session,
         )
+        // The run is ANULADA first, then its applications are freed (BR-PRL-036): the database allows a netted run only while live.
+        benefitReads.release(run, netted, session.userId)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),

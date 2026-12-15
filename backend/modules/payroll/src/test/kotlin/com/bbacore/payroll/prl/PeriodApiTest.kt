@@ -566,6 +566,45 @@ class PeriodApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-014-04 vacation days against the accrual`() {
+        val c = Company()
+        // Hired 2026-02-01: to 2026-10-31 eight full months, 10 000 thousandths of days at 1 250 a month.
+        val admin = c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-10")
+        c.novelties(period, admin, """{"items":[{"kind":"HORAS_EXTRA","quantity":1000,"reason":"a"}]}""").andExpect(status().isOk)
+        val refused =
+            c
+                .novelties(period, admin, """{"items":[{"kind":"VACACION_DIAS","quantity":10001,"reason":"Vacaciones"}]}""")
+                .expectError(400, "VALIDATION_FAILED")
+        assertEquals(setOf("items[0].quantity" to "OUT_OF_RANGE"), refused.errors())
+        refused.andExpect(jsonPath("$.fieldErrors[0].params.maximum").value(10000))
+        // Nothing was replaced by the refusal.
+        assertEquals(listOf("HORAS_EXTRA"), c.attendance(period).read<List<String>>("$.novelties[0].items[*].kind"))
+        c.novelties(period, admin, """{"items":[{"kind":"VACACION_DIAS","quantity":10000,"reason":"Vacaciones"}]}""").andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-014-05 two open periods cannot take the same days`() {
+        val c = Company()
+        val admin = c.file("A-1", admin = true)
+        val november = c.open("MES", "2026-11")
+        val october = c.open("MES", "2026-10")
+        // To 2026-11-30 nine full months (11 250), to 2026-10-31 eight (10 000).
+        c.novelties(november, admin, """{"items":[{"kind":"VACACION_DIAS","quantity":4000,"reason":"Vacaciones"}]}""").andExpect(status().isOk)
+        c
+            .novelties(october, admin, """{"items":[{"kind":"VACACION_DIAS","quantity":6001,"reason":"Vacaciones"}]}""")
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].params.maximum").value(6000))
+        c.novelties(october, admin, """{"items":[{"kind":"VACACION_DIAS","quantity":6000,"reason":"Vacaciones"}]}""").andExpect(status().isOk)
+        // A period's own rows do not count against it when they are replaced: 11 250 less the 6 000 of October leaves 5 250.
+        c.novelties(november, admin, """{"items":[{"kind":"VACACION_DIAS","quantity":5250,"reason":"Vacaciones"}]}""").andExpect(status().isOk)
+        c
+            .novelties(november, admin, """{"items":[{"kind":"VACACION_DIAS","quantity":5251,"reason":"Vacaciones"}]}""")
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].params.maximum").value(5250))
+    }
+
+    @Test
     fun `TC-PRL-015-01 validated, the rows frozen`() {
         val c = Company()
         c.guard("G-1")

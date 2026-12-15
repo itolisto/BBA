@@ -62,6 +62,8 @@ internal data class PayrollSettingsResponse(
     val hourDivisor: Int,
     @field:Schema(allowableValues = ["QUINCENAL", "MENSUAL"])
     val defaultFrequency: PayFrequency,
+    @field:Schema(description = "T-PRL P4, N-44: the company's employer number at IGSS, 1 to 20 digits; null until the first change sets it")
+    val employerIgssNumber: String?,
     @field:Schema(description = "0 while the company never changed its settings (the defaults)")
     val version: Long,
     val updatedAt: Instant?,
@@ -73,6 +75,8 @@ internal data class PayrollSettingsRequest(
     val hourDivisor: Int,
     @field:Schema(allowableValues = ["QUINCENAL", "MENSUAL"])
     val defaultFrequency: PayFrequency,
+    @field:Schema(description = "1 to 20 digits, or null to clear it (the whole body replaces the settings)")
+    val employerIgssNumber: String?,
 )
 
 /**
@@ -115,6 +119,7 @@ internal class PayrollSettingsService(
                 "severance" to UNUSED_SEVERANCE_BP,
                 "vacation" to UNUSED_VACATION_BP,
                 "frequency" to values.defaultFrequency.name,
+                "igss" to values.employerIgssNumber,
                 "now" to now,
                 "user" to session.userId,
                 "tenant" to TenantContext.require(),
@@ -126,8 +131,8 @@ internal class PayrollSettingsService(
                 jdbc
                     .sql(
                         "INSERT INTO payroll_settings (id, tenant_id, hour_divisor, aguinaldo_bp, bono14_bp, severance_bp, vacation_bp, " +
-                            "default_frequency, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :divisor, " +
-                            ":aguinaldo, :bono14, :severance, :vacation, :frequency, :now, :user, :now, :user) " +
+                            "default_frequency, employer_igss_number, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, " +
+                            ":divisor, :aguinaldo, :bono14, :severance, :vacation, :frequency, :igss, :now, :user, :now, :user) " +
                             "ON CONFLICT (tenant_id) DO NOTHING",
                     ).params(params + ("id" to id))
                     .update()
@@ -136,7 +141,8 @@ internal class PayrollSettingsService(
             val updated =
                 jdbc
                     .sql(
-                        "UPDATE payroll_settings SET hour_divisor = :divisor, default_frequency = :frequency, updated_at = :now, " +
+                        "UPDATE payroll_settings SET hour_divisor = :divisor, default_frequency = :frequency, " +
+                            "employer_igss_number = :igss, updated_at = :now, " +
                             "updated_by = :user, version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version",
                     ).params(params.filterKeys { it !in RATE_PARAMS } + mapOf("id" to id, "version" to version))
                     .update()
@@ -155,18 +161,20 @@ internal class PayrollSettingsService(
         return checkNotNull(row(lock = null)).response
     }
 
-    private fun valuesOf(response: PayrollSettingsResponse) = PayrollSettingsRequest(response.hourDivisor, response.defaultFrequency)
+    private fun valuesOf(response: PayrollSettingsResponse) =
+        PayrollSettingsRequest(response.hourDivisor, response.defaultFrequency, response.employerIgssNumber)
 
     private fun auditMap(values: PayrollSettingsRequest) =
         mapOf(
             "hourDivisor" to values.hourDivisor,
             "defaultFrequency" to values.defaultFrequency.name,
+            "employerIgssNumber" to values.employerIgssNumber,
         )
 
     private fun row(lock: String?): Row? =
         jdbc
             .sql(
-                "SELECT id, hour_divisor, default_frequency, version, updated_at, updated_by FROM payroll_settings " +
+                "SELECT id, hour_divisor, default_frequency, employer_igss_number, version, updated_at, updated_by FROM payroll_settings " +
                     "WHERE tenant_id = :tenant" +
                     (lock?.let { " $it" } ?: ""),
             ).param("tenant", TenantContext.require())
@@ -176,6 +184,7 @@ internal class PayrollSettingsService(
                     PayrollSettingsResponse(
                         hourDivisor = rs.getInt("hour_divisor"),
                         defaultFrequency = PayFrequency.valueOf(rs.getString("default_frequency")),
+                        employerIgssNumber = rs.getString("employer_igss_number"),
                         version = rs.getLong("version"),
                         updatedAt = rs.instantOrNull("updated_at"),
                         updatedBy = rs.getObject("updated_by", UUID::class.java),
@@ -201,7 +210,7 @@ internal class PayrollSettingsService(
         private val RATE_PARAMS = setOf("aguinaldo", "bono14", "severance", "vacation")
 
         /** BR-PRL-025's default: 240 hours (30 x 8), paid by the fortnight. */
-        val DEFAULT = PayrollSettingsResponse(240, PayFrequency.QUINCENAL, 0, null, null)
+        val DEFAULT = PayrollSettingsResponse(240, PayFrequency.QUINCENAL, null, 0, null, null)
     }
 }
 
@@ -231,9 +240,11 @@ internal class PayrollSettingsController(
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<PayrollSettingsResponse> {
-        val fields = JsonBody.of(body, DIVISOR, FREQUENCY)
+        val fields = JsonBody.of(body, DIVISOR, FREQUENCY, EMPLOYER_IGSS)
         val divisor = fields.integer(DIVISOR, 1, PayrollSettingsService.MAX_DIVISOR)
         val frequencyText = fields.string(FREQUENCY, required = true, maxLength = MAX_CODE)
+        // T-PRL P4: 1 to 20 digits (TOO_LONG above 20 characters, INVALID_FORMAT otherwise); absent or null clears it.
+        val igss = fields.string(EMPLOYER_IGSS, required = false, maxLength = MAX_IGSS, pattern = IGSS_DIGITS)
         val frequency = frequencyText?.let { text -> PayFrequency.DEFAULTS.firstOrNull { it.name == text } }
         val extra =
             listOfNotNull(
@@ -253,6 +264,7 @@ internal class PayrollSettingsController(
             PayrollSettingsRequest(
                 checkNotNull(divisor).toInt(),
                 checkNotNull(frequency),
+                igss,
             )
         val saved = settings.set(version, values, session)
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(saved.version)).body(saved)
@@ -263,5 +275,8 @@ internal class PayrollSettingsController(
         const val DIVISOR = "hourDivisor"
         const val FREQUENCY = "defaultFrequency"
         const val MAX_CODE = 20
+        const val EMPLOYER_IGSS = "employerIgssNumber"
+        const val MAX_IGSS = 20
+        val IGSS_DIGITS = Regex("^[0-9]{1,20}$")
     }
 }

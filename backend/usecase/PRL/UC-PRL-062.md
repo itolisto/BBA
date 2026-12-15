@@ -17,7 +17,7 @@
 
 **Prototype:** V270's approval of an opening (L33843).
 
-**Implementation Status:** Designed 2026-12-15 (T-PRL P4 stage 1). Gap, to the orchestrator: no endpoint lists the pending openings of every employee, which "Autorizaciones" needs; until a use case adds one, the screen finds them through each file's UC-PRL-060.
+**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending). UC-PRL-073 now lists the pending openings of every employee.
 
 #### Main Success Scenario (Basic Flow)
 

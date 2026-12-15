@@ -864,10 +864,73 @@ class PayrollContributionApiTest : AbstractApiTest() {
         )
         val file = csv(c.reader.getWith("$reports/igss?month=2026-11", mapOf("Accept" to "text/csv")))
         assertEquals("\"Planilla de IGSS 2026-11\"", file[0])
-        assertEquals(4, file.size)
+        // T-PRL P4: the employer's number row follows the title (empty while unset).
+        assertTrue(file[1].startsWith("\"N"), file[1])
+        assertEquals(5, file.size)
         c.reader.get("$reports/igss?month=2026-13").expectError(400, "QUERY_PARAM_INVALID")
         c.reader.get("$reports/igss").expectError(400, "QUERY_PARAM_INVALID")
         c.payer.get("$reports/igss?month=2026-11").expectError(403, "AUTH_FORBIDDEN")
+    }
+
+    @Test
+    fun `TC-PRL-034-03 the employer's number`() {
+        val c = Company()
+        val other = Company()
+        c.approvedRun()
+        val settings = signedIn(c.tenant, PrlPermissions.READ, PrlPermissions.SETTINGS)
+        settings
+            .put(
+                "/api/v1/payroll/settings",
+                """{"hourDivisor":240,"defaultFrequency":"QUINCENAL","employerIgssNumber":"1234567"}""",
+                "\"${settings.get("/api/v1/payroll/settings").read<Int>("$.version")}\"",
+            ).andExpect(status().isOk)
+        assertEquals("1234567", c.reader.get("$reports/igss?month=2026-11").read<String>("$.employerIgssNumber"))
+        val file = csv(c.reader.getWith("$reports/igss?month=2026-11", mapOf("Accept" to "text/csv")))
+        assertTrue(file[1].contains("1234567"), file[1])
+        other.reader
+            .get("$reports/igss?month=2026-11")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.employerIgssNumber").doesNotExist())
+    }
+
+    @Test
+    fun `TC-PRL-033-02 the yearly page of one employee`() {
+        val c = Company()
+        c.approvedRun()
+        val file = c.query("SELECT id::text FROM payroll_employee WHERE tenant_id = '${c.tenant}'") { it.getString(1) }.single()
+        val book = c.reader.get("$reports/salary-book?year=2026&employeeId=$file").andExpect(status().isOk)
+        assertEquals(1, book.read<List<Any>>("$.employees").size)
+        assertEquals(12, book.read<List<Any>>("$.employees[0].months").size)
+        assertEquals((1..12).toList(), book.read<List<Int>>("$.employees[0].months[*].month"))
+        // The November fortnight: salary 200 114 less an absence of 13 341 plus the relief 10 006; overtime 5 003; the incentive bonus 12 500.
+        val november = "$.employees[0].months[10]"
+        assertEquals(196_779, book.read<Int>("$november.ordinary"))
+        assertEquals(5_003, book.read<Int>("$november.overtime"))
+        assertEquals(12_500, book.read<Int>("$november.incentive"))
+        assertEquals(214_282, book.read<Int>("$november.totalIncome"))
+        assertEquals(9_746, book.read<Int>("$november.igss"))
+        assertEquals(204_536, book.read<Int>("$november.net"))
+        assertEquals(204_536, book.read<Int>("$november.balance"))
+        assertEquals(0, book.read<Int>("$.employees[0].months[0].net"))
+        assertEquals(204_536, book.read<Int>("$.employees[0].yearTotals.net"))
+        assertEquals(0, book.read<Int>("$.employees[0].yearTotals.month"))
+        assertEquals("G-1", book.read<String>("$.employees[0].identity.code"))
+        assertTrue(book.read<String>("$.employees[0].identity.dpi").isNotBlank(), "the DPI of the partner, for the one file asked")
+        book.andExpect(jsonPath("$.employer.igssNumber").doesNotExist())
+    }
+
+    @Test
+    fun `TC-PRL-033-03 the page without employeeId, a bad id, another tenant`() {
+        val c = Company()
+        val other = Company()
+        c.approvedRun()
+        val alien = other.guardPeriod().let { other.query("SELECT id::text FROM payroll_employee") { r -> r.getString(1) }.single() }
+        c.reader
+            .get("$reports/salary-book?year=2026")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.employees[0].identity.dpi").doesNotExist())
+        c.reader.get("$reports/salary-book?year=2026&employeeId=abc").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/salary-book?year=2026&employeeId=$alien").expectError(404, "RESOURCE_NOT_FOUND")
     }
 
     @Test

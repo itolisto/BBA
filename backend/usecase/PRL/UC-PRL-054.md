@@ -17,7 +17,7 @@
 
 **Prototype:** V270's rejection of a pay change (L33672); ours carries a reason.
 
-**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web pending). `PayChangeService.reject`; `PayChangeApiTest` TC-PRL-054-01, -02, -03.
+**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/change-actions.ts` (a reason is asked); e2e TC-PRL-054-04). `PayChangeService.reject`; `PayChangeApiTest` TC-PRL-054-01, -02, -03.
 
 #### Main Success Scenario (Basic Flow)
 

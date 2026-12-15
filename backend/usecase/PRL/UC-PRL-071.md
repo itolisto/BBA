@@ -20,11 +20,11 @@ A role that names no account answers `PRL_SYSTEM_ACCOUNT_MISSING` (BR-COA-007). 
 
 **Postconditions (Success):** The application `PAGADA` with its entry; the bank account's `has_movements` set; the voucher claimed; an `audit_event` `payroll_benefit_application.pay` with the amount, the method and the entry.
 
-**Rules:** BR-PRL-050, BR-TRE-008, BR-TRE-011, BR-TRE-018, BR-NUM-001, BR-COA-007, BR-PRL-041
+**Rules:** BR-PRL-050, BR-SUP-023, BR-PAY-015, BR-TRE-008, BR-TRE-011, BR-TRE-018, BR-NUM-001, BR-COA-007, BR-PRL-041
 
 **Prototype:** V270's payment of an application (L33873: the payer is neither the proposer nor the approver).
 
-**Implementation Status:** Designed 2026-12-15 (T-PRL P4 stage 1).
+**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending). The checks run in the order of the flows: status, payer, date, bank details (transfer), bank account, balance, role, dimensions; the database proves the transfer's verified details too (`V20261214540000`).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -32,7 +32,7 @@ A role that names no account answers `PRL_SYSTEM_ACCOUNT_MISSING` (BR-COA-007). 
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/benefit-applications/{id}/payment` with `Idempotency-Key` and `{bankAccountId, date, method, reference}` |
 | 2 | System | Locks the application (it must be `AUTORIZADA`); checks the payer is neither the requester nor the approver |
-| 3 | System | Locks the bank account (shared, `markUsed`; active, GTQ); validates the date and the voucher |
+| 3 | System | For a transfer, locks the employee's partner record (`Employees.lockAll`) and checks its bank details are verified; locks the bank account (shared, `markUsed`; active, GTQ); validates the date and the voucher |
 | 4 | System | Checks the amount against the balance again; claims the bank reference |
 | 5 | System | Posts the entry EG (debit the benefit's `PROVISION_*` on the file's dimensions, credit the bank) |
 | 6 | System | Marks the application `PAGADA`; writes the audit event |
@@ -69,6 +69,12 @@ A role that names no account answers `PRL_SYSTEM_ACCOUNT_MISSING` (BR-COA-007). 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | `bankAccountId` not an account of the company (`REFERENCE_NOT_FOUND`), inactive (`REFERENCE_INACTIVE`) or not in GTQ (`NOT_ALLOWED_VALUE`); `date` before the application's date or after today (`OUT_OF_RANGE`); `method` not `TRANSFERENCIA` or `CHEQUE` (`NOT_ALLOWED_VALUE`); `reference` outside 3 to 40 characters for a transfer (`TOO_SHORT`, `TOO_LONG`) or not 1 to 20 digits for a cheque (`INVALID_FORMAT`); a field missing (`REQUIRED`); an unknown field (`UNKNOWN_FIELD`). `400`, nothing written |
+
+**E5b: Unverified bank details** (at Step 3) `PRL_BANK_NOT_VERIFIED` (BR-PRL-050, BR-SUP-023, BR-PAY-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `method` is `TRANSFERENCIA` and the employee's bank details are not verified (the partner's flag, which a change of the details clears): `422`, `params.employees` (the file's code); nothing is written; a `CHEQUE` needs no verified details |
 
 **E6: A bank reference in use** (at Step 4) `TRE_REFERENCE_DUPLICATE` (BR-TRE-018)
 
@@ -110,7 +116,7 @@ A role that names no account answers `PRL_SYSTEM_ACCOUNT_MISSING` (BR-COA-007). 
 
 The answer is UC-PRL-067's shape with `status` `PAGADA`, `paidBy`, `paidAt`, `bankAccountId` and `payment` `{ "method": "TRANSFERENCIA", "reference": "TR-0042", "date": "2027-03-03", "entryId": "0193…" }`.
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `PRL_BENEFIT_STATUS_INVALID` (409), `PRL_PAYER_NOT_INDEPENDENT` (422), `PRL_BENEFIT_BALANCE_EXCEEDED` (422), `PRL_SYSTEM_ACCOUNT_MISSING` (422), `PRL_EMPLOYEE_DIMENSION_MISSING` (422), `TRE_REFERENCE_DUPLICATE` (409), `JRN_PERIOD_CLOSED` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_FUTURE` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `PRL_BENEFIT_STATUS_INVALID` (409), `PRL_PAYER_NOT_INDEPENDENT` (422), `PRL_BANK_NOT_VERIFIED` (422), `PRL_BENEFIT_BALANCE_EXCEEDED` (422), `PRL_SYSTEM_ACCOUNT_MISSING` (422), `PRL_EMPLOYEE_DIMENSION_MISSING` (422), `TRE_REFERENCE_DUPLICATE` (409), `JRN_PERIOD_CLOSED` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_FUTURE` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
 
 #### Test Cases
 
@@ -127,5 +133,6 @@ The answer is UC-PRL-067's shape with `status` `PAGADA`, `paidBy`, `paidAt`, `ba
 | TC-PRL-071-09 | The database keeps the posting | Owner SQL | Mark an application `PAGADA` with another document's entry, with the wrong debit role, with a bank line other than the bank account's ledger account, or with an amount other than the entry's | Refused each | The deferred check's own text; nothing commits | api |
 | TC-PRL-071-10 | No permission, another tenant | A user with `payroll_change.approve` only; an application of company B | Pay each | `403`, `404` | `params.permission` `payroll.pay`; `RESOURCE_NOT_FOUND` | api |
 | TC-PRL-071-11 | On screen | Treasury; an authorised application | "Pagar": the bank, the date, the reference | The application "Pagada"; out of the queue | | e2e |
+| TC-PRL-071-12 | Unverified bank details | A file whose partner record has no verified bank details; an `AUTORIZADA` application | Pay by transfer; pay by cheque | `422`, `201` | `PRL_BANK_NOT_VERIFIED` with `params.employees` the file's code; no entry for the refusal; the cheque pays | api |
 
 ---

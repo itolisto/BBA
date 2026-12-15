@@ -93,7 +93,11 @@ internal enum class PrlErrorCode(
     /** BR-PRL-040 (T-PRL P1): the closer of a run prepared or approved it; `params.role` (`PREPARER`, `APPROVER`). */
     PRL_CLOSER_NOT_INDEPENDENT(422),
 
-    /** BR-PRL-040 (T-PRL P1): the payer of a run prepared, reviewed, approved or closed it; `params.role` (`PREPARER`, `REVIEWER`, `APPROVER`, `CLOSER`). */
+    /**
+     * BR-PRL-040 (T-PRL P1): the payer of a run prepared, reviewed, approved or closed it; `params.role` (`PREPARER`, `REVIEWER`,
+     * `APPROVER`, `CLOSER`). BR-PRL-050 (T-PRL P4): the payer of a benefit application requested or approved it; `params.role`
+     * (`PROPOSER`, `APPROVER`).
+     */
     PRL_PAYER_NOT_INDEPENDENT(422),
 
     /** BR-PRL-021 (T-PRL P2): the payment of an `ANTICIPO` run is not voided while a live settlement of its month nets the advance; `params.run` (the settlement's id). */
@@ -134,6 +138,21 @@ internal enum class PrlErrorCode(
 
     /** BR-PRL-046 (T-PRL P3): the instalment of a loan is outside the principal's 24th to 5th; `params.minimum`, `params.maximum` (cents). */
     PRL_LOAN_INSTALMENT_INVALID(422),
+
+    /** BR-PRL-048 (T-PRL P4): a live (`PENDIENTE` or `APROBADO`) opening exists for the benefit and cycle; `params.opening` (its id). */
+    PRL_OPENING_EXISTS(409),
+
+    /** BR-PRL-048, BR-PRL-050 (T-PRL P4): the opening or the application is not in the status the action needs; `params.status`. */
+    PRL_BENEFIT_STATUS_INVALID(409),
+
+    /**
+     * BR-PRL-050 (T-PRL P4): the amount exceeds the cycle's balance less its other `AUTORIZADA` applications;
+     * `params.available`, `params.requested` (cents).
+     */
+    PRL_BENEFIT_BALANCE_EXCEEDED(422),
+
+    /** BR-PRL-050, BR-PRL-036 (T-PRL P4): a 20h run nets the paid application, so it is not voided; `params.run` (the run's id). */
+    PRL_APPLICATION_NETTED(409),
     ;
 
     override val code: String get() = name

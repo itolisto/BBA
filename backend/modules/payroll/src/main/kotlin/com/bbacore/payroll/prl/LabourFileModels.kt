@@ -47,6 +47,16 @@ internal enum class FileField(
     BUSINESS_LINE("businessLineId", "business_line_id", false),
     PROJECT("projectId", "project_id", false),
     PAYMENT_METHOD("paymentMethod", "payment_method", true),
+
+    // T-PRL P4 (N-44, BR-PRL-019): the file's own data, V270's folio and the salary book's page; all optional.
+    ADDRESS("address", "address", false),
+    PHONE("phone", "phone", false),
+    DEPARTMENT("department", "department", false),
+    SECTION("section", "section", false),
+    LICENCE_NUMBER("licenceNumber", "licence_number", false),
+    BIRTH_DATE("birthDate", "birth_date", false),
+    GENDER("gender", "gender", false),
+    NATIONALITY("nationality", "nationality", false),
 }
 
 /** A file's values by field: enums as their names, dates as [LocalDate], ids as [UUID], the weekday as [Int]. */
@@ -101,13 +111,21 @@ internal data class SalaryItem(
     val changeId: UUID?,
 )
 
-/** BR-PRL-011: vacation days in thousandths. */
+/** BR-PRL-049 (T-PRL P4; BR-PRL-011 before): vacation days in thousandths. */
 internal data class VacationBalance(
-    @field:Schema(description = "15 days per completed year of service, in thousandths")
+    @field:Schema(description = "The days accrued, 1.25 for each full month of each cycle up to 15 a cycle, plus the approved openings' days")
     val earned: Long,
-    @field:Schema(description = "The file's `VACACION_DIAS` novedades, in thousandths (from slice 20c)")
+    @field:Schema(description = "The `VACACION` lines of the closed runs and the `VACACION_DIAS` novedades not yet in one, in thousandths")
     val taken: Long,
     val balance: Long,
+)
+
+/** T-PRL P4, UC-PRL-005: the link to the file's benefit accounts (UC-PRL-060) with what waits for a decision. */
+internal data class BenefitsLink(
+    @field:Schema(description = "UC-PRL-060's endpoint for this file")
+    val href: String,
+    val pendingOpenings: Long,
+    val pendingApplications: Long,
 )
 
 /** UC-PRL-005, UC-PRL-006, UC-PRL-009: a labour file whole. */
@@ -132,6 +150,22 @@ internal data class LabourFileResponse(
     val projectId: UUID?,
     @field:Schema(description = "How the employee is paid, read when a run is paid (UC-PRL-026)")
     val paymentMethod: PaymentMethod,
+    @field:Schema(description = "T-PRL P4: 1 to 200 characters; null while empty")
+    val address: String?,
+    @field:Schema(description = "T-PRL P4: 1 to 30 characters")
+    val phone: String?,
+    @field:Schema(description = "T-PRL P4: a text (1 to 80), not a dimension")
+    val department: String?,
+    @field:Schema(description = "T-PRL P4: a text (1 to 80), not a dimension")
+    val section: String?,
+    @field:Schema(description = "T-PRL P4: 1 to 30 characters")
+    val licenceNumber: String?,
+    @field:Schema(description = "T-PRL P4: from 1900-01-01 and before `hireDate`")
+    val birthDate: LocalDate?,
+    @field:Schema(description = "T-PRL P4: 1 to 20 characters")
+    val gender: String?,
+    @field:Schema(description = "T-PRL P4: 1 to 60 characters")
+    val nationality: String?,
     val status: FileStatus,
     @field:Schema(description = "Cents a month in force today in Guatemala; null while the first salary starts later")
     val salaryInForce: Long?,
@@ -148,6 +182,8 @@ internal data class LabourFileResponse(
     val loans: List<LoanResponse>,
     @field:Schema(description = "T-PRL P3, UC-PRL-057: how many staff documents of the file are `PENDIENTE`")
     val pendingDocuments: Long,
+    @field:Schema(description = "T-PRL P4, UC-PRL-005: the file's benefit accounts (UC-PRL-060)")
+    val benefits: BenefitsLink,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID?,
@@ -194,6 +230,14 @@ internal data class LabourFileRequest(
     val projectId: UUID?,
     @field:Schema(description = "`TRANSFERENCIA` (the default) or `CHEQUE`")
     val paymentMethod: PaymentMethod?,
+    val address: String?,
+    val phone: String?,
+    val department: String?,
+    val section: String?,
+    val licenceNumber: String?,
+    val birthDate: LocalDate?,
+    val gender: String?,
+    val nationality: String?,
     @field:Schema(description = "Cents a month, 1 to 100 000 000")
     val monthlySalary: Long,
     @field:Schema(description = "On or after `hireDate`; `hireDate` when absent")
@@ -217,6 +261,14 @@ internal data class LabourFilePatch(
     val projectId: UUID?,
     @field:Schema(description = "`TRANSFERENCIA` or `CHEQUE`; never null")
     val paymentMethod: PaymentMethod?,
+    val address: String?,
+    val phone: String?,
+    val department: String?,
+    val section: String?,
+    val licenceNumber: String?,
+    val birthDate: LocalDate?,
+    val gender: String?,
+    val nationality: String?,
 )
 
 /** UC-PRL-009's body. */

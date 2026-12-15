@@ -61,6 +61,7 @@ internal class Computation(
                 PayrollCalculator.INCENTIVO_PRODUCTIVIDAD,
                 PayrollCalculator.AGUINALDO_PAGO,
                 PayrollCalculator.BONO14_PAGO,
+                PayrollCalculator.APLICACION_NETEADA,
                 "AJUSTE",
                 PayrollCalculator.ANTICIPO,
             )
@@ -97,6 +98,7 @@ internal class Computation(
                 PayrollCalculator.INCENTIVO_PRODUCTIVIDAD,
                 PayrollCalculator.AGUINALDO_PAGO,
                 PayrollCalculator.BONO14_PAGO,
+                PayrollCalculator.APLICACION_NETEADA,
                 "AJUSTE",
                 PayrollCalculator.ANTICIPO,
                 PayrollCalculator.IGSS_LABORAL,
@@ -129,6 +131,7 @@ internal class PayrollRunComputation(
     private val settings: PayrollSettingsService,
     private val storeCredit: StoreCreditDeductions,
     private val documents: StaffDocumentService,
+    private val benefitReads: BenefitRunReads,
 ) {
     private class FileRow(
         val id: UUID,
@@ -391,6 +394,12 @@ internal class PayrollRunComputation(
         val missing = mutableSetOf<String>()
         val year = LocalDate.of(end.year, 1, 1) to LocalDate.of(end.year, 12, 31)
         val standing = standing(ids, kind, year, end, selfRun)
+        // T-PRL P4 (BR-PRL-048, BR-PRL-050): the approved openings count in the provision held; a FULL or SECOND_HALF run nets the cycle's
+        // PAGADA applications that no run has netted, read FOR SHARE in id order after the files (the close reads them again).
+        val cycle = PayrollBenefits.windowStart(end)
+        val openings = benefitReads.openings(ids, kind, cycle)
+        val applications = if (effective == AguinaldoPart.FIRST_HALF) emptyMap() else benefitReads.paidApplications(ids, kind, cycle)
+        val belowZero = sortedSetOf<String>()
         val payConcept = if (aguinaldo) PayrollCalculator.AGUINALDO_PAGO else PayrollCalculator.BONO14_PAGO
         val provisionConcept = if (aguinaldo) PayrollCalculator.PROVISION_AGUINALDO else PayrollCalculator.PROVISION_BONO14
         val rows = mutableListOf<RunLineRow>()
@@ -421,7 +430,10 @@ internal class PayrollRunComputation(
                 }
                 continue
             }
-            val short = PayrollBenefits.shortfall(payment, state.provisionAccrued - state.provisionDrawn)
+            val held = (openings[file.id] ?: 0) + state.provisionAccrued - state.provisionDrawn
+            val short = PayrollBenefits.shortfall(payment, held)
+            val applied = applications[file.id] ?: 0
+            if (applied > payment) belowZero += file.code
 
             fun row(
                 concept: String,
@@ -438,9 +450,12 @@ internal class PayrollRunComputation(
             )
             if (file.costCentreId == null || file.businessLineId == null) missing += file.code
             rows += row(payConcept, payment)
+            if (applied > 0) rows += row(PayrollCalculator.APLICACION_NETEADA, -applied)
             if (short > 0) rows += row(provisionConcept, short)
         }
         refuseMissingDimensions(missing) // BR-PRL-041
+        // UC-PRL-017 E10 (BR-PRL-036): the applications above what the run pays the employee refuse the run, naming the files.
+        if (belowZero.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_NET_NEGATIVE, mapOf("employees" to belowZero.toList()))
         return Computation(
             rows,
             used

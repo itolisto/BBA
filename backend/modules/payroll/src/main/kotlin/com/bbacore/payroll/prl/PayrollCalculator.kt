@@ -167,6 +167,12 @@ internal object PayrollCalculator {
     /** T-PRL P3 (BR-PRL-046): the association fee, a positive deduction. */
     const val CUOTA_ASOCIACION = "CUOTA_ASOCIACION"
 
+    /**
+     * T-PRL P4 (BR-PRL-036, BR-PRL-050): what a 20h run nets of the employee's `PAGADA` applications, a negative earning of -A beside the
+     * payment line S, so that gross and net are S - A.
+     */
+    const val APLICACION_NETEADA = "APLICACION_NETEADA"
+
     private const val MONTH_DAYS = 30L
     private const val QUINCENA_DAYS = 15L
     private const val THOUSAND = 1_000L

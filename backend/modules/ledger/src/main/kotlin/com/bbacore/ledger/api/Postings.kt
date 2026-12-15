@@ -209,6 +209,13 @@ enum class DocumentType(
     PAYROLL_CONTRIBUTION_PAYMENT(PostingOrigin.PAYROLL),
 
     /**
+     * A benefit application paid in cash (UC-PRL-071, BR-PRL-050; T-PRL P4): its own entry `EG`, a debit of the benefit's provision
+     * account on the employee's branch, cost centre and business line and a credit of the bank's ledger account for the amount with no
+     * dimension; the document is the application. Voided by UC-PRL-072. The proof is the migration `prl_benefit_posting`.
+     */
+    PAYROLL_BENEFIT_PAYMENT(PostingOrigin.PAYROLL),
+
+    /**
      * A customer's approved regularisation note (UC-SAL-030, slice 15c): its entry `AJ`, a cargo's debit of the customer's receivables
      * and credit of the counter account, an abono's debit of the counter account and credit, per application, of the receivables its
      * target's entry debited, copying those lines (BR-SAL-036, BR-JRN-016 as widened; the proof is the migration

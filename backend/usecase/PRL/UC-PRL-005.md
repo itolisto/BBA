@@ -19,7 +19,7 @@
 
 **Rules:** BR-PRL-019, BR-PRL-011, BR-PRL-042, BR-PRL-043, BR-PRL-046, BR-PRL-047, BR-PRL-049, BR-PRL-048
 
-**Implementation Status:** Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending; `LabourFileService.responseOf` reads `pendingChange`, `concepts`, `loans`, `pendingDocuments` and `changeId` on each salary; TC-PRL-005-04 and TC-PRL-005-05 (the database keeps salaries, moved from TC-PRL-007-04) in `PayChangeApiTest` and `LabourFileApiTest`); as built before it: built (backend and web, slice 20a, 2026-12-11).
+**Implementation Status:** Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: the tabs "Cambios de pago", "Préstamos" and "Documentos" of `files/file-page.ts`; `LabourFileService.responseOf` reads `pendingChange`, `concepts`, `loans`, `pendingDocuments` and `changeId` on each salary; TC-PRL-005-04 and TC-PRL-005-05 (the database keeps salaries, moved from TC-PRL-007-04) in `PayChangeApiTest` and `LabourFileApiTest`); as built before it: built (backend and web, slice 20a, 2026-12-11).
 
 **Implementation Status (T-PRL P4):** Revised, designed 2026-12-15 (T-PRL P4 stage 1), not built: the extra fields, `benefits` and the vacation block under BR-PRL-049. TC-PRL-005-01 changes: its `vacation.earned` of 15 000 becomes 22 500 under the accrual (a full first cycle and six months of the second).
 

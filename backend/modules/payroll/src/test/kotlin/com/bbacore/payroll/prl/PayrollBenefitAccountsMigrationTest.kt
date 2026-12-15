@@ -25,6 +25,7 @@ class PayrollBenefitAccountsMigrationTest {
         val recorder: UUID = UUID.randomUUID(),
         val approver: UUID = UUID.randomUUID(),
         val payer: UUID = UUID.randomUUID(),
+        val partner: UUID = UUID.randomUUID(),
     )
 
     @Test
@@ -201,6 +202,39 @@ class PayrollBenefitAccountsMigrationTest {
     }
 
     @Test
+    fun `P4 db - a transfer is paid to verified bank details only, a cheque needs none`() {
+        val co = company()
+        PostgresTestContainer.superuserConnection(url).use { db ->
+            val id = application(db, co)
+            assertNull(approveApplication(db, id, co.approver))
+            // The flag of the employee's partner record is cleared (a change of the bank details clears it).
+            clearVerification(co)
+            val refused = pay(db, co, id, co.payer, co.bank)
+            assertTrue(refused!!.contains("no verified bank details"), "a transfer to unverified details is refused: $refused")
+            assertEquals("AUTORIZADA", db.strings("SELECT status FROM payroll_benefit_application WHERE id = '$id'").single())
+            // A cheque goes to anyone.
+            assertNull(pay(db, co, id, co.payer, co.bank, kind = "CHEQUE", reference = "004521"))
+            assertEquals("PAGADA", db.strings("SELECT status FROM payroll_benefit_application WHERE id = '$id'").single())
+            // Verified details are paid a transfer (the other company's file is verified).
+            val verified = company()
+            val other = application(db, verified)
+            assertNull(approveApplication(db, other, verified.approver))
+            assertNull(pay(db, verified, other, verified.payer, verified.bank))
+        }
+    }
+
+    private fun clearVerification(co: Company) {
+        PostgresTestContainer.superuserConnection(url).use { owner ->
+            owner.autoCommit = false
+            owner.run("SET LOCAL session_replication_role = replica")
+            owner.run(
+                "UPDATE employee SET bank_verified = false, bank_verified_by = NULL, bank_verified_at = NULL WHERE id = '${co.partner}'",
+            )
+            owner.commit()
+        }
+    }
+
+    @Test
     fun `P4 db - each table is isolated by tenant and the application role has the columns it needs`() {
         val one = company()
         val two = company()
@@ -312,11 +346,20 @@ class PayrollBenefitAccountsMigrationTest {
             db.run("INSERT INTO tenant (id, name) VALUES ('${c.tenant}', 'Prueba P4')")
             db.run(
                 "INSERT INTO payroll_employee (id, tenant_id, employee_id, employee_code, scheme, frequency, position, hire_date, " +
-                    "work_centre, activity, branch_id, status, created_by) VALUES ('${c.file}', '${c.tenant}', '${UUID.randomUUID()}', " +
+                    "work_centre, activity, branch_id, status, created_by) VALUES ('${c.file}', '${c.tenant}', '${c.partner}', " +
                     "'T-0001', 'SALARIO_FIJO', 'MENSUAL', 'Analista', DATE '$hire', 'CE1', 'NO_AGRICOLA', " +
                     "'${UUID.randomUUID()}', 'ACTIVO', " +
                     "'${c.recorder}')",
             )
+            db.run(
+                "INSERT INTO employee (id, tenant_id, code, name, cui, status, bank_name, bank_account_type, bank_account_number, " +
+                    "bank_details_set_by, bank_details_set_at, bank_verified, bank_verified_by, bank_verified_at) VALUES " +
+                    "('${c.partner}', '${c.tenant}', 'EMP-2026-000001', 'Colaborador demo', '3900000000001', 'ACTIVO', 'Banco Demo', " +
+                    "'MONETARIA', '00123456', '${c.recorder}', now(), true, '${c.approver}', now())",
+            )
+            for (role in listOf("PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE")) {
+                db.run("INSERT INTO system_account (tenant_id, role, account_id) VALUES ('${c.tenant}', '$role', '${UUID.randomUUID()}')")
+            }
             for ((bank, active) in listOf(c.bank to true, c.idleBank to false)) {
                 db.run(
                     "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id, active) " +
@@ -495,17 +538,33 @@ class PayrollBenefitAccountsMigrationTest {
         id: UUID,
         by: UUID,
         bank: UUID,
+        kind: String = "TRANSFERENCIA",
+        reference: String = "TRF-0001",
     ): String? {
         val entry = id
-        entry(co, entry, id)
-        return db.refused(
-            update(
-                "payroll_benefit_application",
-                id,
-                "status = 'PAGADA', paid_by = '$by', paid_at = now(), bank_account_id = '$bank', payment_kind = 'TRANSFERENCIA', " +
-                    "payment_reference = 'TRF-0001', payment_date = DATE '2026-12-11', entry_id = '$entry', updated_by = '$by'",
-            ),
-        )
+        entry(co, entry, id, bank)
+        val refused =
+            db.refused(
+                update(
+                    "payroll_benefit_application",
+                    id,
+                    "status = 'PAGADA', paid_by = '$by', paid_at = now(), bank_account_id = '$bank', payment_kind = '$kind', " +
+                        "payment_reference = '$reference', payment_date = DATE '2026-12-11', entry_id = '$entry', updated_by = '$by'",
+                ),
+            )
+        // A refused payment leaves no entry naming the application (the ledger posts and the application follows in one transaction).
+        if (refused != null) dropEntry(entry)
+        return refused
+    }
+
+    private fun dropEntry(id: UUID) {
+        PostgresTestContainer.superuserConnection(url).use { owner ->
+            owner.autoCommit = false
+            owner.run("SET LOCAL session_replication_role = replica")
+            owner.run("DELETE FROM journal_entry_line WHERE entry_id = '$id'")
+            owner.run("DELETE FROM journal_entry WHERE id = '$id'")
+            owner.commit()
+        }
     }
 
     private fun paidApplication(
@@ -520,17 +579,39 @@ class PayrollBenefitAccountsMigrationTest {
         return id
     }
 
+    /** The void of a paid application: its entry is voided first, as the ledger does, then the application follows (the agreement). */
     private fun voidApplication(
         db: Connection,
         id: UUID,
         by: UUID,
-    ) = db.refused(
-        update(
-            "payroll_benefit_application",
-            id,
-            "status = 'ANULADA', voided_by = '$by', voided_at = now(), void_reason = 'Error', updated_by = '$by'",
-        ),
-    )
+    ): String? {
+        PostgresTestContainer.superuserConnection(url).use { owner ->
+            owner.autoCommit = false
+            owner.run("SET LOCAL session_replication_role = replica")
+            owner.run("UPDATE journal_entry SET status = 'VOIDED' WHERE id = (SELECT entry_id FROM payroll_benefit_application WHERE id = '$id')")
+            owner.commit()
+        }
+        val refused =
+            db.refused(
+                update(
+                    "payroll_benefit_application",
+                    id,
+                    "status = 'ANULADA', voided_by = '$by', voided_at = now(), void_reason = 'Error', updated_by = '$by'",
+                ),
+            )
+        if (refused != null) {
+            PostgresTestContainer.superuserConnection(url).use { owner ->
+                owner.autoCommit = false
+                owner.run("SET LOCAL session_replication_role = replica")
+                owner.run(
+                    "UPDATE journal_entry SET status = 'POSTED' WHERE id = (SELECT entry_id FROM payroll_benefit_application " +
+                        "WHERE id = '$id' AND status = 'PAGADA')",
+                )
+                owner.commit()
+            }
+        }
+        return refused
+    }
 
     private fun net(
         db: Connection,
@@ -538,11 +619,15 @@ class PayrollBenefitAccountsMigrationTest {
         run: UUID?,
     ) = db.refused(update("payroll_benefit_application", id, "netted_run_id = ${run?.let { "'$it'" } ?: "NULL"}"))
 
-    /** The entry of an application's payment, as the ledger holds one: a bare row (the agreement is the posting stage's). */
+    /**
+     * The entry of an application's payment, as the ledger holds one: its row and its two lines (the bank's credit and the provision's
+     * debit on the file's branch), the agreement of `V20261214540100__prl_benefit_posting` that the application's commit proves.
+     */
     private fun entry(
         co: Company,
         id: UUID,
         document: UUID,
+        bank: UUID = co.bank,
     ) {
         PostgresTestContainer.superuserConnection(url).use { db ->
             db.autoCommit = false
@@ -556,6 +641,19 @@ class PayrollBenefitAccountsMigrationTest {
                     "'${UUID.randomUUID()}', 'Pago de prestacion', 'POSTED', 'GTQ', 50000, 2, now(), '${co.payer}', now(), " +
                     "'${co.payer}', " +
                     "'PAYROLL_BENEFIT_PAYMENT', '$document', 'MAIN', DATE '2026-12-11', ${(1..900000).random()}) ON CONFLICT DO NOTHING",
+            )
+            db.run(
+                "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, branch_id) " +
+                    "SELECT '${co.tenant}', '$id', 1, s.account_id, 50000, 0, f.branch_id FROM payroll_benefit_application a " +
+                    "JOIN payroll_employee f ON f.tenant_id = a.tenant_id AND f.id = a.payroll_employee_id " +
+                    "JOIN system_account s ON s.tenant_id = a.tenant_id AND s.role = CASE a.benefit WHEN 'AGUINALDO' THEN " +
+                    "'PROVISION_AGUINALDO' WHEN 'BONO14' THEN 'PROVISION_BONO14' ELSE 'PROVISION_SEVERANCE' END " +
+                    "WHERE a.id = '$document' ON CONFLICT DO NOTHING",
+            )
+            db.run(
+                "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) " +
+                    "SELECT '${co.tenant}', '$id', 2, b.ledger_account_id, 0, 50000 FROM bank_account b " +
+                    "WHERE b.id = '$bank' ON CONFLICT DO NOTHING",
             )
             db.commit()
         }

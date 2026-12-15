@@ -21,7 +21,7 @@
 
 **Prototype:** V270's request (L33840-33893): the benefit, the amount, the date and the reference; "cash" for every benefit but vacation (L33869); the date is no longer bound to the sample month (L33843).
 
-**Implementation Status:** Designed 2026-12-15 (T-PRL P4 stage 1).
+**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending).
 
 #### Main Success Scenario (Basic Flow)
 

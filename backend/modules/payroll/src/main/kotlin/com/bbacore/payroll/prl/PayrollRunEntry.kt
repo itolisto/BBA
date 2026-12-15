@@ -163,6 +163,7 @@ internal object PayrollRunEntry {
     fun build(
         sums: List<ConceptSum>,
         receivables: List<AppliedDeduction>? = null,
+        kind: RunKind? = null,
     ): List<EntryGroup> {
         val totals = LinkedHashMap<Key, Long>()
 
@@ -173,6 +174,12 @@ internal object PayrollRunEntry {
             totals[key] = (totals[key] ?: 0L) + amount
         }
         for (sum in sums) {
+            if (sum.concept == PayrollCalculator.APLICACION_NETEADA) {
+                // T-PRL P4 (BR-PRL-036): the application netted (-A) takes from the debit of the payment line on the same role and
+                // dimensions, so the benefit's provision is debited S - A and the net on SALARIES_PAYABLE is S - A.
+                val role = if (kind == RunKind.BONO14) "PROVISION_BONO14" else "PROVISION_AGUINALDO"
+                add(Key(role, false, sum.branchId, sum.costCentreId, sum.businessLineId, sum.projectId), sum.amount)
+            }
             DEBIT_ROLE[sum.concept]?.let { role ->
                 add(Key(role, false, sum.branchId, sum.costCentreId, sum.businessLineId, sum.projectId), sum.amount)
             }

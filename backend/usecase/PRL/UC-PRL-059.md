@@ -17,7 +17,7 @@
 
 **Prototype:** V270's rejection of a staff document (N-40).
 
-**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web pending). `StaffDocumentService.reject`; `PayChangeApiTest` TC-PRL-059-01, -02, -04; TC-PRL-059-03 is TC-PRL-058-04's way out.
+**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/change-actions.ts`; e2e TC-PRL-059-05). `StaffDocumentService.reject`; `PayChangeApiTest` TC-PRL-059-01, -02, -04; TC-PRL-059-03 is TC-PRL-058-04's way out.
 
 #### Main Success Scenario (Basic Flow)
 

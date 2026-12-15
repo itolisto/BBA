@@ -225,7 +225,106 @@ class LabourFileApiTest : AbstractApiTest() {
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.hireDate").value("2024-03-01"))
             .andExpect(jsonPath("$.salaries[0].validFrom").value("2026-01-01"))
-            .andExpect(jsonPath("$.vacation.earned").value(30000))
+            // T-PRL P4 (BR-PRL-049): two full cycles of 15 000 and three months of the third at 1 250 a month (hired 2024-03-01, today 2026-07-01).
+            .andExpect(jsonPath("$.vacation.earned").value(33750))
+    }
+
+    private val extra =
+        """"address":"Zona 1, Ciudad de Guatemala","phone":"5555-0000","department":"Operaciones","section":"Seguridad",""" +
+            """"licenceNumber":"L-123456","birthDate":"1990-05-17","gender":"F","nationality":"Guatemalteca""""
+
+    @Test
+    fun `TC-PRL-003-10 the extra fields`() {
+        val c = Company()
+        val full =
+            c
+                .open(c.body(c.partner(), "G-1", extra))
+                .andExpect(status().isCreated)
+                .andExpect(jsonPath("$.address").value("Zona 1, Ciudad de Guatemala"))
+                .andExpect(jsonPath("$.phone").value("5555-0000"))
+                .andExpect(jsonPath("$.department").value("Operaciones"))
+                .andExpect(jsonPath("$.section").value("Seguridad"))
+                .andExpect(jsonPath("$.licenceNumber").value("L-123456"))
+                .andExpect(jsonPath("$.birthDate").value("1990-05-17"))
+                .andExpect(jsonPath("$.gender").value("F"))
+                .andExpect(jsonPath("$.nationality").value("Guatemalteca"))
+        assertTrue(full.read<String>("$.id").isNotBlank())
+        c
+            .open(c.body(c.partner(), "G-2"))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.address").doesNotExist())
+            .andExpect(jsonPath("$.birthDate").doesNotExist())
+        val sameDay = c.open(c.body(c.partner(), "G-3", """"birthDate":"2026-02-01"""")).expectError(400, "VALIDATION_FAILED")
+        assertEquals(setOf("birthDate" to "OUT_OF_RANGE"), sameDay.errors())
+        assertEquals(
+            setOf("birthDate" to "OUT_OF_RANGE"),
+            c.open(c.body(c.partner(), "G-4", """"birthDate":"1899-12-31"""")).expectError(400, "VALIDATION_FAILED").errors(),
+        )
+        assertEquals(
+            setOf("address" to "TOO_LONG"),
+            c.open(c.body(c.partner(), "G-5", """"address":"${"a".repeat(201)}"""")).expectError(400, "VALIDATION_FAILED").errors(),
+        )
+        assertEquals(
+            setOf("phone" to "INVALID_FORMAT"),
+            c.open(c.body(c.partner(), "G-6", """"phone":"55\u00075"""")).expectError(400, "VALIDATION_FAILED").errors(),
+        )
+        assertTrue(auditEvents(c.tenant, "payroll_employee.create").first().after!!.contains("Operaciones"))
+    }
+
+    @Test
+    fun `TC-PRL-005-07 the vacation accrual counts full months`() {
+        val c = Company()
+        val id = c.file("G-1", hire = "2026-03-15")
+        // 2026-03-15 to 2026-09-14 is five full months: 6 250; the day after adds the sixth.
+        clock.setTo(Instant.parse("2026-09-14T18:00:00Z"))
+        c.hr.get("$path/$id").andExpect(jsonPath("$.vacation.earned").value(6250)).andExpect(jsonPath("$.vacation.taken").value(0))
+        clock.setTo(Instant.parse("2026-09-15T18:00:00Z"))
+        c.hr.get("$path/$id").andExpect(jsonPath("$.vacation.earned").value(7500)).andExpect(jsonPath("$.vacation.balance").value(7500))
+    }
+
+    @Test
+    fun `TC-PRL-005-06 the extra fields and the benefits link`() {
+        val c = Company()
+        val full = c.file("G-1", extra = extra)
+        c.hr
+            .get("$path/$full")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.licenceNumber").value("L-123456"))
+            .andExpect(jsonPath("$.benefits.href").value("$path/$full/benefits"))
+            .andExpect(jsonPath("$.benefits.pendingOpenings").value(0))
+            .andExpect(jsonPath("$.benefits.pendingApplications").value(0))
+        val bare = c.file("G-2")
+        c.hr.get("$path/$bare").andExpect(jsonPath("$.address").doesNotExist()).andExpect(jsonPath("$.nationality").doesNotExist())
+    }
+
+    @Test
+    fun `TC-PRL-006-08 the extra fields change, clear and refuse`() {
+        val c = Company()
+        val id = c.file("G-1")
+        c.hr
+            .patch("$path/$id", """{"address":"Zona 10","birthDate":"2026-01-15"}""", "\"1\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.version").value(2))
+            .andExpect(jsonPath("$.address").value("Zona 10"))
+            .andExpect(jsonPath("$.birthDate").value("2026-01-15"))
+        c.hr
+            .patch("$path/$id", """{"address":null}""", "\"2\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.version").value(3))
+            .andExpect(jsonPath("$.address").doesNotExist())
+        // A hire date on or before the birth date is refused.
+        assertEquals(
+            setOf("hireDate" to "OUT_OF_RANGE"),
+            c.hr.patch("$path/$id", """{"hireDate":"2026-01-15"}""", "\"3\"").expectError(400, "VALIDATION_FAILED").errors(),
+        )
+        assertEquals(
+            setOf("licenceNumber" to "TOO_LONG"),
+            c.hr
+                .patch("$path/$id", """{"licenceNumber":"${"L".repeat(31)}"}""", "\"3\"")
+                .expectError(400, "VALIDATION_FAILED")
+                .errors(),
+        )
+        assertEquals(2, auditEvents(c.tenant, "payroll_employee.update").size)
     }
 
     @Test
@@ -326,8 +425,9 @@ class LabourFileApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.salaries[0].validFrom").value("2026-06-01"))
             .andExpect(jsonPath("$.salaries[1].validFrom").value("2026-01-01"))
             .andExpect(jsonPath("$.salaryInForce").value(450000))
-            .andExpect(jsonPath("$.vacation.earned").value(15000))
-            .andExpect(jsonPath("$.vacation.balance").value(15000))
+            // T-PRL P4: a full first cycle (15 000) and six months of the second (7 500).
+            .andExpect(jsonPath("$.vacation.earned").value(22500))
+            .andExpect(jsonPath("$.vacation.balance").value(22500))
     }
 
     @Test

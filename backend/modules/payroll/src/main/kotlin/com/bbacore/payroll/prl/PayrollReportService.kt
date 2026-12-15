@@ -3,6 +3,9 @@ package com.bbacore.payroll.prl
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.org.api.CompanyProfile
+import com.bbacore.org.api.DimensionKind
+import com.bbacore.org.api.Dimensions
 import com.bbacore.partners.api.Employees
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
@@ -10,6 +13,7 @@ import com.bbacore.platform.api.export.Csv
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
@@ -28,11 +32,28 @@ internal class PayrollReportService(
     private val jdbc: JdbcClient,
     private val audit: AuditWriter,
     private val employees: Employees,
+    private val dimensions: Dimensions,
+    private val company: CompanyProfile,
+    private val settings: PayrollSettingsService,
 ) {
     // ---- UC-PRL-033 ---------------------------------------------------------------------------------------------------------
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    fun salaryBook(year: Int): SalaryBookResponse {
+    fun salaryBook(
+        year: Int,
+        employeeId: UUID? = null,
+    ): SalaryBookResponse {
+        // T-PRL P4: one file's page; a file that is not the company's answers 404 (UC-PRL-033 E1).
+        if (employeeId != null) {
+            val found =
+                jdbc
+                    .sql("SELECT EXISTS (SELECT 1 FROM payroll_employee WHERE tenant_id = :tenant AND id = :id)")
+                    .param("tenant", TenantContext.require())
+                    .param("id", employeeId)
+                    .query(Boolean::class.java)
+                    .single()
+            if (!found) throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+        }
         val rows =
             jdbc
                 .sql(
@@ -44,12 +65,14 @@ internal class PayrollReportService(
                         "JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id " +
                         "WHERE l.tenant_id = :tenant AND r.status IN ('CERRADA', 'PAGADA') " +
                         "AND p.end_date >= :from AND p.end_date <= :to " +
+                        "AND (CAST(:file AS uuid) IS NULL OR f.id = CAST(:file AS uuid)) " +
                         "GROUP BY f.id, f.employee_id, f.employee_code, f.position, f.igss_number, r.id, " +
                         "r.number, r.kind, p.start_date, p.end_date " +
                         "ORDER BY f.employee_code, f.id, p.start_date, r.number, r.id",
                 ).param("tenant", TenantContext.require())
                 .param("from", LocalDate.of(year, 1, 1))
                 .param("to", LocalDate.of(year, 12, 31))
+                .param("file", employeeId)
                 .query { rs, _ ->
                     Pair(
                         FileHead(
@@ -69,30 +92,73 @@ internal class PayrollReportService(
                         ),
                     )
                 }.list()
-        val names = employees.byIds(rows.map { it.first.employeeId }.distinct())
+        val months = monthsOf(year, employeeId)
+        val ids = (rows.map { it.first.fileId } + months.keys).distinct()
+        val heads = heads(ids)
+        val names = employees.byIds(heads.values.map { it.employeeId }.distinct())
+        val dims =
+            dimensions.findAll(
+                mapOf(
+                    DimensionKind.BRANCH to heads.values.map { it.branchId },
+                    DimensionKind.COST_CENTER to heads.values.mapNotNull { it.costCentreId },
+                    DimensionKind.BUSINESS_LINE to heads.values.mapNotNull { it.businessLineId },
+                ),
+            )
+
+        fun code(
+            kind: DimensionKind,
+            id: UUID?,
+        ): DimensionCode? = id?.let { key -> dims[kind]?.get(key)?.let { DimensionCode(it.id, it.code) } }
+        val byFile = rows.groupBy({ it.first.fileId }, { it.second })
         val people =
-            rows.groupBy { it.first.fileId }.values.map { group ->
-                val head = group.first().first
-                val lines = group.map { it.second }
+            ids.mapNotNull { heads[it] }.sortedWith(compareBy({ it.code }, { it.fileId })).map { head ->
+                val lines = byFile[head.fileId].orEmpty()
+                val person = names[head.employeeId]
+                val monthly = (1..12).map { month -> months[head.fileId]?.get(month) ?: emptyMonth(month) }
                 SalaryBookEmployee(
                     fileId = head.fileId,
                     employeeCode = head.code,
-                    name = names[head.employeeId]?.name,
+                    name = person?.name,
                     position = head.position,
                     igssNumber = head.igssNumber,
+                    identity =
+                        SalaryBookIdentity(
+                            code = head.code,
+                            name = person?.name,
+                            position = head.position,
+                            hireDate = head.hireDate,
+                            terminationDate = head.terminationDate,
+                            igssNumber = head.igssNumber,
+                            birthDate = head.birthDate,
+                            gender = head.gender,
+                            nationality = head.nationality,
+                            department = head.department,
+                            section = head.section,
+                            branch = code(DimensionKind.BRANCH, head.branchId),
+                            costCentre = code(DimensionKind.COST_CENTER, head.costCentreId),
+                            businessLine = code(DimensionKind.BUSINESS_LINE, head.businessLineId),
+                            // A legal folio prints the DPI: only for one file asked by id, never in the listing (UC-PRL-033).
+                            dpi = if (employeeId != null) person?.cui else null,
+                        ),
+                    months = monthly,
+                    yearTotals = totalOf(monthly),
+                    folio = null,
                     rows = lines,
                     totals = sum(lines.map { it.figures }),
                 )
             }
-        return SalaryBookResponse(year, people, sum(people.map { it.totals }))
+        val issuer = company.issuer()
+        val employer = SalaryBookEmployer(issuer?.legalName, issuer?.nit ?: company.nit(), settings.get().employerIgssNumber)
+        return SalaryBookResponse(year, employer, people, sum(people.map { it.totals }))
     }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     fun salaryBookCsv(
         year: Int,
+        employeeId: UUID?,
         session: CurrentSession,
     ): Csv {
-        val book = salaryBook(year)
+        val book = salaryBook(year, employeeId)
         val csv =
             Csv()
                 .row("Libro de salarios $year")
@@ -138,7 +204,7 @@ internal class PayrollReportService(
             }
         }
         csv.row("Total", "", "", "", "", "", "", "", *money(book.totals))
-        exported("payroll-salary-book", session, "year" to year)
+        exported("payroll-salary-book", session, "year" to year, "employeeId" to employeeId?.toString())
         return csv
     }
 
@@ -193,7 +259,7 @@ internal class PayrollReportService(
                     irtra = rows.sumOf { it.irtra },
                 )
             }
-        return IgssReportResponse(month.toString(), rows, totals)
+        return IgssReportResponse(month.toString(), settings.get().employerIgssNumber, rows, totals)
     }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
@@ -205,6 +271,7 @@ internal class PayrollReportService(
         val csv =
             Csv()
                 .row("Planilla de IGSS ${report.month}")
+                .row("Número patronal de IGSS", report.employerIgssNumber)
                 .row("Código", "Nombre", "Número de IGSS", "Base", "Cuota laboral", "Cuota patronal", "INTECAP", "IRTRA")
         report.rows.forEach {
             csv.row(
@@ -352,6 +419,193 @@ internal class PayrollReportService(
         val igssNumber: String?,
     )
 
+    private class FileIdentity(
+        val fileId: UUID,
+        val employeeId: UUID,
+        val code: String,
+        val position: String,
+        val igssNumber: String?,
+        val hireDate: LocalDate,
+        val terminationDate: LocalDate?,
+        val branchId: UUID,
+        val costCentreId: UUID?,
+        val businessLineId: UUID?,
+        val birthDate: LocalDate?,
+        val gender: String?,
+        val nationality: String?,
+        val department: String?,
+        val section: String?,
+    )
+
+    /** The identity columns of the labour files [ids], by file id, in one statement. */
+    private fun heads(ids: List<UUID>): Map<UUID, FileIdentity> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT f.id, f.employee_id, f.employee_code, f.position, f.igss_number, f.hire_date, f.termination_date, f.branch_id, " +
+                    "f.cost_centre_id, f.business_line_id, f.birth_date, f.gender, f.nationality, f.department, f.section " +
+                    "FROM payroll_employee f WHERE f.tenant_id = :tenant AND f.id = ANY(:ids) ORDER BY f.employee_code, f.id",
+            ).param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
+            .query { rs, _ ->
+                FileIdentity(
+                    fileId = rs.getObject("id", UUID::class.java),
+                    employeeId = rs.getObject("employee_id", UUID::class.java),
+                    code = rs.getString("employee_code"),
+                    position = rs.getString("position"),
+                    igssNumber = rs.getString("igss_number"),
+                    hireDate = rs.getObject("hire_date", LocalDate::class.java),
+                    terminationDate = rs.getObject("termination_date", LocalDate::class.java),
+                    branchId = rs.getObject("branch_id", UUID::class.java),
+                    costCentreId = rs.getObject("cost_centre_id", UUID::class.java),
+                    businessLineId = rs.getObject("business_line_id", UUID::class.java),
+                    birthDate = rs.getObject("birth_date", LocalDate::class.java),
+                    gender = rs.getString("gender"),
+                    nationality = rs.getString("nationality"),
+                    department = rs.getString("department"),
+                    section = rs.getString("section"),
+                )
+            }.list()
+            .associateBy { it.fileId }
+    }
+
+    /**
+     * T-PRL P4, UC-PRL-033: each file's twelve columns of V270's page for every month of [year] that holds something: the lines of the
+     * `CERRADA` and `PAGADA` runs by the month their period ends in, and the benefit applications paid in the month (by payment date;
+     * a voided one is `ANULADA` and left out). The advance's `ANTICIPO` line is the `advance` column only and its settlement's
+     * `ANTICIPO_APLICADO` is no deduction of the page, so that the `balance` (net less advance) is what the settlement pays.
+     */
+    private fun monthsOf(
+        year: Int,
+        employeeId: UUID?,
+    ): Map<UUID, Map<Int, SalaryBookMonth>> {
+        fun lines(
+            alias: String,
+            vararg concepts: String,
+        ) = "coalesce(sum(l.amount) FILTER (WHERE l.concept IN (${concepts.joinToString { "'$it'" }})), 0) AS $alias"
+
+        val raw = mutableMapOf<Pair<UUID, Int>, LongArray>()
+        val from = LocalDate.of(year, 1, 1)
+        val to = LocalDate.of(year, 12, 31)
+        // [ordinary, overtime, other, vacation, incentive, aguinaldo, bono14, severance, igss, isr, otherDeductions, advance]
+        jdbc
+            .sql(
+                "SELECT l.payroll_employee_id AS file_id, CAST(extract(month FROM p.end_date) AS int) AS m, " +
+                    lines("ordinary", "SALARIO", "AUSENCIA", "RELEVO_ORDINARIO") + ", " +
+                    lines("overtime", "HORAS_EXTRA", "HORAS_DOBLES") + ", " +
+                    lines("other", "COMISION", "BONO_EXTRA", "AJUSTE") + ", " +
+                    lines("vacation", "VACACION") + ", " +
+                    lines("incentive", "BONIFICACION", "INCENTIVO_PRODUCTIVIDAD") + ", " +
+                    "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'AGUINALDO_PAGO' " +
+                    "OR (l.concept = 'APLICACION_NETEADA' AND r.kind = 'AGUINALDO')), 0) AS aguinaldo, " +
+                    "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'BONO14_PAGO' " +
+                    "OR (l.concept = 'APLICACION_NETEADA' AND r.kind = 'BONO14')), 0) AS bono14, " +
+                    lines("igss", "IGSS_LABORAL") + ", " +
+                    lines("isr", "ISR") + ", " +
+                    lines("deductions", "PRESTAMO_ABONO", "CUOTA_ASOCIACION", "DESCUENTO_TIENDA") + ", " +
+                    lines("advance", "ANTICIPO") + " " +
+                    "FROM payroll_run_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
+                    "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
+                    "WHERE l.tenant_id = :tenant AND r.status IN ('CERRADA', 'PAGADA') AND p.end_date >= :from AND p.end_date <= :to " +
+                    "AND (CAST(:file AS uuid) IS NULL OR l.payroll_employee_id = CAST(:file AS uuid)) " +
+                    "GROUP BY l.payroll_employee_id, extract(month FROM p.end_date) ORDER BY 1, 2",
+            ).param("tenant", TenantContext.require())
+            .param("from", from)
+            .param("to", to)
+            .param("file", employeeId)
+            .query { rs, _ ->
+                val key = rs.getObject("file_id", UUID::class.java) to rs.getInt("m")
+                raw.getOrPut(key) { LongArray(FIGURE_COUNT) }.also {
+                    it[ORDINARY] += rs.getLong("ordinary")
+                    it[OVERTIME] += rs.getLong("overtime")
+                    it[OTHER] += rs.getLong("other")
+                    it[VACATION] += rs.getLong("vacation")
+                    it[INCENTIVE] += rs.getLong("incentive")
+                    it[AGUINALDO] += rs.getLong("aguinaldo")
+                    it[BONO14] += rs.getLong("bono14")
+                    it[IGSS] += rs.getLong("igss")
+                    it[ISR] += rs.getLong("isr")
+                    it[DEDUCTIONS] += rs.getLong("deductions")
+                    it[ADVANCE] += rs.getLong("advance")
+                }
+            }.list()
+        jdbc
+            .sql(
+                "SELECT a.payroll_employee_id AS file_id, a.benefit, CAST(extract(month FROM a.payment_date) AS int) AS m, " +
+                    "sum(a.amount)::bigint AS amount FROM payroll_benefit_application a " +
+                    "WHERE a.tenant_id = :tenant AND a.status = 'PAGADA' AND a.payment_date >= :from AND a.payment_date <= :to " +
+                    "AND (CAST(:file AS uuid) IS NULL OR a.payroll_employee_id = CAST(:file AS uuid)) " +
+                    "GROUP BY a.payroll_employee_id, a.benefit, extract(month FROM a.payment_date) ORDER BY 1, 2, 3",
+            ).param("tenant", TenantContext.require())
+            .param("from", from)
+            .param("to", to)
+            .param("file", employeeId)
+            .query { rs, _ ->
+                val key = rs.getObject("file_id", UUID::class.java) to rs.getInt("m")
+                val slot =
+                    when (rs.getString("benefit")) {
+                        "AGUINALDO" -> AGUINALDO
+                        "BONO14" -> BONO14
+                        else -> SEVERANCE
+                    }
+                raw.getOrPut(key) { LongArray(FIGURE_COUNT) }[slot] += rs.getLong("amount")
+            }.list()
+        return raw.entries
+            .groupBy({ it.key.first }, { it.key.second to monthOf(it.key.second, it.value) })
+            .mapValues { it.value.toMap() }
+    }
+
+    private fun monthOf(
+        month: Int,
+        v: LongArray,
+    ): SalaryBookMonth {
+        val income = v[ORDINARY] + v[OVERTIME] + v[OTHER] + v[VACATION] + v[INCENTIVE] + v[AGUINALDO] + v[BONO14] + v[SEVERANCE]
+        val deductions = v[IGSS] + v[ISR] + v[DEDUCTIONS]
+        val net = income - deductions
+        return SalaryBookMonth(
+            month = month,
+            ordinary = v[ORDINARY],
+            overtime = v[OVERTIME],
+            otherSalaries = v[OTHER],
+            vacation = v[VACATION],
+            incentive = v[INCENTIVE],
+            aguinaldo = v[AGUINALDO],
+            bono14 = v[BONO14],
+            severance = v[SEVERANCE],
+            totalIncome = income,
+            igss = v[IGSS],
+            isr = v[ISR],
+            otherDeductions = v[DEDUCTIONS],
+            totalDeductions = deductions,
+            net = net,
+            advance = v[ADVANCE],
+            balance = net - v[ADVANCE],
+        )
+    }
+
+    private fun emptyMonth(month: Int) = monthOf(month, LongArray(FIGURE_COUNT))
+
+    private fun totalOf(months: List<SalaryBookMonth>) =
+        SalaryBookMonth(
+            month = 0,
+            ordinary = months.sumOf { it.ordinary },
+            overtime = months.sumOf { it.overtime },
+            otherSalaries = months.sumOf { it.otherSalaries },
+            vacation = months.sumOf { it.vacation },
+            incentive = months.sumOf { it.incentive },
+            aguinaldo = months.sumOf { it.aguinaldo },
+            bono14 = months.sumOf { it.bono14 },
+            severance = months.sumOf { it.severance },
+            totalIncome = months.sumOf { it.totalIncome },
+            igss = months.sumOf { it.igss },
+            isr = months.sumOf { it.isr },
+            otherDeductions = months.sumOf { it.otherDeductions },
+            totalDeductions = months.sumOf { it.totalDeductions },
+            net = months.sumOf { it.net },
+            advance = months.sumOf { it.advance },
+            balance = months.sumOf { it.balance },
+        )
+
     private fun figuresOf(rs: ResultSet): PayrollFigures {
         val salary = rs.getLong("f_salary")
         val absence = rs.getLong("f_absence")
@@ -446,6 +700,21 @@ internal class PayrollReportService(
 
     private companion object {
         const val TAX_TYPE = "ISR_ASALARIADOS"
+
+        // The slots of a month's raw figures (T-PRL P4).
+        const val ORDINARY = 0
+        const val OVERTIME = 1
+        const val OTHER = 2
+        const val VACATION = 3
+        const val INCENTIVE = 4
+        const val AGUINALDO = 5
+        const val BONO14 = 6
+        const val SEVERANCE = 7
+        const val IGSS = 8
+        const val ISR = 9
+        const val DEDUCTIONS = 10
+        const val ADVANCE = 11
+        const val FIGURE_COUNT = 12
 
         /** One column per concept of the salary book, named `f_<concept>`. */
         val FIGURES =

@@ -273,11 +273,26 @@ internal class LabourFileController(
                     FileField.WORK_CENTRE -> choice(fields, field, WorkCentre.entries.map { it.name }, extra)
                     FileField.ACTIVITY -> choice(fields, field, WorkActivity.entries.map { it.name }, extra)
                     FileField.PAYMENT_METHOD -> choice(fields, field, PaymentMethod.entries.map { it.name }, extra)
+                    FileField.ADDRESS -> text(fields, field, MAX_ADDRESS)
+                    FileField.PHONE -> text(fields, field, MAX_PHONE)
+                    FileField.DEPARTMENT -> text(fields, field, MAX_UNIT)
+                    FileField.SECTION -> text(fields, field, MAX_UNIT)
+                    FileField.LICENCE_NUMBER -> text(fields, field, MAX_LICENCE)
+                    FileField.BIRTH_DATE -> fields.date(field.json)
+                    FileField.GENDER -> text(fields, field, MAX_GENDER)
+                    FileField.NATIONALITY -> text(fields, field, MAX_NATIONALITY)
                 }
             if (value != null) values[field] = value
         }
         return values
     }
+
+    /** T-PRL P4 (N-44): a trimmed one-line text of the file's own data, within its column's length. */
+    private fun text(
+        fields: JsonBody,
+        field: FileField,
+        max: Int,
+    ): String? = fields.string(field.json, required = true, maxLength = max, trim = true, singleLine = true)
 
     private fun choice(
         fields: JsonBody,
@@ -340,6 +355,12 @@ internal class LabourFileController(
         private const val MAX_POSITION = 80
         private const val MAX_IGSS = 20
         private const val MAX_CHOICE = 20
+        private const val MAX_ADDRESS = 200
+        private const val MAX_PHONE = 30
+        private const val MAX_UNIT = 80
+        private const val MAX_LICENCE = 30
+        private const val MAX_GENDER = 20
+        private const val MAX_NATIONALITY = 60
         private const val MAX_REASON = 200
         private const val MAX_SALARY = 100_000_000L
         private const val IF_MATCH_TEXT = "The file's version as the client read it, quoted: `\"3\"`"

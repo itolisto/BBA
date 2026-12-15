@@ -17,7 +17,7 @@
 
 **Prototype:** V270's approval of a staff document (N-40).
 
-**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web pending). `StaffDocumentService.approve`; `PayChangeApiTest` TC-PRL-058-01 to -05.
+**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/change-actions.ts`; e2e TC-PRL-058-06). `StaffDocumentService.approve`; `PayChangeApiTest` TC-PRL-058-01 to -05.
 
 #### Main Success Scenario (Basic Flow)
 
