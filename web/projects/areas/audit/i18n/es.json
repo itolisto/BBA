@@ -417,6 +417,14 @@
       "company_export": {
         "download": "Respaldo de datos descargado",
         "request": "Respaldo de datos solicitado"
+      },
+      "store_credit_matrix": {
+        "create": "Versión de la matriz de cuotas creada",
+        "update": "Rangos de la matriz de cuotas modificados",
+        "discard": "Borrador de la matriz de cuotas descartado",
+        "submit": "Matriz de cuotas enviada a aprobación",
+        "approve": "Matriz de cuotas aprobada",
+        "reject": "Matriz de cuotas rechazada"
       }
     },
     "entity": {
@@ -495,7 +503,8 @@
       "cash_flow_setting": "Configuración del flujo de caja",
       "payroll_contribution_payment": "Pago de cuotas de nómina",
       "payroll_payment": "Pago de planilla",
-      "company_export": "Respaldo de datos"
+      "company_export": "Respaldo de datos",
+      "store_credit_matrix": "Matriz de cuotas de crédito de tienda"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -595,7 +604,8 @@
       "importFileNumber": "Expediente {{number}}",
       "importDucaNumber": "DUCA {{number}}",
       "cashFlowCommitment": "Compromiso «{{description}}»",
-      "cashFlowExpectedDate": "Fecha esperada de {{number}}"
+      "cashFlowExpectedDate": "Fecha esperada de {{number}}",
+      "storeCreditMatrixNumber": "Matriz de cuotas {{number}}"
     },
     "field": {
       "account": "Cuenta",

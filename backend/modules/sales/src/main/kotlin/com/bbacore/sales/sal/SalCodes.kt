@@ -48,6 +48,9 @@ internal object SalPermissions {
 
     /** Slice 20f (UC-SAL-048): declared by `partners` (`customer.approve`); `sales` only names it. */
     const val CUSTOMER_APPROVE = "customer.approve"
+
+    /** V270 T-AR: declared by `partners` (`CliPermission.STORE_CREDIT_READ`), the lower module, and used here for the plans. */
+    const val STORE_CREDIT_READ = "store_credit.read"
     const val SALE_CREATE = "sale.create"
     const val SALE_READ = "sale.read"
     const val SALE_REVIEW = "sale.review"

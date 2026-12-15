@@ -67,6 +67,15 @@ describe('the words of an audit event', () => {
       key: 'audit.record.saleNoteNumber',
       params: { number: 'NCV-2026-000001' }
     });
+    // V270 build, slice A1: a matrix version by its number; its six actions are named.
+    expect(recordText('store_credit_matrix', { number: 3 })).toEqual({
+      key: 'audit.record.storeCreditMatrixNumber',
+      params: { number: '3' }
+    });
+    expect(recordText('store_credit_matrix', {}).key).toBe('audit.entity.store_credit_matrix');
+    for (const verb of ['create', 'update', 'discard', 'submit', 'approve', 'reject']) {
+      expect(actionText(`store_credit_matrix.${verb}`).key).toBe(`audit.action.store_credit_matrix.${verb}`);
+    }
     expect(actionText('billing_bill.discard').key).toBe('audit.action.billing_bill.discard');
     expect(recordText('receipt', { number: 'REC-2026-000001' })).toEqual({
       key: 'audit.record.receiptNumber',

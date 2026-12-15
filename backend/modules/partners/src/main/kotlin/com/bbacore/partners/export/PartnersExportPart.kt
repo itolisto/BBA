@@ -16,6 +16,8 @@ internal class PartnersExportPart : ExportPart {
             "customer_contract_line",
             "customer_contract_rate",
             "employee",
+            "store_credit_matrix",
+            "store_credit_matrix_range",
             "supplier",
             "supplier_document",
         )
