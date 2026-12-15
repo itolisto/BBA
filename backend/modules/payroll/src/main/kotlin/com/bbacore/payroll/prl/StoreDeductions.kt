@@ -32,13 +32,15 @@ internal object StoreDeductions {
         return out
     }
 
-    /** What an employee's lines leave to pay before the store: the gross less the worker's IGSS and the ISR. */
+    /**
+     * What an employee's lines leave to pay before the store: the gross less the worker's IGSS, the ISR and, in a `MENSUAL_ANTICIPO`
+     * settlement, the advance netted, which is applied before the store's cut (BR-PRL-026, T-PRL P2).
+     */
     fun availableOf(lines: List<RunLineRow>): Long =
         lines.filter { it.concept in Computation.GROSS }.sumOf { it.amount } -
-            lines.filter { it.concept == IGSS_LABORAL || it.concept == ISR }.sumOf { it.amount }
+            lines.filter { it.concept in BEFORE_STORE }.sumOf { it.amount }
 
-    private const val IGSS_LABORAL = "IGSS_LABORAL"
-    private const val ISR = "ISR"
+    private val BEFORE_STORE = setOf("IGSS_LABORAL", "ISR", "ANTICIPO_APLICADO")
 }
 
 /** The `ACTIVO` labour files by employee code, for `sales` (UC-SAL-003 A17, UC-SAL-047). */
@@ -58,7 +60,8 @@ internal class JdbcEmployeeFiles(
                 ActiveEmployeeFile(
                     employeeCode = rs.getString("employee_code"),
                     fileId = rs.getObject("id", java.util.UUID::class.java),
-                    frequency = rs.getString("frequency"),
+                    // A file settled by the month (with its advance, T-PRL P2) pays the store's instalments by the month as a `MENSUAL` one.
+                    frequency = rs.getString("frequency").let { if (it == "MENSUAL_ANTICIPO") "MENSUAL" else it },
                 )
             }.list()
             .associateBy { it.employeeCode }

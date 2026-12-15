@@ -1,6 +1,8 @@
 package com.bbacore.payroll.prl
 
 import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.export.Csv
 import com.bbacore.platform.api.http.IfMatch
@@ -45,7 +47,7 @@ internal class PayrollPaymentController(
     @PostMapping("/{id}/payment")
     @Operation(
         operationId = "payPayrollRun",
-        summary = "UC-PRL-026: Pay an approved payroll run from a bank account",
+        summary = "UC-PRL-026: Pay a closed payroll run: one transfer and a cheque per employee paid by cheque",
         responses = [
             ApiResponse(
                 responseCode = "201",
@@ -67,13 +69,47 @@ internal class PayrollPaymentController(
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<JsonNode> {
         val runId = uuid(id)
-        val fields = JsonBody.of(body, BANK_ACCOUNT_ID, DATE)
+        val fields = JsonBody.of(body, BANK_ACCOUNT_ID, DATE, TRANSFER_REFERENCE, CHEQUES)
         val bankAccountId = fields.uuid(BANK_ACCOUNT_ID)
         val date = fields.date(DATE)
-        fields.validate() // E1 of the body
+        val reference =
+            fields.string(
+                TRANSFER_REFERENCE,
+                required = false,
+                maxLength = MAX_REFERENCE,
+                trim = true,
+                singleLine = true,
+                minLength = MIN_REFERENCE,
+            )
+        // No `cheques` is none; a run with nobody paid by cheque takes none.
+        val items = if (fields.has(CHEQUES)) fields.objects(CHEQUES, MAX_CHEQUES, EMPLOYEE_ID, NUMBER).orEmpty() else emptyList()
+        val cheques =
+            items.mapNotNull { item ->
+                val employee = item.uuid(EMPLOYEE_ID)
+                // The pattern, not the length, refuses 21 digits (`INVALID_FORMAT`).
+                val number = item.string(NUMBER, required = true, maxLength = MAX_FIELD, trim = true, pattern = CHEQUE_NUMBER)
+                if (employee == null || number == null) null else PayrollChequeRequest(employee, number)
+            }
+        fields.validate() // E3 of the body
+        // E3: a number repeated in the payment, compared as the registry does (a cheque's digits without leading zeros, BR-PAY-016).
+        val repeated =
+            cheques.withIndex().filter { (index, cheque) ->
+                cheques.take(index).any { it.number.trimStart('0') == cheque.number.trimStart('0') }
+            }
+        if (repeated.isNotEmpty()) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = repeated.map { FieldError("$CHEQUES[${it.index}].$NUMBER", FieldErrorCode.NOT_UNIQUE) },
+            )
+        }
         return idempotency
             .run(key, "POST", "${PayrollRunController.PATH}/$runId/payment", body, session.userId) {
-                val run = payments.pay(runId, PayrollPaymentRequest(checkNotNull(bankAccountId), checkNotNull(date)), session)
+                val run =
+                    payments.pay(
+                        runId,
+                        PayrollPaymentRequest(checkNotNull(bankAccountId), checkNotNull(date), reference, cheques),
+                        session,
+                    )
                 Created(
                     201,
                     mapOf(HttpHeaders.ETAG to IfMatch.etag(run.version), HttpHeaders.LOCATION to "${PayrollRunController.PATH}/${run.id}"),
@@ -155,8 +191,16 @@ internal class PayrollPaymentController(
     private companion object {
         const val BANK_ACCOUNT_ID = "bankAccountId"
         const val DATE = "date"
+        const val TRANSFER_REFERENCE = "transferReference"
+        const val CHEQUES = "cheques"
         const val REASON = "reason"
         const val EMPLOYEE_ID = "employeeId"
+        const val NUMBER = "number"
         const val MAX_VOID_REASON = 500
+        const val MIN_REFERENCE = 3
+        const val MAX_REFERENCE = 40
+        const val MAX_FIELD = 100
+        const val MAX_CHEQUES = 500
+        val CHEQUE_NUMBER = Regex("^[0-9]{1,20}$")
     }
 }

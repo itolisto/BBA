@@ -343,6 +343,40 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
       await manager.context().close();
     }
   });
+
+  test('T-PRL P1 "Autorizaciones" in Nómina and "Lotes de nómina" in Tesorería, and the two relabelled entries', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.admin);
+    await head(page, 'payroll').click();
+    const payroll = panel(page, 'payroll');
+    await expect(payroll.locator('[data-menu="payroll"]')).toHaveText(/Elaboración de nómina/);
+    await expect(payroll.locator('[data-menu="labour-files"]')).toHaveText(/Expedientes y sueldos/);
+    await expect(payroll.locator('[data-menu="payroll-approvals"]')).toHaveText(/Autorizaciones/);
+    await expect(payroll.locator('[data-menu="payroll-batches"]')).toHaveCount(0);
+    await head(page, 'treasury').click();
+    await expect(panel(page, 'treasury').locator('[data-menu="payroll-batches"]')).toHaveText(/Lotes de nómina/);
+    await openMenuEntry(page, 'payroll-batches');
+    await expect(page).toHaveURL(/\/nomina\/lotes/);
+
+    // Treasury pays but reads no payroll: its batches, not the approvals' tray; the finance manager (who authorizes) has both.
+    const treasurer = await (await browser.newContext()).newPage();
+    const manager = await (await browser.newContext()).newPage();
+    try {
+      await signIn(treasurer, USERS.treasury);
+      const treasury = await menuIds(treasurer);
+      expect(treasury).toContain('payroll-batches');
+      expect(treasury).not.toContain('payroll-approvals');
+      await signIn(manager, USERS.finance);
+      const finance = await menuIds(manager);
+      expect(finance).toContain('payroll-batches');
+      expect(finance).toContain('payroll-approvals');
+    } finally {
+      await treasurer.context().close();
+      await manager.context().close();
+    }
+  });
 });
 
 /** The panel in the dark theme (ADR-0028: V270 has none, so the values are ours and darker than the rail's surface). */

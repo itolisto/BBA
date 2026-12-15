@@ -236,15 +236,17 @@ Payroll (slice 20, the 20-21 list taken under the user's standing decision of 20
 
 | Code | Meaning |
 |---|---|
-| `payroll.approve` | Approve or reject a run another person prepared and nobody of it validated (UC-PRL-022, UC-PRL-023; BR-PRL-030); approve or reject a contribution payment another person recorded (UC-PRL-045, UC-PRL-046; BR-PRL-035, the coordinator's override of 2026-12-11) |
+| `payroll.approve` | Approve a run the accountant reviewed, or return it to draft, when it is none of the preparer, reviewer or period's validator (UC-PRL-022, UC-PRL-023; BR-PRL-030; T-PRL P1, built 2026-12-14: slice 20d approved a submitted run and posted it); approve or reject a contribution payment another person recorded (UC-PRL-045, UC-PRL-046; BR-PRL-035, the coordinator's override of 2026-12-11) |
 | `payroll.attendance` | Import attendance files, correct their rows and record novedades of a period not validated (UC-PRL-011..014) |
+| `payroll.close` | Close an approved run, which posts its entry PL, when neither its preparer nor its approver (UC-PRL-049; BR-PRL-030, BR-PRL-040; T-PRL P1, built 2026-12-14) |
 | `payroll.employee` | Open, change and end labour files, set salaries and assign guards to posts (UC-PRL-003, UC-PRL-006..009) |
-| `payroll.pay` | Pay an approved run and get its bank file (UC-PRL-026, UC-PRL-027); record a month's IGSS or IRTRA payment (UC-PRL-030) and read them (UC-PRL-031, UC-PRL-042, UC-PRL-043) |
+| `payroll.pay` | Pay a closed run, or from T-PRL P2 an approved `ANTICIPO` advance, by transfer and by cheque, when none of its four people (UC-PRL-026, BR-PRL-040), get its bank file (UC-PRL-027) and see the batches (UC-PRL-050); record a month's IGSS or IRTRA payment (UC-PRL-030) and read them (UC-PRL-031, UC-PRL-042, UC-PRL-043) |
 | `payroll.prepare` | Prepare, recompute, submit and discard runs (UC-PRL-017, UC-PRL-020, UC-PRL-021, UC-PRL-024) |
-| `payroll.read` | Read the payroll settings, legal parameters, labour files with their salaries, periods, runs, payslips, contribution payments and payroll reports (UC-PRL-001, 002, 004, 005, 010, 018, 019, 028, 031, 033..035, 042..044) |
+| `payroll.read` | Read the payroll settings, legal parameters, labour files with their salaries, periods, runs, payslips, contribution payments, the batches and payroll reports (UC-PRL-001, 002, 004, 005, 010, 018, 019, 028, 031, 033..035, 042..044, 050) |
+| `payroll.review` | Review a submitted run, or return it to draft, when it is neither the preparer nor an editor of its round nor the period's validator (UC-PRL-048, UC-PRL-023; BR-PRL-030; T-PRL P1, built 2026-12-14) |
 | `payroll.settings` | Change the company's payroll settings (UC-PRL-041) |
 | `payroll.validate` | Validate a period's novedades nobody of whose work was theirs, and reopen a validated period (UC-PRL-015, UC-PRL-016; BR-PRL-023); read periods and their attendance (UC-PRL-010, UC-PRL-012) without salaries |
-| `payroll.void` | Void an approved unpaid run, a run's payment or a contribution payment another person recorded (UC-PRL-025, UC-PRL-029, UC-PRL-032; BR-APR-007) |
+| `payroll.void` | Void an approved or closed unpaid run (not its closer nor its preparer), a run's payment (an advance's too, T-PRL P2) or a contribution payment another person recorded (UC-PRL-025, UC-PRL-029, UC-PRL-032; BR-APR-007) |
 
 ### PUR
 
@@ -491,7 +493,7 @@ The employee record's codes (slice 14b stage 4, the 14-rest list's build stage 4
 | `TESORERIA` | `employee.read` | Provisional (standing decision of 2026-12-11, to report) |
 | `AUDITOR` | `employee.read` | Provisional (standing decision of 2026-12-11, to report) |
 
-The payroll and billing codes (slices 20 and 21, the 20-21 list's decision 19, taken under the user's standing decision of 2026-12-11; seeded with stage 20a, `db/seeds/020_demo_profiles.sql`). Two new profiles: `RRHH` (human resources: files, salaries, attendance, runs) and `OPE_JEF` (jefatura de operaciones: validates the novedades and records the customers' extra services; it sees no salary). Gerencia is `FIN_GER`. `RRHH` also gets `employee.read`, `employee.create` and `employee.update`, so human resources register the employee a file names (a choice of stage 20a; `employee.verify` stays with `FIN_GER`). Three different people act on every run (BR-PRL-030): `RRHH` prepares, `OPE_JEF` validates, `FIN_GER` approves.
+The payroll and billing codes (slices 20 and 21, the 20-21 list's decision 19, taken under the user's standing decision of 2026-12-11; seeded with stage 20a, `db/seeds/020_demo_profiles.sql`). Two new profiles: `RRHH` (human resources: files, salaries, attendance, runs) and `OPE_JEF` (jefatura de operaciones: validates the novedades and records the customers' extra services; it sees no salary). Gerencia is `FIN_GER`. `RRHH` also gets `employee.read`, `employee.create` and `employee.update`, so human resources register the employee a file names (a choice of stage 20a; `employee.verify` stays with `FIN_GER`). Three different people acted on every run in slice 20d (BR-PRL-030): `RRHH` prepares, `OPE_JEF` validates the novedades, `FIN_GER` approves. From T-PRL P1 (R-39, R-48; built 2026-12-14) `RRHH` prepares, `CONTADOR` reviews (`payroll.review`) and closes (`payroll.close`), `FIN_GER` approves, `TESORERIA` pays, and the payer is none of the four earlier people (BR-PRL-040); `OPE_JEF` keeps the period's novedades validation (guards).
 
 | Profile | Permissions | Status |
 |---|---|---|
@@ -499,12 +501,12 @@ The payroll and billing codes (slices 20 and 21, the 20-21 list's decision 19, t
 | `OPE_JEF` (new) | `payroll.validate`, `billing.read`, `billing.prepare`, `customer.read` | Provisional (standing decision of 2026-12-11, to report) |
 | `FIN_GER` | adds `payroll.read`, `payroll.approve`, `payroll.void` | Provisional (standing decision of 2026-12-11, to report) |
 | `TESORERIA` | adds `payroll.pay` | Provisional (standing decision of 2026-12-11, to report) |
-| `CONTADOR` | adds `payroll.read`, `billing.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `CONTADOR` | adds `payroll.read`, `billing.read`; and, T-PRL P1 (built 2026-12-14, seeded in `020_demo_profiles.sql`; R-39, V270: the accountant reviews and closes), `payroll.review`, `payroll.close` | Provisional (standing decision of 2026-12-11, to report; T-PRL list, to confirm) |
 | `AUDITOR` | adds `payroll.read`, `billing.read` | Provisional (standing decision of 2026-12-11, to report) |
 | `VENTAS_AUX` | adds `billing.read`, `billing.prepare`, `billing.emit` | Provisional (standing decision of 2026-12-11, to report) |
 | `VENTAS_REV` | adds `billing.read`, `billing.review` | Provisional (standing decision of 2026-12-11, to report) |
 | `COM_GER` | adds `billing.read` | Provisional (standing decision of 2026-12-11, to report) |
-| `ADMIN` | every `payroll.*` and `billing.*` code | Provisional (standing decision of 2026-12-11, to report) |
+| `ADMIN` | every `payroll.*` and `billing.*` code, `payroll.review` and `payroll.close` included | Provisional (standing decision of 2026-12-11, to report) |
 The advances' codes (slice 14c-1, the 14-rest list's build stage 5, decision 7, taken under the user's standing decision of 2026-12-11): `advance.create` to `COMPRAS_AUX` and `CONTADOR` (c-25 a, "Compras registra"); `advance.cancel` to `LOG_GER` and `FIN_GER`; `advance.read` to `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER` and `AUDITOR`; `advance_refund.create` to `TESORERIA` and `CONTADOR`; `advance_refund.void` to `FIN_GER`; all five to `ADMIN`. An advance is paid by a supplier payment's `ANTICIPO` line, so preparing, approving and voiding that payment keep `payment.prepare`, `payment.approve` and `payment.void`. Seeded with the stage (`db/seeds/020_demo_profiles.sql`).
 
 | Profile | Adds | Status |

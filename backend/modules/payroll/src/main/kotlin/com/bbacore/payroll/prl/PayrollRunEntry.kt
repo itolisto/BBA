@@ -73,6 +73,8 @@ internal object PayrollRunEntry {
             PayrollCalculator.PROVISION_BONO14 to "PROVISION_BONO14",
             PayrollCalculator.PROVISION_SEVERANCE to "PROVISION_SEVERANCE",
             PayrollCalculator.PROVISION_VACATION to "PROVISION_VACATION",
+            // T-PRL P2 (BR-PRL-031): the advance netted clears what the advance's payment debited.
+            PayrollCalculator.ANTICIPO_APLICADO to "PAYROLL_ADVANCES",
         )
 
     /** The roles in the order their lines are written: debits first, then credits. */
@@ -94,6 +96,7 @@ internal object PayrollRunEntry {
             "IGSS_EMPLOYER_PAYABLE",
             "IRTRA_PAYABLE",
             "PROVISION_SEVERANCE",
+            "PAYROLL_ADVANCES",
             STORE_RECEIVABLE,
         )
 
@@ -114,6 +117,38 @@ internal object PayrollRunEntry {
         val projectId: UUID?,
         val accountId: UUID? = null,
     )
+
+    /**
+     * BR-PRL-041 (T-PRL P2, N-45; conflict #42, built on option (a)): the entry nets to 0 for each pair of business line and cost centre.
+     * Each line of [groups] counts on its own pair; a store deduction's receivable credit, which copies the dimensions of its sale's
+     * debit line, counts for this check only on the pair of the file whose deduction it is, which its `DESCUENTO_TIENDA` line in
+     * [sums] carries (BR-JRN-016 and the lines posted are untouched). Answers the pairs that do not net, with what each is off by
+     * (debits less credits): preparation guarantees none, so a pair here is a defect of the computation.
+     */
+    fun unbalancedPairs(
+        sums: List<ConceptSum>,
+        groups: List<EntryGroup>,
+    ): Map<Pair<UUID?, UUID?>, Long> {
+        val nets = LinkedHashMap<Pair<UUID?, UUID?>, Long>()
+        for (group in groups.filter { it.role != STORE_RECEIVABLE }) {
+            val pair = group.costCentreId to group.businessLineId
+            nets[pair] = (nets[pair] ?: 0L) + group.debit - group.credit
+        }
+        for (sum in sums.filter { it.concept == STORE_CONCEPT }) {
+            val pair = sum.costCentreId to sum.businessLineId
+            nets[pair] = (nets[pair] ?: 0L) - sum.amount
+        }
+        return nets.filterValues { it != 0L }
+    }
+
+    /** [unbalancedPairs] as the close's own check: a pair that does not net stops it as an internal error (a defect, never a user's). */
+    fun checkPairs(
+        sums: List<ConceptSum>,
+        groups: List<EntryGroup>,
+    ) {
+        val off = unbalancedPairs(sums, groups)
+        check(off.isEmpty()) { "the run's entry does not net per business line and cost centre (BR-PRL-041): ${off.values}" }
+    }
 
     fun build(
         sums: List<ConceptSum>,

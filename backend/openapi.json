@@ -2129,6 +2129,19 @@
         "required" : [ "open", "openBefore" ],
         "type" : "object"
       },
+      "BatchBankAccount" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
       "BatchBillCount" : {
         "properties" : {
           "count" : {
@@ -2182,6 +2195,20 @@
           }
         },
         "required" : [ "code", "reason", "status" ],
+        "type" : "object"
+      },
+      "BatchPeriod" : {
+        "properties" : {
+          "end" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "start" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "end", "start" ],
         "type" : "object"
       },
       "BatchPrice" : {
@@ -16064,7 +16091,7 @@
             "type" : "string"
           },
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : "string"
           },
           "hireDate" : {
@@ -16139,7 +16166,7 @@
             "type" : [ "string", "null" ]
           },
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : [ "string", "null" ]
           },
           "hireDate" : {
@@ -16147,6 +16174,11 @@
             "type" : [ "string", "null" ]
           },
           "igssNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "paymentMethod" : {
+            "description" : "`TRANSFERENCIA` or `CHEQUE`; never null",
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
             "type" : [ "string", "null" ]
           },
           "position" : {
@@ -16197,7 +16229,7 @@
             "type" : "string"
           },
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : [ "string", "null" ]
           },
           "hireDate" : {
@@ -16211,6 +16243,11 @@
             "description" : "Cents a month, 1 to 100 000 000",
             "format" : "int64",
             "type" : "integer"
+          },
+          "paymentMethod" : {
+            "description" : "`TRANSFERENCIA` (the default) or `CHEQUE`",
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : [ "string", "null" ]
           },
           "position" : {
             "type" : "string"
@@ -16273,7 +16310,7 @@
             "type" : "string"
           },
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : "string"
           },
           "hireDate" : {
@@ -16286,6 +16323,11 @@
           },
           "igssNumber" : {
             "type" : [ "string", "null" ]
+          },
+          "paymentMethod" : {
+            "description" : "How the employee is paid, read when a run is paid (UC-PRL-026)",
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : "string"
           },
           "position" : {
             "type" : "string"
@@ -16353,7 +16395,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "activity", "branchId", "createdAt", "employee", "employeeCode", "frequency", "hireDate", "id", "position", "postAssignments", "salaries", "scheme", "status", "updatedAt", "vacation", "version", "workCentre" ],
+        "required" : [ "activity", "branchId", "createdAt", "employee", "employeeCode", "frequency", "hireDate", "id", "paymentMethod", "position", "postAssignments", "salaries", "scheme", "status", "updatedAt", "vacation", "version", "workCentre" ],
         "type" : "object"
       },
       "LastPurchaseRef" : {
@@ -20562,6 +20604,27 @@
         "required" : [ "accountNumber", "active", "bankName", "id", "name" ],
         "type" : "object"
       },
+      "PaymentChequeResponse" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "employeeCode", "employeeId", "number" ],
+        "type" : "object"
+      },
       "PaymentInvoiceRef" : {
         "description" : "An invoice a payment pays, as it stands now",
         "properties" : {
@@ -20842,6 +20905,106 @@
         "required" : [ "excludedPrefixes", "version" ],
         "type" : "object"
       },
+      "PayrollBatchItem" : {
+        "properties" : {
+          "bankAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BatchBankAccount"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "chequeCount" : {
+            "description" : "Employees paid by cheque",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "chequeTotal" : {
+            "description" : "Cents: what is paid by cheque",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "entryNumber" : {
+            "description" : "The payment's entry EG; null while the run waits",
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
+            "type" : "string"
+          },
+          "netTotal" : {
+            "description" : "Cents: the run's net",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "period" : {
+            "$ref" : "#/components/schemas/BatchPeriod"
+          },
+          "plEntryNumber" : {
+            "description" : "The run's own entry PL",
+            "type" : [ "string", "null" ]
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "type" : "string"
+          },
+          "transferCount" : {
+            "description" : "Employees paid by transfer",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "transferReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "transferTotal" : {
+            "description" : "Cents: what is paid by one bank transfer",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "chequeCount", "chequeTotal", "kind", "netTotal", "number", "period", "runId", "status", "transferCount", "transferTotal" ],
+        "type" : "object"
+      },
+      "PayrollBatchListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PayrollBatchItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "PayrollChequeRequest" : {
+        "properties" : {
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "employeeId", "number" ],
+        "type" : "object"
+      },
       "PayrollFigures" : {
         "properties" : {
           "absence" : {
@@ -21109,12 +21272,21 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "cheques" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PayrollChequeRequest"
+            },
+            "type" : "array"
+          },
           "date" : {
             "format" : "date",
             "type" : "string"
+          },
+          "transferReference" : {
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "bankAccountId", "date" ],
+        "required" : [ "bankAccountId", "cheques", "date" ],
         "type" : "object"
       },
       "PayrollPeriodAttendanceResponse" : {
@@ -21278,6 +21450,15 @@
             "enum" : [ "FULL", "FIRST_HALF", "SECOND_HALF" ],
             "type" : [ "string", "null" ]
           },
+          "approvedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "closedBy" : {
+            "description" : "The closer (UC-PRL-049); null before the close",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "deductions" : {
             "description" : "Cents: the worker's IGSS, the ISR and the store deductions",
             "format" : "int64",
@@ -21296,7 +21477,7 @@
             "type" : [ "string", "null" ]
           },
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : "string"
           },
           "gross" : {
@@ -21309,7 +21490,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
             "type" : "string"
           },
           "lineCount" : {
@@ -21355,12 +21536,17 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "reviewedBy" : {
+            "description" : "The reviewer (UC-PRL-048); null before the review",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "stale" : {
             "description" : "A draft whose period was reopened or validated again since it was computed: recompute it (BR-PRL-030)",
             "type" : "boolean"
           },
           "status" : {
-            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
             "type" : "string"
           },
           "version" : {
@@ -21414,11 +21600,11 @@
             "type" : [ "array", "null" ]
           },
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
             "type" : "string"
           },
           "periodId" : {
@@ -21431,6 +21617,11 @@
       },
       "PayrollRunResponse" : {
         "properties" : {
+          "advanceRunId" : {
+            "description" : "The advance a month's settlement nets (BR-PRL-021); null for every other run",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "aguinaldoPart" : {
             "description" : "Which part of the aguinaldo the run pays; null on every other kind (BR-PRL-036)",
             "enum" : [ "FULL", "FIRST_HALF", "SECOND_HALF" ],
@@ -21452,6 +21643,18 @@
             "type" : [ "string", "null" ]
           },
           "approvedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "closedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "closedBy" : {
+            "description" : "The closer and the time of the close (UC-PRL-049), who posted the entry",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "closedByName" : {
             "type" : [ "string", "null" ]
           },
           "deductions" : {
@@ -21486,7 +21689,7 @@
             "type" : "array"
           },
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : "string"
           },
           "gross" : {
@@ -21498,7 +21701,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
             "type" : "string"
           },
           "lineCount" : {
@@ -21556,21 +21759,37 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "returnReason" : {
+            "description" : "The reason of the last return to draft (BR-PRL-030), kept after the run is sent again; null when never returned",
+            "type" : [ "string", "null" ]
+          },
+          "reviewedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "reviewedBy" : {
+            "description" : "The reviewer and the time of the review (UC-PRL-048); cleared by a return",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reviewedByName" : {
+            "type" : [ "string", "null" ]
+          },
           "stale" : {
             "type" : "boolean"
           },
           "status" : {
-            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
             "type" : "string"
           },
           "validatedAt" : {
             "format" : "date-time",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "validatedBy" : {
-            "description" : "Who validated the period's novedades this computation rests on",
+            "description" : "Who validated the period's novedades this computation rests on; null for an `ANTICIPO`, which reads none",
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "validatedByName" : {
             "type" : [ "string", "null" ]
@@ -21591,19 +21810,11 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "deductions", "employeeCount", "employees", "employerCost", "entryPreview", "frequency", "gross", "id", "kind", "lineCount", "net", "number", "payments", "pendingKeys", "periodEnd", "periodId", "periodKind", "periodMonth", "periodStart", "preparedBy", "provisions", "stale", "status", "validatedAt", "validatedBy", "version" ],
+        "required" : [ "deductions", "employeeCount", "employees", "employerCost", "entryPreview", "frequency", "gross", "id", "kind", "lineCount", "net", "number", "payments", "pendingKeys", "periodEnd", "periodId", "periodKind", "periodMonth", "periodStart", "preparedBy", "provisions", "stale", "status", "version" ],
         "type" : "object"
       },
       "PayrollSettingsRequest" : {
         "properties" : {
-          "aguinaldoBp" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "bono14Bp" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
           "defaultFrequency" : {
             "enum" : [ "QUINCENAL", "MENSUAL" ],
             "type" : "string"
@@ -21611,40 +21822,19 @@
           "hourDivisor" : {
             "format" : "int32",
             "type" : "integer"
-          },
-          "severanceBp" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "vacationBp" : {
-            "format" : "int32",
-            "type" : "integer"
           }
         },
-        "required" : [ "aguinaldoBp", "bono14Bp", "defaultFrequency", "hourDivisor", "severanceBp", "vacationBp" ],
+        "required" : [ "defaultFrequency", "hourDivisor" ],
         "type" : "object"
       },
       "PayrollSettingsResponse" : {
         "properties" : {
-          "aguinaldoBp" : {
-            "description" : "Provision rates in basis points of the period's salary (BR-PRL-029)",
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "bono14Bp" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
           "defaultFrequency" : {
             "enum" : [ "QUINCENAL", "MENSUAL" ],
             "type" : "string"
           },
           "hourDivisor" : {
             "description" : "Hours a monthly salary is divided by for the hourly rate (BR-PRL-025)",
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "severanceBp" : {
             "format" : "int32",
             "type" : "integer"
           },
@@ -21656,27 +21846,23 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
-          "vacationBp" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
           "version" : {
             "description" : "0 while the company never changed its settings (the defaults)",
             "format" : "int64",
             "type" : "integer"
           }
         },
-        "required" : [ "aguinaldoBp", "bono14Bp", "defaultFrequency", "hourDivisor", "severanceBp", "vacationBp", "version" ],
+        "required" : [ "defaultFrequency", "hourDivisor", "version" ],
         "type" : "object"
       },
       "PayslipsResponse" : {
         "properties" : {
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
             "type" : "string"
           },
           "number" : {
@@ -21709,7 +21895,7 @@
             "type" : "string"
           },
           "status" : {
-            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
             "type" : "string"
           }
         },
@@ -21759,7 +21945,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "EXPENSE_REPORT_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_APPROVAL", "PAYROLL_RUN_TO_PAY", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
+            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "EXPENSE_REPORT_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_REVIEW", "PAYROLL_RUN_APPROVAL", "PAYROLL_RUN_TO_CLOSE", "PAYROLL_RUN_TO_PAY", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
             "type" : "string"
           },
           "since" : {
@@ -26539,15 +26725,28 @@
             "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED", "WITHDRAWN" ],
             "type" : "string"
           },
+          "stepCount" : {
+            "description" : "1 for a round closed before V270, 2 for the rounds opened since (validation, then approval)",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "submittedBy" : {
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
           "submittedByName" : {
             "type" : [ "string", "null" ]
+          },
+          "validatedBy" : {
+            "description" : "Who validated the round (its reviewer, UC-PRL-048); null before",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "validatedByName" : {
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "number", "roundId", "status" ],
+        "required" : [ "number", "roundId", "status", "stepCount" ],
         "type" : "object"
       },
       "RunEmployeeChoice" : {
@@ -26563,6 +26762,10 @@
       },
       "RunEmployeeResponse" : {
         "properties" : {
+          "chequeNumber" : {
+            "description" : "The number of the employee's cheque once the run is paid by cheque; null otherwise",
+            "type" : [ "string", "null" ]
+          },
           "deductions" : {
             "format" : "int64",
             "type" : "integer"
@@ -26592,6 +26795,11 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "paymentMethod" : {
+            "description" : "How the employee is paid: the file's method until the run is paid, then the method of its live payment",
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : "string"
+          },
           "position" : {
             "type" : "string"
           },
@@ -26600,7 +26808,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "deductions", "employeeCode", "fileId", "gross", "lines", "net", "position", "salaryChanged" ],
+        "required" : [ "deductions", "employeeCode", "fileId", "gross", "lines", "net", "paymentMethod", "position", "salaryChanged" ],
         "type" : "object"
       },
       "RunLineResponse" : {
@@ -26631,7 +26839,7 @@
       "RunPaymentResponse" : {
         "properties" : {
           "amount" : {
-            "description" : "Cents: the run's whole net",
+            "description" : "Cents: the run's whole net, the transfer plus the cheques",
             "format" : "int64",
             "type" : "integer"
           },
@@ -26641,6 +26849,13 @@
           },
           "bankAccountName" : {
             "type" : [ "string", "null" ]
+          },
+          "cheques" : {
+            "description" : "One cheque for each employee paid by cheque, by employee code",
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentChequeResponse"
+            },
+            "type" : "array"
           },
           "entryId" : {
             "format" : "uuid",
@@ -26672,6 +26887,15 @@
             "enum" : [ "PAGADO", "ANULADO" ],
             "type" : "string"
           },
+          "transferAmount" : {
+            "description" : "Cents paid by one bank transfer: the net of the employees paid by transfer",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "transferReference" : {
+            "description" : "The transfer's bank reference; null when nobody is paid by transfer",
+            "type" : [ "string", "null" ]
+          },
           "voidReason" : {
             "type" : [ "string", "null" ]
           },
@@ -26687,7 +26911,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "amount", "bankAccountId", "entryId", "id", "paymentDate", "recordedAt", "recordedBy", "status" ],
+        "required" : [ "amount", "bankAccountId", "cheques", "entryId", "id", "paymentDate", "recordedAt", "recordedBy", "status", "transferAmount" ],
         "type" : "object"
       },
       "SalaryBookEmployee" : {
@@ -26759,7 +26983,7 @@
             "type" : "string"
           },
           "runKind" : {
-            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
             "type" : "string"
           },
           "runNumber" : {
@@ -32545,7 +32769,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -45045,6 +45269,76 @@
         "tags" : [ "SAL" ]
       }
     },
+    "/api/v1/payroll/batches" : {
+      "get" : {
+        "operationId" : "listPayrollBatches",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "APROBADA", "CERRADA", "PAGADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "items" : {
+              "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "year",
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`number` or `periodStart`, `-` for descending; default `-number`, then id",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollBatchListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-050: Lotes de nómina (payroll.pay or payroll.read)",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/contribution-payments" : {
       "get" : {
         "operationId" : "listPayrollContributions",
@@ -45306,7 +45600,7 @@
           "name" : "frequency",
           "schema" : {
             "items" : {
-              "enum" : [ "QUINCENAL", "MENSUAL" ],
+              "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
               "type" : "string"
             },
             "type" : "array"
@@ -46195,7 +46489,7 @@
           "name" : "status",
           "schema" : {
             "items" : {
-              "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+              "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
               "type" : "string"
             },
             "type" : "array"
@@ -46205,7 +46499,7 @@
           "name" : "kind",
           "schema" : {
             "items" : {
-              "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+              "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
               "type" : "string"
             },
             "type" : "array"
@@ -46374,7 +46668,59 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-PRL-022: Approve a payroll run, which posts its entry PL",
+        "summary" : "UC-PRL-022: Approve a reviewed payroll run (Gerencia's final step)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/close" : {
+      "post" : {
+        "operationId" : "closePayrollRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "The run, now closed, with its entry",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-049: Close an approved payroll run, posting its entry PL",
         "tags" : [ "PRL" ]
       }
     },
@@ -46470,7 +46816,7 @@
             }
           }
         },
-        "summary" : "UC-PRL-026: Pay an approved payroll run from a bank account",
+        "summary" : "UC-PRL-026: Pay a closed payroll run: one transfer and a cheque per employee paid by cheque",
         "tags" : [ "PRL" ]
       }
     },
@@ -46663,7 +47009,43 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-PRL-023: Reject a payroll run with a reason",
+        "summary" : "UC-PRL-023: Return a payroll run to draft with a reason",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/review" : {
+      "post" : {
+        "operationId" : "reviewPayrollRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-048: Review a submitted payroll run (the accountant's validation)",
         "tags" : [ "PRL" ]
       }
     },
@@ -46699,7 +47081,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-PRL-021: Submit a payroll run for approval",
+        "summary" : "UC-PRL-021: Submit a payroll run for review and approval",
         "tags" : [ "PRL" ]
       }
     },
@@ -46745,7 +47127,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-PRL-025: Void an approved, unpaid payroll run",
+        "summary" : "UC-PRL-025: Void an approved or closed, unpaid payroll run",
         "tags" : [ "PRL" ]
       }
     },
@@ -55981,7 +56363,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES" ],
             "type" : "string"
           }
         } ],

@@ -12,9 +12,9 @@ import { sideOf } from './runs-rules';
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; slips: PayslipsResponse };
 
 /**
- * "Boletas de pago" (UC-PRL-028; slice 20e): one pay slip per employee of an approved or paid run, to print and sign, with its
- * earnings, deductions and net; `?empleado=` limits it to one labour file. Only whoever may read payroll opens it; the employer's
- * contributions and provisions are not shown to the employee.
+ * "Boletas de pago" (UC-PRL-028; slice 20e): one pay slip per employee of a closed or paid run, to print and sign, with its
+ * earnings, deductions, net and payment method (the number of the cheque once paid); `?empleado=` limits it to one labour file. Only
+ * whoever may read payroll opens it; the employer's contributions and provisions are not shown to the employee.
  */
 @Component({
   selector: 'bba-payroll-payslips-page',
@@ -51,6 +51,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 {{ slip.position }} · {{ period(s) }}
                 @if (s.paymentDate) {
                   · {{ 'payroll.payslips.paidOn' | translate: { date: date(s.paymentDate) } }}
+                }
+              </p>
+              <p class="text-secondary" data-testid="payslip-method" [attr.data-method]="slip.paymentMethod">
+                {{ 'payroll.payslips.method' | translate: { method: ('payroll.paymentMethods.' + slip.paymentMethod | translate) } }}
+                @if (slip.chequeNumber) {
+                  · {{ 'payroll.payslips.cheque' | translate: { number: slip.chequeNumber } }}
                 }
               </p>
               <table class="lines">

@@ -48,5 +48,6 @@
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PRL-032-01 | Voided | A `PAGADO` payment | Void by another person | `200` | Reversed | api |
+| TC-PRL-032-05 | A run not yet closed is no hold | A month with one closed run and a second run `APROBADA`; the month's IGSS paid | Void the approved run | `200` | The run `ANULADA`; the payment stays `PAGADO` (the trigger watches the close and the void of a closed run only) | api |
 
 ---

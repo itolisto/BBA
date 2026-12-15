@@ -27,6 +27,7 @@ import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
@@ -223,6 +224,15 @@ internal enum class SystemRole {
      * "Ganancia del Ejercicio"). The move from it to 311020101 "Resultados Acumulados" stays a manual entry.
      */
     YEAR_RESULT,
+
+    /**
+     * What a payroll advance's payment debits (the fortnight advance of a `MENSUAL_ANTICIPO` file) and its month's settlement credits back
+     * (BR-PRL-021, BR-PRL-031, T-PRL P2; the user's decision D-1: a new provisional account 112040113 "Anticipos de nómina", under 1120401,
+     * because V41's 112040105 already holds `ADVANCES` and an account has one role). The roles `PAYROLL_COMMISSIONS`, `EMPLOYEE_LOANS` and
+     * `ASSOCIATION_FEES_PAYABLE` are admitted by the database (V20261214000000) and join this list with slice P3; a company's row of one
+     * of them is not shown until then.
+     */
+    PAYROLL_ADVANCES,
 }
 
 /** The account a role names, as the list shows it. */
@@ -390,9 +400,13 @@ internal class SystemAccountService(
             .sql(
                 "SELECT s.id, s.role, s.account_id, a.code, a.name, a.status, s.version, s.updated_at, s.updated_by " +
                     "FROM system_account s LEFT JOIN account a ON a.tenant_id = s.tenant_id AND a.id = s.account_id " +
-                    "WHERE s.tenant_id = :tenant${if (role != null) " AND s.role = :role" else ""} ORDER BY s.role" +
+                    // The database admits P3's three roles before their slice: a row of one is not the catalogue's yet.
+                    "WHERE s.tenant_id = :tenant AND s.role = ANY(:known)" +
+                    (if (role != null) " AND s.role = :role" else "") +
+                    " ORDER BY s.role" +
                     if (lock) " FOR UPDATE OF s" else "",
             ).param("tenant", TenantContext.require())
+            .param("known", SqlArrayValue("text", *SystemRole.entries.map { it.name }.toTypedArray()))
             .param("role", role?.name)
             .query { r, _ ->
                 val accountId = r.getObject("account_id", UUID::class.java)

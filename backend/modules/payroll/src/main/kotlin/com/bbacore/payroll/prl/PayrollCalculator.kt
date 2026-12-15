@@ -25,7 +25,7 @@ internal object PayrollMath {
     }
 }
 
-/** The legal parameters and company settings one computation reads (BR-PRL-038, BR-PRL-025, BR-PRL-029). */
+/** The legal parameters and company settings one computation reads (BR-PRL-038, BR-PRL-025); the provisions' fractions are fixed (BR-PRL-029). */
 internal data class PayrollParameters(
     val igssLaboralBp: Long,
     val igssPatronalBp: Long,
@@ -40,10 +40,6 @@ internal data class PayrollParameters(
     /** The day's ordinary limit in thousandths of an hour (12 000). */
     val maxDay: Long,
     val hourDivisor: Long,
-    val aguinaldoBp: Long,
-    val bono14Bp: Long,
-    val severanceBp: Long,
-    val vacationBp: Long,
     /** Null while the run is not one that closes a month, or the ISR rows are not needed. */
     val isr: IsrParameters?,
     /** The exemption of aguinaldo and Bono 14, in basis points of the monthly ordinary salary (10 000). */
@@ -139,6 +135,12 @@ internal object PayrollCalculator {
     const val AGUINALDO_PAGO = "AGUINALDO_PAGO"
     const val BONO14_PAGO = "BONO14_PAGO"
 
+    /** The earning of a fortnight advance's run (BR-PRL-021). */
+    const val ANTICIPO = "ANTICIPO"
+
+    /** The advance a month's settlement nets: a positive deduction (BR-PRL-021, BR-PRL-026). */
+    const val ANTICIPO_APLICADO = "ANTICIPO_APLICADO"
+
     private const val MONTH_DAYS = 30L
     private const val QUINCENA_DAYS = 15L
     private const val THOUSAND = 1_000L
@@ -213,8 +215,10 @@ internal object PayrollCalculator {
         add(BONIFICACION, bonus)
 
         // One base serves the worker's IGSS, the employer's IGSS, INTECAP and IRTRA (BR-PRL-027): salary, relief, overtime, double
-        // and vacation pay, less absences; the bonus is outside it.
-        val base = basePay - absence + relief + extra + double
+        // and vacation pay, less absences; the bonus is outside it. It is the wage of BR-PRL-029; the ordinary pay is the same less the
+        // overtime and the double pay.
+        val ordinaryPay = basePay - absence + relief
+        val base = ordinaryPay + extra + double
         val igss = PayrollMath.mulDiv(base, parameters.igssLaboralBp, BP)
         add(IGSS_LABORAL, igss)
         val isr =
@@ -227,12 +231,30 @@ internal object PayrollCalculator {
         add(IGSS_PATRONAL, PayrollMath.mulDiv(base, parameters.igssPatronalBp, BP))
         add(INTECAP, PayrollMath.mulDiv(base, parameters.intecapBp, BP))
         add(IRTRA, PayrollMath.mulDiv(base, parameters.irtraBp, BP))
-        add(PROVISION_AGUINALDO, PayrollMath.mulDiv(base, parameters.aguinaldoBp, BP))
-        add(PROVISION_BONO14, PayrollMath.mulDiv(base, parameters.bono14Bp, BP))
-        add(PROVISION_SEVERANCE, PayrollMath.mulDiv(base, parameters.severanceBp, BP))
-        add(PROVISION_VACATION, PayrollMath.mulDiv(base, parameters.vacationBp, BP))
+        provisions(ordinaryPay, base).forEach { (concept, amount) -> add(concept, amount) }
         return EmployeeResult(lines)
     }
+
+    /**
+     * BR-PRL-029 (T-PRL P2, R-45, V270's fractions; provisional on a-71): each provision is rounded half up once, to the cent, from its
+     * exact value. Aguinaldo and Bono 14 are the [ordinary] pay over 12, vacation the [wage] over 24, severance the wage over 12 plus the
+     * ordinary pay over 72, that is (6 x wage + ordinary) over 72 in one division. The ordinary pay is `SALARIO` + `AUSENCIA` +
+     * `RELEVO_ORDINARIO` + `VACACION`, the wage that plus `HORAS_EXTRA` + `HORAS_DOBLES`. A salary of Q5,000.00 gives 41 667, 41 667,
+     * 48 611 and 20 833 cents (aguinaldo, Bono 14, severance, vacation).
+     */
+    fun provisions(
+        ordinary: Long,
+        wage: Long,
+    ): List<Pair<String, Long>> =
+        listOf(
+            PROVISION_AGUINALDO to PayrollMath.mulDiv(ordinary, 1, 12),
+            PROVISION_BONO14 to PayrollMath.mulDiv(ordinary, 1, 12),
+            PROVISION_SEVERANCE to PayrollMath.mulDiv(6 * wage + ordinary, 1, 72),
+            PROVISION_VACATION to PayrollMath.mulDiv(wage, 1, 24),
+        )
+
+    /** BR-PRL-021: the fortnight advance of a `MENSUAL_ANTICIPO` file, half the monthly salary in force on the 15th, floored to the cent. */
+    fun advance(monthlySalary: Long): Long = monthlySalary / 2
 
     private class Hours(
         val relief: Long,

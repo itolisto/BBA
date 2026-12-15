@@ -25,7 +25,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, filter, firstValueFrom } from 'rxjs';
-import { bpText, parameterValue } from '../payroll-rules';
+import { parameterValue } from '../payroll-rules';
 import { SettingsDialog, type SettingsDialogData } from './settings-dialog';
 
 type Load =
@@ -68,6 +68,7 @@ type Load =
       @default {
         <bba-card [heading]="'payroll.rules.policy' | translate">
           <p class="text-secondary note">{{ 'payroll.rules.policyNote' | translate }}</p>
+          <p class="text-secondary note" data-testid="provisions-note">{{ 'payroll.rules.provisionsNote' | translate }}</p>
           <bba-key-value data-testid="policy" [items]="policy()" />
           <p class="text-secondary note" data-testid="policy-changed">{{ changed() }}</p>
           @if (session.can('payroll.settings')) {
@@ -200,13 +201,8 @@ export class RulesPage implements OnInit {
   protected readonly policy = computed<KeyValueItem[]>(() => {
     const s = this.settings();
     if (!s) return [];
-    const pct = (bp: number) => `${bpText(bp)} %`;
     return [
       { label: this.t('settings.hourDivisor'), value: String(s.hourDivisor) },
-      { label: this.t('settings.aguinaldoBp'), value: pct(s.aguinaldoBp) },
-      { label: this.t('settings.bono14Bp'), value: pct(s.bono14Bp) },
-      { label: this.t('settings.severanceBp'), value: pct(s.severanceBp) },
-      { label: this.t('settings.vacationBp'), value: pct(s.vacationBp) },
       { label: this.t('settings.defaultFrequency'), value: this.translate.instant(`payroll.frequency.${s.defaultFrequency}`) as string }
     ];
   });

@@ -50,7 +50,9 @@ internal enum class PendingKind {
     FIXED_ASSET_MOVEMENT_APPROVAL,
     STOCK_ADJUSTMENT_APPROVAL,
     PAYROLL_NOVELTIES_TO_VALIDATE,
+    PAYROLL_RUN_REVIEW,
     PAYROLL_RUN_APPROVAL,
+    PAYROLL_RUN_TO_CLOSE,
     PAYROLL_RUN_TO_PAY,
     CASH_CLOSE_REVIEW,
     BILLING_TO_REVIEW,
@@ -165,10 +167,14 @@ internal class PendingService(
                         val (count, waiting) = noveltiesToValidate(session.userId)
                         PendingLine(kind, count, waiting, null, null)
                     }
+                    PendingKind.PAYROLL_RUN_TO_CLOSE -> {
+                        val (count, waiting) = runsToClose(session.userId)
+                        PendingLine(kind, count, waiting, null, null)
+                    }
                     PendingKind.PAYROLL_RUN_TO_PAY -> {
-                        // Slice 20e (UC-REP-004): the approved runs not yet paid, for whoever may pay (`payroll.pay`); any holder may pay one.
-                        val approved = runsToPay()
-                        PendingLine(kind, approved, approved, null, null)
+                        // UC-REP-004: the closed runs not yet paid; counted for the person who is none of the run's four (BR-PRL-040).
+                        val (count, waiting) = runsToPay(session.userId)
+                        PendingLine(kind, count, waiting, null, null)
                     }
                     PendingKind.BILLING_TO_REVIEW -> {
                         // BR-BIL-009: the drafts the person neither generated nor changed, from `sales.api` (no lock).
@@ -240,11 +246,21 @@ internal class PendingService(
             .single()
 
     /** The periods with imported attendance or novedades not yet validated that the person did not contribute to, and every such period. */
-    private fun runsToPay(): Long =
+    private fun runsToPay(me: UUID): Pair<Long, Long> =
         jdbc
             .sql(RUNS_TO_PAY_SQL)
             .param("tenant", TenantContext.require())
-            .query(Long::class.java)
+            .param("me", me)
+            .query { rs, _ -> rs.getLong(1) to rs.getLong(2) }
+            .single()
+
+    /** The approved runs the person neither prepared nor approved (BR-PRL-031), and every approved run. */
+    private fun runsToClose(me: UUID): Pair<Long, Long> =
+        jdbc
+            .sql(RUNS_TO_CLOSE_SQL)
+            .param("tenant", TenantContext.require())
+            .param("me", me)
+            .query { rs, _ -> rs.getLong(1) to rs.getLong(2) }
             .single()
 
     private fun noveltiesToValidate(me: UUID): Pair<Long, Long> =
@@ -304,6 +320,8 @@ internal class PendingService(
                 PendingKind.STOCK_TRANSFER_APPROVAL to (SubjectType.STOCK_TRANSFER to StepKind.APPROVE),
                 PendingKind.FIXED_ASSET_MOVEMENT_APPROVAL to (SubjectType.FIXED_ASSET_MOVEMENT to StepKind.APPROVE),
                 PendingKind.STOCK_ADJUSTMENT_APPROVAL to (SubjectType.STOCK_ADJUSTMENT to StepKind.APPROVE),
+                // The review step of the run's round (UC-PRL-048): the engine bars the preparer and the editors of the round.
+                PendingKind.PAYROLL_RUN_REVIEW to (SubjectType.PAYROLL to StepKind.VALIDATE),
                 // The run's submission records its preparer and its period's validator as editors of the round, so the engine bars them.
                 PendingKind.PAYROLL_RUN_APPROVAL to (SubjectType.PAYROLL to StepKind.APPROVE),
                 PendingKind.PERIOD_REOPEN_APPROVAL to (SubjectType.PERIOD_REOPEN to StepKind.APPROVE),
@@ -335,8 +353,19 @@ internal class PendingService(
                 "(EXISTS (SELECT 1 FROM attendance_import i WHERE i.tenant_id = p.tenant_id AND i.period_id = p.id) " +
                 "OR EXISTS (SELECT 1 FROM payroll_novelty n WHERE n.tenant_id = p.tenant_id AND n.period_id = p.id))"
 
-        /** The approved payroll runs, through `payroll_run`'s tenant and status index (slice 20e). */
-        const val RUNS_TO_PAY_SQL = "SELECT count(*) FROM payroll_run WHERE tenant_id = :tenant AND status = 'APROBADA'"
+        /** The approved payroll runs (UC-PRL-049), through `payroll_run`'s tenant and status index. */
+        const val RUNS_TO_CLOSE_SQL =
+            "SELECT count(*) FILTER (WHERE prepared_by <> :me AND approved_by IS DISTINCT FROM :me), count(*) FROM payroll_run " +
+                "WHERE tenant_id = :tenant AND status = 'APROBADA' AND kind <> 'ANTICIPO'"
+
+        /**
+         * The closed payroll runs and the approved advances (an `ANTICIPO` is paid from its approval and never closes, T-PRL P2), through
+         * `payroll_run`'s tenant and status index (slice 20e).
+         */
+        const val RUNS_TO_PAY_SQL =
+            "SELECT count(*) FILTER (WHERE prepared_by IS DISTINCT FROM :me AND reviewed_by IS DISTINCT FROM :me " +
+                "AND approved_by IS DISTINCT FROM :me AND closed_by IS DISTINCT FROM :me), count(*) FROM payroll_run " +
+                "WHERE tenant_id = :tenant AND (status = 'CERRADA' OR (status = 'APROBADA' AND kind = 'ANTICIPO'))"
 
         /** `cash_session_review_idx (tenant_id, close_date) WHERE status = 'EN_REVISION'`. */
         const val CASH_REVIEW_SQL =

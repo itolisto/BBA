@@ -94,6 +94,24 @@ internal class JdbcBankReferences(
             .update()
     }
 
+    override fun release(
+        document: DocumentRef,
+        kind: VoucherKind,
+        actor: UUID,
+    ) {
+        jdbc
+            .sql(
+                "UPDATE bank_reference SET released_at = :now, released_by = :actor WHERE tenant_id = :tenant " +
+                    "AND document_type = :type AND document_id = :document AND voucher_kind = :kind AND released_at IS NULL",
+            ).param("tenant", TenantContext.require())
+            .param("type", document.type.name)
+            .param("document", document.id)
+            .param("kind", kind.name)
+            .param("now", clock.instant().toSqlTimestamp())
+            .param("actor", actor)
+            .update()
+    }
+
     override fun replace(
         bankAccountId: UUID,
         kind: VoucherKind,

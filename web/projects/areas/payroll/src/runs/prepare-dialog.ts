@@ -9,13 +9,25 @@ import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { ButtonComponent, CheckboxComponent, FieldComponent, MoneyInputComponent, type SelectOption, SelectComponent } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { AGUINALDO_PARTS, type AguinaldoPart, PREPARABLE_KINDS, type RunKind, isHalf, periodSuits } from './runs-rules';
+import {
+  AGUINALDO_PARTS,
+  type AguinaldoPart,
+  MONTH_FREQUENCIES,
+  PREPARABLE_KINDS,
+  type RunKind,
+  isHalf,
+  periodSuits,
+  periodTakes,
+  runFrequency
+} from './runs-rules';
 
 /**
  * "Preparar planilla" (UC-PRL-017): a validated period and the run's kind. An `ORDINARIA` run computes the period's labour files; a
  * `COMPLEMENTARIA` one pays the adjustments typed here, a positive amount and a reason per labour file (BR-PRL-030). An `AGUINALDO` or
  * `BONO14` run (BR-PRL-036) takes only the period that closes its year (30 November, 30 June); the aguinaldo is paid whole by default,
- * or one half of it to the labour files chosen here. The frequency is the period's (a fortnight is `QUINCENAL`, a month `MENSUAL`).
+ * or one half of it to the labour files chosen here. The frequency is the period's (a fortnight is `QUINCENAL`, a month `MENSUAL`);
+ * T-PRL P2 adds the kind `ANTICIPO` (the month's first fortnight, in any state: it reads no novelty) and, for an `ORDINARIA` run of a
+ * month, the choice of the settlement of the files advanced in the fortnight (`MENSUAL_ANTICIPO`, BR-PRL-021).
  * Closes with the run created, or the existing one the API answers again.
  */
 @Component({
@@ -52,6 +64,21 @@ import { AGUINALDO_PARTS, type AguinaldoPart, PREPARABLE_KINDS, type RunKind, is
             [control]="form.controls.kind"
             [options]="kindOptions"
           />
+          @if (form.controls.kind.value === 'ANTICIPO') {
+            <p class="text-secondary" data-testid="advance-hint">{{ 'payroll.runs.prepare.advanceHint' | translate }}</p>
+            @if (visiblePeriods().length === 0) {
+              <p class="text-secondary" data-testid="no-advance-period">{{ 'payroll.runs.prepare.noAdvancePeriods' | translate }}</p>
+            }
+          }
+          @if (monthChoice()) {
+            <bba-select
+              data-testid="run-frequency"
+              [label]="'payroll.runs.prepare.frequency' | translate"
+              [control]="form.controls.frequency"
+              [options]="frequencyOptions"
+            />
+            <p class="text-secondary">{{ 'payroll.runs.prepare.frequencyHint' | translate }}</p>
+          }
           @if (benefit()) {
             <p class="text-secondary" data-testid="benefit-hint">{{ benefitHint() | translate }}</p>
             @if (visiblePeriods().length === 0) {
@@ -187,9 +214,15 @@ export class PrepareRunDialog implements OnInit {
     label: this.translate.instant(`payroll.runs.aguinaldoPart.${part}`)
   }));
 
+  protected readonly frequencyOptions: SelectOption[] = MONTH_FREQUENCIES.map((frequency) => ({
+    value: frequency,
+    label: this.translate.instant(`payroll.frequency.${frequency}`)
+  }));
+
   protected readonly form = new FormGroup({
     periodId: new FormControl<string | null>(null, [Validators.required]),
     kind: new FormControl<string | null>('ORDINARIA', [Validators.required]),
+    frequency: new FormControl<string | null>('MENSUAL'),
     part: new FormControl<string | null>('FULL'),
     adjustments: new FormArray<FormGroup<AdjustmentControls>>([])
   });
@@ -202,6 +235,10 @@ export class PrepareRunDialog implements OnInit {
   );
   protected readonly half = computed(() => this.kind() === 'AGUINALDO' && isHalf(this.part()));
   private readonly periodId = toSignal(this.form.controls.periodId.valueChanges, { initialValue: this.form.controls.periodId.value });
+  /** The settlement is chosen for an ordinary run of a month: the plain month or the files advanced in its first fortnight. */
+  protected readonly monthChoice = computed(
+    () => this.kind() === 'ORDINARIA' && this.allPeriods().find((candidate) => candidate.id === this.periodId())?.kind === 'MES'
+  );
   private readonly fileFrequencies = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly chosen = signal<ReadonlySet<string>>(new Set());
   protected readonly chosenMissing = signal(false);
@@ -226,7 +263,7 @@ export class PrepareRunDialog implements OnInit {
     const kind = this.kind();
     return this.periodOptions().filter((option) => {
       const period = this.allPeriods().find((candidate) => candidate.id === option.value);
-      return period ? periodSuits(kind, period.kind, period.month) : false;
+      return period ? periodTakes(kind, period) && periodSuits(kind, period.kind, period.month) : false;
     });
   });
 
@@ -236,7 +273,8 @@ export class PrepareRunDialog implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const list = await firstValueFrom(this.api.listPayrollPeriods({ query: { size: 200, noveltyStatus: ['VALIDADO'] } }));
+      // Every period: an advance takes a first fortnight in any state, the other kinds only the validated ones (`periodTakes`).
+      const list = await firstValueFrom(this.api.listPayrollPeriods({ query: { size: 200 } }));
       this.periods = list.items;
       this.allPeriods.set(list.items);
       this.periodOptions.set(
@@ -311,7 +349,8 @@ export class PrepareRunDialog implements OnInit {
           {
             periodId: period.id,
             kind,
-            frequency: period.kind === 'MES' ? 'MENSUAL' : 'QUINCENAL',
+            frequency: runFrequency(kind, period.kind, kind === 'ORDINARIA' ? this.form.controls.frequency.value : null) as
+              'QUINCENAL' | 'MENSUAL' | 'MENSUAL_ANTICIPO',
             ...(kind === 'AGUINALDO'
               ? {
                   aguinaldoPart: part as AguinaldoPart,

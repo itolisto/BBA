@@ -1,16 +1,18 @@
 {
   "payroll": {
     "menu": {
-      "files": "Expedientes",
+      "files": "Expedientes y sueldos",
       "rules": "Reglas Guatemala",
       "attendance": "Asistencia y novedades",
-      "runs": "Planillas",
+      "runs": "Elaboración de nómina",
       "contributions": "Pagos de cuotas",
-      "reports": "Reportes de nómina"
+      "reports": "Reportes de nómina",
+      "approvals": "Autorizaciones",
+      "batches": "Lotes de nómina"
     },
     "contributions": {
       "title": "Pagos de cuotas",
-      "subtitle": "El IGSS (con INTECAP) y el IRTRA que deben las planillas aprobadas de un mes, y lo pagado.",
+      "subtitle": "El IGSS (con INTECAP) y el IRTRA que deben las planillas cerradas de un mes, y lo pagado.",
       "month": "Mes",
       "loading": "Cargando las cuotas del mes",
       "dueTitle": "Cuotas del mes",
@@ -43,7 +45,7 @@
       },
       "pay": {
         "title": "Pagar cuotas",
-        "intro": "Se pagan las cuotas de {{kind}} de {{month}} por {{amount}}, lo que deben las planillas aprobadas del mes, desde una cuenta bancaria y en una sola partida.",
+        "intro": "Se pagan las cuotas de {{kind}} de {{month}} por {{amount}}, lo que deben las planillas cerradas del mes, desde una cuenta bancaria y en una sola partida.",
         "bank": "Cuenta bancaria",
         "date": "Fecha del pago",
         "confirm": "Pagar"
@@ -58,7 +60,7 @@
     },
     "reports": {
       "title": "Reportes de nómina",
-      "subtitle": "El libro de salarios, la planilla del IGSS, el ISR retenido y la constancia anual, de las planillas aprobadas.",
+      "subtitle": "El libro de salarios, la planilla del IGSS, el ISR retenido y la constancia anual, de las planillas cerradas.",
       "report": "Reporte",
       "year": "Año",
       "month": "Mes",
@@ -68,7 +70,7 @@
       "pickTitle": "Elija un reporte",
       "pickBody": "Elija el reporte, el periodo y, para la constancia, el empleado.",
       "emptyTitle": "Sin datos",
-      "emptyBody": "No hay planillas aprobadas en ese periodo.",
+      "emptyBody": "No hay planillas cerradas en ese periodo.",
       "total": "Total",
       "kind": {
         "SALARY_BOOK": "Libro de salarios",
@@ -106,7 +108,8 @@
     },
     "frequency": {
       "QUINCENAL": "Quincenal",
-      "MENSUAL": "Mensual"
+      "MENSUAL": "Mensual",
+      "MENSUAL_ANTICIPO": "Mensual con anticipo quincenal"
     },
     "workCentre": {
       "CE1": "Circunscripción 1",
@@ -151,7 +154,8 @@
       "monthlySalary": "Salario mensual",
       "salaryFrom": "Salario vigente desde",
       "salaryInForce": "Salario vigente",
-      "status": "Estado"
+      "status": "Estado",
+      "paymentMethod": "Forma de pago"
     },
     "list": {
       "title": "Expedientes",
@@ -166,7 +170,9 @@
       "emptyTitle": "Sin expedientes",
       "emptyBody": "Abra el expediente laboral de un empleado registrado en \"Empleados\".",
       "count": "{{count}} expedientes",
-      "countFiltered": "{{count}} expedientes con estos filtros"
+      "countFiltered": "{{count}} expedientes con estos filtros",
+      "frequency": "Frecuencia",
+      "allFrequencies": "Todas las frecuencias"
     },
     "page": {
       "loading": "Cargando expediente…",
@@ -216,6 +222,7 @@
       "employeeHint": "Un empleado activo de \"Empleados\" sin expediente.",
       "searchEmployee": "Escriba el nombre o el código del empleado",
       "frequencyDefault": "La de la política de la empresa",
+      "dimensionHint": "Se necesita para preparar planillas.",
       "noRest": "Sin día fijo",
       "restHint": "Solo para salario fijo; los guardias descansan según su turno.",
       "none": "Ninguno",
@@ -224,7 +231,8 @@
       "cancel": "Cancelar",
       "save": "Guardar",
       "conflict": "Otra persona cambió el expediente. Revise los datos y vuelva a guardar.",
-      "unchanged": "No hay cambios que guardar."
+      "unchanged": "No hay cambios que guardar.",
+      "paymentMethodHint": "Por transferencia se paga con el archivo del banco; por cheque se anota el número al pagar la planilla."
     },
     "salary": {
       "title": "Nuevo salario",
@@ -277,20 +285,15 @@
       "settings": {
         "hourDivisor": "Divisor de horas del mes",
         "hourDivisorHint": "Horas con que se divide el salario mensual para el valor de una hora (30 × 8 = 240).",
-        "aguinaldoBp": "Provisión de aguinaldo",
-        "bono14Bp": "Provisión de bono 14",
-        "severanceBp": "Provisión de indemnización",
-        "vacationBp": "Provisión de vacaciones",
-        "rateHint": "Porcentaje del salario, hasta dos decimales.",
         "defaultFrequency": "Frecuencia de pago por defecto"
       },
       "dialog": {
         "title": "Editar política de nómina",
-        "rateInvalid": "Escriba un porcentaje de 0 a 100 con hasta dos decimales.",
         "divisorInvalid": "Escriba un número entero de 1 a 744.",
         "saved": "Política guardada.",
         "conflict": "Otra persona cambió la política. Revise los valores y vuelva a guardar."
-      }
+      },
+      "provisionsNote": "Las provisiones de aguinaldo, bono 14, vacaciones e indemnización se calculan con las fracciones legales exactas del pago ordinario; ya no son un porcentaje de la empresa."
     },
     "post": {
       "title": "Asignar puesto",
@@ -466,7 +469,7 @@
     },
     "runs": {
       "title": "Planillas",
-      "subtitle": "Cálculo de sueldos por período validado: se prepara, otra persona lo valida y una tercera lo aprueba.",
+      "subtitle": "Cálculo de sueldos por período validado: la prepara RRHH, la revisa contabilidad, otra persona la autoriza, contabilidad la cierra y tesorería la paga.",
       "prepareAction": "Preparar planilla",
       "loading": "Cargando planillas…",
       "emptyTitle": "Sin planillas",
@@ -477,19 +480,18 @@
       "pendingKeys": "Este cálculo usa parámetros legales aún pendientes de revisión: {{keys}}.",
       "voided": "Planilla anulada: {{reason}} ({{at}}).",
       "totals": "Totales",
-      "approval": "Preparación y aprobación",
+      "approval": "Preparación y autorización",
       "employees": "Empleados",
       "entry": "Partida contable",
       "entryPosted": "Partida {{number}} contabilizada, por rol de cuenta.",
-      "entryPreview": "Así se contabilizará al aprobarla, por rol de cuenta.",
+      "entryPreview": "Así se contabilizará al cerrarla, por rol de cuenta.",
       "noAccount": "sin cuenta nombrada",
       "employerCost": "Costo patronal",
       "provisions": "Provisiones",
       "preparedBy": "Preparó",
       "validatedBy": "Validó las novedades",
-      "round": "Aprobación",
-      "rejectedReason": "Motivo del rechazo",
-      "approvedBy": "Aprobó",
+      "round": "Ronda de autorización",
+      "approvedBy": "Autorizó",
       "entryNumber": "Partida",
       "salaryChanged": "Cambió el salario o el expediente",
       "showLines": "Ver conceptos",
@@ -498,12 +500,15 @@
         "ORDINARIA": "Ordinaria",
         "COMPLEMENTARIA": "Complementaria",
         "AGUINALDO": "Aguinaldo",
-        "BONO14": "Bono 14"
+        "BONO14": "Bono 14",
+        "ANTICIPO": "Anticipo quincenal"
       },
       "status": {
         "BORRADOR": "Borrador",
-        "EN_APROBACION": "En aprobación",
-        "APROBADA": "Aprobada",
+        "EN_REVISION": "En revisión",
+        "VALIDADA": "Validada",
+        "APROBADA": "Autorizada",
+        "CERRADA": "Cerrada",
         "PAGADA": "Pagada",
         "ANULADA": "Anulada",
         "DESCARTADA": "Descartada"
@@ -516,7 +521,8 @@
       },
       "filters": {
         "status": "Estado",
-        "kind": "Tipo"
+        "kind": "Tipo",
+        "all": "Todos"
       },
       "columns": {
         "number": "Número",
@@ -529,7 +535,8 @@
         "net": "Líquido",
         "role": "Rol de cuenta",
         "debit": "Debe",
-        "credit": "Haber"
+        "credit": "Haber",
+        "method": "Forma de pago"
       },
       "unit": {
         "days": "{{value}} día(s)",
@@ -561,7 +568,9 @@
         "PROVISION_AGUINALDO": "Provisión de aguinaldo",
         "PROVISION_BONO14": "Provisión de Bono 14",
         "PROVISION_SEVERANCE": "Provisión de indemnización",
-        "PROVISION_VACATION": "Provisión de vacaciones"
+        "PROVISION_VACATION": "Provisión de vacaciones",
+        "ANTICIPO": "Anticipo quincenal",
+        "ANTICIPO_APLICADO": "Anticipo aplicado"
       },
       "role": {
         "PAYROLL_SALARIES": "Gasto de sueldos",
@@ -579,7 +588,8 @@
         "PROVISION_AGUINALDO": "Provisión de aguinaldo",
         "PROVISION_BONO14": "Provisión de Bono 14",
         "PROVISION_SEVERANCE": "Provisión de indemnización",
-        "PROVISION_VACATION": "Provisión de vacaciones"
+        "PROVISION_VACATION": "Provisión de vacaciones",
+        "PAYROLL_ADVANCES": "Anticipos de nómina"
       },
       "prepare": {
         "title": "Preparar planilla",
@@ -600,19 +610,25 @@
         "partHint": "Completo paga a todos los que aún no cobraron. La mitad de diciembre y la mitad de enero se pagan a los colaboradores que usted elija.",
         "employees": "Colaboradores",
         "employeesRequired": "Elija al menos un colaborador.",
-        "noPeriods": "No hay períodos validados que cierren el año de este tipo."
+        "noPeriods": "No hay períodos validados que cierren el año de este tipo.",
+        "frequency": "Frecuencia de la planilla",
+        "frequencyHint": "\"Mensual\" paga el mes completo; \"Mensual con anticipo quincenal\" liquida el mes de los expedientes que recibieron anticipo, descontando lo pagado.",
+        "advanceHint": "El anticipo se prepara en la primera quincena del mes, sin esperar la validación de novedades: paga la mitad del salario vigente el día 15 a los expedientes con anticipo quincenal.",
+        "noAdvancePeriods": "No hay primeras quincenas abiertas: ábrala en \"Asistencia\" para preparar el anticipo."
       },
       "actions": {
         "recompute": "Recalcular",
-        "submit": "Enviar a aprobación",
+        "submit": "Enviar a revisión",
         "discard": "Descartar",
-        "approve": "Aprobar",
-        "reject": "Rechazar",
+        "approve": "Autorizar",
         "void": "Anular",
         "pay": "Pagar planilla",
         "bankFile": "Archivo del banco",
         "payslips": "Boletas",
-        "voidPayment": "Anular pago"
+        "voidPayment": "Anular pago",
+        "review": "Revisar",
+        "return": "Devolver",
+        "close": "Cerrar y contabilizar"
       },
       "recompute": {
         "title": "Recalcular la planilla",
@@ -620,21 +636,14 @@
         "confirm": "Recalcular"
       },
       "submit": {
-        "title": "Enviar a aprobación",
-        "message": "La planilla {{number}} queda congelada hasta que otra persona la apruebe o la rechace.",
+        "title": "Enviar a revisión",
+        "message": "La planilla {{number}} queda congelada hasta que contabilidad la revise y otra persona la autorice, o la devuelvan.",
         "confirm": "Enviar"
       },
       "approve": {
-        "title": "Aprobar la planilla",
-        "message": "Se aprueba la planilla {{number}}.",
-        "warning": "Al aprobar se contabiliza la partida de la planilla.",
-        "confirm": "Aprobar"
-      },
-      "reject": {
-        "title": "Rechazar la planilla",
-        "message": "La planilla {{number}} vuelve a borrador para que se recalcule.",
-        "reason": "Motivo del rechazo",
-        "confirm": "Rechazar"
+        "title": "Autorizar la planilla",
+        "message": "Se autoriza la planilla {{number}}. Aún no se contabiliza: la cierra contabilidad.",
+        "confirm": "Autorizar"
       },
       "discard": {
         "title": "Descartar la planilla",
@@ -643,20 +652,19 @@
       },
       "void": {
         "title": "Anular la planilla",
-        "message": "Se anula la planilla {{number}} y se revierte su partida. Quien la preparó no puede anularla.",
+        "message": "Se anula la planilla {{number}} y, si ya se cerró, se revierte su partida. Quien la preparó o la cerró no puede anularla.",
         "reason": "Motivo de la anulación",
         "confirm": "Anular"
       },
       "recomputed": "Planilla recalculada.",
-      "submitted": "Planilla enviada a aprobación.",
-      "approved": "Planilla aprobada y contabilizada.",
-      "rejected": "Planilla rechazada.",
+      "submitted": "Planilla enviada a revisión.",
+      "approved": "Planilla autorizada.",
       "discarded": "Planilla descartada.",
       "voidedToast": "Planilla anulada.",
       "payments": "Pagos de la planilla",
       "pay": {
         "title": "Pagar planilla",
-        "intro": "Se paga la planilla {{number}} por su neto de {{net}} desde una cuenta bancaria, en una sola partida. Los datos bancarios de todos los empleados deben estar verificados.",
+        "intro": "Se paga la planilla {{number}} por su neto de {{net}} desde una cuenta bancaria, en una sola partida. Quien la preparó, revisó, autorizó o cerró no puede pagarla.",
         "bank": "Cuenta bancaria",
         "date": "Fecha del pago",
         "confirm": "Pagar",
@@ -665,11 +673,20 @@
         "statuses": {
           "PAGADO": "Pagado",
           "ANULADO": "Anulado"
-        }
+        },
+        "summary": "{{transfers}} empleado(s) por transferencia ({{transferTotal}}) y {{cheques}} por cheque ({{chequeTotal}}). La forma de pago es la del expediente de cada empleado.",
+        "reference": "Referencia de la transferencia",
+        "referenceHint": "De 3 a 40 caracteres: el número que da el banco a la transferencia.",
+        "cheque": "Cheque de {{code}} ({{amount}})",
+        "split": "Forma de pago",
+        "transferOf": "Transferencia {{amount}}",
+        "chequeOf": "Cheque {{code}} {{amount}}",
+        "advanceNote": "El anticipo se paga completo con una sola transferencia; no lleva cheques."
       },
       "voidPayment": {
         "title": "Anular el pago",
-        "message": "Se anula el pago de la planilla {{number}} y se revierte su partida; la planilla vuelve a aprobada. Quien registró el pago no puede anularlo.",
+        "message": "Se anula el pago de la planilla {{number}} y se revierte su partida; la planilla vuelve a cerrada. Quien registró el pago no puede anularlo.",
+        "messageAdvance": "Se anula el pago del anticipo {{number}} y se revierte su partida; el anticipo vuelve a autorizado. No se anula mientras la liquidación del mes lo descuente. Quien registró el pago no puede anularlo.",
         "reason": "Motivo de la anulación",
         "confirm": "Anular pago"
       },
@@ -679,13 +696,89 @@
         "FULL": "Completo",
         "FIRST_HALF": "Primera mitad (diciembre)",
         "SECOND_HALF": "Segunda mitad (enero)"
-      }
+      },
+      "reviewedBy": "Revisó",
+      "closedBy": "Cerró",
+      "returnReason": "Motivo de la devolución",
+      "returned": "Planilla devuelta a borrador: {{reason}}",
+      "review": {
+        "title": "Revisar la planilla",
+        "message": "Se da por revisada la planilla {{number}}, tal como la leyó, y pasa a quien la autoriza.",
+        "confirm": "Revisar"
+      },
+      "return": {
+        "title": "Devolver la planilla",
+        "message": "La planilla {{number}} vuelve a borrador para que se corrija y se recalcule.",
+        "reason": "Motivo de la devolución",
+        "confirm": "Devolver"
+      },
+      "close": {
+        "title": "Cerrar y contabilizar la planilla",
+        "message": "Se cierra la planilla {{number}}. Quien la preparó o la autorizó no puede cerrarla.",
+        "warning": "Al cerrar se contabiliza la partida de la planilla y se aplican los descuentos de tienda.",
+        "confirm": "Cerrar y contabilizar"
+      },
+      "reviewed": "Planilla revisada.",
+      "closed": "Planilla cerrada y contabilizada.",
+      "returnedToast": "Planilla devuelta a borrador.",
+      "pairNone": "Sin centro de costo ni línea de negocio",
+      "advanceNetted": "Esta liquidación descuenta el anticipo quincenal del mes ya pagado.",
+      "advanceOpen": "Ver el anticipo",
+      "advanceNote": "El anticipo paga la mitad del salario de cada expediente con anticipo quincenal. No lleva descuentos ni provisiones y no se cierra: se paga desde \"Autorizada\".",
+      "entryAdvance": "El anticipo no tiene partida propia: su pago registra el egreso contra la cuenta de anticipos de nómina."
     },
     "payslips": {
       "title": "Boletas de pago · {{number}}",
       "print": "Imprimir",
       "paidOn": "pagada el {{date}}",
-      "signature": "Recibí conforme (firma)"
+      "signature": "Recibí conforme (firma)",
+      "method": "Forma de pago: {{method}}",
+      "cheque": "cheque {{number}}"
+    },
+    "paymentMethods": {
+      "TRANSFERENCIA": "Transferencia",
+      "CHEQUE": "Cheque"
+    },
+    "batches": {
+      "title": "Lotes de nómina",
+      "subtitle": "Las planillas cerradas que esperan su pago y las ya pagadas, con su división entre transferencia y cheques.",
+      "loading": "Cargando lotes…",
+      "emptyTitle": "Sin lotes de nómina",
+      "emptyBody": "Aparecen cuando contabilidad cierra una planilla.",
+      "emptyFilteredTitle": "Ningún lote coincide",
+      "emptyFilteredBody": "Pruebe con otro estado, tipo o año.",
+      "pay": "Pagar",
+      "filters": {
+        "year": "Año"
+      },
+      "columns": {
+        "net": "Líquido",
+        "transfer": "Transferencia",
+        "cheques": "Cheques",
+        "bank": "Banco",
+        "reference": "Referencia",
+        "paymentDate": "Fecha del pago",
+        "entry": "Partida del pago"
+      }
+    },
+    "approvals": {
+      "title": "Autorizaciones",
+      "subtitle": "Las planillas que esperan su acción, según los permisos de su perfil.",
+      "loading": "Cargando autorizaciones…",
+      "noStepsTitle": "Sin pasos de nómina asignados",
+      "noStepsBody": "Su perfil no revisa, autoriza, cierra ni paga planillas.",
+      "trays": {
+        "review": "Por revisar",
+        "approve": "Por autorizar",
+        "close": "Por cerrar y contabilizar",
+        "pay": "Por pagar"
+      },
+      "empty": {
+        "review": "No hay planillas por revisar.",
+        "approve": "No hay planillas por autorizar.",
+        "close": "No hay planillas por cerrar.",
+        "pay": "No hay planillas por pagar."
+      }
     }
   }
 }

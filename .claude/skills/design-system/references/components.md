@@ -298,6 +298,14 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Budget version | `EN_APROBACION` (one round open, its lines fixed, BR-REP-015) | warning | En aprobación (UC-REP-010, UC-REP-011) |
 | Budget version | `APROBADA` (the year's version in force, BR-REP-017) | success | Aprobada (UC-REP-010, UC-REP-011) |
 | Budget version | `REEMPLAZADA` (a later version was approved) | neutral | Reemplazada (UC-REP-010, UC-REP-011) |
+| Payroll run | `BORRADOR` | info | Borrador (UC-PRL-018) |
+| Payroll run | `EN_REVISION` (waits for the accountant's review, T-PRL P1) | warning | En revisión (UC-PRL-048) |
+| Payroll run | `VALIDADA` (reviewed, waits for its authorization) | warning | Validada (UC-PRL-022) |
+| Payroll run | `APROBADA` (authorized, waits for its close) | success | Autorizada (UC-PRL-022, UC-PRL-049) |
+| Payroll run | `CERRADA` (closed, its entry PL posted, waits for its payment) | success | Cerrada (UC-PRL-049) |
+| Payroll run | `PAGADA` | success | Pagada (UC-PRL-026) |
+| Payroll run | `ANULADA` | danger | Anulada (UC-PRL-025) |
+| Payroll run | `DESCARTADA` | neutral | Descartada (UC-PRL-024) |
 | Budget version | `DESCARTADA` (a draft set aside, terminal, UC-REP-023) | neutral | Descartada (UC-REP-010, UC-REP-011) |
 | Store-credit matrix version (V270 build, slice A1) | `BORRADOR` (its creator edits its ranges, UC-CLI-028) | neutral | Borrador (UC-CLI-026, UC-CLI-031) |
 | Store-credit matrix version | `EN_APROBACION` (one round open, its ranges fixed, BR-CLI-020) | warning | En aprobación (UC-CLI-026, UC-CLI-031) |

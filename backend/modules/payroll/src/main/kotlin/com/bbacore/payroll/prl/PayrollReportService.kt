@@ -20,7 +20,7 @@ import java.util.UUID
 
 /**
  * UC-PRL-033, UC-PRL-034, UC-PRL-035, UC-PRL-044: the salary book of a year, the month's IGSS payroll, the ISR withheld in a month and an
- * employee's year of it. Read-only aggregates in SQL over the lines of the runs that are `APROBADA` or `PAGADA` (a voided or draft run is
+ * employee's year of it. Read-only aggregates in SQL over the lines of the runs that are `CERRADA` or `PAGADA` (a voided or draft run is
  * left out), one statement each, the employees' names asked of `partners` after. Each file's download is audited as the other reports'.
  */
 @Service
@@ -42,7 +42,7 @@ internal class PayrollReportService(
                         "JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                         "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
                         "JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id " +
-                        "WHERE l.tenant_id = :tenant AND r.status IN ('APROBADA', 'PAGADA') " +
+                        "WHERE l.tenant_id = :tenant AND r.status IN ('CERRADA', 'PAGADA') " +
                         "AND p.end_date >= :from AND p.end_date <= :to " +
                         "GROUP BY f.id, f.employee_id, f.employee_code, f.position, f.igss_number, r.id, " +
                         "r.number, r.kind, p.start_date, p.end_date " +
@@ -159,7 +159,7 @@ internal class PayrollReportService(
                         "FROM payroll_run_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                         "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
                         "JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id " +
-                        "WHERE l.tenant_id = :tenant AND r.status IN ('APROBADA', 'PAGADA') AND p.period_month = :month " +
+                        "WHERE l.tenant_id = :tenant AND r.status IN ('CERRADA', 'PAGADA') AND p.period_month = :month " +
                         "GROUP BY f.id, f.employee_id, f.employee_code, f.igss_number " +
                         "HAVING sum(l.amount) FILTER (WHERE l.concept IN ('IGSS_LABORAL', 'IGSS_PATRONAL', 'INTECAP', 'IRTRA')) <> 0 " +
                         "ORDER BY f.employee_code, f.id",
@@ -245,7 +245,7 @@ internal class PayrollReportService(
                         "JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                         "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
                         "JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id " +
-                        "WHERE l.tenant_id = :tenant AND l.concept = 'ISR' AND r.status IN ('APROBADA', " +
+                        "WHERE l.tenant_id = :tenant AND l.concept = 'ISR' AND r.status IN ('CERRADA', " +
                         "'PAGADA') AND p.period_month = :month " +
                         "GROUP BY f.id, f.employee_id, f.employee_code HAVING sum(l.amount) <> 0 ORDER BY f.employee_code, f.id",
                 ).param("tenant", TenantContext.require())
@@ -305,7 +305,7 @@ internal class PayrollReportService(
                         "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'ISR'), 0) AS isr " +
                         "FROM payroll_run_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                         "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
-                        "WHERE l.tenant_id = :tenant AND l.payroll_employee_id = :file AND r.status IN ('APROBADA', 'PAGADA') " +
+                        "WHERE l.tenant_id = :tenant AND l.payroll_employee_id = :file AND r.status IN ('CERRADA', 'PAGADA') " +
                         "AND p.period_month >= :from AND p.period_month <= :to GROUP BY p.period_month ORDER BY p.period_month",
                 ).param("tenant", TenantContext.require())
                 .param("file", fileId)

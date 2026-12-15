@@ -66,6 +66,7 @@ class SystemAccountApiTest : CoaApiTest() {
             "PROVISION_SEVERANCE",
             "PROVISION_VACATION",
             "YEAR_RESULT",
+            "PAYROLL_ADVANCES",
         )
 
     private fun body(id: Any?) = """{"accountId":${id?.let { "\"$it\"" }}}"""
@@ -305,6 +306,30 @@ class SystemAccountApiTest : CoaApiTest() {
         client.get(path).andExpect(jsonPath("$.items[0].account").value(null as Any?))
         client.put("$path/CASH", body(bCash), "\"0\"").andExpect(status().isOk).andExpect(jsonPath("$.version").value(1))
         assertEquals(1, TestTenants.query(a, "SELECT 1 FROM system_account").size)
+    }
+
+    @Test
+    fun `TC-COA-006-06 the role of the payroll advance is the last of the list, and a role of P3 is not listed yet`() {
+        val tenant = TestTenants.create()
+        val chart = ChartFixture.load(tenant)
+        val client = signedIn(tenant, read, update)
+        val list = client.get(path).andExpect(status().isOk).body()
+        val listed = JsonPath.read<List<String>>(list, "$.items[*].role")
+        assertEquals(51, listed.size)
+        assertEquals("PAYROLL_ADVANCES", listed.last())
+        assertEquals(listOf(0), JsonPath.read<List<Int>>(list, "$.items[?(@.role=='PAYROLL_ADVANCES')].version"))
+        // The database admits the three roles of slice P3 already (V20261214000000): a company's row of one is not shown, and breaks nothing.
+        TestTenants.asOwner(tenant) {
+            it.createStatement().executeUpdate(
+                "INSERT INTO system_account (tenant_id, role, account_id) VALUES ('$tenant', 'EMPLOYEE_LOANS', '${chart.getValue(
+                    "111010101",
+                )}')",
+            )
+        }
+        val after = client.get(path).andExpect(status().isOk).body()
+        assertEquals(listed, JsonPath.read<List<String>>(after, "$.items[*].role"))
+        client.put("$path/PAYROLL_ADVANCES", body(chart.getValue("111020101")), "\"0\"").andExpect(status().isOk)
+        client.put("$path/EMPLOYEE_LOANS", body(chart.getValue("111020101")), "\"0\"").andExpect(status().isNotFound)
     }
 
     @Test
