@@ -10,6 +10,8 @@ dependencies {
     implementation(project(":modules:kernel"))
     implementation(project(":modules:platform"))
     implementation(project(":modules:audit"))
+    // V270, T-BUD B1 (UC-REP-013): a budget cell's cost centre and business line are checked through `org.api.Dimensions`.
+    implementation(project(":modules:org"))
     // Slice 11a-2 (UC-REP-003, UC-REP-004, UC-REP-006): the figures and counts whose one home is a lower module's `api`: the period
     // holds (ledger), the open approval rounds (approval), the payables and the purchase orders at their steps (purchasing), the
     // receivables (sales), the received DTEs' alerts (integrations).

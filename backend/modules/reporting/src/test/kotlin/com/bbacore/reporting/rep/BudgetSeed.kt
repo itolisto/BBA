@@ -73,9 +73,9 @@ internal object BudgetSeed {
                 )
                 lines.forEach { (account, months) ->
                     st.execute(
-                        "INSERT INTO budget_line (tenant_id, version_id, account_id, annual, " +
+                        "INSERT INTO budget_line (tenant_id, version_id, account_id, " +
                             (1..12).joinToString(", ") { "m%02d".format(it) } + ") VALUES ('$tenant', '$id', '$account', " +
-                            "${months.sum()}, ${months.joinToString(", ")})",
+                            "${months.joinToString(", ")})",
                     )
                 }
             }

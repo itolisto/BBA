@@ -12,6 +12,7 @@ answers live in their rules (`backend/rules/`, look for "provisional" and the `a
 - **Prototype V270 is the reference since 2026-12-13** (it replaces V231). The comparison, the four rounds' answers
   and the Wave 1 tracks are in `docs/reviews/2026-12-13-prototype-v270.md`, and the answers in `docs/decisions/register.md`, section "V270".
   Two builds are provisional against Confirmed rules: open conflicts #39 and #40. Full parity with V270 sets 0.270.0.
+- **T-BUD B1 (V270 budgets, 2026-12-14, branch `track/budgets-v270`):** the budget line is a cell (account × cost centre × business line), families 1-6, negative months, years -3..+5, and the year's warning threshold (UC-REP-029, UC-REP-030; `V20261214300000__rep_budget_cells`); execution and alerts (UC-REP-016) and the web follow F1's `DimensionActuals`. The architecture document's §213 carries a sentence for it; its version line is the orchestrator's at merge.
 - **ADRs.** Each ADR's own `Status` line is the record. On 2026-12-12 every ADR was Accepted except ADR-0022 (the AWS
   demo) and ADR-0017 amendment 9 (`THIRD_PARTY`), both still Proposed; ADR-0018 amendment 3 (the real certifier's switch)
   and ADR-0020's three deviations wait for the user's review. ADR-0028 (V270's menu: side panel, rail restyle, 16 groups) and ADR-0029 (budgets: the documents'

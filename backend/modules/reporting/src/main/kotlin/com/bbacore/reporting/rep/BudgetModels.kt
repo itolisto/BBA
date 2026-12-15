@@ -6,7 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.util.UUID
 
-// The budget, slice 18c (UC-REP-010..015, UC-REP-023, UC-REP-024; BR-REP-014..018).
+// The budget, slice 18c (UC-REP-010..015, UC-REP-023, UC-REP-024; BR-REP-014..018), by cell since V270 (T-BUD B1, BR-REP-014).
 
 /** BR-REP-015: a version's states. */
 internal enum class BudgetStatus { BORRADOR, EN_APROBACION, APROBADA, REEMPLAZADA, DESCARTADA }
@@ -32,6 +32,9 @@ internal enum class BudgetSection(
     companion object {
         fun of(code: String): BudgetSection = of(checkNotNull(IncomeSection.of(code)) { "account $code is not of families 4 to 6" })
 
+        /** The section of an account of families 4 to 6, null for the balance-sheet families 1 to 3 (V270 R-26). */
+        fun ofOrNull(code: String): BudgetSection? = IncomeSection.of(code)?.let { of(it) }
+
         fun of(section: IncomeSection): BudgetSection =
             when (section) {
                 IncomeSection.GROSS_SALES, IncomeSection.SALES_DISCOUNTS -> NET_SALES
@@ -42,6 +45,36 @@ internal enum class BudgetSection(
             }
     }
 }
+
+/**
+ * BR-REP-014: a line's own direction, the one its budget and its actual are in: the credit side for the credit sections of
+ * BR-FIN-004 (gross sales, other income, the financial income under 6130102) and for the liabilities and equity (families 2 and 3);
+ * the debit side for the assets (family 1), the costs and expenses, the contra accounts of net sales and the financial expenses.
+ */
+internal fun budgetCreditSide(code: String): Boolean =
+    when (code.first()) {
+        '1' -> false
+        '2', '3' -> true
+        else -> checkNotNull(IncomeSection.of(code)) { "account $code is not of families 1 to 6" }.creditSide
+    }
+
+/** The family of an account by its code (BR-COA-005): `ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `COST` or `EXPENSE`. */
+internal fun budgetFamily(code: String): String =
+    when (code.first()) {
+        '1' -> "ASSET"
+        '2' -> "LIABILITY"
+        '3' -> "EQUITY"
+        '4' -> "INCOME"
+        '5' -> "COST"
+        else -> "EXPENSE"
+    }
+
+@Schema(description = "A cost centre or a business line named by id, code and name")
+internal data class BudgetDimensionRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+)
 
 @Schema(description = "A version named by its id and number")
 internal data class BudgetVersionRef(
@@ -75,12 +108,23 @@ internal data class BudgetVersionItem(
     val version: Long,
 )
 
-@Schema(description = "UC-REP-010: one account's annual amount and months in the version in force")
-internal data class BudgetAccountInForce(
-    val versionNumber: Int,
-    @field:Schema(description = "Cents") val annual: Long,
+@Schema(description = "UC-REP-010: one cell of an account in the version in force")
+internal data class BudgetCellInForce(
+    @field:Schema(description = "Null is \"Sin asignar\"") val costCenter: BudgetDimensionRef?,
+    @field:Schema(description = "Null is \"Sin asignar\"") val businessLine: BudgetDimensionRef?,
+    @field:Schema(description = "Cents, the sum of the months") val annual: Long,
     @field:ArraySchema(schema = Schema(description = "Cents, January to December"), minItems = 12, maxItems = 12)
     val months: List<Long>,
+)
+
+@Schema(description = "UC-REP-010: one account's amount in the version in force: the sum of its cells, and each cell")
+internal data class BudgetAccountInForce(
+    val versionNumber: Int,
+    @field:Schema(description = "Cents, the sum of the cells") val annual: Long,
+    @field:ArraySchema(schema = Schema(description = "Cents, January to December, the sum of the cells"), minItems = 12, maxItems = 12)
+    val months: List<Long>,
+    @field:Schema(description = "The account's cells by cost centre and business line code, \"Sin asignar\" last")
+    val cells: List<BudgetCellInForce>,
 )
 
 @Schema(description = "UC-REP-010: one account's annual amount in the year's original version")
@@ -113,27 +157,32 @@ internal data class BudgetLineAccount(
     val name: String,
     @field:Schema(description = "ACTIVE or INACTIVE") val status: String,
     val budgetable: Boolean,
-    val section: BudgetSection,
+    @field:Schema(description = "Null for an account of families 1 to 3 (ASSET, LIABILITY, EQUITY)") val section: BudgetSection?,
+    @field:Schema(description = "ASSET, LIABILITY, EQUITY, INCOME, COST or EXPENSE") val family: String,
     @field:Schema(
         description =
-            "The account's own direction in the income statement (BR-FIN-004): true for a credit-side account (gross sales, other " +
-                "income, a financial income), false for a debit-side one (a contra account of net sales, a cost, an expense, a " +
-                "financial expense). A line whose direction differs from its section's is subtracted from the section's totals",
+            "The account's own direction (BR-REP-014): true for a credit-side account (gross sales, other income, a financial " +
+                "income, a liability or equity account), false for a debit-side one (an asset, a contra account of net sales, a cost, " +
+                "an expense, a financial expense). A line whose direction differs from its section's is subtracted from the " +
+                "section's totals",
     )
     val creditSide: Boolean,
 )
 
-@Schema(description = "UC-REP-011: the original version's amounts of a line's account (zeros when it did not carry it)")
+@Schema(description = "UC-REP-011: the original version's amounts of a line's cell (zeros when it did not carry it)")
 internal data class BudgetLineAmounts(
     @field:Schema(description = "Cents") val annual: Long,
     @field:ArraySchema(schema = Schema(description = "Cents, January to December"), minItems = 12, maxItems = 12)
     val months: List<Long>,
 )
 
-@Schema(description = "UC-REP-011: one line")
+@Schema(description = "UC-REP-011: one line, a cell of the version (account × cost centre × business line)")
 internal data class BudgetLineResponse(
+    val id: UUID,
     val account: BudgetLineAccount,
-    @field:Schema(description = "Cents") val annual: Long,
+    @field:Schema(description = "Null is \"Sin asignar\"") val costCenter: BudgetDimensionRef?,
+    @field:Schema(description = "Null is \"Sin asignar\"") val businessLine: BudgetDimensionRef?,
+    @field:Schema(description = "Cents, the sum of the months") val annual: Long,
     @field:ArraySchema(schema = Schema(description = "Cents, January to December"), minItems = 12, maxItems = 12)
     val months: List<Long>,
     @field:Schema(description = "Null on the original itself, or when the year has no approved version")
@@ -174,7 +223,7 @@ internal data class BudgetVersionResponse(
 
 @Schema(description = "UC-REP-012: create a version")
 internal data class CreateBudgetVersionRequest(
-    @field:Schema(description = "The current fiscal year or the next", example = "2026") val year: Int,
+    @field:Schema(description = "From the current fiscal year -3 to +5", example = "2026") val year: Int,
     @field:Schema(description = "5 to 200 characters; required for a modification", nullable = true) val reason: String?,
 )
 
@@ -186,47 +235,62 @@ internal data class BudgetRejectRequest(
 @Schema(description = "UC-REP-013: one line of the set")
 internal data class BudgetLineRequest(
     val accountId: UUID,
-    @field:Schema(description = "Cents, above 0") val annual: Long,
+    @field:Schema(description = "Null is \"Sin asignar\"", nullable = true) val costCenterId: UUID?,
+    @field:Schema(description = "Null is \"Sin asignar\"", nullable = true) val businessLineId: UUID?,
+    @field:Schema(description = "Cents, any sign; absent when `months` is sent", nullable = true) val annual: Long?,
     @field:ArraySchema(
-        schema = Schema(description = "Cents, 0 or more"),
+        schema = Schema(description = "Cents, any sign, within ±30 000 000 000"),
         minItems = 12,
         maxItems = 12,
-        arraySchema = Schema(description = "Absent: twelve equal parts, December the rest", nullable = true),
+        arraySchema = Schema(description = "Absent: twelve parts of the annual amount, December the rest", nullable = true),
     )
     val months: List<Long>?,
 )
 
 @Schema(description = "UC-REP-013: a draft's whole set of lines")
 internal data class BudgetLinesRequest(
-    @field:ArraySchema(arraySchema = Schema(description = "At most 1 000 lines, each account once"))
+    @field:ArraySchema(arraySchema = Schema(description = "At most 2 000 lines, each cell once"))
     val lines: List<BudgetLineRequest>,
 )
 
-/** One line as stored: the annual amount and its twelve months. */
+/** One line as stored: its twelve months, and the annual amount, their sum (BR-REP-014; the database computes it too). */
 internal data class BudgetAmounts(
-    val annual: Long,
     val months: List<Long>,
 ) {
     init {
         require(months.size == MONTHS)
     }
 
+    val annual: Long get() = months.sum()
+
     companion object {
         const val MONTHS = 12
 
-        /** BR-REP-014: January to November the floor of [annual] ÷ 12, December the rest. */
+        /** The largest month a line may hold, in cents, either sign (Q300,000,000.00; `budget_line_m01_ck`). */
+        const val MAX_MONTH = 30_000_000_000L
+
+        /** BR-REP-014: January to November [annual] ÷ 12 truncated toward zero, December the rest. */
         fun equalParts(annual: Long): BudgetAmounts {
             val part = annual / MONTHS
-            return BudgetAmounts(annual, List(MONTHS - 1) { part } + (annual - part * (MONTHS - 1)))
+            return BudgetAmounts(List(MONTHS - 1) { part } + (annual - part * (MONTHS - 1)))
         }
 
-        val ZERO = BudgetAmounts(0, List(MONTHS) { 0L })
+        val ZERO = BudgetAmounts(List(MONTHS) { 0L })
     }
 }
 
-/** A line of UC-REP-013's body: [months] null when sent with the annual amount only. */
-internal data class BudgetLineCommand(
+/** A cell of a version: an account, and a cost centre and a business line, each null for "Sin asignar" (BR-REP-014). */
+internal data class BudgetCell(
     val accountId: UUID,
-    val annual: Long,
-    val months: List<Long>?,
+    val costCenterId: UUID?,
+    val businessLineId: UUID?,
 )
+
+/** A line of UC-REP-013's body: [annual] null when only months were sent, [months] null when sent with the annual amount only. */
+internal data class BudgetLineCommand(
+    val cell: BudgetCell,
+    val annual: Long?,
+    val months: List<Long>?,
+) {
+    val accountId: UUID get() = cell.accountId
+}

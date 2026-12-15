@@ -89,7 +89,11 @@ internal class BudgetReads(
         return ApprovedVersions(inForce, rows.firstOrNull()?.first?.takeIf { it.id != inForce?.id })
     }
 
-    fun lines(version: ApprovedVersion): List<BudgetLineRow> = budgets.lines(version.id)
+    /**
+     * The version's cells of the result families 4 to 6, the ones the board's tile, the monthly results and the execution report
+     * read (V270: a version also holds families 1 to 3, which none of them reads yet).
+     */
+    fun lines(version: ApprovedVersion): List<BudgetLineRow> = budgets.lines(version.id).filter { it.account.section != null }
 
     /** When [version]'s round closed: its approval. */
     fun approvedAt(version: ApprovedVersion): Instant? = version.roundId?.let { approvals.summaries(listOf(it))[it]?.closedAt }
@@ -119,6 +123,22 @@ internal class BudgetReads(
                 "AND family IN ('INCOME', 'COST', 'EXPENSE')"
     }
 }
+
+/**
+ * One line per account: the cells of an account summed month by month (the report below is by account until V270's views by cell,
+ * UC-REP-016); the dimensions are dropped.
+ */
+internal fun List<BudgetLineRow>.byAccount(): Map<UUID, BudgetLineRow> =
+    groupBy { it.account.id }.mapValues { (_, cells) ->
+        val first = cells.first()
+        BudgetLineRow(
+            first.id,
+            first.account,
+            null,
+            null,
+            BudgetAmounts(List(BudgetAmounts.MONTHS) { m -> cells.sumOf { it.amounts.months[m] } }),
+        )
+    }
 
 /** A budget line's section of the income statement (BR-FIN-004), by the statement's own classifier. */
 internal val BudgetLineRow.income: IncomeSection get() = checkNotNull(IncomeSection.of(account.code)) { "line on ${account.code}" }
@@ -245,8 +265,8 @@ internal class BudgetExecutionService(
         val only = accountId?.let { reads.resultAccount(it) ?: throw RepQuery.invalid(BudgetExecutionQuery.ACCOUNT_ID) }
         val versions = reads.approved(year)
         val judged = versions.inForce != null
-        val inForce = versions.inForce?.let { v -> reads.lines(v).associateBy { it.account.id } }.orEmpty()
-        val original = versions.original?.let { v -> reads.lines(v).associateBy { it.account.id } }
+        val inForce = versions.inForce?.let { v -> reads.lines(v).byAccount() }.orEmpty()
+        val original = versions.original?.let { v -> reads.lines(v).byAccount() }
         val months = (fromMonth..toMonth).toList()
         // Each result account's actual per month, in its own direction (BR-REP-020), and its section.
         val actual = mutableMapOf<UUID, MutableMap<Int, Long>>()
@@ -431,7 +451,11 @@ internal class BudgetExecutionQuery(
         val query = RepQuery(request, RepQuery.YEAR, FROM_MONTH, TO_MONTH, ACCOUNT_ID)
         val today = BusinessDate.today(clock)
         year = query.one(RepQuery.YEAR)?.let { integer(it, RepQuery.YEAR) } ?: today.year
-        if (year < RepQuery.FIRST_DASHBOARD_DATE.year || year > today.year + 1) throw RepQuery.invalid(RepQuery.YEAR)
+        if (year < RepQuery.FIRST_DASHBOARD_DATE.year ||
+            year > today.year + BudgetService.YEARS_AFTER
+        ) {
+            throw RepQuery.invalid(RepQuery.YEAR)
+        }
         fromMonth = query.one(FROM_MONTH)?.let { month(it, FROM_MONTH) } ?: 1
         toMonth = query.one(TO_MONTH)?.let { month(it, TO_MONTH) } ?: if (year == today.year) today.monthValue else MONTHS
         if (fromMonth > toMonth) throw RepQuery.invalid(FROM_MONTH)

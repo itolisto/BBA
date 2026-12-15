@@ -23,7 +23,7 @@
 |---|---|---|
 | 1 | User | Clicks "Enviar a aprobación"; the confirmation says who approves (`budget.approve`, never the submitter) and that the lines then freeze; confirms |
 | 2 | Web | Sends `POST /api/v1/budget-versions/{id}/submit` with `If-Match` |
-| 3 | System | Locks the version where the id and the version match; checks it is `BORRADOR`, the caller is its creator, its year the current or the next one, and it has a line |
+| 3 | System | Locks the version where the id and the version match; checks it is `BORRADOR`, the caller is its creator, its year from the current −3 to +5, and it has a line |
 | 4 | System | For a modification, checks the closed months again (BR-REP-018) |
 | 5 | System | In one transaction: opens the round (`Approvals.submit`; the database sets its count, 1); sets `EN_APROBACION` and `current_round_id`; inserts the `audit_event` |
 | 6 | System | Answers `200` with the version and its new `ETag` |
@@ -35,9 +35,9 @@
 
 **E2: Not a draft** (at Step 3) `REP_BUDGET_STATUS_INVALID` (BR-REP-015): `409` with `params.status`.
 
-**E3: A past year** (at Step 3) `REP_BUDGET_YEAR_INVALID` (BR-REP-015): `422` with `params.year`.
+**E3: A year out of range** (at Step 3) `REP_BUDGET_YEAR_INVALID` (BR-REP-015): `422` with `params.year`, `params.min`, `params.max`.
 
-**E4: A closed month changed** (at Step 4) `REP_BUDGET_PAST_MONTH_CHANGED` (BR-REP-018): a period closed since the draft was saved and the draft differs there: `422` with `params.accountId`, `params.month`; the creator corrects the draft.
+**E4: A closed month changed** (at Step 4) `REP_BUDGET_PAST_MONTH_CHANGED` (BR-REP-018): for the current or a later year, a period closed since the draft was saved and the draft differs there: `422` with `params.accountId`, `params.month`; the creator corrects the draft.
 
 **E5: No line** (at Step 3) `REP_BUDGET_EMPTY` (BR-REP-015): `422`.
 
@@ -58,7 +58,7 @@
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-REP-014-01 | Submit | U's draft with lines | `POST …/submit` as U | `200 EN_APROBACION` | Round 1 `OPEN`, `stepCount` 1, submitted by U; `audit_event` `budget_version.submit`; a `PUT …/lines` now answers `409` | api |
-| TC-REP-014-02 | Refusals | U's empty draft; U's draft of a past year; a version in approval | As V; as U on each | `403 REP_BUDGET_NOT_DRAFT_CREATOR`; `422 REP_BUDGET_EMPTY`; `422 REP_BUDGET_YEAR_INVALID`; `409` | | api |
+| TC-REP-014-02 | Refusals | U's empty draft; U's draft of a year out of range (a fixture); a version in approval | As V; as U on each | `403 REP_BUDGET_NOT_DRAFT_CREATOR`; `422 REP_BUDGET_EMPTY`; `422 REP_BUDGET_YEAR_INVALID`; `409` | | api |
 | TC-REP-014-03 | A month closed after the save (BR-REP-018) | A modification saved with March changed; March then closed | `POST …/submit` | `422 REP_BUDGET_PAST_MONTH_CHANGED` `month` 3 | | api |
 | TC-REP-014-04 | Resubmission after a rejection | A version rejected (UC-REP-015) | U changes a line and submits | `200`, round 2 `OPEN`; round 1 stays `REJECTED` | | api |
 | TC-REP-014-05 | Concurrency and tenant | | A stale `If-Match`; none; another company's id | `412`; `428`; `404` | | api |

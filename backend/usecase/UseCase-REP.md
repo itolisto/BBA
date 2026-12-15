@@ -178,6 +178,17 @@ Owner: **`reporting`**, package `reporting.rep` (decision 1 of the 18c list, use
 
 **Volume:** a version holds at most one line per budgetable result account (V41 has 364 posting accounts, about half of them in families 4 to 6), so a version's lines and the year's list are read whole by their indexes; no plan is measured for 18c. 18d's reads (a year's version in force and its original, by their unique indexes, and their lines by the primary key) are measured with 18d.
 
+### V270, T-BUD B1: the cell and the year's threshold
+
+Migration `V20261214300000__rep_budget_cells` (the user's approved T-BUD list, 2026-12-14; ADR-0029; BR-REP-014 revised, BR-REP-029). `reporting` still owns both tables.
+
+| Table | Owner | Notes |
+|---|---|---|
+| `budget_line` (changed) | reporting | A line is a **cell**: `id uuid` (the new primary key), `account_id`, `cost_center_id` and `business_line_id` (each nullable, "Sin asignar"; composite foreign keys with `tenant_id`), `m01`..`m12` (`bigint` cents, any sign within ±30 000 000 000) and `annual`, a generated column holding their sum (no longer written, no `annual > 0` check). `budget_line_cell_uq UNIQUE NULLS NOT DISTINCT (tenant_id, version_id, account_id, cost_center_id, business_line_id)`: one line per cell, an empty dimension equal to another empty one (the first use of `NULLS NOT DISTINCT` in the repo). At most 2 000 cells per version: the application's check (`REP_BUDGET_TOO_MANY_LINES`), not the database's. |
+| `budget_warning_threshold` (new) | reporting | One row per change of a fiscal year's warning percentage: `id`, `tenant_id`, `fiscal_year` (2000..2999), `percent` (1..100), `set_by`, `set_at`. Append-only (a trigger refuses update, delete and truncate for every role; the application role has `SELECT` and `INSERT` only); the newest row of the year is the one in force and none means 80 (BR-REP-029). No standard columns: a row is written once with its own who and when (`db/SCHEMA_NOTES.md`). Index `budget_warning_threshold_year_idx (tenant_id, fiscal_year, set_at DESC, id DESC)`: the history and the threshold in force (UC-REP-029). |
+
+**Guard:** `budget_line_guard` is restated: the account is any `POSTING` account (families 1 to 6), and the version, account and both dimensions never change on an update (the months do). TC-REP-013-07 (line guard) and TC-REP-030-04 (the threshold's history) break each one as the owner role.
+
 ### Slice 18d: what the budget against the actual reads
 
 No table, column or index. `reporting` (`reporting.rep`) reads its own `budget_version` and `budget_line` (slice 18c) and the ledger's `account_period_balance` (C-001), `accounting_period` and `account`, as UC-FIN-004 and UC-REP-007 do. No journal line is read beyond UC-REP-007's own month of lines: UC-REP-016 takes whole months, and the board's `actual` is `kpis`' net sales, already computed.
@@ -545,15 +556,17 @@ Four flags of slice 18b for ASTRA's accountant (the 18b list's "Accountant flags
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-REP-010 | A year's budget versions, and the amount in force of one account | `GET /api/v1/budget-versions` | `budget.read` | BR-REP-015, BR-REP-017, BR-APR-005 |
-| UC-REP-011 | See a budget version (lines, months, original, rounds; CSV, print) | `GET /api/v1/budget-versions/{id}` | `budget.read` | BR-REP-014, BR-REP-017, BR-REP-018, BR-APR-002, BR-APR-005 |
-| UC-REP-012 | Create a budget version | `POST /api/v1/budget-versions` | `budget.prepare` (`Idempotency-Key`) | BR-REP-015, BR-REP-016, BR-REP-014, BR-APR-005 |
-| UC-REP-013 | Change a draft's lines | `PUT /api/v1/budget-versions/{id}/lines` | `budget.prepare` (the draft's creator) | BR-REP-014, BR-REP-015, BR-REP-016, BR-REP-018, BR-COA-004, BR-APR-005 |
-| UC-REP-014 | Submit a budget version for approval | `POST /api/v1/budget-versions/{id}/submit` | `budget.prepare` (the draft's creator) | BR-REP-015, BR-REP-016, BR-REP-018, BR-APR-001, BR-APR-002, BR-APR-005 |
-| UC-REP-015 | Approve a budget version | `POST /api/v1/budget-versions/{id}/approve` | `budget.approve` | BR-REP-015, BR-REP-016, BR-REP-018, BR-APR-001, BR-APR-002, BR-APR-005 |
+| UC-REP-010 | A year's budget versions, and the amount in force of one account | `GET /api/v1/budget-versions` | `budget.read` | BR-REP-015, BR-REP-017, BR-APR-005 V270 T-BUD B1 stage 2a (2026-12-14, `V20261214300000__rep_budget_cells`): the line is a cell (account × cost centre × business line, BR-REP-014), families 1-6, negative months, years current -3..+5; backend built (`rep.BudgetCellApiTest`, TC-REP-010-05); web pending (stage 3). |
+| UC-REP-011 | See a budget version (lines, months, original, rounds; CSV, print) | `GET /api/v1/budget-versions/{id}` | `budget.read` | BR-REP-014, BR-REP-017, BR-REP-018, BR-APR-002, BR-APR-005 V270 T-BUD B1 stage 2a (2026-12-14, `V20261214300000__rep_budget_cells`): the line is a cell (account × cost centre × business line, BR-REP-014), families 1-6, negative months, years current -3..+5; backend built (`rep.BudgetCellApiTest`, TC-REP-011-05); web pending (stage 3). |
+| UC-REP-012 | Create a budget version | `POST /api/v1/budget-versions` | `budget.prepare` (`Idempotency-Key`) | BR-REP-015, BR-REP-016, BR-REP-014, BR-APR-005 V270 T-BUD B1 stage 2a (2026-12-14): the year range is the current year -3 to +5 (R-31), `REP_BUDGET_YEAR_INVALID` with `min` and `max`; `BudgetApiTest` TC-REP-012-05 changed. |
+| UC-REP-013 | Change a draft's lines | `PUT /api/v1/budget-versions/{id}/lines` | `budget.prepare` (the draft's creator) | BR-REP-014, BR-REP-015, BR-REP-016, BR-REP-018, BR-COA-004, BR-APR-005 V270 T-BUD B1 stage 2a (2026-12-14, `V20261214300000__rep_budget_cells`): the line is a cell (account × cost centre × business line, BR-REP-014), families 1-6, negative months, years current -3..+5; backend built (`rep.BudgetCellApiTest`, TC-REP-013-09); web pending (stage 3). |
+| UC-REP-014 | Submit a budget version for approval | `POST /api/v1/budget-versions/{id}/submit` | `budget.prepare` (the draft's creator) | BR-REP-015, BR-REP-016, BR-REP-018, BR-APR-001, BR-APR-002, BR-APR-005 V270 T-BUD B1 stage 2a (2026-12-14): the year range is the current year -3 to +5 (R-31), `REP_BUDGET_YEAR_INVALID` with `min` and `max`; `BudgetApiTest` TC-REP-012-05 changed. |
+| UC-REP-015 | Approve a budget version | `POST /api/v1/budget-versions/{id}/approve` | `budget.approve` | BR-REP-015, BR-REP-016, BR-REP-018, BR-APR-001, BR-APR-002, BR-APR-005 V270 T-BUD B1 stage 2a (2026-12-14): the year range is the current year -3 to +5 (R-31), `REP_BUDGET_YEAR_INVALID` with `min` and `max`; `BudgetApiTest` TC-REP-012-05 changed. |
 | UC-REP-023 | Discard a budget draft | `POST /api/v1/budget-versions/{id}/discard` | `budget.prepare` (the draft's creator) or `budget.approve` | BR-REP-015, BR-REP-016, BR-APR-005 |
 | UC-REP-024 | Reject a budget version | `POST /api/v1/budget-versions/{id}/reject` | `budget.approve` | BR-REP-015, BR-REP-016, BR-APR-001, BR-APR-002, BR-APR-005 |
 | UC-REP-016 | Budget against actual ("Presupuesto y ejecución"; CSV, print) | `GET /api/v1/reports/budget-execution` | `budget.read` and `report.read` | BR-REP-020, BR-REP-017, BR-REP-014, BR-FIN-004, BR-FIN-001, BR-FIN-007, BR-REP-008, BR-APR-005 |
+| UC-REP-029 | A fiscal year's warning threshold and its history | `GET /api/v1/budget-years/{year}` | `budget.read` | BR-REP-029, BR-APR-005 |
+| UC-REP-030 | Set a fiscal year's warning threshold | `PUT /api/v1/budget-years/{year}/threshold` | `budget.configure` | BR-REP-029, BR-REP-015, BR-APR-005 |
 
 ### Signed-in user Use Cases
 
@@ -615,6 +628,10 @@ Four flags of slice 18b for ASTRA's accountant (the 18b list's "Accountant flags
 - [UC-REP-023: Discard a budget draft](REP/UC-REP-023.md)
 
 - [UC-REP-024: Reject a budget version](REP/UC-REP-024.md)
+
+- [UC-REP-029: A fiscal year's warning threshold and its history](REP/UC-REP-029.md)
+
+- [UC-REP-030: Set a fiscal year's warning threshold](REP/UC-REP-030.md)
 - [UC-REP-008: Panel de control](REP/UC-REP-008.md)
 
 - [UC-REP-009: Gerencia](REP/UC-REP-009.md)
@@ -657,6 +674,8 @@ Four flags of slice 18b for ASTRA's accountant (the 18b list's "Accountant flags
 | UC-REP-025 | Implemented, 2026-12-11 (slice 14g stage 2: `reporting.rep`, `TreasuryTray.kt` (`TreasuryTrayService`), `TreasuryPlanningController`; TC-REP-025-01..03 and, since the merge of slice 14e, TC-REP-025-05 and TC-REP-025-06 in `rep.TreasuryTrayApiTest`); web implemented 2026-12-11 (stage 3: the `treasury` area's "Bandeja de Tesorería", `planning/tray-page.ts`, route `/tesoreria/bandeja`, menu entry `treasury-tray`; e2e `treasury.cash-flow-plan.spec.ts`). Designed 2026-12-11, slice 14g |
 | UC-REP-027 | Implemented, 2026-12-11 (slice 14g stage 2: `reporting.rep`, `CashFlowProjection.kt` (`CashFlowProjectionService`), `TreasuryPlanningController`; TC-REP-027-01..07 in `rep.CashFlowProjectionApiTest`; the volume plan in `rep.CashFlowProjectionPlanTest`); web implemented 2026-12-11 (stage 3: the `treasury` area's "Flujo de caja histórico y proyectado", `planning/projection-page.ts` with `commitment-dialog.ts` and `plan-dialogs.ts`, route `/tesoreria/flujo-de-caja`, rail entry `cash-flow` in place of its "Próximamente"; e2e `treasury.cash-flow-plan.spec.ts`). Designed 2026-12-11, slice 14g |
 | UC-REP-028 | Implemented, 2026-12-11 (slice 14g stage 2: `reporting.rep`, `CashFlowProjectionService.items`, `TreasuryPlanningController`; TC-REP-028-01, TC-REP-028-02 in `rep.CashFlowProjectionApiTest`); web implemented 2026-12-11 (stage 3: the `treasury` area's "Flujo de caja histórico y proyectado", `planning/projection-page.ts` with `commitment-dialog.ts` and `plan-dialogs.ts`, route `/tesoreria/flujo-de-caja`, rail entry `cash-flow` in place of its "Próximamente"; e2e `treasury.cash-flow-plan.spec.ts`). Designed 2026-12-11, slice 14g, split from UC-REP-027 |
+| UC-REP-029 | Backend implemented 2026-12-14 (V270 T-BUD B1 stage 2a: `reporting.rep.BudgetYearService` and `BudgetYearController`, `budget_warning_threshold`; TC-REP-029-01 and TC-REP-029-02 in `rep.BudgetCellApiTest`); web pending (TC-REP-029-03, stage 3). |
+| UC-REP-030 | Backend implemented 2026-12-14 (V270 T-BUD B1 stage 2a: the same files; TC-REP-030-01..03 in `rep.BudgetCellApiTest`, TC-REP-030-04 in `rep.BudgetGuardApiTest`); web pending (TC-REP-030-05, stage 3). |
 | UC-REP-026 | Implemented (backend and web), 2026-12-11 (slice 14f stage 4: `reporting.rep`, `VatWithheldReport.kt` (`VatWithheldService`, `VatWithheldExport`, `VatWithheldController`), `RepQuery.yearMonth`; TC-REP-026-01, TC-REP-026-02 in `rep.VatWithheldApiTest`; the page `/reportes/retenciones-iva-recibidas`, `vat-withheld/`, TC-REP-026-03 in `rep.vat-withheld.spec.ts`) |
 
 ## Error Codes Used
@@ -673,13 +692,16 @@ Four flags of slice 18b for ASTRA's accountant (the 18b list's "Accountant flags
 | `QUERY_PARAM_INVALID` | 400 | UC-REP-001..009, UC-REP-010, UC-REP-016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-025, UC-REP-026, UC-REP-027, UC-REP-028 |
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-REP-004 (TC-REP-004-02: the step a count leaves out, raised by UC-SUP-006); UC-REP-015 E1, UC-REP-024 E1 |
 | `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` | 422 | UC-REP-013 |
+| `REP_BUDGET_CELL_DUPLICATE` | 422 | UC-REP-013 |
+| `REP_BUDGET_DIMENSION_INVALID` | 422 | UC-REP-013 |
 | `REP_BUDGET_EMPTY` | 422 | UC-REP-014 |
 | `REP_BUDGET_MONTHS_MISMATCH` | 422 | UC-REP-013 |
 | `REP_BUDGET_NOT_DRAFT_CREATOR` | 403 | UC-REP-013, UC-REP-014, UC-REP-023 |
 | `REP_BUDGET_PAST_MONTH_CHANGED` | 422 | UC-REP-013, UC-REP-014, UC-REP-015 |
 | `REP_BUDGET_STATUS_INVALID` | 409 | UC-REP-013, UC-REP-014, UC-REP-015, UC-REP-023, UC-REP-024 |
+| `REP_BUDGET_TOO_MANY_LINES` | 422 | UC-REP-013 |
 | `REP_BUDGET_VERSION_OPEN` | 409 | UC-REP-012 |
-| `REP_BUDGET_YEAR_INVALID` | 422 | UC-REP-012..015 |
+| `REP_BUDGET_YEAR_INVALID` | 422 | UC-REP-012..015, UC-REP-030 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-REP-011, UC-REP-013..015, UC-REP-023, UC-REP-024 |
 | `SORT_FIELD_INVALID` | 400 | UC-REP-010, UC-REP-025 |
 | `VERSION_CONFLICT`, `VERSION_REQUIRED` | 412, 428 | UC-REP-013..015, UC-REP-023, UC-REP-024 |
@@ -696,6 +718,7 @@ Slice 18b adds no code: its five boards refuse only a parameter (`QUERY_PARAM_IN
 |---|---|---|
 | `report.read` | UC-REP-026 and its CSV (slice 14f); UC-REP-020, UC-REP-021 (with `stock_cost.read`, T-PRICE stage 3); UC-REP-001, UC-REP-002, and their CSV downloads; since slice 18b UC-REP-008, UC-REP-009 and UC-REP-018 (and its CSV), each part also by its own code (BR-REP-008), and in UC-REP-003 `results` and `byLine`; UC-REP-005, UC-REP-006, UC-REP-007 (since slice 11b, the card "Ventas y resultado por mes" of "Inicio ejecutivo" and of the board); the tiles `results` and `liquidity` of UC-REP-003, and in it `cashAndBanks` (with `bank.read`) and `inventory` before today (with `stock.read` and `stock_cost.read`); UC-REP-016 with `budget.read` (slice 18d) | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 | `budget.read` | UC-REP-010, UC-REP-011 (and its CSV), UC-COA-003's card amount; the `BUDGET` subject of UC-REP-006 (slice 18c); UC-REP-016 (with `report.read`, and its CSV), UC-REP-005's `budget` and UC-REP-007's `budget` (slice 18d) | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `budget.configure` | UC-REP-030 (V270 T-BUD B1) | `ADMIN`, `FIN_GER` |
 | `budget.prepare` | UC-REP-012, UC-REP-013, UC-REP-014, UC-REP-023 (the draft's creator only, BR-REP-016) | `ADMIN`, `CONTADOR` |
 | `budget.approve` | UC-REP-015, UC-REP-024; the discard of another person's draft (UC-REP-023); UC-REP-004's line `BUDGET_APPROVAL` (with `budget.read`) | `ADMIN`, `FIN_GER` |
 | `cash_flow_plan.read` | UC-REP-027, UC-REP-028 (slice 14g; the code is treasury's, `PERMISSIONS.md`, "TRE") | `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER` |

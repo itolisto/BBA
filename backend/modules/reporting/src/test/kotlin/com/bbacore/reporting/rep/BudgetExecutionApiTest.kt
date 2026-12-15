@@ -317,7 +317,7 @@ class BudgetExecutionApiTest : AbstractApiTest() {
         assertEquals(listOf(2026, 1, 11), listOf(body["year"].asInt(), body["fromMonth"].asInt(), body["toMonth"].asInt()))
         listOf(
             listOf("year" to "2025") to "year",
-            listOf("year" to "2028") to "year",
+            listOf("year" to "2032") to "year",
             listOf("year" to "x") to "year",
             listOf("fromMonth" to "0") to "fromMonth",
             listOf("toMonth" to "13") to "toMonth",
