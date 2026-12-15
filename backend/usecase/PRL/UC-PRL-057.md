@@ -1,0 +1,66 @@
+### UC-PRL-057: List staff documents
+
+**Goal:** The approvers and human resources see the staff documents waiting for a decision, and the history of those decided.
+
+**Description:** T-PRL P3 (N-40; designed 2026-12-14, not built). Every staff document of the company with its employee, kind, dates, days, reference, status and the people and times of its recording and decision. "Autorizaciones" (`payroll-approvals`) reads it with `status=PENDIENTE`; the file's tab "Documentos" reads it with `employeeId`; the run's page uses it to show the documents behind an employee's absence days. A document recorded by the caller is listed with the reason it cannot be decided (BR-PRL-047). The list is `payroll.read`'s (BR-PRL-019).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Payroll reader (`payroll.read`) |
+| Trigger | Opens "Autorizaciones" or a file's tab "Documentos" |
+
+**Preconditions:** Permission `payroll.read`.
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-PRL-047
+
+**Prototype:** V270's staff documents (N-40).
+
+**Implementation Status:** Not built (T-PRL P3).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `GET /api/v1/payroll/staff-documents` with the filters |
+| 2 | System | Reads the page in the order asked |
+| 3 | System | `200` with the page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 1) `AUTH_FORBIDDEN`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403`, `params.permission` `payroll.read` |
+
+**E2: A bad filter or sort** (at Step 1) `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A status, kind or id that is not one, a date that is not ISO (`QUERY_PARAM_INVALID`), a field outside the whitelist (`SORT_FIELD_INVALID`): `400` |
+
+#### API Endpoint
+
+`GET /api/v1/payroll/staff-documents`: synchronous; offset paging; filters `status` (`PENDIENTE`, `APROBADO`, `RECHAZADO`), `kind`, `employeeId`, `from` and `to` (the documents that overlap that range); default sort `dateFrom` descending then `id`; sortable `dateFrom`, `createdAt`, `resolvedAt`, `employeeCode`.
+
+```json
+{ "items": [ { "id": "0193…", "employee": { "id": "0193…", "code": "G-0101" }, "kind": "SUSPENSION", "dateFrom": "2027-02-08",
+               "dateTo": "2027-02-10", "days": 3000, "reference": "Acta de suspensión 12-2027", "status": "PENDIENTE",
+               "recordedBy": "0193…", "recordedAt": "2027-02-11T15:00:00Z", "version": 1 } ], "hasNext": false }
+```
+
+**Counts:** `COUNT` (a few hundred documents a year).
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PRL-057-01 | Default order, filters | A pending suspension, an approved contract and a rejected leave on two files | Default; `status=PENDIENTE`; `employeeId`; `from`/`to` over one of them | `200` | Latest `dateFrom` first with a tie broken by `id`; each filter narrows | api |
+| TC-PRL-057-02 | Invalid sort and filter | none | `sort=foo`; `kind=OTRO` | `400`, `400` | `SORT_FIELD_INVALID`, `QUERY_PARAM_INVALID` | api |
+| TC-PRL-057-03 | No permission, another tenant | A user with `payroll.validate` alone; a document of company B | GET each | `403`; the list holds none of B's | `params.permission` `payroll.read` | api |
+
+---

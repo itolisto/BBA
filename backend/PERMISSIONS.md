@@ -242,6 +242,7 @@ Payroll (slice 20, the 20-21 list taken under the user's standing decision of 20
 | `payroll.settings` | Change the company's payroll settings (UC-PRL-041) |
 | `payroll.validate` | Validate a period's novedades nobody of whose work was theirs, and reopen a validated period (UC-PRL-015, UC-PRL-016; BR-PRL-023); read periods and their attendance (UC-PRL-010, UC-PRL-012) without salaries |
 | `payroll.void` | Void an approved or closed unpaid run (not its closer nor its preparer), a run's payment (an advance's too, T-PRL P2) or a contribution payment another person recorded (UC-PRL-025, UC-PRL-029, UC-PRL-032; BR-APR-007) |
+| `payroll_change.approve` | Approve or reject a pay change (a salary, a concept, a loan or an association fee) or a staff document that another person proposed or recorded (UC-PRL-053, UC-PRL-054, UC-PRL-058, UC-PRL-059; BR-PRL-042, BR-PRL-047, BR-APR-002; T-PRL P3, designed 2026-12-14, not built; ADR-0017 amendment 20): salaries are typed back; the proposer or recorder never takes the step, an administrator included |
 
 ### PUR
 
@@ -493,14 +494,14 @@ The payroll and billing codes (slices 20 and 21, the 20-21 list's decision 19, t
 |---|---|---|
 | `RRHH` (new) | `payroll.read`, `payroll.settings`, `payroll.employee`, `payroll.attendance`, `payroll.prepare`, `employee.read`, `employee.create`, `employee.update`, `customer.read`, `dimension.read` | Provisional (standing decision of 2026-12-11, to report) |
 | `OPE_JEF` (new) | `payroll.validate`, `billing.read`, `billing.prepare`, `customer.read` | Provisional (standing decision of 2026-12-11, to report) |
-| `FIN_GER` | adds `payroll.read`, `payroll.approve`, `payroll.void` | Provisional (standing decision of 2026-12-11, to report) |
+| `FIN_GER` | adds `payroll.read`, `payroll.approve`, `payroll.void`; and, T-PRL P3 (designed 2026-12-14, seeded in `020_demo_profiles.sql`; N-37), `payroll_change.approve` | Provisional (standing decision of 2026-12-11, to report) |
 | `TESORERIA` | adds `payroll.pay` | Provisional (standing decision of 2026-12-11, to report) |
 | `CONTADOR` | adds `payroll.read`, `billing.read`; and, T-PRL P1 (built 2026-12-14, seeded in `020_demo_profiles.sql`; R-39, V270: the accountant reviews and closes), `payroll.review`, `payroll.close` | Provisional (standing decision of 2026-12-11, to report; T-PRL list, to confirm) |
 | `AUDITOR` | adds `payroll.read`, `billing.read` | Provisional (standing decision of 2026-12-11, to report) |
 | `VENTAS_AUX` | adds `billing.read`, `billing.prepare`, `billing.emit` | Provisional (standing decision of 2026-12-11, to report) |
 | `VENTAS_REV` | adds `billing.read`, `billing.review` | Provisional (standing decision of 2026-12-11, to report) |
 | `COM_GER` | adds `billing.read` | Provisional (standing decision of 2026-12-11, to report) |
-| `ADMIN` | every `payroll.*` and `billing.*` code, `payroll.review` and `payroll.close` included | Provisional (standing decision of 2026-12-11, to report) |
+| `ADMIN` | every `payroll.*` and `billing.*` code, `payroll.review` and `payroll.close` included; and, T-PRL P3, `payroll_change.approve` (named apart: its prefix is not `payroll.`) | Provisional (standing decision of 2026-12-11, to report) |
 The advances' codes (slice 14c-1, the 14-rest list's build stage 5, decision 7, taken under the user's standing decision of 2026-12-11): `advance.create` to `COMPRAS_AUX` and `CONTADOR` (c-25 a, "Compras registra"); `advance.cancel` to `LOG_GER` and `FIN_GER`; `advance.read` to `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER` and `AUDITOR`; `advance_refund.create` to `TESORERIA` and `CONTADOR`; `advance_refund.void` to `FIN_GER`; all five to `ADMIN`. An advance is paid by a supplier payment's `ANTICIPO` line, so preparing, approving and voiding that payment keep `payment.prepare`, `payment.approve` and `payment.void`. Seeded with the stage (`db/seeds/020_demo_profiles.sql`).
 
 | Profile | Adds | Status |

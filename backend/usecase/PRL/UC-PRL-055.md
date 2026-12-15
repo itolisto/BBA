@@ -1,0 +1,67 @@
+### UC-PRL-055: Loans and their deductions (the loan report)
+
+**Goal:** Human resources and the finance manager see each employee's loans, what they owe and what payroll has recovered.
+
+**Description:** T-PRL P3 (R-43, N-43; designed 2026-12-14, not built). The loans an approved `PRESTAMO` change created (UC-PRL-053), each with its employee, principal, monthly instalment, balance, what has been recovered (principal less balance), its written authorisation and its status (`ACTIVO`, `SALDADO`). The balance is lowered by the run that closes a month (UC-PRL-049) and restored by that run's void (UC-PRL-025), by the loan's own `payroll_loan.update` (BR-PRL-046). A loan's disbursement is outside payroll, so this list is payroll's balance, not the company's ledger of the money lent (`EMPLOYEE_LOANS` in the ledger holds that). The file's tab "Préstamos" reads it with `employeeId`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Payroll reader (`payroll.read`) |
+| Trigger | Opens a file's tab "Préstamos" |
+
+**Preconditions:** Permission `payroll.read`.
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-PRL-046
+
+**Prototype:** V270's loans and their instalments' range (L33683); the report is N-43's.
+
+**Implementation Status:** Not built (T-PRL P3).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `GET /api/v1/payroll/loans` with the filters |
+| 2 | System | Reads the page in the order asked |
+| 3 | System | `200` with the page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 1) `AUTH_FORBIDDEN`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403`, `params.permission` `payroll.read` |
+
+**E2: A bad filter or sort** (at Step 1) `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A status or id that is not one (`QUERY_PARAM_INVALID`), a field outside the whitelist (`SORT_FIELD_INVALID`): `400` |
+
+#### API Endpoint
+
+`GET /api/v1/payroll/loans`: synchronous; offset paging; filters `status` (`ACTIVO`, `SALDADO`), `employeeId`; default sort `createdAt` descending then `id`; sortable `createdAt`, `balance`, `employeeCode`.
+
+```json
+{ "items": [ { "id": "0193…", "employee": { "id": "0193…", "code": "G-0101" }, "principal": 1200000, "instalment": 100000,
+               "balance": 800000, "recovered": 400000, "authorisation": "Autorización escrita, ref. AUT-0042",
+               "changeId": "0193…", "status": "ACTIVO", "createdAt": "2027-02-01T15:00:00Z" } ], "hasNext": false }
+```
+
+**Counts:** `none (hasNext)`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PRL-055-01 | The list after closes and a void | A loan of Q12,000.00 at Q500.00 closed twice, the second close voided | Default; `status=SALDADO`; `employeeId` | `200` | Newest first with a tie broken by `id`; `balance` Q11,500.00 and `recovered` Q500.00 (the void restored the second); the filters narrow; an employee with no loan has no row | api |
+| TC-PRL-055-02 | The last instalment | A loan whose balance is below its instalment | Close the month's run | The balance 0 | `SALDADO`; the instalment taken equals the balance | api |
+| TC-PRL-055-03 | Invalid sort and filter, no permission, another tenant | A user with `payroll.validate` alone; a loan of company B | `sort=foo`; `status=OTRO`; GET each | `400`, `400`, `403`; none of B's | `SORT_FIELD_INVALID`, `QUERY_PARAM_INVALID`; `params.permission` `payroll.read` | api |
+| TC-PRL-055-04 | On screen | Human resources; a file with a loan | The tab "Préstamos" | The principal, the instalment and the balance | | e2e |
+
+---

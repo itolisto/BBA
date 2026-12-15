@@ -6,6 +6,7 @@
 
 **T-PRL P2 (R-46, N-45; designed 2026-12-14, not built).** A settlement's PL (a `MENSUAL_ANTICIPO` month's `ORDINARIA` run, UC-PRL-017) also credits the role `PAYROLL_ADVANCES` with what was netted (the sum of the run's `ANTICIPO_APLICADO` lines, on each employee's own dimensions), clearing what the advance's payment debited (UC-PRL-026); the PL is dated at the period's end. Before `Postings.post` the close runs payroll's own check (BR-PRL-041): every line carries a cost centre and a business line (`PRL_EMPLOYEE_DIMENSION_MISSING`, E9), and each pair of business line and cost centre nets to 0, which preparation guarantees, so a pair that does not net is a defect and stops as an internal error. BR-JRN-001 is unchanged. An `ANTICIPO` run is never closed here: it is paid from `APROBADA` (UC-PRL-026).
 
+**T-PRL P3 (R-43, N-38; designed 2026-12-14, not built).** The close also lowers the balance of each loan the run's `PRESTAMO_ABONO` lines deduct (BR-PRL-046): after the run is locked, the employees' loans are locked in id order, each is read again, its instalment capped at its balance is compared with the line, and the balance goes down by it (a loan reaching 0 is `SALDADO`; one `payroll_loan.update` audit event each). When a balance moved since the run was prepared (a void of an earlier run restored it, or a loan was settled) the amount due differs from the line and the close refuses with `PRL_DEDUCTION_CHANGED` (E7, `params.employees`), as for a store deduction: the run is voided and prepared again. The lock order of the close becomes: the period, the run, the loans in id order, then 20f's store-credit sales. The PL (BR-PRL-031) also debits `PAYROLL_COMMISSIONS` for the commission and `PAYROLL_INCENTIVE_BONUS` for the extra bonus and the productivity incentive, and credits `EMPLOYEE_LOANS` for the instalments and `ASSOCIATION_FEES_PAYABLE` for the fees, each on the employee's own business line and cost centre, so the per-pair check (BR-PRL-041) holds with no exception; a role with no account stops the close (E5). The void restores the balances (UC-PRL-025). The loans' disbursement and the fees' payment to the association are outside payroll (a manual entry or an employee payment).
 | Field | Value |
 |---|---|
 | Primary Actor | Accountant (`payroll.close`, profile `CONTADOR`) |
@@ -17,11 +18,11 @@
 
 **Entities:** `payroll_run` (`closed_by`, `closed_at`, the entry link, the status), `journal_entry` and its lines through `Postings`, 20f's deduction rows through `StoreCreditDeductions`. `payroll_run_guard` checks on the transition that `closed_by` is neither the preparer nor the approver and that the entry is the run's own PL; `payroll_run_entry_agrees` proves the entry against the run (restated for the new statuses).
 
-**Rules:** BR-PRL-041, BR-PRL-021, BR-PRL-030, BR-PRL-031, BR-PRL-040, BR-PRL-034, BR-JRN-016, BR-NUM-001, BR-COA-007, BR-APR-005, BR-PRL-035, BR-JRN-001
+**Rules:** BR-PRL-046, BR-PRL-041, BR-PRL-021, BR-PRL-030, BR-PRL-031, BR-PRL-040, BR-PRL-034, BR-JRN-016, BR-NUM-001, BR-COA-007, BR-APR-005, BR-PRL-035, BR-JRN-001
 
 **Prototype:** V270's close (L33729): the accountant "closes" and the entries post; ours posts one PL with the provisions where V270 has separate NOM and PROV entries (parity notes of the T-PRL list).
 
-**Implementation Status:** The advance role and the per-dimension check: backend built 2026-12-14 (T-PRL P2; web built 2026-12-15, stage 3: no "Cerrar y contabilizar" on an advance, and `PRL_EMPLOYEE_DIMENSION_MISSING` translated): the PL credits `PAYROLL_ADVANCES` with the advance netted, `PRL_EMPLOYEE_DIMENSION_MISSING` stops the close, an advance is never closed (`PRL_RUN_STATUS_INVALID`); TC-PRL-049-11, -12 and -13 (`PayrollAdvanceApiTest`, `PayrollRunEntryTest`). Built (T-PRL P1, 2026-12-14). `PayrollRunController.close`, `PayrollRunService.close`; TC-PRL-049-01, TC-PRL-049-02, TC-PRL-049-03, TC-PRL-049-05, TC-PRL-049-07, TC-PRL-049-08, TC-PRL-049-10 (the migration's backfill), TC-DB-20F-P1. Web built (T-PRL P1 stage 3, 2026-12-15): "Cerrar y contabilizar" on an `APROBADA` run for `payroll.close`, with one `Idempotency-Key` for the intention; the run reads "Cerrada" with its entry's number; TC-PRL-049-09.
+**Implementation Status:** Revised, not built (T-PRL P3, designed 2026-12-14: the loans' balances, the new PL lines). As built before it: The advance role and the per-dimension check: backend built 2026-12-14 (T-PRL P2; web built 2026-12-15, stage 3: no "Cerrar y contabilizar" on an advance, and `PRL_EMPLOYEE_DIMENSION_MISSING` translated): the PL credits `PAYROLL_ADVANCES` with the advance netted, `PRL_EMPLOYEE_DIMENSION_MISSING` stops the close, an advance is never closed (`PRL_RUN_STATUS_INVALID`); TC-PRL-049-11, -12 and -13 (`PayrollAdvanceApiTest`, `PayrollRunEntryTest`). Built (T-PRL P1, 2026-12-14). `PayrollRunController.close`, `PayrollRunService.close`; TC-PRL-049-01, TC-PRL-049-02, TC-PRL-049-03, TC-PRL-049-05, TC-PRL-049-07, TC-PRL-049-08, TC-PRL-049-10 (the migration's backfill), TC-DB-20F-P1. Web built (T-PRL P1 stage 3, 2026-12-15): "Cerrar y contabilizar" on an `APROBADA` run for `payroll.close`, with one `Idempotency-Key` for the intention; the run reads "Cerrada" with its entry's number; TC-PRL-049-09.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -30,7 +31,7 @@
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/close` with `If-Match` and `Idempotency-Key` |
 | 2 | System | Locks the period, then the run; checks it `APROBADA` and that no live contribution payment of its month blocks it (`PRL_RUN_CONTRIBUTIONS_PAID`, BR-PRL-035) |
 | 3 | System | Checks the closer is neither the preparer nor the approver |
-| 4 | System | Applies 20f's deductions (a changed amount refuses); checks every line has its two dimensions and each pair nets to 0 (BR-PRL-041); posts the entry PL; updates the run |
+| 4 | System | Locks the employees' loans in id order and lowers their balances by the run's `PRESTAMO_ABONO` lines (P3); applies 20f's deductions (a changed amount refuses); checks every line has its two dimensions and each pair nets to 0 (BR-PRL-041); posts the entry PL; updates the run |
 | 5 | System | Writes the audit event; `200` with the run and its entry's number |
 
 #### Error Flows
@@ -75,7 +76,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A store deduction due now differs from the run's: `409`, `params.employees`. The run stays `APROBADA`: it is voided (UC-PRL-025, which has no entry to reverse) and prepared again, since only a run in review or `VALIDADA` is returned (UC-PRL-023) |
+| 1 | System | A store deduction due now, or from T-PRL P3 a loan's instalment, differs from the run's: `409`, `params.employees`. The run stays `APROBADA`: it is voided (UC-PRL-025, which has no entry to reverse) and prepared again, since only a run in review or `VALIDADA` is returned (UC-PRL-023) |
 
 **E9: A line without its dimensions** (at Step 4) `PRL_EMPLOYEE_DIMENSION_MISSING` (BR-PRL-041)
 
@@ -116,5 +117,7 @@
 | TC-PRL-049-11 | The settlement credits the advance role (T-PRL P2) | An approved settlement netting two advances paid | Close | `200` | The PL credits `PAYROLL_ADVANCES` for the sum of the `ANTICIPO_APLICADO` lines and `SALARIES_PAYABLE` for the net; the PL dated on the period's end; the entry's debits equal its credits | api |
 | TC-PRL-049-12 | The per-dimension check (T-PRL P2) | A settlement with files on two pairs and one with a store deduction; a line with no business line written by the owner role | Close; run payroll's check on the second | `200`; `422` | Every pair's debits equal its credits in the first; `PRL_EMPLOYEE_DIMENSION_MISSING` with `params.employees` in the second, nothing posted, the run `APROBADA`; a pair that does not net is an internal error in a unit test | api |
 | TC-PRL-049-13 | An advance is not closed (T-PRL P2) | An `APROBADA` `ANTICIPO` run | Close | `409` | `PRL_RUN_STATUS_INVALID`; no entry | api |
+| TC-PRL-049-14 | The close lowers the loans and posts the new lines (T-PRL P3) | An approved run with a commission, an extra bonus, a productivity incentive, a loan instalment of Q500.00 on a balance of Q11,500.00 and a fee of Q50.00 | Close | `200` | The balance Q11,000.00 and a `payroll_loan.update` audit event; a loan at Q300.00 `SALDADO` after its last instalment; the PL debits `PAYROLL_COMMISSIONS` and `PAYROLL_INCENTIVE_BONUS` and credits `EMPLOYEE_LOANS` and `ASSOCIATION_FEES_PAYABLE` on each file's pair, and nets to 0 per pair | api |
+| TC-PRL-049-15 | A loan moved since the preparation (T-PRL P3) | A prepared and approved run; the loan's balance changed (an earlier run voided between) | Close | `409` | `PRL_DEDUCTION_CHANGED` with `params.employees`; no balance changed; the run `APROBADA` | api |
 
 ---

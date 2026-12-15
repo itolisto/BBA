@@ -4,6 +4,8 @@
 
 **Description:** Slice 20a. The file with the employee partner's `EMP-` code, name and status; `salaries`, every row newest first (with who set it and why); `salaryInForce` today; `vacation`: days earned (15 per completed year of service from `hireDate`, BR-PRL-011, in thousandths), days taken (the `VACACION_DIAS` novedades of the file, from 20c) and the balance; from 20b `postAssignments` and from 20f the store deductions. A path id that is not a file of the company answers `404`.
 
+**Revision, T-PRL P3 (N-37, N-38, N-40, R-43; designed 2026-12-14, not built).** The file also answers what the tabs "Cambios de pago", "Préstamos" and "Documentos" need: `pendingChange` (the one `PENDIENTE` pay change, UC-PRL-051's shape, or `null`: the previous value is still the one paid, BR-PRL-042); `concepts`, the concepts and the opt-in in force today (`kind`, `amount` or `optIn`, `validFrom`, `changeId`; those the last approved change ended are absent, BR-PRL-043, BR-PRL-045); `loans`, the file's loans (UC-PRL-055's items, BR-PRL-046); and `pendingDocuments`, the count of its `PENDIENTE` staff documents (the list is UC-PRL-057 with `employeeId`, BR-PRL-047). Each row of `salaries` gains `changeId` (null for the opening salary): `setBy` is the approver of its change, who differs from the proposer. A run's submission is refused while the change or a document is pending (UC-PRL-021), so the page shows both so that human resources can chase them.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Payroll reader (`payroll.read`) |
@@ -13,7 +15,9 @@
 
 **Postconditions (Success):** Nothing changes.
 
-**Rules:** BR-PRL-019, BR-PRL-011
+**Rules:** BR-PRL-019, BR-PRL-011, BR-PRL-042, BR-PRL-043, BR-PRL-046, BR-PRL-047
+
+**Implementation Status:** Revised, not built (T-PRL P3, designed 2026-12-14: the pending change, the concepts, the loans and the pending documents); as built before it: built (backend and web, slice 20a, 2026-12-11).
 
 **Prototype:** "Abrir ficha" (`btShowEmployee` L12721).
 
@@ -52,6 +56,8 @@
   "salaries": [ { "validFrom": "2026-02-01", "monthlySalary": 400228, "kind": "INGRESO", "reason": null,
                   "setBy": "0193…", "setAt": "2026-12-11T15:00:00Z" } ],
   "vacation": { "earned": 0, "taken": 0, "balance": 0 }, "postAssignments": [],
+  "pendingChange": null, "concepts": [ { "kind": "COMISION", "amount": 150000, "validFrom": "2027-02-01", "changeId": "0193…" } ],
+  "loans": [], "pendingDocuments": 0,
   "version": 1, "createdAt": "…", "createdBy": "0193…", "updatedAt": "…", "updatedBy": "0193…" }
 ```
 
@@ -64,5 +70,6 @@
 | TC-PRL-005-01 | A file with two salaries and a year of service | A file hired 2025-01-01 with its salary from 2026-01-01, a raise from 2026-06-01; the clock at 2026-07-01 | GET | `200` | `salaries` newest first; `salaryInForce` the raise; `vacation.earned` 15 000 | api |
 | TC-PRL-005-02 | Another tenant's file, and a bad id | A file of company B | Company A GETs it; GETs `abc` | `404` twice | `RESOURCE_NOT_FOUND` | api |
 | TC-PRL-005-03 | No permission | A user with `payroll.validate` alone | GET | `403` | Salaries are `payroll.read`'s (BR-PRL-019) | api |
+| TC-PRL-005-04 | The pending change, the concepts and the documents (T-PRL P3) | A file with a pending salary change, a commission in force, an ended fee, a loan and two pending documents | GET | `200` | `pendingChange` the pending one; `concepts` holds the commission and not the fee; `loans` the loan; `pendingDocuments` 2; the raise's row of `salaries` has its `changeId` | api |
 
 ---

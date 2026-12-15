@@ -665,6 +665,12 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'payroll.review'),
   ('ADMIN', 'payroll.close');
 
+-- T-PRL P3 (BR-PRL-042, the pay changes' approval, PAYROLL_CHANGE with one step; PERMISSIONS.md): payroll_change.approve for the finance
+-- manager and the administrator, as payroll.approve. Its own statement.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('FIN_GER', 'payroll_change.approve'),
+  ('ADMIN', 'payroll_change.approve');
+
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$
 DECLARE

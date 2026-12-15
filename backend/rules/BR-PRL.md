@@ -8,6 +8,8 @@ T-PRL P1 (2026-12-14, the list `docs/decisions/lists/v270/T-PRL.md`; R-39, R-40,
 
 T-PRL P2 (2026-12-14, the same list; R-44, R-45, R-46, N-36, N-45, and the user's decision T-PRL D-1; designed, not built) revises BR-PRL-003, 019, 021, 026, 029, 031, 033 and 037 for the fortnight advance, provisions at exact fractions and the PL's per-dimension balance, and adds BR-PRL-041; all stay Draft. BR-PRL-002, 011 and 013 (Confirmed) are not revised.
 
+T-PRL P3 (2026-12-14, the same list; N-37, N-38, N-40, R-37, R-38, R-43; designed, not built) adds BR-PRL-042..047 (pay changes and their approval, the pay concepts, the IGSS base of commissions and the extra bonus, the incentive opt-in, loans and association fees, staff documents) and revises BR-PRL-020, 026, 028, 031 and 032 and the Related links of BR-PRL-014, 023 and 027; all stay Draft. BR-PRL-002 (Confirmed) keeps its text: BR-PRL-044 and BR-PRL-045 widen the base it lists, recorded in open conflict #39 (`README.md`). BR-PRL-005 (Confirmed) stands: BR-PRL-047 values a document's days by it.
+
 Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono 14 under IGSS and others) are listed in `docs/domain/guatemala.md`; no rule is written for them until the lawyer answers.
 
 ### BR-PRL-001: IGSS contribution base (law)
@@ -56,8 +58,8 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | The absence deduction is the monthly salary divided by 30 times the days of absence in the period. |
 | Source | Prototype `btPayroll` L4653 (`absDed`), absences from a hard-coded list (`BT_ABSENCES` L4608). No statutory divisor was found in the law. Answered on the Decisiones page: b-18 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-18 a, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | UC-PRL-017 (designed, slice 20d: BR-PRL-024, BR-PRL-025) |
-| Related / Conflicts | Divisor 30 is a prototype constant, not law. BR-PRL-014 |
+| Enforced by | UC-PRL-017 (designed, slice 20d: BR-PRL-024, BR-PRL-025); UC-PRL-056, UC-PRL-058 (the days of an approved document are valued by it, BR-PRL-047; T-PRL P3, designed 2026-12-14, not built) |
+| Related / Conflicts | Divisor 30 is a prototype constant, not law. BR-PRL-014. BR-PRL-047 (R-37: the staff documents' days, valued at salary ÷ 30 × days) |
 | Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-PRL-006: Overtime premium
@@ -147,7 +149,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Source | Prototype: an unexplained "other" deduction per employee and period (L4653). Law: Código de Trabajo arts. 60 (e) and 99 (Mintrab edition Oct 2024, VERIFIED per researcher) |
 | Status | Draft |
 | Enforced by | UC-PRL-017 (no deduction but those of BR-PRL-026), UC-SAL-048 (designed, slices 20d and 20f; enforced through BR-PRL-034) |
-| Related / Conflicts | Decreto 52-2010 gives no authority to deduct uniforms or equipment; the security-agency regulation (AG 417-2013) could not be read. BR-PRL-005. Enforced through BR-PRL-034 (slice 20f, R-19 a: at least five periods; V231's instalments not taken); the statement is unchanged |
+| Related / Conflicts | Decreto 52-2010 gives no authority to deduct uniforms or equipment; the security-agency regulation (AG 417-2013) could not be read. BR-PRL-005. Enforced through BR-PRL-034 (slice 20f, R-19 a: at least five periods; V231's instalments not taken); the statement is unchanged. BR-PRL-046 (T-PRL P3: a loan's instalment lies between a 24th and a fifth of the principal, so a loan is recovered in at least five months) |
 | Last reviewed | 2026-12-11 (slice 20 text); 2026-11-09 |
 
 ### BR-PRL-015: Salary book and reports
@@ -176,7 +178,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | Payroll rejects a salary below the minimum wage of BR-TAX-023 for the worker's activity and work centre. |
 | Source | Prototype: no check exists. Law: Acuerdo Gubernativo 256-2025 art. 8 (Mintrab, OCR) |
 | Status | Draft |
-| Enforced by | UC-PRL-003 (E6), UC-PRL-006 (E6), UC-PRL-007 (E4) (slice 20a; through BR-PRL-020) |
+| Enforced by | UC-PRL-003 (E6), UC-PRL-006 (E6), UC-PRL-007 (E4) (slice 20a; through BR-PRL-020); UC-PRL-051 (E6), UC-PRL-053 (E7) (T-PRL P3, through BR-PRL-020, designed 2026-12-14, not built) |
 | Related / Conflicts | BR-TAX-023 |
 | Last reviewed | 2026-11-09 |
 
@@ -196,19 +198,19 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | Each employee partner has at most one labour file, with a scheme (`TURNOS` for a guard, `SALARIO_FIJO`), a frequency (`QUINCENAL`, `MENSUAL` or, for the scheme `SALARIO_FIJO` only, `MENSUAL_ANTICIPO`: BR-PRL-021), a work centre and activity, and an `employeeCode` unique in the company; a file is never deleted, turns `BAJA` with its termination date and reason, and no run of a period starting after that date takes the employee; files and salaries are read only with `payroll.read`. |
 | Source | 20-21 list (2026-12-11), c-121 b, §5f (employees are partners, 14b stage 4); V231 "Expedientes" (`btPeoplePanel` L12685, a demo that saves nothing) |
 | Status | Draft (the labour reviewer: pendiente) |
-| Enforced by | UC-PRL-003 (E3, E4), UC-PRL-004, UC-PRL-005, UC-PRL-006 (E3), UC-PRL-009 (E3, E4) (slice 20a); UC-PRL-019 (T-PRL P1, designed 2026-12-14, not built) |
+| Enforced by | UC-PRL-003 (E3, E4), UC-PRL-004, UC-PRL-005, UC-PRL-006 (E3), UC-PRL-009 (E3, E4) (slice 20a); UC-PRL-019 (T-PRL P1, designed 2026-12-14, not built); UC-PRL-051 (E3), UC-PRL-053 (E6), UC-PRL-056 (E3) (T-PRL P3, designed 2026-12-14, not built) |
 | Related / Conflicts | BR-SUP-023 (the employee record), BR-PRL-004, BR-PRL-020, BR-PRL-034 (the code a `SOCIO`'s `employeeCode` matches). A guard (`TURNOS`) is `QUINCENAL` by default (b-20 a), not forced. A re-hire after a `BAJA` is not designed (a file is reopened by no use case yet) |
 | Last reviewed | 2026-12-14 (T-PRL P2: the frequency `MENSUAL_ANTICIPO`); 2026-12-11 |
 
 ### BR-PRL-020: Salaries are dated and never below the minimum wage
 | Field | Value |
 |---|---|
-| Statement | A labour file's monthly salary is a dated row (`validFrom`, the amount, a reason), never changed in place; the salary in force on a date is the row with the latest `validFrom` on or before it; a salary below the minimum wage of the file's work centre and activity in force on its `validFrom` is refused, and so is a change of work centre or activity that leaves the salary in force below the new minimum; a run flags each employee whose salary or file changed since the last approved run. |
+| Statement | A labour file's monthly salary is a dated row (`validFrom`, the amount, a reason), never changed in place, written when the file opens (UC-PRL-003) and afterwards only by an approved `SUELDO` pay change (BR-PRL-042; no direct request writes one); the salary in force on a date is the row with the latest `validFrom` on or before it; a salary below the minimum wage of the file's work centre and activity in force on its `validFrom` is refused, and so is a change of work centre or activity that leaves the salary in force below the new minimum; a run flags each employee whose salary or file changed since the last approved run. |
 | Source | 20-21 list (2026-12-11); BR-PRL-017; BR-TAX-023 |
 | Status | Draft (the labour reviewer: pendiente) |
-| Enforced by | UC-PRL-003 (E6), UC-PRL-006 (E6), UC-PRL-007 (E4) (slice 20a); UC-PRL-019 (the flag, designed, slice 20d) |
-| Related / Conflicts | BR-PRL-017 (enforced through this rule), BR-PRL-038 (the minimum read from `legal_parameter`; a missing row refuses). The minimum for a guard posted at a client's site follows the file's own work centre (labour point, pendiente) |
-| Last reviewed | 2026-12-11 |
+| Enforced by | UC-PRL-003 (E6), UC-PRL-006 (E6), UC-PRL-007 (E4) (slice 20a; UC-PRL-007 is retired by T-PRL P3, its endpoint removed with the code stage); UC-PRL-019 (the flag, designed, slice 20d); UC-PRL-051 (E6), UC-PRL-053 (E7) (T-PRL P3: the proposal and the approval check the minimum; designed 2026-12-14, not built) |
+| Related / Conflicts | BR-PRL-017 (enforced through this rule), BR-PRL-038 (the minimum read from `legal_parameter`; a missing row refuses), BR-PRL-042 (the change that writes a salary row). The minimum for a guard posted at a client's site follows the file's own work centre (labour point, pendiente) |
+| Last reviewed | 2026-12-14 (T-PRL P3: the row is written by its approved change); 2026-12-11 |
 
 ### BR-PRL-021: Pay periods
 | Field | Value |
@@ -236,8 +238,8 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | A period's attendance and novedades are validated by a holder of `payroll.validate` who imported, corrected and recorded none of them; a `VALIDADO` period is frozen and its attendance is the verified hours payroll pays and billing bills; a validated period reopens only with a reason, and not while a live run of the period is past `BORRADOR` or a live pre-invoice uses its hours. A day's hours are verified when a `VALIDADO` period covers it and no period that is not validated and holds attendance rows covers it too (`payroll.api.VerifiedHours`, slice 20c). |
 | Source | 20-21 list (2026-12-11), c-123 a (user, 2026-12-07: one attendance record; three people per run); V231 plan "Nómina" (`PLANS27` L14828: "Jefatura valida") |
 | Status | Draft (the labour reviewer: pendiente) |
-| Enforced by | UC-PRL-010, UC-PRL-012, UC-PRL-013 (E3), UC-PRL-014 (E3), UC-PRL-015 (E3, E4), UC-PRL-016 (E3, E4), the guards of `payroll_period`, `attendance_row` and `payroll_novelty` with `payroll_period_writable` (V20261211170500), `payroll.api.VerifiedHours` (slice 20c); UC-BIL-004 (designed, slice 21a); UC-BIL-008, UC-BIL-010, UC-BIL-012 (designed, slice 21) |
-| Related / Conflicts | BR-APR-002 (Confirmed: the validator bar adds to it, not a conflict), BR-PRL-030, BR-BIL-001, BR-BIL-008 |
+| Enforced by | UC-PRL-010, UC-PRL-012, UC-PRL-013 (E3), UC-PRL-014 (E3), UC-PRL-015 (E3, E4), UC-PRL-016 (E3, E4), UC-PRL-058 (E5: no staff document is approved for a validated period, T-PRL P3, designed 2026-12-14, not built), UC-PRL-015 (the documents' days shown, T-PRL P3), the guards of `payroll_period`, `attendance_row` and `payroll_novelty` with `payroll_period_writable` (V20261211170500), `payroll.api.VerifiedHours` (slice 20c); UC-BIL-004 (designed, slice 21a); UC-BIL-008, UC-BIL-010, UC-BIL-012 (designed, slice 21) |
+| Related / Conflicts | BR-APR-002 (Confirmed: the validator bar adds to it, not a conflict), BR-PRL-030, BR-BIL-001, BR-BIL-008, BR-PRL-047 (the approved staff documents' days are shown to the period's validator, UC-PRL-015) |
 | Last reviewed | 2026-12-11 (slice 20c built: the verified day, Statement, Enforced by); 2026-12-11 |
 
 ### BR-PRL-024: A guard's pay
@@ -263,12 +265,12 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 ### BR-PRL-026: The run's net
 | Field | Value |
 |---|---|
-| Statement | An employee's net is the earnings less IGSS laboral, ISR, the advance netted and store deductions; the advance netted (`ANTICIPO_APLICADO`, BR-PRL-021) is a deduction of the month's settlement, so the net equals gross less deductions, and neither the gross, the IGSS and ISR bases nor the salary book change by it; a net that is negative before the store deductions is refused, naming the employees (`PRL_NET_NEGATIVE`), and nothing is written; store deductions are then cut so the net is never below 0 and the rest stays due; no other deduction exists; the incentive bonus is paid whole with the salary (with the settlement, for a `MENSUAL_ANTICIPO` file), in proportion to the days employed in a partial period. |
-| Source | 20-21 list (2026-12-11); BR-PRL-014 (no fines; V231's "other" deduction dropped); BR-TAX-022; revised by T-PRL P2 (2026-12-14): R-44 (the advance netted), the negative net refused (`docs/decisions/lists/v270/T-PRL.md`, P2) |
+| Statement | An employee's net is the earnings less IGSS laboral, ISR, the advance netted, the loan's instalment and the association fee (BR-PRL-046, T-PRL P3: both join the deductions of the run that closes the month) and store deductions; the advance netted (`ANTICIPO_APLICADO`, BR-PRL-021) is a deduction of the month's settlement, so the net equals gross less deductions, and neither the gross, the IGSS and ISR bases nor the salary book change by it; a net that is negative before the store deductions (the loan's instalment and the fee included) is refused, naming the employees (`PRL_NET_NEGATIVE`), and nothing is written; store deductions are then cut so the net is never below 0 and the rest stays due; no other deduction exists; the incentive bonus is paid whole with the salary (with the settlement, for a `MENSUAL_ANTICIPO` file), in proportion to the days employed in a partial period. |
+| Source | 20-21 list (2026-12-11); BR-PRL-014 (no fines; V231's "other" deduction dropped); BR-TAX-022; revised by T-PRL P2 (2026-12-14): R-44 (the advance netted), the negative net refused (`docs/decisions/lists/v270/T-PRL.md`, P2); revised by T-PRL P3 (2026-12-14): R-43 (the loan's instalment and the association fee, both provisional), `docs/decisions/lists/v270/T-PRL.md`, P3 |
 | Status | Draft (the labour reviewer: pendiente; the bonus for a partial period and the net never below 0 are labour points) |
-| Enforced by | UC-PRL-017 (E10), UC-PRL-019 (designed, slice 20d; the advance netted and the negative net, T-PRL P2, designed 2026-12-14, not built) |
-| Related / Conflicts | BR-PRL-014, BR-PRL-034, BR-TAX-022, BR-PRL-021, BR-PRL-041 |
-| Last reviewed | 2026-12-14 (T-PRL P2); 2026-12-11 |
+| Enforced by | UC-PRL-017 (E10), UC-PRL-019 (designed, slice 20d; the advance netted and the negative net, T-PRL P2, designed 2026-12-14, not built); UC-PRL-017 (the loan and the fee, T-PRL P3, designed 2026-12-14, not built) |
+| Related / Conflicts | BR-PRL-014, BR-PRL-034, BR-TAX-022, BR-PRL-021, BR-PRL-041, BR-PRL-046 |
+| Last reviewed | 2026-12-14 (T-PRL P3: the loan and the fee); 2026-12-14 (T-PRL P2); 2026-12-11 |
 
 ### BR-PRL-027: Contributions
 | Field | Value |
@@ -277,18 +279,18 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Source | 20-21 list (2026-12-11); BR-PRL-001, BR-PRL-002 (b-02 b), BR-TAX-002, BR-TAX-017, BR-TAX-018, BR-TAX-019 |
 | Status | Draft (the labour reviewer: pendiente; Bono 14 outside the base is provisional per BR-TAX-021, the IGSS minimum base is not applied, INTECAP's 1 % unrevised) |
 | Enforced by | UC-PRL-017 (designed, slice 20d) |
-| Related / Conflicts | Conflict 2b of the 20-21 list (BR-PRL-002), decided under the user's standing decision of 2026-12-11; BR-PRL-018 |
+| Related / Conflicts | Conflict 2b of the 20-21 list (BR-PRL-002), decided under the user's standing decision of 2026-12-11; BR-PRL-018; BR-PRL-044 (T-PRL P3: commissions and the extra bonus are always in the base), BR-PRL-045 (the opt-in adds the incentive bonus and the productivity incentive); the statement is not edited (conflict #39) |
 | Last reviewed | 2026-12-11 |
 
 ### BR-PRL-028: ISR on salaries
 | Field | Value |
 |---|---|
-| Statement | The run that closes a month (`Q2` or `MES`) withholds ISR: the year's projected taxable income (the taxable pay so far this year, plus the monthly ordinary salary times the months left with this one, plus the aguinaldo and Bono 14 above their exemption) less the single deduction and the worker's IGSS paid and projected, taxed by BR-TAX-012's bands, and the tax less what was withheld so far spread over the months left, never below 0; the incentive bonus is outside the income. |
-| Source | 20-21 list (2026-12-11), a-72 a (provisional: BBA computes the ISR on salaries); BR-TAX-012, BR-PRL-016 |
+| Statement | The run that closes a month (`Q2` or `MES`) withholds ISR: the year's projected taxable income (the taxable pay so far this year, plus the monthly ordinary salary times the months left with this one, plus the aguinaldo and Bono 14 above their exemption) less the single deduction and the worker's IGSS paid and projected, taxed by BR-TAX-012's bands, and the tax less what was withheld so far spread over the months left, never below 0; the incentive bonus is outside the income; from T-PRL P3 the commission and the extra bonus are taxable income (provisional on a-72) and the productivity incentive is outside it, like the incentive bonus. |
+| Source | 20-21 list (2026-12-11), a-72 a (provisional: BBA computes the ISR on salaries); BR-TAX-012, BR-PRL-016; revised by T-PRL P3 (2026-12-14): the concepts' ISR, taken provisionally in `docs/decisions/lists/v270/T-PRL.md`, P3 ("Taken provisionally") |
 | Status | Draft (provisional on a-72; the accountant's flag) |
-| Enforced by | UC-PRL-017, UC-PRL-035 (designed, slices 20d and 20g) |
-| Related / Conflicts | BR-TAX-012, BR-PRL-016, BR-PRL-036 |
-| Last reviewed | 2026-12-11 |
+| Enforced by | UC-PRL-017, UC-PRL-035 (designed, slices 20d and 20g); UC-PRL-017 (the concepts, T-PRL P3, designed 2026-12-14, not built) |
+| Related / Conflicts | BR-TAX-012, BR-PRL-016, BR-PRL-036, BR-PRL-043 |
+| Last reviewed | 2026-12-14 (T-PRL P3: the concepts); 2026-12-11 |
 
 ### BR-PRL-029: Provisions
 | Field | Value |
@@ -313,22 +315,22 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 ### BR-PRL-031: The run's entry
 | Field | Value |
 |---|---|
-| Statement | A run posts, when it is closed (UC-PRL-049; the approval no longer posts), one entry of type PL, origin `PAYROLL`, document `PAYROLL_RUN`, dated on the period's end (BR-JRN-018), its lines grouped by account and dimensions with no partner: debits to `PAYROLL_SALARIES`, `PAYROLL_INCENTIVE_BONUS`, `PAYROLL_EMPLOYER_CONTRIBUTIONS` and the four provision expense roles; credits to `IGSS_EMPLOYEE_PAYABLE`, `IGSS_EMPLOYER_PAYABLE` (employer IGSS with INTECAP), `IRTRA_PAYABLE`, `ISR_SALARIES_WITHHELD`, the four `PROVISION_*` roles, from slice 20f each deducted sale's receivable account, and `SALARIES_PAYABLE` (the net); a guard's salary lines carry each contract's project in proportion to the verified hours there (largest remainder to the cent), an administrator's the file's dimensions; a role that names no account refuses the close. A journal entry holds at most 500 lines (BR-JRN-001): a run whose entry would hold more is refused at its submission and close with `PRL_ENTRY_TOO_LARGE` (built in 20d; a run over some 60 to 85 projects reaches it, to be settled with the accountant: a split entry, or the project split posted apart). T-PRL P2 (R-46): a settlement's PL also credits `PAYROLL_ADVANCES` with the advance netted (the sum of the run's `ANTICIPO_APLICADO` lines, on each employee's own dimensions), the advance's payment (UC-PRL-026) having debited it; from slice P3 the PL also debits `PAYROLL_COMMISSIONS` and credits `EMPLOYEE_LOANS` and `ASSOCIATION_FEES_PAYABLE`; IRTRA stays on `IRTRA_PAYABLE` (211020112) and INTECAP with the employer IGSS (BR-TAX-019 intact). One PL holds V270's two entries (NOM and PROV), dated on the period's end, not on V270's fixed 30th. An `ANTICIPO` run has no PL: its entry is its payment's EG (BR-PRL-033). Each pair of business line and cost centre nets to 0 (BR-PRL-041). |
+| Statement | A run posts, when it is closed (UC-PRL-049; the approval no longer posts), one entry of type PL, origin `PAYROLL`, document `PAYROLL_RUN`, dated on the period's end (BR-JRN-018), its lines grouped by account and dimensions with no partner: debits to `PAYROLL_SALARIES`, `PAYROLL_INCENTIVE_BONUS`, `PAYROLL_EMPLOYER_CONTRIBUTIONS` and the four provision expense roles; credits to `IGSS_EMPLOYEE_PAYABLE`, `IGSS_EMPLOYER_PAYABLE` (employer IGSS with INTECAP), `IRTRA_PAYABLE`, `ISR_SALARIES_WITHHELD`, the four `PROVISION_*` roles, from slice 20f each deducted sale's receivable account, and `SALARIES_PAYABLE` (the net); a guard's salary lines carry each contract's project in proportion to the verified hours there (largest remainder to the cent), an administrator's the file's dimensions; a role that names no account refuses the close. A journal entry holds at most 500 lines (BR-JRN-001): a run whose entry would hold more is refused at its submission and close with `PRL_ENTRY_TOO_LARGE` (built in 20d; a run over some 60 to 85 projects reaches it, to be settled with the accountant: a split entry, or the project split posted apart). T-PRL P2 (R-46): a settlement's PL also credits `PAYROLL_ADVANCES` with the advance netted (the sum of the run's `ANTICIPO_APLICADO` lines, on each employee's own dimensions), the advance's payment (UC-PRL-026) having debited it; from slice P3 the PL also debits `PAYROLL_COMMISSIONS` (the commission) and `PAYROLL_INCENTIVE_BONUS` (also for the extra bonus and the productivity incentive, BR-PRL-043) and credits `EMPLOYEE_LOANS` (the instalment) and `ASSOCIATION_FEES_PAYABLE` (the fee), each line on the file's own dimensions (BR-PRL-046); IRTRA stays on `IRTRA_PAYABLE` (211020112) and INTECAP with the employer IGSS (BR-TAX-019 intact). One PL holds V270's two entries (NOM and PROV), dated on the period's end, not on V270's fixed 30th. An `ANTICIPO` run has no PL: its entry is its payment's EG (BR-PRL-033). Each pair of business line and cost centre nets to 0 (BR-PRL-041). |
 | Source | 20-21 list (2026-12-11), a-71 a (provisional), c-125 b; moved from the approval to the close by T-PRL P1 (R-39, 2026-12-14; same `Postings.post`, document and type) |
 | Status | Draft (provisional on a-71) |
-| Enforced by | UC-PRL-019 (the entry's preview), UC-PRL-049 (T-PRL P1: the close posts it; UC-PRL-022 posted it in slice 20d); UC-PRL-021 (E4: the cap at the submission) (T-PRL P1, designed 2026-12-14, not built); UC-PRL-049 (the advance credit and the per-dimension check), UC-PRL-017 and UC-PRL-019 (the preview by business line × cost centre) (T-PRL P2, designed 2026-12-14, not built) |
+| Enforced by | UC-PRL-019 (the entry's preview), UC-PRL-049 (T-PRL P1: the close posts it; UC-PRL-022 posted it in slice 20d); UC-PRL-021 (E4: the cap at the submission) (T-PRL P1, designed 2026-12-14, not built); UC-PRL-049 (the advance credit and the per-dimension check), UC-PRL-017 and UC-PRL-019 (the preview by business line × cost centre) (T-PRL P2, designed 2026-12-14, not built); UC-PRL-049 and UC-PRL-019 (the P3 lines, designed 2026-12-14, not built) |
 | Related / Conflicts | BR-COA-007 (the sixteen roles), BR-JRN-016 (the receivable lines' exemption, slice 20f), ADR-0016 (amendment to be numbered at 20d's merge), BR-PRL-041, BR-PRL-021, BR-COA-007 (the roles `PAYROLL_ADVANCES`, `PAYROLL_COMMISSIONS`, `EMPLOYEE_LOANS`, `ASSOCIATION_FEES_PAYABLE`) |
 | Last reviewed | 2026-12-14 (T-PRL P2: the advance role); 2026-12-14 (T-PRL P1: posted at the close); 2026-12-11 |
 
 ### BR-PRL-032: A run's void
 | Field | Value |
 |---|---|
-| Statement | A run is voided only while unpaid and `APROBADA` or `CERRADA`, by a holder of `payroll.void` who is neither its closer (the recorder of its entry, BR-APR-007) nor its preparer, an administrator included; the void of a `CERRADA` run reverses its entry (BR-JRN-019) and releases its store deductions, and an `APROBADA` run, which has no entry yet, skips the reversal; a correction after payment is a `COMPLEMENTARIA` run. |
+| Statement | A run is voided only while unpaid and `APROBADA` or `CERRADA`, by a holder of `payroll.void` who is neither its closer (the recorder of its entry, BR-APR-007) nor its preparer, an administrator included; the void of a `CERRADA` run reverses its entry (BR-JRN-019), releases its store deductions and restores the balance of each loan its closing lowered (BR-PRL-046; T-PRL P3), and an `APROBADA` run, which has no entry yet, skips the reversal; a correction after payment is a `COMPLEMENTARIA` run. |
 | Source | 20-21 list (2026-12-11), §5d; revised by T-PRL P1 (2026-12-14, R-39: the entry now exists from the close) |
 | Status | Draft |
-| Enforced by | UC-PRL-025 (designed, slice 20d); revised for `APROBADA` and `CERRADA` and the closer's bar (T-PRL P1, designed, not built) |
+| Enforced by | UC-PRL-025 (designed, slice 20d); revised for `APROBADA` and `CERRADA` and the closer's bar (T-PRL P1, designed, not built); UC-PRL-025 (the loans' balances restored, T-PRL P3, designed 2026-12-14, not built) |
 | Related / Conflicts | BR-APR-007, BR-JRN-019 |
-| Last reviewed | 2026-12-14 (T-PRL P1); 2026-12-11 |
+| Last reviewed | 2026-12-14 (T-PRL P3: the loans); 2026-12-14 (T-PRL P1); 2026-12-11 |
 
 ### BR-PRL-033: The run's payment
 | Field | Value |
@@ -386,7 +388,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | Every legal rate and amount payroll uses is read from `legal_parameter` at the document's date (a salary's `validFrom`, a period's end); a key with no row in force refuses with `PRL_LEGAL_PARAMETER_MISSING` and nothing is guessed; a row still `PENDIENTE` of the reviewer's signature is used and flagged ("Parámetro pendiente de revisión"). |
 | Source | 20-21 list (2026-12-11), decision 5; ADR-0012 as amended (2026-12-11, provisional: rows load `PENDIENTE`, c-55 a) |
 | Status | Draft |
-| Enforced by | UC-PRL-002, UC-PRL-003 (E5), UC-PRL-006 (E5), UC-PRL-007 (E5) (slice 20a); UC-PRL-017 (designed, slice 20d) |
+| Enforced by | UC-PRL-002, UC-PRL-003 (E5), UC-PRL-006 (E5), UC-PRL-007 (E5) (slice 20a); UC-PRL-017 (designed, slice 20d); UC-PRL-051 (E7), UC-PRL-053 (E7) (T-PRL P3, designed 2026-12-14, not built) |
 | Related / Conflicts | BR-TAX-002, BR-TAX-012, BR-TAX-017..023 (the amounts' home: the table is loaded from them) |
 | Last reviewed | 2026-12-11 |
 
@@ -408,4 +410,64 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Status | Draft (provisional; the accountant's flag, a-71) |
 | Enforced by | UC-PRL-017 (E11: the file's dimensions), UC-PRL-049 (the check before `Postings.post`), UC-PRL-019 (the preview by pair) (T-PRL P2, designed 2026-12-14, not built) |
 | Related / Conflicts | BR-JRN-001 (unchanged), BR-PRL-031, BR-JRN-016 (a store-deduction receivable credit copies its sale's dimensions: conflict #42), BR-PRL-021 |
+| Last reviewed | 2026-12-14 |
+
+### BR-PRL-042: Pay changes
+| Field | Value |
+|---|---|
+| Statement | A pay change is the only way a salary (after the file's first) or a pay concept enters a labour file: its kind is `SUELDO`, `COMISION`, `BONO_EXTRA`, `INCENTIVO_PRODUCTIVIDAD`, `COTIZACION_INCENTIVO`, `PRESTAMO` or `CUOTA_ASOCIACION`. A holder of `payroll.employee` proposes it; another holder of `payroll_change.approve` approves or rejects it in a `PAYROLL_CHANGE` round of one step (BR-APR-001, BR-APR-002; the proposer never decides it), and approving a `SUELDO` change requires typing the salary back. It takes effect on the 1st or the 16th of a month: the date asked for when every live run of the file's frequency whose period lies in that month is still `BORRADOR` (or there is none), otherwise the 1st of the next month. At most one change is pending per employee; until it is approved the previous value is paid; a change is never withdrawn; an amount of 0 ends a concept. An approved change writes its salary row, concept row or loan row and nothing else does (BR-PRL-020), and a run is not submitted while a change that takes effect on or before its period's end is pending (`PRL_CHANGES_PENDING`, naming the employees). |
+| Source | N-37 (user, 2026-12-13: approval of pay changes only, effective on the 1st, the 16th or the next month; register), V270 L33672 (one pending change per employee); `docs/decisions/lists/v270/T-PRL.md`, P3; ADR-0017 amendment 20 |
+| Status | Draft (the date's handling when a run has moved past `BORRADOR` is provisional, to confirm with the user) |
+| Enforced by | UC-PRL-051 (E4, E5), UC-PRL-052, UC-PRL-053 (E3, E5, E8), UC-PRL-054 (E3), UC-PRL-021 (E5), UC-PRL-017, UC-PRL-005 (T-PRL P3, designed 2026-12-14, not built); database: the guard tying a change's `PENDIENTE` to an `OPEN` round and its `APROBADO` to an `APPROVED` one, and the unique pending change per employee |
+| Related / Conflicts | BR-APR-001 (`PAYROLL_CHANGE` {1}), BR-APR-002 (Confirmed: the proposer's bar), BR-PRL-020, BR-PRL-043, BR-PRL-046, BR-PRL-047 |
+| Last reviewed | 2026-12-14 |
+
+### BR-PRL-043: Pay concepts
+| Field | Value |
+|---|---|
+| Statement | A commission (`COMISION`), an extra salary bonus (`BONO_EXTRA`) and a productivity incentive (`INCENTIVO_PRODUCTIVIDAD`) are monthly amounts in force from their effective date until another approved change replaces them (0 ends them), and each is paid whole, with no proration for a partial month, in the run that closes the month (`Q2` or `MES`; the settlement of a `MENSUAL_ANTICIPO` file; never an `ANTICIPO`, an `AGUINALDO` or a `BONO14` run). The run reads the value in force on the period's end; for a monthly file whose change took effect on the 16th, the month is split in two halves on the ÷ 30 basis (15 days at the old value and 15 at the new, rounded half up to the cent). A productivity incentive needs a written agreement and the indicator it pays on (each 3 to 160 characters). Accounts: the commission to `PAYROLL_COMMISSIONS`; the extra bonus and the productivity incentive to `PAYROLL_INCENTIVE_BONUS` (V270 L33636). The commission and the extra bonus are ordinary pay for the provisions (BR-PRL-029). |
+| Source | N-38 (user, 2026-12-13: pay concepts, in the scope of T-PRL); V270 L33636; `docs/decisions/lists/v270/T-PRL.md`, P3, "Taken provisionally" (monthly recurrence, paid in the closing run, the split of the 16th) |
+| Status | Draft (provisional: the recurrence, the closing run, the split and the missing proration are taken in the list; the labour reviewer: pendiente) |
+| Enforced by | UC-PRL-051 (E2), UC-PRL-053, UC-PRL-017, UC-PRL-019, UC-PRL-005 (T-PRL P3, designed 2026-12-14, not built) |
+| Related / Conflicts | BR-PRL-042, BR-PRL-044, BR-PRL-045, BR-PRL-028 (the concepts' ISR), BR-PRL-029, BR-PRL-031, BR-COA-007 |
+| Last reviewed | 2026-12-14 |
+
+### BR-PRL-044: Commissions and the extra bonus are in the IGSS, IRTRA and INTECAP base
+| Field | Value |
+|---|---|
+| Statement | The commission and the extra salary bonus paid in a run are always part of the base on which the worker's IGSS and the employer's IGSS, INTECAP and IRTRA are computed (BR-PRL-027), for every employee and with no opt-in. |
+| Source | R-38 (user, 2026-12-13: commissions and the extra bonus always in the base; register); V270 L33591-33594; `docs/decisions/lists/v270/T-PRL.md`, P3 |
+| Status | Draft (the labour reviewer: pendiente; it widens the base BR-PRL-002 lists, open conflict #39) |
+| Enforced by | UC-PRL-017 (T-PRL P3, designed 2026-12-14, not built) |
+| Related / Conflicts | **Open conflict #39** (`README.md`): BR-PRL-002 (Confirmed) enumerates what the base contains and its text is not edited; this rule is recorded in that conflict's row, not as a new one. BR-PRL-027 (the base; its statement is not edited either), BR-PRL-001, BR-PRL-043 |
+| Last reviewed | 2026-12-14 |
+
+### BR-PRL-045: The incentive opt-in
+| Field | Value |
+|---|---|
+| Statement | An employee may opt in, by an approved `COTIZACION_INCENTIVO` pay change (off by default, effective on a date like any change), to add the incentive bonus (BR-PRL-003) and the productivity incentive paid in a run to the base of the worker's IGSS and the employer's IGSS, INTECAP and IRTRA; the run reads the opt-in in force on the period's end. Without the opt-in the bonus stays outside the base, as BR-PRL-002 says. |
+| Source | R-38 (user, 2026-12-13: the opt-in too, provisional, against the recommendation; register); V270 L33591-33594; `docs/decisions/lists/v270/T-PRL.md`, P3; open conflict #39 |
+| Status | Draft (provisional on conflict #39: built as the user chose, BR-PRL-002's text unchanged until the labour reviewer answers) |
+| Enforced by | UC-PRL-051 (E2), UC-PRL-053, UC-PRL-017 (T-PRL P3, designed 2026-12-14, not built) |
+| Related / Conflicts | **Open conflict #39** (`README.md`): BR-PRL-002 (Confirmed) keeps the bonus out of the base. BR-PRL-027 only gains Related links. BR-PRL-003, BR-PRL-043, BR-PRL-044, BR-TAX-022 |
+| Last reviewed | 2026-12-14 |
+
+### BR-PRL-046: Loan instalments and association fees
+| Field | Value |
+|---|---|
+| Statement | On a written authorisation (its reference is the change's `support`), payroll makes two deductions in the run that closes the month: the instalment of the employee's loan, capped at the loan's balance, and the association fee. A loan (`PRESTAMO`) has a principal and an instalment between the principal ÷ 24 and the principal ÷ 5, each rounded up to the cent (BR-PRL-014: recovered in at least five months); the closing run lowers its balance and a void of the run restores it; the loan is `SALDADO` at a balance of 0; an employee has at most one `ACTIVO` loan. The loan's disbursement is outside payroll (an employee payment, or a manual entry on `EMPLOYEE_LOANS`): payroll keeps the balance only. The fee (`CUOTA_ASOCIACION`) is a monthly amount like a concept (0 ends it). Both are deductions of BR-PRL-026: an employee whose net is negative with them refuses the run. The PL credits `EMPLOYEE_LOANS` and `ASSOCIATION_FEES_PAYABLE` (BR-PRL-031). |
+| Source | R-43 and N-39 (user, 2026-12-13: both, provisional, each on a written authorisation, a negative net refused; register); V270 L33683 (the instalment's range); `docs/decisions/lists/v270/T-PRL.md`, P3 |
+| Status | Draft (provisional; the labour reviewer: pendiente) |
+| Enforced by | UC-PRL-051 (E2, E8), UC-PRL-053, UC-PRL-055, UC-PRL-017 (E10), UC-PRL-049 (E7), UC-PRL-025, UC-PRL-019, UC-PRL-005 (T-PRL P3, designed 2026-12-14, not built); database: the check on the instalment's range and the balance never below 0 |
+| Related / Conflicts | BR-PRL-014 (no deduction but the rule's own), BR-PRL-026, BR-PRL-031, BR-PRL-032, BR-PRL-042 |
+| Last reviewed | 2026-12-14 |
+
+### BR-PRL-047: Staff documents
+| Field | Value |
+|---|---|
+| Statement | A staff document (`CONTRATO`, `PERMISO_CON_GOCE`, `AUSENCIA_SIN_GOCE` or `SUSPENSION`) is recorded by a holder of `payroll.employee` and approved or rejected by another holder of `payroll_change.approve` (payroll's own check, proved by the database: the recorder is not the resolver; there is no approval round). `CONTRATO` and `PERMISO_CON_GOCE` are records only. The days of an approved `AUSENCIA_SIN_GOCE` or `SUSPENSION` that fall inside a period are added to the period's `AUSENCIA_DIAS` novelty when the run is computed (the novelty row itself is never written) and valued at the monthly salary ÷ 30 × days (BR-PRL-005 stands; no typed amount). No document is approved while a period it overlaps is `VALIDADO`, and a run is not submitted while a document that overlaps its period is pending (`PRL_CHANGES_PENDING`). The period's validator sees the approved documents' days again when validating (BR-PRL-023). |
+| Source | N-40 (user, 2026-12-13: staff documents, in the scope of T-PRL); R-37 (user, 2026-12-13: days ÷ 30, BR-PRL-005 stands; V270's typed salary cut left out; register); `docs/decisions/lists/v270/T-PRL.md`, P3 |
+| Status | Draft |
+| Enforced by | UC-PRL-056, UC-PRL-057, UC-PRL-058 (E3, E4, E5), UC-PRL-059 (E3, E4), UC-PRL-021 (E5), UC-PRL-017, UC-PRL-015, UC-PRL-005 (T-PRL P3, designed 2026-12-14, not built); database: the check that the recorder differs from the resolver |
+| Related / Conflicts | BR-PRL-005 (Confirmed: unchanged), BR-PRL-023, BR-PRL-042, BR-PRL-024 |
 | Last reviewed | 2026-12-14 |
