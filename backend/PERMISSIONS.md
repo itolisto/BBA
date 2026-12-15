@@ -580,14 +580,16 @@ The fiscal notes' codes (slice 15d, the 15d list, decision 5, taken under the us
 | `SUPERVISOR_TIENDA` | `sale_note.authorize` | Provisional (standing decision of 2026-12-11, to report) |
 | `ADMIN` | `sale_note.create`, `sale_note.authorize` | Provisional (standing decision of 2026-12-11, to report) |
 
-The budget's V270 codes (T-BUD, the approved list of 2026-12-14; B1 and B2): the profiles gain them in `db/seeds/020_demo_profiles.sql`.
+The budget's V270 codes (T-BUD, the approved list of 2026-12-14; B1, B2 and B3): the profiles gain them in `db/seeds/020_demo_profiles.sql`.
 
 | Profile | Adds |
 |---|---|
-| `ADMIN` | `budget.configure`, `budget_segment.prepare` |
-| `CONTADOR` | `budget_segment.prepare` |
+| `ADMIN` | `budget.configure`, `budget_segment.prepare`, `budget_availability.read`, `budget_reservation.create` |
+| `CONTADOR` | `budget_segment.prepare`, `budget_availability.read`, `budget_reservation.create` |
+| `COMPRAS_AUX` | `budget_availability.read` |
 | `FIN_GER` | `budget.configure` |
 | `LOG_GER` | `budget.read`, `budget_segment.prepare` |
+| `TESORERIA` | `budget_availability.read` |
 
 ## Not ported
 

@@ -627,8 +627,8 @@ internal class PurchaseOrderRevisionService(
     private fun currentLines(orderId: UUID): List<Current> =
         jdbc
             .sql(
-                "SELECT line_no, kind, product_id, description, presentation, factor, quantity, unit_price, account_id FROM purchase_order_line " +
-                    "WHERE tenant_id = :tenant AND order_id = :order ORDER BY line_no",
+                "SELECT line_no, kind, product_id, description, presentation, factor, quantity, unit_price, account_id " +
+                    "FROM purchase_order_line WHERE tenant_id = :tenant AND order_id = :order ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("order", orderId)
             .query { rs, _ ->

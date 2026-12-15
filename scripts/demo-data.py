@@ -932,6 +932,12 @@ def main():
     v2 = contador.call("PUT", "/budget-versions/%s/lines" % v2["id"], {"lines": raised}, etag=v2["version"])[0]
     v2 = contador.act("/budget-versions/%s/submit" % v2["id"], version=v2["version"])
     made["budget"] = ("versión %d %s" % (v1["number"], v1["status"]), "versión %d %s" % (v2["number"], v2["status"]))
+    # V270 T-BUD B3 (UC-REP-042, BR-REP-033): the accountant reserves the rice order's amount (o2, approved, not yet invoiced) on the
+    # cost-of-sales cell of this month, so Comprometido shows it beside the Real; it settles as its invoices post.
+    reservation = contador.post("/budget-reservations", {
+        "year": TODAY.year, "month": TODAY.month, "cell": {"accountId": accounts["511010101"]},
+        "amount": money(12000), "reference": o2["number"], "document": {"type": "PURCHASE_ORDER", "id": o2["id"]}})
+    made["budget_reservation"] = (reservation["reference"], q(reservation["amount"]))
     print("budget %d: version %d approved, version %d waiting for the finance manager" % (TODAY.year, v1["number"], v2["number"]))
 
     # ---- 10. Files for the live imports -----------------------------------------------------------------------------
