@@ -87,7 +87,7 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 | Nothing logged at sign-in or sign-out on the winning path (L6899, L5472) | UC-AUTH-001, UC-AUTH-003 | deliberate: audited |
 | `#testlogin` and the cashier's demo button sign in with no password (L5474, L10997) | none | deliberate: never ported |
 | A missing or unknown profile falls back to `ADMIN` (L6800); `ADMIN` holds `*` | UC-AUTH-004 | deliberate: no profile means no permission (BR-APR-006); `ADMIN` lists its codes |
-| The menu shows every link to every profile (`buildMenu22` L6383) | UC-AUTH-004 | deliberate: only what the profile may open |
+| The menu shows every link to every profile (`buildMenu22` L6383); V270 (L14424) gates the payroll and pricing entries by profile name | UC-AUTH-004 | deliberate: only what the user's permission codes may open, never by profile name (BR-APR-005; ADR-0028) |
 | The rail shows the user's and the profile's names and "Cerrar sesión" (L546-549) | the shell | same; deliberate: sign-out asks first |
 | No session limit; a reload signs out | UC-AUTH-002 | deliberate: cookies, a 15-minute token renewed, 4 h idle and 8 h absolute limits (ADR-0006) |
 | The eight profiles and their permissions (L6769-6776) | `PERMISSIONS.md`, seeds | same, with the codes renamed |
@@ -202,7 +202,7 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 | UC-AUTH-001 | Implemented (backend and web), except E6 |
 | UC-AUTH-002 | Implemented (backend and web) |
 | UC-AUTH-003 | Implemented (backend and web) |
-| UC-AUTH-004 | Implemented (backend and web) |
+| UC-AUTH-004 | Implemented (backend and web); the menu is V270's side panel with its 16 groups, headings and "Próximamente" entries gated by codes since 2026-12-14 (T-UI U1, ADR-0028) |
 | UC-AUTH-005 | Implemented (backend and web) |
 | UC-AUTH-006 | Implemented (backend and web) |
 | UC-AUTH-007 | Implemented (backend and web) |

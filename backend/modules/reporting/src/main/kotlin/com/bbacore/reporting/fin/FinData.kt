@@ -60,6 +60,14 @@ internal class PostingBalance(
     /** The balance the account brings into the range (BR-FIN-007). */
     val opening: Sides get() = if (account.carriesAcrossYears) priorYears + yearBefore else yearBefore
 
+    /**
+     * The operations only, the closing lines dropped (BR-FIN-015 revised, slice F1-2): what every reader of a dimension filter uses.
+     * A closing entry zeroes each result account by dimension but puts the net on the year result account in a line with no
+     * dimension, which a filter never matches, so counting the closing under a filter would lose the closed years' result; the
+     * years before open by computation instead (BR-FIN-007).
+     */
+    fun operationsOnly(): PostingBalance = PostingBalance(account, priorYears, yearBefore, range)
+
     /** These parts with the closing lines counted in, and none apart. */
     fun withClosing(): PostingBalance =
         PostingBalance(account, priorYears + priorClosing, yearBefore + yearBeforeClosing, range + rangeClosing)

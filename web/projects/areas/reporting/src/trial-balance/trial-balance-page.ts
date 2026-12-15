@@ -18,6 +18,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { amountOrDash } from '../shared/amounts';
 import { DateRangePage } from '../shared/date-range-page';
+import { type DimensionParams, DimensionFilterComponent, dimensionQuery } from '../shared/dimension-filter';
 import { DEFAULT_LEVEL, levelOf, levelOptions } from '../shared/levels';
 import { Loader } from '../shared/loader';
 import { type DateRange, QUICK_CHOICES, type QuickChoice, firstOfYear, monthLinkDates, quickChoiceOf, quickDates } from '../shared/months';
@@ -30,7 +31,9 @@ const CUSTOM = 'custom';
  * The trial balance (UC-FIN-001): for any dates of one fiscal year (BR-FIN-003), every account's opening balance, movements and
  * closing balance at the chosen level, the totals, and a warning when the books do not balance. The range and the level are in the
  * URL (`?desde=2026-01-01&hasta=2026-11-19&nivel=4`); a link in the month form of before slice 18a (`?anio=2026&de=3&a=4`) reads as
- * the days of those months. Quick choices: this month, the year to date, or a month of the range's year.
+ * the days of those months. Quick choices: this month, the year to date, or a month of the range's year. The four dimension filters
+ * (BR-FIN-016) are in the URL too (`?region=&sucursal=&centro=&linea=`): the answer then says it is `filtered` and, with only the lines
+ * that carry the value, the books are not expected to balance, so the warning gives way to a notice.
  */
 @Component({
   selector: 'bba-trial-balance-page',
@@ -38,6 +41,7 @@ const CUSTOM = 'custom';
     ReportHeaderComponent,
     DateInputComponent,
     SelectComponent,
+    DimensionFilterComponent,
     TableComponent,
     BannerComponent,
     SpinnerComponent,
@@ -55,6 +59,11 @@ export class TrialBalancePage extends DateRangePage implements OnInit {
   readonly anio = input<string | undefined>();
   readonly de = input<string | undefined>();
   readonly a = input<string | undefined>();
+  /** The dimension filters of BR-FIN-016. */
+  readonly region = input<string | undefined>();
+  readonly sucursal = input<string | undefined>();
+  readonly centro = input<string | undefined>();
+  readonly linea = input<string | undefined>();
 
   private readonly api = inject(FinApi);
 
@@ -79,11 +88,23 @@ export class TrialBalancePage extends DateRangePage implements OnInit {
       { value: CUSTOM, label: this.translate.instant('reporting.trialBalance.quick.custom') as string }
     ];
   });
-  private readonly query = computed(() => ({ from: this.from(), to: this.to(), level: this.level() }));
+  protected readonly dimensions = computed<DimensionParams>(() => ({
+    region: this.region() ?? null,
+    sucursal: this.sucursal() ?? null,
+    centro: this.centro() ?? null,
+    linea: this.linea() ?? null
+  }));
+  private readonly query = computed(() => ({
+    from: this.from(),
+    to: this.to(),
+    level: this.level(),
+    ...dimensionQuery(this.dimensions())
+  }));
   protected readonly csv = computed<CsvRequest | null>(() => (this.problem() ? null : { path: 'trial-balance', query: this.query() }));
   protected readonly unbalanced = computed(() => {
-    const checks = this.report()?.balanced;
-    return !!checks && !(checks.opening && checks.period && checks.closing);
+    const report = this.report();
+    const checks = report?.balanced;
+    return !report?.filtered && !!checks && !(checks.opening && checks.period && checks.closing);
   });
   protected readonly hasPriorYears = computed(() => {
     const prior = this.report()?.priorYearsResult;
@@ -114,6 +135,10 @@ export class TrialBalancePage extends DateRangePage implements OnInit {
       const dates = quickDates(value as QuickChoice, this.today, Number(this.from().slice(0, 4)));
       this.navigate({ desde: dates.from, hasta: dates.to, anio: null, de: null, a: null });
     });
+  }
+
+  protected setDimensions(params: DimensionParams): void {
+    this.navigate({ ...params });
   }
 
   /** January 1 of this year, or the first day of an old month link. */

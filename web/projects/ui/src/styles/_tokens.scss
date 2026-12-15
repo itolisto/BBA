@@ -37,7 +37,14 @@ body.light-theme {
   --nav-bg-end: #071B31;
   --nav-text: #BFD0E0;
   --nav-text-muted: #8FA9C4;
-  --nav-hover-bg: #0C3157;
+  --nav-hover-bg: #153C59;
+  --nav-head-open-bg: #165476;
+  --nav-panel-bg: #123C57;
+  --nav-panel-head-bg: #10354F;
+  --nav-panel-border: #42627A;
+  --nav-panel-divider: #33566D;
+  --nav-panel-hover-bg: #215776;
+  --nav-panel-heading: #BEE0EF;
   --nav-active-bg: #123E68;
   --nav-active-bg-end: #0E3153;
   --nav-active-text: #FFFFFF;
@@ -121,6 +128,13 @@ body.dark-theme {
   --nav-text: #BFD0E0;
   --nav-text-muted: #8FA9C4;
   --nav-hover-bg: #0C3157;
+  --nav-head-open-bg: #123E68;
+  --nav-panel-bg: #050B16;
+  --nav-panel-head-bg: #03070F;
+  --nav-panel-border: #22354A;
+  --nav-panel-divider: #1A2A3C;
+  --nav-panel-hover-bg: #0C3157;
+  --nav-panel-heading: #BEE0EF;
   --nav-active-bg: #123E68;
   --nav-active-bg-end: #0E3153;
   --nav-active-text: #FFFFFF;
@@ -179,7 +193,10 @@ body.dark-theme {
   --font-size-heading: 20px;
   --font-size-title: 27px;
   --font-size-display: 32px;
-  --font-size-rail-title: 15px;
+  --font-size-rail-title: 13px;
+  --font-size-nav-panel-title: 21px;
+  --font-size-nav-panel-entry: 14px;
+  --font-size-nav-heading: 11px;
   --font-size-splash-signature: 34px;
   --font-size-splash-title: 78px;
   --font-weight-regular: 400;
@@ -194,6 +211,7 @@ body.dark-theme {
   --letter-spacing-title: -0.025em;
   --letter-spacing-display: -0.022em;
   --letter-spacing-splash: -0.045em;
+  --letter-spacing-nav-heading: 0.05em;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -208,6 +226,7 @@ body.dark-theme {
   --radius-md: 4px;
   --radius-lg: 8px;
   --radius-nav: 8px;
+  --radius-rail-brand: 9px;
   --radius-control: 10px;
   --radius-button: 11px;
   --radius-card: 18px;
@@ -228,6 +247,7 @@ body.dark-theme {
   --z-base: 1;
   --z-sticky: 100;
   --z-header: 200;
+  --z-nav-panel: 300;
   --z-drawer: 900;
   --z-dropdown: 1000;
   --z-overlay: 1100;
@@ -243,6 +263,10 @@ body.dark-theme {
   --icon-2xl: 64px;
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
+  --nav-panel-width: 324px;
+  --nav-panel-entry-height: 45px;
+  --nav-panel-head-height: 95px;
+  --rail-brand-height: 83px;
   --sidenav-width: 276px;
   --sidenav-collapsed: 56px;
   --content-padding: 24px;

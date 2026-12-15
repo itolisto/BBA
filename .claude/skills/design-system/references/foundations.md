@@ -29,7 +29,8 @@ Status: since ADR-0020 (2026-12-07) the light values are measured on the rendere
 | `success`, `danger`, `warning`, `info` (+ `-bg` tint) | Status text/icons/borders, and their tinted backgrounds. `on-solid` is the text on a filled status colour |
 | `focus-ring`, `focus-ring-on-dark` | The one focus indicator (light surfaces; navigation) |
 | `nav-bg`, `nav-bg-end` | The rail's background: a vertical gradient from `nav-bg` to `nav-bg-end` |
-| `nav-text`, `nav-text-muted`, `nav-hover-bg` | Rail links, group labels and chevrons, the hovered or open group |
+| `nav-text`, `nav-text-muted`, `nav-hover-bg`, `nav-head-open-bg` | Rail links, group labels and chevrons, the hovered group, the open group (ADR-0028) |
+| `nav-panel-bg`, `nav-panel-head-bg`, `nav-panel-hover-bg`, `nav-panel-heading`, `nav-panel-border`, `nav-panel-divider` | The side panel (ADR-0028): its surface, its header band, an entry on hover and the current one, the search and budget headings, and its decorative edge and hairline. Darker than the rail in dark mode so the panel reads as a layer |
 | `nav-active-bg`, `nav-active-bg-end`, `nav-active-text` | The active link: a horizontal gradient and its text |
 | `table-head-bg`, `table-head-text` | The header row of a data table (navy, white text) |
 | `hero-start`, `hero-mid`, `hero-end`, `on-hero` | The home page's hero gradient (the three stops) and the text on it; the only hero |
@@ -86,7 +87,7 @@ Their distance from the colours that keep another meaning (normal-vision ΔE, th
 ## Typography
 
 - One body family, Arial, a system font (user decision 2026-12-07, ADR-0020; Inter, self-hosted, before): `font-family.body`. Monospace (`font-family.mono`) only for account codes, NIT, document numbers and similar identifiers.
-- **Display** (ADR-0024): Open Sans 800, self-hosted as one Latin-subset woff2 (`web/projects/ui/fonts/`, its licence beside it), `font-family.display` with `font-weight.extrabold` and `letter-spacing.display`, **only** for the rail's group titles (`font-size.rail-title`, a fixed 15 px) and the splash's signature (`font-size.splash-signature`, `letter-spacing.splash`). Nothing else uses it; the face has no other weight.
+- **Display** (ADR-0024, amended by ADR-0028): Open Sans 800, self-hosted as one Latin-subset woff2 (`web/projects/ui/fonts/`, its licence beside it), `font-family.display` with `font-weight.extrabold` and `letter-spacing.display`, **only** for the splash's signature (`font-size.splash-signature`, `letter-spacing.splash`). The rail's group titles are Arial 700 at `font-size.rail-title` (a fixed 13 px, ADR-0028 option 6); the side panel uses `font-size.nav-panel-title` (21), `nav-panel-entry` (14) and `nav-heading` (11, uppercase with `letter-spacing.nav-heading`), all Arial. Nothing else uses the display face; the face has no other weight.
 - Eight sizes, no others: caption, small, table (a data table's cells), body (the default, 15 px), subheading, heading, title (the page's `h1`, 27 px), display. Arial has regular and bold only: the weights `medium` (400) and `semibold` (700) exist so features name an intent, and nothing relies on a weight the face lacks; 700 for emphasis. Line heights 1.5 body, 1.3 headings, 1.2 tight (display, KPI values).
 - Use the `bba-text` component (`variant`) or the matching class; features never set font sizes or families.
 - Overline (field group labels, table group headers): caption size, 600, uppercase, `letter-spacing.overline`.
@@ -188,6 +189,9 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --font-size-caption
 --font-size-display
 --font-size-heading
+--font-size-nav-heading
+--font-size-nav-panel-entry
+--font-size-nav-panel-title
 --font-size-rail-title
 --font-size-small
 --font-size-splash-signature
@@ -211,6 +215,7 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --info
 --info-bg
 --letter-spacing-display
+--letter-spacing-nav-heading
 --letter-spacing-overline
 --letter-spacing-splash
 --letter-spacing-title
@@ -231,7 +236,17 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --nav-footer-control
 --nav-footer-hover
 --nav-footer-text
+--nav-head-open-bg
 --nav-hover-bg
+--nav-panel-bg
+--nav-panel-border
+--nav-panel-divider
+--nav-panel-entry-height
+--nav-panel-head-bg
+--nav-panel-head-height
+--nav-panel-heading
+--nav-panel-hover-bg
+--nav-panel-width
 --nav-text
 --nav-text-muted
 --on-accent
@@ -250,9 +265,11 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --radius-lg
 --radius-md
 --radius-nav
+--radius-rail-brand
 --radius-sm
 --radius-ws
 --radius-ws-control
+--rail-brand-height
 --row-height
 --row-height-comfortable
 --shadow-button
@@ -308,6 +325,7 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --z-drawer
 --z-dropdown
 --z-header
+--z-nav-panel
 --z-overlay
 --z-sticky
 --z-toast

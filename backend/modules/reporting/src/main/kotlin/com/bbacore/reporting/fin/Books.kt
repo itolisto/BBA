@@ -51,6 +51,12 @@ internal data class JournalBookResponse(
     val items: List<BookEntry>,
     val page: PageInfo,
     val totals: DebitCredit,
+    /**
+     * True when a dimension filter was applied (BR-FIN-016); absent from an unfiltered answer. Then each entry lists only its matching
+     * lines, its `total` stays the entry's own, and `totals` are the matching lines' debit and credit, which need not be equal.
+     */
+    @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    val filtered: Boolean = false,
 )
 
 internal data class LedgerAccount(
@@ -125,7 +131,8 @@ internal class BookService(
 ) {
     /**
      * UC-FIN-002: [size] entries after [cursor], each with its lines, and the totals of the whole range. Entries come by date and,
-     * inside a day, in the order they were posted (`posting_seq`), so a reversal follows the entry it reverses.
+     * inside a day, in the order they were posted (`posting_seq`), so a reversal follows the entry it reverses. With a [filter]
+     * (BR-FIN-016) the entries with a line it keeps, each showing only those lines, and the totals of those lines.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun journalBook(
@@ -133,8 +140,10 @@ internal class BookService(
         to: LocalDate,
         cursor: String?,
         size: Int,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): JournalBookResponse {
-        val scope = "journal-book|$from|$to"
+        data.requireExists(filter)
+        val scope = "journal-book|$from|$to|${filter.scope()}"
         // The cursor names its last entry by date and number; the posting order behind it is looked up, never shown.
         val after =
             cursor?.let { Cursor.decode(it, scope, 2) }?.let { (date, number) ->
@@ -143,35 +152,7 @@ internal class BookService(
                         postingOrder(it, number)
                 }
             }
-        val keyset = if (after == null) "" else "AND e.entry_date >= :afterDate AND (e.entry_date, e.posting_seq) > (:afterDate, :afterSeq)"
-        var statement =
-            jdbc
-                .sql(
-                    "SELECT e.id, e.number, e.type, e.entry_date, e.concept, e.status, e.reference, e.reversal_of, e.total, e.line_count " +
-                        "FROM journal_entry e " +
-                        "WHERE e.tenant_id = :tenant AND e.entry_date BETWEEN :from AND :to $keyset " +
-                        "ORDER BY e.entry_date ASC, e.posting_seq ASC LIMIT :limit",
-                ).param("tenant", TenantContext.require())
-                .param("from", from)
-                .param("to", to)
-                .param("limit", size + 1)
-        if (after != null) statement = statement.param("afterDate", after.first).param("afterSeq", after.second)
-        val fetched =
-            statement
-                .query { row, _ ->
-                    BookEntry(
-                        id = row.getObject("id", UUID::class.java),
-                        number = row.getString("number"),
-                        type = row.getString("type"),
-                        date = row.getObject("entry_date", LocalDate::class.java),
-                        concept = row.getString("concept"),
-                        status = row.getString("status"),
-                        reference = row.getString("reference"),
-                        reversalOf = row.getObject("reversal_of", UUID::class.java),
-                        total = row.getLong("total"),
-                        lines = emptyList(),
-                    ) to row.getInt("line_count")
-                }.list()
+        val fetched = if (filter.isEmpty) entriesPage(from, to, after, size + 1) else filteredEntriesPage(from, to, after, size + 1, filter)
         // A page holds at most [size] entries and about [pageMaxLines] lines: it ends before the entry that would pass the lines
         // (one entry may have 500), and always holds at least one entry.
         var lineSum = 0
@@ -183,49 +164,170 @@ internal class BookService(
                     lineSum += entry.second
                     index == 0 || lineSum <= pageMaxLines
                 }.map { it.value.first }
-        val lines = linesOf(page.map { it.id })
-        val total = rangeTotals(null, from, to).debit
+        val lines = linesOf(page.map { it.id }, filter)
+        val total =
+            if (filter.isEmpty) {
+                rangeTotals(
+                    null,
+                    from,
+                    to,
+                ).let { DebitCredit(it.debit, it.debit) }
+            } else {
+                filteredTotals(from, to, filter)
+            }
         val hasNext = fetched.size > page.size
         return JournalBookResponse(
             items = page.map { it.copy(lines = lines[it.id].orEmpty()) },
             page = PageInfo(size, hasNext, if (hasNext) page.last().let { Cursor.encode(scope, it.date.toString(), it.number) } else null),
-            totals = DebitCredit(total, total),
+            totals = total,
+            filtered = !filter.isEmpty,
         )
     }
 
-    /** Every line of the range for the CSV of UC-FIN-002, or `FIN_EXPORT_TOO_LARGE` (E2). */
+    /** The entries of the range after [after], with their line counts: the unfiltered page. */
+    private fun entriesPage(
+        from: LocalDate,
+        to: LocalDate,
+        after: Pair<LocalDate, Long>?,
+        limit: Int,
+    ): List<Pair<BookEntry, Int>> {
+        val keyset = if (after == null) "" else "AND e.entry_date >= :afterDate AND (e.entry_date, e.posting_seq) > (:afterDate, :afterSeq)"
+        var statement =
+            jdbc
+                .sql(
+                    "SELECT e.id, e.number, e.type, e.entry_date, e.concept, e.status, e.reference, e.reversal_of, e.total, e.line_count " +
+                        "FROM journal_entry e " +
+                        "WHERE e.tenant_id = :tenant AND e.entry_date BETWEEN :from AND :to $keyset " +
+                        "ORDER BY e.entry_date ASC, e.posting_seq ASC LIMIT :limit",
+                ).param("tenant", TenantContext.require())
+                .param("from", from)
+                .param("to", to)
+                .param("limit", limit)
+        if (after != null) statement = statement.param("afterDate", after.first).param("afterSeq", after.second)
+        return statement.query { row, _ -> row.toBookEntry() to row.getInt("line_count") }.list()
+    }
+
+    /**
+     * The entries with a line [filter] keeps (BR-FIN-016): the matching lines by keyset on `(entry_date, posting_seq)`, which a line
+     * carries from its entry, one row per entry, then those entries' own columns. Its line count is the entry's, an upper bound of the
+     * matching lines the page will show.
+     */
+    private fun filteredEntriesPage(
+        from: LocalDate,
+        to: LocalDate,
+        after: Pair<LocalDate, Long>?,
+        limit: Int,
+        filter: DimensionFilter,
+    ): List<Pair<BookEntry, Int>> {
+        val keyset = if (after == null) "" else "AND l.entry_date >= :afterDate AND (l.entry_date, l.posting_seq) > (:afterDate, :afterSeq)"
+        var statement =
+            filter.bind(
+                jdbc
+                    .sql(
+                        "SELECT e.id, e.number, e.type, e.entry_date, e.concept, e.status, e.reference, e.reversal_of, e.total, " +
+                            "e.line_count FROM (SELECT DISTINCT l.entry_id, l.entry_date, l.posting_seq FROM journal_entry_line l " +
+                            "WHERE l.tenant_id = :tenant AND l.entry_date BETWEEN :from AND :to $keyset${filter.conditions()} " +
+                            "ORDER BY l.entry_date ASC, l.posting_seq ASC, l.entry_id ASC LIMIT :limit) m " +
+                            "JOIN journal_entry e ON e.tenant_id = :tenant AND e.id = m.entry_id " +
+                            "ORDER BY e.entry_date ASC, e.posting_seq ASC",
+                    ).param("tenant", TenantContext.require())
+                    .param("from", from)
+                    .param("to", to)
+                    .param("limit", limit),
+            )
+        if (after != null) statement = statement.param("afterDate", after.first).param("afterSeq", after.second)
+        return statement.query { row, _ -> row.toBookEntry() to row.getInt("line_count") }.list()
+    }
+
+    private fun java.sql.ResultSet.toBookEntry() =
+        BookEntry(
+            id = getObject("id", UUID::class.java),
+            number = getString("number"),
+            type = getString("type"),
+            date = getObject("entry_date", LocalDate::class.java),
+            concept = getString("concept"),
+            status = getString("status"),
+            reference = getString("reference"),
+            reversalOf = getObject("reversal_of", UUID::class.java),
+            total = getLong("total"),
+            lines = emptyList(),
+        )
+
+    /** The debit and the credit of the lines [filter] keeps in the range: they need not be equal (BR-FIN-016). */
+    private fun filteredTotals(
+        from: LocalDate,
+        to: LocalDate,
+        filter: DimensionFilter,
+    ): DebitCredit =
+        filter
+            .bind(
+                jdbc
+                    .sql(
+                        "SELECT coalesce(sum(l.debit), 0)::bigint AS debit, coalesce(sum(l.credit), 0)::bigint AS credit " +
+                            "FROM journal_entry_line l WHERE l.tenant_id = :tenant AND l.entry_date BETWEEN :from AND :to" +
+                            filter.conditions(),
+                    ).param("tenant", TenantContext.require())
+                    .param("from", from)
+                    .param("to", to),
+            ).query { row, _ -> DebitCredit(row.getLong("debit"), row.getLong("credit")) }
+            .single()
+
+    /**
+     * Every line of the range for the CSV of UC-FIN-002, or `FIN_EXPORT_TOO_LARGE` (E2). With a [filter] only the lines it keeps
+     * (BR-FIN-016), counted against the limit.
+     */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun journalBookLines(
         from: LocalDate,
         to: LocalDate,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): List<JournalCsvLine> {
+        data.requireExists(filter)
         // Bounded: every entry has at least two lines, so reading past half the limit in entries already proves the range is over it.
         // The inner LIMIT has no order on purpose: under the limit it reads every row, over it any rows give the same verdict.
+        // A filtered range counts its matching lines, one by one.
         val count =
-            jdbc
-                .sql(
-                    "SELECT coalesce(sum(line_count), 0) FROM (SELECT line_count FROM journal_entry " +
-                        "WHERE tenant_id = :tenant AND entry_date BETWEEN :from AND :to LIMIT :limit) AS counted",
-                ).param("tenant", TenantContext.require())
-                .param("from", from)
-                .param("to", to)
-                .param("limit", csvMaxLines / 2 + 1)
-                .query(Long::class.java)
-                .single()
+            if (filter.isEmpty) {
+                jdbc
+                    .sql(
+                        "SELECT coalesce(sum(line_count), 0) FROM (SELECT line_count FROM journal_entry " +
+                            "WHERE tenant_id = :tenant AND entry_date BETWEEN :from AND :to LIMIT :limit) AS counted",
+                    ).param("tenant", TenantContext.require())
+                    .param("from", from)
+                    .param("to", to)
+                    .param("limit", csvMaxLines / 2 + 1)
+                    .query(Long::class.java)
+                    .single()
+            } else {
+                filter
+                    .bind(
+                        jdbc
+                            .sql(
+                                "SELECT count(*) FROM (SELECT 1 FROM journal_entry_line l WHERE l.tenant_id = :tenant " +
+                                    "AND l.entry_date BETWEEN :from AND :to${filter.conditions()} LIMIT :limit) AS counted",
+                            ).param("tenant", TenantContext.require())
+                            .param("from", from)
+                            .param("to", to)
+                            .param("limit", csvMaxLines + 1),
+                    ).query(Long::class.java)
+                    .single()
+            }
         refuseOver(count)
-        return jdbc
-            .sql(
-                "SELECT e.number, e.entry_date, e.concept, e.reference, e.status, " +
-                    "l.line_no, a.code, a.name, l.description, l.debit, l.credit " +
-                    "FROM journal_entry e " +
-                    "JOIN journal_entry_line l ON l.tenant_id = e.tenant_id AND l.entry_id = e.id " +
-                    "JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
-                    "WHERE e.tenant_id = :tenant AND e.entry_date BETWEEN :from AND :to " +
-                    "ORDER BY e.entry_date ASC, e.posting_seq ASC, l.line_no ASC",
-            ).param("tenant", TenantContext.require())
-            .param("from", from)
-            .param("to", to)
-            .query { row, _ ->
+        return filter
+            .bind(
+                jdbc
+                    .sql(
+                        "SELECT e.number, e.entry_date, e.concept, e.reference, e.status, " +
+                            "l.line_no, a.code, a.name, l.description, l.debit, l.credit " +
+                            "FROM journal_entry e " +
+                            "JOIN journal_entry_line l ON l.tenant_id = e.tenant_id AND l.entry_id = e.id " +
+                            "JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
+                            "WHERE e.tenant_id = :tenant AND e.entry_date BETWEEN :from AND :to${filter.conditions()} " +
+                            "ORDER BY e.entry_date ASC, e.posting_seq ASC, l.line_no ASC",
+                    ).param("tenant", TenantContext.require())
+                    .param("from", from)
+                    .param("to", to),
+            ).query { row, _ ->
                 JournalCsvLine(
                     number = row.getString("number"),
                     date = row.getObject("entry_date", LocalDate::class.java),
@@ -534,16 +636,23 @@ internal class BookService(
             ).query(Long::class.java)
             .single()
 
-    private fun linesOf(entries: List<UUID>): Map<UUID, List<BookLine>> {
+    /** The lines of [entries], only those [filter] keeps when it is not empty (BR-FIN-016). */
+    private fun linesOf(
+        entries: List<UUID>,
+        filter: DimensionFilter,
+    ): Map<UUID, List<BookLine>> {
         if (entries.isEmpty()) return emptyMap()
-        return jdbc
-            .sql(
-                "SELECT l.entry_id, l.line_no, a.code, a.name, l.description, l.debit, l.credit FROM journal_entry_line l " +
-                    "JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
-                    "WHERE l.tenant_id = :tenant AND l.entry_id = ANY(:entries) ORDER BY l.entry_id, l.line_no",
-            ).param("tenant", TenantContext.require())
-            .param("entries", SqlArrayValue("uuid", *entries.toTypedArray()))
-            .query { row, _ ->
+        return filter
+            .bind(
+                jdbc
+                    .sql(
+                        "SELECT l.entry_id, l.line_no, a.code, a.name, l.description, l.debit, l.credit FROM journal_entry_line l " +
+                            "JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
+                            "WHERE l.tenant_id = :tenant AND l.entry_id = ANY(:entries)${filter.conditions()} " +
+                            "ORDER BY l.entry_id, l.line_no",
+                    ).param("tenant", TenantContext.require())
+                    .param("entries", SqlArrayValue("uuid", *entries.toTypedArray())),
+            ).query { row, _ ->
                 row.getObject("entry_id", UUID::class.java) to
                     BookLine(
                         row.getInt("line_no"),

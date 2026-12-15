@@ -22,6 +22,7 @@
     [control]="levelControl"
     [options]="levels"
   />
+  <bba-dimension-filter [value]="dimensions()" (changed)="setDimensions($event)" />
 </div>
 
 @if (problem(); as problem) {
@@ -37,6 +38,9 @@
   }
   @case ('ready') {
     @if (report(); as report) {
+      @if (report.filtered) {
+        <bba-banner tone="info" data-testid="filtered">{{ 'reporting.dimensionFilter.filtered' | translate }}</bba-banner>
+      }
       @if (unbalanced()) {
         <bba-banner tone="warning" data-testid="unbalanced">{{ 'reporting.trialBalance.unbalanced' | translate }}</bba-banner>
       }

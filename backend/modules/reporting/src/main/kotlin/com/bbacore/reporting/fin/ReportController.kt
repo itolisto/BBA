@@ -51,10 +51,24 @@ internal class ReportController(
         schema = Schema(type = "string", format = "date"),
     )
     @Parameter(name = LEVEL, `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", maximum = "6", defaultValue = "4"))
+    @Parameter(name = REGION_ID, `in` = ParameterIn.QUERY, description = FILTER_REGION, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(name = BRANCH_ID, `in` = ParameterIn.QUERY, description = FILTER_BRANCH, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(
+        name = COST_CENTER_ID,
+        `in` = ParameterIn.QUERY,
+        description = FILTER_COST,
+        schema = Schema(type = "string", format = "uuid"),
+    )
+    @Parameter(
+        name = BUSINESS_LINE_ID,
+        `in` = ParameterIn.QUERY,
+        description = FILTER_LINE,
+        schema = Schema(type = "string", format = "uuid"),
+    )
     fun trialBalance(request: HttpServletRequest): TrialBalanceResponse {
-        val query = Query(request, FROM, TO, LEVEL)
+        val query = Query(request, FROM, TO, LEVEL, *DIMENSIONS)
         val (from, to) = query.dates(oneYear = true)
-        return statements.trialBalance(from, to, query.level())
+        return statements.trialBalance(from, to, query.level(), query.dimensions())
     }
 
     @Hidden
@@ -64,9 +78,9 @@ internal class ReportController(
         request: HttpServletRequest,
         session: CurrentSession,
     ): ResponseEntity<ByteArray> {
-        val query = Query(request, FROM, TO, LEVEL)
+        val query = Query(request, FROM, TO, LEVEL, *DIMENSIONS)
         val (from, to) = query.dates(oneYear = true)
-        return exports.trialBalance(from, to, query.level(), session).toResponse("balanza-$from-$to.csv")
+        return exports.trialBalance(from, to, query.level(), session, query.dimensions()).toResponse("balanza-$from-$to.csv")
     }
 
     // ---- UC-FIN-002 -------------------------------------------------------------------------------------------------
@@ -88,10 +102,24 @@ internal class ReportController(
         `in` = ParameterIn.QUERY,
         schema = Schema(type = "integer", minimum = "1", maximum = "200", defaultValue = "50"),
     )
+    @Parameter(name = REGION_ID, `in` = ParameterIn.QUERY, description = FILTER_REGION, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(name = BRANCH_ID, `in` = ParameterIn.QUERY, description = FILTER_BRANCH, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(
+        name = COST_CENTER_ID,
+        `in` = ParameterIn.QUERY,
+        description = FILTER_COST,
+        schema = Schema(type = "string", format = "uuid"),
+    )
+    @Parameter(
+        name = BUSINESS_LINE_ID,
+        `in` = ParameterIn.QUERY,
+        description = FILTER_LINE,
+        schema = Schema(type = "string", format = "uuid"),
+    )
     fun journalBook(request: HttpServletRequest): JournalBookResponse {
-        val query = Query(request, FROM, TO, CURSOR, SIZE)
+        val query = Query(request, FROM, TO, CURSOR, SIZE, *DIMENSIONS)
         val (from, to) = query.dates()
-        return books.journalBook(from, to, query.one(CURSOR), query.size(JOURNAL_PAGE))
+        return books.journalBook(from, to, query.one(CURSOR), query.size(JOURNAL_PAGE), query.dimensions())
     }
 
     @Hidden
@@ -101,8 +129,9 @@ internal class ReportController(
         request: HttpServletRequest,
         session: CurrentSession,
     ): ResponseEntity<ByteArray> {
-        val (from, to) = Query(request, FROM, TO).dates()
-        return exports.journalBook(from, to, session).toResponse("libro-diario-$from-$to.csv")
+        val query = Query(request, FROM, TO, *DIMENSIONS)
+        val (from, to) = query.dates()
+        return exports.journalBook(from, to, session, query.dimensions()).toResponse("libro-diario-$from-$to.csv")
     }
 
     // ---- UC-FIN-003 -------------------------------------------------------------------------------------------------
@@ -295,10 +324,24 @@ internal class ReportController(
         description = "YYYY-MM, before `asOf`: the comparative's month (BR-FIN-010)",
         schema = Schema(type = "string"),
     )
+    @Parameter(name = REGION_ID, `in` = ParameterIn.QUERY, description = FILTER_REGION, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(name = BRANCH_ID, `in` = ParameterIn.QUERY, description = FILTER_BRANCH, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(
+        name = COST_CENTER_ID,
+        `in` = ParameterIn.QUERY,
+        description = FILTER_COST,
+        schema = Schema(type = "string", format = "uuid"),
+    )
+    @Parameter(
+        name = BUSINESS_LINE_ID,
+        `in` = ParameterIn.QUERY,
+        description = FILTER_LINE,
+        schema = Schema(type = "string", format = "uuid"),
+    )
     fun balanceSheet(request: HttpServletRequest): BalanceSheetResponse {
-        val query = Query(request, AS_OF, LEVEL, COMPARE_AS_OF)
+        val query = Query(request, AS_OF, LEVEL, COMPARE_AS_OF, *DIMENSIONS)
         val asOf = query.month(AS_OF)
-        return statements.balanceSheet(asOf, query.level(), query.compareAsOf(asOf))
+        return statements.balanceSheet(asOf, query.level(), query.compareAsOf(asOf), query.dimensions())
     }
 
     @Hidden
@@ -308,9 +351,11 @@ internal class ReportController(
         request: HttpServletRequest,
         session: CurrentSession,
     ): ResponseEntity<ByteArray> {
-        val query = Query(request, AS_OF, LEVEL, COMPARE_AS_OF)
+        val query = Query(request, AS_OF, LEVEL, COMPARE_AS_OF, *DIMENSIONS)
         val asOf = query.month(AS_OF)
-        return exports.balanceSheet(asOf, query.level(), query.compareAsOf(asOf), session).toResponse("balance-general-$asOf.csv")
+        return exports
+            .balanceSheet(asOf, query.level(), query.compareAsOf(asOf), session, query.dimensions())
+            .toResponse("balance-general-$asOf.csv")
     }
 
     @RequiresPermission(RepPermissions.REPORT_READ)

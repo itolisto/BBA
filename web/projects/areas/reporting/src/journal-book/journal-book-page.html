@@ -9,6 +9,7 @@
 <div class="filters no-print" role="search">
   <bba-date-input class="date" [label]="'reporting.common.from' | translate" [control]="fromControl" name="desde" />
   <bba-date-input class="date" [label]="'reporting.common.to' | translate" [control]="toControl" name="hasta" />
+  <bba-dimension-filter [value]="dimensions()" (changed)="setDimensions($event)" />
 </div>
 
 @if (problem(); as problem) {
@@ -24,6 +25,9 @@
   }
   @case ('ready') {
     @if (book(); as book) {
+      @if (book.filtered) {
+        <bba-banner tone="info" data-testid="filtered">{{ 'reporting.dimensionFilter.filtered' | translate }}</bba-banner>
+      }
       @if (book.items.length === 0) {
         <bba-empty-state
           icon="menu_book"
@@ -81,12 +85,14 @@
                   <td class="num">{{ amount(line.credit) }}</td>
                 </tr>
               }
-              <tr class="sums" data-testid="entry-sums">
-                <td colspan="2">{{ 'reporting.journalBook.sums' | translate }}</td>
-                <td class="hide-xs"></td>
-                <td class="num">{{ formatMoney(entry.total) }}</td>
-                <td class="num">{{ formatMoney(entry.total) }}</td>
-              </tr>
+              @if (!book.filtered) {
+                <tr class="sums" data-testid="entry-sums">
+                  <td colspan="2">{{ 'reporting.journalBook.sums' | translate }}</td>
+                  <td class="hide-xs"></td>
+                  <td class="num">{{ formatMoney(entry.total) }}</td>
+                  <td class="num">{{ formatMoney(entry.total) }}</td>
+                </tr>
+              }
             </tbody>
           }
         </bba-table>

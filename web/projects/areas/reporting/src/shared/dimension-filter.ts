@@ -50,8 +50,8 @@ export function dimensionQuery(params: DimensionParams): DimensionQuery {
 }
 
 /**
- * "Región", "Sucursal", "Centro de costo" and "Línea de negocio" of a book or statement (BR-FIN-016, UC-FIN-003, UC-FIN-004,
- * UC-FIN-006, UC-FIN-010): each narrows the journal lines the figures are read from, all together. It only reports a change; the page
+ * "Región", "Sucursal", "Centro de costo" and "Línea de negocio" of a book or statement (BR-FIN-016, UC-FIN-001, UC-FIN-002,
+ * UC-FIN-003, UC-FIN-004, UC-FIN-005, UC-FIN-006, UC-FIN-010): each narrows the journal lines the figures are read from, all together. It only reports a change; the page
  * keeps the filters in its URL and gives them back. The values come from the dimensions' list, which needs `dimension.read`: a person
  * without it gets no bar, and a filter in the link still applies.
  */
