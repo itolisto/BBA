@@ -90,11 +90,11 @@ From the patch profiles below (`client.*`, renamed 2026-11-11); used by UC-CLI-0
 | `customer.read` | Read customers and their approval history (UC-CLI-001, UC-CLI-002), and the roster batches (UC-CLI-011, UC-CLI-016) |
 | `customer.review` | Validate a customer, or reject it under review (UC-CLI-005, UC-CLI-007); a roster batch's, or reject it at validation (UC-CLI-012, UC-CLI-018) |
 | `customer.update` | Change a customer (UC-CLI-004), and replace an institutional customer's contracts (UC-CLI-015) |
-| `store_credit.read` | Read the store-credit matrix versions with their ranges and rounds (UC-CLI-026, UC-CLI-031) and an associate's store-credit plans per invoice (UC-SAL-049). Declared by `partners` (the lower module, which owns the matrix) and also used by `sales`. V270 build, track T-AR, slice A1 (designed 2026-12-14) |
+| `store_credit.read` | Read the store-credit matrix versions with their ranges and rounds (UC-CLI-026, UC-CLI-031) and an associate's store-credit plans per invoice (UC-SAL-049); since slice A2 the month's preview, the batches, their workbook and the ledger per associate (UC-SAL-050..052, UC-SAL-054, UC-SAL-058, UC-SAL-059). Declared by `partners` (the lower module, which owns the matrix) and also used by `sales`. V270 build, track T-AR, slice A1 (designed 2026-12-14) |
 | `store_credit_matrix.approve` | Approve or reject a submitted matrix version, never one the user submitted (UC-CLI-030, UC-CLI-033; BR-CLI-020, BR-APR-002); discard another person's draft (UC-CLI-032). Declared by `partners`. Slice A1 |
 | `store_credit_matrix.prepare` | Create a matrix version, change its draft's ranges, submit it and discard it, only the draft's creator (UC-CLI-027..029, UC-CLI-032; BR-CLI-020). Declared by `partners`. Slice A1 |
 
-**The store-credit matrix** (V270 build, track T-AR, slice A1, the user's approved list of 2026-12-14; BR-CLI-019, BR-CLI-020): `store_credit_matrix.prepare` for `COM_GER` and `ADMIN`; `store_credit_matrix.approve` for `FIN_GER` and `ADMIN`, so the commercial manager prepares and the finance manager approves (BR-APR-002 still binds the administrator who submitted); `store_credit.read` for `COM_GER`, `FIN_GER`, `TESORERIA`, `CONTADOR`, `AUDITOR`, `RRHH` and `ADMIN`. All three sit under this heading because `store_credit.read` is declared by the lower module `partners` and `sales` (UC-SAL-049) uses it too. Seeded for the three demo companies. Own codes, not V270's one `client.approve` (provisional B5, so that R-36 holds).
+**The store-credit matrix** (V270 build, track T-AR, slice A1, the user's approved list of 2026-12-14; BR-CLI-019, BR-CLI-020): `store_credit_matrix.prepare` for `COM_GER` and `ADMIN`; `store_credit_matrix.approve` for `FIN_GER` and `ADMIN`, so the commercial manager prepares and the finance manager approves (BR-APR-002 still binds the administrator who submitted); `store_credit.read` for `COM_GER`, `FIN_GER`, `TESORERIA`, `CONTADOR`, `AUDITOR`, `RRHH` and `ADMIN`. All three sit under this heading because `store_credit.read` is declared by the lower module `partners` and `sales` (UC-SAL-049) uses it too. Seeded for the three demo companies. Own codes, not V270's one `client.approve` (provisional B5, so that R-36 holds). Slice A2 adds `store_credit.prepare` and `store_credit.post`, declared by `sales` (the SAL table and its profile table below).
 
 ### COA
 
@@ -236,15 +236,17 @@ Payroll (slice 20, the 20-21 list taken under the user's standing decision of 20
 
 | Code | Meaning |
 |---|---|
-| `payroll.approve` | Approve or reject a run another person prepared and nobody of it validated (UC-PRL-022, UC-PRL-023; BR-PRL-030); approve or reject a contribution payment another person recorded (UC-PRL-045, UC-PRL-046; BR-PRL-035, the coordinator's override of 2026-12-11) |
+| `payroll.approve` | Approve a run the accountant reviewed, or return it to draft, when it is none of the preparer, reviewer or period's validator (UC-PRL-022, UC-PRL-023; BR-PRL-030; T-PRL P1, built 2026-12-14: slice 20d approved a submitted run and posted it); approve or reject a contribution payment another person recorded (UC-PRL-045, UC-PRL-046; BR-PRL-035, the coordinator's override of 2026-12-11) |
 | `payroll.attendance` | Import attendance files, correct their rows and record novedades of a period not validated (UC-PRL-011..014) |
+| `payroll.close` | Close an approved run, which posts its entry PL, when neither its preparer nor its approver (UC-PRL-049; BR-PRL-030, BR-PRL-040; T-PRL P1, built 2026-12-14) |
 | `payroll.employee` | Open, change and end labour files, set salaries and assign guards to posts (UC-PRL-003, UC-PRL-006..009) |
-| `payroll.pay` | Pay an approved run and get its bank file (UC-PRL-026, UC-PRL-027); record a month's IGSS or IRTRA payment (UC-PRL-030) and read them (UC-PRL-031, UC-PRL-042, UC-PRL-043) |
+| `payroll.pay` | Pay a closed run, or from T-PRL P2 an approved `ANTICIPO` advance, by transfer and by cheque, when none of its four people (UC-PRL-026, BR-PRL-040), get its bank file (UC-PRL-027) and see the batches (UC-PRL-050); record a month's IGSS or IRTRA payment (UC-PRL-030) and read them (UC-PRL-031, UC-PRL-042, UC-PRL-043) |
 | `payroll.prepare` | Prepare, recompute, submit and discard runs (UC-PRL-017, UC-PRL-020, UC-PRL-021, UC-PRL-024) |
-| `payroll.read` | Read the payroll settings, legal parameters, labour files with their salaries, periods, runs, payslips, contribution payments and payroll reports (UC-PRL-001, 002, 004, 005, 010, 018, 019, 028, 031, 033..035, 042..044) |
+| `payroll.read` | Read the payroll settings, legal parameters, labour files with their salaries, periods, runs, payslips, contribution payments, the batches and payroll reports (UC-PRL-001, 002, 004, 005, 010, 018, 019, 028, 031, 033..035, 042..044, 050) |
+| `payroll.review` | Review a submitted run, or return it to draft, when it is neither the preparer nor an editor of its round nor the period's validator (UC-PRL-048, UC-PRL-023; BR-PRL-030; T-PRL P1, built 2026-12-14) |
 | `payroll.settings` | Change the company's payroll settings (UC-PRL-041) |
 | `payroll.validate` | Validate a period's novedades nobody of whose work was theirs, and reopen a validated period (UC-PRL-015, UC-PRL-016; BR-PRL-023); read periods and their attendance (UC-PRL-010, UC-PRL-012) without salaries |
-| `payroll.void` | Void an approved unpaid run, a run's payment or a contribution payment another person recorded (UC-PRL-025, UC-PRL-029, UC-PRL-032; BR-APR-007) |
+| `payroll.void` | Void an approved or closed unpaid run (not its closer nor its preparer), a run's payment (an advance's too, T-PRL P2) or a contribution payment another person recorded (UC-PRL-025, UC-PRL-029, UC-PRL-032; BR-APR-007) |
 
 ### PUR
 
@@ -306,6 +308,8 @@ From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment
 | `sale.void` | Void a certified sale: its DTE is cancelled through the certifier and its entries and stock reversed (UC-SAL-004) |
 | `sale_note.authorize` | Authorise or reject a sale's fiscal credit note, which posts it (UC-SAL-038, UC-SAL-039; slice 15d); never its requester (BR-SAL-002, BR-APR-002) |
 | `sale_note.create` | Request a fiscal credit or debit note on a sale and withdraw one's own pending note (UC-SAL-036, UC-SAL-037, UC-SAL-040; slice 15d); the lists and pages need `sale.read`; a note's void needs `sale.void`, never its requester or its authoriser (BR-SAL-043) |
+| `store_credit.post` | Apply RR.HH.'s return, which records one receipt per associate (UC-SAL-056; BR-SAL-048); never the person who emitted the batch, an administrator included (R-36); a bank form needs `bank.read` too (BR-SAL-018). Declared by `sales`. V270 build, track T-AR, slice A2 (designed 2026-12-14) |
+| `store_credit.prepare` | Emit the month's batch for RR.HH., load its return and reconcile a held invoice (UC-SAL-053, UC-SAL-055, UC-SAL-057; BR-SAL-047, BR-SAL-048). Declared by `sales`. Slice A2 |
 
 ### SUP
 
@@ -380,7 +384,7 @@ Added by a later prototype patch (V52 L6958-6960), and in BR-APR-005's list sinc
 |---|---|
 | `VENTAS_AUX` | `customer.read`, `customer.create`, `customer.update`, `account.read`, `dimension.read`, `product.read`, `stock.read`, `sale.create`, `sale.read`, `cash.operate` |
 | `VENTAS_REV` | `customer.read`, `customer.review`, `sale.read`, `sale.review` |
-| `COM_GER` | `customer.read`, `customer.approve`, `customer.block`, `sale.read`, `sale.approve`, `price_override.read`, `store_credit.read`, `store_credit_matrix.prepare` (`price_override.approve` until slice 15b, D8) |
+| `COM_GER` | `customer.read`, `customer.approve`, `customer.block`, `sale.read`, `sale.approve`, `price_override.read`, `store_credit.read`, `store_credit_matrix.prepare`, `store_credit.prepare` (slice A2) (`price_override.approve` until slice 15b, D8) |
 
 Added with increment 7d (the user's decision, 2026-11-26), not in the prototype's RBAC (`PROFILES27` has no till code; its legacy role CAJERO held `pos`, `ver` and `caja`, L623-627); seeded with the build of 7d (`db/seeds/020_demo_profiles.sql`, one cashier user per demo company in `030_demo_users.sql`):
 
@@ -494,7 +498,7 @@ The employee record's codes (slice 14b stage 4, the 14-rest list's build stage 4
 | `TESORERIA` | `employee.read` | Provisional (standing decision of 2026-12-11, to report) |
 | `AUDITOR` | `employee.read` | Provisional (standing decision of 2026-12-11, to report) |
 
-The payroll and billing codes (slices 20 and 21, the 20-21 list's decision 19, taken under the user's standing decision of 2026-12-11; seeded with stage 20a, `db/seeds/020_demo_profiles.sql`). Two new profiles: `RRHH` (human resources: files, salaries, attendance, runs) and `OPE_JEF` (jefatura de operaciones: validates the novedades and records the customers' extra services; it sees no salary). Gerencia is `FIN_GER`. `RRHH` also gets `employee.read`, `employee.create` and `employee.update`, so human resources register the employee a file names (a choice of stage 20a; `employee.verify` stays with `FIN_GER`). Three different people act on every run (BR-PRL-030): `RRHH` prepares, `OPE_JEF` validates, `FIN_GER` approves.
+The payroll and billing codes (slices 20 and 21, the 20-21 list's decision 19, taken under the user's standing decision of 2026-12-11; seeded with stage 20a, `db/seeds/020_demo_profiles.sql`). Two new profiles: `RRHH` (human resources: files, salaries, attendance, runs) and `OPE_JEF` (jefatura de operaciones: validates the novedades and records the customers' extra services; it sees no salary). Gerencia is `FIN_GER`. `RRHH` also gets `employee.read`, `employee.create` and `employee.update`, so human resources register the employee a file names (a choice of stage 20a; `employee.verify` stays with `FIN_GER`). Three different people acted on every run in slice 20d (BR-PRL-030): `RRHH` prepares, `OPE_JEF` validates the novedades, `FIN_GER` approves. From T-PRL P1 (R-39, R-48; built 2026-12-14) `RRHH` prepares, `CONTADOR` reviews (`payroll.review`) and closes (`payroll.close`), `FIN_GER` approves, `TESORERIA` pays, and the payer is none of the four earlier people (BR-PRL-040); `OPE_JEF` keeps the period's novedades validation (guards).
 
 | Profile | Permissions | Status |
 |---|---|---|
@@ -502,12 +506,12 @@ The payroll and billing codes (slices 20 and 21, the 20-21 list's decision 19, t
 | `OPE_JEF` (new) | `payroll.validate`, `billing.read`, `billing.prepare`, `customer.read` | Provisional (standing decision of 2026-12-11, to report) |
 | `FIN_GER` | adds `payroll.read`, `payroll.approve`, `payroll.void` | Provisional (standing decision of 2026-12-11, to report) |
 | `TESORERIA` | adds `payroll.pay` | Provisional (standing decision of 2026-12-11, to report) |
-| `CONTADOR` | adds `payroll.read`, `billing.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `CONTADOR` | adds `payroll.read`, `billing.read`; and, T-PRL P1 (built 2026-12-14, seeded in `020_demo_profiles.sql`; R-39, V270: the accountant reviews and closes), `payroll.review`, `payroll.close` | Provisional (standing decision of 2026-12-11, to report; T-PRL list, to confirm) |
 | `AUDITOR` | adds `payroll.read`, `billing.read` | Provisional (standing decision of 2026-12-11, to report) |
 | `VENTAS_AUX` | adds `billing.read`, `billing.prepare`, `billing.emit` | Provisional (standing decision of 2026-12-11, to report) |
 | `VENTAS_REV` | adds `billing.read`, `billing.review` | Provisional (standing decision of 2026-12-11, to report) |
 | `COM_GER` | adds `billing.read` | Provisional (standing decision of 2026-12-11, to report) |
-| `ADMIN` | every `payroll.*` and `billing.*` code | Provisional (standing decision of 2026-12-11, to report) |
+| `ADMIN` | every `payroll.*` and `billing.*` code, `payroll.review` and `payroll.close` included | Provisional (standing decision of 2026-12-11, to report) |
 The advances' codes (slice 14c-1, the 14-rest list's build stage 5, decision 7, taken under the user's standing decision of 2026-12-11): `advance.create` to `COMPRAS_AUX` and `CONTADOR` (c-25 a, "Compras registra"); `advance.cancel` to `LOG_GER` and `FIN_GER`; `advance.read` to `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER` and `AUDITOR`; `advance_refund.create` to `TESORERIA` and `CONTADOR`; `advance_refund.void` to `FIN_GER`; all five to `ADMIN`. An advance is paid by a supplier payment's `ANTICIPO` line, so preparing, approving and voiding that payment keep `payment.prepare`, `payment.approve` and `payment.void`. Seeded with the stage (`db/seeds/020_demo_profiles.sql`).
 
 | Profile | Adds | Status |
@@ -590,6 +594,14 @@ The budget's V270 codes (T-BUD, the approved list of 2026-12-14; B1, B2 and B3):
 | `FIN_GER` | `budget.configure` |
 | `LOG_GER` | `budget.read`, `budget_segment.prepare` |
 | `TESORERIA` | `budget_availability.read` |
+The store-credit batch's codes (V270 build, track T-AR, slice A2, designed 2026-12-14, the user's approved list; BR-SAL-048): `store_credit.prepare` emits the batch, loads RR.HH.'s return and reconciles held invoices, and `store_credit.post` applies the return and so records its receipts, so that the person who prepares and the person who confirms the money are different (R-36); the emitter is refused at the application whoever they are, an administrator included. Both are declared by `sales`; `store_credit.read` (declared by `partners`, slice A1) also opens the new reads. Seeded for the three demo companies.
+
+| Profile | Adds | Status |
+|---|---|---|
+| `COM_GER` | `store_credit.prepare` | Slice A2 (the approved list) |
+| `TESORERIA` | `store_credit.post` | Slice A2 (the approved list) |
+| `FIN_GER` | `store_credit.post` | Slice A2 (the approved list) |
+| `ADMIN` | `store_credit.prepare`, `store_credit.post` | Slice A2 (the approved list) |
 
 ## Not ported
 

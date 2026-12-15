@@ -34,10 +34,11 @@ class RegV270CodesDatabaseTest : AbstractApiTest() {
             val n = TestTenants.query(tenant, "SELECT approval_subject_steps(?) AS n", subject).single()["n"] as Number
             assertEquals(1, n.toInt(), "approval_subject_steps($subject)")
         }
-        // The subjects of the parity sprint are kept, and PAYROLL stays at one step until T-PRL's P1 (ADR-0017 amendment 22).
+        // The subjects of the parity sprint are kept, and PAYROLL goes to two steps with T-PRL's P1 (ADR-0017 amendment 22,
+        // V20261214510000__apr_payroll_two_steps).
         assertTrue(quoted(type).containsAll(listOf("SUPPLIER", "SAT_PAYMENT", "PAYROLL", "YEAR_CLOSE", "SALE_NOTE")))
         val payroll = TestTenants.query(tenant, "SELECT approval_subject_steps('PAYROLL') AS n").single()["n"] as Number
-        assertEquals(1, payroll.toInt())
+        assertEquals(2, payroll.toInt())
         // None of the three is withdrawable (each list says so).
         val withdrawn = definition("approval_round_withdrawn_ck")
         for (subject in subjects) assertFalse(withdrawn.contains("'$subject'"), "$subject must not be withdrawable")

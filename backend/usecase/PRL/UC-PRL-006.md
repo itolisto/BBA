@@ -2,7 +2,7 @@
 
 **Goal:** Human resources correct a file's data.
 
-**Description:** Slice 20a. A merge patch of `employeeCode`, `scheme`, `frequency`, `position`, `hireDate`, `workCentre`, `activity`, `igssNumber`, `restWeekday`, `branchId`, `costCentreId`, `businessLineId`, `projectId` (`null` clears an optional one) at the version read, only while the file is `ACTIVO`. The salary changes by UC-PRL-007, the end by UC-PRL-009. A change of the work centre or the activity is checked against the salary in force today: below the new minimum it is refused (BR-PRL-020). A `hireDate` after the first salary's `validFrom` is refused (no salary before the hire). From 20d a change marks the employee "changed since the last approved run" on the next run (BR-PRL-020).
+**Description:** Slice 20a. A merge patch of `employeeCode`, `scheme`, `frequency` (from T-PRL P2 also `MENSUAL_ANTICIPO`, only with the scheme `SALARIO_FIJO`; BR-PRL-021), `position`, `hireDate`, `workCentre`, `activity`, `igssNumber`, `restWeekday`, `branchId`, `costCentreId`, `businessLineId`, `projectId` (`null` clears an optional one), `paymentMethod` (`TRANSFERENCIA` or `CHEQUE`, never `null`; T-PRL P1, R-40, built 2026-12-14: a change applies to the next payment, which reads the method then, and marks the employee changed on the next run, BR-PRL-020) at the version read, only while the file is `ACTIVO`. The salary changes by UC-PRL-007, the end by UC-PRL-009. A change of the work centre or the activity is checked against the salary in force today: below the new minimum it is refused (BR-PRL-020). A `hireDate` after the first salary's `validFrom` is refused (no salary before the hire). From 20d a change marks the employee "changed since the last approved run" on the next run (BR-PRL-020).
 
 | Field | Value |
 |---|---|
@@ -13,7 +13,11 @@
 
 **Postconditions (Success):** The file one version up; an `audit_event` `payroll_employee.update` with the fields before and after.
 
-**Rules:** BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-022 (from 20b)
+**Rules:** BR-PRL-021, BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-022 (from 20b), BR-PRL-033
+
+**Implementation Status:** Implemented in slice 20a; T-PRL P1 (2026-12-14) added `paymentMethod` (the patch, the file's shape and the audit before and after; the file's `updated_at` marks the employee changed on the next run). `LabourFileService`; TC-PRL-006-06. Web built (T-PRL P1 stage 3, 2026-12-15): the same select in the edit dialog, sent as a changed field only.
+
+**Implementation Status (T-PRL P2):** The frequency `MENSUAL_ANTICIPO`: backend built 2026-12-14 (web built 2026-12-15, T-PRL P2 stage 3, the edit dialog as UC-PRL-003's; TC-PRL-003-09); `NOT_ALLOWED_VALUE` on `frequency` for a `TURNOS` file, on `scheme` when only the scheme was asked to become `TURNOS`; TC-PRL-006-07. A change of frequency applies to the next run; a file already advanced in a month keeps its live advance, which its settlement still nets (BR-PRL-021).
 
 **Prototype:** None (the demo saves nothing).
 
@@ -39,7 +43,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | As UC-PRL-003 E2 for the fields sent; `null` on a required field (`REQUIRED`); `hireDate` after the first salary's date or, from 20b, after the first post assignment's start (`OUT_OF_RANGE`, `max` the earlier); `restWeekday` with `TURNOS` (`NOT_ALLOWED_VALUE`); from 20b, `scheme` other than `TURNOS` while a post assignment is open (`NOT_ALLOWED_VALUE`, BR-PRL-022; the file's guard refuses it too). `400` |
+| 1 | System | As UC-PRL-003 E2 for the fields sent; `null` on a required field (`REQUIRED`); `hireDate` after the first salary's date or, from 20b, after the first post assignment's start (`OUT_OF_RANGE`, `max` the earlier); `restWeekday` with `TURNOS` (`NOT_ALLOWED_VALUE`); from 20b, `scheme` other than `TURNOS` while a post assignment is open (`NOT_ALLOWED_VALUE`, BR-PRL-022; the file's guard refuses it too); from P2 `frequency` `MENSUAL_ANTICIPO` with the scheme `TURNOS`, or a `scheme` `TURNOS` given to a file of `MENSUAL_ANTICIPO` (`NOT_ALLOWED_VALUE`). `400` |
 
 **E3: File ended** (at Step 2) `PRL_EMPLOYEE_NOT_ACTIVE` (BR-PRL-019)
 
@@ -90,5 +94,7 @@
 | TC-PRL-006-03 | Ended file, taken code, stale version | A `BAJA` file; another file's code | PATCH each; PATCH at an old version | `409`, `409`, `412` | `PRL_EMPLOYEE_NOT_ACTIVE`; `PRL_EMPLOYEE_FILE_EXISTS`; `VERSION_CONFLICT` | api |
 | TC-PRL-006-04 | Another tenant's file | A file of company B | Company A patches it | `404` | | api |
 | TC-PRL-006-05 | A guard's post keeps the file (20b) | A `TURNOS` file with an open post from 2026-03-01 | `hireDate` 2026-03-15; `scheme` `SALARIO_FIJO`; then the same as direct SQL, a `BAJA` with the post open, and an overlapping assignment | `400` twice; the database refuses each | `hireDate` `OUT_OF_RANGE`, `scheme` `NOT_ALLOWED_VALUE`; `23514` from the guards | api |
+| TC-PRL-006-06 | The payment method (T-PRL P1) | An active file | `paymentMethod` `CHEQUE`; `null`; `OTRO` | `200`, `400`, `400` | `version` up once, one `audit_event` with before and after; `REQUIRED`; `NOT_ALLOWED_VALUE` | api |
+| TC-PRL-006-07 | The frequency `MENSUAL_ANTICIPO` (T-PRL P2) | A `SALARIO_FIJO` file; a `TURNOS` file | `frequency` `MENSUAL_ANTICIPO` on each; then `scheme` `TURNOS` on the first | `200`, `400`, `400` | `version` up once and one `audit_event` with before and after; `NOT_ALLOWED_VALUE` on `frequency`, then on `scheme` | api |
 
 ---

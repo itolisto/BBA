@@ -37,18 +37,30 @@ import java.time.Instant
 import java.util.UUID
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 
-/** BR-PRL-021: how often a labour file is paid. */
-internal enum class PayFrequency { QUINCENAL, MENSUAL }
+/**
+ * BR-PRL-021: how often a labour file is paid. `MENSUAL_ANTICIPO` (T-PRL P2, R-44; a `SALARIO_FIJO` file only) is paid a fortnight
+ * advance in `Q1` and the whole month, less the advance, in `MES`.
+ */
+internal enum class PayFrequency {
+    QUINCENAL,
+    MENSUAL,
+    MENSUAL_ANTICIPO,
+    ;
 
-/** UC-PRL-001, UC-PRL-041: the company's payroll policy (BR-PRL-025, BR-PRL-029). */
+    companion object {
+        /** The frequencies a company can default to (UC-PRL-041): a file is given `MENSUAL_ANTICIPO` by its own file (UC-PRL-003). */
+        val DEFAULTS: List<PayFrequency> = listOf(QUINCENAL, MENSUAL)
+    }
+}
+
+/**
+ * UC-PRL-001, UC-PRL-041: the company's payroll policy (BR-PRL-025). From T-PRL P2 (R-45) the four provision rates are not part of it:
+ * the provisions are V270's exact fractions (BR-PRL-029) and the `*_bp` columns of `payroll_settings` stay in the table, unread.
+ */
 internal data class PayrollSettingsResponse(
     @field:Schema(description = "Hours a monthly salary is divided by for the hourly rate (BR-PRL-025)")
     val hourDivisor: Int,
-    @field:Schema(description = "Provision rates in basis points of the period's salary (BR-PRL-029)")
-    val aguinaldoBp: Int,
-    val bono14Bp: Int,
-    val severanceBp: Int,
-    val vacationBp: Int,
+    @field:Schema(allowableValues = ["QUINCENAL", "MENSUAL"])
     val defaultFrequency: PayFrequency,
     @field:Schema(description = "0 while the company never changed its settings (the defaults)")
     val version: Long,
@@ -59,10 +71,7 @@ internal data class PayrollSettingsResponse(
 /** UC-PRL-041's body: the whole settings. */
 internal data class PayrollSettingsRequest(
     val hourDivisor: Int,
-    val aguinaldoBp: Int,
-    val bono14Bp: Int,
-    val severanceBp: Int,
-    val vacationBp: Int,
+    @field:Schema(allowableValues = ["QUINCENAL", "MENSUAL"])
     val defaultFrequency: PayFrequency,
 )
 
@@ -101,10 +110,10 @@ internal class PayrollSettingsService(
         val params =
             mapOf(
                 "divisor" to values.hourDivisor,
-                "aguinaldo" to values.aguinaldoBp,
-                "bono14" to values.bono14Bp,
-                "severance" to values.severanceBp,
-                "vacation" to values.vacationBp,
+                "aguinaldo" to UNUSED_AGUINALDO_BP,
+                "bono14" to UNUSED_BONO14_BP,
+                "severance" to UNUSED_SEVERANCE_BP,
+                "vacation" to UNUSED_VACATION_BP,
                 "frequency" to values.defaultFrequency.name,
                 "now" to now,
                 "user" to session.userId,
@@ -127,10 +136,9 @@ internal class PayrollSettingsService(
             val updated =
                 jdbc
                     .sql(
-                        "UPDATE payroll_settings SET hour_divisor = :divisor, aguinaldo_bp = :aguinaldo, bono14_bp = :bono14, " +
-                            "severance_bp = :severance, vacation_bp = :vacation, default_frequency = :frequency, updated_at = :now, " +
+                        "UPDATE payroll_settings SET hour_divisor = :divisor, default_frequency = :frequency, updated_at = :now, " +
                             "updated_by = :user, version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version",
-                    ).params(params + mapOf("id" to id, "version" to version))
+                    ).params(params.filterKeys { it !in RATE_PARAMS } + mapOf("id" to id, "version" to version))
                     .update()
             check(updated == 1) { "the row was locked, so the conditional update must find it" }
         }
@@ -147,41 +155,26 @@ internal class PayrollSettingsService(
         return checkNotNull(row(lock = null)).response
     }
 
-    private fun valuesOf(response: PayrollSettingsResponse) =
-        PayrollSettingsRequest(
-            response.hourDivisor,
-            response.aguinaldoBp,
-            response.bono14Bp,
-            response.severanceBp,
-            response.vacationBp,
-            response.defaultFrequency,
-        )
+    private fun valuesOf(response: PayrollSettingsResponse) = PayrollSettingsRequest(response.hourDivisor, response.defaultFrequency)
 
     private fun auditMap(values: PayrollSettingsRequest) =
         mapOf(
             "hourDivisor" to values.hourDivisor,
-            "aguinaldoBp" to values.aguinaldoBp,
-            "bono14Bp" to values.bono14Bp,
-            "severanceBp" to values.severanceBp,
-            "vacationBp" to values.vacationBp,
             "defaultFrequency" to values.defaultFrequency.name,
         )
 
     private fun row(lock: String?): Row? =
         jdbc
             .sql(
-                "SELECT id, hour_divisor, aguinaldo_bp, bono14_bp, severance_bp, vacation_bp, default_frequency, version, updated_at, " +
-                    "updated_by FROM payroll_settings WHERE tenant_id = :tenant" + (lock?.let { " $it" } ?: ""),
+                "SELECT id, hour_divisor, default_frequency, version, updated_at, updated_by FROM payroll_settings " +
+                    "WHERE tenant_id = :tenant" +
+                    (lock?.let { " $it" } ?: ""),
             ).param("tenant", TenantContext.require())
             .query { rs, _ ->
                 Row(
                     rs.getObject("id", UUID::class.java),
                     PayrollSettingsResponse(
                         hourDivisor = rs.getInt("hour_divisor"),
-                        aguinaldoBp = rs.getInt("aguinaldo_bp"),
-                        bono14Bp = rs.getInt("bono14_bp"),
-                        severanceBp = rs.getInt("severance_bp"),
-                        vacationBp = rs.getInt("vacation_bp"),
                         defaultFrequency = PayFrequency.valueOf(rs.getString("default_frequency")),
                         version = rs.getLong("version"),
                         updatedAt = rs.instantOrNull("updated_at"),
@@ -196,10 +189,19 @@ internal class PayrollSettingsService(
     companion object {
         const val ENTITY = "payroll_settings"
         const val MAX_DIVISOR = 744L
-        const val MAX_BP = 10_000L
 
-        /** BR-PRL-025 and BR-PRL-029's defaults: 240 hours, 1/12, 1/12, (1 + 1/6) / 12 and 15/30 / 12. */
-        val DEFAULT = PayrollSettingsResponse(240, 833, 833, 972, 417, PayFrequency.QUINCENAL, 0, null, null)
+        /**
+         * The four rate columns of `payroll_settings` are NOT NULL and stay in the table, unread, until a-71 is answered (T-PRL P2,
+         * R-45): a company's first row gives them the values they held, the provisions being V270's exact fractions now (BR-PRL-029).
+         */
+        private const val UNUSED_AGUINALDO_BP = 833
+        private const val UNUSED_BONO14_BP = 833
+        private const val UNUSED_SEVERANCE_BP = 972
+        private const val UNUSED_VACATION_BP = 417
+        private val RATE_PARAMS = setOf("aguinaldo", "bono14", "severance", "vacation")
+
+        /** BR-PRL-025's default: 240 hours (30 x 8), paid by the fortnight. */
+        val DEFAULT = PayrollSettingsResponse(240, PayFrequency.QUINCENAL, 0, null, null)
     }
 }
 
@@ -229,14 +231,13 @@ internal class PayrollSettingsController(
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<PayrollSettingsResponse> {
-        val fields = JsonBody.of(body, DIVISOR, AGUINALDO, BONO14, SEVERANCE, VACATION, FREQUENCY)
+        val fields = JsonBody.of(body, DIVISOR, FREQUENCY)
         val divisor = fields.integer(DIVISOR, 1, PayrollSettingsService.MAX_DIVISOR)
-        val rates = listOf(AGUINALDO, BONO14, SEVERANCE, VACATION).map { fields.integer(it, 0, PayrollSettingsService.MAX_BP) }
         val frequencyText = fields.string(FREQUENCY, required = true, maxLength = MAX_CODE)
-        val frequency = frequencyText?.let { text -> PayFrequency.entries.firstOrNull { it.name == text } }
+        val frequency = frequencyText?.let { text -> PayFrequency.DEFAULTS.firstOrNull { it.name == text } }
         val extra =
             listOfNotNull(
-                FieldError(FREQUENCY, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to PayFrequency.entries.map { it.name }))
+                FieldError(FREQUENCY, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to PayFrequency.DEFAULTS.map { it.name }))
                     .takeIf { frequencyText != null && frequency == null },
             )
         val errors =
@@ -251,10 +252,6 @@ internal class PayrollSettingsController(
         val values =
             PayrollSettingsRequest(
                 checkNotNull(divisor).toInt(),
-                checkNotNull(rates[0]).toInt(),
-                checkNotNull(rates[1]).toInt(),
-                checkNotNull(rates[2]).toInt(),
-                checkNotNull(rates[3]).toInt(),
                 checkNotNull(frequency),
             )
         val saved = settings.set(version, values, session)
@@ -264,10 +261,6 @@ internal class PayrollSettingsController(
     private companion object {
         const val PATH = "/api/v1/payroll/settings"
         const val DIVISOR = "hourDivisor"
-        const val AGUINALDO = "aguinaldoBp"
-        const val BONO14 = "bono14Bp"
-        const val SEVERANCE = "severanceBp"
-        const val VACATION = "vacationBp"
         const val FREQUENCY = "defaultFrequency"
         const val MAX_CODE = 20
     }

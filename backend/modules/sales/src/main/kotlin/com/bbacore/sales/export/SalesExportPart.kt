@@ -37,6 +37,11 @@ internal class SalesExportPart : ExportPart {
             "sale_payroll_deduction",
             "sale_payroll_plan",
             "sale_store_credit",
+            "sale_store_credit_reconciliation",
+            "store_credit_application",
+            "store_credit_batch",
+            "store_credit_batch_line",
+            "store_credit_return_row",
         )
 
     override val neverExported =

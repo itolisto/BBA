@@ -692,6 +692,24 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('AUDITOR', 'store_credit.read'),
   ('RRHH', 'store_credit.read');
 
+-- T-PRL P1 (R-39, V270's flow; PERMISSIONS.md, "Seeded profiles"): the accountant reviews and closes a run; the administrator holds both.
+-- Its own statement, so that earlier slices' lines stay as they were.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('CONTADOR', 'payroll.review'),
+  ('CONTADOR', 'payroll.close'),
+  ('ADMIN', 'payroll.review'),
+  ('ADMIN', 'payroll.close');
+
+-- The monthly batch's codes (slice A2, UC-SAL-050..059, BR-SAL-048): store_credit.prepare (emit the batch, load RR.HH.'s return,
+-- reconcile a hold) for ADMIN and COM_GER; store_credit.post (apply the return) for ADMIN, FIN_GER and TESORERIA. The emitter never
+-- applies, ADMIN included (R-36, BR-APR-007). Its own statement.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('ADMIN', 'store_credit.prepare'),
+  ('ADMIN', 'store_credit.post'),
+  ('COM_GER', 'store_credit.prepare'),
+  ('FIN_GER', 'store_credit.post'),
+  ('TESORERIA', 'store_credit.post');
+
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$
 DECLARE

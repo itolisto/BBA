@@ -2,23 +2,27 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { PageHeaderComponent, type TabLink, TabsComponent } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MatrixTab } from './matrix-tab';
+import { BatchTab } from './batch-tab';
+import { LedgerTab } from './ledger-tab';
 import { PlansTab } from './plans-tab';
 
-type View = 'planes' | 'matriz';
-const VIEWS: readonly View[] = ['planes', 'matriz'];
+type View = 'planes' | 'matriz' | 'condensado' | 'cedula';
+const VIEWS: readonly View[] = ['planes', 'matriz', 'condensado', 'cedula'];
 export const PAYROLL_DEDUCTIONS_ROUTE = '/ventas/descuentos-por-planilla';
 /** Every query parameter a tab reads: a tab's link clears the others' so a filter never follows the user into another tab. */
 const CLEARED = { mes: null, estado: null, cliente: null, orden: null, pagina: null, version: null } as const;
 
 /**
- * "Descuentos por planilla" (UC-SAL-049, UC-CLI-026..033; V270 build, slice A1; V270's `PlanillaBBA`): two tabs in `?vista=`.
+ * "Descuentos por planilla" (UC-SAL-049..059, UC-CLI-026..033; V270 build, slices A1 and A2; V270's `PlanillaBBA`): four tabs in
+ * `?vista=`, all behind `store_credit.read` (the route's permission; what each does is gated by its own codes inside).
  * "Planes por factura" (the default) lists each associate's credit sale on the store-credit path with its split, its plan and its
- * schedule; "Matriz general de cuotas" holds the versions of the instalment matrix, prepared by one person and approved by another.
- * The monthly batch for human resources and the associates' ledger are slice A2's tabs, not here.
+ * schedule; "Matriz general de cuotas" holds the versions of the instalment matrix, prepared by one person and approved by another;
+ * "Condensado para RR. HH." is the month's batch (preview, holds, workbook, return, application, history); "Cédula analítica" is
+ * one associate's ledger.
  */
 @Component({
   selector: 'bba-payroll-deductions-page',
-  imports: [PageHeaderComponent, TabsComponent, PlansTab, MatrixTab, TranslatePipe],
+  imports: [PageHeaderComponent, TabsComponent, PlansTab, MatrixTab, BatchTab, LedgerTab, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header [title]="'sales.storeCredit.title' | translate" [subtitle]="'sales.storeCredit.subtitle' | translate" />
@@ -29,6 +33,12 @@ const CLEARED = { mes: null, estado: null, cliente: null, orden: null, pagina: n
         }
         @case ('matriz') {
           <bba-store-credit-matrix-tab [version]="version()" />
+        }
+        @case ('condensado') {
+          <bba-store-credit-batch-tab [mes]="mes()" [estado]="estado()" />
+        }
+        @case ('cedula') {
+          <bba-store-credit-ledger-tab [mes]="mes()" [cliente]="cliente()" />
         }
       }
     </bba-tabs>

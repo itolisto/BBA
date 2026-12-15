@@ -74,7 +74,9 @@ internal object RepCodes {
     const val PAYROLL_READ = "payroll.read"
     const val PAYROLL_VALIDATE = "payroll.validate"
     const val PAYROLL_APPROVE = "payroll.approve"
+    const val PAYROLL_CLOSE = "payroll.close"
     const val PAYROLL_PAY = "payroll.pay"
+    const val PAYROLL_REVIEW = "payroll.review"
     const val STOCK_ADJUSTMENT_READ = "stock_adjustment.read"
     const val STOCK_ADJUSTMENT_APPROVE = "stock_adjustment.approve"
     const val JOURNAL_READ = "journal.read"
@@ -157,10 +159,16 @@ internal enum class Part(
     /** Slice 20d (BR-PRL-023): the periods whose novedades another holder of `payroll.validate` than their contributors validates. */
     PAYROLL_NOVELTIES_TO_VALIDATE(setOf(RepCodes.PAYROLL_VALIDATE, RepCodes.PAYROLL_READ)),
 
+    /** T-PRL P1 (UC-PRL-048): the submitted payroll runs another holder of `payroll.review` than their preparer reviews. */
+    PAYROLL_RUN_REVIEW(setOf(RepCodes.PAYROLL_REVIEW, RepCodes.PAYROLL_READ)),
+
     /** Slice 20d (BR-PRL-030): the payroll runs another holder of `payroll.approve` than their preparer and validator decides. */
     PAYROLL_RUN_APPROVAL(setOf(RepCodes.PAYROLL_APPROVE, RepCodes.PAYROLL_READ)),
 
-    /** Slice 20e (UC-PRL-026): the approved payroll runs waiting for their payment, for a holder of `payroll.pay`. */
+    /** T-PRL P1 (UC-PRL-049): the approved payroll runs the person neither prepared nor approved closes, for a holder of `payroll.close`. */
+    PAYROLL_RUN_TO_CLOSE(setOf(RepCodes.PAYROLL_CLOSE, RepCodes.PAYROLL_READ)),
+
+    /** Slice 20e (UC-PRL-026): the closed payroll runs waiting for their payment, for a holder of `payroll.pay`. */
     PAYROLL_RUN_TO_PAY(setOf(RepCodes.PAYROLL_PAY, RepCodes.PAYROLL_READ)),
     CASH_CLOSE_REVIEW(setOf(RepCodes.CASH_READ, RepCodes.CASH_OPERATE)),
 

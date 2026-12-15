@@ -1,20 +1,173 @@
 import type { StatusTone } from '@bba/ui';
 
-/** A payroll run's kinds (BR-PRL-030, BR-PRL-036) and states; `PAGADA` is slice 20e's payment. */
-export const RUN_KINDS = ['ORDINARIA', 'COMPLEMENTARIA', 'AGUINALDO', 'BONO14'] as const;
+/**
+ * A payroll run's kinds (BR-PRL-030, BR-PRL-036) and states; `PAGADA` is slice 20e's payment. An `ANTICIPO` (T-PRL P2, BR-PRL-021) is the
+ * fortnight's advance of the files paid in two halves: it ends at `APROBADA`, is paid from there and is never closed.
+ */
+export const RUN_KINDS = ['ORDINARIA', 'COMPLEMENTARIA', 'AGUINALDO', 'BONO14', 'ANTICIPO'] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 
-export const RUN_STATUSES = ['BORRADOR', 'EN_APROBACION', 'APROBADA', 'PAGADA', 'ANULADA', 'DESCARTADA'] as const;
+export const RUN_STATUSES = ['BORRADOR', 'EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA', 'ANULADA', 'DESCARTADA'] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
 export const RUN_STATUS_TONE: Readonly<Record<RunStatus, StatusTone>> = {
   BORRADOR: 'info',
-  EN_APROBACION: 'warning',
+  EN_REVISION: 'warning',
+  VALIDADA: 'warning',
   APROBADA: 'success',
+  CERRADA: 'success',
   PAGADA: 'success',
   ANULADA: 'danger',
   DESCARTADA: 'neutral'
 };
+
+/** The step a person takes on a run in each status of its flow (UC-PRL-048, UC-PRL-022, UC-PRL-049, UC-PRL-026). */
+export type RunStep = 'review' | 'approve' | 'close' | 'pay';
+
+/** Each step, the status a run waits in for it and the permission it takes. */
+const STEPS: readonly { step: RunStep; status: RunStatus; permission: string }[] = [
+  { step: 'review', status: 'EN_REVISION', permission: 'payroll.review' },
+  { step: 'approve', status: 'VALIDADA', permission: 'payroll.approve' },
+  { step: 'close', status: 'APROBADA', permission: 'payroll.close' },
+  { step: 'pay', status: 'CERRADA', permission: 'payroll.pay' }
+];
+export const RUN_STEPS: readonly RunStep[] = STEPS.map((entry) => entry.step);
+export const STEP_STATUS = Object.fromEntries(STEPS.map((entry) => [entry.step, entry.status])) as Readonly<Record<RunStep, RunStatus>>;
+export const STEP_PERMISSION = Object.fromEntries(STEPS.map((entry) => [entry.step, entry.permission])) as Readonly<
+  Record<RunStep, string>
+>;
+
+/** The step whose holder returns a run to its draft: the reviewer from `EN_REVISION`, the approver from `VALIDADA` (UC-PRL-023). */
+export function returnStep(status: string): RunStep | null {
+  if (status === STEP_STATUS.review) return 'review';
+  if (status === STEP_STATUS.approve) return 'approve';
+  return null;
+}
+
+/** The four people of a run's flow, by user id (the independence rules' inputs, BR-PRL-030, BR-PRL-040). */
+export interface RunPeople {
+  readonly preparedBy?: string | null;
+  readonly reviewedBy?: string | null;
+  readonly approvedBy?: string | null;
+  readonly closedBy?: string | null;
+}
+
+/**
+ * Whether [userId] is barred from taking [step] by the run's own people: a hint to leave a person's tray free of rows the API would
+ * refuse (the preparer reviews nothing, the reviewer does not approve, the closer is neither the preparer nor the approver, the payer
+ * is none of the four). The API decides (`APR_SEGREGATION_OF_DUTIES`, `PRL_CLOSER_NOT_INDEPENDENT`, `PRL_PAYER_NOT_INDEPENDENT`).
+ */
+export function barredFrom(step: RunStep, run: RunPeople, userId: string | null | undefined): boolean {
+  if (!userId) return false;
+  const is = (id: string | null | undefined) => id === userId;
+  switch (step) {
+    case 'review':
+      return is(run.preparedBy);
+    case 'approve':
+      return is(run.preparedBy) || is(run.reviewedBy);
+    case 'close':
+      return is(run.preparedBy) || is(run.approvedBy);
+    case 'pay':
+      return is(run.preparedBy) || is(run.reviewedBy) || is(run.approvedBy) || is(run.closedBy);
+  }
+}
+
+/** The steps of the flow whose permission [can] answers for, in the order of the flow. */
+export function stepsOf(can: (code: string) => boolean): RunStep[] {
+  return RUN_STEPS.filter((step) => can(STEP_PERMISSION[step]));
+}
+
+/** Whether the run is the fortnight's advance (T-PRL P2): no entry PL, no close, paid whole by one transfer from `APROBADA`. */
+export function isAdvance(kind: string | null | undefined): boolean {
+  return kind === 'ANTICIPO';
+}
+
+/** Whether a run waits for its payment: a `CERRADA` one, or an `APROBADA` advance (UC-PRL-026, UC-PRL-050). */
+export function isPayable(run: { status: string; kind: string }): boolean {
+  return run.status === 'CERRADA' || (run.status === 'APROBADA' && isAdvance(run.kind));
+}
+
+/** Whether the accountant closes the run: an `APROBADA` one that is not an advance (UC-PRL-049: an advance is never closed). */
+export function isClosable(run: { status: string; kind: string }): boolean {
+  return run.status === 'APROBADA' && !isAdvance(run.kind);
+}
+
+/**
+ * Each employee's method as the payment reads it: an advance is paid whole by one transfer, whatever the file's method (UC-PRL-026,
+ * T-PRL P2: a body with cheques is `PRL_CHEQUES_MISMATCH`).
+ */
+export function payMethods<T extends { paymentMethod: string; net: number }>(run: { kind: string; employees: readonly T[] }): T[] {
+  return run.employees.map((employee) => (isAdvance(run.kind) ? { ...employee, paymentMethod: 'TRANSFERENCIA' } : employee));
+}
+
+/** The pay frequencies a `MES` period can settle: the plain month, or the settlement of the files advanced in `Q1` (BR-PRL-021). */
+export const MONTH_FREQUENCIES = ['MENSUAL', 'MENSUAL_ANTICIPO'] as const;
+
+/**
+ * The frequency of a run on a period of [periodKind]: a `Q1` advance is `MENSUAL_ANTICIPO` and any other kind on a fortnight is
+ * `QUINCENAL`; on a month it is the one chosen, `MENSUAL` by default (UC-PRL-017).
+ */
+export function runFrequency(kind: string | null, periodKind: string, chosen: string | null | undefined): string {
+  if (isAdvance(kind)) return 'MENSUAL_ANTICIPO';
+  if (periodKind !== 'MES') return 'QUINCENAL';
+  return chosen === 'MENSUAL_ANTICIPO' ? 'MENSUAL_ANTICIPO' : 'MENSUAL';
+}
+
+/**
+ * Whether a period can carry a run of [kind]: an advance takes the month's first fortnight in any state (it reads no novelty, BR-PRL-021);
+ * every other kind needs the period validated (BR-PRL-030).
+ */
+export function periodTakes(kind: string | null, period: { kind: string; noveltyStatus: string }): boolean {
+  return isAdvance(kind) ? period.kind === 'Q1' : period.noveltyStatus === 'VALIDADO';
+}
+
+/** The entry preview's lines of one business line and cost centre, with their debits and credits (BR-PRL-041: each pair nets to 0). */
+export interface PairGroup<T> {
+  readonly costCenterId: string | null;
+  readonly businessLineId: string | null;
+  readonly debit: number;
+  readonly credit: number;
+  readonly lines: T[];
+}
+
+/**
+ * The preview's lines grouped by pair of business line and cost centre in the order the pairs first appear (the API sorts them), a
+ * line with neither dimension (the bank-side roles) in the pair of `null`s.
+ */
+export function groupByPair<T extends { costCenterId?: string | null; businessLineId?: string | null; debit: number; credit: number }>(
+  lines: readonly T[]
+): PairGroup<T>[] {
+  const groups = new Map<
+    string,
+    { costCenterId: string | null; businessLineId: string | null; debit: number; credit: number; lines: T[] }
+  >();
+  for (const line of lines) {
+    const costCenterId = line.costCenterId ?? null;
+    const businessLineId = line.businessLineId ?? null;
+    const key = `${costCenterId}|${businessLineId}`;
+    const group = groups.get(key) ?? { costCenterId, businessLineId, debit: 0, credit: 0, lines: [] };
+    group.debit += line.debit;
+    group.credit += line.credit;
+    group.lines.push(line);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+/** Whether an unpaid, closed or approved run can still be voided (UC-PRL-025). */
+export function isVoidable(status: string): boolean {
+  return status === 'APROBADA' || status === 'CERRADA';
+}
+
+/** Whether the run has its entry PL: from its close on (BR-PRL-031). */
+export function hasEntry(status: string): boolean {
+  return status === 'CERRADA' || status === 'PAGADA';
+}
+
+/** Whether somebody of the run is paid by transfer, so that it has a bank file (UC-PRL-027). */
+export function hasTransfer(employees: readonly { paymentMethod: string; net: number }[]): boolean {
+  return employees.some((employee) => employee.paymentMethod === 'TRANSFERENCIA' && employee.net > 0);
+}
 
 /** The kinds a person prepares from the screen (BR-PRL-036: the aguinaldo and Bono 14 come with slice 20h). */
 export const PREPARABLE_KINDS = RUN_KINDS;
@@ -48,9 +201,10 @@ export const EARNING_CONCEPTS = [
   'BONIFICACION',
   'AGUINALDO_PAGO',
   'BONO14_PAGO',
-  'AJUSTE'
+  'AJUSTE',
+  'ANTICIPO'
 ] as const;
-export const DEDUCTION_CONCEPTS = ['IGSS_LABORAL', 'ISR', 'DESCUENTO_TIENDA'] as const;
+export const DEDUCTION_CONCEPTS = ['IGSS_LABORAL', 'ISR', 'DESCUENTO_TIENDA', 'ANTICIPO_APLICADO'] as const;
 export const EMPLOYER_CONCEPTS = ['IGSS_PATRONAL', 'INTECAP', 'IRTRA'] as const;
 export const PROVISION_CONCEPTS = ['PROVISION_AGUINALDO', 'PROVISION_BONO14', 'PROVISION_SEVERANCE', 'PROVISION_VACATION'] as const;
 
@@ -79,4 +233,27 @@ export function isDraft(status: string): boolean {
 export function monthParts(month: string): { year: string; month: string } {
   const [year, mm] = month.split('-');
   return { year, month: mm };
+}
+
+/** A cheque's number: one to twenty digits (UC-PRL-026); the API checks it again. */
+export const CHEQUE_NUMBER = /^\d{1,20}$/;
+/** The transfer's bank reference: 3 to 40 characters (UC-PRL-026). */
+export const REFERENCE_LIMITS = { min: 3, max: 40 } as const;
+
+/** Who a run pays by transfer and by cheque, from each employee's method and net (an employee with a net of 0 is paid by neither). */
+export function paymentSplit(employees: readonly { paymentMethod: string; net: number }[]): {
+  transfer: number;
+  cheques: number;
+  transferTotal: number;
+  chequeTotal: number;
+} {
+  const paid = employees.filter((employee) => employee.net > 0);
+  const cheques = paid.filter((employee) => employee.paymentMethod === 'CHEQUE');
+  const transfers = paid.filter((employee) => employee.paymentMethod !== 'CHEQUE');
+  return {
+    transfer: transfers.length,
+    cheques: cheques.length,
+    transferTotal: transfers.reduce((sum, employee) => sum + employee.net, 0),
+    chequeTotal: cheques.reduce((sum, employee) => sum + employee.net, 0)
+  };
 }

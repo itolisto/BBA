@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { PayrollRunResponse, RunEmployeeResponse } from '@bba/api';
+import { DimApi } from '@bba/api/dim';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -23,19 +24,37 @@ import {
   formatMoney,
   quantityText
 } from '@bba/ui';
+import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { PayRunDialog } from './pay-dialog';
-import { RUN_STATUS_TONE, type RunStatus, isDraft, quantityUnit, sideOf } from './runs-rules';
+import {
+  RUN_STATUS_TONE,
+  type RunStatus,
+  groupByPair,
+  hasTransfer,
+  isAdvance,
+  isClosable,
+  isDraft,
+  isPayable,
+  isVoidable,
+  payMethods,
+  quantityUnit,
+  returnStep,
+  sideOf,
+  STEP_PERMISSION
+} from './runs-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; run: PayrollRunResponse };
 
 /**
- * A payroll run (UC-PRL-019..025; slice 20d): its totals, flags (a stale draft, the legal parameters still pending review), its
- * approval, the employees with their concepts and the entry PL it posts or posted, grouped by role. The preparer recomputes, sends or
- * discards a draft (`payroll.prepare`); another person, who is neither the preparer nor the period's validator, approves or rejects it
- * (`payroll.approve`, BR-PRL-030; the API decides who may); an approved, unpaid run is voided by a third person (`payroll.void`). The
- * buttons follow the status and the codes; the API remains the control.
+ * A payroll run (UC-PRL-019..029, UC-PRL-048, UC-PRL-049; slices 20d and T-PRL P1): its totals, flags (a stale draft, the legal
+ * parameters still pending review), the four people of its flow, the employees with their concepts and payment method, the payments and
+ * the entry PL it posts or posted. The preparer recomputes, sends or discards a draft (`payroll.prepare`); the accountant reviews it
+ * (`payroll.review`), another person authorizes it (`payroll.approve`), the accountant closes it, which posts its entry
+ * (`payroll.close`), and treasury pays it (`payroll.pay`); the reviewer or the approver returns it to its draft with a reason; a closed
+ * or approved, unpaid run is voided (`payroll.void`). The buttons follow the status and the codes; the API remains the control
+ * (BR-PRL-030, BR-PRL-040).
  */
 @Component({
   selector: 'bba-payroll-run-page',
@@ -44,6 +63,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     ButtonComponent,
     CardComponent,
     BannerComponent,
+    RouterLink,
     KeyValueComponent,
     TableComponent,
     SpinnerComponent,
@@ -84,6 +104,22 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               'payroll.runs.pendingKeys' | translate: { keys: r.pendingKeys.join(', ') }
             }}</bba-banner>
           }
+          @if (r.status === 'BORRADOR' && r.returnReason) {
+            <bba-banner tone="warning" data-testid="run-returned">{{
+              'payroll.runs.returned' | translate: { reason: r.returnReason }
+            }}</bba-banner>
+          }
+          @if (r.advanceRunId) {
+            <bba-banner tone="info" data-testid="run-advance-netted">
+              {{ 'payroll.runs.advanceNetted' | translate }}
+              <a [routerLink]="['/nomina/planillas', r.advanceRunId]" data-testid="advance-link">{{
+                'payroll.runs.advanceOpen' | translate
+              }}</a>
+            </bba-banner>
+          }
+          @if (isAdvance(r.kind)) {
+            <bba-banner tone="info" data-testid="run-is-advance">{{ 'payroll.runs.advanceNote' | translate }}</bba-banner>
+          }
           @if (r.status === 'ANULADA') {
             <bba-banner tone="info" data-testid="run-voided">{{
               'payroll.runs.voided' | translate: { reason: r.voidReason ?? '—', at: instant(r.voidedAt) }
@@ -116,7 +152,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 (clicked)="discard(r)"
               />
             }
-            @if (r.status === 'EN_APROBACION' && session.can('payroll.approve')) {
+            @if (r.status === 'EN_REVISION' && session.can('payroll.review')) {
+              <bba-button
+                variant="filled"
+                icon="fact_check"
+                data-testid="review-run"
+                [label]="'payroll.runs.actions.review' | translate"
+                (clicked)="review(r)"
+              />
+            }
+            @if (r.status === 'VALIDADA' && session.can('payroll.approve')) {
               <bba-button
                 variant="filled"
                 icon="task_alt"
@@ -124,16 +169,27 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 [label]="'payroll.runs.actions.approve' | translate"
                 (clicked)="approve(r)"
               />
+            }
+            @if (canReturn(r)) {
               <bba-button
                 variant="outlined"
                 tone="warn"
-                icon="block"
-                data-testid="reject-run"
-                [label]="'payroll.runs.actions.reject' | translate"
-                (clicked)="reject(r)"
+                icon="undo"
+                data-testid="return-run"
+                [label]="'payroll.runs.actions.return' | translate"
+                (clicked)="giveBack(r)"
               />
             }
-            @if (r.status === 'APROBADA' && session.can('payroll.pay')) {
+            @if (isClosable(r) && session.can('payroll.close')) {
+              <bba-button
+                variant="filled"
+                icon="lock"
+                data-testid="close-run"
+                [label]="'payroll.runs.actions.close' | translate"
+                (clicked)="close(r)"
+              />
+            }
+            @if (isPayable(r) && session.can('payroll.pay')) {
               <bba-button
                 variant="filled"
                 icon="payments"
@@ -142,7 +198,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 (clicked)="pay(r)"
               />
             }
-            @if (r.status === 'PAGADA' && session.can('payroll.pay')) {
+            @if (r.status === 'PAGADA' && session.can('payroll.pay') && transfers(r)) {
               <bba-button
                 variant="outlined"
                 icon="download"
@@ -152,7 +208,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 (clicked)="bankFile(r)"
               />
             }
-            @if ((r.status === 'APROBADA' || r.status === 'PAGADA') && session.can('payroll.read')) {
+            @if ((r.status === 'CERRADA' || (r.status === 'PAGADA' && !isAdvance(r.kind))) && session.can('payroll.read')) {
               <bba-button
                 variant="outlined"
                 icon="receipt_long"
@@ -171,11 +227,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 (clicked)="voidPayment(r)"
               />
             }
-            @if (r.status === 'APROBADA' && session.can('payroll.void')) {
+            @if (voidable(r.status) && session.can('payroll.void')) {
               <bba-button
                 variant="outlined"
                 tone="warn"
-                icon="undo"
+                icon="block"
                 data-testid="void-run"
                 [label]="'payroll.runs.actions.void' | translate"
                 (clicked)="voidRun(r)"
@@ -201,6 +257,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <th scope="col" class="num">{{ 'payroll.runs.columns.gross' | translate }}</th>
                   <th scope="col" class="num">{{ 'payroll.runs.columns.deductions' | translate }}</th>
                   <th scope="col" class="num">{{ 'payroll.runs.columns.net' | translate }}</th>
+                  <th scope="col" class="hide-sm">{{ 'payroll.runs.columns.method' | translate }}</th>
                   <th scope="col">
                     <span class="visually-hidden">{{ 'payroll.attendance.actions' | translate }}</span>
                   </th>
@@ -219,6 +276,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <td class="num">{{ money(employee.gross) }}</td>
                     <td class="num">{{ money(employee.deductions) }}</td>
                     <td class="num">{{ money(employee.net) }}</td>
+                    <td class="hide-sm cell-nowrap" data-testid="run-employee-method" [attr.data-method]="employee.paymentMethod">
+                      {{ 'payroll.paymentMethods.' + employee.paymentMethod | translate }}
+                      @if (employee.chequeNumber) {
+                        <span class="text-secondary mono" data-testid="run-employee-cheque"> {{ employee.chequeNumber }}</span>
+                      }
+                    </td>
                     <td class="cell-nowrap">
                       <bba-button
                         variant="text"
@@ -248,7 +311,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           {{ money(line.amount) }}
                           <span class="text-secondary side">{{ 'payroll.runs.side.' + side(line.concept) | translate }}</span>
                         </td>
-                        <td></td>
+                        <td colspan="2"></td>
                       </tr>
                     }
                   }
@@ -266,6 +329,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <th scope="col">{{ 'payroll.runs.pay.date' | translate }}</th>
                     <th scope="col">{{ 'payroll.runs.pay.bank' | translate }}</th>
                     <th scope="col" class="num">{{ 'payroll.runs.columns.net' | translate }}</th>
+                    <th scope="col">{{ 'payroll.runs.pay.split' | translate }}</th>
                     <th scope="col">{{ 'payroll.runs.pay.status' | translate }}</th>
                     <th scope="col">{{ 'payroll.runs.pay.recordedBy' | translate }}</th>
                   </tr>
@@ -276,6 +340,18 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <td>{{ date(payment.paymentDate) }}</td>
                       <td>{{ payment.bankAccountName }}</td>
                       <td class="num">{{ money(payment.amount) }}</td>
+                      <td data-testid="run-payment-split">
+                        @if (payment.transferAmount > 0) {
+                          <span>{{ 'payroll.runs.pay.transferOf' | translate: { amount: money(payment.transferAmount) } }}</span>
+                          <span class="text-secondary mono"> {{ payment.transferReference }}</span>
+                        }
+                        @for (cheque of payment.cheques; track cheque.employeeId) {
+                          <span class="split" data-testid="run-payment-cheque">
+                            {{ 'payroll.runs.pay.chequeOf' | translate: { code: cheque.employeeCode, amount: money(cheque.amount) } }}
+                            <span class="text-secondary mono">{{ cheque.number }}</span>
+                          </span>
+                        }
+                      </td>
                       <td>
                         <bba-status-tag
                           [tone]="payment.status === 'PAGADO' ? 'success' : 'danger'"
@@ -298,38 +374,52 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 
           <section class="section">
             <h2 class="heading">{{ 'payroll.runs.entry' | translate }}</h2>
-            <p class="text-secondary">
-              {{ (r.entryNumber ? 'payroll.runs.entryPosted' : 'payroll.runs.entryPreview') | translate: { number: r.entryNumber } }}
-            </p>
-            <bba-table data-testid="run-entry" [label]="'payroll.runs.entry' | translate">
-              <thead>
-                <tr>
-                  <th scope="col">{{ 'payroll.runs.columns.role' | translate }}</th>
-                  <th scope="col" class="num">{{ 'payroll.runs.columns.debit' | translate }}</th>
-                  <th scope="col" class="num">{{ 'payroll.runs.columns.credit' | translate }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (line of r.entryPreview; track $index) {
-                  <tr data-testid="entry-line" [attr.data-role]="line.role">
-                    <td>
-                      {{ 'payroll.runs.role.' + line.role | translate }}
-                      @if (!line.accountId) {
-                        <span class="text-secondary" data-testid="entry-no-account"> · {{ 'payroll.runs.noAccount' | translate }}</span>
-                      }
-                    </td>
-                    <td class="num">{{ line.debit > 0 ? money(line.debit) : '' }}</td>
-                    <td class="num">{{ line.credit > 0 ? money(line.credit) : '' }}</td>
+            @if (isAdvance(r.kind)) {
+              <p class="text-secondary" data-testid="run-entry-advance">{{ 'payroll.runs.entryAdvance' | translate }}</p>
+            } @else {
+              <p class="text-secondary">
+                {{ (r.entryNumber ? 'payroll.runs.entryPosted' : 'payroll.runs.entryPreview') | translate: { number: r.entryNumber } }}
+              </p>
+              <bba-table data-testid="run-entry" [label]="'payroll.runs.entry' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'payroll.runs.columns.role' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.runs.columns.debit' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.runs.columns.credit' | translate }}</th>
                   </tr>
-                }
-              </tbody>
-            </bba-table>
+                </thead>
+                <tbody>
+                  @for (group of pairs(); track $index) {
+                    <tr class="pair" data-testid="entry-pair" [attr.data-balanced]="group.debit === group.credit">
+                      <th scope="colgroup">
+                        {{ pairLabel(group.costCenterId, group.businessLineId) }}
+                      </th>
+                      <td class="num">{{ money(group.debit) }}</td>
+                      <td class="num">{{ money(group.credit) }}</td>
+                    </tr>
+                    @for (line of group.lines; track $index) {
+                      <tr data-testid="entry-line" [attr.data-role]="line.role">
+                        <td class="line">
+                          {{ 'payroll.runs.role.' + line.role | translate }}
+                          @if (!line.accountId) {
+                            <span class="text-secondary" data-testid="entry-no-account"> · {{ 'payroll.runs.noAccount' | translate }}</span>
+                          }
+                        </td>
+                        <td class="num">{{ line.debit > 0 ? money(line.debit) : '' }}</td>
+                        <td class="num">{{ line.credit > 0 ? money(line.credit) : '' }}</td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </bba-table>
+            }
           </section>
         }
       }
     }
   `,
   styles: `
+    @use 'breakpoints' as bp;
     :host {
       display: flex;
       flex-direction: column;
@@ -374,6 +464,19 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     .negative {
       color: var(--danger);
     }
+    .pair th,
+    .pair td {
+      background: var(--bg-sunken);
+      font-weight: var(--font-weight-semibold);
+    }
+    .split {
+      display: block;
+    }
+    .hide-sm {
+      @include bp.down(sm) {
+        display: none;
+      }
+    }
   `
 })
 export class PayrollRunPage {
@@ -386,17 +489,27 @@ export class PayrollRunPage {
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
   private readonly files = inject(FileDownload);
+  private readonly dim = inject(DimApi);
+  private readonly closeKey = new IdempotencyKey();
   protected readonly session = inject(SessionStore);
+  /** The names of the cost centres and business lines the preview's pairs show; empty when the person may not read them. */
+  private readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly downloading = signal(false);
   private readonly opened = signal<ReadonlySet<string>>(new Set());
   protected readonly isDraft = isDraft;
+  protected readonly isAdvance = isAdvance;
+  protected readonly isClosable = isClosable;
+  protected readonly isPayable = isPayable;
 
   protected readonly run = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.run : null;
   });
+
+  /** UC-PRL-019: the entry's preview by business line and cost centre (BR-PRL-041). */
+  protected readonly pairs = computed(() => groupByPair(this.run()?.entryPreview ?? []));
 
   protected readonly totals = computed<KeyValueItem[]>(() => {
     const r = this.run();
@@ -414,24 +527,47 @@ export class PayrollRunPage {
   protected readonly approval = computed<KeyValueItem[]>(() => {
     const r = this.run();
     if (!r) return [];
-    const items: KeyValueItem[] = [
-      { label: this.t('preparedBy'), value: r.preparedByName ?? '—' },
-      { label: this.t('validatedBy'), value: `${r.validatedByName ?? '—'} · ${formatInstant(r.validatedAt)}` }
-    ];
-    if (r.approval) {
-      items.push({ label: this.t('round'), value: this.t(`roundStatus.${r.approval.status}`) });
-      if (r.approval.reason) items.push({ label: this.t('rejectedReason'), value: r.approval.reason });
-    }
-    if (r.approvedAt) items.push({ label: this.t('approvedBy'), value: `${r.approvedByName ?? '—'} · ${formatInstant(r.approvedAt)}` });
+    const at = (instant: string | null | undefined) => (instant ? ` · ${formatInstant(instant)}` : '');
+    const items: KeyValueItem[] = [{ label: this.t('preparedBy'), value: r.preparedByName ?? '—' }];
+    // An advance reads no novelty, so nobody validated one (BR-PRL-021).
+    if (r.validatedAt) items.push({ label: this.t('validatedBy'), value: `${r.validatedByName ?? '—'} · ${formatInstant(r.validatedAt)}` });
+    items.push(
+      { label: this.t('reviewedBy'), value: `${r.reviewedByName ?? '—'}${at(r.reviewedAt)}` },
+      { label: this.t('approvedBy'), value: `${r.approvedByName ?? '—'}${at(r.approvedAt)}` },
+      { label: this.t('closedBy'), value: `${r.closedByName ?? '—'}${at(r.closedAt)}` }
+    );
+    if (r.approval) items.push({ label: this.t('round'), value: this.t(`roundStatus.${r.approval.status}`) });
+    if (r.returnReason) items.push({ label: this.t('returnReason'), value: r.returnReason });
     if (r.entryNumber) items.push({ label: this.t('entryNumber'), value: r.entryNumber, mono: true });
     return items;
   });
 
   constructor() {
+    void this.loadDimensions();
     effect(() => {
       this.id();
       untracked(() => void this.reload());
     });
+  }
+
+  /** The dimension values' names for the pairs; a person without the permission sees the pairs unnamed. */
+  private async loadDimensions(): Promise<void> {
+    try {
+      this.dimensions.set(await loadDimensionOptions(this.dim));
+    } catch {
+      this.dimensions.set(NO_DIMENSIONS);
+    }
+  }
+
+  /** A pair as "centro · línea", by name; "Sin dimensión" for the lines that carry neither (the bank side). */
+  protected pairLabel(costCenterId: string | null, businessLineId: string | null): string {
+    if (!costCenterId && !businessLineId) return this.t('pairNone');
+    const name = (kind: 'cost-centers' | 'business-lines', id: string | null) => {
+      if (!id) return '—';
+      const found = this.dimensions()[kind].find((option) => option.value === id);
+      return found ? `${found.code} ${found.label}` : '—';
+    };
+    return `${name('cost-centers', costCenterId)} · ${name('business-lines', businessLineId)}`;
   }
 
   protected async reload(): Promise<void> {
@@ -446,6 +582,8 @@ export class PayrollRunPage {
   protected back(): void {
     void this.router.navigate(['/nomina/planillas']);
   }
+
+  protected voidable = isVoidable;
 
   protected tone(status: string) {
     return RUN_STATUS_TONE[status as RunStatus];
@@ -495,6 +633,7 @@ export class PayrollRunPage {
   }
 
   private done(message: string): void {
+    this.closeKey.renew();
     this.toast.success(this.translate.instant(message));
     void this.reload();
   }
@@ -530,14 +669,29 @@ export class PayrollRunPage {
       });
   }
 
-  /** UC-PRL-022: the approval posts the entry PL. */
+  /** UC-PRL-048: the accountant's validation step; the run is the version read (`If-Match`). */
+  protected review(run: PayrollRunResponse): void {
+    this.confirm
+      .confirm({
+        title: 'payroll.runs.review.title',
+        message: 'payroll.runs.review.message',
+        params: { number: run.number },
+        confirmLabel: 'payroll.runs.review.confirm',
+        icon: 'fact_check',
+        action: () => this.api.reviewPayrollRun({ path: { id: run.id }, header: this.headers(run) })
+      })
+      .subscribe((done) => {
+        if (done) this.done('payroll.runs.reviewed');
+      });
+  }
+
+  /** UC-PRL-022: the approval posts nothing; the accountant's close does. */
   protected approve(run: PayrollRunResponse): void {
     this.confirm
       .confirm({
         title: 'payroll.runs.approve.title',
         message: 'payroll.runs.approve.message',
         params: { number: run.number },
-        warning: 'payroll.runs.approve.warning',
         confirmLabel: 'payroll.runs.approve.confirm',
         icon: 'task_alt',
         action: () => this.api.approvePayrollRun({ path: { id: run.id }, header: this.headers(run) })
@@ -547,22 +701,53 @@ export class PayrollRunPage {
       });
   }
 
-  /** UC-PRL-023. */
-  protected reject(run: PayrollRunResponse): void {
+  /** Whether the person may return the run: the reviewer from `EN_REVISION`, the approver from `VALIDADA` (UC-PRL-023). */
+  protected canReturn(run: PayrollRunResponse): boolean {
+    const step = returnStep(run.status);
+    return step !== null && this.session.can(STEP_PERMISSION[step]);
+  }
+
+  /** UC-PRL-023: back to the draft with a reason. */
+  protected giveBack(run: PayrollRunResponse): void {
     this.confirm
       .confirm({
-        title: 'payroll.runs.reject.title',
-        message: 'payroll.runs.reject.message',
+        title: 'payroll.runs.return.title',
+        message: 'payroll.runs.return.message',
         params: { number: run.number },
         tone: 'warn',
-        confirmLabel: 'payroll.runs.reject.confirm',
-        icon: 'block',
-        reason: { label: 'payroll.runs.reject.reason', maxLength: 200, singleLine: true },
+        confirmLabel: 'payroll.runs.return.confirm',
+        icon: 'undo',
+        reason: { label: 'payroll.runs.return.reason', maxLength: 200, singleLine: true },
         action: (reason) => this.api.rejectPayrollRun({ path: { id: run.id }, header: this.headers(run) }, { reason: reason.trim() })
       })
       .subscribe((done) => {
-        if (done) this.done('payroll.runs.rejected');
+        if (done) this.done('payroll.runs.returnedToast');
       });
+  }
+
+  /** UC-PRL-049: the close posts the entry PL; one `Idempotency-Key` for the intention. */
+  protected close(run: PayrollRunResponse): void {
+    this.confirm
+      .confirm({
+        title: 'payroll.runs.close.title',
+        message: 'payroll.runs.close.message',
+        params: { number: run.number },
+        warning: 'payroll.runs.close.warning',
+        confirmLabel: 'payroll.runs.close.confirm',
+        icon: 'lock',
+        action: () =>
+          this.api.closePayrollRun({
+            path: { id: run.id },
+            header: { ...this.headers(run), 'Idempotency-Key': this.closeKey.current() }
+          })
+      })
+      .subscribe((done) => {
+        if (done) this.done('payroll.runs.closed');
+      });
+  }
+
+  protected transfers(run: PayrollRunResponse): boolean {
+    return hasTransfer(payMethods(run));
   }
 
   /** UC-PRL-024. */
@@ -600,7 +785,7 @@ export class PayrollRunPage {
       });
   }
 
-  /** UC-PRL-026: one entry EG pays the run's whole net from a bank account. */
+  /** UC-PRL-026: one entry EG pays the run's net from a bank account: a transfer for some, a cheque for each of the others. */
   protected pay(run: PayrollRunResponse): void {
     this.dialog
       .open(PayRunDialog, { ...dialogSize('md'), data: { run } })
@@ -633,7 +818,7 @@ export class PayrollRunPage {
     this.confirm
       .confirm({
         title: 'payroll.runs.voidPayment.title',
-        message: 'payroll.runs.voidPayment.message',
+        message: isAdvance(run.kind) ? 'payroll.runs.voidPayment.messageAdvance' : 'payroll.runs.voidPayment.message',
         params: { number: run.number },
         tone: 'warn',
         confirmLabel: 'payroll.runs.voidPayment.confirm',

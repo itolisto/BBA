@@ -1,8 +1,8 @@
 ### UC-PRL-018: List runs
 
-**Goal:** Who prepares, approves or pays payroll finds its runs.
+**Goal:** Who prepares, reviews, approves, closes or pays payroll finds its runs.
 
-**Description:** Slice 20d. Offset-paged list: number, period, kind, frequency, status (`BORRADOR`, `EN_APROBACION`, `APROBADA`, `PAGADA`, `ANULADA`, `DESCARTADA`), totals, preparer. Filters `status`, `kind`, `periodId`, `year`; default sort `-number`, then id.
+**Description:** Slice 20d. Offset-paged list: number, period, kind, frequency, status (`BORRADOR`, `EN_REVISION`, `VALIDADA`, `APROBADA`, `CERRADA`, `PAGADA`, `ANULADA`, `DESCARTADA`; `EN_APROBACION` is dropped), totals, and the people who acted: preparer, reviewer, approver and closer (T-PRL P1, R-39; built 2026-12-14; slice 20d listed the preparer only). Filters `status`, `kind`, `periodId`, `year`; default sort `-number`, then id.
 
 | Field | Value |
 |---|---|
@@ -14,6 +14,8 @@
 **Postconditions (Success):** Nothing changes.
 
 **Rules:** BR-PRL-030
+
+**Implementation Status:** Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the eight statuses and the reviewer, approver and closer. `PayrollRunService.list`; TC-PRL-021-01, TC-PRL-049-01. Web built (T-PRL P1 stage 3, 2026-12-15): the runs page filters on the eight statuses (with "Todos" to clear a filter) and opens from "Por atender" with `?estado=`.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -48,7 +50,7 @@
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PRL-018-01 | Default order and filters | Three runs | Default; `status=APROBADA` | `200` | | api |
+| TC-PRL-018-01 | Default order and filters | Three runs | Default; `status=CERRADA` | `200` | `reviewedBy`, `approvedBy`, `closedBy` on the closed run; `status=EN_APROBACION` answers `400` `QUERY_PARAM_INVALID` | api |
 | TC-PRL-018-02 | Invalid sort | none | `sort=foo` | `400` | | api |
 
 ---

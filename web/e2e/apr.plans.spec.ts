@@ -18,6 +18,12 @@ test('TC-APR-001-01 plans on screen', async ({ page }) => {
   // credit note (15d), an import file's close (16d) and a supplier's SAT payment (14a).
   await expect(plans.locator('[data-subject]')).toHaveCount(21);
   await expect(plans.locator('[data-subject="PAYROLL"]')).toContainText('Planilla de nómina');
+  // T-PRL P1 (BR-APR-001): the run's round has two steps after the submission, as the supplier's: the accountant validates it
+  // (`payroll.review`) and another person approves it (`payroll.approve`); closing and paying are payroll's own checks, not steps.
+  const payroll = plans.locator('[data-subject="PAYROLL"]');
+  await expect(payroll.locator('[data-tier="0"] li')).toHaveCount(2);
+  await expect(payroll.locator('li[data-kind="VALIDATE"]')).toContainText('payroll.review');
+  await expect(payroll.locator('li[data-kind="APPROVE"]')).toContainText('payroll.approve');
   await expect(plans.locator('[data-subject="FIXED_ASSET_MOVEMENT"]')).toContainText('Movimiento de activo fijo');
   await expect(plans.locator('[data-subject="STOCK_ADJUSTMENT"]')).toContainText('Ajuste de inventario');
   await expect(plans.locator('[data-subject="PERIOD_REOPEN"]')).toContainText('Reapertura de un período contable cerrado');

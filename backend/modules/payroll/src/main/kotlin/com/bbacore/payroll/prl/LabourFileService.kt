@@ -81,6 +81,7 @@ internal class LabourFileService(
         val values = opening.values.toMutableMap()
         // A2: the company's frequency when the body gives none.
         if (values[FileField.FREQUENCY] == null) values[FileField.FREQUENCY] = settings.get().defaultFrequency.name
+        if (values[FileField.PAYMENT_METHOD] == null) values[FileField.PAYMENT_METHOD] = PaymentMethod.TRANSFERENCIA.name // R-40
         val hire = values[FileField.HIRE_DATE] as LocalDate
         val salaryFrom = opening.salaryFrom ?: hire // A3
         val errors = mutableListOf<FieldError>()
@@ -240,7 +241,7 @@ internal class LabourFileService(
         val changed = patch.filter { (field, value) -> row.values[field] != value }
         if (changed.isEmpty()) return responseOf(row) // A1
         val merged = row.values + changed
-        val errors = shapeErrors(merged).toMutableList()
+        val errors = shapeErrors(merged, changed.keys).toMutableList()
         errors += dimensionErrors(merged, changed.keys.filter { it in DIMENSIONS })
         val salaries = salaries(id)
         val first = salaries.minOf { it.validFrom }
@@ -450,12 +451,27 @@ internal class LabourFileService(
 
     // ---- shared -------------------------------------------------------------------------------------------------------------
 
-    /** BR-PRL-019's cross-field shape: only an administrator has a fixed rest weekday. */
-    private fun shapeErrors(values: FileValues): List<FieldError> =
-        listOfNotNull(
+    /**
+     * BR-PRL-019's cross-field shape: only an administrator has a fixed rest weekday; and the frequency `MENSUAL_ANTICIPO` (BR-PRL-021,
+     * T-PRL P2) is for the scheme `SALARIO_FIJO` only, so the scheme `TURNOS` with it is refused on the field that was asked to change
+     * (both when both were, the frequency when only it was).
+     */
+    private fun shapeErrors(
+        values: FileValues,
+        changed: Set<FileField>? = null,
+    ): List<FieldError> {
+        val advanced =
+            values[FileField.FREQUENCY] == PayFrequency.MENSUAL_ANTICIPO.name && values[FileField.SCHEME] == PayScheme.TURNOS.name
+        val schemeAsked = changed != null && FileField.SCHEME in changed && FileField.FREQUENCY !in changed
+        return listOfNotNull(
             FieldError(FileField.REST_WEEKDAY.json, FieldErrorCode.NOT_ALLOWED_VALUE)
                 .takeIf { values[FileField.SCHEME] == PayScheme.TURNOS.name && values[FileField.REST_WEEKDAY] != null },
+            FieldError(
+                if (schemeAsked) FileField.SCHEME.json else FileField.FREQUENCY.json,
+                FieldErrorCode.NOT_ALLOWED_VALUE,
+            ).takeIf { advanced },
         )
+    }
 
     /** The dimension values among [fields] that are not active values of the company, read shared until the commit (BR-PRL-031). */
     private fun dimensionErrors(
@@ -633,6 +649,7 @@ internal class LabourFileService(
             costCentreId = row.values[FileField.COST_CENTRE] as UUID?,
             businessLineId = row.values[FileField.BUSINESS_LINE] as UUID?,
             projectId = row.values[FileField.PROJECT] as UUID?,
+            paymentMethod = PaymentMethod.valueOf(row.values[FileField.PAYMENT_METHOD] as String),
             status = row.status,
             salaryInForce = salaries.firstOrNull { it.validFrom <= today }?.monthlySalary,
             salaries = salaries,
@@ -735,7 +752,7 @@ internal class LabourFileService(
         const val COLUMNS =
             "f.id, f.employee_id, f.employee_code, f.scheme, f.frequency, f.position, f.hire_date, f.termination_date, " +
                 "f.termination_reason, f.work_centre, f.activity, f.igss_number, f.rest_weekday, f.branch_id, f.cost_centre_id, " +
-                "f.business_line_id, f.project_id, f.status, f.version, f.created_at, f.created_by, f.updated_at, f.updated_by"
+                "f.business_line_id, f.project_id, f.payment_method, f.status, f.version, f.created_at, f.created_by, f.updated_at, f.updated_by"
 
         private val ACCENTS = mapOf('á' to 'a', 'é' to 'e', 'í' to 'i', 'ó' to 'o', 'ú' to 'u', 'ü' to 'u')
 

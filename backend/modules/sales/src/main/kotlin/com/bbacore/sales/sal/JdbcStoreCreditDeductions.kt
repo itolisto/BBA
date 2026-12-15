@@ -57,6 +57,9 @@ internal class JdbcStoreCreditDeductions(
                         "WHERE s.tenant_id = :tenant AND c.employee_code = ANY(:codes) AND c.segment = 'SOCIO' " +
                         "AND s.condition = 'CREDITO' AND s.status = 'EMITIDA' AND s.fel_status = 'CERTIFICADO' " +
                         "AND p.first_period_end <= :end AND s.sale_date < :end " +
+                        // Slice A2 (BR-SAL-048): an invoice the monthly batch to RR.HH. has lines for is collected by the batch.
+                        "AND NOT EXISTS (SELECT 1 FROM store_credit_batch_line bl WHERE bl.tenant_id = s.tenant_id " +
+                        "AND bl.sale_id = s.id) " +
                         "AND NOT EXISTS (SELECT 1 FROM sale_payroll_deduction d WHERE d.tenant_id = s.tenant_id AND d.sale_id = s.id " +
                         "AND d.released_at IS NULL AND d.period_end >= :end) " +
                         "ORDER BY c.employee_code, s.sale_date, s.number, s.id",

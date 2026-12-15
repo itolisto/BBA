@@ -267,6 +267,7 @@ export class FilePage {
       { label: this.t('fields.hireDate'), value: formatDate(f.hireDate) },
       { label: this.t('fields.workCentre'), value: this.t(`workCentre.${f.workCentre}`) },
       { label: this.t('fields.activity'), value: this.t(`activity.${f.activity}`) },
+      { label: this.t('fields.paymentMethod'), value: this.t(`paymentMethods.${f.paymentMethod}`) },
       { label: this.t('fields.igssNumber'), value: f.igssNumber ?? '—', mono: !!f.igssNumber },
       {
         label: this.t('fields.salaryInForce'),

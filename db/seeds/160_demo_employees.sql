@@ -3,7 +3,8 @@
 -- Demo employees of the first company (slice 14b stage 4, UC-SUP-010..015, BR-SUP-023; provenance: README.md). Invented names, CUIs
 -- and bank accounts: never a real person's (V231's payroll roster is real people and is not copied). Their bank details are set
 -- by the accountant (contador@), so the first is verified by the finance manager (finanzas@), as the guard requires (another
--- person than who set them); the second waits for verification; the third has none and is inactive, with its reason. Their codes
+-- person than who set them); the second waits for verification; the third has none and is inactive, with its reason; the fourth
+-- (T-PRL P2, for the labour file A-0002 of 170) is verified like the first. Their codes
 -- come from the company's EMP series like any other (BR-NUM-002). Idempotent: an employee whose CUI exists is left as it is, and no
 -- number is taken for it.
 
@@ -30,7 +31,8 @@ BEGIN
     -- name, cui, nit, bank name, account type, account number, final state
     ('Colaborador demo 1', '1000000000101', '9000011', 'Banco Demo', 'MONETARIA', '0001000101', 'VERIFICADO', 1),
     ('Colaborador demo 2', '1000000000202', NULL, 'Banco Demo', 'AHORRO', '0002000202', 'POR_VERIFICAR', 2),
-    ('Colaborador demo 3', '1000000000303', NULL, NULL, NULL, NULL, 'INACTIVO', 3)
+    ('Colaborador demo 3', '1000000000303', NULL, NULL, NULL, NULL, 'INACTIVO', 3),
+    ('Colaborador demo 4', '1000000000404', NULL, 'Banco Demo', 'MONETARIA', '0004000404', 'VERIFICADO', 4)
   ) AS v (name, cui, nit, bank_name, account_type, account_number, final_state, ord) ORDER BY ord
   LOOP
     CONTINUE WHEN EXISTS (SELECT 1 FROM employee WHERE tenant_id = t AND cui = e.cui);

@@ -122,11 +122,12 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
         assertEquals(7, json.read<List<String>>("$supplier.segregation").size)
 
         // A payment: one step for any amount (BR-PAY-017).
-        // Slice 20d: a payroll run, one step by a holder of `payroll.approve` for any amount (BR-PRL-030); its preparer and the editors
-        // (the period's validator) barred.
+        // Slice 20d, T-PRL P1: a payroll run, a review by a holder of `payroll.review` then an approval by a holder of `payroll.approve`,
+        // for any amount (BR-PRL-030); its preparer and the editors (the period's validator) barred from both.
         val payroll = "$.items[8]"
         assertEquals(listOf(null), json.read<List<Int?>>("$payroll.tiers[*].upTo"))
-        assertEquals(listOf("payroll.approve"), json.read<List<String>>("$payroll.tiers[0].steps[0].permissions"))
+        assertEquals(listOf("VALIDATE", "APPROVE"), json.read<List<String>>("$payroll.tiers[0].steps[*].kind"))
+        assertEquals(listOf("payroll.review", "payroll.approve"), json.read<List<String>>("$payroll.tiers[0].steps[*].permissions[0]"))
         assertEquals(listOf("payroll.prepare"), json.read<List<String>>("$payroll.submitPermissions"))
         assertEquals(listOf("APPROVE"), json.read<List<String>>("$.items[11].tiers[0].steps[*].kind"))
         assertEquals(listOf("payment.approve"), json.read<List<String>>("$.items[11].tiers[0].steps[0].permissions"))

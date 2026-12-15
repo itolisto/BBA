@@ -76,6 +76,16 @@ describe('the words of an audit event', () => {
     for (const verb of ['create', 'update', 'discard', 'submit', 'approve', 'reject']) {
       expect(actionText(`store_credit_matrix.${verb}`).key).toBe(`audit.action.store_credit_matrix.${verb}`);
     }
+    // Slice A2: the batch's three actions and a reconciliation are named, their records by the kind (no number in the summary).
+    for (const action of [
+      'store_credit_batch.emit',
+      'store_credit_batch.return',
+      'store_credit_batch.apply',
+      'sale_store_credit.reconcile'
+    ]) {
+      expect(actionText(action).key).toBe(`audit.action.${action}`);
+    }
+    expect(recordText('store_credit_batch', {}).key).toBe('audit.entity.store_credit_batch');
     expect(actionText('billing_bill.discard').key).toBe('audit.action.billing_bill.discard');
     expect(recordText('receipt', { number: 'REC-2026-000001' })).toEqual({
       key: 'audit.record.receiptNumber',

@@ -136,6 +136,23 @@ describe('the XLSX reader (slice 17-rest, UC-INT-002)', () => {
     expect((await readXlsx(await zip(big), 256 * 1024)).rows[0][0]).toHaveLength(64 * 1024);
   });
 
+  it('reads the sheet named by the caller, and refuses a workbook without it', async () => {
+    const parts = workbook('<row r="1"><c r="A1" t="inlineStr"><is><t>primera</t></is></c></row>');
+    parts['xl/workbook.xml'] =
+      `<?xml version="1.0"?><workbook xmlns="${NS}" xmlns:r="${REL}"><sheets><sheet name="DTE" sheetId="1" r:id="rId7"/><sheet name="PLANILLA" sheetId="2" r:id="rId8"/></sheets></workbook>`;
+    parts['xl/_rels/workbook.xml.rels'] =
+      `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId7" Type="x" Target="worksheets/hoja.xml"/><Relationship Id="rId8" Type="x" Target="worksheets/otra.xml"/></Relationships>`;
+    parts['xl/worksheets/otra.xml'] =
+      `<?xml version="1.0"?><worksheet xmlns="${NS}"><sheetData><row r="9"><c r="B9" t="inlineStr"><is><t>Código SAP</t></is></c><c r="H9"><v>1500.5</v></c></row></sheetData></worksheet>`;
+    const bytes = await zip(parts);
+    expect((await readXlsx(bytes)).rows[0]).toEqual(['primera']);
+    const named = await readXlsx(bytes, undefined, 'PLANILLA');
+    expect(named.rows[8][1]).toBe('Código SAP');
+    expect(named.rows[8][7]).toBe('1500.5');
+    expect(await problemOf(readXlsx(bytes, undefined, 'planilla'))).toBe('NO_SHEET');
+    expect(await problemOf(readXlsx(bytes, undefined, 'CEDULA'))).toBe('NO_SHEET');
+  });
+
   it('converts numbers to plain decimal text without a float', () => {
     expect(plainDecimal('112000')).toBe('112000');
     expect(plainDecimal('1120.50')).toBe('1120.5');

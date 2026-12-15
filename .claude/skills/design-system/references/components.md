@@ -298,6 +298,14 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Budget version | `EN_APROBACION` (one round open, its lines fixed, BR-REP-015) | warning | En aprobación (UC-REP-010, UC-REP-011) |
 | Budget version | `APROBADA` (the year's version in force, BR-REP-017) | success | Aprobada (UC-REP-010, UC-REP-011) |
 | Budget version | `REEMPLAZADA` (a later version was approved) | neutral | Reemplazada (UC-REP-010, UC-REP-011) |
+| Payroll run | `BORRADOR` | info | Borrador (UC-PRL-018) |
+| Payroll run | `EN_REVISION` (waits for the accountant's review, T-PRL P1) | warning | En revisión (UC-PRL-048) |
+| Payroll run | `VALIDADA` (reviewed, waits for its authorization) | warning | Validada (UC-PRL-022) |
+| Payroll run | `APROBADA` (authorized, waits for its close) | success | Autorizada (UC-PRL-022, UC-PRL-049) |
+| Payroll run | `CERRADA` (closed, its entry PL posted, waits for its payment) | success | Cerrada (UC-PRL-049) |
+| Payroll run | `PAGADA` | success | Pagada (UC-PRL-026) |
+| Payroll run | `ANULADA` | danger | Anulada (UC-PRL-025) |
+| Payroll run | `DESCARTADA` | neutral | Descartada (UC-PRL-024) |
 | Budget version | `DESCARTADA` (a draft set aside, terminal, UC-REP-023) | neutral | Descartada (UC-REP-010, UC-REP-011) |
 | Budget cell | `SIN_PRESUPUESTO` (nothing authorized and something spent, BR-REP-028) | danger | Sin presupuesto (UC-REP-016) |
 | Budget cell | `SOBREGIRADO` (available below 0) | danger | Sobregirado (UC-REP-016) |
@@ -316,6 +324,9 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Store-credit matrix version | `DESCARTADA` (a draft set aside, terminal, UC-CLI-032) | neutral | Descartada (UC-CLI-026, UC-CLI-031) |
 | Store-credit plan (V270 build, slice A1) | `PROGRAMADA` (its schedule is computed) | info | Programada (UC-SAL-049) |
 | Store-credit plan | `SOUVENIRS_PENDIENTES` (its Souvenirs have no instalment plan yet, BR-SAL-046) | warning | Souvenirs pendientes (UC-SAL-049) |
+| Store-credit batch (V270 build, slice A2) | `EMITIDA` (sent to RR.HH., waiting for its return and its application, BR-SAL-048) | warning | Emitida (UC-SAL-051, UC-SAL-052) |
+| Store-credit batch | `APLICADA` (the return applied: one receipt per associate) | success | Aplicada (UC-SAL-051, UC-SAL-052) |
+| Store-credit hold (V270 build, slice A2) | each reason of a held invoice: `OTHER`, `OUTSIDE_PAYMENT`, `CHANGED`, `NO_MATRIX`, `OUT_OF_RANGE`, `THIRD_PURCHASE` (BR-SAL-047) | warning | Se cobra con cobros ordinarios, Pago fuera de la planilla, Factura modificada, Sin matriz vigente, Compra fuera de la matriz, Tercera compra (UC-SAL-050, UC-SAL-058) |
 | Pre-invoice (batch billing, slice 21a) | `BORRADOR` (waiting for its review) | warning | Borrador (UC-BIL-006, UC-BIL-013) |
 | Pre-invoice | `REVISADA` | info | Revisada (UC-BIL-006, UC-BIL-013) |
 | Pre-invoice | `EMITIDA` (its sale issued, slice 21b) | success | Emitida (UC-BIL-006, UC-BIL-013) |

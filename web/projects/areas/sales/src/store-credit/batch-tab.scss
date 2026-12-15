@@ -1,0 +1,96 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.select {
+  display: block;
+  max-width: 14rem;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--space-4);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.note {
+  margin: 0 0 var(--space-3);
+}
+.subheading {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+.pending {
+  margin-top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.problems {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  color: var(--danger);
+}
+.form-error {
+  margin: var(--space-3) 0 0;
+  color: var(--danger);
+}
+.holds > summary {
+  cursor: pointer;
+  font-weight: var(--font-weight-semibold);
+  margin-bottom: var(--space-3);
+}
+.link {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+.strong {
+  font-weight: var(--font-weight-semibold);
+}
+.sub {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+.num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.short {
+  color: var(--danger);
+  font-weight: var(--font-weight-semibold);
+}
+.actions {
+  text-align: end;
+}
+.hide-xs {
+  @include bp.down(xs) {
+    display: none;
+  }
+}
+.hide-sm {
+  @include bp.down(sm) {
+    display: none;
+  }
+}

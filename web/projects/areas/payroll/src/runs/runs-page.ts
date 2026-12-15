@@ -72,12 +72,14 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         [label]="'payroll.runs.filters.status' | translate"
         [control]="statusControl"
         [options]="statusOptions"
+        [emptyLabel]="'payroll.runs.filters.all' | translate"
       />
       <bba-select
         data-testid="filter-kind"
         [label]="'payroll.runs.filters.kind' | translate"
         [control]="kindControl"
         [options]="kindOptions"
+        [emptyLabel]="'payroll.runs.filters.all' | translate"
       />
     </bba-filters-bar>
 

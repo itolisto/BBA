@@ -402,7 +402,9 @@
         "STOCK_TRANSFER_APPROVAL": "Traslados por autorizar",
         "STOCK_ADJUSTMENT_APPROVAL": "Ajustes de inventario por autorizar",
         "PAYROLL_NOVELTIES_TO_VALIDATE": "Períodos de nómina con novedades por validar",
-        "PAYROLL_RUN_APPROVAL": "Planillas por aprobar",
+        "PAYROLL_RUN_REVIEW": "Planillas por revisar",
+        "PAYROLL_RUN_APPROVAL": "Planillas por autorizar",
+        "PAYROLL_RUN_TO_CLOSE": "Planillas por cerrar",
         "PAYROLL_RUN_TO_PAY": "Planillas por pagar",
         "CASH_CLOSE_REVIEW": "Cierres de caja por revisar",
         "BILLING_TO_REVIEW": "Pre-facturas por revisar",
@@ -532,7 +534,7 @@
         "SALE_NOTE": "Notas de crédito de venta por aprobar",
         "IMPORT_CLOSE": "Cierres de importación por aprobar",
         "STORE_CREDIT_MATRIX": "Matrices de cuotas por aprobar",
-        "PAYROLL": "Planillas en aprobación"
+        "PAYROLL": "Planillas por revisar y autorizar"
       },
       "openedSince": "La más antigua desde el {{date}}",
       "reopenUntil": "Reabierto hasta el {{date}}",

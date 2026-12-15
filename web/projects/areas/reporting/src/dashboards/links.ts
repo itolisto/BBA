@@ -56,14 +56,18 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/activos-fijos/movimientos', { estado: 'PENDIENTE' });
     case 'STOCK_ADJUSTMENT_APPROVAL':
       return link('/inventario/ajustes', { estado: 'PENDIENTE' });
-    // Slice 20d (UC-PRL-016, UC-PRL-022): the periods to validate and the runs to approve.
+    // Slice 20d (UC-PRL-016, UC-PRL-022): the periods to validate; T-PRL P1 (UC-REP-004, BR-PRL-037): the runs to review, to authorize
+    // (`VALIDADA`), to close (`APROBADA`) and to pay (`CERRADA`), each on "Elaboración de nómina" filtered on its status.
     case 'PAYROLL_NOVELTIES_TO_VALIDATE':
       return link('/nomina/asistencia');
+    case 'PAYROLL_RUN_REVIEW':
+      return link('/nomina/planillas', { estado: 'EN_REVISION' });
     case 'PAYROLL_RUN_APPROVAL':
-      return link('/nomina/planillas', { estado: 'EN_APROBACION' });
-    // Slice 20e (UC-PRL-026): the approved runs waiting for their payment.
-    case 'PAYROLL_RUN_TO_PAY':
+      return link('/nomina/planillas', { estado: 'VALIDADA' });
+    case 'PAYROLL_RUN_TO_CLOSE':
       return link('/nomina/planillas', { estado: 'APROBADA' });
+    case 'PAYROLL_RUN_TO_PAY':
+      return link('/nomina/planillas', { estado: 'CERRADA' });
     case 'CASH_CLOSE_REVIEW':
       return link('/ventas/caja/sesiones', { estado: 'EN_REVISION' });
     case 'BILLING_TO_REVIEW':
@@ -153,8 +157,9 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
       return link('/reportes/aprobacion-presupuestaria', { estado: 'EN_APROBACION' });
     case 'STOCK_ADJUSTMENT':
       return link('/inventario/ajustes', { estado: 'PENDIENTE' });
+    // The count covers both steps of the run's round (review and authorization): the tray of the runs waiting for the person.
     case 'PAYROLL':
-      return link('/nomina/planillas', { estado: 'EN_APROBACION' });
+      return link('/nomina/autorizaciones');
     // Slice 15c: "Notas de cargo y abono", its tray "Por aprobar".
     case 'CUSTOMER_NOTE':
       return link('/ventas/notas-de-cargo-y-abono', { estado: 'PENDIENTE' });

@@ -979,7 +979,7 @@
             "type" : "array"
           },
           "subjectType" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE" ],
             "type" : "string"
           },
           "submitPermissions" : {
@@ -1010,7 +1010,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE" ],
             "type" : "string"
           }
         },
@@ -1424,94 +1424,6 @@
           }
         },
         "required" : [ "items", "page" ],
-        "type" : "object"
-      },
-      "AvailabilityCell" : {
-        "description" : "UC-REP-040: the cell asked",
-        "properties" : {
-          "accountId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "businessLineId" : {
-            "description" : "Null is \"Sin asignar\"",
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
-          },
-          "costCenterId" : {
-            "description" : "Null is \"Sin asignar\"",
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
-          }
-        },
-        "required" : [ "accountId" ],
-        "type" : "object"
-      },
-      "AvailabilityItem" : {
-        "description" : "UC-REP-040: one cell's figures in the month (BR-REP-028), and what an amount would do to them",
-        "properties" : {
-          "accountBudgeted" : {
-            "description" : "True when a cell of the version in force names the account; no figure at all when the year has no version",
-            "type" : "boolean"
-          },
-          "actual" : {
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "amount" : {
-            "description" : "The amount asked, cents; null when none",
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "authorized" : {
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "available" : {
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "availableAfter" : {
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "cell" : {
-            "$ref" : "#/components/schemas/AvailabilityCell"
-          },
-          "committed" : {
-            "description" : "The reservations that count, the document's own left out (BR-REP-033)",
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "counted" : {
-            "description" : "What the amount adds: 0 when the document is posted, else the amount; null with no amount",
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "state" : {
-            "description" : "BR-REP-028; null on the credit side",
-            "enum" : [ "SIN_PRESUPUESTO", "SOBREGIRADO", "SIN_ASIGNACION", "AGOTADO", "ALERTA", "DISPONIBLE" ],
-            "type" : [ "string", "null" ]
-          },
-          "stateAfter" : {
-            "enum" : [ "SIN_PRESUPUESTO", "SOBREGIRADO", "SIN_ASIGNACION", "AGOTADO", "ALERTA", "DISPONIBLE" ],
-            "type" : [ "string", "null" ]
-          },
-          "usedAfterBp" : {
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "usedBp" : {
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "warning" : {
-            "description" : "OVERDRAWN when Disponible would go below zero, else THRESHOLD at or above the year's threshold (BR-REP-034)",
-            "enum" : [ "OVERDRAWN", "THRESHOLD" ],
-            "type" : [ "string", "null" ]
-          }
-        },
-        "required" : [ "accountBudgeted", "cell" ],
         "type" : "object"
       },
       "BalanceCheckSection" : {
@@ -2217,6 +2129,19 @@
         "required" : [ "open", "openBefore" ],
         "type" : "object"
       },
+      "BatchBankAccount" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
       "BatchBillCount" : {
         "properties" : {
           "count" : {
@@ -2270,6 +2195,20 @@
           }
         },
         "required" : [ "code", "reason", "status" ],
+        "type" : "object"
+      },
+      "BatchPeriod" : {
+        "properties" : {
+          "end" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "start" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "end", "start" ],
         "type" : "object"
       },
       "BatchPrice" : {
@@ -3459,36 +3398,6 @@
         "required" : [ "annual", "versionNumber" ],
         "type" : "object"
       },
-      "BudgetAvailabilityResponse" : {
-        "description" : "UC-REP-040: the available budget of 1 to 50 cells in a month",
-        "properties" : {
-          "items" : {
-            "items" : {
-              "$ref" : "#/components/schemas/AvailabilityItem"
-            },
-            "type" : "array"
-          },
-          "month" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "thresholdPercent" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "versionNumber" : {
-            "description" : "Null when the year has no version in force",
-            "format" : "int32",
-            "type" : [ "integer", "null" ]
-          },
-          "year" : {
-            "format" : "int32",
-            "type" : "integer"
-          }
-        },
-        "required" : [ "items", "month", "thresholdPercent", "year" ],
-        "type" : "object"
-      },
       "BudgetCellInForce" : {
         "description" : "UC-REP-010: one cell of an account in the version in force",
         "properties" : {
@@ -3523,65 +3432,6 @@
           }
         },
         "required" : [ "annual", "months" ],
-        "type" : "object"
-      },
-      "BudgetCellItem" : {
-        "description" : "A draft line's cell (UC-PUR-033)",
-        "properties" : {
-          "cell" : {
-            "$ref" : "#/components/schemas/BudgetCellView"
-          },
-          "id" : {
-            "description" : "The product (`INVENTARIO`) or the account the line names",
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "kind" : {
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
-            "type" : "string"
-          }
-        },
-        "required" : [ "cell", "id", "kind" ],
-        "type" : "object"
-      },
-      "BudgetCellView" : {
-        "description" : "The account and dimensions a line posts, or will post, to (BR-PUR-027): an empty one is \"Sin asignar\". The account is null on an `INVENTARIO` line whose item names none, on an `IMPORTACION` line and on a late cost, and on a line of an order saved before B3 that names none",
-        "properties" : {
-          "account" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/CellAccountRef"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "businessLine" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/CellDimensionRef"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "costCenter" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/CellDimensionRef"
-            }, {
-              "type" : "null"
-            } ]
-          }
-        },
-        "type" : "object"
-      },
-      "BudgetCellsResponse" : {
-        "description" : "UC-PUR-033: the cells of the asked lines, in the order asked",
-        "properties" : {
-          "items" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetCellItem"
-            },
-            "type" : "array"
-          }
-        },
-        "required" : [ "items" ],
         "type" : "object"
       },
       "BudgetDimensionRef" : {
@@ -3831,7 +3681,7 @@
             "type" : "integer"
           },
           "committed" : {
-            "description" : "The reservations that count (BR-REP-033); 0 on the credit side and where none exists",
+            "description" : "The open reservations (slice B3); 0 until they exist",
             "format" : "int64",
             "type" : "integer"
           },
@@ -3926,54 +3776,6 @@
           }
         },
         "required" : [ "annual", "months" ],
-        "type" : "object"
-      },
-      "BudgetLineManagerResponse" : {
-        "description" : "UC-REP-031: one business line and the users who manage it",
-        "properties" : {
-          "businessLine" : {
-            "$ref" : "#/components/schemas/BudgetDimensionRef"
-          },
-          "managers" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetPersonRef"
-            },
-            "type" : "array"
-          }
-        },
-        "required" : [ "businessLine", "managers" ],
-        "type" : "object"
-      },
-      "BudgetLineManagersRequest" : {
-        "description" : "UC-REP-031: the whole set of managers of one business line",
-        "properties" : {
-          "businessLineId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "userIds" : {
-            "description" : "Active users of the company; empty removes every manager of the line",
-            "items" : {
-              "format" : "uuid",
-              "type" : "string"
-            },
-            "type" : "array"
-          }
-        },
-        "required" : [ "businessLineId", "userIds" ],
-        "type" : "object"
-      },
-      "BudgetLineManagersResponse" : {
-        "description" : "UC-REP-031: every business line with its managers",
-        "properties" : {
-          "items" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetLineManagerResponse"
-            },
-            "type" : "array"
-          }
-        },
-        "required" : [ "items" ],
         "type" : "object"
       },
       "BudgetLineRequest" : {
@@ -4154,78 +3956,6 @@
         "required" : [ "reason" ],
         "type" : "object"
       },
-      "BudgetReservationResponse" : {
-        "description" : "UC-REP-041, UC-REP-042, UC-REP-043: a budget reservation",
-        "properties" : {
-          "amount" : {
-            "description" : "Cents",
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "cell" : {
-            "$ref" : "#/components/schemas/ReservationCell"
-          },
-          "counted" : {
-            "description" : "Cents that count as Comprometido now: 0 when released or settled; an order's amount less its invoices' base",
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "createdAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "createdBy" : {
-            "$ref" : "#/components/schemas/BudgetPersonRef"
-          },
-          "document" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/ReservationDocument"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "month" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "reference" : {
-            "type" : "string"
-          },
-          "releasedAt" : {
-            "format" : "date-time",
-            "type" : [ "string", "null" ]
-          },
-          "releasedBy" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/BudgetPersonRef"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "settled" : {
-            "description" : "Its document is posted and not voided, or its order is FACTURADA (BR-REP-033)",
-            "type" : "boolean"
-          },
-          "status" : {
-            "description" : "PENDIENTE or LIBERADA",
-            "type" : "string"
-          },
-          "version" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "year" : {
-            "format" : "int32",
-            "type" : "integer"
-          }
-        },
-        "required" : [ "amount", "cell", "counted", "createdAt", "createdBy", "id", "month", "reference", "settled", "status", "version", "year" ],
-        "type" : "object"
-      },
       "BudgetRoundResponse" : {
         "description" : "UC-REP-011: one approval round of the version",
         "properties" : {
@@ -4263,187 +3993,6 @@
           }
         },
         "required" : [ "id", "number", "status", "stepCount" ],
-        "type" : "object"
-      },
-      "BudgetSegmentItem" : {
-        "description" : "UC-REP-032: one segment of the year",
-        "properties" : {
-          "createdAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "createdBy" : {
-            "$ref" : "#/components/schemas/BudgetPersonRef"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "kind" : {
-            "enum" : [ "INICIAL", "AJUSTE" ],
-            "type" : "string"
-          },
-          "lineCount" : {
-            "description" : "How many cells it names",
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "number" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "scope" : {
-            "type" : "string"
-          },
-          "status" : {
-            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "DESCARTADA" ],
-            "type" : "string"
-          },
-          "version" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "year" : {
-            "format" : "int32",
-            "type" : "integer"
-          }
-        },
-        "required" : [ "createdAt", "createdBy", "id", "kind", "lineCount", "number", "scope", "status", "version", "year" ],
-        "type" : "object"
-      },
-      "BudgetSegmentLineResponse" : {
-        "description" : "UC-REP-033: one cell of a segment, what was in force when it was saved and what it sends",
-        "properties" : {
-          "account" : {
-            "$ref" : "#/components/schemas/BudgetLineAccount"
-          },
-          "after" : {
-            "$ref" : "#/components/schemas/BudgetLineAmounts",
-            "description" : "The amounts the segment sends"
-          },
-          "before" : {
-            "$ref" : "#/components/schemas/BudgetLineAmounts",
-            "description" : "The amounts in force when the line was saved (zeros for a new cell)"
-          },
-          "businessLine" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/BudgetDimensionRef"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "costCenter" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/BudgetDimensionRef"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        },
-        "required" : [ "account", "after", "before", "id" ],
-        "type" : "object"
-      },
-      "BudgetSegmentListResponse" : {
-        "description" : "UC-REP-032: a year's segments, by number descending",
-        "properties" : {
-          "items" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetSegmentItem"
-            },
-            "type" : "array"
-          },
-          "year" : {
-            "format" : "int32",
-            "type" : "integer"
-          }
-        },
-        "required" : [ "items", "year" ],
-        "type" : "object"
-      },
-      "BudgetSegmentResponse" : {
-        "description" : "UC-REP-033: a segment",
-        "properties" : {
-          "basedOn" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/BudgetVersionRef"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "closedMonths" : {
-            "items" : {
-              "description" : "A month of the year whose period is closed, 1 to 12",
-              "format" : "int32",
-              "type" : "integer"
-            },
-            "type" : "array"
-          },
-          "createdAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "createdBy" : {
-            "$ref" : "#/components/schemas/BudgetPersonRef"
-          },
-          "editors" : {
-            "description" : "Whoever saved it: none of them approves or rejects it (BR-REP-031)",
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetPersonRef"
-            },
-            "type" : "array"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "kind" : {
-            "enum" : [ "INICIAL", "AJUSTE" ],
-            "type" : "string"
-          },
-          "lines" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetSegmentLineResponse"
-            },
-            "type" : "array"
-          },
-          "mergedVersion" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/BudgetVersionRef"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "number" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "rounds" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetRoundResponse"
-            },
-            "type" : "array"
-          },
-          "scope" : {
-            "type" : "string"
-          },
-          "status" : {
-            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "DESCARTADA" ],
-            "type" : "string"
-          },
-          "version" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "year" : {
-            "format" : "int32",
-            "type" : "integer"
-          }
-        },
-        "required" : [ "closedMonths", "createdAt", "createdBy", "editors", "id", "kind", "lines", "number", "rounds", "scope", "status", "version", "year" ],
         "type" : "object"
       },
       "BudgetThresholdChange" : {
@@ -7053,43 +6602,6 @@
         "required" : [ "cashier", "id", "number" ],
         "type" : "object"
       },
-      "CellAccountRef" : {
-        "description" : "The account a line names or posts to",
-        "properties" : {
-          "code" : {
-            "type" : "string"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "name" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "code", "id", "name" ],
-        "type" : "object"
-      },
-      "CellDimensionRef" : {
-        "description" : "A cost centre or business line of a line's cell",
-        "properties" : {
-          "active" : {
-            "type" : "boolean"
-          },
-          "code" : {
-            "type" : "string"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "name" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "active", "code", "id", "name" ],
-        "type" : "object"
-      },
       "CheckSummary" : {
         "properties" : {
           "blocking" : {
@@ -8552,68 +8064,6 @@
           }
         },
         "required" : [ "contractedHours", "reliefHours", "verifiedHours" ],
-        "type" : "object"
-      },
-      "CreateBudgetReservationRequest" : {
-        "description" : "UC-REP-042: reserve an amount on a cell",
-        "properties" : {
-          "amount" : {
-            "description" : "Cents, 1 to 3 000 000 000 000",
-            "example" : 150000,
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "cell" : {
-            "$ref" : "#/components/schemas/ReservationCellRequest"
-          },
-          "document" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/ReservationDocumentRequest"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "month" : {
-            "description" : "1 to 12",
-            "example" : 12,
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "reference" : {
-            "description" : "1 to 80 characters, unique in the year without case",
-            "example" : "OC-2026-000041",
-            "type" : "string"
-          },
-          "year" : {
-            "description" : "From the current fiscal year -3 to +5, with a version in force",
-            "example" : 2026,
-            "format" : "int32",
-            "type" : "integer"
-          }
-        },
-        "required" : [ "amount", "cell", "month", "reference", "year" ],
-        "type" : "object"
-      },
-      "CreateBudgetSegmentRequest" : {
-        "description" : "UC-REP-034: create a segment",
-        "properties" : {
-          "kind" : {
-            "enum" : [ "INICIAL", "AJUSTE" ],
-            "type" : "string"
-          },
-          "scope" : {
-            "description" : "What the segment covers, 1 to 300 characters",
-            "example" : "Línea Seguridad: gastos de operación",
-            "type" : "string"
-          },
-          "year" : {
-            "description" : "From the current fiscal year -3 to +5",
-            "example" : 2027,
-            "format" : "int32",
-            "type" : "integer"
-          }
-        },
-        "required" : [ "kind", "scope", "year" ],
         "type" : "object"
       },
       "CreateBudgetVersionRequest" : {
@@ -15596,10 +15046,6 @@
             "format" : "int64",
             "type" : "integer"
           },
-          "cell" : {
-            "$ref" : "#/components/schemas/BudgetCellView",
-            "description" : "The account and dimensions the line posts, or will post, to (BR-PUR-027): a posted invoice's are its entry line's"
-          },
           "currency" : {
             "enum" : [ "GTQ", "USD" ],
             "type" : "string"
@@ -15660,7 +15106,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "authorizedExcess", "base", "baseQuantity", "cell", "currency", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice", "vat" ],
+        "required" : [ "amount", "authorizedExcess", "base", "baseQuantity", "currency", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice", "vat" ],
         "type" : "object"
       },
       "InvoiceOrderRef" : {
@@ -16645,7 +16091,7 @@
             "type" : "string"
           },
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : "string"
           },
           "hireDate" : {
@@ -16720,7 +16166,7 @@
             "type" : [ "string", "null" ]
           },
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : [ "string", "null" ]
           },
           "hireDate" : {
@@ -16728,6 +16174,11 @@
             "type" : [ "string", "null" ]
           },
           "igssNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "paymentMethod" : {
+            "description" : "`TRANSFERENCIA` or `CHEQUE`; never null",
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
             "type" : [ "string", "null" ]
           },
           "position" : {
@@ -16778,7 +16229,7 @@
             "type" : "string"
           },
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : [ "string", "null" ]
           },
           "hireDate" : {
@@ -16792,6 +16243,11 @@
             "description" : "Cents a month, 1 to 100 000 000",
             "format" : "int64",
             "type" : "integer"
+          },
+          "paymentMethod" : {
+            "description" : "`TRANSFERENCIA` (the default) or `CHEQUE`",
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : [ "string", "null" ]
           },
           "position" : {
             "type" : "string"
@@ -16854,7 +16310,7 @@
             "type" : "string"
           },
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : "string"
           },
           "hireDate" : {
@@ -16867,6 +16323,11 @@
           },
           "igssNumber" : {
             "type" : [ "string", "null" ]
+          },
+          "paymentMethod" : {
+            "description" : "How the employee is paid, read when a run is paid (UC-PRL-026)",
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : "string"
           },
           "position" : {
             "type" : "string"
@@ -16934,7 +16395,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "activity", "branchId", "createdAt", "employee", "employeeCode", "frequency", "hireDate", "id", "position", "postAssignments", "salaries", "scheme", "status", "updatedAt", "vacation", "version", "workCentre" ],
+        "required" : [ "activity", "branchId", "createdAt", "employee", "employeeCode", "frequency", "hireDate", "id", "paymentMethod", "position", "postAssignments", "salaries", "scheme", "status", "updatedAt", "vacation", "version", "workCentre" ],
         "type" : "object"
       },
       "LastPurchaseRef" : {
@@ -17651,21 +17112,6 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/BookItemResponse"
-            },
-            "type" : "array"
-          },
-          "page" : {
-            "$ref" : "#/components/schemas/PageInfo"
-          }
-        },
-        "required" : [ "items", "page" ],
-        "type" : "object"
-      },
-      "ListResponseBudgetReservationResponse" : {
-        "properties" : {
-          "items" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetReservationResponse"
             },
             "type" : "array"
           },
@@ -19985,17 +19431,6 @@
       "OpenOrderLineView" : {
         "description" : "A line of an order open for invoicing, with what is still pending (UC-PUR-010)",
         "properties" : {
-          "account" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/CellAccountRef"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "cell" : {
-            "$ref" : "#/components/schemas/BudgetCellView",
-            "description" : "The account and dimensions the line will post to (BR-PUR-027)"
-          },
           "description" : {
             "type" : [ "string", "null" ]
           },
@@ -20054,7 +19489,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "cell", "factor", "heldQuantity", "invoicedQuantity", "kind", "lineNo", "pendingAmount", "pendingQuantity", "presentation", "quantity", "unitPrice" ],
+        "required" : [ "factor", "heldQuantity", "invoicedQuantity", "kind", "lineNo", "pendingAmount", "pendingQuantity", "presentation", "quantity", "unitPrice" ],
         "type" : "object"
       },
       "OpenOrderView" : {
@@ -20062,13 +19497,6 @@
         "properties" : {
           "branch" : {
             "$ref" : "#/components/schemas/OrderDimensionRef"
-          },
-          "businessLine" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/OrderDimensionRef"
-            }, {
-              "type" : "null"
-            } ]
           },
           "id" : {
             "format" : "uuid",
@@ -20387,13 +19815,6 @@
       "OrderLineView" : {
         "description" : "A line of the order (UC-PUR-002)",
         "properties" : {
-          "account" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/CellAccountRef"
-            }, {
-              "type" : "null"
-            } ]
-          },
           "amount" : {
             "description" : "Cents: quantity x unit price / 1000, rounded half up",
             "format" : "int64",
@@ -20408,10 +19829,6 @@
             "description" : "Thousandths of the base unit: quantity x factor",
             "format" : "int64",
             "type" : "integer"
-          },
-          "cell" : {
-            "$ref" : "#/components/schemas/BudgetCellView",
-            "description" : "The account and dimensions the line posts, or will post, to (BR-PUR-027)"
           },
           "description" : {
             "type" : [ "string", "null" ]
@@ -20461,7 +19878,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "authorizedExcess", "baseQuantity", "cell", "factor", "heldQuantity", "invoicedQuantity", "kind", "lineNo", "presentation", "quantity", "unitPrice" ],
+        "required" : [ "amount", "authorizedExcess", "baseQuantity", "factor", "heldQuantity", "invoicedQuantity", "kind", "lineNo", "presentation", "quantity", "unitPrice" ],
         "type" : "object"
       },
       "OrderPerson" : {
@@ -20504,13 +19921,6 @@
       "OrderRevisionLineView" : {
         "description" : "A line of a revision as proposed: an order line kept, changed, or new",
         "properties" : {
-          "account" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/CellAccountRef"
-            }, {
-              "type" : "null"
-            } ]
-          },
           "amount" : {
             "format" : "int64",
             "type" : "integer"
@@ -20524,10 +19934,6 @@
             "description" : "The order's line at the proposal, null for a new line: its base quantity",
             "format" : "int64",
             "type" : [ "integer", "null" ]
-          },
-          "cell" : {
-            "$ref" : "#/components/schemas/BudgetCellView",
-            "description" : "The account and dimensions the line posts, or will post, to (BR-PUR-027)"
           },
           "description" : {
             "type" : [ "string", "null" ]
@@ -20570,7 +19976,7 @@
             "type" : [ "integer", "null" ]
           }
         },
-        "required" : [ "amount", "baseQuantity", "cell", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice" ],
+        "required" : [ "amount", "baseQuantity", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice" ],
         "type" : "object"
       },
       "OrderRevisionView" : {
@@ -21198,6 +20604,27 @@
         "required" : [ "accountNumber", "active", "bankName", "id", "name" ],
         "type" : "object"
       },
+      "PaymentChequeResponse" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "employeeCode", "employeeId", "number" ],
+        "type" : "object"
+      },
       "PaymentInvoiceRef" : {
         "description" : "An invoice a payment pays, as it stands now",
         "properties" : {
@@ -21478,6 +20905,106 @@
         "required" : [ "excludedPrefixes", "version" ],
         "type" : "object"
       },
+      "PayrollBatchItem" : {
+        "properties" : {
+          "bankAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BatchBankAccount"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "chequeCount" : {
+            "description" : "Employees paid by cheque",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "chequeTotal" : {
+            "description" : "Cents: what is paid by cheque",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "entryNumber" : {
+            "description" : "The payment's entry EG; null while the run waits",
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
+            "type" : "string"
+          },
+          "netTotal" : {
+            "description" : "Cents: the run's net",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "period" : {
+            "$ref" : "#/components/schemas/BatchPeriod"
+          },
+          "plEntryNumber" : {
+            "description" : "The run's own entry PL",
+            "type" : [ "string", "null" ]
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "type" : "string"
+          },
+          "transferCount" : {
+            "description" : "Employees paid by transfer",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "transferReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "transferTotal" : {
+            "description" : "Cents: what is paid by one bank transfer",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "chequeCount", "chequeTotal", "kind", "netTotal", "number", "period", "runId", "status", "transferCount", "transferTotal" ],
+        "type" : "object"
+      },
+      "PayrollBatchListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PayrollBatchItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "PayrollChequeRequest" : {
+        "properties" : {
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "employeeId", "number" ],
+        "type" : "object"
+      },
       "PayrollFigures" : {
         "properties" : {
           "absence" : {
@@ -21745,12 +21272,21 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "cheques" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PayrollChequeRequest"
+            },
+            "type" : "array"
+          },
           "date" : {
             "format" : "date",
             "type" : "string"
+          },
+          "transferReference" : {
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "bankAccountId", "date" ],
+        "required" : [ "bankAccountId", "cheques", "date" ],
         "type" : "object"
       },
       "PayrollPeriodAttendanceResponse" : {
@@ -21914,6 +21450,15 @@
             "enum" : [ "FULL", "FIRST_HALF", "SECOND_HALF" ],
             "type" : [ "string", "null" ]
           },
+          "approvedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "closedBy" : {
+            "description" : "The closer (UC-PRL-049); null before the close",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "deductions" : {
             "description" : "Cents: the worker's IGSS, the ISR and the store deductions",
             "format" : "int64",
@@ -21932,7 +21477,7 @@
             "type" : [ "string", "null" ]
           },
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : "string"
           },
           "gross" : {
@@ -21945,7 +21490,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
             "type" : "string"
           },
           "lineCount" : {
@@ -21991,12 +21536,17 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "reviewedBy" : {
+            "description" : "The reviewer (UC-PRL-048); null before the review",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "stale" : {
             "description" : "A draft whose period was reopened or validated again since it was computed: recompute it (BR-PRL-030)",
             "type" : "boolean"
           },
           "status" : {
-            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
             "type" : "string"
           },
           "version" : {
@@ -22050,11 +21600,11 @@
             "type" : [ "array", "null" ]
           },
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
             "type" : "string"
           },
           "periodId" : {
@@ -22067,6 +21617,11 @@
       },
       "PayrollRunResponse" : {
         "properties" : {
+          "advanceRunId" : {
+            "description" : "The advance a month's settlement nets (BR-PRL-021); null for every other run",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "aguinaldoPart" : {
             "description" : "Which part of the aguinaldo the run pays; null on every other kind (BR-PRL-036)",
             "enum" : [ "FULL", "FIRST_HALF", "SECOND_HALF" ],
@@ -22088,6 +21643,18 @@
             "type" : [ "string", "null" ]
           },
           "approvedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "closedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "closedBy" : {
+            "description" : "The closer and the time of the close (UC-PRL-049), who posted the entry",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "closedByName" : {
             "type" : [ "string", "null" ]
           },
           "deductions" : {
@@ -22122,7 +21689,7 @@
             "type" : "array"
           },
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : "string"
           },
           "gross" : {
@@ -22134,7 +21701,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
             "type" : "string"
           },
           "lineCount" : {
@@ -22192,21 +21759,37 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "returnReason" : {
+            "description" : "The reason of the last return to draft (BR-PRL-030), kept after the run is sent again; null when never returned",
+            "type" : [ "string", "null" ]
+          },
+          "reviewedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "reviewedBy" : {
+            "description" : "The reviewer and the time of the review (UC-PRL-048); cleared by a return",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reviewedByName" : {
+            "type" : [ "string", "null" ]
+          },
           "stale" : {
             "type" : "boolean"
           },
           "status" : {
-            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
             "type" : "string"
           },
           "validatedAt" : {
             "format" : "date-time",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "validatedBy" : {
-            "description" : "Who validated the period's novedades this computation rests on",
+            "description" : "Who validated the period's novedades this computation rests on; null for an `ANTICIPO`, which reads none",
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "validatedByName" : {
             "type" : [ "string", "null" ]
@@ -22227,19 +21810,11 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "deductions", "employeeCount", "employees", "employerCost", "entryPreview", "frequency", "gross", "id", "kind", "lineCount", "net", "number", "payments", "pendingKeys", "periodEnd", "periodId", "periodKind", "periodMonth", "periodStart", "preparedBy", "provisions", "stale", "status", "validatedAt", "validatedBy", "version" ],
+        "required" : [ "deductions", "employeeCount", "employees", "employerCost", "entryPreview", "frequency", "gross", "id", "kind", "lineCount", "net", "number", "payments", "pendingKeys", "periodEnd", "periodId", "periodKind", "periodMonth", "periodStart", "preparedBy", "provisions", "stale", "status", "version" ],
         "type" : "object"
       },
       "PayrollSettingsRequest" : {
         "properties" : {
-          "aguinaldoBp" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "bono14Bp" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
           "defaultFrequency" : {
             "enum" : [ "QUINCENAL", "MENSUAL" ],
             "type" : "string"
@@ -22247,40 +21822,19 @@
           "hourDivisor" : {
             "format" : "int32",
             "type" : "integer"
-          },
-          "severanceBp" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "vacationBp" : {
-            "format" : "int32",
-            "type" : "integer"
           }
         },
-        "required" : [ "aguinaldoBp", "bono14Bp", "defaultFrequency", "hourDivisor", "severanceBp", "vacationBp" ],
+        "required" : [ "defaultFrequency", "hourDivisor" ],
         "type" : "object"
       },
       "PayrollSettingsResponse" : {
         "properties" : {
-          "aguinaldoBp" : {
-            "description" : "Provision rates in basis points of the period's salary (BR-PRL-029)",
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "bono14Bp" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
           "defaultFrequency" : {
             "enum" : [ "QUINCENAL", "MENSUAL" ],
             "type" : "string"
           },
           "hourDivisor" : {
             "description" : "Hours a monthly salary is divided by for the hourly rate (BR-PRL-025)",
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "severanceBp" : {
             "format" : "int32",
             "type" : "integer"
           },
@@ -22292,27 +21846,23 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
-          "vacationBp" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
           "version" : {
             "description" : "0 while the company never changed its settings (the defaults)",
             "format" : "int64",
             "type" : "integer"
           }
         },
-        "required" : [ "aguinaldoBp", "bono14Bp", "defaultFrequency", "hourDivisor", "severanceBp", "vacationBp", "version" ],
+        "required" : [ "defaultFrequency", "hourDivisor", "version" ],
         "type" : "object"
       },
       "PayslipsResponse" : {
         "properties" : {
           "frequency" : {
-            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
             "type" : "string"
           },
           "number" : {
@@ -22345,7 +21895,7 @@
             "type" : "string"
           },
           "status" : {
-            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
             "type" : "string"
           }
         },
@@ -22395,7 +21945,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "EXPENSE_REPORT_APPROVAL", "BUDGET_APPROVAL", "BUDGET_SEGMENT_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_APPROVAL", "PAYROLL_RUN_TO_PAY", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
+            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "EXPENSE_REPORT_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_REVIEW", "PAYROLL_RUN_APPROVAL", "PAYROLL_RUN_TO_CLOSE", "PAYROLL_RUN_TO_PAY", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
             "type" : "string"
           },
           "since" : {
@@ -24672,11 +24222,6 @@
       "PurchaseOrderLineRequest" : {
         "description" : "A line of the draft's body",
         "properties" : {
-          "accountId" : {
-            "description" : "Required for `GASTO` and `ACTIVO_FIJO`, refused for `INVENTARIO` (BR-PUR-026): an account the invoice would accept",
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
-          },
           "description" : {
             "description" : "Required for `ACTIVO_FIJO` and `GASTO`",
             "maxLength" : 200,
@@ -24726,11 +24271,6 @@
           "branchId" : {
             "format" : "uuid",
             "type" : "string"
-          },
-          "businessLineId" : {
-            "description" : "An active business line, optional (BR-PUR-026)",
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
           },
           "costCenterId" : {
             "format" : "uuid",
@@ -24784,13 +24324,6 @@
           },
           "branch" : {
             "$ref" : "#/components/schemas/OrderDimensionRef"
-          },
-          "businessLine" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/OrderDimensionRef"
-            }, {
-              "type" : "null"
-            } ]
           },
           "cancelReason" : {
             "type" : [ "string", "null" ]
@@ -24930,11 +24463,6 @@
       "PurchaseOrderRevisionLineRequest" : {
         "description" : "A line of a revision's body: an existing line (`lineNo`, `quantity`, `unitPrice`) or a new one (no `lineNo`)",
         "properties" : {
-          "accountId" : {
-            "description" : "A new `GASTO` or `ACTIVO_FIJO` line's account, required (BR-PUR-026); refused on an `INVENTARIO` line",
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
-          },
           "description" : {
             "description" : "A new ACTIVO_FIJO or GASTO line's description",
             "maxLength" : 200,
@@ -26913,83 +26441,6 @@
         "required" : [ "year" ],
         "type" : "object"
       },
-      "ReservationCell" : {
-        "description" : "UC-REP-041: a reservation's cell, each part named",
-        "properties" : {
-          "account" : {
-            "$ref" : "#/components/schemas/BudgetExecutionAccount"
-          },
-          "businessLine" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/BudgetDimensionRef"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "costCenter" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/BudgetDimensionRef"
-            }, {
-              "type" : "null"
-            } ]
-          }
-        },
-        "required" : [ "account" ],
-        "type" : "object"
-      },
-      "ReservationCellRequest" : {
-        "description" : "UC-REP-042: the cell",
-        "properties" : {
-          "accountId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "businessLineId" : {
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
-          },
-          "costCenterId" : {
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
-          }
-        },
-        "required" : [ "accountId" ],
-        "type" : "object"
-      },
-      "ReservationDocument" : {
-        "description" : "UC-REP-041: the document a reservation is for",
-        "properties" : {
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "number" : {
-            "description" : "Its number; null when the document no longer exists (a draft deleted)",
-            "type" : [ "string", "null" ]
-          },
-          "type" : {
-            "description" : "SUPPLIER_INVOICE, EXPENSE_REPORT, PETTY_CASH_VOUCHER or PURCHASE_ORDER",
-            "type" : "string"
-          }
-        },
-        "required" : [ "id", "type" ],
-        "type" : "object"
-      },
-      "ReservationDocumentRequest" : {
-        "description" : "UC-REP-042: the document a reservation names",
-        "properties" : {
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "type" : {
-            "enum" : [ "SUPPLIER_INVOICE", "EXPENSE_REPORT", "PETTY_CASH_VOUCHER", "PURCHASE_ORDER" ],
-            "type" : "string"
-          }
-        },
-        "required" : [ "id", "type" ],
-        "type" : "object"
-      },
       "ResultByDimensionRow" : {
         "description" : "One value's columns (UC-REP-002, BR-REP-005); `value` null is \"Sin asignar\"",
         "properties" : {
@@ -27274,15 +26725,28 @@
             "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED", "WITHDRAWN" ],
             "type" : "string"
           },
+          "stepCount" : {
+            "description" : "1 for a round closed before V270, 2 for the rounds opened since (validation, then approval)",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "submittedBy" : {
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
           "submittedByName" : {
             "type" : [ "string", "null" ]
+          },
+          "validatedBy" : {
+            "description" : "Who validated the round (its reviewer, UC-PRL-048); null before",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "validatedByName" : {
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "number", "roundId", "status" ],
+        "required" : [ "number", "roundId", "status", "stepCount" ],
         "type" : "object"
       },
       "RunEmployeeChoice" : {
@@ -27298,6 +26762,10 @@
       },
       "RunEmployeeResponse" : {
         "properties" : {
+          "chequeNumber" : {
+            "description" : "The number of the employee's cheque once the run is paid by cheque; null otherwise",
+            "type" : [ "string", "null" ]
+          },
           "deductions" : {
             "format" : "int64",
             "type" : "integer"
@@ -27327,6 +26795,11 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "paymentMethod" : {
+            "description" : "How the employee is paid: the file's method until the run is paid, then the method of its live payment",
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : "string"
+          },
           "position" : {
             "type" : "string"
           },
@@ -27335,7 +26808,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "deductions", "employeeCode", "fileId", "gross", "lines", "net", "position", "salaryChanged" ],
+        "required" : [ "deductions", "employeeCode", "fileId", "gross", "lines", "net", "paymentMethod", "position", "salaryChanged" ],
         "type" : "object"
       },
       "RunLineResponse" : {
@@ -27366,7 +26839,7 @@
       "RunPaymentResponse" : {
         "properties" : {
           "amount" : {
-            "description" : "Cents: the run's whole net",
+            "description" : "Cents: the run's whole net, the transfer plus the cheques",
             "format" : "int64",
             "type" : "integer"
           },
@@ -27376,6 +26849,13 @@
           },
           "bankAccountName" : {
             "type" : [ "string", "null" ]
+          },
+          "cheques" : {
+            "description" : "One cheque for each employee paid by cheque, by employee code",
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentChequeResponse"
+            },
+            "type" : "array"
           },
           "entryId" : {
             "format" : "uuid",
@@ -27407,6 +26887,15 @@
             "enum" : [ "PAGADO", "ANULADO" ],
             "type" : "string"
           },
+          "transferAmount" : {
+            "description" : "Cents paid by one bank transfer: the net of the employees paid by transfer",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "transferReference" : {
+            "description" : "The transfer's bank reference; null when nobody is paid by transfer",
+            "type" : [ "string", "null" ]
+          },
           "voidReason" : {
             "type" : [ "string", "null" ]
           },
@@ -27422,7 +26911,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "amount", "bankAccountId", "entryId", "id", "paymentDate", "recordedAt", "recordedBy", "status" ],
+        "required" : [ "amount", "bankAccountId", "cheques", "entryId", "id", "paymentDate", "recordedAt", "recordedBy", "status", "transferAmount" ],
         "type" : "object"
       },
       "SalaryBookEmployee" : {
@@ -27494,7 +26983,7 @@
             "type" : "string"
           },
           "runKind" : {
-            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
             "type" : "string"
           },
           "runNumber" : {
@@ -30976,6 +30465,669 @@
         "required" : [ "cells", "product", "quantity" ],
         "type" : "object"
       },
+      "StoreCreditApplyRequest" : {
+        "properties" : {
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "payDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "received" : {
+            "description" : "Cents received; equal to the return's total",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reference" : {
+            "description" : "RR.HH.'s one bank reference, claimed once by the batch",
+            "type" : "string"
+          }
+        },
+        "required" : [ "bankAccountId", "payDate", "received", "reference" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchAssociate" : {
+        "description" : "An associate's part of a month's batch (UC-SAL-050)",
+        "properties" : {
+          "arrears" : {
+            "description" : "The part of the total that fell due before the month",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "customerCode" : {
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "description" : "The associate's SAP code (the customer's employee code)",
+            "type" : [ "string", "null" ]
+          },
+          "groceries" : {
+            "description" : "Abarrotes due, cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "lineCount" : {
+            "description" : "How many instalments make the total",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "souvenirs" : {
+            "description" : "Souvenirs due, cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "arrears", "customerCode", "customerId", "groceries", "legalName", "lineCount", "souvenirs", "total" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchAssociateDetail" : {
+        "description" : "One associate of a batch: what was sent, what RR.HH. returned and how it was allocated (UC-SAL-052, UC-SAL-055)",
+        "properties" : {
+          "customerCode" : {
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditBatchLineView"
+            },
+            "type" : "array"
+          },
+          "returnedGroceries" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "returnedSouvenirs" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "sentGroceries" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sentSouvenirs" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "shortfall" : {
+            "description" : "Sent less returned, per group added: what stays as arrears",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "customerCode", "customerId", "legalName", "lines", "sentGroceries", "sentSouvenirs" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchHold" : {
+        "description" : "An invoice, or its Souvenirs, held out of the batch (BR-SAL-047)",
+        "properties" : {
+          "customerCode" : {
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "liftable" : {
+            "description" : "Whether UC-SAL-057 can lift it",
+            "type" : "boolean"
+          },
+          "part" : {
+            "description" : "`WHOLE` or `SOUVENIRS`",
+            "type" : "string"
+          },
+          "planVersion" : {
+            "description" : "The plan's version, the `If-Match` of UC-SAL-057",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reasons" : {
+            "items" : {
+              "enum" : [ "OTHER", "OUTSIDE_PAYMENT", "CHANGED", "NO_MATRIX", "OUT_OF_RANGE", "THIRD_PURCHASE" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "saleNumber" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "customerCode", "customerId", "liftable", "part", "planVersion", "reasons", "saleId", "saleNumber" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchItem" : {
+        "description" : "A batch in a list (UC-SAL-051)",
+        "properties" : {
+          "appliedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "appliedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "associateCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "emittedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "emittedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "received" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "status" : {
+            "enum" : [ "EMITIDA", "APLICADA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "associateCount", "emittedAt", "emittedBy", "id", "lineCount", "month", "status", "total", "version" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchLineView" : {
+        "properties" : {
+          "allocated" : {
+            "description" : "What the application paid on it once applied; before, what the loaded return would pay on it",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "dueMonth" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "group" : {
+            "type" : "string"
+          },
+          "instalment" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "ofInstalments" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "saleNumber" : {
+            "type" : "string"
+          },
+          "scheduled" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "allocated", "amount", "dueMonth", "group", "instalment", "lineNo", "ofInstalments", "saleId", "saleNumber", "scheduled" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditBatchItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchPreviewResponse" : {
+        "description" : "UC-SAL-050: what the month's batch is, or would be",
+        "properties" : {
+          "associates" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditBatchAssociate"
+            },
+            "type" : "array"
+          },
+          "batch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/StoreCreditBatchRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "canEmit" : {
+            "description" : "Whether an emission would be accepted now",
+            "type" : "boolean"
+          },
+          "holds" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditBatchHold"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/StoreCreditBatchTotals"
+          }
+        },
+        "required" : [ "associates", "canEmit", "holds", "month", "totals" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchReceiptView" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "receiptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "customerId", "number", "receiptId", "status" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchRef" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "EMITIDA", "APLICADA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "status" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchResponse" : {
+        "description" : "UC-SAL-052: a batch with its associates, its return and its receipts",
+        "properties" : {
+          "appliedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "appliedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "associateCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "associates" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditBatchAssociateDetail"
+            },
+            "type" : "array"
+          },
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "emittedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "emittedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "payDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "receipts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditBatchReceiptView"
+            },
+            "type" : "array"
+          },
+          "received" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "returnTotal" : {
+            "description" : "The sum of the return rows loaded, null while none is",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "status" : {
+            "enum" : [ "EMITIDA", "APLICADA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "associateCount", "associates", "emittedAt", "emittedBy", "id", "lineCount", "month", "receipts", "status", "total", "version" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchTotals" : {
+        "properties" : {
+          "associates" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "groceries" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "souvenirs" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "associates", "groceries", "souvenirs", "total" ],
+        "type" : "object"
+      },
+      "StoreCreditEmitRequest" : {
+        "properties" : {
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "example" : "2026-12",
+            "type" : "string"
+          }
+        },
+        "required" : [ "month" ],
+        "type" : "object"
+      },
+      "StoreCreditLedgerLine" : {
+        "properties" : {
+          "group" : {
+            "type" : "string"
+          },
+          "instalment" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "left" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "ofInstalments" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "paid" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "scheduled" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "group", "instalment", "left", "month", "ofInstalments", "paid", "scheduled" ],
+        "type" : "object"
+      },
+      "StoreCreditLedgerPayment" : {
+        "description" : "A payment applied by a batch: one receipt of an application",
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "batchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "batchMonth" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "group" : {
+            "type" : "string"
+          },
+          "receiptDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "receiptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "receiptNumber" : {
+            "type" : "string"
+          },
+          "receiptStatus" : {
+            "type" : "string"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "saleNumber" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "batchId", "batchMonth", "group", "receiptDate", "receiptId", "receiptNumber", "receiptStatus", "saleId", "saleNumber" ],
+        "type" : "object"
+      },
+      "StoreCreditLedgerPlan" : {
+        "description" : "A purchase of the ledger, labelled as V270's 'Compra' (BR-SAL-049)",
+        "properties" : {
+          "groceries" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "held" : {
+            "description" : "Whether the invoice is held out of the batch, with its reasons",
+            "items" : {
+              "enum" : [ "OTHER", "OUTSIDE_PAYMENT", "CHANGED", "NO_MATRIX", "OUT_OF_RANGE", "THIRD_PURCHASE" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "instalments" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditLedgerLine"
+            },
+            "type" : "array"
+          },
+          "other" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "purchase" : {
+            "description" : "`PRIMERA`, `SEGUNDA`, `NUMBER` (the turn is 3 or more) or `PLAZO_ANTERIOR` (no turn); none for Abarrotes only",
+            "type" : [ "string", "null" ]
+          },
+          "saleDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "saleNumber" : {
+            "type" : "string"
+          },
+          "souvenirs" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "turn" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "groceries", "held", "lines", "other", "saleDate", "saleId", "saleNumber", "souvenirs" ],
+        "type" : "object"
+      },
+      "StoreCreditLedgerResponse" : {
+        "description" : "UC-SAL-058: an associate's plans and payments, Abarrotes and Souvenirs apart",
+        "properties" : {
+          "customerCode" : {
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`, the month the due figures are cut at",
+            "type" : "string"
+          },
+          "payments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditLedgerPayment"
+            },
+            "type" : "array"
+          },
+          "plans" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditLedgerPlan"
+            },
+            "type" : "array"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/StoreCreditLedgerTotals"
+          }
+        },
+        "required" : [ "customerCode", "customerId", "legalName", "month", "payments", "plans", "totals" ],
+        "type" : "object"
+      },
+      "StoreCreditLedgerTotals" : {
+        "properties" : {
+          "groceriesDue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "groceriesPaid" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "groceriesScheduled" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "souvenirsDue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "souvenirsPaid" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "souvenirsScheduled" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "groceriesDue", "groceriesPaid", "groceriesScheduled", "souvenirsDue", "souvenirsPaid", "souvenirsScheduled" ],
+        "type" : "object"
+      },
       "StoreCreditPlanCustomer" : {
         "properties" : {
           "code" : {
@@ -31150,6 +31302,106 @@
           }
         },
         "required" : [ "groceriesDue", "pending", "plans", "souvenirsDue" ],
+        "type" : "object"
+      },
+      "StoreCreditReconcileRequest" : {
+        "properties" : {
+          "groceriesOutside" : {
+            "description" : "With the first two: Abarrotes settled outside the batch, cents",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "instalments" : {
+            "description" : "With the last two: the Souvenirs instalments, 1 to 120",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "kind" : {
+            "description" : "`OUTSIDE_PAYMENT`, `CHANGED`, `OUT_OF_RANGE` or `THIRD_PURCHASE`",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "souvenirsOutside" : {
+            "description" : "With the first two: Souvenirs settled outside the batch, cents",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "kind", "reason" ],
+        "type" : "object"
+      },
+      "StoreCreditReconcileResponse" : {
+        "properties" : {
+          "groceriesOutside" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "instalments" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "planVersion" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "saleNumber" : {
+            "type" : "string"
+          },
+          "souvenirsOutside" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "kind", "planVersion", "saleId", "saleNumber" ],
+        "type" : "object"
+      },
+      "StoreCreditReturnRequest" : {
+        "properties" : {
+          "batch" : {
+            "description" : "The workbook's batch id (cell L7); a different one is refused",
+            "type" : [ "string", "null" ]
+          },
+          "period" : {
+            "description" : "The workbook's period `YYYY-MM` (cell D5); a different one is refused",
+            "type" : [ "string", "null" ]
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditReturnRequestRow"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "rows" ],
+        "type" : "object"
+      },
+      "StoreCreditReturnRequestRow" : {
+        "properties" : {
+          "groceries" : {
+            "description" : "Abarrotes returned, cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sap" : {
+            "description" : "The associate's SAP code (column B of the workbook)",
+            "type" : "string"
+          },
+          "souvenirs" : {
+            "description" : "Souvenirs returned, cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "groceries", "sap", "souvenirs" ],
         "type" : "object"
       },
       "StoreCreditScheduleLine" : {
@@ -33280,7 +33532,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -37211,568 +37463,6 @@
         },
         "summary" : "UC-BIL-003: Cancel a pending extra service, with a reason",
         "tags" : [ "BIL" ]
-      }
-    },
-    "/api/v1/budget-availability" : {
-      "get" : {
-        "operationId" : "getBudgetAvailability",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "year",
-          "required" : true,
-          "schema" : {
-            "type" : "integer"
-          }
-        }, {
-          "in" : "query",
-          "name" : "month",
-          "required" : true,
-          "schema" : {
-            "type" : "integer"
-          }
-        }, {
-          "description" : "`accountId:costCenterId:businessLineId:amount`, 1 to 50 times; an empty part is \"Sin asignar\" or no amount",
-          "in" : "query",
-          "name" : "cell",
-          "required" : true,
-          "schema" : {
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
-          }
-        }, {
-          "description" : "With documentId: SUPPLIER_INVOICE, EXPENSE_REPORT, PETTY_CASH_VOUCHER or PURCHASE_ORDER",
-          "in" : "query",
-          "name" : "documentType"
-        }, {
-          "in" : "query",
-          "name" : "documentId",
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BudgetAvailabilityResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-REP-040: The available budget of 1 to 50 cells in a month, and the warning an amount would raise",
-        "tags" : [ "REP" ]
-      }
-    },
-    "/api/v1/budget-line-managers" : {
-      "get" : {
-        "operationId" : "listBudgetLineManagers",
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BudgetLineManagersResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-REP-047: The business lines and their budget managers",
-        "tags" : [ "REP" ]
-      },
-      "put" : {
-        "operationId" : "setBudgetLineManagers",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/BudgetLineManagersRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BudgetLineManagerResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-REP-031: Assign and remove the managers of a business line",
-        "tags" : [ "REP" ]
-      }
-    },
-    "/api/v1/budget-reservations" : {
-      "get" : {
-        "operationId" : "listBudgetReservations",
-        "parameters" : [ {
-          "description" : "The fiscal year; the current one when absent",
-          "in" : "query",
-          "name" : "year",
-          "schema" : {
-            "type" : "integer"
-          }
-        }, {
-          "description" : "1 to 12",
-          "in" : "query",
-          "name" : "month",
-          "schema" : {
-            "type" : "integer"
-          }
-        }, {
-          "description" : "PENDIENTE or LIBERADA",
-          "in" : "query",
-          "name" : "status",
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "description" : "SUPPLIER_INVOICE, EXPENSE_REPORT, PETTY_CASH_VOUCHER or PURCHASE_ORDER",
-          "in" : "query",
-          "name" : "documentType",
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "documentId",
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "`createdAt` (default, descending), `month`, `amount`, `reference`; `-` for descending",
-          "in" : "query",
-          "name" : "sort",
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ListResponseBudgetReservationResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-REP-041: A year's budget reservations",
-        "tags" : [ "REP" ]
-      },
-      "post" : {
-        "operationId" : "createBudgetReservation",
-        "parameters" : [ {
-          "description" : "A UUID chosen by the client for this attempt",
-          "in" : "header",
-          "name" : "Idempotency-Key",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/CreateBudgetReservationRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "201" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BudgetReservationResponse"
-                }
-              }
-            },
-            "description" : "The reservation created",
-            "headers" : {
-              "ETag" : {
-                "schema" : {
-                  "type" : "string"
-                },
-                "style" : "simple"
-              },
-              "Location" : {
-                "schema" : {
-                  "type" : "string"
-                },
-                "style" : "simple"
-              }
-            }
-          }
-        },
-        "summary" : "UC-REP-042: Reserve an amount on a budget cell",
-        "tags" : [ "REP" ]
-      }
-    },
-    "/api/v1/budget-reservations/{id}/release" : {
-      "post" : {
-        "operationId" : "releaseBudgetReservation",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "The version the client read, quoted: `\"1\"`",
-          "in" : "header",
-          "name" : "If-Match",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BudgetReservationResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-REP-043: Release a budget reservation (its creator, or a holder of budget.approve)",
-        "tags" : [ "REP" ]
-      }
-    },
-    "/api/v1/budget-segments" : {
-      "get" : {
-        "operationId" : "listBudgetSegments",
-        "parameters" : [ {
-          "description" : "The fiscal year; the current one when absent",
-          "in" : "query",
-          "name" : "year",
-          "schema" : {
-            "type" : "integer"
-          }
-        }, {
-          "description" : "BORRADOR, EN_APROBACION, APROBADA or DESCARTADA",
-          "in" : "query",
-          "name" : "status",
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BudgetSegmentListResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-REP-032: A year's budget segments, by status",
-        "tags" : [ "REP" ]
-      },
-      "post" : {
-        "operationId" : "createBudgetSegment",
-        "parameters" : [ {
-          "description" : "A UUID chosen by the client for this attempt",
-          "in" : "header",
-          "name" : "Idempotency-Key",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/CreateBudgetSegmentRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "201" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BudgetSegmentResponse"
-                }
-              }
-            },
-            "description" : "The segment created",
-            "headers" : {
-              "ETag" : {
-                "schema" : {
-                  "type" : "string"
-                },
-                "style" : "simple"
-              },
-              "Location" : {
-                "schema" : {
-                  "type" : "string"
-                },
-                "style" : "simple"
-              }
-            }
-          }
-        },
-        "summary" : "UC-REP-034: Create a budget segment (initial, or an increase or decrease)",
-        "tags" : [ "REP" ]
-      }
-    },
-    "/api/v1/budget-segments/{id}" : {
-      "get" : {
-        "operationId" : "getBudgetSegment",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BudgetSegmentResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-REP-033: See a budget segment",
-        "tags" : [ "REP" ]
-      }
-    },
-    "/api/v1/budget-segments/{id}/approve" : {
-      "post" : {
-        "operationId" : "approveBudgetSegment",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "The version the client read, quoted: `\"1\"`",
-          "in" : "header",
-          "name" : "If-Match",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BudgetSegmentResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-REP-037: Approve a budget segment, merged into a new version in force (never by its editors)",
-        "tags" : [ "REP" ]
-      }
-    },
-    "/api/v1/budget-segments/{id}/discard" : {
-      "post" : {
-        "operationId" : "discardBudgetSegment",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "The version the client read, quoted: `\"1\"`",
-          "in" : "header",
-          "name" : "If-Match",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BudgetSegmentResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-REP-039: Discard a budget segment draft (its creator, or a holder of budget.approve)",
-        "tags" : [ "REP" ]
-      }
-    },
-    "/api/v1/budget-segments/{id}/lines" : {
-      "put" : {
-        "operationId" : "replaceBudgetSegmentLines",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "The version the client read, quoted: `\"1\"`",
-          "in" : "header",
-          "name" : "If-Match",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/BudgetLinesRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BudgetSegmentResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-REP-035: Change a segment's cells",
-        "tags" : [ "REP" ]
-      }
-    },
-    "/api/v1/budget-segments/{id}/reject" : {
-      "post" : {
-        "operationId" : "rejectBudgetSegment",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "The version the client read, quoted: `\"1\"`",
-          "in" : "header",
-          "name" : "If-Match",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/BudgetRejectRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BudgetSegmentResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-REP-038: Return a budget segment to its editors with a reason",
-        "tags" : [ "REP" ]
-      }
-    },
-    "/api/v1/budget-segments/{id}/submit" : {
-      "post" : {
-        "operationId" : "submitBudgetSegment",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "The version the client read, quoted: `\"1\"`",
-          "in" : "header",
-          "name" : "If-Match",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BudgetSegmentResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-REP-036: Send a budget segment for approval (one of its editors)",
-        "tags" : [ "REP" ]
       }
     },
     "/api/v1/budget-versions" : {
@@ -46342,6 +46032,76 @@
         "tags" : [ "SAL" ]
       }
     },
+    "/api/v1/payroll/batches" : {
+      "get" : {
+        "operationId" : "listPayrollBatches",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "APROBADA", "CERRADA", "PAGADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "items" : {
+              "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "year",
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`number` or `periodStart`, `-` for descending; default `-number`, then id",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollBatchListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-050: Lotes de nómina (payroll.pay or payroll.read)",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/contribution-payments" : {
       "get" : {
         "operationId" : "listPayrollContributions",
@@ -46603,7 +46363,7 @@
           "name" : "frequency",
           "schema" : {
             "items" : {
-              "enum" : [ "QUINCENAL", "MENSUAL" ],
+              "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
               "type" : "string"
             },
             "type" : "array"
@@ -47492,7 +47252,7 @@
           "name" : "status",
           "schema" : {
             "items" : {
-              "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+              "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
               "type" : "string"
             },
             "type" : "array"
@@ -47502,7 +47262,7 @@
           "name" : "kind",
           "schema" : {
             "items" : {
-              "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+              "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14", "ANTICIPO" ],
               "type" : "string"
             },
             "type" : "array"
@@ -47671,7 +47431,59 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-PRL-022: Approve a payroll run, which posts its entry PL",
+        "summary" : "UC-PRL-022: Approve a reviewed payroll run (Gerencia's final step)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/close" : {
+      "post" : {
+        "operationId" : "closePayrollRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "The run, now closed, with its entry",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-049: Close an approved payroll run, posting its entry PL",
         "tags" : [ "PRL" ]
       }
     },
@@ -47767,7 +47579,7 @@
             }
           }
         },
-        "summary" : "UC-PRL-026: Pay an approved payroll run from a bank account",
+        "summary" : "UC-PRL-026: Pay a closed payroll run: one transfer and a cheque per employee paid by cheque",
         "tags" : [ "PRL" ]
       }
     },
@@ -47960,7 +47772,43 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-PRL-023: Reject a payroll run with a reason",
+        "summary" : "UC-PRL-023: Return a payroll run to draft with a reason",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/review" : {
+      "post" : {
+        "operationId" : "reviewPayrollRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-048: Review a submitted payroll run (the accountant's validation)",
         "tags" : [ "PRL" ]
       }
     },
@@ -47996,7 +47844,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-PRL-021: Submit a payroll run for approval",
+        "summary" : "UC-PRL-021: Submit a payroll run for review and approval",
         "tags" : [ "PRL" ]
       }
     },
@@ -48042,7 +47890,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-PRL-025: Void an approved, unpaid payroll run",
+        "summary" : "UC-PRL-025: Void an approved or closed, unpaid payroll run",
         "tags" : [ "PRL" ]
       }
     },
@@ -50562,51 +50410,6 @@
           }
         },
         "summary" : "UC-PUR-005: Submit a draft for approval",
-        "tags" : [ "PUR" ]
-      }
-    },
-    "/api/v1/purchasing/budget-cells" : {
-      "get" : {
-        "operationId" : "listBudgetCells",
-        "parameters" : [ {
-          "description" : "`KIND:id`, repeated 1 to 50 times: `INVENTARIO:<productId>`, `GASTO:<accountId>` or `ACTIVO_FIJO:<accountId>`. An `IMPORTACION` line is refused",
-          "in" : "query",
-          "name" : "line",
-          "required" : true,
-          "schema" : {
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
-          }
-        }, {
-          "in" : "query",
-          "name" : "costCenterId",
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "businessLineId",
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BudgetCellsResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-PUR-033: The budget cells of a document's draft lines, as they would post",
         "tags" : [ "PUR" ]
       }
     },
@@ -53750,6 +53553,52 @@
         "tags" : [ "SAL" ]
       }
     },
+    "/api/v1/sales/{id}/store-credit/reconcile" : {
+      "post" : {
+        "operationId" : "reconcileStoreCreditSale",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StoreCreditReconcileRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditReconcileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-057: Reconcile an invoice held out of the store-credit batch",
+        "tags" : [ "SAL" ]
+      }
+    },
     "/api/v1/sales/{id}/void" : {
       "post" : {
         "operationId" : "voidSale",
@@ -54950,6 +54799,302 @@
         "tags" : [ "INV" ]
       }
     },
+    "/api/v1/store-credit-batches" : {
+      "get" : {
+        "operationId" : "listStoreCreditBatches",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "EMITIDA", "APLICADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`month` (default, descending) or `total`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditBatchListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-051: List the store-credit batches",
+        "tags" : [ "SAL" ]
+      },
+      "post" : {
+        "operationId" : "emitStoreCreditBatch",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StoreCreditEmitRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditBatchResponse"
+                }
+              }
+            },
+            "description" : "The batch, EMITIDA",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-SAL-053: Emit the month's store-credit batch for RR.HH.",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/store-credit-batches/preview" : {
+      "get" : {
+        "operationId" : "previewStoreCreditBatch",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "example" : "2026-12",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditBatchPreviewResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-050: The month's store-credit batch, sent or still a preview",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/store-credit-batches/{id}" : {
+      "get" : {
+        "operationId" : "getStoreCreditBatch",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditBatchResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-052: See a store-credit batch",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/store-credit-batches/{id}/apply" : {
+      "post" : {
+        "operationId" : "applyStoreCreditReturn",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StoreCreditApplyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditBatchResponse"
+                }
+              }
+            },
+            "description" : "The batch, APLICADA",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-SAL-056: Apply RR.HH.'s return, one receipt per associate",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/store-credit-batches/{id}/file" : {
+      "get" : {
+        "operationId" : "downloadStoreCreditBatchFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The workbook, sheet PLANILLA"
+          }
+        },
+        "summary" : "UC-SAL-054: Download the batch's workbook for RR.HH. (.xlsx)",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/store-credit-batches/{id}/return" : {
+      "put" : {
+        "operationId" : "loadStoreCreditReturn",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StoreCreditReturnRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditBatchResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-055: Load RR.HH.'s return of a store-credit batch",
+        "tags" : [ "SAL" ]
+      }
+    },
     "/api/v1/store-credit-matrices" : {
       "get" : {
         "operationId" : "listStoreCreditMatrices",
@@ -55260,6 +55405,77 @@
         },
         "summary" : "UC-CLI-029: Submit a draft for approval (its creator)",
         "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit/ledger" : {
+      "get" : {
+        "operationId" : "storeCreditLedger",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "example" : "2026-12",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditLedgerResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-058: An associate's store-credit ledger",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/store-credit/ledger.xlsx" : {
+      "get" : {
+        "operationId" : "storeCreditLedgerFile",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "example" : "2026-12",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The workbook, sheet CEDULA"
+          }
+        },
+        "summary" : "UC-SAL-059: An associate's store-credit ledger as a workbook (.xlsx)",
+        "tags" : [ "SAL" ]
       }
     },
     "/api/v1/store-credit/plans" : {
@@ -57323,7 +57539,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES" ],
             "type" : "string"
           }
         } ],

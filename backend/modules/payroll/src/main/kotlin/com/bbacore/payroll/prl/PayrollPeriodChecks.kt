@@ -12,8 +12,8 @@ import org.springframework.transaction.annotation.Transactional
 
 /**
  * BR-PER-008, BR-PRL-037 (slice 20d): a month does not close while a pay period of it that has labour files to pay is not `VALIDADO` or
- * has no approved ordinary run (`PRL_PERIODS_UNPAID`, BLOCKING); an approved run still unpaid is `PRL_RUNS_UNPAID` (WARNING, from
- * slice 20e's payment). A month with no pay period holds nothing: BR-PRL-037's "for each frequency with active labour files" is read
+ * has no closed ordinary run, `CERRADA` or `PAGADA` (`PRL_PERIODS_UNPAID`, BLOCKING; T-PRL P1: an approved run has no entry yet); a closed
+ * run still unpaid, or an approved `ANTICIPO` not yet paid (T-PRL P2), is `PRL_RUNS_UNPAID` (WARNING). A month with no pay period holds nothing: BR-PRL-037's "for each frequency with active labour files" is read
  * over the periods that exist (a decision under the standing decision of 2026-12-11), or every month of a company that has not
  * started its payroll in the system would be held.
  *
@@ -34,12 +34,17 @@ internal class PayrollPeriodChecks(
         val unpaid =
             jdbc
                 .sql(
+                    // A period counts when a frequency paid in it has an active labour file and the period is not `VALIDADO` or has no closed
+                    // `ORDINARIA` run of that frequency: `QUINCENAL` in `Q1` and `Q2`, `MENSUAL` and `MENSUAL_ANTICIPO` (its settlement) in `MES`.
+                    // A `Q1` with no `QUINCENAL` file active (only advanced files) is exempt, since an advance reads no novelty (BR-PRL-037).
                     "SELECT count(*) FROM payroll_period p WHERE p.tenant_id = :tenant AND p.period_month = :month " +
-                        "AND EXISTS (SELECT 1 FROM payroll_employee f WHERE f.tenant_id = p.tenant_id " +
-                        "AND f.frequency = CASE p.kind WHEN 'MES' THEN 'MENSUAL' ELSE 'QUINCENAL' END " +
+                        "AND EXISTS (SELECT 1 FROM unnest(CASE p.kind WHEN 'MES' THEN ARRAY['MENSUAL', 'MENSUAL_ANTICIPO'] " +
+                        "ELSE ARRAY['QUINCENAL'] END) AS fr(frequency) WHERE EXISTS (SELECT 1 FROM payroll_employee f " +
+                        "WHERE f.tenant_id = p.tenant_id AND f.frequency = fr.frequency " +
                         "AND f.hire_date <= p.end_date AND (f.termination_date IS NULL OR f.termination_date >= p.start_date)) " +
                         "AND (p.novelty_status <> 'VALIDADO' OR NOT EXISTS (SELECT 1 FROM payroll_run r WHERE r.tenant_id = p.tenant_id " +
-                        "AND r.period_id = p.id AND r.kind = 'ORDINARIA' AND r.status IN ('APROBADA', 'PAGADA')))",
+                        "AND r.period_id = p.id AND r.kind = 'ORDINARIA' AND r.frequency = fr.frequency " +
+                        "AND r.status IN ('CERRADA', 'PAGADA'))))",
                 ).param("tenant", tenant)
                 .param("month", period.startsOn)
                 .query(Long::class.java)
@@ -47,7 +52,8 @@ internal class PayrollPeriodChecks(
         val unpaidRuns =
             jdbc
                 .sql(
-                    "SELECT count(*) FROM payroll_run r WHERE r.tenant_id = :tenant AND r.status = 'APROBADA' " +
+                    "SELECT count(*) FROM payroll_run r WHERE r.tenant_id = :tenant " +
+                        "AND (r.status = 'CERRADA' OR (r.status = 'APROBADA' AND r.kind = 'ANTICIPO')) " +
                         "AND r.period_end >= :start AND r.period_end <= :end",
                 ).param("tenant", tenant)
                 .param("start", period.startsOn)

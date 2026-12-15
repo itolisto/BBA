@@ -31,7 +31,8 @@ class ApprovalSubjectTypesTest : AbstractApiTest() {
             checks.forEach { (name, def) -> assertTrue(def.contains("'${type.name}'"), "$name does not admit ${type.name}") }
             val steps = TestTenants.query(tenant, "SELECT approval_subject_steps(?) AS n", type.name).single()["n"]
             // A type that allows one count has it from the function; one that allows several gets it from its subject module (NULL).
-            val expected = type.stepCounts.singleOrNull()
+            // PAYROLL allows 1 (rounds closed before V270) and 2 (the new ones, from the function).
+            val expected = if (type == SubjectType.PAYROLL) 2 else type.stepCounts.singleOrNull()
             assertEquals(expected, (steps as Number?)?.toInt(), "approval_subject_steps() for ${type.name}")
         }
     }

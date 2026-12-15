@@ -29,6 +29,8 @@ internal enum class SalPermission(
     SALE_READ(SalPermissions.SALE_READ),
     SALE_REVIEW(SalPermissions.SALE_REVIEW),
     SALE_VOID(SalPermissions.SALE_VOID),
+    STORE_CREDIT_PREPARE(SalPermissions.STORE_CREDIT_PREPARE),
+    STORE_CREDIT_POST(SalPermissions.STORE_CREDIT_POST),
 }
 
 internal object SalPermissions {
@@ -51,6 +53,10 @@ internal object SalPermissions {
 
     /** V270 T-AR: declared by `partners` (`CliPermission.STORE_CREDIT_READ`), the lower module, and used here for the plans. */
     const val STORE_CREDIT_READ = "store_credit.read"
+
+    /** Slice A2 (BR-SAL-047, BR-SAL-048): who emits the month's batch, loads RR.HH.'s return and reconciles a held invoice, and who applies it. */
+    const val STORE_CREDIT_PREPARE = "store_credit.prepare"
+    const val STORE_CREDIT_POST = "store_credit.post"
     const val SALE_CREATE = "sale.create"
     const val SALE_READ = "sale.read"
     const val SALE_REVIEW = "sale.review"
@@ -283,6 +289,39 @@ internal enum class SalErrorCode(
 
     /** BR-SAL-002: not allowed in the note's state (UC-SAL-038..041); `params.status`. */
     SAL_SALE_NOTE_STATUS_INVALID(409),
+
+    /** BR-SAL-048 (slice A2, switch `bba.sales.store-credit-batch.enabled`): the monthly batch is off in this environment until slice A3. */
+    SAL_STORE_CREDIT_BATCH_OFF(409),
+
+    /** BR-SAL-048 (UC-SAL-053 E2): an unapplied batch exists; `params.month` (`YYYY-MM`). */
+    SAL_STORE_CREDIT_BATCH_PENDING(409),
+
+    /** BR-SAL-048 (UC-SAL-053 E3): the month is not after the last batch's, or is after the current month; `params.last` (`YYYY-MM`, or absent). */
+    SAL_STORE_CREDIT_MONTH_INVALID(422),
+
+    /** BR-SAL-048 (UC-SAL-053 E4): nothing falls due in the month. */
+    SAL_STORE_CREDIT_NOTHING_DUE(422),
+
+    /** BR-SAL-048 (UC-SAL-055): a row of RR.HH.'s return is refused; `params.row` (1-based), `sap`, `group` (`AB`, `SO`) and `reason`. */
+    SAL_STORE_CREDIT_RETURN_INVALID(422),
+
+    /** BR-SAL-047, BR-SAL-048 (UC-SAL-055 E4): an invoice of the batch is held since it was sent; `params.sale` (its number). */
+    SAL_STORE_CREDIT_INVOICE_CHANGED(409),
+
+    /** BR-SAL-048 (UC-SAL-056 E4): the amount received is not the file's total; `params.file`, `params.received` (cents). */
+    SAL_STORE_CREDIT_TOTAL_MISMATCH(422),
+
+    /** BR-SAL-048 (UC-SAL-056 E5): the pay date is outside its bounds; `params.min`, `params.max`. */
+    SAL_STORE_CREDIT_PAY_DATE_INVALID(422),
+
+    /** BR-SAL-048, BR-APR-007 (UC-SAL-056 E3): whoever emitted the batch cannot apply its return, ADMIN included. */
+    SAL_STORE_CREDIT_EMITTER_NOT_APPLY(403),
+
+    /** BR-SAL-048 (UC-SAL-055 E3, UC-SAL-056 E2): not allowed in the batch's state; `params.status`. */
+    SAL_STORE_CREDIT_STATUS_INVALID(409),
+
+    /** BR-SAL-047 (UC-SAL-057 E3): the invoice is not held, or the body does not fit what holds it; `params.reason`. */
+    SAL_STORE_CREDIT_HOLD_INVALID(422),
     ;
 
     override val code: String get() = name

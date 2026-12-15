@@ -114,7 +114,7 @@ internal class PayrollContributionService(
                 .sql(
                     "SELECT max(r.period_end) FROM payroll_run r JOIN payroll_period p ON p.tenant_id = " +
                         "r.tenant_id AND p.id = r.period_id " +
-                        "WHERE r.tenant_id = :tenant AND p.period_month = :month AND r.status IN ('APROBADA', 'PAGADA')",
+                        "WHERE r.tenant_id = :tenant AND p.period_month = :month AND r.status IN ('CERRADA', 'PAGADA')",
                 ).param("tenant", TenantContext.require())
                 .param("month", first)
                 .query(LocalDate::class.java)
@@ -448,7 +448,7 @@ internal class PayrollContributionService(
                 "SELECT l.concept, sum(l.amount) AS amount FROM payroll_run_line l " +
                     "JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                     "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
-                    "WHERE l.tenant_id = :tenant AND r.status IN ('APROBADA', 'PAGADA') AND p.period_month = :month " +
+                    "WHERE l.tenant_id = :tenant AND r.status IN ('CERRADA', 'PAGADA') AND p.period_month = :month " +
                     "AND l.concept = ANY(:concepts) GROUP BY l.concept HAVING sum(l.amount) <> 0 ORDER BY l.concept",
             ).param("tenant", TenantContext.require())
             .param("month", month)
@@ -465,7 +465,7 @@ internal class PayrollContributionService(
                 "SELECT r.id, r.number, sum(l.amount) AS amount FROM payroll_run_line l " +
                     "JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                     "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
-                    "WHERE l.tenant_id = :tenant AND r.status IN ('APROBADA', 'PAGADA') AND p.period_month = :month " +
+                    "WHERE l.tenant_id = :tenant AND r.status IN ('CERRADA', 'PAGADA') AND p.period_month = :month " +
                     "AND l.concept = ANY(:concepts) GROUP BY r.id, r.number HAVING sum(l.amount) <> 0 ORDER BY r.number, r.id",
             ).param("tenant", TenantContext.require())
             .param("month", month)
