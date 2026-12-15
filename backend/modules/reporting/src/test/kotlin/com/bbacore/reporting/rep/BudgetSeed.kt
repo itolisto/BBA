@@ -9,6 +9,13 @@ import java.util.UUID
  * then approved by another person, replacing the year's version in force (BR-REP-015). The budget's own endpoints are 18c's tests.
  */
 internal object BudgetSeed {
+    /** A cell of a version: an account, a cost centre and a business line, each of the last two null for "Sin asignar". */
+    data class Cell(
+        val account: UUID,
+        val costCenter: UUID? = null,
+        val businessLine: UUID? = null,
+    )
+
     /** Twelve months of [monthly] each. */
     fun flat(monthly: Long): List<Long> = List(12) { monthly }
 
@@ -17,8 +24,15 @@ internal object BudgetSeed {
         tenant: UUID,
         year: Int,
         lines: Map<UUID, List<Long>>,
+    ): UUID = approvedCells(tenant, year, lines.mapKeys { Cell(it.key) })
+
+    /** An approved version of [year] in [tenant] with [cells] (a cell to its twelve months); its id. */
+    fun approvedCells(
+        tenant: UUID,
+        year: Int,
+        cells: Map<Cell, List<Long>>,
     ): UUID {
-        val id = draft(tenant, year, lines)
+        val id = draftCells(tenant, year, cells)
         val creator = UUID.randomUUID()
         val round = UUID.randomUUID()
         TestTenants.asOwner(tenant) { connection ->
@@ -57,6 +71,13 @@ internal object BudgetSeed {
         tenant: UUID,
         year: Int,
         lines: Map<UUID, List<Long>>,
+    ): UUID = draftCells(tenant, year, lines.mapKeys { Cell(it.key) })
+
+    /** [draft] with cells. */
+    fun draftCells(
+        tenant: UUID,
+        year: Int,
+        lines: Map<Cell, List<Long>>,
     ): UUID {
         val id = UUID.randomUUID()
         val inForce =
@@ -71,13 +92,14 @@ internal object BudgetSeed {
                         "'$tenant', $year, (SELECT coalesce(max(number), 0) + 1 FROM budget_version WHERE fiscal_year = $year), " +
                         (inForce?.let { "'$it', 'Modificación de prueba'" } ?: "NULL, NULL") + ", '${UUID.randomUUID()}')",
                 )
-                lines.forEach { (account, months) ->
-                    st.execute(
-                        "INSERT INTO budget_line (tenant_id, version_id, account_id, " +
-                            (1..12).joinToString(", ") { "m%02d".format(it) } + ") VALUES ('$tenant', '$id', '$account', " +
-                            "${months.joinToString(", ")})",
+                lines.forEach { (cell, months) ->
+                    st.addBatch(
+                        "INSERT INTO budget_line (tenant_id, version_id, account_id, cost_center_id, business_line_id, " +
+                            (1..12).joinToString(", ") { "m%02d".format(it) } + ") VALUES ('$tenant', '$id', '${cell.account}', " +
+                            "${cell.costCenter?.let { "'$it'" }}, ${cell.businessLine?.let { "'$it'" }}, ${months.joinToString(", ")})",
                     )
                 }
+                st.executeBatch()
             }
         }
         return id

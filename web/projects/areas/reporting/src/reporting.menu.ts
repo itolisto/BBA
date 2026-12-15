@@ -137,7 +137,7 @@ export const REPORTING_MENU: MenuGroup = {
       id: 'budget-execution',
       label: 'reporting.menu.budgetExecution',
       icon: 'trending_up',
-      route: '/reportes/presupuesto-y-ejecucion',
+      route: '/reportes/ejecucion-y-alertas',
       permission: 'budget.read',
       alsoRequires: ['report.read'],
       group: 'reports'

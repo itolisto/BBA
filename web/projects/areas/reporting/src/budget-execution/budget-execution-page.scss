@@ -3,28 +3,40 @@
 
 @include report.page;
 
-.account {
-  min-width: 16rem;
+.filters .dimension {
+  flex: 0 0 14rem;
+}
+.chosen {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  color: var(--text-secondary);
+}
+.clear {
+  padding-top: var(--space-2);
+}
+.name {
+  min-width: 14rem;
   // On a phone the name wraps narrower, so the first amount shows beside it before the table scrolls.
   @include bp.down(xs) {
     min-width: 10rem;
   }
 }
-tbody th.account {
+tbody th.name {
   font-weight: var(--font-weight-regular);
-}
-.cell {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 var(--space-2);
 }
 .code {
   margin-right: var(--space-2);
   color: var(--text-secondary);
 }
-// "Sin presupuesto": the section's accounts with no line, in italics (UseCase-REP.md, "Web of slice 18d").
+.count {
+  margin-left: var(--space-2);
+  font-weight: var(--font-weight-regular);
+  color: var(--text-secondary);
+}
+// A cell with no cost centre or business line says "Sin asignar" in italics, as a cell nothing authorizes does.
+.unassigned,
 .unbudgeted th {
   font-style: italic;
 }
@@ -33,16 +45,6 @@ tbody th.account {
   color: var(--text-primary);
   background: var(--bg-sunken);
 }
-// A row's months, under it and set in.
-.month th.account {
-  padding-left: var(--space-6);
-  color: var(--text-secondary);
-}
-.total th,
-.total td {
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
-}
 .footer th,
 .footer td {
   font-weight: var(--font-weight-semibold);
@@ -50,10 +52,23 @@ tbody th.account {
   background: var(--bg-sunken);
   border-top: 2px solid var(--text-primary);
 }
-.judgement {
+.state {
   white-space: nowrap;
 }
 .note {
   margin: 0;
   color: var(--text-secondary);
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+}
+.states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
