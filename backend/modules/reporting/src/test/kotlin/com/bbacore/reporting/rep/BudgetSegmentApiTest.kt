@@ -902,6 +902,49 @@ class BudgetSegmentApiTest : BudgetApiBase() {
             .andExpect(status().isNotFound)
     }
 
+    @Test
+    fun `TC-REP-035-10 the simulation saved with the segment`() {
+        val c = Company()
+        val line = TestDimensions.businessLine(c.tenant, "01")
+        val m = c.person(*manager)
+        c.manage(line, m)
+        c.force(Triple(SALARIES, line, 1_000L))
+        val id = m.client.newSegment()
+        val cell = c.cell(SALARIES, line, 18_000)
+
+        fun put(extra: String) = m.client.put("$SEGMENTS/$id/lines", "{\"lines\":[$cell]$extra}", etag(c.segmentVersion(id)))
+
+        val saved = put(",\"simulation\":{\"year\":2027}").ok()
+        assertEquals(2027, saved.read<Int>("$.simulation.year"))
+        assertTrue(auditEvents(c.tenant, "budget_segment.update").last().after!!.contains("\"simulation\": \"SET\""))
+        assertEquals(2027, put("").ok().read<Int>("$.simulation.year"), "absent keeps")
+        assertEquals(
+            2027,
+            m.client
+                .get("$SEGMENTS/$id")
+                .ok()
+                .read<Int>("$.simulation.year"),
+        )
+        val cleared = put(",\"simulation\":null").ok()
+        assertNull(cleared.read<Any?>("$.simulation"))
+        assertTrue(auditEvents(c.tenant, "budget_segment.update").last().after!!.contains("\"simulation\": \"CLEARED\""))
+
+        val before = c.segmentVersion(id)
+        put(",\"simulation\":{\"x\":\"${"a".repeat(65_529)}\"}")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("simulation"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("TOO_LONG"))
+            .andExpect(jsonPath("$.fieldErrors[0].params.max").value(65_536))
+        put(",\"simulation\":[1]")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID_FORMAT"))
+        put(",\"goal\":1000")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("goal"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("UNKNOWN_FIELD"))
+        assertEquals(before, c.segmentVersion(id), "a refused save changes nothing")
+    }
+
     private companion object {
         const val SEGMENTS = "/api/v1/budget-segments"
         const val MANAGERS = "/api/v1/budget-line-managers"

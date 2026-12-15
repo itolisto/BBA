@@ -153,9 +153,9 @@ internal class BudgetController(
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<BudgetVersionResponse> {
         val versionId = uuid(id)
-        val lines = BudgetLineParser.parse(body)
+        val sent = BudgetLineParser.parseBody(body, withGoal = true)
         val version = IfMatch.parse(ifMatch)
-        return answer(budgets.replaceLines(versionId, version, lines, session))
+        return answer(budgets.replaceLines(versionId, version, sent, session))
     }
 
     @AuthenticatedOnly

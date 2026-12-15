@@ -163,9 +163,10 @@ internal class BudgetSegmentService(
     fun replaceLines(
         id: UUID,
         expectedVersion: Long,
-        lines: List<BudgetLineCommand>,
+        body: BudgetLinesBody,
         session: CurrentSession,
     ): BudgetSegmentResponse {
+        val lines = body.lines
         mayPrepare(session)
         val row = lock(id, expectedVersion, session)
         if (row.status != SegmentStatus.BORRADOR) throw statusInvalid(row) // E2
@@ -236,10 +237,13 @@ internal class BudgetSegmentService(
         val updated =
             jdbc
                 .sql(
-                    "UPDATE budget_segment SET updated_at = :now, updated_by = :user, version = version + 1 " +
+                    "UPDATE budget_segment SET updated_at = :now, updated_by = :user, version = version + 1, " +
+                        "simulation = CASE WHEN :setSimulation THEN CAST(:simulation AS jsonb) ELSE simulation END " +
                         "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'BORRADOR'",
                 ).param("now", clock.instant().toSqlTimestamp())
                 .param("user", session.userId)
+                .param("setSimulation", body.simulation != null)
+                .param("simulation", body.simulation?.value?.toString())
                 .param("tenant", tenant)
                 .param("id", id)
                 .param("version", expectedVersion)
@@ -251,7 +255,9 @@ internal class BudgetSegmentService(
                 action = "budget_segment.update",
                 entityType = ENTITY,
                 entityId = id,
-                after = mapOf("year" to row.year, "number" to row.number, "lineCount" to sent.size),
+                after =
+                    mapOf<String, Any?>("year" to row.year, "number" to row.number, "lineCount" to sent.size) +
+                        listOfNotNull(body.simulation?.let { "simulation" to if (it.value == null) "CLEARED" else "SET" }),
             ),
         )
         return detail(checkNotNull(find(id, lock = false)), session)
@@ -374,9 +380,11 @@ internal class BudgetSegmentService(
         val reason = "Segmento ${row.number}: ${row.scope}".take(MAX_REASON).trimEnd()
         jdbc
             .sql(
-                "INSERT INTO budget_version (id, tenant_id, fiscal_year, number, based_on_id, reason, segment_id, created_at, " +
-                    "created_by, " +
-                    "updated_at, updated_by) VALUES (:id, :tenant, :year, :number, :basedOn, :reason, :segment, :now, :user, :now, :user)",
+                "INSERT INTO budget_version (id, tenant_id, fiscal_year, number, based_on_id, reason, segment_id, goal, created_at, " +
+                    "created_by, updated_at, updated_by) VALUES (:id, :tenant, :year, :number, :basedOn, :reason, :segment, " +
+                    // BR-REP-037: the version a segment makes keeps the goal in force (the version it replaces, locked above).
+                    "(SELECT g.goal FROM budget_version g WHERE g.tenant_id = :tenant AND g.id = :basedOn), " +
+                    ":now, :user, :now, :user)",
             ).param("id", versionId)
             .param("tenant", tenant)
             .param("year", row.year)
@@ -806,6 +814,15 @@ internal class BudgetSegmentService(
                     )
                 },
             rounds = rounds(row),
+            simulation =
+                jdbc
+                    .sql("SELECT simulation::text FROM budget_segment WHERE tenant_id = :tenant AND id = :id")
+                    .param("tenant", tenant)
+                    .param("id", row.id)
+                    .query { rs, _ -> rs.getString(1) }
+                    .list()
+                    .single()
+                    ?.let { budgets.parseJson(it) },
             version = row.version,
         )
     }

@@ -11,6 +11,7 @@ import com.bbacore.reporting.fin.RepPermissions
 import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Schema
 import org.springframework.stereotype.Component
+import tools.jackson.databind.JsonNode
 import java.time.Instant
 import java.util.UUID
 
@@ -97,6 +98,8 @@ internal data class BudgetSegmentResponse(
     val closedMonths: List<Int>,
     val lines: List<BudgetSegmentLineResponse>,
     val rounds: List<BudgetRoundResponse>,
+    @field:Schema(description = "The parameters of the simulation that made the cells, kept for the record (BR-REP-035)")
+    val simulation: JsonNode?,
     val version: Long,
 )
 

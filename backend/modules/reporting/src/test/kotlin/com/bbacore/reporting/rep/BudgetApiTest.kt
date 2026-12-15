@@ -335,6 +335,66 @@ class BudgetApiTest : BudgetApiBase() {
     }
 
     @Test
+    fun `TC-REP-013-11 the goal and the simulation saved with the lines`() {
+        val c = Company()
+        val u = c.person("budget.read", "budget.prepare")
+        val id = c.draft(u, SALES to 120_000)
+        val lines = c.line(SALES, 120_000)
+
+        fun put(extra: String) = u.client.put(linesPath(id), "{\"lines\":[$lines]$extra}", etag(c.version(id)))
+
+        val saved = put(",\"goal\":250000000,\"simulation\":{\"year\":2027,\"rate\":500}").ok()
+        assertEquals(250_000_000L, saved.read<Number>("$.goal").toLong())
+        assertEquals(500, saved.read<Int>("$.simulation.rate"))
+        val set = auditEvents(c.tenant, "budget_version.update").last().after!!
+        assertTrue(set.contains("\"to\": 250000000") && set.contains("\"simulation\": \"SET\""), set)
+
+        val kept = put("").ok()
+        assertEquals(250_000_000L, kept.read<Number>("$.goal").toLong(), "absent keeps")
+        assertEquals(2027, kept.read<Int>("$.simulation.year"))
+        assertEquals(
+            250_000_000L,
+            u.client
+                .get("$PATH/$id")
+                .ok()
+                .read<Number>("$.goal")
+                .toLong(),
+            "the page shows it too",
+        )
+
+        val cleared = put(",\"goal\":null,\"simulation\":null").ok()
+        assertNull(cleared.read<Any?>("$.goal"))
+        assertNull(cleared.read<Any?>("$.simulation"))
+        val clearedEvent = auditEvents(c.tenant, "budget_version.update").last().after!!
+        assertTrue(clearedEvent.contains("\"simulation\": \"CLEARED\"") && clearedEvent.contains("\"from\": 250000000"), clearedEvent)
+
+        assertEquals(3_000_000_000_000L, put(",\"goal\":3000000000000").ok().read<Number>("$.goal").toLong())
+        assertEquals(-3_000_000_000_000L, put(",\"goal\":-3000000000000").ok().read<Number>("$.goal").toLong())
+        // 65 536 bytes of compact JSON are accepted; one more is refused.
+        put(",\"simulation\":{\"x\":\"${"a".repeat(65_528)}\"}").ok()
+        val before = c.version(id)
+        put(",\"goal\":3000000000001")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("goal"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("OUT_OF_RANGE"))
+        put(",\"goal\":1.5")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("goal"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID_FORMAT"))
+        put(",\"simulation\":{\"x\":\"${"a".repeat(65_529)}\"}")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("simulation"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("TOO_LONG"))
+            .andExpect(jsonPath("$.fieldErrors[0].params.max").value(65_536))
+        put(",\"simulation\":[1]")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("simulation"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID_FORMAT"))
+        assertEquals(before, c.version(id), "a refused save changes nothing")
+    }
+
+    @Test
     fun `TC-REP-013-03 accounts refused`() {
         val c = Company()
         val u = c.person("budget.read", "budget.prepare")

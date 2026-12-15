@@ -27,6 +27,8 @@ import com.bbacore.reporting.fin.RepPermissions
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
 import java.sql.ResultSet
 import java.time.Clock
 import java.time.Instant
@@ -76,6 +78,7 @@ internal class BudgetService(
     private val dimensions: Dimensions,
     private val floor: BudgetFloor,
     private val clock: Clock,
+    private val mapper: JsonMapper,
 ) {
     // ---- UC-REP-010 ---------------------------------------------------------------------------------------------------------------
 
@@ -251,8 +254,11 @@ internal class BudgetService(
         val id = UuidV7.generate(now)
         jdbc
             .sql(
-                "INSERT INTO budget_version (id, tenant_id, fiscal_year, number, based_on_id, reason, created_at, created_by, " +
-                    "updated_at, updated_by) VALUES (:id, :tenant, :year, :number, :basedOn, :reason, :now, :user, :now, :user)",
+                "INSERT INTO budget_version (id, tenant_id, fiscal_year, number, based_on_id, reason, goal, created_at, created_by, " +
+                    "updated_at, updated_by) VALUES (:id, :tenant, :year, :number, :basedOn, :reason, " +
+                    // BR-REP-037: a modification starts with the goal in force (the version copied, held FOR SHARE above).
+                    "(SELECT g.goal FROM budget_version g WHERE g.tenant_id = :tenant AND g.id = :basedOn), " +
+                    ":now, :user, :now, :user)",
             ).param("id", id)
             .param("tenant", tenant)
             .param("year", year)
@@ -299,9 +305,10 @@ internal class BudgetService(
     fun replaceLines(
         id: UUID,
         expectedVersion: Long,
-        lines: List<BudgetLineCommand>,
+        body: BudgetLinesBody,
         session: CurrentSession,
     ): BudgetVersionResponse {
+        val lines = body.lines
         val row = lock(id, expectedVersion)
         if (row.status != BudgetStatus.BORRADOR) throw statusInvalid(row) // E2
         if (row.createdBy != session.userId) throw ApiException(RepErrorCode.REP_BUDGET_NOT_DRAFT_CREATOR) // E1
@@ -358,13 +365,21 @@ internal class BudgetService(
                 .param("businessLine", cell.businessLineId)
                 .update()
         }
+        // BR-REP-037, BR-REP-035: a goal or a simulation the body sent is set or cleared; one it did not send stays.
+        val goalBefore = goalOf(id)
         val updated =
             jdbc
                 .sql(
-                    "UPDATE budget_version SET updated_at = :now, updated_by = :user, version = version + 1 " +
+                    "UPDATE budget_version SET updated_at = :now, updated_by = :user, version = version + 1, " +
+                        "goal = CASE WHEN :setGoal THEN CAST(:goal AS bigint) ELSE goal END, " +
+                        "simulation = CASE WHEN :setSimulation THEN CAST(:simulation AS jsonb) ELSE simulation END " +
                         "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'BORRADOR'",
                 ).param("now", clock.instant().toSqlTimestamp())
                 .param("user", session.userId)
+                .param("setGoal", body.goal != null)
+                .param("goal", body.goal?.value)
+                .param("setSimulation", body.simulation != null)
+                .param("simulation", body.simulation?.value?.toString())
                 .param("tenant", tenant)
                 .param("id", id)
                 .param("version", expectedVersion)
@@ -377,14 +392,18 @@ internal class BudgetService(
                 entityType = ENTITY,
                 entityId = id,
                 after =
-                    mapOf(
+                    mapOf<String, Any?>(
                         "year" to row.year,
                         "number" to row.number,
                         "added" to added.size,
                         "changed" to changed.size,
                         "removed" to removed.size,
                         "lineCount" to sent.size,
-                    ),
+                    ) +
+                        listOfNotNull(
+                            body.goal?.let { "goal" to mapOf("from" to goalBefore, "to" to it.value) },
+                            body.simulation?.let { "simulation" to if (it.value == null) "CLEARED" else "SET" },
+                        ),
             ),
         )
         return detail(checkNotNull(find(id, lock = false)))
@@ -794,6 +813,7 @@ internal class BudgetService(
     fun detail(row: BudgetVersionRow): BudgetVersionResponse {
         val tenant = TenantContext.require()
         val lines = lines(row.id)
+        val (goal, simulation) = goalAndSimulation(row.id)
         val original =
             jdbc
                 .sql(
@@ -849,6 +869,8 @@ internal class BudgetService(
                     )
                 },
             rounds = rounds(row),
+            goal = goal,
+            simulation = simulation,
             version = row.version,
         )
     }
@@ -1040,6 +1062,29 @@ internal class BudgetService(
         rows.filter { it.status == BudgetStatus.APROBADA || it.status == BudgetStatus.REEMPLAZADA }.minByOrNull { it.number }
 
     private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    /** The goal of the version [id] (BR-REP-037), null when it has none. */
+    fun goalOf(id: UUID): Long? =
+        jdbc
+            .sql("SELECT goal FROM budget_version WHERE tenant_id = :tenant AND id = :id")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ -> rs.getLong("goal").takeUnless { rs.wasNull() } }
+            .list()
+            .single()
+
+    /** The goal and the simulation of the version [id]: the two columns the list's rows do not carry. */
+    private fun goalAndSimulation(id: UUID): Pair<Long?, JsonNode?> =
+        jdbc
+            .sql("SELECT goal, simulation::text AS simulation FROM budget_version WHERE tenant_id = :tenant AND id = :id")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ -> rs.getLong("goal").takeUnless { rs.wasNull() } to parseJson(rs.getString("simulation")) }
+            .list()
+            .single()
+
+    /** A stored simulation as JSON, null when none. */
+    fun parseJson(text: String?): JsonNode? = text?.let { mapper.readTree(it) }
 
     internal companion object {
         /** The order of a version's lines (BR-FIN-004's sections, then code, cost centre and business line, "Sin asignar" last). */

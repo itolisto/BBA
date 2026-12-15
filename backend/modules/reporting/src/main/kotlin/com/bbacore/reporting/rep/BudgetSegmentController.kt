@@ -202,9 +202,9 @@ internal class BudgetSegmentController(
     ): ResponseEntity<BudgetSegmentResponse> {
         mayPrepare(session)
         val segmentId = uuid(id)
-        val lines = BudgetLineParser.parse(body)
+        val sent = BudgetLineParser.parseBody(body, withGoal = false)
         val version = IfMatch.parse(ifMatch)
-        return answer(segments.replaceLines(segmentId, version, lines, session))
+        return answer(segments.replaceLines(segmentId, version, sent, session))
     }
 
     // ---- UC-REP-036..039 -----------------------------------------------------------------------------------------------------------
