@@ -37,7 +37,7 @@ internal class PayrollBatchController(
     @Parameter(
         name = PayrollBatchService.STATUS,
         `in` = ParameterIn.QUERY,
-        array = ArraySchema(schema = Schema(allowableValues = ["CERRADA", "PAGADA"])),
+        array = ArraySchema(schema = Schema(allowableValues = ["APROBADA", "CERRADA", "PAGADA"])),
     )
     @Parameter(
         name = PayrollBatchService.KIND,
@@ -62,7 +62,7 @@ internal class PayrollBatchController(
         @Parameter(hidden = true) session: CurrentSession,
     ): PayrollBatchListResponse {
         val parsed = listSpec.parse(request.parameterMap)
-        if (parsed.filter(PayrollBatchService.STATUS).any { it !in PayrollBatchService.BATCH_STATUSES }) {
+        if (parsed.filter(PayrollBatchService.STATUS).any { it !in PayrollBatchService.FILTER_STATUSES }) {
             throw invalid(PayrollBatchService.STATUS)
         }
         if (parsed.filter(PayrollBatchService.KIND).any { it !in RunKind.entries.map(RunKind::name) }) {

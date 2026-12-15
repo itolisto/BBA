@@ -92,6 +92,8 @@ class PayrollContributionApiTest : AbstractApiTest() {
         val reader = signedIn(tenant, PrlPermissions.READ)
         val nobody = signedIn(tenant, PrlPermissions.VOID)
         val branch: UUID = TestDimensions.branch(tenant, TestDimensions.region(tenant, "01"), "0101")
+        val costCentre: UUID = TestDimensions.costCenter(tenant, "11")
+        val businessLine: UUID = TestDimensions.businessLine(tenant, "01")
         private val project: UUID = TestDimensions.project(tenant, "001")
         private val customer: UUID = customer()
         private val service: UUID =
@@ -190,7 +192,7 @@ class PayrollContributionApiTest : AbstractApiTest() {
                     .post(
                         "/api/v1/payroll/employees",
                         """{"employeeId":"$partner","employeeCode":"$code","scheme":$scheme,"position":"Puesto demo",""" +
-                            """"hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA","branchId":"$branch",""" +
+                            """"hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA","branchId":"$branch","costCentreId":"$costCentre","businessLineId":"$businessLine",""" +
                             """"monthlySalary":$salary}""",
                         key(),
                     ).andExpect(status().isCreated)

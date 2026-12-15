@@ -103,6 +103,9 @@ ALTER TABLE payroll_run ADD CONSTRAINT payroll_run_closed_ck
          AND ((status IN ('CERRADA', 'PAGADA') AND kind <> 'ANTICIPO') <= (closed_by IS NOT NULL))
          AND (closed_by IS NULL OR (kind <> 'ANTICIPO' AND status IN ('CERRADA', 'PAGADA', 'ANULADA')))) NOT VALID;
 ALTER TABLE payroll_run VALIDATE CONSTRAINT payroll_run_closed_ck;
+-- Defence in depth beside the guard's refusal of the close and the entry's and closer's checks above: an advance is never CERRADA.
+ALTER TABLE payroll_run ADD CONSTRAINT payroll_run_advance_open_ck CHECK (kind <> 'ANTICIPO' OR status <> 'CERRADA') NOT VALID;
+ALTER TABLE payroll_run VALIDATE CONSTRAINT payroll_run_advance_open_ck;
 ALTER TABLE payroll_run ADD CONSTRAINT payroll_run_validated_ck
   CHECK ((validated_by IS NULL) = (validated_at IS NULL) AND (kind = 'ANTICIPO') = (validated_by IS NULL)) NOT VALID;
 ALTER TABLE payroll_run VALIDATE CONSTRAINT payroll_run_validated_ck;
@@ -119,6 +122,10 @@ CREATE UNIQUE INDEX payroll_run_live_uq ON payroll_run (tenant_id, period_id, fr
   WHERE kind IN ('ORDINARIA', 'ANTICIPO') AND status IN ('BORRADOR', 'EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA');
 CREATE UNIQUE INDEX payroll_run_advance_live_uq ON payroll_run (tenant_id, advance_run_id)
   WHERE advance_run_id IS NOT NULL AND status IN ('BORRADOR', 'EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA');
+
+-- The whole foreign key's index, not only the live one above: the cascade of the key's own checks (a delete or a key change of an advance,
+-- the lookups of a voided or discarded settlement that still names it) reads every row that names an advance, whatever its status.
+CREATE INDEX payroll_run_advance_ref_idx ON payroll_run (tenant_id, advance_run_id) WHERE advance_run_id IS NOT NULL;
 
 GRANT INSERT (advance_run_id) ON payroll_run TO bba_app;
 

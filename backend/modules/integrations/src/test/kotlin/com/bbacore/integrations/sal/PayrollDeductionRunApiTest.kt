@@ -1,6 +1,7 @@
 package com.bbacore.integrations.sal
 
 import com.bbacore.testsupport.TestClient
+import com.bbacore.testsupport.TestDimensions
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -70,6 +71,8 @@ class PayrollDeductionRunApiTest : SaleTestBase() {
         val planner = signedIn(c.tenant, "customer.approve", "sale.read")
         val reader = signedIn(c.tenant, "sale.read", "customer.read", "receipt.read")
 
+        private val businessLine = TestDimensions.businessLine(c.tenant, "01")
+
         init {
             c.owner("UPDATE customer SET employee_code = '$code', version = version + 1 WHERE id = '$customer'")
             payrollRoles.forEach { (role, account) -> c.role(role, account) }
@@ -87,7 +90,7 @@ class PayrollDeductionRunApiTest : SaleTestBase() {
                     "/api/v1/payroll/employees",
                     """{"employeeId":"$partner","employeeCode":"$code","scheme":"SALARIO_FIJO","frequency":"MENSUAL","restWeekday":7,""" +
                         """"position":"Puesto demo","hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA",""" +
-                        """"branchId":"${c.b1}","monthlySalary":400228}""",
+                        """"branchId":"${c.b1}","costCentreId":"${c.cc}","businessLineId":"$businessLine","monthlySalary":400228}""",
                     key(),
                 ).andExpect(status().isCreated)
             sale = c.issued(c.body(listOf(c.line(c.service, 1000, 100_000)), customer = customer))

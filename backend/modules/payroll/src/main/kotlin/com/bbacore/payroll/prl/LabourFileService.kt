@@ -241,7 +241,7 @@ internal class LabourFileService(
         val changed = patch.filter { (field, value) -> row.values[field] != value }
         if (changed.isEmpty()) return responseOf(row) // A1
         val merged = row.values + changed
-        val errors = shapeErrors(merged).toMutableList()
+        val errors = shapeErrors(merged, changed.keys).toMutableList()
         errors += dimensionErrors(merged, changed.keys.filter { it in DIMENSIONS })
         val salaries = salaries(id)
         val first = salaries.minOf { it.validFrom }
@@ -451,12 +451,27 @@ internal class LabourFileService(
 
     // ---- shared -------------------------------------------------------------------------------------------------------------
 
-    /** BR-PRL-019's cross-field shape: only an administrator has a fixed rest weekday. */
-    private fun shapeErrors(values: FileValues): List<FieldError> =
-        listOfNotNull(
+    /**
+     * BR-PRL-019's cross-field shape: only an administrator has a fixed rest weekday; and the frequency `MENSUAL_ANTICIPO` (BR-PRL-021,
+     * T-PRL P2) is for the scheme `SALARIO_FIJO` only, so the scheme `TURNOS` with it is refused on the field that was asked to change
+     * (both when both were, the frequency when only it was).
+     */
+    private fun shapeErrors(
+        values: FileValues,
+        changed: Set<FileField>? = null,
+    ): List<FieldError> {
+        val advanced =
+            values[FileField.FREQUENCY] == PayFrequency.MENSUAL_ANTICIPO.name && values[FileField.SCHEME] == PayScheme.TURNOS.name
+        val schemeAsked = changed != null && FileField.SCHEME in changed && FileField.FREQUENCY !in changed
+        return listOfNotNull(
             FieldError(FileField.REST_WEEKDAY.json, FieldErrorCode.NOT_ALLOWED_VALUE)
                 .takeIf { values[FileField.SCHEME] == PayScheme.TURNOS.name && values[FileField.REST_WEEKDAY] != null },
+            FieldError(
+                if (schemeAsked) FileField.SCHEME.json else FileField.FREQUENCY.json,
+                FieldErrorCode.NOT_ALLOWED_VALUE,
+            ).takeIf { advanced },
         )
+    }
 
     /** The dimension values among [fields] that are not active values of the company, read shared until the commit (BR-PRL-031). */
     private fun dimensionErrors(

@@ -85,8 +85,11 @@ internal class PayrollRunService(
         val frequency: PayFrequency,
         val status: RunStatus,
         val preparedBy: UUID,
-        val validatedBy: UUID,
-        val validatedAt: Instant,
+        /** The period's validator and time the run rests on; null for an `ANTICIPO`, which reads no novelty (BR-PRL-021). */
+        val validatedBy: UUID?,
+        val validatedAt: Instant?,
+        /** The advance a settlement nets (BR-PRL-021); null for every other run. */
+        val advanceRunId: UUID?,
         val submittedBy: UUID?,
         val roundId: UUID?,
         val reviewedBy: UUID?,
@@ -120,6 +123,7 @@ internal class PayrollRunService(
         val stale: Boolean
             get() =
                 status == RunStatus.BORRADOR &&
+                    kind != RunKind.ANTICIPO &&
                     !(periodStatus == NoveltyStatus.VALIDADO && periodValidatedBy == validatedBy && periodValidatedAt == validatedAt)
     }
 
@@ -131,32 +135,26 @@ internal class PayrollRunService(
         session: CurrentSession,
     ): PayrollRunResponse {
         val period = periods.stored(request.periodId, lock = true) ?: throw refer(PERIOD_ID)
-        val expected = if (period.kind == PayrollPeriodKind.MES) PayFrequency.MENSUAL else PayFrequency.QUINCENAL
-        if (request.frequency != expected) {
-            throw ApiException(
-                GenericErrorCode.VALIDATION_FAILED,
-                fieldErrors = listOf(FieldError(FREQUENCY, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(expected.name)))),
-            )
+        val advance = request.kind == RunKind.ANTICIPO
+        checkShape(request, period) // E2
+        if (!advance) {
+            requireValidated(period) // E4
+            if (session.userId == period.validatedBy) throw ApiException(PrlErrorCode.PRL_PREPARER_IS_VALIDATOR) // E5
         }
-        requireValidated(period) // E4
-        if (session.userId == period.validatedBy) throw ApiException(PrlErrorCode.PRL_PREPARER_IS_VALIDATOR) // E5
-        if (request.kind == RunKind.ORDINARIA) {
-            jdbc
-                .sql(
-                    "SELECT id FROM payroll_run WHERE tenant_id = :tenant AND period_id = :period AND frequency = :frequency " +
-                        "AND kind = 'ORDINARIA' AND status IN ('BORRADOR', 'EN_APROBACION', 'APROBADA', 'PAGADA')",
-                ).param("tenant", TenantContext.require())
-                .param("period", period.id)
-                .param("frequency", request.frequency.name)
-                .query(UUID::class.java)
-                .optional()
-                .ifPresent { throw ApiException(PrlErrorCode.PRL_RUN_EXISTS, mapOf("run" to it.toString())) } // E3
+        if (request.kind == RunKind.ORDINARIA ||
+            advance
+        ) {
+            liveRun(period, request)?.let { throw ApiException(PrlErrorCode.PRL_RUN_EXISTS, mapOf("run" to it.toString())) } // E3
         }
         val part = if (request.kind == RunKind.AGUINALDO) request.aguinaldoPart ?: AguinaldoPart.FULL else null
         if (request.kind == RunKind.AGUINALDO || request.kind == RunKind.BONO14) checkBenefitPeriod(request.kind, period) // E6
+        // UC-PRL-017's lock order of a settlement: the period (held), then the month's advance FOR SHARE, then its own rows.
+        val settles = request.kind == RunKind.ORDINARIA && request.frequency == PayFrequency.MENSUAL_ANTICIPO
+        val netted = if (settles) advanceToNet(period) else null // E12, A3
         val computed =
             when (request.kind) {
-                RunKind.ORDINARIA -> computation.ordinary(period, request.frequency, null)
+                RunKind.ORDINARIA -> computation.ordinary(period, request.frequency, null, netted)
+                RunKind.ANTICIPO -> computation.advance(period, null)
                 RunKind.COMPLEMENTARIA -> adjustmentsOf(request, request.frequency)
                 RunKind.AGUINALDO, RunKind.BONO14 ->
                     computation.benefit(
@@ -176,11 +174,10 @@ internal class PayrollRunService(
         jdbc
             .sql(
                 "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, aguinaldo_part, frequency, status, " +
-                    "prepared_by, validated_by, validated_at, gross, deductions, net, employer_cost, provisions, employee_count, " +
-                    "line_count, pending_keys, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, :period, " +
-                    ":end, :kind, :part, :frequency, 'BORRADOR', :user, :validatedBy, :validatedAt, :gross, :deductions, :net, " +
-                    ":employer, " +
-                    ":provisions, :employees, :lines, :pending, :now, :user, :now, :user)",
+                    "prepared_by, validated_by, validated_at, advance_run_id, gross, deductions, net, employer_cost, provisions, " +
+                    "employee_count, line_count, pending_keys, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, " +
+                    ":number, :period, :end, :kind, :part, :frequency, 'BORRADOR', :user, :validatedBy, :validatedAt, :advance, " +
+                    ":gross, :deductions, :net, :employer, :provisions, :employees, :lines, :pending, :now, :user, :now, :user)",
             ).param("id", id)
             .param("tenant", TenantContext.require())
             .param("number", number)
@@ -190,8 +187,9 @@ internal class PayrollRunService(
             .param("part", part?.name)
             .param("frequency", request.frequency.name)
             .param("user", session.userId)
-            .param("validatedBy", period.validatedBy)
-            .param("validatedAt", checkNotNull(period.validatedAt).toSqlTimestamp())
+            .param("validatedBy", if (advance) null else period.validatedBy)
+            .param("validatedAt", if (advance) null else checkNotNull(period.validatedAt).toSqlTimestamp())
+            .param("advance", netted)
             .params(figures(computed))
             .param("pending", SqlArrayValue("text", *computed.pendingKeys.toTypedArray()))
             .param("now", now)
@@ -207,6 +205,96 @@ internal class PayrollRunService(
             ),
         )
         return get(id, session)
+    }
+
+    /**
+     * UC-PRL-017 E2: the frequency a period takes. An `ANTICIPO` sits on a `Q1` with the frequency `MENSUAL_ANTICIPO` (T-PRL P2); any
+     * other run takes `QUINCENAL` on a `Q1` or `Q2`, and `MENSUAL` or `MENSUAL_ANTICIPO` (the settlement) on a `MES`. The guard of
+     * `payroll_run` restates the tie.
+     */
+    private fun checkShape(
+        request: PayrollRunRequest,
+        period: PayrollPeriodService.Stored,
+    ) {
+        val errors = mutableListOf<FieldError>()
+        if (request.kind == RunKind.ANTICIPO) {
+            if (request.frequency != PayFrequency.MENSUAL_ANTICIPO) {
+                errors +=
+                    FieldError(FREQUENCY, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(PayFrequency.MENSUAL_ANTICIPO.name)))
+            }
+            if (period.kind != PayrollPeriodKind.Q1) {
+                errors += FieldError(PERIOD_ID, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(PayrollPeriodKind.Q1.name)))
+            }
+        } else {
+            val expected =
+                if (period.kind == PayrollPeriodKind.MES) {
+                    listOf(PayFrequency.MENSUAL, PayFrequency.MENSUAL_ANTICIPO)
+                } else {
+                    listOf(PayFrequency.QUINCENAL)
+                }
+            if (request.frequency !in expected) {
+                errors += FieldError(FREQUENCY, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to expected.map { it.name }))
+            }
+        }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+    }
+
+    /**
+     * The live `ORDINARIA` (or `ANTICIPO`) run of the period and frequency, if any (BR-PRL-030, `payroll_run_live_uq`); for an advance,
+     * also a live settlement of its month, which makes the month settled whole already (the guard of `payroll_run` refuses the advance).
+     */
+    private fun liveRun(
+        period: PayrollPeriodService.Stored,
+        request: PayrollRunRequest,
+    ): UUID? {
+        val own =
+            jdbc
+                .sql(
+                    "SELECT id FROM payroll_run WHERE tenant_id = :tenant AND period_id = :period AND frequency = :frequency " +
+                        "AND kind = :kind AND status IN $LIVE ORDER BY id LIMIT 1",
+                ).param("tenant", TenantContext.require())
+                .param("period", period.id)
+                .param("frequency", request.frequency.name)
+                .param("kind", request.kind.name)
+                .query(UUID::class.java)
+                .optional()
+                .orElse(null)
+        if (own != null || request.kind != RunKind.ANTICIPO) return own
+        return jdbc
+            .sql(
+                "SELECT r.id FROM payroll_run r JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
+                    "WHERE r.tenant_id = :tenant AND r.kind = 'ORDINARIA' AND r.frequency = 'MENSUAL_ANTICIPO' " +
+                    "AND p.period_month = :month AND r.status IN $LIVE ORDER BY r.id LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("month", period.month.atDay(1))
+            .query(UUID::class.java)
+            .optional()
+            .orElse(null)
+    }
+
+    /** The month's live advance and its status, held `FOR SHARE` (UC-PRL-017's lock order of a settlement); null when none is live. */
+    private fun lockMonthAdvance(month: YearMonth): Pair<UUID, RunStatus>? =
+        jdbc
+            .sql(
+                "SELECT r.id, r.status FROM payroll_run r JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
+                    "WHERE r.tenant_id = :tenant AND r.kind = 'ANTICIPO' AND p.period_month = :month AND r.status IN $LIVE " +
+                    "ORDER BY r.id FOR SHARE OF r",
+            ).param("tenant", TenantContext.require())
+            .param("month", month.atDay(1))
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) to RunStatus.valueOf(rs.getString("status")) }
+            .optional()
+            .orElse(null)
+
+    /**
+     * The advance a `MENSUAL_ANTICIPO` settlement nets (BR-PRL-021): the month's live `PAGADA` one, or null when the month has none
+     * live (A3: it settles whole). A live advance not yet paid refuses the settlement (E12, `PRL_ADVANCE_UNPAID`).
+     */
+    private fun advanceToNet(period: PayrollPeriodService.Stored): UUID? {
+        val (id, status) = lockMonthAdvance(period.month) ?: return null
+        if (status != RunStatus.PAGADA) {
+            throw ApiException(PrlErrorCode.PRL_ADVANCE_UNPAID, mapOf("run" to id.toString(), "status" to status.name))
+        }
+        return id
     }
 
     /** BR-PRL-036: a benefit run hangs on the period that closes the benefit's year (30 November, 30 June). */
@@ -442,8 +530,9 @@ internal class PayrollRunService(
             preparedBy = run.preparedBy,
             preparedByName = names[run.preparedBy],
             validatedBy = run.validatedBy,
-            validatedByName = names[run.validatedBy],
+            validatedByName = run.validatedBy?.let(names::get),
             validatedAt = run.validatedAt,
+            advanceRunId = run.advanceRunId,
             approvedBy = run.approvedBy,
             approvedByName = run.approvedBy?.let(names::get),
             approvedAt = run.approvedAt,
@@ -471,8 +560,9 @@ internal class PayrollRunService(
             returnReason = lastReturnReason(run.id),
             employees = staff,
             payments = paymentsOf(run.id),
+            // An advance has no run entry: its EG is its payment's (BR-PRL-031).
             entryPreview =
-                PayrollRunEntry.build(entrySums(run.id), appliedOf(run)).map { group ->
+                (if (run.kind == RunKind.ANTICIPO) emptyList() else PayrollRunEntry.build(entrySums(run.id), appliedOf(run))).map { group ->
                     EntryPreviewLine(
                         role = group.role,
                         accountId = group.accountId ?: systemAccounts.accountFor(group.role),
@@ -590,9 +680,12 @@ internal class PayrollRunService(
         val (run, period) = lockRun(id)
         if (run.status != RunStatus.BORRADOR) throw statusInvalid(run) // E2
         versionCheck(run, expectedVersion)
-        requireValidated(period)
-        if (session.userId == period.validatedBy || period.validatedBy == run.preparedBy) {
-            throw ApiException(PrlErrorCode.PRL_PREPARER_IS_VALIDATOR)
+        val advance = run.kind == RunKind.ANTICIPO // reads no novelty: no validated period, no validator to bar
+        if (!advance) {
+            requireValidated(period)
+            if (session.userId == period.validatedBy || period.validatedBy == run.preparedBy) {
+                throw ApiException(PrlErrorCode.PRL_PREPARER_IS_VALIDATOR)
+            }
         }
         // Only the preparer changes the draft: a second holder of the code could rewrite it and then approve what he rewrote, the
         // submission barring the preparer and the validator alone (BR-PRL-030).
@@ -603,7 +696,9 @@ internal class PayrollRunService(
         }
         val computed =
             when (run.kind) {
-                RunKind.ORDINARIA -> computation.ordinary(period, run.frequency, run.id)
+                // A settlement keeps the advance it named at its preparation (the guard never lets it change, BR-PRL-021).
+                RunKind.ORDINARIA -> computation.ordinary(period, run.frequency, run.id, run.advanceRunId)
+                RunKind.ANTICIPO -> computation.advance(period, run.id)
                 RunKind.COMPLEMENTARIA -> computation.complementary(storedAdjustments(run.id))
                 RunKind.AGUINALDO, RunKind.BONO14 ->
                     computation.benefit(
@@ -635,8 +730,8 @@ internal class PayrollRunService(
                 "pending_keys = :pending",
             figures(computed) +
                 mapOf(
-                    "validatedBy" to period.validatedBy,
-                    "validatedAt" to checkNotNull(period.validatedAt).toSqlTimestamp(),
+                    "validatedBy" to if (advance) null else period.validatedBy,
+                    "validatedAt" to if (advance) null else checkNotNull(period.validatedAt).toSqlTimestamp(),
                     "pending" to SqlArrayValue("text", *computed.pendingKeys.toTypedArray()),
                 ),
             session,
@@ -690,11 +785,12 @@ internal class PayrollRunService(
         if (run.status != RunStatus.BORRADOR) throw statusInvalid(run) // E2
         versionCheck(run, expectedVersion)
         requireStamp(run, period)
-        checkEntrySize(PayrollRunEntry.build(entrySums(id))) // E4: the store lines' accounts are read at the close
+        // E4: the store lines' accounts are read at the close; an advance has no entry to size.
+        if (run.kind != RunKind.ANTICIPO) checkEntrySize(PayrollRunEntry.build(entrySums(id)))
         val round = approvals.submit(Subject(SubjectType.PAYROLL, id), session.userId)
         // The preparer and the period's validator are barred from the two steps of the round (BR-PRL-030): the sender is barred by
         // the engine already, the others are noted as editors of the round, so "Por atender" counts only who may take the step.
-        (setOf(run.preparedBy, run.validatedBy) - session.userId).forEach { approvals.recordEdit(round.id, it) }
+        (setOfNotNull(run.preparedBy, run.validatedBy) - session.userId).forEach { approvals.recordEdit(round.id, it) }
         update(
             run,
             "status = 'EN_REVISION', submitted_by = :user, round_id = :round",
@@ -791,9 +887,11 @@ internal class PayrollRunService(
         session: CurrentSession,
     ): PayrollRunResponse {
         val (run, period) = lockRun(id)
-        if (run.status != RunStatus.APROBADA) throw statusInvalid(run) // E2
+        // E2: an advance is never closed: it has no run entry and is paid from APROBADA (T-PRL P2, UC-PRL-026).
+        if (run.status != RunStatus.APROBADA || run.kind == RunKind.ANTICIPO) throw statusInvalid(run)
         versionCheck(run, expectedVersion)
         requireStamp(run, period)
+        refuseMissingDimensions(run.id) // E9, BR-PRL-041
         contributionHolds.refuse(run.id) // E4, BR-PRL-035: a month whose contributions are paid takes no run with them
         // E3, BR-PRL-040: the closer is neither the preparer nor the approver, an administrator included (the database proves it too).
         if (session.userId == run.preparedBy) throw closerNotIndependent("PREPARER")
@@ -851,12 +949,34 @@ internal class PayrollRunService(
         }
     }
 
+    /**
+     * UC-PRL-049 E9 (BR-PRL-041, T-PRL P2): the lines of the run carry a cost centre and a business line, or the close is refused naming
+     * the employees. Preparation refuses such a file already; a run computed before P2, or written by the owner role, is caught here.
+     */
+    private fun refuseMissingDimensions(runId: UUID) {
+        val codes =
+            jdbc
+                .sql(
+                    "SELECT DISTINCT f.employee_code FROM payroll_run_line l " +
+                        "JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id " +
+                        "WHERE l.tenant_id = :tenant AND l.run_id = :run AND (l.cost_centre_id IS NULL OR l.business_line_id IS NULL) " +
+                        "ORDER BY f.employee_code",
+                ).param("tenant", TenantContext.require())
+                .param("run", runId)
+                .query(String::class.java)
+                .list()
+        if (codes.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_EMPLOYEE_DIMENSION_MISSING, mapOf("employees" to codes))
+    }
+
     private fun entryLines(
         run: Run,
         applied: List<AppliedDeduction>,
     ): List<PostingLine> {
-        val groups = PayrollRunEntry.build(entrySums(run.id), applied)
+        val sums = entrySums(run.id)
+        val groups = PayrollRunEntry.build(sums, applied)
         checkEntrySize(groups)
+        // BR-PRL-041: payroll's own check before the entry is posted; a pair that does not net is a defect, an internal error.
+        PayrollRunEntry.checkPairs(sums, groups)
         return groups.map { group ->
             PostingLine(
                 accountId =
@@ -918,7 +1038,7 @@ internal class PayrollRunService(
                 val f = figures.getOrPut(code) { Figures() }
                 when (concept) {
                     in Computation.GROSS -> f.available += amount
-                    "IGSS_LABORAL", "ISR" -> f.available -= amount
+                    "IGSS_LABORAL", "ISR", PayrollCalculator.ANTICIPO_APLICADO -> f.available -= amount
                     STORE_CONCEPT -> f.stored += amount
                 }
             }
@@ -1103,15 +1223,20 @@ internal class PayrollRunService(
 
     /** The period `FOR NO KEY UPDATE`, then the run (the lock order, the migration's header); 404 when the run is not the company's. */
     internal fun lockRun(id: UUID): Pair<Run, PayrollPeriodService.Stored> {
-        val periodId =
+        val (periodId, settlement) =
             jdbc
-                .sql("SELECT period_id FROM payroll_run WHERE tenant_id = :tenant AND id = :id")
+                .sql("SELECT period_id, kind, frequency FROM payroll_run WHERE tenant_id = :tenant AND id = :id")
                 .param("tenant", TenantContext.require())
                 .param("id", id)
-                .query(UUID::class.java)
-                .optional()
+                .query { rs, _ ->
+                    rs.getObject("period_id", UUID::class.java) to
+                        (rs.getString("kind") == RunKind.ORDINARIA.name && rs.getString("frequency") == PayFrequency.MENSUAL_ANTICIPO.name)
+                }.optional()
                 .orElse(null) ?: throw notFound()
         val period = checkNotNull(periods.stored(periodId, lock = true)) { "a run's period exists" }
+        // The lock order of a settlement (BR-PRL-021): its period, then the month's advance FOR SHARE, then its own rows, never its own
+        // rows before the advance: the void of the advance's payment holds the advance and then reads the settlement.
+        if (settlement) lockMonthAdvance(period.month)
         val run = read(id, lock = true) ?: throw notFound()
         return run to period
     }
@@ -1139,6 +1264,7 @@ internal class PayrollRunService(
         run: Run,
         period: PayrollPeriodService.Stored,
     ) {
+        if (run.kind == RunKind.ANTICIPO) return // reads no novelty: nothing it rests on can go stale
         requireValidated(period)
         if (period.validatedBy != run.validatedBy || period.validatedAt != run.validatedAt) {
             throw ApiException(PrlErrorCode.PRL_NOVELTIES_NOT_VALIDATED, mapOf("status" to "REVALIDADO"))
@@ -1309,7 +1435,8 @@ internal class PayrollRunService(
             status = RunStatus.valueOf(rs.getString("status")),
             preparedBy = rs.getObject("prepared_by", UUID::class.java),
             validatedBy = rs.getObject("validated_by", UUID::class.java),
-            validatedAt = checkNotNull(rs.instantOrNull("validated_at")),
+            validatedAt = rs.instantOrNull("validated_at"),
+            advanceRunId = rs.getObject("advance_run_id", UUID::class.java),
             submittedBy = rs.getObject("submitted_by", UUID::class.java),
             roundId = rs.getObject("round_id", UUID::class.java),
             reviewedBy = rs.getObject("reviewed_by", UUID::class.java),
@@ -1347,13 +1474,14 @@ internal class PayrollRunService(
         const val PERIOD_ID = "periodId"
         const val YEAR = "year"
         private const val FREQUENCY = "frequency"
+        private const val LIVE = "('BORRADOR', 'EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA')"
         private const val ADJUSTMENTS = "adjustments"
         private const val NUMBER_SERIES = "NOM"
         private const val ENTRY_TYPE = "PL"
         private const val MAX_CONCEPT = 200
         private const val SELECT =
             "SELECT r.id, r.number, r.period_id, r.period_end, r.kind, r.aguinaldo_part, r.frequency, r.status, r.prepared_by, " +
-                "r.validated_by, r.validated_at, r.submitted_by, r.round_id, r.reviewed_by, r.reviewed_at, r.approved_by, r.approved_at, " +
+                "r.validated_by, r.validated_at, r.advance_run_id, r.submitted_by, r.round_id, r.reviewed_by, r.reviewed_at, r.approved_by, r.approved_at, " +
                 "r.closed_by, r.closed_at, r.entry_id, r.void_reason, " +
                 "r.voided_at, " +
                 "r.voided_by, r.gross, r.deductions, r.net, r.employer_cost, r.provisions, r.employee_count, r.line_count, " +

@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-033, BR-PRL-021
 
-**Implementation Status:** The advance's void: not built (T-PRL P2). Built (slice 20e; revised by T-PRL P1, 2026-12-14; web: the button stays, the run returns to "Cerrada"): the run returns to `CERRADA`; the transfer's bank reference is released (`BankReferences.release(document, kind, actor)`, a kind-scoped release added to treasury's api) and the cheques' numbers stay claimed. `PayrollPaymentService`; TC-PRL-029-01, TC-PRL-029-02.
+**Implementation Status:** The advance's void: backend built 2026-12-14 (T-PRL P2; web pending): the run returns to `APROBADA`, refused with `PRL_ADVANCE_SETTLED` while a live settlement nets it (read after the payment's own update, the settlement `FOR SHARE`); TC-PRL-029-03 and -04. Built (slice 20e; revised by T-PRL P1, 2026-12-14; web: the button stays, the run returns to "Cerrada"): the run returns to `CERRADA`; the transfer's bank reference is released (`BankReferences.release(document, kind, actor)`, a kind-scoped release added to treasury's api) and the cheques' numbers stay claimed. `PayrollPaymentService`; TC-PRL-029-01, TC-PRL-029-02.
 
 #### Main Success Scenario (Basic Flow)
 

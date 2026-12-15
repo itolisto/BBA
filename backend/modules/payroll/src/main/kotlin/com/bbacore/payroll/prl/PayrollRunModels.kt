@@ -7,8 +7,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** BR-PRL-030, BR-PRL-036: what a run computes; `AGUINALDO` and `BONO14` come with slice 20h. */
-internal enum class RunKind { ORDINARIA, COMPLEMENTARIA, AGUINALDO, BONO14 }
+/**
+ * BR-PRL-030, BR-PRL-036: what a run computes; `AGUINALDO` and `BONO14` come with slice 20h. `ANTICIPO` (T-PRL P2, R-44) is the fortnight
+ * advance of the `MENSUAL_ANTICIPO` files, on a `Q1` period: it reads no novelty, has no run entry and is paid from `APROBADA`.
+ */
+internal enum class RunKind { ORDINARIA, COMPLEMENTARIA, AGUINALDO, BONO14, ANTICIPO }
 
 /**
  * BR-PRL-030: a run's states. Submitted it is `EN_REVISION`, reviewed `VALIDADA`, approved `APROBADA` (no entry yet), closed `CERRADA`
@@ -192,10 +195,12 @@ internal data class PayrollRunResponse(
     val status: RunStatus,
     val preparedBy: UUID,
     val preparedByName: String?,
-    @field:Schema(description = "Who validated the period's novedades this computation rests on")
-    val validatedBy: UUID,
+    @field:Schema(description = "Who validated the period's novedades this computation rests on; null for an `ANTICIPO`, which reads none")
+    val validatedBy: UUID?,
     val validatedByName: String?,
-    val validatedAt: Instant,
+    val validatedAt: Instant?,
+    @field:Schema(description = "The advance a month's settlement nets (BR-PRL-021); null for every other run")
+    val advanceRunId: UUID?,
     val approvedBy: UUID?,
     val approvedByName: String?,
     val approvedAt: Instant?,

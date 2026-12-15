@@ -24,10 +24,6 @@ class PayrollCalculatorTest {
             doubleBp = 20_000,
             maxDay = 12_000,
             hourDivisor = 240,
-            aguinaldoBp = 833,
-            bono14Bp = 833,
-            severanceBp = 972,
-            vacationBp = 417,
             isr = isr,
             exemptBp = 10_000,
         )
@@ -67,12 +63,31 @@ class PayrollCalculatorTest {
         assertEquals(32_010, result.amount("IGSS_PATRONAL"))
         assertEquals(3_000, result.amount("INTECAP"))
         assertEquals(3_000, result.amount("IRTRA"))
-        assertEquals(24_990, result.amount("PROVISION_AGUINALDO"))
-        assertEquals(24_990, result.amount("PROVISION_BONO14"))
-        assertEquals(29_160, result.amount("PROVISION_SEVERANCE"))
-        assertEquals(12_510, result.amount("PROVISION_VACATION"))
+        // BR-PRL-029 (T-PRL P2): the exact fractions, over the pay of 300 000: 1/12, 1/12, 7/72 (29 166.67) and 1/24.
+        assertEquals(25_000, result.amount("PROVISION_AGUINALDO"))
+        assertEquals(25_000, result.amount("PROVISION_BONO14"))
+        assertEquals(29_167, result.amount("PROVISION_SEVERANCE"))
+        assertEquals(12_500, result.amount("PROVISION_VACATION"))
         // The first quincena withholds no ISR (BR-PRL-028).
         assertEquals(0, result.amount("ISR"))
+    }
+
+    @Test
+    fun `TC-PRL-017-15 the provisions of a salary of Q5,000 at their exact fractions, each rounded half up once`() {
+        val provisions = PayrollCalculator.provisions(ordinary = 500_000, wage = 500_000).toMap()
+        assertEquals(41_667, provisions.getValue("PROVISION_AGUINALDO"))
+        assertEquals(41_667, provisions.getValue("PROVISION_BONO14"))
+        assertEquals(48_611, provisions.getValue("PROVISION_SEVERANCE"))
+        assertEquals(20_833, provisions.getValue("PROVISION_VACATION"))
+        // Overtime and double pay enter the wage (severance 1/12, vacation 1/24), never the ordinary pay (aguinaldo, Bono 14, 1/72).
+        val extra = PayrollCalculator.provisions(ordinary = 500_000, wage = 600_000).toMap()
+        assertEquals(41_667, extra.getValue("PROVISION_AGUINALDO"))
+        assertEquals(56_944, extra.getValue("PROVISION_SEVERANCE")) // (6 x 600 000 + 500 000) / 72 = 56 944.4
+        assertEquals(25_000, extra.getValue("PROVISION_VACATION"))
+        // A fortnight advance: half the salary in force, floored to the cent (BR-PRL-021).
+        assertEquals(250_000, PayrollCalculator.advance(500_000))
+        assertEquals(200_114, PayrollCalculator.advance(400_228))
+        assertEquals(250_000, PayrollCalculator.advance(500_001))
     }
 
     @Test

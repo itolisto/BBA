@@ -96,6 +96,18 @@ internal enum class PrlErrorCode(
     /** BR-PRL-040 (T-PRL P1): the payer of a run prepared, reviewed, approved or closed it; `params.role` (`PREPARER`, `REVIEWER`, `APPROVER`, `CLOSER`). */
     PRL_PAYER_NOT_INDEPENDENT(422),
 
+    /** BR-PRL-021 (T-PRL P2): the payment of an `ANTICIPO` run is not voided while a live settlement of its month nets the advance; `params.run` (the settlement's id). */
+    PRL_ADVANCE_SETTLED(409),
+
+    /** BR-PRL-021 (T-PRL P2): a `MENSUAL_ANTICIPO` settlement is prepared while the month's live advance is not `PAGADA`; `params.run` (the advance's id), `params.status`. */
+    PRL_ADVANCE_UNPAID(409),
+
+    /** BR-PRL-041 (T-PRL P2, N-45): labour files of the run have no cost centre or no business line; `params.employees` (their codes). */
+    PRL_EMPLOYEE_DIMENSION_MISSING(422),
+
+    /** BR-PRL-026 (T-PRL P2): the earnings less the IGSS, the ISR and the advance netted leave employees below 0; `params.employees` (their codes). */
+    PRL_NET_NEGATIVE(422),
+
     /** BR-PRL-033 (T-PRL P1): the cheques of a payment are not those the run's employees paid by cheque need; `params.employees` (their codes). */
     PRL_CHEQUES_MISMATCH(422),
 

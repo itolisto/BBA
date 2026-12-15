@@ -53,7 +53,8 @@ class PendingApiTest : AbstractApiTest() {
 
     /**
      * A payroll run of the period ending [end] at [status], written as the owner with the run's triggers off (their agreement is
-     * payroll's test): the people who prepared, reviewed, approved and closed it; a closed one holds an entry.
+     * payroll's test): the people who prepared, reviewed, approved and closed it; a closed one holds an entry. An [advance] is an
+     * `ANTICIPO` run of the `MENSUAL_ANTICIPO` frequency: no validator and never closed (T-PRL P2).
      */
     private fun Dash.payrollRun(
         end: String,
@@ -62,6 +63,7 @@ class PendingApiTest : AbstractApiTest() {
         reviewed: UUID,
         approved: UUID,
         closed: UUID?,
+        advance: Boolean = false,
     ) {
         val run = UUID.randomUUID()
         val round = UUID.randomUUID()
@@ -81,8 +83,10 @@ class PendingApiTest : AbstractApiTest() {
             "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, frequency, status, prepared_by, validated_by, " +
                 "validated_at, submitted_by, round_id, reviewed_by, reviewed_at, approved_by, approved_at, closed_by, closed_at, " +
                 "entry_id, gross, deductions, net, employer_cost, provisions, employee_count, line_count, created_by) " +
-                "SELECT '$run', '$tenant', 'NOM-${date.year}-${"%06d".format(date.dayOfYear)}', id, '$end', 'ORDINARIA', 'QUINCENAL', " +
-                "'$status', '$prepared', '$prepared', now(), '$prepared', '$round', '$reviewed', now(), '$approved', now(), $closing, " +
+                "SELECT '$run', '$tenant', 'NOM-${date.year}-${"%06d".format(date.dayOfYear)}', id, '$end', " +
+                "'${if (advance) "ANTICIPO" else "ORDINARIA"}', '${if (advance) "MENSUAL_ANTICIPO" else "QUINCENAL"}', " +
+                "'$status', '$prepared', ${if (advance) "NULL, NULL" else "'$prepared', now()"}, '$prepared', '$round', '$reviewed', now(), " +
+                "'$approved', now(), $closing, " +
                 "$entry, 100, 0, 100, 0, 0, 1, 1, '$prepared' FROM payroll_period WHERE tenant_id = '$tenant' AND kind = '$kind' " +
                 "AND period_month = '$month'",
             "ALTER TABLE payroll_run ENABLE TRIGGER USER",
@@ -543,6 +547,14 @@ class PendingApiTest : AbstractApiTest() {
         listOf(preparer, reviewer, approver, closer).forEach { assertEquals(0L to 1L, it.count("PAYROLL_RUN_TO_PAY")) }
         assertEquals(1L to 1L, payer.count("PAYROLL_RUN_TO_PAY"))
         assertEquals(1L to 1L, closer.count("PAYROLL_RUN_TO_CLOSE"), "the closer's run is still approved")
+
+        // An approved advance (T-PRL P2): paid from its approval by anyone but its preparer, reviewer and approver; it has no closer,
+        // so it is never a run to close.
+        c.payrollRun("2026-10-15", "APROBADA", p, r, a, null, advance = true)
+        listOf(preparer, reviewer, approver).forEach { assertEquals(0L to 2L, it.count("PAYROLL_RUN_TO_PAY")) }
+        assertEquals(2L to 2L, payer.count("PAYROLL_RUN_TO_PAY"))
+        assertEquals(1L to 2L, closer.count("PAYROLL_RUN_TO_PAY"), "the closer of the other run may pay the advance")
+        assertEquals(1L to 1L, closer.count("PAYROLL_RUN_TO_CLOSE"), "an advance is not closed")
 
         // Whoever holds only `payroll.read` sees none of the lines; another company's runs never count.
         assertEquals(emptyList<String>(), reader.kinds().filter { it.startsWith("PAYROLL_RUN") })

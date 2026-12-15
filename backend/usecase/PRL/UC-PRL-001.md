@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-025, BR-PRL-029 (the rates leave, P2)
 
-**Implementation Status (T-PRL P2):** The rates leave: not built (T-PRL P2).
+**Implementation Status (T-PRL P2):** The rates leave: backend built 2026-12-14 (web pending: the rates leave the rules screen). `aguinaldoBp`, `bono14Bp`, `severanceBp` and `vacationBp` are gone from the answer; the four `*_bp` columns of `payroll_settings` stay, unread (a company's first row writes the values they held); the policy is the divisor and the default frequency. `PayrollSettingsService`; TC-PRL-001-01.
 
 **Prototype:** None: V231 hard-codes salary / 30 / 8 and computes no provision.
 

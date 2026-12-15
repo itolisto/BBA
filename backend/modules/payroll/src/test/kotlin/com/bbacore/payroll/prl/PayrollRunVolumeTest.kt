@@ -76,6 +76,8 @@ class PayrollRunVolumeTest : AbstractApiTest() {
         val approver = signedIn(tenant, PrlPermissions.APPROVE, PrlPermissions.READ)
         val closer = signedIn(tenant, PrlPermissions.CLOSE, PrlPermissions.READ)
         val branch = TestDimensions.branch(tenant, TestDimensions.region(tenant, "01"), "0101")
+        val costCentre: UUID = TestDimensions.costCenter(tenant, "11")
+        val businessLine: UUID = TestDimensions.businessLine(tenant, "01")
         val project = TestDimensions.project(tenant, "001")
         val customer = UUID.randomUUID()
         val contract = UUID.randomUUID()
@@ -141,7 +143,7 @@ class PayrollRunVolumeTest : AbstractApiTest() {
                             "/api/v1/payroll/employees",
                             """{"employeeId":"$partner","employeeCode":"$code","scheme":"TURNOS","frequency":"QUINCENAL",""" +
                                 """"position":"Puesto demo","hireDate":"2026-01-01","workCentre":"CE1","activity":"NO_AGRICOLA",""" +
-                                """"branchId":"$branch","monthlySalary":400228}""",
+                                """"branchId":"$branch","costCentreId":"$costCentre","businessLineId":"$businessLine","monthlySalary":400228}""",
                             key(),
                         ).andExpect(status().isCreated)
                         .andReturn()

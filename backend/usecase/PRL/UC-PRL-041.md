@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-025, BR-PRL-029 (the rates leave, P2)
 
-**Implementation Status (T-PRL P2):** The rates leave the body: not built (T-PRL P2).
+**Implementation Status (T-PRL P2):** The rates leave the body: backend built 2026-12-14 (web pending). A body with a `*Bp` field answers `UNKNOWN_FIELD` for it, with every other field error; the default frequency takes `QUINCENAL` or `MENSUAL` only (`MENSUAL_ANTICIPO` is a file's). `PayrollSettingsController`; TC-PRL-041-02.
 
 **Prototype:** None.
 

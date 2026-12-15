@@ -17,7 +17,7 @@
 
 **Implementation Status:** Implemented in slice 20a; T-PRL P1 (2026-12-14) added `paymentMethod` (the column `payroll_employee.payment_method`, the request, the file's shape of UC-PRL-005 and the audit fields; absent or null opens it as `TRANSFERENCIA`). `LabourFileService`; TC-PRL-003-07. Web built (T-PRL P1 stage 3, 2026-12-15): the file dialog's "Forma de pago" select (`TRANSFERENCIA` by default) and the file page's "Forma de pago" line; TC-PRL-003-06 asserts both.
 
-**Implementation Status (T-PRL P2):** The frequency `MENSUAL_ANTICIPO`: not built (T-PRL P2); the column `payroll_employee.frequency` gains the value in the migration `prl_advance_mode`, the guards as built.
+**Implementation Status (T-PRL P2):** The frequency `MENSUAL_ANTICIPO`: backend built 2026-12-14 (web pending): the enum `PayFrequency` gains the value (the filter and the body take it), a `TURNOS` file with it is `NOT_ALLOWED_VALUE` on `frequency`, and the company's default frequency still takes `QUINCENAL` or `MENSUAL` only. `LabourFileService.shapeErrors`; TC-PRL-003-08.
 
 **Prototype:** "Nuevo empleado" (`btNewEmployeeDemo` L12724), a demo that saves nothing (parity table).
 

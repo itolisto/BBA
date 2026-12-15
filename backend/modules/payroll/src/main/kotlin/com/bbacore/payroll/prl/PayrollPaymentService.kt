@@ -82,7 +82,9 @@ internal class PayrollPaymentService(
         session: CurrentSession,
     ): PayrollRunResponse {
         val (run, _) = runs.lockRun(id)
-        if (run.status != RunStatus.CERRADA) throw runs.statusInvalid(run) // E2
+        // E2: a run is paid once closed; an advance (`ANTICIPO`, T-PRL P2) is paid from its approval and never closes (BR-PRL-021).
+        val advance = run.kind == RunKind.ANTICIPO
+        if (run.status != (if (advance) RunStatus.APROBADA else RunStatus.CERRADA)) throw runs.statusInvalid(run)
         // E7, BR-PRL-040: the payer is none of the four who prepared, reviewed, approved and closed the run (the database proves it too).
         payerRole(run, session.userId)?.let { throw ApiException(PrlErrorCode.PRL_PAYER_NOT_INDEPENDENT, mapOf("role" to it)) }
         if (request.date < run.periodEnd) {
@@ -101,7 +103,21 @@ internal class PayrollPaymentService(
         // E3, E6: each employee's method, read now with the labour files held FOR SHARE so no change of it commits under the payment.
         val payable = netsOf(run.id).filter { it.net > 0 }
         check(payable.sumOf { it.net } == run.net) { "the run's net is the sum of its employees' nets, none below zero" }
-        val methods = lockMethods(payable.map { it.fileId })
+        // An advance is paid whole by transfer, never by cheque (the guard of `payroll_payment` proves it): every employee is a transfer one.
+        val methods = if (advance) emptyMap() else lockMethods(payable.map { it.fileId })
+        if (advance && request.cheques.isNotEmpty()) {
+            val codes = payable.associate { it.employeeId to it.code }
+            throw ApiException(
+                PrlErrorCode.PRL_CHEQUES_MISMATCH,
+                mapOf(
+                    "employees" to
+                        request.cheques
+                            .map { codes[it.employeeId] ?: it.employeeId.toString() }
+                            .sorted()
+                            .take(MAX_LISTED),
+                ),
+            )
+        }
         val chequeEmployees = payable.filter { methods[it.fileId] == PaymentMethod.CHEQUE }
         val transferEmployees = payable.filter { methods[it.fileId] != PaymentMethod.CHEQUE }
         val transferTotal = transferEmployees.sumOf { it.net }
@@ -117,9 +133,11 @@ internal class PayrollPaymentService(
             throw ApiException(PrlErrorCode.PRL_BANK_NOT_VERIFIED, mapOf("employees" to unverified.take(MAX_LISTED)))
         }
 
+        // The EG debits what the run's entry PL credited: `SALARIES_PAYABLE` for a run, `PAYROLL_ADVANCES` for an advance (BR-PRL-031).
+        val debitRole = if (advance) PAYROLL_ADVANCES else SALARIES_PAYABLE
         val salariesPayable =
-            systemAccounts.accountFor(SALARIES_PAYABLE)
-                ?: throw ApiException(PrlErrorCode.PRL_SYSTEM_ACCOUNT_MISSING, mapOf("role" to SALARIES_PAYABLE))
+            systemAccounts.accountFor(debitRole)
+                ?: throw ApiException(PrlErrorCode.PRL_SYSTEM_ACCOUNT_MISSING, mapOf("role" to debitRole))
         val groups = dimensionNets(run.id)
         val lineCount = groups.size + (if (transferTotal > 0) 1 else 0) + chequeFor.size // E9
         if (lineCount > PayrollRunEntry.MAX_LINES) {
@@ -163,7 +181,9 @@ internal class PayrollPaymentService(
                     purpose = PostingPurpose.MAIN,
                     type = ENTRY_TYPE,
                     date = request.date,
-                    concept = "Pago de planilla ${run.number} · ${run.periodMonth}".take(MAX_CONCEPT),
+                    concept =
+                        (if (advance) "Pago de anticipo ${run.number} · ${run.periodMonth}" else "Pago de planilla ${run.number} · ${run.periodMonth}")
+                            .take(MAX_CONCEPT),
                     reference = run.number,
                     lines =
                         groups.map { group ->
@@ -171,7 +191,7 @@ internal class PayrollPaymentService(
                                 accountId = salariesPayable,
                                 debit = group.amount,
                                 credit = 0,
-                                description = "${run.number} · $SALARIES_PAYABLE".take(MAX_CONCEPT),
+                                description = "${run.number} · $debitRole".take(MAX_CONCEPT),
                                 branchId = group.branchId,
                                 costCenterId = group.costCentreId,
                                 businessLineId = group.businessLineId,
@@ -328,6 +348,7 @@ internal class PayrollPaymentService(
         if (run.status != RunStatus.PAGADA || payment == null) throw runs.statusInvalid(run)
         refuseVoidByAuthor(DocumentType.PAYROLL_PAYMENT, payment.recordedBy, session.userId) // E2, BR-APR-007: the recorder
         runs.versionCheck(run, expectedVersion)
+        val advance = run.kind == RunKind.ANTICIPO
         // E2: the reconciliation's holds answer inside the void (BR-TRE-013, TRE_ENTRY_RECONCILED).
         postings.voidFor(DocumentRef(DocumentType.PAYROLL_PAYMENT, payment.id), reason, session.userId)
         // BR-TRE-018, c-82 c: the transfer's reference is free again; the cheques keep their numbers (an own cheque voided keeps its number).
@@ -346,7 +367,12 @@ internal class PayrollPaymentService(
                 .param("id", payment.id)
                 .update()
         check(moved == 1) { "the run is locked, so its live payment is the one read" }
-        runs.update(run, "status = 'CERRADA'", emptyMap(), session)
+        // BR-PRL-021, UC-PRL-029 E4: the advance's payment is not voided while a live settlement of the month nets it. Read last, with the
+        // settlement `FOR SHARE`, after the lock order of P1 (period, run, entry, payment): a settlement takes the period, then this advance, then
+        // its own rows, never the reverse. The database's guard on the run refuses it too, but its text would reach the client as an internal error.
+        val back = if (advance) RunStatus.APROBADA else RunStatus.CERRADA
+        if (advance) liveSettlementOf(run.id)?.let { throw ApiException(PrlErrorCode.PRL_ADVANCE_SETTLED, mapOf("run" to it.toString())) }
+        runs.update(run, "status = '${back.name}'", emptyMap(), session)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -354,7 +380,7 @@ internal class PayrollPaymentService(
                 entityType = ENTITY,
                 entityId = payment.id,
                 before = mapOf("run" to run.number, "status" to run.status.name),
-                after = mapOf("run" to run.number, "status" to RunStatus.CERRADA.name, "reason" to reason, "amount" to run.net),
+                after = mapOf("run" to run.number, "status" to back.name, "reason" to reason, "amount" to run.net),
                 severity = AuditSeverity.WARNING,
             ),
         )
@@ -375,6 +401,18 @@ internal class PayrollPaymentService(
             run.closedBy -> "CLOSER"
             else -> null
         }
+
+    /** The live settlement that nets the advance [advanceId] (BR-PRL-021), held `FOR SHARE`; null when none. */
+    private fun liveSettlementOf(advanceId: UUID): UUID? =
+        jdbc
+            .sql(
+                "SELECT id FROM payroll_run WHERE tenant_id = :tenant AND advance_run_id = :advance " +
+                    "AND status IN ('BORRADOR', 'EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA') ORDER BY id LIMIT 1 FOR SHARE",
+            ).param("tenant", TenantContext.require())
+            .param("advance", advanceId)
+            .query(UUID::class.java)
+            .optional()
+            .orElse(null)
 
     private fun livePayment(runId: UUID): Payment? =
         jdbc
@@ -512,6 +550,7 @@ internal class PayrollPaymentService(
         private const val TRANSFER_REFERENCE = "transferReference"
         private const val CURRENCY = "GTQ"
         private const val SALARIES_PAYABLE = "SALARIES_PAYABLE"
+        private const val PAYROLL_ADVANCES = "PAYROLL_ADVANCES"
         private const val ENTRY_TYPE = "EG"
         private const val MAX_CONCEPT = 200
         private const val MAX_LISTED = 100

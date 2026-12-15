@@ -356,13 +356,16 @@ internal class PendingService(
         /** The approved payroll runs (UC-PRL-049), through `payroll_run`'s tenant and status index. */
         const val RUNS_TO_CLOSE_SQL =
             "SELECT count(*) FILTER (WHERE prepared_by <> :me AND approved_by IS DISTINCT FROM :me), count(*) FROM payroll_run " +
-                "WHERE tenant_id = :tenant AND status = 'APROBADA'"
+                "WHERE tenant_id = :tenant AND status = 'APROBADA' AND kind <> 'ANTICIPO'"
 
-        /** The closed payroll runs, through `payroll_run`'s tenant and status index (slice 20e). */
+        /**
+         * The closed payroll runs and the approved advances (an `ANTICIPO` is paid from its approval and never closes, T-PRL P2), through
+         * `payroll_run`'s tenant and status index (slice 20e).
+         */
         const val RUNS_TO_PAY_SQL =
             "SELECT count(*) FILTER (WHERE prepared_by IS DISTINCT FROM :me AND reviewed_by IS DISTINCT FROM :me " +
                 "AND approved_by IS DISTINCT FROM :me AND closed_by IS DISTINCT FROM :me), count(*) FROM payroll_run " +
-                "WHERE tenant_id = :tenant AND status = 'CERRADA'"
+                "WHERE tenant_id = :tenant AND (status = 'CERRADA' OR (status = 'APROBADA' AND kind = 'ANTICIPO'))"
 
         /** `cash_session_review_idx (tenant_id, close_date) WHERE status = 'EN_REVISION'`. */
         const val CASH_REVIEW_SQL =

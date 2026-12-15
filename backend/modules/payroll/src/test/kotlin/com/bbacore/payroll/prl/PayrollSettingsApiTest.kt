@@ -19,7 +19,7 @@ class PayrollSettingsApiTest : AbstractApiTest() {
     private fun body(
         divisor: Int = 240,
         frequency: String = "QUINCENAL",
-    ) = """{"hourDivisor":$divisor,"aguinaldoBp":833,"bono14Bp":833,"severanceBp":972,"vacationBp":417,"defaultFrequency":"$frequency"}"""
+    ) = """{"hourDivisor":$divisor,"defaultFrequency":"$frequency"}"""
 
     private fun ResultActions.body(): String = andReturn().response.contentAsString
 
@@ -37,9 +37,11 @@ class PayrollSettingsApiTest : AbstractApiTest() {
             .andExpect(status().isOk)
             .andExpect(header().string("ETag", "\"0\""))
             .andExpect(jsonPath("$.hourDivisor").value(240))
-            .andExpect(jsonPath("$.aguinaldoBp").value(833))
-            .andExpect(jsonPath("$.severanceBp").value(972))
-            .andExpect(jsonPath("$.vacationBp").value(417))
+            // T-PRL P2 (R-45): the four rates are gone from the policy; the provisions are V270's exact fractions (BR-PRL-029).
+            .andExpect(jsonPath("$.aguinaldoBp").doesNotExist())
+            .andExpect(jsonPath("$.bono14Bp").doesNotExist())
+            .andExpect(jsonPath("$.severanceBp").doesNotExist())
+            .andExpect(jsonPath("$.vacationBp").doesNotExist())
             .andExpect(jsonPath("$.defaultFrequency").value("QUINCENAL"))
             .andExpect(jsonPath("$.version").value(0))
         hr.put(path, body(divisor = 208), "\"0\"").andExpect(status().isOk)
@@ -95,14 +97,26 @@ class PayrollSettingsApiTest : AbstractApiTest() {
             hr
                 .put(
                     path,
-                    """{"hourDivisor":0,"aguinaldoBp":10001,"bono14Bp":833,"severanceBp":972,"vacationBp":417,""" +
+                    """{"hourDivisor":0,"aguinaldoBp":833,"bono14Bp":833,"severanceBp":972,"vacationBp":417,""" +
                         """"defaultFrequency":"SEMANAL","foo":1}""",
                     "\"0\"",
                 ).andExpect(status().isBadRequest)
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
         val fields = JsonPath.read<List<String>>(answer.body(), "$.fieldErrors[*].field").toSet()
-        assertEquals(setOf("hourDivisor", "aguinaldoBp", "defaultFrequency", "foo"), fields)
+        // The four rates are unknown fields now (UC-PRL-041, T-PRL P2).
+        assertEquals(
+            setOf("hourDivisor", "aguinaldoBp", "bono14Bp", "severanceBp", "vacationBp", "defaultFrequency", "foo"),
+            fields,
+        )
+        assertTrue(
+            JsonPath.read<List<String>>(answer.body(), "$.fieldErrors[?(@.field=='aguinaldoBp')].code").all { it == "UNKNOWN_FIELD" },
+        )
         assertTrue(TestTenants.query(tenant, "SELECT id FROM payroll_settings").isEmpty())
+        // MENSUAL_ANTICIPO is a file's frequency, never the company's default.
+        hr
+            .put(path, body(frequency = "MENSUAL_ANTICIPO"), "\"0\"")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("defaultFrequency"))
     }
 
     @Test

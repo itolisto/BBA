@@ -16,7 +16,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * UC-PRL-050 (BR-PRL-033): "Lotes de nómina", the runs waiting for payment (`CERRADA`) and the paid ones (`PAGADA`) with their method
+ * UC-PRL-050 (BR-PRL-033): "Lotes de nómina", the runs waiting for payment (`CERRADA`, and an advance's `APROBADA`) and the paid ones (`PAGADA`) with their method
  * split. A payroll read: `treasury` sits below `payroll` and needs nothing of it.
  */
 @Service
@@ -32,9 +32,11 @@ internal class PayrollBatchService(
         if (PrlPermissions.PAY !in session.permissions && PrlPermissions.READ !in session.permissions) {
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PrlPermissions.PAY))
         }
-        val conditions = mutableListOf("r.tenant_id = :tenant", "r.status = ANY(:status)")
+        // An `APROBADA` run waits for its payment only when it is an advance, which is paid from its approval and never closes (T-PRL P2).
+        val conditions =
+            mutableListOf("r.tenant_id = :tenant", "r.status = ANY(:status)", "(r.status <> 'APROBADA' OR r.kind = 'ANTICIPO')")
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
-        val statuses = request.filter(STATUS).ifEmpty { BATCH_STATUSES }
+        val statuses = request.filter(STATUS).ifEmpty { listOf(RunStatus.APROBADA.name) + BATCH_STATUSES }
         params["status"] = SqlArrayValue("text", *statuses.toTypedArray())
         request.filter(KIND).takeIf { it.isNotEmpty() }?.let {
             conditions += "r.kind = ANY(:kind)"
@@ -104,8 +106,8 @@ internal class PayrollBatchService(
             transferTotal = row.transferAmount ?: (row.paymentAmount - chequeTotal)
             transferCount = payable - chequeCount
         } else {
-            // Waiting: a forecast from each employee's method now (BR-PRL-033).
-            val cheque = employees.firstOrNull { it.method == CHEQUE }
+            // Waiting: a forecast from each employee's method now (BR-PRL-033); an advance is always paid whole by transfer (BR-PRL-021).
+            val cheque = employees.firstOrNull { it.method == CHEQUE }.takeIf { row.kind != RunKind.ANTICIPO }
             chequeCount = cheque?.count ?: 0
             chequeTotal = cheque?.total ?: 0
             transferCount = payable - chequeCount
@@ -204,6 +206,9 @@ internal class PayrollBatchService(
         const val KIND = "kind"
         const val YEAR = "year"
         val BATCH_STATUSES = listOf(RunStatus.CERRADA.name, RunStatus.PAGADA.name)
+
+        /** What the filter `status` accepts: the two of a closed run and `APROBADA`, which answers the advances only. */
+        val FILTER_STATUSES = listOf(RunStatus.APROBADA.name) + BATCH_STATUSES
         private const val CHEQUE = "CHEQUE"
         private const val SELECT =
             "SELECT r.id, r.number, r.kind, r.status, r.period_end, r.net, p.start_date, e.number AS pl_number, " +

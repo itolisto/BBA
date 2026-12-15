@@ -55,6 +55,8 @@ class PayrollRunApiTest : AbstractApiTest() {
             "PROVISION_BONO14" to "231010202",
             "PROVISION_SEVERANCE" to "231010203",
             "PROVISION_VACATION" to "231010204",
+            // T-PRL P2 (D-1): the advance's role, on the chart's "Gastos por aplicar" (the demo names its own 112040113).
+            "PAYROLL_ADVANCES" to "112040102",
         )
 
     private inner class Company(
@@ -94,6 +96,8 @@ class PayrollRunApiTest : AbstractApiTest() {
         val payerVoider = signedIn(tenant, PrlPermissions.PAY, PrlPermissions.VOID, PrlPermissions.READ)
         val verifier = signedIn(tenant, "employee.verify", "employee.read")
         val branch: UUID = TestDimensions.branch(tenant, TestDimensions.region(tenant, "01"), "0101")
+        val costCentre: UUID = TestDimensions.costCenter(tenant, "11")
+        val businessLine: UUID = TestDimensions.businessLine(tenant, "01")
         private val project: UUID = TestDimensions.project(tenant, "001")
         private val customer: UUID = customer()
         private val service: UUID =
@@ -196,7 +200,7 @@ class PayrollRunApiTest : AbstractApiTest() {
                     .post(
                         "/api/v1/payroll/employees",
                         """{"employeeId":"$partner","employeeCode":"$code","scheme":$scheme,"position":"Puesto demo",""" +
-                            """"hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA","branchId":"$branch",""" +
+                            """"hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA","branchId":"$branch","costCentreId":"$costCentre","businessLineId":"$businessLine",""" +
                             """"monthlySalary":$salary${method?.let { ""","paymentMethod":"$it"""" }.orEmpty()}}""",
                         key(),
                     ).andExpect(status().isCreated)
@@ -430,17 +434,19 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(21_530, concepts["IGSS_PATRONAL"])
         assertEquals(2_018, concepts["INTECAP"])
         assertEquals(2_018, concepts["IRTRA"])
-        assertEquals(16_808, concepts["PROVISION_AGUINALDO"])
-        assertEquals(16_808, concepts["PROVISION_BONO14"])
-        assertEquals(19_613, concepts["PROVISION_SEVERANCE"])
-        assertEquals(8_414, concepts["PROVISION_VACATION"])
+        // BR-PRL-029 (T-PRL P2): the exact fractions. The ordinary pay 196 779 (salary, absence, relief) over 12 for aguinaldo and Bono 14;
+        // the wage 201 782 (with the overtime) over 24 for vacation; severance (6 x 201 782 + 196 779) over 72.
+        assertEquals(16_398, concepts["PROVISION_AGUINALDO"])
+        assertEquals(16_398, concepts["PROVISION_BONO14"])
+        assertEquals(19_548, concepts["PROVISION_SEVERANCE"])
+        assertEquals(8_408, concepts["PROVISION_VACATION"])
         // The second quincena of the month projects the year's ISR: below the single deduction, none.
         assertEquals(null, concepts["ISR"])
         assertEquals(214_282, created.read<Int>("$.gross"))
         assertEquals(9_746, created.read<Int>("$.deductions"))
         assertEquals(204_536, created.read<Int>("$.net"))
         assertEquals(25_566, created.read<Int>("$.employerCost"))
-        assertEquals(61_643, created.read<Int>("$.provisions"))
+        assertEquals(60_752, created.read<Int>("$.provisions"))
         assertEquals(1, created.read<Int>("$.employeeCount"))
         // The legal parameters are provisional until the reviewer signs them (BR-PRL-038).
         assertTrue(created.read<List<String>>("$.pendingKeys").containsAll(listOf("IGSS_LABORAL_BP", "RECARGO_EXTRA_BP")))
@@ -448,7 +454,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         // TC-PRL-019-01: the entry's preview balances, by role, and carries the guard's project.
         val preview = created.read<List<Map<String, Any?>>>("$.entryPreview")
         assertEquals(preview.sumOf { (it["debit"] as Number).toLong() }, preview.sumOf { (it["credit"] as Number).toLong() })
-        assertEquals(214_282 + 25_566 + 61_643L, preview.sumOf { (it["debit"] as Number).toLong() })
+        assertEquals(214_282 + 25_566 + 60_752L, preview.sumOf { (it["debit"] as Number).toLong() })
         assertTrue(preview.filter { it["role"] == "PAYROLL_SALARIES" }.all { it["projectId"] != null })
         assertTrue(preview.filter { it["role"] == "SALARIES_PAYABLE" }.all { it["projectId"] == null })
         assertTrue(preview.all { it["accountId"] != null })
@@ -467,13 +473,13 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(19_331, concepts["IGSS_LABORAL"])
         assertEquals(42_704, concepts["IGSS_PATRONAL"])
         assertEquals(4_002, concepts["INTECAP"])
-        assertEquals(33_339, concepts["PROVISION_BONO14"])
-        assertEquals(38_902, concepts["PROVISION_SEVERANCE"])
-        assertEquals(16_690, concepts["PROVISION_VACATION"])
+        assertEquals(33_352, concepts["PROVISION_BONO14"])
+        assertEquals(38_911, concepts["PROVISION_SEVERANCE"])
+        assertEquals(16_676, concepts["PROVISION_VACATION"])
         assertEquals(425_228, created.read<Int>("$.gross"))
         assertEquals(405_897, created.read<Int>("$.net"))
         assertEquals(50_708, created.read<Int>("$.employerCost"))
-        assertEquals(122_270, created.read<Int>("$.provisions"))
+        assertEquals(122_291, created.read<Int>("$.provisions"))
     }
 
     @Test
@@ -685,7 +691,7 @@ class PayrollRunApiTest : AbstractApiTest() {
                     )
                 }.single()
         assertEquals(
-            listOf("PL", "PAYROLL", "PAYROLL_RUN", "2026-11-30", approved.read<String>("$.number"), 214_282L + 25_566 + 61_643, "POSTED"),
+            listOf("PL", "PAYROLL", "PAYROLL_RUN", "2026-11-30", approved.read<String>("$.number"), 214_282L + 25_566 + 60_752, "POSTED"),
             head,
         )
         val sides =
@@ -2105,20 +2111,20 @@ class PayrollRunApiTest : AbstractApiTest() {
         val period = c.open("MES", "2026-11")
         c.validate(period).andExpect(status().isOk)
         c.approveOrdinary(period)
-        // Hired on 1 February 2026: 303 days of 365 of the salary 400 228 is 332 244; the November accrual of 8.33 % (33 339) is the
+        // Hired on 1 February 2026: 303 days of 365 of the salary 400 228 is 332 244; the November accrual of 1/12 (33 352) is the
         // provision the employee holds, so the shortfall booked to the expense is 298 905.
         val created = c.benefit(period, "AGUINALDO").andExpect(status().isCreated)
         assertEquals("FULL", created.read<String>("$.aguinaldoPart"))
         assertEquals("AGUINALDO", created.read<String>("$.kind"))
         val concepts = created.concepts("A-1")
         assertEquals(332_244, concepts["AGUINALDO_PAGO"])
-        assertEquals(298_905, concepts["PROVISION_AGUINALDO"])
+        assertEquals(298_892, concepts["PROVISION_AGUINALDO"])
         assertEquals(setOf("AGUINALDO_PAGO", "PROVISION_AGUINALDO"), concepts.keys)
         assertEquals(332_244, created.read<Int>("$.gross"))
         assertEquals(0, created.read<Int>("$.deductions"))
         assertEquals(332_244, created.read<Int>("$.net"))
         assertEquals(0, created.read<Int>("$.employerCost"))
-        assertEquals(298_905, created.read<Int>("$.provisions"))
+        assertEquals(298_892, created.read<Int>("$.provisions"))
         // The exemption's parameter is provisional until the reviewer signs it.
         assertTrue(created.read<List<String>>("$.pendingKeys").contains("AGUINALDO_BONO14_EXENTO_PCT"))
         val run = created.read<String>("$.id")
@@ -2130,10 +2136,10 @@ class PayrollRunApiTest : AbstractApiTest() {
             key: String,
         ) = preview.filter { it["role"] == role }.sumOf { (it[key] as Number).toLong() }
         assertEquals(332_244, side("PROVISION_AGUINALDO", "debit"))
-        assertEquals(298_905, side("PAYROLL_AGUINALDO", "debit"))
-        assertEquals(298_905, side("PROVISION_AGUINALDO", "credit"))
+        assertEquals(298_892, side("PAYROLL_AGUINALDO", "debit"))
+        assertEquals(298_892, side("PROVISION_AGUINALDO", "credit"))
         assertEquals(332_244, side("SALARIES_PAYABLE", "credit"))
-        assertEquals(631_149, preview.sumOf { (it["debit"] as Number).toLong() })
+        assertEquals(631_136, preview.sumOf { (it["debit"] as Number).toLong() })
         assertEquals(preview.sumOf { (it["debit"] as Number).toLong() }, preview.sumOf { (it["credit"] as Number).toLong() })
         // Nobody is paid twice: the employee holds a live payment, so a second whole run has no one to pay.
         c.benefit(period, "AGUINALDO").expectError(422, "PRL_RUN_EMPTY")
@@ -2142,7 +2148,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         val approved = c.closeAs(run, c.closer).andExpect(status().isOk)
         assertEquals("CERRADA", approved.read<String>("$.status"))
         val entry = approved.read<String>("$.entryId")
-        assertEquals(631_149L, c.query("SELECT total FROM journal_entry WHERE id = '$entry'") { it.getLong(1) }.single())
+        assertEquals(631_136L, c.query("SELECT total FROM journal_entry WHERE id = '$entry'") { it.getLong(1) }.single())
         assertEquals(
             332_244L,
             c
