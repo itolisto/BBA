@@ -4,12 +4,13 @@
       "group": {
         "assets": "Activos Fijos",
         "audit": "Auditoría y Control",
+        "budgets": "Presupuestos",
         "dashboards": "Dashboards",
         "finance": "Finanzas y Contabilidad",
         "integrations": "Integraciones",
         "inventory": "Inventarios de mercadería",
         "payables": "Cuentas por pagar",
-        "payroll": "Nómina y Operación",
+        "payroll": "Nóminas",
         "pricing": "Fijación de precios",
         "purchases": "Compras",
         "receivables": "Cuentas por cobrar",
@@ -18,15 +19,30 @@
         "settings": "Configuración",
         "treasury": "Tesorería y Bancos"
       },
+      "heading": {
+        "afterApproval": "Después de la aprobación",
+        "preparation": "Preparación"
+      },
       "executiveHome": "Inicio ejecutivo",
       "fxRates": "Tipo de cambio · Banguat",
       "integrationsCentre": "Centro de integraciones",
       "myAccount": "Mi cuenta",
       "pending": "Por atender",
       "soon": {
+        "budgetApprovals": "Aprobación",
+        "budgetControl": "Control presupuestario",
+        "budgetMaintenance": "Mantenimiento",
+        "budgetReservations": "Reservas y compromisos",
+        "budgetRevisions": "Ampliaciones o disminuciones",
+        "budgetSimulation": "Simulación",
         "creditDebitNotes": "Notas de crédito / débito",
         "imports": "Importaciones",
-        "purchaseHistory": "Consultas y reportes"
+        "payrollApprovals": "Autorizaciones",
+        "payrollBatches": "Lotes de nómina",
+        "payrollDeductions": "Descuentos por planilla",
+        "payrollEntries": "Partidas contables",
+        "purchaseHistory": "Consultas y reportes",
+        "salaryBook": "Libro de salarios"
       }
     },
     "myAccount": {

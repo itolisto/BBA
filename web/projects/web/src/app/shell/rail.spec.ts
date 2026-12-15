@@ -102,20 +102,38 @@ describe('buildRail', () => {
 
 describe('the rail catalogue against the real menu', () => {
   const declared = MENU.flatMap((area) => area.entries);
-  const listed = new Set(RAIL.flatMap((group) => group.entries));
+  const listed = new Set(RAIL.flatMap((group) => group.entries).filter((item): item is string => typeof item === 'string'));
 
-  it('has the 15 groups of V231, once each, Cuentas por cobrar after Ventas y Facturación (ADR-0024 1g)', () => {
+  it('has the 16 groups of V270, once each, in its order (ADR-0028)', () => {
     expect(RAIL.map((group) => group.id)).toEqual([...RAIL_GROUP_IDS]);
-    expect(RAIL_GROUP_IDS).toHaveLength(15);
+    expect([...RAIL_GROUP_IDS]).toEqual([
+      'dashboards',
+      'finance',
+      'budgets',
+      'payables',
+      'purchases',
+      'sales',
+      'receivables',
+      'treasury',
+      'inventory',
+      'pricing',
+      'assets',
+      'payroll',
+      'integrations',
+      'reports',
+      'audit',
+      'settings'
+    ]);
     expect(RAIL_GROUP_IDS.indexOf('receivables')).toBe(RAIL_GROUP_IDS.indexOf('sales') + 1);
   });
 
   it('holds the customers, their balances, their approvals and the receipts in Cuentas por cobrar (ADR-0024 1g)', () => {
     const rail = buildRail(MENU, () => true, true);
-    // Slice 15c's `customer-notes` ("Notas de cargo y abono") closes the group, after the receipts.
+    // V270's "Descuentos por planilla" is third (T-AR); slice 15c's `customer-notes` ("Notas de cargo y abono") closes the group.
     expect(ids(rail, 'receivables')).toEqual([
       'customers',
       'receivables',
+      'payroll-deductions',
       'customer-approvals',
       'segment-discounts',
       'receipts',
@@ -123,6 +141,106 @@ describe('the rail catalogue against the real menu', () => {
     ]);
     expect(ids(rail, 'sales')).not.toContain('customers');
     expect(ids(rail, 'payables')[0]).toBe('suppliers');
+  });
+
+  it('puts Presupuestos between Finanzas and Cuentas por pagar, under two headings, with the built entries at the first and last of V270 slots (ADR-0028)', () => {
+    const rail = buildRail(MENU, () => true, true);
+    expect(rail.map((group) => group.id).slice(1, 4)).toEqual(['finance', 'budgets', 'payables']);
+    expect(ids(rail, 'budgets')).toEqual([
+      'web.menu.heading.preparation',
+      'budgets',
+      'budget-simulation',
+      'budget-approvals',
+      'web.menu.heading.afterApproval',
+      'budget-maintenance',
+      'budget-revisions',
+      'budget-control',
+      'budget-reservations',
+      'budget-execution'
+    ]);
+    expect(rail.find((group) => group.id === 'budgets')?.entries.filter((entry) => entry.kind === 'heading')).toHaveLength(2);
+    // The two built screens declare their group (`budgets`), so they never fall into Reportería.
+    expect(ids(rail, 'reports')).not.toContain('budgets');
+    expect(ids(rail, 'reports')).not.toContain('budget-execution');
+  });
+
+  it('drops a heading with no visible entry before the next heading or the end of its group', () => {
+    // A reader of budgets with no other code: "Preparación" keeps its built entry, "Después de la aprobación" keeps the control and
+    // reservations (budget.read) and the execution needs report.read too, so it is the one left out.
+    const reader = buildRail(MENU, only('budget.read'), true);
+    expect(ids(reader, 'budgets')).toEqual([
+      'web.menu.heading.preparation',
+      'budgets',
+      'web.menu.heading.afterApproval',
+      'budget-control',
+      'budget-reservations'
+    ]);
+    // The approver sees "Aprobación" under "Preparación" and nothing after the approval: that heading goes.
+    const approver = buildRail(MENU, only('budget.approve'), true);
+    expect(ids(approver, 'budgets')).toEqual(['web.menu.heading.preparation', 'budget-approvals']);
+    // Nobody with none of the codes sees the group.
+    expect(buildRail(MENU, only('product.read'), true).some((group) => group.id === 'budgets')).toBe(false);
+    // A heading never stands first alone with nothing after it, in any group.
+    for (const group of buildRail(MENU, () => true, true)) {
+      expect(group.entries[group.entries.length - 1].kind).not.toBe('heading');
+    }
+  });
+
+  it('shows each V270 slot with no screen as "Próximamente" only to who holds its codes, all of them (ADR-0028)', () => {
+    const soon = (codes: string[], group: string, id: string) => {
+      const entry = buildRail(MENU, only(...codes), true)
+        .find((g) => g.id === group)
+        ?.entries.find((e) => e.id === id);
+      return entry?.kind === 'soon';
+    };
+    const slots: [string, string, string][] = [
+      ['budgets', 'budget-simulation', 'budget.prepare'],
+      ['budgets', 'budget-approvals', 'budget.approve'],
+      ['budgets', 'budget-maintenance', 'budget.prepare'],
+      ['budgets', 'budget-revisions', 'budget.prepare'],
+      ['budgets', 'budget-control', 'budget.read'],
+      ['budgets', 'budget-reservations', 'budget.read'],
+      ['receivables', 'payroll-deductions', 'customer.read'],
+      ['treasury', 'payroll-batches', 'payroll.pay'],
+      ['payroll', 'payroll-approvals', 'payroll.read'],
+      ['payroll', 'payroll-entries', 'payroll.read'],
+      ['payroll', 'salary-book', 'payroll.read']
+    ];
+    for (const [group, id, code] of slots) {
+      expect(soon([code], group, id), `${id} with ${code}`).toBe(true);
+      // Another code does not show it, and a user with no permission at all has no "Próximamente".
+      expect(soon(['account.read'], group, id), `${id} with account.read`).toBe(false);
+      expect(buildRail(MENU, () => false, false).some((g) => g.entries.some((e) => e.id === id))).toBe(false);
+    }
+    // Every slot names a code that exists in the rail's own catalogue: none is left without codes.
+    for (const [, id] of slots) expect(COMING_SOON[id]?.permissions?.length, id).toBeGreaterThan(0);
+  });
+
+  it('orders Nóminas by the six slots of V270, then ours with no slot (ADR-0028)', () => {
+    expect(
+      ids(
+        buildRail(MENU, () => true, true),
+        'payroll'
+      )
+    ).toEqual([
+      'labour-files',
+      'payroll',
+      'payroll-approvals',
+      'payroll-reports',
+      'payroll-entries',
+      'salary-book',
+      'employees',
+      'legal-rules',
+      'attendance',
+      'payroll-contributions'
+    ]);
+  });
+
+  it('puts "Lotes de nómina" second in Tesorería and leaves the payroll instalments last in Ventas, out of the catalogue', () => {
+    const rail = buildRail(MENU, () => true, true);
+    expect(ids(rail, 'treasury').slice(0, 2)).toEqual(['bank-accounts', 'payroll-batches']);
+    expect(ids(rail, 'sales')[ids(rail, 'sales').length - 1]).toBe('payroll-instalments');
+    expect(RAIL.flatMap((group) => group.entries)).not.toContain('payroll-instalments');
   });
 
   it('shows the pricing group only to a user who sees costs, each entry with its own codes (ADR-0024 1h)', () => {

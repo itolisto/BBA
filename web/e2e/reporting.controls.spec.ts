@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { periodsOf } from './support/api';
 import { USERS, signIn } from './support/session';
-import { openMenuEntry } from './support/menu';
+import { expectCurrentEntry, openMenuEntry } from './support/menu';
 
 interface ControlsJson {
   year: number;
@@ -41,7 +41,7 @@ test.describe('UC-REP-006 Control centre', () => {
 
     await openMenuEntry(page, 'control-centre');
     await expect(page.getByRole('heading', { level: 1, name: 'Centro de control' })).toBeVisible();
-    await expect(page.locator('[data-menu="control-centre"]')).toHaveAttribute('aria-current', 'page');
+    await expectCurrentEntry(page, 'control-centre');
 
     // The periods of the year with their states, as the periods screen has them (UC-PER-001).
     const periods = page.getByTestId('periods');
