@@ -29,6 +29,7 @@ No CLAUDE.md file records what was built.
 
 - Registration V270 (2026-12-14, `V20261214000000__reg_v270_codes`): the three V270 tracks' shared closed lists widened once (3 approval subjects, 4 system roles, 1 journal document, 3 bank-reference kinds); ADR-0017 amendments 19 to 22; PAYROLL stays at one step until T-PRL P1.
 - **F1** (T-FIN, 2026-12-14; N-49, N-50): the actual by dimension `reporting.fin.DimensionActuals` (F1-1, BR-FIN-018; T-BUD's B1 reads it); the four dimension filters on the trial balance, journal book and balance sheet, the closed-year filter fix and the 612 breakdown of the income statement (F1-2, BR-FIN-015, 016, 019, UC-FIN-001, 002, 004, 005, 006); the web of the four screens, with the 612 list "Ver cuentas de gastos de operación" (F1-3, TC-FIN-001-15, 002-12, 004-16, 005-12). No migration.
+- T-UI U1 (2026-12-14, UC-AUTH-004 web text only, no new id): V270's side panel, the rail's restyle and 16 groups with "Próximamente" entries gated by codes (ADR-0028); provisional points are listed in `docs/decisions/lists/v270/T-UI.md`, section 8.
 
 ## History until 0.231.0 (verbatim from the root CLAUDE.md "Phase" paragraph, 2026-12-12)
 
@@ -40,7 +41,7 @@ No CLAUDE.md file records what was built.
 
 Since then (one line per version, Spanish as the document):
 
-- v1.44 (2026-12-14): §libros y estados por dimensión: el balance general, la balanza y el libro diario por dimensión, el desglose 612 y el real por dimensión (tramo F1 de V270, BR-FIN-018); §cierre del ejercicio: bajo filtro se excluyen las líneas de cierre.
+- v1.44 (2026-12-14): §libros y estados por dimensión: el balance general, la balanza y el libro diario por dimensión, el desglose 612 y el real por dimensión (tramo F1 de V270, BR-FIN-018); §cierre del ejercicio: bajo filtro se excluyen las líneas de cierre. §2 (Presentación) dice que el menú sigue el prototipo V270, un panel lateral con 16 grupos (ADR-0028, que enmienda ADR-0024).
 - v1.43 (2026-12-12): ADR-0016 am. 6 y 7, ADR-0017 am. 12–18, ADR-0018 am. 4, ADR-0023 am. 4, ADR-0026 y ADR-0027 pasan a aceptadas; §6.5 corrige las colas SQS por la tabla `job` y el trabajador en proceso; §3.6 agrega la nota de débito de venta, la nota de crédito sobre un anticipo y el bloqueo del custodio de caja chica; §2.1 y §4.4 mencionan ADR-0024 y ADR-0022 (propuesta).
 
 ## Web: built so far (verbatim from web/CLAUDE.md, 2026-12-12)

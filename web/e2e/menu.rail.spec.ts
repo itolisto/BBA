@@ -2,59 +2,216 @@ import { type Page, expect, test } from '@playwright/test';
 import { menuIds, openMenuEntry } from './support/menu';
 import { USERS, signIn } from './support/session';
 
-/** The side menu as V231's rail (ADR-0024 1g): an accordion, a search, and entries "Próximamente" that open nothing. */
+/** The side menu as V270's rail and side panel (ADR-0028): group headers, a panel beside them, a search, and entries "Próximamente" that open nothing. */
 test.describe('UC-AUTH-004 The rail of the side menu', () => {
   const head = (page: Page, group: string) => page.locator(`[data-group="${group}"] [data-group-head]`);
+  const panel = (page: Page, group: string) => page.locator(`[data-panel="${group}"]`);
 
-  test('UC-AUTH-004 the group of the screen is open and opening another closes it', async ({ page }) => {
+  test(
+    'UC-AUTH-004 the header of the screen' + "'" + 's group is marked, a click opens its panel and opening another replaces it',
+    async ({ page }) => {
+      await signIn(page, USERS.admin);
+      await openMenuEntry(page, 'chart-of-accounts');
+      await expect(page).toHaveURL(/\/contabilidad\/plan-de-cuentas/);
+      // Choosing an entry closes the panel; the group of the page keeps its mark, which is not the open state.
+      await expect(page.locator('[data-panel]')).toHaveCount(0);
+      await expect(head(page, 'finance')).toHaveAttribute('data-current', '');
+      await expect(head(page, 'finance')).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('[data-group-head][data-current]')).toHaveCount(1);
+
+      // Opening the group moves focus to its first entry; the active entry keeps `aria-current`.
+      await head(page, 'finance').click();
+      await expect(head(page, 'finance')).toHaveAttribute('aria-expanded', 'true');
+      await expect(panel(page, 'finance').locator('[data-menu]').first()).toBeFocused();
+      await expect(panel(page, 'finance').locator('[data-menu="chart-of-accounts"]')).toHaveAttribute('aria-current', 'page');
+      await expect(page.getByRole('navigation', { name: 'Finanzas y Contabilidad' })).toBeVisible();
+
+      // Another header replaces the panel; a second click on the open one closes it.
+      await head(page, 'payables').click();
+      await expect(head(page, 'payables')).toHaveAttribute('aria-expanded', 'true');
+      await expect(head(page, 'finance')).toHaveAttribute('aria-expanded', 'false');
+      await expect(panel(page, 'finance')).toHaveCount(0);
+      await expect(panel(page, 'payables').locator('[data-menu="payables"]')).toBeVisible();
+      await head(page, 'payables').click();
+      await expect(page.locator('[data-panel]')).toHaveCount(0);
+    }
+  );
+
+  test('UC-AUTH-004 the panel sits beside the rail, over the page and yields to a dialog above them', async ({ page }) => {
     await signIn(page, USERS.admin);
-    await openMenuEntry(page, 'chart-of-accounts');
-    await expect(page).toHaveURL(/\/contabilidad\/plan-de-cuentas/);
-    await expect(head(page, 'finance')).toHaveAttribute('aria-expanded', 'true');
-    await expect(head(page, 'payables')).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.locator('[data-menu="chart-of-accounts"]')).toHaveAttribute('aria-current', 'page');
-
+    await head(page, 'finance').click();
+    const box = await panel(page, 'finance').boundingBox();
+    const rail = await page.locator('bba-sidenav').boundingBox();
+    const viewport = page.viewportSize()!;
+    // Not clipped by the drawer: it starts where the rail ends, takes the full height and is the element at its own centre.
+    expect(Math.abs(box!.x - (rail!.x + rail!.width))).toBeLessThanOrEqual(1);
+    expect(Math.round(box!.height)).toBe(viewport.height);
+    expect(
+      await page.evaluate(() => {
+        const element = document.querySelector('[data-panel]')!;
+        const rect = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      })
+    ).toBe(true);
+    // Over the page: nothing shifts.
+    const mainBefore = await page.locator('main').boundingBox();
     await head(page, 'payables').click();
-    await expect(head(page, 'payables')).toHaveAttribute('aria-expanded', 'true');
-    await expect(head(page, 'finance')).toHaveAttribute('aria-expanded', 'false');
-    // A group that is closed leaves the page: its entries cannot be tabbed to.
-    await expect(page.locator('[data-menu="chart-of-accounts"]')).toHaveCount(0);
-    await expect(page.locator('[data-menu="payables"]')).toBeVisible();
+    expect(await page.locator('main').boundingBox()).toEqual(mainBefore);
+
+    // A dialog takes focus out of the rail and the panel, so the panel yields (focus outside closes it); the dialog is above the
+    // rail it was opened from: the CDK overlay container's layer is over the drawer that holds the rail and the panel.
+    await page.getByTestId('sign-out').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+    await expect(panel(page, 'payables')).toHaveCount(0);
+    const layers = await page.evaluate(() => ({
+      overlay: Number(getComputedStyle(document.querySelector('.cdk-overlay-container')!).zIndex),
+      drawer: Number(getComputedStyle(document.querySelector('mat-sidenav')!).zIndex),
+      onTop: (() => {
+        const element = document.querySelector('[role="dialog"]')!;
+        const rect = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      })()
+    }));
+    expect(layers.overlay).toBeGreaterThan(layers.drawer);
+    expect(layers.onTop).toBe(true);
+    // Once the dialog has focus, Escape reaches it: the rail's own Escape handler only acts while a panel is open.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
   });
 
-  test('UC-AUTH-004 a book listed in two groups is active in one only, the one open', async ({ page }) => {
+  test('UC-AUTH-004 Escape, ArrowLeft, the back button and a click outside close the panel, and focus returns to its header', async ({
+    page
+  }) => {
+    await signIn(page, USERS.admin);
+    for (const close of [
+      () => page.keyboard.press('Escape'),
+      () => page.keyboard.press('ArrowLeft'),
+      () => page.locator('[data-panel-back]').click()
+    ]) {
+      await head(page, 'finance').click();
+      await expect(panel(page, 'finance')).toBeVisible();
+      await close();
+      await expect(panel(page, 'finance')).toHaveCount(0);
+      await expect(head(page, 'finance')).toHaveAttribute('aria-expanded', 'false');
+      await expect(head(page, 'finance')).toBeFocused();
+    }
+    // A pointer outside the rail and the panel closes it; the page is not clicked through to anything but its own body.
+    await head(page, 'finance').click();
+    await expect(panel(page, 'finance')).toBeVisible();
+    await page.locator('main').click({ position: { x: 600, y: 300 } });
+    await expect(panel(page, 'finance')).toHaveCount(0);
+    // So does focus leaving to the page.
+    await head(page, 'finance').click();
+    await expect(panel(page, 'finance')).toBeVisible();
+    await page.evaluate(() => (document.querySelector('main') as HTMLElement).setAttribute('tabindex', '-1'));
+    await page.locator('main').focus();
+    await expect(panel(page, 'finance')).toHaveCount(0);
+  });
+
+  test('UC-AUTH-004 ArrowDown and ArrowUp walk the entries of the panel and wrap', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await head(page, 'integrations').click();
+    const entries = panel(page, 'integrations').locator('[data-menu]');
+    await expect(entries.first()).toBeVisible();
+    const count = await entries.count();
+    expect(count).toBeGreaterThan(1);
+    await expect(entries.first()).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(entries.last()).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(entries.first()).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(entries.nth(1)).toBeFocused();
+  });
+
+  test('UC-AUTH-004 a book listed in two groups is active in the group it was opened from', async ({ page }) => {
     await signIn(page, USERS.admin);
     await openMenuEntry(page, 'journal-book');
     await expect(page).toHaveURL(/\/reportes\/libro-diario/);
-    await expect(head(page, 'finance')).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.locator('[aria-current="page"]')).toHaveCount(1);
-
+    await expect(head(page, 'finance')).toHaveAttribute('data-current', '');
+    await expect(head(page, 'reports')).not.toHaveAttribute('data-current', '');
     await head(page, 'reports').click();
-    await expect(page.locator('[data-group="reports"] [data-menu="journal-book"]')).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('[aria-current="page"]')).toHaveCount(1);
+    // The book is in this panel too, but not the active entry of it: one entry is active in the whole menu.
+    await expect(panel(page, 'reports').locator('[data-menu="journal-book"]')).not.toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('[aria-current="page"]')).toHaveCount(0);
+
+    // Opened from Reportería, it is active there.
+    await panel(page, 'reports').locator('[data-menu="journal-book"]').click();
+    await expect(head(page, 'reports')).toHaveAttribute('data-current', '');
+    await expect(head(page, 'finance')).not.toHaveAttribute('data-current', '');
+    await head(page, 'reports').click();
+    await expect(panel(page, 'reports').locator('[data-menu="journal-book"]')).toHaveAttribute('aria-current', 'page');
   });
 
-  test('UC-AUTH-004 the search opens the groups that match and says so when none does', async ({ page }) => {
+  test('UC-AUTH-004 the search lists its matches in the panel by group and says so when none does', async ({ page }) => {
     await signIn(page, USERS.admin);
     const search = page.getByTestId('menu-search');
     // The accents do not matter: "comprobacion" finds "Balance de comprobación", listed under Finanzas and under Reportería.
     await search.fill('comprobacion');
+    await expect(panel(page, 'search')).toBeVisible();
+    await expect(panel(page, 'search').getByRole('heading', { name: 'Resultados de búsqueda' })).toBeVisible();
     await expect(page.locator('[data-menu="trial-balance"]')).toHaveCount(2);
+    await expect(page.locator('[data-results-group="finance"] [data-menu="trial-balance"]')).toHaveCount(1);
+    await expect(page.locator('[data-results-group="reports"] [data-menu="trial-balance"]')).toHaveCount(1);
     await expect(page.locator('[data-menu="chart-of-accounts"]')).toHaveCount(0);
+    // No header is open while the results show.
+    await expect(page.locator('[data-group-head][aria-expanded="true"]')).toHaveCount(0);
 
     await search.fill('zzzz');
-    await expect(page.getByText('Ningún módulo o reporte coincide con la búsqueda.')).toBeVisible();
+    await expect(panel(page, 'search').getByText('Ningún módulo o reporte coincide con la búsqueda.')).toBeVisible();
 
-    // Escape clears the search and leaves the menu where it is.
+    // Escape clears the search, closes the results and leaves the field where it was.
     await search.press('Escape');
     await expect(search).toHaveValue('');
+    await expect(panel(page, 'search')).toHaveCount(0);
     await expect(head(page, 'finance')).toBeVisible();
     await expect(page.getByTestId('company-name')).toBeVisible();
+
+    // Choosing a match opens its screen and closes the results.
+    await search.fill('plan de cuentas');
+    await page.locator('[data-results-group] [data-menu="chart-of-accounts"]').click();
+    await expect(page).toHaveURL(/\/contabilidad\/plan-de-cuentas/);
+    await expect(panel(page, 'search')).toHaveCount(0);
+    await expect(search).toHaveValue('');
   });
 
-  test('UC-AUTH-004 every V231 screen is built: nothing is greyed out "Próximamente" for ADMIN, and the keyboard walks the entries', async ({
+  test('UC-AUTH-004 below md the panel replaces the group list; Escape goes back, a second Escape closes the menu, an entry closes it', async ({
     page
   }) => {
+    await signIn(page, USERS.admin);
+    // Narrow after signing in: the sign-in's own check reads the user's name, which sits in the rail.
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.getByTestId('open-menu').click();
+    await expect(head(page, 'finance')).toBeVisible();
+
+    await head(page, 'finance').click();
+    await expect(panel(page, 'finance')).toBeVisible();
+    // The drill-in: the group list is out of the way and the panel fills the rail.
+    await expect(head(page, 'payables')).toBeHidden();
+    const rail = await page.locator('bba-sidenav').boundingBox();
+    const box = await panel(page, 'finance').boundingBox();
+    expect(Math.abs(box!.x - rail!.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box!.width - rail!.width)).toBeLessThanOrEqual(1);
+
+    await page.keyboard.press('Escape');
+    await expect(panel(page, 'finance')).toHaveCount(0);
+    await expect(head(page, 'payables')).toBeVisible();
+    await expect(head(page, 'finance')).toBeFocused();
+    await expect(page.locator('bba-sidenav')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('bba-sidenav')).toBeHidden();
+
+    await page.getByTestId('open-menu').click();
+    await head(page, 'finance').click();
+    await panel(page, 'finance').locator('[data-menu="chart-of-accounts"]').click();
+    await expect(page).toHaveURL(/\/contabilidad\/plan-de-cuentas/);
+    await expect(page.locator('bba-sidenav')).toBeHidden();
+  });
+
+  test('UC-AUTH-004 no V231 screen is left to come: nothing in Integraciones is greyed out "Próximamente" for ADMIN', async ({ page }) => {
     await signIn(page, USERS.admin);
     // Since the sprint of 2026-12-11 (15d "Notas de crédito y débito", 16c "Importaciones", 17-rest "Historial de compras", 23c the
     // integrations' centre) no V231 entry is left to come: `COMING_SOON` keeps its three ids only until an area declares them, and the
@@ -64,10 +221,8 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(head(page, 'integrations')).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('[data-soon]')).toHaveCount(0);
 
-    // Tab from the group's heading skips nothing: it reaches its first entry, "Centro de integraciones", the shell's own.
-    await head(page, 'integrations').focus();
-    await page.keyboard.press('Tab');
-    await expect(page.locator('[data-group="integrations"] [data-menu="integrations-centre"]')).toBeFocused();
+    // Opening the group moves focus to its first entry, "Centro de integraciones", the shell's own.
+    await expect(panel(page, 'integrations').locator('[data-menu="integrations-centre"]')).toBeFocused();
   });
 
   test('UC-AUTH-004 the menu of every user holds "Por atender", and "Próximamente" only for one with a permission', async ({ page }) => {
@@ -75,18 +230,19 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     // "Inicio ejecutivo" is for a user who holds some permission (ADR-0024): this one has "Por atender" alone in Tableros.
     await expect(head(page, 'dashboards')).toHaveAttribute('data-entries', 'pending');
     await head(page, 'dashboards').click();
-    await expect(page.locator('[data-menu="pending"]')).toBeVisible();
+    await expect(page.locator('[data-panel="dashboards"] [data-menu="pending"]')).toBeVisible();
     await expect(page.locator('[data-soon]')).toHaveCount(0);
     expect(await menuIds(page)).toEqual([]);
   });
 
-  test('ADR-0024 1g the fifteen groups of V231, in its order and with its words', async ({ page }) => {
+  test('ADR-0028 the sixteen groups of V270, in its order and with its words', async ({ page }) => {
     await signIn(page, USERS.admin);
-    await expect(page.locator('[data-group]')).toHaveCount(15);
+    await expect(page.locator('[data-group]')).toHaveCount(16);
     const groups = await page.locator('[data-group]').evaluateAll((items) => items.map((item) => item.getAttribute('data-group')));
     expect(groups).toEqual([
       'dashboards',
       'finance',
+      'budgets',
       'payables',
       'purchases',
       'sales',
@@ -101,11 +257,17 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
       'audit',
       'settings'
     ]);
+    await expect(head(page, 'budgets')).toContainText('Presupuestos');
+    await expect(head(page, 'payroll')).toContainText('Nóminas');
     await expect(head(page, 'receivables')).toContainText('Cuentas por cobrar');
     await head(page, 'receivables').click();
-    const receivables = page.locator('[data-group="receivables"]');
+    const receivables = panel(page, 'receivables');
     await expect(receivables.locator('[data-menu="customers"]')).toHaveText(/Maestro de clientes/);
     await expect(receivables.locator('[data-menu="receivables"]')).toHaveText(/Saldos y vencimientos/);
+    // V270's third slot, "Descuentos por planilla" (T-AR), is a "Próximamente" until its screen is built, for who holds `customer.read`.
+    await expect(receivables.locator('[data-soon="payroll-deductions"]')).toContainText('Descuentos por planilla');
+    await expect(receivables.locator('[data-soon="payroll-deductions"]')).toContainText('Próximamente');
+    await expect(receivables.locator('[data-menu], [data-soon]').nth(2)).toHaveAttribute('data-soon', 'payroll-deductions');
     await expect(receivables.locator('[data-menu="customer-approvals"]')).toHaveText(/Solicitudes y autorizaciones/);
     // Built since T-PRICE stage 5: an entry of the inventory area (the user holds `product.read`), no longer a "Próximamente".
     await expect(receivables.locator('[data-menu="segment-discounts"]')).toHaveText(/Descuentos por segmento/);
@@ -115,13 +277,43 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
 
     // Cuentas por pagar opens with "Maestro de proveedores"; the received DTEs are V231's "Base única SAT/FEL", first in Finanzas.
     await head(page, 'payables').click();
-    await expect(page.locator('[data-group="payables"] [data-menu]').first()).toHaveAttribute('data-menu', 'suppliers');
+    await expect(panel(page, 'payables').locator('[data-menu]').first()).toHaveAttribute('data-menu', 'suppliers');
     await head(page, 'finance').click();
-    await expect(page.locator('[data-group="finance"] [data-menu], [data-group="finance"] [data-soon]').first()).toHaveText(
-      /Base única SAT\/FEL/
-    );
+    await expect(panel(page, 'finance').locator('[data-menu], [data-soon]').first()).toHaveText(/Base única SAT\/FEL/);
     await openMenuEntry(page, 'customers');
     await expect(page).toHaveURL(/\/socios\/clientes/);
+  });
+
+  test('ADR-0028 Presupuestos holds two headings, its two built screens and six "Próximamente" entries for ADMIN', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await head(page, 'budgets').click();
+    const budgets = panel(page, 'budgets');
+    await expect(budgets.locator('[data-heading]')).toHaveText(['Preparación', 'Después de la aprobación']);
+    // V270's order: the plan, simulation and approval, then the five after the approval, the execution last.
+    const slots = await budgets
+      .locator('[data-menu], [data-soon]')
+      .evaluateAll((items) => items.map((item) => item.getAttribute('data-menu') ?? item.getAttribute('data-soon')));
+    expect(slots).toEqual([
+      'budgets',
+      'budget-simulation',
+      'budget-approvals',
+      'budget-maintenance',
+      'budget-revisions',
+      'budget-control',
+      'budget-reservations',
+      'budget-execution'
+    ]);
+    await expect(budgets.locator('[data-soon]')).toHaveCount(6);
+    // A "Próximamente" entry is greyed, no link and not focusable.
+    const soon = budgets.locator('[data-soon="budget-simulation"]');
+    await expect(soon).toHaveAttribute('aria-disabled', 'true');
+    await expect(soon).not.toHaveAttribute('href', /.*/);
+    await expect(soon).toContainText('Próximamente');
+    // The two built entries moved out of Reportería, which no longer lists them.
+    await budgets.locator('[data-menu="budgets"]').click();
+    await expect(page).toHaveURL(/\/reportes\/presupuestos/);
+    await expect(head(page, 'budgets')).toHaveAttribute('data-current', '');
+    await expect(head(page, 'reports')).not.toHaveAttribute('data-entries', /\bbudgets\b/);
   });
 
   test('ADR-0024 1h the pricing entries need stock_cost.read besides product.read', async ({ page, browser }) => {
@@ -149,5 +341,24 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     } finally {
       await manager.context().close();
     }
+  });
+});
+
+/** The panel in the dark theme (ADR-0028: V270 has none, so the values are ours and darker than the rail's surface). */
+test.describe('UC-AUTH-004 The side panel in the dark theme', () => {
+  test.use({ colorScheme: 'dark' });
+
+  test('UC-AUTH-004 the panel takes its dark surface and still marks the current group', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await expect(page.locator('body')).toHaveClass(/dark-theme/);
+    await openMenuEntry(page, 'chart-of-accounts');
+    await expect(page).toHaveURL(/plan-de-cuentas/);
+    await page.locator('[data-group="finance"] [data-group-head]').click();
+    const panel = page.locator('[data-panel="finance"]');
+    await expect(panel).toBeVisible();
+    // `nav-panel-bg` in the dark theme (tokens.json): #050B16, darker than the rail's own surface (#070F1D to #050B15).
+    expect(await panel.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(5, 11, 22)');
+    await expect(panel.locator('[data-menu="chart-of-accounts"]')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('[data-group-head][data-current]')).toHaveCount(1);
   });
 });

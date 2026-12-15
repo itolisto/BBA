@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatIcon } from '@angular/material/icon';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
-import type { RailGroup, RailGroupId, RailLink } from '@bba/core';
+import type { RailGroup, RailGroupId, RailLink, RailSoon } from '@bba/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { filter, map } from 'rxjs';
 
@@ -12,92 +13,151 @@ export interface ActiveEntry {
   readonly id: string;
 }
 
+/** What the side panel shows: one group's entries, or the search's matches under one block per group. */
+type Panel =
+  | { readonly kind: 'group'; readonly id: RailGroupId; readonly label: string; readonly group: RailGroup }
+  | {
+      readonly kind: 'search';
+      readonly id: 'search';
+      readonly label: string;
+      readonly results: readonly { readonly group: RailGroup; readonly entries: readonly (RailLink | RailSoon)[] }[];
+    };
+
 /**
- * The side navigation (components.md, "Navigation"; ADR-0020): V136's rail. A brand card (a link to the landing, `/`) with the
- * tenant's company name, a search
- * over the menu, the groups as an accordion (one open at a time; the active entry's group opens on every navigation), one
- * active entry (gradient, `aria-current`) and `[footer]` for the user and sign-out, on V231's navy (ADR-0024); the group titles in
- * Open Sans 800 (ADR-0024). An entry of a screen not built yet is greyed
- * out with "Próximamente", is no link and cannot be focused.
+ * The side navigation (components.md, "Navigation"; ADR-0028): V270's rail and side panel. The rail holds a brand card (a link to the
+ * landing, `/`) with the tenant's company name, a search over the menu, the groups as headers and `[footer]` for the user and
+ * sign-out, on V231's navy (ADR-0024). A click on a group's header opens its entries in a panel beside the rail, over the page
+ * (one at a time; closed by a second click, Escape, ArrowLeft, "‹ Menú principal", a click or focus outside, or choosing an entry).
+ * The header of the group holding the active entry carries `data-current`. A search shows its matches in the same panel. Below md
+ * the panel replaces the group list inside the rail's overlay (a drill-in). An entry of a screen not built yet is greyed out with
+ * "Próximamente", is no link and cannot be focused. The panel is a non-modal disclosure: no focus trap.
  */
 @Component({
   selector: 'bba-sidenav',
-  imports: [MatIcon, RouterLink, TranslatePipe],
+  imports: [MatIcon, NgTemplateOutlet, RouterLink, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[class.narrow]': 'narrow()',
+    '(keydown.escape)': 'escape($event)',
+    '(document:pointerdown)': 'outside($event)',
+    '(document:focusin)': 'outside($event)'
+  },
   template: `
     <div class="brand">
-      <a class="card" routerLink="/" data-testid="brand-home" [attr.aria-label]="'ui.sidenav.brandHome' | translate">
-        <span class="chip">{{ 'ui.sidenav.brandChip' | translate }}</span>
-        <span class="product">{{ 'ui.sidenav.brand' | translate }}</span>
-      </a>
-      <div class="company">
-        <span class="text-overline">{{ 'ui.sidenav.company' | translate }}</span>
-        <span class="name" data-testid="company-name">{{ company() }}</span>
+      <div class="brand-card">
+        <a class="card" routerLink="/" data-testid="brand-home" [attr.aria-label]="'ui.sidenav.brandHome' | translate">
+          <span class="chip">{{ 'ui.sidenav.brandChip' | translate }}</span>
+          <span class="product">{{ 'ui.sidenav.brand' | translate }}</span>
+        </a>
+        <div class="company">
+          <span class="text-overline">{{ 'ui.sidenav.company' | translate }}</span>
+          <span class="name" data-testid="company-name">{{ company() }}</span>
+        </div>
       </div>
     </div>
     <div class="search">
       <mat-icon aria-hidden="true">search</mat-icon>
       <input
+        #searchInput
         type="search"
         data-testid="menu-search"
         autocomplete="off"
         [attr.aria-label]="'ui.sidenav.searchLabel' | translate"
         [placeholder]="'ui.sidenav.search' | translate"
         [value]="query()"
-        (input)="query.set($any($event.target).value)"
-        (keydown.escape)="$event.stopPropagation(); query.set('')"
+        (input)="search($any($event.target).value)"
+        (focus)="reopenSearch()"
+        (keydown.escape)="$event.stopPropagation(); clearSearch()"
       />
     </div>
-    <nav [attr.aria-label]="'ui.sidenav.label' | translate">
-      @for (group of shown(); track group.id) {
-        <div class="group" [attr.data-group]="group.id" [class.open]="isOpen(group)">
+    <nav class="groups" [class.covered]="narrow() && panel() !== null" [attr.aria-label]="'ui.sidenav.label' | translate">
+      @for (group of groups(); track group.id) {
+        <div class="group" [attr.data-group]="group.id" [class.open]="opened() === group.id && panel()?.kind === 'group'">
           <button
             type="button"
             class="head"
             data-group-head
             [attr.data-entries]="links(group)"
-            [attr.aria-expanded]="isOpen(group)"
-            [attr.aria-controls]="'menu-' + group.id"
+            [attr.data-current]="current()?.group === group.id ? '' : null"
+            [attr.aria-expanded]="opened() === group.id && panel()?.kind === 'group'"
+            [attr.aria-controls]="'panel-' + group.id"
             (click)="toggle(group)"
           >
-            <span class="tile"
-              ><mat-icon aria-hidden="true">{{ group.icon }}</mat-icon></span
-            >
+            <mat-icon class="icon" aria-hidden="true">{{ group.icon }}</mat-icon>
             <span class="title">{{ group.label | translate }}</span>
-            <mat-icon class="chevron" aria-hidden="true">expand_more</mat-icon>
+            @if (current()?.group === group.id) {
+              <span class="mark" aria-hidden="true"></span>
+              <span class="sr-only">{{ 'ui.sidenav.currentGroup' | translate }}</span>
+            }
+            <mat-icon class="chevron" aria-hidden="true">chevron_right</mat-icon>
           </button>
-          @if (isOpen(group)) {
-            <ul class="subs" [id]="'menu-' + group.id">
-              @for (entry of group.entries; track entry.id) {
-                <li>
-                  @if (entry.kind === 'link') {
-                    <a
-                      class="item"
-                      [routerLink]="entry.route"
-                      [queryParams]="entry.query ?? null"
-                      [class.active]="isActive(group, entry)"
-                      [attr.aria-current]="isActive(group, entry) ? 'page' : null"
-                      [attr.data-menu]="entry.id"
-                    >
-                      <mat-icon aria-hidden="true" [class.icon-filled]="isActive(group, entry)">{{ entry.icon }}</mat-icon>
-                      <span class="label">{{ entry.label | translate }}</span>
-                    </a>
-                  } @else {
-                    <a class="item soon" role="link" aria-disabled="true" [attr.data-soon]="entry.id">
-                      <mat-icon aria-hidden="true">{{ entry.icon }}</mat-icon>
-                      <span class="label">{{ entry.label | translate }}</span>
-                      <span class="tag">{{ 'ui.sidenav.soon' | translate }}</span>
-                    </a>
-                  }
+        </div>
+      }
+    </nav>
+    @if (panel(); as open) {
+      <nav
+        class="panel"
+        [id]="'panel-' + open.id"
+        [attr.data-panel]="open.id"
+        [attr.aria-labelledby]="'panel-title-' + open.id"
+        (keydown)="panelKey($event)"
+      >
+        <div class="panel-head">
+          <button type="button" class="back" data-panel-back (click)="back()">
+            <span aria-hidden="true">‹</span> {{ 'ui.sidenav.back' | translate }}
+          </button>
+          <h2 class="panel-title" [id]="'panel-title-' + open.id">{{ open.label | translate }}</h2>
+        </div>
+        <div class="panel-body">
+          @if (open.kind === 'group') {
+            <ul class="entries">
+              @for (entry of open.group.entries; track entry.id) {
+                <li [class.heading-item]="entry.kind === 'heading'">
+                  <ng-container *ngTemplateOutlet="row; context: { entry: entry, group: open.group }" />
                 </li>
               }
             </ul>
+          } @else {
+            @for (result of open.results; track result.group.id) {
+              <section class="results-group" [attr.data-results-group]="result.group.id">
+                <h3 class="results-title">{{ result.group.label | translate }}</h3>
+                <ul class="entries">
+                  @for (entry of result.entries; track entry.id) {
+                    <li><ng-container *ngTemplateOutlet="row; context: { entry: entry, group: result.group }" /></li>
+                  }
+                </ul>
+              </section>
+            } @empty {
+              <p class="none" role="status">{{ 'ui.sidenav.noResults' | translate }}</p>
+            }
           }
         </div>
-      } @empty {
-        <p class="none" role="status">{{ 'ui.sidenav.noResults' | translate }}</p>
+      </nav>
+    }
+    <ng-template #row let-entry="entry" let-group="group">
+      @if (entry.kind === 'heading') {
+        <span class="heading" data-heading>{{ entry.label | translate }}</span>
+      } @else if (entry.kind === 'link') {
+        <a
+          class="item"
+          [routerLink]="entry.route"
+          [queryParams]="entry.query ?? null"
+          [class.active]="isActive(group, entry)"
+          [attr.aria-current]="isActive(group, entry) ? 'page' : null"
+          [attr.data-menu]="entry.id"
+          (click)="choose(group)"
+        >
+          <mat-icon aria-hidden="true" [class.icon-filled]="isActive(group, entry)">{{ entry.icon }}</mat-icon>
+          <span class="label">{{ entry.label | translate }}</span>
+        </a>
+      } @else {
+        <a class="item soon" role="link" aria-disabled="true" [attr.data-soon]="entry.id">
+          <mat-icon aria-hidden="true">{{ entry.icon }}</mat-icon>
+          <span class="label">{{ entry.label | translate }}</span>
+          <span class="tag">{{ 'ui.sidenav.soon' | translate }}</span>
+        </a>
       }
-    </nav>
+    </ng-template>
     <div class="footer"><ng-content select="[footer]" /></div>
   `,
   styles: `
@@ -111,14 +171,21 @@ export interface ActiveEntry {
     .brand {
       padding: var(--space-4) var(--space-3) var(--space-3);
     }
-    // The brand card opens the landing, V231's splash (ADR-0024).
+    // The brand card (ADR-0028, V270's 83 px card with radius 9 and no shadow) opens the landing, V231's splash (ADR-0024).
+    .brand-card {
+      display: flex;
+      flex-direction: column;
+      min-height: var(--rail-brand-height);
+      border-radius: var(--radius-rail-brand);
+      overflow: hidden;
+    }
     .card {
       display: flex;
+      flex: none;
       align-items: center;
       gap: var(--space-3);
-      padding: var(--space-3) var(--space-4);
+      padding: var(--space-2) var(--space-3);
       background: var(--bg-surface);
-      border-radius: var(--radius-card) var(--radius-card) 0 0;
       color: inherit;
       text-decoration: none;
     }
@@ -137,18 +204,20 @@ export interface ActiveEntry {
     }
     .company {
       display: flex;
+      flex: 1;
       flex-direction: column;
-      gap: var(--space-1);
-      padding: var(--space-3) var(--space-4);
+      justify-content: center;
+      padding: var(--space-2) var(--space-3);
       background: color-mix(in srgb, var(--nav-text) 8%, transparent);
-      border-radius: 0 0 var(--radius-card) var(--radius-card);
     }
     .company .text-overline {
       color: var(--nav-text-muted);
+      line-height: var(--line-height-tight);
     }
     .name {
       color: var(--nav-active-text);
       font-weight: var(--font-weight-bold);
+      line-height: var(--line-height-tight);
       overflow-wrap: anywhere;
     }
     .search {
@@ -184,103 +253,157 @@ export interface ActiveEntry {
     }
     .search input:focus-visible,
     .head:focus-visible,
+    .back:focus-visible,
     .item:focus-visible {
       outline: var(--focus-ring-width) solid var(--focus-ring-on-dark);
       outline-offset: calc(var(--focus-ring-width) * -1);
     }
-    nav {
+    .groups {
       flex: 1;
       overflow-y: auto;
       padding: var(--space-1) var(--space-3) var(--space-3);
     }
-    .none {
-      padding: var(--space-3);
-      color: var(--nav-text-muted);
-      font-size: var(--font-size-small);
+    // Below md the panel replaces the group list (a drill-in): the list stays in the page, hidden, so focus can return to its header.
+    .groups.covered {
+      display: none;
     }
+    // V270's group header (ADR-0028): 40 px, radius 4, the open one on its own surface with a 3 px edge in the splash's orange.
     .head {
+      position: relative;
       display: flex;
       align-items: center;
-      gap: var(--space-3);
+      gap: var(--space-2);
       box-sizing: border-box;
       width: 100%;
       min-height: var(--control-height);
       padding: var(--space-1) var(--space-2);
       background: transparent;
       border: 0;
-      border-radius: var(--radius-nav);
+      border-radius: var(--radius-md);
       color: var(--nav-active-text);
       font: inherit;
-      font-size: var(--font-size-small);
-      font-weight: var(--font-weight-bold);
       text-align: left;
       cursor: pointer;
     }
-    .head:hover,
-    .group.open > .head {
+    .head:hover {
       background: var(--nav-hover-bg);
     }
-    .tile {
-      display: grid;
+    .group.open > .head {
+      background: var(--nav-head-open-bg);
+      box-shadow: inset 3px 0 0 var(--splash-accent);
+    }
+    .icon {
       flex: none;
-      place-items: center;
-      width: var(--control-height-compact);
-      height: var(--control-height-compact);
-      background: color-mix(in srgb, var(--nav-text) 8%, transparent);
-      border: 1px solid color-mix(in srgb, var(--nav-text) 14%, transparent);
-      border-radius: var(--radius-nav);
+      width: var(--icon-lg);
+      height: var(--icon-lg);
+      font-size: var(--icon-lg);
       color: var(--accent-light);
     }
-    .tile mat-icon {
-      font-size: var(--icon-md);
-      width: var(--icon-md);
-      height: var(--icon-md);
-    }
-    // V231's group title (ADR-0024, 1b): Open Sans 800 at a fixed 15 px, the one place besides the splash that uses it.
     .title {
       flex: 1;
       overflow-wrap: anywhere;
-      font-family: var(--font-display); // design-audit-ignore: the display face, the shared rail only (ADR-0024)
       font-size: var(--font-size-rail-title);
-      font-weight: var(--font-weight-extrabold);
-      letter-spacing: var(--letter-spacing-display);
+      font-weight: var(--font-weight-bold);
       line-height: var(--line-height-tight);
+    }
+    // The current-group mark (ADR-0028, ours): a dot, distinct from the open state (the background and the edge).
+    .mark {
+      flex: none;
+      width: var(--space-2);
+      height: var(--space-2);
+      background: var(--accent-light);
+      border-radius: var(--radius-full);
     }
     .chevron {
       flex: none;
       color: var(--nav-text-muted);
-      transition: transform 0.15s;
     }
-    .group.open > .head .chevron {
-      transform: rotate(180deg);
+    // The panel (ADR-0028): beside the rail, over the page, full height, V270's width and its shadow.
+    .panel {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: var(--sidenav-width);
+      z-index: var(--z-nav-panel);
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+      width: min(var(--nav-panel-width), calc(100vw - var(--sidenav-width)));
+      background: var(--nav-panel-bg);
+      border-right: 1px solid var(--nav-panel-border);
+      box-shadow: var(--shadow-lg);
+      color: var(--nav-active-text);
     }
-    .subs {
-      margin: var(--space-1) 0 var(--space-2);
+    :host(.narrow) .panel {
+      position: static;
+      flex: 1;
+      width: auto;
+      min-height: 0;
+      border-right: 0;
+      box-shadow: none;
+    }
+    .panel-head {
+      display: flex;
+      flex: none;
+      flex-direction: column;
+      justify-content: center;
+      gap: var(--space-1);
+      box-sizing: border-box;
+      min-height: var(--nav-panel-head-height);
+      padding: var(--space-3) var(--space-4);
+      background: var(--nav-panel-head-bg);
+      border-bottom: 1px solid var(--nav-panel-divider);
+    }
+    .back {
+      align-self: flex-start;
+      padding: var(--space-1) var(--space-2);
+      margin-left: calc(var(--space-2) * -1);
+      background: transparent;
+      border: 0;
+      border-radius: var(--radius-md);
+      color: var(--nav-text);
+      font: inherit;
+      font-size: var(--font-size-caption);
+      cursor: pointer;
+    }
+    .back:hover {
+      color: var(--nav-active-text);
+    }
+    .panel-title {
+      margin: 0;
+      font-size: var(--font-size-nav-panel-title);
+      font-weight: var(--font-weight-bold);
+      line-height: var(--line-height-tight);
+      overflow-wrap: anywhere;
+    }
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+    }
+    .entries {
+      margin: 0;
       padding: 0;
       list-style: none;
     }
+    .entries li {
+      border-bottom: 1px solid color-mix(in srgb, var(--nav-active-text) 15%, transparent);
+    }
     .item {
-      position: relative;
       display: flex;
       align-items: center;
-      gap: var(--space-2);
+      gap: var(--space-3);
       box-sizing: border-box;
-      min-height: var(--control-height-compact);
-      margin-left: var(--space-4);
-      padding: var(--space-1) var(--space-3);
-      border-radius: var(--radius-nav);
-      color: var(--nav-text);
-      font-size: var(--font-size-small);
+      min-height: var(--nav-panel-entry-height);
+      padding: var(--space-2) var(--space-4);
+      color: var(--nav-active-text);
+      font-size: var(--font-size-nav-panel-entry);
       text-decoration: none;
     }
-    a.item:not(.soon):hover {
-      background: var(--nav-hover-bg);
-      color: var(--nav-active-text);
+    a.item:not(.soon):hover,
+    .item.active {
+      background: var(--nav-panel-hover-bg);
     }
     .item.active {
-      background: linear-gradient(90deg, var(--nav-active-bg), var(--nav-active-bg-end));
-      box-shadow: var(--shadow-md);
-      color: var(--nav-active-text);
       font-weight: var(--font-weight-bold);
     }
     .item.active::after {
@@ -293,6 +416,7 @@ export interface ActiveEntry {
     }
     .item mat-icon {
       flex: none;
+      color: var(--accent-light);
       font-size: var(--icon-md);
       width: var(--icon-md);
       height: var(--icon-md);
@@ -306,6 +430,9 @@ export interface ActiveEntry {
       color: var(--nav-text-muted);
       cursor: default;
     }
+    .soon mat-icon {
+      color: inherit;
+    }
     .soon .label {
       // The label's own width, so a tag that does not fit beside it wraps under it instead of squeezing it.
       flex: 1 1 auto;
@@ -313,11 +440,37 @@ export interface ActiveEntry {
     .tag {
       flex: none;
       // A long label leaves the tag a line of its own, under the label.
-      margin-left: calc(var(--icon-md) + var(--space-2));
+      margin-left: calc(var(--icon-md) + var(--space-3));
       padding: 1px var(--space-2);
       border: 1px solid color-mix(in srgb, var(--nav-text-muted) 50%, transparent);
       border-radius: var(--radius-full);
       font-size: var(--font-size-caption);
+    }
+    // A heading inside a group ("Preparación" in Presupuestos) and a group's name over its search matches.
+    .heading,
+    .results-title {
+      display: block;
+      padding: var(--space-3) var(--space-4) var(--space-2);
+      color: var(--nav-panel-heading);
+      font-size: var(--font-size-nav-heading);
+      font-weight: var(--font-weight-bold);
+      letter-spacing: var(--letter-spacing-nav-heading);
+      text-transform: uppercase;
+    }
+    .results-title {
+      margin: 0;
+      font-size: var(--font-size-small);
+      letter-spacing: normal;
+      text-transform: none;
+    }
+    .heading-item {
+      border-bottom: 0;
+    }
+    .none {
+      margin: 0;
+      padding: var(--space-4);
+      color: var(--nav-text-muted);
+      font-size: var(--font-size-small);
     }
     // V231's navy footer (ADR-0024): white text and an outlined button whose boundary and hover are the footer's own tokens. The
     // Material button variables cascade from here, so the footer needs no global override.
@@ -334,19 +487,18 @@ export interface ActiveEntry {
     .footer:focus-within {
       --focus-ring: var(--focus-ring-on-dark);
     }
-    @media (prefers-reduced-motion: reduce) {
-      .chevron {
-        transition: none;
-      }
-    }
   `
 })
 export class SidenavComponent {
   readonly company = input.required<string>();
   readonly groups = input.required<readonly RailGroup[]>();
+  /** Below md the rail is an overlay and the panel replaces its group list (set by the shell, which owns the breakpoint). */
+  readonly narrow = input(false);
 
   private readonly router = inject(Router);
   private readonly translate = inject(TranslateService);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly path = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
@@ -356,36 +508,125 @@ export class SidenavComponent {
   );
 
   protected readonly query = signal('');
-  /** The one group open (the accordion); a search opens every group that matches instead. */
-  private readonly opened = signal<RailGroupId | null>(null);
+  /** The group whose panel is open. */
+  protected readonly opened = signal<RailGroupId | null>(null);
+  /** The search's results are showing (a search with text; closed by Escape, an outside click and choosing an entry). */
+  private readonly searchOpen = signal(false);
+  /** The group the last entry was chosen from, for an id listed in two groups (the books in Finanzas and Reportería). */
+  private readonly from = signal<RailGroupId | null>(null);
 
-  /** The groups to show: all of them, or with a search only the groups and entries whose label has the text. */
-  protected readonly shown = computed<RailGroup[]>(() => {
+  /** The one active entry; an id in two groups is active in the group it was chosen from, else in the first. */
+  protected readonly active = computed(() => activeEntry(this.path(), this.groups(), this.from()));
+  /** The group whose header carries the current-page mark. */
+  protected readonly current = this.active;
+
+  /** The panel on show: the search's matches while it has text and is open, else the open group's entries. */
+  protected readonly panel = computed<Panel | null>(() => {
     const text = fold(this.query().trim());
-    if (!text) return [...this.groups()];
-    const has = (key: string) => fold(this.translate.instant(key)).includes(text);
-    return this.groups()
-      .map((group) => (has(group.label) ? group : { ...group, entries: group.entries.filter((entry) => has(entry.label)) }))
-      .filter((group) => group.entries.length > 0);
+    if (text && this.searchOpen()) {
+      const has = (key: string) => fold(this.translate.instant(key)).includes(text);
+      const results = this.groups()
+        .map((group) => {
+          const entries = group.entries.filter((entry): entry is RailLink | RailSoon => entry.kind !== 'heading');
+          return { group, entries: has(group.label) ? entries : entries.filter((entry) => has(entry.label)) };
+        })
+        .filter((result) => result.entries.length > 0);
+      return { kind: 'search', id: 'search', label: 'ui.sidenav.results', results };
+    }
+    const group = this.groups().find((candidate) => candidate.id === this.opened());
+    return group ? { kind: 'group', id: group.id, label: group.label, group } : null;
   });
 
-  /** The one active entry; an id in two groups is active in the open one, else in the first. */
-  protected readonly active = computed(() => activeEntry(this.path(), this.groups(), this.opened()));
-
   constructor() {
-    // Each navigation (and the menu arriving) opens the group of the active entry, unless the open one holds it too.
-    effect(() => {
-      const found = activeEntry(this.path(), this.groups(), untracked(this.opened));
-      if (found) untracked(() => this.opened.set(found.group));
-    });
-  }
-
-  protected isOpen(group: RailGroup): boolean {
-    return this.query().trim() !== '' || this.opened() === group.id;
+    // Choosing an entry (or any navigation) closes the panel and the search.
+    this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe(() => this.close(true));
   }
 
   protected toggle(group: RailGroup): void {
-    this.opened.set(this.opened() === group.id ? null : group.id);
+    if (this.opened() === group.id && this.panel()?.kind === 'group') {
+      this.close();
+      return;
+    }
+    this.query.set('');
+    this.searchOpen.set(false);
+    this.opened.set(group.id);
+    this.focusLater(() => this.host.nativeElement.querySelector<HTMLElement>('.panel a[data-menu]'));
+  }
+
+  protected choose(group: RailGroup): void {
+    this.from.set(group.id);
+    this.close(true);
+  }
+
+  protected search(value: string): void {
+    this.query.set(value);
+    this.opened.set(null);
+    this.searchOpen.set(value.trim() !== '');
+  }
+
+  protected reopenSearch(): void {
+    if (this.query().trim() !== '') this.searchOpen.set(true);
+  }
+
+  /** Escape in the search field: clear the text, which closes the results. */
+  protected clearSearch(): void {
+    this.query.set('');
+    this.searchOpen.set(false);
+  }
+
+  /** Close the panel; `andSearch` also clears the search text (an entry was chosen). */
+  private close(andSearch = false): void {
+    this.opened.set(null);
+    this.searchOpen.set(false);
+    if (andSearch) this.query.set('');
+  }
+
+  /** "‹ Menú principal": back to the group list, focus on the header the panel opened from (the search field after a search). */
+  protected back(): void {
+    const open = this.panel();
+    if (!open) return;
+    const searched = open.kind === 'search';
+    this.close(searched);
+    this.focusLater(() =>
+      searched
+        ? this.host.nativeElement.querySelector<HTMLElement>('[data-testid="menu-search"]')
+        : this.host.nativeElement.querySelector<HTMLElement>(`[data-group="${open.id}"] [data-group-head]`)
+    );
+  }
+
+  /** Escape anywhere in the rail or the panel closes the panel (below md the second Escape reaches the overlay and closes it). */
+  protected escape(event: Event): void {
+    if (!this.panel()) return;
+    event.stopPropagation();
+    event.preventDefault();
+    this.back();
+  }
+
+  /** ArrowUp and ArrowDown walk the panel's entries and wrap; ArrowLeft closes the panel. */
+  protected panelKey(event: KeyboardEvent): void {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.back();
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const items = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('.panel a[data-menu]'));
+    if (items.length === 0) return;
+    event.preventDefault();
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    const next = at < 0 ? (step === 1 ? 0 : items.length - 1) : (at + step + items.length) % items.length;
+    items[next].focus();
+  }
+
+  /** A pointer or focus outside the rail and the panel closes the panel. */
+  protected outside(event: Event): void {
+    if (!this.panel()) return;
+    if (event.target instanceof Node && !this.host.nativeElement.contains(event.target)) this.close();
+  }
+
+  private focusLater(find: () => HTMLElement | null): void {
+    afterNextRender(() => find()?.focus(), { injector: this.injector });
   }
 
   protected isActive(group: RailGroup, entry: RailLink): boolean {
@@ -396,7 +637,7 @@ export class SidenavComponent {
   /** The ids of a group's built entries, for the e2e helper that opens the group holding an entry. */
   protected links(group: RailGroup): string {
     return group.entries
-      .filter((entry) => entry.kind === 'link')
+      .filter((entry): entry is RailLink => entry.kind === 'link')
       .map((entry) => entry.id)
       .join(' ');
   }

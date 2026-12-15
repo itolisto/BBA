@@ -121,7 +121,7 @@ export const REPORTING_MENU: MenuGroup = {
       icon: 'savings',
       route: '/reportes/presupuestos',
       permission: 'budget.read',
-      group: 'reports'
+      group: 'budgets'
     },
     // UC-REP-016 (slice 18d): after "Presupuestos"; the actual is the books', so it also needs report.read (decision 3).
     {
@@ -131,7 +131,7 @@ export const REPORTING_MENU: MenuGroup = {
       route: '/reportes/presupuesto-y-ejecucion',
       permission: 'budget.read',
       alsoRequires: ['report.read'],
-      group: 'reports'
+      group: 'budgets'
     },
     // UC-INV-038 (slice 17-rest): V231's "Historial de costos", the rail's "Próximamente" of the same id in Compras.
     {

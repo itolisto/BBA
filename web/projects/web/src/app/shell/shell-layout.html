@@ -1,8 +1,8 @@
 <mat-sidenav-container class="container">
-  <!-- Escape closes the menu only when it is an overlay: beside the page it stays, whatever the focus (the search clears itself on Escape). -->
+  <!-- Escape closes the menu only when it is an overlay: beside the page it stays, whatever the focus. Below md the side panel is a drill-in inside it: the first Escape goes back to the group list, the second reaches here and closes the overlay (ADR-0028). -->
   <mat-sidenav [mode]="narrow() ? 'over' : 'side'" [opened]="!narrow()" [fixedInViewport]="narrow()" [disableClose]="!narrow()">
     @if (me(); as me) {
-      <bba-sidenav [company]="me.tenant.name" [groups]="menu()">
+      <bba-sidenav [company]="me.tenant.name" [groups]="menu()" [narrow]="narrow()">
         <!-- V231's footer (ADR-0024, 1c): the name, the profile and "Cerrar sesión"; the rest is on "Mi cuenta". -->
         <div footer class="user">
           <span class="name" data-testid="user-name">{{ me.user.name }}</span>

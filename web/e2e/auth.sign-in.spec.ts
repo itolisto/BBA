@@ -46,7 +46,7 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'management',
       'business-line-profitability',
       'control-centre',
-      // 18c (UC-REP-010): "Presupuestos", in Reportería.
+      // 18c (UC-REP-010): "Presupuestos", in its own group since ADR-0028.
       'budgets',
       // 18d (UC-REP-016): "Presupuesto y ejecución", after it.
       'budget-execution',
