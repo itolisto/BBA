@@ -73,6 +73,12 @@ internal enum class RepErrorCode(
 
     /** A reservation names a cell it cannot be made on (BR-REP-033, BR-REP-014; `field`, `reason`). */
     REP_BUDGET_RESERVATION_CELL_INVALID(422),
+
+    /** A simulation's parameters break its limits (BR-REP-035; `reason`, `index`, `accountId`, `costCenterId`, `businessLineId`, `month`). */
+    REP_BUDGET_SIMULATION_INVALID(422),
+
+    /** The base of last year's actual has more cells than a version may carry (BR-REP-036; `count`, `max`). */
+    REP_BUDGET_BASE_TOO_LARGE(422),
     ;
 
     override val code: String get() = name

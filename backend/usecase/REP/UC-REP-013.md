@@ -2,7 +2,7 @@
 
 **Goal:** The draft's creator writes the year's figures, account by account and month by month.
 
-**Description:** *Revised V270 (T-BUD B1): a line is a cell, account × cost centre × business line (BR-REP-014), of any family 1 to 6, with months of any sign.* `PUT …/lines` replaces the draft's whole set of lines, so the grid is saved at once. A line sent with its annual amount only gets twelve parts, January to November the annual ÷ 12 truncated toward zero and December the rest (BR-REP-014). A line on a cell not in the draft before (a new line) is checked: a posting account, budgetable, active, of families 1 to 6, and its cost centre and business line, when named, active; a line the draft already had keeps its account and dimensions whatever their state since (a copy keeps its lines). In a modification, every month whose period is closed keeps the amount in force (BR-REP-018). A draft no longer wanted is discarded (UC-REP-023); a draft of a past year can only be discarded.
+**Description:** *Revised V270 (T-BUD B1): a line is a cell, account × cost centre × business line (BR-REP-014), of any family 1 to 6, with months of any sign.* `PUT …/lines` replaces the draft's whole set of lines, so the grid is saved at once. A line sent with its annual amount only gets twelve parts, January to November the annual ÷ 12 truncated toward zero and December the rest (BR-REP-014). A line on a cell not in the draft before (a new line) is checked: a posting account, budgetable, active, of families 1 to 6, and its cost centre and business line, when named, active; a line the draft already had keeps its account and dimensions whatever their state since (a copy keeps its lines). In a modification, every month whose period is closed keeps the amount in force (BR-REP-018). A draft no longer wanted is discarded (UC-REP-023); a draft of a past year can only be discarded. *Revised V270 (T-BUD B4):* the body may also carry the draft's annual `goal` (BR-REP-037: cents, any sign, within ±3 000 000 000 000) and the `simulation` that produced its lines (BR-REP-035, UC-REP-045: the parameters, a JSON object of at most 64 KB, kept for the record and never recomputed). A field left out keeps what the draft has, `null` clears it, a value sets it (V270 L30434). The version's shape (UC-REP-011) gains `goal` and `simulation`. A segment saves no goal (UC-REP-035): the goal in force changes only through a whole draft.
 
 | Field | Value |
 |---|---|
@@ -11,9 +11,9 @@
 
 **Preconditions:** Permission `budget.prepare`; the version is `BORRADOR` and the caller created it.
 
-**Postconditions (Success):** The draft's lines are the set sent; `version` one higher; an `audit_event` `budget_version.update` with the counts of lines added, changed and removed.
+**Postconditions (Success):** The draft's lines are the set sent; `version` one higher; an `audit_event` `budget_version.update` with the counts of lines added, changed and removed and, when the body sent them, the goal (`from`, `to`) and `simulation` `SET` or `CLEARED`; the draft's `goal` and `simulation` as sent.
 
-**Rules:** BR-REP-014, BR-REP-015, BR-REP-016, BR-REP-018, BR-COA-004, BR-APR-005
+**Rules:** BR-REP-014, BR-REP-015, BR-REP-016, BR-REP-018, BR-REP-037, BR-REP-035, BR-COA-004, BR-APR-005
 
 **Prototype:** V231's "Cuenta presupuestable" and "Presupuesto anual" on the account card, saved there with no check (`a44SaveAccount` L20298); the form "Nueva línea presupuestaria" (`budgetAdd` L10675) not live (parity table).
 
@@ -22,11 +22,11 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | User | Adds accounts ("Agregar cuenta", the picker filtered to the allowed accounts), types annual amounts, spreads them ("Repartir en partes iguales") or types months, clicks "Guardar" |
-| 2 | Web | Sends `PUT /api/v1/budget-versions/{id}/lines` with `If-Match` and `{ lines: [{ accountId, costCenterId?, businessLineId?, annual?, months? }] }` |
-| 3 | System | Validates the body: each cell (account, cost centre, business line) once, at most 2 000 lines, `annual` or `months` present (`annual` an integer, `months` twelve integers), each month within ±30 000 000 000 cents |
+| 2 | Web | Sends `PUT /api/v1/budget-versions/{id}/lines` with `If-Match` and `{ lines: [{ accountId, costCenterId?, businessLineId?, annual?, months? }], goal?, simulation? }` |
+| 3 | System | Validates the body: each cell (account, cost centre, business line) once, at most 2 000 lines, `annual` or `months` present (`annual` an integer, `months` twelve integers), each month within ±30 000 000 000 cents; `goal`, when present, `null` or an integer within ±3 000 000 000 000; `simulation`, when present, `null` or a JSON object of at most 64 KB (E11) |
 | 4 | System | Locks the version `FOR NO KEY UPDATE` where the id and the version match; checks it is `BORRADOR`, the caller is its creator, and its year the current or the next one |
 | 5 | System | Fills the months of a line sent without them (January to November the floor of annual ÷ 12, December the rest); checks each line's months add up to its annual; checks each new line's account (`ledger.api.Accounts`) and dimensions (`org.api.Dimensions`); for a modification of the current or a later year, reads the year's closed periods and the version in force's cells and checks each closed month (a past year loads freely, BR-REP-018) |
-| 6 | System | In one transaction: deletes the lines not sent, updates the changed ones, inserts the new ones; raises the version; inserts the `audit_event` |
+| 6 | System | In one transaction: deletes the lines not sent, updates the changed ones, inserts the new ones; sets or clears `goal` and `simulation` when sent; raises the version; inserts the `audit_event` |
 | 7 | System | Answers `200` with the version (UC-REP-011's shape) and its new `ETag` |
 | 8 | Web | Shows "Se guardó el presupuesto." |
 
@@ -52,6 +52,8 @@
 
 **E10: Too many cells** (at Step 3) `REP_BUDGET_TOO_MANY_LINES` (BR-REP-014): more than 2 000 lines: `422` with `params.max`.
 
+**E11: An invalid goal or simulation** (at Step 3) [api] `VALIDATION_FAILED` (BR-REP-037, BR-REP-035): `goal` not an integer (`INVALID_FORMAT`) or beyond ±3 000 000 000 000 (`OUT_OF_RANGE` with `min`, `max`); `simulation` not a JSON object (`INVALID_FORMAT`) or over 64 KB (`TOO_LONG` with `max` 65 536): `400` with the field codes; nothing is saved.
+
 **E8: Stale or missing version, not found** [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`: `412` with `params.current`; `428`; `404`.
 
 #### Alternative Flows
@@ -64,9 +66,9 @@
 
 #### API Endpoint
 
-`PUT /api/v1/budget-versions/{id}/lines`: synchronous. **`If-Match` required**; no `Idempotency-Key` (a replacement: repeating it gives the same set). Body `{ "lines": [ { "accountId": "0193…", "costCenterId": "0193…", "annual": 12000000 }, { "accountId": "0193…", "businessLineId": "0193…", "months": [50000, …] } ] }`, at most 2 000 lines; `annual` or `months` (or both, agreeing). `200` with the version and `ETag`.
+`PUT /api/v1/budget-versions/{id}/lines`: synchronous. **`If-Match` required**; no `Idempotency-Key` (a replacement: repeating it gives the same set). Body `{ "lines": [ { "accountId": "0193…", "costCenterId": "0193…", "annual": 12000000 }, { "accountId": "0193…", "businessLineId": "0193…", "months": [50000, …] } ], "goal": 250000000, "simulation": { … } }`, at most 2 000 lines; `annual` or `months` (or both, agreeing); `goal` and `simulation` optional (absent keeps, `null` clears). `200` with the version and `ETag`.
 
-**Error codes:** `AUTH_FORBIDDEN` (403), `REP_BUDGET_NOT_DRAFT_CREATOR` (403), `REP_BUDGET_STATUS_INVALID` (409), `REP_BUDGET_YEAR_INVALID` (422), `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` (422), `REP_BUDGET_MONTHS_MISMATCH` (422), `REP_BUDGET_PAST_MONTH_CHANGED` (422), `REP_BUDGET_CELL_DUPLICATE` (422), `REP_BUDGET_DIMENSION_INVALID` (422), `REP_BUDGET_TOO_MANY_LINES` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404).
+**Error codes:** `AUTH_FORBIDDEN` (403), `REP_BUDGET_NOT_DRAFT_CREATOR` (403), `REP_BUDGET_STATUS_INVALID` (409), `REP_BUDGET_YEAR_INVALID` (422), `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` (422), `REP_BUDGET_MONTHS_MISMATCH` (422), `REP_BUDGET_PAST_MONTH_CHANGED` (422), `REP_BUDGET_CELL_DUPLICATE` (422), `REP_BUDGET_DIMENSION_INVALID` (422), `REP_BUDGET_TOO_MANY_LINES` (422), `VALIDATION_FAILED` (400, E6 and E11), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404).
 
 #### Test Cases
 
@@ -81,6 +83,7 @@
 | TC-REP-013-05 | Who changes, and when | A draft of U; a version in approval; a draft of a past year (created by a fixture) | `PUT` as V (`budget.prepare`); on the version in approval; on the past draft | `403 REP_BUDGET_NOT_DRAFT_CREATOR`; `409 REP_BUDGET_STATUS_INVALID`; `422 REP_BUDGET_YEAR_INVALID` | | api |
 | TC-REP-013-06 | Closed months kept (BR-REP-018) | Version 1 in force; January and February closed; a modification | `PUT` changing B's March; changing B's February; adding D with 100 in January; removing E that carries January | `200`; `422 REP_BUDGET_PAST_MONTH_CHANGED` `month` 2; `month` 1; `month` 1 | | api |
 | TC-REP-013-08 | Concurrency and tenant | | A stale `If-Match`; none; another company's id | `412`; `428`; `404` | | api |
+| TC-REP-013-11 | The goal and the simulation saved with the lines | A draft with a lines set, no goal | `PUT` with `goal` 250 000 000 and a `simulation` object; `PUT` the lines alone; `PUT` with `goal` `null` and `simulation` `null`; `goal` 3 000 000 000 000 and −3 000 000 000 000; `goal` 3 000 000 000 001; `goal` 1.5; `simulation` of 65 537 bytes; `simulation` an array | `200` and the version shows both; `200` and both kept; `200` and both `null`; both limits accepted; `400 VALIDATION_FAILED` `goal` `OUT_OF_RANGE`; `goal` `INVALID_FORMAT`; `simulation` `TOO_LONG` with `max` 65 536; `simulation` `INVALID_FORMAT` | `audit_event` `budget_version.update` carries the goal `from` and `to` and `simulation` `SET` then `CLEARED`; a refused save changes nothing | api |
 | TC-REP-013-07 | The database's guards as the owner role (no round needed) | Versions in each state | As `bba_owner`: a line inserted, updated or deleted on a version not `BORRADOR`; a line on a group account; the same cell twice, with a null dimension in both (`budget_line_cell_uq`); a month beyond ±30 000 000 000; an update of `annual`; a line whose cost centre belongs to another company; a version inserted other than `BORRADOR`; a change of its year, number, `based_on_id`, reason or creator; `DESCARTADA` by a user neither its creator nor a holder of `budget.approve`, or from a status other than `BORRADOR`; two drafts of one year; two versions in force; a reason missing on a copy | Each refused | Every write UC-REP-012, UC-REP-013 and UC-REP-023 make passes; a line on an asset account and a negative month pass | api |
 
 ---
