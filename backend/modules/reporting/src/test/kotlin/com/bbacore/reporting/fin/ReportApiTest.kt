@@ -126,6 +126,70 @@ abstract class ReportApiTest : AbstractApiTest() {
         }
     }
 
+    /** An entry's line with the four-dimension ids the ledger's API takes (BR-JRN-013); the dimensions are optional. */
+    protected data class Line(
+        val code: String,
+        val debit: Long = 0,
+        val credit: Long = 0,
+        val branch: UUID? = null,
+        val costCenter: UUID? = null,
+        val businessLine: UUID? = null,
+    )
+
+    protected fun World.entry(
+        date: String,
+        vararg lines: Line,
+    ): UUID {
+        fun ref(id: UUID?) = id?.let { "\"$it\"" } ?: "null"
+        val body =
+            """{"date":"$date","concept":"Asiento con dimensiones","reference":null,"lines":[""" +
+                lines.joinToString(",") {
+                    """{"accountId":"${id(it.code)}","description":null,"debit":${it.debit},"credit":${it.credit},""" +
+                        """"branchId":${ref(it.branch)},"costCenterId":${ref(it.costCenter)},"businessLineId":${ref(it.businessLine)}}"""
+                } + "]}"
+        val answer =
+            client
+                .post("/api/v1/journal-entries", body, mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
+                .andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
+        return UUID.fromString(JsonPath.read<String>(answer, "$.id"))
+    }
+
+    /** A result line on [line]'s account against cash, carrying [line]'s dimensions on the result side only. */
+    protected fun World.result(
+        date: String,
+        line: Line,
+    ): UUID {
+        val amount = line.debit + line.credit
+        val cash = if (line.credit > 0) Line(CASH, debit = amount) else Line(CASH, credit = amount)
+        return entry(date, line, cash)
+    }
+
+    /**
+     * Closes [year] of [w]'s books (UC-PER-010, UC-PER-011): the year result account is named, [w]'s client requests and a second
+     * person approves. [w] needs `year_close.post`; the closing entry is dated 31 December of [year].
+     */
+    protected fun closeYear(
+        w: World,
+        year: Int,
+    ) {
+        TestTenants.asOwner(w.tenant) {
+            it.createStatement().executeUpdate(
+                "INSERT INTO system_account (tenant_id, role, account_id) VALUES ('${w.tenant}', 'YEAR_RESULT', '${w.id(YEAR_RESULT)}')",
+            )
+        }
+        val approver = client().also { it.signIn(TestUsers.createUser(w.tenant, "report.read", "journal.read", "year_close.post").email) }
+        val id =
+            w.client
+                .post("/api/v1/year-closes", """{"year":$year}""", mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
+                .andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
+                .let { JsonPath.read<String>(it, "$.id") }
+        approver.post("/api/v1/year-closes/$id/approve", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isOk)
+    }
+
     protected fun <T> read(
         json: String,
         path: String,
@@ -163,6 +227,7 @@ abstract class ReportApiTest : AbstractApiTest() {
         const val OTHER_INCOME = "421010101"
         const val COST = "511010101"
         const val SALARIES = "612010101"
+        const val YEAR_RESULT = "311040101"
         const val FINANCIAL = "613010101"
         val BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
     }

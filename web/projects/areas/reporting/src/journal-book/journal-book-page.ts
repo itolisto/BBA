@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import type { BookEntry, JournalBookResponse } from '@bba/api';
 import { FinApi } from '@bba/api/fin';
 import {
@@ -18,6 +18,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { amountOrDash } from '../shared/amounts';
 import { DateRangePage, PRINT_MAX_ROWS } from '../shared/date-range-page';
+import { type DimensionParams, DimensionFilterComponent, dimensionQuery } from '../shared/dimension-filter';
 import { Loader } from '../shared/loader';
 import { firstOfMonth, lastOfMonth } from '../shared/months';
 import { type CsvRequest, ReportHeaderComponent } from '../shared/report-header';
@@ -25,6 +26,8 @@ import { type CsvRequest, ReportHeaderComponent } from '../shared/report-header'
 interface Book {
   readonly items: BookEntry[];
   readonly totals: JournalBookResponse['totals'];
+  /** The answer is of the lines that carry the chosen dimension values only (BR-FIN-016). */
+  readonly filtered: boolean;
   readonly next: string | null;
 }
 
@@ -33,13 +36,16 @@ const SIZE = 50;
 /**
  * The journal book (UC-FIN-002): every entry of a range of dates, oldest first, each with its lines; voided entries and their
  * reversals are both there. Further pages follow the API's cursor ("Cargar más"); printing loads the rest first. The range is in
- * the URL (`?desde=2026-11-01&hasta=2026-11-30`) and defaults to the current month.
+ * the URL (`?desde=2026-11-01&hasta=2026-11-30`) and defaults to the current month. The four dimension filters (BR-FIN-016) are in
+ * the URL too (`?region=&sucursal=&centro=&linea=`): the book then holds the lines that carry them, each entry's sums are not shown
+ * (they are the whole entry's) and a new filter starts from the first page, because a cursor of another filter is refused.
  */
 @Component({
   selector: 'bba-journal-book-page',
   imports: [
     ReportHeaderComponent,
     DateInputComponent,
+    DimensionFilterComponent,
     TableComponent,
     ButtonComponent,
     BannerComponent,
@@ -54,6 +60,12 @@ const SIZE = 50;
   styleUrl: './journal-book-page.scss'
 })
 export class JournalBookPage extends DateRangePage {
+  /** The dimension filters of BR-FIN-016. */
+  readonly region = input<string | undefined>();
+  readonly sucursal = input<string | undefined>();
+  readonly centro = input<string | undefined>();
+  readonly linea = input<string | undefined>();
+
   private readonly api = inject(FinApi);
 
   protected readonly oneYear = false;
@@ -63,9 +75,14 @@ export class JournalBookPage extends DateRangePage {
     return load.state === 'ready' ? load.data : null;
   });
   protected readonly loadingMore = signal(false);
-  protected readonly csv = computed<CsvRequest | null>(() =>
-    this.problem() ? null : { path: 'journal-book', query: { from: this.from(), to: this.to() } }
-  );
+  protected readonly dimensions = computed<DimensionParams>(() => ({
+    region: this.region() ?? null,
+    sucursal: this.sucursal() ?? null,
+    centro: this.centro() ?? null,
+    linea: this.linea() ?? null
+  }));
+  private readonly query = computed(() => ({ from: this.from(), to: this.to(), ...dimensionQuery(this.dimensions()) }));
+  protected readonly csv = computed<CsvRequest | null>(() => (this.problem() ? null : { path: 'journal-book', query: this.query() }));
   protected readonly prepare = (): Promise<boolean> => this.loadAll();
   protected formatMoney = formatMoney;
   protected formatDate = formatDate;
@@ -74,10 +91,13 @@ export class JournalBookPage extends DateRangePage {
   constructor() {
     super();
     effect(() => {
-      this.from();
-      this.to();
+      this.query();
       untracked(() => void this.reload());
     });
+  }
+
+  protected setDimensions(params: DimensionParams): void {
+    this.navigate({ ...params });
   }
 
   protected defaultFrom(): string {
@@ -92,14 +112,12 @@ export class JournalBookPage extends DateRangePage {
     if (this.problem()) return this.loader.idle();
     await this.loader.run(async () => {
       const answer = await this.page(null);
-      return { items: answer.items, totals: answer.totals, next: answer.page.nextCursor ?? null };
+      return { items: answer.items, totals: answer.totals, filtered: answer.filtered, next: answer.page.nextCursor ?? null };
     });
   }
 
   private page(cursor: string | null): Promise<JournalBookResponse> {
-    return firstValueFrom(
-      this.api.getJournalBook({ query: { from: this.from(), to: this.to(), size: SIZE, ...(cursor ? { cursor } : {}) } })
-    );
+    return firstValueFrom(this.api.getJournalBook({ query: { ...this.query(), size: SIZE, ...(cursor ? { cursor } : {}) } }));
   }
 
   /** The next page, appended. A failure is said in a toast and what is on screen stays. */
@@ -112,6 +130,7 @@ export class JournalBookPage extends DateRangePage {
       this.loader.update((book) => ({
         items: [...book.items, ...answer.items],
         totals: answer.totals,
+        filtered: answer.filtered,
         next: answer.page.nextCursor ?? null
       }));
       return true;

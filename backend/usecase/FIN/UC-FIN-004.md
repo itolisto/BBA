@@ -2,7 +2,7 @@
 
 **Goal:** The user sees the result of a range of months and, beside it, the result of another period with the variation.
 
-**Description:** Net sales, cost of sales, gross profit, operating expenses, operating result, other income, financial items and the result before ISR (BR-FIN-004), with the accounts of each section at level 5 as detail. No ISR is computed. Preliminary. Since slice 18a, a comparative column for a range of months of one fiscal year that ends before the statement's starts (BR-FIN-010; c-44 c, c-113 a): computed by the same sections, with the variation in Q and in % of the comparative's absolute value, or "no data" when that period has no journal line.
+**Description:** Net sales, cost of sales, gross profit, operating expenses, operating result, other income, financial items and the result before ISR (BR-FIN-004), with the accounts of each section at level 5 as detail. No ISR is computed. Preliminary. Since slice 18a, a comparative column for a range of months of one fiscal year that ends before the statement's starts (BR-FIN-010; c-44 c, c-113 a): computed by the same sections, with the variation in Q and in % of the comparative's absolute value, or "no data" when that period has no journal line. Since slice F1-2 the answer also carries `operatingExpenseAccounts` (BR-FIN-019, N-50): the posting accounts under 612 with a debit or a credit in the range, each its debit less credit, which add up to the posting part of the named row "Gastos de operación (612)"; filtered with the statement, with no comparative column. The web shows it in a collapsed "Ver cuentas de gastos de operación".
 
 | Field | Value |
 |---|---|
@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-FIN-004, BR-FIN-007, BR-FIN-010, BR-FIN-016, BR-FIN-017, BR-APR-005
+**Rules:** BR-FIN-004, BR-FIN-007, BR-FIN-010, BR-FIN-016, BR-FIN-017, BR-FIN-019, BR-APR-005
 
 **Revised by slice 18g (BR-FIN-016, BR-FIN-017):** four optional filters `regionId`, `branchId`, `costCenterId` and `businessLineId` (all together, ANDed) read the journal lines they keep instead of the stored balances; the comparative column is filtered alike; the answer says `filtered: true` (absent otherwise), and its result for one value equals UC-REP-002's row for it (BR-REP-005). A filter naming another company's value is `404 RESOURCE_NOT_FOUND`; one that is not an id, `400 QUERY_PARAM_INVALID`. Each section of gross sales, cost of sales and operating expenses also carries `groups`, the named rows of BR-FIN-017 (`GOODS_SALES`, `SERVICE_INCOME`, `OTHER_SALES`; `PRODUCT_COSTS`, `SERVICE_COSTS`, `OTHER_COSTS`; `OPERATING_612`, `OTHER_EXPENSES`; "the rest" only when not zero), which add up to the section and, with a comparative, carry their own `compare`. The sections' amounts are unchanged. The CSV lists the named rows before the section's accounts.
 
@@ -54,9 +54,11 @@
 |---|---|---|
 | 1 | System | Without `compareFrom` and `compareTo` the answer is the one before slice 18a: no `comparative` and no `compare` on any section or row |
 
+**A4: The 612 breakdown** (at Step 3) [BR-FIN-019]: the rows `{code, name, amount, accountStatus}` of the posting accounts of the range's balances whose code starts `612` and that have a debit or a credit in it (an account whose debit and credit net to zero still shows, at 0), in code order, from the balances the statement already reads, so no new SQL; with a filter, the matching lines' accounts. With `Accept: text/csv` the rows follow the sections under "Cuentas de gastos de operación (612)".
+
 #### API Endpoint
 
-`GET /api/v1/reports/income-statement`: synchronous, not paginated. Parameters: `from`, `to` (`YYYY-MM`, required, same year); `compareFrom`, `compareTo` (`YYYY-MM`, both or neither, same year, `compareTo` before `from`).
+`GET /api/v1/reports/income-statement`: synchronous, not paginated. Parameters: `from`, `to` (`YYYY-MM`, required, same year); `compareFrom`, `compareTo` (`YYYY-MM`, both or neither, same year, `compareTo` before `from`); `regionId`, `branchId`, `costCenterId`, `businessLineId` (ids, optional, all together, slice 18g). The answer's `operatingExpenseAccounts` (slice F1-2, BR-FIN-019) is always present, an empty list when no 612 account moved.
 
 **Counts:** stored balances (C-001); "no data" from the stored `line_count` of the compared months, not from their amounts.
 
@@ -115,5 +117,7 @@
 | TC-FIN-004-12 | The named rows (BR-FIN-017) | Sales of goods, a service cost, a 612 expense and another family-6 expense | `GET` | `groups` on gross sales, cost of sales and operating expenses | Each section's groups add up to its amount; "the rest" rows only when not zero; the sections' amounts are unchanged | api |
 | TC-FIN-004-13 | Bad filters | Another company's branch | `branchId` of another company; `branchId=no`; `projectId` | `404 RESOURCE_NOT_FOUND`; `400 QUERY_PARAM_INVALID` for the others | UC-FIN-006 answers the same | api |
 | TC-FIN-004-14 | By dimension on screen, the named rows (slice 18g) | The demo company | Open the income statement; choose a branch; reload; choose "Todas" | The named rows "Ventas de bienes y productos", "Ingresos por servicios y arrendamientos" and "Gastos de operación (612)"; with a branch the banner of the filtered figures and `sucursal=` in the URL, kept on reload and removed by "Todas" | | e2e |
+| TC-FIN-004-15 | The 612 breakdown (slice F1-2, BR-FIN-019) | Expenses on two 612 accounts, one net of zero, one financial 613 expense, with branches | `GET`, with `branchId`, with a cost centre that has none, and `Accept: text/csv` | `operatingExpenseAccounts` lists the 612 posting accounts with movement in code order, the net-zero one at 0 and no 613 account; with the filter only the matching accounts; none for a cost centre with no line | The rows add up to the named row `OPERATING_612`, filtered alike; the CSV carries them under "Cuentas de gastos de operación (612)" | api |
+| TC-FIN-004-16 | The operating expense accounts on screen (slice F1-3, BR-FIN-019) | An entry on the 612 account "Comisiones" | Open the income statement; open "Ver cuentas de gastos de operación"; choose a branch | The list is closed at first; then its columns "N.º de cuenta", "Descripción de la cuenta" and "Gasto del período" and a row for 612010102 with 125.00, every code under 612; with the branch (no line carries it) the account is gone | | e2e |
 
 ---

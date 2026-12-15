@@ -8,9 +8,9 @@
 -- so approval_round_step_count_ck allows PAYROLL IN (1, 2), and the rounds opened from now on take 2 from
 -- approval_subject_steps('PAYROLL') at insert (approval_round_guard). Nothing else about the subjects changes.
 --
--- Both objects are restated WHOLE from their live text (V20261212000000__reg_v231_codes, "approval_round_step_count_ck" and
--- "approval_subject_steps"); only the PAYROLL branch differs. The registration migration of the orchestrator restates the same two
--- objects for new subjects and must carry this branch: this file is kept small and apart so that it is re-derived after it merges.
+-- Both objects are restated WHOLE from their live text (V20261214000000__reg_v270_codes, "approval_round_step_count_ck" and
+-- "approval_subject_steps", which carry the three V270 subjects); only the PAYROLL branch differs. This is the one restatement of
+-- them the registration allows (ADR-0017 amendment 22).
 
 ALTER TABLE approval_round DROP CONSTRAINT approval_round_step_count_ck;
 ALTER TABLE approval_round ADD CONSTRAINT approval_round_step_count_ck CHECK (
@@ -33,7 +33,10 @@ ALTER TABLE approval_round ADD CONSTRAINT approval_round_step_count_ck CHECK (
   OR (subject_type = 'THIRD_PARTY' AND step_count = 1)
   OR (subject_type = 'IMPORT_CLOSE' AND step_count = 1)
   OR (subject_type = 'PAYROLL' AND step_count IN (1, 2))
-  OR (subject_type = 'YEAR_CLOSE' AND step_count = 1)) NOT VALID;
+  OR (subject_type = 'YEAR_CLOSE' AND step_count = 1)
+  OR (subject_type = 'BUDGET_SEGMENT' AND step_count = 1)
+  OR (subject_type = 'PAYROLL_CHANGE' AND step_count = 1)
+  OR (subject_type = 'STORE_CREDIT_MATRIX' AND step_count = 1)) NOT VALID;
 ALTER TABLE approval_round VALIDATE CONSTRAINT approval_round_step_count_ck;
 
 CREATE OR REPLACE FUNCTION approval_subject_steps(subject_type text) RETURNS integer
@@ -46,5 +49,6 @@ AS $$
                            WHEN 'BUDGET' THEN 1 WHEN 'STOCK_ADJUSTMENT' THEN 1 WHEN 'SAT_PAYMENT' THEN 1
                            WHEN 'CUSTOMER_NOTE' THEN 1 WHEN 'SALE_NOTE' THEN 1 WHEN 'EXPENSE_REPORT' THEN 1
                            WHEN 'SUPPLIER_REGULARISATION' THEN 1 WHEN 'THIRD_PARTY' THEN 1 WHEN 'IMPORT_CLOSE' THEN 1
-                           WHEN 'PAYROLL' THEN 2 WHEN 'YEAR_CLOSE' THEN 1 END
+                           WHEN 'PAYROLL' THEN 2 WHEN 'YEAR_CLOSE' THEN 1
+                           WHEN 'BUDGET_SEGMENT' THEN 1 WHEN 'PAYROLL_CHANGE' THEN 1 WHEN 'STORE_CREDIT_MATRIX' THEN 1 END
 $$;

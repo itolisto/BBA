@@ -18,6 +18,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { type Comparison, comparisonFits, comparisonParam, sheetComparison } from '../shared/compare';
 import { CompareFilterComponent } from '../shared/compare-filter';
+import { type DimensionParams, DimensionFilterComponent, dimensionQuery } from '../shared/dimension-filter';
 import { DEFAULT_LEVEL, levelOf, levelOptions } from '../shared/levels';
 import { Loader } from '../shared/loader';
 import { type MonthRange, monthRange, yearMonth } from '../shared/months';
@@ -36,7 +37,9 @@ type SheetLine = 'yearResult' | 'priorYearsResult' | 'totalAssets' | 'totalLiabi
  * the year to date and of the years before as equity lines (BR-FIN-007), and a warning when the two sides differ. Preliminary. The
  * detail rows are the accounts of the chosen level. Beside it a comparative (BR-FIN-010): the December before its year unless the
  * person chose another month or none. The month, the level and the comparison are in the URL
- * (`?anio=2026&mes=11&nivel=4&comparar=2026-06`, `comparar=no` without one).
+ * (`?anio=2026&mes=11&nivel=4&comparar=2026-06`, `comparar=no` without one). The four dimension filters (BR-FIN-016) are in the URL
+ * too (`?region=&sucursal=&centro=&linea=`): the sheet and its comparative then hold the lines that carry them, and the warning of
+ * a difference gives way to a notice, since a part of the books need not balance.
  */
 @Component({
   selector: 'bba-balance-sheet-page',
@@ -45,6 +48,7 @@ type SheetLine = 'yearResult' | 'priorYearsResult' | 'totalAssets' | 'totalLiabi
     ReportHeaderComponent,
     MonthsFilterComponent,
     CompareFilterComponent,
+    DimensionFilterComponent,
     SelectComponent,
     TableComponent,
     BannerComponent,
@@ -61,6 +65,11 @@ export class BalanceSheetPage implements OnInit {
   readonly mes = input<string | undefined>();
   readonly nivel = input<string | undefined>();
   readonly comparar = input<string | undefined>();
+  /** The dimension filters of BR-FIN-016. */
+  readonly region = input<string | undefined>();
+  readonly sucursal = input<string | undefined>();
+  readonly centro = input<string | undefined>();
+  readonly linea = input<string | undefined>();
 
   private readonly api = inject(FinApi);
   private readonly router = inject(Router);
@@ -85,9 +94,15 @@ export class BalanceSheetPage implements OnInit {
     const current = this.range();
     return current.to > 1 ? { year: current.year, from: 1, to: current.to - 1 } : { year: current.year - 1, from: 1, to: 12 };
   });
+  protected readonly dimensions = computed<DimensionParams>(() => ({
+    region: this.region() ?? null,
+    sucursal: this.sucursal() ?? null,
+    centro: this.centro() ?? null,
+    linea: this.linea() ?? null
+  }));
   private readonly query = computed(() => {
     const range = this.comparison().range;
-    const base = { asOf: this.asOf(), level: this.level() };
+    const base = { asOf: this.asOf(), level: this.level(), ...dimensionQuery(this.dimensions()) };
     return range && this.comparisonFits() ? { ...base, compareAsOf: yearMonth(range.year, range.to) } : base;
   });
   protected readonly loader = new Loader<BalanceSheetResponse>();
@@ -128,6 +143,10 @@ export class BalanceSheetPage implements OnInit {
 
   protected setRange(range: MonthRange): void {
     this.navigate({ anio: range.year, mes: range.to });
+  }
+
+  protected setDimensions(params: DimensionParams): void {
+    this.navigate({ ...params });
   }
 
   protected setComparison(comparison: Comparison): void {

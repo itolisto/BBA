@@ -367,6 +367,82 @@ class ReportPlanTest : AbstractApiTest() {
         requests.forEach { (title, ms) -> assertTrue(ms[1] < PLAN_CEILING_MS, "$title: $ms") }
     }
 
+    /**
+     * Slice F1-1 (BR-FIN-018): [DimensionActuals], the journal lines grouped by account, cost centre, business line and month, on
+     * 11a-1's busy tenant: a year of every family, a year of the results (families 4 to 6), one month, and a year of one business
+     * line. Whole requests, warm, min / median / max ms; recorded and not asserted past a second, since no index is proposed here
+     * (the parked `journal_entry_line_result_idx` is T-BUD's, `pending.md`). Written to `build/fin-f1-plans.txt`.
+     */
+    @Test
+    fun `the actual by dimension at three years of a busy tenant`() {
+        val busy = TestTenants.create()
+        val dims = RepVolume.load(busy, YEARS, PER_YEAR, INVOICES)
+        repeat(SMALL_TENANTS) { LedgerSeed.openYear(TestTenants.create(), YEARS.last()) }
+        val line =
+            DimensionFilter(
+                businessLineId = TestTenants.query(busy, "SELECT id FROM business_line ORDER BY code LIMIT 1").single()["id"] as UUID,
+            )
+        val results = setOf("INCOME", "COST", "EXPENSE")
+        val requests =
+            listOf(
+                "the year, every family" to timed(busy) { actuals.cells(2026, 1, 12, null, DimensionFilter.NONE) },
+                "the year, families 4 to 6" to timed(busy) { actuals.cells(2026, 1, 12, results, DimensionFilter.NONE) },
+                "one month, families 4 to 6" to timed(busy) { actuals.cells(2026, 7, 7, results, DimensionFilter.NONE) },
+                "the year, families 4 to 6, one business line" to timed(busy) { actuals.cells(2026, 1, 12, results, line) },
+            )
+        val cells = tenantTransaction.execute(busy) { actuals.cells(2026, 1, 12, results, DimensionFilter.NONE).size }
+        val report =
+            StringBuilder(
+                "-- ${dims.lines} lines, $cells cells of families 4 to 6 in 2026\n-- DimensionActuals.cells, whole requests, warm, $RUNS runs: min / median / max ms\n",
+            )
+        requests.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        File("build").mkdirs()
+        File("build/fin-f1-plans.txt").writeText(report.toString())
+        requests.forEach { (title, ms) -> assertTrue(ms[1] < PLAN_CEILING_MS, "$title: $ms") }
+    }
+
+    /**
+     * Slice F1-2 (BR-FIN-016 revised): the trial balance, the balance sheet and the journal book by dimension on 11a-1's busy tenant:
+     * the trial balance of a year for one business line, the balance sheet of December with its comparative of December 2025 for one
+     * region (every year up to `asOf` is read from the lines), the journal book's first page of a year for one cost centre, and the
+     * income statement with the 612 breakdown. Whole requests, warm, min / median / max ms; recorded, held to a second. Written to
+     * `build/fin-f1-2-plans.txt`.
+     */
+    @Test
+    fun `the books and statements by dimension at three years of a busy tenant`() {
+        val busy = TestTenants.create()
+        val dims = RepVolume.load(busy, YEARS, PER_YEAR, INVOICES)
+        repeat(SMALL_TENANTS) { LedgerSeed.openYear(TestTenants.create(), YEARS.last()) }
+        val firstOf = { table: String ->
+            TestTenants.query(busy, "SELECT id FROM $table ORDER BY code LIMIT 1").single()["id"] as UUID
+        }
+        val line = DimensionFilter(businessLineId = firstOf("business_line"))
+        val region = DimensionFilter(regionId = firstOf("region"))
+        val centre = DimensionFilter(costCenterId = firstOf("cost_center"))
+        val year = LocalDate.parse("2026-01-01")
+        val yearEnd = LocalDate.parse("2026-12-31")
+        val december = java.time.YearMonth.parse("2026-12")
+        val requests =
+            listOf(
+                "UC-FIN-001, the year, level 6, unfiltered" to timed(busy) { statements.trialBalance(year, yearEnd, 6) },
+                "UC-FIN-001, the year, level 6, one business line" to timed(busy) { statements.trialBalance(year, yearEnd, 6, line) },
+                "UC-FIN-005, December, unfiltered" to timed(busy) { statements.balanceSheet(december, 4, null) },
+                "UC-FIN-005, December with December 2025, one region" to
+                    timed(busy) { statements.balanceSheet(december, 4, java.time.YearMonth.parse("2025-12"), region) },
+                "UC-FIN-002, the year's first page (50 entries), unfiltered" to
+                    timed(busy) { books.journalBook(year, yearEnd, null, 50) },
+                "UC-FIN-002, the year's first page (50 entries), one cost centre" to
+                    timed(busy) { books.journalBook(year, yearEnd, null, 50, centre) },
+                "UC-FIN-004, January to December with the 612 breakdown, unfiltered" to
+                    timed(busy) { statements.incomeStatement(java.time.YearMonth.parse("2026-01"), december) },
+            )
+        val report = StringBuilder("-- ${dims.lines} lines\n-- Whole requests (service, warm, $RUNS runs: min / median / max ms)\n")
+        requests.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        File("build").mkdirs()
+        File("build/fin-f1-2-plans.txt").writeText(report.toString())
+        requests.forEach { (title, ms) -> assertTrue(ms[1] < PLAN_CEILING_MS, "$title: $ms") }
+    }
+
     @Autowired private lateinit var dashboards: DashboardService
 
     @Autowired private lateinit var pendingWork: PendingService
@@ -797,6 +873,10 @@ class ReportPlanTest : AbstractApiTest() {
     @Autowired private lateinit var statements: StatementService
 
     @Autowired private lateinit var ledgerBook: GeneralLedgerBookService
+
+    @Autowired private lateinit var actuals: DimensionActuals
+
+    @Autowired private lateinit var books: BookService
 
     /**
      * Slice 18a (UseCase-FIN.md, "Entities"): the trial balance on any dates and the statements' comparative, on the busy tenant of
