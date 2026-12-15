@@ -293,6 +293,7 @@ AS $$
 DECLARE
   f_hire  date;
   active  boolean;
+  verified boolean;
   r       record;
   audit   text[] := ARRAY['updated_at', 'updated_by', 'version'];
   allowed text[];
@@ -349,6 +350,18 @@ BEGIN
     SELECT b.active INTO active FROM public.bank_account b WHERE b.tenant_id = NEW.tenant_id AND b.id = NEW.bank_account_id FOR SHARE;
     IF active IS DISTINCT FROM true THEN
       RAISE EXCEPTION 'payroll_benefit_application %: paid from an active bank account (BR-TRE-008)', OLD.id USING ERRCODE = 'check_violation';
+    END IF;
+    -- BR-SUP-023, BR-PAY-015 (as `payroll_payment_guard` for a run): a TRANSFERENCIA goes to an employee whose bank details are verified (the
+    -- partner's flag, which a change of the details clears). A CHEQUE needs none.
+    IF NEW.payment_kind = 'TRANSFERENCIA' THEN
+      SELECT e.bank_verified INTO verified
+        FROM public.payroll_employee pe
+        JOIN public.employee e ON e.tenant_id = pe.tenant_id AND e.id = pe.employee_id
+       WHERE pe.tenant_id = NEW.tenant_id AND pe.id = NEW.payroll_employee_id;
+      IF verified IS DISTINCT FROM true THEN
+        RAISE EXCEPTION 'payroll_benefit_application %: paid by transfer to an employee with no verified bank details (BR-SUP-023, BR-PAY-015)',
+          OLD.id USING ERRCODE = 'check_violation';
+      END IF;
     END IF;
   ELSIF OLD.status = 'PAGADA' AND NEW.status = 'ANULADA' THEN
     allowed := ARRAY['status', 'voided_by', 'voided_at', 'void_reason'] || audit;
