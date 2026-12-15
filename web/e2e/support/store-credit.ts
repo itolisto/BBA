@@ -79,3 +79,28 @@ export async function submitVersion(page: Page): Promise<MatrixJson> {
   if (!submitted) throw new Error(`submitting the matrix ${draft.number} was refused`);
   return submitted;
 }
+
+/**
+ * Leaves a matrix version in force (BR-CLI-020): the seeded demo has none, and without one the Souvenirs of the associate's credit
+ * sale wait for it (`NO_MATRIX`, BR-SAL-047) and the month's batch would hold only the Abarrotes. When none is in force the company
+ * is freed, `admin@` prepares and submits a version (V270's example ranges) and `finanzas@` approves it. An approved version is never
+ * undone, so it stays in force on the e2e stack, where only the store-credit specs read it.
+ */
+export async function ensureMatrixInForce(browser: Browser): Promise<void> {
+  const finance = await personPage(browser, USERS.finance);
+  try {
+    if ((await matricesOf(finance)).inForce) return;
+  } finally {
+    await finance.context().close();
+  }
+  await freeMatrix(browser);
+  const admin = await personPage(browser, USERS.admin);
+  const approver = await personPage(browser, USERS.finance);
+  try {
+    const submitted = await submitVersion(admin);
+    if (!(await act(approver, submitted, 'approve'))) throw new Error(`approving the matrix ${submitted.number} was refused`);
+  } finally {
+    await admin.context().close();
+    await approver.context().close();
+  }
+}
