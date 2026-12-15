@@ -27,6 +27,7 @@ import java.util.UUID
 class PayrollRunApiTest : AbstractApiTest() {
     private val runs = "/api/v1/payroll/runs"
     private val periods = "/api/v1/payroll/periods"
+    private val batches = "/api/v1/payroll/batches"
 
     @BeforeEach
     fun pinClock() {
@@ -1466,6 +1467,151 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals("PAGADA", again.read<String>("$.status"))
         assertEquals(listOf("ANULADO", "PAGADO"), again.read<List<String>>("$.payments[*].status"))
         assertEquals(2, auditEvents(c.tenant, "payroll_payment.create").size)
+    }
+
+    @Test
+    fun `TC-PRL-050-01 waiting and paid batches in order, TC-PRL-050-04 filters and invalid query, TC-PRL-050-06 other tenant`() {
+        val c = Company()
+        val mixed = c.mixedRun()
+        // A draft of another period is no batch; once closed it waits, after the first run in number order.
+        val q1 = c.open("Q1", "2026-11")
+        c.import(q1, row("G-1", "2026-11-03", hours = 14_000)).andExpect(status().isCreated)
+        c.validate(q1).andExpect(status().isOk)
+        val second = c.prepare(q1).andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(
+            listOf(mixed),
+            c.payer
+                .get(batches)
+                .andExpect(status().isOk)
+                .read<List<String>>("$.items[*].runId"),
+        )
+        c.close(second)
+        val staff = c.staff(mixed)
+        val net =
+            c.hr
+                .get("$runs/$mixed")
+                .read<Int>("$.net")
+                .toLong()
+        val cheques = staff.getValue("G-2").second + staff.getValue("G-3").second
+
+        val waiting = c.payer.get(batches).andExpect(status().isOk)
+        assertEquals(listOf(second, mixed), waiting.read<List<String>>("$.items[*].runId"))
+        assertEquals(listOf("CERRADA", "CERRADA"), waiting.read<List<String>>("$.items[*].status"))
+        assertEquals(2, waiting.read<Int>("$.page.total"))
+        assertEquals(false, waiting.read<Boolean>("$.page.hasNext"))
+        assertEquals(listOf<Any?>(null, null), waiting.read<List<Any?>>("$.items[*].bankAccount"))
+        assertEquals(listOf<Any?>(null, null), waiting.read<List<Any?>>("$.items[*].entryNumber"))
+        assertEquals(listOf<Any?>(null, null), waiting.read<List<Any?>>("$.items[*].transferReference"))
+        assertEquals(listOf<Any?>(null, null), waiting.read<List<Any?>>("$.items[*].paymentDate"))
+        assertTrue(waiting.read<List<String>>("$.items[*].plEntryNumber").all { it.startsWith("PL-") })
+        assertEquals(listOf("2026-11-01", "2026-11-16"), waiting.read<List<String>>("$.items[*].period.start"))
+        // The forecast: the closed run with two employees paid by cheque (TC-PRL-050-02 follows the method).
+        assertEquals(2, waiting.read<Int>("$.items[1].chequeCount"))
+        assertEquals(cheques, waiting.read<Int>("$.items[1].chequeTotal").toLong())
+        assertEquals(2, waiting.read<Int>("$.items[1].transferCount"))
+        assertEquals(net - cheques, waiting.read<Int>("$.items[1].transferTotal").toLong())
+        // The period's run holds the same four employees, so the same two are paid by cheque; the split adds up to the net.
+        assertEquals(2, waiting.read<Int>("$.items[0].chequeCount"))
+        assertEquals(
+            waiting.read<Int>("$.items[0].netTotal"),
+            waiting.read<Int>("$.items[0].transferTotal") + waiting.read<Int>("$.items[0].chequeTotal"),
+        )
+
+        val bank = c.bank()
+        c.verifyBanks()
+        val chequeNumbers = listOf(staff.getValue("G-2").first to "004521", staff.getValue("G-3").first to "004522")
+        c.pay(mixed, bank, reference = "TRF-100", cheques = chequeNumbers).andExpect(status().isCreated)
+        val list = c.payer.get(batches).andExpect(status().isOk)
+        assertEquals(listOf("CERRADA", "PAGADA"), list.read<List<String>>("$.items[*].status"))
+        assertEquals(net, list.read<Int>("$.items[1].netTotal").toLong())
+        assertEquals(net - cheques, list.read<Int>("$.items[1].transferTotal").toLong())
+        assertEquals(cheques, list.read<Int>("$.items[1].chequeTotal").toLong())
+        assertEquals(2, list.read<Int>("$.items[1].chequeCount"))
+        assertEquals(2, list.read<Int>("$.items[1].transferCount"))
+        assertEquals(bank.toString(), list.read<String>("$.items[1].bankAccount.id"))
+        assertEquals("Cuenta 111020101", list.read<String>("$.items[1].bankAccount.name"))
+        assertEquals("TRF-100", list.read<String>("$.items[1].transferReference"))
+        assertEquals("2026-12-01", list.read<String>("$.items[1].paymentDate"))
+        assertTrue(list.read<String>("$.items[1].entryNumber").startsWith("EG-"))
+        assertTrue(list.read<String>("$.items[1].plEntryNumber").startsWith("PL-"))
+        // A later change of a file's method does not rewrite what was paid.
+        c.owner(
+            "UPDATE payroll_employee SET payment_method = 'TRANSFERENCIA', version = version + 1 " +
+                "WHERE id = '${staff.getValue("G-2").first}'",
+        )
+        assertEquals(2, c.payer.get(batches).read<Int>("$.items[1].chequeCount"))
+
+        // TC-PRL-050-04: the filters, the sort and the invalid queries.
+        assertEquals(listOf(mixed), c.payer.get(batches, "status" to "PAGADA").read<List<String>>("$.items[*].runId"))
+        assertEquals(listOf(second), c.payer.get(batches, "status" to "CERRADA").read<List<String>>("$.items[*].runId"))
+        assertEquals(2, c.payer.get(batches, "year" to "2026").read<Int>("$.page.total"))
+        assertEquals(0, c.payer.get(batches, "year" to "2025").read<Int>("$.page.total"))
+        assertEquals(2, c.payer.get(batches, "kind" to "ORDINARIA").read<Int>("$.page.total"))
+        assertEquals(0, c.payer.get(batches, "kind" to "AGUINALDO").read<Int>("$.page.total"))
+        assertEquals(listOf(mixed, second), c.payer.get(batches, "sort" to "number").read<List<String>>("$.items[*].runId"))
+        assertEquals(listOf(second, mixed), c.payer.get(batches, "sort" to "periodStart").read<List<String>>("$.items[*].runId"))
+        val firstPage = c.payer.get(batches, "size" to "1")
+        assertEquals(listOf(second), firstPage.read<List<String>>("$.items[*].runId"))
+        assertEquals(true, firstPage.read<Boolean>("$.page.hasNext"))
+        c.payer.get(batches, "sort" to "foo").expectError(400, "SORT_FIELD_INVALID")
+        c.payer.get(batches, "sort" to "netTotal").expectError(400, "SORT_FIELD_INVALID")
+        c.payer.get(batches, "status" to "BORRADOR").expectError(400, "QUERY_PARAM_INVALID")
+        c.payer.get(batches, "year" to "x").expectError(400, "QUERY_PARAM_INVALID")
+        c.payer.get(batches, "kind" to "X").expectError(400, "QUERY_PARAM_INVALID")
+
+        // TC-PRL-050-06: another company sees none of these rows.
+        assertEquals(0, Company().payer.get(batches).read<Int>("$.page.total"))
+    }
+
+    @Test
+    fun `TC-PRL-050-02 the split of a waiting run follows each employee's method, TC-PRL-050-03 a voided payment`() {
+        val c = Company()
+        val run = c.mixedRun()
+        val staff = c.staff(run)
+        val cheques = staff.getValue("G-2").second + staff.getValue("G-3").second
+        assertEquals(2, c.payer.get(batches).read<Int>("$.items[0].chequeCount"))
+        c.owner(
+            "UPDATE payroll_employee SET payment_method = 'TRANSFERENCIA', version = version + 1 " +
+                "WHERE id = '${staff.getValue("G-2").first}'",
+        )
+        val moved = c.payer.get(batches).andExpect(status().isOk)
+        assertEquals(1, moved.read<Int>("$.items[0].chequeCount"))
+        assertEquals(staff.getValue("G-3").second, moved.read<Int>("$.items[0].chequeTotal").toLong())
+        assertEquals(3, moved.read<Int>("$.items[0].transferCount"))
+        c.owner(
+            "UPDATE payroll_employee SET payment_method = 'CHEQUE', version = version + 1 WHERE id = '${staff.getValue("G-2").first}'",
+        )
+        assertEquals(
+            cheques,
+            c.payer
+                .get(batches)
+                .read<Int>("$.items[0].chequeTotal")
+                .toLong(),
+        )
+
+        // Paid, then the payment voided: the run is waiting again and holds no payment.
+        val bank = c.bank()
+        c.verifyBanks()
+        val given = listOf(staff.getValue("G-2").first to "7001", staff.getValue("G-3").first to "7002")
+        c.pay(run, bank, client = c.payerVoider, reference = "TRF-700", cheques = given).andExpect(status().isCreated)
+        assertEquals("PAGADA", c.payer.get(batches).read<String>("$.items[0].status"))
+        c.act(run, "payment/void", c.voider, """{"reason":"Cuenta equivocada"}""").andExpect(status().isOk)
+        val again = c.payer.get(batches).andExpect(status().isOk)
+        assertEquals("CERRADA", again.read<String>("$.items[0].status"))
+        assertEquals(null, again.read<String?>("$.items[0].bankAccount"))
+        assertEquals(null, again.read<String?>("$.items[0].transferReference"))
+        assertEquals(null, again.read<String?>("$.items[0].paymentDate"))
+        assertEquals(null, again.read<String?>("$.items[0].entryNumber"))
+        assertEquals(2, again.read<Int>("$.items[0].chequeCount"))
+    }
+
+    @Test
+    fun `TC-PRL-050-05 payroll pay or payroll read opens the batches, nothing else does`() {
+        val c = Company()
+        signedIn(c.tenant, PrlPermissions.PAY).get(batches).andExpect(status().isOk)
+        signedIn(c.tenant, PrlPermissions.READ).get(batches).andExpect(status().isOk)
+        signedIn(c.tenant, PrlPermissions.PREPARE, "customer.read").get(batches).expectError(403, "AUTH_FORBIDDEN")
+        client().get(batches).expectError(401, "AUTH_UNAUTHENTICATED")
     }
 
     /** The bank credit lines of [entry] on the ledger account [ledger], their amounts ascending. */

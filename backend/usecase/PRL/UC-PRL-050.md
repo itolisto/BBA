@@ -17,6 +17,8 @@
 
 **Rules:** BR-PRL-033, BR-APR-005
 
+**Implementation Status:** Backend implemented (T-PRL P1 stage 2, 2026-12-14; web pending). `PayrollBatchController`, `PayrollBatchService` (`@AuthenticatedOnly`, the service refuses a session with neither `payroll.pay` nor `payroll.read`). One query pages the runs with their live payment and both entries; the waiting runs' split is one aggregate per page over the run's lines and each file's current `payment_method`, the paid ones' from `payroll_payment.transfer_amount` and `payroll_payment_cheque`; the bank's name through `treasury.api.BankAccounts`. TC-PRL-050-01..06 (`PayrollRunApiTest`); TC-PRL-050-07 waits for the web.
+
 **Prototype:** V270's "Lotes de nómina" list (N-42, the register): the treasury's list of batches with their method and reference.
 
 #### Main Success Scenario (Basic Flow)

@@ -12,8 +12,8 @@ import org.springframework.transaction.annotation.Transactional
 
 /**
  * BR-PER-008, BR-PRL-037 (slice 20d): a month does not close while a pay period of it that has labour files to pay is not `VALIDADO` or
- * has no approved ordinary run (`PRL_PERIODS_UNPAID`, BLOCKING); an approved run still unpaid is `PRL_RUNS_UNPAID` (WARNING, from
- * slice 20e's payment). A month with no pay period holds nothing: BR-PRL-037's "for each frequency with active labour files" is read
+ * has no closed ordinary run, `CERRADA` or `PAGADA` (`PRL_PERIODS_UNPAID`, BLOCKING; T-PRL P1: an approved run has no entry yet); a closed
+ * run still unpaid is `PRL_RUNS_UNPAID` (WARNING). A month with no pay period holds nothing: BR-PRL-037's "for each frequency with active labour files" is read
  * over the periods that exist (a decision under the standing decision of 2026-12-11), or every month of a company that has not
  * started its payroll in the system would be held.
  *

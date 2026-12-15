@@ -51,6 +51,45 @@ class PendingApiTest : AbstractApiTest() {
 
     private fun TestClient.kinds(): List<String> = lines().map { it["kind"] as String }
 
+    /**
+     * A payroll run of the period ending [end] at [status], written as the owner with the run's triggers off (their agreement is
+     * payroll's test): the people who prepared, reviewed, approved and closed it; a closed one holds an entry.
+     */
+    private fun Dash.payrollRun(
+        end: String,
+        status: String,
+        prepared: UUID,
+        reviewed: UUID,
+        approved: UUID,
+        closed: UUID?,
+    ) {
+        val run = UUID.randomUUID()
+        val round = UUID.randomUUID()
+        val date = LocalDate.parse(end)
+        val kind = if (date.dayOfMonth == 15) "Q1" else "Q2"
+        val month = date.withDayOfMonth(1)
+        val entry = if (closed != null) "'${post(end, Dash.SALARIES, Dash.CASH, 100)}'" else "NULL"
+        val closing = if (closed != null) "'$closed', now()" else "NULL, NULL"
+        owner(
+            "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) " +
+                "VALUES ('$round', '$tenant', 'PAYROLL', '$run', 1, now())",
+            "ALTER TABLE payroll_period DISABLE TRIGGER USER",
+            "ALTER TABLE payroll_run DISABLE TRIGGER USER",
+            "INSERT INTO payroll_period (id, tenant_id, kind, period_month, start_date, end_date, novelty_status, validated_by, " +
+                "validated_at, created_by) VALUES ('${UUID.randomUUID()}', '$tenant', '$kind', '$month', " +
+                "'${if (kind == "Q1") month else month.plusDays(15)}', '$end', 'VALIDADO', '$prepared', now(), '$prepared')",
+            "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, frequency, status, prepared_by, validated_by, " +
+                "validated_at, submitted_by, round_id, reviewed_by, reviewed_at, approved_by, approved_at, closed_by, closed_at, " +
+                "entry_id, gross, deductions, net, employer_cost, provisions, employee_count, line_count, created_by) " +
+                "SELECT '$run', '$tenant', 'NOM-${date.year}-${"%06d".format(date.dayOfYear)}', id, '$end', 'ORDINARIA', 'QUINCENAL', " +
+                "'$status', '$prepared', '$prepared', now(), '$prepared', '$round', '$reviewed', now(), '$approved', now(), $closing, " +
+                "$entry, 100, 0, 100, 0, 0, 1, 1, '$prepared' FROM payroll_period WHERE tenant_id = '$tenant' AND kind = '$kind' " +
+                "AND period_month = '$month'",
+            "ALTER TABLE payroll_run ENABLE TRIGGER USER",
+            "ALTER TABLE payroll_period ENABLE TRIGGER USER",
+        )
+    }
+
     private fun version(
         client: TestClient,
         path: String,
@@ -462,6 +501,53 @@ class PendingApiTest : AbstractApiTest() {
         assertEquals(0L to 1L, preparer.count("PAYROLL_RUN_APPROVAL"), "the preparer")
         assertEquals(0L to 1L, periodValidator.count("PAYROLL_RUN_APPROVAL"), "the period's validator, an editor of the round")
         assertEquals(1L to 1L, approver.count("PAYROLL_RUN_APPROVAL"))
+    }
+
+    @Test
+    fun `TC-REP-004-17 the payroll run lines follow the run's flow, each for the person who may take the step`() {
+        val c = company()
+        val steps = arrayOf("payroll.review", "payroll.approve", "payroll.close", "payroll.pay", "payroll.read")
+        val preparer = c.client(*steps)
+        val periodValidator = c.client(*steps)
+        val reviewer = c.client(*steps)
+        val approver = c.client(*steps)
+        val closer = c.client(*steps)
+        val payer = c.client(*steps)
+        val reader = c.client("payroll.read")
+        val p = c.userId(preparer)
+        val v = c.userId(periodValidator)
+        val r = c.userId(reviewer)
+        val a = c.userId(approver)
+        val k = c.userId(closer)
+
+        // A run sent for review: the engine bars its preparer and the editor of its round (the period's validator).
+        val round = c.openRound("PAYROLL", p, "EDIT" to v)
+        assertEquals(0L to 1L, preparer.count("PAYROLL_RUN_REVIEW"))
+        assertEquals(0L to 1L, periodValidator.count("PAYROLL_RUN_REVIEW"))
+        assertEquals(1L to 1L, reviewer.count("PAYROLL_RUN_REVIEW"))
+        assertEquals(0L to 0L, reviewer.count("PAYROLL_RUN_APPROVAL"), "waiting for its review")
+        c.owner(c.step(round, "VALIDATE", r))
+        assertEquals(0L to 0L, reviewer.count("PAYROLL_RUN_REVIEW"))
+        assertEquals(0L to 1L, reviewer.count("PAYROLL_RUN_APPROVAL"), "the reviewer does not approve")
+        assertEquals(1L to 1L, approver.count("PAYROLL_RUN_APPROVAL"))
+
+        // An approved run: closed by anyone but its preparer and approver (the reviewer may close it).
+        c.payrollRun("2026-11-15", "APROBADA", p, r, a, null)
+        assertEquals(0L to 1L, preparer.count("PAYROLL_RUN_TO_CLOSE"))
+        assertEquals(0L to 1L, approver.count("PAYROLL_RUN_TO_CLOSE"))
+        assertEquals(1L to 1L, reviewer.count("PAYROLL_RUN_TO_CLOSE"))
+        assertEquals(1L to 1L, closer.count("PAYROLL_RUN_TO_CLOSE"))
+
+        // A closed run: paid by anyone but the four who prepared, reviewed, approved and closed it.
+        c.payrollRun("2026-11-30", "CERRADA", p, r, a, k)
+        listOf(preparer, reviewer, approver, closer).forEach { assertEquals(0L to 1L, it.count("PAYROLL_RUN_TO_PAY")) }
+        assertEquals(1L to 1L, payer.count("PAYROLL_RUN_TO_PAY"))
+        assertEquals(1L to 1L, closer.count("PAYROLL_RUN_TO_CLOSE"), "the closer's run is still approved")
+
+        // Whoever holds only `payroll.read` sees none of the lines; another company's runs never count.
+        assertEquals(emptyList<String>(), reader.kinds().filter { it.startsWith("PAYROLL_RUN") })
+        val other = company()
+        assertEquals(0L to 0L, other.client(*steps).count("PAYROLL_RUN_TO_PAY"))
     }
 
     @Test

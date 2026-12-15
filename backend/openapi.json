@@ -2129,6 +2129,19 @@
         "required" : [ "open", "openBefore" ],
         "type" : "object"
       },
+      "BatchBankAccount" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
       "BatchBillCount" : {
         "properties" : {
           "count" : {
@@ -2182,6 +2195,20 @@
           }
         },
         "required" : [ "code", "reason", "status" ],
+        "type" : "object"
+      },
+      "BatchPeriod" : {
+        "properties" : {
+          "end" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "start" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "end", "start" ],
         "type" : "object"
       },
       "BatchPrice" : {
@@ -20342,6 +20369,92 @@
         "required" : [ "excludedPrefixes", "version" ],
         "type" : "object"
       },
+      "PayrollBatchItem" : {
+        "properties" : {
+          "bankAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BatchBankAccount"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "chequeCount" : {
+            "description" : "Employees paid by cheque",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "chequeTotal" : {
+            "description" : "Cents: what is paid by cheque",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "entryNumber" : {
+            "description" : "The payment's entry EG; null while the run waits",
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+            "type" : "string"
+          },
+          "netTotal" : {
+            "description" : "Cents: the run's net",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "period" : {
+            "$ref" : "#/components/schemas/BatchPeriod"
+          },
+          "plEntryNumber" : {
+            "description" : "The run's own entry PL",
+            "type" : [ "string", "null" ]
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "type" : "string"
+          },
+          "transferCount" : {
+            "description" : "Employees paid by transfer",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "transferReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "transferTotal" : {
+            "description" : "Cents: what is paid by one bank transfer",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "chequeCount", "chequeTotal", "kind", "netTotal", "number", "period", "runId", "status", "transferCount", "transferTotal" ],
+        "type" : "object"
+      },
+      "PayrollBatchListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PayrollBatchItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "PayrollChequeRequest" : {
         "properties" : {
           "employeeId" : {
@@ -21324,7 +21437,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "EXPENSE_REPORT_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_APPROVAL", "PAYROLL_RUN_TO_PAY", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
+            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "EXPENSE_REPORT_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_REVIEW", "PAYROLL_RUN_APPROVAL", "PAYROLL_RUN_TO_CLOSE", "PAYROLL_RUN_TO_PAY", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
             "type" : "string"
           },
           "since" : {
@@ -44366,6 +44479,76 @@
         },
         "summary" : "UC-SAL-047: See the payroll instalments",
         "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/payroll/batches" : {
+      "get" : {
+        "operationId" : "listPayrollBatches",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "CERRADA", "PAGADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "items" : {
+              "enum" : [ "ORDINARIA", "COMPLEMENTARIA", "AGUINALDO", "BONO14" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "year",
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`number` or `periodStart`, `-` for descending; default `-number`, then id",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollBatchListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-050: Lotes de nómina (payroll.pay or payroll.read)",
+        "tags" : [ "PRL" ]
       }
     },
     "/api/v1/payroll/contribution-payments" : {
