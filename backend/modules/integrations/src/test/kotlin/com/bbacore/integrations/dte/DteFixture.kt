@@ -312,7 +312,8 @@ internal class DteCompany(
                 .post(
                     "/api/v1/purchase-orders",
                     """{"orderDate":"${today()}","requiredDate":"${today()}","supplierId":"$supplier","branchId":"$b1",""" +
-                        """"quoteReference":"COT-1","lines":[{"kind":"GASTO","description":"Servicio","quantity":1000,"unitPrice":$total}]}""",
+                        """"quoteReference":"COT-1","lines":[{"kind":"GASTO","description":"Servicio",""" +
+                        """"accountId":"${account(DteCodes.EXPENSE)}","quantity":1000,"unitPrice":$total}]}""",
                     key(),
                 ).andExpect(status().isCreated)
                 .read<String>("$.id")

@@ -3407,6 +3407,65 @@
         "required" : [ "annual", "months" ],
         "type" : "object"
       },
+      "BudgetCellItem" : {
+        "description" : "A draft line's cell (UC-PUR-033)",
+        "properties" : {
+          "cell" : {
+            "$ref" : "#/components/schemas/BudgetCellView"
+          },
+          "id" : {
+            "description" : "The product (`INVENTARIO`) or the account the line names",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "cell", "id", "kind" ],
+        "type" : "object"
+      },
+      "BudgetCellView" : {
+        "description" : "The account and dimensions a line posts, or will post, to (BR-PUR-027): an empty one is \"Sin asignar\". The account is null on an `INVENTARIO` line whose item names none, on an `IMPORTACION` line and on a late cost, and on a line of an order saved before B3 that names none",
+        "properties" : {
+          "account" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CellAccountRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CellDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CellDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "type" : "object"
+      },
+      "BudgetCellsResponse" : {
+        "description" : "UC-PUR-033: the cells of the asked lines, in the order asked",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BudgetCellItem"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
       "BudgetDimensionRef" : {
         "description" : "A cost centre or a business line named by id, code and name",
         "properties" : {
@@ -6802,6 +6861,43 @@
           }
         },
         "required" : [ "cashier", "id", "number" ],
+        "type" : "object"
+      },
+      "CellAccountRef" : {
+        "description" : "The account a line names or posts to",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "CellDimensionRef" : {
+        "description" : "A cost centre or business line of a line's cell",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "code", "id", "name" ],
         "type" : "object"
       },
       "CheckSummary" : {
@@ -15270,6 +15366,10 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "cell" : {
+            "$ref" : "#/components/schemas/BudgetCellView",
+            "description" : "The account and dimensions the line posts, or will post, to (BR-PUR-027): a posted invoice's are its entry line's"
+          },
           "currency" : {
             "enum" : [ "GTQ", "USD" ],
             "type" : "string"
@@ -15330,7 +15430,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "authorizedExcess", "base", "baseQuantity", "currency", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice", "vat" ],
+        "required" : [ "amount", "authorizedExcess", "base", "baseQuantity", "cell", "currency", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice", "vat" ],
         "type" : "object"
       },
       "InvoiceOrderRef" : {
@@ -19640,6 +19740,17 @@
       "OpenOrderLineView" : {
         "description" : "A line of an order open for invoicing, with what is still pending (UC-PUR-010)",
         "properties" : {
+          "account" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CellAccountRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "cell" : {
+            "$ref" : "#/components/schemas/BudgetCellView",
+            "description" : "The account and dimensions the line will post to (BR-PUR-027)"
+          },
           "description" : {
             "type" : [ "string", "null" ]
           },
@@ -19698,7 +19809,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "factor", "heldQuantity", "invoicedQuantity", "kind", "lineNo", "pendingAmount", "pendingQuantity", "presentation", "quantity", "unitPrice" ],
+        "required" : [ "cell", "factor", "heldQuantity", "invoicedQuantity", "kind", "lineNo", "pendingAmount", "pendingQuantity", "presentation", "quantity", "unitPrice" ],
         "type" : "object"
       },
       "OpenOrderView" : {
@@ -19706,6 +19817,13 @@
         "properties" : {
           "branch" : {
             "$ref" : "#/components/schemas/OrderDimensionRef"
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/OrderDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "id" : {
             "format" : "uuid",
@@ -20024,6 +20142,13 @@
       "OrderLineView" : {
         "description" : "A line of the order (UC-PUR-002)",
         "properties" : {
+          "account" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CellAccountRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "amount" : {
             "description" : "Cents: quantity x unit price / 1000, rounded half up",
             "format" : "int64",
@@ -20038,6 +20163,10 @@
             "description" : "Thousandths of the base unit: quantity x factor",
             "format" : "int64",
             "type" : "integer"
+          },
+          "cell" : {
+            "$ref" : "#/components/schemas/BudgetCellView",
+            "description" : "The account and dimensions the line posts, or will post, to (BR-PUR-027)"
           },
           "description" : {
             "type" : [ "string", "null" ]
@@ -20087,7 +20216,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "authorizedExcess", "baseQuantity", "factor", "heldQuantity", "invoicedQuantity", "kind", "lineNo", "presentation", "quantity", "unitPrice" ],
+        "required" : [ "amount", "authorizedExcess", "baseQuantity", "cell", "factor", "heldQuantity", "invoicedQuantity", "kind", "lineNo", "presentation", "quantity", "unitPrice" ],
         "type" : "object"
       },
       "OrderPerson" : {
@@ -20130,6 +20259,13 @@
       "OrderRevisionLineView" : {
         "description" : "A line of a revision as proposed: an order line kept, changed, or new",
         "properties" : {
+          "account" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CellAccountRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "amount" : {
             "format" : "int64",
             "type" : "integer"
@@ -20143,6 +20279,10 @@
             "description" : "The order's line at the proposal, null for a new line: its base quantity",
             "format" : "int64",
             "type" : [ "integer", "null" ]
+          },
+          "cell" : {
+            "$ref" : "#/components/schemas/BudgetCellView",
+            "description" : "The account and dimensions the line posts, or will post, to (BR-PUR-027)"
           },
           "description" : {
             "type" : [ "string", "null" ]
@@ -20185,7 +20325,7 @@
             "type" : [ "integer", "null" ]
           }
         },
-        "required" : [ "amount", "baseQuantity", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice" ],
+        "required" : [ "amount", "baseQuantity", "cell", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice" ],
         "type" : "object"
       },
       "OrderRevisionView" : {
@@ -24287,6 +24427,11 @@
       "PurchaseOrderLineRequest" : {
         "description" : "A line of the draft's body",
         "properties" : {
+          "accountId" : {
+            "description" : "Required for `GASTO` and `ACTIVO_FIJO`, refused for `INVENTARIO` (BR-PUR-026): an account the invoice would accept",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "description" : {
             "description" : "Required for `ACTIVO_FIJO` and `GASTO`",
             "maxLength" : 200,
@@ -24336,6 +24481,11 @@
           "branchId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "businessLineId" : {
+            "description" : "An active business line, optional (BR-PUR-026)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           },
           "costCenterId" : {
             "format" : "uuid",
@@ -24389,6 +24539,13 @@
           },
           "branch" : {
             "$ref" : "#/components/schemas/OrderDimensionRef"
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/OrderDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "cancelReason" : {
             "type" : [ "string", "null" ]
@@ -24528,6 +24685,11 @@
       "PurchaseOrderRevisionLineRequest" : {
         "description" : "A line of a revision's body: an existing line (`lineNo`, `quantity`, `unitPrice`) or a new one (no `lineNo`)",
         "properties" : {
+          "accountId" : {
+            "description" : "A new `GASTO` or `ACTIVO_FIJO` line's account, required (BR-PUR-026); refused on an `INVENTARIO` line",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "description" : {
             "description" : "A new ACTIVO_FIJO or GASTO line's description",
             "maxLength" : 200,
@@ -49874,6 +50036,51 @@
           }
         },
         "summary" : "UC-PUR-005: Submit a draft for approval",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/purchasing/budget-cells" : {
+      "get" : {
+        "operationId" : "listBudgetCells",
+        "parameters" : [ {
+          "description" : "`KIND:id`, repeated 1 to 50 times: `INVENTARIO:<productId>`, `GASTO:<accountId>` or `ACTIVO_FIJO:<accountId>`. An `IMPORTACION` line is refused",
+          "in" : "query",
+          "name" : "line",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "costCenterId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "businessLineId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BudgetCellsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-033: The budget cells of a document's draft lines, as they would post",
         "tags" : [ "PUR" ]
       }
     },

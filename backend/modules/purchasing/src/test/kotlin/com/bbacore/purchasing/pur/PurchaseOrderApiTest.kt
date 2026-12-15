@@ -1,5 +1,7 @@
 package com.bbacore.purchasing.pur
 
+import com.bbacore.purchasing.pay.Codes
+import com.bbacore.purchasing.pay.FIXED_ASSET
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.TestDimensions
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -253,7 +255,13 @@ class PurchaseOrderApiTest : AbstractApiTest() {
         val half =
             c
                 .create(
-                    c.body(listOf("""{"kind":"GASTO","description":"x","quantity":1500,"unitPrice":333}""")),
+                    c.body(
+                        listOf(
+                            """{"kind":"GASTO","description":"x","accountId":"${c.chart.getValue(
+                                Codes.EXPENSE,
+                            )}","quantity":1500,"unitPrice":333}""",
+                        ),
+                    ),
                 ).andExpect(status().isCreated)
         assertEquals(500, half.read<Number>("$.lines[0].amount").toLong())
         val zero =
@@ -268,6 +276,125 @@ class PurchaseOrderApiTest : AbstractApiTest() {
                 c.create(c.body(listOf(c.expense(total)))).andExpect(status().isCreated).read<Int>("$.approvalLevel")
             },
         )
+    }
+
+    @Test
+    fun `TC-PUR-002-06 TC-PUR-003-13 the order's business line, its lines' accounts and cells`() {
+        val c = company()
+        val line = TestDimensions.businessLine(c.tenant, "21")
+        val itemLine = TestDimensions.businessLine(c.tenant, "22")
+        // p1 names its inventory account and its own business line; p2 names none (no system role either): BR-PUR-027, A1.
+        c.owner(
+            "UPDATE product SET inventory_account_id = '${c.chart.getValue("113020101")}', business_line_id = '$itemLine', " +
+                "version = version + 1 WHERE id = '${c.p1}'",
+        )
+        val created =
+            c
+                .create(
+                    c.body(
+                        listOf(
+                            c.inventory(c.p1, 12_000, 1000),
+                            c.inventory(c.p2, 1000, 1000),
+                            c.expense(15_000),
+                            c.expense(5_000, account = Codes.OTHER_EXPENSE),
+                        ),
+                        extra = """"businessLineId":"$line","costCenterId":"${c.cc}"""",
+                    ),
+                ).andExpect(status().isCreated)
+        val id = created.read<String>("$.id")
+        assertEquals("21", created.read<String>("$.businessLine.code"))
+        assertTrue(created.read<Boolean>("$.businessLine.active"))
+        // Each line's cell: the item's account and line else the order's; a GASTO line's account and the order's line; the cost
+        // centre always the order's.
+        val answer = c.reader.get("$PATH/$id").andExpect(status().isOk)
+        assertEquals(
+            listOf(
+                null,
+                null,
+                Codes.EXPENSE,
+                Codes.OTHER_EXPENSE,
+            ),
+            answer.read<List<Map<String, Any?>?>>("$.lines[*].account").map {
+                it?.get("code")
+            },
+        )
+        assertEquals(
+            listOf("113020101", null, Codes.EXPENSE, Codes.OTHER_EXPENSE),
+            answer.read<List<Map<String, Any?>?>>("$.lines[*].cell.account").map { it?.get("code") },
+        )
+        assertEquals(listOf("22", "21", "21", "21"), answer.read<List<String?>>("$.lines[*].cell.businessLine.code"))
+        assertEquals(List(4) { "11" }, answer.read<List<String?>>("$.lines[*].cell.costCenter.code"))
+        assertEquals("21", c.reader.get(PATH).read<String>("$.items[0].businessLine.code"))
+        // An order with no business line and no cost centre: "Sin asignar" is null (BR-DIM-002).
+        val bare = c.create(c.body(listOf(c.expense(100)))).andExpect(status().isCreated).read<String>("$.id")
+        val cell = c.reader.get("$PATH/$bare").read<Map<String, Any?>>("$.lines[0].cell")
+        assertNull(cell["costCenter"])
+        assertNull(cell["businessLine"])
+        assertNull(c.reader.get("$PATH/$bare").read<Any?>("$.businessLine"))
+        assertTrue(
+            checkNotNull(
+                auditEvents(c.tenant, "purchase_order.create")
+                    .first {
+                        it.entityId.toString() == id
+                    }.after,
+            ).contains("businessLineId"),
+        )
+        // The database: an inventory line names no account.
+        assertEquals(
+            "23514",
+            c.ownerState(
+                "INSERT INTO purchase_order_line (tenant_id, order_id, line_no, kind, product_id, quantity, unit_price, account_id) " +
+                    "VALUES ('${c.tenant}', '$bare', 2, 'INVENTARIO', '${c.p1}', 1000, 100, '${c.chart.getValue(Codes.EXPENSE)}')",
+            ),
+        )
+    }
+
+    @Test
+    fun `TC-PUR-003-14 a line's account and the business line are checked`() {
+        val c = company()
+        c.assetClass()
+        val expenseId = c.chart.getValue(Codes.EXPENSE)
+        val inventory = """{"kind":"INVENTARIO","productId":"${c.p1}","accountId":"$expenseId","quantity":1000,"unitPrice":100}"""
+
+        fun refused(
+            code: String,
+            vararg lines: String,
+        ) = c.create(c.body(lines.toList())).expectError(422, code)
+        // E7: a GASTO or ACTIVO_FIJO line without its account; the first such line.
+        val required = refused("PUR_LINE_ACCOUNT_REQUIRED", c.expense(100), c.expense(100, account = null), c.expense(100, account = null))
+        assertEquals(2, required.read<Int>("$.params.lineNo"))
+        // E8: an account on an inventory line; an account the invoice would refuse; one no asset class names.
+        val inventoryAccount = refused("PUR_LINE_ACCOUNT_NOT_ALLOWED", c.expense(100), inventory)
+        assertEquals(
+            listOf(2, "NOT_FOR_INVENTORY"),
+            listOf(inventoryAccount.read<Int>("$.params.lineNo"), inventoryAccount.read<String>("$.params.reason")),
+        )
+        val group = refused("PUR_LINE_ACCOUNT_NOT_ALLOWED", c.expense(100, account = Codes.GROUP))
+        assertEquals("EXPENSE_ACCOUNT", group.read<String>("$.params.reason"))
+        val notAsset = refused("PUR_LINE_ACCOUNT_NOT_ALLOWED", c.asset(account = Codes.EXPENSE))
+        assertEquals("ASSET_ACCOUNT", notAsset.read<String>("$.params.reason"))
+        assertEquals(1, notAsset.read<Int>("$.params.lineNo"))
+        // E3: an account that does not exist or is another company's, a business line that does not exist or is inactive.
+        val foreign = company().chart.getValue(Codes.EXPENSE)
+        listOf(UUID.randomUUID(), foreign).forEach { id ->
+            val body = c.body(listOf("""{"kind":"GASTO","description":"x","accountId":"$id","quantity":1000,"unitPrice":100}"""))
+            assertEquals(
+                listOf("lines[0].accountId" to "REFERENCE_NOT_FOUND"),
+                c.create(body).expectError(400, "VALIDATION_FAILED").fieldErrors(),
+            )
+        }
+        val inactive = TestDimensions.businessLine(c.tenant, "99", active = false)
+        assertEquals(
+            listOf("businessLineId" to "REFERENCE_INACTIVE"),
+            c.create(c.body(extra = """"businessLineId":"$inactive"""")).expectError(400, "VALIDATION_FAILED").fieldErrors(),
+        )
+        assertEquals(
+            listOf("businessLineId" to "REFERENCE_NOT_FOUND"),
+            c.create(c.body(extra = """"businessLineId":"${UUID.randomUUID()}"""")).expectError(400, "VALIDATION_FAILED").fieldErrors(),
+        )
+        assertNull(c.lastNumber(), "no number taken")
+        // Accepted: an asset account of an active class, an expense account.
+        c.create(c.body(listOf(c.asset(account = FIXED_ASSET), c.expense(100)))).andExpect(status().isCreated)
     }
 
     @Test
@@ -294,7 +421,8 @@ class PurchaseOrderApiTest : AbstractApiTest() {
         // BR-AST-007 (slice 19a stage 2): whole units, 1 to 100, so an approved order never fails at invoicing.
         assertEquals(listOf("lines[0].quantity" to "NOT_ALLOWED_VALUE"), refused(c.body(listOf(asset(2500)))))
         assertEquals(listOf("lines[0].quantity" to "OUT_OF_RANGE"), refused(c.body(listOf(asset(101_000)))))
-        c.create(c.body(listOf(asset(3000)))).andExpect(status().isCreated)
+        c.assetClass()
+        c.create(c.body(listOf(c.asset(units = 3)))).andExpect(status().isCreated)
     }
 
     @Test
@@ -457,6 +585,53 @@ class PurchaseOrderApiTest : AbstractApiTest() {
             assertTrue(before.contains(it), "$it in $before")
         }
         listOf("\"total\": 400000", "\"lineCount\": 2", "\"approvalLevel\": 1").forEach { assertTrue(after.contains(it), "$it in $after") }
+    }
+
+    @Test
+    fun `TC-PUR-004-09 the business line and the lines' accounts are saved, compared and audited`() {
+        val c = company()
+        val line = TestDimensions.businessLine(c.tenant, "21")
+        val id = c.draft()
+        // A1: the same body changes nothing, accounts and business line included.
+        c.buyer
+            .put("$PATH/$id", c.body(), "\"1\"")
+            .andExpect(status().isOk)
+            .andExpect(header().string("ETag", "\"1\""))
+        // Only the business line changes: that is a change.
+        val withLine =
+            c.buyer
+                .put("$PATH/$id", c.body(extra = """"businessLineId":"$line""""), "\"1\"")
+                .andExpect(status().isOk)
+                .andExpect(header().string("ETag", "\"2\""))
+        assertEquals("21", withLine.read<String>("$.businessLine.code"))
+        // Only a line's account changes.
+        val other = c.body(listOf(c.expense(10_000, account = Codes.OTHER_EXPENSE)), extra = """"businessLineId":"$line"""")
+        val withAccount =
+            c.buyer
+                .put("$PATH/$id", other, "\"2\"")
+                .andExpect(status().isOk)
+                .andExpect(header().string("ETag", "\"3\""))
+        assertEquals(Codes.OTHER_EXPENSE, withAccount.read<String>("$.lines[0].account.code"))
+        // E8, E9: a line without its account, an account on an inventory line; nothing changes.
+        c.buyer.put("$PATH/$id", c.body(listOf(c.expense(100, account = null))), "\"3\"").expectError(422, "PUR_LINE_ACCOUNT_REQUIRED")
+        val inventory = """{"kind":"INVENTARIO","productId":"${c.p1}","accountId":"${c.chart.getValue(
+            Codes.EXPENSE,
+        )}","quantity":1000,"unitPrice":100}"""
+        c.buyer.put("$PATH/$id", c.body(listOf(inventory)), "\"3\"").expectError(422, "PUR_LINE_ACCOUNT_NOT_ALLOWED")
+        assertEquals(3L, c.version(id))
+        // The business line is cleared by omitting it.
+        assertNull(
+            c.buyer
+                .put(
+                    "$PATH/$id",
+                    c.body(listOf(c.expense(10_000, account = Codes.OTHER_EXPENSE))),
+                    "\"3\"",
+                ).read<Any?>("$.businessLine"),
+        )
+        val events = auditEvents(c.tenant, "purchase_order.update")
+        assertEquals(3, events.size)
+        assertTrue(checkNotNull(events[0].after).contains("businessLineId") && !checkNotNull(events[0].after).contains("lineAccounts"))
+        assertTrue(checkNotNull(events[1].after).contains("lineAccounts"))
     }
 
     @Test

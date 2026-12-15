@@ -28,12 +28,12 @@ class InvoiceAssetsWaitingApiTest : AbstractApiTest() {
         clock.setTo(Instant.parse("2026-06-15T18:00:00Z"))
     }
 
-    /** Order line 1 a GASTO of Q150.00, line 2 [units] laptops at Q1,000.00 each; an order line names no account (BR-AST-007). */
+    /** Order line 1 a GASTO of Q150.00, line 2 [units] laptops at Q1,000.00 each; each names its account (BR-PUR-026). */
     private fun InvoiceCompany.order(units: Int = 2): String =
         approvedOrder(
             listOf(
-                """{"kind":"GASTO","description":"Instalación","quantity":1000,"unitPrice":15000}""",
-                """{"kind":"ACTIVO_FIJO","description":"Laptop","quantity":${units * 1000},"unitPrice":100000}""",
+                expenseLine(15000),
+                assetLine(units, 100000, description = "Laptop"),
             ),
             june10,
         )

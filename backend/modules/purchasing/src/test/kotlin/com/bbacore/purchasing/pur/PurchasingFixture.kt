@@ -1,5 +1,8 @@
 package com.bbacore.purchasing.pur
 
+import com.bbacore.purchasing.pay.Codes
+import com.bbacore.purchasing.pay.FIXED_ASSET
+import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestDimensions
 import com.bbacore.testsupport.TestTenants
@@ -143,11 +146,41 @@ internal class PurchasingCompany(
 
     // ---- bodies and actions ----------------------------------------------------------------------------------------------------
 
-    /** A GASTO line of one unit at [cents]: its amount is [cents]. */
+    /** The V41 chart, seeded on first use: a GASTO line names an account (BR-PUR-026); [com.bbacore.purchasing.pay.PayCompany] shares it. */
+    val chart: Map<String, UUID> by lazy { LedgerSeed.chart(tenant) }
+
+    /**
+     * A fixed-asset class written as the owner, as the seed does (BR-AST-001): Equipo de computación on 121010103 by default, so an
+     * `ACTIVO_FIJO` line on that account passes BR-AST-007 (the stub `StubFixedAssetIntake` reads the classes).
+     */
+    fun assetClass(
+        code: String = "COMP",
+        asset: String = FIXED_ASSET,
+        accumulated: String = "121010187",
+        expense: String = "612010146",
+    ) = owner(
+        "INSERT INTO fixed_asset_class (tenant_id, code, name, rate_bp, asset_account_id, accumulated_account_id, expense_account_id) " +
+            "VALUES ('$tenant', '$code', 'Clase $code', 3333, '${chart.getValue(asset)}', '${chart.getValue(accumulated)}', " +
+            "'${chart.getValue(expense)}')",
+    )
+
+    /** An `ACTIVO_FIJO` line of [units] units at [cents] each, on [account] (default: the asset account of [assetClass]'s default). */
+    fun asset(
+        units: Long = 1,
+        cents: Long = 100,
+        account: String = FIXED_ASSET,
+    ) = """{"kind":"ACTIVO_FIJO","description":"Laptop","accountId":"${chart.getValue(
+        account,
+    )}","quantity":${units * 1000},"unitPrice":$cents}"""
+
+    /** A GASTO line of one unit at [cents]: its amount is [cents]; [account] is a chart code (default: an ordinary expense). */
     fun expense(
         cents: Long,
         description: String = "Servicio",
-    ) = """{"kind":"GASTO","description":"$description","quantity":1000,"unitPrice":$cents}"""
+        account: String? = Codes.EXPENSE,
+    ) = """{"kind":"GASTO","description":"$description",""" +
+        (account?.let { """"accountId":"${chart.getValue(it)}",""" } ?: "") +
+        """"quantity":1000,"unitPrice":$cents}"""
 
     fun inventory(
         product: UUID,

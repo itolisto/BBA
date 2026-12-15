@@ -1,5 +1,10 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.platform.api.tenant.TenantTransaction
+import com.bbacore.purchasing.api.BudgetDocumentRef
+import com.bbacore.purchasing.api.BudgetDocumentState
+import com.bbacore.purchasing.api.BudgetDocumentType
+import com.bbacore.purchasing.api.BudgetDocuments
 import com.bbacore.purchasing.pur.ifMatch
 import com.bbacore.purchasing.pur.key
 import com.bbacore.purchasing.pur.long
@@ -11,6 +16,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
@@ -23,6 +29,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * database's own clauses are broken as the owner.
  */
 class PettyCashApiTest : AbstractApiTest() {
+    @Autowired private lateinit var tenantTransaction: TenantTransaction
+
+    @Autowired private lateinit var documents: BudgetDocuments
+
     private class Desk(
         val d: PaymentDesk,
     ) {
@@ -366,6 +376,44 @@ class PettyCashApiTest : AbstractApiTest() {
         )
         val actions = c.query("SELECT action FROM audit_event WHERE entity_id = ?::uuid", id).map { it["action"] }
         assertTrue(actions.containsAll(listOf("expense_report.submit", "expense_report.approve", "expense_report.void")), "$actions")
+    }
+
+    @Test
+    fun `BR-REP-033 a voucher is posted through the report that copies it`() {
+        val a = desk()
+        val c = a.c
+        val fund = a.fundedFund(1_000_000)
+        val voucher = a.recorded(fund, 300_000)
+        val open = a.recorded(fund, 100_000)
+
+        fun state(
+            type: BudgetDocumentType,
+            id: String,
+        ): BudgetDocumentState? {
+            val ref = BudgetDocumentRef(type, UUID.fromString(id))
+            return tenantTransaction.execute(c.tenant) { documents.states(listOf(ref)) }[ref]?.state
+        }
+        assertEquals(BudgetDocumentState.NOT_POSTED, state(BudgetDocumentType.PETTY_CASH_VOUCHER, voucher))
+        val report = a.submit(a.reportBody(fund, voucher)).andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(BudgetDocumentState.NOT_POSTED, state(BudgetDocumentType.PETTY_CASH_VOUCHER, voucher), "in its replenishment")
+        assertEquals(BudgetDocumentState.NOT_POSTED, state(BudgetDocumentType.EXPENSE_REPORT, report), "waiting for its approval")
+        a.approve(report).andExpect(status().isOk)
+        assertEquals(BudgetDocumentState.POSTED, state(BudgetDocumentType.PETTY_CASH_VOUCHER, voucher))
+        assertEquals(BudgetDocumentState.POSTED, state(BudgetDocumentType.EXPENSE_REPORT, report))
+        assertEquals(BudgetDocumentState.NOT_POSTED, state(BudgetDocumentType.PETTY_CASH_VOUCHER, open), "never replenished")
+        val number =
+            tenantTransaction
+                .execute(c.tenant) {
+                    documents.states(listOf(BudgetDocumentRef(BudgetDocumentType.PETTY_CASH_VOUCHER, UUID.fromString(voucher))))
+                }.values
+                .single()
+                .number
+        assertEquals(a.voucherRow(voucher)["voucher_no"].toString(), number)
+        // The report voided: the voucher is open again, so it settles nothing; the report itself is VOIDED.
+        a.voidReport(report).andExpect(status().isOk)
+        assertEquals(BudgetDocumentState.NOT_POSTED, state(BudgetDocumentType.PETTY_CASH_VOUCHER, voucher))
+        assertEquals(BudgetDocumentState.VOIDED, state(BudgetDocumentType.EXPENSE_REPORT, report))
+        assertNull(state(BudgetDocumentType.PETTY_CASH_VOUCHER, UUID.randomUUID().toString()))
     }
 
     @Test

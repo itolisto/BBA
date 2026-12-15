@@ -61,6 +61,10 @@ internal class PurchaseOrderService(
     private val suppliers: Suppliers,
     private val products: Products,
     private val dimensions: Dimensions,
+    /** BR-PUR-026: the test of a line's account, the invoice's own. */
+    private val accountChecks: LineAccountChecks,
+    /** BR-PUR-027: the cells of the lines, as the posting resolves them. */
+    private val lineCells: LineCells,
     private val numbers: NumberSequences,
     private val approvals: Approvals,
     private val actors: ActorDirectory,
@@ -76,6 +80,7 @@ internal class PurchaseOrderService(
         val supplierId: UUID,
         val branchId: UUID,
         val costCenterId: UUID?,
+        val businessLineId: UUID?,
         val quoteReference: String?,
         val notes: String?,
         val currency: String,
@@ -183,9 +188,9 @@ internal class PurchaseOrderService(
         jdbc
             .sql(
                 "INSERT INTO purchase_order (id, tenant_id, number, order_date, required_date, supplier_id, branch_id, cost_center_id, " +
-                    "quote_reference, notes, total, line_count, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, " +
-                    ":number, :orderDate, :requiredDate, :supplier, :branch, :costCenter, :quote, :notes, :total, :lineCount, :now, " +
-                    ":user, :now, :user)",
+                    "business_line_id, quote_reference, notes, total, line_count, created_at, created_by, updated_at, updated_by) " +
+                    "VALUES (:id, :tenant, :number, :orderDate, :requiredDate, :supplier, :branch, :costCenter, :businessLine, :quote, " +
+                    ":notes, :total, :lineCount, :now, :user, :now, :user)",
             ).params(header(command) + mapOf("id" to id, "tenant" to TenantContext.require(), "number" to number))
             .param("now", now.toSqlTimestamp())
             .param("user", session.userId)
@@ -202,6 +207,7 @@ internal class PurchaseOrderService(
                         "number" to number,
                         "supplier" to refs.supplier?.code,
                         "branch" to refs.branch?.code,
+                        "businessLineId" to command.businessLineId?.toString(),
                         "total" to total,
                         "approvalLevel" to approvalLevelOf(total),
                         "lineCount" to command.lines.size,
@@ -254,14 +260,15 @@ internal class PurchaseOrderService(
             jdbc
                 .sql(
                     "UPDATE purchase_order SET order_date = :orderDate, required_date = :requiredDate, supplier_id = :supplier, " +
-                        "branch_id = :branch, cost_center_id = :costCenter, quote_reference = :quote, notes = :notes, total = :total, " +
+                        "branch_id = :branch, cost_center_id = :costCenter, business_line_id = :businessLine, quote_reference = :quote, " +
+                        "notes = :notes, total = :total, " +
                         "line_count = :lineCount, updated_at = :now, updated_by = :user, version = version + 1 " +
                         "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'BORRADOR'",
                 ).params(header(command) + standard(row, session))
                 .update()
         check(updated == 1) { "the order was locked, so the conditional update must find it" }
-        val before = summary(row)
-        val after = summary(command)
+        val before = summary(row) + mapOf(LINE_ACCOUNTS to stored.map { it.accountId?.toString() })
+        val after = summary(command) + mapOf(LINE_ACCOUNTS to command.lines.map { it.accountId?.toString() })
         val changed = after.keys.filter { before[it] != after[it] || it in ALWAYS_AUDITED }
         audit.write(
             AuditEvent(
@@ -564,6 +571,11 @@ internal class PurchaseOrderService(
                 errors += FieldError(COST_CENTER_ID, it)
             }
         }
+        command.businessLineId?.let { id ->
+            dimensionError(dimensions.find(DimensionKind.BUSINESS_LINE, listOf(id), forShare = true)[id])?.let {
+                errors += FieldError(BUSINESS_LINE_ID, it)
+            }
+        }
         val found: Map<UUID, ProductRef> = products.find(command.lines.mapNotNull { it.productId }.distinct(), forShare = true)
         command.lines.forEachIndexed { index, line ->
             val productId = line.productId ?: return@forEachIndexed
@@ -601,6 +613,14 @@ internal class PurchaseOrderService(
                     )
             }
         }
+        // BR-PUR-026 (UC-PUR-003 E7, E8): each GASTO or ACTIVO_FIJO line names an account the invoice would accept; an account
+        // not found or inactive is a field error with the others, the rest a coded refusal once the references are sound.
+        val accountChecked =
+            accountChecks.orderLines(
+                command.lines.mapIndexed { index, line -> OrderLineAccount("$LINES[$index]", index + 1, line.kind, line.accountId) },
+            )
+        errors += accountChecked.errors
+        if (errors.isEmpty()) accountChecked.fault?.let { throw it }
         return References(supplier, branch, errors, packs)
     }
 
@@ -626,6 +646,7 @@ internal class PurchaseOrderService(
             "supplier" to command.supplierId,
             "branch" to command.branchId,
             "costCenter" to command.costCenterId,
+            "businessLine" to command.businessLineId,
             "quote" to command.quoteReference,
             "notes" to command.notes,
             "total" to command.total,
@@ -654,8 +675,8 @@ internal class PurchaseOrderService(
             jdbc
                 .sql(
                     "INSERT INTO purchase_order_line (tenant_id, order_id, line_no, kind, product_id, description, quantity, unit_price, " +
-                        "presentation, factor) VALUES (:tenant, :order, :lineNo, :kind, :product, :description, :quantity, :unitPrice, " +
-                        ":presentation, :factor)",
+                        "presentation, factor, account_id) VALUES (:tenant, :order, :lineNo, :kind, :product, :description, :quantity, " +
+                        ":unitPrice, :presentation, :factor, :account)",
                 ).param("tenant", tenant)
                 .param("presentation", packs[index].presentation)
                 .param("factor", packs[index].factor)
@@ -666,6 +687,7 @@ internal class PurchaseOrderService(
                 .param("description", line.description)
                 .param("quantity", line.quantity * packs[index].factor) // the base quantity (BR-PUR-008)
                 .param("unitPrice", line.unitPrice)
+                .param("account", line.accountId)
                 .update()
         }
     }
@@ -699,6 +721,7 @@ internal class PurchaseOrderService(
         val presentation: String,
         val factor: Int,
         val presentationQuantity: Long,
+        val accountId: UUID?,
     )
 
     /** The lines of [orderIds] in line order. */
@@ -708,7 +731,7 @@ internal class PurchaseOrderService(
             jdbc
                 .sql(
                     "SELECT order_id, line_no, kind, product_id, description, quantity, unit_price, amount, presentation, factor, " +
-                        "presentation_quantity FROM purchase_order_line " +
+                        "presentation_quantity, account_id FROM purchase_order_line " +
                         "WHERE tenant_id = :tenant AND order_id IN (:ids) ORDER BY order_id, line_no",
                 ).param("tenant", TenantContext.require())
                 .param("ids", orderIds.toSet())
@@ -725,6 +748,7 @@ internal class PurchaseOrderService(
                             rs.getString("presentation"),
                             rs.getInt("factor"),
                             rs.getLong("presentation_quantity"),
+                            rs.getObject("account_id", UUID::class.java),
                         )
                 }.list()
                 .groupBy({ it.first }, { it.second })
@@ -742,9 +766,19 @@ internal class PurchaseOrderService(
             row.supplierId == command.supplierId &&
             row.branchId == command.branchId &&
             row.costCenterId == command.costCenterId &&
+            row.businessLineId == command.businessLineId &&
             row.quoteReference == command.quoteReference &&
             row.notes == command.notes &&
-            stored.map { DraftLine(it.kind, it.productId, it.description, it.presentationQuantity, it.unitPrice) } ==
+            stored.map {
+                DraftLine(
+                    it.kind,
+                    it.productId,
+                    it.description,
+                    it.presentationQuantity,
+                    it.unitPrice,
+                    accountId = it.accountId,
+                )
+            } ==
             command.lines.map { it.copy(inBaseUnit = false) } &&
             stored.map { Pack(it.presentation, it.factor) } ==
             packsOf(command.lines, products.find(command.lines.mapNotNull { it.productId }.distinct()))
@@ -767,6 +801,7 @@ internal class PurchaseOrderService(
             "supplierId" to row.supplierId.toString(),
             "branchId" to row.branchId.toString(),
             "costCenterId" to row.costCenterId?.toString(),
+            "businessLineId" to row.businessLineId?.toString(),
             "quoteReference" to row.quoteReference,
             "notes" to row.notes,
             "total" to row.total,
@@ -781,6 +816,7 @@ internal class PurchaseOrderService(
             "supplierId" to command.supplierId.toString(),
             "branchId" to command.branchId.toString(),
             "costCenterId" to command.costCenterId?.toString(),
+            "businessLineId" to command.businessLineId?.toString(),
             "quoteReference" to command.quoteReference,
             "notes" to command.notes,
             "total" to command.total,
@@ -853,6 +889,7 @@ internal class PurchaseOrderService(
             supplierId = rs.getObject("supplier_id", UUID::class.java),
             branchId = rs.getObject("branch_id", UUID::class.java),
             costCenterId = rs.getObject("cost_center_id", UUID::class.java),
+            businessLineId = rs.getObject("business_line_id", UUID::class.java),
             quoteReference = rs.getString("quote_reference"),
             notes = rs.getString("notes"),
             currency = rs.getString("currency"),
@@ -878,9 +915,10 @@ internal class PurchaseOrderService(
         val history = approvals.history(Subject(SubjectType.PURCHASE_ORDER, row.id))
         val billed = billed(listOf(row.id)).getValue(row.id)
         val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
+        val cells = lineCells.resolve(row.costCenterId, row.businessLineId, stored.map { CellLine(it.kind, it.productId, it.accountId) })
         return responses(listOf(row)).single().copy(
             lines =
-                stored.map { line ->
+                stored.mapIndexed { index, line ->
                     OrderLineView(
                         lineNo = line.lineNo,
                         kind = line.kind,
@@ -901,10 +939,12 @@ internal class PurchaseOrderService(
                         invoicedQuantity = billed[line.lineNo]?.posted ?: 0,
                         heldQuantity = billed[line.lineNo]?.held ?: 0,
                         authorizedExcess = billed[line.lineNo]?.excess ?: 0,
+                        account = cells[index].account.takeIf { line.kind != LineKind.INVENTARIO },
+                        cell = cells[index],
                     )
                 },
             invoices = invoicesOf(row.id),
-            revisions = revisionsOf(row.id),
+            revisions = revisionsOf(row),
             rounds =
                 history.map { round ->
                     OrderRoundView(
@@ -950,7 +990,15 @@ internal class PurchaseOrderService(
                     .distinct(),
             )
         val branches = dimensions.find(DimensionKind.BRANCH, rows.map { it.branchId }.distinct())
+        val businessLines = dimensions.find(DimensionKind.BUSINESS_LINE, rows.mapNotNull { it.businessLineId }.distinct())
         return rows.mapNotNull { row ->
+            val lineCellsOf =
+                stored.getValue(row.id).let { all ->
+                    lineCells
+                        .resolve(row.costCenterId, row.businessLineId, all.map { CellLine(it.kind, it.productId, it.accountId) })
+                        .withIndex()
+                        .associate { (index, cell) -> all[index].lineNo to cell }
+                }
             val open =
                 stored.getValue(row.id).mapNotNull { line ->
                     val billing = billed.getValue(row.id)[line.lineNo] ?: LineBilling()
@@ -975,6 +1023,8 @@ internal class PurchaseOrderService(
                         pendingQuantity = pending,
                         unitPrice = line.unitPrice,
                         pendingAmount = amountOfBase(pending, line.unitPrice, line.factor),
+                        account = lineCellsOf.getValue(line.lineNo).account.takeIf { line.kind != LineKind.INVENTARIO },
+                        cell = lineCellsOf.getValue(line.lineNo),
                     )
                 }
             if (open.isEmpty()) return@mapNotNull null
@@ -985,6 +1035,8 @@ internal class PurchaseOrderService(
                 orderDate = row.orderDate,
                 status = row.status,
                 branch = OrderDimensionRef(branch.id, branch.code, branch.name, branch.active),
+                businessLine =
+                    row.businessLineId?.let { businessLines[it] }?.let { OrderDimensionRef(it.id, it.code, it.name, it.active) },
                 total = row.total,
                 pendingAmount = open.sumOf { it.pendingAmount },
                 lines = open,
@@ -1036,6 +1088,7 @@ internal class PurchaseOrderService(
                 mapOf(
                     DimensionKind.BRANCH to rows.map { it.branchId }.distinct(),
                     DimensionKind.COST_CENTER to rows.mapNotNull { it.costCenterId }.distinct(),
+                    DimensionKind.BUSINESS_LINE to rows.mapNotNull { it.businessLineId }.distinct(),
                 ),
             )
         val rounds: Map<UUID, RoundSummary> = approvals.summaries(rows.mapNotNull { it.roundId })
@@ -1058,6 +1111,7 @@ internal class PurchaseOrderService(
                 supplier = OrderSupplierRef(supplier.id, supplier.code, supplier.legalName, supplier.nit, supplier.status),
                 branch = dimension(DimensionKind.BRANCH, row.branchId),
                 costCenter = row.costCenterId?.let { dimension(DimensionKind.COST_CENTER, it) },
+                businessLine = row.businessLineId?.let { dimension(DimensionKind.BUSINESS_LINE, it) },
                 quoteReference = row.quoteReference,
                 notes = row.notes,
                 currency = row.currency,
@@ -1104,7 +1158,9 @@ internal class PurchaseOrderService(
             .toMap()
 
     /** UC-PUR-002: the order's revisions, newest first, each with its lines (against the order's at the proposal) and rounds. */
-    private fun revisionsOf(orderId: UUID): List<OrderRevisionView> {
+    private fun revisionsOf(order: Row): List<OrderRevisionView> {
+        val orderId = order.id
+
         class Head(
             val id: UUID,
             val number: Int,
@@ -1154,7 +1210,7 @@ internal class PurchaseOrderService(
             jdbc
                 .sql(
                     "SELECT revision_id, line_no, kind, product_id, description, presentation, factor, quantity, unit_price, amount, " +
-                        "presentation_quantity, quantity_before, unit_price_before FROM " +
+                        "presentation_quantity, account_id, quantity_before, unit_price_before FROM " +
                         "purchase_order_revision_line WHERE tenant_id = :tenant AND revision_id IN (:ids) " +
                         "ORDER BY revision_id, line_no",
                 ).param("tenant", tenant)
@@ -1173,6 +1229,7 @@ internal class PurchaseOrderService(
                                 rs.getString("presentation"),
                                 rs.getInt("factor"),
                                 rs.getLong("presentation_quantity"),
+                                rs.getObject("account_id", UUID::class.java),
                             ),
                             rs.getObject("quantity_before", java.lang.Long::class.java)?.toLong() to
                                 rs.getObject("unit_price_before", java.lang.Long::class.java)?.toLong(),
@@ -1236,27 +1293,37 @@ internal class PurchaseOrderService(
                         )
                     },
                 lines =
-                    (lineRows[head.id] ?: emptyList()).map { (line, before) ->
-                        OrderRevisionLineView(
-                            lineNo = line.lineNo,
-                            kind = line.kind,
-                            product =
-                                line.productId
-                                    ?.let {
-                                        found.getValue(
-                                            it,
-                                        )
-                                    }?.let { OrderProductRef(it.id, it.code, it.name, it.unit, it.active) },
-                            description = line.description,
-                            presentation = line.presentation,
-                            factor = line.factor,
-                            quantity = line.presentationQuantity,
-                            baseQuantity = line.quantity,
-                            unitPrice = line.unitPrice,
-                            amount = line.amount,
-                            baseQuantityBefore = before.first,
-                            unitPriceBefore = before.second,
-                        )
+                    (lineRows[head.id] ?: emptyList()).let { revisionLines ->
+                        val cells =
+                            lineCells.resolve(
+                                order.costCenterId,
+                                order.businessLineId,
+                                revisionLines.map { (line, _) -> CellLine(line.kind, line.productId, line.accountId) },
+                            )
+                        revisionLines.mapIndexed { index, (line, before) ->
+                            OrderRevisionLineView(
+                                lineNo = line.lineNo,
+                                kind = line.kind,
+                                product =
+                                    line.productId
+                                        ?.let {
+                                            found.getValue(
+                                                it,
+                                            )
+                                        }?.let { OrderProductRef(it.id, it.code, it.name, it.unit, it.active) },
+                                description = line.description,
+                                presentation = line.presentation,
+                                factor = line.factor,
+                                quantity = line.presentationQuantity,
+                                baseQuantity = line.quantity,
+                                unitPrice = line.unitPrice,
+                                amount = line.amount,
+                                baseQuantityBefore = before.first,
+                                unitPriceBefore = before.second,
+                                account = cells[index].account.takeIf { line.kind != LineKind.INVENTARIO },
+                                cell = cells[index],
+                            )
+                        }
                     },
             )
         }
@@ -1272,8 +1339,13 @@ internal class PurchaseOrderService(
         const val SUPPLIER_ID = "supplierId"
         const val BRANCH_ID = "branchId"
         const val COST_CENTER_ID = "costCenterId"
+        private const val LINES = "lines"
         private const val SUPPLIER_ACTIVE = "ACTIVO"
         private const val PRODUCT_KIND = "PRODUCTO"
+        const val BUSINESS_LINE_ID = "businessLineId"
+
+        /** An update's audit event names the lines' accounts, in line order, when they change (BR-PUR-026). */
+        private const val LINE_ACCOUNTS = "lineAccounts"
 
         /** No user: the actor `Approvals.open` marks segregation for, which the list's `awaiting` filter does not use. */
         private val NOBODY = UUID(0, 0)
@@ -1285,7 +1357,8 @@ internal class PurchaseOrderService(
         /** An update's audit event always carries the total, the level and the number of lines, before and after (UC-PUR-004). */
         private val ALWAYS_AUDITED = setOf("total", "approvalLevel", "lineCount")
         private const val COLUMNS =
-            "id, number, status, order_date, required_date, supplier_id, branch_id, cost_center_id, quote_reference, notes, currency, " +
+            "id, number, status, order_date, required_date, supplier_id, branch_id, cost_center_id, business_line_id, quote_reference, " +
+                "notes, currency, " +
                 "total, line_count, approval_level, current_round_id, cancel_reason, cancelled_at, cancelled_by, version, created_at, " +
                 "created_by, updated_at, updated_by, revision_no"
 

@@ -218,7 +218,7 @@
 | Status | Draft |
 | Enforced by | UC-PUR-003 (E7, E8), UC-PUR-004 (E8, E9), UC-PUR-011 (E10), UC-PUR-002 (shown), UC-PUR-010 (the proposal), UC-PAY-003 (a billed order's account and line proposed; A-flow); database `purchase_order_line_account_kind_ck`, the line guard's comparison of the account with the approved revision's (B3 migration `pur_order_budget_columns`) |
 | Related / Conflicts | BR-AST-007 (revised: "an order line names no account" goes), BR-PAY-009, BR-INV-015, BR-DIM-001, BR-PUR-006, BR-PUR-010, BR-PUR-027. No conflict found with a Confirmed rule (registry searched 2026-12-15 for order line account, activo fijo, cuenta de la línea) |
-| Last reviewed | 2026-12-15 (T-BUD B3, designed) |
+| Last reviewed | 2026-12-15 (T-BUD B3 stage 2, built in `purchasing`) |
 
 ### BR-PUR-027: The cell of a document's line
 | Field | Value |
@@ -228,4 +228,4 @@
 | Status | Draft |
 | Enforced by | UC-PUR-033, UC-PUR-002, UC-PUR-004, UC-PUR-010, UC-PUR-011, UC-PAY-002, UC-PAY-003 (each line's `cell`; business line of an order), UC-PUR-003 |
 | Related / Conflicts | BR-PUR-026, BR-REP-034 (what the web asks with it), BR-DIM-002, BR-INV-015, BR-PAY-012. No conflict found (registry searched 2026-12-15 for cell, celda, dimensión de la línea) |
-| Last reviewed | 2026-12-15 (T-BUD B3, designed) |
+| Last reviewed | 2026-12-15 (T-BUD B3 stage 2, built in `purchasing`) |
