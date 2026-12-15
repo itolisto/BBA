@@ -27,7 +27,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { FILE_STATUSES, FILE_STATUS_TONE, type FileStatus, SCHEMES, type Scheme } from '../payroll-rules';
+import { FILE_STATUSES, FILE_STATUS_TONE, FREQUENCIES, type FileStatus, type Frequency, SCHEMES, type Scheme } from '../payroll-rules';
 import { FileDialog, type FileDialogData } from './file-dialog';
 
 type Load =
@@ -86,6 +86,14 @@ const SORTS = ['employeeCode', '-employeeCode', 'hireDate', '-hireDate'] as cons
         [control]="scheme"
         [options]="schemeOptions"
         [emptyLabel]="'payroll.list.allSchemes' | translate"
+      />
+      <bba-select
+        class="filter"
+        data-testid="frequency-filter"
+        [label]="'payroll.list.frequency' | translate"
+        [control]="frequency"
+        [options]="frequencyOptions"
+        [emptyLabel]="'payroll.list.allFrequencies' | translate"
       />
     </bba-filters-bar>
 
@@ -202,6 +210,7 @@ export class FilesPage implements OnInit {
   readonly q = input<string | undefined>();
   readonly estado = input<string | undefined>();
   readonly esquema = input<string | undefined>();
+  readonly frecuencia = input<string | undefined>();
   readonly orden = input<string | undefined>();
   readonly pagina = input<string | undefined>();
 
@@ -224,6 +233,11 @@ export class FilesPage implements OnInit {
     value,
     label: this.translate.instant(`payroll.scheme.${value}`) as string
   }));
+  protected readonly frequency = new FormControl<string | null>(null);
+  protected readonly frequencyOptions: SelectOption[] = FREQUENCIES.map((value) => ({
+    value,
+    label: this.translate.instant(`payroll.frequency.${value}`) as string
+  }));
   protected readonly formatCount = formatCount;
   private generation = 0;
 
@@ -235,13 +249,17 @@ export class FilesPage implements OnInit {
   protected readonly schemeFilter = computed(() =>
     (SCHEMES as readonly string[]).includes(this.esquema() ?? '') ? (this.esquema() as Scheme) : null
   );
-  protected readonly filtered = computed(() => !!(this.q() || this.statusFilter() || this.schemeFilter()));
+  protected readonly frequencyFilter = computed(() =>
+    (FREQUENCIES as readonly string[]).includes(this.frecuencia() ?? '') ? (this.frecuencia() as Frequency) : null
+  );
+  protected readonly filtered = computed(() => !!(this.q() || this.statusFilter() || this.schemeFilter() || this.frequencyFilter()));
 
   constructor() {
     effect(() => {
       this.q();
       this.statusFilter();
       this.schemeFilter();
+      this.frequencyFilter();
       this.sort();
       this.page();
       untracked(() => void this.reload());
@@ -253,6 +271,10 @@ export class FilesPage implements OnInit {
     this.status.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ estado: value, pagina: null }));
     this.scheme.setValue(this.schemeFilter(), { emitEvent: false });
     this.scheme.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ esquema: value, pagina: null }));
+    this.frequency.setValue(this.frequencyFilter(), { emitEvent: false });
+    this.frequency.valueChanges
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe((value) => this.navigate({ frecuencia: value, pagina: null }));
   }
 
   protected tone(status: FileStatus) {
@@ -282,7 +304,8 @@ export class FilesPage implements OnInit {
   protected clearFilters(): void {
     this.status.setValue(null, { emitEvent: false });
     this.scheme.setValue(null, { emitEvent: false });
-    this.navigate({ q: null, estado: null, esquema: null, pagina: null });
+    this.frequency.setValue(null, { emitEvent: false });
+    this.navigate({ q: null, estado: null, esquema: null, frecuencia: null, pagina: null });
   }
 
   /** UC-PRL-003: the new file opens on its page. */
@@ -315,6 +338,7 @@ export class FilesPage implements OnInit {
             ...(this.q() ? { q: this.q() } : {}),
             ...(this.statusFilter() ? { status: [this.statusFilter()!] } : {}),
             ...(this.schemeFilter() ? { scheme: [this.schemeFilter()!] } : {}),
+            ...(this.frequencyFilter() ? { frequency: [this.frequencyFilter()!] } : {}),
             sort: this.sort(),
             page: this.page(),
             size: SIZE

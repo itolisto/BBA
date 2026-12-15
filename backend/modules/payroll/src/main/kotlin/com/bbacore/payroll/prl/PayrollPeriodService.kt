@@ -223,7 +223,7 @@ internal class PayrollPeriodService(
             jdbc
                 .sql(
                     "SELECT count(*) FROM payroll_run WHERE tenant_id = :tenant AND period_id = :id " +
-                        "AND status IN ('EN_APROBACION', 'APROBADA', 'PAGADA')",
+                        "AND status IN ('EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA')",
                 ).param("tenant", TenantContext.require())
                 .param("id", id)
                 .query(Long::class.java)

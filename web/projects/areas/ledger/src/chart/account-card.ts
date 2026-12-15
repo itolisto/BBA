@@ -58,8 +58,8 @@ const DEFAULTS = [
 type DefaultField = (typeof DEFAULTS)[number]['field'];
 type Choices = Partial<Record<Setting, boolean>> &
   Partial<Record<DefaultField, string | null>> & { partnerKind?: 'CUSTOMER' | 'SUPPLIER' | 'EMPLOYEE' | null };
-/** The families a budget carries (BR-REP-014): the card shows the budget only on their posting accounts (UC-COA-003 A1). */
-const BUDGET_FAMILIES: readonly string[] = ['INCOME', 'COST', 'EXPENSE'];
+/** The families a budget carries (BR-REP-014: all six since V270 R-26): the card shows the budget only on their posting accounts (UC-COA-003 A1). */
+const BUDGET_FAMILIES: readonly string[] = ['ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'COST', 'EXPENSE'];
 /** BR-COA-008 (slice 12e): the kind of partner a manual line on the account names. */
 const PARTNER_KINDS = ['CUSTOMER', 'SUPPLIER', 'EMPLOYEE'] as const;
 
@@ -69,7 +69,7 @@ const PARTNER_KINDS = ['CUSTOMER', 'SUPPLIER', 'EMPLOYEE'] as const;
  * (UC-COA-004 E1), and a user with `account.read` alone sees them without a save button (E6). A stale card is refused by the API
  * (`412`); the card reloads, says so, and keeps the user's choices to apply again (E2). With `report.read` it also shows the
  * account's balance at the end of the month and opens its general ledger, the journal book and the trial balance (review P1); it
- * shows the official catalogue's note when the account has one (P4). With `budget.read`, a posting account of families 4 to 6 shows
+ * shows the official catalogue's note when the account has one (P4). With `budget.read`, a posting account shows
  * its annual budget in force for the current fiscal year, read only, from UC-REP-010 (A1, slice 18c; BR-REP-017), and opens it in
  * "Presupuestos".
  */
@@ -188,7 +188,7 @@ export class AccountCardComponent {
   }
 
   /**
-   * UC-COA-003 A1: only a posting account of families 4, 5 or 6 and only for `budget.read`; a failure leaves the card without it.
+   * UC-COA-003 A1: only a posting account and only for `budget.read`; a failure leaves the card without it.
    * The endpoint answers the current fiscal year by default.
    */
   private async loadBudget(account: Account): Promise<void> {

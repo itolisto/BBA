@@ -15,7 +15,7 @@
       "board": "Junta directiva",
       "controls": "Centro de control",
       "budgets": "Presupuestos",
-      "budgetExecution": "Presupuesto y ejecución",
+      "budgetExecution": "Ejecución y alertas",
       "controlPanel": "Panel de control",
       "management": "Gerencia",
       "businessLineProfitability": "Rentabilidad por línea de negocio",
@@ -23,7 +23,8 @@
       "purchaseHistory": "Historial de compras",
       "replenishment": "Reabastecimiento",
       "purchasesBySupplier": "Compras por proveedor",
-      "vatWithheld": "Retenciones de IVA recibidas"
+      "vatWithheld": "Retenciones de IVA recibidas",
+      "budgetControl": "Control presupuestario"
     },
     "month": {
       "1": "Enero",
@@ -396,7 +397,9 @@
         "STOCK_TRANSFER_APPROVAL": "Traslados por autorizar",
         "STOCK_ADJUSTMENT_APPROVAL": "Ajustes de inventario por autorizar",
         "PAYROLL_NOVELTIES_TO_VALIDATE": "Períodos de nómina con novedades por validar",
-        "PAYROLL_RUN_APPROVAL": "Planillas por aprobar",
+        "PAYROLL_RUN_REVIEW": "Planillas por revisar",
+        "PAYROLL_RUN_APPROVAL": "Planillas por autorizar",
+        "PAYROLL_RUN_TO_CLOSE": "Planillas por cerrar",
         "PAYROLL_RUN_TO_PAY": "Planillas por pagar",
         "CASH_CLOSE_REVIEW": "Cierres de caja por revisar",
         "BILLING_TO_REVIEW": "Pre-facturas por revisar",
@@ -525,7 +528,7 @@
         "SALE_NOTE": "Notas de crédito de venta por aprobar",
         "IMPORT_CLOSE": "Cierres de importación por aprobar",
         "STORE_CREDIT_MATRIX": "Matrices de cuotas por aprobar",
-        "PAYROLL": "Planillas en aprobación"
+        "PAYROLL": "Planillas por revisar y autorizar"
       },
       "openedSince": "La más antigua desde el {{date}}",
       "reopenUntil": "Reabierto hasta el {{date}}",
@@ -560,36 +563,68 @@
       "DESCARTADA": "Descartada"
     },
     "budgetExecution": {
-      "title": "Presupuesto y ejecución {{year}}",
-      "subtitle": "El presupuesto en vigor frente a los libros, por cuenta y mes",
-      "loading": "Cargando el presupuesto y la ejecución…",
+      "title": "Ejecución y alertas {{year}}",
+      "subtitle": "El presupuesto en vigor frente a los libros, por grupo, por celda y por mes",
+      "loading": "Cargando la ejecución del presupuesto…",
       "version": "Versión {{number}} en vigor, aprobada el {{date}}",
       "original": "Original: versión {{number}}",
+      "threshold": "Alerta desde el {{percent}} % de uso",
       "noVersion": "Sin presupuesto aprobado para {{year}}.",
       "seeBudgets": "Ver presupuestos",
+      "metrics": "Totales de las celdas del lado del débito",
+      "debitSide": "Celdas del lado del débito",
+      "states": "Celdas por estado",
+      "tabs": "Vistas de la ejecución",
+      "tab": {
+        "GROUPS": "Grupos",
+        "CELLS": "Celdas",
+        "ALERTS": "Alertas",
+        "HISTORY": "Año anterior"
+      },
+      "state": {
+        "SIN_PRESUPUESTO": "Sin presupuesto",
+        "SOBREGIRADO": "Sobregirado",
+        "SIN_ASIGNACION": "Sin asignación",
+        "AGOTADO": "Agotado",
+        "ALERTA": "Alerta",
+        "DISPONIBLE": "Disponible"
+      },
+      "group": "Grupo",
+      "allGroups": "Todos los grupos",
+      "all": "Todos",
+      "center": "Centro de costo",
+      "line": "Línea de negocio",
+      "unassigned": "Sin asignar",
       "account": "Cuenta",
+      "month": "Mes",
       "originalColumn": "Original",
-      "budget": "Presupuesto",
+      "authorized": "Autorizado",
       "actual": "Real",
-      "variation": "Variación",
-      "variationPercent": "Var. %",
-      "judgement": "Evaluación",
-      "favourable": "A favor",
-      "unfavourable": "En contra",
-      "unbudgeted": "Sin presupuesto",
-      "showMonths": "Ver meses",
-      "hideMonths": "Ocultar meses",
-      "showMonthsOf": "Ver los meses de {{name}}",
-      "hideMonthsOf": "Ocultar los meses de {{name}}",
-      "sectionTotal": "Total {{section}}",
-      "result": "Resultado"
+      "committed": "Comprometido",
+      "available": "Disponible",
+      "used": "% usado",
+      "stateColumn": "Estado",
+      "previousAuthorized": "Autorizado {{year}}",
+      "previousActual": "Real {{year}}",
+      "cells": "{{count}} celdas",
+      "result": "Resultado",
+      "empty": "Sin celdas para estos filtros y meses.",
+      "noAlerts": "Ninguna celda del lado del débito está en alerta en estos meses.",
+      "accountFilter": "Cuenta: {{account}}",
+      "thisAccount": "una cuenta",
+      "clearAccount": "Quitar el filtro de cuenta",
+      "clearFilters": "Quitar los filtros",
+      "filterByAccount": "Ver solo {{name}}"
     },
     "budgetSection": {
       "NET_SALES": "Ventas netas",
       "COST_OF_SALES": "Costo de ventas",
       "OPERATING_EXPENSES": "Gastos de operación",
       "OTHER_INCOME": "Otros ingresos",
-      "FINANCIAL_ITEMS": "Partidas financieras"
+      "FINANCIAL_ITEMS": "Partidas financieras",
+      "ASSET": "Activo",
+      "LIABILITY": "Pasivo",
+      "EQUITY": "Capital"
     },
     "budgets": {
       "title": "Presupuestos",
@@ -648,13 +683,13 @@
       "monthOf": "{{month}} de {{code}}",
       "closed": "mes cerrado: conserva el monto vigente",
       "originalAnnual": "Original anual",
-      "sectionTotal": "Total de la sección",
+      "sectionTotal": "Total del grupo",
       "spread": "Repartir en partes iguales",
       "spreadLine": "Repartir en partes iguales el monto anual de {{code}}",
       "remove": "Quitar",
       "removeLine": "Quitar la cuenta {{code}}",
       "account": "Agregar cuenta",
-      "accountHint": "Cuentas de movimiento activas y presupuestables de ingresos, costos y gastos",
+      "accountHint": "Cuentas de movimiento activas y presupuestables de cualquier familia; centro de costo y línea de negocio son opcionales",
       "noAccounts": "No hay más cuentas presupuestables: márquelas como presupuestables en el catálogo de cuentas.",
       "add": "Agregar",
       "save": "Guardar",
@@ -673,7 +708,7 @@
       },
       "saved": "Se guardó el presupuesto.",
       "problem": {
-        "ANNUAL_REQUIRED": "Escriba un monto anual mayor que cero.",
+        "ANNUAL_REQUIRED": "Escriba el monto anual o los meses.",
         "MONTHS_MISMATCH": "Los meses suman Q {{sum}} y el monto anual es Q {{annual}}: deben coincidir.",
         "CLOSED_EXCEED": "Los meses cerrados ya suman Q {{kept}}, más que el monto anual de Q {{annual}}."
       },
@@ -707,7 +742,10 @@
         "approved": "Se aprobó la versión {{number}} del presupuesto {{year}}.",
         "rejected": "Se rechazó la versión {{number}} del presupuesto {{year}}.",
         "discarded": "Se descartó la versión {{number}} del presupuesto {{year}}."
-      }
+      },
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "unassigned": "Sin asignar"
     },
     "boardFilter": {
       "year": "Ejercicio",
@@ -981,6 +1019,23 @@
       },
       "emptyTitle": "Sin retenciones de IVA en el mes.",
       "emptyBody": "Ningún cobro ni liquidación de tarjeta del mes registra IVA retenido; los totales están en cero."
+    },
+    "budgetControl": {
+      "title": "Control presupuestario",
+      "subtitle": "El umbral de alerta de cada año y su historial de cambios",
+      "loading": "Cargando el control presupuestario…",
+      "threshold": "Umbral de alerta",
+      "inForce": "Ejercicio {{year}}: alerta desde el {{percent}} % de uso",
+      "default": "Valor inicial",
+      "meaning": "Una celda del presupuesto pasa a «Alerta» cuando lo usado (real más comprometido) llega al {{percent}} % de lo autorizado.",
+      "percent": "Porcentaje de alerta",
+      "percentHint": "Un número entero del 1 al 100",
+      "save": "Guardar umbral",
+      "saved": "Se guardó el umbral del {{year}}: {{percent}} %.",
+      "history": "Historial de cambios",
+      "noHistory": "Este ejercicio no tiene cambios: rige el valor inicial.",
+      "setBy": "Cambió",
+      "setAt": "Fecha"
     }
   }
 }

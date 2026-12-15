@@ -58,8 +58,10 @@ internal class Computation(
                 PayrollCalculator.AGUINALDO_PAGO,
                 PayrollCalculator.BONO14_PAGO,
                 "AJUSTE",
+                PayrollCalculator.ANTICIPO,
             )
-        val DEDUCTIONS = setOf(PayrollCalculator.IGSS_LABORAL, PayrollCalculator.ISR, STORE_CONCEPT)
+        val DEDUCTIONS =
+            setOf(PayrollCalculator.IGSS_LABORAL, PayrollCalculator.ISR, PayrollCalculator.ANTICIPO_APLICADO, STORE_CONCEPT)
         val EMPLOYER = setOf(PayrollCalculator.IGSS_PATRONAL, PayrollCalculator.INTECAP, PayrollCalculator.IRTRA)
         val PROVISIONS =
             setOf(
@@ -82,8 +84,11 @@ internal class Computation(
                 PayrollCalculator.AGUINALDO_PAGO,
                 PayrollCalculator.BONO14_PAGO,
                 "AJUSTE",
+                PayrollCalculator.ANTICIPO,
                 PayrollCalculator.IGSS_LABORAL,
                 PayrollCalculator.ISR,
+                // The advance is netted before the store's cut (BR-PRL-026): the store takes what is left.
+                PayrollCalculator.ANTICIPO_APLICADO,
                 "DESCUENTO_TIENDA",
                 PayrollCalculator.IGSS_PATRONAL,
                 PayrollCalculator.INTECAP,
@@ -122,11 +127,17 @@ internal class PayrollRunComputation(
         val changed: Boolean,
     )
 
-    /** What an `ORDINARIA` run holds for [period] and [frequency]: BR-PRL-024..029 over every active labour file of the frequency. */
+    /**
+     * What an `ORDINARIA` run holds for [period] and [frequency]: BR-PRL-024..029 over every active labour file of the frequency. For a
+     * `MENSUAL_ANTICIPO` settlement [advanceRunId] is the month's `PAGADA` advance, which each file it paid nets as an
+     * `ANTICIPO_APLICADO` deduction (BR-PRL-021, BR-PRL-026); null settles the month whole. A file the advance paid is in the run
+     * even if its frequency changed since (the advance is netted in full, whatever happened to the file).
+     */
     fun ordinary(
         period: PayrollPeriodService.Stored,
         frequency: PayFrequency,
         selfRun: UUID?,
+        advanceRunId: UUID? = null,
     ): Computation {
         val facts =
             PeriodFacts(
@@ -137,16 +148,20 @@ internal class PayrollRunComputation(
             )
         val used = mutableListOf<LegalParameter>()
         val parameters = parameters(period, facts.closesMonth, used)
-        val files = files(period, frequency, selfRun)
+        val advances = advanceRunId?.let { advancePaid(it) }.orEmpty()
+        val files = files(period, frequency, selfRun, period.startDate, advances.keys)
+        requireDimensions(files.filter { it.salary != null })
         val attendance = attendance(period.id)
         val novelties = novelties(period.id)
         val ytd = if (facts.closesMonth) yearToDate(period, selfRun) else emptyMap()
         // BR-PRL-034 (20f): the instalments of the associates' store credit due on this period, one read for every employee.
         val storeDue = storeCredit.due(files.map { it.code }, period.endDate).groupBy { it.employeeCode }
         val rows = mutableListOf<RunLineRow>()
+        val negative = sortedSetOf<String>()
         for (file in files) {
             val salary = file.salary ?: continue
             val firstOfFile = rows.size
+            val advance = advances[file.id] ?: 0
             val days = attendance[file.id].orEmpty()
             val novelty = novelties[file.id].orEmpty()
             val result =
@@ -170,7 +185,17 @@ internal class PayrollRunComputation(
                 )
             val shares = if (file.guard) shares(days, file.projectId) else listOf(file.projectId to 1L)
             var first = true
-            result.lines
+            // BR-PRL-026: the earnings less the IGSS, the ISR and the advance netted never leave an employee below 0.
+            val before =
+                result.lines.filter { it.concept in Computation.GROSS }.sumOf { it.amount } -
+                    result.lines
+                        .filter {
+                            it.concept == PayrollCalculator.IGSS_LABORAL || it.concept == PayrollCalculator.ISR
+                        }.sumOf { it.amount } -
+                    advance
+            if (before < 0) negative += file.code
+            val netted = if (advance > 0) listOf(ComputedLine(PayrollCalculator.ANTICIPO_APLICADO, null, advance)) else emptyList()
+            (result.lines + netted)
                 .sortedBy { Computation.ORDER.indexOf(it.concept) }
                 .forEach { line ->
                     val pieces = if (line.splittable) split(line.amount, shares) else listOf(file.projectId to line.amount)
@@ -195,6 +220,7 @@ internal class PayrollRunComputation(
                 rows.add(firstOfFile + at, store)
             }
         }
+        if (negative.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_NET_NEGATIVE, mapOf("employees" to negative.toList()))
         return Computation(
             rows,
             used
@@ -234,20 +260,24 @@ internal class PayrollRunComputation(
         val files =
             jdbc
                 .sql(
-                    "SELECT f.id, f.branch_id, f.cost_centre_id, f.business_line_id, f.project_id FROM payroll_employee f " +
+                    "SELECT f.id, f.branch_id, f.cost_centre_id, f.business_line_id, f.project_id, f.employee_code " +
+                        "FROM payroll_employee f " +
                         "WHERE f.tenant_id = :tenant AND f.id = ANY(:ids) ORDER BY f.id",
                 ).param("tenant", TenantContext.require())
                 .param("ids", SqlArrayValue("uuid", *adjustments.map { it.employeeId }.toTypedArray()))
                 .query { rs, _ ->
                     rs.getObject("id", UUID::class.java) to
-                        listOf(
+                        listOf<Any?>(
                             rs.getObject("branch_id", UUID::class.java),
                             rs.getObject("cost_centre_id", UUID::class.java),
                             rs.getObject("business_line_id", UUID::class.java),
                             rs.getObject("project_id", UUID::class.java),
+                            rs.getString("employee_code"),
                         )
                 }.list()
                 .toMap()
+        // BR-PRL-041: the adjustment's lines sit on the file's pair of cost centre and business line.
+        refuseMissingDimensions(files.values.filter { it[1] == null || it[2] == null }.map { it[4] as String })
         val rows =
             adjustments.map { adjustment ->
                 val dims = files.getValue(adjustment.employeeId)
@@ -256,10 +286,10 @@ internal class PayrollRunComputation(
                     concept = "AJUSTE",
                     quantity = null,
                     amount = adjustment.amount,
-                    branchId = checkNotNull(dims[0]),
-                    costCentreId = dims[1],
-                    businessLineId = dims[2],
-                    projectId = dims[3],
+                    branchId = checkNotNull(dims[0] as UUID?),
+                    costCentreId = dims[1] as UUID?,
+                    businessLineId = dims[2] as UUID?,
+                    projectId = dims[3] as UUID?,
                     adjustReason = adjustment.reason,
                 )
             }
@@ -323,6 +353,7 @@ internal class PayrollRunComputation(
             }
         val ids = staff.map { it.id }
         val history = salaryHistory(ids)
+        val missing = mutableSetOf<String>()
         val year = LocalDate.of(end.year, 1, 1) to LocalDate.of(end.year, 12, 31)
         val standing = standing(ids, kind, year, end, selfRun)
         val payConcept = if (aguinaldo) PayrollCalculator.AGUINALDO_PAGO else PayrollCalculator.BONO14_PAGO
@@ -370,9 +401,11 @@ internal class PayrollRunComputation(
                 businessLineId = file.businessLineId,
                 projectId = file.projectId,
             )
+            if (file.costCentreId == null || file.businessLineId == null) missing += file.code
             rows += row(payConcept, payment)
             if (short > 0) rows += row(provisionConcept, short)
         }
+        refuseMissingDimensions(missing) // BR-PRL-041
         return Computation(
             rows,
             used
@@ -381,6 +414,57 @@ internal class PayrollRunComputation(
                 .distinct()
                 .sorted(),
         )
+    }
+
+    /**
+     * UC-PRL-017, the fortnight advance (T-PRL P2, R-44; BR-PRL-021): one `ANTICIPO` line for each labour file of the `MENSUAL_ANTICIPO`
+     * frequency active on the 15th (the `Q1` period's end), of half the monthly salary in force that day, floored to the cent. A file
+     * hired after the 15th, or ended before it, gets none; there is no IGSS, ISR, bonus, provision or deduction. No parameter is read.
+     */
+    fun advance(
+        period: PayrollPeriodService.Stored,
+        selfRun: UUID?,
+    ): Computation {
+        val files = files(period, PayFrequency.MENSUAL_ANTICIPO, selfRun, activeFrom = period.endDate)
+        val paid = files.filter { (it.salary ?: 0) > 0 && PayrollCalculator.advance(checkNotNull(it.salary)) > 0 }
+        requireDimensions(paid)
+        val rows =
+            paid.map { file ->
+                RunLineRow(
+                    fileId = file.id,
+                    concept = PayrollCalculator.ANTICIPO,
+                    quantity = null,
+                    amount = PayrollCalculator.advance(checkNotNull(file.salary)),
+                    branchId = file.branchId,
+                    costCentreId = file.costCentreId,
+                    businessLineId = file.businessLineId,
+                    projectId = file.projectId,
+                    salaryChanged = file.changed,
+                )
+            }
+        return Computation(rows, emptyList())
+    }
+
+    /** What each labour file was advanced by the run [advanceRunId]: its `ANTICIPO` line (one per file, `payroll_run_line_advance_uq`). */
+    private fun advancePaid(advanceRunId: UUID): Map<UUID, Long> =
+        jdbc
+            .sql(
+                "SELECT payroll_employee_id, amount FROM payroll_run_line WHERE tenant_id = :tenant AND run_id = :run " +
+                    "AND concept = 'ANTICIPO' ORDER BY payroll_employee_id",
+            ).param("tenant", TenantContext.require())
+            .param("run", advanceRunId)
+            .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to rs.getLong("amount") }
+            .list()
+            .toMap()
+
+    /** BR-PRL-041: every file that yields a line has a cost centre and a business line, or the run is refused naming their codes. */
+    private fun requireDimensions(files: List<FileRow>) =
+        refuseMissingDimensions(files.filter { it.costCentreId == null || it.businessLineId == null }.map { it.code })
+
+    private fun refuseMissingDimensions(codes: Collection<String>) {
+        if (codes.isNotEmpty()) {
+            throw ApiException(PrlErrorCode.PRL_EMPLOYEE_DIMENSION_MISSING, mapOf("employees" to codes.toSortedSet().toList()))
+        }
     }
 
     /** What the live and approved runs hold for one employee: paid this year, first half settled, provision accrued and drawn. */
@@ -406,8 +490,8 @@ internal class PayrollRunComputation(
     ): Map<UUID, Standing> {
         if (ids.isEmpty()) return emptyMap()
         val aguinaldo = kind == RunKind.AGUINALDO
-        val live = "('BORRADOR', 'EN_APROBACION', 'APROBADA', 'PAGADA')"
-        val settled = "('APROBADA', 'PAGADA')"
+        val live = "('BORRADOR', 'EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA')"
+        val settled = "('CERRADA', 'PAGADA')"
         return jdbc
             .sql(
                 "SELECT l.payroll_employee_id, " +
@@ -481,10 +565,6 @@ internal class PayrollRunComputation(
             doubleBp = value("RECARGO_DOBLE_BP"),
             maxDay = value("JORNADA_MAX_DIA_MILESIMAS"),
             hourDivisor = policy.hourDivisor.toLong(),
-            aguinaldoBp = policy.aguinaldoBp.toLong(),
-            bono14Bp = policy.bono14Bp.toLong(),
-            severanceBp = policy.severanceBp.toLong(),
-            vacationBp = policy.vacationBp.toLong(),
             isr =
                 if (isr) {
                     IsrParameters(
@@ -502,13 +582,15 @@ internal class PayrollRunComputation(
     }
 
     /**
-     * The active labour files of [frequency] employed in the period, by code, each with the salary in force at the period's end and
+     * The active labour files of [frequency] (and the files [also] names) employed from [activeFrom] to the period's end, by code, each with the salary in force at the period's end and
      * whether the salary or the file changed since the last approved run (BR-PRL-020), in one statement.
      */
     private fun files(
         period: PayrollPeriodService.Stored,
         frequency: PayFrequency,
         selfRun: UUID?,
+        activeFrom: LocalDate = period.startDate,
+        also: Collection<UUID> = emptyList(),
     ): List<FileRow> =
         jdbc
             .sql(
@@ -521,12 +603,14 @@ internal class PayrollRunComputation(
                     "AND s.payroll_employee_id = f.id AND s.created_at > l.at))) AS changed " +
                     "FROM payroll_employee f " +
                     "CROSS JOIN (SELECT max(r.approved_at) AS at FROM payroll_run r WHERE r.tenant_id = :tenant " +
-                    "AND r.status IN ('APROBADA', 'PAGADA') AND r.kind = 'ORDINARIA' AND r.id IS DISTINCT FROM CAST(:self AS uuid)) l " +
-                    "WHERE f.tenant_id = :tenant AND f.frequency = :frequency AND f.hire_date <= :end " +
+                    "AND r.status IN ('APROBADA', 'CERRADA', 'PAGADA') AND r.kind = 'ORDINARIA' " +
+                    "AND r.id IS DISTINCT FROM CAST(:self AS uuid)) l " +
+                    "WHERE f.tenant_id = :tenant AND (f.frequency = :frequency OR f.id = ANY(:also)) AND f.hire_date <= :end " +
                     "AND (f.termination_date IS NULL OR f.termination_date >= :start) ORDER BY f.employee_code, f.id",
             ).param("tenant", TenantContext.require())
             .param("frequency", frequency.name)
-            .param("start", period.startDate)
+            .param("also", SqlArrayValue("uuid", *also.toTypedArray()))
+            .param("start", activeFrom)
             .param("end", period.endDate)
             .param("self", selfRun)
             .query { rs, _ ->
@@ -609,7 +693,7 @@ internal class PayrollRunComputation(
                     "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'AGUINALDO_PAGO'), 0) AS aguinaldo, " +
                     "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'BONO14_PAGO'), 0) AS bono14 " +
                     "FROM payroll_run_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
-                    "WHERE l.tenant_id = :tenant AND r.status IN ('APROBADA', 'PAGADA') AND r.period_end >= :year " +
+                    "WHERE l.tenant_id = :tenant AND r.status IN ('CERRADA', 'PAGADA') AND r.period_end >= :year " +
                     "AND r.period_end <= :end AND r.id IS DISTINCT FROM CAST(:self AS uuid) " +
                     "GROUP BY l.payroll_employee_id ORDER BY l.payroll_employee_id",
             ).param("tenant", TenantContext.require())

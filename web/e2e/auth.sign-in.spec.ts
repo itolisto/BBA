@@ -50,6 +50,7 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'budgets',
       // 18d (UC-REP-016): "Presupuesto y ejecución", after it.
       'budget-execution',
+      'budget-control',
       // 18e (UC-FIN-011): "Flujo de efectivo", in Reportería, and (UC-TRE-026, UC-TRE-027) the rubros and their map, in Tesorería.
       'cash-flow-statement',
       'cash-flow-rubros',
@@ -69,6 +70,9 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'attendance',
       // 20d (UC-PRL-017..025): "Planillas", in place of the "Próximamente" of the same id.
       'payroll',
+      // T-PRL P1 (UC-PRL-048, UC-PRL-049, UC-PRL-050): "Autorizaciones", in Nómina, and "Lotes de nómina", in Tesorería through `MenuEntry.group`.
+      'payroll-approvals',
+      'payroll-batches',
       'purchase-orders',
       // 16c (UC-PUR-020): "Importaciones", in place of its "Próximamente"; the rail's id is `imports`.
       'imports',

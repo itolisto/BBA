@@ -8,18 +8,10 @@ import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { ButtonComponent, FieldComponent, type SelectOption, SelectComponent } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { FREQUENCIES, LIMITS, bpText, parseBp } from '../payroll-rules';
+import { DEFAULT_FREQUENCIES, LIMITS } from '../payroll-rules';
 
 export interface SettingsDialogData {
   readonly settings: PayrollSettingsResponse;
-}
-
-const RATES = ['aguinaldoBp', 'bono14Bp', 'severanceBp', 'vacationBp'] as const;
-
-function rateValidator(control: AbstractControl<string>): ValidationErrors | null {
-  return control.value.trim() === '' || parseBp(control.value) !== null
-    ? null
-    : { server: { key: 'payroll.rules.dialog.rateInvalid', params: {} } };
 }
 
 function divisorValidator(control: AbstractControl<string>): ValidationErrors | null {
@@ -32,8 +24,9 @@ function divisorValidator(control: AbstractControl<string>): ValidationErrors | 
 }
 
 /**
- * "Editar política" (UC-PRL-041): the hour divisor, the four provision rates as percentages with two decimals (sent as basis points)
- * and the default pay frequency, replaced whole at the version shown (`"0"` while the company never changed them). A `412` says so
+ * "Editar política" (UC-PRL-041): the hour divisor and the default pay frequency (`QUINCENAL` or `MENSUAL`: `MENSUAL_ANTICIPO` is a
+ * file's own, UC-PRL-003). The provision rates left the policy with T-PRL P2 (BR-PRL-029: the provisions are exact fractions). Replaced
+ * whole at the version shown (`"0"` while the company never changed them). A `412` says so
  * and the next try sends the stored version. Closes with the saved settings.
  */
 @Component({
@@ -63,15 +56,6 @@ function divisorValidator(control: AbstractControl<string>): ValidationErrors | 
             [hint]="'payroll.rules.settings.hourDivisorHint' | translate"
             [control]="form.controls.hourDivisor"
           />
-          @for (rate of rates; track rate) {
-            <bba-field
-              [name]="rate"
-              inputMode="decimal"
-              [label]="'payroll.rules.settings.' + rate | translate"
-              [hint]="'payroll.rules.settings.rateHint' | translate"
-              [control]="form.controls[rate]"
-            />
-          }
           <bba-select
             data-testid="settings-frequency"
             [label]="'payroll.rules.settings.defaultFrequency' | translate"
@@ -113,8 +97,7 @@ export class SettingsDialog {
   private readonly api = inject(PrlApi);
   private readonly translate = inject(TranslateService);
 
-  protected readonly rates = RATES;
-  protected readonly frequencies: SelectOption[] = FREQUENCIES.map((value) => ({
+  protected readonly frequencies: SelectOption[] = DEFAULT_FREQUENCIES.map((value) => ({
     value,
     label: this.translate.instant(`payroll.frequency.${value}`) as string
   }));
@@ -122,17 +105,11 @@ export class SettingsDialog {
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   private version = this.data.settings.version;
 
-  private readonly rate = (bp: number) =>
-    new FormControl(bpText(bp), { nonNullable: true, validators: [Validators.required, rateValidator] });
   protected readonly form = new FormGroup({
     hourDivisor: new FormControl(String(this.data.settings.hourDivisor), {
       nonNullable: true,
       validators: [Validators.required, divisorValidator]
     }),
-    aguinaldoBp: this.rate(this.data.settings.aguinaldoBp),
-    bono14Bp: this.rate(this.data.settings.bono14Bp),
-    severanceBp: this.rate(this.data.settings.severanceBp),
-    vacationBp: this.rate(this.data.settings.vacationBp),
     defaultFrequency: new FormControl<string | null>(this.data.settings.defaultFrequency, [Validators.required])
   });
 
@@ -154,10 +131,6 @@ export class SettingsDialog {
           { header: { 'If-Match': `"${this.version}"` } },
           {
             hourDivisor: Number(v.hourDivisor.trim()),
-            aguinaldoBp: parseBp(v.aguinaldoBp)!,
-            bono14Bp: parseBp(v.bono14Bp)!,
-            severanceBp: parseBp(v.severanceBp)!,
-            vacationBp: parseBp(v.vacationBp)!,
             defaultFrequency: v.defaultFrequency as 'QUINCENAL' | 'MENSUAL'
           }
         )

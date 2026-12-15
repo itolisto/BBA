@@ -283,7 +283,7 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(page).toHaveURL(/\/socios\/clientes/);
   });
 
-  test('ADR-0028 Presupuestos holds two headings, its two built screens and six "Próximamente" entries for ADMIN', async ({ page }) => {
+  test('ADR-0028 Presupuestos holds two headings, its three built screens and five "Próximamente" entries for ADMIN', async ({ page }) => {
     await signIn(page, USERS.admin);
     await head(page, 'budgets').click();
     const budgets = panel(page, 'budgets');
@@ -302,13 +302,15 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
       'budget-reservations',
       'budget-execution'
     ]);
-    await expect(budgets.locator('[data-soon]')).toHaveCount(6);
+    // T-BUD B1 built "Control presupuestario" (`budget-control`), which took its slot.
+    await expect(budgets.locator('[data-soon]')).toHaveCount(5);
+    await expect(budgets.locator('[data-menu="budget-control"]')).toBeVisible();
     // A "Próximamente" entry is greyed, no link and not focusable.
     const soon = budgets.locator('[data-soon="budget-simulation"]');
     await expect(soon).toHaveAttribute('aria-disabled', 'true');
     await expect(soon).not.toHaveAttribute('href', /.*/);
     await expect(soon).toContainText('Próximamente');
-    // The two built entries moved out of Reportería, which no longer lists them.
+    // The built entries moved out of Reportería, which no longer lists them.
     await budgets.locator('[data-menu="budgets"]').click();
     await expect(page).toHaveURL(/\/reportes\/presupuestos/);
     await expect(head(page, 'budgets')).toHaveAttribute('data-current', '');
@@ -338,6 +340,40 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
       await expect(manager.locator('[data-soon="price-integration"]')).toHaveCount(0);
       await expect(manager.locator('[data-soon="price-batch"]')).toHaveCount(0);
     } finally {
+      await manager.context().close();
+    }
+  });
+
+  test('T-PRL P1 "Autorizaciones" in Nómina and "Lotes de nómina" in Tesorería, and the two relabelled entries', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.admin);
+    await head(page, 'payroll').click();
+    const payroll = panel(page, 'payroll');
+    await expect(payroll.locator('[data-menu="payroll"]')).toHaveText(/Elaboración de nómina/);
+    await expect(payroll.locator('[data-menu="labour-files"]')).toHaveText(/Expedientes y sueldos/);
+    await expect(payroll.locator('[data-menu="payroll-approvals"]')).toHaveText(/Autorizaciones/);
+    await expect(payroll.locator('[data-menu="payroll-batches"]')).toHaveCount(0);
+    await head(page, 'treasury').click();
+    await expect(panel(page, 'treasury').locator('[data-menu="payroll-batches"]')).toHaveText(/Lotes de nómina/);
+    await openMenuEntry(page, 'payroll-batches');
+    await expect(page).toHaveURL(/\/nomina\/lotes/);
+
+    // Treasury pays but reads no payroll: its batches, not the approvals' tray; the finance manager (who authorizes) has both.
+    const treasurer = await (await browser.newContext()).newPage();
+    const manager = await (await browser.newContext()).newPage();
+    try {
+      await signIn(treasurer, USERS.treasury);
+      const treasury = await menuIds(treasurer);
+      expect(treasury).toContain('payroll-batches');
+      expect(treasury).not.toContain('payroll-approvals');
+      await signIn(manager, USERS.finance);
+      const finance = await menuIds(manager);
+      expect(finance).toContain('payroll-batches');
+      expect(finance).toContain('payroll-approvals');
+    } finally {
+      await treasurer.context().close();
       await manager.context().close();
     }
   });

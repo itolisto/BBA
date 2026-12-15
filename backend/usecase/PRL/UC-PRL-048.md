@@ -1,0 +1,84 @@
+### UC-PRL-048: Review a run (the accountant's validation step)
+
+**Goal:** The accountant checks a submitted run whole and passes it to Gerencia, or sends it back (UC-PRL-023).
+
+**Description:** T-PRL P1 (R-39, V270 L33729: RRHH sends, CONTADOR reviews). At the run's version, while `EN_REVISION`, by a holder of `payroll.review` who is neither the run's preparer nor an editor of its round (the engine's bar, BR-APR-002) nor the person who validated the period's novedades (the subject's bar, `PRL_APPROVER_IS_VALIDATOR`, BR-PRL-030). In one transaction: the period locked `FOR NO KEY UPDATE`, the run locked, the engine's `VALIDATE` step (`Approvals.validate`), the run `VALIDADA` with `reviewed_by` and `reviewed_at`. The review posts nothing and changes no figure: the run is the version the reviewer read (`If-Match`; V270's "visto" tick, L33725, is left out, the version stamp does its work).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant (`payroll.review`, profile `CONTADOR`) |
+| Trigger | "Revisar" on a run `EN_REVISION` |
+
+**Preconditions:** Permission `payroll.review`.
+
+**Postconditions (Success):** The run `VALIDADA`, `reviewed_by` and `reviewed_at` set, its round holding the `VALIDATE` step; an `audit_event` `payroll_run.review`.
+
+**Entities:** `payroll_run` (`reviewed_by`, `reviewed_at`, the status) and the engine's `approval_step`; `payroll_run_guard` ties `VALIDADA` to a round that holds its `VALIDATE` step.
+
+**Rules:** BR-PRL-030, BR-APR-001, BR-APR-002, BR-APR-005
+
+**Prototype:** V270's accountant review (L33725-33729): the reviewer's "visto" is the `If-Match` on the version read (parity notes of the T-PRL list).
+
+**Implementation Status:** Built (T-PRL P1, 2026-12-14). `PayrollRunController.review`, `PayrollRunService.review`; TC-PRL-048-01 to TC-PRL-048-06. Web built (T-PRL P1 stage 3, 2026-12-15): "Revisar" on an `EN_REVISION` run for `payroll.review` (a confirmation, the run is the version read), and the run waits in "Autorizaciones", tray "Por revisar"; TC-PRL-048-07.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `POST /api/v1/payroll/runs/{id}/review` with `If-Match` |
+| 2 | System | Locks the period, then the run; checks it `EN_REVISION` |
+| 3 | System | Refuses the period's validator; the engine's `VALIDATE` step refuses the preparer and the round's editors |
+| 4 | System | Sets `VALIDADA`, `reviewed_by`, `reviewed_at`; writes the audit event |
+| 5 | System | `200` with the run and its `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 1) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403`, `params.permission` `payroll.review` |
+
+**E2: Not in review** (at Step 2) `PRL_RUN_STATUS_INVALID` (BR-PRL-030)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The run is not `EN_REVISION` (a second review included): `409`, `params.status` |
+
+**E3: The preparer or an editor reviews** (at Step 3) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422`, `params.step` `VALIDATE`, `params.role` `SUBMITTER` or `EDITOR` |
+
+**E4: The period's validator reviews** (at Step 3) `PRL_APPROVER_IS_VALIDATOR` (BR-PRL-030)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403`. The period's validator is barred from both steps of the round (ADR-0017, amendment 12 kept) |
+
+**E5: Not found, stale, no version** (at Step 2) `RESOURCE_NOT_FOUND`, `VERSION_CONFLICT`, `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404` (another company's run included); `412` with `params.current`; `428` |
+
+#### API Endpoint
+
+`POST /api/v1/payroll/runs/{id}/review`: synchronous, no body. **`If-Match` required.** `Idempotency-Key` not used (the version guards a second call: it finds the run `VALIDADA` and answers E2).
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_APPROVER_IS_VALIDATOR` (403), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PRL-048-01 | Reviewed | A submitted run; a holder of `payroll.review` who is a third person | Review | `200` | `VALIDADA`; `reviewedBy` and `reviewedAt` set; the round holds its `VALIDATE` step; one `audit_event` `payroll_run.review`; no entry posted | api |
+| TC-PRL-048-02 | The bars | The preparer (also a holder); the period's validator (also a holder) | Review each | `422` `APR_SEGREGATION_OF_DUTIES`; `403` `PRL_APPROVER_IS_VALIDATOR` | The run stays `EN_REVISION` | api |
+| TC-PRL-048-03 | Wrong status, stale, no version | A draft run; a reviewed run; a submitted run at an old version; no `If-Match` | Review each | `409`, `409`, `412`, `428` | `PRL_RUN_STATUS_INVALID` with `params.status`; `VERSION_CONFLICT` | api |
+| TC-PRL-048-04 | No permission | A holder of `payroll.approve` only | Review | `403` | `params.permission` `payroll.review` | api |
+| TC-PRL-048-05 | Another tenant's run | A run of company B | Company A reviews it | `404` | | api |
+| TC-PRL-048-06 | The database refuses | The owner role writes `VALIDADA` on a run whose round has no `VALIDATE` step, and `EN_REVISION` with no `OPEN` round | Write each | Refused with the guard's own text | `payroll_run_guard` | api |
+| TC-PRL-048-07 | On screen | The accountant opens a submitted run | "Revisar" | The run `VALIDADA`; "Autorizar" appears for the approver | | e2e |
+
+---

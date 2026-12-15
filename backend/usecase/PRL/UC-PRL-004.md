@@ -55,5 +55,6 @@
 | TC-PRL-004-02 | Invalid sort and filter | none | `sort=salary`; `scheme=X` | `400` | `SORT_FIELD_INVALID`; `QUERY_PARAM_INVALID` `params.param` `scheme` | api |
 | TC-PRL-004-03 | Another tenant | Files in company B | Company A lists | `200` | None of B's | api |
 | TC-PRL-004-04 | On screen | Human resources signed in | "Expedientes" | The demo files with their salary | | e2e |
+| TC-PRL-004-05 | The frequency filter on screen (T-PRL P2) | A file paid in two halves | "Expedientes", the frequency filter "Mensual con anticipo quincenal" | Only the files of that frequency | `?frecuencia=MENSUAL_ANTICIPO`; the demo's A-0002 and the new file, no guard | e2e |
 
 ---

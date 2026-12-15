@@ -26,6 +26,8 @@ import { firstValueFrom } from 'rxjs';
 import {
   ACTIVITIES,
   FREQUENCIES,
+  frequenciesFor,
+  PAYMENT_METHODS,
   type FileValues,
   IGSS_PATTERN,
   LIMITS,
@@ -124,7 +126,7 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
               data-testid="file-frequency"
               [label]="'payroll.fields.frequency' | translate"
               [control]="form.controls.frequency"
-              [options]="frequencies"
+              [options]="frequencies()"
               [emptyLabel]="current ? null : ('payroll.dialog.frequencyDefault' | translate)"
             />
           </div>
@@ -156,6 +158,13 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
               [options]="activities"
             />
           </div>
+          <bba-select
+            data-testid="file-payment-method"
+            [label]="'payroll.fields.paymentMethod' | translate"
+            [control]="form.controls.paymentMethod"
+            [options]="paymentMethods"
+            [hint]="'payroll.dialog.paymentMethodHint' | translate"
+          />
           @if (fixedSalary()) {
             <bba-select
               data-testid="file-rest"
@@ -177,6 +186,7 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
               data-testid="file-cost-centre"
               [label]="'payroll.fields.costCentre' | translate"
               [control]="form.controls.costCentreId"
+              [hint]="'payroll.dialog.dimensionHint' | translate"
               [options]="dimensions()['cost-centers']"
             />
           </div>
@@ -185,6 +195,7 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
               data-testid="file-business-line"
               [label]="'payroll.fields.businessLine' | translate"
               [control]="form.controls.businessLineId"
+              [hint]="'payroll.dialog.dimensionHint' | translate"
               [options]="dimensions()['business-lines']"
             />
             <bba-combobox
@@ -269,10 +280,11 @@ export class FileDialog implements OnInit {
   private readonly options = (prefix: string, values: readonly (string | number)[]): SelectOption[] =>
     values.map((value) => ({ value: String(value), label: this.translate.instant(`payroll.${prefix}.${value}`) as string }));
   protected readonly schemes = this.options('scheme', SCHEMES);
-  protected readonly frequencies = this.options('frequency', FREQUENCIES);
+  private readonly frequencyOptions = this.options('frequency', FREQUENCIES);
   protected readonly workCentres = this.options('workCentre', WORK_CENTRES);
   protected readonly activities = this.options('activity', ACTIVITIES);
   protected readonly weekdays = this.options('weekday', WEEKDAYS);
+  protected readonly paymentMethods = this.options('paymentMethods', PAYMENT_METHODS);
 
   protected readonly form = new FormGroup({
     employeeId: new FormControl<string | null>(null, this.current ? [] : [Validators.required]),
@@ -284,6 +296,7 @@ export class FileDialog implements OnInit {
     scheme: new FormControl<string | null>(this.current?.scheme ?? 'TURNOS', [Validators.required]),
     frequency: new FormControl<string | null>(this.current?.frequency ?? null),
     hireDate: new FormControl(this.current?.hireDate ?? '', { nonNullable: true, validators: [Validators.required] }),
+    paymentMethod: new FormControl<string | null>(this.current?.paymentMethod ?? 'TRANSFERENCIA', [Validators.required]),
     igssNumber: new FormControl(this.current?.igssNumber ?? '', { nonNullable: true, validators: [igssValidator] }),
     workCentre: new FormControl<string | null>(this.current?.workCentre ?? 'CE1', [Validators.required]),
     activity: new FormControl<string | null>(this.current?.activity ?? 'NO_AGRICOLA', [Validators.required]),
@@ -301,11 +314,19 @@ export class FileDialog implements OnInit {
 
   private readonly scheme = toSignal(this.form.controls.scheme.valueChanges, { initialValue: this.form.controls.scheme.value });
   protected readonly fixedSalary = computed(() => this.scheme() === 'SALARIO_FIJO');
+  /** `MENSUAL_ANTICIPO` only with a fixed salary (UC-PRL-003 E2): a guard's file is never offered it. */
+  protected readonly frequencies = computed(() => {
+    const allowed: readonly string[] = frequenciesFor(this.scheme());
+    return this.frequencyOptions.filter((option) => allowed.includes(String(option.value)));
+  });
 
   ngOnInit(): void {
     // A guard's rest days come from the attendance file: the rest day goes with the fixed salary only (UC-PRL-003 E2).
     this.form.controls.scheme.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((scheme) => {
-      if (scheme !== 'SALARIO_FIJO') this.form.controls.restWeekday.setValue(null);
+      if (scheme !== 'SALARIO_FIJO') {
+        this.form.controls.restWeekday.setValue(null);
+        if (this.form.controls.frequency.value === 'MENSUAL_ANTICIPO') this.form.controls.frequency.setValue(null);
+      }
     });
     void this.loadChoices();
   }
@@ -395,6 +416,7 @@ export class FileDialog implements OnInit {
       hireDate: v.hireDate,
       workCentre: v.workCentre,
       activity: v.activity,
+      paymentMethod: v.paymentMethod,
       igssNumber: blank(v.igssNumber),
       restWeekday: v.scheme === 'SALARIO_FIJO' && v.restWeekday ? Number(v.restWeekday) : null,
       branchId: v.branchId,
@@ -413,6 +435,7 @@ export class FileDialog implements OnInit {
       hireDate: file.hireDate,
       workCentre: file.workCentre,
       activity: file.activity,
+      paymentMethod: file.paymentMethod,
       igssNumber: file.igssNumber ?? null,
       restWeekday: file.restWeekday ?? null,
       branchId: file.branchId,

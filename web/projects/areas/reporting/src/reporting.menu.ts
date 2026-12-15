@@ -123,12 +123,21 @@ export const REPORTING_MENU: MenuGroup = {
       permission: 'budget.read',
       group: 'budgets'
     },
+    // UC-REP-029, UC-REP-030 (V270 T-BUD B1): "Control presupuestario", V270's slot in the rail's Presupuestos (T-UI.md §4).
+    {
+      id: 'budget-control',
+      label: 'reporting.menu.budgetControl',
+      icon: 'rule',
+      route: '/reportes/control-presupuestario',
+      permission: 'budget.read',
+      group: 'budgets'
+    },
     // UC-REP-016 (slice 18d): after "Presupuestos"; the actual is the books', so it also needs report.read (decision 3).
     {
       id: 'budget-execution',
       label: 'reporting.menu.budgetExecution',
       icon: 'trending_up',
-      route: '/reportes/presupuesto-y-ejecucion',
+      route: '/reportes/ejecucion-y-alertas',
       permission: 'budget.read',
       alsoRequires: ['report.read'],
       group: 'budgets'

@@ -1,5 +1,6 @@
 package com.bbacore.reporting.rep
 
+import com.bbacore.testsupport.TestDimensions
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -7,8 +8,9 @@ import org.junit.jupiter.api.Test
 import java.util.UUID
 
 /**
- * TC-REP-013-07: the database's guards of `budget_version` and `budget_line` (migration `rep_budget_version`), broken as the owner
- * role, for the transitions that need no approval round. The round's transitions are in [BudgetRoundApiTest] and TC-REP-015-06.
+ * TC-REP-013-07: the database's guards of `budget_version` and `budget_line` (migrations `rep_budget_version` and `rep_budget_cells`),
+ * broken as the owner role, for the transitions that need no approval round. The round's transitions are in [BudgetRoundApiTest] and
+ * TC-REP-015-06. TC-REP-030-04: the append-only `budget_warning_threshold`.
  */
 class BudgetGuardApiTest : BudgetApiBase() {
     private fun refused(
@@ -33,10 +35,11 @@ class BudgetGuardApiTest : BudgetApiBase() {
         fun insertLine(
             version: UUID,
             code: String,
-            annual: Long = 12_000,
             m: String = months,
-        ) = "INSERT INTO budget_line (tenant_id, version_id, account_id, annual, m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, " +
-            "m12) VALUES ('${c.tenant}', '$version', '${c.account(code)}', $annual, $m)"
+            extraColumns: String = "",
+            extraValues: String = "",
+        ) = "INSERT INTO budget_line (tenant_id, version_id, account_id, m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, " +
+            "m12$extraColumns) VALUES ('${c.tenant}', '$version', '${c.account(code)}', $m$extraValues)"
 
         fun change(
             id: UUID,
@@ -45,21 +48,45 @@ class BudgetGuardApiTest : BudgetApiBase() {
 
         // budget_line: only while its version is BORRADOR.
         refused(c.attempt(insertLine(discarded, COST)), "only while it is BORRADOR")
-        refused(c.attempt("UPDATE budget_line SET annual = annual WHERE version_id = '$discarded'"), "only while it is BORRADOR")
+        refused(c.attempt("UPDATE budget_line SET m01 = m01 WHERE version_id = '$discarded'"), "only while it is BORRADOR")
         refused(c.attempt("DELETE FROM budget_line WHERE version_id = '$discarded'"), "only while it is BORRADOR")
-        // Its account a posting account of families 4, 5 and 6; its amounts.
-        refused(c.attempt(insertLine(draft, GROUP)), "not a posting account of families 4, 5 or 6")
-        refused(c.attempt(insertLine(draft, CASH)), "not a posting account of families 4, 5 or 6")
-        refused(c.attempt(insertLine(draft, COST, annual = 12_001)), "budget_line_months_ck")
-        refused(c.attempt(insertLine(draft, COST, annual = 0, m = List(12) { "0" }.joinToString())), "budget_line_annual_ck")
-        refused(c.attempt(insertLine(draft, COST, annual = 1_110, m = "-100, " + List(11) { "110" }.joinToString())), "budget_line_m01_ck")
+        // Its account a posting account of any family; its amounts: any sign within ±30 000 000 000, the annual a generated sum.
+        refused(c.attempt(insertLine(draft, GROUP)), "not a posting account")
+        refused(
+            c.attempt(insertLine(draft, COST, m = "30000000001, " + List(11) { "0" }.joinToString())),
+            "budget_line_m01_ck",
+        )
+        refused(
+            c.attempt(insertLine(draft, COST, m = List(11) { "0" }.joinToString() + ", -30000000001")),
+            "budget_line_m12_ck",
+        )
+        refused(c.attempt(insertLine(draft, COST, extraColumns = ", annual", extraValues = ", 12000")), "generated column")
+        refused(c.attempt("UPDATE budget_line SET annual = 24000 WHERE version_id = '$draft'"), "generated column")
         refused(c.attempt("UPDATE budget_line SET account_id = '${c.account(COST)}' WHERE version_id = '$draft'"), "keeps its version")
-        // A draft's lines are written, changed and deleted (UC-REP-013's writes).
+        val centre = TestDimensions.costCenter(c.tenant, "77")
+        refused(
+            c.attempt("UPDATE budget_line SET cost_center_id = '$centre' WHERE version_id = '$draft' AND account_id = '$sales'"),
+            "keeps its version, account and dimensions",
+        )
+        refused(
+            c.attempt(insertLine(draft, COST, extraColumns = ", cost_center_id", extraValues = ", '${UUID.randomUUID()}'")),
+            "budget_line_cost_center_fk",
+        )
+        refused(
+            c.attempt(insertLine(draft, COST, extraColumns = ", business_line_id", extraValues = ", '${UUID.randomUUID()}'")),
+            "budget_line_business_line_fk",
+        )
+        // One line per cell; an empty dimension equals another empty one (`NULLS NOT DISTINCT`), whoever writes it.
+        refused(c.attempt(insertLine(draft, SALES)), "budget_line_cell_uq")
+        // Families 1 to 6, negative months, a cell with its dimensions, "Sin asignar" beside it: a draft's lines are written, changed
+        // and deleted (UC-REP-013's writes).
         assertNull(
             c.attempt(
-                insertLine(draft, COST),
-                "UPDATE budget_line SET annual = 24000, m12 = 13000 WHERE version_id = '$draft' AND account_id = '$sales'",
-                "DELETE FROM budget_line WHERE version_id = '$draft' AND account_id = '$sales'",
+                insertLine(draft, CASH, m = "-100, " + List(11) { "110" }.joinToString()),
+                "INSERT INTO budget_line (tenant_id, version_id, account_id, cost_center_id, m01, m02, m03, m04, m05, m06, m07, m08, " +
+                    "m09, m10, m11, m12) VALUES ('${c.tenant}', '$draft', '$sales', '$centre', $months)",
+                "UPDATE budget_line SET m12 = 13000 WHERE version_id = '$draft' AND account_id = '$sales' AND cost_center_id IS NULL",
+                "DELETE FROM budget_line WHERE version_id = '$draft' AND account_id = '$sales' AND cost_center_id IS NULL",
             ),
         )
 
@@ -110,5 +137,25 @@ class BudgetGuardApiTest : BudgetApiBase() {
         refused(c.attempt("DELETE FROM budget_version WHERE id = '$discarded'"), "")
         refused(c.attempt("TRUNCATE budget_version CASCADE"), "")
         refused(c.attempt("TRUNCATE budget_line"), "")
+    }
+
+    @Test
+    fun `TC-REP-030-04 the year's threshold history is append-only, as the owner role`() {
+        val c = Company()
+        val u = c.person("budget.read", "budget.configure")
+
+        fun insert(
+            percent: Int,
+            year: Int = YEAR,
+        ) = "INSERT INTO budget_warning_threshold (tenant_id, fiscal_year, percent, set_by, set_at) " +
+            "VALUES ('${c.tenant}', $year, $percent, '${u.id}', now())"
+        assertNull(c.attempt(insert(85)), "a valid row")
+        c.owner(insert(85))
+        refused(c.attempt(insert(0)), "budget_warning_threshold_percent_ck")
+        refused(c.attempt(insert(101)), "budget_warning_threshold_percent_ck")
+        refused(c.attempt(insert(80, year = 1999)), "budget_warning_threshold_year_ck")
+        refused(c.attempt("UPDATE budget_warning_threshold SET percent = 90"), "never an update")
+        refused(c.attempt("DELETE FROM budget_warning_threshold"), "")
+        refused(c.attempt("TRUNCATE budget_warning_threshold"), "")
     }
 }

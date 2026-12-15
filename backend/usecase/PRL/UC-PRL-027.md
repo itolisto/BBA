@@ -2,7 +2,7 @@
 
 **Goal:** Treasury downloads the file the bank pays the employees from.
 
-**Description:** Slice 20e. For a `PAGADA` run: a CSV of account, account type, name, amount and reference (the run's number), one row per employee with a net above 0; its layout per bank is a client point. Not stored.
+**Description:** Slice 20e, revised by T-PRL P1 (R-40; built 2026-12-14). For a `PAGADA` run: a CSV of account, account type, name, amount and reference (the payment's `transferReference`), one row per employee **paid by transfer** (`TRANSFERENCIA`, as the payment recorded it) with a net above 0; the employees paid by cheque are not in the file, so its total is the payment's `transfer_amount`, not the run's net. A run paid by cheques only gives a file of its header row alone. Its layout per bank is a client point. Not stored.
 
 | Field | Value |
 |---|---|
@@ -14,6 +14,8 @@
 **Postconditions (Success):** Nothing changes; an `audit_event` `payroll_payment.export` (the file holds account numbers).
 
 **Rules:** BR-PRL-033
+
+**Implementation Status:** Built (T-PRL P1, 2026-12-14); web built (T-PRL P1 stage 3, 2026-12-15: "Archivo del banco" is offered on a paid run only when someone is paid by transfer): the rows are the employees without a cheque in the live payment (as the payment recorded it, not by the file's method now) with a net above 0, the reference the payment's `transferReference`, so the sum is its `transferAmount`; a run paid by cheques only gives the header row. `PayrollPaymentService`; TC-PRL-027-01, TC-PRL-027-02 (`PayrollRunApiTest`, TC-PRL-026-04 and TC-PRL-026-09).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -40,7 +42,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An employee whose bank details lost their verification since the payment is not paid from a file: `422`, `params.employees` |
+| 1 | System | An employee paid by transfer whose bank details lost their verification since the payment is not paid from a file: `422`, `params.employees` |
 
 #### API Endpoint
 
@@ -52,6 +54,7 @@
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PRL-027-01 | The file | A paid run | GET | `200` | One row per employee; the sum is the net | api |
+| TC-PRL-027-01 | The file | A paid run with transfer and cheque employees | GET | `200` | One row per transfer employee; the sum is the payment's `transferAmount`, the cheque employees absent; the reference is the `transferReference` | api |
+| TC-PRL-027-02 | Cheques only | A run paid only by cheque | GET | `200` | The header row only | api |
 
 ---

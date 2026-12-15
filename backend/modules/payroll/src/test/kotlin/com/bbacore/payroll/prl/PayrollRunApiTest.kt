@@ -27,6 +27,7 @@ import java.util.UUID
 class PayrollRunApiTest : AbstractApiTest() {
     private val runs = "/api/v1/payroll/runs"
     private val periods = "/api/v1/payroll/periods"
+    private val batches = "/api/v1/payroll/batches"
 
     @BeforeEach
     fun pinClock() {
@@ -54,6 +55,8 @@ class PayrollRunApiTest : AbstractApiTest() {
             "PROVISION_BONO14" to "231010202",
             "PROVISION_SEVERANCE" to "231010203",
             "PROVISION_VACATION" to "231010204",
+            // T-PRL P2 (D-1): the advance's role, on the chart's "Gastos por aplicar" (the demo names its own 112040113).
+            "PAYROLL_ADVANCES" to "112040102",
         )
 
     private inner class Company(
@@ -68,18 +71,33 @@ class PayrollRunApiTest : AbstractApiTest() {
                 PrlPermissions.EMPLOYEE,
                 PrlPermissions.ATTENDANCE,
                 PrlPermissions.PREPARE,
+                PrlPermissions.REVIEW,
                 PrlPermissions.APPROVE,
+                PrlPermissions.CLOSE,
                 "employee.read",
                 "employee.create",
                 "customer.read",
             )
-        val validator = signedIn(tenant, PrlPermissions.VALIDATE, PrlPermissions.READ, PrlPermissions.PREPARE, PrlPermissions.APPROVE)
-        val approver = signedIn(tenant, PrlPermissions.APPROVE, PrlPermissions.READ)
+        val validator =
+            signedIn(
+                tenant,
+                PrlPermissions.VALIDATE,
+                PrlPermissions.READ,
+                PrlPermissions.PREPARE,
+                PrlPermissions.REVIEW,
+                PrlPermissions.APPROVE,
+                PrlPermissions.CLOSE,
+            )
+        val reviewer = signedIn(tenant, PrlPermissions.REVIEW, PrlPermissions.READ)
+        val approver = signedIn(tenant, PrlPermissions.APPROVE, PrlPermissions.CLOSE, PrlPermissions.READ)
+        val closer = signedIn(tenant, PrlPermissions.CLOSE, PrlPermissions.READ)
         val voider = signedIn(tenant, PrlPermissions.VOID, PrlPermissions.READ)
         val payer = signedIn(tenant, PrlPermissions.PAY, PrlPermissions.READ)
         val payerVoider = signedIn(tenant, PrlPermissions.PAY, PrlPermissions.VOID, PrlPermissions.READ)
         val verifier = signedIn(tenant, "employee.verify", "employee.read")
         val branch: UUID = TestDimensions.branch(tenant, TestDimensions.region(tenant, "01"), "0101")
+        val costCentre: UUID = TestDimensions.costCenter(tenant, "11")
+        val businessLine: UUID = TestDimensions.businessLine(tenant, "01")
         private val project: UUID = TestDimensions.project(tenant, "001")
         private val customer: UUID = customer()
         private val service: UUID =
@@ -165,6 +183,7 @@ class PayrollRunApiTest : AbstractApiTest() {
             code: String,
             admin: Boolean = false,
             salary: Long = 400_228,
+            method: String? = null,
         ): String {
             val partner =
                 hr
@@ -181,8 +200,9 @@ class PayrollRunApiTest : AbstractApiTest() {
                     .post(
                         "/api/v1/payroll/employees",
                         """{"employeeId":"$partner","employeeCode":"$code","scheme":$scheme,"position":"Puesto demo",""" +
-                            """"hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA","branchId":"$branch",""" +
-                            """"monthlySalary":$salary}""",
+                            """"hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA",""" +
+                            """"branchId":"$branch","costCentreId":"$costCentre","businessLineId":"$businessLine",""" +
+                            """"monthlySalary":$salary${method?.let { ""","paymentMethod":"$it"""" }.orEmpty()}}""",
                         key(),
                     ).andExpect(status().isCreated)
                     .read<String>("$.id")
@@ -263,21 +283,77 @@ class PayrollRunApiTest : AbstractApiTest() {
             }
         }
 
-        /** An approved run of [guardPeriod]. */
-        fun approvedRun(): String {
-            val run = prepare(guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        /** [run] sent, reviewed and approved by three people (APROBADA, no entry yet). */
+        fun approve(run: String) {
             act(run, "submit", hr).andExpect(status().isOk)
+            act(run, "review", reviewer).andExpect(status().isOk)
             act(run, "approve", approver).andExpect(status().isOk)
+        }
+
+        /** [run] approved and then closed by a fourth person (CERRADA, its entry PL posted). */
+        fun close(run: String): ResultActions {
+            approve(run)
+            return closeAs(run, closer).andExpect(status().isOk)
+        }
+
+        fun closeAs(
+            run: String,
+            client: TestClient,
+            idempotency: Map<String, String> = key(),
+        ): ResultActions = client.post("$runs/$run/close", null, version(run) + idempotency)
+
+        /** A closed run of [guardPeriod]. */
+        fun closedRun(): String {
+            val run = prepare(guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+            close(run)
             return run
         }
 
+        /** Pays [run]: the transfer's [reference] and one (labour file, number) cheque for each employee paid by cheque. */
         fun pay(
             run: String,
             bank: UUID,
             client: TestClient = payer,
             date: String = "2026-12-01",
             idempotency: Map<String, String> = key(),
-        ): ResultActions = client.post("$runs/$run/payment", """{"bankAccountId":"$bank","date":"$date"}""", idempotency)
+            reference: String? = "TRF-001",
+            cheques: List<Pair<String, String>> = emptyList(),
+        ): ResultActions {
+            val ref = reference?.let { ""","transferReference":"$it"""" }.orEmpty()
+            val list = cheques.joinToString(",") { """{"employeeId":"${it.first}","number":"${it.second}"}""" }
+            return client.post("$runs/$run/payment", """{"bankAccountId":"$bank","date":"$date"$ref,"cheques":[$list]}""", idempotency)
+        }
+
+        /** Four guards in the November fortnight, one shift each: G-2 and G-3 paid by cheque, G-1 and G-4 by transfer. */
+        fun mixedRun(methods: Map<String, String> = mapOf("G-2" to "CHEQUE", "G-3" to "CHEQUE")): String {
+            val codes = listOf("G-1", "G-2", "G-3", "G-4")
+            codes.forEach { file(it, method = methods[it]) }
+            val period = open("Q2", "2026-11")
+            import(
+                period,
+                row("G-1", "2026-11-17", hours = 14_000),
+                row("G-2", "2026-11-18", hours = 12_000),
+                row("G-3", "2026-11-19", hours = 10_000),
+                row("G-4", "2026-11-20", hours = 9_000),
+            ).andExpect(status().isCreated)
+            validate(period).andExpect(status().isOk)
+            val run = prepare(period).andExpect(status().isCreated).read<String>("$.id")
+            close(run)
+            return run
+        }
+
+        /** The run's employees by code: the labour file's id and the net. */
+        fun staff(run: String): Map<String, Pair<String, Long>> {
+            val body =
+                hr
+                    .get("$runs/$run")
+                    .andReturn()
+                    .response.contentAsString
+            val codes = JsonPath.read<List<String>>(body, "$.employees[*].employeeCode")
+            val files = JsonPath.read<List<String>>(body, "$.employees[*].fileId")
+            val nets = JsonPath.read<List<Number>>(body, "$.employees[*].net")
+            return codes.indices.associate { codes[it] to (files[it] to nets[it].toLong()) }
+        }
 
         /** The SQL of a direct insert of a payment of [run], dated [date], of [amount] (the run's net by default), on [entry]. */
         fun insertPayment(
@@ -291,9 +367,10 @@ class PayrollRunApiTest : AbstractApiTest() {
             val entryId =
                 entry ?: query("SELECT id::text FROM journal_entry WHERE tenant_id = '$tenant' LIMIT 1") { it.getString(1) }.firstOrNull()
                     ?: UUID.randomUUID().toString()
-            return "INSERT INTO payroll_payment (id, tenant_id, run_id, bank_account_id, payment_date, amount, status, entry_id, " +
-                "created_by) " +
-                "VALUES ('${UUID.randomUUID()}', '$tenant', '$run', '$bank', '$date', $net, 'PAGADO', '$entryId', '${UUID.randomUUID()}')"
+            return "INSERT INTO payroll_payment (id, tenant_id, run_id, bank_account_id, payment_date, amount, transfer_amount, " +
+                "transfer_reference, status, entry_id, created_by) " +
+                "VALUES ('${UUID.randomUUID()}', '$tenant', '$run', '$bank', '$date', $net, $net, 'REF-0001', 'PAGADO', '$entryId', " +
+                "'${UUID.randomUUID()}')"
         }
 
         fun prepare(
@@ -358,17 +435,19 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(21_530, concepts["IGSS_PATRONAL"])
         assertEquals(2_018, concepts["INTECAP"])
         assertEquals(2_018, concepts["IRTRA"])
-        assertEquals(16_808, concepts["PROVISION_AGUINALDO"])
-        assertEquals(16_808, concepts["PROVISION_BONO14"])
-        assertEquals(19_613, concepts["PROVISION_SEVERANCE"])
-        assertEquals(8_414, concepts["PROVISION_VACATION"])
+        // BR-PRL-029 (T-PRL P2): the exact fractions. The ordinary pay 196 779 (salary, absence, relief) over 12 for aguinaldo and Bono 14;
+        // the wage 201 782 (with the overtime) over 24 for vacation; severance (6 x 201 782 + 196 779) over 72.
+        assertEquals(16_398, concepts["PROVISION_AGUINALDO"])
+        assertEquals(16_398, concepts["PROVISION_BONO14"])
+        assertEquals(19_548, concepts["PROVISION_SEVERANCE"])
+        assertEquals(8_408, concepts["PROVISION_VACATION"])
         // The second quincena of the month projects the year's ISR: below the single deduction, none.
         assertEquals(null, concepts["ISR"])
         assertEquals(214_282, created.read<Int>("$.gross"))
         assertEquals(9_746, created.read<Int>("$.deductions"))
         assertEquals(204_536, created.read<Int>("$.net"))
         assertEquals(25_566, created.read<Int>("$.employerCost"))
-        assertEquals(61_643, created.read<Int>("$.provisions"))
+        assertEquals(60_752, created.read<Int>("$.provisions"))
         assertEquals(1, created.read<Int>("$.employeeCount"))
         // The legal parameters are provisional until the reviewer signs them (BR-PRL-038).
         assertTrue(created.read<List<String>>("$.pendingKeys").containsAll(listOf("IGSS_LABORAL_BP", "RECARGO_EXTRA_BP")))
@@ -376,7 +455,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         // TC-PRL-019-01: the entry's preview balances, by role, and carries the guard's project.
         val preview = created.read<List<Map<String, Any?>>>("$.entryPreview")
         assertEquals(preview.sumOf { (it["debit"] as Number).toLong() }, preview.sumOf { (it["credit"] as Number).toLong() })
-        assertEquals(214_282 + 25_566 + 61_643L, preview.sumOf { (it["debit"] as Number).toLong() })
+        assertEquals(214_282 + 25_566 + 60_752L, preview.sumOf { (it["debit"] as Number).toLong() })
         assertTrue(preview.filter { it["role"] == "PAYROLL_SALARIES" }.all { it["projectId"] != null })
         assertTrue(preview.filter { it["role"] == "SALARIES_PAYABLE" }.all { it["projectId"] == null })
         assertTrue(preview.all { it["accountId"] != null })
@@ -395,13 +474,13 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(19_331, concepts["IGSS_LABORAL"])
         assertEquals(42_704, concepts["IGSS_PATRONAL"])
         assertEquals(4_002, concepts["INTECAP"])
-        assertEquals(33_339, concepts["PROVISION_BONO14"])
-        assertEquals(38_902, concepts["PROVISION_SEVERANCE"])
-        assertEquals(16_690, concepts["PROVISION_VACATION"])
+        assertEquals(33_352, concepts["PROVISION_BONO14"])
+        assertEquals(38_911, concepts["PROVISION_SEVERANCE"])
+        assertEquals(16_676, concepts["PROVISION_VACATION"])
         assertEquals(425_228, created.read<Int>("$.gross"))
         assertEquals(405_897, created.read<Int>("$.net"))
         assertEquals(50_708, created.read<Int>("$.employerCost"))
-        assertEquals(122_270, created.read<Int>("$.provisions"))
+        assertEquals(122_291, created.read<Int>("$.provisions"))
     }
 
     @Test
@@ -555,11 +634,12 @@ class PayrollRunApiTest : AbstractApiTest() {
         val c = Company()
         val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
         val sent = c.act(run, "submit", c.hr).andExpect(status().isOk)
-        assertEquals("EN_APROBACION", sent.read<String>("$.status"))
+        assertEquals("EN_REVISION", sent.read<String>("$.status"))
         assertEquals("OPEN", sent.read<String>("$.approval.status"))
+        assertEquals(2, sent.read<Int>("$.approval.stepCount"))
         assertNotNull(sent.read<String>("$.approval.roundId"))
         assertEquals(1, auditEvents(c.tenant, "payroll_run.submit").size)
-        c.act(run, "submit", c.hr).expectError(409, "PRL_RUN_STATUS_INVALID").andExpect(jsonPath("$.params.status").value("EN_APROBACION"))
+        c.act(run, "submit", c.hr).expectError(409, "PRL_RUN_STATUS_INVALID").andExpect(jsonPath("$.params.status").value("EN_REVISION"))
         c.act(run, "recompute", c.hr).expectError(409, "PRL_RUN_STATUS_INVALID")
         c.act(run, "discard", c.hr).expectError(409, "PRL_RUN_STATUS_INVALID")
         // The lines of a run past its draft are frozen, for every writer.
@@ -567,20 +647,34 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-022-01 approved and posted, TC-PRL-022-02 the three people`() {
+    fun `TC-PRL-022-05 a run still in review is not approved`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c
+            .act(run, "approve", c.approver)
+            .expectError(409, "PRL_RUN_STATUS_INVALID")
+            .andExpect(jsonPath("$.params.status").value("EN_REVISION"))
+    }
+
+    @Test
+    fun `TC-PRL-049-01 closed and posted, and TC-PRL-022-01 the approval before it posts nothing`() {
         val c = Company()
         val period = c.guardPeriod()
         val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
-        c.act(run, "approve", c.approver).expectError(409, "PRL_RUN_STATUS_INVALID")
         c.act(run, "submit", c.hr).andExpect(status().isOk)
-        // The preparer is barred by the engine, the validator by the period's own bar.
-        c.act(run, "approve", c.hr).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("SUBMITTER"))
-        c.act(run, "approve", c.validator).expectError(403, "PRL_APPROVER_IS_VALIDATOR")
-        c.act(run, "approve", signedIn(c.tenant, PrlPermissions.READ)).expectError(403, "AUTH_FORBIDDEN")
-        val approved = c.act(run, "approve", c.approver).andExpect(status().isOk)
-        assertEquals("APROBADA", approved.read<String>("$.status"))
-        assertEquals("CLOSED_OK".length > 0, approved.read<String>("$.entryNumber").startsWith("PL-2026-"))
-        assertEquals("APPROVED", approved.read<String>("$.approval.status"))
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        val approvedRun = c.act(run, "approve", c.approver).andExpect(status().isOk)
+        assertEquals("APROBADA", approvedRun.read<String>("$.status"))
+        assertEquals("APPROVED", approvedRun.read<String>("$.approval.status"))
+        assertEquals(null, approvedRun.read<String>("$.entryId"), "the approval posts nothing")
+        assertEquals(0L, c.query("SELECT count(*) FROM journal_entry WHERE document_id = '$run'") { it.getLong(1) }.single())
+        val closed = c.closeAs(run, c.closer).andExpect(status().isOk)
+        assertEquals("CERRADA", closed.read<String>("$.status"))
+        assertTrue(closed.read<String>("$.entryNumber").startsWith("PL-2026-"))
+        assertNotNull(closed.read<String>("$.closedBy"))
+        assertNotNull(closed.read<String>("$.closedAt"))
+        val approved = closed
         val entry = approved.read<String>("$.entryId")
         val head =
             c
@@ -598,7 +692,7 @@ class PayrollRunApiTest : AbstractApiTest() {
                     )
                 }.single()
         assertEquals(
-            listOf("PL", "PAYROLL", "PAYROLL_RUN", "2026-11-30", approved.read<String>("$.number"), 214_282L + 25_566 + 61_643, "POSTED"),
+            listOf("PL", "PAYROLL", "PAYROLL_RUN", "2026-11-30", approved.read<String>("$.number"), 214_282L + 25_566 + 60_752, "POSTED"),
             head,
         )
         val sides =
@@ -627,6 +721,7 @@ class PayrollRunApiTest : AbstractApiTest() {
             }
         assertEquals(listOf(204_536L to null), net)
         assertEquals(1, auditEvents(c.tenant, "payroll_run.approve").size)
+        assertEquals(1, auditEvents(c.tenant, "payroll_run.close").size)
         // The period is not reopened under an approved run.
         c.reopen(period).expectError(409, "PRL_NOVELTIES_IN_USE").andExpect(jsonPath("$.params.reason").value("RUN"))
         assertEquals(
@@ -638,11 +733,11 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-022-02 a run sent by another person keeps its preparer out of the approval, and a role without account refuses`() {
+    fun `TC-PRL-022-02 a run sent by another person keeps its preparer out of both steps, and a role without account refuses the close`() {
         val c = Company(withRoles = false)
         val period = c.guardPeriod()
         val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
-        // The preview shows the roles with no account, and the approval refuses until they are named.
+        // The preview shows the roles with no account, and the close refuses until they are named.
         assertTrue(
             c.hr
                 .get("$runs/$run")
@@ -651,26 +746,35 @@ class PayrollRunApiTest : AbstractApiTest() {
         )
         // The validator sends it (who also holds `payroll.prepare`): the preparer is an editor of the round.
         c.act(run, "submit", c.validator).andExpect(status().isOk)
+        c.act(run, "review", c.hr).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
         c.act(run, "approve", c.hr).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
-        c.act(run, "approve", c.approver).expectError(422, "PRL_SYSTEM_ACCOUNT_MISSING").andExpect(jsonPath("$.params.role").exists())
-        assertEquals("EN_APROBACION", c.hr.get("$runs/$run").read<String>("$.status"))
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.closeAs(run, c.closer).expectError(422, "PRL_SYSTEM_ACCOUNT_MISSING").andExpect(jsonPath("$.params.role").exists())
+        assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
         roles.forEach { (role, code) ->
             c.owner("INSERT INTO system_account (tenant_id, role, account_id) VALUES ('${c.tenant}', '$role', '${c.chart.getValue(code)}')")
         }
-        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.closeAs(run, c.closer).andExpect(status().isOk)
     }
 
     @Test
-    fun `TC-PRL-023-01 rejected, recomputed and sent again, TC-PRL-023-02 no reason`() {
+    fun `TC-PRL-023-01 returned by the reviewer, recomputed and sent again, TC-PRL-023-02 no reason`() {
         val c = Company()
         val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
         c.act(run, "submit", c.hr).andExpect(status().isOk)
         val firstRound = c.hr.get("$runs/$run").read<String>("$.approval.roundId")
-        c.act(run, "reject", c.approver).andExpect(status().isBadRequest)
-        c.act(run, "reject", c.approver, """{"reason":""}""").expectError(400, "VALIDATION_FAILED")
+        c.act(run, "reject", c.reviewer).andExpect(status().isBadRequest)
+        c.act(run, "reject", c.reviewer, """{"reason":""}""").expectError(400, "VALIDATION_FAILED")
         c.act(run, "reject", c.validator, """{"reason":"Revisar"}""").expectError(403, "PRL_APPROVER_IS_VALIDATOR")
         c.act(run, "reject", c.hr, """{"reason":"Revisar"}""").expectError(422, "APR_SEGREGATION_OF_DUTIES")
-        val rejected = c.act(run, "reject", c.approver, """{"reason":"Revisar las horas"}""").andExpect(status().isOk)
+        // The approver's code does not return a run still in review; no code at all learns nothing.
+        c
+            .act(run, "reject", signedIn(c.tenant, PrlPermissions.APPROVE), """{"reason":"Revisar"}""")
+            .expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value(PrlPermissions.REVIEW))
+        c.act(run, "reject", signedIn(c.tenant, PrlPermissions.READ), """{"reason":"Revisar"}""").expectError(403, "AUTH_FORBIDDEN")
+        val rejected = c.act(run, "reject", c.reviewer, """{"reason":"Revisar las horas"}""").andExpect(status().isOk)
         assertEquals("BORRADOR", rejected.read<String>("$.status"))
         assertEquals("REJECTED", rejected.read<String>("$.approval.status"))
         assertEquals("Revisar las horas", rejected.read<String>("$.approval.reason"))
@@ -678,7 +782,250 @@ class PayrollRunApiTest : AbstractApiTest() {
         val again = c.act(run, "submit", c.hr).andExpect(status().isOk)
         assertTrue(again.read<String>("$.approval.roundId") != firstRound)
         assertEquals(2, again.read<Int>("$.approval.number"))
-        assertEquals(1, auditEvents(c.tenant, "payroll_run.reject").size)
+        assertEquals(2, again.read<Int>("$.approval.stepCount"))
+        val returns = auditEvents(c.tenant, "payroll_run.return")
+        assertEquals(1, returns.size)
+        assertEquals(0, auditEvents(c.tenant, "payroll_run.reject").size)
+    }
+
+    @Test
+    fun `TC-PRL-023-03 returned by the approver clears the review, and TC-PRL-023-04 an approved run is not returned`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        // The reviewer holds no `payroll.approve`: the return of a reviewed run asks for it.
+        c.act(run, "reject", c.reviewer, """{"reason":"Revisar"}""").expectError(403, "AUTH_FORBIDDEN")
+        c.act(run, "reject", c.validator, """{"reason":"Revisar"}""").expectError(403, "PRL_APPROVER_IS_VALIDATOR")
+        c.act(run, "reject", c.hr, """{"reason":"Revisar"}""").expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        val returned = c.act(run, "reject", c.approver, """{"reason":"Falta un descuento"}""").andExpect(status().isOk)
+        assertEquals("BORRADOR", returned.read<String>("$.status"))
+        assertEquals(null, returned.read<String>("$.reviewedBy"))
+        assertEquals(null, returned.read<String>("$.reviewedAt"))
+        val event = auditEvents(c.tenant, "payroll_run.return").single()
+        assertEquals("VALIDADA", JsonPath.read<String>(checkNotNull(event.after), "$.from"))
+        // An approved run is voided, never returned.
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        c.approve(run)
+        c
+            .act(run, "reject", c.approver, """{"reason":"Tarde"}""")
+            .expectError(409, "PRL_RUN_STATUS_INVALID")
+            .andExpect(jsonPath("$.params.status").value("APROBADA"))
+    }
+
+    // ---- T-PRL P1: the review and the close (UC-PRL-048, UC-PRL-049) -----------------------------------------------------------------
+
+    @Test
+    fun `TC-PRL-048-01 a submitted run is reviewed by a third person, nothing posts`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        val reviewed = c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        assertEquals("VALIDADA", reviewed.read<String>("$.status"))
+        assertNotNull(reviewed.read<String>("$.reviewedBy"))
+        assertNotNull(reviewed.read<String>("$.reviewedAt"))
+        assertEquals("OPEN", reviewed.read<String>("$.approval.status"))
+        assertNotNull(reviewed.read<String>("$.approval.validatedBy"))
+        assertEquals(null, reviewed.read<String>("$.entryId"))
+        val steps =
+            c.query(
+                "SELECT s.kind FROM approval_step s JOIN payroll_run r ON r.round_id = s.round_id WHERE r.id = '$run' ORDER BY s.occurred_at, s.id",
+            ) { it.getString(1) }
+        assertTrue("VALIDATE" in steps, "$steps")
+        assertEquals(0L, c.query("SELECT count(*) FROM journal_entry WHERE document_id = '$run'") { it.getLong(1) }.single())
+        assertEquals(1, auditEvents(c.tenant, "payroll_run.review").size)
+        // The reviewer, a holder of no other code, then reads it (the actor of a step sees its result).
+        assertEquals("VALIDADA", c.reviewer.get("$runs/$run").read<String>("$.status"))
+    }
+
+    @Test
+    fun `TC-PRL-048-02 the preparer and the period's validator do not review`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "review", c.hr).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("SUBMITTER"))
+        c.act(run, "review", c.validator).expectError(403, "PRL_APPROVER_IS_VALIDATOR")
+        assertEquals("EN_REVISION", c.hr.get("$runs/$run").read<String>("$.status"))
+    }
+
+    @Test
+    fun `TC-PRL-048-03 refused for a draft, a reviewed run, a stale version and no version`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "review", c.reviewer).expectError(409, "PRL_RUN_STATUS_INVALID").andExpect(jsonPath("$.params.status").value("BORRADOR"))
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        val stale = c.hr.get("$runs/$run").read<Int>("$.version") - 1
+        c.reviewer.post("$runs/$run/review", null, mapOf("If-Match" to "\"$stale\"")).expectError(412, "VERSION_CONFLICT")
+        c.reviewer.post("$runs/$run/review", null, emptyMap()).expectError(428, "VERSION_REQUIRED")
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).expectError(409, "PRL_RUN_STATUS_INVALID").andExpect(jsonPath("$.params.status").value("VALIDADA"))
+    }
+
+    @Test
+    fun `TC-PRL-048-04 only a holder of payroll review reviews, TC-PRL-048-05 another company's run is not found`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c
+            .act(run, "review", signedIn(c.tenant, PrlPermissions.APPROVE, PrlPermissions.READ))
+            .expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value(PrlPermissions.REVIEW))
+        val other = Company()
+        other.reviewer.post("$runs/$run/review", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isNotFound)
+        assertEquals("EN_REVISION", c.hr.get("$runs/$run").read<String>("$.status"))
+    }
+
+    @Test
+    fun `TC-PRL-048-06 the database refuses a review without its round's validation and a submission with no round`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        assertTrue(
+            c
+                .refusedWith("UPDATE payroll_run SET status = 'EN_REVISION', version = version + 1 WHERE id = '$run'")!!
+                .contains("submitted on a new two-step PAYROLL round"),
+        )
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        // VALIDADA with a reviewer whose VALIDATE step the round does not hold.
+        val message =
+            c.refusedWith(
+                "UPDATE payroll_run SET status = 'VALIDADA', reviewed_by = '${UUID.randomUUID()}', reviewed_at = now(), " +
+                    "version = version + 1 WHERE id = '$run'",
+            )!!
+        assertTrue(message.contains("VALIDADA only with its open round holding the validation of its reviewer"), message)
+        // The reviewer stamp alone, on a run that stays in review, is refused.
+        assertTrue(
+            c
+                .refusedWith(
+                    "UPDATE payroll_run SET reviewed_by = '${UUID.randomUUID()}', reviewed_at = now(), version = version + 1 WHERE id = '$run'",
+                )!!
+                .contains("its review is set by its review only"),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-049-02 the preparer and the approver do not close, an administrator included, and the reviewer may`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        val reviewerCloser = signedIn(c.tenant, PrlPermissions.REVIEW, PrlPermissions.CLOSE, PrlPermissions.READ)
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "review", reviewerCloser).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.closeAs(run, c.hr).expectError(422, "PRL_CLOSER_NOT_INDEPENDENT").andExpect(jsonPath("$.params.role").value("PREPARER"))
+        c.closeAs(run, c.approver).expectError(422, "PRL_CLOSER_NOT_INDEPENDENT").andExpect(jsonPath("$.params.role").value("APPROVER"))
+        assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
+        assertEquals(0L, c.query("SELECT count(*) FROM journal_entry WHERE document_id = '$run'") { it.getLong(1) }.single())
+        c.closeAs(run, reviewerCloser).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-049-03 refused for a run not approved, and the same request again answers the stored run`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        c.closeAs(run, c.closer).expectError(409, "PRL_RUN_STATUS_INVALID").andExpect(jsonPath("$.params.status").value("BORRADOR"))
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.closeAs(run, c.closer).expectError(409, "PRL_RUN_STATUS_INVALID").andExpect(jsonPath("$.params.status").value("VALIDADA"))
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        val idempotency = key()
+        val closed = c.closeAs(run, c.closer, idempotency).andExpect(status().isOk)
+        val again = c.closeAs(run, c.closer, idempotency).andExpect(status().isOk)
+        assertEquals(closed.read<String>("$.entryId"), again.read<String>("$.entryId"))
+        assertEquals(1L, c.query("SELECT count(*) FROM journal_entry WHERE document_id = '$run'") { it.getLong(1) }.single())
+        c.closeAs(run, c.closer).expectError(409, "PRL_RUN_STATUS_INVALID").andExpect(jsonPath("$.params.status").value("CERRADA"))
+    }
+
+    @Test
+    fun `TC-PRL-049-07 refused for a stale version, no permission, no key and another company's run`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        c.approve(run)
+        val stale = c.hr.get("$runs/$run").read<Int>("$.version") - 1
+        c.closer.post("$runs/$run/close", null, mapOf("If-Match" to "\"$stale\"") + key()).expectError(412, "VERSION_CONFLICT")
+        c.closer.post("$runs/$run/close", null, key()).expectError(428, "VERSION_REQUIRED")
+        c
+            .closeAs(
+                run,
+                signedIn(c.tenant, PrlPermissions.APPROVE, PrlPermissions.READ),
+            ).expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value(PrlPermissions.CLOSE))
+        val other = Company()
+        other.closer.post("$runs/$run/close", null, mapOf("If-Match" to "\"1\"") + key()).andExpect(status().isNotFound)
+        assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
+    }
+
+    @Test
+    fun `TC-PRL-049-08 the database refuses a close by the preparer or the approver, and one with no entry`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        c.approve(run)
+        val entry = UUID.randomUUID()
+
+        fun close(
+            by: String,
+            entryId: String = "'$entry'",
+        ) = c.refusedWith(
+            "UPDATE payroll_run SET status = 'CERRADA', closed_by = $by, closed_at = now(), entry_id = $entryId, " +
+                "version = version + 1 WHERE id = '$run'",
+        )!!
+        assertTrue(close("prepared_by").contains("its closer is neither its preparer nor its approver"))
+        assertTrue(close("approved_by").contains("its closer is neither its preparer nor its approver"))
+        assertTrue(close("'${UUID.randomUUID()}'", "NULL").contains("closed with its entry and its closer"))
+        // An approved run holds no entry: a bare entry id is refused for every writer.
+        assertTrue(
+            c
+                .refusedWith("UPDATE payroll_run SET entry_id = '$entry', version = version + 1 WHERE id = '$run'")!!
+                .isNotEmpty(),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-026-06 the payer is none of the four people who prepared, reviewed, approved and closed the run`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        // One person for each step, each holding the payment code too.
+        val preparer = signedIn(c.tenant, PrlPermissions.PREPARE, PrlPermissions.PAY, PrlPermissions.READ)
+        val reviewer = signedIn(c.tenant, PrlPermissions.REVIEW, PrlPermissions.PAY, PrlPermissions.READ)
+        val approver = signedIn(c.tenant, PrlPermissions.APPROVE, PrlPermissions.PAY, PrlPermissions.READ)
+        val closer = signedIn(c.tenant, PrlPermissions.CLOSE, PrlPermissions.PAY, PrlPermissions.READ)
+        val run = c.prepare(period, client = preparer).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", preparer).andExpect(status().isOk)
+        c.act(run, "review", reviewer).andExpect(status().isOk)
+        c.act(run, "approve", approver).andExpect(status().isOk)
+        c.closeAs(run, closer).andExpect(status().isOk)
+        val bank = c.bank()
+        c.verifyBanks()
+        c
+            .pay(
+                run,
+                bank,
+                client = preparer,
+            ).expectError(422, "PRL_PAYER_NOT_INDEPENDENT")
+            .andExpect(jsonPath("$.params.role").value("PREPARER"))
+        c
+            .pay(
+                run,
+                bank,
+                client = reviewer,
+            ).expectError(422, "PRL_PAYER_NOT_INDEPENDENT")
+            .andExpect(jsonPath("$.params.role").value("REVIEWER"))
+        c
+            .pay(
+                run,
+                bank,
+                client = approver,
+            ).expectError(422, "PRL_PAYER_NOT_INDEPENDENT")
+            .andExpect(jsonPath("$.params.role").value("APPROVER"))
+        c.pay(run, bank, client = closer).expectError(422, "PRL_PAYER_NOT_INDEPENDENT").andExpect(jsonPath("$.params.role").value("CLOSER"))
+        assertEquals(0L, c.query("SELECT count(*) FROM payroll_payment") { it.getLong(1) }.single())
+        // The database proves the bar for the owner role, whoever writes.
+        val message =
+            c.refusedWith(
+                "INSERT INTO payroll_payment (id, tenant_id, run_id, bank_account_id, payment_date, amount, transfer_amount, " +
+                    "transfer_reference, status, entry_id, created_by) SELECT '${UUID.randomUUID()}', tenant_id, id, '$bank', " +
+                    "'2026-12-01', net, net, 'REF-0001', 'PAGADO', entry_id, closed_by FROM payroll_run WHERE id = '$run'",
+            )!!
+        assertTrue(message.contains("the payer is none of the run's preparer, reviewer, approver and closer"), message)
+        c.pay(run, bank, client = c.payer).andExpect(status().isCreated)
     }
 
     @Test
@@ -697,21 +1044,18 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-025-01 voided by another person, TC-PRL-025-02 the preparer is refused (the paid half is slice 20e's)`() {
+    fun `TC-PRL-025-01 a closed run is voided by another person and its entry reversed`() {
         val c = Company()
         val period = c.guardPeriod()
         val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
         c.act(run, "void", c.voider, """{"reason":"Error"}""").expectError(409, "PRL_RUN_STATUS_INVALID")
         c.act(run, "submit", c.hr).andExpect(status().isOk)
-        val approved = c.act(run, "approve", c.approver).andExpect(status().isOk)
-        val entry = approved.read<String>("$.entryId")
-        // The preparer cannot void it (BR-APR-007), even holding the code.
-        val preparerVoider = signedIn(c.tenant, PrlPermissions.VOID, PrlPermissions.READ)
-        c.owner(
-            "UPDATE payroll_run SET prepared_by = '${c.query(
-                "SELECT id FROM app_user WHERE email = (SELECT email FROM app_user LIMIT 1) LIMIT 1",
-            ) { it.getString(1) }.first()}' WHERE false",
-        )
+        c.act(run, "void", c.voider, """{"reason":"Error"}""").expectError(409, "PRL_RUN_STATUS_INVALID")
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.act(run, "void", c.voider, """{"reason":"Error"}""").expectError(409, "PRL_RUN_STATUS_INVALID")
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        val closed = c.closeAs(run, c.closer).andExpect(status().isOk)
+        val entry = closed.read<String>("$.entryId")
         c.act(run, "void", c.voider, """{"reason":""}""").expectError(400, "VALIDATION_FAILED")
         val voided = c.act(run, "void", c.voider, """{"reason":"Error de horas"}""").andExpect(status().isOk)
         assertEquals("ANULADA", voided.read<String>("$.status"))
@@ -723,32 +1067,55 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals("WARNING", auditEvents(c.tenant, "payroll_run.void").single().severity)
         // The period may be prepared again, and the voided run is no longer live.
         c.prepare(period).andExpect(status().isCreated)
-        assertNotNull(preparerVoider)
     }
 
     @Test
-    fun `TC-PRL-025-02 the preparer who holds the void code is refused`() {
+    fun `TC-PRL-025-03 an approved run is voided with no entry to reverse`() {
+        val c = Company()
+        val run = c.prepare(c.guardPeriod()).andExpect(status().isCreated).read<String>("$.id")
+        c.approve(run)
+        val voided = c.act(run, "void", c.voider, """{"reason":"Error de monto"}""").andExpect(status().isOk)
+        assertEquals("ANULADA", voided.read<String>("$.status"))
+        assertEquals(null, voided.read<String>("$.entryId"))
+        assertEquals(0L, c.query("SELECT count(*) FROM journal_entry WHERE document_id = '$run'") { it.getLong(1) }.single())
+        assertEquals(0L, c.query("SELECT count(*) FROM journal_entry WHERE reversal_of IS NOT NULL") { it.getLong(1) }.single())
+        assertEquals(1, auditEvents(c.tenant, "payroll_run.void").size)
+        assertEquals("APROBADA", JsonPath.read<String>(checkNotNull(auditEvents(c.tenant, "payroll_run.void").single().after), "$.from"))
+        // A closed run cannot be closed again, and a voided one holds no entry: the period is prepared again.
+        c.closeAs(run, c.closer).expectError(409, "PRL_RUN_STATUS_INVALID")
+    }
+
+    @Test
+    fun `TC-PRL-025-02 the preparer and the closer who hold the void code are refused`() {
         val c = Company()
         val period = c.guardPeriod()
         val preparer = signedIn(c.tenant, PrlPermissions.PREPARE, PrlPermissions.VOID, PrlPermissions.READ)
+        val closerVoider = signedIn(c.tenant, PrlPermissions.CLOSE, PrlPermissions.VOID, PrlPermissions.READ)
         val run = c.prepare(period, client = preparer).andExpect(status().isCreated).read<String>("$.id")
         c.act(run, "submit", preparer).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        // A run in review or reviewed is not voided; the preparer is refused first, whatever the status.
+        c.act(run, "void", c.voider, """{"reason":"Error"}""").expectError(409, "PRL_RUN_STATUS_INVALID")
         c.act(run, "approve", c.approver).andExpect(status().isOk)
         c
-            .act(
-                run,
-                "void",
-                preparer,
-                """{"reason":"Error"}""",
-            ).expectError(422, "JRN_VOID_BY_AUTHOR")
+            .act(run, "void", preparer, """{"reason":"Error"}""")
+            .expectError(422, "JRN_VOID_BY_AUTHOR")
             .andExpect(jsonPath("$.params.document").value("PAYROLL_RUN"))
-        // The database refuses it too, for the owner role.
+        c.closeAs(run, closerVoider).andExpect(status().isOk)
+        c.act(run, "void", closerVoider, """{"reason":"Error"}""").expectError(422, "JRN_VOID_BY_AUTHOR")
+        c.act(run, "void", preparer, """{"reason":"Error"}""").expectError(422, "JRN_VOID_BY_AUTHOR")
+        // The database refuses both too, for the owner role.
         assertEquals(
             "23514",
             c.refused(
                 "UPDATE payroll_run SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = prepared_by, version = version + 1 WHERE id = '$run'",
             ),
         )
+        val message =
+            c.refusedWith(
+                "UPDATE payroll_run SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = closed_by, version = version + 1 WHERE id = '$run'",
+            )!!
+        assertTrue(message.contains("whoever prepared or closed a run cannot void it"), message)
     }
 
     @Test
@@ -768,9 +1135,9 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertTrue(
             c
                 .refusedWith(
-                    "UPDATE $sql SET status = 'EN_APROBACION', version = version + 1 WHERE id = '$run'",
+                    "UPDATE $sql SET status = 'EN_REVISION', version = version + 1 WHERE id = '$run'",
                 )!!
-                .contains("submitted on a new PAYROLL round"),
+                .contains("submitted on a new two-step PAYROLL round"),
         )
         assertTrue(
             c.refusedWith("UPDATE $sql SET status = 'APROBADA', version = version + 1 WHERE id = '$run'")!!.contains("is not a transition"),
@@ -809,6 +1176,7 @@ class PayrollRunApiTest : AbstractApiTest() {
                 "0, 0, 0, 0, 0, 0, 0, prepared_by FROM payroll_run WHERE id = '$run'"
         }
         assertTrue(c.refusedWith(insert("APROBADA", "prepared_by", "validated_by, validated_at"))!!.contains("inserted BORRADOR"))
+        assertTrue(c.refusedWith(insert("EN_APROBACION", "prepared_by", "validated_by, validated_at"))!!.contains("inserted BORRADOR"))
         assertTrue(c.refusedWith(insert("BORRADOR", "validated_by", "validated_by, validated_at"))!!.contains("does not prepare the run"))
         assertTrue(
             c.refusedWith(insert("BORRADOR", "prepared_by", "validated_by, now()"))!!.contains("copies the validation of its period"),
@@ -833,8 +1201,8 @@ class PayrollRunApiTest : AbstractApiTest() {
         val c = Company()
         val period = c.guardPeriod()
         val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
-        c.act(run, "submit", c.hr).andExpect(status().isOk)
-        val approved = c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.approve(run)
+        val approved = c.closeAs(run, c.closer).andExpect(status().isOk)
         val entry = approved.read<String>("$.entryId")
         // The journal cannot void the run's entry alone (BR-JRN-014), nor can the run be marked voided without it.
         assertTrue(c.refusedWith("UPDATE journal_entry SET status = 'VOIDED', version = version + 1 WHERE id = '$entry'") != null)
@@ -872,7 +1240,22 @@ class PayrollRunApiTest : AbstractApiTest() {
                 .refusedWith("UPDATE payroll_run SET submitted_by = '$other', version = version + 1 WHERE id = '$run'")!!
                 .contains("submitter is set by its submission only"),
         )
+        assertTrue(
+            c
+                .refusedWith(
+                    "UPDATE payroll_run SET reviewed_by = '$other', reviewed_at = now(), version = version + 1 WHERE id = '$run'",
+                )!!
+                .contains("its review is set by its review only"),
+        )
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
         c.act(run, "approve", c.approver).andExpect(status().isOk)
+        // The close is set by the close only, and an approved run takes no entry by a bare UPDATE.
+        assertTrue(
+            c
+                .refusedWith("UPDATE payroll_run SET closed_by = '$other', closed_at = now(), version = version + 1 WHERE id = '$run'")!!
+                .contains("its close is set by its close only"),
+        )
+        c.closeAs(run, c.closer).andExpect(status().isOk)
         // A bare UPDATE does not pay a run: slice 20e's guard wants its live payment of the whole net.
         assertTrue(
             c
@@ -885,12 +1268,12 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertTrue(
             c
                 .refusedWith("UPDATE payroll_run SET $voidSet, approved_at = now() WHERE id = '$run'")!!
-                .contains("approval's time is set by its approval only"),
+                .contains("its approval is set by its approval only"),
         )
     }
 
     @Test
-    fun `TC-PER-006-03 the close check holds a month whose period is unpaid, and counts the approved run unpaid`() {
+    fun `TC-PER-006-03 the close check holds a month until its run is closed, and counts the closed run unpaid`() {
         val c = Company()
         val period = c.guardPeriod()
         val closer = signedIn(c.tenant, "period.read", "period.close")
@@ -910,9 +1293,14 @@ class PayrollRunApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.params.check").value("PRL_PERIODS_UNPAID"))
             .andExpect(jsonPath("$.params.holder").value("PAYROLL"))
         val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
-        c.act(run, "submit", c.hr).andExpect(status().isOk)
-        c.act(run, "approve", c.approver).andExpect(status().isOk)
-        // The run is approved and unpaid: only a warning now.
+        // An approved run has no entry yet: the month still waits for the close.
+        c.approve(run)
+        closer
+            .post("/api/v1/periods/${periodsOf.getValue(11)}/close", null, mapOf("If-Match" to "\"1\""))
+            .expectError(409, "PER_DOCUMENTS_PENDING")
+            .andExpect(jsonPath("$.params.check").value("PRL_PERIODS_UNPAID"))
+        c.closeAs(run, c.closer).andExpect(status().isOk)
+        // The run is closed and unpaid: only a warning now.
         val checks =
             signedIn(c.tenant, "period.read", PrlPermissions.READ)
                 .get("/api/v1/periods/${periodsOf.getValue(11)}/checks")
@@ -927,7 +1315,7 @@ class PayrollRunApiTest : AbstractApiTest() {
     @Test
     fun `TC-PRL-026-01 an approved run is paid in one entry, its bank file and payslips follow`() {
         val c = Company()
-        val run = c.approvedRun()
+        val run = c.closedRun()
         val bank = c.bank()
         c.verifyBanks()
         val net =
@@ -994,7 +1382,10 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals("\"Cuenta\",\"Tipo de cuenta\",\"Nombre\",\"Monto\",\"Referencia\"", rows[0])
         assertEquals(2, rows.size)
         val amount = "${net / 100}.${(net % 100).toString().padStart(2, '0')}"
-        assertTrue(rows[1].endsWith(",$amount,\"${paid.read<String>("$.number")}\""), rows[1])
+        assertTrue(rows[1].endsWith(",$amount,\"TRF-001\""), rows[1])
+        assertEquals(net, paid.read<Int>("$.payments[0].transferAmount").toLong())
+        assertEquals("TRF-001", paid.read<String>("$.payments[0].transferReference"))
+        assertEquals(0, paid.read<List<Any>>("$.payments[0].cheques").size)
         assertEquals(1, auditEvents(c.tenant, "payroll_payment.export").size)
         c.hr.getWith("$runs/$run/payment/bank-file", mapOf("Accept" to "text/csv")).expectError(403, "AUTH_FORBIDDEN")
         // A detail changed after the payment is not paid from a file: the verification went with it.
@@ -1003,14 +1394,15 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-026-02 refused while an employee's bank details are not verified, and for a run not approved`() {
+    fun `TC-PRL-026-02 refused while an employee's bank details are not verified, and for a run not closed`() {
         val c = Company()
         val period = c.guardPeriod()
         val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
         val bank = c.bank()
         c.pay(run, bank).expectError(409, "PRL_RUN_STATUS_INVALID")
-        c.act(run, "submit", c.hr).andExpect(status().isOk)
-        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.approve(run)
+        c.pay(run, bank).expectError(409, "PRL_RUN_STATUS_INVALID") // approved, not closed: no entry to pay from
+        c.closeAs(run, c.closer).andExpect(status().isOk)
         c
             .pay(run, bank)
             .expectError(422, "PRL_BANK_NOT_VERIFIED")
@@ -1021,13 +1413,14 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-028-01 the payslips of an approved or paid run, one per employee, strictly for payroll read`() {
+    fun `TC-PRL-028-01 the payslips of a closed or paid run, one per employee, strictly for payroll read`() {
         val c = Company()
         val period = c.guardPeriod()
         val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
         c.hr.get("$runs/$run/payslips").expectError(409, "PRL_RUN_STATUS_INVALID")
-        c.act(run, "submit", c.hr).andExpect(status().isOk)
-        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.approve(run)
+        c.hr.get("$runs/$run/payslips").expectError(409, "PRL_RUN_STATUS_INVALID") // approved, not closed
+        c.closeAs(run, c.closer).andExpect(status().isOk)
         val net = c.hr.get("$runs/$run").read<Int>("$.net")
         val slips = c.hr.get("$runs/$run/payslips").andExpect(status().isOk)
         assertEquals(1, slips.read<List<Any>>("$.payslips").size)
@@ -1055,9 +1448,9 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-029-01 a payment voided by another person, its run back to approved and payable again`() {
+    fun `TC-PRL-029-01 a payment voided by another person, its run back to closed and payable again`() {
         val c = Company()
-        val run = c.approvedRun()
+        val run = c.closedRun()
         val bank = c.bank()
         c.verifyBanks()
         val paid = c.pay(run, bank, client = c.payerVoider).andExpect(status().isCreated)
@@ -1069,7 +1462,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         c.act(run, "payment/void", c.voider, """{"reason":""}""").expectError(400, "VALIDATION_FAILED")
         c.voider.post("$runs/$run/payment/void", body, mapOf("If-Match" to "\"999\"")).expectError(412, "VERSION_CONFLICT")
         val voided = c.act(run, "payment/void", c.voider, body).andExpect(status().isOk)
-        assertEquals("APROBADA", voided.read<String>("$.status"))
+        assertEquals("CERRADA", voided.read<String>("$.status"))
         assertEquals("ANULADO", voided.read<String>("$.payments[0].status"))
         assertEquals("Cuenta equivocada", voided.read<String>("$.payments[0].voidReason"))
         assertEquals(listOf("VOIDED"), c.query("SELECT status FROM journal_entry WHERE id = '$entry'") { it.getString(1) })
@@ -1084,6 +1477,488 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-050-01 waiting and paid batches in order, TC-PRL-050-04 filters and invalid query, TC-PRL-050-06 other tenant`() {
+        val c = Company()
+        val mixed = c.mixedRun()
+        // A draft of another period is no batch; once closed it waits, after the first run in number order.
+        val q1 = c.open("Q1", "2026-11")
+        c.import(q1, row("G-1", "2026-11-03", hours = 14_000)).andExpect(status().isCreated)
+        c.validate(q1).andExpect(status().isOk)
+        val second = c.prepare(q1).andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(
+            listOf(mixed),
+            c.payer
+                .get(batches)
+                .andExpect(status().isOk)
+                .read<List<String>>("$.items[*].runId"),
+        )
+        c.close(second)
+        val staff = c.staff(mixed)
+        val net =
+            c.hr
+                .get("$runs/$mixed")
+                .read<Int>("$.net")
+                .toLong()
+        val cheques = staff.getValue("G-2").second + staff.getValue("G-3").second
+
+        val waiting = c.payer.get(batches).andExpect(status().isOk)
+        assertEquals(listOf(second, mixed), waiting.read<List<String>>("$.items[*].runId"))
+        assertEquals(listOf("CERRADA", "CERRADA"), waiting.read<List<String>>("$.items[*].status"))
+        assertEquals(2, waiting.read<Int>("$.page.total"))
+        assertEquals(false, waiting.read<Boolean>("$.page.hasNext"))
+        assertEquals(listOf<Any?>(null, null), waiting.read<List<Any?>>("$.items[*].bankAccount"))
+        assertEquals(listOf<Any?>(null, null), waiting.read<List<Any?>>("$.items[*].entryNumber"))
+        assertEquals(listOf<Any?>(null, null), waiting.read<List<Any?>>("$.items[*].transferReference"))
+        assertEquals(listOf<Any?>(null, null), waiting.read<List<Any?>>("$.items[*].paymentDate"))
+        assertTrue(waiting.read<List<String>>("$.items[*].plEntryNumber").all { it.startsWith("PL-") })
+        assertEquals(listOf("2026-11-01", "2026-11-16"), waiting.read<List<String>>("$.items[*].period.start"))
+        // The forecast: the closed run with two employees paid by cheque (TC-PRL-050-02 follows the method).
+        assertEquals(2, waiting.read<Int>("$.items[1].chequeCount"))
+        assertEquals(cheques, waiting.read<Int>("$.items[1].chequeTotal").toLong())
+        assertEquals(2, waiting.read<Int>("$.items[1].transferCount"))
+        assertEquals(net - cheques, waiting.read<Int>("$.items[1].transferTotal").toLong())
+        // The period's run holds the same four employees, so the same two are paid by cheque; the split adds up to the net.
+        assertEquals(2, waiting.read<Int>("$.items[0].chequeCount"))
+        assertEquals(
+            waiting.read<Int>("$.items[0].netTotal"),
+            waiting.read<Int>("$.items[0].transferTotal") + waiting.read<Int>("$.items[0].chequeTotal"),
+        )
+
+        val bank = c.bank()
+        c.verifyBanks()
+        val chequeNumbers = listOf(staff.getValue("G-2").first to "004521", staff.getValue("G-3").first to "004522")
+        c.pay(mixed, bank, reference = "TRF-100", cheques = chequeNumbers).andExpect(status().isCreated)
+        val list = c.payer.get(batches).andExpect(status().isOk)
+        assertEquals(listOf("CERRADA", "PAGADA"), list.read<List<String>>("$.items[*].status"))
+        assertEquals(net, list.read<Int>("$.items[1].netTotal").toLong())
+        assertEquals(net - cheques, list.read<Int>("$.items[1].transferTotal").toLong())
+        assertEquals(cheques, list.read<Int>("$.items[1].chequeTotal").toLong())
+        assertEquals(2, list.read<Int>("$.items[1].chequeCount"))
+        assertEquals(2, list.read<Int>("$.items[1].transferCount"))
+        assertEquals(bank.toString(), list.read<String>("$.items[1].bankAccount.id"))
+        assertEquals("Cuenta 111020101", list.read<String>("$.items[1].bankAccount.name"))
+        assertEquals("TRF-100", list.read<String>("$.items[1].transferReference"))
+        assertEquals("2026-12-01", list.read<String>("$.items[1].paymentDate"))
+        assertTrue(list.read<String>("$.items[1].entryNumber").startsWith("EG-"))
+        assertTrue(list.read<String>("$.items[1].plEntryNumber").startsWith("PL-"))
+        // A later change of a file's method does not rewrite what was paid.
+        c.owner(
+            "UPDATE payroll_employee SET payment_method = 'TRANSFERENCIA', version = version + 1 " +
+                "WHERE id = '${staff.getValue("G-2").first}'",
+        )
+        assertEquals(2, c.payer.get(batches).read<Int>("$.items[1].chequeCount"))
+
+        // TC-PRL-050-04: the filters, the sort and the invalid queries.
+        assertEquals(listOf(mixed), c.payer.get(batches, "status" to "PAGADA").read<List<String>>("$.items[*].runId"))
+        assertEquals(listOf(second), c.payer.get(batches, "status" to "CERRADA").read<List<String>>("$.items[*].runId"))
+        assertEquals(2, c.payer.get(batches, "year" to "2026").read<Int>("$.page.total"))
+        assertEquals(0, c.payer.get(batches, "year" to "2025").read<Int>("$.page.total"))
+        assertEquals(2, c.payer.get(batches, "kind" to "ORDINARIA").read<Int>("$.page.total"))
+        assertEquals(0, c.payer.get(batches, "kind" to "AGUINALDO").read<Int>("$.page.total"))
+        assertEquals(listOf(mixed, second), c.payer.get(batches, "sort" to "number").read<List<String>>("$.items[*].runId"))
+        assertEquals(listOf(second, mixed), c.payer.get(batches, "sort" to "periodStart").read<List<String>>("$.items[*].runId"))
+        val firstPage = c.payer.get(batches, "size" to "1")
+        assertEquals(listOf(second), firstPage.read<List<String>>("$.items[*].runId"))
+        assertEquals(true, firstPage.read<Boolean>("$.page.hasNext"))
+        c.payer.get(batches, "sort" to "foo").expectError(400, "SORT_FIELD_INVALID")
+        c.payer.get(batches, "sort" to "netTotal").expectError(400, "SORT_FIELD_INVALID")
+        c.payer.get(batches, "status" to "BORRADOR").expectError(400, "QUERY_PARAM_INVALID")
+        c.payer.get(batches, "year" to "x").expectError(400, "QUERY_PARAM_INVALID")
+        c.payer.get(batches, "kind" to "X").expectError(400, "QUERY_PARAM_INVALID")
+
+        // TC-PRL-050-06: another company sees none of these rows.
+        assertEquals(0, Company().payer.get(batches).read<Int>("$.page.total"))
+    }
+
+    @Test
+    fun `TC-PRL-050-02 the split of a waiting run follows each employee's method, TC-PRL-050-03 a voided payment`() {
+        val c = Company()
+        val run = c.mixedRun()
+        val staff = c.staff(run)
+        val cheques = staff.getValue("G-2").second + staff.getValue("G-3").second
+        assertEquals(2, c.payer.get(batches).read<Int>("$.items[0].chequeCount"))
+        c.owner(
+            "UPDATE payroll_employee SET payment_method = 'TRANSFERENCIA', version = version + 1 " +
+                "WHERE id = '${staff.getValue("G-2").first}'",
+        )
+        val moved = c.payer.get(batches).andExpect(status().isOk)
+        assertEquals(1, moved.read<Int>("$.items[0].chequeCount"))
+        assertEquals(staff.getValue("G-3").second, moved.read<Int>("$.items[0].chequeTotal").toLong())
+        assertEquals(3, moved.read<Int>("$.items[0].transferCount"))
+        c.owner(
+            "UPDATE payroll_employee SET payment_method = 'CHEQUE', version = version + 1 WHERE id = '${staff.getValue("G-2").first}'",
+        )
+        assertEquals(
+            cheques,
+            c.payer
+                .get(batches)
+                .read<Int>("$.items[0].chequeTotal")
+                .toLong(),
+        )
+
+        // Paid, then the payment voided: the run is waiting again and holds no payment.
+        val bank = c.bank()
+        c.verifyBanks()
+        val given = listOf(staff.getValue("G-2").first to "7001", staff.getValue("G-3").first to "7002")
+        c.pay(run, bank, client = c.payerVoider, reference = "TRF-700", cheques = given).andExpect(status().isCreated)
+        assertEquals("PAGADA", c.payer.get(batches).read<String>("$.items[0].status"))
+        c.act(run, "payment/void", c.voider, """{"reason":"Cuenta equivocada"}""").andExpect(status().isOk)
+        val again = c.payer.get(batches).andExpect(status().isOk)
+        assertEquals("CERRADA", again.read<String>("$.items[0].status"))
+        assertEquals(null, again.read<String?>("$.items[0].bankAccount"))
+        assertEquals(null, again.read<String?>("$.items[0].transferReference"))
+        assertEquals(null, again.read<String?>("$.items[0].paymentDate"))
+        assertEquals(null, again.read<String?>("$.items[0].entryNumber"))
+        assertEquals(2, again.read<Int>("$.items[0].chequeCount"))
+    }
+
+    @Test
+    fun `TC-PRL-050-05 payroll pay or payroll read opens the batches, nothing else does`() {
+        val c = Company()
+        signedIn(c.tenant, PrlPermissions.PAY).get(batches).andExpect(status().isOk)
+        signedIn(c.tenant, PrlPermissions.READ).get(batches).andExpect(status().isOk)
+        signedIn(c.tenant, PrlPermissions.PREPARE, "customer.read").get(batches).expectError(403, "AUTH_FORBIDDEN")
+        client().get(batches).expectError(401, "AUTH_UNAUTHENTICATED")
+    }
+
+    /** The bank credit lines of [entry] on the ledger account [ledger], their amounts ascending. */
+    private fun Company.bankCredits(
+        entry: String,
+        ledger: String = "111020101",
+    ): List<Long> =
+        query(
+            "SELECT credit FROM journal_entry_line WHERE entry_id = '$entry' AND account_id = '${chart.getValue(ledger)}' AND credit > 0 " +
+                "ORDER BY credit",
+        ) { it.getLong(1) }
+
+    private fun csvRows(response: ResultActions): List<String> =
+        response
+            .andReturn()
+            .response.contentAsString
+            .trimStart(Char(0xFEFF))
+            .trim()
+            .split("\r\n")
+
+    @Test
+    fun `TC-PRL-026-04 a run paid by one transfer and a cheque for each employee paid by cheque, with its file and payslips`() {
+        val c = Company()
+        val run = c.mixedRun()
+        val bank = c.bank()
+        c.verifyBanks()
+        val staff = c.staff(run)
+        val net =
+            c.hr
+                .get("$runs/$run")
+                .read<Int>("$.net")
+                .toLong()
+        val transfer = staff.getValue("G-1").second + staff.getValue("G-4").second
+        val cheque2 = staff.getValue("G-2").second
+        val cheque3 = staff.getValue("G-3").second
+        assertEquals(net, transfer + cheque2 + cheque3)
+        // TC-PRL-019-03: each employee's method is in the run; TC-PRL-028-01: so it is on the payslips of a closed run, no cheque yet.
+        val before = c.hr.get("$runs/$run")
+        assertEquals(listOf("CHEQUE"), before.read<List<String>>("$.employees[?(@.employeeCode == 'G-2')].paymentMethod"))
+        assertEquals(listOf("TRANSFERENCIA"), before.read<List<String>>("$.employees[?(@.employeeCode == 'G-1')].paymentMethod"))
+        val slips = c.hr.get("$runs/$run/payslips").andExpect(status().isOk)
+        assertEquals(listOf("CHEQUE"), slips.read<List<String>>("$.payslips[?(@.employeeCode == 'G-3')].paymentMethod"))
+        assertEquals(listOf<String?>(null), slips.read<List<String?>>("$.payslips[?(@.employeeCode == 'G-3')].chequeNumber"))
+        c.payer.getWith("$runs/$run/payment/bank-file", mapOf("Accept" to "text/csv")).expectError(409, "PRL_RUN_STATUS_INVALID")
+
+        val cheques = listOf(staff.getValue("G-2").first to "004521", staff.getValue("G-3").first to "004522")
+        val paid = c.pay(run, bank, reference = "TRF-100", cheques = cheques).andExpect(status().isCreated)
+        assertEquals("PAGADA", paid.read<String>("$.status"))
+        assertEquals(net, paid.read<Int>("$.payments[0].amount").toLong())
+        assertEquals(transfer, paid.read<Int>("$.payments[0].transferAmount").toLong())
+        assertEquals("TRF-100", paid.read<String>("$.payments[0].transferReference"))
+        assertEquals(listOf("G-2", "G-3"), paid.read<List<String>>("$.payments[0].cheques[*].employeeCode"))
+        assertEquals(listOf("004521", "004522"), paid.read<List<String>>("$.payments[0].cheques[*].number"))
+        assertEquals(listOf(cheque2, cheque3), paid.read<List<Number>>("$.payments[0].cheques[*].amount").map { it.toLong() })
+        // The entry credits the bank with the transfer total and one line per cheque (BR-TRE-011); the debits are the run's net.
+        val entry = paid.read<String>("$.payments[0].entryId")
+        assertEquals(listOf(transfer, cheque2, cheque3).sorted(), c.bankCredits(entry))
+        assertEquals(
+            net,
+            c.query("SELECT sum(debit) FROM journal_entry_line WHERE entry_id = '$entry'") { it.getLong(1) }.single(),
+        )
+        val descriptions =
+            c.query(
+                "SELECT description FROM journal_entry_line WHERE entry_id = '$entry' AND credit > 0",
+            ) { it.getString(1) }
+        assertTrue(
+            descriptions.any { it.contains("004521") } &&
+                descriptions.any { it.contains("004522") } &&
+                descriptions.any { it.contains("TRF-100") },
+        )
+        val payment = paid.read<String>("$.payments[0].id")
+        assertEquals(
+            net,
+            c
+                .query(
+                    "SELECT transfer_amount + (SELECT sum(amount) FROM payroll_payment_cheque WHERE payment_id = '$payment') FROM payroll_payment WHERE id = '$payment'",
+                ) {
+                    it.getLong(1)
+                }.single(),
+        )
+        // The references are claimed on the bank account: the transfer's and each cheque's.
+        assertEquals(
+            listOf("CHEQUE" to 2L, "TRANSFERENCIA" to 1L),
+            c.query(
+                "SELECT voucher_kind, count(*) FROM bank_reference WHERE document_id = '$payment' AND document_type = 'PAYROLL_PAYMENT' " +
+                    "AND released_at IS NULL AND bank_account_id = '$bank' GROUP BY voucher_kind ORDER BY voucher_kind",
+            ) { it.getString(1) to it.getLong(2) },
+        )
+        val event = auditEvents(c.tenant, "payroll_payment.create").single()
+        assertTrue(event.after!!.contains("\"chequesCount\": 2") && event.after!!.contains("\"transferCount\": 2"), event.after)
+        assertTrue(
+            event.after!!.contains("\"transferTotal\": $transfer") && event.after!!.contains("\"chequesTotal\": ${cheque2 + cheque3}"),
+        )
+
+        // TC-PRL-027-01: the bank file holds the employees paid by transfer, its sum the transfer, the reference the transfer's.
+        val rows = csvRows(c.payer.getWith("$runs/$run/payment/bank-file", mapOf("Accept" to "text/csv")).andExpect(status().isOk))
+        assertEquals(3, rows.size)
+        assertTrue(rows.drop(1).all { it.endsWith(",\"TRF-100\"") }, rows.toString())
+        assertTrue(rows.none { it.contains("G-2") || it.contains("G-3") }, rows.toString())
+        assertTrue(rows.drop(1).any { it.contains("G-1") } && rows.drop(1).any { it.contains("G-4") }, rows.toString())
+        val amounts =
+            rows.drop(1).map { row ->
+                row
+                    .split(",")[3]
+                    .trim('"')
+                    .replace(".", "")
+                    .toLong()
+            }
+        assertEquals(transfer, amounts.sum())
+        // TC-PRL-028-02: the cheque's number on its employee's payslip only; a run not closed has no payslips.
+        val paidSlips = c.hr.get("$runs/$run/payslips").andExpect(status().isOk)
+        assertEquals(listOf("004521"), paidSlips.read<List<String>>("$.payslips[?(@.employeeCode == 'G-2')].chequeNumber"))
+        assertEquals(listOf("004522"), paidSlips.read<List<String>>("$.payslips[?(@.employeeCode == 'G-3')].chequeNumber"))
+        assertEquals(listOf<String?>(null), paidSlips.read<List<String?>>("$.payslips[?(@.employeeCode == 'G-1')].chequeNumber"))
+        assertEquals(listOf("TRANSFERENCIA"), paidSlips.read<List<String>>("$.payslips[?(@.employeeCode == 'G-4')].paymentMethod"))
+        // A later change of the file's method does not rewrite what the payment paid.
+        c.owner(
+            "UPDATE payroll_employee SET payment_method = 'TRANSFERENCIA', version = version + 1 " +
+                "WHERE id = '${staff.getValue("G-2").first}'",
+        )
+        assertEquals(
+            listOf("CHEQUE"),
+            c.hr.get("$runs/$run").read<List<String>>("$.employees[?(@.employeeCode == 'G-2')].paymentMethod"),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-026-05 the cheques must match, the references are checked and one in use is refused with nothing kept`() {
+        val c = Company()
+        val run = c.mixedRun()
+        val bank = c.bank()
+        c.verifyBanks()
+        val staff = c.staff(run)
+
+        fun file(code: String) = staff.getValue(code).first
+
+        val both = listOf(file("G-2") to "5001", file("G-3") to "5002")
+        // E6: a cheque missing, one for a transfer employee, a repeated employee, an employee outside the run.
+        c
+            .pay(run, bank, cheques = both.take(1))
+            .expectError(422, "PRL_CHEQUES_MISMATCH")
+            .andExpect(jsonPath("$.params.employees[0]").value("G-3"))
+        c
+            .pay(run, bank, cheques = both + (file("G-1") to "5003"))
+            .expectError(422, "PRL_CHEQUES_MISMATCH")
+            .andExpect(jsonPath("$.params.employees[0]").value("G-1"))
+        c
+            .pay(run, bank, cheques = both + (file("G-2") to "5004"))
+            .expectError(422, "PRL_CHEQUES_MISMATCH")
+            .andExpect(jsonPath("$.params.employees[0]").value("G-2"))
+        val stranger = UUID.randomUUID().toString()
+        c
+            .pay(run, bank, cheques = both + (stranger to "5005"))
+            .expectError(422, "PRL_CHEQUES_MISMATCH")
+            .andExpect(jsonPath("$.params.employees[0]").value(stranger))
+        c.pay(run, bank, cheques = emptyList()).expectError(422, "PRL_CHEQUES_MISMATCH")
+        // E3: a number of 21 digits or not digits, the same number twice (leading zeros do not tell them apart), a reference too short
+        // or missing while someone is paid by transfer.
+        c
+            .pay(run, bank, cheques = listOf(file("G-2") to "1".repeat(21), file("G-3") to "5002"))
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("cheques[0].number"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID_FORMAT"))
+        c
+            .pay(run, bank, cheques = listOf(file("G-2") to "5001", file("G-3") to "05001"))
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("cheques[1].number"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_UNIQUE"))
+        c
+            .pay(run, bank, reference = "TR", cheques = both)
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("transferReference"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("TOO_SHORT"))
+        c
+            .pay(run, bank, reference = null, cheques = both)
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("REQUIRED"))
+
+        // E8: a reference held by another live document of the account, the transfer's and then a cheque's (leading zeros ignored).
+        fun hold(
+            kind: String,
+            reference: String,
+            type: String,
+        ) = c.owner(
+            "INSERT INTO bank_reference (id, tenant_id, bank_account_id, voucher_kind, reference_key, document_type, document_id) " +
+                "VALUES ('${UUID.randomUUID()}', '${c.tenant}', '$bank', '$kind', bank_reference_key('$kind', '$reference'), '$type', " +
+                "'${UUID.randomUUID()}')",
+        )
+        hold("TRANSFERENCIA", "TRF-USED", "BANK_MOVEMENT")
+        c.pay(run, bank, reference = "trf-used", cheques = both).expectError(409, "TRE_REFERENCE_DUPLICATE")
+        hold("CHEQUE", "7001", "SUPPLIER_PAYMENT")
+        c
+            .pay(run, bank, reference = "TRF-NEW", cheques = listOf(file("G-2") to "5001", file("G-3") to "07001"))
+            .expectError(409, "TRE_REFERENCE_DUPLICATE")
+        // Nothing was written, and no reference stayed claimed: the transfer's claim of the last attempt went with its transaction.
+        assertEquals(0L, c.query("SELECT count(*) FROM payroll_payment") { it.getLong(1) }.single())
+        assertEquals(
+            0L,
+            c.query("SELECT count(*) FROM bank_reference WHERE document_type = 'PAYROLL_PAYMENT'") { it.getLong(1) }.single(),
+        )
+        assertEquals("CERRADA", c.hr.get("$runs/$run").read<String>("$.status"))
+        c.pay(run, bank, reference = "TRF-NEW", cheques = both).andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `TC-PRL-026-02 only the employees paid by transfer need verified bank details`() {
+        val c = Company()
+        val run = c.mixedRun()
+        val bank = c.bank()
+        val staff = c.staff(run)
+        val cheques = listOf(staff.getValue("G-2").first to "6001", staff.getValue("G-3").first to "6002")
+        // Nobody is verified: the two paid by transfer are named, the two paid by cheque are not.
+        val refused = c.pay(run, bank, cheques = cheques).expectError(422, "PRL_BANK_NOT_VERIFIED")
+        assertEquals(listOf("G-1", "G-4"), refused.read<List<String>>("$.params.employees"))
+        assertEquals(0L, c.query("SELECT count(*) FROM payroll_payment") { it.getLong(1) }.single())
+        // The database holds the same: a payment of the run is refused behind the service while the transfer employees are unverified.
+        assertTrue(c.refusedWith(c.insertPayment(run, bank, "2026-12-01"))!!.contains("have no verified bank details"))
+        c.verifyBanks()
+        c.pay(run, bank, cheques = cheques).andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `TC-PRL-026-09 a run of employees all paid by cheque has no transfer, no reference and needs no bank details`() {
+        val c = Company()
+        c.file("G-1", method = "CHEQUE")
+        val period = c.open("Q2", "2026-11")
+        c.import(period, row("G-1", "2026-11-17", hours = 14_000)).andExpect(status().isCreated)
+        c.validate(period).andExpect(status().isOk)
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        c.close(run)
+        val bank = c.bank()
+        val staff = c.staff(run)
+        val net = staff.getValue("G-1").second
+        val cheque = listOf(staff.getValue("G-1").first to "000123")
+        // No reference when nobody is paid by transfer; the cheque is required.
+        c
+            .pay(run, bank, cheques = cheque)
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("transferReference"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_ALLOWED_VALUE"))
+        c.pay(run, bank, reference = null).expectError(422, "PRL_CHEQUES_MISMATCH")
+        val paid = c.pay(run, bank, reference = null, cheques = cheque).andExpect(status().isCreated)
+        assertEquals(0, paid.read<Int>("$.payments[0].transferAmount"))
+        assertEquals(null, paid.read<String?>("$.payments[0].transferReference"))
+        assertEquals(listOf(net), c.bankCredits(paid.read("$.payments[0].entryId")))
+        assertEquals(
+            listOf("CHEQUE" to 1L),
+            c.query("SELECT voucher_kind, count(*) FROM bank_reference WHERE document_type = 'PAYROLL_PAYMENT' GROUP BY voucher_kind") {
+                it.getString(1) to it.getLong(2)
+            },
+        )
+        // TC-PRL-027-02: a run paid only by cheque gives the header row alone.
+        val rows = csvRows(c.payer.getWith("$runs/$run/payment/bank-file", mapOf("Accept" to "text/csv")).andExpect(status().isOk))
+        assertEquals(listOf("\"Cuenta\",\"Tipo de cuenta\",\"Nombre\",\"Monto\",\"Referencia\""), rows)
+        assertEquals(
+            "000123",
+            c.hr
+                .get("$runs/$run/payslips")
+                .read<String>("$.payslips[0].chequeNumber"),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-029-02 a voided payment frees its transfer reference and keeps its cheque numbers`() {
+        val c = Company()
+        val run = c.mixedRun()
+        val bank = c.bank()
+        c.verifyBanks()
+        val staff = c.staff(run)
+        val cheques = listOf(staff.getValue("G-2").first to "8001", staff.getValue("G-3").first to "8002")
+        val paid = c.pay(run, bank, client = c.payerVoider, reference = "TRF-900", cheques = cheques).andExpect(status().isCreated)
+        val payment = paid.read<String>("$.payments[0].id")
+
+        fun live(kind: String) =
+            c
+                .query(
+                    "SELECT count(*) FROM bank_reference WHERE document_id = '$payment' AND voucher_kind = '$kind' AND released_at IS NULL",
+                ) { it.getLong(1) }
+                .single()
+        assertEquals(1L, live("TRANSFERENCIA"))
+        assertEquals(2L, live("CHEQUE"))
+        c.act(run, "payment/void", c.voider, """{"reason":"Cuenta equivocada"}""").andExpect(status().isOk)
+        assertEquals(0L, live("TRANSFERENCIA"))
+        assertEquals(2L, live("CHEQUE"))
+        // The same cheque numbers are not typed again, new ones are; the transfer's reference is free for the next payment.
+        c.pay(run, bank, reference = "TRF-900", cheques = cheques).expectError(409, "TRE_REFERENCE_DUPLICATE")
+        val again =
+            c
+                .pay(
+                    run,
+                    bank,
+                    reference = "TRF-900",
+                    cheques =
+                        listOf(
+                            staff.getValue("G-2").first to "8003",
+                            staff.getValue("G-3").first to "8004",
+                        ),
+                ).andExpect(status().isCreated)
+        assertEquals(listOf("ANULADO", "PAGADO"), again.read<List<String>>("$.payments[*].status"))
+        assertEquals(listOf("8001", "8002"), again.read<List<String>>("$.payments[0].cheques[*].number"))
+        assertEquals(listOf("8003", "8004"), again.read<List<String>>("$.payments[1].cheques[*].number"))
+    }
+
+    @Test
+    fun `TC-PRL-019-03 the run shows the last return's reason after it is sent again, and each employee's method`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(null, c.hr.get("$runs/$run").read<String?>("$.returnReason"))
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "reject", c.reviewer, """{"reason":"Revisar las horas"}""").andExpect(status().isOk)
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        c.approve(run)
+        c.closeAs(run, c.closer).andExpect(status().isOk)
+        val closed = c.hr.get("$runs/$run").andExpect(status().isOk)
+        assertEquals("Revisar las horas", closed.read<String>("$.returnReason"))
+        assertEquals("CERRADA", closed.read<String>("$.status"))
+        assertEquals(listOf("TRANSFERENCIA"), closed.read<List<String>>("$.employees[*].paymentMethod"))
+        assertNotNull(closed.read<String>("$.reviewedBy"))
+        assertNotNull(closed.read<String>("$.approvedBy"))
+        assertNotNull(closed.read<String>("$.closedBy"))
+        assertNotNull(closed.read<String>("$.entryNumber"))
+    }
+
+    @Test
+    fun `TC-PRL-026-07 an approved run is not paid and another company's run is not found`() {
+        val a = Company()
+        val period = a.guardPeriod()
+        val run = a.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        a.approve(run)
+        val bank = a.bank()
+        a.verifyBanks()
+        assertEquals("APROBADA", a.hr.get("$runs/$run").read<String>("$.status"))
+        a.pay(run, bank).expectError(409, "PRL_RUN_STATUS_INVALID").andExpect(jsonPath("$.params.status").value("APROBADA"))
+        val b = Company()
+        b.pay(run, b.bank()).andExpect(status().isNotFound)
+        assertEquals(0L, a.query("SELECT count(*) FROM payroll_payment") { it.getLong(1) }.single())
+    }
+
+    @Test
     fun `TC-PRL-026-03 the database keeps every guard of the payment, for every writer`() {
         val c = Company()
         val period = c.guardPeriod()
@@ -1091,9 +1966,10 @@ class PayrollRunApiTest : AbstractApiTest() {
         val bank = c.bank()
         c.verifyBanks()
         // A payment of a run that is not approved is refused (a draft here).
-        assertTrue(c.refusedWith(c.insertPayment(run, bank, "2026-12-01"))!!.contains("on an APROBADA run"))
-        c.act(run, "submit", c.hr).andExpect(status().isOk)
-        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        assertTrue(c.refusedWith(c.insertPayment(run, bank, "2026-12-01"))!!.contains("on a CERRADA run"))
+        c.approve(run)
+        assertTrue(c.refusedWith(c.insertPayment(run, bank, "2026-12-01"))!!.contains("on a CERRADA run"))
+        c.closeAs(run, c.closer).andExpect(status().isOk)
         val net = c.hr.get("$runs/$run").read<Int>("$.net")
         assertTrue(c.refusedWith(c.insertPayment(run, bank, "2026-12-01", amount = net - 1))!!.contains("the run's whole net"))
         assertTrue(c.refusedWith(c.insertPayment(run, bank, "2026-11-29"))!!.contains("on or after its period's end"))
@@ -1123,8 +1999,8 @@ class PayrollRunApiTest : AbstractApiTest() {
         val entry = c.query("SELECT entry_id::text FROM payroll_payment WHERE id = '$payment'") { it.getString(1) }.single()
         assertTrue(
             c
-                .refusedWith("UPDATE payroll_run SET status = 'APROBADA', version = version + 1 WHERE id = '$run'")!!
-                .contains("back to APROBADA only with its payment voided"),
+                .refusedWith("UPDATE payroll_run SET status = 'CERRADA', version = version + 1 WHERE id = '$run'")!!
+                .contains("back to CERRADA only with its payment voided"),
         )
         assertTrue(
             c.refusedWith("UPDATE payroll_payment SET amount = 1, version = version + 1 WHERE id = '$payment'")!!.contains("never change"),
@@ -1158,14 +2034,12 @@ class PayrollRunApiTest : AbstractApiTest() {
             tampered("UPDATE payroll_payment SET payment_date = payment_date + 1 WHERE id = '$payment'")
                 .contains("its entry must be its own EG"),
         )
-        assertTrue(
-            tampered("UPDATE payroll_payment SET bank_account_id = '${c.bank("111020102")}' WHERE id = '$payment'")
-                .contains("one credit on the bank account's ledger account"),
-        )
+        tampered("UPDATE payroll_payment SET bank_account_id = '${c.bank("111020102")}' WHERE id = '$payment'")
+            .let { assertTrue(it.contains("on the bank account"), it) }
         assertTrue(
             tampered(
                 "UPDATE payroll_payment SET $voidSet WHERE id = '$payment'; " +
-                    "UPDATE payroll_run SET status = 'APROBADA', version = version + 1 WHERE id = '$run'",
+                    "UPDATE payroll_run SET status = 'CERRADA', version = version + 1 WHERE id = '$run'",
             ).contains("posted while the payment stands and voided once annulled"),
         )
         // The payment and its entry voided together while the run stays PAGADA: the payment's check reaches the run's side too.
@@ -1181,7 +2055,7 @@ class PayrollRunApiTest : AbstractApiTest() {
             c
                 .refusedWith(
                     "ALTER TABLE payroll_run DISABLE TRIGGER payroll_run_guard_tg; " +
-                        "UPDATE payroll_run SET status = 'APROBADA', version = version + 1 WHERE id = '$run'; " +
+                        "UPDATE payroll_run SET status = 'CERRADA', version = version + 1 WHERE id = '$run'; " +
                         "SET CONSTRAINTS ALL IMMEDIATE; " +
                         "ALTER TABLE payroll_run ENABLE TRIGGER payroll_run_guard_tg",
                 )!!
@@ -1222,13 +2096,12 @@ class PayrollRunApiTest : AbstractApiTest() {
             key(),
         )
 
-    /** The approved ordinary run of a monthly period (its accruals are the provisions the benefit draws on). */
+    /** The closed ordinary run of a monthly period (its accruals are the provisions the benefit draws on). */
     private fun Company.refusal(sql: String): String = checkNotNull(refusedWith(sql)) { "not refused: $sql" }
 
     private fun Company.approveOrdinary(period: String): String {
         val run = prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
-        act(run, "submit", hr).andExpect(status().isOk)
-        act(run, "approve", approver).andExpect(status().isOk)
+        close(run)
         return run
     }
 
@@ -1239,20 +2112,20 @@ class PayrollRunApiTest : AbstractApiTest() {
         val period = c.open("MES", "2026-11")
         c.validate(period).andExpect(status().isOk)
         c.approveOrdinary(period)
-        // Hired on 1 February 2026: 303 days of 365 of the salary 400 228 is 332 244; the November accrual of 8.33 % (33 339) is the
+        // Hired on 1 February 2026: 303 days of 365 of the salary 400 228 is 332 244; the November accrual of 1/12 (33 352) is the
         // provision the employee holds, so the shortfall booked to the expense is 298 905.
         val created = c.benefit(period, "AGUINALDO").andExpect(status().isCreated)
         assertEquals("FULL", created.read<String>("$.aguinaldoPart"))
         assertEquals("AGUINALDO", created.read<String>("$.kind"))
         val concepts = created.concepts("A-1")
         assertEquals(332_244, concepts["AGUINALDO_PAGO"])
-        assertEquals(298_905, concepts["PROVISION_AGUINALDO"])
+        assertEquals(298_892, concepts["PROVISION_AGUINALDO"])
         assertEquals(setOf("AGUINALDO_PAGO", "PROVISION_AGUINALDO"), concepts.keys)
         assertEquals(332_244, created.read<Int>("$.gross"))
         assertEquals(0, created.read<Int>("$.deductions"))
         assertEquals(332_244, created.read<Int>("$.net"))
         assertEquals(0, created.read<Int>("$.employerCost"))
-        assertEquals(298_905, created.read<Int>("$.provisions"))
+        assertEquals(298_892, created.read<Int>("$.provisions"))
         // The exemption's parameter is provisional until the reviewer signs it.
         assertTrue(created.read<List<String>>("$.pendingKeys").contains("AGUINALDO_BONO14_EXENTO_PCT"))
         val run = created.read<String>("$.id")
@@ -1264,19 +2137,19 @@ class PayrollRunApiTest : AbstractApiTest() {
             key: String,
         ) = preview.filter { it["role"] == role }.sumOf { (it[key] as Number).toLong() }
         assertEquals(332_244, side("PROVISION_AGUINALDO", "debit"))
-        assertEquals(298_905, side("PAYROLL_AGUINALDO", "debit"))
-        assertEquals(298_905, side("PROVISION_AGUINALDO", "credit"))
+        assertEquals(298_892, side("PAYROLL_AGUINALDO", "debit"))
+        assertEquals(298_892, side("PROVISION_AGUINALDO", "credit"))
         assertEquals(332_244, side("SALARIES_PAYABLE", "credit"))
-        assertEquals(631_149, preview.sumOf { (it["debit"] as Number).toLong() })
+        assertEquals(631_136, preview.sumOf { (it["debit"] as Number).toLong() })
         assertEquals(preview.sumOf { (it["debit"] as Number).toLong() }, preview.sumOf { (it["credit"] as Number).toLong() })
         // Nobody is paid twice: the employee holds a live payment, so a second whole run has no one to pay.
         c.benefit(period, "AGUINALDO").expectError(422, "PRL_RUN_EMPTY")
         // Three people, as any run; the entry holds the preview's lines.
-        c.act(run, "submit", c.hr).andExpect(status().isOk)
-        val approved = c.act(run, "approve", c.approver).andExpect(status().isOk)
-        assertEquals("APROBADA", approved.read<String>("$.status"))
+        c.approve(run)
+        val approved = c.closeAs(run, c.closer).andExpect(status().isOk)
+        assertEquals("CERRADA", approved.read<String>("$.status"))
         val entry = approved.read<String>("$.entryId")
-        assertEquals(631_149L, c.query("SELECT total FROM journal_entry WHERE id = '$entry'") { it.getLong(1) }.single())
+        assertEquals(631_136L, c.query("SELECT total FROM journal_entry WHERE id = '$entry'") { it.getLong(1) }.single())
         assertEquals(
             332_244L,
             c
@@ -1287,6 +2160,7 @@ class PayrollRunApiTest : AbstractApiTest() {
                 .single(),
         )
         assertEquals(2, auditEvents(c.tenant, "payroll_run.approve").size)
+        assertEquals(2, auditEvents(c.tenant, "payroll_run.close").size)
         // Paid through the same payment: the whole net, from a bank account.
         c.verifyBanks()
         val paid = c.pay(run, c.bank()).andExpect(status().isCreated)
@@ -1301,8 +2175,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         val period = c.open("MES", "2026-11")
         c.validate(period).andExpect(status().isOk)
         val run = c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id")
-        c.act(run, "submit", c.hr).andExpect(status().isOk)
-        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.approve(run)
         c.act(run, "void", c.hr, """{"reason":"Error"}""").expectError(403, "AUTH_FORBIDDEN")
         val voided = c.act(run, "void", c.voider, """{"reason":"Error de monto"}""").andExpect(status().isOk)
         assertEquals("ANULADA", voided.read<String>("$.status"))
@@ -1320,7 +2193,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         )
 
     @Test
-    fun `TC-PRL-017-06 an aguinaldo approved after its month closed posts today with its date kept, is paid and voided`() {
+    fun `TC-PRL-017-06 an aguinaldo closed after its month closed posts today with its date kept, is paid and voided`() {
         val c = Company()
         c.file("A-1", admin = true)
         val period = c.open("MES", "2026-11")
@@ -1328,9 +2201,11 @@ class PayrollRunApiTest : AbstractApiTest() {
         val run = c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id")
         c.act(run, "submit", c.hr).andExpect(status().isOk)
         c.closeNovember()
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
         // BR-JRN-018: the entry keeps the document's date, 30 November, and posts on a later day in an open month.
-        val approved = c.act(run, "approve", c.approver).andExpect(status().isOk)
-        assertEquals("APROBADA", approved.read<String>("$.status"))
+        val approved = c.closeAs(run, c.closer).andExpect(status().isOk)
+        assertEquals("CERRADA", approved.read<String>("$.status"))
         val entry = approved.read<String>("$.entryId")
         val dates =
             c
@@ -1345,7 +2220,7 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-017-06 an aguinaldo approved after its month closed is paid as any run`() {
+    fun `TC-PRL-017-06 an aguinaldo closed after its month closed is paid as any run`() {
         val c = Company()
         c.file("A-1", admin = true)
         val period = c.open("MES", "2026-11")
@@ -1353,7 +2228,9 @@ class PayrollRunApiTest : AbstractApiTest() {
         val run = c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id")
         c.act(run, "submit", c.hr).andExpect(status().isOk)
         c.closeNovember()
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
         c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.closeAs(run, c.closer).andExpect(status().isOk)
         c.verifyBanks()
         val paid = c.pay(run, c.bank()).andExpect(status().isCreated)
         assertEquals("PAGADA", paid.read<String>("$.status"))
@@ -1392,8 +2269,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(1, rest.read<Int>("$.employeeCount"))
         assertEquals(null, rest.concepts("A-1")["AGUINALDO_PAGO"])
         assertTrue((rest.concepts("A-2")["AGUINALDO_PAGO"] ?: 0) > 0)
-        c.act(firstRun, "submit", c.hr).andExpect(status().isOk)
-        c.act(firstRun, "approve", c.approver).andExpect(status().isOk)
+        c.close(firstRun)
         val second = c.benefit(period, "AGUINALDO", part = "SECOND_HALF", employees = listOf(file)).andExpect(status().isCreated)
         assertEquals(166_122, second.concepts("A-1")["AGUINALDO_PAGO"])
         // Recomputed, the draft keeps its employees and its half.
@@ -1429,8 +2305,8 @@ class PayrollRunApiTest : AbstractApiTest() {
             null,
             c.query("SELECT aguinaldo_part FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single(),
         )
-        c.act(run, "submit", c.hr).andExpect(status().isOk)
-        val approved = c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.approve(run)
+        val approved = c.closeAs(run, c.closer).andExpect(status().isOk)
         val entry = approved.read<String>("$.entryId")
         assertEquals(
             164_477L,
@@ -1556,8 +2432,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         c.validate(period).andExpect(status().isOk)
         val first = c.benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(file)).andExpect(status().isCreated)
         val firstRun = first.read<String>("$.id")
-        c.act(firstRun, "submit", c.hr).andExpect(status().isOk)
-        c.act(firstRun, "approve", c.approver).andExpect(status().isOk)
+        c.close(firstRun)
         c.benefit(period, "AGUINALDO", part = "SECOND_HALF", employees = listOf(file)).andExpect(status().isCreated)
         // The first half annulled behind the application's back: the proof of the first half's own row refuses it.
         val refused =

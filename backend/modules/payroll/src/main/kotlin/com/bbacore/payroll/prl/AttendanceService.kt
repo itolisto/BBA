@@ -204,11 +204,14 @@ internal class AttendanceService(
         return issues
     }
 
-    /** BR-PRL-021: a `QUINCENAL` file is paid in `Q1` and `Q2`, a `MENSUAL` one in `MES`; its rows and novedades go there. */
+    /**
+     * BR-PRL-021: a `QUINCENAL` file is paid in `Q1` and `Q2`, a `MENSUAL` one in `MES`; its rows and novedades go there. A
+     * `MENSUAL_ANTICIPO` file (T-PRL P2) is paid its advance in `Q1`, which reads no novelty, and the month in `MES`: its rows go to `MES`.
+     */
     private fun paysIn(
         file: FileRow,
         period: PayrollPeriodService.Stored,
-    ): Boolean = (file.frequency == PayFrequency.MENSUAL.name) == (period.kind == PayrollPeriodKind.MES)
+    ): Boolean = (file.frequency != PayFrequency.QUINCENAL.name) == (period.kind == PayrollPeriodKind.MES)
 
     private fun postInForce(
         line: ContractLineRef,

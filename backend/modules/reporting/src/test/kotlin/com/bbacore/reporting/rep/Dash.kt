@@ -173,8 +173,10 @@ internal object Profiles {
             "payment.approve",
             "payment.read",
             "payroll.approve",
+            "payroll.close",
             "payroll.pay",
             "payroll.read",
+            "payroll.review",
             "payroll.validate",
             "period.close",
             "period.read",
@@ -273,11 +275,15 @@ internal class Dash(
         debit: String,
         credit: String,
         amount: Long,
+        costCenter: UUID? = null,
+        businessLine: UUID? = null,
     ): UUID {
+        val dimensions =
+            (costCenter?.let { ""","costCenterId":"$it"""" } ?: "") + (businessLine?.let { ""","businessLineId":"$it"""" } ?: "")
         val body =
             """{"date":"$date","concept":"Asiento de prueba","reference":null,"lines":[""" +
-                """{"accountId":"${id(debit)}","description":null,"debit":$amount,"credit":0},""" +
-                """{"accountId":"${id(credit)}","description":null,"debit":0,"credit":$amount}]}"""
+                """{"accountId":"${id(debit)}","description":null,"debit":$amount,"credit":0$dimensions},""" +
+                """{"accountId":"${id(credit)}","description":null,"debit":0,"credit":$amount$dimensions}]}"""
         return UUID.fromString(
             JsonPath.read(poster.post("/api/v1/journal-entries", body, key()).andExpect(status().isCreated).body(), "$.id"),
         )

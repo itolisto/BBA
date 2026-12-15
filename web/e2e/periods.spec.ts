@@ -225,8 +225,8 @@ test.describe('UC-PER-006 The close checks of a period', () => {
       await page.locator(`tr[data-period="${month}"]`).getByRole('button', { name: 'Ver las verificaciones del período' }).click();
       const rows = dialog(page).getByTestId('period-checks').locator('tbody tr');
       // Every check the modules answer, each with its state in words: six since slice 13a, seven with the depreciation's
-      // (19a stage 5, built at 13a's merge), eight with the deposits in transit (slice 14e, a warning: "Aviso"), ten with payroll's two (slice 20d: the periods without an approved
-      // run, blocking, and the approved runs unpaid, a warning), and eleven in December: since slice 22 the year's closing entry
+      // (19a stage 5, built at 13a's merge), eight with the deposits in transit (slice 14e, a warning: "Aviso"), ten with payroll's two (slice 20d, T-PRL P1: the periods without a closed
+      // run, blocking, and the closed runs unpaid, a warning; the checks read `CERRADA` and `PAGADA`, an authorized run has no entry yet), and eleven in December: since slice 22 the year's closing entry
       // (`PER_YEAR_CLOSE_MISSING`, BR-PER-012, blocking from 31 December) is a check of December alone.
       await expect(rows).toHaveCount(month === 12 ? 11 : 10);
       for (const state of await rows.locator('bba-status-tag').allTextContents()) {

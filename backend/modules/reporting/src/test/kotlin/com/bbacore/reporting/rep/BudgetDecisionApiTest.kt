@@ -105,7 +105,7 @@ class BudgetDecisionApiTest : BudgetApiBase() {
             .submitted(u, c.pastDraft(u))
             .andExpect(status().isUnprocessableContent)
             .andExpect(jsonPath("$.code").value("REP_BUDGET_YEAR_INVALID"))
-            .andExpect(jsonPath("$.params.year").value(2025))
+            .andExpect(jsonPath("$.params.year").value(2022))
         val next = c.draft(u, SALES to 1_200, year = YEAR + 1)
         c.submitted(u, next).ok()
         c
@@ -288,18 +288,18 @@ class BudgetDecisionApiTest : BudgetApiBase() {
         c.submitted(u, draft).ok()
         c.approved(a, draft).ok()
 
-        // A version of the past year in approval (written as the owner: the application creates only 2026 and 2027).
+        // A version of the past year in approval (written as the owner: the application creates only 2023 to 2031).
         val past = c.pastDraft(u)
         c.owner(
-            "INSERT INTO budget_line (tenant_id, version_id, account_id, annual, ${(1..12).joinToString { "m%02d".format(it) }}) " +
-                "VALUES ('${c.tenant}', '$past', '${c.account(SALES)}', 1200, ${List(12) { 100 }.joinToString()})",
+            "INSERT INTO budget_line (tenant_id, version_id, account_id, ${(1..12).joinToString { "m%02d".format(it) }}) " +
+                "VALUES ('${c.tenant}', '$past', '${c.account(SALES)}', ${List(12) { 100 }.joinToString()})",
         )
         c.submit(past)
         c
             .approved(a, past)
             .andExpect(status().isUnprocessableContent)
             .andExpect(jsonPath("$.code").value("REP_BUDGET_YEAR_INVALID"))
-            .andExpect(jsonPath("$.params.year").value(2025))
+            .andExpect(jsonPath("$.params.year").value(2022))
 
         // A modification whose February closed after its submission.
         val v2 = c.create(u, reason = "Cambio de febrero")

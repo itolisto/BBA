@@ -1,8 +1,8 @@
-### UC-PRL-025: Void an approved, unpaid run
+### UC-PRL-025: Void an approved or closed, unpaid run
 
-**Goal:** Gerencia undoes an approved run before it is paid.
+**Goal:** Gerencia undoes an approved or closed run before it is paid.
 
-**Description:** Slice 20d. While `APROBADA` and unpaid, by a holder of `payroll.void` other than its preparer (BR-APR-007), with a reason: `Postings.voidFor` reverses its entry (BR-JRN-019), and from 20f its store deductions are released. The run turns `ANULADA`; the period may be prepared again.
+**Description:** Slice 20d, revised by T-PRL P1 (R-39; built 2026-12-14). While `APROBADA` or `CERRADA` and unpaid, by a holder of `payroll.void` who is neither the run's closer (the recorder of its entry, BR-APR-007) nor its preparer, with a reason. A `CERRADA` run: `Postings.voidFor` reverses its entry (BR-JRN-019), and from 20f its store deductions are released. An `APROBADA` run has no entry yet and applied no deduction, so its void **skips the reversal**: only the status changes. The run turns `ANULADA` (a closed run keeps its entry and the reversal; an approved one has none); the period may be prepared again. The closer is barred through `refuseVoidByAuthor` on the entry's recorder; the preparer by the run's own stamp.
 
 | Field | Value |
 |---|---|
@@ -11,16 +11,18 @@
 
 **Preconditions:** Permission `payroll.void`.
 
-**Postconditions (Success):** The run `ANULADA`; its entry reversed; an `audit_event` `payroll_run.void` (WARNING).
+**Postconditions (Success):** The run `ANULADA`; its entry reversed when it was `CERRADA`; an `audit_event` `payroll_run.void` (WARNING) with the status it came from.
 
-**Rules:** BR-PRL-032
+**Rules:** BR-PRL-032, BR-APR-007
+
+**Implementation Status:** Built (slice 20d, revised by T-PRL P1 on 2026-12-14): an `APROBADA` run is voided with no entry, a `CERRADA` one reverses its entry and releases its deductions; the preparer is barred, and the closer from a `CERRADA` run. `PayrollRunService.void`; TC-PRL-025-01, TC-PRL-025-02, TC-PRL-025-03, TC-PRL-032-05. Web built (T-PRL P1 stage 3, 2026-12-15): "Anular" for `payroll.void` on an `APROBADA` or `CERRADA` run, with a reason.
 
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/void` with `If-Match` and `{reason}` |
-| 2 | System | Locks the period, then the run; checks; reverses the entry; updates the run |
+| 2 | System | Locks the period, then the run; checks; reverses the entry of a `CERRADA` run (an `APROBADA` run has none); updates the run |
 | 3 | System | `200` |
 
 #### Error Flows
@@ -31,13 +33,13 @@
 |---|---|---|
 | 1 | System | `403` |
 
-**E2: The preparer voids** (at Step 2) `JRN_VOID_BY_AUTHOR` (BR-PRL-032)
+**E2: The closer or the preparer voids** (at Step 2) `JRN_VOID_BY_AUTHOR` (BR-PRL-032, BR-APR-007)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `403` |
+| 1 | System | `422` (the registry's status), an administrator included: the closer of a `CERRADA` run, the preparer of either |
 
-**E3: Paid, not approved** (at Step 2) `PRL_RUN_PAID`, `PRL_RUN_STATUS_INVALID` (BR-PRL-032)
+**E3: Paid, not approved or closed** (at Step 2) `PRL_RUN_PAID`, `PRL_RUN_STATUS_INVALID` (BR-PRL-032)
 
 | Step | Actor/System | Action |
 |---|---|---|
@@ -53,13 +55,14 @@
 
 `POST /api/v1/payroll/runs/{id}/void`: synchronous. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `JRN_VOID_BY_AUTHOR` (403), `PRL_RUN_PAID` (409), `PRL_RUN_STATUS_INVALID` (409), `PRL_BENEFIT_HALF_IN_USE` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `JRN_VOID_BY_AUTHOR` (422), `PRL_RUN_PAID` (409), `PRL_RUN_STATUS_INVALID` (409), `PRL_BENEFIT_HALF_IN_USE` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
 #### Test Cases
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PRL-025-01 | Voided | An approved run | Void by another person | `200` | The entry reversed | api |
-| TC-PRL-025-02 | Refused | The preparer; a paid run (the paid half is slice 20e's, once a run can be paid) | Void each | `403`, `409` | | api |
+| TC-PRL-025-01 | Voided, closed | A closed run | Void by a person who is neither its closer nor its preparer | `200` | `ANULADA`; the entry reversed; the deductions released | api |
+| TC-PRL-025-02 | Refused | The preparer; the closer of a closed run; a paid run; a run `VALIDADA` | Void each | `422`, `422`, `409`, `409` | `JRN_VOID_BY_AUTHOR` twice; `PRL_RUN_PAID`; `PRL_RUN_STATUS_INVALID` | api |
+| TC-PRL-025-03 | Voided, approved | An approved run (no entry) | Void by another person | `200` | `ANULADA`; no reversal, no entry | api |
 
 ---
