@@ -28,7 +28,7 @@ No CLAUDE.md file records what was built.
 
 ## Slices since parity
 
-(none yet)
+- Registration V270 (2026-12-14, `V20261214000000__reg_v270_codes`): the three V270 tracks' shared closed lists widened once (3 approval subjects, 4 system roles, 1 journal document, 3 bank-reference kinds); ADR-0017 amendments 19 to 22; PAYROLL stays at one step until T-PRL P1.
 
 ## History until 0.231.0 (verbatim from the root CLAUDE.md "Phase" paragraph, 2026-12-12)
 
