@@ -182,8 +182,9 @@ internal class PayrollPaymentService(
                     type = ENTRY_TYPE,
                     date = request.date,
                     concept =
-                        (if (advance) "Pago de anticipo ${run.number} · ${run.periodMonth}" else "Pago de planilla ${run.number} · ${run.periodMonth}")
-                            .take(MAX_CONCEPT),
+                        (if (advance) "Pago de anticipo" else "Pago de planilla") +
+                            " ${run.number} · ${run.periodMonth}"
+                                .take(MAX_CONCEPT),
                     reference = run.number,
                     lines =
                         groups.map { group ->

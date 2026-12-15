@@ -138,8 +138,10 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
             return hr
                 .post(
                     files,
-                    """{"employeeId":"$partner","employeeCode":"$code","scheme":"SALARIO_FIJO","frequency":"$frequency","restWeekday":7,""" +
-                        """"position":"Puesto demo","hireDate":"$hire","workCentre":"CE1","activity":"NO_AGRICOLA","branchId":"$branch"$dims,""" +
+                    """{"employeeId":"$partner","employeeCode":"$code","scheme":"SALARIO_FIJO",""" +
+                        """"frequency":"$frequency","restWeekday":7,""" +
+                        """"position":"Puesto demo","hireDate":"$hire","workCentre":"CE1","activity":"NO_AGRICOLA",""" +
+                        """"branchId":"$branch"$dims,""" +
                         """"monthlySalary":$salary}""",
                     key(),
                 ).andExpect(status().isCreated)
@@ -483,10 +485,11 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
             period: String,
             kind: String,
             frequency: String,
-        ) =
-            "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, frequency, status, prepared_by, gross, deductions, net, " +
-                "employer_cost, provisions, employee_count, line_count, created_by, updated_by) SELECT '${UUID.randomUUID()}', tenant_id, 'NOM-2026-9' || lpad((random() * 99999)::int::text, 5, '0'), id, end_date, '$kind', " +
-                "'$frequency', 'BORRADOR', '${UUID.randomUUID()}', 0, 0, 0, 0, 0, 0, 0, '${UUID.randomUUID()}', '${UUID.randomUUID()}' FROM payroll_period WHERE id = '$period'"
+        ) = "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, frequency, status, " +
+            "prepared_by, gross, deductions, net, " +
+            "employer_cost, provisions, employee_count, line_count, created_by, updated_by) SELECT " +
+            "'${UUID.randomUUID()}', tenant_id, 'NOM-2026-9' || lpad((random() * 99999)::int::text, 5, '0'), id, end_date, '$kind', " +
+            "'$frequency', 'BORRADOR', '${UUID.randomUUID()}', 0, 0, 0, 0, 0, 0, 0, '${UUID.randomUUID()}', '${UUID.randomUUID()}' FROM payroll_period WHERE id = '$period'"
         c
             .refusedWith(
                 insert(month, "ANTICIPO", "MENSUAL_ANTICIPO"),
@@ -726,7 +729,8 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         // The run back to approved while a live settlement nets it: refused by the guard, the payment's void having come first.
         val refused =
             c.refusedWith(
-                "UPDATE payroll_payment SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = '${UUID.randomUUID()}', " +
+                "UPDATE payroll_payment SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = " +
+                    "'${UUID.randomUUID()}', " +
                     "version = version + 1 WHERE run_id = '$advance'; " +
                     "UPDATE payroll_run SET status = 'APROBADA', version = version + 1 WHERE id = '$advance'",
             )
@@ -735,7 +739,8 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         c.act(settlement, "discard", c.hr).andExpect(status().isOk)
         val insert =
             "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, frequency, status, prepared_by, validated_by, " +
-                "validated_at, advance_run_id, gross, deductions, net, employer_cost, provisions, employee_count, line_count) SELECT '${UUID.randomUUID()}', p.tenant_id, " +
+                "validated_at, advance_run_id, gross, deductions, net, employer_cost, provisions, employee_count, " +
+                "line_count) SELECT '${UUID.randomUUID()}', p.tenant_id, " +
                 "'X-${UUID.randomUUID()}', p.id, p.end_date, 'ORDINARIA', 'MENSUAL_ANTICIPO', 'BORRADOR', '${UUID.randomUUID()}', " +
                 "p.validated_by, p.validated_at, NULL, 0, 0, 0, 0, 0, 0, 0 FROM payroll_period p WHERE p.kind = 'MES'"
         val tie = c.refusedWith(insert)
@@ -790,7 +795,8 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         c.hr
             .post(
                 c.run { files },
-                """{"employeeId":"$partner","employeeCode":"TU-1","scheme":"TURNOS","frequency":"MENSUAL_ANTICIPO","position":"Puesto demo",""" +
+                """{"employeeId":"$partner","employeeCode":"TU-1","scheme":"TURNOS","frequency":"MENSUAL_ANTICIPO",""" +
+                    """"position":"Puesto demo",""" +
                     """"hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA","branchId":"${c.branch}","monthlySalary":400228}""",
                 key(),
             ).expectError(400, "VALIDATION_FAILED")
@@ -824,7 +830,8 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
             c.hr
                 .post(
                     files,
-                    """{"employeeId":"$guardPartner","employeeCode":"TU-1","scheme":"TURNOS","frequency":"QUINCENAL","position":"Puesto demo",""" +
+                    """{"employeeId":"$guardPartner","employeeCode":"TU-1","scheme":"TURNOS","frequency":"QUINCENAL",""" +
+                        """"position":"Puesto demo",""" +
                         """"hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA","branchId":"${c.branch}","monthlySalary":400228}""",
                     key(),
                 ).andExpect(status().isCreated)

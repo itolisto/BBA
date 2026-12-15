@@ -166,7 +166,8 @@ internal class PayrollSettingsService(
     private fun row(lock: String?): Row? =
         jdbc
             .sql(
-                "SELECT id, hour_divisor, default_frequency, version, updated_at, updated_by FROM payroll_settings WHERE tenant_id = :tenant" +
+                "SELECT id, hour_divisor, default_frequency, version, updated_at, updated_by FROM payroll_settings " +
+                    "WHERE tenant_id = :tenant" +
                     (lock?.let { " $it" } ?: ""),
             ).param("tenant", TenantContext.require())
             .query { rs, _ ->

@@ -45,7 +45,7 @@ class PayrollRunEntryTest {
     ) = ConceptSum(concept, branch, costCentre, line, null, amount)
 
     @Test
-    fun `TC-PRL-049-12 every pair of business line and cost centre nets, a store deduction and an advance netted counted on the file's pair`() {
+    fun `TC-PRL-049-12 every pair of business line and cost centre nets, a store deduction and an advance counted on the file's pair`() {
         val sums =
             listOf(
                 // Pair A: a salary, its IGSS, an advance netted and a store deduction (the sale's receivable credit counts here).

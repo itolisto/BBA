@@ -260,7 +260,8 @@ internal class PayrollRunComputation(
         val files =
             jdbc
                 .sql(
-                    "SELECT f.id, f.branch_id, f.cost_centre_id, f.business_line_id, f.project_id, f.employee_code FROM payroll_employee f " +
+                    "SELECT f.id, f.branch_id, f.cost_centre_id, f.business_line_id, f.project_id, f.employee_code " +
+                        "FROM payroll_employee f " +
                         "WHERE f.tenant_id = :tenant AND f.id = ANY(:ids) ORDER BY f.id",
                 ).param("tenant", TenantContext.require())
                 .param("ids", SqlArrayValue("uuid", *adjustments.map { it.employeeId }.toTypedArray()))

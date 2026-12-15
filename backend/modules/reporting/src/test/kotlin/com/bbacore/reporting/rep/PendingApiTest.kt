@@ -85,7 +85,8 @@ class PendingApiTest : AbstractApiTest() {
                 "entry_id, gross, deductions, net, employer_cost, provisions, employee_count, line_count, created_by) " +
                 "SELECT '$run', '$tenant', 'NOM-${date.year}-${"%06d".format(date.dayOfYear)}', id, '$end', " +
                 "'${if (advance) "ANTICIPO" else "ORDINARIA"}', '${if (advance) "MENSUAL_ANTICIPO" else "QUINCENAL"}', " +
-                "'$status', '$prepared', ${if (advance) "NULL, NULL" else "'$prepared', now()"}, '$prepared', '$round', '$reviewed', now(), " +
+                "'$status', '$prepared', ${if (advance) "NULL, NULL" else "'$prepared', now()"}, " +
+                "'$prepared', '$round', '$reviewed', now(), " +
                 "'$approved', now(), $closing, " +
                 "$entry, 100, 0, 100, 0, 0, 1, 1, '$prepared' FROM payroll_period WHERE tenant_id = '$tenant' AND kind = '$kind' " +
                 "AND period_month = '$month'",

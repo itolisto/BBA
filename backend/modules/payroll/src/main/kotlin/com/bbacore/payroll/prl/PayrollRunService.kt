@@ -1481,7 +1481,8 @@ internal class PayrollRunService(
         private const val MAX_CONCEPT = 200
         private const val SELECT =
             "SELECT r.id, r.number, r.period_id, r.period_end, r.kind, r.aguinaldo_part, r.frequency, r.status, r.prepared_by, " +
-                "r.validated_by, r.validated_at, r.advance_run_id, r.submitted_by, r.round_id, r.reviewed_by, r.reviewed_at, r.approved_by, r.approved_at, " +
+                "r.validated_by, r.validated_at, r.advance_run_id, r.submitted_by, r.round_id, r.reviewed_by, " +
+                "r.reviewed_at, r.approved_by, r.approved_at, " +
                 "r.closed_by, r.closed_at, r.entry_id, r.void_reason, " +
                 "r.voided_at, " +
                 "r.voided_by, r.gross, r.deductions, r.net, r.employer_cost, r.provisions, r.employee_count, r.line_count, " +

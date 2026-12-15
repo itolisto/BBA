@@ -192,7 +192,8 @@ class PayrollContributionApiTest : AbstractApiTest() {
                     .post(
                         "/api/v1/payroll/employees",
                         """{"employeeId":"$partner","employeeCode":"$code","scheme":$scheme,"position":"Puesto demo",""" +
-                            """"hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA","branchId":"$branch","costCentreId":"$costCentre","businessLineId":"$businessLine",""" +
+                            """"hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA",""" +
+                            """"branchId":"$branch","costCentreId":"$costCentre","businessLineId":"$businessLine",""" +
                             """"monthlySalary":$salary}""",
                         key(),
                     ).andExpect(status().isCreated)
