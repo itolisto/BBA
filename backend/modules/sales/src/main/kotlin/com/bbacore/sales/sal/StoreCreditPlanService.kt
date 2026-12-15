@@ -108,7 +108,13 @@ internal class StoreCreditPlanService(
             .sql(
                 "SELECT count(*) FROM sale_store_credit q JOIN sale s ON s.tenant_id = q.tenant_id AND s.id = q.sale_id " +
                     "WHERE q.tenant_id = :tenant AND q.customer_id = :customer AND q.sale_id <> :sale AND q.souvenirs > 0 " +
-                    "AND s.status = 'EMITIDA' AND s.sale_date <= :asOf",
+                    "AND s.status = 'EMITIDA' AND s.sale_date <= :asOf " +
+                    // Slice A2: a plan whose Souvenirs the batch's applied receipts have fully paid is closed, not open.
+                    "AND q.souvenirs > (SELECT COALESCE(sum(a.amount), 0) FROM store_credit_application a " +
+                    "JOIN store_credit_batch_line bl ON bl.tenant_id = a.tenant_id AND bl.batch_id = a.batch_id " +
+                    "AND bl.line_no = a.line_no " +
+                    "JOIN receipt r ON r.tenant_id = a.tenant_id AND r.id = a.receipt_id AND r.status = 'CONTABILIZADO' " +
+                    "WHERE bl.tenant_id = q.tenant_id AND bl.sale_id = q.sale_id AND bl.grp = 'SO')",
             ).param("tenant", TenantContext.require())
             .param("customer", customerId)
             .param("sale", excluding)

@@ -29,7 +29,7 @@ The api tests live in `integrations` (`integrations.sal`), beside the sales' own
 - Each sale's balance lower by its application; `customer_balance` lower by the applications' sum (the amount, plus since slice 14f the IVA withheld); for a bank form, the bank account's `has_movements` set.
 - An `audit_event` `receipt.record` (INFO) with the number, the customer's code, the receipt date, the form, the bank account's name, the reference, the amount, since 14f `vatWithheld`, the entry's number and the sales' numbers with their amounts (at most 50; since 14f each with its `vatWithheld`, `certificateNumber` and `certificateDate` when it withholds); and the ledger's `journal_entry.post`.
 
-**Rules:** BR-SAL-035, BR-CLI-017, BR-TRE-018, BR-SAL-011, BR-SAL-017, BR-SAL-018, BR-SAL-019, BR-CLI-005, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-JRN-016, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-POS-004
+**Rules:** BR-SAL-035, BR-CLI-017, BR-TRE-018, BR-SAL-011, BR-SAL-017, BR-SAL-018, BR-SAL-019, BR-CLI-005, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-JRN-016, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-POS-004, BR-SAL-048
 
 **Prototype:** `formCobro` L1904-1931 with `registrarCobro` L1049-1087, unreachable from the live screen. Deliberate differences: the parity table "Registrar cobro".
 
@@ -38,6 +38,8 @@ The api tests live in `integrations` (`integrations.sal`), beside the sales' own
 **Revision 14f stage 1** (2026-12-11, BR-SAL-035): step 3 checks each withholding's shape and that the amount plus the IVA withheld equals the applications' sum (E2, E5); step 4, under the sales' and the customer's locks, that the customer is marked an agent (E14), that each withholding is at most the IVA agents' rate in force times its sale's IVA, half up (E16; the security review of 2026-12-11: 15 %, so the suggestion is also the most a person may type) and its certificate dated on or after its sale (E3), and that no other live receipt withholds the sale (E15); step 7 reads the role `VAT_WITHHELD_RECEIVED`'s account (E8); step 9 posts the withholding's line 2. The form suggests 15 % of a sale's IVA when its total is at least Q2,500.00 (BR-TAX-011's dated parameters) and shows the field only for an agent (slice 14f stage 4).
 
 **Revision 14b stage 1** (2026-12-11, BR-TRE-018): a receipt into a bank account by `TRANSFERENCIA` or `DEPOSITO` claims its reference in the bank reference registry (`treasury.api.BankReferences`, BR-TRE-018) on that account as that kind, after the bank account is locked and before the counter (E13). A receipt by `CHEQUE` claims nothing: its number is the drawer bank's, and two customers' cheques may share one.
+
+**Revision A2** (designed 2026-12-14, BR-SAL-048, BR-TRE-018; V270 build, track T-AR): the receipts of a store-credit batch (UC-SAL-056) are this use case's receipt and posting, written by the application of the batch and not by this endpoint: the same checks (steps 4 to 9), the same entry (BR-SAL-019, BR-JRN-016) and the same `REC` numbers. They differ in four ways: they are recorded by the person who applies the batch (so BR-APR-007 stops that person from voiding them, UC-SAL-010 E9) with `store_credit.post` and `bank.read`, not `receipt.create`; they are `TRANSFERENCIA` into the batch's bank account and **claim no reference** (the batch claims it once, after the receipts, so step 7's claim is skipped and `TRE_REFERENCE_DUPLICATE` is raised by the batch's own claim, not by them, A8); each has `receipt.store_credit_batch_id`; and the 50-invoice limit of step 3 holds per receipt (an associate with more is paid by several, UC-SAL-056 A3). The code's entry is `ReceiptService.recordForBatch`. This endpoint never sets `store_credit_batch_id` (the body refuses the field) and never produces such a receipt. The test cases of this revision are UC-SAL-056's, which writes these receipts (TC-SAL-056-03, TC-SAL-056-16), so this use case keeps its built status.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -219,6 +221,13 @@ Every refusal saves nothing and takes no number.
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | Whoever writes them (the application or a data fix), the guards and deferred checks of "Entities" ("The receipts") refuse a status change other than the void, a total that is not the applications', an application to a sale that is not a live certified credit sale of the customer dated on or before the receipt, applications above a sale's total, a sale voided while a receipt applies, an entry that does not agree with the receipt, a debit account other than the cash role's or the bank account's ledger account, and a bank account without movements. TC-SAL-009-18 breaks each one as the owner role |
+
+**A8: A receipt of a store-credit batch claims no reference** (at Step 7, since slice A2; BR-SAL-048, BR-TRE-018)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A receipt with `store_credit_batch_id` (written by UC-SAL-056) shows the batch's reference but inserts no row in the bank reference registry; the batch's single claim (`STORE_CREDIT_BATCH`) holds that reference on the bank account, so an ordinary receipt by `TRANSFERENCIA` with the same reference on the same account is refused with `TRE_REFERENCE_DUPLICATE` naming the batch (E13) |
+| 2 | System | A void of such a receipt (UC-SAL-010 A4) releases nothing; the receipt's recorder is the batch's applier |
 
 #### API Endpoint
 

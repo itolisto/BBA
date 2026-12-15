@@ -240,7 +240,7 @@ function stringItemText(item: Element): string {
 }
 
 /**
- * The first sheet of a workbook: its rows as text (see the file's note), a missing row or cell as empty, and which cells were
+ * A sheet of a workbook (the first, or the one asked for by name): its rows as text (see the file's note), a missing row or cell as empty, and which cells were
  * numbers (`numeric[row][column]`), whose text uses `.` as its decimal point whatever the file's locale (see [sheetRows]).
  */
 export interface XlsxSheet {
@@ -256,8 +256,11 @@ export function sheetRows(sheet: XlsxSheet, separator: '.' | ','): string[][] {
   return sheet.rows.map((row, r) => row.map((cell, c) => (separator === ',' && sheet.numeric[r]?.[c] ? cell.replace('.', ',') : cell)));
 }
 
-/** The first sheet of a workbook (see [XlsxSheet]); at most [MAX_XLSX_ROWS] rows, its parts inflating to at most [maxInflated] bytes. */
-export async function readXlsx(bytes: Uint8Array, maxInflated = MAX_XLSX_INFLATED): Promise<XlsxSheet> {
+/**
+ * The first sheet of a workbook (see [XlsxSheet]), or the sheet named [sheetName] (case-sensitive; `NO_SHEET` when the workbook has
+ * none of that name): at most [MAX_XLSX_ROWS] rows, its parts inflating to at most [maxInflated] bytes.
+ */
+export async function readXlsx(bytes: Uint8Array, maxInflated = MAX_XLSX_INFLATED, sheetName?: string): Promise<XlsxSheet> {
   if (isXls(bytes)) throw new XlsxError('XLS');
   const entries = zipEntries(bytes);
   const budget = { left: maxInflated };
@@ -265,7 +268,10 @@ export async function readXlsx(bytes: Uint8Array, maxInflated = MAX_XLSX_INFLATE
   if (workbookText === null) throw new XlsxError('NOT_XLSX');
   const workbook = parseXmlDocument(workbookText);
   const date1904 = ['1', 'true'].includes(firstNamed(workbook, 'workbookPr')?.getAttribute('date1904') ?? '');
-  const sheet = firstNamed(workbook, 'sheet');
+  const sheet =
+    sheetName === undefined
+      ? firstNamed(workbook, 'sheet')
+      : allNamed(workbook, 'sheet').find((item) => item.getAttribute('name') === sheetName);
   if (!sheet) throw new XlsxError('NO_SHEET');
   const relationId =
     sheet.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') ?? sheet.getAttribute('r:id');

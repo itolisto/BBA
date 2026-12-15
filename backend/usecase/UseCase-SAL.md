@@ -289,10 +289,18 @@ The database keeps the rules for every writer (migration `V20261207233000__sal_q
 | `sale_payroll_plan` | tenant, RLS (owner `sales`; 20f) | `sale_id` (unique), `instalments` (5 to 24, BR-PRL-014, BR-PRL-034), `first_period_end` (a pay period's end after the sale date), `set_by`, the standard columns; inserted with a `SOCIO`'s credit sale (UC-SAL-003 A17), changed by UC-SAL-048 |
 | `sale_payroll_deduction` | tenant, RLS (owner `sales`; 20f); append-only but for its release | `sale_id`, `payroll_run_id`, `period_end`, `amount` (cents, above 0), `applied_at`, `released_at` (set by the run's void); written only through `payroll.api.StoreCreditDeductions` (`apply` at the run's approval under the sales' locks in id order, `release` at its void); a live one lowers the sale's open balance as a receipt application does, so C-005 (`customer_balance_write()`), the aging (UC-SAL-006), the statement (UC-SAL-025) and `receipt_application`'s bound read the balance less it; the sale-void guard refuses a sale with a live one (UC-SAL-004 E18) |
 | `sale_store_credit` | tenant, RLS (owner `sales`; V270 slice A1, built 2026-12-14); no delete or truncate | One row per `CREDITO` sale of a `SOCIO`, inserted with the sale (UC-SAL-003 A20, BR-SAL-046): `(tenant_id, sale_id)`, `customer_id`, `matrix_id` (the version stamped, null while the Souvenirs are pending or no version was in force), `groceries`, `souvenirs`, `other` (cents, adding to `sale.total`), `turn` (1, 2 or null), `instalments` (1 to 120, null while the Souvenirs are pending), `first_month` (the 1st of the month after the sale), `carried` (slice A3's), `version`. `sale_store_credit_guard`: the split and `first_month` never change; the matrix, the turn and the instalments are set once, while the Souvenirs are pending. Slice 20f's `sale_payroll_plan` stays until slice A3 |
+| `store_credit_batch` | tenant, RLS (owner `sales`; V270 slice A2, designed 2026-12-14); no delete or truncate | One monthly batch to RR.HH. (BR-SAL-048): `month` (a 1st, unique per company), `status` `EMITIDA` then `APLICADA`, `emitted_by` and `emitted_at`, `total`, `line_count` and `associate_count` (what was sent, proved against the lines at commit), `reference` (the batch's one claim in the bank reference registry, BR-TRE-018, kind `TRANSFERENCIA`, document type `STORE_CREDIT_BATCH`), `pay_date`, `bank_account_id`, `received` (cents), `applied_by` and `applied_at`, `version`, the standard columns. `store_credit_batch_open_uq` (partial on `EMITIDA`: one unapplied batch a company); a trigger keeping each month after every earlier one; the check `applied_by <> emitted_by` (R-36); the guard lets `EMITIDA` become `APLICADA` once, with every application field set. No stored file: the workbook is rebuilt from the lines (UC-SAL-054) |
+| `store_credit_batch_line` | tenant, RLS (owner `sales`; slice A2); insert-only with its batch | The snapshot sent: `(batch_id, line_no)`, `sale_id`, `customer_id`, `grp` (`AB` or `SO`), `instalment`, `of_instalments`, `due_month`, `scheduled`, `amount` (above 0: what was due of the line); no update, no delete, no insert after the batch. Interim guard until slice A3: refuses a sale that has a slice 20f plan row (`sale_payroll_plan`) or a live `sale_payroll_deduction`. `line_no` follows the order customer code, sale date, sale id, group (AB first), instalment |
+| `store_credit_return_row` | tenant, RLS (owner `sales`; slice A2) | `(batch_id, customer_id)`, `groceries` and `souvenirs` (cents, what RR.HH. returned for the associate, at least one above 0: an all-zero row is not stored), `created_by` and `created_at`; replaced whole while the batch is `EMITIDA`, frozen after (UC-SAL-055) |
+| `store_credit_application` | tenant, RLS (owner `sales`; slice A2); written only at the application | `(batch_id, line_no, receipt_id)`, `amount` (cents): what each receipt collected of each line, kept as history if the receipt is voided (a line's applied amount counts only the applications of `CONTABILIZADO` receipts). A deferred agreement at commit: per receipt and sale the applications equal the receipt's `receipt_application`, and all of them add up to the batch's `received` |
+| `receipt.store_credit_batch_id` | the receipt's column (slice A2) | Nullable foreign key to the batch; set only by the application (UC-SAL-056) on a `TRANSFERENCIA` receipt of an `APLICADA` batch; such a receipt claims no bank reference (UC-SAL-009 A8) |
+| `sale_store_credit_reconciliation` | tenant, RLS (owner `sales`; slice A2); insert-only | A held invoice's reconciliation (UC-SAL-057, BR-SAL-047): `sale_id`, `kind` (`OUTSIDE_PAYMENT`, `CHANGED`, `OUT_OF_RANGE`, `THIRD_PURCHASE`), `groceries_outside`, `souvenirs_outside`, `instalments`, `fingerprint` (the outside movements of its class when it was made), `reason` (5 to 500), `created_by` and `created_at`; the latest one of the sale counts (its `fingerprint` covers the movements of both classes), the earlier ones are history |
 
 What it adds to the modules around it: `sales` implements `payroll.api.StoreCreditDeductions` (`due(employeeCodes, periodEnd)`, `apply`, `release`) and `payroll.api.AttendanceHolds` (`UseCase-BIL.md`), and its part of `partners.api.ContractReferences` (a sale or a pre-invoice naming a contract or a line, and a line's last billed period); it reads the `ACTIVO` labour files by employee code through `payroll.api.EmployeeFiles` (`activeByCodes`: the code, the file and its pay frequency) for UC-SAL-047, and the contracts through `partners.api.CustomerContracts`.
 
 V270 slice A1: `sales` reads the company's matrix through `partners.api.StoreCreditMatrices` (`inForce()`, `byId(id)`; `partners.api.StoreCreditMatrices` is declared and implemented by `partners`, UC-CLI-026..030), without a lock: a version in force is never changed, only replaced, and a plan keeps the version stamped on it (BR-SAL-046, BR-CLI-020). A sale keeps its own lock order (the customer, then its rows) and takes no lock on the matrix.
+
+V270 slice A2 (designed 2026-12-14; BR-SAL-047, BR-SAL-048, BR-SAL-049): **the switch** `bba.sales.store-credit-batch.enabled` is off by default and in every deployed environment until slice A3 and on in the api tests and the e2e stack; emitting and applying refuse with `SAL_STORE_CREDIT_BATCH_OFF` while it is off (the preview, the return and the reads are not refused; the preview's `canEmit` is false). **Interim guards until slice A3** (all removed there): an invoice that has a slice 20f plan row (every `SOCIO` credit sale gets one by default, UC-SAL-003 A17) or a live payroll deduction is outside the batch's computation (`StoreCreditDue`) and a batch line refuses it in the database, and payroll's recovery of a sale (`JdbcStoreCreditDeductions.due`) skips a sale that has a batch line, so no sale is recovered twice. **Lock order:** emission, the candidate sales `FOR SHARE` in id order, the batch's insert, then the plans' stamps (a conditional `UPDATE` by version); return, the batch `FOR NO KEY UPDATE` (the invoices are read, not locked); application, the batch `FOR NO KEY UPDATE`, then per associate in customer-code order the receipt's own order (UC-SAL-009's: the sales, the customer, the bank account, the `REC` counter, the posting), the reference's claim last; reconciliation, the plan row `FOR UPDATE`. **Audit events:** `store_credit_batch.emit`, `store_credit_batch.return`, `store_credit_batch.apply` and `sale_store_credit.reconcile`. `sales` offers no new `api` interface; the batch's reference claim names the document type `STORE_CREDIT_BATCH` of `ledger.api.DocumentType` (registered with the V270 registration) and goes through `treasury.api.BankReferences`.
 
 **Lock order (20f):** a payroll run's approval locks the run, then (in `apply` and `release`) the sales `FOR NO KEY UPDATE` in id order, then their customers in id order, then the customers' balance rows through the trigger (the receipts, the cheque returns and a sale's void take the sale and then the customer: the same order); UC-SAL-048 locks the sale `FOR NO KEY UPDATE`, then its plan; UC-SAL-004 locks the sale first, then reads its live deductions.
 
@@ -321,6 +329,9 @@ A document's open balance is its total less the live receipt applications and th
 | Supervisor | Co-signs, on the seller's screen, a line off its list price or a manual discount (`price_override.approve`, new with slice 12d; UC-AUTH-015): `FIN_GER`, `SUPERVISOR_TIENDA` "Supervisor de tienda" (slice 15b, D8, user 2026-12-10; `COM_GER` held it until then), `ADMIN`; never their own sale |
 | Certifier (system) | The FEL certifier behind `sales.api.FelCertifier`, called after the commit by the request and by `SaleFelWorker`; no person |
 | Commercial manager | Lengthens or postpones an associate's payroll instalment plan (`customer.approve`, UC-SAL-048, slice 20f): `COM_GER`, `ADMIN` |
+| Store-credit reader | Sees the plans, the month's preview, the batches and the ledger (`store_credit.read`, declared by `partners`): `COM_GER`, `FIN_GER`, `TESORERIA`, `CONTADOR`, `AUDITOR`, `RRHH`, `ADMIN` (UC-SAL-049..052, UC-SAL-054, UC-SAL-058, UC-SAL-059) |
+| Store-credit preparer | Emits the month's batch, loads RR.HH.'s return and reconciles held invoices (`store_credit.prepare`, new with slice A2): `COM_GER`, `ADMIN` (UC-SAL-053, UC-SAL-055, UC-SAL-057) |
+| Store-credit applier | Applies the return, which records the receipts (`store_credit.post`, new with slice A2): `TESORERIA`, `FIN_GER`, `ADMIN`; never the person who emitted the batch, an administrator included (UC-SAL-056, R-36) |
 
 The administrator holds every permission. Issuing and voiding are split by profile, as for supplier invoices: `VENTAS_AUX` and `CONTADOR` issue and cannot void; `FIN_GER` voids and cannot issue. An `ADMIN` may do both. `sale.review` and `sale.approve` keep their grants (`VENTAS_REV`, `COM_GER`) and gate nothing: a sale needs no approval (the user's decision, 2026-11-24). Receipts are split the same way (the user's decision, 2026-11-25): `TESORERIA` and `CONTADOR` record and cannot void; `FIN_GER` voids and cannot record; an `ADMIN` may do both. A receipt needs no approval.
 
@@ -401,9 +412,29 @@ Designed from the lines the approved list cites (`docs/decisions/lists/v270/T-AR
 |---|---|---|
 | A plan per credit invoice: the invoice, the associate, Abarrotes and Souvenirs, the turn, the instalments, the first month (L29201-29204) | UC-SAL-003 A20, UC-SAL-049 | same: written with the sale; read per invoice |
 | Abarrotes whole the month after the sale; Souvenirs in n instalments, the remainder to the first ones (`calendario`, L28761-28770) | UC-SAL-049, BR-SAL-046 | same |
-| The turn: the associate's open Souvenirs plans plus one; a third purchase waits (L28785, L28796-28797) | UC-SAL-003 A20 step 3 | same; deliberate: until slice A2 records payments per rubro, every earlier live plan with Souvenirs counts as open |
-| With no matrix a plan waits "Matriz pendiente de confirmar" (L28794) | UC-SAL-003 A20 | same: the Souvenirs stay pending; V270's emission and its holds are slice A2's |
-| The portfolios and the batch (L29185, L29184's other tabs) | none | deferred: UC-SAL (slices A2, A3) |
+| The turn: the associate's open Souvenirs plans plus one; a third purchase waits (L28785, L28796-28797) | UC-SAL-003 A20 step 3 | same since slice A2: a plan is open until its Souvenirs are applied (BR-SAL-048); slice A1 counted every earlier live plan with Souvenirs |
+| With no matrix a plan waits "Matriz pendiente de confirmar" (L28794) | UC-SAL-003 A20 | same: the Souvenirs stay pending; V270's emission and its holds are UC-SAL-053 and UC-SAL-057 (slice A2) |
+| The tabs "Condensado para RR. HH." and "Cédula analítica" (L29184) | UC-SAL-050..059 | same: slice A2, the table below |
+| The portfolios `prueba`, `ejemplo` and `muestra10` (L29185) | none | deliberate: they exist only in the prototype |
+
+### V270 (`PlanillaBBA`, track T-AR slice A2)
+
+Designed 2026-12-14 from the lines the approved list cites (`docs/decisions/lists/v270/T-AR.md`, slice A2); no `prototype-scout` pass was run. The use cases are numbered one operation each (`scripts/contract-check.py`): the task list's UC-SAL-050..054 are UC-SAL-050..057 and its ledger is UC-SAL-058 and UC-SAL-059.
+
+| V270 (element and line) | Here | Status |
+|---|---|---|
+| The month, the tiles (Abarrotes, Souvenirs, total, associates) and the arrears note (L29207-L29209) | UC-SAL-050 | same |
+| The holds in a `<details>` (L29210); the holds: other goods L28783, a changed invoice L28787 and L28782, an outside payment L28807, a voided sale L28809 | UC-SAL-050 `holds`, BR-SAL-047 | same; deliberate: a duplicate cannot happen (one plan per sale) and a voided sale is no candidate, so it is not listed (a voided sale of the unapplied batch refuses the return, UC-SAL-055 E4) |
+| "Conciliar su distribución" and "Requiere conciliación" (L28787, L28807) | UC-SAL-057 | deliberate: a reason of 5 to 500 characters, a fingerprint so a later movement holds the invoice again, and no reconciliation of a mixed or voided invoice (the user's decision "T-AR holds") |
+| "Generar planilla para RR. HH. (.xlsx)": one export a month, one unapplied, never empty (L28875-L28878) | UC-SAL-053 | same; deliberate: no stored file, the workbook is rebuilt from the lines; the month is not after the current one |
+| The workbook: one row per associate (L28914-L28928) and its template (L28951-L28954) | UC-SAL-054 | same: our own template, sheet `PLANILLA`; V270's embedded workbook (L28899) is not copied |
+| The return: each associate once, each rubro at most what was sent, allocated oldest first, a changed invoice refuses it (L28845-L28863); the file's messages (L28941-L28955) | UC-SAL-055 | same; the messages are the browser's, checked again by the server |
+| `localStorage` concurrency (L29113-L29116) | `If-Match` and locks on every write | deliberate |
+| "Aplicar pago": reference, pay date, bank account, received (L29214-L29216; checks L28882-L28888); `registrarCobro` (L8999-L9035) | UC-SAL-056, UC-SAL-009's posting | same; deliberate: the emitter cannot apply (R-36), the permission is `store_credit.post` and not V270's three (L29107), the reference is claimed once by the batch (BR-TRE-018) |
+| A wrong application | UC-SAL-010 A4 | same: no undo; the receipts are voided one by one |
+| "Cédula analítica": the employee picker, "Descargar cédula en Excel", "Imprimir / PDF" (L29165-L29179) | UC-SAL-058, UC-SAL-059, the web's print | same |
+| The plans and the payments applied (L29204-L29205); the purchase's label (L28998) | UC-SAL-058, BR-SAL-049 | same |
+| "Plazo anterior" carried from before (L29082-L29088) | slice A3 | deferred: slice A3 (the label exists for a plan with no turn) |
 
 ### Other sales screens of the prototype
 
@@ -527,14 +558,14 @@ From prototype-scout, 2026-12-07 (V136; the last definition wins: `quoteAdd` is 
 | UC-SAL-022 | Create a quote | `POST /api/v1/quotes` | `sale.create` | BR-SAL-030, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-CLI-001, BR-INV-006, BR-INV-017, BR-TAX-001, BR-NUM-001, BR-NUM-002, BR-APR-005 |
 | UC-SAL-023 | Change a quote | `PATCH /api/v1/quotes/{id}` | `sale.create` | BR-SAL-030, BR-SAL-031, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-CLI-001, BR-INV-006, BR-INV-017, BR-TAX-001, BR-NUM-002, BR-APR-005 |
 | UC-SAL-024 | Cancel a quote | `POST /api/v1/quotes/{id}/cancel` | `sale.create` | BR-SAL-030, BR-SAL-031, BR-APR-005 |
-| UC-SAL-003 | Issue a sale invoice | `POST /api/v1/sales` | `sale.create` | BR-SAL-031, BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-POS-011, BR-POS-012, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-BIL-012, BR-PRL-034, BR-SAL-046, BR-CLI-020 |
+| UC-SAL-003 | Issue a sale invoice | `POST /api/v1/sales` | `sale.create` | BR-SAL-031, BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-POS-011, BR-POS-012, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-BIL-012, BR-PRL-034, BR-SAL-046, BR-CLI-020. **V270 A2 revision designed 2026-12-14:** the turn counts a plan open until its Souvenirs are applied (A20 step 3), TC-SAL-053-11 |
 
 ### Finance manager Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-SAL-004 | Void a sale | `POST /api/v1/sales/{id}/void` | `sale.void` | BR-SAL-001, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013, BR-AST-019, BR-BIL-011, BR-PRL-034 |
-| UC-SAL-010 | Void a receipt | `POST /api/v1/receipts/{id}/void` | `receipt.void` | BR-SAL-020, BR-SAL-022, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013 |
+| UC-SAL-010 | Void a receipt | `POST /api/v1/receipts/{id}/void` | `receipt.void` | BR-SAL-020, BR-SAL-022, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013. **V270 A2 revision designed 2026-12-14:** the void of a batch receipt puts its lines back as arrears (A4), TC-SAL-056-17 and 18 |
 | UC-SAL-012 | Void a returned cheque's record | `POST /api/v1/receipts/{id}/return/void` | `receipt.void` | BR-SAL-022, BR-SAL-017, BR-CLI-005, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-TRE-013, BR-TRE-016, BR-APR-005 |
 
 ### Returns recorder Use Cases
@@ -547,7 +578,7 @@ From prototype-scout, 2026-12-07 (V136; the last definition wins: `quoteAdd` is 
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-SAL-009 | Record a receipt | `POST /api/v1/receipts` | `receipt.create` | BR-SAL-011, BR-SAL-017, BR-SAL-018, BR-SAL-019, BR-CLI-005, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-JRN-016, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-POS-004 |
+| UC-SAL-009 | Record a receipt | `POST /api/v1/receipts` | `receipt.create` | BR-SAL-011, BR-SAL-017, BR-SAL-018, BR-SAL-019, BR-CLI-005, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-JRN-016, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-POS-004. **V270 A2 revision designed 2026-12-14:** a store-credit batch's receipt claims no reference (A8), TC-SAL-056-16 |
 
 ### Reader Use Cases
 
@@ -578,12 +609,32 @@ From prototype-scout, 2026-12-07 (V136; the last definition wins: `quoteAdd` is 
 | UC-SAL-046 | See a contract's sales (21b) | `GET /api/v1/customer-contracts/{id}/sales` | `sale.read` | BR-BIL-012, BR-APR-005 |
 | UC-SAL-047 | See the payroll instalments (20f; until slice A3) | `GET /api/v1/payroll-instalments` | `sale.read` | BR-PRL-034, BR-CLI-005, BR-APR-005 |
 | UC-SAL-049 | See the store-credit plans per invoice (V270 slice A1) | `GET /api/v1/store-credit/plans` | `store_credit.read` | BR-SAL-046, BR-APR-005 |
+| UC-SAL-050 | The month's preview: what RR.HH. would be asked to deduct (V270 slice A2) | `GET /api/v1/store-credit-batches/preview` | `store_credit.read` | BR-SAL-047, BR-SAL-048, BR-APR-005 |
+| UC-SAL-051 | List the store-credit batches (V270 slice A2) | `GET /api/v1/store-credit-batches` | `store_credit.read` | BR-SAL-048, BR-APR-005 |
+| UC-SAL-052 | See a store-credit batch (V270 slice A2) | `GET /api/v1/store-credit-batches/{id}` | `store_credit.read` | BR-SAL-048, BR-SAL-049, BR-APR-005 |
+| UC-SAL-054 | Download the batch's workbook (V270 slice A2) | `GET /api/v1/store-credit-batches/{id}/file` | `store_credit.read` | BR-SAL-048, BR-APR-005 |
+| UC-SAL-058 | The ledger per associate, "Cédula analítica" (V270 slice A2) | `GET /api/v1/store-credit/ledger` | `store_credit.read` | BR-SAL-049, BR-SAL-046, BR-APR-005 |
+| UC-SAL-059 | The ledger per associate as an Excel workbook (V270 slice A2) | `GET /api/v1/store-credit/ledger.xlsx` | `store_credit.read` | BR-SAL-049, BR-APR-005 |
 
 ### Commercial manager Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-SAL-048 | Set a sale's payroll instalment plan (20f) | `PUT /api/v1/sales/{id}/payroll-plan` | `customer.approve` | BR-PRL-034, BR-PRL-014, BR-APR-005 |
+
+### Store-credit preparer Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-SAL-053 | Emit the month's batch for RR.HH. (V270 slice A2) | `POST /api/v1/store-credit-batches` | `store_credit.prepare` | BR-SAL-048, BR-SAL-047, BR-SAL-046, BR-APR-005 |
+| UC-SAL-055 | Load RR.HH.'s return (V270 slice A2) | `PUT /api/v1/store-credit-batches/{id}/return` | `store_credit.prepare` | BR-SAL-048, BR-SAL-047, BR-APR-005 |
+| UC-SAL-057 | Reconcile a held invoice (V270 slice A2) | `POST /api/v1/sales/{id}/store-credit/reconcile` | `store_credit.prepare` | BR-SAL-047, BR-SAL-046, BR-APR-005 |
+
+### Store-credit applier Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-SAL-056 | Apply RR.HH.'s return: one receipt per associate (V270 slice A2) | `POST /api/v1/store-credit-batches/{id}/apply` | `store_credit.post` | BR-SAL-048, BR-SAL-017, BR-SAL-018, BR-SAL-019, BR-JRN-016, BR-TRE-018, BR-APR-007, BR-APR-005 |
 
 ### Receipts reader Use Cases
 
@@ -719,6 +770,26 @@ The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lin
 
 - [UC-SAL-049: See the store-credit plans per invoice](SAL/UC-SAL-049.md)
 
+- [UC-SAL-050: The month's preview: what RR.HH. would be asked to deduct](SAL/UC-SAL-050.md)
+
+- [UC-SAL-051: List the store-credit batches](SAL/UC-SAL-051.md)
+
+- [UC-SAL-052: See a store-credit batch](SAL/UC-SAL-052.md)
+
+- [UC-SAL-053: Emit the month's batch for RR.HH.](SAL/UC-SAL-053.md)
+
+- [UC-SAL-054: Download the batch's workbook](SAL/UC-SAL-054.md)
+
+- [UC-SAL-055: Load RR.HH.'s return](SAL/UC-SAL-055.md)
+
+- [UC-SAL-056: Apply RR.HH.'s return: one receipt per associate](SAL/UC-SAL-056.md)
+
+- [UC-SAL-057: Reconcile a held invoice](SAL/UC-SAL-057.md)
+
+- [UC-SAL-058: The ledger per associate ("Cédula analítica")](SAL/UC-SAL-058.md)
+
+- [UC-SAL-059: The ledger per associate as an Excel workbook](SAL/UC-SAL-059.md)
+
 - [UC-SAL-027: List customer notes](SAL/UC-SAL-027.md)
 
 - [UC-SAL-028: See a customer note](SAL/UC-SAL-028.md)
@@ -801,6 +872,16 @@ Departures of the web, for the user:
 | UC-SAL-046 | Backend implemented 2026-12-12 (slice 21b): api tests TC-SAL-046-01, 03 (without the `SOCIO` contract case: a contract of another segment cannot be written, BR-CLI-016) and 04; the contract card's "Facturado" and "Nueva factura"'s "Contrato del servicio" selector (UC-SAL-003 A16) are not built on the web; the sale's page shows its contract |
 | UC-SAL-047 | Backend implemented 2026-12-12 (slice 20f, lane D5 of the parity sprint): api tests TC-SAL-047-01..05, TC-DB-20F; the page "Cuotas de nómina" built (slice 20f), with TC-SAL-047-06 written as e2e, not run; "Imprimir", "Descargar CSV" and the state and customer filters are not built |
 | UC-SAL-049 | Implemented 2026-12-14 (V270 A1; backend and web): `GET /api/v1/store-credit/plans`, TC-SAL-049-01..05 |
+| UC-SAL-050 | Implemented 2026-12-14 (V270 A2; backend and web): `GET /api/v1/store-credit-batches/preview`, TC-SAL-050-01..02 |
+| UC-SAL-051 | Implemented 2026-12-14 (V270 A2; backend and web): `GET /api/v1/store-credit-batches`, no api test case built (backlog) |
+| UC-SAL-052 | Implemented 2026-12-14 (V270 A2; backend and web): `GET /api/v1/store-credit-batches/{id}`, no api test case built (backlog) |
+| UC-SAL-053 | Implemented 2026-12-14 (V270 A2; backend and web): `POST /api/v1/store-credit-batches`, TC-SAL-053-02, 04..07, 09, 10 api, TC-SAL-053-01 e2e; behind the switch `bba.sales.store-credit-batch.enabled` |
+| UC-SAL-054 | Implemented 2026-12-14 (V270 A2; backend and web): `GET /api/v1/store-credit-batches/{id}/file`, TC-SAL-054-02 |
+| UC-SAL-055 | Implemented 2026-12-14 (V270 A2; backend and web): `PUT /api/v1/store-credit-batches/{id}/return`, TC-SAL-055-01, 03 |
+| UC-SAL-056 | Implemented 2026-12-14 (V270 A2; backend and web): `POST /api/v1/store-credit-batches/{id}/apply`, TC-SAL-056-03, 05..07, 10, 16..18 api, TC-SAL-056-01 and 02 e2e (seed `190_demo_store_credit_sale.sql`); behind the switch |
+| UC-SAL-057 | Implemented 2026-12-14 (V270 A2; backend and web): `POST /api/v1/sales/{id}/store-credit/reconcile`, TC-SAL-057-02, 04, 05, 06, 08 api, TC-SAL-057-01 e2e |
+| UC-SAL-058 | Implemented 2026-12-14 (V270 A2; backend and web): `GET /api/v1/store-credit/ledger`, TC-SAL-058-01 |
+| UC-SAL-059 | Implemented 2026-12-14 (V270 A2; backend and web): `GET /api/v1/store-credit/ledger.xlsx`, TC-SAL-059-01 |
 | UC-SAL-027..033 | Implemented (backend and web) 2026-12-12 (slice 15c, stages 1 to 4; lane A of the parity sprint): the web built in slice 15d stage 3 (commit 1c8dd2bd): the list and the request forms of "Notas de cargo y abono", a note's page with approve, reject, withdraw and void, its print, and the returned cheque's "Cargar comisión al cliente" dialog on the receipt's page; e2e spec `sales.customer-notes.spec.ts` written by TC id. Not built: the receipt form listing cargos as documents to collect, the receivables aging and the customer's page showing them (B-013) |
 | UC-SAL-034..041 | Implemented (backend and web) 2026-12-12 (slice 15d, stages 2 to 6; lane A3 of the parity sprint): credit notes (`NCV`) with their certification (NCRE) in the simulator and their row in the sales book; the refund forms `SALDO`, `EFECTIVO` (the till's co-signature, BR-SAL-042) and `BANCO` (V20261213920100); the return of goods to stock at the sale's cost (V20261213600000); the credit note on a customer's advance (V20261213960100); the debit note (`NDV`, UC-SAL-037, `POST /api/v1/sale-notes/debit`, V20261213960000, authorised only on a live, certified sale, V20261213970100). The web (slice 15d stage 3, commit 1c8dd2bd, and stage 5): the lists, the credit and debit request forms, a note's page with authorise, reject, withdraw and void, its print and the sale page's notes; e2e specs `sales.sale-notes.spec.ts`, `sales.sale-note-refunds.spec.ts`, `sales.sale-debit-notes.spec.ts` and `sales.advance-notes.spec.ts` written by TC id. Not built: the receipt form's pick of a debit note, the receipt page's `debitApplications`, an NDV in the cash-flow projection and the aging index on its `due_date` (B-020); the names and links the web waits for in the notes' responses (B-013) |
 | UC-SAL-048 | Backend implemented 2026-12-12 (slice 20f, lane D5): api tests TC-SAL-048-01..04 (TC-SAL-048-02 by the arithmetic unit test and the plan's first period over HTTP; the `If-Match` is the plan's own version); the plan dialog ("Cambiar plan") built (slice 20f), with TC-SAL-048-05 written as e2e, not run |
@@ -933,31 +1014,43 @@ A sale's debit note (`NDV`, UC-SAL-037, BR-SAL-041) is a receivable document of 
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-SAL-001..013 (UC-SAL-011 also with `bank.read` and `bank.reconcile`), UC-SAL-020..026 (UC-SAL-025 also with `receipt.read`), UC-SAL-046..049 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-SAL-001..013, UC-SAL-020..026, UC-SAL-046..048 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-048 |
+| `AUTH_FORBIDDEN` | 403 | UC-SAL-001..013 (UC-SAL-011 also with `bank.read` and `bank.reconcile`), UC-SAL-020..026 (UC-SAL-025 also with `receipt.read`), UC-SAL-046..049, UC-SAL-050..059 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-SAL-001..013, UC-SAL-020..026, UC-SAL-046..048, UC-SAL-050..059 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-048, UC-SAL-053, UC-SAL-055, UC-SAL-056, UC-SAL-057 |
 | `FIN_EXPORT_TOO_LARGE` | 422 | UC-SAL-005 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-011 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-011 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-011, UC-SAL-053, UC-SAL-056 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-011, UC-SAL-053, UC-SAL-056 |
 | `INV_INSUFFICIENT_STOCK` | 422 | UC-SAL-003 |
 | `INV_MOVEMENT_BEFORE_LAST` | 409 | UC-SAL-003, UC-SAL-004 |
 | `INV_PRODUCT_KIND_CHANGED` | 409 | UC-SAL-003 (E19, since slice 12a stage 2b) |
 | `INV_PRODUCT_NOT_FOR_SALE` | 422 | UC-SAL-003 (E20, revision 12a-2, built 2026-12-03) |
-| `JRN_ACCOUNT_INACTIVE` | 422 | UC-SAL-003, UC-SAL-009, UC-SAL-011 |
+| `JRN_ACCOUNT_INACTIVE` | 422 | UC-SAL-003, UC-SAL-009, UC-SAL-011, UC-SAL-056 |
 | `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-SAL-003 |
-| `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-SAL-003, UC-SAL-009, UC-SAL-011 |
-| `JRN_PERIOD_CLOSED` | 409 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
-| `JRN_PERIOD_MISSING` | 409 | UC-SAL-003, UC-SAL-009, UC-SAL-011 |
-| `JRN_VOID_BY_AUTHOR` | 422 | UC-SAL-004, UC-SAL-010 (BR-APR-007); UC-SAL-012 (`RECEIPT_RETURN`, 10a-2) |
+| `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-SAL-003, UC-SAL-009, UC-SAL-011, UC-SAL-056 |
+| `JRN_PERIOD_CLOSED` | 409 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-056 |
+| `JRN_PERIOD_MISSING` | 409 | UC-SAL-003, UC-SAL-009, UC-SAL-011, UC-SAL-056 |
+| `JRN_VOID_BY_AUTHOR` | 422 | UC-SAL-004, UC-SAL-010 (BR-APR-007); UC-SAL-012 (`RECEIPT_RETURN`, 10a-2), UC-SAL-010 (A4, a batch receipt's applier) |
+| `SAL_STORE_CREDIT_BATCH_OFF` | 409 | UC-SAL-053 (E5), UC-SAL-056 (E6) |
+| `SAL_STORE_CREDIT_BATCH_PENDING` | 409 | UC-SAL-053 (E2) |
+| `SAL_STORE_CREDIT_EMITTER_NOT_APPLY` | 403 | UC-SAL-056 (E3) |
+| `SAL_STORE_CREDIT_HOLD_INVALID` | 422 | UC-SAL-057 (E3) |
+| `SAL_STORE_CREDIT_INVOICE_CHANGED` | 409 | UC-SAL-055 (E4), UC-SAL-056 (E8) |
+| `SAL_STORE_CREDIT_MONTH_INVALID` | 422 | UC-SAL-053 (E3) |
+| `SAL_STORE_CREDIT_NOTHING_DUE` | 422 | UC-SAL-053 (E4) |
+| `SAL_STORE_CREDIT_PAY_DATE_INVALID` | 422 | UC-SAL-056 (E5) |
+| `SAL_STORE_CREDIT_RETURN_INVALID` | 422 | UC-SAL-055 (E3) |
+| `SAL_STORE_CREDIT_STATUS_INVALID` | 409 | UC-SAL-055 (E5), UC-SAL-056 (E2) |
+| `SAL_STORE_CREDIT_TOTAL_MISMATCH` | 422 | UC-SAL-056 (E4) |
 | `TRE_ENTRY_RECONCILED` | 409 | UC-SAL-004, UC-SAL-010 (BR-TRE-013, raised by treasury through `ledger.api.EntryVoidHolds`; built with 10a); UC-SAL-012 (10a-2) |
 | `TRE_LINE_AMOUNT_MISMATCH` | 422 | UC-SAL-011 (10a-2, raised by treasury) |
 | `TRE_LINE_STATUS_INVALID` | 409 | UC-SAL-011 (10a-2, raised by treasury) |
+| `TRE_REFERENCE_DUPLICATE` | 409 | UC-SAL-009 (E13); UC-SAL-056 (E9) |
 | `TRE_STATEMENT_PREVIOUS_OPEN` | 409 | UC-SAL-011 (10a-2) |
 | `TRE_STATEMENT_STATUS_INVALID` | 409 | UC-SAL-011 (10a-2) |
-| `PAGE_SIZE_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-046, UC-SAL-047, UC-SAL-049 |
+| `PAGE_SIZE_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-046, UC-SAL-047, UC-SAL-049, UC-SAL-051 |
 | `POS_SESSION_REQUIRED` | 409 | UC-SAL-003, UC-SAL-009 (7d, built; BR-POS-004) |
-| `QUERY_PARAM_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020, UC-SAL-025, UC-SAL-026, UC-SAL-046, UC-SAL-047, UC-SAL-049 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-SAL-002, UC-SAL-004, UC-SAL-008, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-021, UC-SAL-023, UC-SAL-024, UC-SAL-025, UC-SAL-046, UC-SAL-048 |
+| `QUERY_PARAM_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020, UC-SAL-025, UC-SAL-026, UC-SAL-046, UC-SAL-047, UC-SAL-049, UC-SAL-050, UC-SAL-051, UC-SAL-058, UC-SAL-059 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-SAL-002, UC-SAL-004, UC-SAL-008, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-021, UC-SAL-023, UC-SAL-024, UC-SAL-025, UC-SAL-046, UC-SAL-048, UC-SAL-052, UC-SAL-054, UC-SAL-055, UC-SAL-056, UC-SAL-057, UC-SAL-058, UC-SAL-059 |
 | `SAL_ADVANCE_ABOVE_BALANCE` | 422 | UC-SAL-003 (E29, 14f) |
 | `SAL_ADVANCE_APPLIED` | 409 | UC-SAL-004 (E19, 14f) |
 | `SAL_ADVANCE_NOT_APPLICABLE` | 422 | UC-SAL-003 (E30, 14f) |
@@ -995,11 +1088,11 @@ A sale's debit note (`NDV`, UC-SAL-037, BR-SAL-041) is a receivable document of 
 | `SAL_STATUS_INVALID` | 409 | UC-SAL-004, UC-SAL-048 (20f) |
 | `SAL_SYSTEM_ACCOUNT_MISSING` | 422 | UC-SAL-003, UC-SAL-009 (`CASH`) |
 | `SAL_VOID_WINDOW_CLOSED` | 422 | UC-SAL-004 |
-| `SERVICE_UNAVAILABLE` | 503 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
-| `SORT_FIELD_INVALID` | 400 | UC-SAL-001, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020, UC-SAL-026, UC-SAL-046, UC-SAL-047, UC-SAL-049 |
-| `VALIDATION_FAILED` | 400 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-022, UC-SAL-023, UC-SAL-024, UC-SAL-048 |
-| `VERSION_CONFLICT` | 412 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024, UC-SAL-048 |
-| `VERSION_REQUIRED` | 428 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024, UC-SAL-048 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-053, UC-SAL-055, UC-SAL-056, UC-SAL-057 |
+| `SORT_FIELD_INVALID` | 400 | UC-SAL-001, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020, UC-SAL-026, UC-SAL-046, UC-SAL-047, UC-SAL-049, UC-SAL-051 |
+| `VALIDATION_FAILED` | 400 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-022, UC-SAL-023, UC-SAL-024, UC-SAL-048, UC-SAL-053, UC-SAL-055, UC-SAL-056, UC-SAL-057 |
+| `VERSION_CONFLICT` | 412 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024, UC-SAL-048, UC-SAL-055, UC-SAL-056, UC-SAL-057 |
+| `VERSION_REQUIRED` | 428 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024, UC-SAL-048, UC-SAL-055, UC-SAL-056, UC-SAL-057 |
 
 `PER_DOCUMENTS_PENDING` (409) is raised by UC-PER-003 (E7, 7b-1), asked of this module. `CLI_HAS_BALANCE` (409) is raised by UC-CLI-008 (E5), asked of this module's `CustomerHolds`; `JRN_ENTRY_BELONGS_TO_DOCUMENT` (409) by UC-JRN-004 for a sale's, a receipt's or (10a-2) a return's entry (TC-SAL-011-15).
 
@@ -1010,7 +1103,9 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | Permission | Use cases | Profiles |
 |---|---|---|
 | `sale.read` | UC-SAL-001, UC-SAL-002, UC-SAL-006 (7b-2), UC-SAL-020, UC-SAL-021 (15a), UC-SAL-025 (15a, with `receipt.read`), UC-SAL-026 (14f), UC-SAL-046 (21b), UC-SAL-047 (20f); the receivables balances on the customer screens (UC-CLI-001, UC-CLI-002, 7b-1) | `ADMIN`, `VENTAS_AUX`, `VENTAS_REV`, `COM_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR`; from 7d `CAJERO` |
-| `store_credit.read` | UC-SAL-049 (V270 slice A1, `GET /api/v1/store-credit/plans`); declared by `partners` (UC-CLI-026), used here | `ADMIN`, `COM_GER`, `FIN_GER`, `TESORERIA`, `CONTADOR`, `AUDITOR`, `RRHH` |
+| `store_credit.read` | UC-SAL-049 (V270 slice A1, `GET /api/v1/store-credit/plans`), UC-SAL-050, UC-SAL-051, UC-SAL-052, UC-SAL-054, UC-SAL-058, UC-SAL-059 (slice A2); declared by `partners` (UC-CLI-026), used here | `ADMIN`, `COM_GER`, `FIN_GER`, `TESORERIA`, `CONTADOR`, `AUDITOR`, `RRHH` |
+| `store_credit.prepare` | UC-SAL-053, UC-SAL-055, UC-SAL-057 (V270 slice A2, new, declared by `sales`) | `ADMIN`, `COM_GER` |
+| `store_credit.post` | UC-SAL-056 (V270 slice A2, new, declared by `sales`; with `bank.read`); never the person who emitted the batch | `ADMIN`, `TESORERIA`, `FIN_GER` |
 | `sale.create` | UC-SAL-003, UC-SAL-022, UC-SAL-023, UC-SAL-024 (15a: quotes, the approved list) | `ADMIN`, `VENTAS_AUX`, `CONTADOR`; from 7d `CAJERO`; a cash sale in Caja, by card or mixed also needs an open cash session (`cash.operate`, BR-POS-004) |
 | `sale.void` | UC-SAL-004 (new with 7b-1) | `ADMIN`, `FIN_GER` |
 | `report.read` | UC-SAL-005 | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |

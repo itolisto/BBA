@@ -30465,6 +30465,669 @@
         "required" : [ "cells", "product", "quantity" ],
         "type" : "object"
       },
+      "StoreCreditApplyRequest" : {
+        "properties" : {
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "payDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "received" : {
+            "description" : "Cents received; equal to the return's total",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reference" : {
+            "description" : "RR.HH.'s one bank reference, claimed once by the batch",
+            "type" : "string"
+          }
+        },
+        "required" : [ "bankAccountId", "payDate", "received", "reference" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchAssociate" : {
+        "description" : "An associate's part of a month's batch (UC-SAL-050)",
+        "properties" : {
+          "arrears" : {
+            "description" : "The part of the total that fell due before the month",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "customerCode" : {
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "description" : "The associate's SAP code (the customer's employee code)",
+            "type" : [ "string", "null" ]
+          },
+          "groceries" : {
+            "description" : "Abarrotes due, cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "lineCount" : {
+            "description" : "How many instalments make the total",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "souvenirs" : {
+            "description" : "Souvenirs due, cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "arrears", "customerCode", "customerId", "groceries", "legalName", "lineCount", "souvenirs", "total" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchAssociateDetail" : {
+        "description" : "One associate of a batch: what was sent, what RR.HH. returned and how it was allocated (UC-SAL-052, UC-SAL-055)",
+        "properties" : {
+          "customerCode" : {
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditBatchLineView"
+            },
+            "type" : "array"
+          },
+          "returnedGroceries" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "returnedSouvenirs" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "sentGroceries" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sentSouvenirs" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "shortfall" : {
+            "description" : "Sent less returned, per group added: what stays as arrears",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "customerCode", "customerId", "legalName", "lines", "sentGroceries", "sentSouvenirs" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchHold" : {
+        "description" : "An invoice, or its Souvenirs, held out of the batch (BR-SAL-047)",
+        "properties" : {
+          "customerCode" : {
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "liftable" : {
+            "description" : "Whether UC-SAL-057 can lift it",
+            "type" : "boolean"
+          },
+          "part" : {
+            "description" : "`WHOLE` or `SOUVENIRS`",
+            "type" : "string"
+          },
+          "planVersion" : {
+            "description" : "The plan's version, the `If-Match` of UC-SAL-057",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reasons" : {
+            "items" : {
+              "enum" : [ "OTHER", "OUTSIDE_PAYMENT", "CHANGED", "NO_MATRIX", "OUT_OF_RANGE", "THIRD_PURCHASE" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "saleNumber" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "customerCode", "customerId", "liftable", "part", "planVersion", "reasons", "saleId", "saleNumber" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchItem" : {
+        "description" : "A batch in a list (UC-SAL-051)",
+        "properties" : {
+          "appliedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "appliedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "associateCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "emittedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "emittedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "received" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "status" : {
+            "enum" : [ "EMITIDA", "APLICADA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "associateCount", "emittedAt", "emittedBy", "id", "lineCount", "month", "status", "total", "version" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchLineView" : {
+        "properties" : {
+          "allocated" : {
+            "description" : "What the application paid on it once applied; before, what the loaded return would pay on it",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "dueMonth" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "group" : {
+            "type" : "string"
+          },
+          "instalment" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "ofInstalments" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "saleNumber" : {
+            "type" : "string"
+          },
+          "scheduled" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "allocated", "amount", "dueMonth", "group", "instalment", "lineNo", "ofInstalments", "saleId", "saleNumber", "scheduled" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditBatchItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchPreviewResponse" : {
+        "description" : "UC-SAL-050: what the month's batch is, or would be",
+        "properties" : {
+          "associates" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditBatchAssociate"
+            },
+            "type" : "array"
+          },
+          "batch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/StoreCreditBatchRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "canEmit" : {
+            "description" : "Whether an emission would be accepted now",
+            "type" : "boolean"
+          },
+          "holds" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditBatchHold"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/StoreCreditBatchTotals"
+          }
+        },
+        "required" : [ "associates", "canEmit", "holds", "month", "totals" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchReceiptView" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "receiptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "customerId", "number", "receiptId", "status" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchRef" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "EMITIDA", "APLICADA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "status" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchResponse" : {
+        "description" : "UC-SAL-052: a batch with its associates, its return and its receipts",
+        "properties" : {
+          "appliedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "appliedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "associateCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "associates" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditBatchAssociateDetail"
+            },
+            "type" : "array"
+          },
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "emittedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "emittedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "payDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "receipts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditBatchReceiptView"
+            },
+            "type" : "array"
+          },
+          "received" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "returnTotal" : {
+            "description" : "The sum of the return rows loaded, null while none is",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "status" : {
+            "enum" : [ "EMITIDA", "APLICADA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "associateCount", "associates", "emittedAt", "emittedBy", "id", "lineCount", "month", "receipts", "status", "total", "version" ],
+        "type" : "object"
+      },
+      "StoreCreditBatchTotals" : {
+        "properties" : {
+          "associates" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "groceries" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "souvenirs" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "associates", "groceries", "souvenirs", "total" ],
+        "type" : "object"
+      },
+      "StoreCreditEmitRequest" : {
+        "properties" : {
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "example" : "2026-12",
+            "type" : "string"
+          }
+        },
+        "required" : [ "month" ],
+        "type" : "object"
+      },
+      "StoreCreditLedgerLine" : {
+        "properties" : {
+          "group" : {
+            "type" : "string"
+          },
+          "instalment" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "left" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "ofInstalments" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "paid" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "scheduled" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "group", "instalment", "left", "month", "ofInstalments", "paid", "scheduled" ],
+        "type" : "object"
+      },
+      "StoreCreditLedgerPayment" : {
+        "description" : "A payment applied by a batch: one receipt of an application",
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "batchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "batchMonth" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "group" : {
+            "type" : "string"
+          },
+          "receiptDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "receiptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "receiptNumber" : {
+            "type" : "string"
+          },
+          "receiptStatus" : {
+            "type" : "string"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "saleNumber" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "batchId", "batchMonth", "group", "receiptDate", "receiptId", "receiptNumber", "receiptStatus", "saleId", "saleNumber" ],
+        "type" : "object"
+      },
+      "StoreCreditLedgerPlan" : {
+        "description" : "A purchase of the ledger, labelled as V270's 'Compra' (BR-SAL-049)",
+        "properties" : {
+          "groceries" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "held" : {
+            "description" : "Whether the invoice is held out of the batch, with its reasons",
+            "items" : {
+              "enum" : [ "OTHER", "OUTSIDE_PAYMENT", "CHANGED", "NO_MATRIX", "OUT_OF_RANGE", "THIRD_PURCHASE" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "instalments" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditLedgerLine"
+            },
+            "type" : "array"
+          },
+          "other" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "purchase" : {
+            "description" : "`PRIMERA`, `SEGUNDA`, `NUMBER` (the turn is 3 or more) or `PLAZO_ANTERIOR` (no turn); none for Abarrotes only",
+            "type" : [ "string", "null" ]
+          },
+          "saleDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "saleNumber" : {
+            "type" : "string"
+          },
+          "souvenirs" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "turn" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "groceries", "held", "lines", "other", "saleDate", "saleId", "saleNumber", "souvenirs" ],
+        "type" : "object"
+      },
+      "StoreCreditLedgerResponse" : {
+        "description" : "UC-SAL-058: an associate's plans and payments, Abarrotes and Souvenirs apart",
+        "properties" : {
+          "customerCode" : {
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`, the month the due figures are cut at",
+            "type" : "string"
+          },
+          "payments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditLedgerPayment"
+            },
+            "type" : "array"
+          },
+          "plans" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditLedgerPlan"
+            },
+            "type" : "array"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/StoreCreditLedgerTotals"
+          }
+        },
+        "required" : [ "customerCode", "customerId", "legalName", "month", "payments", "plans", "totals" ],
+        "type" : "object"
+      },
+      "StoreCreditLedgerTotals" : {
+        "properties" : {
+          "groceriesDue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "groceriesPaid" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "groceriesScheduled" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "souvenirsDue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "souvenirsPaid" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "souvenirsScheduled" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "groceriesDue", "groceriesPaid", "groceriesScheduled", "souvenirsDue", "souvenirsPaid", "souvenirsScheduled" ],
+        "type" : "object"
+      },
       "StoreCreditPlanCustomer" : {
         "properties" : {
           "code" : {
@@ -30639,6 +31302,106 @@
           }
         },
         "required" : [ "groceriesDue", "pending", "plans", "souvenirsDue" ],
+        "type" : "object"
+      },
+      "StoreCreditReconcileRequest" : {
+        "properties" : {
+          "groceriesOutside" : {
+            "description" : "With the first two: Abarrotes settled outside the batch, cents",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "instalments" : {
+            "description" : "With the last two: the Souvenirs instalments, 1 to 120",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "kind" : {
+            "description" : "`OUTSIDE_PAYMENT`, `CHANGED`, `OUT_OF_RANGE` or `THIRD_PURCHASE`",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "souvenirsOutside" : {
+            "description" : "With the first two: Souvenirs settled outside the batch, cents",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "kind", "reason" ],
+        "type" : "object"
+      },
+      "StoreCreditReconcileResponse" : {
+        "properties" : {
+          "groceriesOutside" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "instalments" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "planVersion" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "saleNumber" : {
+            "type" : "string"
+          },
+          "souvenirsOutside" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "kind", "planVersion", "saleId", "saleNumber" ],
+        "type" : "object"
+      },
+      "StoreCreditReturnRequest" : {
+        "properties" : {
+          "batch" : {
+            "description" : "The workbook's batch id (cell L7); a different one is refused",
+            "type" : [ "string", "null" ]
+          },
+          "period" : {
+            "description" : "The workbook's period `YYYY-MM` (cell D5); a different one is refused",
+            "type" : [ "string", "null" ]
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditReturnRequestRow"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "rows" ],
+        "type" : "object"
+      },
+      "StoreCreditReturnRequestRow" : {
+        "properties" : {
+          "groceries" : {
+            "description" : "Abarrotes returned, cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sap" : {
+            "description" : "The associate's SAP code (column B of the workbook)",
+            "type" : "string"
+          },
+          "souvenirs" : {
+            "description" : "Souvenirs returned, cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "groceries", "sap", "souvenirs" ],
         "type" : "object"
       },
       "StoreCreditScheduleLine" : {
@@ -52790,6 +53553,52 @@
         "tags" : [ "SAL" ]
       }
     },
+    "/api/v1/sales/{id}/store-credit/reconcile" : {
+      "post" : {
+        "operationId" : "reconcileStoreCreditSale",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StoreCreditReconcileRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditReconcileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-057: Reconcile an invoice held out of the store-credit batch",
+        "tags" : [ "SAL" ]
+      }
+    },
     "/api/v1/sales/{id}/void" : {
       "post" : {
         "operationId" : "voidSale",
@@ -53990,6 +54799,302 @@
         "tags" : [ "INV" ]
       }
     },
+    "/api/v1/store-credit-batches" : {
+      "get" : {
+        "operationId" : "listStoreCreditBatches",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "EMITIDA", "APLICADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`month` (default, descending) or `total`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditBatchListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-051: List the store-credit batches",
+        "tags" : [ "SAL" ]
+      },
+      "post" : {
+        "operationId" : "emitStoreCreditBatch",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StoreCreditEmitRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditBatchResponse"
+                }
+              }
+            },
+            "description" : "The batch, EMITIDA",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-SAL-053: Emit the month's store-credit batch for RR.HH.",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/store-credit-batches/preview" : {
+      "get" : {
+        "operationId" : "previewStoreCreditBatch",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "example" : "2026-12",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditBatchPreviewResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-050: The month's store-credit batch, sent or still a preview",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/store-credit-batches/{id}" : {
+      "get" : {
+        "operationId" : "getStoreCreditBatch",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditBatchResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-052: See a store-credit batch",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/store-credit-batches/{id}/apply" : {
+      "post" : {
+        "operationId" : "applyStoreCreditReturn",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StoreCreditApplyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditBatchResponse"
+                }
+              }
+            },
+            "description" : "The batch, APLICADA",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-SAL-056: Apply RR.HH.'s return, one receipt per associate",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/store-credit-batches/{id}/file" : {
+      "get" : {
+        "operationId" : "downloadStoreCreditBatchFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The workbook, sheet PLANILLA"
+          }
+        },
+        "summary" : "UC-SAL-054: Download the batch's workbook for RR.HH. (.xlsx)",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/store-credit-batches/{id}/return" : {
+      "put" : {
+        "operationId" : "loadStoreCreditReturn",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StoreCreditReturnRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditBatchResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-055: Load RR.HH.'s return of a store-credit batch",
+        "tags" : [ "SAL" ]
+      }
+    },
     "/api/v1/store-credit-matrices" : {
       "get" : {
         "operationId" : "listStoreCreditMatrices",
@@ -54300,6 +55405,77 @@
         },
         "summary" : "UC-CLI-029: Submit a draft for approval (its creator)",
         "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit/ledger" : {
+      "get" : {
+        "operationId" : "storeCreditLedger",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "example" : "2026-12",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditLedgerResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-058: An associate's store-credit ledger",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/store-credit/ledger.xlsx" : {
+      "get" : {
+        "operationId" : "storeCreditLedgerFile",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "example" : "2026-12",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The workbook, sheet CEDULA"
+          }
+        },
+        "summary" : "UC-SAL-059: An associate's store-credit ledger as a workbook (.xlsx)",
+        "tags" : [ "SAL" ]
       }
     },
     "/api/v1/store-credit/plans" : {
