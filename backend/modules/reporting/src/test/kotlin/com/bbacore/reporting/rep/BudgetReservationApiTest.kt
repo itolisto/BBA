@@ -214,15 +214,20 @@ class BudgetReservationApiTest : BudgetApiBase() {
     @Test
     fun `TC-REP-040-08 a reader with budget_availability alone gets no figure outside the cells they can reserve`() {
         val c = Company()
-        c.force(EXPENSE to 100_000, SALES to 500_000)
+        c.owner("UPDATE account SET budgetable = true WHERE code = '$CASH'")
+        c.force(EXPENSE to 100_000, SALES to 500_000, CASH to 300_000)
         c.post("2026-03-05", EXPENSE, CASH, 40_000)
         val narrow = c.person("budget_availability.read").client
         // A debit-side account the version carries: figures.
         val own = narrow.available(3, cellOf(c.account(EXPENSE), 10_000)).item()
         assertEquals(true, own["accountBudgeted"])
         assertEquals(40_000L, own.num("actual"))
-        // A credit-side account the version carries, an asset account, an account it does not carry: no figure at all.
-        listOf(SALES, CASH, SALARIES).forEach { code ->
+        // A budgeted asset account is a debit-side cell they can reserve: figures too (UC-REP-040 A4).
+        val asset = narrow.available(3, cellOf(c.account(CASH))).item()
+        assertEquals(true, asset["accountBudgeted"])
+        assertEquals(300_000L, asset.num("authorized"))
+        // A credit-side account the version carries, and an account it does not carry: no figure at all.
+        listOf(SALES, SALARIES).forEach { code ->
             val item = narrow.available(3, cellOf(c.account(code), 1_000)).item()
             assertEquals(false, item["accountBudgeted"], code)
             assertNull(item["actual"], code)
@@ -243,7 +248,7 @@ class BudgetReservationApiTest : BudgetApiBase() {
             c
                 .person("budget_availability.read", "report.read")
                 .client
-                .available(3, cellOf(c.account(CASH)))
+                .available(3, cellOf(c.account(SALARIES)))
                 .item()["actual"],
         )
     }
@@ -889,6 +894,42 @@ class BudgetReservationApiTest : BudgetApiBase() {
                     .counted,
             )
         }
+    }
+
+    @Test
+    fun `TC-REP-041-01 two reservations on one order and cell share the base its invoices billed once`() {
+        val order = BudgetDocumentRef(BudgetDocumentType.PURCHASE_ORDER, UUID.randomUUID())
+        val doc = BudgetDocument(order, "OC-2026-000001", BudgetDocumentState.NOT_POSTED)
+        val a = row(500_000, order)
+        val b = row(300_000, order)
+        val counts =
+            BudgetCommitments.decide(
+                listOf(a, b),
+                mapOf(order to doc),
+                mapOf(order.id to listOf(InvoicedBase(ACCOUNT, null, null, 200_000))),
+            )
+        // The 200 000 the invoices moved to the Real leave the pair once, not once each: 800 000 less 200 000.
+        assertEquals(600_000L, counts.values.sumOf { it.counted })
+        // Billing more than the first covers: the rest comes off the next, and nothing goes below zero.
+        val more =
+            BudgetCommitments.decide(
+                listOf(a, b),
+                mapOf(order to doc),
+                mapOf(order.id to listOf(InvoicedBase(ACCOUNT, null, null, 650_000))),
+            )
+        assertEquals(150_000L, more.values.sumOf { it.counted })
+        assertEquals(true, more.values.all { it.counted >= 0 })
+        // Another cell of the same order keeps its own base.
+        val other = row(100_000, order, cell = BudgetCell(UUID.randomUUID(), null, null))
+        val apart =
+            BudgetCommitments.decide(
+                listOf(a, other),
+                mapOf(order to doc),
+                mapOf(
+                    order.id to listOf(InvoicedBase(ACCOUNT, null, null, 200_000)),
+                ),
+            )
+        assertEquals(300_000L + 100_000L, apart.values.sumOf { it.counted })
     }
 
     private companion object {

@@ -340,6 +340,28 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PUR-011-11 a legacy order whose GASTO line has no account is still revised and applied`() {
+        val c = company()
+        val order = c.order()
+        val invoice = c.rejected(order)
+        // Orders approved before B3 carry no account on a GASTO line: the owner clears it, trigger and all.
+        c.owner(
+            "ALTER TABLE purchase_order_line DISABLE TRIGGER USER",
+            "UPDATE purchase_order_line SET account_id = NULL WHERE order_id = '$order'::uuid AND line_no = 2",
+            "ALTER TABLE purchase_order_line ENABLE TRIGGER USER",
+        )
+        val version = c.orderVersion(order)
+        propose(c.po.buyer2, order, version, price(invoice)).andExpect(status().isCreated)
+        val applied = act(c.po.reviewer, order, 1, "review").andExpect(status().isOk)
+        assertEquals(
+            listOf(null, null),
+            applied.read<List<Map<String, Any?>?>>("$.lines[*].account").map { it?.get("code") },
+        )
+        assertEquals(1100L, applied.read<Number>("$.lines[0].unitPrice").toLong())
+        assertTrue(c.drift().isEmpty())
+    }
+
+    @Test
     fun `TC-PUR-015-01 TC-PUR-015-02 TC-PUR-014-01 withdrawn by its proposer only, then one rejected`() {
         val c = company()
         val order = c.order()

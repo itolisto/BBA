@@ -34,7 +34,7 @@ Total 77. The accountant's minor cards, each with its option already built, are 
 - **Options.** (a) apply it; (b) accept the slower year read, as on 2026-11-30. Claude recommends deciding on the measured figures.
 - **Measured (T-BUD, 2026-12-14; `backend/usecase/UseCase-REP.md`, "Re-measured"; one run, one table).** The 60 ms of the year by cell is missed in every variant. Medians of the whole `CELLS` request: before the fix (B1) 268 ms; **A** (period ids first, the filters in SQL, `work_mem` 16 MB; built) 162 ms, and one account 27 ms; **A + B** (the index, test only) 120 ms. The statement alone: before 226 ms (the index does not help it), A 109 ms, A + B 57 ms. The index would save about 40 ms on a request that stays at 111 to 120 ms, and without it A's year read still scans the whole `journal_entry_line` table, so it grows with every tenant's lines. Its posting cost: latency within the noise of the test, WAL +7 % for a 2-line entry and +16 % for a 500-line one (ADR-0015's gate is +15 %).
 - **Provisional, as built.** Option A is built; the index is not applied (ADR-0029 was accepted on 2026-12-14 with this point open).
-- **Blocks / if answered otherwise.** Nothing until T-BUD measures.
+- **Blocks / if answered otherwise.** Nothing blocks: T-BUD measured it (above); answered (a), the index goes in its own migration and ADR-0015's follow-up is reversed.
 - **Links.** ADR-0029, ADR-0015, `backend/usecase/UseCase-REP.md` "Volume plan".
 
 ### ADR-0017 amendment 9: the `THIRD_PARTY` approval subject

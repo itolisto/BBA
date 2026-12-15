@@ -35,16 +35,20 @@ internal data class CellScope(
     val accountId: UUID? = null,
     val costCenterNone: Boolean = false,
     val businessLineNone: Boolean = false,
+    val accountIds: Set<UUID>? = null,
 ) {
     fun conditions(line: String = "l"): String =
         buildString {
             if (accountId != null) append(" AND $line.account_id = :scopeAccount")
+            if (accountIds != null) append(" AND $line.account_id = ANY(:scopeAccounts)")
             if (costCenterNone) append(" AND $line.cost_center_id IS NULL")
             if (businessLineNone) append(" AND $line.business_line_id IS NULL")
         }
 
     fun bind(statement: JdbcClient.StatementSpec): JdbcClient.StatementSpec =
-        if (accountId != null) statement.param("scopeAccount", accountId) else statement
+        statement
+            .let { if (accountId != null) it.param("scopeAccount", accountId) else it }
+            .let { if (accountIds != null) it.param("scopeAccounts", SqlArrayValue("uuid", *accountIds.sorted().toTypedArray())) else it }
 
     companion object {
         val ALL = CellScope()

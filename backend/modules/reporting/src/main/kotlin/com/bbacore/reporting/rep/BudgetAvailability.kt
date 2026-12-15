@@ -83,10 +83,12 @@ internal class BudgetAvailabilityService(
                 .associate { it.cell to it.amount }
         val settled = doc != null && (doc.state == BudgetDocumentState.POSTED || doc.fullyInvoiced)
         val real = HashMap<BudgetCell, Long>()
-        asks.filterNot(::outOfScope).map { it.cell.accountId }.distinct().forEach { account ->
-            val creditSide = isCredit(codes.getValue(account))
-            actuals.cells(year, month, month, null, DimensionFilter.NONE, CellScope(accountId = account)).forEach { c ->
+        // One statement for every account asked (UC-REP-040 Counts), whatever the cells' number.
+        val accountsAsked = asks.filterNot(::outOfScope).map { it.cell.accountId }.toSet()
+        if (accountsAsked.isNotEmpty()) {
+            actuals.cells(year, month, month, null, DimensionFilter.NONE, CellScope(accountIds = accountsAsked)).forEach { c ->
                 val cell = BudgetCell(c.accountId, c.costCenterId, c.businessLineId)
+                val creditSide = isCredit(codes.getValue(c.accountId))
                 real[cell] = (real[cell] ?: 0L) + if (creditSide) c.credit - c.debit else c.debit - c.credit
             }
         }

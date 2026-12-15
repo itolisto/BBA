@@ -634,6 +634,31 @@ class PurchaseOrderApiTest : AbstractApiTest() {
         assertTrue(checkNotNull(events[1].after).contains("lineAccounts"))
     }
 
+    private fun clearAccounts(
+        c: PurchasingCompany,
+        order: String,
+    ) = c.owner(
+        "ALTER TABLE purchase_order_line DISABLE TRIGGER USER",
+        "UPDATE purchase_order_line SET account_id = NULL WHERE order_id = '$order'::uuid",
+        "ALTER TABLE purchase_order_line ENABLE TRIGGER USER",
+    )
+
+    @Test
+    fun `TC-PUR-004-10 a legacy draft whose GASTO line has no account is edited with one, or submitted as it is`() {
+        val c = company()
+        val id = c.draft()
+        val legacy = c.draft()
+        // A draft saved before B3 has no account on its GASTO line: the owner clears it.
+        clearAccounts(c, id)
+        // Saving it again must name the account (BR-PUR-026); the same body without one is refused, with it the draft is whole again.
+        c.buyer.put("$PATH/$id", c.body(listOf(c.expense(100, account = null))), "\"1\"").expectError(422, "PUR_LINE_ACCOUNT_REQUIRED")
+        c.buyer.put("$PATH/$id", c.body(), "\"1\"").andExpect(status().isOk)
+        assertNotNull(c.query("SELECT account_id FROM purchase_order_line WHERE order_id = ?", UUID.fromString(id)).single()["account_id"])
+        // UC-PUR-005 does not re-check accounts: a legacy draft still goes to review.
+        clearAccounts(c, legacy)
+        c.submit(legacy).andExpect(status().isOk)
+    }
+
     @Test
     fun `TC-PUR-004-03 not the creator`() {
         val c = company()

@@ -23,7 +23,7 @@ import java.util.UUID
  * A `PENDIENTE` reservation counts its whole amount, except: its document is posted and not voided (settled, counts 0; a voided one
  * counts again until a person releases it); its order is `FACTURADA` (settled); or it names an order, which counts its amount less the
  * base of the posted, not voided invoices that bill the order in the same cell, never below 0 (so what the invoices moved to the Real is
- * not counted twice). Two reservations that name one order and cell each take that base off their own amount.
+ * not counted twice). Two reservations that name one order and cell share that base: it comes off the oldest first, once.
  */
 @Component
 internal class BudgetCommitments(
@@ -81,8 +81,10 @@ internal class BudgetCommitments(
             rows: List<ReservationRow>,
             states: Map<BudgetDocumentRef, BudgetDocument>,
             invoiced: Map<UUID, List<InvoicedBase>>,
-        ): Map<UUID, ReservationCount> =
-            rows.associate { r ->
+        ): Map<UUID, ReservationCount> {
+            // The base an order's invoices billed in a cell is taken off its reservations once, the oldest first.
+            val unallocated = mutableMapOf<Pair<UUID, BudgetCell>, Long>()
+            return rows.sortedWith(compareBy({ it.createdAt }, { it.id })).associate { r ->
                 val ref = r.documentType?.let { BudgetDocumentRef(it, checkNotNull(r.documentId)) }
                 val document = ref?.let(states::get)
                 val settled =
@@ -96,18 +98,25 @@ internal class BudgetCommitments(
                     when {
                         !counts -> 0L
                         r.documentType == BudgetDocumentType.PURCHASE_ORDER -> {
-                            val billed =
-                                invoiced[r.documentId]
-                                    .orEmpty()
-                                    .filter { it.accountId == r.cell.accountId }
-                                    .filter { it.costCenterId == r.cell.costCenterId && it.businessLineId == r.cell.businessLineId }
-                                    .sumOf { it.base }
-                            maxOf(0L, r.amount - billed)
+                            val key = checkNotNull(r.documentId) to r.cell
+                            val left =
+                                unallocated.getOrPut(key) {
+                                    invoiced[r.documentId]
+                                        .orEmpty()
+                                        .filter { it.accountId == r.cell.accountId }
+                                        .filter { it.costCenterId == r.cell.costCenterId && it.businessLineId == r.cell.businessLineId }
+                                        .sumOf { it.base }
+                                        .coerceAtLeast(0L)
+                                }
+                            val taken = minOf(left, r.amount)
+                            unallocated[key] = left - taken
+                            r.amount - taken
                         }
                         else -> r.amount
                     }
                 r.id to ReservationCount(settled, counted, document?.number)
             }
+        }
 
         const val COLUMNS =
             "r.id, r.fiscal_year, r.month, r.account_id, r.cost_center_id, r.business_line_id, r.amount, r.reference, " +
