@@ -183,20 +183,21 @@ class BudgetReservationApiTest : BudgetApiBase() {
                 ).read<Number>("$.metrics.committed")
                 .toLong(),
         )
-        // Two cells in the order asked; the credit side has figures and no state.
+        // Two cells in the order asked; the credit side is outside a narrow reader's scope (TC-REP-040-08): no figure, no state.
         val two = availability.client.available(3, cellOf(c.account(SALES), 10_000), cellOf(expense))
         assertEquals(c.account(SALES).toString(), two.read<String>("$.items[0].cell.accountId"))
         assertEquals(expense.toString(), two.read<String>("$.items[1].cell.accountId"))
         assertNull(two.item(0)["state"])
         assertNull(two.item(0)["warning"])
-        assertEquals(0L, two.item(0).num("committed"))
+        assertNull(two.item(0)["committed"])
     }
 
     @Test
     fun `TC-REP-040-04 no version, no row, credit side`() {
         val c = Company()
         c.force(SALES to 500_000)
-        val u = c.person("budget_availability.read")
+        // A reader of the budget: a narrow reader's blanks are TC-REP-040-08.
+        val u = c.person("budget.read")
         val noVersion = u.client.available(3, cellOf(c.account(EXPENSE), 1_000), year = 2027).andExpect(status().isOk)
         assertNull(noVersion.read<Any?>("$.versionNumber"))
         assertEquals(false, noVersion.item()["accountBudgeted"])
@@ -208,6 +209,43 @@ class BudgetReservationApiTest : BudgetApiBase() {
         val income = u.client.available(3, cellOf(c.account(SALES))).item()
         assertEquals(true, income["accountBudgeted"])
         assertNull(income["state"])
+    }
+
+    @Test
+    fun `TC-REP-040-08 a reader with budget_availability alone gets no figure outside the cells they can reserve`() {
+        val c = Company()
+        c.force(EXPENSE to 100_000, SALES to 500_000)
+        c.post("2026-03-05", EXPENSE, CASH, 40_000)
+        val narrow = c.person("budget_availability.read").client
+        // A debit-side account the version carries: figures.
+        val own = narrow.available(3, cellOf(c.account(EXPENSE), 10_000)).item()
+        assertEquals(true, own["accountBudgeted"])
+        assertEquals(40_000L, own.num("actual"))
+        // A credit-side account the version carries, an asset account, an account it does not carry: no figure at all.
+        listOf(SALES, CASH, SALARIES).forEach { code ->
+            val item = narrow.available(3, cellOf(c.account(code), 1_000)).item()
+            assertEquals(false, item["accountBudgeted"], code)
+            assertNull(item["actual"], code)
+            assertNull(item["authorized"], code)
+            assertNull(item["warning"], code)
+        }
+        // Whoever reads the budget or the reports keeps the figures.
+        assertEquals(
+            500_000L,
+            c
+                .person("budget.read")
+                .client
+                .available(3, cellOf(c.account(SALES)))
+                .item()
+                .num("authorized"),
+        )
+        assertNotNull(
+            c
+                .person("budget_availability.read", "report.read")
+                .client
+                .available(3, cellOf(c.account(CASH)))
+                .item()["actual"],
+        )
     }
 
     @Test

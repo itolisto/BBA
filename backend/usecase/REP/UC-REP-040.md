@@ -45,6 +45,8 @@
 
 **A3: An account with no row** (at Step 3): `accountBudgeted` is false when no cell of the version in force names the account, and the web shows no hint; when another cell of the account does, the asked cell is "Sin presupuesto" or "Sin asignación" (BR-REP-028) and the warning follows its figures.
 
+**A4: A reader with `budget_availability.read` alone** (at Step 3) (BR-REP-034): a caller who holds neither `budget.read` nor `report.read` is answered only for the cells they could reserve: a debit-side account the version in force carries (the cells UC-REP-042 accepts). For any other account (credit side, balance sheet, or one no cell of the version carries) the item has no figure and `accountBudgeted` false, as A2, and the actual of those accounts is not read, so the narrow code never shows an actual the caller could not read otherwise. A holder of `budget.read` or `report.read` is answered whole. *Provisional (security review, 2026-12-15): the scope is the account, not the exact cell, so a new cost centre or business line of a budgeted account still shows its overdraft.*
+
 **A4: A credit-direction cell** (at Step 3): the account budgets credits (BR-REP-014): the figures are answered, `state`, `stateAfter` and `warning` are null (BR-REP-028).
 
 #### API Endpoint
@@ -77,5 +79,6 @@
 | TC-REP-040-05 | Permissions | A user with `budget_availability.read` only; one with `budget.read` only; one with neither | `GET` | `200`; `200`; `403 AUTH_FORBIDDEN` with `params.permission` `budget_availability.read` | | api |
 | TC-REP-040-06 | Invalid parameters and tenant isolation | Another company's account and document | No `cell`; 51 cells; a cell with a bad id; a month 13; `documentType` alone; another company's account; an unknown parameter | `400 QUERY_PARAM_INVALID` with `params.param`; `404 RESOURCE_NOT_FOUND` | Same body for a missing and a foreign id | api |
 | TC-REP-040-07 | The hint on an order line | A budgeted expense cell nearly spent; an assistant with `budget_availability.read` | On a new order, a `GASTO` line on that account for more than is left | "Disponible" and the warning show beside the line; "Guardar borrador" works | The saved order has no trace of the warning | e2e |
+| TC-REP-040-08 | A narrow reader outside their cells | A version carrying an expense and an income account; a user with `budget_availability.read` only | `GET` the expense cell, an income account, an asset account and an account the version does not carry; the same as `budget.read` and as `report.read` | The expense cell with its figures; the others with `accountBudgeted` false and no figure; the wider readers get the figures | | api |
 
 ---

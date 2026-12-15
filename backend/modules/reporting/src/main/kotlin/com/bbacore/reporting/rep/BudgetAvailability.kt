@@ -59,6 +59,7 @@ internal class BudgetAvailabilityService(
         month: Int,
         asks: List<AvailabilityAsk>,
         document: BudgetDocumentRef?,
+        narrow: Boolean,
     ): BudgetAvailabilityResponse {
         val codes = existing(asks) // E3
         val doc = document?.let { documents.states(listOf(it))[it] ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND) }
@@ -67,6 +68,12 @@ internal class BudgetAvailabilityService(
         val lines = reads.cells(inForce)
         val budgetedAccounts = lines.map { it.account.id }.toSet()
         val byCell = lines.associateBy { it.cell }
+
+        // A reader with `budget_availability.read` alone (the documents' writers) is answered only for the cells they can reserve:
+        // a debit-side account the version in force carries. For any other account (credit side, balance sheet or not budgeted)
+        // the item has no figure, so the read never shows an actual they could not read otherwise (UC-REP-040 A4).
+        fun outOfScope(ask: AvailabilityAsk) =
+            narrow && (isCredit(codes.getValue(ask.cell.accountId)) || ask.cell.accountId !in budgetedAccounts)
         // A not-posted document's own reservations leave Comprometido (its amount is asked beside); a posted one's are settled, a
         // voided one's count again (BR-REP-033, UC-REP-040 A1).
         val leaving = if (document != null && doc?.state == BudgetDocumentState.NOT_POSTED) document else null
@@ -76,7 +83,7 @@ internal class BudgetAvailabilityService(
                 .associate { it.cell to it.amount }
         val settled = doc != null && (doc.state == BudgetDocumentState.POSTED || doc.fullyInvoiced)
         val real = HashMap<BudgetCell, Long>()
-        asks.map { it.cell.accountId }.distinct().forEach { account ->
+        asks.filterNot(::outOfScope).map { it.cell.accountId }.distinct().forEach { account ->
             val creditSide = isCredit(codes.getValue(account))
             actuals.cells(year, month, month, null, DimensionFilter.NONE, CellScope(accountId = account)).forEach { c ->
                 val cell = BudgetCell(c.accountId, c.costCenterId, c.businessLineId)
@@ -85,6 +92,7 @@ internal class BudgetAvailabilityService(
         }
         val items =
             asks.map { ask ->
+                if (outOfScope(ask)) return@map blank(ask)
                 val creditSide = isCredit(codes.getValue(ask.cell.accountId))
                 val authorized = byCell[ask.cell]?.amounts?.months?.get(month - 1) ?: 0L
                 val actual = real[ask.cell] ?: 0L
@@ -120,36 +128,32 @@ internal class BudgetAvailabilityService(
         return BudgetAvailabilityResponse(year, month, inForce.number, percent, items)
     }
 
+    /** An item with no figure: a year with no version (A2) or a cell outside a narrow reader's scope (A4). */
+    private fun blank(it: AvailabilityAsk) =
+        AvailabilityItem(
+            cell = AvailabilityCell(it.cell.accountId, it.cell.costCenterId, it.cell.businessLineId),
+            accountBudgeted = false,
+            authorized = null,
+            actual = null,
+            committed = null,
+            available = null,
+            usedBp = null,
+            state = null,
+            amount = it.amount,
+            counted = null,
+            availableAfter = null,
+            usedAfterBp = null,
+            stateAfter = null,
+            warning = null,
+        )
+
     /** A year with no version in force: every cell is answered as not budgeted, with no figure (A2). */
     private fun noVersion(
         year: Int,
         month: Int,
         percent: Int,
         asks: List<AvailabilityAsk>,
-    ) = BudgetAvailabilityResponse(
-        year,
-        month,
-        null,
-        percent,
-        asks.map {
-            AvailabilityItem(
-                cell = AvailabilityCell(it.cell.accountId, it.cell.costCenterId, it.cell.businessLineId),
-                accountBudgeted = false,
-                authorized = null,
-                actual = null,
-                committed = null,
-                available = null,
-                usedBp = null,
-                state = null,
-                amount = it.amount,
-                counted = null,
-                availableAfter = null,
-                usedAfterBp = null,
-                stateAfter = null,
-                warning = null,
-            )
-        },
-    )
+    ) = BudgetAvailabilityResponse(year, month, null, percent, asks.map(::blank))
 
     /** E3: the accounts (posting ones: a header has no cell), cost centres and business lines asked are the company's; the codes by id. */
     private fun existing(asks: List<AvailabilityAsk>): Map<UUID, String> {
@@ -270,7 +274,8 @@ internal class BudgetAvailabilityController(
                     JsonBody.parseUuid(checkNotNull(id)) ?: throw invalid(DOCUMENT_ID),
                 )
             }
-        return service.availability(year, month, asks, document)
+        val narrow = RepPermissions.BUDGET_READ !in session.permissions && RepPermissions.REPORT_READ !in session.permissions
+        return service.availability(year, month, asks, document, narrow)
     }
 
     /** `accountId:costCenterId:businessLineId:amount`: the account an id, the other parts an id or empty, the amount digits or empty. */
