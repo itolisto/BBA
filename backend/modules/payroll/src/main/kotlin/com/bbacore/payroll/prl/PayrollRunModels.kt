@@ -47,10 +47,23 @@ internal data class RunAdjustmentRequest(
 /** BR-PRL-033: a payment's states. */
 internal enum class PaymentStatus { PAGADO, ANULADO }
 
-/** UC-PRL-026's body: the bank account the net is paid from and the payment's date (on or after the period's end). */
+/** One cheque of UC-PRL-026's body: the employee paid by cheque (the labour file's id) and the number typed (1 to 20 digits). */
+internal data class PayrollChequeRequest(
+    @field:Schema(description = "The labour file's id")
+    val employeeId: UUID,
+    val number: String,
+)
+
+/**
+ * UC-PRL-026's body: the bank account the net is paid from, the payment's date (on or after the period's end), the transfer's
+ * reference (3 to 40 characters; required when someone is paid by transfer, refused otherwise) and one cheque for each employee of
+ * the run paid by cheque, with a net above 0.
+ */
 internal data class PayrollPaymentRequest(
     val bankAccountId: UUID,
     val date: LocalDate,
+    val transferReference: String?,
+    val cheques: List<PayrollChequeRequest>,
 )
 
 /** UC-PRL-023's and UC-PRL-025's and UC-PRL-029's body. */
@@ -124,6 +137,10 @@ internal data class RunEmployeeResponse(
     val net: Long,
     @field:Schema(description = "The salary or the file changed since the last approved run (BR-PRL-020)")
     val salaryChanged: Boolean,
+    @field:Schema(description = "How the employee is paid: the file's method until the run is paid, then the method of its live payment")
+    val paymentMethod: PaymentMethod,
+    @field:Schema(description = "The number of the employee's cheque once the run is paid by cheque; null otherwise")
+    val chequeNumber: String?,
     val lines: List<RunLineResponse>,
 )
 
@@ -206,6 +223,10 @@ internal data class PayrollRunResponse(
     val pendingKeys: List<String>,
     val stale: Boolean,
     val approval: RunApprovalResponse?,
+    @field:Schema(
+        description = "The reason of the last return to draft (BR-PRL-030), kept after the run is sent again; null when never returned",
+    )
+    val returnReason: String?,
     val employees: List<RunEmployeeResponse>,
     val entryPreview: List<EntryPreviewLine>,
     @field:Schema(description = "The run's payments, oldest first: at most one `PAGADO` (BR-PRL-033)")
@@ -220,8 +241,14 @@ internal data class RunPaymentResponse(
     val bankAccountId: UUID,
     val bankAccountName: String?,
     val paymentDate: LocalDate,
-    @field:Schema(description = "Cents: the run's whole net")
+    @field:Schema(description = "Cents: the run's whole net, the transfer plus the cheques")
     val amount: Long,
+    @field:Schema(description = "Cents paid by one bank transfer: the net of the employees paid by transfer")
+    val transferAmount: Long,
+    @field:Schema(description = "The transfer's bank reference; null when nobody is paid by transfer")
+    val transferReference: String?,
+    @field:Schema(description = "One cheque for each employee paid by cheque, by employee code")
+    val cheques: List<PaymentChequeResponse>,
     val entryId: UUID,
     val entryNumber: String?,
     val recordedBy: UUID,
@@ -231,6 +258,15 @@ internal data class RunPaymentResponse(
     val voidedBy: UUID?,
     val voidedByName: String?,
     val voidedAt: Instant?,
+)
+
+/** A cheque of a payment: the employee's net, with the number typed when it was recorded (UC-PRL-026). */
+internal data class PaymentChequeResponse(
+    @field:Schema(description = "The labour file's id")
+    val employeeId: UUID,
+    val employeeCode: String,
+    val number: String,
+    val amount: Long,
 )
 
 /** UC-PRL-028: the payslips of a run, one per employee, to print and sign. */

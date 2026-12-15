@@ -255,7 +255,7 @@ internal class LabourFileController(
 
     /**
      * The file's fields of [body] (UC-PRL-003 E2, UC-PRL-006 E2). On a create every field is read: a required one missing is
-     * `REQUIRED` (but `frequency`, which defaults to the company's), an optional one absent is null. On a patch only the fields
+     * `REQUIRED` (but `frequency`, which defaults to the company's, and `paymentMethod`, a transfer by default), an optional one absent is null. On a patch only the fields
      * sent; `null` clears an optional one and is `REQUIRED` on a required one.
      */
     private fun readFields(
@@ -269,7 +269,7 @@ internal class LabourFileController(
             val node = body.get(field.json)
             if (node == null || (create && node.isNull)) {
                 if (create) {
-                    if (field.required && field != FileField.FREQUENCY) {
+                    if (field.required && field != FileField.FREQUENCY && field != FileField.PAYMENT_METHOD) {
                         extra += FieldError(field.json, FieldErrorCode.REQUIRED)
                     } else {
                         values[field] = null
@@ -305,6 +305,7 @@ internal class LabourFileController(
                     FileField.FREQUENCY -> choice(fields, field, PayFrequency.entries.map { it.name }, extra)
                     FileField.WORK_CENTRE -> choice(fields, field, WorkCentre.entries.map { it.name }, extra)
                     FileField.ACTIVITY -> choice(fields, field, WorkActivity.entries.map { it.name }, extra)
+                    FileField.PAYMENT_METHOD -> choice(fields, field, PaymentMethod.entries.map { it.name }, extra)
                 }
             if (value != null) values[field] = value
         }

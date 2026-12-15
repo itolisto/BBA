@@ -657,6 +657,14 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'cash_flow_plan.read'),
   ('FIN_GER', 'cash_flow_plan.update');
 
+-- T-PRL P1 (R-39, V270's flow; PERMISSIONS.md, "Seeded profiles"): the accountant reviews and closes a run; the administrator holds both.
+-- Its own statement, so that earlier slices' lines stay as they were.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('CONTADOR', 'payroll.review'),
+  ('CONTADOR', 'payroll.close'),
+  ('ADMIN', 'payroll.review'),
+  ('ADMIN', 'payroll.close');
+
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$
 DECLARE

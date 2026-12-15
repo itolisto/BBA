@@ -18,6 +18,9 @@ internal enum class WorkCentre { CE1, CE2 }
 /** BR-TAX-023: the minimum wage's activity. */
 internal enum class WorkActivity { NO_AGRICOLA, AGRICOLA, EXPORTADORA }
 
+/** BR-PRL-033 (T-PRL P1, R-40): how an employee is paid, read when the run is paid; a transfer by default. */
+internal enum class PaymentMethod { TRANSFERENCIA, CHEQUE }
+
 /** BR-PRL-020: the opening's salary, or a later change with its reason. */
 internal enum class SalaryKind { INGRESO, CAMBIO }
 
@@ -43,6 +46,7 @@ internal enum class FileField(
     COST_CENTRE("costCentreId", "cost_centre_id", false),
     BUSINESS_LINE("businessLineId", "business_line_id", false),
     PROJECT("projectId", "project_id", false),
+    PAYMENT_METHOD("paymentMethod", "payment_method", true),
 }
 
 /** A file's values by field: enums as their names, dates as [LocalDate], ids as [UUID], the weekday as [Int]. */
@@ -124,6 +128,8 @@ internal data class LabourFileResponse(
     val costCentreId: UUID?,
     val businessLineId: UUID?,
     val projectId: UUID?,
+    @field:Schema(description = "How the employee is paid, read when a run is paid (UC-PRL-026)")
+    val paymentMethod: PaymentMethod,
     val status: FileStatus,
     @field:Schema(description = "Cents a month in force today in Guatemala; null while the first salary starts later")
     val salaryInForce: Long?,
@@ -176,6 +182,8 @@ internal data class LabourFileRequest(
     val costCentreId: UUID?,
     val businessLineId: UUID?,
     val projectId: UUID?,
+    @field:Schema(description = "`TRANSFERENCIA` (the default) or `CHEQUE`")
+    val paymentMethod: PaymentMethod?,
     @field:Schema(description = "Cents a month, 1 to 100 000 000")
     val monthlySalary: Long,
     @field:Schema(description = "On or after `hireDate`; `hireDate` when absent")
@@ -197,6 +205,8 @@ internal data class LabourFilePatch(
     val costCentreId: UUID?,
     val businessLineId: UUID?,
     val projectId: UUID?,
+    @field:Schema(description = "`TRANSFERENCIA` or `CHEQUE`; never null")
+    val paymentMethod: PaymentMethod?,
 )
 
 /** UC-PRL-007's body. */

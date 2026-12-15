@@ -227,6 +227,32 @@ class LabourFileApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.fieldErrors[0].code").value("REFERENCE_NOT_FOUND"))
     }
 
+    @Test
+    fun `TC-PRL-003-07 the payment method defaults to a transfer, takes a cheque and refuses another`() {
+        val c = Company()
+        val plain =
+            c
+                .open(
+                    c.body(c.partner(), "G-1"),
+                ).andExpect(status().isCreated)
+                .andExpect(jsonPath("$.paymentMethod").value("TRANSFERENCIA"))
+        val cheque =
+            c
+                .open(c.body(c.partner(), "G-2", """"paymentMethod":"CHEQUE""""))
+                .andExpect(status().isCreated)
+                .andExpect(jsonPath("$.paymentMethod").value("CHEQUE"))
+        c.hr.get("$path/${cheque.read<String>("$.id")}").andExpect(jsonPath("$.paymentMethod").value("CHEQUE"))
+        c.hr.get("$path/${plain.read<String>("$.id")}").andExpect(jsonPath("$.paymentMethod").value("TRANSFERENCIA"))
+        c
+            .open(c.body(c.partner(), "G-3", """"paymentMethod":"EFECTIVO""""))
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("paymentMethod"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_ALLOWED_VALUE"))
+        assertEquals(2, c.query("SELECT id FROM payroll_employee").size)
+        val events = auditEvents(c.tenant, "payroll_employee.create")
+        assertTrue(events.any { it.after!!.contains("\"paymentMethod\": \"CHEQUE\"") }, events.toString())
+    }
+
     // UC-PRL-004
 
     @Test
@@ -332,6 +358,37 @@ class LabourFileApiTest : AbstractApiTest() {
         assertTrue(events[0].after!!.contains("Supervisor"), events[0].after)
         // A required field cannot be cleared.
         c.hr.patch("$path/$id", """{"position":null}""", "\"2\"").expectError(400, "VALIDATION_FAILED")
+    }
+
+    @Test
+    fun `TC-PRL-006-06 the payment method changes once, is never cleared and takes no other value`() {
+        val c = Company()
+        val id = c.file("G-1")
+        c.hr
+            .patch("$path/$id", """{"paymentMethod":"CHEQUE"}""", "\"1\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.version").value(2))
+            .andExpect(jsonPath("$.paymentMethod").value("CHEQUE"))
+        c.hr
+            .patch(
+                "$path/$id",
+                """{"paymentMethod":"CHEQUE"}""",
+                "\"2\"",
+            ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.version").value(2))
+        c
+            .hr
+            .patch("$path/$id", """{"paymentMethod":null}""", "\"2\"")
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("REQUIRED"))
+        c
+            .hr
+            .patch("$path/$id", """{"paymentMethod":"OTRO"}""", "\"2\"")
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_ALLOWED_VALUE"))
+        val events = auditEvents(c.tenant, "payroll_employee.update")
+        assertEquals(1, events.size)
+        assertTrue(events[0].before!!.contains("TRANSFERENCIA") && events[0].after!!.contains("CHEQUE"), events[0].toString())
     }
 
     @Test

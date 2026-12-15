@@ -2,7 +2,7 @@
 
 **Goal:** Each employee gets a payslip with every concept and a signature line.
 
-**Description:** Slice 20e, revised by T-PRL P1 (R-40; **not built**). For a `CERRADA` or `PAGADA` run (the run has its entry and its figures are final): one page per employee (V231's "Imprimir / PDF"), filtered by `employeeId`. Each payslip shows the employee's payment method (`TRANSFERENCIA` or `CHEQUE`) and, once the run is paid, the cheque's number.
+**Description:** Slice 20e, revised by T-PRL P1 (R-40; built 2026-12-14). For a `CERRADA` or `PAGADA` run (the run has its entry and its figures are final): one page per employee (V231's "Imprimir / PDF"), filtered by `employeeId`. Each payslip shows the employee's payment method (`TRANSFERENCIA` or `CHEQUE`) and, once the run is paid, the cheque's number.
 
 | Field | Value |
 |---|---|
@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-033
 
-**Implementation Status:** Partly built (T-PRL P1, 2026-12-14): the payslips are served for a `CERRADA` or `PAGADA` run; each payslip's payment method and the cheque number are not built (they wait for the payment's cheques). `PayrollPaymentService`; TC-PRL-026-01.
+**Implementation Status:** Built (T-PRL P1, 2026-12-14; web pending): each payslip carries `paymentMethod` (the file's method until the run is paid, then the method its live payment used) and `chequeNumber` (the cheque of the live payment, null for a transfer employee). `PayrollRunService.staff`; TC-PRL-028-01, TC-PRL-028-02 (`PayrollRunApiTest`, TC-PRL-026-04 and TC-PRL-026-09).
 
 #### Main Success Scenario (Basic Flow)
 

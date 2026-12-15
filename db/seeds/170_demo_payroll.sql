@@ -4,7 +4,7 @@
 -- invented employees of 160_demo_employees.sql ("Colaborador demo 1" and "2", the two active ones), with invented codes, positions
 -- and salaries at the 2026 minimum wage of their work centre or above it: never a real person's (V231's payroll roster is real people
 -- and is not copied). One guard paid by attendance (TURNOS) and one administrator with a fixed salary and rest on Sunday, both at
--- the branch 0101 and hired in 2026. Written by human resources (rrhh@). The settings keep their defaults (no row). Idempotent: an
+-- the branch 0101 and hired in 2026. Written by human resources (rrhh@). The settings keep their defaults (no row). The guard is paid by cheque (T-PRL P1, UC-PRL-026) and the administrator by transfer, so a payment shows both. Idempotent: an
 -- employee that already has a file is left as it is.
 
 BEGIN;
@@ -31,10 +31,10 @@ BEGIN
   END IF;
 
   FOR f IN SELECT * FROM (VALUES
-    -- employee's CUI, code, scheme, frequency, position, hire date, rest weekday, monthly salary (cents)
-    ('1000000000101', 'G-0001', 'TURNOS', 'QUINCENAL', 'Agente de seguridad', DATE '2026-01-05', NULL::smallint, 400228::bigint, 1),
-    ('1000000000202', 'A-0001', 'SALARIO_FIJO', 'MENSUAL', 'Asistente administrativa', DATE '2026-03-02', 7::smallint, 550000::bigint, 2)
-  ) AS v (cui, code, scheme, frequency, position, hire, rest, salary, ord) ORDER BY ord
+    -- employee's CUI, code, scheme, frequency, position, hire date, rest weekday, monthly salary (cents), payment method
+    ('1000000000101', 'G-0001', 'TURNOS', 'QUINCENAL', 'Agente de seguridad', DATE '2026-01-05', NULL::smallint, 400228::bigint, 'CHEQUE', 1),
+    ('1000000000202', 'A-0001', 'SALARIO_FIJO', 'MENSUAL', 'Asistente administrativa', DATE '2026-03-02', 7::smallint, 550000::bigint, 'TRANSFERENCIA', 2)
+  ) AS v (cui, code, scheme, frequency, position, hire, rest, salary, method, ord) ORDER BY ord
   LOOP
     SELECT e.id INTO emp FROM employee e WHERE e.tenant_id = t AND e.cui = f.cui AND e.status = 'ACTIVO';
     CONTINUE WHEN emp IS NULL;
@@ -42,8 +42,8 @@ BEGIN
 
     fid := uuidv7();
     INSERT INTO payroll_employee (id, tenant_id, employee_id, employee_code, scheme, frequency, position, hire_date, work_centre,
-      activity, rest_weekday, branch_id, status, created_at, created_by, updated_at, updated_by)
-    VALUES (fid, t, emp, f.code, f.scheme, f.frequency, f.position, f.hire, 'CE1', 'NO_AGRICOLA', f.rest, branch_id, 'ACTIVO',
+      activity, rest_weekday, branch_id, payment_method, status, created_at, created_by, updated_at, updated_by)
+    VALUES (fid, t, emp, f.code, f.scheme, f.frequency, f.position, f.hire, 'CE1', 'NO_AGRICOLA', f.rest, branch_id, f.method, 'ACTIVO',
       now() - interval '3 days', hr, now() - interval '3 days', hr);
     INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, valid_from, monthly_salary, kind, created_at, created_by)
     VALUES (uuidv7(), t, fid, f.hire, f.salary, 'INGRESO', now() - interval '3 days', hr);

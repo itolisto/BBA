@@ -7,7 +7,7 @@ Payroll of all staff (slice 20, gap G-48, c-121 b; the 20-21 list taken under th
 1. **Labour files** (20a): each employee partner (`partners.api.Employees`, slice 14b stage 4) gets one labour file with its scheme, frequency, work centre and dated salaries; the legal rates and amounts are rows of `legal_parameter` (ADR-0012 as amended), shown on "Reglas Guatemala".
 2. **Posts** (20b): a guard is assigned to a contract's post (`partners`' `customer_contract_line`, UC-CLI-023).
 3. **Attendance and novedades** (20c): a period's attendance file is imported and corrected, the novedades recorded, and another person validates them; the validated hours are what payroll pays and billing bills (`payroll.api.VerifiedHours`, c-123 a).
-4. **The run** (20d; its flow reworked by T-PRL P1, R-39, **built 2026-12-14 but for the payment's cheques, UC-PRL-003/006's `paymentMethod` and UC-PRL-050**): prepared by RRHH on a validated period and submitted (`EN_REVISION`), reviewed by the accountant (`VALIDADA`, UC-PRL-048), approved by Gerencia (`APROBADA`, UC-PRL-022), closed by the accountant, which posts its entry PL (`CERRADA`, UC-PRL-049), then paid by treasury (`PAGADA`, UC-PRL-026), a fourth person (R-48). A return with a reason sends the run to `BORRADOR` (UC-PRL-023). The slice 20d flow, now superseded, was: prepared, submitted, approved by Gerencia, which posted the entry. 20e pays it (T-PRL P1: one bank transfer and a cheque per employee paid by cheque, a bank file of the transfer employees, the payslips); 20f deducts associates' store credit (at the close, T-PRL P1); 20g pays the IGSS and IRTRA and gives the reports; 20h adds the aguinaldo and Bono 14 runs. "Lotes de nómina" (UC-PRL-050) lists the batches waiting for payment and the paid ones.
+4. **The run** (20d; its flow reworked by T-PRL P1, R-39, **built 2026-12-14 but for UC-PRL-050 and the web**): prepared by RRHH on a validated period and submitted (`EN_REVISION`), reviewed by the accountant (`VALIDADA`, UC-PRL-048), approved by Gerencia (`APROBADA`, UC-PRL-022), closed by the accountant, which posts its entry PL (`CERRADA`, UC-PRL-049), then paid by treasury (`PAGADA`, UC-PRL-026), a fourth person (R-48). A return with a reason sends the run to `BORRADOR` (UC-PRL-023). The slice 20d flow, now superseded, was: prepared, submitted, approved by Gerencia, which posted the entry. 20e pays it (T-PRL P1: one bank transfer and a cheque per employee paid by cheque, a bank file of the transfer employees, the payslips); 20f deducts associates' store credit (at the close, T-PRL P1); 20g pays the IGSS and IRTRA and gives the reports; 20h adds the aguinaldo and Bono 14 runs. "Lotes de nómina" (UC-PRL-050) lists the batches waiting for payment and the paid ones.
 
 Module `payroll` (package `com.bbacore.payroll`, sub-packages `prl.settings`, `prl.employee`, `prl.attendance`, later `prl.run`); web area `payroll` (routes under `/nomina`). Payroll reads employees through `partners.api.Employees` (`find`, `byIds`, `share`, `lock`, `EmployeeRef`; UC-SUP-010..015, BR-SUP-023), contract lines through `partners.api.CustomerContracts` (20b), dimensions through `org.api.Dimensions`, holidays through `tax.api.LegalCalendar` and legal values through `tax.api.LegalParameters`. It never reads `sales`: billing reads payroll through `payroll.api.VerifiedHours`, and `sales` implements `payroll.api.AttendanceHolds` (21a) and `payroll.api.StoreCreditDeductions` (20f); `sales` also reads `payroll.api.EmployeeFiles` (`activeByCodes`: the `ACTIVO` labour files of some employee codes, with the file and its pay frequency; declared and implemented by `payroll` in 20f, for UC-SAL-047). Stage 20d adds the edges `payroll → numbering`, `payroll → approval` and `payroll → treasury` (the module table of `backend/CLAUDE.md`).
 
@@ -267,10 +267,10 @@ The run's flow, cheques and Lotes de nómina (R-39, R-40, R-48, N-42); the list 
 |---|---|
 | UC-PRL-001 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-002 | Implemented (backend and web, slice 20a, 2026-12-11) |
-| UC-PRL-003 | Revised, not built (T-PRL P1, designed 2026-12-14); slice 20 built the flow it replaces (backend and web, slice 20a, 2026-12-11) |
+| UC-PRL-003 | Backend implemented 2026-12-14 (T-PRL P1: `paymentMethod`; web pending); first built in backend and web, slice 20a, 2026-12-11 |
 | UC-PRL-004 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-005 | Implemented (backend and web, slice 20a, 2026-12-11) |
-| UC-PRL-006 | Revised, not built (T-PRL P1, designed 2026-12-14); slice 20 built the flow it replaces (backend and web, slice 20a, 2026-12-11) |
+| UC-PRL-006 | Backend implemented 2026-12-14 (T-PRL P1: `paymentMethod`; web pending); first built in backend and web, slice 20a, 2026-12-11 |
 | UC-PRL-007 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-008 | Implemented (backend and web, slice 20b, 2026-12-11) |
 | UC-PRL-009 | Implemented (backend and web, slice 20a, 2026-12-11) |
@@ -283,17 +283,17 @@ The run's flow, cheques and Lotes de nómina (R-39, R-40, R-48, N-42); the list 
 | UC-PRL-016 | Implemented (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-017 | Implemented (backend and web, slice 20d, 2026-12-11; the kinds AGUINALDO and BONO14 in 20h) |
 | UC-PRL-018 | Backend implemented 2026-12-14 (T-PRL P1; web pending); first built in backend and web, slice 20d, 2026-12-11 |
-| UC-PRL-019 | Revised, partly built 2026-12-14 (T-PRL P1: the statuses and the reviewer, approver and closer; the last return's reason, each employee's payment method and the web not built); first built in backend and web, slice 20d, 2026-12-11 |
+| UC-PRL-019 | Backend implemented 2026-12-14 (T-PRL P1: the statuses, the four people, the last return's reason, each employee's payment method and cheque, the payment's split; web pending); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-020 | Implemented (backend and web, slice 20d, 2026-12-11) |
 | UC-PRL-021 | Backend implemented 2026-12-14 (T-PRL P1; web pending); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-022 | Backend implemented 2026-12-14 (T-PRL P1; web pending); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-023 | Backend implemented 2026-12-14 (T-PRL P1; web pending); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-024 | Implemented (backend and web, slice 20d, 2026-12-11) |
 | UC-PRL-025 | Backend implemented 2026-12-14 (T-PRL P1; web pending); first built in backend and web, slice 20d, 2026-12-11 |
-| UC-PRL-026 | Revised, partly built 2026-12-14 (T-PRL P1: the closed run is paid; cheques, payment methods and bank references not built; web pending); first built in backend and web, slice 20e, 2026-12-12 |
-| UC-PRL-027 | Revised, not built (T-PRL P1, designed 2026-12-14); slice 20 built the flow it replaces (backend and web, slice 20e, 2026-12-12) |
-| UC-PRL-028 | Revised, partly built 2026-12-14 (T-PRL P1: the closed run is paid; cheques, payment methods and bank references not built; web pending); first built in backend and web, slice 20e, 2026-12-12 |
-| UC-PRL-029 | Revised, partly built 2026-12-14 (T-PRL P1: the run returns to `CERRADA`; the reference and cheque claims not built; web pending); slice 20 built the flow it replaces (backend and web, slice 20e, 2026-12-12) |
+| UC-PRL-026 | Backend implemented 2026-12-14 (T-PRL P1: one transfer and a cheque per cheque employee, bank references, the payer bar; web pending); first built in backend and web, slice 20e, 2026-12-12 |
+| UC-PRL-027 | Backend implemented 2026-12-14 (T-PRL P1: the transfer employees only; web pending); first built in backend and web, slice 20e, 2026-12-12 |
+| UC-PRL-028 | Backend implemented 2026-12-14 (T-PRL P1: the method and the cheque number; web pending); first built in backend and web, slice 20e, 2026-12-12 |
+| UC-PRL-029 | Backend implemented 2026-12-14 (T-PRL P1: the run returns to `CERRADA`, the transfer reference is released and the cheque numbers stay claimed; web pending); slice 20 built the flow it replaces (backend and web, slice 20e, 2026-12-12) |
 | UC-PRL-030 | Implemented (backend and web, slice 20g, 2026-12-12) |
 | UC-PRL-031 | Implemented (backend and web, slice 20g, 2026-12-12) |
 | UC-PRL-032 | Implemented (backend and web, slice 20g, 2026-12-12) |

@@ -320,6 +320,7 @@ internal class PayrollRunService(
         val code: String,
         val position: String,
         val partnerId: UUID,
+        val method: PaymentMethod,
         val line: RunLineResponse,
         val salaryChanged: Boolean,
     )
@@ -329,7 +330,8 @@ internal class PayrollRunService(
         val lines =
             jdbc
                 .sql(
-                    "SELECT l.payroll_employee_id, f.employee_code, f.position, f.employee_id, l.concept, l.quantity, l.amount, " +
+                    "SELECT l.payroll_employee_id, f.employee_code, f.position, f.employee_id, f.payment_method, l.concept, l.quantity, " +
+                        "l.amount, " +
                         "l.project_id, l.adjust_reason, l.salary_changed FROM payroll_run_line l " +
                         "JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id " +
                         "WHERE l.tenant_id = :tenant AND l.run_id = :run ORDER BY f.employee_code, l.line_no",
@@ -341,6 +343,7 @@ internal class PayrollRunService(
                         code = rs.getString("employee_code"),
                         position = rs.getString("position"),
                         partnerId = rs.getObject("employee_id", UUID::class.java),
+                        method = PaymentMethod.valueOf(rs.getString("payment_method")),
                         line =
                             RunLineResponse(
                                 concept = rs.getString("concept"),
@@ -353,6 +356,8 @@ internal class PayrollRunService(
                     )
                 }.list()
         val partners = employees.byIds(lines.map { it.partnerId }.toSet())
+        // Once the run is paid, the method is the one its live payment used (a later change of the file does not rewrite it).
+        val live = liveCheques(runId)
         return lines.groupBy { it.fileId }.values.map { rows ->
             val first = rows.first()
             val gross = rows.filter { it.line.concept in Computation.GROSS }.sumOf { it.line.amount }
@@ -366,10 +371,44 @@ internal class PayrollRunService(
                 deductions = deductions,
                 net = gross - deductions,
                 salaryChanged = rows.any { it.salaryChanged },
+                paymentMethod =
+                    when {
+                        live == null -> first.method
+                        first.fileId in live -> PaymentMethod.CHEQUE
+                        else -> PaymentMethod.TRANSFERENCIA
+                    },
+                chequeNumber = live?.get(first.fileId),
                 lines = rows.map { it.line },
             )
         }
     }
+
+    /** The live payment's cheques by labour file (the cheque's number), or null when the run has no live payment. */
+    private fun liveCheques(runId: UUID): Map<UUID, String>? {
+        val live =
+            jdbc
+                .sql("SELECT id FROM payroll_payment WHERE tenant_id = :tenant AND run_id = :run AND status = 'PAGADO'")
+                .param("tenant", TenantContext.require())
+                .param("run", runId)
+                .query(UUID::class.java)
+                .optional()
+                .orElse(null) ?: return null
+        return jdbc
+            .sql(
+                "SELECT payroll_employee_id, cheque_number FROM payroll_payment_cheque WHERE tenant_id = :tenant AND payment_id = :payment",
+            ).param("tenant", TenantContext.require())
+            .param("payment", live)
+            .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to rs.getString("cheque_number") }
+            .list()
+            .toMap()
+    }
+
+    /** The reason of the last return to draft: the newest round that was rejected, even if a later round followed (UC-PRL-019). */
+    private fun lastReturnReason(runId: UUID): String? =
+        approvals
+            .history(Subject(SubjectType.PAYROLL, runId))
+            .firstNotNullOfOrNull { round -> round.steps.lastOrNull { it.kind == StepKind.REJECT } }
+            ?.reason
 
     private fun responseOf(run: Run): PayrollRunResponse {
         val staff = staff(run.id)
@@ -429,6 +468,7 @@ internal class PayrollRunService(
             pendingKeys = run.pendingKeys,
             stale = run.stale,
             approval = round?.let { approvalOf(it, names) },
+            returnReason = lastReturnReason(run.id),
             employees = staff,
             payments = paymentsOf(run.id),
             entryPreview =
@@ -457,7 +497,8 @@ internal class PayrollRunService(
         val rows =
             jdbc
                 .sql(
-                    "SELECT y.id, y.status, y.bank_account_id, y.payment_date, y.amount, y.entry_id, e.number AS entry_number, " +
+                    "SELECT y.id, y.status, y.bank_account_id, y.payment_date, y.amount, y.transfer_amount, y.transfer_reference, " +
+                        "y.entry_id, e.number AS entry_number, " +
                         "y.created_by, y.created_at, y.void_reason, y.voided_by, y.voided_at FROM payroll_payment y " +
                         "JOIN journal_entry e ON e.tenant_id = y.tenant_id AND e.id = y.entry_id " +
                         "WHERE y.tenant_id = :tenant AND y.run_id = :run ORDER BY y.created_at, y.id",
@@ -472,6 +513,9 @@ internal class PayrollRunService(
                             bankAccountName = null,
                             paymentDate = rs.getObject("payment_date", LocalDate::class.java),
                             amount = rs.getLong("amount"),
+                            transferAmount = rs.getLong("transfer_amount"),
+                            transferReference = rs.getString("transfer_reference"),
+                            cheques = emptyList(),
                             entryId = rs.getObject("entry_id", UUID::class.java),
                             entryNumber = rs.getString("entry_number"),
                             recordedBy = rs.getObject("created_by", UUID::class.java),
@@ -488,8 +532,28 @@ internal class PayrollRunService(
         if (rows.isEmpty()) return emptyList()
         val banks = bankAccounts.find(rows.map { it.bankAccountId }.toSet())
         val names = actors.namesOf(rows.flatMap { listOfNotNull(it.response.recordedBy, it.response.voidedBy) }.toSet())
+        val cheques =
+            jdbc
+                .sql(
+                    "SELECT c.payment_id, c.payroll_employee_id, f.employee_code, c.cheque_number, c.amount " +
+                        "FROM payroll_payment_cheque c " +
+                        "JOIN payroll_employee f ON f.tenant_id = c.tenant_id AND f.id = c.payroll_employee_id " +
+                        "WHERE c.tenant_id = :tenant AND c.payment_id = ANY(:payments) ORDER BY f.employee_code, c.payroll_employee_id",
+                ).param("tenant", TenantContext.require())
+                .param("payments", SqlArrayValue("uuid", *rows.map { it.response.id }.toTypedArray()))
+                .query { rs, _ ->
+                    rs.getObject("payment_id", UUID::class.java) to
+                        PaymentChequeResponse(
+                            employeeId = rs.getObject("payroll_employee_id", UUID::class.java),
+                            employeeCode = rs.getString("employee_code"),
+                            number = rs.getString("cheque_number"),
+                            amount = rs.getLong("amount"),
+                        )
+                }.list()
+                .groupBy({ it.first }, { it.second })
         return rows.map {
             it.response.copy(
+                cheques = cheques[it.response.id].orEmpty(),
                 bankAccountName = banks[it.bankAccountId]?.name,
                 recordedByName = names[it.response.recordedBy],
                 voidedByName = it.response.voidedBy?.let(names::get),

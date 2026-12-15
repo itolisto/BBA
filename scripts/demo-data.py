@@ -46,8 +46,9 @@ the result):
     by a later credit sale whose invoice is for the balance; and a new IVA withholding agent customer, requested by the sales
     assistant with the mark, validated and approved by two other people (BR-CLI-004), whose receipt withholds 15 % of its
     sale's IVA with the certificate (BR-SAL-035): a row of "Retenciones de IVA recibidas" (UC-REP-026).
-  * Slices 20a-20d, 15d, 14c-2, 14c-3 and 20f (release 0.200.53): September's payroll run prepared by `rrhh@` and approved by
-    `finanzas@` (seed 180's validated period would otherwise hold September's close, PRL_PERIODS_UNPAID), a Q50.00 credit note
+  * Slices 20a-20d, 15d, 14c-2, 14c-3 and 20f (release 0.200.53): September's payroll run prepared by `rrhh@`, reviewed by
+    `contador@`, approved by `finanzas@` and closed by `contador@` (seed 180's validated period would otherwise hold September's
+    close, PRL_PERIODS_UNPAID), a Q50.00 credit note
     requested by `ventas@` and left waiting for `finanzas@`, a petty-cash fund with one voucher by its custodian, an employee
     advance waiting for its payment, and the associate's payroll plan stretched from 5 to 6 instalments by `comercial@`.
   * `docs/demo/out/`: the December bank statement (CSV), the SAT received-DTE file (CSV) written from what was
@@ -846,16 +847,20 @@ def main():
     # ---- 9a. Payroll: September's run (slices 20a to 20d) -----------------------------------------------------------------
     # Seed 180 leaves September's pay period validated for batch billing's demo. A validated period with labour files to pay holds
     # that month's close until an ordinary run of its frequency is approved (PRL_PERIODS_UNPAID, BR-PRL-037), so the story runs it:
-    # human resources prepares the monthly run (the administrator's file, A-0001) and submits it; the finance manager approves it,
-    # which posts one PL entry dated 30 September; the payment is left for the presenter (treasury's "Pagar planilla", UC-PRL-026).
+    # human resources prepares the monthly run (the administrator's file, A-0001) and submits it; the accountant reviews it, the
+    # finance manager approves it and the accountant closes it (T-PRL P1: four people, BR-PRL-030, BR-PRL-040), which posts one PL
+    # entry dated 30 September; the payment is left for the presenter (treasury's "Pagar planilla", UC-PRL-026: the payer is none of
+    # the four, so `tesoreria@` pays).
     rrhh = Session("rrhh")
     september = next(p for p in items(rrhh.get("/payroll/periods?size=50")) if p["month"] == "%d-09" % TODAY.year and p["kind"] == "MES")
     payroll_run = rrhh.post("/payroll/runs", {"periodId": september["id"], "kind": "ORDINARIA", "frequency": "MENSUAL"})
     payroll_run = rrhh.act("/payroll/runs/%s/submit" % payroll_run["id"], {})
+    payroll_run = contador.act("/payroll/runs/%s/review" % payroll_run["id"], {})
     payroll_run = finanzas.act("/payroll/runs/%s/approve" % payroll_run["id"], {})
+    payroll_run = contador.act("/payroll/runs/%s/close" % payroll_run["id"], {})
     made["payroll"] = (payroll_run["number"], payroll_run["periodMonth"], q(payroll_run["gross"]), q(payroll_run["net"]),
                        payroll_run["entryNumber"])
-    print("payroll run %s of %s: gross %s, net %s, approved by the finance manager as %s (payment left for the presenter)"
+    print("payroll run %s of %s: gross %s, net %s, reviewed by the accountant, approved by the finance manager, closed by the accountant as %s (payment left for the presenter)"
           % made["payroll"])
 
     # ---- 9a-2. Four smaller features, one step each, left for the presenter's live acts -------------------------------------

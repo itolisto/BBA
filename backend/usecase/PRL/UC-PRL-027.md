@@ -2,7 +2,7 @@
 
 **Goal:** Treasury downloads the file the bank pays the employees from.
 
-**Description:** Slice 20e, revised by T-PRL P1 (R-40; **not built**). For a `PAGADA` run: a CSV of account, account type, name, amount and reference (the payment's `transferReference`), one row per employee **paid by transfer** (`TRANSFERENCIA`, as the payment recorded it) with a net above 0; the employees paid by cheque are not in the file, so its total is the payment's `transfer_amount`, not the run's net. A run paid by cheques only gives a file of its header row alone. Its layout per bank is a client point. Not stored.
+**Description:** Slice 20e, revised by T-PRL P1 (R-40; built 2026-12-14). For a `PAGADA` run: a CSV of account, account type, name, amount and reference (the payment's `transferReference`), one row per employee **paid by transfer** (`TRANSFERENCIA`, as the payment recorded it) with a net above 0; the employees paid by cheque are not in the file, so its total is the payment's `transfer_amount`, not the run's net. A run paid by cheques only gives a file of its header row alone. Its layout per bank is a client point. Not stored.
 
 | Field | Value |
 |---|---|
@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-033
 
-**Implementation Status:** Implemented in slice 20e (every employee, the run's number as reference); the revision above is not built (T-PRL P1; the bank file still reads a `PAGADA` run and every employee).
+**Implementation Status:** Built (T-PRL P1, 2026-12-14; web pending): the rows are the employees without a cheque in the live payment (as the payment recorded it, not by the file's method now) with a net above 0, the reference the payment's `transferReference`, so the sum is its `transferAmount`; a run paid by cheques only gives the header row. `PayrollPaymentService`; TC-PRL-027-01, TC-PRL-027-02 (`PayrollRunApiTest`, TC-PRL-026-04 and TC-PRL-026-09).
 
 #### Main Success Scenario (Basic Flow)
 

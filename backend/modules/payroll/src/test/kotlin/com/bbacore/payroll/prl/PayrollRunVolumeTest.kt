@@ -319,7 +319,7 @@ class PayrollRunVolumeTest : AbstractApiTest() {
         payer
             .post(
                 "/api/v1/payroll/runs/$run/payment",
-                """{"bankAccountId":"$bank","date":"2026-12-01"}""",
+                """{"bankAccountId":"$bank","date":"2026-12-01","transferReference":"TRF-VOLUME","cheques":[]}""",
                 mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
             ).andExpect(status().isCreated)
         val payMs = ms(paid)

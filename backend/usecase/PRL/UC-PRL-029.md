@@ -2,7 +2,7 @@
 
 **Goal:** Treasury's error is undone: the payment's entry reversed, the run back to `CERRADA`.
 
-**Description:** Slice 20e. **Revised by T-PRL P1 (built 2026-12-14 for the status; the reference and cheque claims are not built; a consequence of UC-PRL-026, not a row of the approved list): the run returns to `CERRADA`, where its entry exists, and, with the entry's void, the payment's transfer reference is free again while its cheque numbers keep their claim (an own cheque keeps its number when voided, c-82 c, BR-TRE-018), so a new payment takes new cheque numbers.** By a holder of `payroll.void` other than the payment's recorder, with a reason; refused while its entry is matched in a closed reconciliation (`EntryVoidHolds`, BR-TRE-013).
+**Description:** Slice 20e. **Revised by T-PRL P1 (built 2026-12-14; a consequence of UC-PRL-026, not a row of the approved list): the run returns to `CERRADA`, where its entry exists, and, with the entry's void, the payment's transfer reference is free again while its cheque numbers keep their claim (an own cheque keeps its number when voided, c-82 c, BR-TRE-018), so a new payment takes new cheque numbers.** By a holder of `payroll.void` other than the payment's recorder, with a reason; refused while its entry is matched in a closed reconciliation (`EntryVoidHolds`, BR-TRE-013).
 
 | Field | Value |
 |---|---|
@@ -14,6 +14,8 @@
 **Postconditions (Success):** The payment voided, its entry reversed; the run `CERRADA`; an `audit_event` `payroll_payment.void` (WARNING).
 
 **Rules:** BR-PRL-033
+
+**Implementation Status:** Built (slice 20e; revised by T-PRL P1, 2026-12-14; web pending): the run returns to `CERRADA`; the transfer's bank reference is released (`BankReferences.release(document, kind, actor)`, a kind-scoped release added to treasury's api) and the cheques' numbers stay claimed. `PayrollPaymentService`; TC-PRL-029-01, TC-PRL-029-02.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -48,5 +50,6 @@
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PRL-029-01 | Voided | A paid run | Void by another person | `200` | `CERRADA`; the entry reversed; the transfer reference free again, the cheque numbers still claimed | api |
+| TC-PRL-029-02 | Paid again after the void | A voided payment with two cheques | Pay with the same transfer reference and the same cheque numbers; then with new cheque numbers | `409`, `201` | `TRE_REFERENCE_DUPLICATE` for the cheque numbers; the transfer reference accepted; both payments listed with their cheques | api |
 
 ---

@@ -2,7 +2,7 @@
 
 **Goal:** Human resources correct a file's data.
 
-**Description:** Slice 20a. A merge patch of `employeeCode`, `scheme`, `frequency`, `position`, `hireDate`, `workCentre`, `activity`, `igssNumber`, `restWeekday`, `branchId`, `costCentreId`, `businessLineId`, `projectId` (`null` clears an optional one), `paymentMethod` (`TRANSFERENCIA` or `CHEQUE`, never `null`; T-PRL P1, R-40, **not built**: a change applies to the next payment, which reads the method then, and marks the employee changed on the next run, BR-PRL-020) at the version read, only while the file is `ACTIVO`. The salary changes by UC-PRL-007, the end by UC-PRL-009. A change of the work centre or the activity is checked against the salary in force today: below the new minimum it is refused (BR-PRL-020). A `hireDate` after the first salary's `validFrom` is refused (no salary before the hire). From 20d a change marks the employee "changed since the last approved run" on the next run (BR-PRL-020).
+**Description:** Slice 20a. A merge patch of `employeeCode`, `scheme`, `frequency`, `position`, `hireDate`, `workCentre`, `activity`, `igssNumber`, `restWeekday`, `branchId`, `costCentreId`, `businessLineId`, `projectId` (`null` clears an optional one), `paymentMethod` (`TRANSFERENCIA` or `CHEQUE`, never `null`; T-PRL P1, R-40, built 2026-12-14: a change applies to the next payment, which reads the method then, and marks the employee changed on the next run, BR-PRL-020) at the version read, only while the file is `ACTIVO`. The salary changes by UC-PRL-007, the end by UC-PRL-009. A change of the work centre or the activity is checked against the salary in force today: below the new minimum it is refused (BR-PRL-020). A `hireDate` after the first salary's `validFrom` is refused (no salary before the hire). From 20d a change marks the employee "changed since the last approved run" on the next run (BR-PRL-020).
 
 | Field | Value |
 |---|---|
@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-022 (from 20b), BR-PRL-033
 
-**Implementation Status:** Implemented in slice 20a; `paymentMethod` is T-PRL P1's revision, not built.
+**Implementation Status:** Implemented in slice 20a; T-PRL P1 (2026-12-14) added `paymentMethod` (the patch, the file's shape and the audit before and after; the file's `updated_at` marks the employee changed on the next run). `LabourFileService`; TC-PRL-006-06.
 
 **Prototype:** None (the demo saves nothing).
 

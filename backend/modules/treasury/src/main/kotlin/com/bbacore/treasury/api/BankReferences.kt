@@ -25,7 +25,8 @@ enum class VoucherKind {
  * compared by BR-PAY-016's key (a cheque's digits without leading zeros, any other reference upper-cased without spaces). Every
  * document that carries a bank reference claims it when it is recorded and releases it when it is rejected or voided, or when the
  * reference changes; an own cheque that is voided keeps its number (its caller does not release it). Callers: `purchasing` (supplier
- * payments, payments to SAT), `treasury` (bank movements), `sales` (receipts into a bank account, cash deposits). It joins the
+ * payments, payments to SAT), `treasury` (bank movements), `sales` (receipts into a bank account, cash deposits), `payroll` (a run's
+ * payment: the transfer's reference and each cheque's number). It joins the
  * caller's transaction and reads under the request's tenant; a claim takes no row lock, and waits on the registry's unique index only
  * for a concurrent claim of the same key, so a caller claims after its document's own locks and before its number counter.
  */
@@ -52,6 +53,16 @@ interface BankReferences {
     /** Releases every live claim of [document]; nothing happens when it holds none. */
     fun release(
         document: DocumentRef,
+        actor: UUID,
+    )
+
+    /**
+     * Releases the live claims of [document] of one voucher [kind] only; the others it holds stay (a payroll payment's void frees its
+     * transfer reference and keeps its own cheques' numbers, UC-PRL-029, c-82 c). Nothing happens when it holds none of that kind.
+     */
+    fun release(
+        document: DocumentRef,
+        kind: VoucherKind,
         actor: UUID,
     )
 

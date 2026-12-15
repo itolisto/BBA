@@ -178,6 +178,7 @@ class PayrollRunApiTest : AbstractApiTest() {
             code: String,
             admin: Boolean = false,
             salary: Long = 400_228,
+            method: String? = null,
         ): String {
             val partner =
                 hr
@@ -195,7 +196,7 @@ class PayrollRunApiTest : AbstractApiTest() {
                         "/api/v1/payroll/employees",
                         """{"employeeId":"$partner","employeeCode":"$code","scheme":$scheme,"position":"Puesto demo",""" +
                             """"hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA","branchId":"$branch",""" +
-                            """"monthlySalary":$salary}""",
+                            """"monthlySalary":$salary${method?.let { ""","paymentMethod":"$it"""" }.orEmpty()}}""",
                         key(),
                     ).andExpect(status().isCreated)
                     .read<String>("$.id")
@@ -302,13 +303,51 @@ class PayrollRunApiTest : AbstractApiTest() {
             return run
         }
 
+        /** Pays [run]: the transfer's [reference] and one (labour file, number) cheque for each employee paid by cheque. */
         fun pay(
             run: String,
             bank: UUID,
             client: TestClient = payer,
             date: String = "2026-12-01",
             idempotency: Map<String, String> = key(),
-        ): ResultActions = client.post("$runs/$run/payment", """{"bankAccountId":"$bank","date":"$date"}""", idempotency)
+            reference: String? = "TRF-001",
+            cheques: List<Pair<String, String>> = emptyList(),
+        ): ResultActions {
+            val ref = reference?.let { ""","transferReference":"$it"""" }.orEmpty()
+            val list = cheques.joinToString(",") { """{"employeeId":"${it.first}","number":"${it.second}"}""" }
+            return client.post("$runs/$run/payment", """{"bankAccountId":"$bank","date":"$date"$ref,"cheques":[$list]}""", idempotency)
+        }
+
+        /** Four guards in the November fortnight, one shift each: G-2 and G-3 paid by cheque, G-1 and G-4 by transfer. */
+        fun mixedRun(methods: Map<String, String> = mapOf("G-2" to "CHEQUE", "G-3" to "CHEQUE")): String {
+            val codes = listOf("G-1", "G-2", "G-3", "G-4")
+            codes.forEach { file(it, method = methods[it]) }
+            val period = open("Q2", "2026-11")
+            import(
+                period,
+                row("G-1", "2026-11-17", hours = 14_000),
+                row("G-2", "2026-11-18", hours = 12_000),
+                row("G-3", "2026-11-19", hours = 10_000),
+                row("G-4", "2026-11-20", hours = 9_000),
+            ).andExpect(status().isCreated)
+            validate(period).andExpect(status().isOk)
+            val run = prepare(period).andExpect(status().isCreated).read<String>("$.id")
+            close(run)
+            return run
+        }
+
+        /** The run's employees by code: the labour file's id and the net. */
+        fun staff(run: String): Map<String, Pair<String, Long>> {
+            val body =
+                hr
+                    .get("$runs/$run")
+                    .andReturn()
+                    .response.contentAsString
+            val codes = JsonPath.read<List<String>>(body, "$.employees[*].employeeCode")
+            val files = JsonPath.read<List<String>>(body, "$.employees[*].fileId")
+            val nets = JsonPath.read<List<Number>>(body, "$.employees[*].net")
+            return codes.indices.associate { codes[it] to (files[it] to nets[it].toLong()) }
+        }
 
         /** The SQL of a direct insert of a payment of [run], dated [date], of [amount] (the run's net by default), on [entry]. */
         fun insertPayment(
@@ -932,7 +971,7 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-026-04 the payer is none of the four people who prepared, reviewed, approved and closed the run`() {
+    fun `TC-PRL-026-06 the payer is none of the four people who prepared, reviewed, approved and closed the run`() {
         val c = Company()
         val period = c.guardPeriod()
         // One person for each step, each holding the payment code too.
@@ -1335,7 +1374,10 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals("\"Cuenta\",\"Tipo de cuenta\",\"Nombre\",\"Monto\",\"Referencia\"", rows[0])
         assertEquals(2, rows.size)
         val amount = "${net / 100}.${(net % 100).toString().padStart(2, '0')}"
-        assertTrue(rows[1].endsWith(",$amount,\"${paid.read<String>("$.number")}\""), rows[1])
+        assertTrue(rows[1].endsWith(",$amount,\"TRF-001\""), rows[1])
+        assertEquals(net, paid.read<Int>("$.payments[0].transferAmount").toLong())
+        assertEquals("TRF-001", paid.read<String>("$.payments[0].transferReference"))
+        assertEquals(0, paid.read<List<Any>>("$.payments[0].cheques").size)
         assertEquals(1, auditEvents(c.tenant, "payroll_payment.export").size)
         c.hr.getWith("$runs/$run/payment/bank-file", mapOf("Accept" to "text/csv")).expectError(403, "AUTH_FORBIDDEN")
         // A detail changed after the payment is not paid from a file: the verification went with it.
@@ -1424,6 +1466,343 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals("PAGADA", again.read<String>("$.status"))
         assertEquals(listOf("ANULADO", "PAGADO"), again.read<List<String>>("$.payments[*].status"))
         assertEquals(2, auditEvents(c.tenant, "payroll_payment.create").size)
+    }
+
+    /** The bank credit lines of [entry] on the ledger account [ledger], their amounts ascending. */
+    private fun Company.bankCredits(
+        entry: String,
+        ledger: String = "111020101",
+    ): List<Long> =
+        query(
+            "SELECT credit FROM journal_entry_line WHERE entry_id = '$entry' AND account_id = '${chart.getValue(ledger)}' AND credit > 0 " +
+                "ORDER BY credit",
+        ) { it.getLong(1) }
+
+    private fun csvRows(response: ResultActions): List<String> =
+        response
+            .andReturn()
+            .response.contentAsString
+            .trimStart(Char(0xFEFF))
+            .trim()
+            .split("\r\n")
+
+    @Test
+    fun `TC-PRL-026-04 a run paid by one transfer and a cheque for each employee paid by cheque, with its file and payslips`() {
+        val c = Company()
+        val run = c.mixedRun()
+        val bank = c.bank()
+        c.verifyBanks()
+        val staff = c.staff(run)
+        val net =
+            c.hr
+                .get("$runs/$run")
+                .read<Int>("$.net")
+                .toLong()
+        val transfer = staff.getValue("G-1").second + staff.getValue("G-4").second
+        val cheque2 = staff.getValue("G-2").second
+        val cheque3 = staff.getValue("G-3").second
+        assertEquals(net, transfer + cheque2 + cheque3)
+        // TC-PRL-019-03: each employee's method is in the run; TC-PRL-028-01: so it is on the payslips of a closed run, no cheque yet.
+        val before = c.hr.get("$runs/$run")
+        assertEquals(listOf("CHEQUE"), before.read<List<String>>("$.employees[?(@.employeeCode == 'G-2')].paymentMethod"))
+        assertEquals(listOf("TRANSFERENCIA"), before.read<List<String>>("$.employees[?(@.employeeCode == 'G-1')].paymentMethod"))
+        val slips = c.hr.get("$runs/$run/payslips").andExpect(status().isOk)
+        assertEquals(listOf("CHEQUE"), slips.read<List<String>>("$.payslips[?(@.employeeCode == 'G-3')].paymentMethod"))
+        assertEquals(listOf<String?>(null), slips.read<List<String?>>("$.payslips[?(@.employeeCode == 'G-3')].chequeNumber"))
+        c.payer.getWith("$runs/$run/payment/bank-file", mapOf("Accept" to "text/csv")).expectError(409, "PRL_RUN_STATUS_INVALID")
+
+        val cheques = listOf(staff.getValue("G-2").first to "004521", staff.getValue("G-3").first to "004522")
+        val paid = c.pay(run, bank, reference = "TRF-100", cheques = cheques).andExpect(status().isCreated)
+        assertEquals("PAGADA", paid.read<String>("$.status"))
+        assertEquals(net, paid.read<Int>("$.payments[0].amount").toLong())
+        assertEquals(transfer, paid.read<Int>("$.payments[0].transferAmount").toLong())
+        assertEquals("TRF-100", paid.read<String>("$.payments[0].transferReference"))
+        assertEquals(listOf("G-2", "G-3"), paid.read<List<String>>("$.payments[0].cheques[*].employeeCode"))
+        assertEquals(listOf("004521", "004522"), paid.read<List<String>>("$.payments[0].cheques[*].number"))
+        assertEquals(listOf(cheque2, cheque3), paid.read<List<Number>>("$.payments[0].cheques[*].amount").map { it.toLong() })
+        // The entry credits the bank with the transfer total and one line per cheque (BR-TRE-011); the debits are the run's net.
+        val entry = paid.read<String>("$.payments[0].entryId")
+        assertEquals(listOf(transfer, cheque2, cheque3).sorted(), c.bankCredits(entry))
+        assertEquals(
+            net,
+            c.query("SELECT sum(debit) FROM journal_entry_line WHERE entry_id = '$entry'") { it.getLong(1) }.single(),
+        )
+        val descriptions =
+            c.query(
+                "SELECT description FROM journal_entry_line WHERE entry_id = '$entry' AND credit > 0",
+            ) { it.getString(1) }
+        assertTrue(
+            descriptions.any { it.contains("004521") } &&
+                descriptions.any { it.contains("004522") } &&
+                descriptions.any { it.contains("TRF-100") },
+        )
+        val payment = paid.read<String>("$.payments[0].id")
+        assertEquals(
+            net,
+            c
+                .query(
+                    "SELECT transfer_amount + (SELECT sum(amount) FROM payroll_payment_cheque WHERE payment_id = '$payment') FROM payroll_payment WHERE id = '$payment'",
+                ) {
+                    it.getLong(1)
+                }.single(),
+        )
+        // The references are claimed on the bank account: the transfer's and each cheque's.
+        assertEquals(
+            listOf("CHEQUE" to 2L, "TRANSFERENCIA" to 1L),
+            c.query(
+                "SELECT voucher_kind, count(*) FROM bank_reference WHERE document_id = '$payment' AND document_type = 'PAYROLL_PAYMENT' " +
+                    "AND released_at IS NULL AND bank_account_id = '$bank' GROUP BY voucher_kind ORDER BY voucher_kind",
+            ) { it.getString(1) to it.getLong(2) },
+        )
+        val event = auditEvents(c.tenant, "payroll_payment.create").single()
+        assertTrue(event.after!!.contains("\"chequesCount\": 2") && event.after!!.contains("\"transferCount\": 2"), event.after)
+        assertTrue(
+            event.after!!.contains("\"transferTotal\": $transfer") && event.after!!.contains("\"chequesTotal\": ${cheque2 + cheque3}"),
+        )
+
+        // TC-PRL-027-01: the bank file holds the employees paid by transfer, its sum the transfer, the reference the transfer's.
+        val rows = csvRows(c.payer.getWith("$runs/$run/payment/bank-file", mapOf("Accept" to "text/csv")).andExpect(status().isOk))
+        assertEquals(3, rows.size)
+        assertTrue(rows.drop(1).all { it.endsWith(",\"TRF-100\"") }, rows.toString())
+        assertTrue(rows.none { it.contains("G-2") || it.contains("G-3") }, rows.toString())
+        assertTrue(rows.drop(1).any { it.contains("G-1") } && rows.drop(1).any { it.contains("G-4") }, rows.toString())
+        val amounts =
+            rows.drop(1).map { row ->
+                row
+                    .split(",")[3]
+                    .trim('"')
+                    .replace(".", "")
+                    .toLong()
+            }
+        assertEquals(transfer, amounts.sum())
+        // TC-PRL-028-02: the cheque's number on its employee's payslip only; a run not closed has no payslips.
+        val paidSlips = c.hr.get("$runs/$run/payslips").andExpect(status().isOk)
+        assertEquals(listOf("004521"), paidSlips.read<List<String>>("$.payslips[?(@.employeeCode == 'G-2')].chequeNumber"))
+        assertEquals(listOf("004522"), paidSlips.read<List<String>>("$.payslips[?(@.employeeCode == 'G-3')].chequeNumber"))
+        assertEquals(listOf<String?>(null), paidSlips.read<List<String?>>("$.payslips[?(@.employeeCode == 'G-1')].chequeNumber"))
+        assertEquals(listOf("TRANSFERENCIA"), paidSlips.read<List<String>>("$.payslips[?(@.employeeCode == 'G-4')].paymentMethod"))
+        // A later change of the file's method does not rewrite what the payment paid.
+        c.owner(
+            "UPDATE payroll_employee SET payment_method = 'TRANSFERENCIA', version = version + 1 " +
+                "WHERE id = '${staff.getValue("G-2").first}'",
+        )
+        assertEquals(
+            listOf("CHEQUE"),
+            c.hr.get("$runs/$run").read<List<String>>("$.employees[?(@.employeeCode == 'G-2')].paymentMethod"),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-026-05 the cheques must match, the references are checked and one in use is refused with nothing kept`() {
+        val c = Company()
+        val run = c.mixedRun()
+        val bank = c.bank()
+        c.verifyBanks()
+        val staff = c.staff(run)
+
+        fun file(code: String) = staff.getValue(code).first
+
+        val both = listOf(file("G-2") to "5001", file("G-3") to "5002")
+        // E6: a cheque missing, one for a transfer employee, a repeated employee, an employee outside the run.
+        c
+            .pay(run, bank, cheques = both.take(1))
+            .expectError(422, "PRL_CHEQUES_MISMATCH")
+            .andExpect(jsonPath("$.params.employees[0]").value("G-3"))
+        c
+            .pay(run, bank, cheques = both + (file("G-1") to "5003"))
+            .expectError(422, "PRL_CHEQUES_MISMATCH")
+            .andExpect(jsonPath("$.params.employees[0]").value("G-1"))
+        c
+            .pay(run, bank, cheques = both + (file("G-2") to "5004"))
+            .expectError(422, "PRL_CHEQUES_MISMATCH")
+            .andExpect(jsonPath("$.params.employees[0]").value("G-2"))
+        val stranger = UUID.randomUUID().toString()
+        c
+            .pay(run, bank, cheques = both + (stranger to "5005"))
+            .expectError(422, "PRL_CHEQUES_MISMATCH")
+            .andExpect(jsonPath("$.params.employees[0]").value(stranger))
+        c.pay(run, bank, cheques = emptyList()).expectError(422, "PRL_CHEQUES_MISMATCH")
+        // E3: a number of 21 digits or not digits, the same number twice (leading zeros do not tell them apart), a reference too short
+        // or missing while someone is paid by transfer.
+        c
+            .pay(run, bank, cheques = listOf(file("G-2") to "1".repeat(21), file("G-3") to "5002"))
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("cheques[0].number"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID_FORMAT"))
+        c
+            .pay(run, bank, cheques = listOf(file("G-2") to "5001", file("G-3") to "05001"))
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("cheques[1].number"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_UNIQUE"))
+        c
+            .pay(run, bank, reference = "TR", cheques = both)
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("transferReference"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("TOO_SHORT"))
+        c
+            .pay(run, bank, reference = null, cheques = both)
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("REQUIRED"))
+
+        // E8: a reference held by another live document of the account, the transfer's and then a cheque's (leading zeros ignored).
+        fun hold(
+            kind: String,
+            reference: String,
+            type: String,
+        ) = c.owner(
+            "INSERT INTO bank_reference (id, tenant_id, bank_account_id, voucher_kind, reference_key, document_type, document_id) " +
+                "VALUES ('${UUID.randomUUID()}', '${c.tenant}', '$bank', '$kind', bank_reference_key('$kind', '$reference'), '$type', " +
+                "'${UUID.randomUUID()}')",
+        )
+        hold("TRANSFERENCIA", "TRF-USED", "BANK_MOVEMENT")
+        c.pay(run, bank, reference = "trf-used", cheques = both).expectError(409, "TRE_REFERENCE_DUPLICATE")
+        hold("CHEQUE", "7001", "SUPPLIER_PAYMENT")
+        c
+            .pay(run, bank, reference = "TRF-NEW", cheques = listOf(file("G-2") to "5001", file("G-3") to "07001"))
+            .expectError(409, "TRE_REFERENCE_DUPLICATE")
+        // Nothing was written, and no reference stayed claimed: the transfer's claim of the last attempt went with its transaction.
+        assertEquals(0L, c.query("SELECT count(*) FROM payroll_payment") { it.getLong(1) }.single())
+        assertEquals(
+            0L,
+            c.query("SELECT count(*) FROM bank_reference WHERE document_type = 'PAYROLL_PAYMENT'") { it.getLong(1) }.single(),
+        )
+        assertEquals("CERRADA", c.hr.get("$runs/$run").read<String>("$.status"))
+        c.pay(run, bank, reference = "TRF-NEW", cheques = both).andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `TC-PRL-026-02 only the employees paid by transfer need verified bank details`() {
+        val c = Company()
+        val run = c.mixedRun()
+        val bank = c.bank()
+        val staff = c.staff(run)
+        val cheques = listOf(staff.getValue("G-2").first to "6001", staff.getValue("G-3").first to "6002")
+        // Nobody is verified: the two paid by transfer are named, the two paid by cheque are not.
+        val refused = c.pay(run, bank, cheques = cheques).expectError(422, "PRL_BANK_NOT_VERIFIED")
+        assertEquals(listOf("G-1", "G-4"), refused.read<List<String>>("$.params.employees"))
+        assertEquals(0L, c.query("SELECT count(*) FROM payroll_payment") { it.getLong(1) }.single())
+        // The database holds the same: a payment of the run is refused behind the service while the transfer employees are unverified.
+        assertTrue(c.refusedWith(c.insertPayment(run, bank, "2026-12-01"))!!.contains("have no verified bank details"))
+        c.verifyBanks()
+        c.pay(run, bank, cheques = cheques).andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `TC-PRL-026-09 a run of employees all paid by cheque has no transfer, no reference and needs no bank details`() {
+        val c = Company()
+        c.file("G-1", method = "CHEQUE")
+        val period = c.open("Q2", "2026-11")
+        c.import(period, row("G-1", "2026-11-17", hours = 14_000)).andExpect(status().isCreated)
+        c.validate(period).andExpect(status().isOk)
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        c.close(run)
+        val bank = c.bank()
+        val staff = c.staff(run)
+        val net = staff.getValue("G-1").second
+        val cheque = listOf(staff.getValue("G-1").first to "000123")
+        // No reference when nobody is paid by transfer; the cheque is required.
+        c
+            .pay(run, bank, cheques = cheque)
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("transferReference"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_ALLOWED_VALUE"))
+        c.pay(run, bank, reference = null).expectError(422, "PRL_CHEQUES_MISMATCH")
+        val paid = c.pay(run, bank, reference = null, cheques = cheque).andExpect(status().isCreated)
+        assertEquals(0, paid.read<Int>("$.payments[0].transferAmount"))
+        assertEquals(null, paid.read<String?>("$.payments[0].transferReference"))
+        assertEquals(listOf(net), c.bankCredits(paid.read("$.payments[0].entryId")))
+        assertEquals(
+            listOf("CHEQUE" to 1L),
+            c.query("SELECT voucher_kind, count(*) FROM bank_reference WHERE document_type = 'PAYROLL_PAYMENT' GROUP BY voucher_kind") {
+                it.getString(1) to it.getLong(2)
+            },
+        )
+        // TC-PRL-027-02: a run paid only by cheque gives the header row alone.
+        val rows = csvRows(c.payer.getWith("$runs/$run/payment/bank-file", mapOf("Accept" to "text/csv")).andExpect(status().isOk))
+        assertEquals(listOf("\"Cuenta\",\"Tipo de cuenta\",\"Nombre\",\"Monto\",\"Referencia\""), rows)
+        assertEquals(
+            "000123",
+            c.hr
+                .get("$runs/$run/payslips")
+                .read<String>("$.payslips[0].chequeNumber"),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-029-02 a voided payment frees its transfer reference and keeps its cheque numbers`() {
+        val c = Company()
+        val run = c.mixedRun()
+        val bank = c.bank()
+        c.verifyBanks()
+        val staff = c.staff(run)
+        val cheques = listOf(staff.getValue("G-2").first to "8001", staff.getValue("G-3").first to "8002")
+        val paid = c.pay(run, bank, client = c.payerVoider, reference = "TRF-900", cheques = cheques).andExpect(status().isCreated)
+        val payment = paid.read<String>("$.payments[0].id")
+
+        fun live(kind: String) =
+            c
+                .query(
+                    "SELECT count(*) FROM bank_reference WHERE document_id = '$payment' AND voucher_kind = '$kind' AND released_at IS NULL",
+                ) { it.getLong(1) }
+                .single()
+        assertEquals(1L, live("TRANSFERENCIA"))
+        assertEquals(2L, live("CHEQUE"))
+        c.act(run, "payment/void", c.voider, """{"reason":"Cuenta equivocada"}""").andExpect(status().isOk)
+        assertEquals(0L, live("TRANSFERENCIA"))
+        assertEquals(2L, live("CHEQUE"))
+        // The same cheque numbers are not typed again, new ones are; the transfer's reference is free for the next payment.
+        c.pay(run, bank, reference = "TRF-900", cheques = cheques).expectError(409, "TRE_REFERENCE_DUPLICATE")
+        val again =
+            c
+                .pay(
+                    run,
+                    bank,
+                    reference = "TRF-900",
+                    cheques =
+                        listOf(
+                            staff.getValue("G-2").first to "8003",
+                            staff.getValue("G-3").first to "8004",
+                        ),
+                ).andExpect(status().isCreated)
+        assertEquals(listOf("ANULADO", "PAGADO"), again.read<List<String>>("$.payments[*].status"))
+        assertEquals(listOf("8001", "8002"), again.read<List<String>>("$.payments[0].cheques[*].number"))
+        assertEquals(listOf("8003", "8004"), again.read<List<String>>("$.payments[1].cheques[*].number"))
+    }
+
+    @Test
+    fun `TC-PRL-019-03 the run shows the last return's reason after it is sent again, and each employee's method`() {
+        val c = Company()
+        val period = c.guardPeriod()
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(null, c.hr.get("$runs/$run").read<String?>("$.returnReason"))
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "reject", c.reviewer, """{"reason":"Revisar las horas"}""").andExpect(status().isOk)
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        c.approve(run)
+        c.closeAs(run, c.closer).andExpect(status().isOk)
+        val closed = c.hr.get("$runs/$run").andExpect(status().isOk)
+        assertEquals("Revisar las horas", closed.read<String>("$.returnReason"))
+        assertEquals("CERRADA", closed.read<String>("$.status"))
+        assertEquals(listOf("TRANSFERENCIA"), closed.read<List<String>>("$.employees[*].paymentMethod"))
+        assertNotNull(closed.read<String>("$.reviewedBy"))
+        assertNotNull(closed.read<String>("$.approvedBy"))
+        assertNotNull(closed.read<String>("$.closedBy"))
+        assertNotNull(closed.read<String>("$.entryNumber"))
+    }
+
+    @Test
+    fun `TC-PRL-026-07 an approved run is not paid and another company's run is not found`() {
+        val a = Company()
+        val period = a.guardPeriod()
+        val run = a.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        a.approve(run)
+        val bank = a.bank()
+        a.verifyBanks()
+        assertEquals("APROBADA", a.hr.get("$runs/$run").read<String>("$.status"))
+        a.pay(run, bank).expectError(409, "PRL_RUN_STATUS_INVALID").andExpect(jsonPath("$.params.status").value("APROBADA"))
+        val b = Company()
+        b.pay(run, b.bank()).andExpect(status().isNotFound)
+        assertEquals(0L, a.query("SELECT count(*) FROM payroll_payment") { it.getLong(1) }.single())
     }
 
     @Test

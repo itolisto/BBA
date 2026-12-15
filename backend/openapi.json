@@ -15933,6 +15933,11 @@
           "igssNumber" : {
             "type" : [ "string", "null" ]
           },
+          "paymentMethod" : {
+            "description" : "`TRANSFERENCIA` or `CHEQUE`; never null",
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : [ "string", "null" ]
+          },
           "position" : {
             "type" : [ "string", "null" ]
           },
@@ -15995,6 +16000,11 @@
             "description" : "Cents a month, 1 to 100 000 000",
             "format" : "int64",
             "type" : "integer"
+          },
+          "paymentMethod" : {
+            "description" : "`TRANSFERENCIA` (the default) or `CHEQUE`",
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : [ "string", "null" ]
           },
           "position" : {
             "type" : "string"
@@ -16071,6 +16081,11 @@
           "igssNumber" : {
             "type" : [ "string", "null" ]
           },
+          "paymentMethod" : {
+            "description" : "How the employee is paid, read when a run is paid (UC-PRL-026)",
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : "string"
+          },
           "position" : {
             "type" : "string"
           },
@@ -16137,7 +16152,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "activity", "branchId", "createdAt", "employee", "employeeCode", "frequency", "hireDate", "id", "position", "postAssignments", "salaries", "scheme", "status", "updatedAt", "vacation", "version", "workCentre" ],
+        "required" : [ "activity", "branchId", "createdAt", "employee", "employeeCode", "frequency", "hireDate", "id", "paymentMethod", "position", "postAssignments", "salaries", "scheme", "status", "updatedAt", "vacation", "version", "workCentre" ],
         "type" : "object"
       },
       "LastPurchaseRef" : {
@@ -20026,6 +20041,27 @@
         "required" : [ "accountNumber", "active", "bankName", "id", "name" ],
         "type" : "object"
       },
+      "PaymentChequeResponse" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "employeeCode", "employeeId", "number" ],
+        "type" : "object"
+      },
       "PaymentInvoiceRef" : {
         "description" : "An invoice a payment pays, as it stands now",
         "properties" : {
@@ -20306,6 +20342,20 @@
         "required" : [ "excludedPrefixes", "version" ],
         "type" : "object"
       },
+      "PayrollChequeRequest" : {
+        "properties" : {
+          "employeeId" : {
+            "description" : "The labour file's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "employeeId", "number" ],
+        "type" : "object"
+      },
       "PayrollFigures" : {
         "properties" : {
           "absence" : {
@@ -20573,12 +20623,21 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "cheques" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PayrollChequeRequest"
+            },
+            "type" : "array"
+          },
           "date" : {
             "format" : "date",
             "type" : "string"
+          },
+          "transferReference" : {
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "bankAccountId", "date" ],
+        "required" : [ "bankAccountId", "cheques", "date" ],
         "type" : "object"
       },
       "PayrollPeriodAttendanceResponse" : {
@@ -21045,6 +21104,10 @@
           "provisions" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "returnReason" : {
+            "description" : "The reason of the last return to draft (BR-PRL-030), kept after the run is sent again; null when never returned",
+            "type" : [ "string", "null" ]
           },
           "reviewedAt" : {
             "format" : "date-time",
@@ -26078,6 +26141,10 @@
       },
       "RunEmployeeResponse" : {
         "properties" : {
+          "chequeNumber" : {
+            "description" : "The number of the employee's cheque once the run is paid by cheque; null otherwise",
+            "type" : [ "string", "null" ]
+          },
           "deductions" : {
             "format" : "int64",
             "type" : "integer"
@@ -26107,6 +26174,11 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "paymentMethod" : {
+            "description" : "How the employee is paid: the file's method until the run is paid, then the method of its live payment",
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : "string"
+          },
           "position" : {
             "type" : "string"
           },
@@ -26115,7 +26187,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "deductions", "employeeCode", "fileId", "gross", "lines", "net", "position", "salaryChanged" ],
+        "required" : [ "deductions", "employeeCode", "fileId", "gross", "lines", "net", "paymentMethod", "position", "salaryChanged" ],
         "type" : "object"
       },
       "RunLineResponse" : {
@@ -26146,7 +26218,7 @@
       "RunPaymentResponse" : {
         "properties" : {
           "amount" : {
-            "description" : "Cents: the run's whole net",
+            "description" : "Cents: the run's whole net, the transfer plus the cheques",
             "format" : "int64",
             "type" : "integer"
           },
@@ -26156,6 +26228,13 @@
           },
           "bankAccountName" : {
             "type" : [ "string", "null" ]
+          },
+          "cheques" : {
+            "description" : "One cheque for each employee paid by cheque, by employee code",
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentChequeResponse"
+            },
+            "type" : "array"
           },
           "entryId" : {
             "format" : "uuid",
@@ -26187,6 +26266,15 @@
             "enum" : [ "PAGADO", "ANULADO" ],
             "type" : "string"
           },
+          "transferAmount" : {
+            "description" : "Cents paid by one bank transfer: the net of the employees paid by transfer",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "transferReference" : {
+            "description" : "The transfer's bank reference; null when nobody is paid by transfer",
+            "type" : [ "string", "null" ]
+          },
           "voidReason" : {
             "type" : [ "string", "null" ]
           },
@@ -26202,7 +26290,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "amount", "bankAccountId", "entryId", "id", "paymentDate", "recordedAt", "recordedBy", "status" ],
+        "required" : [ "amount", "bankAccountId", "cheques", "entryId", "id", "paymentDate", "recordedAt", "recordedBy", "status", "transferAmount" ],
         "type" : "object"
       },
       "SalaryBookEmployee" : {
@@ -45757,7 +45845,7 @@
             }
           }
         },
-        "summary" : "UC-PRL-026: Pay an approved payroll run from a bank account",
+        "summary" : "UC-PRL-026: Pay a closed payroll run: one transfer and a cheque per employee paid by cheque",
         "tags" : [ "PRL" ]
       }
     },
