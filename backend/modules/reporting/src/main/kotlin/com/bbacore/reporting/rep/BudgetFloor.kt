@@ -23,12 +23,13 @@ internal data class FloorCell(
  * year that the approval lowers or newly sets may not go below what its cell has spent and committed (Real + Comprometido) at that
  * moment. Only the cells on the debit side have a floor (BR-REP-028 gives states to no other); a month whose period is closed is
  * BR-REP-018's, and a year before the current one loads freely. A posting after the approval may undercut the floor: the cell then
- * shows "Sobregirado". Comprometido is 0 until the reservations of slice B3 give [committed] a reader.
+ * shows "Sobregirado". Comprometido is what the reservations count now ([BudgetCommitments], BR-REP-033), read once per check.
  */
 @Component
 internal class BudgetFloor(
     private val jdbc: JdbcClient,
     private val actuals: DimensionActuals,
+    private val commitments: BudgetCommitments,
     private val clock: Clock,
 ) {
     /** `REP_BUDGET_BELOW_FLOOR` for the first [changes] month under its floor, in the cells' order then by month. */
@@ -46,6 +47,10 @@ internal class BudgetFloor(
             val key = BudgetCell(c.accountId, c.costCenterId, c.businessLineId) to c.month
             real[key] = (real[key] ?: 0L) + (c.debit - c.credit)
         }
+        val committed =
+            commitments
+                .committed(year, 1, BudgetAmounts.MONTHS, null, null)
+                .associate { (it.cell to it.month) to it.amount }
         candidates.forEach { change ->
             for (month in 1..BudgetAmounts.MONTHS) {
                 if (month in closed) continue
@@ -54,7 +59,7 @@ internal class BudgetFloor(
                 if (after == before) continue
                 // "Lowers or newly sets": a month the cell already carried at a lower amount is raised, not held.
                 if (after > before && change.carried) continue
-                val floor = (real[change.cell to month] ?: 0L) + committed(change.cell, year, month)
+                val floor = (real[change.cell to month] ?: 0L) + (committed[change.cell to month] ?: 0L)
                 if (after < floor) {
                     throw ApiException(
                         RepErrorCode.REP_BUDGET_BELOW_FLOOR,
@@ -73,14 +78,6 @@ internal class BudgetFloor(
             }
         }
     }
-
-    /** The open reservations of the cell and month (slice B3); none exist yet. */
-    @Suppress("UNUSED_PARAMETER")
-    private fun committed(
-        cell: BudgetCell,
-        year: Int,
-        month: Int,
-    ): Long = 0L
 
     private fun closedMonths(year: Int): Set<Int> =
         jdbc

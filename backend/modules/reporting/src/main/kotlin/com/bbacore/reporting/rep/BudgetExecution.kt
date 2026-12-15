@@ -235,7 +235,7 @@ internal enum class BudgetState {
 internal data class BudgetFigures(
     @field:Schema(description = "The amount in force") val authorized: Long,
     @field:Schema(description = "The books' movement in the account's own direction, closing lines apart (BR-REP-020)") val actual: Long,
-    @field:Schema(description = "The open reservations (slice B3); 0 until they exist") val committed: Long,
+    @field:Schema(description = "The reservations that count (BR-REP-033); 0 on the credit side and where none exists") val committed: Long,
     @field:Schema(description = "authorized - actual - committed") val available: Long,
     @field:Schema(
         description = "(actual + committed) in basis points of authorized, half away from zero; null when authorized is 0 or below",
@@ -371,6 +371,7 @@ private class Slot(
     val authorized = LongArray(MONTHS)
     val original = LongArray(MONTHS)
     val actual = LongArray(MONTHS)
+    val committed = LongArray(MONTHS)
     val previousAuthorized = LongArray(MONTHS)
     val previousActual = LongArray(MONTHS)
 
@@ -402,6 +403,7 @@ internal class BudgetExecutionService(
     private val actuals: DimensionActuals,
     private val reads: BudgetReads,
     private val years: BudgetYearService,
+    private val commitments: BudgetCommitments,
     private val jdbc: JdbcClient,
 ) {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -457,17 +459,22 @@ internal class BudgetExecutionService(
         val scope = CellScope(filter.accountId, filter.costCenterNone, filter.businessLineNone)
         val books = actuals.cells(year, fromMonth, toMonth, families, dimensionFilter, scope)
         val previousBooks = if (history) actuals.cells(year - 1, fromMonth, toMonth, families, dimensionFilter, scope) else emptyList()
-        // Names of the accounts and dimension values the books name and the lines did not.
-        val unknownAccounts = (books + previousBooks).map { it.accountId }.filter { it !in lineAccounts }.toSet()
+        // What the reservations count (BR-REP-033), on the debit side only; one account's when the report filters by it.
+        val held = commitments.committed(year, fromMonth, toMonth, filter.accountId, null)
+        // Names of the accounts and dimension values the books and the reservations name and the lines did not.
+        val unknownAccounts =
+            (books + previousBooks)
+                .map {
+                    it.accountId
+                }.plus(held.map { it.cell.accountId })
+                .filter { it !in lineAccounts }
+                .toSet()
         if (unknownAccounts.isNotEmpty()) accounts(unknownAccounts).forEach { lineAccounts[it.id] = it }
         val unknownDimensions =
-            (books + previousBooks)
-                .flatMap {
-                    listOf(
-                        it.costCenterId,
-                        it.businessLineId,
-                    )
-                }.filterNotNull()
+            (
+                (books + previousBooks).flatMap { listOf(it.costCenterId, it.businessLineId) } +
+                    held.flatMap { listOf(it.cell.costCenterId, it.cell.businessLineId) }
+            ).filterNotNull()
                 .filter { it !in lineDimensions }
                 .toSet()
         if (unknownDimensions.isNotEmpty()) dimensions(unknownDimensions).forEach { lineDimensions[it.id] = it }
@@ -512,12 +519,22 @@ internal class BudgetExecutionService(
         }
         pourBooks(books) { it.actual }
         pourBooks(previousBooks) { it.previousActual }
+        held.forEach { h ->
+            val account = lineAccounts[h.cell.accountId] ?: return@forEach
+            if (account.code.first() < '4' && h.cell !in slots) return@forEach
+            val s = slot(h.cell) ?: return@forEach
+            if (!s.creditSide) s.committed[h.month - 1] += h.amount
+        }
 
         // A cell that only the books name and that nets to nothing is no cell of the report.
         val shown =
             slots.values
-                .filter { it.budgeted || it.sum(it.actual, 1..12) != 0L || it.sum(it.previousActual, 1..12) != 0L }
-                .sortedWith(
+                .filter {
+                    it.budgeted ||
+                        it.sum(it.actual, 1..12) != 0L ||
+                        it.sum(it.previousActual, 1..12) != 0L ||
+                        it.sum(it.committed, 1..12) != 0L
+                }.sortedWith(
                     compareBy<Slot>({ it.group.ordinal }, { it.account.code }, { it.costCenter?.code ?: HIGH }, {
                         it.businessLine?.code
                             ?: HIGH
@@ -527,7 +544,14 @@ internal class BudgetExecutionService(
         fun figuresOf(
             slot: Slot,
             range: IntRange,
-        ): BudgetFigures = figures(slot.sum(slot.authorized, range), slot.sum(slot.actual, range), slot.creditSide, percent)
+        ): BudgetFigures =
+            figures(
+                slot.sum(slot.authorized, range),
+                slot.sum(slot.actual, range),
+                slot.sum(slot.committed, range),
+                slot.creditSide,
+                percent,
+            )
 
         val groups =
             BudgetGroup.entries.mapNotNull { group ->
@@ -535,12 +559,13 @@ internal class BudgetExecutionService(
                 if (ofGroup.isEmpty()) return@mapNotNull null
                 val authorized = ofGroup.sumOf { it.inGroup(it.sum(it.authorized, months)) }
                 val actual = ofGroup.sumOf { it.inGroup(it.sum(it.actual, months)) }
+                val committed = ofGroup.sumOf { it.inGroup(it.sum(it.committed, months)) }
                 BudgetExecutionGroup(
                     key = group.name,
                     creditSide = group.creditSide,
                     cellCount = ofGroup.size,
                     original = original?.let { ofGroup.sumOf { it.inGroup(it.sum(it.original, months)) } },
-                    figures = figures(authorized, actual, group.creditSide, percent),
+                    figures = figures(authorized, actual, committed, group.creditSide, percent),
                     previous =
                         if (history) {
                             BudgetPrevious(
@@ -667,14 +692,14 @@ internal class BudgetExecutionService(
         const val HIGH = "￿"
         val STATEMENT_GROUPS = BudgetSection.entries.map { it.name }.toSet()
 
-        /** BR-REP-028: the figures of [authorized] against [actual] (and the reservations of slice B3, none yet). */
+        /** BR-REP-028: the figures of [authorized] against [actual] and the reservations that count, [committed] (BR-REP-033). */
         fun figures(
             authorized: Long,
             actual: Long,
+            committed: Long,
             creditSide: Boolean,
             percent: Int,
         ): BudgetFigures {
-            val committed = 0L
             val consumed = actual + committed
             return BudgetFigures(
                 authorized = authorized,

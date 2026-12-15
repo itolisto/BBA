@@ -1426,6 +1426,94 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "AvailabilityCell" : {
+        "description" : "UC-REP-040: the cell asked",
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "businessLineId" : {
+            "description" : "Null is \"Sin asignar\"",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCenterId" : {
+            "description" : "Null is \"Sin asignar\"",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "accountId" ],
+        "type" : "object"
+      },
+      "AvailabilityItem" : {
+        "description" : "UC-REP-040: one cell's figures in the month (BR-REP-028), and what an amount would do to them",
+        "properties" : {
+          "accountBudgeted" : {
+            "description" : "True when a cell of the version in force names the account; no figure at all when the year has no version",
+            "type" : "boolean"
+          },
+          "actual" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "amount" : {
+            "description" : "The amount asked, cents; null when none",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "authorized" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "available" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "availableAfter" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "cell" : {
+            "$ref" : "#/components/schemas/AvailabilityCell"
+          },
+          "committed" : {
+            "description" : "The reservations that count, the document's own left out (BR-REP-033)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "counted" : {
+            "description" : "What the amount adds: 0 when the document is posted, else the amount; null with no amount",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "state" : {
+            "description" : "BR-REP-028; null on the credit side",
+            "enum" : [ "SIN_PRESUPUESTO", "SOBREGIRADO", "SIN_ASIGNACION", "AGOTADO", "ALERTA", "DISPONIBLE" ],
+            "type" : [ "string", "null" ]
+          },
+          "stateAfter" : {
+            "enum" : [ "SIN_PRESUPUESTO", "SOBREGIRADO", "SIN_ASIGNACION", "AGOTADO", "ALERTA", "DISPONIBLE" ],
+            "type" : [ "string", "null" ]
+          },
+          "usedAfterBp" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "usedBp" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "warning" : {
+            "description" : "OVERDRAWN when Disponible would go below zero, else THRESHOLD at or above the year's threshold (BR-REP-034)",
+            "enum" : [ "OVERDRAWN", "THRESHOLD" ],
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "accountBudgeted", "cell" ],
+        "type" : "object"
+      },
       "BalanceCheckSection" : {
         "description" : "The last run of the ledger's weekly check of the stored balances",
         "properties" : {
@@ -3371,6 +3459,36 @@
         "required" : [ "annual", "versionNumber" ],
         "type" : "object"
       },
+      "BudgetAvailabilityResponse" : {
+        "description" : "UC-REP-040: the available budget of 1 to 50 cells in a month",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AvailabilityItem"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "thresholdPercent" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "versionNumber" : {
+            "description" : "Null when the year has no version in force",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "items", "month", "thresholdPercent", "year" ],
+        "type" : "object"
+      },
       "BudgetCellInForce" : {
         "description" : "UC-REP-010: one cell of an account in the version in force",
         "properties" : {
@@ -3713,7 +3831,7 @@
             "type" : "integer"
           },
           "committed" : {
-            "description" : "The open reservations (slice B3); 0 until they exist",
+            "description" : "The reservations that count (BR-REP-033); 0 on the credit side and where none exists",
             "format" : "int64",
             "type" : "integer"
           },
@@ -4034,6 +4152,78 @@
           }
         },
         "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "BudgetReservationResponse" : {
+        "description" : "UC-REP-041, UC-REP-042, UC-REP-043: a budget reservation",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "cell" : {
+            "$ref" : "#/components/schemas/ReservationCell"
+          },
+          "counted" : {
+            "description" : "Cents that count as Comprometido now: 0 when released or settled; an order's amount less its invoices' base",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/BudgetPersonRef"
+          },
+          "document" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ReservationDocument"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "releasedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "releasedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetPersonRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "settled" : {
+            "description" : "Its document is posted and not voided, or its order is FACTURADA (BR-REP-033)",
+            "type" : "boolean"
+          },
+          "status" : {
+            "description" : "PENDIENTE or LIBERADA",
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "cell", "counted", "createdAt", "createdBy", "id", "month", "reference", "settled", "status", "version", "year" ],
         "type" : "object"
       },
       "BudgetRoundResponse" : {
@@ -8362,6 +8552,46 @@
           }
         },
         "required" : [ "contractedHours", "reliefHours", "verifiedHours" ],
+        "type" : "object"
+      },
+      "CreateBudgetReservationRequest" : {
+        "description" : "UC-REP-042: reserve an amount on a cell",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, 1 to 3 000 000 000 000",
+            "example" : 150000,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "cell" : {
+            "$ref" : "#/components/schemas/ReservationCellRequest"
+          },
+          "document" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ReservationDocumentRequest"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "month" : {
+            "description" : "1 to 12",
+            "example" : 12,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reference" : {
+            "description" : "1 to 80 characters, unique in the year without case",
+            "example" : "OC-2026-000041",
+            "type" : "string"
+          },
+          "year" : {
+            "description" : "From the current fiscal year -3 to +5, with a version in force",
+            "example" : 2026,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "cell", "month", "reference", "year" ],
         "type" : "object"
       },
       "CreateBudgetSegmentRequest" : {
@@ -17421,6 +17651,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/BookItemResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseBudgetReservationResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BudgetReservationResponse"
             },
             "type" : "array"
           },
@@ -26666,6 +26911,83 @@
           }
         },
         "required" : [ "year" ],
+        "type" : "object"
+      },
+      "ReservationCell" : {
+        "description" : "UC-REP-041: a reservation's cell, each part named",
+        "properties" : {
+          "account" : {
+            "$ref" : "#/components/schemas/BudgetExecutionAccount"
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "account" ],
+        "type" : "object"
+      },
+      "ReservationCellRequest" : {
+        "description" : "UC-REP-042: the cell",
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "accountId" ],
+        "type" : "object"
+      },
+      "ReservationDocument" : {
+        "description" : "UC-REP-041: the document a reservation is for",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "Its number; null when the document no longer exists (a draft deleted)",
+            "type" : [ "string", "null" ]
+          },
+          "type" : {
+            "description" : "SUPPLIER_INVOICE, EXPENSE_REPORT, PETTY_CASH_VOUCHER or PURCHASE_ORDER",
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "type" ],
+        "type" : "object"
+      },
+      "ReservationDocumentRequest" : {
+        "description" : "UC-REP-042: the document a reservation names",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "SUPPLIER_INVOICE", "EXPENSE_REPORT", "PETTY_CASH_VOUCHER", "PURCHASE_ORDER" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "type" ],
         "type" : "object"
       },
       "ResultByDimensionRow" : {
@@ -36891,6 +37213,62 @@
         "tags" : [ "BIL" ]
       }
     },
+    "/api/v1/budget-availability" : {
+      "get" : {
+        "operationId" : "getBudgetAvailability",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`accountId:costCenterId:businessLineId:amount`, 1 to 50 times; an empty part is \"Sin asignar\" or no amount",
+          "in" : "query",
+          "name" : "cell",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "With documentId: SUPPLIER_INVOICE, EXPENSE_REPORT, PETTY_CASH_VOUCHER or PURCHASE_ORDER",
+          "in" : "query",
+          "name" : "documentType"
+        }, {
+          "in" : "query",
+          "name" : "documentId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BudgetAvailabilityResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-040: The available budget of 1 to 50 cells in a month, and the warning an amount would raise",
+        "tags" : [ "REP" ]
+      }
+    },
     "/api/v1/budget-line-managers" : {
       "get" : {
         "operationId" : "listBudgetLineManagers",
@@ -36934,6 +37312,154 @@
           }
         },
         "summary" : "UC-REP-031: Assign and remove the managers of a business line",
+        "tags" : [ "REP" ]
+      }
+    },
+    "/api/v1/budget-reservations" : {
+      "get" : {
+        "operationId" : "listBudgetReservations",
+        "parameters" : [ {
+          "description" : "The fiscal year; the current one when absent",
+          "in" : "query",
+          "name" : "year",
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "description" : "1 to 12",
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "description" : "PENDIENTE or LIBERADA",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "SUPPLIER_INVOICE, EXPENSE_REPORT, PETTY_CASH_VOUCHER or PURCHASE_ORDER",
+          "in" : "query",
+          "name" : "documentType",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "documentId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "`createdAt` (default, descending), `month`, `amount`, `reference`; `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseBudgetReservationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-041: A year's budget reservations",
+        "tags" : [ "REP" ]
+      },
+      "post" : {
+        "operationId" : "createBudgetReservation",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateBudgetReservationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BudgetReservationResponse"
+                }
+              }
+            },
+            "description" : "The reservation created",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-REP-042: Reserve an amount on a budget cell",
+        "tags" : [ "REP" ]
+      }
+    },
+    "/api/v1/budget-reservations/{id}/release" : {
+      "post" : {
+        "operationId" : "releaseBudgetReservation",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BudgetReservationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-043: Release a budget reservation (its creator, or a holder of budget.approve)",
         "tags" : [ "REP" ]
       }
     },

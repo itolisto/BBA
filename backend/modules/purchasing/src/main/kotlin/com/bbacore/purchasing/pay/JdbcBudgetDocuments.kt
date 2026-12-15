@@ -26,6 +26,7 @@ internal class JdbcBudgetDocuments(
         fun read(
             type: BudgetDocumentType,
             sql: String,
+            fullyInvoiced: (String) -> Boolean = { false },
             state: (String) -> BudgetDocumentState,
         ) {
             val ids = byType[type]?.distinct() ?: return
@@ -35,7 +36,12 @@ internal class JdbcBudgetDocuments(
                 .param("ids", SqlArrayValue("uuid", *ids.sorted().toTypedArray()))
                 .query { rs, _ ->
                     val ref = BudgetDocumentRef(type, rs.getObject("id", UUID::class.java))
-                    BudgetDocument(ref, rs.getString("number"), state(rs.getString("status")))
+                    BudgetDocument(
+                        ref,
+                        rs.getString("number"),
+                        state(rs.getString("status")),
+                        fullyInvoiced(rs.getString("status")),
+                    )
                 }.list()
                 .forEach { found[it.ref] = it }
         }
@@ -68,10 +74,11 @@ internal class JdbcBudgetDocuments(
                 "LEFT JOIN expense_report r ON r.tenant_id = v.tenant_id AND r.id = v.report_id " +
                 "WHERE v.tenant_id = :tenant AND v.id = ANY(:ids) ORDER BY v.id",
         ) { BudgetDocumentState.valueOf(it) }
-        // An order never posts; it is only found.
+        // An order never posts; it is found, and its status FACTURADA is told (BR-REP-033: the order's reservation is settled then).
         read(
             BudgetDocumentType.PURCHASE_ORDER,
             "SELECT id, number, status FROM purchase_order WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id",
+            fullyInvoiced = { it == "FACTURADA" },
         ) { BudgetDocumentState.NOT_POSTED }
         return found
     }

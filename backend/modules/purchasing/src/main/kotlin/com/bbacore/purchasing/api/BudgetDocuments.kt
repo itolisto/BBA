@@ -23,11 +23,16 @@ data class BudgetDocumentRef(
  */
 enum class BudgetDocumentState { NOT_POSTED, POSTED, VOIDED }
 
-/** A document as [BudgetDocuments.states] answers it: its [number] (a voucher's: its number in its fund, 1, 2, 3...) and its [state]. */
+/**
+ * A document as [BudgetDocuments.states] answers it: its [number] (a voucher's: its number in its fund, 1, 2, 3...) and its [state].
+ * [fullyInvoiced] is for a purchase order only: it is `FACTURADA` (its quantities all billed), which settles its reservation whatever
+ * the invoices' amounts (BR-REP-033); false for every other document.
+ */
 data class BudgetDocument(
     val ref: BudgetDocumentRef,
     val number: String,
     val state: BudgetDocumentState,
+    val fullyInvoiced: Boolean = false,
 )
 
 /**

@@ -12,6 +12,7 @@ internal class ReportingExportPart : ExportPart {
         setOf(
             "budget_line",
             "budget_line_manager",
+            "budget_reservation",
             "budget_segment",
             "budget_segment_editor",
             "budget_segment_line",

@@ -50,6 +50,15 @@ class BudgetDocumentsApiTest : AbstractApiTest() {
         assertEquals(BudgetDocumentState.VOIDED, answer.getValue(invoiceRef(voided)).state)
         assertEquals(BudgetDocumentState.NOT_POSTED, answer.getValue(invoiceRef(waiting)).state)
         assertEquals(BudgetDocumentState.NOT_POSTED, answer.getValue(orderRef(order)).state, "an order never posts")
+        assertEquals(false, answer.getValue(orderRef(order)).fullyInvoiced, "an approved order is not FACTURADA")
+        assertEquals(false, answer.getValue(invoiceRef(posted)).fullyInvoiced, "only an order is ever fully invoiced")
+        // As the owner with the order's guards off: the database ties FACTURADA to the posted invoices' quantities (BR-PUR-004).
+        c.owner(
+            "ALTER TABLE purchase_order DISABLE TRIGGER USER",
+            "UPDATE purchase_order SET status = 'FACTURADA', version = version + 1 WHERE id = '$order'",
+            "ALTER TABLE purchase_order ENABLE TRIGGER USER",
+        )
+        assertEquals(true, c.states(orderRef(order)).getValue(orderRef(order)).fullyInvoiced, "a FACTURADA order is settled")
         assertEquals(
             c.query("SELECT number FROM supplier_invoice WHERE id = ?::uuid", posted).single()["number"],
             answer.getValue(invoiceRef(posted)).number,
