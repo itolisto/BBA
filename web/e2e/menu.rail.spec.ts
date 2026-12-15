@@ -37,7 +37,7 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     }
   );
 
-  test('UC-AUTH-004 the panel sits beside the rail, over the page and under a dialog', async ({ page }) => {
+  test('UC-AUTH-004 the panel sits beside the rail, over the page and yields to a dialog above them', async ({ page }) => {
     await signIn(page, USERS.admin);
     await head(page, 'finance').click();
     const box = await panel(page, 'finance').boundingBox();
@@ -58,18 +58,26 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await head(page, 'payables').click();
     expect(await page.locator('main').boundingBox()).toEqual(mainBefore);
 
-    // The sign-out confirmation is above the panel: its button is the element at its own centre.
+    // A dialog takes focus out of the rail and the panel, so the panel yields (focus outside closes it); the dialog is above the
+    // rail it was opened from: the CDK overlay container's layer is over the drawer that holds the rail and the panel.
     await page.getByTestId('sign-out').click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    expect(
-      await page.evaluate(() => {
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+    await expect(panel(page, 'payables')).toHaveCount(0);
+    const layers = await page.evaluate(() => ({
+      overlay: Number(getComputedStyle(document.querySelector('.cdk-overlay-container')!).zIndex),
+      drawer: Number(getComputedStyle(document.querySelector('mat-sidenav')!).zIndex),
+      onTop: (() => {
         const element = document.querySelector('[role="dialog"]')!;
         const rect = element.getBoundingClientRect();
         return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-      })
-    ).toBe(true);
-    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+      })()
+    }));
+    expect(layers.overlay).toBeGreaterThan(layers.drawer);
+    expect(layers.onTop).toBe(true);
+    // Once the dialog has focus, Escape reaches it: the rail's own Escape handler only acts while a panel is open.
+    await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
   });
 

@@ -2,8 +2,9 @@ import type { MenuEntry, MenuGroup, RailGroup, RailGroupId, RailHeading, RailLin
 
 /**
  * The rail the side navigation shows (ADR-0028, amending ADR-0024 1g): V270's 16 groups, in V270's order, each with the ids of its
- * entries in V270's order (`MENU22` L14405, the base menu before the later patches; `docs/prototype-map.md`), and the headings some
- * groups hold ("Preparación" and "Después de la aprobación" in Presupuestos). An id is a built screen when an area declares it in
+ * entries. The groups other than the new slots keep their entries and order of ADR-0024 1g; the new slots (Presupuestos, Nóminas, one
+ * in Cuentas por cobrar and one in Tesorería) follow `MENU22` L14405, the base menu before the later patches (`docs/prototype-map.md`).
+ * Some groups hold headings ("Preparación" and "Después de la aprobación" in Presupuestos). An id is a built screen when an area declares it in
  * its `<area>.menu.ts`, and a greyed-out "Próximamente" entry when it only appears in `COMING_SOON`. A screen that ships declares an
  * entry with the id the catalogue already lists, so it replaces the "Próximamente" with no edit here (the ids are the contract of
  * `docs/decisions/lists/v270/T-UI.md`); an id listed in two groups (the books, in Finanzas and in Reportería, as in V231) shows twice.
