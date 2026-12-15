@@ -51,4 +51,12 @@ describe('activeEntry', () => {
     expect(activeEntry('/reportes/libro-diario', groups, 'reports')).toEqual({ group: 'reports', id: 'journal-book' });
     expect(activeEntry('/reportes/libro-diario', groups, 'sales')).toEqual({ group: 'finance', id: 'journal-book' });
   });
+
+  it('never lights a heading: it has no route (ADR-0028)', () => {
+    const budgets: RailGroup[] = [
+      group('reports', [{ kind: 'heading', id: 'preparation', label: 'Preparación' }, link('budgets', '/reportes/presupuestos')])
+    ];
+    expect(activeEntry('/reportes/presupuestos', budgets)).toEqual({ group: 'reports', id: 'budgets' });
+    expect(activeEntry('/preparacion', budgets)).toBeNull();
+  });
 });

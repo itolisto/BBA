@@ -6,7 +6,7 @@ import { money } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { EXPENSE_ACCOUNT } from './support/supplier-invoices';
 import { personPage } from './support/suppliers';
-import { openMenuEntry } from './support/menu';
+import { expectCurrentEntry, openMenuEntry } from './support/menu';
 
 interface ResultJson {
   rows: { value: { code: string; name: string } | null; income: number; result: number; incomeShareBp: number | null }[];
@@ -116,7 +116,7 @@ test.describe('UC-REP-002 Result by dimension for a range of months', () => {
       await openMenuEntry(page, 'result-by-region');
       await expect(page.getByRole('heading', { name: 'Resultado por región', level: 1 })).toBeVisible();
       await expect(page).toHaveURL(/tipo=regions/);
-      await expect(page.locator('[data-menu="result-by-region"]')).toHaveAttribute('aria-current', 'page');
+      await expectCurrentEntry(page, 'result-by-region');
       await expect(page.getByTestId('preliminary')).toHaveText('Preliminar');
       const table = page.getByTestId('results-by-dimension');
       for (const code of ['01', '02']) {

@@ -78,10 +78,18 @@ export interface RailSoon {
   readonly icon: string;
 }
 
-/** One group of the rail (V231's menu, ADR-0024 1g): the accordion the side navigation shows. */
+/** A heading inside a group's panel (ADR-0028: "Preparación" and "Después de la aprobación" in Presupuestos); never an entry. */
+export interface RailHeading {
+  readonly kind: 'heading';
+  readonly id: string;
+  /** Translation key of the heading's text. */
+  readonly label: string;
+}
+
+/** One group of the rail (ADR-0028): its header in the rail and its entries in the side panel the header opens. */
 export interface RailGroup {
   readonly id: RailGroupId;
   readonly label: string;
   readonly icon: string;
-  readonly entries: readonly (RailLink | RailSoon)[];
+  readonly entries: readonly (RailLink | RailSoon | RailHeading)[];
 }
