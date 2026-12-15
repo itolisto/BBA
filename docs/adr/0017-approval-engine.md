@@ -287,16 +287,44 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 - **Where it is kept.** The registration migration `V20261212000000__reg_v231_codes` added the type to the closed list, to `approval_round_step_count_ck` and to `approval_subject_steps()`; slice 22's migration `jrn_year_close` adds `year_close` and `year_close_part` with their guards.
 - **Consequences.** The plans screen (UC-APR-001) shows the plan (`YearCloseApprovalPlans`). The code's comments in `Approvals.kt` and `YearClose.kt` say "amendment 12" (the number the lane first wrote, which is the payroll run's): the year-end closing is this amendment, 18. Neither "Por atender" nor the control centre has a line for a pending closing yet (backlog B-015); the periods check and the page "Cierre del ejercicio" name it.
 
+## Amendment 19 (2026-12-14)
+
+**Accepted** (the user, 2026-12-14, with the T-BUD/T-PRL/T-AR list). The status of the ADR stays Accepted. Drafted in `docs/decisions/lists/v270/T-BUD.md` (slice B2); T-BUD's draft assumed this amendment came after T-PRL's and T-AR's, and it is numbered 19 because the registration migration, not the merge order, fixes the numbers.
+
+**`BUDGET_SEGMENT` allows {1}.** A budget segment, the part of a version's cells that a line manager sends (BR-REP-017, V270's segments approved one by one), is submitted (the `SUBMIT` step, by one of its editors) and approved or rejected straight after by a holder of `budget.approve` who is none of the segment's editors; a submission notes every editor of the segment with `recordEdit`, which the engine bars from approving and rejecting (BR-APR-002, ADMIN included). One step, because a segment has no amount tiers.
+
+- **Several rounds per segment, none withdrawn.** A rejected segment goes back to `BORRADOR` and is sent again on a new round. `BUDGET_SEGMENT` is not in `approval_round_withdrawn_ck`.
+- **Where it is kept.** The registration migration `V20261214000000__reg_v270_codes` adds the type to `approval_round_subject_type_ck`, `approval_round_step_count_ck` and `approval_subject_steps()`; T-BUD writes no approval constraint. Slice B2's own migration adds `budget_segment_guard`, which ties `EN_APROBACION` to an `OPEN` round of the segment submitted by an editor, `APROBADA` to the `APPROVED` one (with the merged version set) and `BORRADOR` after a rejection to the `REJECTED` one; `approval.api.SubjectType.BUDGET_SEGMENT` mirrors the type.
+- **Consequences.** The plans screen (UC-APR-001) shows the plan: `reporting` declares `BudgetSegmentApprovalPlans`. "Por atender" (UC-REP-004) gains the line "Segmentos por aprobar" for `budget.approve`. Slice B2 adds the guard, the plan and that line; the registration adds none of them.
+
+## Amendment 20 (2026-12-14)
+
+**Accepted** (the user, 2026-12-14, with the T-BUD/T-PRL/T-AR list). The status of the ADR stays Accepted. Drafted in `docs/decisions/lists/v270/T-PRL.md` (slice P3).
+
+**`PAYROLL_CHANGE` allows {1}.** A pay change of an employee, a salary or a concept (register N-37), is proposed (the `SUBMIT` step, by a holder of `payroll.employee`) and approved or rejected straight after by another holder of `payroll_change.approve` (BR-APR-002); approving a salary requires typing it back. One step, because a change has no amount tiers.
+
+- **A change cannot be withdrawn.** It is approved or rejected, never withdrawn: `PAYROLL_CHANGE` is not in `approval_round_withdrawn_ck`. At most one change is pending per employee.
+- **Where it is kept.** The registration migration `V20261214000000__reg_v270_codes` adds the type to the three approval objects. Slice P3's own migration adds the guard that ties a change's `PENDIENTE` to an `OPEN` `PAYROLL_CHANGE` round and its `APROBADO` to that round `APPROVED`; `approval.api.SubjectType.PAYROLL_CHANGE` mirrors the type.
+- **Not by a round.** Staff documents and benefit openings and applications use payroll's own check (the resolver differs from the recorder), not this subject.
+- **Consequences.** The plans screen (UC-APR-001) shows the plan (`PayrollChangeApprovalPlans`). "Por atender" (UC-REP-004) gains `PendingKind.PAYROLL_CHANGE_APPROVAL`. Slice P3 adds the guard, the plan and that line; the registration adds none of them.
+
 ## Amendment 21 (2026-12-14)
 
-**Accepted** (the user approved the T-AR list on 2026-12-14, `docs/decisions/lists/v270/T-AR.md`, slice A1; the number is given at the registration migration: T-PRL's two amendments are 19 and 20, T-BUD's is 22). The status of the ADR stays Accepted. Written while designing slice A1 of track T-AR (V270 build, store credit; R-36: another person approves a matrix version). No decision of the engine changes: it applies the first amendment's consequence, "a new subject type adds its row (its step count) and its migration", to a version of the store-credit matrix.
+**Accepted** (the user, 2026-12-14, with the T-BUD/T-PRL/T-AR list). The status of the ADR stays Accepted. Drafted in `docs/decisions/lists/v270/T-AR.md` (slice A1; register R-36).
 
-**`STORE_CREDIT_MATRIX` allows {1}.** A version of the company's store-credit matrix (BR-CLI-019, BR-CLI-020) is submitted by its creator (the `SUBMIT` step, `store_credit_matrix.prepare`) and approved or rejected straight after by another holder of `store_credit_matrix.approve` (BR-APR-001, BR-APR-002, the administrator bound like anyone). There are no amount tiers.
+**`STORE_CREDIT_MATRIX` allows {1}.** A version of the store-credit instalment matrix (the table that sets a `SOCIO` credit sale's instalments, V270's "Matriz general de cuotas") is submitted by its creator (the `SUBMIT` step) and approved or rejected straight after by another holder of `store_credit_matrix.approve`, ADMIN included (BR-APR-002). One step.
 
-- **A rejected version returns to draft.** Its creator corrects it and submits it again in a new round; `STORE_CREDIT_MATRIX` is not in `approval_round_withdrawn_ck`, so a round is never withdrawn (a draft is discarded before it is submitted).
-- **The subject's guard ties the status to the round** (Decision, "The state-change guard is the subject's"): `store_credit_matrix_guard` (`partners`' migration `cli_store_credit_matrix`) lets a version become `EN_APROBACION` only naming an `OPEN` `STORE_CREDIT_MATRIX` round of that version submitted by its creator, `APROBADA` only when that round is `APPROVED`, and back to `BORRADOR` from `EN_APROBACION` only when it is `REJECTED`; the replaced version moves to `REEMPLAZADA` only when a newer one is approved in the same transaction. The tie is one way, as a payment's (amendment 3): nothing of `partners` sits on the engine's tables.
-- **Where it is kept.** Registered by the orchestrator's one registration migration for the V270 subjects, never by T-AR's own migrations: the type is added to `approval_round_subject_type_ck` and `approval_round_step_count_ck` with the count 1, and `approval_subject_steps()` answers 1 for it; the three are regenerated from their live text when the branch is rebased. `partners` declares its plan (`StoreCreditMatrixApprovalPlans`, for UC-APR-001) and `approval.api.SubjectType` mirrors the type.
-- **Lock order** as the Decision's: the version `FOR NO KEY UPDATE`, then its round; on an approval, then the version in force. A sale reads the version in force through `partners.api.StoreCreditMatrices` without a lock (a version in force is never changed).
-- **Unchanged.** `Approvals` keeps its calls: `submit` at UC-CLI-029, `approve` at UC-CLI-030 and `reject` at UC-CLI-033. The permissions stay with the subject module.
-- **Proof.** TC-CLI-030-02 (the submitter refused, `SUBMITTER`, the administrator included), TC-CLI-030-03 (a round of one step approved; the version in force replaced), TC-CLI-029-04 (a resubmission opens a new round) and TC-CLI-030-06, which breaks as the owner role a `STORE_CREDIT_MATRIX` round with `step_count` 2, a `VALIDATE` step and a `WITHDRAW` of one, and a version whose status moves without its round (TC-CLI-028-06 breaks the version's other guards).
-- **Consequences.** The plans screen (UC-APR-001) shows the plan; `apr.plans.spec.ts`, `ApprovalPlanListApiTest` and `ApprovalPlanRegistryTest` count it. No "Por atender" line and no control-centre count for a pending matrix (the list's B6; backlog, as B-015): the page "Descuentos por planilla" shows its rounds.
+- **No withdrawal.** `STORE_CREDIT_MATRIX` is not in `approval_round_withdrawn_ck`. A rejected matrix returns to `BORRADOR`; sending it again opens a new round.
+- **Where it is kept.** The registration migration `V20261214000000__reg_v270_codes` adds the type to the three approval objects. Slice A1's own migration `cli_store_credit_matrix` adds the guard that ties the matrix's status to its round; `approval.api.SubjectType.STORE_CREDIT_MATRIX` mirrors the type and `partners` declares its plan.
+- **Consequences.** The plans screen (UC-APR-001) shows the plan. "Por atender" (UC-REP-004) gains the matrix's line for `store_credit_matrix.approve`. Slice A1 adds the guard, the plan and that line; the registration adds none of them.
+
+## Amendment 22 (2026-12-14)
+
+**Accepted** (the user, 2026-12-14, with the T-BUD/T-PRL/T-AR list). The status of the ADR stays Accepted. Drafted in `docs/decisions/lists/v270/T-PRL.md` (slice P1). It revises amendment 12.
+
+**`PAYROLL` goes from {1} to {2}.** V270's run flow has three people after the preparer: `SUBMIT` (the preparer), `VALIDATE` (a holder of `payroll.review`) and `APPROVE` (a holder of `payroll.approve`), shaped like `SUPPLIER` (the status `EN_REVISION`, then `VALIDADA`, then `APROBADA`; `CERRADA` and `PAGADA` follow by payroll's own checks).
+
+- **A round keeps the count it opened with** (`V20261123120000__apr_round_step_count`, amendment 2), so `approval_round_step_count_ck` will allow `PAYROLL` in {1, 2}: the closed one-step rounds keep theirs. `approval_subject_steps('PAYROLL')` will answer 2, and `SubjectType.PAYROLL` will hold `setOf(1, 2)`.
+- **Built by P1, not by the registration.** `V20261214000000__reg_v270_codes` leaves `PAYROLL` at 1. Slice P1 restates `approval_round_step_count_ck` and `approval_subject_steps()` from that file's text with its own guard and code. This is the one exception to the registration's rule that no track restates its objects.
+- **The validator's bar stays.** Amendment 12's note of the period's validator as an editor of the round stays, so the engine bars him from both steps.
+- **Consequences.** "Por atender" (UC-REP-004) gains `PAYROLL_RUN_REVIEW` and `PAYROLL_RUN_TO_CLOSE`. Slice P1 adds them with its code.
