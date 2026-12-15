@@ -1481,6 +1481,9 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "filtered" : {
+            "type" : "boolean"
+          },
           "groups" : {
             "items" : {
               "$ref" : "#/components/schemas/StatementSection"
@@ -1511,7 +1514,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "asOf", "balanced", "difference", "groups", "level", "preliminary", "priorYearsResult", "totalAssets", "totalLiabilitiesAndEquity", "yearResult" ],
+        "required" : [ "asOf", "balanced", "difference", "filtered", "groups", "level", "preliminary", "priorYearsResult", "totalAssets", "totalLiabilitiesAndEquity", "yearResult" ],
         "type" : "object"
       },
       "BalanceTile" : {
@@ -14581,6 +14584,12 @@
           "from" : {
             "type" : "string"
           },
+          "operatingExpenseAccounts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StatementRow"
+            },
+            "type" : "array"
+          },
           "preliminary" : {
             "type" : "boolean"
           },
@@ -14598,7 +14607,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "filtered", "from", "preliminary", "result", "sections", "to" ],
+        "required" : [ "filtered", "from", "operatingExpenseAccounts", "preliminary", "result", "sections", "to" ],
         "type" : "object"
       },
       "IntegrationsStatusResponse" : {
@@ -15876,6 +15885,9 @@
       },
       "JournalBookResponse" : {
         "properties" : {
+          "filtered" : {
+            "type" : "boolean"
+          },
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/BookEntry"
@@ -15889,7 +15901,7 @@
             "$ref" : "#/components/schemas/DebitCredit"
           }
         },
-        "required" : [ "items", "page", "totals" ],
+        "required" : [ "filtered", "items", "page", "totals" ],
         "type" : "object"
       },
       "JsonNode" : {
@@ -32202,6 +32214,9 @@
           "balanced" : {
             "$ref" : "#/components/schemas/TrialBalanceChecks"
           },
+          "filtered" : {
+            "type" : "boolean"
+          },
           "from" : {
             "type" : "string"
           },
@@ -32225,7 +32240,7 @@
             "$ref" : "#/components/schemas/TrialBalanceTotals"
           }
         },
-        "required" : [ "balanced", "from", "level", "priorYearsResult", "rows", "to", "totals" ],
+        "required" : [ "balanced", "filtered", "from", "level", "priorYearsResult", "rows", "to", "totals" ],
         "type" : "object"
       },
       "TrialBalanceRow" : {
@@ -49497,6 +49512,38 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "description" : "Only the lines of the branches of this region (BR-FIN-016)",
+          "in" : "query",
+          "name" : "regionId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this branch (BR-FIN-016)",
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this cost centre (BR-FIN-016)",
+          "in" : "query",
+          "name" : "costCenterId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this business line (BR-FIN-016)",
+          "in" : "query",
+          "name" : "businessLineId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -50387,6 +50434,38 @@
             "minimum" : 1,
             "type" : "integer"
           }
+        }, {
+          "description" : "Only the lines of the branches of this region (BR-FIN-016)",
+          "in" : "query",
+          "name" : "regionId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this branch (BR-FIN-016)",
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this cost centre (BR-FIN-016)",
+          "in" : "query",
+          "name" : "costCenterId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this business line (BR-FIN-016)",
+          "in" : "query",
+          "name" : "businessLineId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -50835,6 +50914,38 @@
             "maximum" : 6,
             "minimum" : 1,
             "type" : "integer"
+          }
+        }, {
+          "description" : "Only the lines of the branches of this region (BR-FIN-016)",
+          "in" : "query",
+          "name" : "regionId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this branch (BR-FIN-016)",
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this cost centre (BR-FIN-016)",
+          "in" : "query",
+          "name" : "costCenterId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines of this business line (BR-FIN-016)",
+          "in" : "query",
+          "name" : "businessLineId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         } ],
         "responses" : {

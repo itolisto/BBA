@@ -80,7 +80,7 @@ Off switch: `/advisor off` for one session, `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`
 
 ## Docs that drift
 
-`docs/architecture/arquitectura-tecnica.md` (client-facing, Spanish; v1.43, 2026-12-12) drifts behind the code. A decision that contradicts it gets an ADR and a revision of the document in the same change; what each version added is listed in `docs/status.md`.
+`docs/architecture/arquitectura-tecnica.md` (client-facing, Spanish; v1.44, 2026-12-14) drifts behind the code. A decision that contradicts it gets an ADR and a revision of the document in the same change; what each version added is listed in `docs/status.md`.
 
 ## Directory access
 

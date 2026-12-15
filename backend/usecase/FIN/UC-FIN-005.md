@@ -2,7 +2,7 @@
 
 **Goal:** The user sees assets, liabilities and equity at the end of a month, whether they balance, and beside them another month-end with the variation.
 
-**Description:** Five groups (BR-FIN-005) with their accounts at the chosen level as detail (1 to 6, default 4, as the trial balance and the prototype's "Nivel de presentación", L12926; since 2026-11-20, review P3), then two computed lines of equity: the result of the year to date, and the result of the years before (BR-FIN-007). The difference between assets and liabilities plus equity is shown and flagged. Preliminary. Since slice 18a, a comparative column at the end of an earlier month (BR-FIN-010; c-44 c, c-113 a), computed by the same groups inside its own fiscal year, with the variation, or "no data" when no journal line exists up to it.
+**Description:** Five groups (BR-FIN-005) with their accounts at the chosen level as detail (1 to 6, default 4, as the trial balance and the prototype's "Nivel de presentación", L12926; since 2026-11-20, review P3), then two computed lines of equity: the result of the year to date, and the result of the years before (BR-FIN-007). The difference between assets and liabilities plus equity is shown and flagged. Preliminary. Since slice 18a, a comparative column at the end of an earlier month (BR-FIN-010; c-44 c, c-113 a), computed by the same groups inside its own fiscal year, with the variation, or "no data" when no journal line exists up to it. Since slice F1-2 it takes the four dimension filters (N-49, BR-FIN-016 revised; it had none by slice 18g's decision 3): the groups, the two result lines and the comparative are those of the matching lines, the closing entry's lines are left out and the earlier years' result is computed from the matching result lines (BR-FIN-015 revised), and the answer says `filtered`; `difference` and `balanced` are still answered, and the web shows no mismatch warning, the other dimensions' lines being absent by design (BR-FIN-005 revised).
 
 | Field | Value |
 |---|---|
@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-FIN-005, BR-FIN-007, BR-FIN-010, BR-APR-005
+**Rules:** BR-FIN-005, BR-FIN-007, BR-FIN-010, BR-FIN-015, BR-FIN-016, BR-APR-005
 
 **Prototype:** V136 `renderBG` L12784-12812 (groups 11, 12-13, 21, 22-23, 3; "Resultado del ejercicio no trasladado al patrimonio"; a difference line; the comparative at 31 December of the year before, "Anterior sin datos"). Deliberate differences: as of the end of a month; prior years' results are their own line of equity instead of showing as a difference; the comparative's month chosen by the user, and the variation.
 
@@ -40,11 +40,13 @@
 
 **A3: Without a comparative** (at Step 2): without `compareAsOf` the answer is the one before slice 18a.
 
+**A4: By dimension** (at Step 2) [BR-FIN-016, BR-FIN-015, BR-FIN-005]: with `regionId`, `branchId`, `costCenterId` or `businessLineId` the statement and its comparative read the journal lines the filters keep, January to `asOf` and every year before (`FinData.balances` with the filter), the closing lines left out; "Resultado del ejercicio" equals the filtered UC-FIN-004 from January to `asOf`; `filtered: true`; the banner of the filtered figures replaces "ADVERTENCIA: EXISTE DESCUADRE" and "DIFERENCIA DE CUADRE" in the web. V270 (`renderBG`, L20970-20973, L20992, L21021) warns of a mismatch under its filter; here the checks are in the answer and the web shows the banner instead.
+
 #### API Endpoint
 
-`GET /api/v1/reports/balance-sheet`: synchronous, not paginated. Parameters: `asOf` (`YYYY-MM`, required), `level` (1 to 6, default 4: each detail row is an account of that level with its descendants added in, as UC-FIN-001), `compareAsOf` (`YYYY-MM`, optional, before `asOf`, in any earlier year).
+`GET /api/v1/reports/balance-sheet`: synchronous, not paginated. Parameters: `asOf` (`YYYY-MM`, required), `level` (1 to 6, default 4: each detail row is an account of that level with its descendants added in, as UC-FIN-001), `compareAsOf` (`YYYY-MM`, optional, before `asOf`, in any earlier year), `regionId`, `branchId`, `costCenterId`, `businessLineId` (ids, optional, all together, the comparative filtered alike; since slice F1-2: another company's value answers `404 RESOURCE_NOT_FOUND`, a value that is not an id `400 QUERY_PARAM_INVALID`; the CSV takes them too).
 
-**Counts:** stored balances (C-001); "no data" from the stored `line_count` up to `compareAsOf`.
+**Counts:** stored balances (C-001); "no data" from the stored `line_count` up to `compareAsOf` (also under a filter: an upper bound, as UC-FIN-004's). With a filter the lines it keeps are read from the first one to `asOf`, since no balance is stored per dimension; measured in "Entities" of `UseCase-FIN.md`.
 
 **Groups** (`key`): `CURRENT_ASSETS` (11), `NON_CURRENT_ASSETS` (12, 13), `CURRENT_LIABILITIES` (21), `NON_CURRENT_LIABILITIES` (22, 23), `EQUITY` (3). Assets are debit less credit; liabilities and equity credit less debit.
 
@@ -81,5 +83,7 @@
 | TC-FIN-005-08 | The comparative | Entries in 2025 and 2026 | `asOf=2026-03&compareAsOf=2025-12`; then `Accept: text/csv` | Each group, row and computed line with its comparison | The comparative equals the balance sheet `asOf=2025-12` (its own fiscal year: 2025's result is its `yearResult`, the years before its prior results); a row in one column only shows in both; the CSV has the three columns | api |
 | TC-FIN-005-09 | No data | Entries only from 2026 | `asOf=2026-03&compareAsOf=2025-12` | `hasData` false, every comparative figure `null` | Never zero | api |
 | TC-FIN-005-10 | Invalid comparative, unchanged answer | Entries this year | `compareAsOf=2026-03` with `asOf=2026-03`; `compareAsOf=2026-13`; then no `compareAsOf` | `400 QUERY_PARAM_INVALID` with `params.param` `compareAsOf`; then the answer before slice 18a | No `comparative` and no `compare` key without the parameter | api |
+| TC-FIN-005-11 | By dimension (slice F1-2, BR-FIN-016, BR-FIN-015, BR-FIN-005) | A closed year (2025) whose result lines carry a branch, and 2026's capital and sale on it | `asOf=2026-11` with `compareAsOf=2025-12` and `branchId`, then `regionId`; the same after the closing entry; another company's value; a value that is not an id; `Accept: text/csv` | `filtered: true`; the branch's result lines and its capital; `difference` answered, not zero; the comparative filtered alike; after the closing entry `yearResult`, `priorYearsResult` and every total are the same to the cent; `404`; `400` | `yearResult` equals UC-FIN-004's result for the same filter; an unfiltered answer has no `filtered`, still balances and counts the closing; the CSV `report.export` carries the ids | api |
+| TC-FIN-005-12 | By dimension on screen (slice F1-3, BR-FIN-016) | The demo company; an entry with no dimensions | Open the balance sheet; choose a branch; reload; choose "Todas" | The banner of the filtered figures and `sucursal=` in the URL, no warning of a difference, kept on reload; "Todas" removes the banner and the parameter | | e2e |
 
 ---

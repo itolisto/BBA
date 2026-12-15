@@ -30,8 +30,9 @@ internal class ReportExports(
         to: LocalDate,
         level: Int,
         session: CurrentSession,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): Csv {
-        val report = statements.trialBalance(from, to, level)
+        val report = statements.trialBalance(from, to, level, filter)
         val csv =
             Csv().row(
                 "Código",
@@ -87,7 +88,7 @@ internal class ReportExports(
                 m(it.closingCredit),
             )
         }
-        exported("trial-balance", session, "from" to from.toString(), "to" to to.toString(), "level" to level)
+        exported("trial-balance", session, "from" to from.toString(), "to" to to.toString(), "level" to level, *filterParameters(filter))
         return csv
     }
 
@@ -96,6 +97,7 @@ internal class ReportExports(
         from: LocalDate,
         to: LocalDate,
         session: CurrentSession,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): Csv {
         val csv =
             Csv().row(
@@ -111,7 +113,7 @@ internal class ReportExports(
                 "Debe",
                 "Haber",
             )
-        books.journalBookLines(from, to).forEach {
+        books.journalBookLines(from, to, filter).forEach {
             csv.row(
                 it.number,
                 it.date.toString(),
@@ -126,7 +128,7 @@ internal class ReportExports(
                 m(it.line.credit),
             )
         }
-        exported("journal-book", session, "from" to from.toString(), "to" to to.toString())
+        exported("journal-book", session, "from" to from.toString(), "to" to to.toString(), *filterParameters(filter))
         return csv
     }
 
@@ -246,6 +248,8 @@ internal class ReportExports(
             section.groups.orEmpty().forEach { csv.row(*cells(with, it.compare, "", "", GROUPS[it.key] ?: it.key, m(it.amount))) }
             section.rows.forEach { csv.row(*cells(with, it.compare, "", it.code, it.name, m(it.amount))) }
         }
+        // BR-FIN-019: the posting accounts under 612 with movement, after the sections; no comparative column on them.
+        report.operatingExpenseAccounts.forEach { csv.row(*cells(with, null, OPERATING_ACCOUNTS, it.code, it.name, m(it.amount))) }
         val parameters =
             filterParameters(filter).toList() +
                 listOf("from" to from.toString(), "to" to to.toString()) +
@@ -266,8 +270,9 @@ internal class ReportExports(
         level: Int,
         compareAsOf: YearMonth?,
         session: CurrentSession,
+        filter: DimensionFilter = DimensionFilter.NONE,
     ): Csv {
-        val report = statements.balanceSheet(asOf, level, compareAsOf)
+        val report = statements.balanceSheet(asOf, level, compareAsOf, filter)
         val with = compareAsOf != null
         val other = report.comparative
         val csv = Csv().row(*header(with, "Grupo", "Código", "Cuenta", "Importe"))
@@ -282,7 +287,8 @@ internal class ReportExports(
         csv.row(*cells(with, other?.difference, "Diferencia", "", "", m(report.difference)))
         val parameters =
             listOf<Pair<String, Any?>>("asOf" to asOf.toString(), "level" to level) +
-                if (compareAsOf == null) emptyList() else listOf("compareAsOf" to compareAsOf.toString())
+                (if (compareAsOf == null) emptyList() else listOf("compareAsOf" to compareAsOf.toString())) +
+                filterParameters(filter)
         exported("balance-sheet", session, *parameters.toTypedArray())
         return csv
     }
@@ -346,6 +352,7 @@ internal class ReportExports(
     private companion object {
         const val PRIOR_YEARS = "Resultados de ejercicios anteriores"
         const val UNASSIGNED = "Sin asignar"
+        const val OPERATING_ACCOUNTS = "Cuentas de gastos de operación (612)"
 
         /** BR-FIN-017's named rows (provisional P9). */
         val GROUPS =

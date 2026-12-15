@@ -2,6 +2,8 @@
 
 T-PRL (`track/payroll-v270`) brings V270's payroll (`nomina-gt`, V270 L33548-35165; `PayrollGT` L33567) into our built payroll (slices 20a-20h).
 
+> **Note (2026-12-14, after approval):** the V270 registration migration `V20261214000000__reg_v270_codes` (merged in 5ec0bd38; ADR-0017 amendments 19-22) widened every shared closed list this list's lines say a slice restates: the approval subjects, `system_account_role_ck`, `journal_entry_document_ck` and `bank_reference_document_kind_ck`. Those lines are superseded: no slice restates those objects, except T-PRL's P1, which restates `approval_round_step_count_ck` and `approval_subject_steps()` to take `PAYROLL` to two steps (amendment 22).
+
 **What each slice delivers:**
 - **P1:** the run's five-step flow (R-39, R-48); cheques per employee (R-40); "Lotes de nómina" (N-42).
 - **P2:** the fortnight advance for `SALARIO_FIJO` (R-44, N-36); provisions at exact fractions (R-45); new account roles (R-46); PL entries balanced per business line × cost centre (N-45).

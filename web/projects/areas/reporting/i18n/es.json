@@ -159,7 +159,14 @@
     },
     "incomeStatement": {
       "title": "Estado de resultados",
-      "subtitle": "Ingresos, costos y gastos del rango, sin cálculo de ISR"
+      "subtitle": "Ingresos, costos y gastos del rango, sin cálculo de ISR",
+      "operatingAccounts": {
+        "show": "Ver cuentas de gastos de operación",
+        "title": "Cuentas de gastos de operación (612)",
+        "code": "N.º de cuenta",
+        "name": "Descripción de la cuenta",
+        "amount": "Gasto del período"
+      }
     },
     "balanceSheet": {
       "title": "Balance general",
