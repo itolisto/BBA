@@ -326,5 +326,5 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 
 - **A round keeps the count it opened with** (`V20261123120000__apr_round_step_count`, amendment 2), so `approval_round_step_count_ck` will allow `PAYROLL` in {1, 2}: the closed one-step rounds keep theirs. `approval_subject_steps('PAYROLL')` will answer 2, and `SubjectType.PAYROLL` will hold `setOf(1, 2)`.
 - **Built by P1, not by the registration.** `V20261214000000__reg_v270_codes` leaves `PAYROLL` at 1. Slice P1 restates `approval_round_step_count_ck` and `approval_subject_steps()` from that file's text with its own guard and code. This is the one exception to the registration's rule that no track restates its objects.
-- **The validator's bar stays.** Amendment 12's note of the period's validator as an editor of the round stays, so the engine bars him from both steps.
+- **The validator's bar stays.** Amendment 12's note of the period's validator as an editor of the round stays, so the engine bars that person from both steps.
 - **Consequences.** "Por atender" (UC-REP-004) gains `PAYROLL_RUN_REVIEW` and `PAYROLL_RUN_TO_CLOSE`. Slice P1 adds them with its code.
