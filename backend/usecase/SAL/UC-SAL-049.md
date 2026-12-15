@@ -2,7 +2,7 @@
 
 **Goal:** A reader sees each associate's credit sale on the store-credit path: its split into Abarrotes, Souvenirs and the rest, its plan, and the monthly schedule of what falls due, so the month's deductions can be prepared.
 
-**Description:** V270 build, track T-AR, slice A1 (designed 2026-12-14; BR-SAL-046; V270's plans per invoice, L29201-29204). Each `CREDITO` sale of a `SOCIO` customer with its plan row `sale_store_credit` (UC-SAL-003 A20) and an open balance, with its schedule computed. It is the part of V270's "Descuentos por planilla" that slice A1 delivers; the monthly batch, the holds and the ledger per associate are slice A2's, and slice 20f's "Cuotas de nómina" (UC-SAL-047) stays beside it until slice A3. Served by `sales`; the permission `store_credit.read` is declared by `partners` (UC-CLI-026) and used here. One operation per use case (`scripts/contract-check.py`): the task list's "UC-SAL-047 (rev.)" for this endpoint is this use case.
+**Description:** V270 build, track T-AR, slice A1 (designed 2026-12-14; BR-SAL-046; V270's plans per invoice, L29201-29204). Each `CREDITO` sale of a `SOCIO` customer with its plan row `sale_store_credit` (UC-SAL-003 A20) and an open balance, with its schedule computed. It is the part of V270's "Descuentos por planilla" that slice A1 delivers; the monthly batch, the holds and the ledger per associate are slice A2's, and slice 20f's "Cuotas de nómina" (UC-SAL-047) was retired by slice A3, which makes this plan list the only one. Served by `sales`; the permission `store_credit.read` is declared by `partners` (UC-CLI-026) and used here. One operation per use case (`scripts/contract-check.py`): the task list's "UC-SAL-047 (rev.)" for this endpoint is this use case.
 
 | Field | Value |
 |---|---|

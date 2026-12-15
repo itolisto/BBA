@@ -469,7 +469,9 @@ export async function openingsOf(page: Page, fileId: string): Promise<BenefitOpe
 
 /** Pays an authorised application by cheque as [page]'s user (`payroll.pay`, neither requester nor approver, UC-PRL-071). */
 export async function payApplication(page: Page, application: BenefitApplicationJson, date: string): Promise<BenefitApplicationJson> {
-  const banks = (await (await page.request.get('/api/v1/bank-accounts?active=true&size=200')).json()) as { items: { id: string; name: string }[] };
+  const banks = (await (await page.request.get('/api/v1/bank-accounts?active=true&size=200')).json()) as {
+    items: { id: string; name: string }[];
+  };
   const bank = banks.items.find((item) => item.name.includes('BAC Monetaria quetzales'));
   if (!bank) throw new Error('no BAC account');
   const answer = await page.request.post(`/api/v1/payroll/benefit-applications/${application.id}/payment`, {

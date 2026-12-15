@@ -8,7 +8,6 @@ import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { ButtonComponent, FieldComponent, type SelectOption, SelectComponent } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import type { SettingsExtra } from '../benefits/benefits-models';
 import { DEFAULT_FREQUENCIES, EMPLOYER_IGSS_MAX, IGSS_PATTERN, LIMITS } from '../payroll-rules';
 
 export interface SettingsDialogData {
@@ -127,7 +126,7 @@ export class SettingsDialog {
       validators: [Validators.required, divisorValidator]
     }),
     defaultFrequency: new FormControl<string | null>(this.data.settings.defaultFrequency, [Validators.required]),
-    employerIgssNumber: new FormControl((this.data.settings as PayrollSettingsResponse & SettingsExtra).employerIgssNumber ?? '', {
+    employerIgssNumber: new FormControl(this.data.settings.employerIgssNumber ?? '', {
       nonNullable: true,
       validators: [employerIgssValidator]
     })
@@ -147,12 +146,15 @@ export class SettingsDialog {
     this.dialogRef.disableClose = true;
     try {
       const saved = await firstValueFrom(
-        this.api.setPayrollSettings({ header: { 'If-Match': `"${this.version}"` } }, {
-          hourDivisor: Number(v.hourDivisor.trim()),
-          defaultFrequency: v.defaultFrequency as 'QUINCENAL' | 'MENSUAL',
-          // UC-PRL-041: the whole body replaces the settings, so the number is always sent (null clears it).
-          employerIgssNumber: v.employerIgssNumber.trim() === '' ? null : v.employerIgssNumber.trim()
-        } as never)
+        this.api.setPayrollSettings(
+          { header: { 'If-Match': `"${this.version}"` } },
+          {
+            hourDivisor: Number(v.hourDivisor.trim()),
+            defaultFrequency: v.defaultFrequency as 'QUINCENAL' | 'MENSUAL',
+            // UC-PRL-041: the whole body replaces the settings, so the number is always sent (null clears it).
+            employerIgssNumber: v.employerIgssNumber.trim() === '' ? null : v.employerIgssNumber.trim()
+          }
+        )
       );
       this.dialogRef.close(saved);
     } catch (error) {

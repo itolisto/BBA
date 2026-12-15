@@ -236,10 +236,12 @@ internal enum class SalErrorCode(
     /** BR-SAL-011, BR-SAL-017: a sale a receipt names is not a live certified sale (UC-SAL-009); `params.line`, `sale`, `status`, `felStatus`. */
     SAL_SALE_NOT_COLLECTABLE(409),
 
-    /** BR-PRL-014 (slice 20f, UC-SAL-048): the plan's instalments or first period are out of bounds; `params.min`, `params.max`. */
+    /** Retired 2026-12-15 (V270 slice A3, slice 20f's plan): kept so the code is never reused; nothing raises it. */
+    @Deprecated("Retired: slice 20f was removed (V270 slice A3)")
     SAL_PAYROLL_PLAN_INVALID(422),
 
-    /** BR-PRL-034 (slice 20f, UC-SAL-004 E18): a payroll run deducted from the sale, so it is not voided. */
+    /** Retired 2026-12-15 (V270 slice A3, slice 20f's deduction): kept so the code is never reused; nothing raises it. */
+    @Deprecated("Retired: slice 20f was removed (V270 slice A3)")
     SAL_SALE_HAS_PAYROLL_DEDUCTION(409),
 
     /** BR-SAL-010: not allowed in the sale's state; `params.status`, `params.felStatus`. */
@@ -290,7 +292,8 @@ internal enum class SalErrorCode(
     /** BR-SAL-002: not allowed in the note's state (UC-SAL-038..041); `params.status`. */
     SAL_SALE_NOTE_STATUS_INVALID(409),
 
-    /** BR-SAL-048 (slice A2, switch `bba.sales.store-credit-batch.enabled`): the monthly batch is off in this environment until slice A3. */
+    /** Retired 2026-12-15 (V270 slice A3, the batch switch): kept so the code is never reused; nothing raises it. */
+    @Deprecated("Retired: slice 20f was removed (V270 slice A3)")
     SAL_STORE_CREDIT_BATCH_OFF(409),
 
     /** BR-SAL-048 (UC-SAL-053 E2): an unapplied batch exists; `params.month` (`YYYY-MM`). */

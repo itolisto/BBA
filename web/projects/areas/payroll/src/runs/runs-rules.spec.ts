@@ -40,7 +40,7 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
       'earning',
       'earning'
     ]);
-    expect(['IGSS_LABORAL', 'ISR', 'DESCUENTO_TIENDA'].map(sideOf)).toEqual(['deduction', 'deduction', 'deduction']);
+    expect(['IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO'].map(sideOf)).toEqual(['deduction', 'deduction', 'deduction']);
     expect(['IGSS_PATRONAL', 'INTECAP', 'IRTRA'].map(sideOf)).toEqual(['employer', 'employer', 'employer']);
     expect(['PROVISION_AGUINALDO', 'PROVISION_VACATION'].map(sideOf)).toEqual(['provision', 'provision']);
   });

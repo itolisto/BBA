@@ -374,7 +374,10 @@ test.describe('UC-PRL-003..009 Labour files', () => {
     }
   });
 
-  test('TC-PRL-061-07 An opening is recorded on the tab "Prestaciones" and another person approves it (TC-PRL-062-05)', async ({ page, browser }) => {
+  test('TC-PRL-061-07 An opening is recorded on the tab "Prestaciones" and another person approves it (TC-PRL-062-05)', async ({
+    page,
+    browser
+  }) => {
     await signIn(page, USERS.hr);
     const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
     const finance = await personPage(browser, USERS.finance);
@@ -414,7 +417,10 @@ test.describe('UC-PRL-003..009 Labour files', () => {
     }
   });
 
-  test('TC-PRL-067-08 An application is requested, approved, paid by treasury and voided (TC-PRL-069-06, TC-PRL-071-11, TC-PRL-072-07)', async ({ page, browser }) => {
+  test('TC-PRL-067-08 An application is requested, approved, paid by treasury and voided (TC-PRL-069-06, TC-PRL-071-11, TC-PRL-072-07)', async ({
+    page,
+    browser
+  }) => {
     await signIn(page, USERS.hr);
     const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
     const finance = await personPage(browser, USERS.finance);
@@ -481,7 +487,10 @@ test.describe('UC-PRL-003..009 Labour files', () => {
     }
   });
 
-  test('TC-PRL-067-09 Severance may be asked for at any time, capped at the balance, with its three notes', async ({ page, browser }) => {
+  test('UC-PRL-067 (T-PRL D-2) Severance may be asked for at any time, capped at the balance, with its three notes', async ({
+    page,
+    browser
+  }) => {
     await signIn(page, USERS.hr);
     const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
     const finance = await personPage(browser, USERS.finance);
@@ -489,7 +498,10 @@ test.describe('UC-PRL-003..009 Labour files', () => {
     try {
       const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01');
       fileId = file.id;
-      await approveOpening(finance, await recordOpening(page, file.id, { benefit: 'INDEMNIZACION', cycleStart: '2025-06-01', amount: 300000 }));
+      await approveOpening(
+        finance,
+        await recordOpening(page, file.id, { benefit: 'INDEMNIZACION', cycleStart: '2025-06-01', amount: 300000 })
+      );
       await page.goto(`/nomina/expedientes/${file.id}?vista=prestaciones`);
       await page.getByTestId('request-application').click();
       const dialog = page.getByRole('dialog');
@@ -511,7 +523,7 @@ test.describe('UC-PRL-003..009 Labour files', () => {
     }
   });
 
-  test('TC-PRL-005-08 The file shows and edits its eight extra fields', async ({ page, browser }) => {
+  test('UC-PRL-006 (T-PRL P4) The file shows and edits its eight extra fields', async ({ page, browser }) => {
     await signIn(page, USERS.hr);
     const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
     let fileId: string | null = null;

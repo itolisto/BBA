@@ -13,11 +13,11 @@
 
 **Postconditions (Success):** Nothing changes (the CSV writes `report.export`, A2).
 
-**Rules:** BR-SAL-032, BR-SAL-021, BR-CLI-005, BR-PRL-034, BR-APR-005
+**Rules:** BR-SAL-032, BR-SAL-021, BR-CLI-005, BR-APR-005
 
 **Prototype:** none: V136 has a supplier's statement only (parity table in `UseCase-PAY.md`, UC-PAY-030).
 
-**Revision 20f** (designed 2026-12-11, BR-PRL-034): the movements of step 5 also hold each payroll deduction (`PAYROLL_DEDUCTION`, a credit of its amount on the Guatemala date its run was approved, `number` the run's `NOM-…` and `reference` the pay period, e.g. "Q2 2026-11") and its release (`PAYROLL_DEDUCTION_RELEASE`, a charge on the date the run was voided); the opening and closing are UC-SAL-006's revised cuts, so the statement and the aging still agree. Tested by TC-SAL-047-04.
+**Revision 20f removed** (V270 slice A3, 2026-12-15): the movements of step 5 hold no payroll deduction (`PAYROLL_DEDUCTION`, `PAYROLL_DEDUCTION_RELEASE` no longer exist); the opening and closing are the aging's cuts, so the statement and the aging agree as before slice 20f.
 
 **Counts:** none. The statement is not paged: the range is at most 366 days of one customer's documents.
 

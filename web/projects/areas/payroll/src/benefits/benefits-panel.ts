@@ -162,7 +162,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           </span>
                         }
                       </td>
-                      <td class="cell-nowrap">{{ cycle(account.cycleStart, account.cycleEnd) }}</td>
+                      <td class="cell-nowrap">{{ cycle(account.cycleStart, account.cycleEnd ?? null) }}</td>
                       <td class="num hide-sm">{{ money(account.opening) }}</td>
                       <td class="num hide-sm">{{ money(account.accrued) }}</td>
                       <td class="num hide-sm">{{ money(account.paid) }}</td>
@@ -201,7 +201,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <td class="num">
                         {{ money(opening.amount) }}
                         @if (opening.days !== null) {
-                          <span class="text-secondary"> · {{ qty(opening.days) }}</span>
+                          <span class="text-secondary"> · {{ qty(opening.days!) }}</span>
                         }
                       </td>
                       <td class="hide-sm">{{ opening.reference }}</td>

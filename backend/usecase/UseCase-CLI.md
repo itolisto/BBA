@@ -95,7 +95,7 @@ Re-cited by track T-AR (stage 4, 2026-12-08) to the reference prototype V231 (`d
 | `revisionAR` (L28159-28172) | UC-CLI-001 (segment `ANTERIOR`) | deliberate: the tile "Pendiente de clasificar" and the clean-up |
 | "Saldos y vencimientos": tiles (L28324), aging with six buckets and "Sin fecha" (L28258-28263) | UC-SAL-006 | deliberate (N-19 b): six buckets; every credit sale has a due date |
 | "Descuentos" (L28328-28338) | slice 12d / T-PRICE (the segment discount) | same where built: `UseCase-SAL.md` |
-| "Cuotas de nómina" (L28406-28505); "Créditos de prueba" (L28253-28255) | UC-SAL-047, UC-SAL-048, BR-PRL-034 | deliberate (slice 20f, designed 2026-12-11): the plan per sale, at least five pay periods (R-19 a), deducted by the payroll run; the test credits are not ported |
+| "Cuotas de nómina" (L28406-28505); "Créditos de prueba" (L28253-28255) | UC-SAL-047, UC-SAL-048 (both retired), BR-CLI-019 | deliberate (slice 20f, designed 2026-12-11, removed by V270 slice A3, 2026-12-15): the plan per sale deducted by the payroll run is gone; the associate's credit is collected by the monthly batch to RR.HH. (UC-SAL-050..056); the test credits are not ported |
 | The income account in the form (L28356, L28383); notes (L28366, L28225, L28241) | UC-CLI-003 (sales account) | same where built: the customer's own sales account (BR-CLI-012) |
 
 ### V270 (`PlanillaBBA`, track T-AR slice A1)
@@ -203,8 +203,8 @@ From the prototype inventory of 2026-11-24 (`prototype-scout`, the customer laye
 |---|---|---|---|---|
 | UC-CLI-026 | The store-credit matrix versions | `GET /api/v1/store-credit-matrices` | `store_credit.read` | BR-CLI-019, BR-CLI-020, BR-APR-002, BR-APR-005 |
 | UC-CLI-031 | See a store-credit matrix version | `GET /api/v1/store-credit-matrices/{id}` | `store_credit.read` | BR-CLI-019, BR-CLI-020, BR-APR-002, BR-APR-005 |
-| UC-CLI-001 | List customers | `GET /api/v1/customers` | `customer.read` | BR-CLI-001, BR-CLI-005, BR-PRL-034, BR-APR-005 |
-| UC-CLI-002 | See a customer and its approval history | `GET /api/v1/customers/{id}` | `customer.read` | BR-CLI-005, BR-CLI-007, BR-PRL-034, BR-APR-002, BR-APR-005 |
+| UC-CLI-001 | List customers | `GET /api/v1/customers` | `customer.read` | BR-CLI-001, BR-CLI-005, BR-APR-005 |
+| UC-CLI-002 | See a customer and its approval history | `GET /api/v1/customers/{id}` | `customer.read` | BR-CLI-005, BR-CLI-007, BR-APR-002, BR-APR-005 |
 | UC-CLI-025 | List service contracts | `GET /api/v1/customer-contracts` | `customer.read` | BR-BIL-005, BR-BIL-006, BR-CLI-016, BR-APR-005 |
 | UC-CLI-011 | List roster batches | `GET /api/v1/customer-batches` | `customer.read` | BR-CLI-014, BR-APR-005 |
 | UC-CLI-016 | See a roster batch | `GET /api/v1/customer-batches/{id}` | `customer.read` | BR-CLI-014, BR-APR-005 |
@@ -320,8 +320,8 @@ Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the use
 
 | UC | Status |
 |---|---|
-| UC-CLI-001 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`, `receivablesTotal`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the tile "Cartera abierta", the column "Saldo", "Disponible" and "Facturar" on an ACTIVO row; TC-SAL-003-23) |
-| UC-CLI-002 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the section "Ventas y cuentas por cobrar" and "Facturar"; TC-SAL-003-23); 7b-2 A3 (the customer's receipts, "Registrar cobro", "Antigüedad") designed 2026-11-25 (TC-SAL-009-01): its backend is UC-SAL-007's, built 2026-11-25; web built 2026-11-25 (the latest 10 receipts, "Ver todos los cobros", "Registrar cobro", "Antigüedad" and "Pagada" on the latest sales); 10a-2 (backend and web 2026-11-27): a returned cheque's receipt listed "Devuelto" and the balance back by its amount, tested under UC-SAL-011 (TC-SAL-011-10) |
+| UC-CLI-001 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`, `receivablesTotal`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the tile "Cartera abierta", the column "Saldo", "Disponible" and "Facturar" on an ACTIVO row; TC-SAL-003-23); V270 slice A3 (built 2026-12-15) removes slice 20f's deductions from the balance (the code follows) |
+| UC-CLI-002 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the section "Ventas y cuentas por cobrar" and "Facturar"; TC-SAL-003-23); 7b-2 A3 (the customer's receipts, "Registrar cobro", "Antigüedad") designed 2026-11-25 (TC-SAL-009-01): its backend is UC-SAL-007's, built 2026-11-25; web built 2026-11-25 (the latest 10 receipts, "Ver todos los cobros", "Registrar cobro", "Antigüedad" and "Pagada" on the latest sales); 10a-2 (backend and web 2026-11-27): a returned cheque's receipt listed "Devuelto" and the balance back by its amount, tested under UC-SAL-011 (TC-SAL-011-10); V270 slice A3 (built 2026-12-15) removes slice 20f's deductions from the balance (the code follows) |
 | UC-CLI-003 | Implemented (backend and web, 2026-11-24); slice 12d (2026-12-07): `associate` backend (stage 3) and web (stage 4: "Asociado" in the dialog's "Crédito" section, never for the consumer final) |
 | UC-CLI-004 | Implemented (backend and web, 2026-11-24); slice 12d (2026-12-07): `associate` a sensitive field, backend (stage 3) and web (stage 4: its change warns that approval restarts; "Asociado: Sí/No" on the customer's page) |
 | UC-CLI-005 | Implemented (backend and web, 2026-11-24) |
@@ -352,7 +352,7 @@ Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the use
 
 V270 build, track T-AR, slice A1 (designed 2026-12-14, the user's approved list of the same day): UC-CLI-026..033, the store-credit matrix and its versions. Built 2026-12-14 (backend and web; api tests TC-CLI-026-01..04, 027-01..04, 028-01..06, 029-02..05, 030-02..06, 031-01..02, 032-01..02, 033-01..02; e2e TC-CLI-029-01 and TC-CLI-030-01). The slice also adds the migration `cli_store_credit_matrix`, `partners.api.StoreCreditMatrices` and the subject `STORE_CREDIT_MATRIX` (ADR-0017 amendment 21, registered by the orchestrator's registration migration).
 
-Slice 20f (designed 2026-12-11 with the payroll text, BR-PRL-034) changes UC-CLI-001 and UC-CLI-002 (A3: the balance less live payroll deductions), with their test case under UC-SAL-047 (TC-SAL-047-03); their status above is unchanged until it is built.
+Slice 20f's change to UC-CLI-001 and UC-CLI-002 (the balance less live payroll deductions) was removed by V270 slice A3 (2026-12-15).
 
 Increment 7b-1 (designed 2026-11-24 with UC-SAL, built 2026-11-25, backend and web) changes three of these, each marked "7b-1" in its text, with their test cases under UC-SAL-003: UC-CLI-001 (A3, `receivablesBalance` and `receivablesTotal`, "Saldo", "Cartera abierta", "Facturar"), UC-CLI-002 (A3, the section "Ventas y cuentas por cobrar" and "Facturar") and UC-CLI-008 (E5 live, `sales` implementing `CustomerHolds`). `partners` gains `partners.api.Customers` and `partners.api.CustomerAccounts` (`UseCase-SAL.md`, "Entities").
 

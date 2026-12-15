@@ -1,15 +1,21 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
 import {
+  applicationsOf,
+  approveApplication,
   approveChange,
+  approveOpening,
   createEmployee,
   createVerifiedEmployee,
   fileByCode,
   freshEmployeeCode,
   openFile,
   openedPeriod,
+  payApplication,
   proposeChange,
   readRun,
+  recordOpening,
+  requestApplication,
   retire,
   runStep,
   setPaymentMethod,
@@ -138,6 +144,53 @@ test.describe('UC-PRL-017 Prepare an aguinaldo or Bono 14 run (slice 20h, BR-PRL
       await expect(page.getByTestId('run-status')).toContainText('Descartada');
     } finally {
       await retire(browser, page, fileId, employeeId);
+      await operations.context().close();
+    }
+  });
+
+  test('TC-PRL-017-26 an aguinaldo run nets the paid cash application as a negative line (T-PRL P4, BR-PRL-050)', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Administrador aguinaldo e2e ${Date.now()}`);
+    let fileId: string | null = null;
+    const operations = await personPage(browser, USERS.operations);
+    const finance = await personPage(browser, USERS.finance);
+    const treasury = await personPage(browser, USERS.treasury);
+    try {
+      // Hired before the cycle of the November 2026 aguinaldo (1 December 2025 to 30 November 2026).
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01');
+      fileId = file.id;
+      await approveOpening(finance, await recordOpening(page, file.id, { benefit: 'AGUINALDO', cycleStart: '2025-12-01', amount: 300000 }));
+      const today = new Date(Date.now() - 6 * 3_600_000).toISOString().slice(0, 10);
+      const application = await requestApplication(page, file.id, { benefit: 'AGUINALDO', amount: 100000, date: today });
+      await payApplication(treasury, await approveApplication(finance, application), today);
+      expect((await applicationsOf(page, file.id))[0].status).toBe('PAGADA');
+
+      const period = await openPeriod(page, BENEFIT_MONTH);
+      await validate(operations, period.id);
+      await page.goto('/nomina/planillas');
+      await page.getByTestId('prepare-run').click();
+      const dialog = page.getByRole('dialog');
+      await choose(page, dialog.getByTestId('run-kind'), 'Aguinaldo');
+      await choosePeriod(page, dialog, BENEFIT_MONTH);
+      await dialog.getByTestId('save-run').click();
+      await expect(page).toHaveURL(/\/nomina\/planillas\/[0-9a-f-]{36}$/);
+
+      // The paid application is a negative earning line of the employee's gross: the cash already given is not paid twice.
+      await page.locator(`tr[data-testid="run-employee"][data-code="${file.employeeCode}"]`).getByTestId('toggle-lines').click();
+      const netted = page.locator('tr[data-concept="APLICACION_NETEADA"]');
+      await expect(netted).toContainText('Aplicación neteada');
+      await expect(netted).toContainText('1,000.00');
+
+      await page.getByTestId('discard-run').click();
+      await confirmDialog(page, 'Descartar');
+      await expect(page.getByTestId('run-status')).toContainText('Descartada');
+    } finally {
+      await retire(browser, page, fileId, employeeId);
+      await treasury.context().close();
+      await finance.context().close();
       await operations.context().close();
     }
   });

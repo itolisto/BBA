@@ -50,7 +50,7 @@
 - `NOT_CENTS`: a negative amount (`row`, `sap`, `group`);
 - `ABOVE_SENT`: a group above what the batch sent that associate in it (`row`, `sap`, `group`).
 
-**E4: An invoice changed since sending** (at Step 4) `SAL_STORE_CREDIT_INVOICE_CHANGED` (BR-SAL-048, BR-SAL-047): `409` with `params.sale` (its number): an invoice with a line in the batch (whether or not the return allocates to it) is voided, no longer certified, recovered by payroll or held again whole (an ordinary receipt, an advance, an abono, a credit or debit note since the emission). Nothing is replaced; the person reconciles it (UC-SAL-057) or asks RR.HH. for another file. The application (UC-SAL-056) does not read the holds again.
+**E4: An invoice changed since sending** (at Step 4) `SAL_STORE_CREDIT_INVOICE_CHANGED` (BR-SAL-048, BR-SAL-047): `409` with `params.sale` (its number): an invoice with a line in the batch (whether or not the return allocates to it) is voided, no longer certified or held again whole (an ordinary receipt, an advance, an abono, a credit or debit note since the emission). Nothing is replaced; the person reconciles it (UC-SAL-057) or asks RR.HH. for another file. The application (UC-SAL-056) does not read the holds again.
 
 **E5: The batch is not open** (at Step 4) `SAL_STORE_CREDIT_STATUS_INVALID` (BR-SAL-048): `409` with `params.status` when the batch is `APLICADA`; it answers before the version is compared.
 
@@ -66,7 +66,7 @@
 
 **A1: A return that replaces another** (at Step 5) (BR-SAL-048): the earlier rows are deleted and the new ones inserted in the same transaction; the version rises by 1 at each return. An associate missing from the file has no row: it returned nothing, and all it was sent stays in arrears.
 
-**A2: The switch is off** (at Step 4): loading a return is not refused; only the emission and the application are (`SAL_STORE_CREDIT_BATCH_OFF`, UC-SAL-053, UC-SAL-056).
+**A2: Retired** (slice A3, 2026-12-15; the id is never reused): the batch's switch is removed (`SAL_STORE_CREDIT_BATCH_OFF`, retired, never reused); the batch is always on.
 
 **A3: Allocation** (at Step 5) (BR-SAL-048): within an associate's group the returned amount fills the lines in the order due month, then the lines' numbers (sale date, sale, instalment); a line is filled up to its `amount`, the last one filled may be partial, the rest get nothing. An example: an associate sent AB lines of 20000 (2026-12) and 150000 (2027-01) and returned 160000 of Abarrotes: the first line takes 20000, the second 140000, and 10000 of the second stays in arrears.
 

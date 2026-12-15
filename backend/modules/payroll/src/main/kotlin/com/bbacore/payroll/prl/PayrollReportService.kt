@@ -184,7 +184,6 @@ internal class PayrollReportService(
                     "Devengado",
                     "IGSS laboral",
                     "ISR",
-                    "Descuentos de tienda",
                     "Deducciones",
                     "Líquido",
                 )
@@ -502,7 +501,7 @@ internal class PayrollReportService(
                     "OR (l.concept = 'APLICACION_NETEADA' AND r.kind = 'BONO14')), 0) AS bono14, " +
                     lines("igss", "IGSS_LABORAL") + ", " +
                     lines("isr", "ISR") + ", " +
-                    lines("deductions", "PRESTAMO_ABONO", "CUOTA_ASOCIACION", "DESCUENTO_TIENDA") + ", " +
+                    lines("deductions", "PRESTAMO_ABONO", "CUOTA_ASOCIACION") + ", " +
                     lines("advance", "ANTICIPO") + " " +
                     "FROM payroll_run_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                     "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
@@ -619,9 +618,8 @@ internal class PayrollReportService(
         val adjustment = rs.getLong("f_adjustment")
         val igss = rs.getLong("f_igss")
         val isr = rs.getLong("f_isr")
-        val store = rs.getLong("f_store")
         val gross = salary + absence + relief + overtime + double + vacation + bonus + aguinaldo + bono14 + adjustment
-        val deductions = igss + isr + store
+        val deductions = igss + isr
         return PayrollFigures(
             salary,
             absence,
@@ -636,7 +634,6 @@ internal class PayrollReportService(
             gross,
             igss,
             isr,
-            store,
             deductions,
             gross - deductions,
         )
@@ -657,7 +654,6 @@ internal class PayrollReportService(
             gross = figures.sumOf { it.gross },
             igss = figures.sumOf { it.igss },
             isr = figures.sumOf { it.isr },
-            storeDeduction = figures.sumOf { it.storeDeduction },
             deductions = figures.sumOf { it.deductions },
             net = figures.sumOf { it.net },
         )
@@ -677,7 +673,6 @@ internal class PayrollReportService(
             f.gross,
             f.igss,
             f.isr,
-            f.storeDeduction,
             f.deductions,
             f.net,
         ).map { Csv.money(it) }.toTypedArray()
@@ -731,7 +726,6 @@ internal class PayrollReportService(
                 "adjustment" to "AJUSTE",
                 "igss" to "IGSS_LABORAL",
                 "isr" to "ISR",
-                "store" to "DESCUENTO_TIENDA",
             ).joinToString(", ") { (name, concept) -> "coalesce(sum(l.amount) FILTER (WHERE l.concept = '$concept'), 0) AS f_$name" }
     }
 }

@@ -46,7 +46,7 @@ After the commit the request asks the certifier. The sale becomes `CERTIFICADO`,
 - An `audit_event` `sale.issue` (INFO) with: the number; the customer's code; the receiver's NIT (or CUI) and its kind (`receiverIdKind`, T-AR); the sale date; the condition; the total, discount, base and IVA; the number of lines; the branch's and the dimensions' codes; the bank account (or `CASH`); the entries' numbers. The lines are summarised, not copied.
 - Then `sale.certify` (INFO, with the DTE's UUID, series and number) or `sale.reject` (WARNING, with the certifier's code), and the ledger's `journal_entry.post` for each entry.
 
-**Rules:** BR-SAL-031, BR-SAL-033, BR-SAL-034, BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-INV-017, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-POS-011, BR-POS-012, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-BIL-012, BR-PRL-034, BR-SAL-046, BR-CLI-020
+**Rules:** BR-SAL-031, BR-SAL-033, BR-SAL-034, BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-INV-017, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-POS-011, BR-POS-012, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-BIL-012, BR-SAL-046, BR-CLI-020
 
 **Prototype:** `VISTAS.pos` L1421 with its wrappers L3874, L7002, L7219, and `cobrar` L7221 → `registrarVenta29` L7006 (bound at L7007); `precioAplicable` L902-909. Deliberate differences: the parity table "Nueva venta".
 
@@ -421,12 +421,7 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 | 4 | System | Step 5: a line naming a contract line sells that line's item (`productId` must be it, else `lines[n].productId` `NOT_ALLOWED_VALUE`) at the rate in force on the sale's date as its list price, so its unit price equal to the rate needs no co-signature; a unit price other than the rate, a line naming no contract line and a manual discount take their co-signatures as any sale (BR-SAL-023). Each line's project is the contract's, before the customer's default project; its business line the item's |
 | 5 | System | The answer and the sale's page carry `contract` (`{ id, reference }` or `null`) and each line's `contractLine` (`{ id, number }` or `null`); `sale.issue` carries `contractId`; a pre-invoice's emission (UC-BIL-010) sends both and its `billBillId`. The database keeps a line's contract line within the header's contract and customer (`sale_lines_agree` as restated) and exempts such a line at its rate from the co-signature guard (`sale_cosignatures_agree` as restated). Tested by TC-SAL-046-02, TC-BIL-010-02 |
 
-**A17: An associate's credit sale gets its payroll plan** (at Step 12) (BR-PRL-034, BR-PRL-014, BR-SAL-004 as revised) (revision 20f, designed 2026-12-11)
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | System | A `CREDITO` sale to a `SOCIO` customer inserts its default instalment plan (`sale_payroll_plan`: 5 instalments, the first period the first pay period that ends after the sale date) in the sale's transaction; whether the employee code matches an `ACTIVO` labour file is read when deductions are due (UC-SAL-047), not here. A later plan is UC-SAL-048's |
-| 2 | System | E7's credit check reads the customer's balance less the live payroll deductions of its sales (BR-CLI-005 as revised), the same figure C-005 now holds. Tested by TC-SAL-047-02, TC-SAL-047-03 |
+**A17: Retired** (V270 slice A3, 2026-12-15; the id is never reused). Slice 20f's flow gave a `SOCIO`'s credit sale a default payroll instalment plan (`sale_payroll_plan`) and read the credit check's balance less the live payroll deductions. Slice A3 removes slice 20f: no 20f plan is created at a sale's issue, the sale's answer has no `payrollPlan`, and E7's credit check reads the customer's balance as C-005 holds it (BR-CLI-005 as before slice 20f). The associate's plan is A20's.
 
 **A18: A customer's advance** (at Steps 1 to 9) (BR-SAL-033, BR-SAL-014, BR-POS-004) (slice 14f stage 3, backend built 2026-12-11)
 
@@ -449,14 +444,14 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 | 6 | System | Its void or rejection (UC-SAL-004) gives the applications back; the advance's balance is read at once (UC-SAL-002, UC-SAL-026) |
 
 
-**A20: An associate's credit sale also gets its store-credit plan** (at Step 12) (BR-SAL-046, BR-CLI-020, BR-CLI-019) (V270 build, track T-AR, slice A1, designed 2026-12-14; A17's payroll plan stays, "until A3", when the slice that removes slice 20f removes it)
+**A20: An associate's credit sale also gets its store-credit plan** (at Step 12) (BR-SAL-046, BR-CLI-020, BR-CLI-019) (V270 build, track T-AR, slice A1, designed 2026-12-14; it is the only plan a `SOCIO`'s credit sale gets since slice A3 removed slice 20f's)
 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | A `CREDITO` sale to a `SOCIO` customer inserts its plan row `sale_store_credit` in the sale's transaction, after its lines and before the commit; a cash sale, an advance, a quote and a sale to another segment get none. The customer is already locked (Step 4) |
 | 2 | System | The split (BR-SAL-046): each line's amount as BR-SAL-005 splits it (net of its share of the discount and of an applied advance, A19, IVA included) goes to `groceries` when its product's item class has the top-level class code `AB`, to `souvenirs` when `SO`, and to `other` for any other line (a service, an asset, a class with neither); the three add up to the sale's `total`. `first_month` is the first of the month after the sale date (a sale on 31 December gives 1 January of the next year) |
 | 3 | System | With `souvenirs` above 0: the turn is 1 plus the associate's other live plans with `souvenirs` above 0 of an earlier or same-day sale (a plan is open until its Souvenirs are fully applied: the batches' receipts and the reconciliations' outside amounts per rubro, BR-SAL-048, slice A2; before slice A2 every such plan counted as open); the matrix in force is read through `partners.api.StoreCreditMatrices.inForce()` without a lock, and with a version and a turn of 1 or 2, `instalments` is the first-purchase (turn 1) or second-purchase (turn 2) count of its first range whose ceiling is not below `souvenirs`, and `matrix_id` its id. With no version in force, a `souvenirs` above the last ceiling or a third purchase, the Souvenirs stay pending: `matrix_id`, `turn` and `instalments` null, to be resolved once, at an emission (UC-SAL-053 A1) or by UC-SAL-057 (slice A2). Abarrotes is never in instalments (B2) |
-| 4 | System | The row keeps the version stamped on it: a later version, approved or replaced, never changes it (BR-CLI-020). Its split, customer and `first_month` never change, and its matrix, turn and instalments are set once (`sale_store_credit_guard`, TC-SAL-003-91). The sale's answer and its audit event `sale.issue` are unchanged; the plan is read through UC-SAL-047. A voided or rejected sale keeps its row, which no later turn or list counts. Sales issued before this slice got their row in the migration, split from their lines and with no version (B4) |
+| 4 | System | The row keeps the version stamped on it: a later version, approved or replaced, never changes it (BR-CLI-020). Its split, customer and `first_month` never change, and its matrix, turn and instalments are set once (`sale_store_credit_guard`, TC-SAL-003-91). The sale's answer and its audit event `sale.issue` are unchanged; the plan is read through UC-SAL-049. A voided or rejected sale keeps its row, which no later turn or list counts. Sales issued before this slice got their row in the migration, split from their lines and with no version (B4) |
 
 #### API Endpoint
 
@@ -466,7 +461,7 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 
 **Revision 15a:** the body takes an optional `quoteId` (A13; `SaleRequest.quoteId`), and the answer carries `quote` (`{ id, number }` or `null`).
 
-**Revision 21b** (designed 2026-12-11): the body takes an optional `contractId` and each line an optional `contractLineId` (A16, E28); the answer carries `contract` and each line's `contractLine`. **Revision 20f** (designed 2026-12-11): a `SOCIO`'s credit sale answers `payrollPlan` (`{ instalments, firstPeriodEnd }`, A17); `balance` is net of live payroll deductions.
+**Revision 21b** (designed 2026-12-11): the body takes an optional `contractId` and each line an optional `contractLineId` (A16, E28); the answer carries `contract` and each line's `contractLine`. Slice 20f's revision (a `payrollPlan` in the answer, a `balance` net of payroll deductions) was removed by V270 slice A3.
 
 **Body:**
 

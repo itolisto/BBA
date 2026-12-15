@@ -22,8 +22,7 @@ internal data class PayrollFigures(
     @field:Schema(description = "The worker's IGSS")
     val igss: Long,
     val isr: Long,
-    val storeDeduction: Long,
-    @field:Schema(description = "The IGSS, the ISR and the store deductions")
+    @field:Schema(description = "The IGSS and the ISR")
     val deductions: Long,
     val net: Long,
 )
@@ -95,7 +94,7 @@ internal data class SalaryBookMonth(
     val totalIncome: Long,
     val igss: Long,
     val isr: Long,
-    @field:Schema(description = "The loan's instalment, the association fee and the store deductions")
+    @field:Schema(description = "The loan's instalment and the association fee")
     val otherDeductions: Long,
     val totalDeductions: Long,
     val net: Long,

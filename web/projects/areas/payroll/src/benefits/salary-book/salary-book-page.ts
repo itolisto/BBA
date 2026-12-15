@@ -196,7 +196,7 @@ export class SalaryBookPage implements OnInit {
     const load = this.load();
     if (load.state !== 'ready') return [];
     const e = load.book.employer;
-    const text = (value: string | null) => value ?? '—';
+    const text = (value: string | null | undefined) => value ?? '—';
     return [
       { label: this.t('employer.name'), value: text(e.name) },
       { label: this.t('employer.nit'), value: text(e.nit), mono: !!e.nit },
@@ -240,7 +240,7 @@ export class SalaryBookPage implements OnInit {
   protected identity(person: SalaryBookEmployee): KeyValueItem[] {
     const i = person.identity;
     const text = (value: string | null | undefined) => value ?? '—';
-    const dim = (value: { code: string | null } | null) => value?.code ?? '—';
+    const dim = (value: { code: string } | null | undefined) => value?.code ?? '—';
     const items: KeyValueItem[] = [
       { label: this.t('identity.position'), value: text(i.position) },
       { label: this.t('identity.hireDate'), value: formatDate(i.hireDate) },

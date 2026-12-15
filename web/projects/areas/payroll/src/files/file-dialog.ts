@@ -4,7 +4,6 @@ import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import type { LabourFileRequest, LabourFileResponse } from '@bba/api';
-import type { FileExtraFields } from '../benefits/benefits-models';
 import { DimApi } from '@bba/api/dim';
 import { PrlApi } from '@bba/api/prl';
 import { SupApi } from '@bba/api/sup';
@@ -344,8 +343,8 @@ export class FileDialog implements OnInit {
   protected readonly limits = LIMITS;
   protected readonly extra = EXTRA_LIMITS;
   protected readonly earliestBirth = EARLIEST_BIRTH;
-  /** The file's extra fields, which the generated `LabourFileResponse` lacks until the snapshot is regenerated (T-PRL P4). */
-  private readonly currentExtras: FileExtraFields = (this.data.file ?? {}) as FileExtraFields;
+  /** The file's extra fields (UC-PRL-003, T-PRL P4), empty while the file is new. */
+  private readonly currentExtras: Partial<LabourFileResponse> = this.data.file ?? {};
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly employees = signal<ComboOption[]>([]);
@@ -537,7 +536,7 @@ export class FileDialog implements OnInit {
   }
 
   private valuesOf(file: LabourFileResponse): FileValues {
-    const extras = file as LabourFileResponse & FileExtraFields;
+    const extras = file;
     return {
       employeeCode: file.employeeCode,
       scheme: file.scheme,

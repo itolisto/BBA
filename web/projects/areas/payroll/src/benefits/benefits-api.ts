@@ -1,6 +1,5 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { versionedBy } from '@bba/api';
+import { PrlApi } from '@bba/api/prl';
 import type { Observable } from 'rxjs';
 import type {
   ApplicationRequest,
@@ -11,144 +10,103 @@ import type {
   BenefitsResponse,
   OpeningRequest,
   OpeningStatus,
-  Page,
-  PaymentRequest,
   PayrollEventPage,
+  PaymentRequest,
   ProvisionReport,
   SalaryBookYear
 } from './benefits-models';
 
-const BASE = '/api/v1/payroll';
+const quoted = (version: number): string => `"${version}"`;
 
-type Scalar = string | number | boolean;
-
-function query(values: Record<string, Scalar | readonly Scalar[] | null | undefined>): HttpParams {
-  let params = new HttpParams();
-  for (const [name, value] of Object.entries(values)) {
-    if (value === undefined || value === null) continue;
-    for (const item of Array.isArray(value) ? (value as readonly Scalar[]) : [value as Scalar]) params = params.append(name, String(item));
-  }
-  return params;
-}
-
-function guard(version: number): HttpHeaders {
-  return new HttpHeaders({ 'If-Match': `"${version}"` });
-}
-
-function once(key: string): HttpHeaders {
-  return new HttpHeaders({ 'Idempotency-Key': key });
+/** The page shape of a list of this area (`items` and `page`). */
+export interface Listed<T> {
+  readonly items: T[];
+  readonly page: { readonly size: number; readonly hasNext: boolean; readonly nextCursor?: string | null };
 }
 
 /**
- * The client of T-PRL P4's endpoints (UC-PRL-060..073, UC-PRL-064..066 and the salary book's yearly page). **Hand-written** because
- * `backend/openapi.json` was not regenerated when the stage was built (`web/CLAUDE.md`, "API client": a generated client is the rule):
- * once it is, each method is one call of `PrlApi` (`getEmployeeBenefits`, `recordBenefitOpening`, `approveBenefitOpening`,
- * `rejectBenefitOpening`, `listBenefitOpenings`, `requestBenefitApplication`, `listBenefitApplications`, `approveBenefitApplication`,
- * `rejectBenefitApplication`, `payBenefitApplication`, `voidBenefitApplication`, `getPayrollProvisions`, `getPayrollBenefitBalances`,
- * `getPayrollEvents`; the salary book's `getPayrollSalaryBook` gains `employeeId`) and this file goes. Every write sends the version
- * the screen holds as `If-Match`, as the other payroll screens do, and a payment or a request its `Idempotency-Key`.
+ * The calls of T-PRL P4's screens (UC-PRL-060..073, UC-PRL-064..066 and the salary book's yearly page) over the generated `PrlApi`,
+ * with the arguments the screens hold (the version they show as `If-Match`, the `Idempotency-Key` of one intention). It adds no
+ * request of its own.
  */
 @Injectable({ providedIn: 'root' })
 export class BenefitApi {
-  private readonly http = inject(HttpClient);
+  private readonly api = inject(PrlApi);
 
   /** UC-PRL-060: the file's accounts, openings and applications at a date (today when absent). */
   accounts(fileId: string, date?: string): Observable<BenefitsResponse> {
-    return this.http.get<BenefitsResponse>(`${BASE}/employees/${encodeURIComponent(fileId)}/benefits`, { params: query({ date }) });
+    return this.api.getEmployeeBenefits({ path: { id: fileId }, query: { date } });
   }
 
   /** UC-PRL-061. */
   recordOpening(fileId: string, key: string, body: OpeningRequest): Observable<BenefitOpening> {
-    return this.http.post<BenefitOpening>(`${BASE}/employees/${encodeURIComponent(fileId)}/benefit-openings`, body, { headers: once(key) });
+    return this.api.recordBenefitOpening({ path: { id: fileId }, header: { 'Idempotency-Key': key } }, body);
   }
 
   /** UC-PRL-062. */
   approveOpening(id: string, version: number): Observable<BenefitOpening> {
-    return this.http.post<BenefitOpening>(`${BASE}/benefit-openings/${encodeURIComponent(id)}/approve`, null, {
-      headers: guard(version),
-      context: versionedBy(id)
-    });
+    return this.api.approveBenefitOpening({ path: { id }, header: { 'If-Match': quoted(version) } });
   }
 
   /** UC-PRL-063. */
   rejectOpening(id: string, version: number, reason: string): Observable<BenefitOpening> {
-    return this.http.post<BenefitOpening>(
-      `${BASE}/benefit-openings/${encodeURIComponent(id)}/reject`,
-      { reason },
-      { headers: guard(version), context: versionedBy(id) }
-    );
+    return this.api.rejectBenefitOpening({ path: { id }, header: { 'If-Match': quoted(version) } }, { reason });
   }
 
-  /** UC-PRL-073: the openings, the pending ones oldest first by default. */
-  listOpenings(filter: { status?: readonly OpeningStatus[]; employeeId?: string; size?: number }): Observable<Page<BenefitOpening>> {
-    return this.http.get<Page<BenefitOpening>>(`${BASE}/benefit-openings`, { params: query({ ...filter }) });
+  /** UC-PRL-073: newest first. */
+  listOpenings(filter: { status?: readonly OpeningStatus[]; employeeId?: string; size?: number }): Observable<Listed<BenefitOpening>> {
+    return this.api.listBenefitOpenings({
+      query: { status: filter.status ? [...filter.status] : undefined, employeeId: filter.employeeId, size: filter.size }
+    });
   }
 
   /** UC-PRL-067. */
   requestApplication(fileId: string, key: string, body: ApplicationRequest): Observable<BenefitApplication> {
-    return this.http.post<BenefitApplication>(`${BASE}/employees/${encodeURIComponent(fileId)}/benefit-applications`, body, {
-      headers: once(key)
-    });
+    return this.api.requestBenefitApplication({ path: { id: fileId }, header: { 'Idempotency-Key': key } }, body);
   }
 
-  /** UC-PRL-068: the applications; Treasury's queue is `status=AUTORIZADA`. */
+  /** UC-PRL-068. */
   listApplications(filter: {
     status?: readonly ApplicationStatus[];
     employeeId?: string;
     sort?: string;
-    page?: number;
     size?: number;
-  }): Observable<Page<BenefitApplication>> {
-    return this.http.get<Page<BenefitApplication>>(`${BASE}/benefit-applications`, { params: query({ ...filter }) });
+  }): Observable<Listed<BenefitApplication>> {
+    return this.api.listBenefitApplications({
+      query: { status: filter.status ? [...filter.status] : undefined, employeeId: filter.employeeId, sort: filter.sort, size: filter.size }
+    });
   }
 
   /** UC-PRL-069. */
   approveApplication(id: string, version: number): Observable<BenefitApplication> {
-    return this.http.post<BenefitApplication>(`${BASE}/benefit-applications/${encodeURIComponent(id)}/approve`, null, {
-      headers: guard(version),
-      context: versionedBy(id)
-    });
+    return this.api.approveBenefitApplication({ path: { id }, header: { 'If-Match': quoted(version) } });
   }
 
   /** UC-PRL-070. */
   rejectApplication(id: string, version: number, reason: string): Observable<BenefitApplication> {
-    return this.http.post<BenefitApplication>(
-      `${BASE}/benefit-applications/${encodeURIComponent(id)}/reject`,
-      { reason },
-      { headers: guard(version), context: versionedBy(id) }
-    );
+    return this.api.rejectBenefitApplication({ path: { id }, header: { 'If-Match': quoted(version) } }, { reason });
   }
 
-  /** UC-PRL-071. */
+  /** UC-PRL-071: treasury pays an authorised application. */
   payApplication(id: string, key: string, body: PaymentRequest): Observable<BenefitApplication> {
-    return this.http.post<BenefitApplication>(`${BASE}/benefit-applications/${encodeURIComponent(id)}/payment`, body, {
-      headers: once(key)
-    });
+    return this.api.payBenefitApplication({ path: { id }, header: { 'Idempotency-Key': key } }, body);
   }
 
   /** UC-PRL-072. */
   voidApplication(id: string, version: number, reason: string): Observable<BenefitApplication> {
-    return this.http.post<BenefitApplication>(
-      `${BASE}/benefit-applications/${encodeURIComponent(id)}/void`,
-      { reason },
-      { headers: guard(version), context: versionedBy(id) }
-    );
+    return this.api.voidBenefitApplication({ path: { id }, header: { 'If-Match': quoted(version) } }, { reason });
   }
 
   /** UC-PRL-064. */
-  provisions(filter: { month: string; groupBy?: string; sort?: string }): Observable<ProvisionReport> {
-    return this.http.get<ProvisionReport>(`${BASE}/reports/provisions`, { params: query({ ...filter }) });
+  provisions(filter: { month: string; groupBy?: string }): Observable<ProvisionReport> {
+    return this.api.getPayrollProvisions({ query: { month: filter.month, groupBy: filter.groupBy as never } });
   }
 
   /** UC-PRL-065. */
-  balances(filter: {
-    date?: string;
-    status?: readonly string[];
-    sort?: string;
-    page?: number;
-    size?: number;
-  }): Observable<BenefitBalanceReport> {
-    return this.http.get<BenefitBalanceReport>(`${BASE}/reports/benefits`, { params: query({ ...filter }) });
+  balances(filter: { date?: string; status?: readonly string[]; size?: number }): Observable<BenefitBalanceReport> {
+    return this.api.getPayrollBenefitBalances({
+      query: { date: filter.date, status: filter.status ? ([...filter.status] as never) : undefined, size: filter.size }
+    });
   }
 
   /** UC-PRL-066: cursor-paged, newest first. */
@@ -156,15 +114,22 @@ export class BenefitApi {
     dateFrom?: string;
     dateTo?: string;
     entityType?: readonly string[];
-    action?: readonly string[];
     cursor?: string | null;
     size?: number;
   }): Observable<PayrollEventPage> {
-    return this.http.get<PayrollEventPage>(`${BASE}/reports/events`, { params: query({ ...filter }) });
+    return this.api.getPayrollEvents({
+      query: {
+        dateFrom: filter.dateFrom,
+        dateTo: filter.dateTo,
+        entityType: filter.entityType ? [...filter.entityType] : undefined,
+        cursor: filter.cursor ?? undefined,
+        size: filter.size
+      }
+    });
   }
 
-  /** UC-PRL-033, T-PRL P4: the book's yearly page; `employeeId` narrows it to one file (and adds the DPI to its identity). */
+  /** UC-PRL-033: the book's yearly page; `employeeId` narrows it to one file (and adds the DPI to its identity). */
   salaryBook(year: number, employeeId?: string): Observable<SalaryBookYear> {
-    return this.http.get<SalaryBookYear>(`${BASE}/reports/salary-book`, { params: query({ year, employeeId }) });
+    return this.api.getPayrollSalaryBook({ query: { year, employeeId } });
   }
 }

@@ -11,7 +11,7 @@ import java.sql.DriverManager
 import java.util.UUID
 
 /**
- * Slice P4 of T-PRL, `V20261214550100__prl_benefit_accounts` (BR-PRL-048, BR-PRL-050, BR-PRL-019 rev.). The database keeps every guard of the
+ * Slice P4 of T-PRL, `V20261214580100__prl_benefit_accounts` (BR-PRL-048, BR-PRL-050, BR-PRL-019 rev.). The database keeps every guard of the
  * two new tables for every writer: these tests break each one on a scratch database migrated whole, as the superuser (RLS bypassed, the
  * triggers and foreign keys on; the fixtures that need no guard are written with `session_replication_role = replica`), and prove the tenant
  * isolation and the column grants as `bba_app`. Test names start with `P4 db:`.
@@ -625,7 +625,7 @@ class PayrollBenefitAccountsMigrationTest {
 
     /**
      * The entry of an application's payment, as the ledger holds one: its row and its two lines (the bank's credit and the provision's
-     * debit on the file's branch), the agreement of `V20261214550200__prl_benefit_posting` that the application's commit proves.
+     * debit on the file's branch), the agreement of `V20261214580200__prl_benefit_posting` that the application's commit proves.
      */
     private fun entry(
         co: Company,

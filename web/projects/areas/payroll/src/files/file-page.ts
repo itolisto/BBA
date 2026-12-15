@@ -31,7 +31,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ChangeDialog, type ChangeDialogData } from '../changes/change-dialog';
 import { BenefitsPanel } from '../benefits/benefits-panel';
-import type { FileBenefitsLink, FileExtraFields } from '../benefits/benefits-models';
 import { ChangesPanel } from '../changes/changes-panel';
 import { DocumentsPanel } from '../changes/documents-panel';
 import { LoansPanel } from '../changes/loans-panel';
@@ -40,7 +39,7 @@ import { FileDialog, type FileDialogData } from './file-dialog';
 import { PostDialog, type PostDialogData } from './post-dialog';
 
 /** The openings and applications of the file waiting for a decision (UC-PRL-005's `benefits` link). */
-function pendingBenefits(file: (LabourFileResponse & FileBenefitsLink) | null): number {
+function pendingBenefits(file: LabourFileResponse | null): number {
   const benefits = file?.benefits;
   return benefits ? benefits.pendingOpenings + benefits.pendingApplications : 0;
 }
@@ -385,7 +384,7 @@ export class FilePage {
 
   /** T-PRL P4 (UC-PRL-005): the file's own personal and work data, each "—" while empty. */
   protected readonly personal = computed<KeyValueItem[]>(() => {
-    const f = this.file() as (LabourFileResponse & FileExtraFields) | null;
+    const f = this.file();
     if (!f) return [];
     const text = (value: string | null | undefined) => (value ? value : '—');
     return [

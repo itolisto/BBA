@@ -230,11 +230,10 @@ describe('the rail catalogue against the real menu', () => {
     ]);
   });
 
-  it('puts "Lotes de nómina" second in Tesorería and leaves the payroll instalments last in Ventas, out of the catalogue', () => {
+  it('puts "Lotes de nómina" second in Tesorería and leaves the batch billing last in Ventas', () => {
     const rail = buildRail(MENU, () => true, true);
     expect(ids(rail, 'treasury').slice(0, 2)).toEqual(['bank-accounts', 'payroll-batches']);
-    expect(ids(rail, 'sales')[ids(rail, 'sales').length - 1]).toBe('payroll-instalments');
-    expect(RAIL.flatMap((group) => group.entries)).not.toContain('payroll-instalments');
+    expect(ids(rail, 'sales')[ids(rail, 'sales').length - 1]).toBe('batch-billing');
   });
 
   it('shows the pricing group only to a user who sees costs, each entry with its own codes (ADR-0024 1h)', () => {

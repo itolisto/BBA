@@ -72,7 +72,7 @@ internal class BenefitApplicationFilter(
  * `payroll.employee`, approved or rejected by another holder of `payroll_change.approve`, paid by a holder of `payroll.pay` who is neither,
  * from an active GTQ bank account, with one entry EG that debits the benefit's provision on the employee's branch, cost centre and
  * business line and credits the bank; voided by a holder of `payroll.void` other than the payer, never while a 20h run nets it. Payroll's
- * own checks, proved again by the database (`V20261214550100__prl_benefit_accounts`, `V20261214550200__prl_benefit_posting`).
+ * own checks, proved again by the database (`V20261214580100__prl_benefit_accounts`, `V20261214580200__prl_benefit_posting`).
  *
  * Locks: a request holds the file `FOR SHARE` and then inserts; an approval reads the application to find its file, locks the file
  * `FOR NO KEY UPDATE`, then the application, then the cycle's other `AUTORIZADA` applications in id order; a payment locks the

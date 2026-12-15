@@ -98,7 +98,6 @@ class StoreCreditHoldsLedgerApiTest : StoreCreditBatchFixture() {
         val first = c.sold(socio, c.line(so))
         val second = c.sold(socio, c.line(so))
         val third = c.sold(socio, c.line(so))
-        c.withoutPayrollPlans(first, second, third)
         moveToMidMonth(1)
         val preview = c.preparer().get("$batches/preview", "month" to c.month()).andExpect(status().isOk)
         preview.andExpect(jsonPath("$.holds[0].reasons[0]").value("THIRD_PURCHASE"))

@@ -124,8 +124,6 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'price-changes',
       // 21a (UC-BIL-012, UC-BIL-013): "Facturación masiva", for billing.read, last in Ventas.
       'batch-billing',
-      // 20f (UC-SAL-047): "Cuotas de nómina", for sale.read, last in Ventas.
-      'payroll-instalments',
       // V270 slice A1 (UC-SAL-049, UC-CLI-026): "Descuentos por planilla", for store_credit.read, in "Cuentas por cobrar" through `MenuEntry.group`.
       'payroll-deductions',
       // 14e (UC-POS-021..023): "Depósitos en tránsito", for bank.reconcile or cash.read.

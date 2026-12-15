@@ -20,7 +20,6 @@ import com.bbacore.sales.rec.ReceiptForm
 import com.bbacore.sales.rec.ReceiptService
 import com.bbacore.treasury.api.BankReferences
 import com.bbacore.treasury.api.VoucherKind
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
@@ -36,7 +35,7 @@ import java.util.UUID
 /**
  * UC-SAL-050..056 (V270 build, track T-AR, slice A2; BR-SAL-047, BR-SAL-048, BR-TRE-018): the month's preview, the batches, the
  * emission, RR.HH.'s return and its application. Plain SQL under the caller's transaction and tenant, with `AuditWriter` in the same
- * transaction. The batch is off in every deployed environment until slice A3 (`bba.sales.store-credit-batch.enabled`).
+ * transaction.
  *
  * Lock order (backend/CLAUDE.md): emission, the sales `FOR SHARE` in id order (the invoices' figures are read after them), then the
  * batch insert and the plans' stamps in sale-id order; apply, the batch `FOR NO KEY UPDATE`, the bank account, then each associate's receipt in customer-code order.
@@ -49,7 +48,6 @@ internal class StoreCreditBatchService(
     private val bankReferences: BankReferences,
     private val audit: AuditWriter,
     private val clock: Clock,
-    @param:Value("\${bba.sales.store-credit-batch.enabled:false}") private val enabled: Boolean,
 ) {
     // ---- UC-SAL-050 ---------------------------------------------------------------------------------------------------------------
 
@@ -96,8 +94,7 @@ internal class StoreCreditBatchService(
             month = month.toString(),
             batch = existing,
             canEmit =
-                enabled &&
-                    existing == null &&
+                existing == null &&
                     !open &&
                     (last == null || month > last) &&
                     month <= currentMonth() &&
@@ -194,7 +191,6 @@ internal class StoreCreditBatchService(
         month: YearMonth,
         session: CurrentSession,
     ): StoreCreditBatchResponse {
-        requireEnabled()
         val tenant = TenantContext.require()
         // E2: an unapplied batch blocks the next (V270 L28875); E3: each month after the last, never after the current one.
         jdbc
@@ -442,7 +438,6 @@ internal class StoreCreditBatchService(
         command: ApplyCommand,
         session: CurrentSession,
     ): StoreCreditBatchResponse {
-        requireEnabled()
         val batch = find(id, lock = true) ?: throw notFound()
         if (batch.status != StoreCreditBatchStatus.EMITIDA) {
             throw ApiException(SalErrorCode.SAL_STORE_CREDIT_STATUS_INVALID, mapOf("status" to batch.status.name)) // E2
@@ -821,10 +816,6 @@ internal class StoreCreditBatchService(
     }
 
     fun currentMonth(): YearMonth = YearMonth.from(BusinessDate.today(clock))
-
-    private fun requireEnabled() {
-        if (!enabled) throw ApiException(SalErrorCode.SAL_STORE_CREDIT_BATCH_OFF)
-    }
 
     private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
 

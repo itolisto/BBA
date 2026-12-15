@@ -26,7 +26,6 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, filter, firstValueFrom } from 'rxjs';
 import { parameterValue } from '../payroll-rules';
-import type { SettingsExtra } from '../benefits/benefits-models';
 import { SettingsDialog, type SettingsDialogData } from './settings-dialog';
 
 type Load =
@@ -202,8 +201,8 @@ export class RulesPage implements OnInit {
   protected readonly policy = computed<KeyValueItem[]>(() => {
     const s = this.settings();
     if (!s) return [];
-    // T-PRL P4 (UC-PRL-041): the employer's number at IGSS, which the generated settings type lacks until the snapshot is regenerated.
-    const employerIgss = (s as typeof s & SettingsExtra).employerIgssNumber;
+    // T-PRL P4 (UC-PRL-041): the employer's number at IGSS.
+    const employerIgss = s.employerIgssNumber;
     return [
       { label: this.t('settings.hourDivisor'), value: String(s.hourDivisor) },
       { label: this.t('settings.defaultFrequency'), value: this.translate.instant(`payroll.frequency.${s.defaultFrequency}`) as string },

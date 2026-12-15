@@ -10,7 +10,7 @@ import java.sql.Connection
 import java.util.UUID
 
 /**
- * Slice P4 of T-PRL, `V20261214550200__prl_benefit_posting` (BR-PRL-050, BR-PRL-036 rev., BR-JRN-014). The database proves the payment's
+ * Slice P4 of T-PRL, `V20261214580200__prl_benefit_posting` (BR-PRL-050, BR-PRL-036 rev., BR-JRN-014). The database proves the payment's
  * entry for every writer: an application is PAGADA only with its own entry EG, the bank credit and the provision debit on the file's
  * dimensions, and ANULADA only once the entry is voided; an entry naming an application is that application's. The run lines accept the
  * netted application's negative line. Run on a scratch database migrated whole, as the superuser; the fixtures that need no guard are

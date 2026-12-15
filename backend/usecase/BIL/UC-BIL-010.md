@@ -72,7 +72,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Its result carries UC-SAL-003 E7's code and params; the balance read is the open balance less live payroll deductions (BR-CLI-005 as revised) |
+| 1 | System | Its result carries UC-SAL-003 E7's code and params; the balance read is the open balance (BR-CLI-005) |
 
 **E8: The sale's path refuses** (at Step 6, per pre-invoice)
 

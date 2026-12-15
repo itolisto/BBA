@@ -7,7 +7,7 @@
 -- nothing of them is repeated here). V20261214000000 already admits the document PAYROLL_BENEFIT_PAYMENT in `journal_entry_document_ck` and in
 -- `bank_reference_document_kind_ck`; nothing of the ledger's or the bank reference's checks is restated here.
 --
--- What this migration restates, each whole from its newest live text (V20261214550000__prl_pay_changes, found by grep):
+-- What this migration restates, each whole from its newest live text (V20261214580000__prl_pay_changes, found by grep):
 --   - `payroll_run_line_concept_ck`: the new concept APLICACION_NETEADA (the whole list kept);
 --   - `payroll_run_line_sign_ck` (its only text is V20261212040000__prl_payroll_run's): the one negative concept besides AUSENCIA is
 --     APLICACION_NETEADA, so the sign check says (concept IN ('AUSENCIA', 'APLICACION_NETEADA')) = (amount < 0);
@@ -36,11 +36,11 @@
 
 -- ---- the line concept --------------------------------------------------------------------------------------------------------------------
 
--- Restated whole from V20261214550000__prl_pay_changes (its newest text) with APLICACION_NETEADA.
+-- Restated whole from V20261214580000__prl_pay_changes (its newest text) with APLICACION_NETEADA.
 ALTER TABLE payroll_run_line DROP CONSTRAINT payroll_run_line_concept_ck;
 ALTER TABLE payroll_run_line ADD CONSTRAINT payroll_run_line_concept_ck CHECK (concept IN (
   'SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', 'HORAS_DOBLES', 'VACACION', 'BONIFICACION',
-  'IGSS_LABORAL', 'ISR', 'DESCUENTO_TIENDA', 'IGSS_PATRONAL', 'INTECAP', 'IRTRA',
+  'IGSS_LABORAL', 'ISR', 'IGSS_PATRONAL', 'INTECAP', 'IRTRA',
   'PROVISION_AGUINALDO', 'PROVISION_BONO14', 'PROVISION_SEVERANCE', 'PROVISION_VACATION',
   'AGUINALDO_PAGO', 'BONO14_PAGO', 'AJUSTE', 'ANTICIPO', 'ANTICIPO_APLICADO',
   'COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'PRESTAMO_ABONO', 'CUOTA_ASOCIACION', 'APLICACION_NETEADA')) NOT VALID;
@@ -158,7 +158,7 @@ GRANT EXECUTE ON FUNCTION payroll_benefit_application_agrees(uuid, uuid) TO bba_
 
 -- ---- the run lines' net with the netted applications ------------------------------------------------------------------------------------
 
--- payroll_payment_cheques_agree, restated whole from V20261214550000__prl_pay_changes (its newest text): the employee's net on the run counts
+-- payroll_payment_cheques_agree, restated whole from V20261214580000__prl_pay_changes (its newest text): the employee's net on the run counts
 -- APLICACION_NETEADA (a negative amount) as an earning. Every other proof is P3's.
 CREATE OR REPLACE FUNCTION payroll_payment_cheques_agree(p_tenant uuid, p_payment uuid) RETURNS void
 LANGUAGE plpgsql
@@ -185,7 +185,7 @@ BEGIN
                  sum(CASE WHEN concept IN ('SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', 'HORAS_DOBLES', 'VACACION',
                                            'BONIFICACION', 'AGUINALDO_PAGO', 'BONO14_PAGO', 'AJUSTE', 'ANTICIPO',
                                            'COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'APLICACION_NETEADA') THEN amount
-                          WHEN concept IN ('IGSS_LABORAL', 'ISR', 'DESCUENTO_TIENDA', 'ANTICIPO_APLICADO',
+                          WHEN concept IN ('IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO',
                                            'PRESTAMO_ABONO', 'CUOTA_ASOCIACION') THEN -amount ELSE 0 END) AS net
             FROM public.payroll_run_line WHERE tenant_id = p_tenant AND run_id = y.run_id GROUP BY payroll_employee_id)
        SELECT 1 FROM public.payroll_payment_cheque c
@@ -203,7 +203,7 @@ BEGIN
 END
 $$;
 
--- payroll_payment_agrees, restated whole from V20261214550000__prl_pay_changes (its newest text): the net per branch, cost centre and
+-- payroll_payment_agrees, restated whole from V20261214580000__prl_pay_changes (its newest text): the net per branch, cost centre and
 -- business line counts APLICACION_NETEADA as an earning, so a 20h run's payment is the statutory amount less the applications netted (the
 -- payment's entry debits SALARIES_PAYABLE for exactly that net). Every other proof is P3's.
 CREATE OR REPLACE FUNCTION payroll_payment_agrees(p_tenant uuid, p_payment uuid) RETURNS void
@@ -265,14 +265,14 @@ BEGIN
       r.number USING ERRCODE = 'check_violation';
   END IF;
   -- The debits carry the dimensions the run's own lines do, each for the net of the lines there: gross concepts less the worker's IGSS,
-  -- the ISR and the store deductions (the run's entry credited SALARIES_PAYABLE so).
+  -- the ISR, the advance netted, the loan's instalment and the fee (the run's entry credited SALARIES_PAYABLE so).
   IF EXISTS (
        WITH run_net AS MATERIALIZED (
           SELECT branch_id, cost_centre_id AS cost_center_id, business_line_id,
                  sum(CASE WHEN concept IN ('SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', 'HORAS_DOBLES', 'VACACION',
                                            'BONIFICACION', 'AGUINALDO_PAGO', 'BONO14_PAGO', 'AJUSTE', 'ANTICIPO',
                                            'COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'APLICACION_NETEADA') THEN amount
-                          WHEN concept IN ('IGSS_LABORAL', 'ISR', 'DESCUENTO_TIENDA', 'ANTICIPO_APLICADO',
+                          WHEN concept IN ('IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO',
                                            'PRESTAMO_ABONO', 'CUOTA_ASOCIACION') THEN -amount ELSE 0 END) AS net
             FROM public.payroll_run_line WHERE tenant_id = y.tenant_id AND run_id = y.run_id
            GROUP BY branch_id, cost_centre_id, business_line_id),
@@ -299,7 +299,7 @@ BEGIN
 END
 $$;
 
--- payroll_run_totals_agree, restated whole from V20261214550000__prl_pay_changes (its newest text). Moves of P4: APLICACION_NETEADA counts in
+-- payroll_run_totals_agree, restated whole from V20261214580000__prl_pay_changes (its newest text). Moves of P4: APLICACION_NETEADA counts in
 -- gross (it is negative), only an AGUINALDO or BONO14 run holds it, and a new clause bounds it (see the clause). The clause "a provision line is
 -- at most the employee's payment" is kept as it was: the shortfall of a 20h run is the statutory amount less the provision held, which ignores
 -- the applications (UC-PRL-017 b), so it does not depend on them. Every other clause is P3's.
@@ -319,7 +319,7 @@ BEGIN
          coalesce(sum(amount) FILTER (WHERE concept IN ('SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', 'HORAS_DOBLES',
                                                          'VACACION', 'BONIFICACION', 'AGUINALDO_PAGO', 'BONO14_PAGO', 'AJUSTE', 'ANTICIPO',
                                                          'COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'APLICACION_NETEADA')), 0) AS gross,
-         coalesce(sum(amount) FILTER (WHERE concept IN ('IGSS_LABORAL', 'ISR', 'DESCUENTO_TIENDA', 'ANTICIPO_APLICADO',
+         coalesce(sum(amount) FILTER (WHERE concept IN ('IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO',
                                                          'PRESTAMO_ABONO', 'CUOTA_ASOCIACION')), 0) AS deductions,
          coalesce(sum(amount) FILTER (WHERE concept IN ('IGSS_PATRONAL', 'INTECAP', 'IRTRA')), 0) AS employer,
          coalesce(sum(amount) FILTER (WHERE concept IN ('PROVISION_AGUINALDO', 'PROVISION_BONO14', 'PROVISION_SEVERANCE',

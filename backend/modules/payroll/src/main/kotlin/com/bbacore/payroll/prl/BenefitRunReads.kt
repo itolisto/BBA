@@ -19,7 +19,7 @@ import java.util.UUID
  * BR-PRL-048, BR-PRL-050): the approved openings that count in the provision held, the `PAGADA` applications it nets (read `FOR SHARE`
  * at its preparation and recompute, `FOR NO KEY UPDATE` at its close, always in id order), the `netted_run_id` the close sets and the
  * void clears. Joins the caller's transaction; the run's own locks are taken by [PayrollRunService]. The tables are payroll's own
- * (`payroll_benefit_opening`, `payroll_benefit_application`, `V20261214550100`).
+ * (`payroll_benefit_opening`, `payroll_benefit_application`, `V20261214580100`).
  */
 @Component
 internal class BenefitRunReads(
