@@ -468,8 +468,8 @@ The codes of the budget (slice 18c, the user's approved 18c list, 2026-12-08; mo
 |---|---|---|---|---|---|
 | `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` | 422 | A new budget line names an account the budget may not carry | `accountId`, `reason` (`NOT_POSTING`, `NOT_BUDGETABLE`, `INACTIVE`) | BR-REP-014, BR-COA-004 | UC-REP-013 |
 | `REP_BUDGET_BASE_CHANGED` | 409 | A cell of the version in force is no longer what the segment saw, or a whole draft's base is no longer the version in force | `accountId`, `costCenterId`, `businessLineId` (a segment), or `year` (a draft) | BR-REP-030, BR-REP-015 | UC-REP-015, UC-REP-037 |
-| `REP_BUDGET_BELOW_FLOOR` | 422 | An approval lowers or newly sets an open month below the cell's Real + Comprometido | `accountId`, `costCenterId`, `businessLineId`, `month` (1..12), `amount`, `floor` (cents) | BR-REP-032 | UC-REP-015, UC-REP-037 |
 | `REP_BUDGET_BASE_TOO_LARGE` | 422 | The base of last year's actual has more cells than a version may carry; narrow the families or the dimensions | `count`, `max` (2000) | BR-REP-036, BR-REP-014 | UC-REP-044 |
+| `REP_BUDGET_BELOW_FLOOR` | 422 | An approval lowers or newly sets an open month below the cell's Real + Comprometido | `accountId`, `costCenterId`, `businessLineId`, `month` (1..12), `amount`, `floor` (cents) | BR-REP-032 | UC-REP-015, UC-REP-037 |
 | `REP_BUDGET_CELL_DUPLICATE` | 422 | Two lines of one request name the same cell: account, cost centre and business line (an empty one equals another empty one) | `accountId`, `costCenterId`, `businessLineId` (each may be absent) | BR-REP-014 | UC-REP-013 |
 | `REP_BUDGET_DIMENSION_INVALID` | 422 | A new budget line names a cost centre or a business line that does not exist or is inactive | `field` (`costCenterId`, `businessLineId`), `reason` (`NOT_FOUND`, `INACTIVE`) | BR-REP-014, BR-DIM-003 | UC-REP-013 |
 | `REP_BUDGET_EMPTY` | 422 | A draft with no line cannot be submitted | none | BR-REP-015 | UC-REP-014 |
