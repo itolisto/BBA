@@ -93,7 +93,7 @@ function sources(dir, found = []) {
 const literal = /['"]((?:[a-z][A-Za-z0-9]*)(?:\.[A-Za-z0-9_]+)+)['"]/g;
 // A list of codes (`requireAnyPermission('a.b', 'c.d')`, `anyOf: ['a.b']`, slice 20c) is read from its opening.
 const permissionContext =
-  /(?:requirePermission\(|requireAnyPermission\([^)]*|anyOf:\s*\[[^\]]*|alsoRequires:\s*\[[^\]]*|\.can\(|permission:\s*|bbaCan=)$/;
+  /(?:requirePermission\(|requireAnyPermission\([^)]*|anyOf:\s*\[[^\]]*|alsoRequires:\s*\[[^\]]*|permissions:\s*\[[^\]]*|\.can\(|permission:\s*|bbaCan=)$/;
 for (const file of sources(join(ROOT, 'projects'))) {
   const text = readFileSync(file, 'utf8');
   for (const match of text.matchAll(literal)) {

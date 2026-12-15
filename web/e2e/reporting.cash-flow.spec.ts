@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { type EntryJson, postEntry, today, voidEntry } from './support/api';
 import { activityNet, cashFlowOf, postLoan } from './support/cash-flow';
 import { postIncome } from './support/income';
-import { openMenuEntry } from './support/menu';
+import { expectCurrentEntry, openMenuEntry } from './support/menu';
 import { money } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
@@ -33,7 +33,7 @@ test.describe('UC-FIN-011 The cash-flow statement', () => {
       await openMenuEntry(page, 'cash-flow-statement');
       await expect(page).toHaveURL(/\/reportes\/flujo-de-efectivo/);
       await expect(page.getByRole('heading', { name: 'Estado de flujo de efectivo', level: 1 })).toBeVisible();
-      await expect(page.locator('[data-menu="cash-flow-statement"]')).toHaveAttribute('aria-current', 'page');
+      await expectCurrentEntry(page, 'cash-flow-statement');
       await expect(page.getByTestId('preliminary')).toHaveText('Preliminar');
       await expect(page.getByTestId('cash-check')).toHaveText('Cuadra con Caja y bancos');
 

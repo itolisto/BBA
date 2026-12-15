@@ -121,7 +121,7 @@ export const REPORTING_MENU: MenuGroup = {
       icon: 'savings',
       route: '/reportes/presupuestos',
       permission: 'budget.read',
-      group: 'reports'
+      group: 'budgets'
     },
     // UC-REP-029, UC-REP-030 (V270 T-BUD B1): "Control presupuestario". Its group becomes 'budgets' once T-UI's rail has it (T-UI.md §4).
     {
@@ -140,7 +140,7 @@ export const REPORTING_MENU: MenuGroup = {
       route: '/reportes/ejecucion-y-alertas',
       permission: 'budget.read',
       alsoRequires: ['report.read'],
-      group: 'reports'
+      group: 'budgets'
     },
     // UC-INV-038 (slice 17-rest): V231's "Historial de costos", the rail's "Próximamente" of the same id in Compras.
     {
