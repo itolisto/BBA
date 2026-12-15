@@ -7,7 +7,7 @@ import java.sql.Connection
 import java.util.UUID
 
 /**
- * TC-REP-013-10: `V20261214300000__rep_budget_cells` turns the budget lines already stored into cells: each keeps its months, gets an
+ * TC-REP-013-10: `V20261214500000__rep_budget_cells` turns the budget lines already stored into cells: each keeps its months, gets an
  * id of its own and no cost centre or business line ("Sin asignar"), and its annual amount, now generated, equals the sum of its
  * months. On a scratch database migrated to the version before, as db/CLAUDE.md asks of a rewrite of stored rows.
  */
@@ -72,7 +72,7 @@ class BudgetCellMigrationTest {
     )
 
     private companion object {
-        const val BEFORE = "20261214000000"
-        const val AFTER = "20261214300000"
+        const val BEFORE = "20261214400100"
+        const val AFTER = "20261214500000"
     }
 }
