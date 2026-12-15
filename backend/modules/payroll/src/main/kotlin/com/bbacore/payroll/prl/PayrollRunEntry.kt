@@ -1,6 +1,5 @@
 package com.bbacore.payroll.prl
 
-import com.bbacore.payroll.api.AppliedDeduction
 import java.util.UUID
 
 /** A run's lines of one concept and one set of dimensions, summed (the run's entry is built from these, BR-PRL-031). */
@@ -22,11 +21,6 @@ internal class EntryGroup(
     val costCentreId: UUID?,
     val businessLineId: UUID?,
     val projectId: UUID?,
-    /**
-     * The account a receivable credit line copies from a deducted sale's entry (BR-PRL-034, BR-JRN-016): set, the line is that copy;
-     * null, the account is the role's. A draft's preview names the role alone: the sales' accounts are read at the approval.
-     */
-    val accountId: UUID? = null,
 )
 
 /**
@@ -35,10 +29,7 @@ internal class EntryGroup(
  * liability, an aguinaldo or Bono 14 paid on its provision's liability; each carries its project (the guards' split). Credits: the
  * net on `SALARIES_PAYABLE`, the worker's IGSS and ISR, the employer's IGSS and INTECAP, the IRTRA and the four provisions, each
  * with the employee's branch, cost centre and business line and no project. Lines are summed per role and dimensions, never netted
- * across sides, so the entry balances by the run's own figures: debits are gross, employer cost and provisions. From slice 20f the
- * store deductions are credited to the receivable accounts of the sales they were taken from, one line per account and dimensions
- * (BR-PRL-034): [build] takes what the run's approval applied, or, for a draft's preview, none, and then credits their total as one
- * line on the role `STORE_RECEIVABLE` that names no account.
+ * across sides, so the entry balances by the run's own figures: debits are gross, employer cost and provisions.
  */
 internal object PayrollRunEntry {
     private val DEBIT_ROLE =
@@ -97,13 +88,7 @@ internal object PayrollRunEntry {
             "IRTRA_PAYABLE",
             "PROVISION_SEVERANCE",
             "PAYROLL_ADVANCES",
-            STORE_RECEIVABLE,
         )
-
-    /** The role of a store deduction's credit line: the account and dimensions are those of the sale's own debit line. */
-    const val STORE_RECEIVABLE = "STORE_RECEIVABLE"
-
-    private const val STORE_CONCEPT = "DESCUENTO_TIENDA"
 
     /** The most lines a journal entry holds (BR-JRN-001). */
     const val MAX_LINES = 500
@@ -115,45 +100,29 @@ internal object PayrollRunEntry {
         val costCentreId: UUID?,
         val businessLineId: UUID?,
         val projectId: UUID?,
-        val accountId: UUID? = null,
     )
 
     /**
      * BR-PRL-041 (T-PRL P2, N-45; conflict #42, built on option (a)): the entry nets to 0 for each pair of business line and cost centre.
-     * Each line of [groups] counts on its own pair; a store deduction's receivable credit, which copies the dimensions of its sale's
-     * debit line, counts for this check only on the pair of the file whose deduction it is, which its `DESCUENTO_TIENDA` line in
-     * [sums] carries (BR-JRN-016 and the lines posted are untouched). Answers the pairs that do not net, with what each is off by
-     * (debits less credits): preparation guarantees none, so a pair here is a defect of the computation.
+     * Each line of [groups] counts on its own pair. Answers the pairs that do not net, with what each is off by (debits less
+     * credits): preparation guarantees none, so a pair here is a defect of the computation.
      */
-    fun unbalancedPairs(
-        sums: List<ConceptSum>,
-        groups: List<EntryGroup>,
-    ): Map<Pair<UUID?, UUID?>, Long> {
+    fun unbalancedPairs(groups: List<EntryGroup>): Map<Pair<UUID?, UUID?>, Long> {
         val nets = LinkedHashMap<Pair<UUID?, UUID?>, Long>()
-        for (group in groups.filter { it.role != STORE_RECEIVABLE }) {
+        for (group in groups) {
             val pair = group.costCentreId to group.businessLineId
             nets[pair] = (nets[pair] ?: 0L) + group.debit - group.credit
-        }
-        for (sum in sums.filter { it.concept == STORE_CONCEPT }) {
-            val pair = sum.costCentreId to sum.businessLineId
-            nets[pair] = (nets[pair] ?: 0L) - sum.amount
         }
         return nets.filterValues { it != 0L }
     }
 
     /** [unbalancedPairs] as the close's own check: a pair that does not net stops it as an internal error (a defect, never a user's). */
-    fun checkPairs(
-        sums: List<ConceptSum>,
-        groups: List<EntryGroup>,
-    ) {
-        val off = unbalancedPairs(sums, groups)
+    fun checkPairs(groups: List<EntryGroup>) {
+        val off = unbalancedPairs(groups)
         check(off.isEmpty()) { "the run's entry does not net per business line and cost centre (BR-PRL-041): ${off.values}" }
     }
 
-    fun build(
-        sums: List<ConceptSum>,
-        receivables: List<AppliedDeduction>? = null,
-    ): List<EntryGroup> {
+    fun build(sums: List<ConceptSum>): List<EntryGroup> {
         val totals = LinkedHashMap<Key, Long>()
 
         fun add(
@@ -176,26 +145,6 @@ internal object PayrollRunEntry {
                     else -> 0L
                 }
             if (net != 0L) add(Key("SALARIES_PAYABLE", true, sum.branchId, sum.costCentreId, sum.businessLineId, null), net)
-        }
-        val stored = sums.filter { it.concept == STORE_CONCEPT }.sumOf { it.amount }
-        if (receivables == null) {
-            if (stored > 0) add(Key(STORE_RECEIVABLE, true, null, null, null, null), stored)
-        } else {
-            check(receivables.sumOf { it.amount } == stored) { "the applied deductions are the run's DESCUENTO_TIENDA lines" }
-            for (deduction in receivables) {
-                add(
-                    Key(
-                        STORE_RECEIVABLE,
-                        true,
-                        deduction.branchId,
-                        deduction.costCentreId,
-                        deduction.businessLineId,
-                        deduction.projectId,
-                        deduction.accountId,
-                    ),
-                    deduction.amount,
-                )
-            }
         }
         // The VACACION and the aguinaldo and Bono 14 payments debit a liability and need no credit of their own: the net covers them.
         val groups =
@@ -221,10 +170,6 @@ internal object PayrollRunEntry {
                             it.key.projectId
                                 ?.toString()
                                 .orEmpty()
-                        }.thenBy {
-                            it.key.accountId
-                                ?.toString()
-                                .orEmpty()
                         },
                 ).map { (key, amount) ->
                     EntryGroup(
@@ -235,7 +180,6 @@ internal object PayrollRunEntry {
                         costCentreId = key.costCentreId,
                         businessLineId = key.businessLineId,
                         projectId = key.projectId,
-                        accountId = key.accountId,
                     )
                 }
         check(groups.sumOf { it.debit } == groups.sumOf { it.credit }) { "a run's entry balances by its own figures" }

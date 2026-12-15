@@ -22,8 +22,7 @@ internal data class PayrollFigures(
     @field:Schema(description = "The worker's IGSS")
     val igss: Long,
     val isr: Long,
-    val storeDeduction: Long,
-    @field:Schema(description = "The IGSS, the ISR and the store deductions")
+    @field:Schema(description = "The IGSS and the ISR")
     val deductions: Long,
     val net: Long,
 )

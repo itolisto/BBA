@@ -21,14 +21,12 @@ internal enum class PrlErrorCode(
     /** BR-PRL-035 (slice 20g): the action is not allowed in the contribution payment's status; `params.status`. */
     PRL_CONTRIBUTION_STATUS_INVALID(409),
 
+    /** Retired 2026-12-15 (V270 slice A3, slice 20f's store deduction): kept so the code is never reused; nothing raises it. */
+    @Deprecated("Retired: slice 20f was removed (V270 slice A3)")
+    PRL_DEDUCTION_CHANGED(409),
+
     /** BR-PRL-019: the employee has a labour file, or another file has the code; `params.field`. */
     PRL_EMPLOYEE_FILE_EXISTS(409),
-
-    /**
-     * BR-PRL-034 (slice 20f): a store deduction due at the approval differs from the run's (a receipt, a plan or a sale moved since it
-     * was computed): the preparer recomputes; `params.employees` (their codes).
-     */
-    PRL_DEDUCTION_CHANGED(409),
 
     /** BR-PRL-019: the employee partner is not `ACTIVO`, or the file is `BAJA`; `params.status`. */
     PRL_EMPLOYEE_NOT_ACTIVE(409),

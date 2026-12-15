@@ -2,7 +2,7 @@
 
 **Goal:** Gerencia gives the final approval to a run the accountant reviewed.
 
-**Description:** Slice 20d, revised by T-PRL P1 (R-39; built 2026-12-14; slice 20d approved a submitted run in one step and posted its entry). At the run's version, while `VALIDADA`, by a holder of `payroll.approve` who is none of the round's submitter, editors or validator (the engine, BR-APR-002) and not the period's validator (the subject's bar, `PRL_APPROVER_IS_VALIDATOR`, BR-PRL-030). In one transaction: the period locked, the run locked, the engine's `APPROVE` step (which closes the round `APPROVED`), the run `APROBADA` with `approved_by` and `approved_at`. **The approval no longer posts:** the entry PL, 20f's store deductions and their checks moved to the close (UC-PRL-049).
+**Description:** Slice 20d, revised by T-PRL P1 (R-39; built 2026-12-14; slice 20d approved a submitted run in one step and posted its entry). At the run's version, while `VALIDADA`, by a holder of `payroll.approve` who is none of the round's submitter, editors or validator (the engine, BR-APR-002) and not the period's validator (the subject's bar, `PRL_APPROVER_IS_VALIDATOR`, BR-PRL-030). In one transaction: the period locked, the run locked, the engine's `APPROVE` step (which closes the round `APPROVED`), the run `APROBADA` with `approved_by` and `approved_at`. **The approval no longer posts:** the entry PL and its checks moved to the close (UC-PRL-049); slice 20f's store deductions, which moved there with it, were removed by V270 slice A3.
 
 | Field | Value |
 |---|---|
@@ -59,7 +59,7 @@
 |---|---|---|
 | 1 | System | `404`; `412`; `428` |
 
-The entry's errors of slice 20d (`PRL_SYSTEM_ACCOUNT_MISSING`, `PRL_ENTRY_TOO_LARGE`, `PRL_DEDUCTION_CHANGED`) are now UC-PRL-049's (E5, E6, E7).
+The entry's errors of slice 20d (`PRL_SYSTEM_ACCOUNT_MISSING`, `PRL_ENTRY_TOO_LARGE`) are now UC-PRL-049's (E5, E6); `PRL_DEDUCTION_CHANGED` (slice 20f's E6) is retired with the store deduction (V270 slice A3, never reused).
 
 #### API Endpoint
 

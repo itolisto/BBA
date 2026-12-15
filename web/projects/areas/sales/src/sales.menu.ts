@@ -85,15 +85,6 @@ export const SALES_MENU: MenuGroup = {
       group: 'sales'
     },
     {
-      id: 'payroll-instalments',
-      label: 'sales.menu.payrollInstalments',
-      icon: 'event',
-      route: '/ventas/cuotas-de-nomina',
-      permission: 'sale.read',
-      // Slice 20f (UC-SAL-047): V231's "Cuotas de nómina"; after the batch billing in Ventas.
-      group: 'sales'
-    },
-    {
       // V270 build, slice A1 (UC-SAL-049, UC-CLI-026): V270's "Descuentos por planilla"; V231 has no slot for it, so it goes last in
       // "Cuentas por cobrar" through `MenuEntry.group`.
       id: 'payroll-deductions',

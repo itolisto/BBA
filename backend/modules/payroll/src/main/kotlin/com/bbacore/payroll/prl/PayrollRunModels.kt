@@ -98,7 +98,7 @@ internal data class PayrollRunItem(
     val closedBy: UUID?,
     @field:Schema(description = "Cents: every earning, the absences negative")
     val gross: Long,
-    @field:Schema(description = "Cents: the worker's IGSS, the ISR and the store deductions")
+    @field:Schema(description = "Cents: the worker's IGSS, the ISR and the advance netted")
     val deductions: Long,
     val net: Long,
     @field:Schema(description = "Cents: the employer's IGSS, INTECAP and IRTRA")

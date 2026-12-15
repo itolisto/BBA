@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-CLI-005, BR-CLI-007, BR-PRL-034, BR-APR-002, BR-APR-005
+**Rules:** BR-CLI-005, BR-CLI-007, BR-APR-002, BR-APR-005
 
 **Prototype:** `bba29ClientDetail` L6995. Deliberate differences: rows of "Prototype parity".
 
@@ -63,7 +63,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `receivablesBalance` as in UC-CLI-001 A3, less live payroll deductions since 20f (designed 2026-12-11, BR-PRL-034; UC-CLI-001 A3 step 3); a `SOCIO`'s sales with an instalment plan show it on the sale's page and on "Cuotas de nómina" (UC-SAL-047) |
+| 1 | System | `receivablesBalance` as in UC-CLI-001 A3 (C-005, no payroll deductions since V270 slice A3); a `SOCIO`'s sales with a store-credit plan show it on the plans per invoice (UC-SAL-049) |
 | 2 | Web | When it is not `null`: the section "Ventas y cuentas por cobrar" with "Saldo CxC", "Disponible" (credit customers), the latest 10 sales (`GET /api/v1/sales?customerId=…&size=10`, UC-SAL-001, with `sale.read`: Número, Fecha, Condición, Total, Saldo, Estado FEL, each a link to UC-SAL-002; "Sin ventas." when none) and "Ver todas las facturas" (the list filtered). "Facturar" for `sale.create` on an ACTIVO customer opens `/ventas/nueva?cliente={id}` (UC-SAL-003); it shows for the consumer final too. **7b-2** (designed with UC-SAL, 2026-11-25): each sale's "Saldo" is its total less its receipts, "Pagada" at 0; for a user with `receipt.read` the section adds the latest 10 receipts (`GET /api/v1/receipts?customerId=…&size=10`, UC-SAL-007: Número, Fecha, Forma, Referencia, Monto, Estado, each a link to UC-SAL-008; "Sin cobros." when none) and "Ver todos los cobros"; "Registrar cobro" for `receipt.create` opens `/ventas/cobros/nuevo?cliente={id}` (UC-SAL-009 A1) while the customer has a balance, in any status (BR-SAL-017); and "Antigüedad" opens "Cuentas por cobrar" filtered by the customer (UC-SAL-006 A2). The receipts reach the page only through UC-SAL-007, so `partners` reads nothing new; tested under UC-SAL-009 (TC-SAL-009-01). **10a-2** (built 2026-11-27, backend 078ce6e, web f98a692): a returned cheque's receipt lists as "Devuelto" and "Saldo CxC" is back up by its amount (tested under UC-SAL-011, TC-SAL-011-10) |
 
 #### API Endpoint

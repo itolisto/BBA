@@ -26,9 +26,7 @@ export const CUSTOMER_MOVEMENT_KINDS: readonly CustomerMovementKind[] = [
   'SALE_NOTE_VOID',
   // Slice 15d stage 5: the debit note, a receivable of its own.
   'DEBIT_NOTE',
-  'DEBIT_NOTE_VOID',
-  'PAYROLL_DEDUCTION',
-  'PAYROLL_DEDUCTION_RELEASE'
+  'DEBIT_NOTE_VOID'
 ];
 
 /** The statement's state as the URL holds it (`/ventas/estado-de-cuenta?cliente=&desde=&hasta=`). */

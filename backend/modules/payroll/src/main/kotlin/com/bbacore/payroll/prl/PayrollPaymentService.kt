@@ -484,7 +484,7 @@ internal class PayrollPaymentService(
             .sortedBy { it.fileId.toString() }
     }
 
-    /** Each employee's net of the run: the gross concepts less the worker's IGSS, the ISR and the store deductions. */
+    /** Each employee's net of the run: the gross concepts less the worker's IGSS, the ISR and the advance netted. */
     private fun netsOf(runId: UUID): List<Net> =
         jdbc
             .sql(
