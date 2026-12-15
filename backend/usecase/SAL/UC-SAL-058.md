@@ -2,7 +2,7 @@
 
 **Goal:** Whoever prepares or audits the store credit sees one associate's whole account: each credit purchase with its Abarrotes and its Souvenirs apart, what was scheduled, what the batches and the outside payments collected and what is still owed.
 
-**Description:** V270 build, track T-AR, slice A2 (designed 2026-12-14; BR-SAL-049, BR-SAL-046; V270's tab "Cédula analítica", L29136-L29179, the plans and the payments applied L29204-L29205, the labels L28998; the user's decision N-34: with this track). It is the "UC-SAL-047 (rev.)" ledger of the task list, numbered here (UC-SAL-047 is slice 20f's and is untouched). A computed read, one associate at a time, as of a month: every live certified `CREDITO` sale of the associate with its plan (not one slice 20f recovers, until slice A3), its schedule lines (BR-SAL-046) with what each has collected, and the payments the batches applied, one row per batch line. The print on A4 landscape is the web's (the browser's print of the page); the workbook is UC-SAL-059. Served by `sales`.
+**Description:** V270 build, track T-AR, slice A2 (designed 2026-12-14; BR-SAL-049, BR-SAL-046; V270's tab "Cédula analítica", L29136-L29179, the plans and the payments applied L29204-L29205, the labels L28998; the user's decision N-34: with this track). It is the "UC-SAL-047 (rev.)" ledger of the task list, numbered here (UC-SAL-047, slice 20f's list, was retired by slice A3). A computed read, one associate at a time, as of a month: every live certified `CREDITO` sale of the associate with its plan (not one slice 20f recovers, until slice A3), its schedule lines (BR-SAL-046) with what each has collected, and the payments the batches applied, one row per batch line. The print on A4 landscape is the web's (the browser's print of the page); the workbook is UC-SAL-059. Served by `sales`.
 
 | Field | Value |
 |---|---|
@@ -39,7 +39,7 @@
 
 #### Alternative Flows
 
-**A1: The labels** (at Step 4) (BR-SAL-049): a plan with Souvenirs is labelled in `purchase` `PRIMERA` (turn 1), `SEGUNDA` (turn 2), `NUMBER` (turn 3 or more, the web writes "{n}ª") or `PLAZO_ANTERIOR` (no turn but instalments: set by hand, UC-SAL-057, or carried from before, slice A3); a plan with no Souvenirs, or whose Souvenirs are still pending, has `purchase` `null`. The label is per plan, not per line: the Abarrotes lines of a plan are the lines with `group` `AB`.
+**A1: The labels** (at Step 4) (BR-SAL-049): a plan with Souvenirs is labelled in `purchase` `PRIMERA` (turn 1), `SEGUNDA` (turn 2), `NUMBER` (turn 3 or more, the web writes "{n}ª") or `PLAZO_ANTERIOR` (no turn but instalments: set by hand, UC-SAL-057; slice A3 carries no plan from before, so the label comes only from a hand-set plan); a plan with no Souvenirs, or whose Souvenirs are still pending, has `purchase` `null`. The label is per plan, not per line: the Abarrotes lines of a plan are the lines with `group` `AB`.
 
 **A2: What `month` changes** (at Step 3): it cuts the plans (a plan whose first month is after it is not listed) and the `due` totals; `paid` and `payments` are as of now, whatever the month.
 

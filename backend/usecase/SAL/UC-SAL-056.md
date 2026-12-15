@@ -2,14 +2,14 @@
 
 **Goal:** Another person than the one who emitted the batch confirms the money RR.HH. paid and applies the return: each associate's invoices are collected by a receipt in the bank account, the books show it and the arrears are what RR.HH. did not deduct.
 
-**Description:** V270 build, track T-AR, slice A2 (designed 2026-12-14; BR-SAL-048, BR-SAL-017..019, BR-JRN-016, BR-TRE-018, BR-APR-007; V270's "Aplicar pago", L28882-L28888, `registrarCobro` L8999-L9035; R-36). One bank deposit of RR.HH. is the batch's one reference, claimed **once** by the batch as `STORE_CREDIT_BATCH` / `TRANSFERENCIA` on the chosen bank account (the user's decision "T-AR batch reference"); the receipts claim no reference of their own. In one transaction, for each associate with an amount in the loaded return (UC-SAL-055), in customer-code order, it records a receipt `TRANSFERENCIA` into that bank account, dated the pay date, applied to the associate's invoices as the return was allocated (oldest due first, AB and SO added per invoice) and posted exactly as UC-SAL-009 posts a receipt (BR-SAL-019, BR-JRN-016: the credit lines copy each sale's receivable line). The receipts point at the batch (`receipt.store_credit_batch_id`) and their recorder is the person who applies. The batch becomes `APLICADA`; **there is no undo** (R-36, "undo"): a wrong application is corrected by voiding the receipts one by one (UC-SAL-010, BR-APR-007 applying to each). Switched on by `bba.sales.store-credit-batch.enabled` (UC-SAL-053). Served by `sales`.
+**Description:** V270 build, track T-AR, slice A2 (designed 2026-12-14; BR-SAL-048, BR-SAL-017..019, BR-JRN-016, BR-TRE-018, BR-APR-007; V270's "Aplicar pago", L28882-L28888, `registrarCobro` L8999-L9035; R-36). One bank deposit of RR.HH. is the batch's one reference, claimed **once** by the batch as `STORE_CREDIT_BATCH` / `TRANSFERENCIA` on the chosen bank account (the user's decision "T-AR batch reference"); the receipts claim no reference of their own. In one transaction, for each associate with an amount in the loaded return (UC-SAL-055), in customer-code order, it records a receipt `TRANSFERENCIA` into that bank account, dated the pay date, applied to the associate's invoices as the return was allocated (oldest due first, AB and SO added per invoice) and posted exactly as UC-SAL-009 posts a receipt (BR-SAL-019, BR-JRN-016: the credit lines copy each sale's receivable line). The receipts point at the batch (`receipt.store_credit_batch_id`) and their recorder is the person who applies. The batch becomes `APLICADA`; **there is no undo** (R-36, "undo"): a wrong application is corrected by voiding the receipts one by one (UC-SAL-010, BR-APR-007 applying to each). Always on since slice A3 (the switch is removed, UC-SAL-053). Served by `sales`.
 
 | Field | Value |
 |---|---|
 | Primary Actor | Treasurer or finance manager (`store_credit.post`) |
 | Trigger | "Aplicar pago" on an emitted batch with a loaded return: fills the reference, the pay date, the bank account and the amount received; confirms |
 
-**Preconditions:** Permissions `store_credit.post` and `bank.read` (the bank form of BR-SAL-018; `bank.read` is checked by the first receipt, after the checks of Steps 4 and 5). The switch is on. The batch is `EMITIDA` with a return loaded. The user is not the one who emitted the batch (an administrator who emitted it is refused too, E3).
+**Preconditions:** Permissions `store_credit.post` and `bank.read` (the bank form of BR-SAL-018; `bank.read` is checked by the first receipt, after the checks of Steps 4 and 5). The batch is `EMITIDA` with a return loaded. The user is not the one who emitted the batch (an administrator who emitted it is refused too, E3).
 
 **Postconditions (Success):**
 
@@ -31,7 +31,7 @@
 |---|---|---|
 | 1 | User | Opens the emitted batch, whose return is loaded (UC-SAL-055); "Aplicar pago": Referencia (RR.HH.'s transfer), Fecha de pago (today by default), Cuenta bancaria (active accounts in GTQ), Monto recibido; confirms. The dialog shows the file's total and the shortfall |
 | 2 | Web | Sends `POST /api/v1/store-credit-batches/{id}/apply` with `If-Match` (the batch's version), an `Idempotency-Key` and `{ reference, payDate, bankAccountId, received }` |
-| 3 | System | Checks the permission `store_credit.post` (E1) and validates the body (E7): `reference` 1 to 40 of `[A-Za-z0-9-/ ]` trimmed, `payDate` an ISO date, `bankAccountId`, `received` an integer from 1; checks the switch (E6) |
+| 3 | System | Checks the permission `store_credit.post` (E1) and validates the body (E7): `reference` 1 to 40 of `[A-Za-z0-9-/ ]` trimmed, `payDate` an ISO date, `bankAccountId`, `received` an integer from 1 |
 | 4 | System | In one transaction: locks the batch, checks it is `EMITIDA` (E2), the version (E12) and that the user is not its emitter (E3, also checked by the database); reads the return and its allocation |
 | 5 | System | Checks `received` equals the return's total (E4: with no return, or a return of 0, the file's total is 0) and the pay date (E5): not before the latest of the batch month's 1st and the latest sale date among the batch's lines, and not after today in Guatemala. The batch's lines are not read for holds again (the return's load did, UC-SAL-055 E4) |
 | 6 | System | Per associate with an allocated amount, in customer-code order, in chunks of 50 invoices (A3), records the receipt through UC-SAL-009's recorder (`bank.read`, E1; the bank account: the company's, active, in GTQ, on the same ledger account, E10; the sales and the customer locked; each application checked as UC-SAL-009 checks it; E8) with the form `TRANSFERENCIA` into the chosen bank account, dated the pay date, the batch's reference shown and **not claimed**, the amount the sum of its applications and the batch's id |
@@ -54,7 +54,7 @@
 
 **E5: The pay date does not fit** (at Step 5) `SAL_STORE_CREDIT_PAY_DATE_INVALID` (BR-SAL-048): `422` with `params.min` (the latest of the month's 1st and the latest sale date among the batch's lines, ISO) and `params.max` (today in Guatemala, ISO). A period that is missing or closed is E11, as for any receipt.
 
-**E6: The switch is off** (at Step 3) `SAL_STORE_CREDIT_BATCH_OFF` (BR-SAL-048): `409`; it answers before the batch is read.
+**E6: Retired** (slice A3, 2026-12-15; the id is never reused): the batch's switch is removed, so `SAL_STORE_CREDIT_BATCH_OFF` (retired, never reused) is never answered.
 
 **E7: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-SAL-048, BR-SAL-018): a `reference` empty, over 40 characters or with other characters, a `payDate` that is not a date, a missing or malformed `bankAccountId`, a `received` that is not a whole number from 1, an unknown field: `400` with `fieldErrors`.
 
@@ -102,7 +102,7 @@
 
 **Sample Response** `200`, `ETag: "3"`: UC-SAL-052's sample with `status` `APLICADA`, the `reference`, `payDate`, `bankAccountId`, `received`, `appliedBy`, `appliedAt`, each line's `allocated` as paid and `receipts` `[ { "receiptId": "0193…", "number": "REC-2027-000002", "customerId": "0193…", "amount": 173334, "status": "CONTABILIZADO" } ]`.
 
-**Error codes:** `SAL_STORE_CREDIT_BATCH_OFF` (409), `SAL_STORE_CREDIT_STATUS_INVALID` (409), `SAL_STORE_CREDIT_EMITTER_NOT_APPLY` (403), `SAL_STORE_CREDIT_PAY_DATE_INVALID` (422), `SAL_STORE_CREDIT_TOTAL_MISMATCH` (422), `SAL_SALE_NOT_COLLECTABLE` (409), `TRE_REFERENCE_DUPLICATE` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `SAL_STORE_CREDIT_STATUS_INVALID` (409), `SAL_STORE_CREDIT_EMITTER_NOT_APPLY` (403), `SAL_STORE_CREDIT_PAY_DATE_INVALID` (422), `SAL_STORE_CREDIT_TOTAL_MISMATCH` (422), `SAL_SALE_NOT_COLLECTABLE` (409), `TRE_REFERENCE_DUPLICATE` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 

@@ -15,11 +15,11 @@
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-PRL-034, BR-APR-005
+**Rules:** BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-APR-005
 
 **Prototype:** `VISTAS.cartera` L1933-1973. Deliberate differences: the parity table "Cuentas por cobrar".
 
-**Revision 20f** (designed 2026-12-11, BR-PRL-034, BR-CLI-005 as revised): a sale's balance at `asOf` is also less its payroll deductions that count at `asOf` (a deduction counts from the day its run was approved until the day the run's void released it), as a receipt application counts; so the aging at today still equals C-005. The answer's shape does not change. Tested by TC-SAL-047-03.
+**Revision 20f removed** (V270 slice A3, 2026-12-15): a sale's balance at `asOf` is again the sale's total less the receipts and notes that apply at `asOf`; there are no payroll deductions to subtract, so the aging at today equals C-005 as it did before slice 20f.
 
 #### Main Success Scenario (Basic Flow)
 

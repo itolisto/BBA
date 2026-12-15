@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-CLI-001, BR-CLI-005, BR-CLI-013, BR-PRL-034, BR-APR-005
+**Rules:** BR-CLI-001, BR-CLI-005, BR-CLI-013, BR-APR-005
 
 **Prototype:** `VISTAS.clientes` L6982, `VISTAS.aprobacionClientes` L6996. Deliberate differences: rows of "Prototype parity".
 
@@ -66,7 +66,7 @@
 |---|---|---|
 | 1 | System | Asks `CustomerHolds.balances(ids of the page, session permissions)` and `total(...)`; `sales` answers from `customer_balance` only when the permissions hold `sale.read`, else `null`, so `partners` never names `sales`' codes. Each item carries `receivablesBalance`, and the answer `receivablesTotal` |
 | 2 | Web | With a `receivablesTotal` (not `null`): the tile "Cartera abierta" (the total, not a filter) and the column "Saldo"; the "Crédito" cell adds "Disponible Q …" (the limit less the balance) for a credit customer. With `null`: neither, never `0` |
-| 3 | System | **20f** (designed 2026-12-11, BR-CLI-005 as revised, BR-PRL-034): the balance is C-005 less the live payroll deductions of the customer's sales, so "Saldo" and "Disponible" fall when a payroll run that deducts an associate's store credit is approved and rise again when it is voided; the answer's shape does not change (tested under UC-SAL-047, TC-SAL-047-03) |
+| 3 | System | The balance is C-005 (BR-CLI-005): slice 20f's subtraction of live payroll deductions was removed by V270 slice A3 (no payroll run deducts an associate's store credit, BR-SAL-048), so "Saldo" and "Disponible" move only with sales, receipts and notes |
 
 **A4: Segment** (at Step 2) (BR-CLI-013), T-AR
 
