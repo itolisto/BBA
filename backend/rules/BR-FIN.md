@@ -147,3 +147,13 @@ The statements are the formal ones installed by `install()` at L12351, which ove
 | Related / Conflicts | BR-FIN-004, BR-FIN-016, BR-REP-005. Provisional P9 |
 | Last reviewed | 2026-12-12 (slice 18g) |
 
+
+### BR-FIN-018: The actual by dimension
+| Field | Value |
+|---|---|
+| Statement | The journal lines of a fiscal year are read by account × cost centre × business line × month, posted and voided entries alike (BR-FIN-001); a line with no value of a dimension goes to that dimension's unassigned cell. For every account and period the cells sum to `account_period_balance`'s `debit`, `credit`, `closing_debit` and `closing_credit`, the closing lines (BR-JRN-020) kept apart on both sides. No balance is stored per dimension. The account's direction is the caller's (BR-REP-014). |
+| Source | ADR-0029, accepted 2026-12-14 (the actual by dimension: the budget's available figure and its execution report read it); V270 build plan, track T-FIN's list approved 2026-12-14 |
+| Status | Draft |
+| Enforced by | `reporting.fin.DimensionActuals` and `DimensionActualsTest` (BR-FIN-018 cases 1 to 5: the cells against the stored balances through a void, a later-dated reversal and a year close with its void; one cost centre's cells against `FinData.balancesBetween`; another company's lines). It has no use case: it is an aggregate with no endpoint, read by T-BUD's budget (BR-REP-020, to be revised) |
+| Related / Conflicts | BR-FIN-001, BR-FIN-015, BR-FIN-016 (its filters read the same source, the journal lines, through `FinData`, not this class), BR-JRN-013, BR-JRN-019, BR-JRN-020, BR-DIM-002, BR-REP-014, BR-REP-020 |
+| Last reviewed | 2026-12-14 (slice F1-1) |

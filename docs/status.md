@@ -23,7 +23,7 @@ No CLAUDE.md file records what was built.
 
 ## Slices since parity
 
-(none yet)
+- **F1-1** (T-FIN, 2026-12-14): the actual by dimension, `reporting.fin.DimensionActuals` (BR-FIN-018, Draft; no use case, no migration); T-BUD's B1 reads it.
 
 ## History until 0.231.0 (verbatim from the root CLAUDE.md "Phase" paragraph, 2026-12-12)
 

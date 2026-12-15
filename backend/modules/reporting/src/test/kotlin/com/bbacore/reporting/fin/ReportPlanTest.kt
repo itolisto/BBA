@@ -367,6 +367,40 @@ class ReportPlanTest : AbstractApiTest() {
         requests.forEach { (title, ms) -> assertTrue(ms[1] < PLAN_CEILING_MS, "$title: $ms") }
     }
 
+    /**
+     * Slice F1-1 (BR-FIN-018): [DimensionActuals], the journal lines grouped by account, cost centre, business line and month, on
+     * 11a-1's busy tenant: a year of every family, a year of the results (families 4 to 6), one month, and a year of one business
+     * line. Whole requests, warm, min / median / max ms; recorded and not asserted past a second, since no index is proposed here
+     * (the parked `journal_entry_line_result_idx` is T-BUD's, `pending.md`). Written to `build/fin-f1-plans.txt`.
+     */
+    @Test
+    fun `the actual by dimension at three years of a busy tenant`() {
+        val busy = TestTenants.create()
+        val dims = RepVolume.load(busy, YEARS, PER_YEAR, INVOICES)
+        repeat(SMALL_TENANTS) { LedgerSeed.openYear(TestTenants.create(), YEARS.last()) }
+        val line =
+            DimensionFilter(
+                businessLineId = TestTenants.query(busy, "SELECT id FROM business_line ORDER BY code LIMIT 1").single()["id"] as UUID,
+            )
+        val results = setOf("INCOME", "COST", "EXPENSE")
+        val requests =
+            listOf(
+                "the year, every family" to timed(busy) { actuals.cells(2026, 1, 12, null, DimensionFilter.NONE) },
+                "the year, families 4 to 6" to timed(busy) { actuals.cells(2026, 1, 12, results, DimensionFilter.NONE) },
+                "one month, families 4 to 6" to timed(busy) { actuals.cells(2026, 7, 7, results, DimensionFilter.NONE) },
+                "the year, families 4 to 6, one business line" to timed(busy) { actuals.cells(2026, 1, 12, results, line) },
+            )
+        val cells = tenantTransaction.execute(busy) { actuals.cells(2026, 1, 12, results, DimensionFilter.NONE).size }
+        val report =
+            StringBuilder(
+                "-- ${dims.lines} lines, $cells cells of families 4 to 6 in 2026\n-- DimensionActuals.cells, whole requests, warm, $RUNS runs: min / median / max ms\n",
+            )
+        requests.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        File("build").mkdirs()
+        File("build/fin-f1-plans.txt").writeText(report.toString())
+        requests.forEach { (title, ms) -> assertTrue(ms[1] < PLAN_CEILING_MS, "$title: $ms") }
+    }
+
     @Autowired private lateinit var dashboards: DashboardService
 
     @Autowired private lateinit var pendingWork: PendingService
@@ -797,6 +831,8 @@ class ReportPlanTest : AbstractApiTest() {
     @Autowired private lateinit var statements: StatementService
 
     @Autowired private lateinit var ledgerBook: GeneralLedgerBookService
+
+    @Autowired private lateinit var actuals: DimensionActuals
 
     /**
      * Slice 18a (UseCase-FIN.md, "Entities"): the trial balance on any dates and the statements' comparative, on the busy tenant of

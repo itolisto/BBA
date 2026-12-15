@@ -1,7 +1,6 @@
 package com.bbacore.reporting.fin
 
 import com.bbacore.testsupport.TestDimensions
-import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -16,45 +15,6 @@ import java.util.UUID
  */
 class DimensionBooksApiTest : ReportApiTest() {
     private val ytd = arrayOf("from" to "2026-01", "to" to "2026-11")
-
-    private data class Line(
-        val code: String,
-        val debit: Long = 0,
-        val credit: Long = 0,
-        val branch: UUID? = null,
-        val costCenter: UUID? = null,
-        val businessLine: UUID? = null,
-    )
-
-    private fun World.entry(
-        date: String,
-        vararg lines: Line,
-    ): UUID {
-        fun ref(id: UUID?) = id?.let { "\"$it\"" } ?: "null"
-        val body =
-            """{"date":"$date","concept":"Asiento con dimensiones","reference":null,"lines":[""" +
-                lines.joinToString(",") {
-                    """{"accountId":"${id(it.code)}","description":null,"debit":${it.debit},"credit":${it.credit},""" +
-                        """"branchId":${ref(it.branch)},"costCenterId":${ref(it.costCenter)},"businessLineId":${ref(it.businessLine)}}"""
-                } + "]}"
-        val answer =
-            client
-                .post("/api/v1/journal-entries", body, mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
-                .andExpect(status().isCreated)
-                .andReturn()
-                .response.contentAsString
-        return UUID.fromString(JsonPath.read<String>(answer, "$.id"))
-    }
-
-    /** A result line on [line]'s account against cash, carrying [line]'s dimensions on the result side only. */
-    private fun World.result(
-        date: String,
-        line: Line,
-    ): UUID {
-        val amount = line.debit + line.credit
-        val cash = if (line.credit > 0) Line(CASH, debit = amount) else Line(CASH, credit = amount)
-        return entry(date, line, cash)
-    }
 
     /** Two regions, three branches, a cost centre and two business lines, and the lines every test reads. */
     private inner class Org(
