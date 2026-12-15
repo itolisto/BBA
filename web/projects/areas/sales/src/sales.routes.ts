@@ -23,6 +23,7 @@ import { ReceiptFormPage } from './receipts/receipt-form-page';
 import { ReceiptPage } from './receipts/receipt-page';
 import { ReceiptsPage } from './receipts/receipts-page';
 import { InstalmentsPage } from './payroll/instalments-page';
+import { PayrollDeductionsPage } from './store-credit/payroll-deductions-page';
 import { ReceivablesPage } from './receivables/receivables-page';
 import { CustomerStatementPage } from './receivables/statement-page';
 import { AssetSalePage } from './sales/asset-sale-page';
@@ -38,7 +39,7 @@ const canReadStatement = [requirePermission('sale.read'), requirePermission('rec
 const canReadSessions = [requireAnyPermission('cash.read', 'cash.operate')];
 
 // The fixed paths (`nueva`, `activos-fijos`, `cotizaciones`, `cotizaciones/nueva`, `cuentas-por-cobrar`, `estado-de-cuenta`, `cobros`, `cobros/nuevo`,
-// `caja`, `caja/sesiones`, `caja/terminales`, `caja/faltantes`, `punto-de-venta`, `cambios-de-precio`, `facturacion-masiva`, `notas-de-cargo-y-abono`, `notas-de-cargo-y-abono/nueva`, `notas-de-credito-y-debito`, `notas-de-credito-y-debito/nueva`, `notas-de-credito-y-debito/nueva-debito`) before `:id`, `cotizaciones/:id`, `cobros/:id`, `caja/:id`, `notas-de-cargo-y-abono/:id` and `notas-de-credito-y-debito/:id`, so none
+// `caja`, `caja/sesiones`, `caja/terminales`, `caja/faltantes`, `punto-de-venta`, `cambios-de-precio`, `facturacion-masiva`, `cuotas-de-nomina`, `descuentos-por-planilla`, `notas-de-cargo-y-abono`, `notas-de-cargo-y-abono/nueva`, `notas-de-credito-y-debito`, `notas-de-credito-y-debito/nueva`, `notas-de-credito-y-debito/nueva-debito`) before `:id`, `cotizaciones/:id`, `cobros/:id`, `caja/:id`, `notas-de-cargo-y-abono/:id` and `notas-de-credito-y-debito/:id`, so none
 // is read as an id.
 // The sales book (UC-SAL-005) is a book: it lives with the others in the reporting area (`/reportes/libro-de-ventas`).
 export const SALES_ROUTES: Routes = [
@@ -72,6 +73,8 @@ export const SALES_ROUTES: Routes = [
   { path: 'facturacion-masiva/:id', component: BillPage, canActivate: [requirePermission('billing.read')] },
   // Slice 20f (UC-SAL-047, UC-SAL-048): "Cuotas de nómina", the associates' credit sales deducted by payroll.
   { path: 'cuotas-de-nomina', component: InstalmentsPage, canActivate: canRead },
+  // V270 build, slice A1 (UC-SAL-049, UC-CLI-026..033): "Descuentos por planilla" with its tabs (`?vista=`); slice A2 adds the others.
+  { path: 'descuentos-por-planilla', component: PayrollDeductionsPage, canActivate: [requirePermission('store_credit.read')] },
   // Slice 15c (UC-SAL-027..033): the customers' debit and credit notes; the receivables' reading permission lists them.
   { path: 'notas-de-cargo-y-abono', component: CustomerNotesPage, canActivate: canReadReceipts },
   { path: 'notas-de-cargo-y-abono/nueva', component: CustomerNoteFormPage, canActivate: [requirePermission('customer_note.create')] },

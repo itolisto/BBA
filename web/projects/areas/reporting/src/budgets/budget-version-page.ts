@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { FormControl } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import type { BudgetLineAmounts, BudgetVersionResponse } from '@bba/api';
+import type { BudgetDimensionRef, BudgetLineAmounts, BudgetVersionResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
+import { DimApi } from '@bba/api/dim';
 import { RepApi } from '@bba/api/rep';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
@@ -17,6 +18,8 @@ import {
   KeyValueComponent,
   type KeyValueItem,
   MoneyInputComponent,
+  type SelectOption,
+  SelectComponent,
   SpinnerComponent,
   StatusTagComponent,
   StepperComponent,
@@ -32,18 +35,20 @@ import { ReportHeaderComponent } from '../shared/report-header';
 import {
   BUDGET_FAMILIES,
   BUDGET_TONE,
-  type BudgetSection,
+  type BudgetGroup,
+  GROUPS,
   type GridLine,
   type LineProblem,
   MAX_LINES,
   MONTHS,
   REJECT_REASON_LENGTH,
-  SECTIONS,
   budgetable,
+  cellKey,
+  groupOf,
+  groupOfLine,
   lineProblem,
   lockedMonths,
   requestLines,
-  sectionOf,
   sectionTotals,
   spread,
   sum
@@ -51,12 +56,17 @@ import {
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; version: BudgetVersionResponse };
 
-/** One line of the grid: its account, the controls of its annual amount and months, and the original's amounts (BR-REP-017). */
+/** One line of the grid, a cell (BR-REP-014): its account and dimensions, the controls of its annual amount and months, and the original's amounts (BR-REP-017). */
 interface Row {
+  /** `cellKey`: the account and its two optional dimensions. */
+  readonly key: string;
   readonly accountId: string;
   readonly code: string;
   readonly name: string;
-  readonly section: BudgetSection;
+  /** Null is "Sin asignar". */
+  readonly costCenter: BudgetDimensionRef | null;
+  readonly businessLine: BudgetDimensionRef | null;
+  readonly group: BudgetGroup;
   /** The account's own direction as the server answers it; null for a line added on screen until the save answers (UC-REP-011 A3). */
   readonly creditSide: boolean | null;
   readonly annual: FormControl<number | null>;
@@ -71,14 +81,24 @@ interface RowProblem {
 }
 
 const PAGE = 200;
+
+const dimensionOption = (value: BudgetDimensionRef): SelectOption => ({ value: value.id, label: `${value.code} · ${value.name}` });
+
+/** The grid's order inside a group (the server's): account code, then cost centre, then business line, "Sin asignar" last. */
+function compareRows(a: Row, b: Row): number {
+  const empty = (x: BudgetDimensionRef | null, y: BudgetDimensionRef | null) =>
+    x === null || y === null ? Number(x === null) - Number(y === null) : x.code.localeCompare(y.code);
+  return a.code.localeCompare(b.code) || empty(a.costCenter, b.costCenter) || empty(a.businessLine, b.businessLine);
+}
 const MONTH_NUMBERS = Array.from({ length: MONTHS }, (_, index) => index + 1);
 
 /**
  * A budget version's page (UC-REP-011): its header (year, number, status, the version it copies and why, who and when), the grid of
- * its lines by section of the income statement (BR-FIN-004) with the annual amount, the twelve months, each section's totals and the
+ * its lines (cells: account × cost centre × business line, "Sin asignar" when empty, BR-REP-014) by section of the income statement
+ * (BR-FIN-004) or balance family with the annual amount, the twelve months, each section's totals and the
  * original's annual amount beside it when the version is not the original (BR-REP-017), its approval rounds (`bba-stepper`), CSV and
  * print. Its creator with `budget.prepare` edits a draft's grid and saves it whole (UC-REP-013): "Agregar cuenta" offers the active
- * budgetable posting accounts of families 4 to 6 (BR-REP-014), "Repartir en partes iguales" spreads a line's annual amount (December
+ * budgetable posting accounts (BR-REP-014) with an optional cost centre and business line, "Repartir en partes iguales" spreads a line's annual amount (December
  * the rest), and a modification keeps the months whose period is closed (BR-REP-018). A line whose months do not add up to its annual
  * amount is marked and nothing is sent. "Enviar a aprobación" (UC-REP-014) and "Descartar" (UC-REP-023, also for `budget.approve`);
  * "Aprobar" and "Rechazar" with a reason (UC-REP-015, UC-REP-024) for `budget.approve`, shown disabled with the reason to the person
@@ -94,6 +114,7 @@ const MONTH_NUMBERS = Array.from({ length: MONTHS }, (_, index) => index + 1);
     KeyValueComponent,
     ComboboxComponent,
     MoneyInputComponent,
+    SelectComponent,
     StatusTagComponent,
     StepperComponent,
     SpinnerComponent,
@@ -110,6 +131,7 @@ export class BudgetVersionPage {
 
   private readonly api = inject(RepApi);
   private readonly coa = inject(CoaApi);
+  private readonly dim = inject(DimApi);
   private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
@@ -131,6 +153,12 @@ export class BudgetVersionPage {
   /** The accounts "Agregar cuenta" may offer (BR-REP-014), read when the grid is editable. */
   private readonly accounts = signal<ComboOption[] | null>(null);
   protected readonly addControl = new FormControl<string | null>(null);
+  /** The new line's optional dimensions: empty is "Sin asignar" (BR-REP-014). */
+  protected readonly addCenter = new FormControl<string | null>(null);
+  protected readonly addLine = new FormControl<string | null>(null);
+  private readonly dimensions = signal<{ centers: BudgetDimensionRef[]; lines: BudgetDimensionRef[] }>({ centers: [], lines: [] });
+  protected readonly centerOptions = computed<SelectOption[]>(() => this.dimensions().centers.map((value) => dimensionOption(value)));
+  protected readonly lineOptions = computed<SelectOption[]>(() => this.dimensions().lines.map((value) => dimensionOption(value)));
   private generation = 0;
 
   protected readonly version = computed(() => {
@@ -166,8 +194,8 @@ export class BudgetVersionPage {
   protected readonly sections = computed(() => {
     this.edits();
     const rows = this.rows();
-    return SECTIONS.map((section) => {
-      const lines = rows.filter((row) => row.section === section).sort((a, b) => a.code.localeCompare(b.code));
+    return GROUPS.map((section) => {
+      const lines = rows.filter((row) => row.group === section).sort(compareRows);
       return {
         section,
         lines,
@@ -178,10 +206,8 @@ export class BudgetVersionPage {
       };
     }).filter((group) => group.lines.length > 0);
   });
-  protected readonly addOptions = computed(() => {
-    const taken = new Set(this.rows().map((row) => row.accountId));
-    return (this.accounts() ?? []).filter((option) => !taken.has(option.value));
-  });
+  /** An account may have several cells, so every account is offered; a cell already in the grid is refused when added. */
+  protected readonly addOptions = computed(() => this.accounts() ?? []);
   protected readonly accountsLoaded = computed(() => this.accounts() !== null);
 
   protected readonly facts = computed<KeyValueItem[]>(() => {
@@ -267,7 +293,9 @@ export class BudgetVersionPage {
           line.account.id,
           line.account.code,
           line.account.name,
-          line.account.section,
+          line.costCenter ?? null,
+          line.businessLine ?? null,
+          groupOfLine(line.account),
           line.account.creditSide,
           line.annual,
           line.months,
@@ -279,13 +307,16 @@ export class BudgetVersionPage {
     this.dirty.set(false);
     this.edits.update((n) => n + 1);
     if (this.editable() && this.accounts() === null) void this.loadAccounts();
+    if (this.editable()) void this.loadDimensions();
   }
 
   private row(
     accountId: string,
     code: string,
     name: string,
-    section: BudgetSection,
+    costCenter: BudgetDimensionRef | null,
+    businessLine: BudgetDimensionRef | null,
+    group: BudgetGroup,
     creditSide: boolean | null,
     annual: number | null,
     months: readonly (number | null)[],
@@ -293,10 +324,13 @@ export class BudgetVersionPage {
   ): Row {
     const locked = this.locked();
     const row: Row = {
+      key: cellKey(accountId, costCenter?.id ?? null, businessLine?.id ?? null),
       accountId,
       code,
       name,
-      section,
+      costCenter,
+      businessLine,
+      group,
       creditSide,
       annual: new FormControl<number | null>(annual),
       months: MONTH_NUMBERS.map((month) => new FormControl<number | null>(months[month - 1] ?? null)),
@@ -310,16 +344,22 @@ export class BudgetVersionPage {
   private changed(row: Row): void {
     this.dirty.set(true);
     this.conflict.set(false);
-    if (this.problems().has(row.accountId)) {
+    if (this.problems().has(row.key)) {
       const next = new Map(this.problems());
-      next.delete(row.accountId);
+      next.delete(row.key);
       this.problems.set(next);
     }
     this.edits.update((n) => n + 1);
   }
 
   private gridLine(row: Row): GridLine {
-    return { accountId: row.accountId, annual: row.annual.value, months: row.months.map((control) => control.value) };
+    return {
+      accountId: row.accountId,
+      costCenterId: row.costCenter?.id ?? null,
+      businessLineId: row.businessLine?.id ?? null,
+      annual: row.annual.value,
+      months: row.months.map((control) => control.value)
+    };
   }
 
   /** The months a line keeps in a modification (BR-REP-018): its amounts in the closed months. */
@@ -335,13 +375,13 @@ export class BudgetVersionPage {
   /** "Repartir en partes iguales" (BR-REP-014): the annual amount in twelve parts, December the rest; closed months kept. */
   protected spreadRow(row: Row): void {
     const annual = row.annual.value;
-    if (annual === null || annual <= 0) {
-      this.mark(row.accountId, { key: 'reporting.budgetPage.problem.ANNUAL_REQUIRED', params: {} });
+    if (annual === null) {
+      this.mark(row.key, { key: 'reporting.budgetPage.problem.ANNUAL_REQUIRED', params: {} });
       return;
     }
     const months = spread(annual, this.kept(row));
     if (!months) {
-      this.mark(row.accountId, {
+      this.mark(row.key, {
         key: 'reporting.budgetPage.problem.CLOSED_EXCEED',
         params: { annual: formatMoney(annual), kept: formatMoney(sum([...this.kept(row).values()])) }
       });
@@ -358,21 +398,37 @@ export class BudgetVersionPage {
     this.edits.update((n) => n + 1);
   }
 
-  /** "Agregar cuenta": a new line on the account chosen, empty; its months start at 0 in a modification's closed months. */
+  /**
+   * "Agregar cuenta": a new line (cell) on the account chosen and the optional cost centre and business line, empty; its months start
+   * at 0 in a modification's closed months. A cell already in the grid is refused (BR-REP-014).
+   */
   protected addAccount(): void {
     const id = this.addControl.value;
     const option = this.addOptions().find((candidate) => candidate.value === id);
     if (!option || this.rows().length >= MAX_LINES) return;
     const code = option.code ?? '';
+    const center = this.dimensions().centers.find((value) => value.id === this.addCenter.value) ?? null;
+    const line = this.dimensions().lines.find((value) => value.id === this.addLine.value) ?? null;
+    const key = cellKey(option.value, center?.id ?? null, line?.id ?? null);
+    if (this.rows().some((row) => row.key === key)) {
+      this.failure.set({ key: errorKey('REP_BUDGET_CELL_DUPLICATE'), params: {} });
+      return;
+    }
+    this.failure.set(null);
     const months = MONTH_NUMBERS.map((month) => (this.locked().has(month) ? 0 : null));
-    this.rows.update((rows) => [...rows, this.row(option.value, code, option.label, sectionOf(code), null, null, months, null)]);
+    this.rows.update((rows) => [
+      ...rows,
+      this.row(option.value, code, option.label, center, line, groupOf(code), null, null, months, null)
+    ]);
     this.addControl.setValue(null);
+    this.addCenter.setValue(null);
+    this.addLine.setValue(null);
     this.dirty.set(true);
     this.edits.update((n) => n + 1);
   }
 
-  private mark(accountId: string, problem: RowProblem): void {
-    this.problems.set(new Map(this.problems()).set(accountId, problem));
+  private mark(key: string, problem: RowProblem): void {
+    this.problems.set(new Map(this.problems()).set(key, problem));
   }
 
   private problemOf(problem: LineProblem): RowProblem {
@@ -392,7 +448,7 @@ export class BudgetVersionPage {
     // in a modification its closed months stay as they are (BR-REP-018).
     for (const row of this.rows()) {
       const open = row.months.filter((_, index) => !this.locked().has(index + 1));
-      if ((row.annual.value ?? 0) > 0 && open.every((control) => control.value === null)) {
+      if (row.annual.value !== null && open.every((control) => control.value === null)) {
         const months = spread(row.annual.value!, this.kept(row));
         months?.forEach((amount, index) => {
           if (!this.locked().has(index + 1)) row.months[index].setValue(amount);
@@ -402,7 +458,7 @@ export class BudgetVersionPage {
     const problems = new Map<string, RowProblem>();
     for (const row of this.rows()) {
       const problem = lineProblem(this.gridLine(row));
-      if (problem) problems.set(row.accountId, this.problemOf(problem));
+      if (problem) problems.set(row.key, this.problemOf(problem));
     }
     this.problems.set(problems);
     if (problems.size > 0) {
@@ -438,7 +494,17 @@ export class BudgetVersionPage {
     }
     if (typeof params['month'] === 'number') params['month'] = this.t(`month.${params['month']}`);
     const accountId = typeof params['accountId'] === 'string' ? (params['accountId'] as string) : null;
-    if (accountId) this.mark(accountId, { key: errorKey(failure.code), params });
+    if (accountId) {
+      // The cell the server names, or the first line of the account it names (a refusal of an account alone).
+      const named = cellKey(
+        accountId,
+        (params['costCenterId'] as string | undefined) ?? null,
+        (params['businessLineId'] as string | undefined) ?? null
+      );
+      const row =
+        this.rows().find((candidate) => candidate.key === named) ?? this.rows().find((candidate) => candidate.accountId === accountId);
+      if (row) this.mark(row.key, { key: errorKey(failure.code), params });
+    }
     this.failure.set({ key: errorKey(failure.code), params });
   }
 
@@ -532,6 +598,21 @@ export class BudgetVersionPage {
 
   private params(v: BudgetVersionResponse): Record<string, unknown> {
     return { year: v.year, number: v.number };
+  }
+
+  /** The active cost centres and business lines a new line may name; without `dimension.read` the pickers stay empty ("Sin asignar"). */
+  private async loadDimensions(): Promise<void> {
+    if (!this.session.can('dimension.read') || this.dimensions().centers.length + this.dimensions().lines.length > 0) return;
+    const values = async (kind: 'cost-centers' | 'business-lines'): Promise<BudgetDimensionRef[]> => {
+      try {
+        const answer = await firstValueFrom(this.dim.listDimensionValues({ path: { kind }, query: { active: true, size: PAGE } }));
+        return answer.items.map((item) => ({ id: item.id, code: item.code, name: item.name }));
+      } catch {
+        return [];
+      }
+    };
+    const [centers, lines] = await Promise.all([values('cost-centers'), values('business-lines')]);
+    this.dimensions.set({ centers, lines });
   }
 
   /** The accounts a new line may name (BR-REP-014): read page by page, then filtered; without `account.read` the picker is empty. */

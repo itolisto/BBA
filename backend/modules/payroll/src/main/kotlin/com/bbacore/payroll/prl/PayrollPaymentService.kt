@@ -41,7 +41,7 @@ import java.util.UUID
  * the bank account (`BankAccounts.markUsed`, `FOR NO KEY UPDATE`), the bank references (the transfer's, then the cheques' by employee
  * id), then the posting; the void locks the period and the run, voids the entry (`Postings.voidFor` holds the reconciliation,
  * BR-TRE-013), frees the transfer's reference (the cheque numbers stay claimed, BR-TRE-018), then moves the payment and the run. The
- * database proves the payment again for every writer (`V20261214100100__prl_run_flow_v270`).
+ * database proves the payment again for every writer (`V20261214510100__prl_run_flow_v270`).
  *
  * The entry EG never reads the run's entry PL: it debits `SALARIES_PAYABLE` per the branch, cost centre and business line of the run's
  * own lines, for each one's net, and credits the bank with one line for the transfer total and one line for each cheque (BR-TRE-011).

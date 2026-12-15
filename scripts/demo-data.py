@@ -913,13 +913,17 @@ def main():
     # The accountant prepares version 1 with each annual amount in twelve equal parts, and the finance manager approves it
     # (UC-REP-012..015). Then the accountant prepares a modification raising December's messenger services by Q10,000.00, an
     # open month (BR-REP-018 keeps any closed one), and submits it: it waits for the finance manager live (Por atender).
+    # Since V270 (T-BUD B1) a line is a cell: the messenger services' line names a cost centre and a business line, the others stay
+    # "Sin asignar" (BR-REP-014).
     budget = [("411010101", 400000), ("411020105", 100000), ("411020102", 67000), ("511010101", 240000),
               ("612010101", 98400), ("612010121", 17000), ("612010125", 54000)]
     for code, _ in budget:
         admin.patch("/accounts/" + accounts[code], {"budgetable": True})
     v1 = contador.post("/budget-versions", {"year": TODAY.year})
     v1 = contador.call("PUT", "/budget-versions/%s/lines" % v1["id"],
-                       {"lines": [{"accountId": accounts[code], "annual": money(annual), "months": None} for code, annual in budget]},
+                       {"lines": [dict({"accountId": accounts[code], "annual": money(annual)},
+                                       **({"costCenterId": cost_centres["02"], "businessLineId": lines_of_business["05"]}
+                                          if code == "411020105" else {})) for code, annual in budget]},
                        etag=v1["version"])[0]
     v1 = contador.act("/budget-versions/%s/submit" % v1["id"], version=v1["version"])
     v1 = finanzas.act("/budget-versions/%s/approve" % v1["id"], version=v1["version"])
@@ -931,7 +935,12 @@ def main():
         if line["account"]["code"] == "411020105":
             months[11] += money(10000)
             annual += money(10000)
-        raised.append({"accountId": line["account"]["id"], "annual": annual, "months": months})
+        cell = {"accountId": line["account"]["id"], "annual": annual, "months": months}
+        if line["costCenter"]:
+            cell["costCenterId"] = line["costCenter"]["id"]
+        if line["businessLine"]:
+            cell["businessLineId"] = line["businessLine"]["id"]
+        raised.append(cell)
     v2 = contador.call("PUT", "/budget-versions/%s/lines" % v2["id"], {"lines": raised}, etag=v2["version"])[0]
     v2 = contador.act("/budget-versions/%s/submit" % v2["id"], version=v2["version"])
     made["budget"] = ("versión %d %s" % (v1["number"], v1["status"]), "versión %d %s" % (v2["number"], v2["status"]))

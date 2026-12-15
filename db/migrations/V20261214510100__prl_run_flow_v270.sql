@@ -5,7 +5,7 @@
 -- BR-PRL-035 (rev.: a month owes for the closed runs), BR-PRL-036 (benefit runs), BR-PRL-040 (new: the closer is neither the preparer nor the
 -- approver; the payer is none of the preparer, reviewer, approver and closer), BR-APR-001/002/007, BR-JRN-014, BR-JRN-016, BR-TRE-011.
 -- UC-PRL-003, 006, 018, 019, 021..028, 043, 048, 049 and the reads of UC-PRL-050. Source: docs/decisions/lists/v270/T-PRL.md, P1.
--- After V20261214100000 (PAYROLL goes to two approval steps). The registration migration of the orchestrator admits the approval subject's
+-- After V20261214510000 (PAYROLL goes to two approval steps). The registration migration of the orchestrator admits the approval subject's
 -- count, the document PAYROLL_PAYMENT's bank reference kinds and the rest of the shared codes; nothing of them is restated here.
 --
 -- The status of a run is now BORRADOR, EN_REVISION (submitted: a two-step PAYROLL round is OPEN), VALIDADA (the round holds its VALIDATE

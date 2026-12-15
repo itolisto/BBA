@@ -47,9 +47,13 @@
     <div class="budget" data-testid="account-budget">
       <span class="text-overline">{{ 'ledger.card.budget.heading' | translate: { year: b.year } }}</span>
       @if (b.account?.inForce; as inForce) {
-        @if (inForce.annual > 0) {
+        @if (inForce.cells.length > 0) {
           <span class="amount" data-testid="budget-amount">{{
             'ledger.card.budget.amount' | translate: { amount: budgetAmount(inForce.annual), number: inForce.versionNumber }
+          }}</span>
+          <span class="text-secondary" data-testid="budget-cells">{{
+            (inForce.cells.length === 1 ? 'ledger.card.budget.cellsOne' : 'ledger.card.budget.cellsOther')
+              | translate: { count: inForce.cells.length }
           }}</span>
         } @else {
           <span data-testid="budget-none">{{ 'ledger.card.budget.noLine' | translate: { number: inForce.versionNumber } }}</span>

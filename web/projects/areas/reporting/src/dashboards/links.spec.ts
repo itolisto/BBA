@@ -114,6 +114,7 @@ describe('the control centre and the tiles', () => {
     expect(approvalLink('SALE_NOTE')).toEqual({ route: '/ventas/notas-de-credito-y-debito', query: { estado: 'PENDIENTE' } });
     expect(approvalLink('BUDGET')).toEqual({ route: '/reportes/presupuestos', query: { estado: 'EN_APROBACION' } });
     expect(approvalLink('STOCK_ADJUSTMENT')).toEqual({ route: '/inventario/ajustes', query: { estado: 'PENDIENTE' } });
+    expect(approvalLink('STORE_CREDIT_MATRIX')).toEqual({ route: '/ventas/descuentos-por-planilla', query: { vista: 'matriz' } });
     expect(approvalLink('PAYROLL')).toEqual({ route: '/nomina/autorizaciones', query: {} });
     expect(openStatementsLink()).toEqual({ route: '/tesoreria/conciliacion', query: { estado: 'ABIERTO' } });
     expect(periodsLink(2026)).toEqual({ route: '/contabilidad/periodos', query: { anio: '2026' } });

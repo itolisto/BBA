@@ -316,7 +316,7 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 
 - **No withdrawal.** `STORE_CREDIT_MATRIX` is not in `approval_round_withdrawn_ck`. A rejected matrix returns to `BORRADOR`; sending it again opens a new round.
 - **Where it is kept.** The registration migration `V20261214000000__reg_v270_codes` adds the type to the three approval objects. Slice A1's own migration `cli_store_credit_matrix` adds the guard that ties the matrix's status to its round; `approval.api.SubjectType.STORE_CREDIT_MATRIX` mirrors the type and `partners` declares its plan.
-- **Consequences.** The plans screen (UC-APR-001) shows the plan. "Por atender" (UC-REP-004) gains the matrix's line for `store_credit_matrix.approve`. Slice A1 adds the guard, the plan and that line; the registration adds none of them.
+- **Consequences.** The plans screen (UC-APR-001) shows the plan. Slice A1 adds the guard and the plan; the registration adds neither. "Por atender" (UC-REP-004) has no line for the matrix yet: the approved list puts it in the backlog (`docs/decisions/lists/v270/T-AR.md` B6, B-029), and this sentence was corrected to say so on 2026-12-14.
 
 ## Amendment 22 (2026-12-14)
 

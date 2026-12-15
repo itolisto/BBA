@@ -46,7 +46,9 @@
         "original": "Original: Q {{amount}} (versión {{number}})",
         "noLine": "Sin presupuesto para esta cuenta en la versión {{number}}",
         "noBudget": "Sin presupuesto aprobado",
-        "open": "Ver en Presupuestos"
+        "open": "Ver en Presupuestos",
+        "cellsOne": "1 celda",
+        "cellsOther": "{{count}} celdas"
       }
     },
     "chart": {

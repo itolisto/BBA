@@ -1,9 +1,11 @@
-import { type Locator, type Page, expect, test } from '@playwright/test';
-import { today } from './support/api';
+import { type Browser, type Locator, type Page, expect, test } from '@playwright/test';
+import { type EntryJson, today, voidEntry } from './support/api';
 import { BUDGET_ACCOUNTS, CURRENT_YEAR, approvedModification, setBudgetable } from './support/budgets';
 import { amount, bands, share, tableView } from './support/charts';
+import { postIncome } from './support/income';
 import { menuIds, openMenuEntry } from './support/menu';
 import { USERS, signIn } from './support/session';
+import { personPage } from './support/suppliers';
 
 // Slice 18d: the budget against the books (UC-REP-016), the board's tile (UC-REP-005 `budget`) and the budget on the monthly card
 // (UC-REP-007 `budget`, drawn on "Inicio ejecutivo", UC-REP-003). The e2e stack seeds no budget: the administrator marks the budget
@@ -48,19 +50,23 @@ const MONTHS = [
 ];
 
 interface FigureJson {
-  original: number | null;
-  budget: number;
+  authorized: number;
   actual: number;
-  variation: number;
-  variationBp: number | null;
-  favourable: boolean | null;
+  committed: number;
+  available: number;
+  usedBp: number | null;
+  state: string | null;
 }
 interface ExecutionJson {
   year: number;
+  view: string;
   version: { number: number } | null;
   original: { number: number } | null;
-  sections: { key: string; rows: { account: { code: string } | null; range: FigureJson }[]; range: FigureJson }[];
-  result: { range: FigureJson } | null;
+  thresholdPercent: number;
+  metrics: FigureJson & { states: Record<string, number> };
+  groups: { key: string; cellCount: number; original: number | null; figures: FigureJson }[];
+  rows: { month: number | null; account: { code: string }; costCenter: unknown; businessLine: unknown; figures: FigureJson }[];
+  result: { authorized: number; actual: number } | null;
 }
 interface MonthJson {
   month: string;
@@ -76,84 +82,117 @@ async function json<T>(page: Page, path: string): Promise<T> {
   return (await answer.json()) as T;
 }
 
-const judgement = (favourable: boolean | null): string => (favourable === null ? '' : favourable ? 'A favor' : 'En contra');
+const STATE_LABEL: Record<string, string> = {
+  SIN_PRESUPUESTO: 'Sin presupuesto',
+  SOBREGIRADO: 'Sobregirado',
+  SIN_ASIGNACION: 'Sin asignación',
+  AGOTADO: 'Agotado',
+  ALERTA: 'Alerta',
+  DISPONIBLE: 'Disponible'
+};
 
-async function expectFigures(row: Locator, figure: FigureJson, withOriginal: boolean): Promise<void> {
-  if (withOriginal) await expect(row.getByTestId('original').first()).toHaveText(figure.original === null ? '—' : money(figure.original));
-  await expect(row.getByTestId('budget').first()).toHaveText(money(figure.budget));
+async function expectFigures(row: Locator, figure: FigureJson): Promise<void> {
+  await expect(row.getByTestId('authorized').first()).toHaveText(money(figure.authorized));
   await expect(row.getByTestId('actual').first()).toHaveText(money(figure.actual));
-  await expect(row.getByTestId('variation').first()).toHaveText(money(figure.variation));
-  await expect(row.getByTestId('judgement').first()).toHaveText(judgement(figure.favourable));
+  await expect(row.getByTestId('committed').first()).toHaveText(money(figure.committed));
+  await expect(row.getByTestId('available').first()).toHaveText(money(figure.available));
+  await expect(row.getByTestId('state-cell').first()).toHaveText(figure.state ? STATE_LABEL[figure.state] : '');
 }
 
 test('TC-REP-016-01 the report on screen', async ({ page, browser }) => {
   const { inForce, original } = await approvedModification(browser, CURRENT_YEAR, LINES);
   const month = Number(today().slice(5, 7));
+  const query = `year=${CURRENT_YEAR}&fromMonth=1&toMonth=${month}`;
 
   await signIn(page, USERS.finance);
   expect(await menuIds(page)).toContain('budget-execution');
   await openMenuEntry(page, 'budget-execution');
-  await expect(page.getByRole('heading', { name: `Presupuesto y ejecución ${CURRENT_YEAR}`, level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: `Ejecución y alertas ${CURRENT_YEAR}`, level: 1 })).toBeVisible();
   await expect(page.getByTestId('preliminary')).toHaveText('Preliminar');
 
-  // The year and the months are the URL's: January to this month of the current year.
+  // The year, the months and the tab are the URL's; the 18d address still opens the report.
   await page.goto(`/reportes/presupuesto-y-ejecucion?anio=${CURRENT_YEAR}&de=1&a=${month}`);
-  const answer = await json<ExecutionJson>(page, `/api/v1/reports/budget-execution?year=${CURRENT_YEAR}&fromMonth=1&toMonth=${month}`);
-  expect(answer.version?.number).toBe(inForce);
-  expect(answer.original?.number).toBe(original);
+  await expect(page).toHaveURL(/\/reportes\/ejecucion-y-alertas\?/);
+  const groups = await json<ExecutionJson>(page, `/api/v1/reports/budget-execution?${query}&view=GROUPS`);
+  expect(groups.version?.number).toBe(inForce);
+  expect(groups.original?.number).toBe(original);
   await expect(page.getByTestId('version')).toContainText(`Versión ${inForce} en vigor`);
   await expect(page.getByTestId('version')).toContainText(`Original: versión ${original}`);
+  await expect(page.getByTestId('version')).toContainText(`Alerta desde el ${groups.thresholdPercent} % de uso`);
 
-  // The sections with their accounts, "Original" beside "Presupuesto", each figure as the API answers it; "Sin presupuesto" last.
-  const table = page.getByTestId('budget-execution');
-  await expect(table.getByRole('columnheader', { name: 'Original' })).toBeVisible();
-  for (const section of answer.sections) {
-    const body = table.locator(`tbody[data-section="${section.key}"]`);
-    await expect(body.getByTestId('row')).toHaveCount(section.rows.length);
-    for (const row of section.rows) {
-      await expectFigures(body.locator(`tr[data-testid="row"][data-account="${row.account?.code ?? 'unbudgeted'}"]`), row.range, true);
-    }
-    await expectFigures(body.getByTestId('section-total'), section.range, true);
-    await expect(body.getByTestId('row').last()).toHaveAttribute('data-account', 'unbudgeted');
+  // The metrics strip adds up the debit side and counts the cells by state.
+  await expect(page.getByTestId('metric-authorized')).toContainText(money(groups.metrics.authorized));
+  await expect(page.getByTestId('metric-actual')).toContainText(money(groups.metrics.actual));
+  await expect(page.getByTestId('metric-available')).toContainText(money(groups.metrics.available));
+  for (const [state, count] of Object.entries(groups.metrics.states)) {
+    await expect(page.getByTestId('states').locator(`[data-state="${state}"]`)).toHaveText(`${STATE_LABEL[state]} · ${count}`);
   }
-  await expectFigures(table.getByTestId('result'), answer.result!.range, true);
-  // "Sin presupuesto" in italics; the income account's line with its original (version 1's) beside the modification's.
-  await expect(table.locator('tr[data-account="unbudgeted"] th').first()).toHaveCSS('font-style', 'italic');
-  const income = table.locator(`tbody[data-section="NET_SALES"] tr[data-testid="row"][data-account="${BUDGET_ACCOUNTS.income.code}"]`);
-  await expect(income).toContainText(BUDGET_ACCOUNTS.income.code);
-  const expense = answer.sections
-    .find((s) => s.key === 'OPERATING_EXPENSES')!
-    .rows.find((r) => r.account?.code === BUDGET_ACCOUNTS.expense.code)!;
-  // The expense is new in the modification: its original is 0 and its budget the months' share of 3 600.00.
-  expect(expense.range.original).toBe(0);
 
-  // A row opens its months, from the same answer.
-  await income
-    .getByTestId('toggle-months')
-    .getByRole('button', { name: new RegExp(`^Ver los meses de ${BUDGET_ACCOUNTS.income.code} `) })
-    .click();
-  const months = table.locator('tbody[data-section="NET_SALES"] [data-testid="month-row"]');
-  await expect(months).toHaveCount(month);
-  await expect(months.first().locator('th')).toHaveText('Enero');
-  await expect(months.last().locator('th')).toHaveText(MONTHS[month - 1]);
-  await income
-    .getByTestId('toggle-months')
-    .getByRole('button', { name: new RegExp(`^Ocultar los meses de ${BUDGET_ACCOUNTS.income.code} `) })
-    .click();
-  await expect(months).toHaveCount(0);
+  // The groups, each figure as the API answers it, "Original" beside "Autorizado"; the result of the income statement's groups.
+  const table = page.getByTestId('budget-groups');
+  await expect(table.getByRole('columnheader', { name: 'Original' })).toBeVisible();
+  await expect(table.getByTestId('group')).toHaveCount(groups.groups.length);
+  for (const group of groups.groups) {
+    await expectFigures(table.locator(`tr[data-group="${group.key}"]`), group.figures);
+  }
+  await expect(table.getByTestId('result').getByTestId('actual')).toHaveText(money(groups.result!.actual));
 
-  // The CSV of the same year and months.
+  // The CSV of the same year, months and view.
   const download = page.waitForEvent('download');
   await page.getByTestId('csv').getByRole('button').click();
-  expect((await download).suggestedFilename()).toBe(`presupuesto-y-ejecucion-${CURRENT_YEAR}-01-${String(month).padStart(2, '0')}.csv`);
+  expect((await download).suggestedFilename()).toBe(`ejecucion-y-alertas-${CURRENT_YEAR}-groups-01-${String(month).padStart(2, '0')}.csv`);
+
+  // The cells: the income account's line and the expense line, with their centre and line "Sin asignar"; a row filters by account.
+  await page.getByTestId('tab-celdas').click();
+  await expect(page).toHaveURL(/vista=celdas/);
+  const cells = await json<ExecutionJson>(page, `/api/v1/reports/budget-execution?${query}&view=CELLS`);
+  const cellTable = page.getByTestId('budget-cells');
+  await expect(cellTable.getByTestId('cell')).toHaveCount(cells.rows.length);
+  const income = cellTable.locator(`tr[data-testid="cell"][data-account="${BUDGET_ACCOUNTS.income.code}"]`);
+  await expect(income).toContainText(BUDGET_ACCOUNTS.income.code);
+  await expect(income).toContainText('Sin asignar');
+  const row = cells.rows.find((r) => r.account.code === BUDGET_ACCOUNTS.income.code)!;
+  await expectFigures(income, row.figures);
+  await income.getByTestId('filter-by-account').click();
+  await expect(page).toHaveURL(/cuenta=/);
+  await expect(page.getByTestId('filter-account')).toContainText(BUDGET_ACCOUNTS.income.code);
+  await expect(cellTable.getByTestId('cell')).toHaveCount(1);
+  await page.getByTestId('clear-account').getByRole('button').click();
+  await expect(cellTable.getByTestId('cell')).toHaveCount(cells.rows.length);
+
+  // The alerts by month, and the year before beside the year.
+  await page.getByTestId('tab-alertas').click();
+  await expect(page).toHaveURL(/vista=alertas/);
+  const alerts = await json<ExecutionJson>(page, `/api/v1/reports/budget-execution?${query}&view=ALERTS`);
+  if (alerts.rows.length === 0) {
+    await expect(page.getByTestId('empty')).toBeVisible();
+  } else {
+    await expect(page.getByTestId('alert')).toHaveCount(alerts.rows.length);
+  }
+  await page.getByTestId('tab-anterior').click();
+  await expect(page).toHaveURL(/vista=anterior/);
+  await expect(page.getByTestId('budget-history').getByRole('columnheader', { name: `Real ${CURRENT_YEAR - 1}` })).toBeVisible();
+
+  // A group in the address narrows every tab; "Sin asignar" is a value of the centre filter.
+  await page.goto(`/reportes/ejecucion-y-alertas?anio=${CURRENT_YEAR}&de=1&a=${month}&grupo=NET_SALES`);
+  await expect(page.getByTestId('budget-groups').getByTestId('group')).toHaveCount(1);
+  await expect(page.getByTestId('result')).toHaveCount(0);
+  await page.goto(`/reportes/ejecucion-y-alertas?anio=${CURRENT_YEAR}&de=1&a=${month}&vista=celdas&centro=none`);
+  const unassigned = await json<ExecutionJson>(page, `/api/v1/reports/budget-execution?${query}&view=CELLS&costCenterId=none`);
+  await expect(page.getByTestId('budget-cells').getByTestId('cell')).toHaveCount(unassigned.rows.length);
 
   // Print: the company, the year and "PRELIMINAR" in the heading only paper shows; the filters are not on paper.
   await page.emulateMedia({ media: 'print' });
   const head = page.getByTestId('print-head');
   await expect(head).toContainText('Empresa Demo, S.A.');
-  await expect(head).toContainText(`Presupuesto y ejecución ${CURRENT_YEAR}`);
+  await expect(head).toContainText(`Ejecución y alertas ${CURRENT_YEAR}`);
   await expect(head).toContainText('PRELIMINAR');
   await expect(page.getByTestId('from')).toBeHidden();
+  // The tab bar is a control, and a long table is not clipped to its screen box (its sticky header is plain on paper).
+  await expect(page.getByTestId('tab-celdas')).toBeHidden();
+  const wrap = page.getByTestId('budget-cells').locator('.table-wrap');
+  await expect(wrap).toHaveCSS('max-height', 'none');
+  await expect(wrap).toHaveCSS('overflow-y', 'visible');
   await page.emulateMedia({ media: 'screen' });
 
   // Without budget.read (the treasurer reads the books only) the entry is not offered and the address opens the no-access page.
@@ -161,7 +200,7 @@ test('TC-REP-016-01 the report on screen', async ({ page, browser }) => {
   try {
     await signIn(treasurer, USERS.treasury);
     expect(await menuIds(treasurer)).not.toContain('budget-execution');
-    await treasurer.goto('/reportes/presupuesto-y-ejecucion');
+    await treasurer.goto('/reportes/ejecucion-y-alertas');
     await expect(treasurer).toHaveURL(/\/sin-acceso/);
   } finally {
     await treasurer.context().close();
@@ -205,8 +244,22 @@ test('TC-REP-005-08 the budget tile on the board', async ({ page, browser }) => 
   }
 });
 
+// One income entry today gives the year an actual of its own, so that the card draws on a fresh stack (an empty year shows its empty
+// state); the finance manager voids it in `finally` (an entry's author cannot, BR-APR-007).
 test('TC-REP-003-13 the budget on the monthly card', async ({ page, browser }) => {
   await approvedModification(browser, CURRENT_YEAR, LINES);
+  const accountant = await personPage(browser, USERS.contador);
+  const finance = await personPage(browser, USERS.finance);
+  const entries: EntryJson[] = [];
+  try {
+    entries.push(await postIncome(accountant, `e2e presupuesto mensual ${Date.now()}`, [{ branchId: null, cents: 30_000 }]));
+    await monthlyCard(page, browser);
+  } finally {
+    for (const entry of entries) await voidEntry(finance, entry, 'Limpieza de la prueba e2e');
+  }
+});
+
+async function monthlyCard(page: Page, browser: Browser): Promise<void> {
   await signIn(page, USERS.finance);
   await page.goto('/tableros/inicio-ejecutivo');
   const answer = await json<{ months: MonthJson[] }>(page, '/api/v1/reports/monthly-results');
@@ -248,7 +301,7 @@ test('TC-REP-003-13 the budget on the monthly card', async ({ page, browser }) =
   } finally {
     await treasurer.context().close();
   }
-});
+}
 
 /** A text for a regular expression, its special characters escaped. */
 function escape(text: string): string {

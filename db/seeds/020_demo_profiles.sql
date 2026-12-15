@@ -58,7 +58,8 @@
 -- LOG_GER, COMPRAS_AUX, COMPRAS_REV, CAJERO, CONTADOR, FIN_GER and AUDITOR; .create for the same but AUDITOR; .approve for ADMIN,
 -- LOG_GER, FIN_GER and COMPRAS_REV (without stock_cost.read; UC-INV-030..034).
 -- The budget codes (the user's approved 18c list, 2026-12-08; slice 18c): budget.read for ADMIN, CONTADOR, FIN_GER and AUDITOR;
--- budget.prepare for ADMIN and CONTADOR; budget.approve for ADMIN and FIN_GER (UC-REP-010..015, BR-REP-016).
+-- budget.prepare for ADMIN and CONTADOR; budget.approve for ADMIN and FIN_GER (UC-REP-010..015, BR-REP-016); budget.configure for
+-- ADMIN and FIN_GER (V270 T-BUD B1, UC-REP-030).
 -- The cash-flow map code (the user's approved 18e list, 2026-12-08; slice 18e): cash_flow_map.update for ADMIN, CONTADOR and FIN_GER
 -- (UC-TRE-028..031, BR-TRE-017).
 -- The employee record's codes (slice 14b stage 4, the 14-rest list, taken under the user's standing decision of 2026-12-11):
@@ -481,11 +482,13 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('AUDITOR', 'stock_adjustment.read'),
   -- The budget codes (the user's approved 18c list, 2026-12-08; slice 18c stage 1).
   ('ADMIN', 'budget.approve'),
+  ('ADMIN', 'budget.configure'),
   ('ADMIN', 'budget.prepare'),
   ('ADMIN', 'budget.read'),
   ('CONTADOR', 'budget.prepare'),
   ('CONTADOR', 'budget.read'),
   ('FIN_GER', 'budget.approve'),
+  ('FIN_GER', 'budget.configure'),
   ('FIN_GER', 'budget.read'),
   ('AUDITOR', 'budget.read'),
   -- The cash-flow map (the user's approved 18e list, 2026-12-08; slice 18e stage 1): cash_flow_map.update for ADMIN, CONTADOR and
@@ -656,6 +659,22 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'cash_flow_plan.read'),
   ('FIN_GER', 'cash_flow_plan.read'),
   ('FIN_GER', 'cash_flow_plan.update');
+
+-- The store-credit matrix's codes (V270 build, track T-AR slice A1, the user's approved list of 2026-12-14; UC-CLI-026..033, UC-SAL-049):
+-- store_credit_matrix.prepare for ADMIN and COM_GER; store_credit_matrix.approve for ADMIN and FIN_GER (the submitter never approves,
+-- BR-APR-002); store_credit.read for ADMIN, COM_GER, FIN_GER, TESORERIA, CONTADOR, AUDITOR and RRHH. Its own statement.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('ADMIN', 'store_credit_matrix.prepare'),
+  ('ADMIN', 'store_credit_matrix.approve'),
+  ('ADMIN', 'store_credit.read'),
+  ('COM_GER', 'store_credit_matrix.prepare'),
+  ('COM_GER', 'store_credit.read'),
+  ('FIN_GER', 'store_credit_matrix.approve'),
+  ('FIN_GER', 'store_credit.read'),
+  ('TESORERIA', 'store_credit.read'),
+  ('CONTADOR', 'store_credit.read'),
+  ('AUDITOR', 'store_credit.read'),
+  ('RRHH', 'store_credit.read');
 
 -- T-PRL P1 (R-39, V270's flow; PERMISSIONS.md, "Seeded profiles"): the accountant reviews and closes a run; the administrator holds both.
 -- Its own statement, so that earlier slices' lines stay as they were.

@@ -35,9 +35,9 @@
 
 **E2: Not in approval** (at Step 3) `REP_BUDGET_STATUS_INVALID` (BR-REP-015): `409` with `params.status`.
 
-**E3: A past year** (at Step 3) `REP_BUDGET_YEAR_INVALID` (BR-REP-015): `422` with `params.year`; the approver rejects it (UC-REP-024) so the creator can discard it.
+**E3: A year out of range** (at Step 3) `REP_BUDGET_YEAR_INVALID` (BR-REP-015): `422` with `params.year`, `params.min`, `params.max`; the approver rejects it (UC-REP-024) so the creator can discard it.
 
-**E4: A closed month changed** (at Step 4) `REP_BUDGET_PAST_MONTH_CHANGED` (BR-REP-018): a period closed since the submission and the version differs there: `422` with `params.accountId`, `params.month`; the approver rejects it (UC-REP-024) for its preparer to correct.
+**E4: A closed month changed** (at Step 4) `REP_BUDGET_PAST_MONTH_CHANGED` (BR-REP-018): for the current or a later year, a period closed since the submission and the version differs there: `422` with `params.accountId`, `params.month`; the approver rejects it (UC-REP-024) for its preparer to correct.
 
 **E5: Stale or missing version, not found** [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`: `412`; `428`; `404`.
 
@@ -60,7 +60,7 @@
 | TC-REP-015-01 | Approve as another user on screen | A version in approval submitted by `admin@`, who holds both `budget.prepare` and `budget.approve` (prepared by the spec; `contador@` holds no `budget.approve` and sees no button, step 4 of UC-REP-011) | As `admin@`: the actions disabled with the reason; as `finanzas@` (budget.approve), from "Por atender": "Aprobar", confirms | The version shows "Aprobada" and is the year's version in force | The spec prepares its own version of the next year; an approved version is never deleted, so it stays approved on the spec's stack, which no other spec reads | e2e |
 | TC-REP-015-02 | Segregation (BR-APR-002) | A version submitted by U, who also holds `budget.approve`; ADMIN U | Approve as U | `422 APR_SEGREGATION_OF_DUTIES` `role` `SUBMITTER` | | api |
 | TC-REP-015-03 | The first approval and a replacement | Version 1 in approval; then version 2 copying it | Approve 1 as A; create, change, submit 2; approve 2 as A | 1 `APROBADA`; then 1 `REEMPLAZADA`, 2 `APROBADA` | The round `APPROVED` with `stepCount` 1; `audit_event`s; UC-REP-010's `inForce` 2, `original` 1 | api |
-| TC-REP-015-04 | Refusals | A draft; a version of a past year in approval (fixture); a modification whose February closed after its submission | Approve each | `409 REP_BUDGET_STATUS_INVALID`; `422 REP_BUDGET_YEAR_INVALID`; `422 REP_BUDGET_PAST_MONTH_CHANGED` `month` 2 | The two in approval are then rejected with `200` (UC-REP-024) | api |
+| TC-REP-015-04 | Refusals | A draft; a version of a year out of range in approval (fixture); a modification whose February closed after its submission | Approve each | `409 REP_BUDGET_STATUS_INVALID`; `422 REP_BUDGET_YEAR_INVALID`; `422 REP_BUDGET_PAST_MONTH_CHANGED` `month` 2 | The two in approval are then rejected with `200` (UC-REP-024) | api |
 | TC-REP-015-05 | Concurrency, permission and tenant | | A stale `If-Match`; none; a user without `budget.approve`; another company's id | `412`; `428`; `403`; `404` | | api |
 | TC-REP-015-06 | The status tied to the round, and the engine's `BUDGET` breaks, as the owner role (ADR-0017, amendment 7) | Versions in each state with their rounds | As `bba_owner`: a `BUDGET` round with `step_count` 2; a `VALIDATE` step on a `BUDGET` round; a `WITHDRAW` of one; a version set `EN_APROBACION` naming no round, a round not `OPEN`, another version's round, or a round another user submitted; `APROBADA` while its round is `OPEN`; `BORRADOR` from `EN_APROBACION` while the round is not `REJECTED`; `REEMPLAZADA` with no newer version of the year `APROBADA` at commit | Each refused | Every transition UC-REP-014 and UC-REP-015 make passes | api |
 

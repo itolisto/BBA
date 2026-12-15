@@ -56,6 +56,13 @@ enum class SubjectType(
     BUDGET(setOf(1)),
 
     /**
+     * A version of the store-credit instalment matrix: one step, approved or rejected by a holder of `store_credit_matrix.approve`
+     * other than its creator, who submits it (BR-CLI-020, ADR-0017, amendment of T-AR, V270 build; registered by the registration
+     * migration).
+     */
+    STORE_CREDIT_MATRIX(setOf(1)),
+
+    /**
      * A stock adjustment: approved or rejected in one step by another holder of `stock_adjustment.approve` (BR-INV-030, ADR-0017
      * amendment 8, slice 17-adj).
      */

@@ -5,7 +5,7 @@
 -- a live settlement nets it), BR-PRL-030/040 (the advance follows P1's flow without CERRADA), BR-COA-007 (rev.: the advance role, seed 070).
 -- UC-PRL-003, 006, 017 (rev.), 026, 029, 047, 049, 050. Source: docs/decisions/lists/v270/T-PRL.md, P2; user decision D-1 (the advance role names
 -- the new provisional account 112040113, seeds/070_demo_system_accounts.sql).
--- After V20261214100100 (P1), whose text of every object restated here is the starting point. The registration migration of the
+-- After V20261214510100 (P1), whose text of every object restated here is the starting point. The registration migration of the
 -- orchestrator (V20261214000000) already admits the roles PAYROLL_ADVANCES, PAYROLL_COMMISSIONS, EMPLOYEE_LOANS and
 -- ASSOCIATION_FEES_PAYABLE; nothing of the ledger's, the approval's or the bank reference's checks is restated here.
 --
@@ -192,7 +192,7 @@ GRANT EXECUTE ON FUNCTION payroll_run_advance_tie(uuid, text, text, text, uuid, 
 -- closer neither preparer nor approver, with the entry) are new; a return to BORRADOR leaves from EN_REVISION or VALIDADA with the round
 -- REJECTED and the review cleared; a void leaves from APROBADA (no entry) or CERRADA (the entry stays, its closer is not the voider);
 -- payment and its void move between CERRADA and PAGADA. Every clause of the earlier text is kept.
--- (This text is P1's, V20261214100100, with these moves of P2.) An ANTICIPO sits on a Q1 period and carries no validation stamp, so every
+-- (This text is P1's, V20261214510100, with these moves of P2.) An ANTICIPO sits on a Q1 period and carries no validation stamp, so every
 -- clause that reads its period's validation is skipped for it; it is never CERRADA, it is paid from APROBADA (APROBADA to PAGADA) and its
 -- payment's void returns it to APROBADA, refused while a live settlement nets it; it cannot be prepared once a live settlement of its month
 -- exists; a settlement is tied to its advance by payroll_run_advance_tie at insert, recomputation and submission; advance_run_id never changes.
@@ -476,7 +476,7 @@ BEGIN
 END
 $$;
 
--- payroll_period_reopen_guard, restated whole from V20261214100100__prl_run_flow_v270 (P1, its newest text): an advance reads no novelty, so
+-- payroll_period_reopen_guard, restated whole from V20261214510100__prl_run_flow_v270 (P1, its newest text): an advance reads no novelty, so
 -- it does not hold its period's validation shut.
 CREATE OR REPLACE FUNCTION payroll_period_reopen_guard() RETURNS trigger
 LANGUAGE plpgsql
@@ -494,7 +494,7 @@ BEGIN
 END
 $$;
 
--- payroll_run_entry_agrees, restated whole from V20261214100100__prl_run_flow_v270 (P1, its newest text): an ANTICIPO never has a run entry
+-- payroll_run_entry_agrees, restated whole from V20261214510100__prl_run_flow_v270 (P1, its newest text): an ANTICIPO never has a run entry
 -- (its EG is its payment's), whatever its status; every other clause, and the 20f block, are P1's. T-AR A3 restates it after this.
 CREATE OR REPLACE FUNCTION payroll_run_entry_agrees(p_tenant uuid, p_run uuid) RETURNS void
 LANGUAGE plpgsql
@@ -576,7 +576,7 @@ $$;
 
 -- ---- the payment ---------------------------------------------------------------------------------------------------------------------
 
--- payroll_payment_guard, restated whole from V20261214100100__prl_run_flow_v270 (P1, its newest text). Moves of P2: the run is CERRADA, or
+-- payroll_payment_guard, restated whole from V20261214510100__prl_run_flow_v270 (P1, its newest text). Moves of P2: the run is CERRADA, or
 -- APROBADA of kind ANTICIPO; an advance is paid whole by transfer (no cheque) and every one of its employees needs verified bank details; the
 -- payer bar is P1's (the advance's closer is null, so it reads the preparer, reviewer and approver only).
 CREATE OR REPLACE FUNCTION payroll_payment_guard() RETURNS trigger
@@ -661,7 +661,7 @@ BEGIN
 END
 $$;
 
--- payroll_payment_cheque_guard, restated whole from V20261214100100__prl_run_flow_v270 (P1, its only text): the payment of an ANTICIPO takes
+-- payroll_payment_cheque_guard, restated whole from V20261214510100__prl_run_flow_v270 (P1, its only text): the payment of an ANTICIPO takes
 -- no cheque. A cheque is written with its payment (still PAGADO, of a run that has the employee, who is paid by cheque) and never changed.
 CREATE OR REPLACE FUNCTION payroll_payment_cheque_guard() RETURNS trigger
 LANGUAGE plpgsql
@@ -693,7 +693,7 @@ BEGIN
 END
 $$;
 
--- payroll_payment_cheques_agree, restated whole from V20261214100100__prl_run_flow_v270 (P1, its only text). The payment's split against its
+-- payroll_payment_cheques_agree, restated whole from V20261214510100__prl_run_flow_v270 (P1, its only text). The payment's split against its
 -- cheques (BR-PRL-033), at commit, once per payment: amount = transfer_amount + the cheques; each cheque is its employee's net on the run
 -- (the gross concepts, the advance included, less the worker's IGSS, the ISR, the store deductions and the advance netted, as the payment's
 -- entry debits them); every employee of the run paid by cheque with a net has his cheque, except on an advance, which has none and takes
@@ -739,7 +739,7 @@ BEGIN
 END
 $$;
 
--- payroll_payment_agrees, restated whole from V20261214100100__prl_run_flow_v270 (P1, its newest text): the net per line and centre counts an
+-- payroll_payment_agrees, restated whole from V20261214510100__prl_run_flow_v270 (P1, its newest text): the net per line and centre counts an
 -- advance's ANTICIPO as an earning and the settlement's ANTICIPO_APLICADO as a deduction; an advance's payment is whole by transfer, so its
 -- bank credit is the one line of the transfer total. Every other proof (the entry's own EG, the run's side) is P1's.
 CREATE OR REPLACE FUNCTION payroll_payment_agrees(p_tenant uuid, p_payment uuid) RETURNS void

@@ -233,29 +233,42 @@ internal class BudgetController(
     // ---- parsing ------------------------------------------------------------------------------------------------------------------
 
     /**
-     * UC-REP-013 E6: at most 1 000 lines (`lines` `OUT_OF_RANGE`), each with an account once (`NOT_UNIQUE`), an annual amount above 0
-     * (`OUT_OF_RANGE`) and, when sent, twelve months (`INVALID_FORMAT` otherwise) of 0 or more (`lines[n].months[m]` `OUT_OF_RANGE`).
+     * UC-REP-013 E10, E6, E8: at most 2 000 lines (`REP_BUDGET_TOO_MANY_LINES`); each with an account, a cost centre and a business
+     * line (the last two optional), and `annual` (an integer within ±12 × 30 000 000 000) or `months` (twelve integers within
+     * ±30 000 000 000) or both (`OUT_OF_RANGE`, `INVALID_FORMAT`, `REQUIRED`); a cell twice is `REP_BUDGET_CELL_DUPLICATE`.
      */
     private fun parseLines(body: JsonNode?): List<BudgetLineCommand> {
+        val raw = body?.get(LINES)
+        if (raw != null && raw.isArray && raw.size() > MAX_LINES) {
+            throw ApiException(RepErrorCode.REP_BUDGET_TOO_MANY_LINES, mapOf("max" to MAX_LINES))
+        }
         val fields = JsonBody.of(body, LINES)
         val extra = mutableListOf<FieldError>()
-        val raw = body?.get(LINES)
-        val items =
-            if (raw != null && raw.isArray && raw.size() > MAX_LINES) {
-                extra += FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0, "max" to MAX_LINES))
-                null
-            } else {
-                fields.objects(LINES, MAX_LINES, ACCOUNT_ID, ANNUAL, MONTHS)
-            }
-        val seen = mutableSetOf<UUID>()
+        val items = fields.objects(LINES, MAX_LINES, ACCOUNT_ID, COST_CENTER_ID, BUSINESS_LINE_ID, ANNUAL, MONTHS)
         val parsed =
             items?.mapIndexed { index, line ->
                 val path = "$LINES[$index]"
                 val account = line.uuid(ACCOUNT_ID)
-                if (account != null && !seen.add(account)) extra += FieldError("$path.$ACCOUNT_ID", FieldErrorCode.NOT_UNIQUE)
-                val annual = line.integer(ANNUAL, 1, MAX_AMOUNT)
-                val months = months(raw?.get(index)?.get(MONTHS), "$path.$MONTHS", extra)
-                if (account != null && annual != null && months != INVALID) BudgetLineCommand(account, annual, months) else null
+                val costCenter = line.optionalUuid(COST_CENTER_ID)
+                val businessLine = line.optionalUuid(BUSINESS_LINE_ID)
+                val node = raw?.get(index)
+                val annual = annual(node?.get(ANNUAL), "$path.$ANNUAL", extra)
+                val months = months(node?.get(MONTHS), "$path.$MONTHS", extra)
+                if (annual == null && months == null && node?.get(ANNUAL).let { it == null || it.isNull }) {
+                    extra += FieldError("$path.$MONTHS", FieldErrorCode.REQUIRED)
+                }
+                if (months == null && annual != null && annual != INVALID_AMOUNT) {
+                    // The annual-only split: December takes the rest, so it must stay within the month's bound too.
+                    val split = BudgetAmounts.equalParts(annual).months
+                    if (split.any { it !in -BudgetAmounts.MAX_MONTH..BudgetAmounts.MAX_MONTH }) {
+                        extra += FieldError("$path.$ANNUAL", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to -MAX_ANNUAL, "max" to MAX_ANNUAL))
+                    }
+                }
+                if (account != null && annual != INVALID_AMOUNT && months != INVALID) {
+                    BudgetLineCommand(BudgetCell(account, costCenter, businessLine), annual, months)
+                } else {
+                    null
+                }
             }
         try {
             fields.validate()
@@ -263,10 +276,42 @@ internal class BudgetController(
             throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
         }
         if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
-        return checkNotNull(parsed).map { checkNotNull(it) }
+        val commands = checkNotNull(parsed).map { checkNotNull(it) }
+        val seen = mutableSetOf<BudgetCell>()
+        commands.forEach { line ->
+            if (!seen.add(line.cell)) {
+                throw ApiException(
+                    RepErrorCode.REP_BUDGET_CELL_DUPLICATE,
+                    mapOf(
+                        "accountId" to line.cell.accountId.toString(),
+                        "costCenterId" to line.cell.costCenterId?.toString(),
+                        "businessLineId" to line.cell.businessLineId?.toString(),
+                    ),
+                )
+            }
+        }
+        return commands
     }
 
-    /** Absent or `null`: null (equal parts). Not an array of twelve: [INVALID] with `INVALID_FORMAT`; a month not an integer ≥ 0. */
+    /** Absent or `null`: null. Not an integer within ±[MAX_ANNUAL]: [INVALID_AMOUNT] with its field error. */
+    private fun annual(
+        value: JsonNode?,
+        path: String,
+        extra: MutableList<FieldError>,
+    ): Long? {
+        if (value == null || value.isNull) return null
+        if (!value.isIntegralNumber || !value.canConvertToLong()) {
+            extra += FieldError(path, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "integer"))
+            return INVALID_AMOUNT
+        }
+        if (value.longValue() !in -MAX_ANNUAL..MAX_ANNUAL) {
+            extra += FieldError(path, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to -MAX_ANNUAL, "max" to MAX_ANNUAL))
+            return INVALID_AMOUNT
+        }
+        return value.longValue()
+    }
+
+    /** Absent or `null`: null. Not an array of twelve: [INVALID] with `INVALID_FORMAT`; a month not an integer within ±30 000 000 000. */
     private fun months(
         value: JsonNode?,
         path: String,
@@ -286,8 +331,13 @@ internal class BudgetController(
                         valid = false
                         0L
                     }
-                    month.longValue() !in 0..MAX_AMOUNT -> {
-                        extra += FieldError("$path[$m]", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0, "max" to MAX_AMOUNT))
+                    month.longValue() !in -BudgetAmounts.MAX_MONTH..BudgetAmounts.MAX_MONTH -> {
+                        extra +=
+                            FieldError(
+                                "$path[$m]",
+                                FieldErrorCode.OUT_OF_RANGE,
+                                mapOf("min" to -BudgetAmounts.MAX_MONTH, "max" to BudgetAmounts.MAX_MONTH),
+                            )
                         valid = false
                         0L
                     }
@@ -321,6 +371,8 @@ internal class BudgetController(
         const val REASON = "reason"
         const val LINES = "lines"
         const val ANNUAL = "annual"
+        const val COST_CENTER_ID = "costCenterId"
+        const val BUSINESS_LINE_ID = "businessLineId"
         const val MONTHS = "months"
         const val MIN_YEAR = 1L
         const val MAX_YEAR = 9999L
@@ -329,10 +381,13 @@ internal class BudgetController(
 
         /** UC-REP-024 E3: a rejection's reason, 5 to 500 characters (the engine's bound, `Approvals.reject`). */
         const val MAX_REJECT_REASON = 500
-        const val MAX_LINES = 1000
+        const val MAX_LINES = 2000
 
-        /** The database's bound on a line's annual amount (`budget_line_annual_ck`). */
-        const val MAX_AMOUNT = 100_000_000_000_000L
+        /** A line sent with its annual amount only: twelve months of at most the month's bound. */
+        const val MAX_ANNUAL = BudgetAmounts.MAX_MONTH * BudgetAmounts.MONTHS
+
+        /** An annual amount refused (its error already collected). */
+        const val INVALID_AMOUNT = Long.MIN_VALUE
         val YEAR_FORMAT = Regex("^[0-9]{4}$")
 
         /** A months array refused (its errors already collected). */

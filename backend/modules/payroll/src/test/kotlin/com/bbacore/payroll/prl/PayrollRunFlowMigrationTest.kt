@@ -8,7 +8,7 @@ import java.sql.Connection
 import java.util.UUID
 
 /**
- * TC-PRL-049-10: T-PRL P1's migration `V20261214100100__prl_run_flow_v270` moves the runs the one-step approval posted to the new flow:
+ * TC-PRL-049-10: T-PRL P1's migration `V20261214510100__prl_run_flow_v270` moves the runs the one-step approval posted to the new flow:
  * an APROBADA run that holds its entry becomes CERRADA with its closer and time taken from its approver (the entry is the same, no
  * second one is written), the PAGADA and ANULADA runs that hold an entry get the same stamps, a draft or a discarded run is left
  * alone, and each payment gets its transfer split and the run's number as its reference. The migration refuses to run while a run is
@@ -163,7 +163,7 @@ class PayrollRunFlowMigrationTest {
         }
 
     private companion object {
-        /** The migration before T-PRL P1's two: the approval's two steps, then the run's flow. */
-        const val BEFORE = "20261214100000"
+        /** The migration before T-PRL P1's run flow: the approval's two steps (V20261214510000) are applied, the run's flow (V20261214510100) is not. */
+        const val BEFORE = "20261214510000"
     }
 }

@@ -166,6 +166,16 @@ main .form-stack .form-row:not(bba-card .form-row) {
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
 }
+// A long table that keeps its column headers in view (`bba-table` with `stickyHead`): the wrapper scrolls vertically too.
+.table-wrap.sticky-head {
+  max-height: 70vh;
+  overflow-y: auto;
+  .data-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+  }
+}
 .data-table {
   width: 100%;
   border-collapse: collapse;

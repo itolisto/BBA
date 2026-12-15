@@ -979,7 +979,7 @@
             "type" : "array"
           },
           "subjectType" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "PAYROLL_CHANGE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE" ],
             "type" : "string"
           },
           "submitPermissions" : {
@@ -1010,7 +1010,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "PAYROLL_CHANGE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE" ],
             "type" : "string"
           }
         },
@@ -3350,16 +3350,23 @@
         "type" : "object"
       },
       "BudgetAccountInForce" : {
-        "description" : "UC-REP-010: one account's annual amount and months in the version in force",
+        "description" : "UC-REP-010: one account's amount in the version in force: the sum of its cells, and each cell",
         "properties" : {
           "annual" : {
-            "description" : "Cents",
+            "description" : "Cents, the sum of the cells",
             "format" : "int64",
             "type" : "integer"
           },
+          "cells" : {
+            "description" : "The account's cells by cost centre and business line code, \"Sin asignar\" last",
+            "items" : {
+              "$ref" : "#/components/schemas/BudgetCellInForce"
+            },
+            "type" : "array"
+          },
           "months" : {
             "items" : {
-              "description" : "Cents, January to December",
+              "description" : "Cents, January to December, the sum of the cells",
               "format" : "int64",
               "type" : "integer"
             },
@@ -3372,7 +3379,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "annual", "months", "versionNumber" ],
+        "required" : [ "annual", "cells", "months", "versionNumber" ],
         "type" : "object"
       },
       "BudgetAccountOriginal" : {
@@ -3391,15 +3398,64 @@
         "required" : [ "annual", "versionNumber" ],
         "type" : "object"
       },
+      "BudgetCellInForce" : {
+        "description" : "UC-REP-010: one cell of an account in the version in force",
+        "properties" : {
+          "annual" : {
+            "description" : "Cents, the sum of the months",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "months" : {
+            "items" : {
+              "description" : "Cents, January to December",
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "maxItems" : 12,
+            "minItems" : 12,
+            "type" : "array"
+          }
+        },
+        "required" : [ "annual", "months" ],
+        "type" : "object"
+      },
+      "BudgetDimensionRef" : {
+        "description" : "A cost centre or a business line named by id, code and name",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
       "BudgetExecutionAccount" : {
         "description" : "UC-REP-016: a row's account",
         "properties" : {
           "code" : {
             "type" : "string"
-          },
-          "creditSide" : {
-            "description" : "The account's own direction (BR-FIN-004): true on the credit side, false on the debit side (a contra account, a cost, an expense, a financial expense); its figures are in this direction",
-            "type" : "boolean"
           },
           "id" : {
             "format" : "uuid",
@@ -3413,77 +3469,41 @@
             "type" : "string"
           }
         },
-        "required" : [ "code", "creditSide", "id", "name", "status" ],
+        "required" : [ "code", "id", "name", "status" ],
         "type" : "object"
       },
-      "BudgetExecutionFigure" : {
-        "description" : "UC-REP-016: one figure of the budget against the actual, in cents in its row's direction (BR-REP-020)",
+      "BudgetExecutionGroup" : {
+        "description" : "UC-REP-016: a group of BR-REP-028 with its figures in the group's direction",
         "properties" : {
-          "actual" : {
-            "description" : "The books' movement, from the stored balances",
-            "format" : "int64",
+          "cellCount" : {
+            "description" : "How many cells of the group are in the answer",
+            "format" : "int32",
             "type" : "integer"
           },
-          "budget" : {
-            "description" : "The version in force's amount; 0 without one",
-            "format" : "int64",
-            "type" : "integer"
+          "creditSide" : {
+            "type" : "boolean"
           },
-          "favourable" : {
-            "description" : "Null on a \"Sin presupuesto\" row and while the year has no approved version",
-            "type" : [ "boolean", "null" ]
+          "figures" : {
+            "$ref" : "#/components/schemas/BudgetFigures"
           },
-          "original" : {
-            "description" : "The original version's amount; null when the version in force is the original or there is none",
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "variation" : {
-            "description" : "actual - budget",
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "variationBp" : {
-            "description" : "variation in basis points of |budget|, half away from zero; null when budget is 0",
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          }
-        },
-        "required" : [ "actual", "budget", "variation" ],
-        "type" : "object"
-      },
-      "BudgetExecutionMonth" : {
-        "description" : "UC-REP-016: a month's figure",
-        "properties" : {
-          "actual" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "budget" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "favourable" : {
-            "type" : [ "boolean", "null" ]
-          },
-          "month" : {
-            "description" : "YYYY-MM",
+          "key" : {
+            "enum" : [ "NET_SALES", "COST_OF_SALES", "OPERATING_EXPENSES", "OTHER_INCOME", "FINANCIAL_ITEMS", "ASSET", "LIABILITY", "EQUITY" ],
             "type" : "string"
           },
           "original" : {
+            "description" : "The original version's amount of the range; null when there is no separate original",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
-          "variation" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "variationBp" : {
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
+          "previous" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetPrevious"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
-        "required" : [ "actual", "budget", "month", "variation" ],
+        "required" : [ "cellCount", "creditSide", "figures", "key" ],
         "type" : "object"
       },
       "BudgetExecutionResponse" : {
@@ -3492,6 +3512,16 @@
           "fromMonth" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "groups" : {
+            "description" : "Every view answers its groups",
+            "items" : {
+              "$ref" : "#/components/schemas/BudgetExecutionGroup"
+            },
+            "type" : "array"
+          },
+          "metrics" : {
+            "$ref" : "#/components/schemas/BudgetMetrics"
           },
           "original" : {
             "oneOf" : [ {
@@ -3511,11 +3541,17 @@
               "type" : "null"
             } ]
           },
-          "sections" : {
+          "rows" : {
+            "description" : "Empty in the view GROUPS",
             "items" : {
-              "$ref" : "#/components/schemas/BudgetExecutionSection"
+              "$ref" : "#/components/schemas/BudgetExecutionRow"
             },
             "type" : "array"
+          },
+          "thresholdPercent" : {
+            "description" : "The year's warning threshold (BR-REP-029)",
+            "format" : "int32",
+            "type" : "integer"
           },
           "toMonth" : {
             "format" : "int32",
@@ -3528,77 +3564,82 @@
               "type" : "null"
             } ]
           },
+          "view" : {
+            "enum" : [ "GROUPS", "CELLS", "ALERTS", "HISTORY" ],
+            "type" : "string"
+          },
           "year" : {
             "format" : "int32",
             "type" : "integer"
           }
         },
-        "required" : [ "fromMonth", "preliminary", "sections", "toMonth", "year" ],
+        "required" : [ "fromMonth", "groups", "metrics", "preliminary", "rows", "thresholdPercent", "toMonth", "view", "year" ],
         "type" : "object"
       },
       "BudgetExecutionResult" : {
-        "description" : "UC-REP-016: RESULT_BEFORE_TAX month by month and over the range",
+        "description" : "UC-REP-016: RESULT_BEFORE_TAX of the budget and of the books over the range (the five income statement groups)",
         "properties" : {
-          "months" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetExecutionMonth"
-            },
-            "type" : "array"
+          "actual" : {
+            "format" : "int64",
+            "type" : "integer"
           },
-          "range" : {
-            "$ref" : "#/components/schemas/BudgetExecutionFigure"
+          "authorized" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         },
-        "required" : [ "months", "range" ],
+        "required" : [ "actual", "authorized" ],
         "type" : "object"
       },
       "BudgetExecutionRow" : {
-        "description" : "UC-REP-016: an account's row, or \"Sin presupuesto\" when `account` is null",
+        "description" : "UC-REP-016: one cell (account x cost centre x business line), or one cell and month in the view ALERTS",
         "properties" : {
           "account" : {
+            "$ref" : "#/components/schemas/BudgetExecutionAccount"
+          },
+          "businessLine" : {
             "oneOf" : [ {
-              "$ref" : "#/components/schemas/BudgetExecutionAccount"
+              "$ref" : "#/components/schemas/BudgetDimensionRef"
             }, {
               "type" : "null"
             } ]
           },
-          "months" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetExecutionMonth"
-            },
-            "type" : "array"
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
           },
-          "range" : {
-            "$ref" : "#/components/schemas/BudgetExecutionFigure"
-          }
-        },
-        "required" : [ "months", "range" ],
-        "type" : "object"
-      },
-      "BudgetExecutionSection" : {
-        "description" : "UC-REP-016: a section of BR-FIN-004 with its rows and its figures",
-        "properties" : {
-          "key" : {
-            "enum" : [ "NET_SALES", "COST_OF_SALES", "OPERATING_EXPENSES", "OTHER_INCOME", "FINANCIAL_ITEMS" ],
+          "creditSide" : {
+            "description" : "The account's own direction (BR-REP-014)",
+            "type" : "boolean"
+          },
+          "figures" : {
+            "$ref" : "#/components/schemas/BudgetFigures"
+          },
+          "group" : {
             "type" : "string"
           },
-          "months" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetExecutionMonth"
-            },
-            "type" : "array"
+          "month" : {
+            "description" : "1..12, only in the view ALERTS",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
           },
-          "range" : {
-            "$ref" : "#/components/schemas/BudgetExecutionFigure"
+          "original" : {
+            "description" : "The original version's amount of the range; null when there is no separate original",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           },
-          "rows" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetExecutionRow"
-            },
-            "type" : "array"
+          "previous" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetPrevious"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
-        "required" : [ "key", "months", "range", "rows" ],
+        "required" : [ "account", "creditSide", "figures", "group" ],
         "type" : "object"
       },
       "BudgetExecutionVersion" : {
@@ -3619,6 +3660,43 @@
           }
         },
         "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "BudgetFigures" : {
+        "description" : "UC-REP-016: Autorizado, Real, Comprometido and Disponible of a cell, a group or the whole, in cents (BR-REP-028)",
+        "properties" : {
+          "actual" : {
+            "description" : "The books' movement in the account's own direction, closing lines apart (BR-REP-020)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "authorized" : {
+            "description" : "The amount in force",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "available" : {
+            "description" : "authorized - actual - committed",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "committed" : {
+            "description" : "The open reservations (slice B3); 0 until they exist",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "state" : {
+            "description" : "BR-REP-028; null on the credit side",
+            "enum" : [ "SIN_PRESUPUESTO", "SOBREGIRADO", "SIN_ASIGNACION", "AGOTADO", "ALERTA", "DISPONIBLE" ],
+            "type" : [ "string", "null" ]
+          },
+          "usedBp" : {
+            "description" : "(actual + committed) in basis points of authorized, half away from zero; null when authorized is 0 or below",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "actual", "authorized", "available", "committed" ],
         "type" : "object"
       },
       "BudgetInForceRef" : {
@@ -3651,8 +3729,12 @@
             "type" : "string"
           },
           "creditSide" : {
-            "description" : "The account's own direction in the income statement (BR-FIN-004): true for a credit-side account (gross sales, other income, a financial income), false for a debit-side one (a contra account of net sales, a cost, an expense, a financial expense). A line whose direction differs from its section's is subtracted from the section's totals",
+            "description" : "The account's own direction (BR-REP-014): true for a credit-side account (gross sales, other income, a financial income, a liability or equity account), false for a debit-side one (an asset, a contra account of net sales, a cost, an expense, a financial expense). A line whose direction differs from its section's is subtracted from the section's totals",
             "type" : "boolean"
+          },
+          "family" : {
+            "description" : "ASSET, LIABILITY, EQUITY, INCOME, COST or EXPENSE",
+            "type" : "string"
           },
           "id" : {
             "format" : "uuid",
@@ -3662,19 +3744,20 @@
             "type" : "string"
           },
           "section" : {
+            "description" : "Null for an account of families 1 to 3 (ASSET, LIABILITY, EQUITY)",
             "enum" : [ "NET_SALES", "COST_OF_SALES", "OPERATING_EXPENSES", "OTHER_INCOME", "FINANCIAL_ITEMS" ],
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "status" : {
             "description" : "ACTIVE or INACTIVE",
             "type" : "string"
           }
         },
-        "required" : [ "budgetable", "code", "creditSide", "id", "name", "section", "status" ],
+        "required" : [ "budgetable", "code", "creditSide", "family", "id", "name", "status" ],
         "type" : "object"
       },
       "BudgetLineAmounts" : {
-        "description" : "UC-REP-011: the original version's amounts of a line's account (zeros when it did not carry it)",
+        "description" : "UC-REP-011: the original version's amounts of a line's cell (zeros when it did not carry it)",
         "properties" : {
           "annual" : {
             "description" : "Cents",
@@ -3703,14 +3786,24 @@
             "type" : "string"
           },
           "annual" : {
-            "description" : "Cents, above 0",
+            "description" : "Cents, any sign; absent when `months` is sent",
             "format" : "int64",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
+          },
+          "businessLineId" : {
+            "description" : "Null is \"Sin asignar\"",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCenterId" : {
+            "description" : "Null is \"Sin asignar\"",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           },
           "months" : {
-            "description" : "Absent: twelve equal parts, December the rest",
+            "description" : "Absent: twelve parts of the annual amount, December the rest",
             "items" : {
-              "description" : "Cents, 0 or more",
+              "description" : "Cents, any sign, within ±30 000 000 000",
               "format" : "int64",
               "type" : "integer"
             },
@@ -3719,19 +3812,37 @@
             "type" : [ "array", "null" ]
           }
         },
-        "required" : [ "accountId", "annual" ],
+        "required" : [ "accountId" ],
         "type" : "object"
       },
       "BudgetLineResponse" : {
-        "description" : "UC-REP-011: one line",
+        "description" : "UC-REP-011: one line, a cell of the version (account × cost centre × business line)",
         "properties" : {
           "account" : {
             "$ref" : "#/components/schemas/BudgetLineAccount"
           },
           "annual" : {
-            "description" : "Cents",
+            "description" : "Cents, the sum of the months",
             "format" : "int64",
             "type" : "integer"
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
           },
           "months" : {
             "items" : {
@@ -3751,14 +3862,14 @@
             } ]
           }
         },
-        "required" : [ "account", "annual", "months" ],
+        "required" : [ "account", "annual", "id", "months" ],
         "type" : "object"
       },
       "BudgetLinesRequest" : {
         "description" : "UC-REP-013: a draft's whole set of lines",
         "properties" : {
           "lines" : {
-            "description" : "At most 1 000 lines, each account once",
+            "description" : "At most 2 000 lines, each cell once",
             "items" : {
               "$ref" : "#/components/schemas/BudgetLineRequest"
             },
@@ -3766,6 +3877,41 @@
           }
         },
         "required" : [ "lines" ],
+        "type" : "object"
+      },
+      "BudgetMetrics" : {
+        "description" : "UC-REP-016: the cells on the debit side added up, and how many are in each state",
+        "properties" : {
+          "actual" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "authorized" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "available" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "committed" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "states" : {
+            "additionalProperties" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "description" : "BR-REP-028's six states, each with its count of cells; every key is present",
+            "type" : "object"
+          },
+          "usedBp" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "actual", "authorized", "available", "committed", "states" ],
         "type" : "object"
       },
       "BudgetPersonRef" : {
@@ -3780,6 +3926,21 @@
           }
         },
         "required" : [ "id" ],
+        "type" : "object"
+      },
+      "BudgetPrevious" : {
+        "description" : "UC-REP-016 `HISTORY`: the same figures of the year before, the same months",
+        "properties" : {
+          "actual" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "authorized" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "actual", "authorized" ],
         "type" : "object"
       },
       "BudgetRejectRequest" : {
@@ -3832,6 +3993,40 @@
           }
         },
         "required" : [ "id", "number", "status", "stepCount" ],
+        "type" : "object"
+      },
+      "BudgetThresholdChange" : {
+        "description" : "UC-REP-029: one change of the threshold",
+        "properties" : {
+          "percent" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "setAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "setBy" : {
+            "$ref" : "#/components/schemas/BudgetPersonRef"
+          }
+        },
+        "required" : [ "percent", "setAt", "setBy" ],
+        "type" : "object"
+      },
+      "BudgetThresholdInForce" : {
+        "description" : "UC-REP-029: the warning percentage in force",
+        "properties" : {
+          "default" : {
+            "description" : "True when none was ever set: the 80 of BR-REP-029",
+            "type" : "boolean"
+          },
+          "percent" : {
+            "description" : "1 to 100",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "default", "percent" ],
         "type" : "object"
       },
       "BudgetVersionItem" : {
@@ -4006,6 +4201,27 @@
           }
         },
         "required" : [ "closedMonths", "createdAt", "createdBy", "id", "lines", "number", "rounds", "status", "version", "year" ],
+        "type" : "object"
+      },
+      "BudgetYearResponse" : {
+        "description" : "UC-REP-029: a year's budget settings",
+        "properties" : {
+          "history" : {
+            "description" : "Every change, newest first",
+            "items" : {
+              "$ref" : "#/components/schemas/BudgetThresholdChange"
+            },
+            "type" : "array"
+          },
+          "threshold" : {
+            "$ref" : "#/components/schemas/BudgetThresholdInForce"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "history", "threshold", "year" ],
         "type" : "object"
       },
       "BusinessLineMatrixResponse" : {
@@ -6880,33 +7096,6 @@
         "required" : [ "differences", "ranAt", "rowsChecked", "status" ],
         "type" : "object"
       },
-      "ConceptInForce" : {
-        "properties" : {
-          "amount" : {
-            "description" : "Cents a month; 0 for the opt-in",
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "changeId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "kind" : {
-            "enum" : [ "SUELDO", "COMISION", "BONO_EXTRA", "INCENTIVO_PRODUCTIVIDAD", "COTIZACION_INCENTIVO", "PRESTAMO", "CUOTA_ASOCIACION" ],
-            "type" : "string"
-          },
-          "optIn" : {
-            "description" : "The opt-in's answer; null for every other kind",
-            "type" : [ "boolean", "null" ]
-          },
-          "validFrom" : {
-            "format" : "date",
-            "type" : "string"
-          }
-        },
-        "required" : [ "amount", "changeId", "kind", "validFrom" ],
-        "type" : "object"
-      },
       "ConfirmCashDepositRequest" : {
         "properties" : {
           "businessLineId" : {
@@ -7885,7 +8074,7 @@
             "type" : [ "string", "null" ]
           },
           "year" : {
-            "description" : "The current fiscal year or the next",
+            "description" : "From the current fiscal year -3 to +5",
             "example" : 2026,
             "format" : "int32",
             "type" : "integer"
@@ -12660,19 +12849,6 @@
         "required" : [ "code", "id", "name", "status" ],
         "type" : "object"
       },
-      "FileRef" : {
-        "properties" : {
-          "code" : {
-            "type" : "string"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        },
-        "required" : [ "code", "id" ],
-        "type" : "object"
-      },
       "FixedAssetBookResponse" : {
         "description" : "UC-AST-010: the asset book at a date, against the ledger for who holds report.read",
         "properties" : {
@@ -16115,13 +16291,6 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
-          "concepts" : {
-            "description" : "T-PRL P3: the standing concepts and the opt-in in force today; a concept the last change ended is absent",
-            "items" : {
-              "$ref" : "#/components/schemas/ConceptInForce"
-            },
-            "type" : "array"
-          },
           "costCentreId" : {
             "format" : "uuid",
             "type" : [ "string", "null" ]
@@ -16155,29 +16324,10 @@
           "igssNumber" : {
             "type" : [ "string", "null" ]
           },
-          "loans" : {
-            "description" : "T-PRL P3, UC-PRL-055: the file's loans, newest first",
-            "items" : {
-              "$ref" : "#/components/schemas/LoanResponse"
-            },
-            "type" : "array"
-          },
           "paymentMethod" : {
             "description" : "How the employee is paid, read when a run is paid (UC-PRL-026)",
             "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
             "type" : "string"
-          },
-          "pendingChange" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/PayChangeResponse"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "pendingDocuments" : {
-            "description" : "T-PRL P3, UC-PRL-057: how many staff documents of the file are `PENDIENTE`",
-            "format" : "int64",
-            "type" : "integer"
           },
           "position" : {
             "type" : "string"
@@ -16245,7 +16395,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "activity", "branchId", "concepts", "createdAt", "employee", "employeeCode", "frequency", "hireDate", "id", "loans", "paymentMethod", "pendingDocuments", "position", "postAssignments", "salaries", "scheme", "status", "updatedAt", "vacation", "version", "workCentre" ],
+        "required" : [ "activity", "branchId", "createdAt", "employee", "employeeCode", "frequency", "hireDate", "id", "paymentMethod", "position", "postAssignments", "salaries", "scheme", "status", "updatedAt", "vacation", "version", "workCentre" ],
         "type" : "object"
       },
       "LastPurchaseRef" : {
@@ -17875,66 +18025,6 @@
         "required" : [ "code", "id", "index" ],
         "type" : "object"
       },
-      "LoanListResponse" : {
-        "properties" : {
-          "items" : {
-            "items" : {
-              "$ref" : "#/components/schemas/LoanResponse"
-            },
-            "type" : "array"
-          },
-          "page" : {
-            "$ref" : "#/components/schemas/PageInfo"
-          }
-        },
-        "required" : [ "items", "page" ],
-        "type" : "object"
-      },
-      "LoanResponse" : {
-        "properties" : {
-          "authorisation" : {
-            "type" : "string"
-          },
-          "balance" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "changeId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "createdAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "employee" : {
-            "$ref" : "#/components/schemas/FileRef"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "instalment" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "principal" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "recovered" : {
-            "description" : "Principal less balance",
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "status" : {
-            "enum" : [ "ACTIVO", "SALDADO" ],
-            "type" : "string"
-          }
-        },
-        "required" : [ "authorisation", "balance", "changeId", "createdAt", "employee", "id", "instalment", "principal", "recovered", "status" ],
-        "type" : "object"
-      },
       "ManagementResponse" : {
         "description" : "UC-REP-009: \"Gerencia\" over a board's range; a part the session may not read is null (BR-REP-008)",
         "properties" : {
@@ -18204,6 +18294,326 @@
           }
         },
         "required" : [ "costOfSales", "goodsSales", "grossProfit", "netSales", "operatingExpenses", "operatingResult", "otherCosts", "productCost", "returnsAndDiscounts", "serviceCost", "servicesSales" ],
+        "type" : "object"
+      },
+      "MatrixInForceRef" : {
+        "description" : "The version in force, with the time its round closed",
+        "properties" : {
+          "approvedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "MatrixItem" : {
+        "description" : "UC-CLI-026: one version",
+        "properties" : {
+          "approvedAt" : {
+            "description" : "Its round's closing time, for APROBADA and REEMPLAZADA",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "basedOn" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MatrixRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/MatrixPersonRef"
+          },
+          "discardedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "discardedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MatrixPersonRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "inForce" : {
+            "description" : "True for the version in force (APROBADA)",
+            "type" : "boolean"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rangeCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "REEMPLAZADA", "DESCARTADA" ],
+            "type" : "string"
+          },
+          "supersededAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdAt", "createdBy", "id", "inForce", "number", "rangeCount", "status", "version" ],
+        "type" : "object"
+      },
+      "MatrixListResponse" : {
+        "description" : "UC-CLI-026: the versions, newest first",
+        "properties" : {
+          "inForce" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MatrixInForceRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MatrixItem"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "MatrixPersonRef" : {
+        "description" : "A user named by id",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
+      "MatrixRangeRequest" : {
+        "description" : "UC-CLI-028: one row of the set",
+        "properties" : {
+          "ceiling" : {
+            "description" : "Cents, 1 to 1 000 000 000 000, above the previous row's",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "firstPurchase" : {
+            "description" : "1 to 120",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "secondPurchase" : {
+            "description" : "1 to 120",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "ceiling", "firstPurchase", "secondPurchase" ],
+        "type" : "object"
+      },
+      "MatrixRangeResponse" : {
+        "description" : "UC-CLI-026: one row of a version",
+        "properties" : {
+          "ceiling" : {
+            "description" : "Cents: the Souvenirs amount up to which the row applies",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "firstPurchase" : {
+            "description" : "Monthly instalments of a first open purchase, 1 to 120",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rowNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "secondPurchase" : {
+            "description" : "Monthly instalments of a second open purchase, 1 to 120",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "ceiling", "firstPurchase", "rowNo", "secondPurchase" ],
+        "type" : "object"
+      },
+      "MatrixRangesRequest" : {
+        "description" : "UC-CLI-028: a draft's whole set of ranges",
+        "properties" : {
+          "ranges" : {
+            "description" : "1 to 30 rows, numbered by their order",
+            "items" : {
+              "$ref" : "#/components/schemas/MatrixRangeRequest"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "ranges" ],
+        "type" : "object"
+      },
+      "MatrixRef" : {
+        "description" : "A version named by its id and number",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "MatrixRejectRequest" : {
+        "description" : "UC-CLI-030: a rejection",
+        "properties" : {
+          "reason" : {
+            "description" : "Why, for the version's creator",
+            "maxLength" : 500,
+            "minLength" : 5,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "MatrixResponse" : {
+        "description" : "UC-CLI-026: a version of the matrix with its ranges and rounds",
+        "properties" : {
+          "approvedAt" : {
+            "description" : "Its round's closing time, for APROBADA and REEMPLAZADA",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "basedOn" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MatrixRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/MatrixPersonRef"
+          },
+          "discardedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "discardedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MatrixPersonRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "inForce" : {
+            "description" : "True for the version in force (APROBADA)",
+            "type" : "boolean"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "ranges" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MatrixRangeResponse"
+            },
+            "type" : "array"
+          },
+          "rounds" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MatrixRoundResponse"
+            },
+            "type" : "array"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "REEMPLAZADA", "DESCARTADA" ],
+            "type" : "string"
+          },
+          "supersededAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdAt", "createdBy", "id", "inForce", "number", "ranges", "rounds", "status", "version" ],
+        "type" : "object"
+      },
+      "MatrixRoundResponse" : {
+        "description" : "UC-CLI-026: one approval round of the version",
+        "properties" : {
+          "closedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "closedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reason" : {
+            "description" : "A rejection's reason",
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "description" : "OPEN, APPROVED, REJECTED",
+            "type" : "string"
+          },
+          "stepCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "submittedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id", "number", "status", "stepCount" ],
         "type" : "object"
       },
       "MeResponse" : {
@@ -19991,154 +20401,6 @@
         "required" : [ "email" ],
         "type" : "object"
       },
-      "PayChangeApproval" : {
-        "properties" : {
-          "salary" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        },
-        "required" : [ "salary" ],
-        "type" : "object"
-      },
-      "PayChangeListResponse" : {
-        "properties" : {
-          "items" : {
-            "items" : {
-              "$ref" : "#/components/schemas/PayChangeResponse"
-            },
-            "type" : "array"
-          },
-          "page" : {
-            "$ref" : "#/components/schemas/PageInfo"
-          }
-        },
-        "required" : [ "items", "page" ],
-        "type" : "object"
-      },
-      "PayChangeRequest" : {
-        "properties" : {
-          "agreement" : {
-            "description" : "INCENTIVO_PRODUCTIVIDAD only: the written agreement, 3 to 160 characters",
-            "type" : [ "string", "null" ]
-          },
-          "amount" : {
-            "description" : "Cents a month; the monthly salary of a SUELDO, the instalment of a PRESTAMO; absent for COTIZACION_INCENTIVO",
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "effectiveFrom" : {
-            "description" : "ISO date; the 1st or the 16th of a month",
-            "format" : "date",
-            "type" : "string"
-          },
-          "indicator" : {
-            "description" : "INCENTIVO_PRODUCTIVIDAD only: the indicator it pays on, 3 to 160 characters",
-            "type" : [ "string", "null" ]
-          },
-          "kind" : {
-            "enum" : [ "SUELDO", "COMISION", "BONO_EXTRA", "INCENTIVO_PRODUCTIVIDAD", "COTIZACION_INCENTIVO", "PRESTAMO", "CUOTA_ASOCIACION" ],
-            "type" : "string"
-          },
-          "optIn" : {
-            "description" : "The opt-in of the incentive in the IGSS base (COTIZACION_INCENTIVO only)",
-            "type" : [ "boolean", "null" ]
-          },
-          "principal" : {
-            "description" : "A loan's principal in cents (PRESTAMO only)",
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "support" : {
-            "description" : "3 to 160 characters: why, and the reference of the written authorisation of a loan or a fee",
-            "type" : "string"
-          }
-        },
-        "required" : [ "effectiveFrom", "kind", "support" ],
-        "type" : "object"
-      },
-      "PayChangeResponse" : {
-        "properties" : {
-          "agreement" : {
-            "type" : [ "string", "null" ]
-          },
-          "amount" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "effectiveFrom" : {
-            "description" : "The date applied: the date asked for, or the 1st of a later month when a run had passed BORRADOR",
-            "format" : "date",
-            "type" : "string"
-          },
-          "employee" : {
-            "$ref" : "#/components/schemas/FileRef"
-          },
-          "employeeId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "indicator" : {
-            "type" : [ "string", "null" ]
-          },
-          "kind" : {
-            "enum" : [ "SUELDO", "COMISION", "BONO_EXTRA", "INCENTIVO_PRODUCTIVIDAD", "COTIZACION_INCENTIVO", "PRESTAMO", "CUOTA_ASOCIACION" ],
-            "type" : "string"
-          },
-          "optIn" : {
-            "type" : [ "boolean", "null" ]
-          },
-          "previousAmount" : {
-            "description" : "The value in force before the date: the salary, the concept or the fee; null for a first concept, a loan or an opt-in",
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "principal" : {
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "proposedAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "proposedBy" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "rejectReason" : {
-            "type" : [ "string", "null" ]
-          },
-          "resolvedAt" : {
-            "format" : "date-time",
-            "type" : [ "string", "null" ]
-          },
-          "resolvedBy" : {
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
-          },
-          "roundId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "status" : {
-            "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO" ],
-            "type" : "string"
-          },
-          "support" : {
-            "type" : "string"
-          },
-          "version" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        },
-        "required" : [ "amount", "effectiveFrom", "employee", "employeeId", "id", "kind", "proposedAt", "proposedBy", "roundId", "status", "support", "version" ],
-        "type" : "object"
-      },
       "PayablesAmounts" : {
         "description" : "The amounts of a payables row or of the totals (UC-PAY-005), cents",
         "properties" : {
@@ -21093,13 +21355,6 @@
             "description" : "The caller imported, corrected or recorded something of it, so cannot validate it (BR-PRL-023)",
             "type" : "boolean"
           },
-          "documentDays" : {
-            "description" : "T-PRL P3, UC-PRL-015: for each employee, the days of approved `AUSENCIA_SIN_GOCE` and `SUSPENSION` documents inside the period (thousandths) that the run adds to `AUSENCIA_DIAS`; no novelty row is written",
-            "items" : {
-              "$ref" : "#/components/schemas/PeriodDocumentDays"
-            },
-            "type" : "array"
-          },
           "endDate" : {
             "format" : "date",
             "type" : "string"
@@ -21158,7 +21413,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "attendanceRows", "contributed", "documentDays", "endDate", "id", "kind", "month", "novelties", "noveltyStatus", "startDate", "version" ],
+        "required" : [ "attendanceRows", "contributed", "endDate", "id", "kind", "month", "novelties", "noveltyStatus", "startDate", "version" ],
         "type" : "object"
       },
       "PayrollPlanRequest" : {
@@ -21467,13 +21722,6 @@
             },
             "type" : "array"
           },
-          "pendingEmployees" : {
-            "description" : "T-PRL P3, UC-PRL-019: the codes of the run's employees with a pay change or a staff document still `PENDIENTE` that the submission of a `BORRADOR` run would refuse (`PRL_CHANGES_PENDING`); empty otherwise, at most 100",
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
-          },
           "pendingKeys" : {
             "description" : "The legal parameters this computation used that are still `PENDIENTE` de revisión (BR-PRL-038)",
             "items" : {
@@ -21562,7 +21810,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "deductions", "employeeCount", "employees", "employerCost", "entryPreview", "frequency", "gross", "id", "kind", "lineCount", "net", "number", "payments", "pendingEmployees", "pendingKeys", "periodEnd", "periodId", "periodKind", "periodMonth", "periodStart", "preparedBy", "provisions", "stale", "status", "version" ],
+        "required" : [ "deductions", "employeeCount", "employees", "employerCost", "entryPreview", "frequency", "gross", "id", "kind", "lineCount", "net", "number", "payments", "pendingKeys", "periodEnd", "periodId", "periodKind", "periodMonth", "periodStart", "preparedBy", "provisions", "stale", "status", "version" ],
         "type" : "object"
       },
       "PayrollSettingsRequest" : {
@@ -21697,7 +21945,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "EXPENSE_REPORT_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_REVIEW", "PAYROLL_RUN_APPROVAL", "PAYROLL_CHANGE_APPROVAL", "PAYROLL_RUN_TO_CLOSE", "PAYROLL_RUN_TO_PAY", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
+            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "EXPENSE_REPORT_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_REVIEW", "PAYROLL_RUN_APPROVAL", "PAYROLL_RUN_TO_CLOSE", "PAYROLL_RUN_TO_PAY", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
             "type" : "string"
           },
           "since" : {
@@ -21829,32 +22077,6 @@
           }
         },
         "required" : [ "items", "month", "periodId", "status", "year" ],
-        "type" : "object"
-      },
-      "PeriodDocumentDays" : {
-        "properties" : {
-          "days" : {
-            "description" : "Thousandths of a day",
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "documents" : {
-            "items" : {
-              "format" : "uuid",
-              "type" : "string"
-            },
-            "type" : "array"
-          },
-          "employeeCode" : {
-            "type" : "string"
-          },
-          "employeeId" : {
-            "description" : "The labour file's id",
-            "format" : "uuid",
-            "type" : "string"
-          }
-        },
-        "required" : [ "days", "documents", "employeeCode", "employeeId" ],
         "type" : "object"
       },
       "PeriodResponse" : {
@@ -26566,11 +26788,6 @@
             },
             "type" : "array"
           },
-          "loanBalance" : {
-            "description" : "T-PRL P3, UC-PRL-019: the employee's loan balance before this run's instalment; null with no loan",
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
           "name" : {
             "type" : [ "string", "null" ]
           },
@@ -26778,11 +26995,6 @@
       },
       "SalaryItem" : {
         "properties" : {
-          "changeId" : {
-            "description" : "The approved `SUELDO` pay change that wrote the row (T-PRL P3); null for the opening salary",
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
-          },
           "kind" : {
             "enum" : [ "INGRESO", "CAMBIO" ],
             "type" : "string"
@@ -26809,6 +27021,23 @@
           }
         },
         "required" : [ "kind", "monthlySalary", "setAt", "validFrom" ],
+        "type" : "object"
+      },
+      "SalaryRequest" : {
+        "properties" : {
+          "monthlySalary" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "monthlySalary", "reason", "validFrom" ],
         "type" : "object"
       },
       "SaleAdvanceApplicationView" : {
@@ -28941,6 +29170,19 @@
         "required" : [ "absoluteExpiresAt", "idleExpiresAt" ],
         "type" : "object"
       },
+      "SetBudgetThresholdRequest" : {
+        "description" : "UC-REP-030: the year's warning percentage",
+        "properties" : {
+          "percent" : {
+            "description" : "An integer from 1 to 100",
+            "example" : 85,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "percent" ],
+        "type" : "object"
+      },
       "SettlementBankAccountRef" : {
         "description" : "A bank account as a card settlement shows it",
         "properties" : {
@@ -29098,108 +29340,6 @@
           }
         },
         "required" : [ "code", "row" ],
-        "type" : "object"
-      },
-      "StaffDocumentListResponse" : {
-        "properties" : {
-          "items" : {
-            "items" : {
-              "$ref" : "#/components/schemas/StaffDocumentResponse"
-            },
-            "type" : "array"
-          },
-          "page" : {
-            "$ref" : "#/components/schemas/PageInfo"
-          }
-        },
-        "required" : [ "items", "page" ],
-        "type" : "object"
-      },
-      "StaffDocumentRequest" : {
-        "properties" : {
-          "dateFrom" : {
-            "format" : "date",
-            "type" : "string"
-          },
-          "dateTo" : {
-            "description" : "Absent only for a CONTRATO, whose end is then its start",
-            "format" : "date",
-            "type" : [ "string", "null" ]
-          },
-          "kind" : {
-            "enum" : [ "CONTRATO", "PERMISO_CON_GOCE", "AUSENCIA_SIN_GOCE", "SUSPENSION" ],
-            "type" : "string"
-          },
-          "reference" : {
-            "description" : "3 to 60 characters: the paper's number or a short note",
-            "type" : "string"
-          }
-        },
-        "required" : [ "dateFrom", "kind", "reference" ],
-        "type" : "object"
-      },
-      "StaffDocumentResponse" : {
-        "properties" : {
-          "dateFrom" : {
-            "format" : "date",
-            "type" : "string"
-          },
-          "dateTo" : {
-            "format" : "date",
-            "type" : "string"
-          },
-          "days" : {
-            "description" : "Thousandths of a day: the calendar days of the span, computed by the server",
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "employee" : {
-            "$ref" : "#/components/schemas/FileRef"
-          },
-          "employeeId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "kind" : {
-            "enum" : [ "CONTRATO", "PERMISO_CON_GOCE", "AUSENCIA_SIN_GOCE", "SUSPENSION" ],
-            "type" : "string"
-          },
-          "recordedAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "recordedBy" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "reference" : {
-            "type" : "string"
-          },
-          "rejectReason" : {
-            "type" : [ "string", "null" ]
-          },
-          "resolvedAt" : {
-            "format" : "date-time",
-            "type" : [ "string", "null" ]
-          },
-          "resolvedBy" : {
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
-          },
-          "status" : {
-            "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO" ],
-            "type" : "string"
-          },
-          "version" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        },
-        "required" : [ "dateFrom", "dateTo", "days", "employee", "employeeId", "id", "kind", "recordedAt", "recordedBy", "reference", "status", "version" ],
         "type" : "object"
       },
       "StatementBankAccountRef" : {
@@ -30323,6 +30463,209 @@
           }
         },
         "required" : [ "cells", "product", "quantity" ],
+        "type" : "object"
+      },
+      "StoreCreditPlanCustomer" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "description" : "The associate's employee code",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "legalName" ],
+        "type" : "object"
+      },
+      "StoreCreditPlanItem" : {
+        "properties" : {
+          "balance" : {
+            "description" : "Cents: the invoice's total less what receipts, abonos and credit notes took",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/StoreCreditPlanCustomer"
+          },
+          "dueInMonth" : {
+            "description" : "Cents: the lines due in the month asked",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "firstMonth" : {
+            "description" : "`YYYY-MM`: the month after the sale",
+            "type" : "string"
+          },
+          "groceries" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "instalments" : {
+            "description" : "The Souvenirs instalments (1 to 120); null while pending or when there are none",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "matrix" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/StoreCreditPlanMatrix"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "other" : {
+            "description" : "Cents: goods other than Abarrotes and Souvenirs, left to ordinary receipts",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sale" : {
+            "$ref" : "#/components/schemas/StoreCreditPlanSale"
+          },
+          "schedule" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditScheduleLine"
+            },
+            "type" : "array"
+          },
+          "souvenirs" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "state" : {
+            "enum" : [ "PROGRAMADA", "SOUVENIRS_PENDIENTES" ],
+            "type" : "string"
+          },
+          "turn" : {
+            "description" : "1 or 2; null while the Souvenirs are pending or there are none",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "version" : {
+            "description" : "The plan's version",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "balance", "customer", "dueInMonth", "firstMonth", "groceries", "other", "sale", "schedule", "souvenirs", "state", "version" ],
+        "type" : "object"
+      },
+      "StoreCreditPlanMatrix" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "StoreCreditPlanSale" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "saleDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "number", "saleDate", "total" ],
+        "type" : "object"
+      },
+      "StoreCreditPlansResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreCreditPlanItem"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/StoreCreditPlansSummary"
+          }
+        },
+        "required" : [ "items", "month", "page", "summary" ],
+        "type" : "object"
+      },
+      "StoreCreditPlansSummary" : {
+        "properties" : {
+          "groceriesDue" : {
+            "description" : "Cents: Abarrotes due in the month",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pending" : {
+            "description" : "How many plans wait for their Souvenirs plan",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "plans" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "souvenirsDue" : {
+            "description" : "Cents: Souvenirs instalments due in the month",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "groceriesDue", "pending", "plans", "souvenirsDue" ],
+        "type" : "object"
+      },
+      "StoreCreditScheduleLine" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "group" : {
+            "description" : "AB (Abarrotes) or SO (Souvenirs)",
+            "type" : "string"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "no" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "of" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "group", "month", "no", "of" ],
         "type" : "object"
       },
       "SuggestionResponse" : {
@@ -32426,7 +32769,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -36676,6 +37019,70 @@
           }
         },
         "summary" : "UC-REP-014: Submit a budget draft for approval (its creator)",
+        "tags" : [ "REP" ]
+      }
+    },
+    "/api/v1/budget-years/{year}" : {
+      "get" : {
+        "operationId" : "getBudgetYear",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BudgetYearResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-029: A year's budget settings: the warning threshold and its history",
+        "tags" : [ "REP" ]
+      }
+    },
+    "/api/v1/budget-years/{year}/threshold" : {
+      "put" : {
+        "operationId" : "setBudgetThreshold",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SetBudgetThresholdRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BudgetYearResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-030: Set the year's warning threshold",
         "tags" : [ "REP" ]
       }
     },
@@ -45368,60 +45775,6 @@
         "tags" : [ "PRL" ]
       }
     },
-    "/api/v1/payroll/employees/{id}/pay-changes" : {
-      "post" : {
-        "operationId" : "proposePayChange",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "A UUID chosen by the client for this attempt",
-          "in" : "header",
-          "name" : "Idempotency-Key",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/PayChangeRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "201" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/PayChangeResponse"
-                }
-              }
-            },
-            "description" : "The change, PENDIENTE, with its round",
-            "headers" : {
-              "ETag" : {
-                "schema" : {
-                  "type" : "string"
-                },
-                "style" : "simple"
-              }
-            }
-          }
-        },
-        "summary" : "UC-PRL-051: Propose a pay change",
-        "tags" : [ "PRL" ]
-      }
-    },
     "/api/v1/payroll/employees/{id}/post-assignments" : {
       "post" : {
         "operationId" : "assignLabourFilePost",
@@ -45474,9 +45827,9 @@
         "tags" : [ "PRL" ]
       }
     },
-    "/api/v1/payroll/employees/{id}/staff-documents" : {
+    "/api/v1/payroll/employees/{id}/salaries" : {
       "post" : {
-        "operationId" : "recordStaffDocument",
+        "operationId" : "addLabourFileSalary",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -45486,9 +45839,9 @@
             "type" : "string"
           }
         }, {
-          "description" : "A UUID chosen by the client for this attempt",
+          "description" : "The file's version as the client read it, quoted: `\"3\"`",
           "in" : "header",
-          "name" : "Idempotency-Key",
+          "name" : "If-Match",
           "required" : true,
           "schema" : {
             "type" : "string"
@@ -45498,7 +45851,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/StaffDocumentRequest"
+                "$ref" : "#/components/schemas/SalaryRequest"
               }
             }
           },
@@ -45509,11 +45862,11 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/StaffDocumentResponse"
+                  "$ref" : "#/components/schemas/LabourFileResponse"
                 }
               }
             },
-            "description" : "The document, PENDIENTE",
+            "description" : "The file with its new salary",
             "headers" : {
               "ETag" : {
                 "schema" : {
@@ -45524,7 +45877,7 @@
             }
           }
         },
-        "summary" : "UC-PRL-056: Record a staff document",
+        "summary" : "UC-PRL-007: Set a salary from a date",
         "tags" : [ "PRL" ]
       }
     },
@@ -45599,261 +45952,6 @@
           }
         },
         "summary" : "UC-PRL-002: The legal parameters in force on a date",
-        "tags" : [ "PRL" ]
-      }
-    },
-    "/api/v1/payroll/loans" : {
-      "get" : {
-        "operationId" : "listPayrollLoans",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "status",
-          "schema" : {
-            "items" : {
-              "enum" : [ "ACTIVO", "SALDADO" ],
-              "type" : "string"
-            },
-            "type" : "array"
-          }
-        }, {
-          "in" : "query",
-          "name" : "employeeId",
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "page",
-          "schema" : {
-            "default" : 1,
-            "minimum" : 1,
-            "type" : "integer"
-          }
-        }, {
-          "in" : "query",
-          "name" : "size",
-          "schema" : {
-            "default" : 50,
-            "maximum" : 200,
-            "minimum" : 1,
-            "type" : "integer"
-          }
-        }, {
-          "description" : "`createdAt`, `balance` or `employeeCode`, `-` for descending; default `-createdAt`",
-          "in" : "query",
-          "name" : "sort",
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/LoanListResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-PRL-055: Loans and their deductions",
-        "tags" : [ "PRL" ]
-      }
-    },
-    "/api/v1/payroll/pay-changes" : {
-      "get" : {
-        "operationId" : "listPayChanges",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "status",
-          "schema" : {
-            "items" : {
-              "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO" ],
-              "type" : "string"
-            },
-            "type" : "array"
-          }
-        }, {
-          "in" : "query",
-          "name" : "kind",
-          "schema" : {
-            "items" : {
-              "enum" : [ "SUELDO", "COMISION", "BONO_EXTRA", "INCENTIVO_PRODUCTIVIDAD", "COTIZACION_INCENTIVO", "PRESTAMO", "CUOTA_ASOCIACION" ],
-              "type" : "string"
-            },
-            "type" : "array"
-          }
-        }, {
-          "in" : "query",
-          "name" : "employeeId",
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "Effective on or after",
-          "in" : "query",
-          "name" : "effectiveFromFrom",
-          "schema" : {
-            "format" : "date",
-            "type" : "string"
-          }
-        }, {
-          "description" : "Effective on or before",
-          "in" : "query",
-          "name" : "effectiveFromTo",
-          "schema" : {
-            "format" : "date",
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "page",
-          "schema" : {
-            "default" : 1,
-            "minimum" : 1,
-            "type" : "integer"
-          }
-        }, {
-          "in" : "query",
-          "name" : "size",
-          "schema" : {
-            "default" : 50,
-            "maximum" : 200,
-            "minimum" : 1,
-            "type" : "integer"
-          }
-        }, {
-          "description" : "`createdAt`, `effectiveFrom`, `resolvedAt` or `employeeCode`, `-` for descending; default `-createdAt`",
-          "in" : "query",
-          "name" : "sort",
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/PayChangeListResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-PRL-052: List pay changes",
-        "tags" : [ "PRL" ]
-      }
-    },
-    "/api/v1/payroll/pay-changes/{id}/approve" : {
-      "post" : {
-        "operationId" : "approvePayChange",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "The change's version as the client read it, quoted: `\"1\"`",
-          "in" : "header",
-          "name" : "If-Match",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/PayChangeApproval"
-              }
-            }
-          }
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/PayChangeResponse"
-                }
-              }
-            },
-            "description" : "OK",
-            "headers" : {
-              "ETag" : {
-                "schema" : {
-                  "type" : "string"
-                },
-                "style" : "simple"
-              }
-            }
-          }
-        },
-        "summary" : "UC-PRL-053: Approve a pay change (a salary is typed back)",
-        "tags" : [ "PRL" ]
-      }
-    },
-    "/api/v1/payroll/pay-changes/{id}/reject" : {
-      "post" : {
-        "operationId" : "rejectPayChange",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "The change's version as the client read it, quoted: `\"1\"`",
-          "in" : "header",
-          "name" : "If-Match",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/ReasonRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/PayChangeResponse"
-                }
-              }
-            },
-            "description" : "OK",
-            "headers" : {
-              "ETag" : {
-                "schema" : {
-                  "type" : "string"
-                },
-                "style" : "simple"
-              }
-            }
-          }
-        },
-        "summary" : "UC-PRL-054: Reject a pay change with a reason",
         "tags" : [ "PRL" ]
       }
     },
@@ -47085,191 +47183,6 @@
           }
         },
         "summary" : "UC-PRL-041: Change the company's payroll settings",
-        "tags" : [ "PRL" ]
-      }
-    },
-    "/api/v1/payroll/staff-documents" : {
-      "get" : {
-        "operationId" : "listStaffDocuments",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "status",
-          "schema" : {
-            "items" : {
-              "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO" ],
-              "type" : "string"
-            },
-            "type" : "array"
-          }
-        }, {
-          "in" : "query",
-          "name" : "kind",
-          "schema" : {
-            "items" : {
-              "enum" : [ "CONTRATO", "PERMISO_CON_GOCE", "AUSENCIA_SIN_GOCE", "SUSPENSION" ],
-              "type" : "string"
-            },
-            "type" : "array"
-          }
-        }, {
-          "in" : "query",
-          "name" : "employeeId",
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "Overlapping this range: from",
-          "in" : "query",
-          "name" : "from",
-          "schema" : {
-            "format" : "date",
-            "type" : "string"
-          }
-        }, {
-          "description" : "Overlapping this range: to",
-          "in" : "query",
-          "name" : "to",
-          "schema" : {
-            "format" : "date",
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "page",
-          "schema" : {
-            "default" : 1,
-            "minimum" : 1,
-            "type" : "integer"
-          }
-        }, {
-          "in" : "query",
-          "name" : "size",
-          "schema" : {
-            "default" : 50,
-            "maximum" : 200,
-            "minimum" : 1,
-            "type" : "integer"
-          }
-        }, {
-          "description" : "`dateFrom`, `createdAt`, `resolvedAt` or `employeeCode`, `-` for descending; default `-dateFrom`",
-          "in" : "query",
-          "name" : "sort",
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/StaffDocumentListResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "UC-PRL-057: List staff documents",
-        "tags" : [ "PRL" ]
-      }
-    },
-    "/api/v1/payroll/staff-documents/{id}/approve" : {
-      "post" : {
-        "operationId" : "approveStaffDocument",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "The document's version as the client read it, quoted: `\"1\"`",
-          "in" : "header",
-          "name" : "If-Match",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/StaffDocumentResponse"
-                }
-              }
-            },
-            "description" : "OK",
-            "headers" : {
-              "ETag" : {
-                "schema" : {
-                  "type" : "string"
-                },
-                "style" : "simple"
-              }
-            }
-          }
-        },
-        "summary" : "UC-PRL-058: Approve a staff document",
-        "tags" : [ "PRL" ]
-      }
-    },
-    "/api/v1/payroll/staff-documents/{id}/reject" : {
-      "post" : {
-        "operationId" : "rejectStaffDocument",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "description" : "The document's version as the client read it, quoted: `\"1\"`",
-          "in" : "header",
-          "name" : "If-Match",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/ReasonRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/StaffDocumentResponse"
-                }
-              }
-            },
-            "description" : "OK",
-            "headers" : {
-              "ETag" : {
-                "schema" : {
-                  "type" : "string"
-                },
-                "style" : "simple"
-              }
-            }
-          }
-        },
-        "summary" : "UC-PRL-059: Reject a staff document with a reason",
         "tags" : [ "PRL" ]
       }
     },
@@ -50704,7 +50617,7 @@
         "description" : "Needs report.read besides budget.read (403 AUTH_FORBIDDEN otherwise)",
         "operationId" : "getBudgetExecution",
         "parameters" : [ {
-          "description" : "From 2026 to the next fiscal year; default the current one",
+          "description" : "From three years before the current one to five after; default the current one",
           "in" : "query",
           "name" : "year",
           "schema" : {
@@ -50725,11 +50638,40 @@
             "type" : "integer"
           }
         }, {
-          "description" : "A posting account of families 4 to 6: its row alone (A2)",
+          "description" : "GROUPS (default), CELLS, ALERTS or HISTORY",
+          "in" : "query",
+          "name" : "view",
+          "schema" : {
+            "enum" : [ "GROUPS", "CELLS", "ALERTS", "HISTORY" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the cells of one group (BR-REP-028)",
+          "in" : "query",
+          "name" : "group",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A posting account: its cells alone",
           "in" : "query",
           "name" : "accountId",
           "schema" : {
             "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A cost centre, or `none` for the cells \"Sin asignar\"",
+          "in" : "query",
+          "name" : "costCenterId",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A business line, or `none` for the cells \"Sin asignar\"",
+          "in" : "query",
+          "name" : "businessLineId",
+          "schema" : {
             "type" : "string"
           }
         } ],
@@ -50745,7 +50687,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-REP-016: Budget against actual (\"Presupuesto y ejecución\")",
+        "summary" : "UC-REP-016: Budget execution and alerts (\"Ejecución y alertas\")",
         "tags" : [ "REP" ]
       }
     },
@@ -54048,6 +53990,386 @@
         "tags" : [ "INV" ]
       }
     },
+    "/api/v1/store-credit-matrices" : {
+      "get" : {
+        "operationId" : "listStoreCreditMatrices",
+        "parameters" : [ {
+          "description" : "One status",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "REEMPLAZADA", "DESCARTADA" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "`number`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-026: The store-credit matrix's versions",
+        "tags" : [ "CLI" ]
+      },
+      "post" : {
+        "operationId" : "createStoreCreditMatrix",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/JsonNode"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixResponse"
+                }
+              }
+            },
+            "description" : "The draft created",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-CLI-027: Create a draft of the store-credit matrix (a copy of the version in force, or V270's example)",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit-matrices/{id}" : {
+      "get" : {
+        "operationId" : "getStoreCreditMatrix",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-031: See a version of the store-credit matrix",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit-matrices/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveStoreCreditMatrix",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-030: Approve a version, which replaces the one in force (never by its submitter)",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit-matrices/{id}/discard" : {
+      "post" : {
+        "operationId" : "discardStoreCreditMatrix",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-032: Discard a draft (its creator with store_credit_matrix.prepare, or a holder of store_credit_matrix.approve)",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit-matrices/{id}/ranges" : {
+      "put" : {
+        "operationId" : "replaceStoreCreditMatrixRanges",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MatrixRangesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-028: Change a draft's ranges",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit-matrices/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectStoreCreditMatrix",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MatrixRejectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-033: Reject a version back to its creator with a reason (never by its submitter)",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit-matrices/{id}/submit" : {
+      "post" : {
+        "operationId" : "submitStoreCreditMatrix",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MatrixResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-029: Submit a draft for approval (its creator)",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/store-credit/plans" : {
+      "get" : {
+        "operationId" : "listStoreCreditPlans",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "example" : "2026-12",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "state",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PROGRAMADA", "SOUVENIRS_PENDIENTES" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`customer` (default) or `saleDate`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreCreditPlansResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-049: The store-credit plans per invoice",
+        "tags" : [ "SAL" ]
+      }
+    },
     "/api/v1/supplier-credit-notes" : {
       "get" : {
         "operationId" : "listSupplierCreditNotes",
@@ -56041,7 +56363,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES", "PAYROLL_COMMISSIONS", "EMPLOYEE_LOANS", "ASSOCIATION_FEES_PAYABLE" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "SUPPLIER_DEBIT_BALANCES", "DUCA_PAYABLE", "CUSTOMER_ADVANCES", "VAT_WITHHELD_RECEIVED", "PAYROLL_SALARIES", "PAYROLL_SEVERANCE", "PAYROLL_VACATION", "PAYROLL_AGUINALDO", "PAYROLL_BONO14", "PAYROLL_INCENTIVE_BONUS", "PAYROLL_EMPLOYER_CONTRIBUTIONS", "SALARIES_PAYABLE", "IGSS_EMPLOYEE_PAYABLE", "IGSS_EMPLOYER_PAYABLE", "IRTRA_PAYABLE", "ISR_SALARIES_WITHHELD", "PROVISION_AGUINALDO", "PROVISION_BONO14", "PROVISION_SEVERANCE", "PROVISION_VACATION", "YEAR_RESULT", "PAYROLL_ADVANCES" ],
             "type" : "string"
           }
         } ],

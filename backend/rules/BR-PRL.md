@@ -149,8 +149,8 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Source | Prototype: an unexplained "other" deduction per employee and period (L4653). Law: Código de Trabajo arts. 60 (e) and 99 (Mintrab edition Oct 2024, VERIFIED per researcher) |
 | Status | Draft |
 | Enforced by | UC-PRL-017 (no deduction but those of BR-PRL-026), UC-SAL-048 (designed, slices 20d and 20f; enforced through BR-PRL-034) |
-| Related / Conflicts | Decreto 52-2010 gives no authority to deduct uniforms or equipment; the security-agency regulation (AG 417-2013) could not be read. BR-PRL-005. Enforced through BR-PRL-034 (slice 20f, R-19 a: at least five periods; V231's instalments not taken); the statement is unchanged. BR-PRL-046 (T-PRL P3: a loan's instalment lies between a 24th and a fifth of the principal, so a loan is recovered in at least five months) |
-| Last reviewed | 2026-12-11 (slice 20 text); 2026-11-09 |
+| Related / Conflicts | Decreto 52-2010 gives no authority to deduct uniforms or equipment; the security-agency regulation (AG 417-2013) could not be read. BR-PRL-005. Enforced through BR-PRL-034 (slice 20f, R-19 a: at least five periods; V231's instalments not taken); the statement is unchanged. V270 (R-33, 2026-12-13, reversing R-19 a; the user's decision, provisional): the store-credit matrix (BR-CLI-019: 1 to 120 monthly instalments, Abarrotes whole the next month) is the V270 build's way to recover an associate's store credit, so it does not follow this Statement's "at least five pay periods" until the labour reviewer answers (`docs/decisions/pending.md`, item "BR-PRL rules marked pendiente", which stays open). This rule's Statement stays as it is; both rules are Draft and the user decided, so there is no Open-conflicts row BR-PRL-046 (T-PRL P3: a loan's instalment lies between a 24th and a fifth of the principal, so a loan is recovered in at least five months) |
+| Last reviewed | 2026-12-14 (V270 slice A1 designed: Related); 2026-12-11 (slice 20 text); 2026-11-09 |
 
 ### BR-PRL-015: Salary book and reports
 | Field | Value |

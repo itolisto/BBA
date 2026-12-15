@@ -6,7 +6,7 @@
 -- opt-in of the incentive, R-38), BR-PRL-047 (a staff document is recorded by one person and resolved by another), BR-PRL-023 (the period's
 -- validator sees the documents' days), BR-PRL-026 and BR-PRL-030 (the lines' kinds and the totals). UC-PRL-051..059. Source:
 -- docs/decisions/lists/v270/T-PRL.md, P3, "Entities" and "Design"; user-approved.
--- After V20261214110000 (P2), whose text of every object restated here is the starting point. The registration migration of the orchestrator
+-- After V20261214510200 (P2), whose text of every object restated here is the starting point. The registration migration of the orchestrator
 -- (V20261214000000) already admits the approval subject PAYROLL_CHANGE with one step and the roles PAYROLL_COMMISSIONS, EMPLOYEE_LOANS and
 -- ASSOCIATION_FEES_PAYABLE; nothing of the ledger's, the approval's or the bank reference's checks is restated here.
 --
@@ -58,9 +58,9 @@
 --
 -- The run's lines. `payroll_run_line.concept` gains COMISION, BONO_EXTRA, INCENTIVO_PRODUCTIVIDAD (earnings), PRESTAMO_ABONO and
 -- CUOTA_ASOCIACION (deductions: positive amounts inside `deductions`, so net = gross - deductions holds as before; `payroll_run_line_sign_ck`
--- is unchanged, only AUSENCIA is negative). The concept check is restated whole from V20261214110000 (every earlier value kept, DESCUENTO_TIENDA,
+-- is unchanged, only AUSENCIA is negative). The concept check is restated whole from V20261214510200 (every earlier value kept, DESCUENTO_TIENDA,
 -- ANTICIPO and ANTICIPO_APLICADO included). The database classifies the concepts in three functions, each restated whole from
--- V20261214110000 with the new concepts in their classes: `payroll_run_totals_agree` (gross, deductions, the concepts an ORDINARIA run
+-- V20261214510200 with the new concepts in their classes: `payroll_run_totals_agree` (gross, deductions, the concepts an ORDINARIA run
 -- holds: the five new ones are ordinary-run concepts, every other kind still refuses them), `payroll_payment_cheques_agree` and
 -- `payroll_payment_agrees` (the net per employee and per branch, cost centre and business line). `payroll_run_entry_agrees` needs no change:
 -- the entry's total is still gross + employer cost + provisions, which already counts the commissions, and the loans' and fees' credit lines
@@ -489,7 +489,7 @@ GRANT UPDATE (status, resolved_by, resolved_at, reject_reason, updated_at, updat
 
 -- ---- the lines --------------------------------------------------------------------------------------------------------------------------
 
--- The concept check, restated whole from V20261214110000__prl_advance_mode (its newest text; DESCUENTO_TIENDA, ANTICIPO and ANTICIPO_APLICADO kept),
+-- The concept check, restated whole from V20261214510200__prl_advance_mode (its newest text; DESCUENTO_TIENDA, ANTICIPO and ANTICIPO_APLICADO kept),
 -- with the three new earnings and the two new deductions.
 ALTER TABLE payroll_run_line DROP CONSTRAINT payroll_run_line_concept_ck;
 ALTER TABLE payroll_run_line ADD CONSTRAINT payroll_run_line_concept_ck CHECK (concept IN (
@@ -502,7 +502,7 @@ ALTER TABLE payroll_run_line VALIDATE CONSTRAINT payroll_run_line_concept_ck;
 
 -- ---- the net and the totals, with the new concepts in their classes -------------------------------------------------------------------
 
--- payroll_payment_cheques_agree, restated whole from V20261214110000__prl_advance_mode (its newest text): the employee's net on the run counts
+-- payroll_payment_cheques_agree, restated whole from V20261214510200__prl_advance_mode (its newest text): the employee's net on the run counts
 -- the commission, the extra bonus and the productivity incentive as earnings and the loan's instalment and the association fee as deductions.
 CREATE OR REPLACE FUNCTION payroll_payment_cheques_agree(p_tenant uuid, p_payment uuid) RETURNS void
 LANGUAGE plpgsql
@@ -547,7 +547,7 @@ BEGIN
 END
 $$;
 
--- payroll_payment_agrees, restated whole from V20261214110000__prl_advance_mode (its newest text): the net per line and centre counts the
+-- payroll_payment_agrees, restated whole from V20261214510200__prl_advance_mode (its newest text): the net per line and centre counts the
 -- commission, the extra bonus and the productivity incentive as earnings and the loan's instalment and the association fee as deductions
 -- (the payment's entry debits SALARIES_PAYABLE for exactly that net). Every other proof is P2's.
 CREATE OR REPLACE FUNCTION payroll_payment_agrees(p_tenant uuid, p_payment uuid) RETURNS void
@@ -643,7 +643,7 @@ BEGIN
 END
 $$;
 
--- payroll_run_totals_agree, restated whole from V20261214110000__prl_advance_mode (its newest text). Moves of P3: COMISION, BONO_EXTRA and
+-- payroll_run_totals_agree, restated whole from V20261214510200__prl_advance_mode (its newest text). Moves of P3: COMISION, BONO_EXTRA and
 -- INCENTIVO_PRODUCTIVIDAD count in gross, PRESTAMO_ABONO and CUOTA_ASOCIACION in deductions, so net = gross - deductions keeps holding; an
 -- ORDINARIA run takes all five (it already takes every concept but the other kinds'), the other kinds' filters refuse them as before.
 CREATE OR REPLACE FUNCTION payroll_run_totals_agree(p_tenant uuid, p_run uuid) RETURNS void

@@ -36,6 +36,20 @@ internal enum class CliErrorCode(
     /** BR-BIL-006 (slice 20b): a new rate starts on or before the end of the line's last billed period; `params.billedThrough`. */
     CLI_RATE_BEFORE_BILLED(422),
 
+    /**
+     * BR-CLI-020 (T-AR A1): a new version is refused while one is in the works; `params.matrixId` is the one open.
+     */
+    CLI_MATRIX_OPEN(409),
+
+    /** BR-CLI-020: a draft is changed, submitted or discarded only by its creator (a holder of `.approve` also discards). */
+    CLI_MATRIX_NOT_DRAFT_CREATOR(403),
+
+    /** BR-CLI-019: a range set is refused; `params.row` (1-based) and `params.reason` (`EMPTY`, `CEILING`, `INSTALMENTS`). */
+    CLI_MATRIX_RANGES_INVALID(422),
+
+    /** BR-CLI-020: the action is not allowed in the matrix's status; `params.status`. */
+    CLI_MATRIX_STATUS_INVALID(409),
+
     /** BR-CLI-001: the action is not allowed in the customer's status. */
     CLI_STATUS_INVALID(409),
     ;
@@ -53,6 +67,9 @@ internal enum class CliPermission(
     CUSTOMER_READ(CliPermissions.CUSTOMER_READ),
     CUSTOMER_REVIEW(CliPermissions.CUSTOMER_REVIEW),
     CUSTOMER_UPDATE(CliPermissions.CUSTOMER_UPDATE),
+    STORE_CREDIT_MATRIX_APPROVE(CliPermissions.STORE_CREDIT_MATRIX_APPROVE),
+    STORE_CREDIT_MATRIX_PREPARE(CliPermissions.STORE_CREDIT_MATRIX_PREPARE),
+    STORE_CREDIT_READ(CliPermissions.STORE_CREDIT_READ),
 }
 
 internal object CliPermissions {
@@ -62,6 +79,13 @@ internal object CliPermissions {
     const val CUSTOMER_READ = "customer.read"
     const val CUSTOMER_REVIEW = "customer.review"
     const val CUSTOMER_UPDATE = "customer.update"
+
+    /** T-AR A1 (BR-CLI-020): another holder approves or rejects a matrix version, and any holder discards a draft. */
+    const val STORE_CREDIT_MATRIX_APPROVE = "store_credit_matrix.approve"
+    const val STORE_CREDIT_MATRIX_PREPARE = "store_credit_matrix.prepare"
+
+    /** Declared here, the lower module, and used by `sales` for the plans, the batches and the ledger (V270 T-AR). */
+    const val STORE_CREDIT_READ = "store_credit.read"
 }
 
 @Component

@@ -10,6 +10,8 @@ import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
+import com.bbacore.org.api.DimensionKind
+import com.bbacore.org.api.Dimensions
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -21,7 +23,6 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
-import com.bbacore.reporting.fin.IncomeSection
 import com.bbacore.reporting.fin.RepPermissions
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
@@ -45,11 +46,16 @@ internal data class BudgetVersionRow(
     val version: Long,
 )
 
-/** A `budget_line` row with its account. */
+/** A `budget_line` row, a cell of its version, with its account and dimension values. */
 internal data class BudgetLineRow(
+    val id: UUID,
     val account: BudgetLineAccount,
+    val costCenter: BudgetDimensionRef?,
+    val businessLine: BudgetDimensionRef?,
     val amounts: BudgetAmounts,
-)
+) {
+    val cell: BudgetCell get() = BudgetCell(account.id, costCenter?.id, businessLine?.id)
+}
 
 /**
  * UC-REP-010..015, UC-REP-023 and UC-REP-024: the budget's versions and their lines (BR-REP-014..018). Plain SQL with a lock and a
@@ -67,6 +73,7 @@ internal class BudgetService(
     private val approvals: Approvals,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
+    private val dimensions: Dimensions,
     private val clock: Clock,
 ) {
     // ---- UC-REP-010 ---------------------------------------------------------------------------------------------------------------
@@ -97,13 +104,21 @@ internal class BudgetService(
         val approvedAt = inForce?.currentRoundId?.let { approvals.summaries(listOf(it))[it]?.closedAt }
         val account =
             accountId?.let { id ->
-                val inForceLine = inForce?.let { lineOf(it.id, id) ?: BudgetAmounts.ZERO }
+                val cells = inForce?.let { cellsOf(it.id, id) }.orEmpty()
                 BudgetAccountAmounts(
                     id = id,
-                    inForce = inForce?.let { BudgetAccountInForce(it.number, checkNotNull(inForceLine).annual, inForceLine.months) },
+                    inForce =
+                        inForce?.let {
+                            BudgetAccountInForce(
+                                versionNumber = it.number,
+                                annual = cells.sumOf { c -> c.annual },
+                                months = List(BudgetAmounts.MONTHS) { m -> cells.sumOf { c -> c.months[m] } },
+                                cells = cells,
+                            )
+                        },
                     original =
                         original?.takeIf { it.id != inForce?.id }?.let {
-                            BudgetAccountOriginal(it.number, (lineOf(it.id, id) ?: BudgetAmounts.ZERO).annual)
+                            BudgetAccountOriginal(it.number, cellsOf(it.id, id).sumOf { c -> c.annual })
                         },
                 )
             }
@@ -149,6 +164,8 @@ internal class BudgetService(
                         "Sección",
                         "Código",
                         "Cuenta",
+                        "Centro de costo",
+                        "Línea de negocio",
                         "Anual",
                     ) + MONTH_NAMES + if (withOriginal) listOf("Original anual") else emptyList()
                 ).toTypedArray(),
@@ -156,7 +173,14 @@ internal class BudgetService(
         version.lines.forEach { line ->
             csv.row(
                 *(
-                    listOf(line.account.section.label, line.account.code, line.account.name, Csv.money(line.annual)) +
+                    listOf(
+                        line.account.section?.label ?: FAMILY_LABELS.getValue(line.account.family),
+                        line.account.code,
+                        line.account.name,
+                        line.costCenter?.code ?: "",
+                        line.businessLine?.code ?: "",
+                        Csv.money(line.annual),
+                    ) +
                         line.months.map { Csv.money(it) } +
                         if (withOriginal) listOf(Csv.money(line.original?.annual ?: 0)) else emptyList()
                 ).toTypedArray(),
@@ -234,9 +258,9 @@ internal class BudgetService(
             inForce?.let {
                 jdbc
                     .sql(
-                        "INSERT INTO budget_line (tenant_id, version_id, account_id, annual, $MONTH_COLUMNS) " +
-                            "SELECT tenant_id, :id, account_id, annual, $MONTH_COLUMNS FROM budget_line " +
-                            "WHERE tenant_id = :tenant AND version_id = :from ORDER BY account_id",
+                        "INSERT INTO budget_line (tenant_id, version_id, account_id, cost_center_id, business_line_id, $MONTH_COLUMNS) " +
+                            "SELECT tenant_id, :id, account_id, cost_center_id, business_line_id, $MONTH_COLUMNS FROM budget_line " +
+                            "WHERE tenant_id = :tenant AND version_id = :from ORDER BY id",
                     ).param("id", id)
                     .param("tenant", tenant)
                     .param("from", it.id)
@@ -274,55 +298,56 @@ internal class BudgetService(
         if (row.status != BudgetStatus.BORRADOR) throw statusInvalid(row) // E2
         if (row.createdBy != session.userId) throw ApiException(RepErrorCode.REP_BUDGET_NOT_DRAFT_CREATOR) // E1
         checkYear(row.year) // E3
-        // A1: a line sent with its annual amount only gets twelve equal parts; E5: the months add up to the annual (BR-REP-014).
+        // A1: a line sent with its annual amount only gets twelve parts (BR-REP-014); E5: both sent, they agree.
         val sent =
             lines.map { line ->
-                val amounts = line.months?.let { BudgetAmounts(line.annual, it) } ?: BudgetAmounts.equalParts(line.annual)
-                val sum = amounts.months.sum()
-                if (sum != line.annual) {
+                val amounts = line.months?.let { BudgetAmounts(it) } ?: BudgetAmounts.equalParts(checkNotNull(line.annual))
+                if (line.annual != null && line.months != null && amounts.annual != line.annual) {
                     throw ApiException(
                         RepErrorCode.REP_BUDGET_MONTHS_MISMATCH,
-                        mapOf("accountId" to line.accountId.toString(), "annual" to line.annual, "sum" to sum),
+                        mapOf("accountId" to line.accountId.toString(), "annual" to line.annual, "sum" to amounts.annual),
                     )
                 }
-                line.accountId to amounts
+                line.cell to amounts
             }
-        val stored = lines(id).associate { it.account.id to it.amounts }
-        checkNewAccounts(lines.filter { it.accountId !in stored }.map { it.accountId }, lines) // E4
+        val stored = lines(id).associateBy { it.cell }
+        checkNewCells(lines.filter { it.cell !in stored }, lines) // E4, E9
         row.basedOnId?.let { checkClosedMonths(row.year, it, sent) } // E7
         val tenant = TenantContext.require()
-        val sentIds = sent.map { it.first }.toSet()
-        val removed = stored.keys - sentIds
+        val sentCells = sent.map { it.first }.toSet()
+        val removed = stored.filterKeys { it !in sentCells }.values
         val added = sent.filter { it.first !in stored }
-        val changed = sent.filter { (account, amounts) -> stored[account]?.let { it != amounts } == true }
+        val changed = sent.filter { (cell, amounts) -> stored[cell]?.let { it.amounts != amounts } == true }
         if (removed.isNotEmpty()) {
             jdbc
-                .sql("DELETE FROM budget_line WHERE tenant_id = :tenant AND version_id = :id AND account_id IN (:accounts)")
+                .sql("DELETE FROM budget_line WHERE tenant_id = :tenant AND version_id = :id AND id IN (:lines)")
                 .param("tenant", tenant)
                 .param("id", id)
-                .param("accounts", removed)
+                .param("lines", removed.map { it.id })
                 .update()
         }
-        changed.forEach { (account, amounts) ->
+        changed.forEach { (cell, amounts) ->
             jdbc
                 .sql(
-                    "UPDATE budget_line SET annual = :annual, ${MONTHS.joinToString(", ") { "$it = :$it" }} " +
-                        "WHERE tenant_id = :tenant AND version_id = :id AND account_id = :account",
+                    "UPDATE budget_line SET ${MONTHS.joinToString(", ") { "$it = :$it" }} " +
+                        "WHERE tenant_id = :tenant AND version_id = :id AND id = :line",
                 ).params(monthParams(amounts))
                 .param("tenant", tenant)
                 .param("id", id)
-                .param("account", account)
+                .param("line", checkNotNull(stored[cell]).id)
                 .update()
         }
-        added.forEach { (account, amounts) ->
+        added.forEach { (cell, amounts) ->
             jdbc
                 .sql(
-                    "INSERT INTO budget_line (tenant_id, version_id, account_id, annual, $MONTH_COLUMNS) " +
-                        "VALUES (:tenant, :id, :account, :annual, ${MONTHS.joinToString(", ") { ":$it" }})",
+                    "INSERT INTO budget_line (tenant_id, version_id, account_id, cost_center_id, business_line_id, $MONTH_COLUMNS) " +
+                        "VALUES (:tenant, :id, :account, :costCenter, :businessLine, ${MONTHS.joinToString(", ") { ":$it" }})",
                 ).params(monthParams(amounts))
                 .param("tenant", tenant)
                 .param("id", id)
-                .param("account", account)
+                .param("account", cell.accountId)
+                .param("costCenter", cell.costCenterId)
+                .param("businessLine", cell.businessLineId)
                 .update()
         }
         val updated =
@@ -418,7 +443,7 @@ internal class BudgetService(
         checkYear(row.year) // E3
         val stored = lines(id)
         if (stored.isEmpty()) throw ApiException(RepErrorCode.REP_BUDGET_EMPTY) // E5
-        row.basedOnId?.let { basedOn -> checkClosedMonths(row.year, basedOn, stored.map { it.account.id to it.amounts }) } // E4
+        row.basedOnId?.let { basedOn -> checkClosedMonths(row.year, basedOn, stored.map { it.cell to it.amounts }) } // E4
         val round = approvals.submit(Subject(SubjectType.BUDGET, id), session.userId)
         val updated =
             jdbc
@@ -470,13 +495,13 @@ internal class BudgetService(
         val row = lock(id, expectedVersion)
         if (row.status != BudgetStatus.EN_APROBACION) throw statusInvalid(row) // E2
         checkYear(row.year) // E3
-        row.basedOnId?.let { basedOn -> checkClosedMonths(row.year, basedOn, lines(id).map { it.account.id to it.amounts }) } // E4
+        row.basedOnId?.let { basedOn -> checkClosedMonths(row.year, basedOn, lines(id).map { it.cell to it.amounts }) } // E4
         approvals.approve(checkNotNull(row.currentRoundId), session.userId) // E1
         lockYear(row.year)
         // BR-REP-018 again with the year's periods held FOR SHARE (db-reviewer, stage 4 W1): a close committed since the check above
         // is seen here, and one not yet started waits for this approval, so no month closes between the check and the commit.
         row.basedOnId?.let { basedOn ->
-            checkClosedMonths(row.year, basedOn, lines(id).map { it.account.id to it.amounts }, lockPeriods = true)
+            checkClosedMonths(row.year, basedOn, lines(id).map { it.cell to it.amounts }, lockPeriods = true)
         } // E4
         val tenant = TenantContext.require()
         // At most one row: budget_version_in_force_uq (tenant_id, fiscal_year) WHERE status = 'APROBADA'.
@@ -607,63 +632,100 @@ internal class BudgetService(
             .single()
     }
 
-    /** BR-REP-015: the current fiscal year or the next one (`America/Guatemala`), else E3. */
+    /** BR-REP-015 (V270 R-31): a fiscal year from the current one (`America/Guatemala`) minus 3 to plus 5, else E3 with `min`, `max`. */
     fun checkYear(year: Int) {
         val current = BusinessDate.today(clock).year
-        if (year != current && year != current + 1) throw ApiException(RepErrorCode.REP_BUDGET_YEAR_INVALID, mapOf("year" to year))
+        if (year !in current - YEARS_BEFORE..current + YEARS_AFTER) {
+            throw ApiException(
+                RepErrorCode.REP_BUDGET_YEAR_INVALID,
+                mapOf("year" to year, "min" to current - YEARS_BEFORE, "max" to current + YEARS_AFTER),
+            )
+        }
     }
 
     /**
-     * BR-REP-018: in a modification of [basedOn], every month of [year] whose period is closed keeps, for every account, the amount
-     * [basedOn] has (0 for an account it does not carry): first the [sent] lines in their order, then the accounts [basedOn] carries
-     * that [sent] leaves out, by code; each by month. `REP_BUDGET_PAST_MONTH_CHANGED` with the first difference.
+     * BR-REP-018: in a modification of [basedOn] for the current year or a later one, every month of [year] whose period is closed
+     * keeps, for every cell, the amount [basedOn] has (0 for a cell it does not carry): first the [sent] lines in their order, then the
+     * cells [basedOn] carries that [sent] leaves out, by account code; each by month. A year before the current one loads freely
+     * (V270 R-30 × R-31). `REP_BUDGET_PAST_MONTH_CHANGED` with the first difference.
      */
     fun checkClosedMonths(
         year: Int,
         basedOn: UUID,
-        sent: List<Pair<UUID, BudgetAmounts>>,
+        sent: List<Pair<BudgetCell, BudgetAmounts>>,
         lockPeriods: Boolean = false,
     ) {
+        if (year < BusinessDate.today(clock).year) return
         val closed = closedMonths(year, lockPeriods)
         if (closed.isEmpty()) return
         val inForce = lines(basedOn)
-        val byAccount = inForce.associate { it.account.id to it.amounts }
-        val sentIds = sent.map { it.first }.toSet()
+        val byCell = inForce.associate { it.cell to it.amounts }
+        val sentCells = sent.map { it.first }.toSet()
         val compared =
-            sent.map { (account, amounts) -> Triple(account, amounts, byAccount[account] ?: BudgetAmounts.ZERO) } +
-                inForce.filter { it.account.id !in sentIds }.map { Triple(it.account.id, BudgetAmounts.ZERO, it.amounts) }
-        compared.forEach { (account, amounts, kept) ->
+            sent.map { (cell, amounts) -> Triple(cell, amounts, byCell[cell] ?: BudgetAmounts.ZERO) } +
+                inForce.filter { it.cell !in sentCells }.map { Triple(it.cell, BudgetAmounts.ZERO, it.amounts) }
+        compared.forEach { (cell, amounts, kept) ->
             closed.firstOrNull { month -> amounts.months[month - 1] != kept.months[month - 1] }?.let { month ->
-                throw ApiException(RepErrorCode.REP_BUDGET_PAST_MONTH_CHANGED, mapOf("accountId" to account.toString(), "month" to month))
+                throw ApiException(
+                    RepErrorCode.REP_BUDGET_PAST_MONTH_CHANGED,
+                    mapOf("accountId" to cell.accountId.toString(), "month" to month) +
+                        listOfNotNull(
+                            cell.costCenterId?.let { "costCenterId" to it.toString() },
+                            cell.businessLineId?.let { "businessLineId" to it.toString() },
+                        ),
+                )
             }
         }
     }
 
-    /** The version's lines with their accounts, in the account's section order of BR-FIN-004, then its code. */
+    /**
+     * The version's lines (cells) with their accounts and dimension values, in the account's section order of BR-FIN-004 (the
+     * families 1 to 3 after the five sections, by family), then its code, then the cost centre's and the business line's codes,
+     * "Sin asignar" last.
+     */
     fun lines(versionId: UUID): List<BudgetLineRow> =
         jdbc
             .sql(
-                "SELECT a.id, a.code, a.name, a.status, a.budgetable, l.annual, ${MONTHS.joinToString(", ") { "l.$it" }} " +
+                "SELECT l.id, a.id AS account_id, a.code, a.name, a.status, a.budgetable, " +
+                    "cc.id AS cc_id, cc.code AS cc_code, cc.name AS cc_name, bl.id AS bl_id, bl.code AS bl_code, bl.name AS bl_name, " +
+                    "${MONTHS.joinToString(", ") { "l.$it" }} " +
                     "FROM budget_line l JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
-                    "WHERE l.tenant_id = :tenant AND l.version_id = :id ORDER BY a.code, a.id",
+                    "LEFT JOIN cost_center cc ON cc.tenant_id = l.tenant_id AND cc.id = l.cost_center_id " +
+                    "LEFT JOIN business_line bl ON bl.tenant_id = l.tenant_id AND bl.id = l.business_line_id " +
+                    "WHERE l.tenant_id = :tenant AND l.version_id = :id",
             ).param("tenant", TenantContext.require())
             .param("id", versionId)
             .query { rs, _ ->
                 val code = rs.getString("code")
                 BudgetLineRow(
-                    BudgetLineAccount(
-                        id = rs.getObject("id", UUID::class.java),
-                        code = code,
-                        name = rs.getString("name"),
-                        status = rs.getString("status"),
-                        budgetable = rs.getBoolean("budgetable"),
-                        section = BudgetSection.of(code),
-                        creditSide = checkNotNull(IncomeSection.of(code)) { "account $code is not of families 4 to 6" }.creditSide,
-                    ),
-                    amounts(rs),
+                    id = rs.getObject("id", UUID::class.java),
+                    account =
+                        BudgetLineAccount(
+                            id = rs.getObject("account_id", UUID::class.java),
+                            code = code,
+                            name = rs.getString("name"),
+                            status = rs.getString("status"),
+                            budgetable = rs.getBoolean("budgetable"),
+                            section = BudgetSection.ofOrNull(code),
+                            family = budgetFamily(code),
+                            creditSide = budgetCreditSide(code),
+                        ),
+                    costCenter = dimension(rs, "cc"),
+                    businessLine = dimension(rs, "bl"),
+                    amounts = amounts(rs),
                 )
             }.list()
-            .sortedWith(compareBy({ it.account.section.ordinal }, { it.account.code }))
+            .sortedWith(
+                compareBy<BudgetLineRow>(
+                    { it.account.section?.ordinal ?: BudgetSection.entries.size },
+                    { it.account.code },
+                    { it.costCenter == null },
+                    { it.costCenter?.code },
+                    { it.businessLine == null },
+                    { it.businessLine?.code },
+                    { it.id },
+                ),
+            )
 
     /** The response of UC-REP-011 for [row] (read in the caller's transaction). */
     fun detail(row: BudgetVersionRow): BudgetVersionResponse {
@@ -680,7 +742,7 @@ internal class BudgetService(
                 .optional()
                 .orElse(null)
                 ?.takeIf { it.id != row.id }
-        val originalLines = original?.let { lines(it.id).associate { l -> l.account.id to l.amounts } }
+        val originalLines = original?.let { lines(it.id).associate { l -> l.cell to l.amounts } }
         val basedOnNumber =
             row.basedOnId?.let {
                 jdbc
@@ -705,16 +767,20 @@ internal class BudgetService(
             createdAt = row.createdAt,
             approvedAt = approvedAt,
             original = original,
-            closedMonths = closedMonths(row.year),
+            // BR-REP-018 (V270 R-30 × R-31): a year before the current one loads freely, so no month is held.
+            closedMonths = if (row.year < BusinessDate.today(clock).year) emptyList() else closedMonths(row.year),
             lines =
                 lines.map { line ->
                     BudgetLineResponse(
+                        id = line.id,
                         account = line.account,
+                        costCenter = line.costCenter,
+                        businessLine = line.businessLine,
                         annual = line.amounts.annual,
                         months = line.amounts.months,
                         original =
                             originalLines?.let {
-                                val amounts = it[line.account.id] ?: BudgetAmounts.ZERO
+                                val amounts = it[line.cell] ?: BudgetAmounts.ZERO
                                 BudgetLineAmounts(amounts.annual, amounts.months)
                             },
                     )
@@ -795,41 +861,37 @@ internal class BudgetService(
             .filter { it.second == "CLOSED" }
             .map { it.first }
 
-    /** One account's line in a version, by the primary key; null when the version does not carry it. */
-    private fun lineOf(
+    /** One account's cells in a version (`budget_line_cell_uq` starts with the tenant, version and account), by dimension codes. */
+    private fun cellsOf(
         versionId: UUID,
         accountId: UUID,
-    ): BudgetAmounts? =
-        jdbc
-            .sql(
-                "SELECT annual, $MONTH_COLUMNS FROM budget_line WHERE tenant_id = :tenant AND version_id = :version " +
-                    "AND account_id = :account",
-            ).param("tenant", TenantContext.require())
-            .param("version", versionId)
-            .param("account", accountId)
-            .query { rs, _ -> amounts(rs) }
-            .optional()
-            .orElse(null)
+    ): List<BudgetCellInForce> =
+        lines(versionId)
+            .filter { it.account.id == accountId }
+            .map { BudgetCellInForce(it.costCenter, it.businessLine, it.amounts.annual, it.amounts.months) }
 
     /**
-     * E4: each new line's account (BR-REP-014, BR-COA-004): an account of the company (`400 REFERENCE_NOT_FOUND` on
-     * `lines[n].accountId`), a posting account (`NOT_POSTING`) of families 4, 5 and 6 (`FAMILY`), budgetable (`NOT_BUDGETABLE`) and
-     * active (`INACTIVE`); `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` for the first such line in the body's order.
+     * E4 and E9: each new line's account (BR-REP-014, BR-COA-004): an account of the company (`400 REFERENCE_NOT_FOUND` on
+     * `lines[n].accountId`), a posting account (`NOT_POSTING`), budgetable (`NOT_BUDGETABLE`) and active (`INACTIVE`) of any family
+     * (`REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` for the first such line in the body's order); then its cost centre and business line, each
+     * a value of the company (`NOT_FOUND`) that is active (`INACTIVE`): `REP_BUDGET_DIMENSION_INVALID` with the field. The dimension
+     * values are read `FOR SHARE` so a deactivation in flight waits for this save.
      */
-    private fun checkNewAccounts(
-        ids: List<UUID>,
+    private fun checkNewCells(
+        news: List<BudgetLineCommand>,
         all: List<BudgetLineCommand>,
     ) {
-        if (ids.isEmpty()) return
+        if (news.isEmpty()) return
+        val ids = news.map { it.accountId }.toSet()
         val accounts =
             jdbc
                 .sql(
-                    "SELECT id, role, status, family, budgetable FROM account WHERE tenant_id = :tenant AND id IN (:ids) ORDER BY id",
+                    "SELECT id, role, status, budgetable FROM account WHERE tenant_id = :tenant AND id IN (:ids) ORDER BY id",
                 ).param("tenant", TenantContext.require())
-                .param("ids", ids.toSet())
+                .param("ids", ids)
                 .query { rs, _ ->
                     rs.getObject("id", UUID::class.java) to
-                        listOf(rs.getString("role"), rs.getString("status"), rs.getString("family"), rs.getBoolean("budgetable").toString())
+                        listOf(rs.getString("role"), rs.getString("status"), rs.getBoolean("budgetable").toString())
                 }.list()
                 .toMap()
         val missing =
@@ -837,12 +899,11 @@ internal class BudgetService(
                 FieldError("lines[$index].accountId", FieldErrorCode.REFERENCE_NOT_FOUND)
             }
         if (missing.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = missing)
-        all.filter { it.accountId in ids }.forEach { line ->
-            val (role, status, family, budgetable) = accounts.getValue(line.accountId)
+        news.forEach { line ->
+            val (role, status, budgetable) = accounts.getValue(line.accountId)
             val reason =
                 when {
                     role != "POSTING" -> "NOT_POSTING"
-                    family !in RESULT_FAMILIES -> "FAMILY"
                     budgetable != "true" -> "NOT_BUDGETABLE"
                     status != "ACTIVE" -> "INACTIVE"
                     else -> null
@@ -854,12 +915,48 @@ internal class BudgetService(
                 )
             }
         }
+        val found =
+            dimensions.findAll(
+                mapOf(
+                    DimensionKind.COST_CENTER to news.mapNotNull { it.cell.costCenterId }.toSet(),
+                    DimensionKind.BUSINESS_LINE to news.mapNotNull { it.cell.businessLineId }.toSet(),
+                ),
+                forShare = true,
+            )
+        news.forEach { line ->
+            listOf(
+                Triple("costCenterId", line.cell.costCenterId, DimensionKind.COST_CENTER),
+                Triple("businessLineId", line.cell.businessLineId, DimensionKind.BUSINESS_LINE),
+            ).forEach { (field, id, kind) ->
+                if (id == null) return@forEach
+                val value = found[kind]?.get(id)
+                val reason =
+                    if (value == null) {
+                        "NOT_FOUND"
+                    } else if (!value.active) {
+                        "INACTIVE"
+                    } else {
+                        null
+                    }
+                reason?.let {
+                    throw ApiException(RepErrorCode.REP_BUDGET_DIMENSION_INVALID, mapOf("field" to field, "reason" to it))
+                }
+            }
+        }
     }
 
     private fun monthParams(amounts: BudgetAmounts): Map<String, Any?> =
-        mapOf("annual" to amounts.annual) + MONTHS.mapIndexed { index, column -> column to amounts.months[index] }
+        MONTHS.mapIndexed { index, column -> column to amounts.months[index] }.toMap()
 
-    private fun amounts(rs: ResultSet) = BudgetAmounts(rs.getLong("annual"), MONTHS.map { rs.getLong(it) })
+    private fun amounts(rs: ResultSet) = BudgetAmounts(MONTHS.map { rs.getLong(it) })
+
+    private fun dimension(
+        rs: ResultSet,
+        prefix: String,
+    ): BudgetDimensionRef? =
+        rs.getObject("${prefix}_id", UUID::class.java)?.let {
+            BudgetDimensionRef(it, rs.getString("${prefix}_code"), rs.getString("${prefix}_name"))
+        }
 
     private fun row(rs: ResultSet) =
         BudgetVersionRow(
@@ -887,7 +984,11 @@ internal class BudgetService(
         val MONTHS = (1..BudgetAmounts.MONTHS).map { "m%02d".format(it) }
         val MONTH_COLUMNS = MONTHS.joinToString(", ")
         val MONTH_NAMES = listOf("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
-        val RESULT_FAMILIES = setOf("INCOME", "COST", "EXPENSE")
+        const val YEARS_BEFORE = 3
+        const val YEARS_AFTER = 5
+
+        /** The CSV's "Sección" of an account of families 1 to 3. */
+        val FAMILY_LABELS = mapOf("ASSET" to "Activo", "LIABILITY" to "Pasivo", "EQUITY" to "Capital")
         const val COLUMNS =
             "v.id, v.fiscal_year, v.number, v.status, v.based_on_id, v.reason, v.current_round_id, v.created_by, v.created_at, v.version"
     }

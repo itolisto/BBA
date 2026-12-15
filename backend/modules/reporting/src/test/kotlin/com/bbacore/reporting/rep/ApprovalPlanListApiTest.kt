@@ -17,7 +17,7 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
     private val path = "/api/v1/approval-plans"
 
     @Test
-    fun `TC-APR-001-02 the list`() {
+    fun `TC-APR-001-02 and TC-APR-001-06 the list, with the store-credit matrix plan`() {
         val body =
             signedIn(TestTenants.create(), "approval_plan.read")
                 .get(path)
@@ -34,6 +34,7 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
                 "PERIOD_REOPEN",
                 "YEAR_CLOSE",
                 "CUSTOMER",
+                "STORE_CREDIT_MATRIX",
                 "SUPPLIER",
                 "PAYROLL",
                 "PAYROLL_CHANGE",
@@ -58,6 +59,7 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
                 "inventory",
                 "ledger",
                 "ledger",
+                "partners",
                 "partners",
                 "partners",
                 "payroll",
@@ -103,8 +105,17 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
         )
         assertEquals(listOf("BR-APR-001", "BR-APR-002", "BR-PUR-001", "BR-PUR-002"), json.read<List<String>>("$order.rules"))
 
+        // TC-APR-001-06: the store-credit matrix's plan (T-AR slice A1, BR-CLI-020): one approval by another person.
+        val matrix = "$.items[6]"
+        assertEquals("STORE_CREDIT_MATRIX", json.read<String>("$matrix.subjectType"))
+        assertEquals(listOf("store_credit_matrix.prepare"), json.read<List<String>>("$matrix.submitPermissions"))
+        assertEquals(listOf("APPROVE"), json.read<List<String>>("$matrix.tiers[0].steps[*].kind"))
+        assertEquals(listOf("store_credit_matrix.approve"), json.read<List<String>>("$matrix.tiers[0].steps[0].permissions"))
+        assertEquals(listOf("SUBMITTER_NOT_APPROVE", "SUBMITTER_NOT_REJECT"), json.read<List<String>>("$matrix.segregation"))
+        assertEquals(listOf("BR-APR-001", "BR-APR-002", "BR-CLI-020"), json.read<List<String>>("$matrix.rules"))
+
         // A supplier: one tier, a validation and an approval, and the seven bars an edit during the round adds to.
-        val supplier = "$.items[6]"
+        val supplier = "$.items[7]"
         assertEquals(listOf(null), json.read<List<Int?>>("$supplier.tiers[*].upTo"))
         assertEquals(listOf("supplier.review", "supplier.approve"), json.read<List<String>>("$supplier.tiers[0].steps[*].permissions[0]"))
         assertEquals(listOf("supplier.create", "supplier.update", "supplier.block"), json.read<List<String>>("$supplier.submitPermissions"))
@@ -113,11 +124,12 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
         // A payment: one step for any amount (BR-PAY-017).
         // Slice 20d, T-PRL P1: a payroll run, a review by a holder of `payroll.review` then an approval by a holder of `payroll.approve`,
         // for any amount (BR-PRL-030); its preparer and the editors (the period's validator) barred from both.
-        val payroll = "$.items[7]"
+        val payroll = "$.items[8]"
         assertEquals(listOf(null), json.read<List<Int?>>("$payroll.tiers[*].upTo"))
         assertEquals(listOf("VALIDATE", "APPROVE"), json.read<List<String>>("$payroll.tiers[0].steps[*].kind"))
         assertEquals(listOf("payroll.review", "payroll.approve"), json.read<List<String>>("$payroll.tiers[0].steps[*].permissions[0]"))
         assertEquals(listOf("payroll.prepare"), json.read<List<String>>("$payroll.submitPermissions"))
+<<<<<<< HEAD
 
         // T-PRL P3 (BR-PRL-042): a pay change, one step for any amount by another holder of `payroll_change.approve`.
         assertEquals(listOf(null), json.read<List<Int?>>("$.items[8].tiers[*].upTo"))
@@ -125,6 +137,8 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
         assertEquals(listOf("payroll_change.approve"), json.read<List<String>>("$.items[8].tiers[0].steps[0].permissions"))
         assertEquals(listOf("payroll.employee"), json.read<List<String>>("$.items[8].submitPermissions"))
         assertEquals(listOf("SUBMITTER_NOT_APPROVE", "SUBMITTER_NOT_REJECT"), json.read<List<String>>("$.items[8].segregation"))
+=======
+>>>>>>> main
         assertEquals(listOf("APPROVE"), json.read<List<String>>("$.items[11].tiers[0].steps[*].kind"))
         assertEquals(listOf("payment.approve"), json.read<List<String>>("$.items[11].tiers[0].steps[0].permissions"))
         assertEquals(listOf("payment.prepare"), json.read<List<String>>("$.items[11].submitPermissions"))

@@ -105,6 +105,7 @@ internal class SaleService(
     private val advances: SaleAdvances,
     private val saleContracts: SaleContracts,
     private val payrollInstalments: PayrollInstalmentService,
+    private val storeCreditPlans: StoreCreditPlanService,
     private val fixedAssets: ObjectProvider<FixedAssetSales>,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -958,6 +959,8 @@ internal class SaleService(
         }
         // UC-SAL-003 A17 (slice 20f, BR-PRL-014): a SOCIO's credit sale is recovered by payroll; its default plan is written with it.
         if (socioCredit) payrollInstalments.insertDefault(id, customer.id, command.saleDate, session)
+        // UC-SAL-003 A20 (V270 build, T-AR A1, BR-SAL-046): the same sale's store-credit plan of the monthly path; A3 removes A17.
+        if (socioCredit) storeCreditPlans.insert(id, customer.id, command.saleDate, total, session)
         // The row is inserted claimed by this request (ADR-0018): nothing else certifies the sale until the request's own attempt
         // ends or its claim expires.
         // BR-AST-017 (slice 19c): the assets' side, once the lines exist: each authorisation applied to its line, the disposal entry

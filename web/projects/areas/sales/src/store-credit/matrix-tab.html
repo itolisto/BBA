@@ -1,0 +1,276 @@
+@if (list().state === 'ready' && !inForce()) {
+  <!-- UC-CLI-026 A1: no version in force; a sale issued meanwhile takes no plan for its Souvenirs (BR-SAL-046). -->
+  <bba-banner tone="warning" data-testid="matrix-pending">
+    <p class="line strong">{{ 'sales.storeCredit.matrix.pending.title' | translate }}</p>
+    <p class="line">{{ 'sales.storeCredit.matrix.pending.body' | translate }}</p>
+  </bba-banner>
+}
+<p class="text-secondary line" data-testid="matrix-provisional">{{ 'sales.storeCredit.matrix.provisional' | translate }}</p>
+
+<bba-card [heading]="'sales.storeCredit.matrix.versions' | translate">
+  @switch (list().state) {
+    @case ('loading') {
+      <bba-spinner [label]="'sales.storeCredit.matrix.loading' | translate" />
+    }
+    @case ('error') {
+      <bba-error-state [error]="$any(list()).error" (retry)="loadList()" />
+    }
+    @default {
+      @if (canStart()) {
+        <div class="list-actions">
+          <bba-button
+            variant="filled"
+            icon="add"
+            data-testid="new-matrix"
+            [label]="'sales.storeCredit.matrix.new' | translate"
+            (clicked)="newVersion()"
+          />
+        </div>
+      }
+      @if (items().length === 0) {
+        <bba-empty-state
+          data-testid="matrix-empty"
+          icon="rule"
+          [title]="'sales.storeCredit.matrix.empty' | translate"
+          [body]="canPrepare ? ('sales.storeCredit.matrix.emptyBody' | translate) : null"
+        />
+      } @else {
+        <bba-table data-testid="matrix-versions" [label]="'sales.storeCredit.matrix.versions' | translate">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'sales.storeCredit.matrix.cols.version' | translate }}</th>
+              <th scope="col">{{ 'sales.storeCredit.matrix.cols.status' | translate }}</th>
+              <th scope="col" class="hide-sm">{{ 'sales.storeCredit.matrix.cols.basedOn' | translate }}</th>
+              <th scope="col" class="hide-xs">{{ 'sales.storeCredit.matrix.cols.createdBy' | translate }}</th>
+              <th scope="col" class="hide-sm">{{ 'sales.storeCredit.matrix.cols.approvedAt' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of items(); track item.id) {
+              <tr
+                data-testid="version-row"
+                [attr.data-number]="item.number"
+                [attr.data-status]="item.status"
+                [class.selected]="item.id === selectedId()"
+              >
+                <th scope="row">
+                  <a
+                    class="link"
+                    data-testid="version-link"
+                    [routerLink]="[]"
+                    [queryParams]="{ version: item.id }"
+                    queryParamsHandling="merge"
+                    [attr.aria-current]="item.id === selectedId() ? 'true' : null"
+                    >{{ 'sales.storeCredit.matrix.versionNumber' | translate: { number: item.number } }}</a
+                  >
+                  @if (item.id === selectedId()) {
+                    <span class="sub">{{ 'sales.storeCredit.matrix.open' | translate }}</span>
+                  }
+                </th>
+                <td>
+                  <div class="tags">
+                    <bba-status-tag [tone]="tone(item.status)" [label]="statusLabel(item.status)" />
+                    @if (item.inForce) {
+                      <bba-status-tag
+                        data-testid="version-in-force"
+                        tone="success"
+                        [label]="'sales.storeCredit.matrix.inForce' | translate"
+                      />
+                    }
+                  </div>
+                </td>
+                <td class="hide-sm">{{ basis(item) }}</td>
+                <td class="hide-xs">
+                  {{ item.createdBy.name ?? '—' }}
+                  <span class="sub">{{ instant(item.createdAt) }}</span>
+                </td>
+                <td class="hide-sm cell-nowrap">{{ instant(item.approvedAt) }}</td>
+              </tr>
+            }
+          </tbody>
+        </bba-table>
+      }
+    }
+  }
+</bba-card>
+
+@switch (detail().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'sales.storeCredit.matrix.loadingVersion' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(detail()).error" (retry)="loadDetail(selectedId())" />
+  }
+  @case ('ready') {
+    @if (stored(); as v) {
+      <bba-card [heading]="'sales.storeCredit.matrix.versionNumber' | translate: { number: v.number }" data-testid="matrix-version">
+        <div class="head">
+          <div class="tags">
+            <bba-status-tag data-testid="matrix-status" [tone]="tone(v.status)" [label]="statusLabel(v.status)" />
+            @if (v.inForce) {
+              <bba-status-tag data-testid="matrix-in-force" tone="success" [label]="'sales.storeCredit.matrix.inForce' | translate" />
+            }
+          </div>
+          <div class="header-actions">
+            @if (actions(); as can) {
+              @if (can.edit) {
+                <bba-button
+                  variant="filled"
+                  icon="check"
+                  data-testid="save-matrix"
+                  [label]="'sales.storeCredit.matrix.save' | translate"
+                  [loading]="saving()"
+                  [disabled]="!dirty() || saving()"
+                  (clicked)="save()"
+                />
+                <bba-button
+                  variant="outlined"
+                  icon="send"
+                  data-testid="submit-matrix"
+                  [label]="'sales.storeCredit.matrix.submit' | translate"
+                  [disabled]="dirty() || saving() || rows().length === 0"
+                  (clicked)="submit(v)"
+                />
+              }
+              @if (can.discard) {
+                <bba-button
+                  variant="outlined"
+                  tone="warn"
+                  icon="block"
+                  data-testid="discard-matrix"
+                  [label]="'sales.storeCredit.matrix.discard' | translate"
+                  [disabled]="saving()"
+                  (clicked)="discard(v)"
+                />
+              }
+              @if (can.decide !== 'hidden') {
+                <bba-button
+                  variant="filled"
+                  icon="verified"
+                  data-testid="approve-matrix"
+                  [label]="'sales.storeCredit.matrix.approve' | translate"
+                  [disabled]="can.decide === 'barred'"
+                  (clicked)="approve(v)"
+                />
+                <bba-button
+                  variant="outlined"
+                  tone="warn"
+                  icon="cancel"
+                  data-testid="reject-matrix"
+                  [label]="'sales.storeCredit.matrix.reject' | translate"
+                  [disabled]="can.decide === 'barred'"
+                  (clicked)="reject(v)"
+                />
+              }
+            }
+          </div>
+        </div>
+
+        @if (actions()?.decide === 'barred') {
+          <!-- UC-CLI-031 step 4 (BR-APR-002): the submitter cannot decide; said in words, never only in a tooltip. -->
+          <p class="text-secondary note" data-testid="decision-barred">{{ 'sales.storeCredit.matrix.barred' | translate }}</p>
+        }
+        @if (actions()?.edit && dirty()) {
+          <p class="text-secondary note" data-testid="unsaved">{{ 'sales.storeCredit.matrix.unsaved' | translate }}</p>
+        }
+        @if (conflict()) {
+          <bba-banner tone="warning" data-testid="conflict-notice">{{ 'sales.storeCredit.matrix.conflict' | translate }}</bba-banner>
+        }
+
+        <bba-key-value data-testid="matrix-data" [items]="facts()" />
+
+        <h3 class="subheading">{{ 'sales.storeCredit.matrix.ranges' | translate }}</h3>
+        <div class="table-wrap">
+          <table class="data-table grid" [class.editing]="actions()?.edit" data-testid="matrix-ranges">
+            <caption class="sr-only">
+              {{
+                'sales.storeCredit.matrix.rangesOf' | translate: { number: v.number }
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" class="num">{{ 'sales.storeCredit.matrix.cols.since' | translate }}</th>
+                <th scope="col" class="num">{{ 'sales.storeCredit.matrix.cols.ceiling' | translate }}</th>
+                <th scope="col" class="num">{{ 'sales.storeCredit.matrix.cols.first' | translate }}</th>
+                <th scope="col" class="num">{{ 'sales.storeCredit.matrix.cols.second' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rows(); track row; let i = $index) {
+                <tr data-testid="range-row" [attr.data-row]="i + 1" [class.marked]="problems().has(i + 1)">
+                  <td class="num amount" data-testid="range-since">{{ since()[i] === null ? '—' : 'Q ' + money(since()[i]) }}</td>
+                  @if (actions()?.edit) {
+                    <td class="cell">
+                      <bba-money-input
+                        data-testid="range-ceiling"
+                        [label]="'sales.storeCredit.matrix.cols.ceiling' | translate"
+                        [ariaLabel]="'sales.storeCredit.matrix.ceilingOf' | translate: { row: i + 1 }"
+                        [control]="row.ceiling"
+                      />
+                      @if (problems().get(i + 1); as problem) {
+                        <span class="line-error" data-testid="range-problem">
+                          <mat-icon aria-hidden="true">error</mat-icon>{{ problem.key | translate: problem.params }}
+                        </span>
+                      }
+                    </td>
+                    <td class="cell counts">
+                      <bba-field
+                        data-testid="range-first"
+                        inputMode="numeric"
+                        [label]="'sales.storeCredit.matrix.cols.first' | translate"
+                        [control]="row.first"
+                      />
+                    </td>
+                    <td class="cell counts">
+                      <bba-field
+                        data-testid="range-second"
+                        inputMode="numeric"
+                        [label]="'sales.storeCredit.matrix.cols.second' | translate"
+                        [control]="row.second"
+                      />
+                    </td>
+                  } @else {
+                    <td class="num amount" data-testid="range-ceiling">Q {{ money(row.ceiling.value) }}</td>
+                    <td class="num" data-testid="range-first">{{ row.first.value }}</td>
+                    <td class="num" data-testid="range-second">{{ row.second.value }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (actions()?.edit) {
+          <div class="add">
+            <bba-button
+              variant="outlined"
+              icon="add"
+              data-testid="add-range"
+              [label]="'sales.storeCredit.matrix.addRange' | translate"
+              [disabled]="rows().length >= maxRanges || saving()"
+              (clicked)="addRange()"
+            />
+            <bba-button
+              variant="outlined"
+              icon="playlist_remove"
+              data-testid="remove-range"
+              [label]="'sales.storeCredit.matrix.removeRange' | translate"
+              [disabled]="rows().length <= 1 || saving()"
+              (clicked)="removeLast()"
+            />
+          </div>
+        }
+        @if (failure(); as failed) {
+          <div class="form-error" role="alert" data-testid="form-error">
+            <mat-icon aria-hidden="true">error</mat-icon>
+            <span>{{ failed.key | translate: failed.params }}</span>
+          </div>
+        }
+
+        @if (rounds().length > 0) {
+          <h3 class="subheading">{{ 'sales.storeCredit.matrix.rounds' | translate }}</h3>
+          <bba-stepper data-testid="matrix-rounds" [label]="'sales.storeCredit.matrix.rounds' | translate" [steps]="rounds()" />
+        }
+      </bba-card>
+    }
+  }
+}
