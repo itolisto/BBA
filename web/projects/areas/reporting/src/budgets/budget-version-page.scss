@@ -101,3 +101,8 @@
   flex: 1 1 14rem;
   max-width: 20rem;
 }
+.goal-value {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+}

@@ -7,6 +7,8 @@ import { BudgetMaintenancePage } from './budgets/budget-maintenance-page';
 import { BudgetReservationsPage } from './budgets/budget-reservations-page';
 import { BudgetSegmentPage } from './budgets/budget-segment-page';
 import { BudgetSegmentsPage } from './budgets/budget-segments-page';
+import { BudgetSimulationPage } from './budgets/budget-simulation-page';
+import { BudgetStatementPage } from './budgets/budget-statement-page';
 import { BudgetVersionPage } from './budgets/budget-version-page';
 import { BudgetsPage } from './budgets/budgets-page';
 import { CashFlowPage } from './cash-flow/cash-flow-page';
@@ -50,6 +52,14 @@ export const REPORTING_ROUTES: Routes = [
   // UC-REP-010, UC-REP-011 (slice 18c): a year's budget versions and one version.
   { path: 'presupuestos', component: BudgetsPage, canActivate: canReadBudget },
   { path: 'presupuestos/:id', component: BudgetVersionPage, canActivate: canReadBudget },
+  // UC-REP-044, UC-REP-045 (V270 T-BUD B4): "Simulación", for who prepares a version or a segment.
+  {
+    path: 'simulacion-presupuestaria',
+    component: BudgetSimulationPage,
+    canActivate: [requireAnyPermission('budget.prepare', 'budget_segment.prepare')]
+  },
+  // UC-REP-046 (V270 T-BUD B4): the budget as an income statement, with the annual goal; the actual is the books', so both codes.
+  { path: 'presupuesto-estado-de-resultados', component: BudgetStatementPage, canActivate: [...canReadBudget, ...canRead] },
   // UC-REP-029, UC-REP-030 (V270 T-BUD B1): the year's warning threshold and its history.
   { path: 'control-presupuestario', component: BudgetControlPage, canActivate: canReadBudget },
   // UC-REP-032..039, UC-REP-047 (V270 T-BUD B2): "Aprobación", "Mantenimiento", "Ampliaciones o disminuciones" and one segment.

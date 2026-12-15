@@ -167,6 +167,17 @@ export const REPORTING_MENU: MenuGroup = {
       permission: 'budget.read',
       group: 'budgets'
     },
+    // UC-REP-044, UC-REP-045 (V270 T-BUD B4): V270's "Simulación" slot of the rail's Presupuestos; it replaces the "Próximamente" entry.
+    // A preparer of versions or of segments opens it (a line manager holds `budget_segment.prepare` alone).
+    {
+      id: 'budget-simulation',
+      label: 'reporting.menu.budgetSimulation',
+      icon: 'trending_up',
+      route: '/reportes/simulacion-presupuestaria',
+      permission: 'budget.prepare',
+      anyOf: ['budget_segment.prepare'],
+      group: 'budgets'
+    },
     // UC-REP-016 (slice 18d): after "Presupuestos"; the actual is the books', so it also needs report.read (decision 3).
     {
       id: 'budget-execution',

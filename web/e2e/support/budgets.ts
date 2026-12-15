@@ -30,14 +30,21 @@ export const BUDGET_ACCOUNTS = {
   other: { code: '612010110', name: 'Honorarios', family: 'EXPENSE' }
 } as const;
 
+/** A posting account of family 5 (cost of sales) the statement's spec uses: nobody else marks it budgetable. */
+export const COST_ACCOUNT = { code: '511020201', name: 'costos en Alquiler de vehiculos', family: 'COST' } as const;
+
 /**
- * Marks the specs' accounts budgetable (UC-COA-004) or puts them back, as the administrator (the only seeded profile with
- * `account.update`): the seeded chart has no budgetable account (BR-COA-004's default).
+ * Marks the specs' accounts ([accounts], by default [BUDGET_ACCOUNTS]) budgetable (UC-COA-004) or puts them back, as the
+ * administrator (the only seeded profile with `account.update`): the seeded chart has no budgetable account (BR-COA-004's default).
  */
-export async function setBudgetable(browser: Browser, budgetable: boolean): Promise<void> {
+export async function setBudgetable(
+  browser: Browser,
+  budgetable: boolean,
+  accounts: readonly { code: string; family: string }[] = Object.values(BUDGET_ACCOUNTS)
+): Promise<void> {
   const admin = await personPage(browser, USERS.admin);
   try {
-    for (const { code, family } of Object.values(BUDGET_ACCOUNTS)) {
+    for (const { code, family } of accounts) {
       const account = await accountByCode(admin, code, family);
       if (account.budgetable === budgetable) continue;
       const answer = await admin.request.patch(`/api/v1/accounts/${account.id}`, {

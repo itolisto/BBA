@@ -167,7 +167,7 @@ describe('the rail catalogue against the real menu', () => {
   it('drops a heading with no visible entry before the next heading or the end of its group', () => {
     // A reader of budgets with no other code: "Preparación" keeps "Presupuestos" and "Aprobación" (T-BUD B2, `budget.read`),
     // "Después de la aprobación" keeps the maintenance, the control and the reservations (budget.read); the execution needs
-    // report.read too, so it is the one left out, and the simulation and the revisions need `budget_segment.prepare`.
+    // report.read too, so it is the one left out; the simulation (T-BUD B4) needs `budget.prepare` or `budget_segment.prepare` and the revisions `budget_segment.prepare`.
     const reader = buildRail(MENU, only('budget.read'), true);
     expect(ids(reader, 'budgets')).toEqual([
       'web.menu.heading.preparation',
@@ -181,6 +181,10 @@ describe('the rail catalogue against the real menu', () => {
     // A manager who prepares segments reads the budget: the revisions join the reader's entries.
     const manager = buildRail(MENU, only('budget.read', 'budget_segment.prepare'), true);
     expect(ids(manager, 'budgets')).toContain('budget-revisions');
+    // The same manager opens the simulation with `budget_segment.prepare` alone (T-BUD B4: `anyOf`), a preparer of versions with `budget.prepare`.
+    expect(ids(manager, 'budgets')).toContain('budget-simulation');
+    expect(ids(buildRail(MENU, only('budget.read', 'budget.prepare'), true), 'budgets')).toContain('budget-simulation');
+    expect(ids(reader, 'budgets')).not.toContain('budget-simulation');
     // `budget.approve` alone opens nothing of Presupuestos: V270's entries (T-BUD B2) are for who reads the budget; an approver reads it.
     expect(buildRail(MENU, only('budget.approve'), true).some((group) => group.id === 'budgets')).toBe(false);
     // Nobody with none of the codes sees the group.
@@ -199,7 +203,6 @@ describe('the rail catalogue against the real menu', () => {
       return entry?.kind === 'soon';
     };
     const slots: [string, string, string][] = [
-      ['budgets', 'budget-simulation', 'budget.prepare'],
       ['payroll', 'payroll-entries', 'payroll.read'],
       ['payroll', 'salary-book', 'payroll.read']
     ];

@@ -63,6 +63,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   template: `
     <bba-page-header [title]="'reporting.budgets.title' | translate" [subtitle]="'reporting.budgets.subtitle' | translate">
       <div actions>
+        @if (canStatement) {
+          <!-- UC-REP-046: the year's budget as an income statement, with the annual goal. -->
+          <bba-button
+            variant="outlined"
+            icon="request_quote"
+            data-testid="open-statement"
+            [label]="'reporting.budgets.statement' | translate"
+            (clicked)="openStatement()"
+          />
+        }
         @if (canCreate()) {
           @if (inForce()) {
             <bba-button
@@ -244,6 +254,8 @@ export class BudgetsPage implements OnInit {
 
   private readonly today = todayInGuatemala();
   protected readonly canPrepare = this.session.can('budget.prepare');
+  /** UC-REP-046 needs `budget.read` (this page's) and `report.read`. */
+  protected readonly canStatement = this.session.can('budget.read') && this.session.can('report.read');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly creating = signal(false);
   private readonly createKey = new IdempotencyKey();
@@ -306,6 +318,12 @@ export class BudgetsPage implements OnInit {
 
   protected count(value: number): string {
     return formatCount(value);
+  }
+
+  /** "Estado de resultados" (UC-REP-046): the year on screen, with its version in force. */
+  protected openStatement(): void {
+    const year = this.answer()?.year ?? yearOf(this.anio(), this.today);
+    void this.router.navigate(['/reportes/presupuesto-estado-de-resultados'], { queryParams: { anio: year } });
   }
 
   protected clearStatus(): void {

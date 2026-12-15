@@ -283,7 +283,7 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(page).toHaveURL(/\/socios\/clientes/);
   });
 
-  test('ADR-0028 Presupuestos holds two headings, its seven built screens and one "Próximamente" entry for ADMIN', async ({ page }) => {
+  test('ADR-0028 Presupuestos holds two headings, its eight built screens and no "Próximamente" entry for ADMIN', async ({ page }) => {
     await signIn(page, USERS.admin);
     await head(page, 'budgets').click();
     const budgets = panel(page, 'budgets');
@@ -304,16 +304,18 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     ]);
     // T-BUD B1 built "Control presupuestario" (`budget-control`) and B2 "Aprobación", "Mantenimiento" and "Ampliaciones o
     // disminuciones" (`budget-approvals`, `budget-maintenance`, `budget-revisions`); B3 "Reservas y compromisos"
-    // (`budget-reservations`); each took its slot. Only the simulation (T-BUD B4) is left to come.
-    await expect(budgets.locator('[data-soon]')).toHaveCount(1);
-    for (const id of ['budget-control', 'budget-approvals', 'budget-maintenance', 'budget-revisions', 'budget-reservations']) {
+    // (`budget-reservations`); B4 "Simulación" (`budget-simulation`); each took its slot: no "Próximamente" is left in Presupuestos.
+    await expect(budgets.locator('[data-soon]')).toHaveCount(0);
+    for (const id of [
+      'budget-control',
+      'budget-approvals',
+      'budget-maintenance',
+      'budget-revisions',
+      'budget-reservations',
+      'budget-simulation'
+    ]) {
       await expect(budgets.locator(`[data-menu="${id}"]`)).toBeVisible();
     }
-    // A "Próximamente" entry is greyed, no link and not focusable.
-    const soon = budgets.locator('[data-soon="budget-simulation"]');
-    await expect(soon).toHaveAttribute('aria-disabled', 'true');
-    await expect(soon).not.toHaveAttribute('href', /.*/);
-    await expect(soon).toContainText('Próximamente');
     // The built entries moved out of Reportería, which no longer lists them.
     await budgets.locator('[data-menu="budgets"]').click();
     await expect(page).toHaveURL(/\/reportes\/presupuestos/);
