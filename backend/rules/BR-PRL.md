@@ -133,7 +133,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Source | Prototype: only the V41 account 231010203 exists. Law: Código de Trabajo art. 82 (Mintrab edition Oct 2024, VERIFIED per researcher); Decreto 76-78 art. 9; Decreto 42-92 art. 4 (Mintrab, VERIFIED). Answered on the Decisiones page: b-23 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-23 a, on the Decisiones page; the labour reviewer's review) |
 | Enforced by | UC-PRL-017 (the severance provision of BR-PRL-029, 9.72 % = (1 + 1/6) / 12; designed, slice 20d). The settlement at termination waits for its own slice (the ids 036 to 040 of UC-PRL kept, the 20-21 list's decision 9) |
-| Related / Conflicts | BR-TAX-020, BR-TAX-021, BR-PRL-011 |
+| Related / Conflicts | BR-TAX-020, BR-TAX-021, BR-PRL-011. **Open conflict #41** (`README.md`; the T-PRL list's D-2, 2026-12-14): the user chose V270's severance paid from the benefit account at any time, built provisional, this text unchanged until the labour reviewer answers. |
 | Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-PRL-014: Wage deductions

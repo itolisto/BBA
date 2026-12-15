@@ -233,7 +233,7 @@ Nothing.
 2. **Migrations:** `sal_store_credit_batch`, and `tre_bank_reference_store_credit_batch` regenerated from the live `bank_reference_document_kind_ck` (T-PRL P1 adds `PAYROLL_PAYMENT` to it, `T-PRL.md:126`). The db-reviewer, then the advisor (money). **Backend:** UC-SAL-050..054, UC-SAL-047 A2, the writer; api tests with R-36 broken as the owner role. The contract is fixed here.
 3. **Web:** both tabs. e2e:
    - TC-SAL-051-01: emit, download;
-   - TC-SAL-053-01: another user loads and applies; receipts and entries. A sale issued today first falls due next month, a pay date cannot be after today, and a sale may be back-dated only 5 days (BR-SAL-008). So this spec needs a `SOCIO` credit sale dated in an earlier open month, which a new seed provides: `db/seeds/190_demo_store_credit_sale.sql`, one invented associate sale with its entries. How the e2e stack loads it is unverified;
+   - TC-SAL-053-01: another user loads and applies; receipts and entries. A sale issued today first falls due next month, a pay date cannot be after today, and a sale may be back-dated only 5 days (BR-SAL-008). So this spec needs a `SOCIO` credit sale dated in an earlier open month, which a new seed provides: a new seed, 190_demo_store_credit_sale.sql under db/seeds (to be written), one invented associate sale with its entries. How the e2e stack loads it is unverified;
    - TC-SAL-053-02: the emitter refused;
    - TC-SAL-054-01: a hold reconciled.
 
