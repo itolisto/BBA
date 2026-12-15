@@ -10,7 +10,7 @@ import java.sql.SQLException
 import java.util.UUID
 
 /**
- * TC-REP-013-11 (the database's side): `V20261214560300__rep_budget_goal` adds `goal` and `simulation` to the budget versions and
+ * TC-REP-013-11 (the database's side): `V20261214590300__rep_budget_goal` adds `goal` and `simulation` to the budget versions and
  * `simulation` to the segments, null on every row already stored; a draft's save may change them, no other transition may, and the
  * checks bound the goal and the simulation. On a scratch database migrated to the version before, as db/CLAUDE.md asks.
  */
@@ -102,7 +102,7 @@ class BudgetGoalMigrationTest {
         }
 
     private companion object {
-        const val BEFORE = "20261214560200"
-        const val AFTER = "20261214560300"
+        const val BEFORE = "20261214590200"
+        const val AFTER = "20261214590300"
     }
 }
