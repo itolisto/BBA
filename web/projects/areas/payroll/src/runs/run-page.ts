@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { PayrollRunResponse, RunEmployeeResponse } from '@bba/api';
+import { DimApi } from '@bba/api/dim';
 import { PrlApi } from '@bba/api/prl';
 import { type ApiError, FileDownload, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
@@ -23,15 +24,21 @@ import {
   formatMoney,
   quantityText
 } from '@bba/ui';
+import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { PayRunDialog } from './pay-dialog';
 import {
   RUN_STATUS_TONE,
   type RunStatus,
+  groupByPair,
   hasTransfer,
+  isAdvance,
+  isClosable,
   isDraft,
+  isPayable,
   isVoidable,
+  payMethods,
   quantityUnit,
   returnStep,
   sideOf,
@@ -56,6 +63,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     ButtonComponent,
     CardComponent,
     BannerComponent,
+    RouterLink,
     KeyValueComponent,
     TableComponent,
     SpinnerComponent,
@@ -100,6 +108,17 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-banner tone="warning" data-testid="run-returned">{{
               'payroll.runs.returned' | translate: { reason: r.returnReason }
             }}</bba-banner>
+          }
+          @if (r.advanceRunId) {
+            <bba-banner tone="info" data-testid="run-advance-netted">
+              {{ 'payroll.runs.advanceNetted' | translate }}
+              <a [routerLink]="['/nomina/planillas', r.advanceRunId]" data-testid="advance-link">{{
+                'payroll.runs.advanceOpen' | translate
+              }}</a>
+            </bba-banner>
+          }
+          @if (isAdvance(r.kind)) {
+            <bba-banner tone="info" data-testid="run-is-advance">{{ 'payroll.runs.advanceNote' | translate }}</bba-banner>
           }
           @if (r.status === 'ANULADA') {
             <bba-banner tone="info" data-testid="run-voided">{{
@@ -161,7 +180,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 (clicked)="giveBack(r)"
               />
             }
-            @if (r.status === 'APROBADA' && session.can('payroll.close')) {
+            @if (isClosable(r) && session.can('payroll.close')) {
               <bba-button
                 variant="filled"
                 icon="lock"
@@ -170,7 +189,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 (clicked)="close(r)"
               />
             }
-            @if (r.status === 'CERRADA' && session.can('payroll.pay')) {
+            @if (isPayable(r) && session.can('payroll.pay')) {
               <bba-button
                 variant="filled"
                 icon="payments"
@@ -189,7 +208,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 (clicked)="bankFile(r)"
               />
             }
-            @if ((r.status === 'CERRADA' || r.status === 'PAGADA') && session.can('payroll.read')) {
+            @if ((r.status === 'CERRADA' || (r.status === 'PAGADA' && !isAdvance(r.kind))) && session.can('payroll.read')) {
               <bba-button
                 variant="outlined"
                 icon="receipt_long"
@@ -355,32 +374,45 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 
           <section class="section">
             <h2 class="heading">{{ 'payroll.runs.entry' | translate }}</h2>
-            <p class="text-secondary">
-              {{ (r.entryNumber ? 'payroll.runs.entryPosted' : 'payroll.runs.entryPreview') | translate: { number: r.entryNumber } }}
-            </p>
-            <bba-table data-testid="run-entry" [label]="'payroll.runs.entry' | translate">
-              <thead>
-                <tr>
-                  <th scope="col">{{ 'payroll.runs.columns.role' | translate }}</th>
-                  <th scope="col" class="num">{{ 'payroll.runs.columns.debit' | translate }}</th>
-                  <th scope="col" class="num">{{ 'payroll.runs.columns.credit' | translate }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (line of r.entryPreview; track $index) {
-                  <tr data-testid="entry-line" [attr.data-role]="line.role">
-                    <td>
-                      {{ 'payroll.runs.role.' + line.role | translate }}
-                      @if (!line.accountId) {
-                        <span class="text-secondary" data-testid="entry-no-account"> · {{ 'payroll.runs.noAccount' | translate }}</span>
-                      }
-                    </td>
-                    <td class="num">{{ line.debit > 0 ? money(line.debit) : '' }}</td>
-                    <td class="num">{{ line.credit > 0 ? money(line.credit) : '' }}</td>
+            @if (isAdvance(r.kind)) {
+              <p class="text-secondary" data-testid="run-entry-advance">{{ 'payroll.runs.entryAdvance' | translate }}</p>
+            } @else {
+              <p class="text-secondary">
+                {{ (r.entryNumber ? 'payroll.runs.entryPosted' : 'payroll.runs.entryPreview') | translate: { number: r.entryNumber } }}
+              </p>
+              <bba-table data-testid="run-entry" [label]="'payroll.runs.entry' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'payroll.runs.columns.role' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.runs.columns.debit' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.runs.columns.credit' | translate }}</th>
                   </tr>
-                }
-              </tbody>
-            </bba-table>
+                </thead>
+                <tbody>
+                  @for (group of pairs(); track $index) {
+                    <tr class="pair" data-testid="entry-pair" [attr.data-balanced]="group.debit === group.credit">
+                      <th scope="colgroup">
+                        {{ pairLabel(group.costCenterId, group.businessLineId) }}
+                      </th>
+                      <td class="num">{{ money(group.debit) }}</td>
+                      <td class="num">{{ money(group.credit) }}</td>
+                    </tr>
+                    @for (line of group.lines; track $index) {
+                      <tr data-testid="entry-line" [attr.data-role]="line.role">
+                        <td class="line">
+                          {{ 'payroll.runs.role.' + line.role | translate }}
+                          @if (!line.accountId) {
+                            <span class="text-secondary" data-testid="entry-no-account"> · {{ 'payroll.runs.noAccount' | translate }}</span>
+                          }
+                        </td>
+                        <td class="num">{{ line.debit > 0 ? money(line.debit) : '' }}</td>
+                        <td class="num">{{ line.credit > 0 ? money(line.credit) : '' }}</td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </bba-table>
+            }
           </section>
         }
       }
@@ -432,6 +464,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     .negative {
       color: var(--danger);
     }
+    .pair th,
+    .pair td {
+      background: var(--bg-sunken);
+      font-weight: var(--font-weight-semibold);
+    }
     .split {
       display: block;
     }
@@ -452,18 +489,27 @@ export class PayrollRunPage {
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
   private readonly files = inject(FileDownload);
+  private readonly dim = inject(DimApi);
   private readonly closeKey = new IdempotencyKey();
   protected readonly session = inject(SessionStore);
+  /** The names of the cost centres and business lines the preview's pairs show; empty when the person may not read them. */
+  private readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly downloading = signal(false);
   private readonly opened = signal<ReadonlySet<string>>(new Set());
   protected readonly isDraft = isDraft;
+  protected readonly isAdvance = isAdvance;
+  protected readonly isClosable = isClosable;
+  protected readonly isPayable = isPayable;
 
   protected readonly run = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.run : null;
   });
+
+  /** UC-PRL-019: the entry's preview by business line and cost centre (BR-PRL-041). */
+  protected readonly pairs = computed(() => groupByPair(this.run()?.entryPreview ?? []));
 
   protected readonly totals = computed<KeyValueItem[]>(() => {
     const r = this.run();
@@ -482,13 +528,14 @@ export class PayrollRunPage {
     const r = this.run();
     if (!r) return [];
     const at = (instant: string | null | undefined) => (instant ? ` · ${formatInstant(instant)}` : '');
-    const items: KeyValueItem[] = [
-      { label: this.t('preparedBy'), value: r.preparedByName ?? '—' },
-      { label: this.t('validatedBy'), value: `${r.validatedByName ?? '—'} · ${formatInstant(r.validatedAt)}` },
+    const items: KeyValueItem[] = [{ label: this.t('preparedBy'), value: r.preparedByName ?? '—' }];
+    // An advance reads no novelty, so nobody validated one (BR-PRL-021).
+    if (r.validatedAt) items.push({ label: this.t('validatedBy'), value: `${r.validatedByName ?? '—'} · ${formatInstant(r.validatedAt)}` });
+    items.push(
       { label: this.t('reviewedBy'), value: `${r.reviewedByName ?? '—'}${at(r.reviewedAt)}` },
       { label: this.t('approvedBy'), value: `${r.approvedByName ?? '—'}${at(r.approvedAt)}` },
       { label: this.t('closedBy'), value: `${r.closedByName ?? '—'}${at(r.closedAt)}` }
-    ];
+    );
     if (r.approval) items.push({ label: this.t('round'), value: this.t(`roundStatus.${r.approval.status}`) });
     if (r.returnReason) items.push({ label: this.t('returnReason'), value: r.returnReason });
     if (r.entryNumber) items.push({ label: this.t('entryNumber'), value: r.entryNumber, mono: true });
@@ -496,10 +543,31 @@ export class PayrollRunPage {
   });
 
   constructor() {
+    void this.loadDimensions();
     effect(() => {
       this.id();
       untracked(() => void this.reload());
     });
+  }
+
+  /** The dimension values' names for the pairs; a person without the permission sees the pairs unnamed. */
+  private async loadDimensions(): Promise<void> {
+    try {
+      this.dimensions.set(await loadDimensionOptions(this.dim));
+    } catch {
+      this.dimensions.set(NO_DIMENSIONS);
+    }
+  }
+
+  /** A pair as "centro · línea", by name; "Sin dimensión" for the lines that carry neither (the bank side). */
+  protected pairLabel(costCenterId: string | null, businessLineId: string | null): string {
+    if (!costCenterId && !businessLineId) return this.t('pairNone');
+    const name = (kind: 'cost-centers' | 'business-lines', id: string | null) => {
+      if (!id) return '—';
+      const found = this.dimensions()[kind].find((option) => option.value === id);
+      return found ? `${found.code} ${found.label}` : '—';
+    };
+    return `${name('cost-centers', costCenterId)} · ${name('business-lines', businessLineId)}`;
   }
 
   protected async reload(): Promise<void> {
@@ -679,7 +747,7 @@ export class PayrollRunPage {
   }
 
   protected transfers(run: PayrollRunResponse): boolean {
-    return hasTransfer(run.employees);
+    return hasTransfer(payMethods(run));
   }
 
   /** UC-PRL-024. */
@@ -750,7 +818,7 @@ export class PayrollRunPage {
     this.confirm
       .confirm({
         title: 'payroll.runs.voidPayment.title',
-        message: 'payroll.runs.voidPayment.message',
+        message: isAdvance(run.kind) ? 'payroll.runs.voidPayment.messageAdvance' : 'payroll.runs.voidPayment.message',
         params: { number: run.number },
         tone: 'warn',
         confirmLabel: 'payroll.runs.voidPayment.confirm',

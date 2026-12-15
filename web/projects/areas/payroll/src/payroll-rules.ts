@@ -10,8 +10,17 @@ export const FILE_STATUS_TONE: Readonly<Record<FileStatus, StatusTone>> = { ACTI
 export const SCHEMES = ['TURNOS', 'SALARIO_FIJO'] as const;
 export type Scheme = (typeof SCHEMES)[number];
 
-export const FREQUENCIES = ['QUINCENAL', 'MENSUAL'] as const;
+/** A file's pay frequency; `MENSUAL_ANTICIPO` (a month paid in two halves: an advance in the first fortnight) is a fixed salary's only (UC-PRL-003). */
+export const FREQUENCIES = ['QUINCENAL', 'MENSUAL', 'MENSUAL_ANTICIPO'] as const;
 export type Frequency = (typeof FREQUENCIES)[number];
+
+/** The company's default frequency takes the first two only: `MENSUAL_ANTICIPO` is a file's own choice (UC-PRL-041). */
+export const DEFAULT_FREQUENCIES = ['QUINCENAL', 'MENSUAL'] as const;
+
+/** The frequencies a scheme can take: a `TURNOS` file is never `MENSUAL_ANTICIPO` (UC-PRL-003 E2, UC-PRL-006). */
+export function frequenciesFor(scheme: string | null | undefined): readonly Frequency[] {
+  return scheme === 'SALARIO_FIJO' ? FREQUENCIES : FREQUENCIES.filter((frequency) => frequency !== 'MENSUAL_ANTICIPO');
+}
 
 export const WORK_CENTRES = ['CE1', 'CE2'] as const;
 export const ACTIVITIES = ['NO_AGRICOLA', 'AGRICOLA', 'EXPORTADORA'] as const;
@@ -26,8 +35,7 @@ export const LIMITS = {
   igssNumber: 20,
   reason: 500,
   maxSalary: 100_000_000,
-  maxDivisor: 744,
-  maxBp: 10_000
+  maxDivisor: 744
 } as const;
 
 /** `^[0-9]{1,20}$`, the IGSS number's shape (UC-PRL-003 E2). */
@@ -43,19 +51,6 @@ export function bpText(bp: number): string {
   const sign = bp < 0 ? '-' : '';
   const abs = Math.abs(bp);
   return `${sign}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
-}
-
-/**
- * A percentage typed with up to two decimals as basis points ("8.33" → 833, "100" → 10000); `null` for anything else, including
- * more than two decimals or a value outside 0 to 100. Never goes through a float.
- */
-export function parseBp(text: string): number | null {
-  const match = /^\s*(\d{1,3})(?:[.,](\d{1,2}))?\s*$/.exec(text);
-  if (!match) return null;
-  const whole = Number(match[1]);
-  const decimals = Number((match[2] ?? '').padEnd(2, '0'));
-  const bp = whole * 100 + decimals;
-  return bp <= LIMITS.maxBp ? bp : null;
 }
 
 /** A legal parameter's value in its unit (UC-PRL-002): `BP` a percentage, `CENTS` quetzales, `THOUSANDTHS` a quantity. */

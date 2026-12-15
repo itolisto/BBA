@@ -1,5 +1,5 @@
 /** "Lotes de nómina" (UC-PRL-050): the runs waiting for payment and the paid ones. */
-export const BATCH_STATUSES = ['CERRADA', 'PAGADA'] as const;
+export const BATCH_STATUSES = ['APROBADA', 'CERRADA', 'PAGADA'] as const;
 export type BatchStatus = (typeof BATCH_STATUSES)[number];
 
 /** The columns the API sorts by (UC-PRL-050), its default being `-number`. */
@@ -24,7 +24,7 @@ export function batchYears(currentYear: number): number[] {
   return [0, 1, 2, 3].map((back) => currentYear - back);
 }
 
-/** Whether the batch waits for its payment: a closed run, which "Pagar" opens (UC-PRL-026). */
-export function isWaiting(status: string): boolean {
-  return status === 'CERRADA';
+/** Whether the batch waits for its payment: a closed run, or an approved fortnight advance (T-PRL P2), which "Pagar" opens (UC-PRL-026). */
+export function isWaiting(status: string, kind: string = 'ORDINARIA'): boolean {
+  return status === 'CERRADA' || (status === 'APROBADA' && kind === 'ANTICIPO');
 }

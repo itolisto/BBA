@@ -17,7 +17,7 @@
 
 **Implementation Status:** Implemented in slice 20a; T-PRL P1 (2026-12-14) added `paymentMethod` (the patch, the file's shape and the audit before and after; the file's `updated_at` marks the employee changed on the next run). `LabourFileService`; TC-PRL-006-06. Web built (T-PRL P1 stage 3, 2026-12-15): the same select in the edit dialog, sent as a changed field only.
 
-**Implementation Status (T-PRL P2):** The frequency `MENSUAL_ANTICIPO`: backend built 2026-12-14 (web pending); `NOT_ALLOWED_VALUE` on `frequency` for a `TURNOS` file, on `scheme` when only the scheme was asked to become `TURNOS`; TC-PRL-006-07. A change of frequency applies to the next run; a file already advanced in a month keeps its live advance, which its settlement still nets (BR-PRL-021).
+**Implementation Status (T-PRL P2):** The frequency `MENSUAL_ANTICIPO`: backend built 2026-12-14 (web built 2026-12-15, T-PRL P2 stage 3, the edit dialog as UC-PRL-003's; TC-PRL-003-09); `NOT_ALLOWED_VALUE` on `frequency` for a `TURNOS` file, on `scheme` when only the scheme was asked to become `TURNOS`; TC-PRL-006-07. A change of frequency applies to the next run; a file already advanced in a month keeps its live advance, which its settlement still nets (BR-PRL-021).
 
 **Prototype:** None (the demo saves nothing).
 

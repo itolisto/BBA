@@ -1,17 +1,6 @@
-import { type FileValues, bpText, employeeCodeValid, fileDiff, parseBp } from './payroll-rules';
+import { DEFAULT_FREQUENCIES, type FileValues, bpText, employeeCodeValid, fileDiff, frequenciesFor } from './payroll-rules';
 
 describe('payroll rules', () => {
-  it('reads a percentage as basis points without a float', () => {
-    expect(parseBp('8.33')).toBe(833);
-    expect(parseBp('8,3')).toBe(830);
-    expect(parseBp('100')).toBe(10000);
-    expect(parseBp('0')).toBe(0);
-    expect(parseBp('100.01')).toBeNull();
-    expect(parseBp('8.333')).toBeNull();
-    expect(parseBp('-1')).toBeNull();
-    expect(parseBp('abc')).toBeNull();
-  });
-
   it('shows basis points with two decimals', () => {
     expect(bpText(483)).toBe('4.83');
     expect(bpText(15000)).toBe('150.00');
@@ -45,5 +34,12 @@ describe('payroll rules', () => {
     expect(fileDiff(before, before)).toEqual({});
     expect(fileDiff(before, { ...before, position: 'Supervisor', projectId: null })).toEqual({ position: 'Supervisor', projectId: null });
     expect(fileDiff(before, { ...before, paymentMethod: 'CHEQUE' })).toEqual({ paymentMethod: 'CHEQUE' });
+  });
+
+  it('offers the advance frequency to a fixed salary only', () => {
+    expect(frequenciesFor('SALARIO_FIJO')).toEqual(['QUINCENAL', 'MENSUAL', 'MENSUAL_ANTICIPO']);
+    expect(frequenciesFor('TURNOS')).toEqual(['QUINCENAL', 'MENSUAL']);
+    expect(frequenciesFor(null)).toEqual(['QUINCENAL', 'MENSUAL']);
+    expect(DEFAULT_FREQUENCIES).toEqual(['QUINCENAL', 'MENSUAL']);
   });
 });

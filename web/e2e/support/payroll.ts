@@ -39,22 +39,50 @@ export async function branch0101(page: Page): Promise<string> {
   return found.id;
 }
 
-/** Opens a fixed-salary file through the API (UC-PRL-003), hired on [hireDate] (2026-06-01 by default) at Q4,500.00, as [page]'s user. */
-export async function openFile(page: Page, employeeId: string, code: string, hireDate = '2026-06-01'): Promise<LabourFileJson> {
+/** The id of a dimension value of [kind] (`cost-centers`, `business-lines`) by its code, read as [page]'s user (`dimension.read`). */
+async function dimensionByCode(page: Page, kind: 'cost-centers' | 'business-lines', code: string): Promise<string> {
+  const answer = await page.request.get(`/api/v1/dimensions/${kind}?size=200`);
+  const found = ((await answer.json()) as { items: { id: string; code: string }[] }).items.find((item) => item.code === code);
+  if (!found) throw new Error(`no ${kind} ${code}`);
+  return found.id;
+}
+
+/** The pair of cost centre (01 Administración) and business line (08 Corporativo) every file needs to be paid (T-PRL P2, BR-PRL-041). */
+export async function filePair(page: Page): Promise<{ costCentreId: string; businessLineId: string }> {
+  return {
+    costCentreId: await dimensionByCode(page, 'cost-centers', '01'),
+    businessLineId: await dimensionByCode(page, 'business-lines', '08')
+  };
+}
+
+/**
+ * Opens a fixed-salary file through the API (UC-PRL-003), hired on [hireDate] (2026-06-01 by default) at [monthlySalary] (Q4,500.00),
+ * as [page]'s user, on the pair of cost centre and business line a run needs (BR-PRL-041); [frequency] is `MENSUAL` unless the file is
+ * paid in two halves (`MENSUAL_ANTICIPO`, BR-PRL-021).
+ */
+export async function openFile(
+  page: Page,
+  employeeId: string,
+  code: string,
+  hireDate = '2026-06-01',
+  frequency: 'MENSUAL' | 'MENSUAL_ANTICIPO' = 'MENSUAL',
+  monthlySalary = 450000
+): Promise<LabourFileJson> {
   const answer = await page.request.post('/api/v1/payroll/employees', {
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
     data: {
       employeeId,
       employeeCode: code,
       scheme: 'SALARIO_FIJO',
-      frequency: 'MENSUAL',
+      frequency,
       position: 'Auxiliar e2e',
       hireDate,
       workCentre: 'CE1',
       activity: 'NO_AGRICOLA',
       restWeekday: 7,
       branchId: await branch0101(page),
-      monthlySalary: 450000
+      ...(await filePair(page)),
+      monthlySalary
     }
   });
   if (answer.status() !== 201) throw new Error(`file answered ${answer.status()}: ${await answer.text()}`);
@@ -153,7 +181,13 @@ export interface RunJson {
   version: number;
   periodMonth: string;
   entryNumber: string | null;
-  employees: { fileId: string; employeeCode: string; paymentMethod: string; net: number }[];
+  employees: {
+    fileId: string;
+    employeeCode: string;
+    paymentMethod: string;
+    net: number;
+    lines: { concept: string; amount: number }[];
+  }[];
 }
 
 /** Opens the period of [kind] (`MES`, `Q1`, `Q2`) of [month] as human resources and validates its novedades as the operations head, over the API (UC-PRL-010, UC-PRL-016). */
@@ -190,11 +224,47 @@ export async function runStep(page: Page, run: RunJson, step: string, data?: Rec
   return (await answer.json()) as RunJson;
 }
 
-/** Prepares an ordinary run of [periodId] as human resources, over the API (UC-PRL-017). */
-export async function prepareRun(hr: Page, periodId: string, frequency: 'MENSUAL' | 'QUINCENAL' = 'MENSUAL'): Promise<RunJson> {
+/** Opens the period of [kind] of [month] as human resources and leaves its novedades open (UC-PRL-010): the fortnight an advance takes needs no validation. */
+export async function openedPeriod(hr: Page, month: string, kind: 'MES' | 'Q1' | 'Q2' = 'Q1'): Promise<string> {
+  const opened = await hr.request.post('/api/v1/payroll/periods', {
+    headers: await headers(hr, { 'Idempotency-Key': crypto.randomUUID() }),
+    data: { kind, month }
+  });
+  if (opened.status() !== 200 && opened.status() !== 201) throw new Error(`period answered ${opened.status()}: ${await opened.text()}`);
+  return ((await opened.json()) as { id: string }).id;
+}
+
+/** A new salary of a labour file from [validFrom], as human resources (UC-PRL-007). */
+export async function addSalary(hr: Page, fileId: string, validFrom: string, monthlySalary: number): Promise<void> {
+  const file = await labourFile(hr, fileId);
+  const answer = await hr.request.post(`/api/v1/payroll/employees/${fileId}/salaries`, {
+    headers: await headers(hr, { 'If-Match': `"${file.version}"` }),
+    data: { validFrom, monthlySalary, reason: 'Prueba e2e' }
+  });
+  if (answer.status() !== 201) throw new Error(`salary answered ${answer.status()}: ${await answer.text()}`);
+}
+
+/**
+ * The advance of the fortnight [periodId] through its flow up to `APROBADA` over the API (T-PRL P2, UC-PRL-017): submitted by human
+ * resources, reviewed by the accountant, authorized by the finance manager. An advance is never closed.
+ */
+export async function approvedAdvance(people: { hr: Page; contador: Page; finance: Page }, periodId: string): Promise<RunJson> {
+  let run = await prepareRun(people.hr, periodId, 'MENSUAL_ANTICIPO', 'ANTICIPO');
+  run = await runStep(people.hr, run, 'submit');
+  run = await runStep(people.contador, run, 'review');
+  return runStep(people.finance, run, 'approve');
+}
+
+/** Prepares a run of [periodId] as human resources, over the API (UC-PRL-017): an ordinary one unless [kind] says otherwise. */
+export async function prepareRun(
+  hr: Page,
+  periodId: string,
+  frequency: 'MENSUAL' | 'QUINCENAL' | 'MENSUAL_ANTICIPO' = 'MENSUAL',
+  kind: 'ORDINARIA' | 'ANTICIPO' = 'ORDINARIA'
+): Promise<RunJson> {
   const answer = await hr.request.post('/api/v1/payroll/runs', {
     headers: await headers(hr, { 'Idempotency-Key': crypto.randomUUID() }),
-    data: { periodId, kind: 'ORDINARIA', frequency }
+    data: { periodId, kind, frequency }
   });
   if (answer.status() !== 201) throw new Error(`run answered ${answer.status()}: ${await answer.text()}`);
   return (await answer.json()) as RunJson;

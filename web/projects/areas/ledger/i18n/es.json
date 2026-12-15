@@ -541,6 +541,10 @@
           "name": "Bono 14 (gasto)",
           "use": "Gasto de la provisión de Bono 14 y diferencia de su planilla (provisional)"
         },
+        "PAYROLL_ADVANCES": {
+          "name": "Anticipos de nómina",
+          "use": "Anticipo quincenal que el pago de la planilla de anticipo debita y la liquidación del mes acredita (provisional)"
+        },
         "PAYROLL_INCENTIVE_BONUS": {
           "name": "Bonificación incentivo",
           "use": "Gasto de la bonificación incentivo del Decreto 37-2001 en la planilla (provisional)"

@@ -17,7 +17,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { CHEQUE_NUMBER, REFERENCE_LIMITS, paymentSplit } from './runs-rules';
+import { CHEQUE_NUMBER, REFERENCE_LIMITS, isAdvance, payMethods, paymentSplit } from './runs-rules';
 
 /** What the dialog is opened with: the run to pay. */
 export interface PayRunData {
@@ -36,7 +36,8 @@ function chequeValidator(control: AbstractControl<string>): ValidationErrors | n
  * net in one entry whose bank credit has a line for the transfer and one for each cheque. The API refuses a transfer employee whose bank
  * details are not verified (`PRL_BANK_NOT_VERIFIED`), a payer who prepared, reviewed, approved or closed the run
  * (`PRL_PAYER_NOT_INDEPENDENT`), cheques that are not the run's (`PRL_CHEQUES_MISMATCH`) and a reference the account already holds
- * (`TRE_REFERENCE_DUPLICATE`). Closes with the paid run.
+ * (`TRE_REFERENCE_DUPLICATE`). A fortnight advance (T-PRL P2) is paid whole by one transfer, from `APROBADA`: no cheque is asked for it.
+ * Closes with the paid run.
  */
 @Component({
   selector: 'bba-pay-run-dialog',
@@ -58,6 +59,9 @@ function chequeValidator(control: AbstractControl<string>): ValidationErrors | n
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <p class="text-secondary intro">{{ 'payroll.runs.pay.intro' | translate: { number: run.number, net: net } }}</p>
+        @if (advance) {
+          <p class="text-secondary intro" data-testid="pay-advance-note">{{ 'payroll.runs.pay.advanceNote' | translate }}</p>
+        }
         <p class="text-secondary intro" data-testid="pay-split">
           {{
             'payroll.runs.pay.summary'
@@ -143,10 +147,13 @@ export class PayRunDialog implements OnInit {
 
   protected readonly run = this.data.run;
   protected readonly net = formatMoney(this.data.run.net);
-  protected readonly split = paymentSplit(this.data.run.employees);
+  protected readonly advance = isAdvance(this.data.run.kind);
+  /** An advance is one transfer whatever the file's method, so the dialog asks for no cheque. */
+  private readonly payees = payMethods(this.data.run);
+  protected readonly split = paymentSplit(this.payees);
   protected readonly limits = REFERENCE_LIMITS;
   /** One number to type for each employee paid by cheque (a net of 0 is paid by neither method). */
-  protected readonly cheques = this.data.run.employees
+  protected readonly cheques = this.payees
     .filter((employee) => employee.paymentMethod === 'CHEQUE' && employee.net > 0)
     .map((employee) => ({
       employee,

@@ -1,13 +1,16 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
 import {
+  addSalary,
   createEmployee,
   createVerifiedEmployee,
   fileByCode,
   freshEmployeeCode,
   openFile,
+  openedPeriod,
   readRun,
   retire,
+  runStep,
   setPaymentMethod,
   undoRun,
   validatedPeriod
@@ -339,6 +342,176 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-049, UC-PRL-026 The run thr
     await expect(cheque.getByTestId('payslip-method')).toContainText(chequeNumber);
     const transfer = finance.getByTestId('payslip').filter({ hasNotText: 'A-0001' }).first();
     await expect(transfer.getByTestId('payslip-method')).toContainText('Transferencia');
+  });
+});
+
+// T-PRL P2 (BR-PRL-021): a file paid in two halves. March 2026 is a month no other spec opens (the demo's third file, A-0002, hired on
+// 2026-03-02 at Q6,000.00 and paid by transfer with verified details, is in it too). The spec's own file earns Q10,000.00, so its
+// advance is Q5,000.00; the first fortnight stays open (an advance reads no novelty). One run after the other: the advance, its
+// refused settlement while unpaid, its payment, a negative net, the settlement and the void the settlement bars.
+const ADVANCE_MONTH = '2026-03';
+test.describe.serial('UC-PRL-017, UC-PRL-026, UC-PRL-029, UC-PRL-050 The fortnight advance and its settlement (T-PRL P2)', () => {
+  const people = {} as { hr: Page; operations: Page; contador: Page; finance: Page; treasury: Page };
+  let employeeId = '';
+  let fileId = '';
+  let fileCode = '';
+  let advanceId = '';
+  let advanceNumber = '';
+  let settlementId = '';
+
+  /** "Preparar planilla" for the month's settlement of the files advanced in its first fortnight. */
+  async function openSettlementDialog(): Promise<Locator> {
+    await people.hr.goto('/nomina/planillas');
+    await people.hr.getByTestId('prepare-run').click();
+    const dialog = people.hr.getByRole('dialog');
+    await choosePeriod(people.hr, dialog, ADVANCE_MONTH);
+    await expect(dialog.getByTestId('run-frequency')).toBeVisible();
+    await choose(people.hr, dialog.getByTestId('run-frequency'), 'Mensual con anticipo quincenal');
+    return dialog;
+  }
+
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(180_000);
+    people.hr = await personPage(browser, USERS.hr);
+    people.operations = await personPage(browser, USERS.operations);
+    people.contador = await personPage(browser, USERS.contador);
+    people.finance = await personPage(browser, USERS.finance);
+    people.treasury = await personPage(browser, USERS.treasury);
+    employeeId = await createVerifiedEmployee(browser, `Administrador anticipo e2e ${Date.now()}`);
+    fileCode = freshEmployeeCode();
+    fileId = (await openFile(people.hr, employeeId, fileCode, '2026-01-15', 'MENSUAL_ANTICIPO', 1_000_000)).id;
+    await openedPeriod(people.hr, ADVANCE_MONTH, 'Q1');
+    await validatedPeriod(people, ADVANCE_MONTH, 'MES');
+  });
+
+  test.afterAll(async ({ browser }) => {
+    try {
+      // The settlement first: an advance's payment is not voided while a live settlement nets it (PRL_ADVANCE_SETTLED).
+      if (settlementId) await undoRun(people, settlementId);
+      if (advanceId) await undoRun(people, advanceId);
+    } finally {
+      await retire(browser, people.hr, fileId || null, employeeId || null);
+      for (const person of Object.values(people)) await person.context().close();
+    }
+  });
+
+  test('TC-PRL-017-18 HR prepares the advance on the first fortnight and sends it through its flow', async () => {
+    const { hr, contador, finance } = people;
+    await hr.goto('/nomina/planillas');
+    await hr.getByTestId('prepare-run').click();
+    const dialog = hr.getByRole('dialog');
+    // The advance takes the month's first fortnight, validated or not; the month's frequency is not asked for it.
+    await choose(hr, dialog.getByTestId('run-kind'), 'Anticipo quincenal');
+    await expect(dialog.getByTestId('advance-hint')).toBeVisible();
+    await expect(dialog.getByTestId('run-frequency')).toHaveCount(0);
+    await choosePeriod(hr, dialog, ADVANCE_MONTH);
+    await dialog.getByTestId('save-run').click();
+    await expect(hr).toHaveURL(/\/nomina\/planillas\/[0-9a-f-]{36}$/);
+    advanceId = hr.url().split('/').pop()!;
+    advanceNumber = (await hr.getByRole('heading', { level: 1 }).first().textContent())?.trim() ?? '';
+    await expect(hr.getByTestId('run-status')).toContainText('Borrador');
+    await expect(hr.getByTestId('run-is-advance')).toBeVisible();
+    // No entry of its own, and nobody validated novedades for it.
+    await expect(hr.getByTestId('run-entry')).toHaveCount(0);
+    await expect(hr.getByTestId('run-entry-advance')).toBeVisible();
+    await expect(hr.getByTestId('run-approval')).not.toContainText('Validó las novedades');
+    // One line per advanced file: half of the file's salary.
+    const row = hr.locator(`tr[data-testid="run-employee"][data-code="${fileCode}"]`);
+    await row.getByTestId('toggle-lines').click();
+    await expect(hr.locator('tr[data-testid="run-line"][data-concept="ANTICIPO"]')).toContainText('5,000.00');
+
+    let run = await readRun(hr, advanceId);
+    run = await runStep(hr, run, 'submit');
+    run = await runStep(contador, run, 'review');
+    await runStep(finance, run, 'approve');
+    // An approved advance is never closed (UC-PRL-049): the accountant finds no "Cerrar".
+    await contador.goto(`/nomina/planillas/${advanceId}`);
+    await expect(contador.getByTestId('run-status')).toContainText('Autorizada');
+    await expect(contador.getByTestId('close-run')).toHaveCount(0);
+  });
+
+  test('TC-PRL-017-19 the settlement waits until the advance is paid', async () => {
+    const dialog = await openSettlementDialog();
+    await dialog.getByTestId('save-run').click();
+    await expect(dialog.getByTestId('prepare-run-error')).toContainText('anticipo quincenal del mes aún no está pagado');
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  });
+
+  test('TC-PRL-026-12 TC-PRL-050-10 treasury pays the approved advance from the batches list: one transfer, no cheque', async () => {
+    const { treasury } = people;
+    await treasury.goto('/nomina/lotes');
+    const batch = treasury.getByTestId('batches').locator(`tr[data-number="${advanceNumber}"]`);
+    await expect(batch).toHaveAttribute('data-status', 'APROBADA');
+    await expect(batch).toContainText('Anticipo quincenal');
+    await expect(batch.getByTestId('batch-cheques')).toContainText('(0)');
+    await batch.getByTestId('batch-pay').click();
+    await expect(treasury).toHaveURL(new RegExp(`/nomina/planillas/${advanceId}$`));
+    await expect(treasury.getByTestId('run-status')).toContainText('Autorizada');
+    await treasury.getByTestId('pay-run').click();
+    const dialog = treasury.getByRole('dialog');
+    await expect(dialog.getByTestId('pay-advance-note')).toBeVisible();
+    await expect(dialog.getByTestId('pay-cheque')).toHaveCount(0);
+    await dialog.getByTestId('pay-bank').locator('mat-form-field').click();
+    await treasury.getByRole('option', { name: /BAC Monetaria quetzales/ }).click();
+    await dialog.getByTestId('pay-reference').locator('input').fill(`AN-${Date.now()}`);
+    await dialog.getByTestId('save-pay').click();
+    await expect(treasury.getByRole('dialog')).toHaveCount(0);
+    await expect(treasury.getByTestId('run-status')).toContainText('Pagada');
+    await expect(treasury.getByTestId('payslips')).toHaveCount(0);
+    expect((await readRun(treasury, advanceId)).status).toBe('PAGADA');
+
+    await treasury.goto('/nomina/lotes?estado=PAGADA');
+    const paid = treasury.getByTestId('batches').locator(`tr[data-number="${advanceNumber}"]`);
+    await expect(paid).toHaveAttribute('data-status', 'PAGADA');
+    await expect(paid.getByTestId('batch-entry')).toContainText('EG-');
+  });
+
+  test('TC-PRL-017-20 a settlement whose net would be negative is refused, naming the file', async () => {
+    // The month is paid at the salary of its end: lowered to the minimum after the advance, the Q5,000.00 netted exceeds the pay.
+    await addSalary(people.hr, fileId, '2026-03-20', 400228);
+    const dialog = await openSettlementDialog();
+    await dialog.getByTestId('save-run').click();
+    await expect(dialog.getByTestId('prepare-run-error')).toContainText('El líquido sería negativo');
+    await expect(dialog.getByTestId('prepare-run-error')).toContainText(fileCode);
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await addSalary(people.hr, fileId, '2026-03-25', 1_000_000);
+  });
+
+  test('TC-PRL-017-18 the settlement nets the advance and provisions at the exact fractions', async () => {
+    const { hr } = people;
+    const dialog = await openSettlementDialog();
+    await dialog.getByTestId('save-run').click();
+    await expect(hr).toHaveURL(/\/nomina\/planillas\/[0-9a-f-]{36}$/);
+    settlementId = hr.url().split('/').pop()!;
+    await expect(hr.getByTestId('run-status')).toContainText('Borrador');
+    await expect(hr.getByTestId('run-advance-netted')).toBeVisible();
+    await hr.locator(`tr[data-testid="run-employee"][data-code="${fileCode}"]`).getByTestId('toggle-lines').click();
+    // The advance is a deduction of the settlement: Q5,000.00, half of Q10,000.00.
+    await expect(hr.locator('tr[data-concept="ANTICIPO_APLICADO"]')).toContainText('5,000.00');
+    await expect(hr.locator('tr[data-concept="ANTICIPO_APLICADO"]')).toContainText('descuento');
+    // V270's fractions of a Q10,000.00 salary: aguinaldo and Bono 14 at 1/12, severance at 1/12 plus 1/72, vacation at 1/24.
+    await expect(hr.locator('tr[data-concept="PROVISION_AGUINALDO"]')).toContainText('833.33');
+    await expect(hr.locator('tr[data-concept="PROVISION_BONO14"]')).toContainText('833.33');
+    await expect(hr.locator('tr[data-concept="PROVISION_SEVERANCE"]')).toContainText('972.22');
+    await expect(hr.locator('tr[data-concept="PROVISION_VACATION"]')).toContainText('416.67');
+    // The preview is grouped by business line and cost centre, each pair netting to 0 (BR-PRL-041) and the advance credited.
+    const pairs = hr.getByTestId('entry-pair');
+    expect(await pairs.count()).toBeGreaterThan(0);
+    for (const pair of await pairs.all()) await expect(pair).toHaveAttribute('data-balanced', 'true');
+    await expect(hr.getByTestId('run-entry').locator('tr[data-role="PAYROLL_ADVANCES"]').first()).toBeVisible();
+  });
+
+  test('TC-PRL-029-05 the advance payment is not voided while the settlement nets it', async () => {
+    const { finance } = people;
+    await finance.goto(`/nomina/planillas/${advanceId}`);
+    await expect(finance.getByTestId('run-status')).toContainText('Pagada');
+    await finance.getByTestId('void-payment').click();
+    const dialog = finance.getByRole('dialog');
+    await dialog.getByRole('textbox').fill('Prueba e2e');
+    await dialog.getByRole('button', { name: 'Anular pago', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('liquidación del mes');
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    expect((await readRun(finance, advanceId)).status).toBe('PAGADA');
   });
 });
 

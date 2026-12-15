@@ -7,7 +7,14 @@ import {
   STEP_STATUS,
   barredFrom,
   hasEntry,
+  groupByPair,
   hasTransfer,
+  isAdvance,
+  isClosable,
+  isPayable,
+  payMethods,
+  periodTakes,
+  runFrequency,
   isDraft,
   isHalf,
   isVoidable,
@@ -43,7 +50,7 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
   });
 
   it('offers the four kinds, and a benefit run only the period that closes its year (BR-PRL-036)', () => {
-    expect([...PREPARABLE_KINDS]).toEqual(['ORDINARIA', 'COMPLEMENTARIA', 'AGUINALDO', 'BONO14']);
+    expect([...PREPARABLE_KINDS]).toEqual(['ORDINARIA', 'COMPLEMENTARIA', 'AGUINALDO', 'BONO14', 'ANTICIPO']);
     expect(periodSuits('AGUINALDO', 'MES', '2026-11')).toBe(true);
     expect(periodSuits('AGUINALDO', 'Q2', '2026-11')).toBe(true);
     expect(periodSuits('AGUINALDO', 'Q1', '2026-11')).toBe(false);
@@ -108,5 +115,61 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
     expect(paymentSplit(employees)).toEqual({ transfer: 2, cheques: 1, transferTotal: 650_000, chequeTotal: 300_000 });
     expect(hasTransfer(employees)).toBe(true);
     expect(hasTransfer([{ paymentMethod: 'CHEQUE', net: 300_000 }])).toBe(false);
+  });
+
+  it('treats the fortnight advance as a run that is paid, never closed (T-PRL P2, BR-PRL-021)', () => {
+    expect(isAdvance('ANTICIPO')).toBe(true);
+    expect(isAdvance('ORDINARIA')).toBe(false);
+    expect(isPayable({ status: 'APROBADA', kind: 'ANTICIPO' })).toBe(true);
+    expect(isPayable({ status: 'APROBADA', kind: 'ORDINARIA' })).toBe(false);
+    expect(isPayable({ status: 'CERRADA', kind: 'ORDINARIA' })).toBe(true);
+    expect(isClosable({ status: 'APROBADA', kind: 'ORDINARIA' })).toBe(true);
+    expect(isClosable({ status: 'APROBADA', kind: 'ANTICIPO' })).toBe(false);
+  });
+
+  it('sorts the advance and its deduction on their sides of the pay slip', () => {
+    expect(sideOf('ANTICIPO')).toBe('earning');
+    expect(sideOf('ANTICIPO_APLICADO')).toBe('deduction');
+  });
+
+  it("pays an advance whole by transfer, whatever the file's method", () => {
+    const employees = [
+      { paymentMethod: 'CHEQUE', net: 200_000 },
+      { paymentMethod: 'TRANSFERENCIA', net: 250_000 }
+    ];
+    expect(paymentSplit(payMethods({ kind: 'ANTICIPO', employees }))).toEqual({
+      transfer: 2,
+      cheques: 0,
+      transferTotal: 450_000,
+      chequeTotal: 0
+    });
+    expect(paymentSplit(payMethods({ kind: 'ORDINARIA', employees })).cheques).toBe(1);
+  });
+
+  it('picks the frequency and the periods of each kind (UC-PRL-017)', () => {
+    expect(runFrequency('ANTICIPO', 'Q1', null)).toBe('MENSUAL_ANTICIPO');
+    expect(runFrequency('ORDINARIA', 'Q2', 'MENSUAL_ANTICIPO')).toBe('QUINCENAL');
+    expect(runFrequency('ORDINARIA', 'MES', null)).toBe('MENSUAL');
+    expect(runFrequency('ORDINARIA', 'MES', 'MENSUAL_ANTICIPO')).toBe('MENSUAL_ANTICIPO');
+    expect(periodTakes('ANTICIPO', { kind: 'Q1', noveltyStatus: 'ABIERTO' })).toBe(true);
+    expect(periodTakes('ANTICIPO', { kind: 'MES', noveltyStatus: 'VALIDADO' })).toBe(false);
+    expect(periodTakes('ORDINARIA', { kind: 'MES', noveltyStatus: 'ABIERTO' })).toBe(false);
+    expect(periodTakes('ORDINARIA', { kind: 'MES', noveltyStatus: 'VALIDADO' })).toBe(true);
+  });
+
+  it('groups the entry preview by business line and cost centre, each pair netting to 0 (BR-PRL-041)', () => {
+    const lines = [
+      { role: 'PAYROLL_SALARIES', costCenterId: 'c1', businessLineId: 'b1', debit: 1000, credit: 0 },
+      { role: 'SALARIES_PAYABLE', costCenterId: 'c1', businessLineId: 'b1', debit: 0, credit: 1000 },
+      { role: 'PAYROLL_SALARIES', costCenterId: 'c2', businessLineId: 'b1', debit: 500, credit: 0 },
+      { role: 'SALARIES_PAYABLE', costCenterId: 'c2', businessLineId: 'b1', debit: 0, credit: 500 }
+    ];
+    const groups = groupByPair(lines);
+    expect(groups.map((group) => [group.costCenterId, group.businessLineId, group.debit, group.credit])).toEqual([
+      ['c1', 'b1', 1000, 1000],
+      ['c2', 'b1', 500, 500]
+    ]);
+    expect(groups[0].lines).toHaveLength(2);
+    expect(groupByPair([])).toEqual([]);
   });
 });

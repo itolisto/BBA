@@ -21,4 +21,12 @@ describe('Lotes de nómina on screen (UC-PRL-050)', () => {
   it('calls a closed run the one that waits for its payment', () => {
     expect([isWaiting('CERRADA'), isWaiting('PAGADA')]).toEqual([true, false]);
   });
+
+  it('calls an approved advance a batch that waits, and an approved ordinary run one that does not', () => {
+    expect([isWaiting('APROBADA', 'ANTICIPO'), isWaiting('APROBADA', 'ORDINARIA'), isWaiting('PAGADA', 'ANTICIPO')]).toEqual([
+      true,
+      false,
+      false
+    ]);
+  });
 });

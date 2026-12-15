@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-025, BR-PRL-029 (the rates leave, P2)
 
-**Implementation Status (T-PRL P2):** The rates leave the body: backend built 2026-12-14 (web pending). A body with a `*Bp` field answers `UNKNOWN_FIELD` for it, with every other field error; the default frequency takes `QUINCENAL` or `MENSUAL` only (`MENSUAL_ANTICIPO` is a file's). `PayrollSettingsController`; TC-PRL-041-02.
+**Implementation Status (T-PRL P2):** The rates leave the body: backend built 2026-12-14 (web built 2026-12-15, stage 3: the dialog and the page show the divisor and the default frequency, which offers `QUINCENAL` and `MENSUAL` only; TC-PRL-041-05). A body with a `*Bp` field answers `UNKNOWN_FIELD` for it, with every other field error; the default frequency takes `QUINCENAL` or `MENSUAL` only (`MENSUAL_ANTICIPO` is a file's). `PayrollSettingsController`; TC-PRL-041-02.
 
 **Prototype:** None.
 
@@ -66,5 +66,6 @@
 | TC-PRL-041-02 | Every field error | none | `hourDivisor` 0, `defaultFrequency` `SEMANAL`, `aguinaldoBp` 833, `foo` | `400 VALIDATION_FAILED` | The four field errors (`aguinaldoBp` is `UNKNOWN_FIELD` from T-PRL P2); nothing written | api |
 | TC-PRL-041-03 | Stale version and no permission | The row at `version` 2 | PUT at `"1"`; PUT by `payroll.read` alone | `412`, `403` | `params.current` 2 | api |
 | TC-PRL-041-04 | Changed on screen | Human resources signed in | "Reglas Guatemala", "Editar política", the divisor, "Guardar" | The new divisor shown | | e2e |
+| TC-PRL-041-05 | The rates left, on screen (T-PRL P2) | Human resources signed in | "Reglas Guatemala", "Editar política" | The divisor and the default frequency only, which offers `QUINCENAL` and `MENSUAL`; a PUT with `aguinaldoBp` is refused | `UNKNOWN_FIELD` | e2e |
 
 ---

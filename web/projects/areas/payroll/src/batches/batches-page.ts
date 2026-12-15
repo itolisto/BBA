@@ -128,7 +128,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <td class="hide-sm">{{ 'payroll.runs.kind.' + batch.kind | translate }}</td>
                   <td class="cell-nowrap">
                     <bba-status-tag [tone]="tone(batch.status)" [label]="'payroll.runs.status.' + batch.status | translate" />
-                    @if (waiting(batch.status) && session.can('payroll.pay')) {
+                    @if (waiting(batch.status, batch.kind) && session.can('payroll.pay')) {
                       <a class="pay" data-testid="batch-pay" [routerLink]="['/nomina/planillas', batch.runId]">{{
                         'payroll.batches.pay' | translate
                       }}</a>
@@ -267,8 +267,8 @@ export class PayrollBatchesPage implements OnInit {
     return RUN_STATUS_TONE[status as RunStatus];
   }
 
-  protected waiting(status: string): boolean {
-    return isWaiting(status);
+  protected waiting(status: string, kind: string): boolean {
+    return isWaiting(status, kind);
   }
 
   protected date(iso: string): string {

@@ -554,6 +554,7 @@
         "PAYROLL_VACATION": "Cuenta del sistema: Vacaciones (gasto)",
         "PAYROLL_AGUINALDO": "Cuenta del sistema: Aguinaldo (gasto)",
         "PAYROLL_BONO14": "Cuenta del sistema: Bono 14 (gasto)",
+        "PAYROLL_ADVANCES": "Cuenta del sistema: Anticipos de nómina",
         "PAYROLL_INCENTIVE_BONUS": "Cuenta del sistema: Bonificación incentivo",
         "PAYROLL_EMPLOYER_CONTRIBUTIONS": "Cuenta del sistema: Cuotas patronales",
         "SALARIES_PAYABLE": "Cuenta del sistema: Sueldos por pagar",

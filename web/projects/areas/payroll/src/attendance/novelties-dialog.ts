@@ -160,7 +160,8 @@ export class NoveltiesDialog {
   /** The active files of the period's frequency whose code or name has [q]. */
   protected async search(q: string): Promise<void> {
     const generation = ++this.generation;
-    const frequency = this.data.period.kind === 'MES' ? 'MENSUAL' : 'QUINCENAL';
+    // A month holds the files paid monthly and those paid in two halves (T-PRL P2: their novelties go to the month, UC-PRL-047).
+    const frequencies: readonly string[] = this.data.period.kind === 'MES' ? ['MENSUAL', 'MENSUAL_ANTICIPO'] : ['QUINCENAL'];
     try {
       const page = await firstValueFrom(
         this.api.listLabourFiles({ query: { ...(q.trim() ? { q: q.trim() } : {}), status: ['ACTIVO'], size: 50 } })
@@ -168,7 +169,7 @@ export class NoveltiesDialog {
       if (generation !== this.generation) return;
       this.files.set(
         page.items
-          .filter((file) => file.frequency === frequency)
+          .filter((file) => frequencies.includes(file.frequency))
           .map((file) => ({ value: file.id, code: file.employeeCode, label: file.employee.name }))
       );
     } catch {

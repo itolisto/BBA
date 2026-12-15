@@ -1,7 +1,10 @@
 import type { StatusTone } from '@bba/ui';
 
-/** A payroll run's kinds (BR-PRL-030, BR-PRL-036) and states; `PAGADA` is slice 20e's payment. */
-export const RUN_KINDS = ['ORDINARIA', 'COMPLEMENTARIA', 'AGUINALDO', 'BONO14'] as const;
+/**
+ * A payroll run's kinds (BR-PRL-030, BR-PRL-036) and states; `PAGADA` is slice 20e's payment. An `ANTICIPO` (T-PRL P2, BR-PRL-021) is the
+ * fortnight's advance of the files paid in two halves: it ends at `APROBADA`, is paid from there and is never closed.
+ */
+export const RUN_KINDS = ['ORDINARIA', 'COMPLEMENTARIA', 'AGUINALDO', 'BONO14', 'ANTICIPO'] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 
 export const RUN_STATUSES = ['BORRADOR', 'EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA', 'ANULADA', 'DESCARTADA'] as const;
@@ -74,6 +77,83 @@ export function stepsOf(can: (code: string) => boolean): RunStep[] {
   return RUN_STEPS.filter((step) => can(STEP_PERMISSION[step]));
 }
 
+/** Whether the run is the fortnight's advance (T-PRL P2): no entry PL, no close, paid whole by one transfer from `APROBADA`. */
+export function isAdvance(kind: string | null | undefined): boolean {
+  return kind === 'ANTICIPO';
+}
+
+/** Whether a run waits for its payment: a `CERRADA` one, or an `APROBADA` advance (UC-PRL-026, UC-PRL-050). */
+export function isPayable(run: { status: string; kind: string }): boolean {
+  return run.status === 'CERRADA' || (run.status === 'APROBADA' && isAdvance(run.kind));
+}
+
+/** Whether the accountant closes the run: an `APROBADA` one that is not an advance (UC-PRL-049: an advance is never closed). */
+export function isClosable(run: { status: string; kind: string }): boolean {
+  return run.status === 'APROBADA' && !isAdvance(run.kind);
+}
+
+/**
+ * Each employee's method as the payment reads it: an advance is paid whole by one transfer, whatever the file's method (UC-PRL-026,
+ * T-PRL P2: a body with cheques is `PRL_CHEQUES_MISMATCH`).
+ */
+export function payMethods<T extends { paymentMethod: string; net: number }>(run: { kind: string; employees: readonly T[] }): T[] {
+  return run.employees.map((employee) => (isAdvance(run.kind) ? { ...employee, paymentMethod: 'TRANSFERENCIA' } : employee));
+}
+
+/** The pay frequencies a `MES` period can settle: the plain month, or the settlement of the files advanced in `Q1` (BR-PRL-021). */
+export const MONTH_FREQUENCIES = ['MENSUAL', 'MENSUAL_ANTICIPO'] as const;
+
+/**
+ * The frequency of a run on a period of [periodKind]: a `Q1` advance is `MENSUAL_ANTICIPO` and any other kind on a fortnight is
+ * `QUINCENAL`; on a month it is the one chosen, `MENSUAL` by default (UC-PRL-017).
+ */
+export function runFrequency(kind: string | null, periodKind: string, chosen: string | null | undefined): string {
+  if (isAdvance(kind)) return 'MENSUAL_ANTICIPO';
+  if (periodKind !== 'MES') return 'QUINCENAL';
+  return chosen === 'MENSUAL_ANTICIPO' ? 'MENSUAL_ANTICIPO' : 'MENSUAL';
+}
+
+/**
+ * Whether a period can carry a run of [kind]: an advance takes the month's first fortnight in any state (it reads no novelty, BR-PRL-021);
+ * every other kind needs the period validated (BR-PRL-030).
+ */
+export function periodTakes(kind: string | null, period: { kind: string; noveltyStatus: string }): boolean {
+  return isAdvance(kind) ? period.kind === 'Q1' : period.noveltyStatus === 'VALIDADO';
+}
+
+/** The entry preview's lines of one business line and cost centre, with their debits and credits (BR-PRL-041: each pair nets to 0). */
+export interface PairGroup<T> {
+  readonly costCenterId: string | null;
+  readonly businessLineId: string | null;
+  readonly debit: number;
+  readonly credit: number;
+  readonly lines: T[];
+}
+
+/**
+ * The preview's lines grouped by pair of business line and cost centre in the order the pairs first appear (the API sorts them), a
+ * line with neither dimension (the bank-side roles) in the pair of `null`s.
+ */
+export function groupByPair<T extends { costCenterId?: string | null; businessLineId?: string | null; debit: number; credit: number }>(
+  lines: readonly T[]
+): PairGroup<T>[] {
+  const groups = new Map<
+    string,
+    { costCenterId: string | null; businessLineId: string | null; debit: number; credit: number; lines: T[] }
+  >();
+  for (const line of lines) {
+    const costCenterId = line.costCenterId ?? null;
+    const businessLineId = line.businessLineId ?? null;
+    const key = `${costCenterId}|${businessLineId}`;
+    const group = groups.get(key) ?? { costCenterId, businessLineId, debit: 0, credit: 0, lines: [] };
+    group.debit += line.debit;
+    group.credit += line.credit;
+    group.lines.push(line);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
 /** Whether an unpaid, closed or approved run can still be voided (UC-PRL-025). */
 export function isVoidable(status: string): boolean {
   return status === 'APROBADA' || status === 'CERRADA';
@@ -121,9 +201,10 @@ export const EARNING_CONCEPTS = [
   'BONIFICACION',
   'AGUINALDO_PAGO',
   'BONO14_PAGO',
-  'AJUSTE'
+  'AJUSTE',
+  'ANTICIPO'
 ] as const;
-export const DEDUCTION_CONCEPTS = ['IGSS_LABORAL', 'ISR', 'DESCUENTO_TIENDA'] as const;
+export const DEDUCTION_CONCEPTS = ['IGSS_LABORAL', 'ISR', 'DESCUENTO_TIENDA', 'ANTICIPO_APLICADO'] as const;
 export const EMPLOYER_CONCEPTS = ['IGSS_PATRONAL', 'INTECAP', 'IRTRA'] as const;
 export const PROVISION_CONCEPTS = ['PROVISION_AGUINALDO', 'PROVISION_BONO14', 'PROVISION_SEVERANCE', 'PROVISION_VACATION'] as const;
 

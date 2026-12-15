@@ -26,6 +26,7 @@ import { firstValueFrom } from 'rxjs';
 import {
   ACTIVITIES,
   FREQUENCIES,
+  frequenciesFor,
   PAYMENT_METHODS,
   type FileValues,
   IGSS_PATTERN,
@@ -125,7 +126,7 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
               data-testid="file-frequency"
               [label]="'payroll.fields.frequency' | translate"
               [control]="form.controls.frequency"
-              [options]="frequencies"
+              [options]="frequencies()"
               [emptyLabel]="current ? null : ('payroll.dialog.frequencyDefault' | translate)"
             />
           </div>
@@ -185,6 +186,7 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
               data-testid="file-cost-centre"
               [label]="'payroll.fields.costCentre' | translate"
               [control]="form.controls.costCentreId"
+              [hint]="'payroll.dialog.dimensionHint' | translate"
               [options]="dimensions()['cost-centers']"
             />
           </div>
@@ -193,6 +195,7 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
               data-testid="file-business-line"
               [label]="'payroll.fields.businessLine' | translate"
               [control]="form.controls.businessLineId"
+              [hint]="'payroll.dialog.dimensionHint' | translate"
               [options]="dimensions()['business-lines']"
             />
             <bba-combobox
@@ -277,7 +280,7 @@ export class FileDialog implements OnInit {
   private readonly options = (prefix: string, values: readonly (string | number)[]): SelectOption[] =>
     values.map((value) => ({ value: String(value), label: this.translate.instant(`payroll.${prefix}.${value}`) as string }));
   protected readonly schemes = this.options('scheme', SCHEMES);
-  protected readonly frequencies = this.options('frequency', FREQUENCIES);
+  private readonly frequencyOptions = this.options('frequency', FREQUENCIES);
   protected readonly workCentres = this.options('workCentre', WORK_CENTRES);
   protected readonly activities = this.options('activity', ACTIVITIES);
   protected readonly weekdays = this.options('weekday', WEEKDAYS);
@@ -311,11 +314,19 @@ export class FileDialog implements OnInit {
 
   private readonly scheme = toSignal(this.form.controls.scheme.valueChanges, { initialValue: this.form.controls.scheme.value });
   protected readonly fixedSalary = computed(() => this.scheme() === 'SALARIO_FIJO');
+  /** `MENSUAL_ANTICIPO` only with a fixed salary (UC-PRL-003 E2): a guard's file is never offered it. */
+  protected readonly frequencies = computed(() => {
+    const allowed: readonly string[] = frequenciesFor(this.scheme());
+    return this.frequencyOptions.filter((option) => allowed.includes(String(option.value)));
+  });
 
   ngOnInit(): void {
     // A guard's rest days come from the attendance file: the rest day goes with the fixed salary only (UC-PRL-003 E2).
     this.form.controls.scheme.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((scheme) => {
-      if (scheme !== 'SALARIO_FIJO') this.form.controls.restWeekday.setValue(null);
+      if (scheme !== 'SALARIO_FIJO') {
+        this.form.controls.restWeekday.setValue(null);
+        if (this.form.controls.frequency.value === 'MENSUAL_ANTICIPO') this.form.controls.frequency.setValue(null);
+      }
     });
     void this.loadChoices();
   }

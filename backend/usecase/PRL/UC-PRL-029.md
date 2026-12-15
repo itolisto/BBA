@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-033, BR-PRL-021
 
-**Implementation Status:** The advance's void: backend built 2026-12-14 (T-PRL P2; web pending): the run returns to `APROBADA`, refused with `PRL_ADVANCE_SETTLED` while a live settlement nets it (read after the payment's own update, the settlement `FOR SHARE`); TC-PRL-029-03 and -04. Built (slice 20e; revised by T-PRL P1, 2026-12-14; web: the button stays, the run returns to "Cerrada"): the run returns to `CERRADA`; the transfer's bank reference is released (`BankReferences.release(document, kind, actor)`, a kind-scoped release added to treasury's api) and the cheques' numbers stay claimed. `PayrollPaymentService`; TC-PRL-029-01, TC-PRL-029-02.
+**Implementation Status:** The advance's void: backend built 2026-12-14 (T-PRL P2; web built 2026-12-15, stage 3: "Anular pago" on a paid advance, with the message of the advance and `PRL_ADVANCE_SETTLED` said in the dialog; TC-PRL-029-05): the run returns to `APROBADA`, refused with `PRL_ADVANCE_SETTLED` while a live settlement nets it (read after the payment's own update, the settlement `FOR SHARE`); TC-PRL-029-03 and -04. Built (slice 20e; revised by T-PRL P1, 2026-12-14; web: the button stays, the run returns to "Cerrada"): the run returns to `CERRADA`; the transfer's bank reference is released (`BankReferences.release(document, kind, actor)`, a kind-scoped release added to treasury's api) and the cheques' numbers stay claimed. `PayrollPaymentService`; TC-PRL-029-01, TC-PRL-029-02.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -61,5 +61,6 @@
 | TC-PRL-029-02 | Paid again after the void | A voided payment with two cheques | Pay with the same transfer reference and the same cheque numbers; then with new cheque numbers | `409`, `201` | `TRE_REFERENCE_DUPLICATE` for the cheque numbers; the transfer reference accepted; both payments listed with their cheques | api |
 | TC-PRL-029-03 | An advance's payment voided (T-PRL P2) | A paid `ANTICIPO` run with no settlement | Void by another person | `200` | The run `APROBADA`; the EG reversed; the transfer reference free, the cheque numbers still claimed; paid again with new cheque numbers | api |
 | TC-PRL-029-04 | Refused while a settlement nets it (T-PRL P2) | A paid advance and a live settlement `BORRADOR` of its month | Void the payment; void the settlement; void the payment again | `409`, `200`, `200` | `PRL_ADVANCE_SETTLED` with `params.run`; nothing changes by the first; the settlement `ANULADO` or `DESCARTADO` frees the void | api |
+| TC-PRL-029-05 | The advance's payment void refused, on screen (T-PRL P2) | A paid advance and a draft settlement of its month | "Anular pago" with a reason | The dialog says the settlement nets it | `PRL_ADVANCE_SETTLED`; the run stays `PAGADA` | e2e |
 
 ---

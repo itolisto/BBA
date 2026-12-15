@@ -17,7 +17,7 @@
 
 **Implementation Status:** Implemented in slice 20a; T-PRL P1 (2026-12-14) added `paymentMethod` (the column `payroll_employee.payment_method`, the request, the file's shape of UC-PRL-005 and the audit fields; absent or null opens it as `TRANSFERENCIA`). `LabourFileService`; TC-PRL-003-07. Web built (T-PRL P1 stage 3, 2026-12-15): the file dialog's "Forma de pago" select (`TRANSFERENCIA` by default) and the file page's "Forma de pago" line; TC-PRL-003-06 asserts both.
 
-**Implementation Status (T-PRL P2):** The frequency `MENSUAL_ANTICIPO`: backend built 2026-12-14 (web pending): the enum `PayFrequency` gains the value (the filter and the body take it), a `TURNOS` file with it is `NOT_ALLOWED_VALUE` on `frequency`, and the company's default frequency still takes `QUINCENAL` or `MENSUAL` only. `LabourFileService.shapeErrors`; TC-PRL-003-08.
+**Implementation Status (T-PRL P2):** The frequency `MENSUAL_ANTICIPO`: backend built 2026-12-14 (web built 2026-12-15, T-PRL P2 stage 3: the file dialog offers "Mensual con anticipo quincenal" only while the scheme is fixed salary and lets it go when the scheme turns to turns, the file page and the list show it, and "Expedientes" filters by frequency in `?frecuencia=`; TC-PRL-003-09): the enum `PayFrequency` gains the value (the filter and the body take it), a `TURNOS` file with it is `NOT_ALLOWED_VALUE` on `frequency`, and the company's default frequency still takes `QUINCENAL` or `MENSUAL` only. `LabourFileService.shapeErrors`; TC-PRL-003-08.
 
 **Prototype:** "Nuevo empleado" (`btNewEmployeeDemo` L12724), a demo that saves nothing (parity table).
 
@@ -109,5 +109,6 @@
 | TC-PRL-003-06 | Opened on screen | Human resources signed in; a demo employee with no file | "Abrir expediente", the fields, "Guardar" | The file's page | Its code and salary | e2e |
 | TC-PRL-003-07 | The payment method (T-PRL P1) | none | A body with no `paymentMethod`; one with `CHEQUE`; one with `EFECTIVO` | `201`, `201`, `400` | `TRANSFERENCIA` by default, then `CHEQUE`; `NOT_ALLOWED_VALUE` on `paymentMethod` | api |
 | TC-PRL-003-08 | The frequency `MENSUAL_ANTICIPO` (T-PRL P2) | none | A `SALARIO_FIJO` body with `frequency` `MENSUAL_ANTICIPO`; a `TURNOS` body with it | `201`, `400` | The file opened with the frequency; `NOT_ALLOWED_VALUE` on `frequency`; nothing written by the second | api |
+| TC-PRL-003-09 | The advance frequency on screen (T-PRL P2) | Human resources signed in; a demo employee with no file | "Abrir expediente" on turns, then a fixed salary; the frequency's options; the file's edit dialog back to turns | "Mensual con anticipo quincenal" is offered only with a fixed salary and the file shows it | The options of each scheme; the choice let go when the scheme turns | e2e |
 
 ---

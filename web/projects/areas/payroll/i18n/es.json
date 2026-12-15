@@ -108,7 +108,8 @@
     },
     "frequency": {
       "QUINCENAL": "Quincenal",
-      "MENSUAL": "Mensual"
+      "MENSUAL": "Mensual",
+      "MENSUAL_ANTICIPO": "Mensual con anticipo quincenal"
     },
     "workCentre": {
       "CE1": "Circunscripción 1",
@@ -169,7 +170,9 @@
       "emptyTitle": "Sin expedientes",
       "emptyBody": "Abra el expediente laboral de un empleado registrado en \"Empleados\".",
       "count": "{{count}} expedientes",
-      "countFiltered": "{{count}} expedientes con estos filtros"
+      "countFiltered": "{{count}} expedientes con estos filtros",
+      "frequency": "Frecuencia",
+      "allFrequencies": "Todas las frecuencias"
     },
     "page": {
       "loading": "Cargando expediente…",
@@ -219,6 +222,7 @@
       "employeeHint": "Un empleado activo de \"Empleados\" sin expediente.",
       "searchEmployee": "Escriba el nombre o el código del empleado",
       "frequencyDefault": "La de la política de la empresa",
+      "dimensionHint": "Se necesita para preparar planillas.",
       "noRest": "Sin día fijo",
       "restHint": "Solo para salario fijo; los guardias descansan según su turno.",
       "none": "Ninguno",
@@ -281,20 +285,15 @@
       "settings": {
         "hourDivisor": "Divisor de horas del mes",
         "hourDivisorHint": "Horas con que se divide el salario mensual para el valor de una hora (30 × 8 = 240).",
-        "aguinaldoBp": "Provisión de aguinaldo",
-        "bono14Bp": "Provisión de bono 14",
-        "severanceBp": "Provisión de indemnización",
-        "vacationBp": "Provisión de vacaciones",
-        "rateHint": "Porcentaje del salario, hasta dos decimales.",
         "defaultFrequency": "Frecuencia de pago por defecto"
       },
       "dialog": {
         "title": "Editar política de nómina",
-        "rateInvalid": "Escriba un porcentaje de 0 a 100 con hasta dos decimales.",
         "divisorInvalid": "Escriba un número entero de 1 a 744.",
         "saved": "Política guardada.",
         "conflict": "Otra persona cambió la política. Revise los valores y vuelva a guardar."
-      }
+      },
+      "provisionsNote": "Las provisiones de aguinaldo, bono 14, vacaciones e indemnización se calculan con las fracciones legales exactas del pago ordinario; ya no son un porcentaje de la empresa."
     },
     "post": {
       "title": "Asignar puesto",
@@ -501,7 +500,8 @@
         "ORDINARIA": "Ordinaria",
         "COMPLEMENTARIA": "Complementaria",
         "AGUINALDO": "Aguinaldo",
-        "BONO14": "Bono 14"
+        "BONO14": "Bono 14",
+        "ANTICIPO": "Anticipo quincenal"
       },
       "status": {
         "BORRADOR": "Borrador",
@@ -568,7 +568,9 @@
         "PROVISION_AGUINALDO": "Provisión de aguinaldo",
         "PROVISION_BONO14": "Provisión de Bono 14",
         "PROVISION_SEVERANCE": "Provisión de indemnización",
-        "PROVISION_VACATION": "Provisión de vacaciones"
+        "PROVISION_VACATION": "Provisión de vacaciones",
+        "ANTICIPO": "Anticipo quincenal",
+        "ANTICIPO_APLICADO": "Anticipo aplicado"
       },
       "role": {
         "PAYROLL_SALARIES": "Gasto de sueldos",
@@ -586,7 +588,8 @@
         "PROVISION_AGUINALDO": "Provisión de aguinaldo",
         "PROVISION_BONO14": "Provisión de Bono 14",
         "PROVISION_SEVERANCE": "Provisión de indemnización",
-        "PROVISION_VACATION": "Provisión de vacaciones"
+        "PROVISION_VACATION": "Provisión de vacaciones",
+        "PAYROLL_ADVANCES": "Anticipos de nómina"
       },
       "prepare": {
         "title": "Preparar planilla",
@@ -607,7 +610,11 @@
         "partHint": "Completo paga a todos los que aún no cobraron. La mitad de diciembre y la mitad de enero se pagan a los colaboradores que usted elija.",
         "employees": "Colaboradores",
         "employeesRequired": "Elija al menos un colaborador.",
-        "noPeriods": "No hay períodos validados que cierren el año de este tipo."
+        "noPeriods": "No hay períodos validados que cierren el año de este tipo.",
+        "frequency": "Frecuencia de la planilla",
+        "frequencyHint": "\"Mensual\" paga el mes completo; \"Mensual con anticipo quincenal\" liquida el mes de los expedientes que recibieron anticipo, descontando lo pagado.",
+        "advanceHint": "El anticipo se prepara en la primera quincena del mes, sin esperar la validación de novedades: paga la mitad del salario vigente el día 15 a los expedientes con anticipo quincenal.",
+        "noAdvancePeriods": "No hay primeras quincenas abiertas: ábrala en \"Asistencia\" para preparar el anticipo."
       },
       "actions": {
         "recompute": "Recalcular",
@@ -673,11 +680,13 @@
         "cheque": "Cheque de {{code}} ({{amount}})",
         "split": "Forma de pago",
         "transferOf": "Transferencia {{amount}}",
-        "chequeOf": "Cheque {{code}} {{amount}}"
+        "chequeOf": "Cheque {{code}} {{amount}}",
+        "advanceNote": "El anticipo se paga completo con una sola transferencia; no lleva cheques."
       },
       "voidPayment": {
         "title": "Anular el pago",
         "message": "Se anula el pago de la planilla {{number}} y se revierte su partida; la planilla vuelve a cerrada. Quien registró el pago no puede anularlo.",
+        "messageAdvance": "Se anula el pago del anticipo {{number}} y se revierte su partida; el anticipo vuelve a autorizado. No se anula mientras la liquidación del mes lo descuente. Quien registró el pago no puede anularlo.",
         "reason": "Motivo de la anulación",
         "confirm": "Anular pago"
       },
@@ -711,7 +720,12 @@
       },
       "reviewed": "Planilla revisada.",
       "closed": "Planilla cerrada y contabilizada.",
-      "returnedToast": "Planilla devuelta a borrador."
+      "returnedToast": "Planilla devuelta a borrador.",
+      "pairNone": "Sin centro de costo ni línea de negocio",
+      "advanceNetted": "Esta liquidación descuenta el anticipo quincenal del mes ya pagado.",
+      "advanceOpen": "Ver el anticipo",
+      "advanceNote": "El anticipo paga la mitad del salario de cada expediente con anticipo quincenal. No lleva descuentos ni provisiones y no se cierra: se paga desde \"Autorizada\".",
+      "entryAdvance": "El anticipo no tiene partida propia: su pago registra el egreso contra la cuenta de anticipos de nómina."
     },
     "payslips": {
       "title": "Boletas de pago · {{number}}",

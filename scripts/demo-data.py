@@ -860,6 +860,13 @@ def main():
     payroll_run = contador.act("/payroll/runs/%s/close" % payroll_run["id"], {})
     made["payroll"] = (payroll_run["number"], payroll_run["periodMonth"], q(payroll_run["gross"]), q(payroll_run["net"]),
                        payroll_run["entryNumber"])
+    # T-PRL P2: seed 170's third file (A-0002) is paid in two halves, and the month holds its close until its settlement is closed
+    # too (BR-PRL-037); the month has no advance, so it settles whole (BR-PRL-021). Left unpaid like the first run.
+    settlement = rrhh.post("/payroll/runs", {"periodId": september["id"], "kind": "ORDINARIA", "frequency": "MENSUAL_ANTICIPO"})
+    settlement = rrhh.act("/payroll/runs/%s/submit" % settlement["id"], {})
+    settlement = contador.act("/payroll/runs/%s/review" % settlement["id"], {})
+    settlement = finanzas.act("/payroll/runs/%s/approve" % settlement["id"], {})
+    settlement = contador.act("/payroll/runs/%s/close" % settlement["id"], {})
     print("payroll run %s of %s: gross %s, net %s, reviewed by the accountant, approved by the finance manager, closed by the accountant as %s (payment left for the presenter)"
           % made["payroll"])
 

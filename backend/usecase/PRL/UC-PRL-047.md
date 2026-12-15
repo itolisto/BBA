@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-021, BR-PRL-037
 
-**Implementation Status (T-PRL P2):** Built 2026-12-14 (the endpoint and the body do not change): attendance rows of a `MENSUAL_ANTICIPO` file go to the `MES` period (`AttendanceService.paysIn`), the `Q1` opens with no `QUINCENAL` file and the month's close check leaves it out (UC-PER-003, `PayrollPeriodChecks`); TC-PRL-047-03.
+**Implementation Status (T-PRL P2):** Built 2026-12-14 (the endpoint and the body do not change): attendance rows of a `MENSUAL_ANTICIPO` file go to the `MES` period (`AttendanceService.paysIn`), the `Q1` opens with no `QUINCENAL` file and the month's close check leaves it out (UC-PER-003, `PayrollPeriodChecks`); TC-PRL-047-03. Web (2026-12-15, T-PRL P2 stage 3): the novelties dialog of a `MES` period offers the files of `MENSUAL` and of `MENSUAL_ANTICIPO`.
 
 **Prototype:** V231's quincena selector (`btHalfDay`, `btInHalf`), a view of hard-coded days.
 
