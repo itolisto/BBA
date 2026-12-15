@@ -23,7 +23,7 @@ No CLAUDE.md file records what was built.
 
 ## Slices since parity
 
-- **F1** (T-FIN, 2026-12-14; N-49, N-50): the actual by dimension `reporting.fin.DimensionActuals` (F1-1, BR-FIN-018; T-BUD's B1 reads it); the four dimension filters on the trial balance, journal book and balance sheet, the closed-year filter fix and the 612 breakdown of the income statement (F1-2, BR-FIN-015, 016, 019, UC-FIN-001, 002, 004, 005, 006); the web follows in F1-3. No migration.
+- **F1** (T-FIN, 2026-12-14; N-49, N-50): the actual by dimension `reporting.fin.DimensionActuals` (F1-1, BR-FIN-018; T-BUD's B1 reads it); the four dimension filters on the trial balance, journal book and balance sheet, the closed-year filter fix and the 612 breakdown of the income statement (F1-2, BR-FIN-015, 016, 019, UC-FIN-001, 002, 004, 005, 006); the web of the four screens, with the 612 list "Ver cuentas de gastos de operación" (F1-3, TC-FIN-001-15, 002-12, 004-16, 005-12). No migration.
 
 ## History until 0.231.0 (verbatim from the root CLAUDE.md "Phase" paragraph, 2026-12-12)
 

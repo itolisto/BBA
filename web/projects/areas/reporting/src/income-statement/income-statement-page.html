@@ -92,6 +92,34 @@
           }
         </tbody>
       </bba-table>
+      @if (report.operatingExpenseAccounts.length > 0) {
+        <details class="operating" data-testid="operating-accounts">
+          <summary>{{ 'reporting.incomeStatement.operatingAccounts.show' | translate }}</summary>
+          <bba-table data-testid="operating-accounts-table" [label]="'reporting.incomeStatement.operatingAccounts.title' | translate">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'reporting.incomeStatement.operatingAccounts.code' | translate }}</th>
+                <th scope="col">{{ 'reporting.incomeStatement.operatingAccounts.name' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.incomeStatement.operatingAccounts.amount' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of report.operatingExpenseAccounts; track row.code) {
+                <tr [attr.data-code]="row.code">
+                  <td class="mono cell-nowrap">{{ row.code }}</td>
+                  <th scope="row">
+                    {{ row.name }}
+                    @if (row.accountStatus === 'INACTIVE') {
+                      <span class="text-caption">({{ 'reporting.accountInactive' | translate }})</span>
+                    }
+                  </th>
+                  <td class="num">{{ formatMoney(row.amount) }}</td>
+                </tr>
+              }
+            </tbody>
+          </bba-table>
+        </details>
+      }
     }
   }
 }

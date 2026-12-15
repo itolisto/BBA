@@ -16,6 +16,7 @@
     [options]="levels"
   />
   <bba-compare-filter [comparison]="comparison()" [other]="otherStart()" [single]="true" (changed)="setComparison($event)" />
+  <bba-dimension-filter [value]="dimensions()" (changed)="setDimensions($event)" />
 </div>
 
 @if (!comparisonFits()) {
@@ -55,7 +56,10 @@
   }
   @case ('ready') {
     @if (report(); as report) {
-      @if (!report.balanced) {
+      @if (report.filtered) {
+        <bba-banner tone="info" data-testid="filtered">{{ 'reporting.dimensionFilter.filtered' | translate }}</bba-banner>
+      }
+      @if (!report.balanced && !report.filtered) {
         <bba-banner tone="warning" data-testid="unbalanced">
           {{ 'reporting.balanceSheet.unbalanced' | translate: { difference: formatMoney(report.difference) } }}
         </bba-banner>
