@@ -14,8 +14,7 @@
 -- role's account, credit the SALES role's account per line, credit the VAT_DEBIT role's account), the sale and its lines inserted
 -- PENDIENTE with an open CERTIFY outbox row and then certified (a DTE with an invented authorisation, `book_date` the entry's date,
 -- the outbox row done), the customer's balance by its own trigger, and the plan row of sale_store_credit with no matrix, turn or
--- instalments (the emission of the batch stamps them). No sale_payroll_plan row is written: slice 20f's default plan would keep the
--- sale out of the batch (BR-SAL-048) until slice A3 removes it. No audit event is written (no seed writes one). Idempotent: nothing is
+-- instalments (the emission of the batch stamps them). No audit event is written (no seed writes one). Idempotent: nothing is
 -- done while a sale of this note exists for the customer.
 --
 -- Not loadable before 110 (the customer), 030 (the cashier and the administrator), 050 (the periods), 060 (the branch), 070 (the

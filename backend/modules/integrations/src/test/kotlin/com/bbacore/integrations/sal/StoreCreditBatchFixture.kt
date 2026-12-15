@@ -13,16 +13,6 @@ import java.util.UUID
 abstract class StoreCreditBatchFixture : SaleTestBase() {
     protected val batches = "/api/v1/store-credit-batches"
 
-    /** The test's own way to leave a sale without slice 20f's default plan (a table that is never deleted from), as the owner role. */
-    internal fun SalesCompany.withoutPayrollPlans(vararg sales: String) {
-        if (sales.isEmpty()) return
-        owner(
-            "ALTER TABLE sale_payroll_plan DISABLE TRIGGER USER",
-            "DELETE FROM sale_payroll_plan WHERE sale_id IN (${sales.joinToString(",") { "'$it'" }})",
-            "ALTER TABLE sale_payroll_plan ENABLE TRIGGER USER",
-        )
-    }
-
     /** Moves the clock to the 15th at noon, [monthsAhead] months after the clock's month (never a month skipped near its end). */
     internal fun moveToMidMonth(monthsAhead: Long) {
         val target = today(clock).withDayOfMonth(1).plusMonths(monthsAhead).plusDays(14)
@@ -112,12 +102,10 @@ abstract class StoreCreditBatchFixture : SaleTestBase() {
     internal fun Any?.long(): Long = (this as Number).toLong()
 
     /**
-     * Two associates' sales. Until slice A3 every SOCIO credit sale also gets slice 20f's payroll plan (UC-SAL-003 A17), which keeps it
-     * out of the batch (BR-SAL-048): [payroll] names the sale that keeps it, the others lose it, as the owner role.
+     * Two associates' sales, each with its store-credit plan (UC-SAL-003, BR-SAL-046).
      */
     internal inner class Fixture(
         val c: SalesCompany,
-        payroll: Int = 0,
     ) {
         val one: UUID
         val two: UUID
@@ -135,7 +123,6 @@ abstract class StoreCreditBatchFixture : SaleTestBase() {
             two = c.associate("DEMO-T002")
             saleOne = c.sold(one, c.line(ab), c.line(so))
             saleTwo = c.sold(two, c.line(smallAb))
-            c.withoutPayrollPlans(*listOfNotNull(saleOne.takeIf { payroll != 1 }, saleTwo.takeIf { payroll != 2 }).toTypedArray())
             // The sales' first instalments fall due in the next month: the clock moves there, so "the current month" is the batch's.
             moveToMidMonth(1)
         }

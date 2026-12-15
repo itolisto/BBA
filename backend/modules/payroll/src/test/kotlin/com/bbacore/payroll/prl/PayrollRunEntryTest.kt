@@ -45,14 +45,13 @@ class PayrollRunEntryTest {
     ) = ConceptSum(concept, branch, costCentre, line, null, amount)
 
     @Test
-    fun `TC-PRL-049-12 every pair of business line and cost centre nets, a store deduction and an advance counted on the file's pair`() {
+    fun `TC-PRL-049-12 every pair of business line and cost centre nets, an advance counted on the file's pair`() {
         val sums =
             listOf(
-                // Pair A: a salary, its IGSS, an advance netted and a store deduction (the sale's receivable credit counts here).
+                // Pair A: a salary, its IGSS and an advance netted.
                 onPair("SALARIO", 500_000, costCentreA, lineA),
                 onPair("IGSS_LABORAL", 24_150, costCentreA, lineA),
                 onPair("ANTICIPO_APLICADO", 250_000, costCentreA, lineA),
-                onPair("DESCUENTO_TIENDA", 30_000, costCentreA, lineA),
                 onPair("IGSS_PATRONAL", 53_350, costCentreA, lineA),
                 onPair("PROVISION_AGUINALDO", 41_667, costCentreA, lineA),
                 // Pair B: a salary alone.
@@ -60,8 +59,8 @@ class PayrollRunEntryTest {
                 onPair("IGSS_LABORAL", 19_331, costCentreB, lineB),
             )
         val groups = PayrollRunEntry.build(sums)
-        assertEquals(emptyMap<Any, Long>(), PayrollRunEntry.unbalancedPairs(sums, groups))
-        PayrollRunEntry.checkPairs(sums, groups)
+        assertEquals(emptyMap<Any, Long>(), PayrollRunEntry.unbalancedPairs(groups))
+        PayrollRunEntry.checkPairs(groups)
         // The advance netted clears PAYROLL_ADVANCES, the role of the advance's payment (BR-PRL-031).
         assertEquals(250_000, groups.filter { it.role == "PAYROLL_ADVANCES" }.sumOf { it.credit })
         assertEquals(groups.sumOf { it.debit }, groups.sumOf { it.credit })
@@ -75,12 +74,12 @@ class PayrollRunEntryTest {
         val skewed =
             groups.map {
                 if (it.credit > 0 && it.costCentreId == costCentreA) {
-                    EntryGroup(it.role, it.debit, it.credit, it.branchId, costCentreB, lineB, it.projectId, it.accountId)
+                    EntryGroup(it.role, it.debit, it.credit, it.branchId, costCentreB, lineB, it.projectId)
                 } else {
                     it
                 }
             }
-        assertEquals(setOf(costCentreA to lineA, costCentreB to lineB), PayrollRunEntry.unbalancedPairs(sums, skewed).keys.toSet())
-        assertThrows(IllegalStateException::class.java) { PayrollRunEntry.checkPairs(sums, skewed) }
+        assertEquals(setOf(costCentreA to lineA, costCentreB to lineB), PayrollRunEntry.unbalancedPairs(skewed).keys.toSet())
+        assertThrows(IllegalStateException::class.java) { PayrollRunEntry.checkPairs(skewed) }
     }
 }

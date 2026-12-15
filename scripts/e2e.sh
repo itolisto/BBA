@@ -146,8 +146,6 @@ api_args="--spring.profiles.active=dev --server.port=$API_PORT"
 api_args+=" --spring.datasource.url=jdbc:postgresql://127.0.0.1:$PG_PORT/bba --spring.mail.port=$SMTP_PORT"
 api_args+=" --bba.http.allowed-origins=http://localhost:$WEB_PORT --bba.mail.web-base-url=http://localhost:$WEB_PORT"
 api_args+=" --bba.storage.endpoint=http://127.0.0.1:$S3_PORT"
-# Slice A2 (T-AR): the store-credit batch is off by default until slice A3; the specs of its screen need it on.
-api_args+=" --bba.sales.store-credit-batch.enabled=true"
 (
   cd backend
   # shellcheck disable=SC2086  # BBA_GRADLE_ARGS holds several arguments on purpose

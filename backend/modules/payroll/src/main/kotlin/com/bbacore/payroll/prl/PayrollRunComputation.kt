@@ -1,7 +1,5 @@
 package com.bbacore.payroll.prl
 
-import com.bbacore.payroll.api.StoreCreditDeductions
-import com.bbacore.payroll.api.StoreInstalment
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -15,9 +13,6 @@ import org.springframework.stereotype.Component
 import java.math.BigInteger
 import java.time.LocalDate
 import java.util.UUID
-
-/** The concept of an employee's store deduction (BR-PRL-034): in the deductions, after the ISR. */
-internal const val STORE_CONCEPT = "DESCUENTO_TIENDA"
 
 /** One line of a run as it is inserted: the calculator's concept placed on a labour file's dimensions (BR-PRL-031). */
 internal class RunLineRow(
@@ -61,7 +56,7 @@ internal class Computation(
                 PayrollCalculator.ANTICIPO,
             )
         val DEDUCTIONS =
-            setOf(PayrollCalculator.IGSS_LABORAL, PayrollCalculator.ISR, PayrollCalculator.ANTICIPO_APLICADO, STORE_CONCEPT)
+            setOf(PayrollCalculator.IGSS_LABORAL, PayrollCalculator.ISR, PayrollCalculator.ANTICIPO_APLICADO)
         val EMPLOYER = setOf(PayrollCalculator.IGSS_PATRONAL, PayrollCalculator.INTECAP, PayrollCalculator.IRTRA)
         val PROVISIONS =
             setOf(
@@ -87,9 +82,7 @@ internal class Computation(
                 PayrollCalculator.ANTICIPO,
                 PayrollCalculator.IGSS_LABORAL,
                 PayrollCalculator.ISR,
-                // The advance is netted before the store's cut (BR-PRL-026): the store takes what is left.
                 PayrollCalculator.ANTICIPO_APLICADO,
-                "DESCUENTO_TIENDA",
                 PayrollCalculator.IGSS_PATRONAL,
                 PayrollCalculator.INTECAP,
                 PayrollCalculator.IRTRA,
@@ -111,7 +104,6 @@ internal class PayrollRunComputation(
     private val jdbc: JdbcClient,
     private val legal: LegalParameters,
     private val settings: PayrollSettingsService,
-    private val storeCredit: StoreCreditDeductions,
 ) {
     private class FileRow(
         val id: UUID,
@@ -154,13 +146,10 @@ internal class PayrollRunComputation(
         val attendance = attendance(period.id)
         val novelties = novelties(period.id)
         val ytd = if (facts.closesMonth) yearToDate(period, selfRun) else emptyMap()
-        // BR-PRL-034 (20f): the instalments of the associates' store credit due on this period, one read for every employee.
-        val storeDue = storeCredit.due(files.map { it.code }, period.endDate).groupBy { it.employeeCode }
         val rows = mutableListOf<RunLineRow>()
         val negative = sortedSetOf<String>()
         for (file in files) {
             val salary = file.salary ?: continue
-            val firstOfFile = rows.size
             val advance = advances[file.id] ?: 0
             val days = attendance[file.id].orEmpty()
             val novelty = novelties[file.id].orEmpty()
@@ -215,10 +204,6 @@ internal class PayrollRunComputation(
                         first = false
                     }
                 }
-            storeRow(file, rows.subList(firstOfFile, rows.size), storeDue[file.code])?.let { store ->
-                val at = rows.subList(firstOfFile, rows.size).count { Computation.ORDER.indexOf(it.concept) < STORE_ORDER }
-                rows.add(firstOfFile + at, store)
-            }
         }
         if (negative.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_NET_NEGATIVE, mapOf("employees" to negative.toList()))
         return Computation(
@@ -228,30 +213,6 @@ internal class PayrollRunComputation(
                 .map { it.key }
                 .distinct()
                 .sorted(),
-        )
-    }
-
-    /**
-     * BR-PRL-034: an employee's `DESCUENTO_TIENDA` line, the instalments due that fit in what the employee earns after the IGSS and the
-     * ISR (net never below 0, [StoreDeductions.allocate]); null when none is due or none fits. Lands on the file's own dimensions.
-     */
-    private fun storeRow(
-        file: FileRow,
-        own: List<RunLineRow>,
-        due: List<StoreInstalment>?,
-    ): RunLineRow? {
-        if (due.isNullOrEmpty()) return null
-        val total = StoreDeductions.allocate(StoreDeductions.availableOf(own), due).sumOf { it.amount }
-        if (total <= 0) return null
-        return RunLineRow(
-            fileId = file.id,
-            concept = STORE_CONCEPT,
-            quantity = null,
-            amount = total,
-            branchId = file.branchId,
-            costCentreId = file.costCentreId,
-            businessLineId = file.businessLineId,
-            projectId = file.projectId,
         )
     }
 
@@ -729,8 +690,6 @@ internal class PayrollRunComputation(
     }
 
     companion object {
-        private val STORE_ORDER = Computation.ORDER.indexOf(STORE_CONCEPT)
-
         /**
          * [amount] split over [shares] by the largest remainder, so the pieces add up to it (BR-PRL-031); the sign is kept, a piece of
          * zero left out, a tie going to the first share.

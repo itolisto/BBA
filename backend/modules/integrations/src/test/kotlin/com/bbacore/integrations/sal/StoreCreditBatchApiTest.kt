@@ -87,7 +87,6 @@ class StoreCreditBatchApiTest : StoreCreditBatchFixture() {
         val so = c.item(40_000, c.klass("SO"))
         val socio = c.associate("DEMO-T004")
         val sale = c.sold(socio, c.line(so))
-        c.withoutPayrollPlans(sale)
         assertEquals(null, c.query("SELECT instalments FROM sale_store_credit WHERE sale_id = ?::uuid", sale).single()["instalments"])
         c.matrixInForce()
         moveToMidMonth(1)
@@ -322,12 +321,11 @@ class StoreCreditBatchApiTest : StoreCreditBatchFixture() {
     }
 
     @Test
-    fun `TC-SAL-053-09 an invoice slice 20f deducts is left out`() {
+    fun `TC-SAL-053-09 every associate's credit sale is a candidate, with no other step`() {
         val c = twoYears()
-        Fixture(c, payroll = 2)
+        Fixture(c)
         val preview = c.preparer().get("$batches/preview", "month" to c.month()).andExpect(status().isOk)
-        preview.andExpect(jsonPath("$.associates.length()").value(1))
-        preview.andExpect(jsonPath("$.associates[0].employeeCode").value("DEMO-T001"))
+        preview.andExpect(jsonPath("$.associates.length()").value(2))
     }
 
     @Test
