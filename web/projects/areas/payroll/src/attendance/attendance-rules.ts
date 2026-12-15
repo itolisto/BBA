@@ -217,3 +217,18 @@ export function markOf(row: { kind: string; status: string }): 'T' | 'R' | 'A' {
 export function noveltyUnit(kind: NoveltyKind): 'days' | 'hours' {
   return kind === 'AUSENCIA_DIAS' || kind === 'VACACION_DIAS' ? 'days' : 'hours';
 }
+
+/**
+ * The text of a refused quantity (T-PRL P4, UC-PRL-014, BR-PRL-049): an `OUT_OF_RANGE` that carries the `maximum` the day's balance
+ * allows (a vacation novelty above the days left, in thousandths) says the number, with the quantity formatted by [format]; any other
+ * refusal is null and the generic field text applies.
+ */
+export function quantityFailure(
+  code: string,
+  params: Readonly<Record<string, unknown>>,
+  format: (thousandths: number) => string
+): { key: string; params: Record<string, unknown> } | null {
+  const maximum = Number(params['maximum']);
+  if (code !== 'OUT_OF_RANGE' || params['maximum'] === undefined || !Number.isFinite(maximum)) return null;
+  return { key: 'payroll.attendance.noveltiesDialog.quantityMax', params: { maximum: format(maximum) } };
+}

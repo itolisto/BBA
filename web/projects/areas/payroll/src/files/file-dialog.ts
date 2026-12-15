@@ -4,6 +4,7 @@ import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import type { LabourFileRequest, LabourFileResponse } from '@bba/api';
+import type { FileExtraFields } from '../benefits/benefits-models';
 import { DimApi } from '@bba/api/dim';
 import { PrlApi } from '@bba/api/prl';
 import { SupApi } from '@bba/api/sup';
@@ -25,6 +26,8 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import {
   ACTIVITIES,
+  EARLIEST_BIRTH,
+  EXTRA_LIMITS,
   FREQUENCIES,
   frequenciesFor,
   PAYMENT_METHODS,
@@ -205,6 +208,71 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
               [options]="dimensions().projects"
             />
           </div>
+          <h3 class="subheading">{{ 'payroll.dialog.personal' | translate }}</h3>
+          <bba-field
+            data-testid="file-address"
+            name="address"
+            [label]="'payroll.fields.address' | translate"
+            [control]="form.controls.address"
+            [maxLength]="extra.address"
+          />
+          <div class="pair">
+            <bba-field
+              data-testid="file-phone"
+              name="phone"
+              inputMode="tel"
+              [label]="'payroll.fields.phone' | translate"
+              [control]="form.controls.phone"
+              [maxLength]="extra.phone"
+            />
+            <bba-date-input
+              data-testid="file-birth-date"
+              name="birthDate"
+              [label]="'payroll.fields.birthDate' | translate"
+              [control]="form.controls.birthDate"
+              [min]="earliestBirth"
+            />
+          </div>
+          <div class="pair">
+            <bba-field
+              data-testid="file-gender"
+              name="gender"
+              [label]="'payroll.fields.gender' | translate"
+              [control]="form.controls.gender"
+              [maxLength]="extra.gender"
+            />
+            <bba-field
+              data-testid="file-nationality"
+              name="nationality"
+              [label]="'payroll.fields.nationality' | translate"
+              [control]="form.controls.nationality"
+              [maxLength]="extra.nationality"
+            />
+          </div>
+          <div class="pair">
+            <bba-field
+              data-testid="file-department"
+              name="department"
+              [label]="'payroll.fields.department' | translate"
+              [hint]="'payroll.dialog.departmentHint' | translate"
+              [control]="form.controls.department"
+              [maxLength]="extra.department"
+            />
+            <bba-field
+              data-testid="file-section"
+              name="section"
+              [label]="'payroll.fields.section' | translate"
+              [control]="form.controls.section"
+              [maxLength]="extra.section"
+            />
+          </div>
+          <bba-field
+            data-testid="file-licence"
+            name="licenceNumber"
+            [label]="'payroll.fields.licenceNumber' | translate"
+            [control]="form.controls.licenceNumber"
+            [maxLength]="extra.licenceNumber"
+          />
           @if (!current) {
             <div class="pair">
               <bba-money-input
@@ -248,6 +316,10 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
     form {
       display: contents;
     }
+    .subheading {
+      margin: var(--space-2) 0 0;
+      font-size: var(--font-size-subheading);
+    }
     .pair {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -270,6 +342,10 @@ export class FileDialog implements OnInit {
 
   protected readonly current = this.data.file;
   protected readonly limits = LIMITS;
+  protected readonly extra = EXTRA_LIMITS;
+  protected readonly earliestBirth = EARLIEST_BIRTH;
+  /** The file's extra fields, which the generated `LabourFileResponse` lacks until the snapshot is regenerated (T-PRL P4). */
+  private readonly currentExtras: FileExtraFields = (this.data.file ?? {}) as FileExtraFields;
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly employees = signal<ComboOption[]>([]);
@@ -305,6 +381,32 @@ export class FileDialog implements OnInit {
     costCentreId: new FormControl<string | null>(this.current?.costCentreId ?? null),
     businessLineId: new FormControl<string | null>(this.current?.businessLineId ?? null),
     projectId: new FormControl<string | null>(this.current?.projectId ?? null),
+    address: new FormControl(this.currentExtras.address ?? '', {
+      nonNullable: true,
+      validators: [Validators.maxLength(EXTRA_LIMITS.address)]
+    }),
+    phone: new FormControl(this.currentExtras.phone ?? '', { nonNullable: true, validators: [Validators.maxLength(EXTRA_LIMITS.phone)] }),
+    department: new FormControl(this.currentExtras.department ?? '', {
+      nonNullable: true,
+      validators: [Validators.maxLength(EXTRA_LIMITS.department)]
+    }),
+    section: new FormControl(this.currentExtras.section ?? '', {
+      nonNullable: true,
+      validators: [Validators.maxLength(EXTRA_LIMITS.section)]
+    }),
+    licenceNumber: new FormControl(this.currentExtras.licenceNumber ?? '', {
+      nonNullable: true,
+      validators: [Validators.maxLength(EXTRA_LIMITS.licenceNumber)]
+    }),
+    birthDate: new FormControl(this.currentExtras.birthDate ?? '', { nonNullable: true }),
+    gender: new FormControl(this.currentExtras.gender ?? '', {
+      nonNullable: true,
+      validators: [Validators.maxLength(EXTRA_LIMITS.gender)]
+    }),
+    nationality: new FormControl(this.currentExtras.nationality ?? '', {
+      nonNullable: true,
+      validators: [Validators.maxLength(EXTRA_LIMITS.nationality)]
+    }),
     monthlySalary: new FormControl<number | null>(
       null,
       this.current ? [] : [Validators.required, Validators.min(1), Validators.max(LIMITS.maxSalary)]
@@ -422,11 +524,20 @@ export class FileDialog implements OnInit {
       branchId: v.branchId,
       costCentreId: v.costCentreId,
       businessLineId: v.businessLineId,
-      projectId: v.projectId
+      projectId: v.projectId,
+      address: blank(v.address),
+      phone: blank(v.phone),
+      department: blank(v.department),
+      section: blank(v.section),
+      licenceNumber: blank(v.licenceNumber),
+      birthDate: v.birthDate === '' ? null : v.birthDate,
+      gender: blank(v.gender),
+      nationality: blank(v.nationality)
     };
   }
 
   private valuesOf(file: LabourFileResponse): FileValues {
+    const extras = file as LabourFileResponse & FileExtraFields;
     return {
       employeeCode: file.employeeCode,
       scheme: file.scheme,
@@ -441,7 +552,15 @@ export class FileDialog implements OnInit {
       branchId: file.branchId,
       costCentreId: file.costCentreId ?? null,
       businessLineId: file.businessLineId ?? null,
-      projectId: file.projectId ?? null
+      projectId: file.projectId ?? null,
+      address: extras.address ?? null,
+      phone: extras.phone ?? null,
+      department: extras.department ?? null,
+      section: extras.section ?? null,
+      licenceNumber: extras.licenceNumber ?? null,
+      birthDate: extras.birthDate ?? null,
+      gender: extras.gender ?? null,
+      nationality: extras.nationality ?? null
     };
   }
 

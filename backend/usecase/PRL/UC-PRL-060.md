@@ -26,7 +26,7 @@ Voided runs and applications, and `PENDIENTE` ones, are left out. **Vacation** a
 
 **Prototype:** V270's benefit account (L33774-33893): one balance per benefit with its openings and applications; the cycles are V270's (L33780-33786).
 
-**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending). The same figures for many files are `BenefitBalances` (UC-PRL-065). Design calls, provisional: the read counts a netted application once, a run belongs to the cycle that holds its period's end (a hire anniversary inside a period is approximated by it), and the vacation payments are charged oldest cycle first.
+**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run). The same figures for many files are `BenefitBalances` (UC-PRL-065). Design calls, provisional: the read counts a netted application once, a run belongs to the cycle that holds its period's end (a hire anniversary inside a period is approximated by it), and the vacation payments are charged oldest cycle first.
 
 #### Main Success Scenario (Basic Flow)
 

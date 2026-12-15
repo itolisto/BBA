@@ -29,11 +29,23 @@ describe('payroll rules', () => {
       branchId: 'b',
       costCentreId: null,
       businessLineId: null,
-      projectId: 'p'
+      projectId: 'p',
+      address: null,
+      phone: null,
+      department: null,
+      section: null,
+      licenceNumber: null,
+      birthDate: null,
+      gender: null,
+      nationality: null
     };
     expect(fileDiff(before, before)).toEqual({});
     expect(fileDiff(before, { ...before, position: 'Supervisor', projectId: null })).toEqual({ position: 'Supervisor', projectId: null });
     expect(fileDiff(before, { ...before, paymentMethod: 'CHEQUE' })).toEqual({ paymentMethod: 'CHEQUE' });
+    // T-PRL P4: the eight extra fields travel in the same merge patch, a cleared one as null.
+    const withAddress = { ...before, address: 'Zona 1', birthDate: '1990-05-17' };
+    expect(fileDiff(before, withAddress)).toEqual({ address: 'Zona 1', birthDate: '1990-05-17' });
+    expect(fileDiff(withAddress, { ...withAddress, address: null })).toEqual({ address: null });
   });
 
   it('offers the advance frequency to a fixed salary only', () => {

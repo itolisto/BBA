@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { requireAnyPermission, requirePermission } from '@bba/core';
 import { PayrollApprovalsPage } from './approvals/approvals-page';
 import { AttendancePage } from './attendance/attendance-page';
+import { SalaryBookPage } from './benefits/salary-book/salary-book-page';
 import { PayrollBatchesPage } from './batches/batches-page';
 import { ContributionsPage } from './contributions/contributions-page';
 import { FilePage } from './files/file-page';
@@ -26,6 +27,8 @@ export const PAYROLL_ROUTES: Routes = [
   // Slice 20g: "Pagos de cuotas" (UC-PRL-030..032, UC-PRL-043) and "Reportes de nómina" (UC-PRL-033..035, UC-PRL-044).
   { path: 'cuotas', component: ContributionsPage, canActivate: [requireAnyPermission('payroll.read', 'payroll.pay')] },
   { path: 'reportes', component: PayrollReportsPage, canActivate: canRead },
+  // T-PRL P4: the yearly page of the salary book (UC-PRL-033), its own menu entry `salary-book`.
+  { path: 'libro-de-salarios', component: SalaryBookPage, canActivate: canRead },
   { path: 'planillas', component: PayrollRunsPage, canActivate: canRead },
   { path: 'planillas/:id', component: PayrollRunPage, canActivate: canOpenRun },
   { path: 'planillas/:id/boletas', component: PayslipsPage, canActivate: canRead },

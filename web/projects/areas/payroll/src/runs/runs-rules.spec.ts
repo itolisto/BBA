@@ -33,7 +33,13 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
   });
 
   it('puts each concept on its side of the pay slip (BR-PRL-026)', () => {
-    expect(['SALARIO', 'AUSENCIA', 'AJUSTE', 'BONIFICACION'].map(sideOf)).toEqual(['earning', 'earning', 'earning', 'earning']);
+    expect(['SALARIO', 'AUSENCIA', 'AJUSTE', 'BONIFICACION', 'APLICACION_NETEADA'].map(sideOf)).toEqual([
+      'earning',
+      'earning',
+      'earning',
+      'earning',
+      'earning'
+    ]);
     expect(['IGSS_LABORAL', 'ISR', 'DESCUENTO_TIENDA'].map(sideOf)).toEqual(['deduction', 'deduction', 'deduction']);
     expect(['IGSS_PATRONAL', 'INTECAP', 'IRTRA'].map(sideOf)).toEqual(['employer', 'employer', 'employer']);
     expect(['PROVISION_AGUINALDO', 'PROVISION_VACATION'].map(sideOf)).toEqual(['provision', 'provision']);

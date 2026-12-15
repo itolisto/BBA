@@ -17,7 +17,7 @@
 
 **Prototype:** None: V270 voids no paid application.
 
-**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending). Provisional: the cheque keeps its claim as UC-PRL-029's.
+**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run). Provisional: the cheque keeps its claim as UC-PRL-029's.
 
 #### Main Success Scenario (Basic Flow)
 

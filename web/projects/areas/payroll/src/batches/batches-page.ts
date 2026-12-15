@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { PayrollBatchItem } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
+  BannerComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
@@ -16,12 +18,19 @@ import {
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
+  ToastService,
+  dialogSize,
   formatDate,
   formatMoney,
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { BenefitApi } from '../benefits/benefits-api';
+import type { BenefitApplication } from '../benefits/benefits-models';
+import { type RowAction, applicationActions } from '../benefits/benefits-rules';
+import { PayApplicationDialog, type PayApplicationDialogData } from '../benefits/pay-application-dialog';
+import { BenefitRowActions } from '../benefits/row-actions';
 import { RUN_KINDS, RUN_STATUS_TONE, type RunKind, type RunStatus } from '../runs/runs-rules';
 import { BATCH_STATUSES, type BatchStatus, batchPage, batchSort, batchYears, isWaiting } from './batches-rules';
 
@@ -37,6 +46,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   selector: 'bba-payroll-batches-page',
   imports: [
     RouterLink,
+    BannerComponent,
+    BenefitRowActions,
     PageHeaderComponent,
     FiltersBarComponent,
     SelectComponent,
@@ -51,6 +62,53 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header [title]="'payroll.batches.title' | translate" [subtitle]="'payroll.batches.subtitle' | translate" />
+
+    <section class="queue" data-testid="application-queue">
+      <h2 class="heading">
+        {{ 'payroll.batches.applications.title' | translate }}
+        <span class="text-secondary" data-testid="queue-count">({{ queue().length }})</span>
+      </h2>
+      @switch (queueState()) {
+        @case ('loading') {
+          <bba-spinner [label]="'payroll.batches.loading' | translate" />
+        }
+        @case ('error') {
+          <bba-error-state [error]="queueError()!" (retry)="fetchQueue()" />
+        }
+        @default {
+          @if (queue().length === 0) {
+            <bba-banner tone="info" data-testid="queue-empty">{{ 'payroll.batches.applications.empty' | translate }}</bba-banner>
+          } @else {
+            <bba-table data-testid="application-queue-table" [label]="'payroll.batches.applications.title' | translate">
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'payroll.approvals.columns.employee' | translate }}</th>
+                  <th scope="col">{{ 'payroll.benefits.columns.benefit' | translate }}</th>
+                  <th scope="col">{{ 'payroll.benefits.columns.date' | translate }}</th>
+                  <th scope="col" class="num">{{ 'payroll.benefits.columns.amount' | translate }}</th>
+                  <th scope="col" class="hide-sm">{{ 'payroll.benefits.columns.reference' | translate }}</th>
+                  <th scope="col">{{ 'payroll.approvals.columns.actions' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (application of queue(); track application.id) {
+                  <tr data-testid="queue-row" [attr.data-code]="application.employee.code" [attr.data-benefit]="application.benefit">
+                    <td class="cell-nowrap mono">{{ application.employee.code }}</td>
+                    <td>{{ 'payroll.benefits.kind.' + application.benefit | translate }}</td>
+                    <td class="cell-nowrap">{{ date(application.date) }}</td>
+                    <td class="num" data-testid="queue-amount">{{ money(application.amount) }}</td>
+                    <td class="hide-sm">{{ application.reference }}</td>
+                    <td>
+                      <bba-benefit-row-actions kind="application" [actions]="queueSteps(application)" (act)="payApplication(application)" />
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </bba-table>
+          }
+        }
+      }
+    </section>
 
     <bba-filters-bar>
       <bba-select
@@ -166,6 +224,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       text-align: end;
       font-variant-numeric: tabular-nums;
     }
+    .queue {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+    .heading {
+      margin: 0;
+      font-size: var(--font-size-subheading);
+    }
     .pay {
       margin-inline-start: var(--space-2);
     }
@@ -182,9 +249,16 @@ export class PayrollBatchesPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly translate = inject(TranslateService);
+  private readonly benefits = inject(BenefitApi);
+  private readonly dialog = inject(MatDialog);
+  private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly load = signal<Load>({ state: 'loading' });
+  /** T-PRL P4 (UC-PRL-068): the authorised benefit applications Treasury pays, oldest first. */
+  protected readonly queue = signal<BenefitApplication[]>([]);
+  protected readonly queueState = signal<'loading' | 'ready' | 'error'>('loading');
+  protected readonly queueError = signal<ApiError | null>(null);
   protected readonly sort = signal(batchSort(null));
   protected readonly page = signal(1);
   protected readonly filtered = signal(false);
@@ -208,6 +282,7 @@ export class PayrollBatchesPage implements OnInit {
   }));
 
   ngOnInit(): void {
+    void this.fetchQueue();
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       this.statusControl.setValue(params.get('estado'), { emitEvent: false });
       this.kindControl.setValue(params.get('tipo'), { emitEvent: false });
@@ -231,6 +306,39 @@ export class PayrollBatchesPage implements OnInit {
       queryParams: { ...(firstPage ? { pagina: null } : {}), ...change },
       queryParamsHandling: 'merge'
     });
+  }
+
+  protected async fetchQueue(): Promise<void> {
+    if (this.queueState() !== 'ready') this.queueState.set('loading');
+    try {
+      const answer = await firstValueFrom(this.benefits.listApplications({ status: ['AUTORIZADA'], sort: 'createdAt', size: 200 }));
+      this.queue.set(answer.items);
+      this.queueState.set('ready');
+    } catch (error) {
+      this.queueError.set(toApiError(error));
+      this.queueState.set('error');
+    }
+  }
+
+  protected queueSteps(application: BenefitApplication): RowAction[] {
+    return applicationActions(application, this.session.me()?.user?.id, this.session);
+  }
+
+  /** UC-PRL-071: the bank, the date and the voucher; the application leaves the queue once paid. */
+  protected async payApplication(application: BenefitApplication): Promise<void> {
+    const paid = await firstValueFrom(
+      this.dialog
+        .open<PayApplicationDialog, PayApplicationDialogData, BenefitApplication>(PayApplicationDialog, {
+          ...dialogSize('md'),
+          data: { application },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (paid) {
+      this.toast.success('payroll.benefits.done.paid');
+      await this.fetchQueue();
+    }
   }
 
   protected reload(): void {

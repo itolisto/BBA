@@ -17,7 +17,7 @@
 
 **Rules:** BR-TAX-017
 
-**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending): `employerIgssNumber` in the answer and the CSV (TC-PRL-034-03 in `PayrollContributionApiTest`, tests written, not run).
+**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run): `employerIgssNumber` in the answer and the CSV (TC-PRL-034-03 in `PayrollContributionApiTest`, tests written, not run).
 
 #### Main Success Scenario (Basic Flow)
 

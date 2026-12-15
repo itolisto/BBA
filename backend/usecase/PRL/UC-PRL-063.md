@@ -17,7 +17,7 @@
 
 **Prototype:** V270's rejection of an opening (L33843).
 
-**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending).
+**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run).
 
 #### Main Success Scenario (Basic Flow)
 

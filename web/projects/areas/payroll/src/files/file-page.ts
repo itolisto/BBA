@@ -30,12 +30,20 @@ import { NO_DIMENSIONS, type DimensionOptions, loadDimensionOptions } from '@bba
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ChangeDialog, type ChangeDialogData } from '../changes/change-dialog';
+import { BenefitsPanel } from '../benefits/benefits-panel';
+import type { FileBenefitsLink, FileExtraFields } from '../benefits/benefits-models';
 import { ChangesPanel } from '../changes/changes-panel';
 import { DocumentsPanel } from '../changes/documents-panel';
 import { LoansPanel } from '../changes/loans-panel';
 import { FILE_STATUS_TONE, type FileStatus, LIMITS, daysText } from '../payroll-rules';
 import { FileDialog, type FileDialogData } from './file-dialog';
 import { PostDialog, type PostDialogData } from './post-dialog';
+
+/** The openings and applications of the file waiting for a decision (UC-PRL-005's `benefits` link). */
+function pendingBenefits(file: (LabourFileResponse & FileBenefitsLink) | null): number {
+  const benefits = file?.benefits;
+  return benefits ? benefits.pendingOpenings + benefits.pendingApplications : 0;
+}
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; file: LabourFileResponse };
 
@@ -61,6 +69,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     ErrorStateComponent,
     TableComponent,
     TabsComponent,
+    BenefitsPanel,
     ChangesPanel,
     LoansPanel,
     DocumentsPanel,
@@ -151,6 +160,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               @case ('documents') {
                 <bba-documents-panel [file]="f" (changed)="reload()" />
               }
+              @case ('benefits') {
+                <bba-benefits-panel [file]="f" (changed)="reload()" />
+              }
               @default {
                 <div class="tab-body">
                   <div class="sections">
@@ -164,6 +176,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     </bba-card>
                     <bba-card [heading]="'payroll.page.dimensions' | translate">
                       <bba-key-value data-testid="file-dimensions" [items]="dimensionItems()" />
+                    </bba-card>
+                    <bba-card [heading]="'payroll.page.personal' | translate">
+                      <bba-key-value data-testid="file-personal" [items]="personal()" />
                     </bba-card>
                     <bba-card [heading]="'payroll.page.vacation' | translate">
                       <bba-key-value data-testid="file-vacation" [items]="vacation()" />
@@ -279,7 +294,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 })
 export class FilePage {
   readonly id = input.required<string>();
-  /** The tab: `cambios`, `prestamos` or `documentos`; the file's data when absent or unknown. */
+  /** The tab: `cambios`, `prestamos`, `documentos` or `prestaciones`; the file's data when absent or unknown. */
   readonly vista = input<string | undefined>();
 
   private readonly api = inject(PrlApi);
@@ -298,8 +313,10 @@ export class FilePage {
     return load.state === 'ready' ? load.file : null;
   });
 
-  protected readonly view = computed<'general' | 'changes' | 'loans' | 'documents'>(() => {
+  protected readonly view = computed<'general' | 'changes' | 'loans' | 'documents' | 'benefits'>(() => {
     switch (this.vista()) {
+      case 'prestaciones':
+        return 'benefits';
       case 'cambios':
         return 'changes';
       case 'prestamos':
@@ -332,6 +349,13 @@ export class FilePage {
         route,
         queryParams: { vista: 'documentos' },
         active: view === 'documents'
+      },
+      {
+        id: 'benefits',
+        label: counted('page.tabs.benefits', pendingBenefits(f)),
+        route,
+        queryParams: { vista: 'prestaciones' },
+        active: view === 'benefits'
       }
     ];
   });
@@ -357,6 +381,23 @@ export class FilePage {
     if (f.scheme === 'SALARIO_FIJO')
       items.push({ label: this.t('fields.restWeekday'), value: f.restWeekday ? this.t(`weekday.${f.restWeekday}`) : '—' });
     return items;
+  });
+
+  /** T-PRL P4 (UC-PRL-005): the file's own personal and work data, each "—" while empty. */
+  protected readonly personal = computed<KeyValueItem[]>(() => {
+    const f = this.file() as (LabourFileResponse & FileExtraFields) | null;
+    if (!f) return [];
+    const text = (value: string | null | undefined) => (value ? value : '—');
+    return [
+      { label: this.t('fields.address'), value: text(f.address) },
+      { label: this.t('fields.phone'), value: text(f.phone) },
+      { label: this.t('fields.department'), value: text(f.department) },
+      { label: this.t('fields.section'), value: text(f.section) },
+      { label: this.t('fields.licenceNumber'), value: text(f.licenceNumber), mono: !!f.licenceNumber },
+      { label: this.t('fields.birthDate'), value: f.birthDate ? formatDate(f.birthDate) : '—' },
+      { label: this.t('fields.gender'), value: text(f.gender) },
+      { label: this.t('fields.nationality'), value: text(f.nationality) }
+    ];
   });
 
   protected readonly dimensionItems = computed<KeyValueItem[]>(() => {

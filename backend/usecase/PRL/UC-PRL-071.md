@@ -24,7 +24,7 @@ A role that names no account answers `PRL_SYSTEM_ACCOUNT_MISSING` (BR-COA-007). 
 
 **Prototype:** V270's payment of an application (L33873: the payer is neither the proposer nor the approver).
 
-**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending). The checks run in the order of the flows: status, payer, date, bank details (transfer), bank account, balance, role, dimensions; the database proves the transfer's verified details too (`V20261214540000`).
+**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run). The checks run in the order of the flows: status, payer, date, bank details (transfer), bank account, balance, role, dimensions; the database proves the transfer's verified details too (`V20261214540000`).
 
 #### Main Success Scenario (Basic Flow)
 

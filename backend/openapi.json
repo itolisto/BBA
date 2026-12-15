@@ -2281,6 +2281,520 @@
         "required" : [ "bills", "createdAt", "createdBy", "frequency", "id", "number", "periodEnd", "periodStart" ],
         "type" : "object"
       },
+      "BenefitAccountResponse" : {
+        "properties" : {
+          "accrued" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "applied" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "authorised" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "available" : {
+            "description" : "balance - authorised, never below 0",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balance" : {
+            "description" : "opening + accrued - paid - applied; negative when the cycle was paid beyond what it accrued",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "benefit" : {
+            "enum" : [ "AGUINALDO", "BONO14", "VACACION", "INDEMNIZACION" ],
+            "type" : "string"
+          },
+          "cycleEnd" : {
+            "description" : "Null for INDEMNIZACION, whose one cycle never closes",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "cycleStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "days" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BenefitDays"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "opening" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "paid" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "accrued", "applied", "authorised", "available", "balance", "benefit", "cycleStart", "opening", "paid" ],
+        "type" : "object"
+      },
+      "BenefitApplicationListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BenefitApplicationResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "BenefitApplicationRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, above 0",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "benefit" : {
+            "enum" : [ "AGUINALDO", "BONO14", "VACACION", "INDEMNIZACION" ],
+            "type" : "string"
+          },
+          "date" : {
+            "description" : "The application's date: not after today",
+            "format" : "date",
+            "type" : "string"
+          },
+          "reference" : {
+            "description" : "3 to 160 characters, one line",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "benefit", "date", "reference" ],
+        "type" : "object"
+      },
+      "BenefitApplicationResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "approvedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "approvedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "benefit" : {
+            "enum" : [ "AGUINALDO", "BONO14", "VACACION", "INDEMNIZACION" ],
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "cycleStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "employee" : {
+            "$ref" : "#/components/schemas/FileRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "nettedRunId" : {
+            "description" : "The 20h run that netted this paid application: it cannot be voided while set",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "paidAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "paidBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "payment" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BenefitPaymentInfo"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "proposedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "rejectReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "rejectedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "rejectedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "AUTORIZADA", "PAGADA", "RECHAZADA", "ANULADA" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "amount", "benefit", "createdAt", "cycleStart", "date", "employee", "id", "proposedBy", "reference", "status", "version" ],
+        "type" : "object"
+      },
+      "BenefitBalanceItem" : {
+        "properties" : {
+          "aguinaldo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bono14" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "employee" : {
+            "$ref" : "#/components/schemas/FileRef"
+          },
+          "severance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "ACTIVO", "BAJA" ],
+            "type" : "string"
+          },
+          "vacation" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vacationDays" : {
+            "description" : "Thousandths of a day",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "aguinaldo", "bono14", "employee", "severance", "status", "vacation", "vacationDays" ],
+        "type" : "object"
+      },
+      "BenefitBalanceReportResponse" : {
+        "properties" : {
+          "date" : {
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BenefitBalanceItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/BenefitBalanceTotals"
+          }
+        },
+        "required" : [ "date", "items", "page", "totals" ],
+        "type" : "object"
+      },
+      "BenefitBalanceTotals" : {
+        "properties" : {
+          "aguinaldo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bono14" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "severance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vacation" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vacationDays" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "aguinaldo", "bono14", "severance", "vacation", "vacationDays" ],
+        "type" : "object"
+      },
+      "BenefitDays" : {
+        "properties" : {
+          "balance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "earned" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "opening" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "taken" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "balance", "earned", "opening", "taken" ],
+        "type" : "object"
+      },
+      "BenefitOpeningListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BenefitOpeningResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "BenefitOpeningRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, 0 to 1 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "benefit" : {
+            "enum" : [ "AGUINALDO", "BONO14", "VACACION", "INDEMNIZACION" ],
+            "type" : "string"
+          },
+          "cycleStart" : {
+            "description" : "The first day of the cycle: 1 December (AGUINALDO), 1 July (BONO14), a date on or after the hire (VACACION), the hire date (INDEMNIZACION)",
+            "format" : "date",
+            "type" : "string"
+          },
+          "days" : {
+            "description" : "Thousandths of a day, 0 to 1 000 000: given for VACACION, refused for the others",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "reference" : {
+            "description" : "3 to 160 characters, one line",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "benefit", "cycleStart", "reference" ],
+        "type" : "object"
+      },
+      "BenefitOpeningResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "benefit" : {
+            "enum" : [ "AGUINALDO", "BONO14", "VACACION", "INDEMNIZACION" ],
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "cycleStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "days" : {
+            "description" : "Thousandths of a day; VACACION only",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "employee" : {
+            "$ref" : "#/components/schemas/FileRef"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "recordedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "rejectReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "resolvedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "resolvedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "benefit", "createdAt", "cycleStart", "employee", "employeeId", "id", "recordedBy", "reference", "status", "version" ],
+        "type" : "object"
+      },
+      "BenefitPaymentInfo" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "entryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "method" : {
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "date", "entryId", "method", "reference" ],
+        "type" : "object"
+      },
+      "BenefitPaymentRequest" : {
+        "properties" : {
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "date" : {
+            "description" : "On or after the application's date and not after today",
+            "format" : "date",
+            "type" : "string"
+          },
+          "method" : {
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : "string"
+          },
+          "reference" : {
+            "description" : "TRANSFERENCIA: 3 to 40 characters; CHEQUE: 1 to 20 digits",
+            "type" : "string"
+          }
+        },
+        "required" : [ "bankAccountId", "date", "method", "reference" ],
+        "type" : "object"
+      },
+      "BenefitReasonRequest" : {
+        "properties" : {
+          "reason" : {
+            "description" : "1 to 500 characters, one line",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "BenefitsLink" : {
+        "properties" : {
+          "href" : {
+            "description" : "UC-PRL-060's endpoint for this file",
+            "type" : "string"
+          },
+          "pendingApplications" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pendingOpenings" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "href", "pendingApplications", "pendingOpenings" ],
+        "type" : "object"
+      },
+      "BenefitsResponse" : {
+        "properties" : {
+          "accounts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BenefitAccountResponse"
+            },
+            "type" : "array"
+          },
+          "applications" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BenefitApplicationResponse"
+            },
+            "type" : "array"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "openings" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BenefitOpeningResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "accounts", "applications", "date", "employeeId", "openings" ],
+        "type" : "object"
+      },
       "BillBatchRef" : {
         "properties" : {
           "id" : {
@@ -9586,6 +10100,19 @@
         "required" : [ "reason" ],
         "type" : "object"
       },
+      "DimensionCode" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id" ],
+        "type" : "object"
+      },
       "DimensionCreateRequest" : {
         "properties" : {
           "code" : {
@@ -11612,7 +12139,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN", "PAYROLL_PAYMENT", "PAYROLL_CONTRIBUTION_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE", "SALE_NOTE" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "SUPPLIER_CREDIT_NOTE", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "IMPORT_DUCA", "IMPORT_FILE", "PAYROLL_RUN", "PAYROLL_PAYMENT", "PAYROLL_CONTRIBUTION_PAYMENT", "PAYROLL_BENEFIT_PAYMENT", "YEAR_CLOSE", "CUSTOMER_NOTE", "SALE_NOTE" ],
             "type" : "string"
           }
         },
@@ -13775,6 +14302,10 @@
       },
       "IgssReportResponse" : {
         "properties" : {
+          "employerIgssNumber" : {
+            "description" : "T-PRL P4: the company's employer number at IGSS (UC-PRL-041); null while unset",
+            "type" : [ "string", "null" ]
+          },
           "month" : {
             "description" : "`YYYY-MM`",
             "type" : "string"
@@ -16190,6 +16721,13 @@
             "enum" : [ "NO_AGRICOLA", "AGRICOLA", "EXPORTADORA" ],
             "type" : [ "string", "null" ]
           },
+          "address" : {
+            "type" : [ "string", "null" ]
+          },
+          "birthDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
           "branchId" : {
             "format" : "uuid",
             "type" : [ "string", "null" ]
@@ -16202,11 +16740,17 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "department" : {
+            "type" : [ "string", "null" ]
+          },
           "employeeCode" : {
             "type" : [ "string", "null" ]
           },
           "frequency" : {
             "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
+            "type" : [ "string", "null" ]
+          },
+          "gender" : {
             "type" : [ "string", "null" ]
           },
           "hireDate" : {
@@ -16216,9 +16760,18 @@
           "igssNumber" : {
             "type" : [ "string", "null" ]
           },
+          "licenceNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "nationality" : {
+            "type" : [ "string", "null" ]
+          },
           "paymentMethod" : {
             "description" : "`TRANSFERENCIA` or `CHEQUE`; never null",
             "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : [ "string", "null" ]
+          },
+          "phone" : {
             "type" : [ "string", "null" ]
           },
           "position" : {
@@ -16236,6 +16789,9 @@
             "enum" : [ "TURNOS", "SALARIO_FIJO" ],
             "type" : [ "string", "null" ]
           },
+          "section" : {
+            "type" : [ "string", "null" ]
+          },
           "workCentre" : {
             "enum" : [ "CE1", "CE2" ],
             "type" : [ "string", "null" ]
@@ -16249,6 +16805,13 @@
             "enum" : [ "NO_AGRICOLA", "AGRICOLA", "EXPORTADORA" ],
             "type" : "string"
           },
+          "address" : {
+            "type" : [ "string", "null" ]
+          },
+          "birthDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
           "branchId" : {
             "format" : "uuid",
             "type" : "string"
@@ -16259,6 +16822,9 @@
           },
           "costCentreId" : {
             "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "department" : {
             "type" : [ "string", "null" ]
           },
           "employeeCode" : {
@@ -16272,6 +16838,9 @@
             "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : [ "string", "null" ]
           },
+          "gender" : {
+            "type" : [ "string", "null" ]
+          },
           "hireDate" : {
             "format" : "date",
             "type" : "string"
@@ -16279,14 +16848,23 @@
           "igssNumber" : {
             "type" : [ "string", "null" ]
           },
+          "licenceNumber" : {
+            "type" : [ "string", "null" ]
+          },
           "monthlySalary" : {
             "description" : "Cents a month, 1 to 100 000 000",
             "format" : "int64",
             "type" : "integer"
           },
+          "nationality" : {
+            "type" : [ "string", "null" ]
+          },
           "paymentMethod" : {
             "description" : "`TRANSFERENCIA` (the default) or `CHEQUE`",
             "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : [ "string", "null" ]
+          },
+          "phone" : {
             "type" : [ "string", "null" ]
           },
           "position" : {
@@ -16309,6 +16887,9 @@
             "enum" : [ "TURNOS", "SALARIO_FIJO" ],
             "type" : "string"
           },
+          "section" : {
+            "type" : [ "string", "null" ]
+          },
           "workCentre" : {
             "enum" : [ "CE1", "CE2" ],
             "type" : "string"
@@ -16322,6 +16903,19 @@
           "activity" : {
             "enum" : [ "NO_AGRICOLA", "AGRICOLA", "EXPORTADORA" ],
             "type" : "string"
+          },
+          "address" : {
+            "description" : "T-PRL P4: 1 to 200 characters; null while empty",
+            "type" : [ "string", "null" ]
+          },
+          "benefits" : {
+            "$ref" : "#/components/schemas/BenefitsLink",
+            "description" : "T-PRL P4, UC-PRL-005: the file's benefit accounts (UC-PRL-060)"
+          },
+          "birthDate" : {
+            "description" : "T-PRL P4: from 1900-01-01 and before `hireDate`",
+            "format" : "date",
+            "type" : [ "string", "null" ]
           },
           "branchId" : {
             "format" : "uuid",
@@ -16350,6 +16944,10 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "department" : {
+            "description" : "T-PRL P4: a text (1 to 80), not a dimension",
+            "type" : [ "string", "null" ]
+          },
           "employee" : {
             "$ref" : "#/components/schemas/FileEmployee"
           },
@@ -16359,6 +16957,10 @@
           "frequency" : {
             "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
             "type" : "string"
+          },
+          "gender" : {
+            "description" : "T-PRL P4: 1 to 20 characters",
+            "type" : [ "string", "null" ]
           },
           "hireDate" : {
             "format" : "date",
@@ -16371,12 +16973,20 @@
           "igssNumber" : {
             "type" : [ "string", "null" ]
           },
+          "licenceNumber" : {
+            "description" : "T-PRL P4: 1 to 30 characters",
+            "type" : [ "string", "null" ]
+          },
           "loans" : {
             "description" : "T-PRL P3, UC-PRL-055: the file's loans, newest first",
             "items" : {
               "$ref" : "#/components/schemas/LoanResponse"
             },
             "type" : "array"
+          },
+          "nationality" : {
+            "description" : "T-PRL P4: 1 to 60 characters",
+            "type" : [ "string", "null" ]
           },
           "paymentMethod" : {
             "description" : "How the employee is paid, read when a run is paid (UC-PRL-026)",
@@ -16394,6 +17004,10 @@
             "description" : "T-PRL P3, UC-PRL-057: how many staff documents of the file are `PENDIENTE`",
             "format" : "int64",
             "type" : "integer"
+          },
+          "phone" : {
+            "description" : "T-PRL P4: 1 to 30 characters",
+            "type" : [ "string", "null" ]
           },
           "position" : {
             "type" : "string"
@@ -16430,6 +17044,10 @@
             "enum" : [ "TURNOS", "SALARIO_FIJO" ],
             "type" : "string"
           },
+          "section" : {
+            "description" : "T-PRL P4: a text (1 to 80), not a dimension",
+            "type" : [ "string", "null" ]
+          },
           "status" : {
             "enum" : [ "ACTIVO", "BAJA" ],
             "type" : "string"
@@ -16461,7 +17079,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "activity", "branchId", "concepts", "createdAt", "employee", "employeeCode", "frequency", "hireDate", "id", "loans", "paymentMethod", "pendingDocuments", "position", "postAssignments", "salaries", "scheme", "status", "updatedAt", "vacation", "version", "workCentre" ],
+        "required" : [ "activity", "benefits", "branchId", "concepts", "createdAt", "employee", "employeeCode", "frequency", "hireDate", "id", "loans", "paymentMethod", "pendingDocuments", "position", "postAssignments", "salaries", "scheme", "status", "updatedAt", "vacation", "version", "workCentre" ],
         "type" : "object"
       },
       "LastPurchaseRef" : {
@@ -21279,6 +21897,72 @@
         "required" : [ "employeeId", "number" ],
         "type" : "object"
       },
+      "PayrollEventActor" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "type" ],
+        "type" : "object"
+      },
+      "PayrollEventItem" : {
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "actor" : {
+            "$ref" : "#/components/schemas/PayrollEventActor"
+          },
+          "entityId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "entityType" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "severity" : {
+            "enum" : [ "INFO", "WARNING", "CRITICAL" ],
+            "type" : "string"
+          },
+          "summary" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          }
+        },
+        "required" : [ "action", "actor", "entityType", "id", "occurredAt", "severity", "summary" ],
+        "type" : "object"
+      },
+      "PayrollEventPage" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PayrollEventItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "PayrollFigures" : {
         "properties" : {
           "absence" : {
@@ -22107,6 +22791,10 @@
             "enum" : [ "QUINCENAL", "MENSUAL" ],
             "type" : "string"
           },
+          "employerIgssNumber" : {
+            "description" : "1 to 20 digits, or null to clear it (the whole body replaces the settings)",
+            "type" : [ "string", "null" ]
+          },
           "hourDivisor" : {
             "format" : "int32",
             "type" : "integer"
@@ -22120,6 +22808,10 @@
           "defaultFrequency" : {
             "enum" : [ "QUINCENAL", "MENSUAL" ],
             "type" : "string"
+          },
+          "employerIgssNumber" : {
+            "description" : "T-PRL P4, N-44: the company's employer number at IGSS, 1 to 20 digits; null until the first change sets it",
+            "type" : [ "string", "null" ]
           },
           "hourDivisor" : {
             "description" : "Hours a monthly salary is divided by for the hourly rate (BR-PRL-025)",
@@ -24410,6 +25102,146 @@
           }
         },
         "required" : [ "name" ],
+        "type" : "object"
+      },
+      "ProvisionGroup" : {
+        "properties" : {
+          "aguinaldo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bono14" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "code" : {
+            "type" : [ "string", "null" ]
+          },
+          "dimension" : {
+            "enum" : [ "BRANCH", "COST_CENTRE", "BUSINESS_LINE" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "severance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vacation" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "aguinaldo", "bono14", "dimension", "severance", "total", "vacation" ],
+        "type" : "object"
+      },
+      "ProvisionReportResponse" : {
+        "properties" : {
+          "groups" : {
+            "description" : "Only when `groupBy` is given",
+            "items" : {
+              "$ref" : "#/components/schemas/ProvisionGroup"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProvisionRow"
+            },
+            "type" : "array"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/ProvisionTotals"
+          }
+        },
+        "required" : [ "month", "rows", "totals" ],
+        "type" : "object"
+      },
+      "ProvisionRow" : {
+        "properties" : {
+          "aguinaldo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bono14" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionCode"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionCode"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "costCentre" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionCode"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "employee" : {
+            "$ref" : "#/components/schemas/FileRef"
+          },
+          "severance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "description" : "The four provisions added",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vacation" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "aguinaldo", "bono14", "employee", "severance", "total", "vacation" ],
+        "type" : "object"
+      },
+      "ProvisionTotals" : {
+        "properties" : {
+          "aguinaldo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bono14" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "severance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vacation" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "aguinaldo", "bono14", "severance", "total", "vacation" ],
         "type" : "object"
       },
       "PurchaseBranch" : {
@@ -27243,8 +28075,23 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "folio" : {
+            "description" : "Null until the Ministry's authorisation and numbering are settled (BR-PRL-015)",
+            "type" : [ "string", "null" ]
+          },
+          "identity" : {
+            "$ref" : "#/components/schemas/SalaryBookIdentity",
+            "description" : "T-PRL P4: the yearly page's header"
+          },
           "igssNumber" : {
             "type" : [ "string", "null" ]
+          },
+          "months" : {
+            "description" : "T-PRL P4: always twelve entries, January to December",
+            "items" : {
+              "$ref" : "#/components/schemas/SalaryBookMonth"
+            },
+            "type" : "array"
           },
           "name" : {
             "type" : [ "string", "null" ]
@@ -27260,9 +28107,179 @@
           },
           "totals" : {
             "$ref" : "#/components/schemas/PayrollFigures"
+          },
+          "yearTotals" : {
+            "$ref" : "#/components/schemas/SalaryBookMonth",
+            "description" : "T-PRL P4: the twelve months added, `month` 0"
           }
         },
-        "required" : [ "employeeCode", "fileId", "position", "rows", "totals" ],
+        "required" : [ "employeeCode", "fileId", "identity", "months", "position", "rows", "totals", "yearTotals" ],
+        "type" : "object"
+      },
+      "SalaryBookEmployer" : {
+        "properties" : {
+          "igssNumber" : {
+            "description" : "The employer's number at IGSS from the payroll settings; null while unset",
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "nit" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "SalaryBookIdentity" : {
+        "properties" : {
+          "birthDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "branch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionCode"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionCode"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "costCentre" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionCode"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "department" : {
+            "type" : [ "string", "null" ]
+          },
+          "dpi" : {
+            "description" : "The employee partner's DPI: only when the request names one file (`employeeId`)",
+            "type" : [ "string", "null" ]
+          },
+          "gender" : {
+            "type" : [ "string", "null" ]
+          },
+          "hireDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "igssNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "nationality" : {
+            "type" : [ "string", "null" ]
+          },
+          "position" : {
+            "type" : "string"
+          },
+          "section" : {
+            "type" : [ "string", "null" ]
+          },
+          "terminationDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "code", "hireDate", "position" ],
+        "type" : "object"
+      },
+      "SalaryBookMonth" : {
+        "properties" : {
+          "advance" : {
+            "description" : "The fortnight advance paid",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "aguinaldo" : {
+            "description" : "The cash paid in the month: the run's payment less the applications it netted, plus those paid in the month",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balance" : {
+            "description" : "The month-end payment: the net less the advance",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bono14" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "igss" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "incentive" : {
+            "description" : "The incentive bonus and the productivity incentive",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "isr" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "month" : {
+            "description" : "1 to 12; 0 in the year's totals",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "net" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "ordinary" : {
+            "description" : "The salary, the absence (negative) and the relief",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "otherDeductions" : {
+            "description" : "The loan's instalment, the association fee and the store deductions",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "otherSalaries" : {
+            "description" : "The commission, the extra bonus and the complementary runs' adjustments",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "overtime" : {
+            "description" : "Overtime and double pay",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "severance" : {
+            "description" : "The severance applications paid in the month",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalDeductions" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalIncome" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vacation" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "advance", "aguinaldo", "balance", "bono14", "igss", "incentive", "isr", "month", "net", "ordinary", "otherDeductions", "otherSalaries", "overtime", "severance", "totalDeductions", "totalIncome", "vacation" ],
         "type" : "object"
       },
       "SalaryBookResponse" : {
@@ -27273,6 +28290,10 @@
             },
             "type" : "array"
           },
+          "employer" : {
+            "$ref" : "#/components/schemas/SalaryBookEmployer",
+            "description" : "T-PRL P4: the company at the head of the page"
+          },
           "totals" : {
             "$ref" : "#/components/schemas/PayrollFigures"
           },
@@ -27281,7 +28302,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "employees", "totals", "year" ],
+        "required" : [ "employees", "employer", "totals", "year" ],
         "type" : "object"
       },
       "SalaryBookRow" : {
@@ -34467,12 +35488,12 @@
             "type" : "integer"
           },
           "earned" : {
-            "description" : "15 days per completed year of service, in thousandths",
+            "description" : "The days accrued, 1.25 for each full month of each cycle up to 15 a cycle, plus the approved openings' days",
             "format" : "int64",
             "type" : "integer"
           },
           "taken" : {
-            "description" : "The file's `VACACION_DIAS` novedades, in thousandths (from slice 20c)",
+            "description" : "The `VACACION` lines of the closed runs and the `VACACION_DIAS` novedades not yet in one, in thousandths",
             "format" : "int64",
             "type" : "integer"
           }
@@ -46511,6 +47532,456 @@
         "tags" : [ "PRL" ]
       }
     },
+    "/api/v1/payroll/benefit-applications" : {
+      "get" : {
+        "operationId" : "listBenefitApplications",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE", "AUTORIZADA", "PAGADA", "RECHAZADA", "ANULADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "benefit",
+          "schema" : {
+            "items" : {
+              "enum" : [ "AGUINALDO", "BONO14", "VACACION", "INDEMNIZACION" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "employeeId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "dateFrom",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "dateTo",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`createdAt`, `date`, `amount` or `employeeCode`, `-` for descending; default `-createdAt`, then `-id`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BenefitApplicationListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-068: List applications (payroll.read or payroll.pay)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/benefit-applications/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveBenefitApplication",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The record's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BenefitApplicationResponse"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-069: Approve an application (balance checked again)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/benefit-applications/{id}/payment" : {
+      "post" : {
+        "operationId" : "payBenefitApplication",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BenefitPaymentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BenefitApplicationResponse"
+                }
+              }
+            },
+            "description" : "The application, PAGADA, with its entry",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-071: Pay an application from a bank account, posting EG",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/benefit-applications/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectBenefitApplication",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The record's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BenefitReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BenefitApplicationResponse"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-070: Reject an application with a reason",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/benefit-applications/{id}/void" : {
+      "post" : {
+        "operationId" : "voidBenefitApplication",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The record's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BenefitReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BenefitApplicationResponse"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-072: Void a paid application",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/benefit-openings" : {
+      "get" : {
+        "operationId" : "listBenefitOpenings",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "employeeId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`createdAt`, `amount` or `employeeCode`, `-` for descending; default `createdAt`, then id",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BenefitOpeningListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-073: List the opening balances (the pending ones to decide)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/benefit-openings/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveBenefitOpening",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The record's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BenefitOpeningResponse"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-062: Approve an opening",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/benefit-openings/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectBenefitOpening",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The record's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BenefitReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BenefitOpeningResponse"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-063: Reject an opening with a reason",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/contribution-payments" : {
       "get" : {
         "operationId" : "listPayrollContributions",
@@ -46944,6 +48415,150 @@
           }
         },
         "summary" : "UC-PRL-006: Change a labour file (not its salary)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/employees/{id}/benefit-applications" : {
+      "post" : {
+        "operationId" : "requestBenefitApplication",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BenefitApplicationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BenefitApplicationResponse"
+                }
+              }
+            },
+            "description" : "The application, PENDIENTE",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-067: Request a cash application against the cycle's balance",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/employees/{id}/benefit-openings" : {
+      "post" : {
+        "operationId" : "recordBenefitOpening",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BenefitOpeningRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BenefitOpeningResponse"
+                }
+              }
+            },
+            "description" : "The opening, PENDIENTE",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-061: Record an opening balance",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/employees/{id}/benefits" : {
+      "get" : {
+        "operationId" : "getEmployeeBenefits",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The date of the figures, default today; not after today plus one year",
+          "in" : "query",
+          "name" : "date",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BenefitsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-060: An employee's benefit accounts by benefit and cycle, at a date",
         "tags" : [ "PRL" ]
       }
     },
@@ -47837,6 +49452,190 @@
         "tags" : [ "PRL" ]
       }
     },
+    "/api/v1/payroll/reports/benefits" : {
+      "get" : {
+        "operationId" : "getPayrollBenefitBalances",
+        "parameters" : [ {
+          "description" : "ISO date; today by default",
+          "in" : "query",
+          "name" : "date",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "ACTIVO", "BAJA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "costCentreId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "businessLineId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`employeeCode`, `aguinaldo`, `bono14`, `vacation` or `severance`, `-` for descending; default `employeeCode`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BenefitBalanceReportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-065: Every employee's benefit balances at a date",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/reports/events" : {
+      "get" : {
+        "operationId" : "getPayrollEvents",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "dateFrom",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "dateTo",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeatable: one of payroll's entity types",
+          "in" : "query",
+          "name" : "entityType",
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Needs one `entityType`",
+          "in" : "query",
+          "name" : "entityId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeatable, at most 20",
+          "in" : "query",
+          "name" : "action",
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "actorId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "severity",
+          "schema" : {
+            "items" : {
+              "enum" : [ "INFO", "WARNING", "CRITICAL" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`occurredAt`, `-` for descending; default `-occurredAt`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollEventPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-066: Payroll's event log (its audit events)",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/reports/igss" : {
       "get" : {
         "operationId" : "getPayrollIgss",
@@ -47933,6 +49732,78 @@
         "tags" : [ "PRL" ]
       }
     },
+    "/api/v1/payroll/reports/provisions" : {
+      "get" : {
+        "operationId" : "getPayrollProvisions",
+        "parameters" : [ {
+          "description" : "`YYYY-MM`",
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "pattern" : "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "groupBy",
+          "schema" : {
+            "enum" : [ "BRANCH", "COST_CENTRE", "BUSINESS_LINE" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "A labour file's id",
+          "in" : "query",
+          "name" : "employeeId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "costCentreId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "businessLineId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "`employeeCode` or `total`, `-` for descending; default `employeeCode`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProvisionReportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-064: A month's four provisions per employee and dimension",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/reports/salary-book" : {
       "get" : {
         "operationId" : "getPayrollSalaryBook",
@@ -47944,6 +49815,14 @@
             "maximum" : 2100,
             "minimum" : 2000,
             "type" : "integer"
+          }
+        }, {
+          "description" : "T-PRL P4: one labour file's page, with the employee's DPI",
+          "in" : "query",
+          "name" : "employeeId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         } ],
         "responses" : {

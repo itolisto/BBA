@@ -204,6 +204,8 @@ export const EARNING_CONCEPTS = [
   'INCENTIVO_PRODUCTIVIDAD',
   'AGUINALDO_PAGO',
   'BONO14_PAGO',
+  // T-PRL P4 (UC-PRL-017, BR-PRL-050): a paid cash application an aguinaldo or Bono 14 run nets, a negative line of the gross.
+  'APLICACION_NETEADA',
   'AJUSTE',
   'ANTICIPO'
 ] as const;

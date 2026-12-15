@@ -17,7 +17,7 @@
 
 **Prototype:** V270's benefit report (N-43).
 
-**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending): `PayrollBenefitBalanceReport` over `BenefitBalances`, implemented by `BenefitAccountService` (TC-PRL-065-01 and -02 in `PayrollContributionApiTest`, tests written, not run).
+**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run): `PayrollBenefitBalanceReport` over `BenefitBalances`, implemented by `BenefitAccountService` (TC-PRL-065-01 and -02 in `PayrollContributionApiTest`, tests written, not run).
 
 #### Main Success Scenario (Basic Flow)
 

@@ -3,14 +3,18 @@ import { headers } from './support/api';
 import { choose } from './support/inventory';
 import { openMenuEntry } from './support/menu';
 import {
+  applicationsOf,
   approveChange,
+  approveOpening,
   changesOf,
   createEmployee,
   freshEmployeeCode,
   labourFile,
   openFile,
+  openingsOf,
   proposeChange,
   recordDocument,
+  recordOpening,
   retire
 } from './support/payroll';
 import { confirmDialog, pick } from './support/purchase-orders';
@@ -366,6 +370,169 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       await expect(loan).toContainText('Activo');
     } finally {
       await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('TC-PRL-061-07 An opening is recorded on the tab "Prestaciones" and another person approves it (TC-PRL-062-05)', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    let fileId: string | null = null;
+    try {
+      // Hired before the aguinaldo's cycle that starts on 1 December 2026, so the cycle is open to a balance.
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01');
+      fileId = file.id;
+      await page.goto(`/nomina/expedientes/${file.id}?vista=prestaciones`);
+      await page.getByTestId('record-opening').click();
+      const dialog = page.getByRole('dialog');
+      await choose(page, dialog.getByTestId('opening-benefit'), 'Aguinaldo');
+      await dialog.getByTestId('opening-amount').locator('input').fill('5000.00');
+      await dialog.getByTestId('opening-reference').locator('input').fill('Saldo inicial e2e');
+      await dialog.getByTestId('save-opening').click();
+      await expect(dialog).toHaveCount(0);
+
+      // Pending: the account does not move until another person approves it.
+      const row = page.getByTestId('opening-row').filter({ hasText: 'Aguinaldo' });
+      await expect(row).toHaveAttribute('data-status', 'PENDIENTE');
+      await expect(page.getByTestId('benefits-pending')).toBeVisible();
+
+      await finance.goto(`/nomina/autorizaciones`);
+      const tray = finance.getByTestId('tray-openings').getByTestId('opening-row').filter({ hasText: file.employeeCode });
+      await expect(tray).toHaveCount(1);
+      await tray.getByTestId('approve-opening').click();
+      await confirmDialog(finance, 'Aprobar');
+      await expect(tray).toHaveCount(0);
+
+      await page.reload();
+      await expect(page.getByTestId('opening-row').filter({ hasText: 'Aguinaldo' })).toHaveAttribute('data-status', 'APROBADO');
+      const account = page.locator('[data-testid="account-row"][data-benefit="AGUINALDO"]');
+      await expect(account.getByTestId('account-balance')).toHaveText('5,000.00');
+    } finally {
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('TC-PRL-067-08 An application is requested, approved, paid by treasury and voided (TC-PRL-069-06, TC-PRL-071-11, TC-PRL-072-07)', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    const treasury = await personPage(browser, USERS.treasury);
+    let fileId: string | null = null;
+    try {
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01');
+      fileId = file.id;
+      await approveOpening(finance, await recordOpening(page, file.id, { benefit: 'AGUINALDO', cycleStart: '2026-12-01', amount: 500000 }));
+
+      await page.goto(`/nomina/expedientes/${file.id}?vista=prestaciones`);
+      await page.getByTestId('request-application').click();
+      const dialog = page.getByRole('dialog');
+      await choose(page, dialog.getByTestId('application-benefit'), 'Aguinaldo');
+      await expect(dialog.getByTestId('application-available')).toContainText('5,000.00');
+      // Above the available balance, the dialog refuses with the figures.
+      await dialog.getByTestId('application-amount').locator('input').fill('6000.00');
+      await dialog.getByTestId('application-reference').locator('input').fill('Solicitud e2e');
+      await dialog.getByTestId('save-application').click();
+      await expect(dialog.getByTestId('application-error')).toContainText('5,000.00');
+      await dialog.getByTestId('application-amount').locator('input').fill('1000.00');
+      await dialog.getByTestId('save-application').click();
+      await expect(dialog).toHaveCount(0);
+
+      const row = page.getByTestId('application-row').filter({ hasText: 'Aguinaldo' });
+      await expect(row).toHaveAttribute('data-status', 'PENDIENTE');
+      // The requester cannot decide it: the buttons stay, disabled, with the reason.
+      await expect(row.getByTestId('approve-application').locator('button')).toBeDisabled();
+      await expect(row.getByTestId('blocked-application')).toContainText('no puede decidirlo');
+
+      await finance.goto('/nomina/autorizaciones');
+      const tray = finance.getByTestId('tray-applications').getByTestId('application-row').filter({ hasText: file.employeeCode });
+      await tray.getByTestId('approve-application').click();
+      await confirmDialog(finance, 'Aprobar');
+      await expect(tray).toHaveCount(0);
+
+      // Treasury pays it from "Lotes de nómina" (by cheque, a number only); the approver cannot pay it.
+      await treasury.goto('/nomina/lotes');
+      const queued = treasury.getByTestId('queue-row').filter({ hasText: file.employeeCode });
+      await expect(queued.getByTestId('queue-amount')).toHaveText('1,000.00');
+      await queued.getByTestId('pay-application').click();
+      const pay = treasury.getByRole('dialog');
+      await choose(treasury, pay.getByTestId('pay-application-bank'), 'BAC Monetaria quetzales');
+      await choose(treasury, pay.getByTestId('pay-application-method'), 'Cheque');
+      await pay.getByTestId('pay-application-reference').locator('input').fill(String(Date.now()));
+      await pay.getByTestId('save-pay-application').click();
+      await expect(pay).toHaveCount(0);
+      await expect(queued).toHaveCount(0);
+
+      const paid = (await applicationsOf(page, file.id))[0];
+      expect(paid.status).toBe('PAGADA');
+
+      // The finance manager voids the payment (not the payer); the account has the amount again.
+      await finance.goto(`/nomina/expedientes/${file.id}?vista=prestaciones`);
+      const paidRow = finance.getByTestId('application-row').filter({ hasText: 'Aguinaldo' });
+      await paidRow.getByTestId('void-application').click();
+      await confirmDialog(finance, 'Anular pago', 'Prueba e2e');
+      await expect(paidRow).toHaveAttribute('data-status', 'ANULADA');
+      expect((await applicationsOf(page, file.id))[0].status).toBe('ANULADA');
+    } finally {
+      await treasury.context().close();
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('TC-PRL-067-09 Severance may be asked for at any time, capped at the balance, with its three notes', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    let fileId: string | null = null;
+    try {
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01');
+      fileId = file.id;
+      await approveOpening(finance, await recordOpening(page, file.id, { benefit: 'INDEMNIZACION', cycleStart: '2025-06-01', amount: 300000 }));
+      await page.goto(`/nomina/expedientes/${file.id}?vista=prestaciones`);
+      await page.getByTestId('request-application').click();
+      const dialog = page.getByRole('dialog');
+      await choose(page, dialog.getByTestId('application-benefit'), 'Indemnización');
+      const notes = dialog.getByTestId('severance-notes');
+      await expect(notes).toContainText('hasta el saldo devengado');
+      await expect(notes).toContainText('finiquito');
+      await expect(notes).toContainText('provisional');
+      await expect(dialog.getByTestId('application-available')).toContainText('3,000.00');
+      await dialog.getByTestId('application-amount').locator('input').fill('800.00');
+      await dialog.getByTestId('application-reference').locator('input').fill('Anticipo de indemnización e2e');
+      await dialog.getByTestId('save-application').click();
+      await expect(dialog).toHaveCount(0);
+      expect((await applicationsOf(page, file.id)).map((item) => item.benefit)).toEqual(['INDEMNIZACION']);
+      expect((await openingsOf(page, file.id)).length).toBe(1);
+    } finally {
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('TC-PRL-005-08 The file shows and edits its eight extra fields', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    let fileId: string | null = null;
+    try {
+      const file = await openFile(page, employeeId, freshEmployeeCode());
+      fileId = file.id;
+      await page.goto(`/nomina/expedientes/${file.id}`);
+      await expect(page.getByTestId('file-personal')).toContainText('Dirección');
+      await page.getByTestId('edit-file').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByTestId('file-address').locator('input').fill('6a. avenida 12-34, zona 1');
+      await dialog.getByTestId('file-phone').locator('input').fill('5555-1234');
+      await dialog.getByTestId('file-department').locator('input').fill('Operaciones');
+      await dialog.getByTestId('file-nationality').locator('input').fill('Guatemalteca');
+      await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      const personal = page.getByTestId('file-personal');
+      await expect(personal).toContainText('6a. avenida 12-34, zona 1');
+      await expect(personal).toContainText('Operaciones');
+      await expect(personal).toContainText('Guatemalteca');
+    } finally {
       await retire(browser, page, fileId, employeeId);
     }
   });

@@ -320,6 +320,8 @@ export async function resolvePending(decider: Page, fileId: string): Promise<voi
       data: { reason: 'Prueba e2e' }
     });
   }
+  // T-PRL P4: the benefit accounts' pending papers and paid applications are let go too (`clearBenefits`).
+  await clearBenefits(decider, fileId);
 }
 
 /**
@@ -388,5 +390,130 @@ export async function undoRun(people: { hr: Page; contador: Page; finance: Page 
     await runStep(people.hr, await readRun(people.hr, id), 'discard');
   } else if (run.status === 'BORRADOR') {
     await runStep(people.hr, run, 'discard');
+  }
+}
+
+// ---- T-PRL P4: benefit accounts, openings and cash applications (UC-PRL-060..073) ---------------------------------------------------
+
+/** An opening balance as the API answers it (UC-PRL-061). */
+export interface BenefitOpeningJson {
+  id: string;
+  benefit: string;
+  cycleStart: string;
+  amount: number;
+  status: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+  recordedBy: string;
+  version: number;
+}
+
+/** A cash application as the API answers it (UC-PRL-067). */
+export interface BenefitApplicationJson {
+  id: string;
+  benefit: string;
+  amount: number;
+  status: 'PENDIENTE' | 'AUTORIZADA' | 'PAGADA' | 'RECHAZADA' | 'ANULADA';
+  proposedBy: string;
+  approvedBy: string | null;
+  version: number;
+}
+
+/** Records an opening balance as [page]'s user (`payroll.employee`, UC-PRL-061). */
+export async function recordOpening(page: Page, fileId: string, data: Record<string, unknown>): Promise<BenefitOpeningJson> {
+  const answer = await page.request.post(`/api/v1/payroll/employees/${fileId}/benefit-openings`, {
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
+    data: { days: null, reference: 'Saldo e2e', ...data }
+  });
+  if (answer.status() !== 201) throw new Error(`opening answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as BenefitOpeningJson;
+}
+
+/** Approves an opening as [page]'s user (`payroll_change.approve`, not its recorder, UC-PRL-062). */
+export async function approveOpening(page: Page, opening: BenefitOpeningJson): Promise<BenefitOpeningJson> {
+  const answer = await page.request.post(`/api/v1/payroll/benefit-openings/${opening.id}/approve`, {
+    headers: await headers(page, { 'If-Match': `"${opening.version}"` })
+  });
+  if (answer.status() !== 200) throw new Error(`opening approval answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as BenefitOpeningJson;
+}
+
+/** Requests a cash application as [page]'s user (`payroll.employee`, UC-PRL-067). */
+export async function requestApplication(page: Page, fileId: string, data: Record<string, unknown>): Promise<BenefitApplicationJson> {
+  const answer = await page.request.post(`/api/v1/payroll/employees/${fileId}/benefit-applications`, {
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
+    data: { reference: 'Solicitud e2e', ...data }
+  });
+  if (answer.status() !== 201) throw new Error(`application answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as BenefitApplicationJson;
+}
+
+/** Approves an application as [page]'s user (`payroll_change.approve`, not its requester, UC-PRL-069). */
+export async function approveApplication(page: Page, application: BenefitApplicationJson): Promise<BenefitApplicationJson> {
+  const answer = await page.request.post(`/api/v1/payroll/benefit-applications/${application.id}/approve`, {
+    headers: await headers(page, { 'If-Match': `"${application.version}"` })
+  });
+  if (answer.status() !== 200) throw new Error(`application approval answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as BenefitApplicationJson;
+}
+
+/** The applications of a file, as [page]'s user reads them (`payroll.read`, UC-PRL-068). */
+export async function applicationsOf(page: Page, fileId: string): Promise<BenefitApplicationJson[]> {
+  const answer = await page.request.get(`/api/v1/payroll/benefit-applications?employeeId=${fileId}&size=100`);
+  return ((await answer.json()) as { items: BenefitApplicationJson[] }).items;
+}
+
+/** The openings of a file, as [page]'s user reads them (`payroll.read`, UC-PRL-073). */
+export async function openingsOf(page: Page, fileId: string): Promise<BenefitOpeningJson[]> {
+  const answer = await page.request.get(`/api/v1/payroll/benefit-openings?employeeId=${fileId}&size=100`);
+  return ((await answer.json()) as { items: BenefitOpeningJson[] }).items;
+}
+
+/** Pays an authorised application by cheque as [page]'s user (`payroll.pay`, neither requester nor approver, UC-PRL-071). */
+export async function payApplication(page: Page, application: BenefitApplicationJson, date: string): Promise<BenefitApplicationJson> {
+  const banks = (await (await page.request.get('/api/v1/bank-accounts?active=true&size=200')).json()) as { items: { id: string; name: string }[] };
+  const bank = banks.items.find((item) => item.name.includes('BAC Monetaria quetzales'));
+  if (!bank) throw new Error('no BAC account');
+  const answer = await page.request.post(`/api/v1/payroll/benefit-applications/${application.id}/payment`, {
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
+    data: { bankAccountId: bank.id, date, method: 'CHEQUE', reference: String(Date.now()) }
+  });
+  if (answer.status() !== 201 && answer.status() !== 200) throw new Error(`payment answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as BenefitApplicationJson;
+}
+
+/** Voids a paid application as [page]'s user (`payroll.void`, not the payer, UC-PRL-072). */
+export async function voidApplication(page: Page, application: BenefitApplicationJson): Promise<BenefitApplicationJson> {
+  const answer = await page.request.post(`/api/v1/payroll/benefit-applications/${application.id}/void`, {
+    headers: await headers(page, { 'If-Match': `"${application.version}"` }),
+    data: { reason: 'Prueba e2e' }
+  });
+  if (answer.status() !== 200) throw new Error(`void answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as BenefitApplicationJson;
+}
+
+/**
+ * Lets nothing of a file's benefit accounts wait or stand: a pending application is rejected and a paid one voided by [finance]
+ * (not the people who requested and paid them in the specs), and a pending opening is rejected, so the demo's queues are as the spec
+ * found them. A refusal is let go (the paper stays for the person who wrote it).
+ */
+export async function clearBenefits(finance: Page, fileId: string): Promise<void> {
+  for (const application of await applicationsOf(finance, fileId)) {
+    if (application.status === 'PENDIENTE' || application.status === 'AUTORIZADA') {
+      await finance.request.post(`/api/v1/payroll/benefit-applications/${application.id}/reject`, {
+        headers: await headers(finance, { 'If-Match': `"${application.version}"` }),
+        data: { reason: 'Prueba e2e' }
+      });
+    } else if (application.status === 'PAGADA') {
+      await finance.request.post(`/api/v1/payroll/benefit-applications/${application.id}/void`, {
+        headers: await headers(finance, { 'If-Match': `"${application.version}"` }),
+        data: { reason: 'Prueba e2e' }
+      });
+    }
+  }
+  for (const opening of await openingsOf(finance, fileId)) {
+    if (opening.status !== 'PENDIENTE') continue;
+    await finance.request.post(`/api/v1/payroll/benefit-openings/${opening.id}/reject`, {
+      headers: await headers(finance, { 'If-Match': `"${opening.version}"` }),
+      data: { reason: 'Prueba e2e' }
+    });
   }
 }

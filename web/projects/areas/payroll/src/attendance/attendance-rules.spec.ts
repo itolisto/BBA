@@ -7,6 +7,7 @@ import {
   isoDate,
   markOf,
   periodDays,
+  quantityFailure,
   requestBytes
 } from './attendance-rules';
 
@@ -97,5 +98,15 @@ describe('attendance-rules (UC-PRL-011, UC-PRL-012)', () => {
     };
     const rows = Array.from({ length: ATTENDANCE_LIMITS.rows }, () => widest);
     expect(requestBytes('a'.repeat(ATTENDANCE_LIMITS.reason), rows)).toBeLessThanOrEqual(ATTENDANCE_LIMITS.bytes);
+  });
+
+  it('says the vacation maximum of an OUT_OF_RANGE that carries it', () => {
+    const format = (value: number) => String(value / 1000);
+    expect(quantityFailure('OUT_OF_RANGE', { maximum: 2500 }, format)).toEqual({
+      key: 'payroll.attendance.noveltiesDialog.quantityMax',
+      params: { maximum: '2.5' }
+    });
+    expect(quantityFailure('OUT_OF_RANGE', {}, format)).toBeNull();
+    expect(quantityFailure('REQUIRED', { maximum: 1 }, format)).toBeNull();
   });
 });

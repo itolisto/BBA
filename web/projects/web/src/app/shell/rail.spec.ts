@@ -198,9 +198,7 @@ describe('the rail catalogue against the real menu', () => {
       ['budgets', 'budget-approvals', 'budget.approve'],
       ['budgets', 'budget-maintenance', 'budget.prepare'],
       ['budgets', 'budget-revisions', 'budget.prepare'],
-      ['budgets', 'budget-reservations', 'budget.read'],
-      ['payroll', 'payroll-entries', 'payroll.read'],
-      ['payroll', 'salary-book', 'payroll.read']
+      ['budgets', 'budget-reservations', 'budget.read']
     ];
     for (const [group, id, code] of slots) {
       expect(soon([code], group, id), `${id} with ${code}`).toBe(true);

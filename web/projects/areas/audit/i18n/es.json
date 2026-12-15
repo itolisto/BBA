@@ -408,6 +408,20 @@
       "cash_flow_setting": {
         "update": "Reserva mínima de caja modificada"
       },
+      "payroll_benefit_opening": {
+        "create": "Saldo de apertura de prestación registrado",
+        "approve": "Saldo de apertura de prestación aprobado",
+        "reject": "Saldo de apertura de prestación rechazado"
+      },
+      "payroll_benefit_application": {
+        "create": "Aplicación de prestación solicitada",
+        "approve": "Aplicación de prestación aprobada",
+        "reject": "Aplicación de prestación rechazada",
+        "pay": "Aplicación de prestación pagada",
+        "void": "Pago de aplicación de prestación anulado",
+        "net": "Aplicación de prestación neteada en una planilla",
+        "release": "Aplicación de prestación liberada de una planilla"
+      },
       "payroll_contribution": {
         "create": "Cuotas de nómina pagadas",
         "void": "Pago de cuotas de nómina anulado"
@@ -522,6 +536,8 @@
       "cash_flow_commitment": "Compromiso de flujo de caja",
       "cash_flow_expected_date": "Fecha esperada de cobro o pago",
       "cash_flow_setting": "Configuración del flujo de caja",
+      "payroll_benefit_opening": "Saldo de apertura de prestación",
+      "payroll_benefit_application": "Aplicación de prestación",
       "payroll_contribution_payment": "Pago de cuotas de nómina",
       "payroll_payment": "Pago de planilla",
       "company_export": "Respaldo de datos",

@@ -18,6 +18,11 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { BenefitActions } from '../benefits/benefit-actions';
+import { BenefitApi } from '../benefits/benefits-api';
+import type { BenefitApplication, BenefitOpening } from '../benefits/benefits-models';
+import { type RowAction, applicationActions, openingActions } from '../benefits/benefits-rules';
+import { BenefitRowActions } from '../benefits/row-actions';
 import { PayChangeActions } from '../changes/change-actions';
 import { changeValueText, ownPaper } from '../changes/changes-rules';
 import { RUN_STATUS_TONE, type RunStatus, type RunStep, STEP_STATUS, barredFrom, stepsOf } from '../runs/runs-rules';
@@ -32,6 +37,9 @@ interface Tray {
 interface Papers {
   readonly changes: readonly PayChangeResponse[] | null;
   readonly documents: readonly StaffDocumentResponse[] | null;
+  /** T-PRL P4: the openings (UC-PRL-073) and the applications (UC-PRL-068) waiting for the decision. */
+  readonly openings: readonly BenefitOpening[] | null;
+  readonly applications: readonly BenefitApplication[] | null;
 }
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | ({ state: 'ready'; trays: Tray[] } & Papers);
@@ -41,7 +49,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | ({ stat
  * the person's permissions open: to review (`payroll.review`), to authorize (`payroll.approve`), to close (`payroll.close`) and to pay
  * (`payroll.pay`). Each tray reads the runs list filtered on the step's status and leaves out the runs the person's own part in the run
  * bars them from (a hint: the API decides, BR-PRL-030, BR-PRL-040). A row opens the run's page, where the action is. Later slices add
- * their own trays (P3, P4). Since P3 a person who holds `payroll_change.approve` also finds the pay changes (UC-PRL-052) and the staff
+ * their own trays (P3, P4). Since P4 the same person finds the pending opening balances (UC-PRL-073) and benefit applications (UC-PRL-068) of the accounts, with "Aprobar" and "Rechazar" (UC-PRL-062, UC-PRL-063, UC-PRL-069, UC-PRL-070), the ones the person recorded or requested listed disabled with the reason. Since P3 a person who holds `payroll_change.approve` also finds the pay changes (UC-PRL-052) and the staff
  * documents (UC-PRL-057) waiting, each with "Aprobar" and "Rechazar" (UC-PRL-053, UC-PRL-054, UC-PRL-058, UC-PRL-059): the ones the
  * person proposed or recorded stay listed with the buttons disabled and the reason, since the person cannot decide them (BR-APR-002).
  */
@@ -51,6 +59,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | ({ stat
     RouterLink,
     PageHeaderComponent,
     BannerComponent,
+    BenefitRowActions,
     ButtonComponent,
     TableComponent,
     SpinnerComponent,
@@ -71,7 +80,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | ({ stat
         <bba-error-state [error]="$any(load()).error" (retry)="fetch()" />
       }
       @default {
-        @if (trays().length === 0 && changes() === null && documents() === null) {
+        @if (trays().length === 0 && changes() === null && documents() === null && openings() === null) {
           <bba-empty-state
             icon="inbox"
             data-testid="approvals-none"
@@ -255,6 +264,106 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | ({ stat
             }
           </section>
         }
+        @if (openings(); as rows) {
+          <section class="tray" data-testid="tray-openings">
+            <h2 class="heading">
+              {{ 'payroll.approvals.trays.openings' | translate }}
+              <span class="text-secondary" data-testid="tray-count">({{ rows.length }})</span>
+            </h2>
+            @if (rows.length === 0) {
+              <bba-banner tone="info" data-testid="tray-empty">{{ 'payroll.approvals.empty.openings' | translate }}</bba-banner>
+            } @else {
+              <bba-table [label]="'payroll.approvals.trays.openings' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'payroll.approvals.columns.employee' | translate }}</th>
+                    <th scope="col">{{ 'payroll.benefits.columns.benefit' | translate }}</th>
+                    <th scope="col">{{ 'payroll.benefits.columns.cycleStart' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.benefits.columns.amount' | translate }}</th>
+                    <th scope="col" class="hide-sm">{{ 'payroll.benefits.columns.reference' | translate }}</th>
+                    <th scope="col">{{ 'payroll.approvals.columns.actions' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (opening of rows; track opening.id) {
+                    <tr data-testid="opening-row" [attr.data-code]="opening.employee.code" [attr.data-benefit]="opening.benefit">
+                      <td class="cell-nowrap">
+                        <a
+                          class="mono"
+                          data-testid="opening-link"
+                          [routerLink]="['/nomina/expedientes', opening.employeeId]"
+                          [queryParams]="{ vista: 'prestaciones' }"
+                          >{{ opening.employee.code }}</a
+                        >
+                      </td>
+                      <td>{{ 'payroll.benefits.kind.' + opening.benefit | translate }}</td>
+                      <td class="cell-nowrap">{{ date(opening.cycleStart) }}</td>
+                      <td class="num">{{ money(opening.amount) }}</td>
+                      <td class="hide-sm">{{ opening.reference }}</td>
+                      <td>
+                        <bba-benefit-row-actions kind="opening" [actions]="openingSteps(opening)" (act)="onOpening(opening, $event)" />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </bba-table>
+            }
+          </section>
+        }
+        @if (applications(); as rows) {
+          <section class="tray" data-testid="tray-applications">
+            <h2 class="heading">
+              {{ 'payroll.approvals.trays.applications' | translate }}
+              <span class="text-secondary" data-testid="tray-count">({{ rows.length }})</span>
+            </h2>
+            @if (rows.length === 0) {
+              <bba-banner tone="info" data-testid="tray-empty">{{ 'payroll.approvals.empty.applications' | translate }}</bba-banner>
+            } @else {
+              <bba-table [label]="'payroll.approvals.trays.applications' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'payroll.approvals.columns.employee' | translate }}</th>
+                    <th scope="col">{{ 'payroll.benefits.columns.benefit' | translate }}</th>
+                    <th scope="col">{{ 'payroll.benefits.columns.date' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.benefits.columns.amount' | translate }}</th>
+                    <th scope="col" class="hide-sm">{{ 'payroll.benefits.columns.reference' | translate }}</th>
+                    <th scope="col">{{ 'payroll.approvals.columns.actions' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (application of rows; track application.id) {
+                    <tr
+                      data-testid="application-row"
+                      [attr.data-code]="application.employee.code"
+                      [attr.data-benefit]="application.benefit"
+                    >
+                      <td class="cell-nowrap">
+                        <a
+                          class="mono"
+                          data-testid="application-link"
+                          [routerLink]="['/nomina/expedientes', application.employee.id]"
+                          [queryParams]="{ vista: 'prestaciones' }"
+                          >{{ application.employee.code }}</a
+                        >
+                      </td>
+                      <td>{{ 'payroll.benefits.kind.' + application.benefit | translate }}</td>
+                      <td class="cell-nowrap">{{ date(application.date) }}</td>
+                      <td class="num">{{ money(application.amount) }}</td>
+                      <td class="hide-sm">{{ application.reference }}</td>
+                      <td>
+                        <bba-benefit-row-actions
+                          kind="application"
+                          [actions]="applicationSteps(application)"
+                          (act)="onApplication(application, $event)"
+                        />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </bba-table>
+            }
+          </section>
+        }
       }
     }
   `,
@@ -297,6 +406,8 @@ export class PayrollApprovalsPage implements OnInit {
   private readonly api = inject(PrlApi);
   private readonly session = inject(SessionStore);
   private readonly actions = inject(PayChangeActions);
+  private readonly benefitApi = inject(BenefitApi);
+  private readonly benefits = inject(BenefitActions);
   private readonly translate = inject(TranslateService);
 
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -312,6 +423,14 @@ export class PayrollApprovalsPage implements OnInit {
   protected readonly documents = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.documents : null;
+  });
+  protected readonly openings = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.openings : null;
+  });
+  protected readonly applications = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.applications : null;
   });
   private readonly userId = computed(() => this.session.me()?.user?.id);
 
@@ -332,13 +451,22 @@ export class PayrollApprovalsPage implements OnInit {
       );
       // The papers need `payroll_change.approve` to be decided and `payroll.read` to be listed (UC-PRL-052, UC-PRL-057).
       const decides = this.session.can('payroll_change.approve') && this.session.can('payroll.read');
-      const [changes, documents] = decides
+      const [changes, documents, openings, applications] = decides
         ? await Promise.all([
             firstValueFrom(this.api.listPayChanges({ query: { status: ['PENDIENTE'], size: 200 } })),
-            firstValueFrom(this.api.listStaffDocuments({ query: { status: ['PENDIENTE'], size: 200 } }))
+            firstValueFrom(this.api.listStaffDocuments({ query: { status: ['PENDIENTE'], size: 200 } })),
+            firstValueFrom(this.benefitApi.listOpenings({ status: ['PENDIENTE'], size: 200 })),
+            firstValueFrom(this.benefitApi.listApplications({ status: ['PENDIENTE'], sort: 'createdAt', size: 200 }))
           ])
-        : [null, null];
-      this.load.set({ state: 'ready', trays, changes: changes?.items ?? null, documents: documents?.items ?? null });
+        : [null, null, null, null];
+      this.load.set({
+        state: 'ready',
+        trays,
+        changes: changes?.items ?? null,
+        documents: documents?.items ?? null,
+        openings: openings?.items ?? null,
+        applications: applications?.items ?? null
+      });
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }
@@ -358,6 +486,25 @@ export class PayrollApprovalsPage implements OnInit {
 
   protected days(thousandths: number): string {
     return formatQuantity(thousandths);
+  }
+
+  protected openingSteps(opening: BenefitOpening): RowAction[] {
+    return openingActions(opening, this.userId(), this.session);
+  }
+
+  protected applicationSteps(application: BenefitApplication): RowAction[] {
+    return applicationActions(application, this.userId(), this.session);
+  }
+
+  protected async onOpening(opening: BenefitOpening, step: RowAction['action']): Promise<void> {
+    const done = step === 'approve' ? await this.benefits.approveOpening(opening) : await this.benefits.rejectOpening(opening);
+    if (done) await this.fetch();
+  }
+
+  protected async onApplication(application: BenefitApplication, step: RowAction['action']): Promise<void> {
+    const done =
+      step === 'approve' ? await this.benefits.approveApplication(application) : await this.benefits.rejectApplication(application);
+    if (done) await this.fetch();
   }
 
   protected async approveChange(change: PayChangeResponse): Promise<void> {
