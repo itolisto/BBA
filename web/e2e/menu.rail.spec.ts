@@ -203,9 +203,7 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(page.locator('bba-sidenav')).toBeHidden();
   });
 
-  test('UC-AUTH-004 every V231 screen is built: nothing in the groups it opens is greyed out "Próximamente" for ADMIN', async ({
-    page
-  }) => {
+  test('UC-AUTH-004 no V231 screen is left to come: nothing in Integraciones is greyed out "Próximamente" for ADMIN', async ({ page }) => {
     await signIn(page, USERS.admin);
     // Since the sprint of 2026-12-11 (15d "Notas de crédito y débito", 16c "Importaciones", 17-rest "Historial de compras", 23c the
     // integrations' centre) no V231 entry is left to come: `COMING_SOON` keeps its three ids only until an area declares them, and the
@@ -229,13 +227,14 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     expect(await menuIds(page)).toEqual([]);
   });
 
-  test('ADR-0024 1g the fifteen groups of V231, in its order and with its words', async ({ page }) => {
+  test('ADR-0028 the sixteen groups of V270, in its order and with its words', async ({ page }) => {
     await signIn(page, USERS.admin);
-    await expect(page.locator('[data-group]')).toHaveCount(15);
+    await expect(page.locator('[data-group]')).toHaveCount(16);
     const groups = await page.locator('[data-group]').evaluateAll((items) => items.map((item) => item.getAttribute('data-group')));
     expect(groups).toEqual([
       'dashboards',
       'finance',
+      'budgets',
       'payables',
       'purchases',
       'sales',
@@ -250,11 +249,17 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
       'audit',
       'settings'
     ]);
+    await expect(head(page, 'budgets')).toContainText('Presupuestos');
+    await expect(head(page, 'payroll')).toContainText('Nóminas');
     await expect(head(page, 'receivables')).toContainText('Cuentas por cobrar');
     await head(page, 'receivables').click();
     const receivables = panel(page, 'receivables');
     await expect(receivables.locator('[data-menu="customers"]')).toHaveText(/Maestro de clientes/);
     await expect(receivables.locator('[data-menu="receivables"]')).toHaveText(/Saldos y vencimientos/);
+    // V270's third slot, "Descuentos por planilla" (T-AR), is a "Próximamente" until its screen is built, for who holds `customer.read`.
+    await expect(receivables.locator('[data-soon="payroll-deductions"]')).toContainText('Descuentos por planilla');
+    await expect(receivables.locator('[data-soon="payroll-deductions"]')).toContainText('Próximamente');
+    await expect(receivables.locator('[data-menu], [data-soon]').nth(2)).toHaveAttribute('data-soon', 'payroll-deductions');
     await expect(receivables.locator('[data-menu="customer-approvals"]')).toHaveText(/Solicitudes y autorizaciones/);
     // Built since T-PRICE stage 5: an entry of the inventory area (the user holds `product.read`), no longer a "Próximamente".
     await expect(receivables.locator('[data-menu="segment-discounts"]')).toHaveText(/Descuentos por segmento/);
@@ -269,6 +274,38 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(panel(page, 'finance').locator('[data-menu], [data-soon]').first()).toHaveText(/Base única SAT\/FEL/);
     await openMenuEntry(page, 'customers');
     await expect(page).toHaveURL(/\/socios\/clientes/);
+  });
+
+  test('ADR-0028 Presupuestos holds two headings, its two built screens and six "Próximamente" entries for ADMIN', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await head(page, 'budgets').click();
+    const budgets = panel(page, 'budgets');
+    await expect(budgets.locator('[data-heading]')).toHaveText(['Preparación', 'Después de la aprobación']);
+    // V270's order: the plan, simulation and approval, then the five after the approval, the execution last.
+    const slots = await budgets
+      .locator('[data-menu], [data-soon]')
+      .evaluateAll((items) => items.map((item) => item.getAttribute('data-menu') ?? item.getAttribute('data-soon')));
+    expect(slots).toEqual([
+      'budgets',
+      'budget-simulation',
+      'budget-approvals',
+      'budget-maintenance',
+      'budget-revisions',
+      'budget-control',
+      'budget-reservations',
+      'budget-execution'
+    ]);
+    await expect(budgets.locator('[data-soon]')).toHaveCount(6);
+    // A "Próximamente" entry is greyed, no link and not focusable.
+    const soon = budgets.locator('[data-soon="budget-simulation"]');
+    await expect(soon).toHaveAttribute('aria-disabled', 'true');
+    await expect(soon).not.toHaveAttribute('href', /.*/);
+    await expect(soon).toContainText('Próximamente');
+    // The two built entries moved out of Reportería, which no longer lists them.
+    await budgets.locator('[data-menu="budgets"]').click();
+    await expect(page).toHaveURL(/\/reportes\/presupuestos/);
+    await expect(head(page, 'budgets')).toHaveAttribute('data-current', '');
+    await expect(head(page, 'reports')).not.toHaveAttribute('data-entries', /\bbudgets\b/);
   });
 
   test('ADR-0024 1h the pricing entries need stock_cost.read besides product.read', async ({ page, browser }) => {

@@ -1,14 +1,16 @@
-import type { MenuEntry, MenuGroup, RailGroup, RailGroupId, RailLink, RailSoon } from '@bba/core';
+import type { MenuEntry, MenuGroup, RailGroup, RailGroupId, RailHeading, RailLink, RailSoon } from '@bba/core';
 
 /**
- * The rail the side navigation shows (ADR-0024 1g): V231's 15 groups, in V231's order, each with the ids of its entries in V231's
- * order (V231's final rail: `MENU22` L14399 with the entries later patches inject, `docs/prototype-map.md`). An id is a built screen
- * when an area declares it in its `<area>.menu.ts`, and a greyed-out "Próximamente" entry when it only appears in `COMING_SOON`. A
- * screen that ships declares an entry with the id the catalogue already lists, so it replaces the "Próximamente" with no edit here;
- * an id listed in two groups (the books, in Finanzas and in Reportería, as in V231) shows twice. Our screens V231 has no entry for
- * close each group, after V231's (1g c: each moves into its module's page as that module is reworked); a built screen the catalogue
- * does not list names its group in its own entry (`MenuEntry.group`) and goes after them. `rail.spec.ts` checks the whole against the
- * real menu, so an entry can never be dropped without a failing test.
+ * The rail the side navigation shows (ADR-0028, amending ADR-0024 1g): V270's 16 groups, in V270's order, each with the ids of its
+ * entries in V270's order (`MENU22` L14405, the base menu before the later patches; `docs/prototype-map.md`), and the headings some
+ * groups hold ("Preparación" and "Después de la aprobación" in Presupuestos). An id is a built screen when an area declares it in
+ * its `<area>.menu.ts`, and a greyed-out "Próximamente" entry when it only appears in `COMING_SOON`. A screen that ships declares an
+ * entry with the id the catalogue already lists, so it replaces the "Próximamente" with no edit here (the ids are the contract of
+ * `docs/decisions/lists/v270/T-UI.md`); an id listed in two groups (the books, in Finanzas and in Reportería, as in V231) shows twice.
+ * Our screens V270 has no entry for follow its slots (ADR-0024 1g c: each moves into its module's page as that module is reworked); a
+ * built screen the catalogue does not list names its group in its own entry (`MenuEntry.group`) and goes after them, under the last
+ * heading of its group. `rail.spec.ts` checks the whole against the real menu, so an entry can never be dropped without a failing
+ * test.
  *
  * Not listed on purpose (not ported, `docs/prototype-map.md`): Centro de reportería, Organización y centros (the tab "Estructura" of
  * Dimensiones). The landing, V231's splash, is no entry: the rail's brand card opens it (ADR-0024).
@@ -19,7 +21,8 @@ interface RailGroupDefinition {
   readonly label: string;
   /** Material Symbols name of the group's tile. */
   readonly icon: string;
-  readonly entries: readonly string[];
+  /** Entry ids in order, and headings (a translation key) between them. */
+  readonly entries: readonly (string | { readonly heading: string })[];
 }
 
 /** An entry every signed-in user has, with no permission; `withPermission`: only a user who holds at least one permission. */
@@ -94,6 +97,25 @@ export const RAIL: readonly RailGroupDefinition[] = [
     ]
   },
   {
+    id: 'budgets',
+    label: 'web.menu.group.budgets',
+    icon: 'savings',
+    // V270's Presupuestos (ADR-0028): the built budgets and their execution take V270's first and last slots; the other six are
+    // "Próximamente" (T-BUD declares them with these ids).
+    entries: [
+      { heading: 'web.menu.heading.preparation' },
+      'budgets',
+      'budget-simulation',
+      'budget-approvals',
+      { heading: 'web.menu.heading.afterApproval' },
+      'budget-maintenance',
+      'budget-revisions',
+      'budget-control',
+      'budget-reservations',
+      'budget-execution'
+    ]
+  },
+  {
     id: 'payables',
     label: 'web.menu.group.payables',
     icon: 'request_quote',
@@ -128,7 +150,8 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'sales',
     label: 'web.menu.group.sales',
     icon: 'receipt_long',
-    // Ours, after the till: 15b's terminals and shortages, 12d's price changes, 21a's batch billing and 20f's payroll instalments.
+    // Ours, after the till: 15b's terminals and shortages, 12d's price changes and 21a's batch billing. 20f's payroll instalments
+    // name this group in their own entry and follow them (T-AR's A3 removes them).
     entries: [
       'sale-invoices',
       'counter',
@@ -139,24 +162,25 @@ export const RAIL: readonly RailGroupDefinition[] = [
       'cash-terminals',
       'cash-shortages',
       'price-changes',
-      'batch-billing',
-      'payroll-instalments'
+      'batch-billing'
     ]
   },
   {
     id: 'receivables',
     label: 'web.menu.group.receivables',
     icon: 'paid',
-    // Slice 15c's `customer-notes` ("Notas de cargo y abono", UC-SAL-027..033) has no V231 slot: it follows the receipts it corrects.
-    entries: ['customers', 'receivables', 'customer-approvals', 'segment-discounts', 'receipts', 'customer-notes']
+    // V270's "Descuentos por planilla" is third (T-AR); slice 15c's `customer-notes` ("Notas de cargo y abono", UC-SAL-027..033)
+    // has no V270 slot: it follows the receipts it corrects.
+    entries: ['customers', 'receivables', 'payroll-deductions', 'customer-approvals', 'segment-discounts', 'receipts', 'customer-notes']
   },
   {
     id: 'treasury',
     label: 'web.menu.group.treasury',
     icon: 'account_balance',
-    // Ours, closing the group: 18e's rubros, 14g's tray and 14c-3's petty-cash funds.
+    // V270's "Lotes de nómina" is second (T-PRL); ours, closing the group: 18e's rubros, 14g's tray and 14c-3's petty-cash funds.
     entries: [
       'bank-accounts',
+      'payroll-batches',
       'bank-reconciliation',
       'deposits-in-transit',
       'cash-flow',
@@ -191,8 +215,19 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'payroll',
     label: 'web.menu.group.payroll',
     icon: 'badge',
-    // The runs first, then the people and the rules they follow (20a-20c), the contributions and the reports (20g).
-    entries: ['payroll', 'employees', 'labour-files', 'legal-rules', 'attendance', 'payroll-contributions', 'payroll-reports']
+    // V270's six slots (ADR-0028), then ours with no slot: the people and the rules they follow (20a-20c) and the contributions (20g).
+    entries: [
+      'labour-files',
+      'payroll',
+      'payroll-approvals',
+      'payroll-reports',
+      'payroll-entries',
+      'salary-book',
+      'employees',
+      'legal-rules',
+      'attendance',
+      'payroll-contributions'
+    ]
   },
   { id: 'integrations', label: 'web.menu.group.integrations', icon: 'link', entries: ['integrations-centre', 'fel-queue'] },
   {
@@ -228,28 +263,40 @@ interface SoonEntry {
 }
 
 /**
- * V231 screens we have not built: shown greyed out with "Próximamente" until an area declares an entry with the same id. An entry
- * may carry its audience's codes (ADR-0024 1h), as the pricing group's did until every one of them was built (gap G-54, 2026-12-11).
+ * Screens not built: shown greyed out with "Próximamente" until an area declares an entry with the same id. An entry names the codes
+ * its audience must hold, all of them (ADR-0024 1h, ADR-0028), or its group would show to anyone with any permission. V270's slots
+ * carry the codes that exist today, a floor: the real screen brings its own code when its track builds it (T-BUD, T-PRL, T-AR).
  * "Tipo de cambio · Banguat" (`fx-rates`, in `ALWAYS`) is built since slice 16a.
  */
 export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
   imports: { label: 'web.menu.soon.imports', icon: 'local_shipping' },
   'purchase-history': { label: 'web.menu.soon.purchaseHistory', icon: 'history' },
-  'credit-debit-notes': { label: 'web.menu.soon.creditDebitNotes', icon: 'swap_horiz' }
+  'credit-debit-notes': { label: 'web.menu.soon.creditDebitNotes', icon: 'swap_horiz' },
+  'budget-simulation': { label: 'web.menu.soon.budgetSimulation', icon: 'trending_up', permissions: ['budget.prepare'] },
+  'budget-approvals': { label: 'web.menu.soon.budgetApprovals', icon: 'task_alt', permissions: ['budget.approve'] },
+  'budget-maintenance': { label: 'web.menu.soon.budgetMaintenance', icon: 'edit', permissions: ['budget.prepare'] },
+  'budget-revisions': { label: 'web.menu.soon.budgetRevisions', icon: 'swap_horiz', permissions: ['budget.prepare'] },
+  'budget-control': { label: 'web.menu.soon.budgetControl', icon: 'fact_check', permissions: ['budget.read'] },
+  'budget-reservations': { label: 'web.menu.soon.budgetReservations', icon: 'lock', permissions: ['budget.read'] },
+  'payroll-deductions': { label: 'web.menu.soon.payrollDeductions', icon: 'payments', permissions: ['customer.read'] },
+  'payroll-batches': { label: 'web.menu.soon.payrollBatches', icon: 'list_alt', permissions: ['payroll.pay'] },
+  'payroll-approvals': { label: 'web.menu.soon.payrollApprovals', icon: 'how_to_reg', permissions: ['payroll.read'] },
+  'payroll-entries': { label: 'web.menu.soon.payrollEntries', icon: 'library_books', permissions: ['payroll.read'] },
+  'salary-book': { label: 'web.menu.soon.salaryBook', icon: 'menu_book', permissions: ['payroll.read'] }
 };
 
 /**
  * The rail for one user (UC-AUTH-004 step 5): a built entry needs its permission or one of `anyOf`, and every one of `alsoRequires`; a "Próximamente"
  * entry shows only when `showSoon` (the user holds at least one permission, so a user with none still sees an empty menu) and the
- * user holds every code it names; a "Próximamente" is never shown for an id an area declares, even one the user may not open; a group
- * with nothing left is not shown.
+ * user holds every code it names; a "Próximamente" is never shown for an id an area declares, even one the user may not open; a heading
+ * with no visible entry before the next heading, or the group's end, is dropped; a group with nothing left is not shown.
  */
 export function buildRail(menu: readonly MenuGroup[], can: (permission: string) => boolean, showSoon: boolean): RailGroup[] {
   const declared = menu.flatMap((area) => area.entries);
   const opens = (entry: MenuEntry) => [entry.permission, ...(entry.anyOf ?? [])].some(can) && (entry.alsoRequires ?? []).every(can);
   const openable = new Map(declared.filter(opens).map((e) => [e.id, e]));
   const declaredIds = new Set(declared.map((entry) => entry.id));
-  const listed = new Set(RAIL.flatMap((group) => group.entries));
+  const listed = new Set(RAIL.flatMap((group) => group.entries.filter((item): item is string => typeof item === 'string')));
 
   const always = (id: string): RailLink | null => {
     const entry = ALWAYS[id];
@@ -267,13 +314,18 @@ export function buildRail(menu: readonly MenuGroup[], can: (permission: string) 
   };
 
   return RAIL.map((group) => {
-    const entries = group.entries.map((id) => link(id) ?? soon(id));
+    const entries = group.entries.map((item): RailLink | RailSoon | RailHeading | null =>
+      typeof item === 'string' ? (link(item) ?? soon(item)) : { kind: 'heading', id: item.heading, label: item.heading }
+    );
     // A built screen the catalogue does not list goes to the end of the group it names.
     const extra = [...openable.values()].filter((entry) => !listed.has(entry.id) && entry.group === group.id).map((e) => link(e.id));
     // An entry every user has that the catalogue does not list ("Mi cuenta") goes after them.
     const own = Object.keys(ALWAYS)
       .filter((id) => !listed.has(id) && ALWAYS[id].group === group.id)
       .map(always);
-    return { id: group.id, label: group.label, icon: group.icon, entries: [...entries, ...extra, ...own].filter((e) => e !== null) };
+    const all = [...entries, ...extra, ...own].filter((e) => e !== null);
+    // A heading followed by another heading, or by nothing, has no entry to head: it is dropped.
+    const shown = all.filter((entry, at) => entry.kind !== 'heading' || (all[at + 1] !== undefined && all[at + 1].kind !== 'heading'));
+    return { id: group.id, label: group.label, icon: group.icon, entries: shown };
   }).filter((group) => group.entries.length > 0);
 }

@@ -33,10 +33,11 @@ export interface MenuEntry {
   readonly anyOf?: readonly string[];
 }
 
-/** The ids of the rail's 15 groups (V231's menu, ADR-0024 1g): the one list `MenuEntry.group` and the shell's catalogue are typed with. */
+/** The ids of the rail's 16 groups (V270's menu in V270's order, ADR-0028): the one list `MenuEntry.group` and the shell's catalogue are typed with. */
 export const RAIL_GROUP_IDS = [
   'dashboards',
   'finance',
+  'budgets',
   'payables',
   'purchases',
   'sales',

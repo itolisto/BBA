@@ -17,7 +17,7 @@ answers live in their rules (`backend/rules/`, look for "provisional" and the `a
   and ADR-0020's three deviations wait for the user's review. ADR-0028 (V270's menu: side panel, rail restyle, 16 groups) and ADR-0029 (budgets: the documents'
   warning, reservations and the actual by dimension, no change to the module order) were accepted on 2026-12-14. Every open decision: `docs/decisions/pending.md`. The history below still
   calls 0026, 0027 and the sprint amendments Proposed: that was true when it was written.
-- **Architecture document** (`docs/architecture/arquitectura-tecnica.md`): v1.43, 2026-12-12. What each version added is under
+- **Architecture document** (`docs/architecture/arquitectura-tecnica.md`): v1.44, 2026-12-14. What each version added is under
   "Architecture document revisions" below.
 
 ## How to keep this file
@@ -27,7 +27,7 @@ No CLAUDE.md file records what was built.
 
 ## Slices since parity
 
-(none yet)
+- T-UI U1 (2026-12-14, UC-AUTH-004 web text only, no new id): V270's side panel, the rail's restyle and 16 groups with "Próximamente" entries gated by codes (ADR-0028); provisional points are listed in `docs/decisions/lists/v270/T-UI.md`, section 8.
 
 ## History until 0.231.0 (verbatim from the root CLAUDE.md "Phase" paragraph, 2026-12-12)
 
@@ -40,6 +40,7 @@ No CLAUDE.md file records what was built.
 Since then (one line per version, Spanish as the document):
 
 - v1.43 (2026-12-12): ADR-0016 am. 6 y 7, ADR-0017 am. 12–18, ADR-0018 am. 4, ADR-0023 am. 4, ADR-0026 y ADR-0027 pasan a aceptadas; §6.5 corrige las colas SQS por la tabla `job` y el trabajador en proceso; §3.6 agrega la nota de débito de venta, la nota de crédito sobre un anticipo y el bloqueo del custodio de caja chica; §2.1 y §4.4 mencionan ADR-0024 y ADR-0022 (propuesta).
+- v1.44 (2026-12-14): §2 (Presentación) dice que el menú sigue el prototipo V270, un panel lateral con 16 grupos (ADR-0028, que enmienda ADR-0024).
 
 ## Web: built so far (verbatim from web/CLAUDE.md, 2026-12-12)
 

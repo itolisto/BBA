@@ -2,7 +2,7 @@
 
 **Destinatario:** Dirección de Tecnología (CTO) y equipos de Arquitectura, Seguridad e Infraestructura
 **Objeto:** Descripción de la tecnología, arquitectura, hospedaje, seguridad, escalabilidad y tolerancia a fallos de la plataforma BBA CORE
-**Versión:** 1.43 · **Fecha:** 12 de diciembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
+**Versión:** 1.44 · **Fecha:** 14 de diciembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
 
 ---
 
@@ -30,7 +30,7 @@ La totalidad de la plataforma se hospeda en **Amazon Web Services (AWS)** bajo u
 
 | Capa | Tecnología | Función |
 |---|---|---|
-| Presentación | **Angular** (TypeScript) | Interfaz de usuario como aplicación de página única; archivos estáticos en S3 distribuidos por CloudFront; la apariencia y el menú siguen el prototipo funcional V231 (ADR-0024) |
+| Presentación | **Angular** (TypeScript) | Interfaz de usuario como aplicación de página única; archivos estáticos en S3 distribuidos por CloudFront; la apariencia sigue el prototipo funcional V231 (ADR-0024) y el menú el V270, un panel lateral con 16 grupos (ADR-0024, ADR-0028) |
 | Servicios | **Spring Boot** (Kotlin, JVM) | Lógica de negocio, API REST, validaciones, motor contable, integraciones |
 | Persistencia | **AWS RDS PostgreSQL** | Base de datos relacional transaccional (ACID) |
 | Réplicas de lectura | **RDS Read Replicas** | Descarga de consultas analíticas y de reportería |

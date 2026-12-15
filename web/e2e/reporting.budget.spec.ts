@@ -65,7 +65,7 @@ test('TC-REP-012-01 prepare and submit on screen', async ({ page, browser }) => 
   await freeYear(browser, NEXT_YEAR);
   try {
     await signIn(page, USERS.contador);
-    // The entry closes Reportería (V231 has none of its own).
+    // The entry is the first of Presupuestos (ADR-0028; V231 had none of its own).
     expect(await menuIds(page)).toContain('budgets');
     await startVersion(page, NEXT_YEAR);
 
