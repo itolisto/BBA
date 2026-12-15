@@ -1,5 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
-import { accountByCode, headers, postEntry, today, voidEntry } from './support/api';
+import { type EntryJson, accountByCode, headers, postEntry, today, voidEntry } from './support/api';
 import { USERS, expireAccessToken, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 import { openMenuEntry } from './support/menu';
@@ -51,7 +51,7 @@ async function clearBranch(page: Page): Promise<void> {
 
 /** The 612 account the breakdown spec posts to ("Comisiones" of the V41 chart), and a posting of 125.00 against the cash account. */
 const COMMISSIONS = '612010102';
-async function postCommission(page: Page, concept: string): Promise<void> {
+async function postCommission(page: Page, concept: string): Promise<EntryJson> {
   const expense = await accountByCode(page, COMMISSIONS, 'EXPENSE');
   const cash = await accountByCode(page, '111010101', 'ASSET');
   const answer = await page.request.post('/api/v1/journal-entries', {
@@ -67,6 +67,7 @@ async function postCommission(page: Page, concept: string): Promise<void> {
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
   });
   if (!answer.ok()) throw new Error(`posting the commission answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as EntryJson;
 }
 
 test.describe('UC-FIN Books and financial statements', () => {
@@ -413,34 +414,39 @@ test.describe('UC-FIN Books and financial statements', () => {
     await expect(page).not.toHaveURL(/sucursal=/);
   });
 
-  test('TC-FIN-004-16 income statement: the operating expense accounts, collapsed', async ({ page }) => {
+  test('TC-FIN-004-16 income statement: the operating expense accounts, collapsed', async ({ page, browser }) => {
     await signIn(page, USERS.admin);
-    await postCommission(page, `e2e comisiones ${Date.now()}`);
-    await openMenuEntry(page, 'income-statement');
-    await expect(page.getByRole('heading', { name: 'Estado de resultados' })).toBeVisible();
-    const list = page.getByTestId('operating-accounts');
-    await expect(list).toBeVisible();
-    // Closed at first: only its summary shows.
-    await expect(list.getByTestId('operating-accounts-table')).toBeHidden();
-    await list.getByText('Ver cuentas de gastos de operación').click();
-    const table = list.getByTestId('operating-accounts-table');
-    await expect(table.locator('thead')).toContainText('N.º de cuenta');
-    await expect(table.locator('thead')).toContainText('Descripción de la cuenta');
-    await expect(table.locator('thead')).toContainText('Gasto del período');
-    const row = table.locator(`tr[data-code="${COMMISSIONS}"]`);
-    await expect(row).toContainText('Comisiones');
-    await expect(row).toContainText('125.00');
-    // Every row is a 612 account.
-    const codes = await table.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-code') ?? ''));
-    expect(codes.length).toBeGreaterThan(0);
-    expect(codes.every((code) => code.startsWith('612'))).toBe(true);
+    const commission = await postCommission(page, `e2e comisiones ${Date.now()}`);
+    try {
+      await openMenuEntry(page, 'income-statement');
+      await expect(page.getByRole('heading', { name: 'Estado de resultados' })).toBeVisible();
+      const list = page.getByTestId('operating-accounts');
+      await expect(list).toBeVisible();
+      // Closed at first: only its summary shows.
+      await expect(list.getByTestId('operating-accounts-table')).toBeHidden();
+      await list.getByText('Ver cuentas de gastos de operación').click();
+      const table = list.getByTestId('operating-accounts-table');
+      await expect(table.locator('thead')).toContainText('N.º de cuenta');
+      await expect(table.locator('thead')).toContainText('Descripción de la cuenta');
+      await expect(table.locator('thead')).toContainText('Gasto del período');
+      const row = table.locator(`tr[data-code="${COMMISSIONS}"]`);
+      await expect(row).toContainText('Comisiones');
+      await expect(row).toContainText('125.00');
+      // Every row is a 612 account.
+      const codes = await table.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-code') ?? ''));
+      expect(codes.length).toBeGreaterThan(0);
+      expect(codes.every((code) => code.startsWith('612'))).toBe(true);
 
-    // The entry has no branch: a branch filter leaves its account out of the list.
-    await chooseFirstBranch(page);
-    await expect(page.getByTestId('filtered')).toBeVisible();
-    await expect(page.locator(`tr[data-code="${COMMISSIONS}"]`)).toHaveCount(0);
-    await clearBranch(page);
-    await expect(page.getByTestId('filtered')).toHaveCount(0);
+      // The entry has no branch: a branch filter leaves its account out of the list.
+      await chooseFirstBranch(page);
+      await expect(page.getByTestId('filtered')).toBeVisible();
+      await expect(page.locator(`tr[data-code="${COMMISSIONS}"]`)).toHaveCount(0);
+      await clearBranch(page);
+      await expect(page.getByTestId('filtered')).toHaveCount(0);
+    } finally {
+      // Whoever posted an entry cannot void it (BR-APR-007): the finance manager does, so the 612 account nets to zero again.
+      await voidEntry(await personPage(browser, USERS.finance), commission);
+    }
   });
 
   test('TC-FIN-003-12 general ledger by branch, with its branch and business line columns', async ({ page }) => {
