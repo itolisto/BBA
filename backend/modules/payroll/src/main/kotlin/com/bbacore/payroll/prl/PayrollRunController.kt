@@ -215,7 +215,7 @@ internal class PayrollRunController(
 
     @RequiresPermission(PrlPermissions.PREPARE)
     @PostMapping("/{id}/submit")
-    @Operation(operationId = "submitPayrollRun", summary = "UC-PRL-021: Submit a payroll run for approval")
+    @Operation(operationId = "submitPayrollRun", summary = "UC-PRL-021: Submit a payroll run for review and approval")
     fun submit(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(description = RUN_IF_MATCH, required = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch:
@@ -223,11 +223,23 @@ internal class PayrollRunController(
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<PayrollRunResponse> = answer(runs.submit(uuid(id), IfMatch.parse(ifMatch), session))
 
+    // ---- UC-PRL-048 ---------------------------------------------------------------------------------------------------------
+
+    @RequiresPermission(PrlPermissions.REVIEW)
+    @PostMapping("/{id}/review")
+    @Operation(operationId = "reviewPayrollRun", summary = "UC-PRL-048: Review a submitted payroll run (the accountant's validation)")
+    fun review(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = RUN_IF_MATCH, required = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch:
+            String?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<PayrollRunResponse> = answer(runs.review(uuid(id), IfMatch.parse(ifMatch), session))
+
     // ---- UC-PRL-022 ---------------------------------------------------------------------------------------------------------
 
     @RequiresPermission(PrlPermissions.APPROVE)
     @PostMapping("/{id}/approve")
-    @Operation(operationId = "approvePayrollRun", summary = "UC-PRL-022: Approve a payroll run, which posts its entry PL")
+    @Operation(operationId = "approvePayrollRun", summary = "UC-PRL-022: Approve a reviewed payroll run (Gerencia's final step)")
     fun approve(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(description = RUN_IF_MATCH, required = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch:
@@ -235,11 +247,46 @@ internal class PayrollRunController(
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<PayrollRunResponse> = answer(runs.approve(uuid(id), IfMatch.parse(ifMatch), session))
 
+    // ---- UC-PRL-049 ---------------------------------------------------------------------------------------------------------
+
+    @RequiresPermission(PrlPermissions.CLOSE)
+    @PostMapping("/{id}/close")
+    @Operation(
+        operationId = "closePayrollRun",
+        summary = "UC-PRL-049: Close an approved payroll run, posting its entry PL",
+        responses = [
+            ApiResponse(
+                responseCode = "200",
+                description = "The run, now closed, with its entry",
+                headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
+                content = [Content(schema = Schema(implementation = PayrollRunResponse::class))],
+            ),
+        ],
+    )
+    fun close(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = RUN_IF_MATCH, required = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch:
+            String?,
+        @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
+        @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<JsonNode> {
+        val runId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        return idempotency
+            .run(key, "POST", "$PATH/$runId/close", null, session.userId) {
+                val run = runs.close(runId, version, session)
+                Created(200, mapOf(HttpHeaders.ETAG to IfMatch.etag(run.version)), run)
+            }.toResponseEntity()
+    }
+
     // ---- UC-PRL-023 ---------------------------------------------------------------------------------------------------------
 
-    @RequiresPermission(PrlPermissions.APPROVE)
+    // E1: the permission depends on the run's status (`payroll.review` from EN_REVISION, `payroll.approve` from VALIDADA), so the
+    // service checks it, as a supplier's rejection does.
+    @AuthenticatedOnly
     @PostMapping("/{id}/reject")
-    @Operation(operationId = "rejectPayrollRun", summary = "UC-PRL-023: Reject a payroll run with a reason")
+    @Operation(operationId = "rejectPayrollRun", summary = "UC-PRL-023: Return a payroll run to draft with a reason")
     @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = PayrollRunReasonRequest::class))])
     fun reject(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
@@ -269,7 +316,7 @@ internal class PayrollRunController(
 
     @RequiresPermission(PrlPermissions.VOID)
     @PostMapping("/{id}/void")
-    @Operation(operationId = "voidPayrollRun", summary = "UC-PRL-025: Void an approved, unpaid payroll run")
+    @Operation(operationId = "voidPayrollRun", summary = "UC-PRL-025: Void an approved or closed, unpaid payroll run")
     @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = PayrollRunReasonRequest::class))])
     fun void(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,

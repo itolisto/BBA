@@ -39,7 +39,7 @@ internal class PayrollPeriodChecks(
                         "AND f.frequency = CASE p.kind WHEN 'MES' THEN 'MENSUAL' ELSE 'QUINCENAL' END " +
                         "AND f.hire_date <= p.end_date AND (f.termination_date IS NULL OR f.termination_date >= p.start_date)) " +
                         "AND (p.novelty_status <> 'VALIDADO' OR NOT EXISTS (SELECT 1 FROM payroll_run r WHERE r.tenant_id = p.tenant_id " +
-                        "AND r.period_id = p.id AND r.kind = 'ORDINARIA' AND r.status IN ('APROBADA', 'PAGADA')))",
+                        "AND r.period_id = p.id AND r.kind = 'ORDINARIA' AND r.status IN ('CERRADA', 'PAGADA')))",
                 ).param("tenant", tenant)
                 .param("month", period.startsOn)
                 .query(Long::class.java)
@@ -47,7 +47,7 @@ internal class PayrollPeriodChecks(
         val unpaidRuns =
             jdbc
                 .sql(
-                    "SELECT count(*) FROM payroll_run r WHERE r.tenant_id = :tenant AND r.status = 'APROBADA' " +
+                    "SELECT count(*) FROM payroll_run r WHERE r.tenant_id = :tenant AND r.status = 'CERRADA' " +
                         "AND r.period_end >= :start AND r.period_end <= :end",
                 ).param("tenant", tenant)
                 .param("start", period.startsOn)

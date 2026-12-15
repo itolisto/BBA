@@ -335,8 +335,8 @@ internal class PendingService(
                 "(EXISTS (SELECT 1 FROM attendance_import i WHERE i.tenant_id = p.tenant_id AND i.period_id = p.id) " +
                 "OR EXISTS (SELECT 1 FROM payroll_novelty n WHERE n.tenant_id = p.tenant_id AND n.period_id = p.id))"
 
-        /** The approved payroll runs, through `payroll_run`'s tenant and status index (slice 20e). */
-        const val RUNS_TO_PAY_SQL = "SELECT count(*) FROM payroll_run WHERE tenant_id = :tenant AND status = 'APROBADA'"
+        /** The closed payroll runs, through `payroll_run`'s tenant and status index (slice 20e). */
+        const val RUNS_TO_PAY_SQL = "SELECT count(*) FROM payroll_run WHERE tenant_id = :tenant AND status = 'CERRADA'"
 
         /** `cash_session_review_idx (tenant_id, close_date) WHERE status = 'EN_REVISION'`. */
         const val CASH_REVIEW_SQL =

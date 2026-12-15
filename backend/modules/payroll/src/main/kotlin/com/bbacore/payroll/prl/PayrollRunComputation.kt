@@ -406,8 +406,8 @@ internal class PayrollRunComputation(
     ): Map<UUID, Standing> {
         if (ids.isEmpty()) return emptyMap()
         val aguinaldo = kind == RunKind.AGUINALDO
-        val live = "('BORRADOR', 'EN_APROBACION', 'APROBADA', 'PAGADA')"
-        val settled = "('APROBADA', 'PAGADA')"
+        val live = "('BORRADOR', 'EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA')"
+        val settled = "('CERRADA', 'PAGADA')"
         return jdbc
             .sql(
                 "SELECT l.payroll_employee_id, " +
@@ -521,7 +521,8 @@ internal class PayrollRunComputation(
                     "AND s.payroll_employee_id = f.id AND s.created_at > l.at))) AS changed " +
                     "FROM payroll_employee f " +
                     "CROSS JOIN (SELECT max(r.approved_at) AS at FROM payroll_run r WHERE r.tenant_id = :tenant " +
-                    "AND r.status IN ('APROBADA', 'PAGADA') AND r.kind = 'ORDINARIA' AND r.id IS DISTINCT FROM CAST(:self AS uuid)) l " +
+                    "AND r.status IN ('APROBADA', 'CERRADA', 'PAGADA') AND r.kind = 'ORDINARIA' " +
+                    "AND r.id IS DISTINCT FROM CAST(:self AS uuid)) l " +
                     "WHERE f.tenant_id = :tenant AND f.frequency = :frequency AND f.hire_date <= :end " +
                     "AND (f.termination_date IS NULL OR f.termination_date >= :start) ORDER BY f.employee_code, f.id",
             ).param("tenant", TenantContext.require())
@@ -609,7 +610,7 @@ internal class PayrollRunComputation(
                     "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'AGUINALDO_PAGO'), 0) AS aguinaldo, " +
                     "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'BONO14_PAGO'), 0) AS bono14 " +
                     "FROM payroll_run_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
-                    "WHERE l.tenant_id = :tenant AND r.status IN ('APROBADA', 'PAGADA') AND r.period_end >= :year " +
+                    "WHERE l.tenant_id = :tenant AND r.status IN ('CERRADA', 'PAGADA') AND r.period_end >= :year " +
                     "AND r.period_end <= :end AND r.id IS DISTINCT FROM CAST(:self AS uuid) " +
                     "GROUP BY l.payroll_employee_id ORDER BY l.payroll_employee_id",
             ).param("tenant", TenantContext.require())

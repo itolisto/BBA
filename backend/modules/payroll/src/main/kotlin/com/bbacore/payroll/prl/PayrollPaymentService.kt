@@ -74,7 +74,9 @@ internal class PayrollPaymentService(
         session: CurrentSession,
     ): PayrollRunResponse {
         val (run, _) = runs.lockRun(id)
-        if (run.status != RunStatus.APROBADA) throw runs.statusInvalid(run) // E2
+        if (run.status != RunStatus.CERRADA) throw runs.statusInvalid(run) // E2
+        // E7, BR-PRL-040: the payer is none of the four who prepared, reviewed, approved and closed the run (the database proves it too).
+        payerRole(run, session.userId)?.let { throw ApiException(PrlErrorCode.PRL_PAYER_NOT_INDEPENDENT, mapOf("role" to it)) }
         if (request.date < run.periodEnd) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,
@@ -143,15 +145,18 @@ internal class PayrollPaymentService(
         val now = clock.instant().toSqlTimestamp()
         jdbc
             .sql(
-                "INSERT INTO payroll_payment (id, tenant_id, run_id, bank_account_id, payment_date, amount, status, entry_id, " +
-                    "created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :run, :bank, :date, :amount, 'PAGADO', " +
-                    ":entry, :now, :user, :now, :user)",
+                "INSERT INTO payroll_payment (id, tenant_id, run_id, bank_account_id, payment_date, amount, transfer_amount, " +
+                    "transfer_reference, status, entry_id, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :run, " +
+                    ":bank, :date, :amount, :amount, :reference, 'PAGADO', :entry, :now, :user, :now, :user)",
             ).param("id", paymentId)
             .param("tenant", TenantContext.require())
             .param("run", run.id)
             .param("bank", bank.id)
             .param("date", request.date)
             .param("amount", run.net)
+            // The whole net goes by transfer until the cheques of UC-PRL-026 are built; the reference is the run's number, as the
+            // migration's backfill gave the earlier payments.
+            .param("reference", run.number)
             .param("entry", entry.id)
             .param("now", now)
             .param("user", session.userId)
@@ -224,7 +229,7 @@ internal class PayrollPaymentService(
         employeeId: UUID?,
     ): PayslipsResponse {
         val run = runs.read(id, lock = false) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
-        if (run.status != RunStatus.APROBADA && run.status != RunStatus.PAGADA) throw runs.statusInvalid(run) // E2
+        if (run.status != RunStatus.CERRADA && run.status != RunStatus.PAGADA) throw runs.statusInvalid(run) // E2
         val staff = runs.staff(run.id).filter { employeeId == null || it.fileId == employeeId }
         val paidOn =
             jdbc
@@ -278,7 +283,7 @@ internal class PayrollPaymentService(
                 .param("id", payment.id)
                 .update()
         check(moved == 1) { "the run is locked, so its live payment is the one read" }
-        runs.update(run, "status = 'APROBADA'", emptyMap(), session)
+        runs.update(run, "status = 'CERRADA'", emptyMap(), session)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -286,7 +291,7 @@ internal class PayrollPaymentService(
                 entityType = ENTITY,
                 entityId = payment.id,
                 before = mapOf("run" to run.number, "status" to run.status.name),
-                after = mapOf("run" to run.number, "status" to RunStatus.APROBADA.name, "reason" to reason, "amount" to run.net),
+                after = mapOf("run" to run.number, "status" to RunStatus.CERRADA.name, "reason" to reason, "amount" to run.net),
                 severity = AuditSeverity.WARNING,
             ),
         )
@@ -294,6 +299,19 @@ internal class PayrollPaymentService(
     }
 
     // ---- reading ------------------------------------------------------------------------------------------------------------
+
+    /** The role the payer held on the run, if any (BR-PRL-040): the first of preparer, reviewer, approver and closer. */
+    private fun payerRole(
+        run: PayrollRunService.Run,
+        payer: UUID,
+    ): String? =
+        when (payer) {
+            run.preparedBy -> "PREPARER"
+            run.reviewedBy -> "REVIEWER"
+            run.approvedBy -> "APPROVER"
+            run.closedBy -> "CLOSER"
+            else -> null
+        }
 
     private fun livePayment(runId: UUID): Payment? =
         jdbc

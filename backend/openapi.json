@@ -20730,6 +20730,15 @@
             "enum" : [ "FULL", "FIRST_HALF", "SECOND_HALF" ],
             "type" : [ "string", "null" ]
           },
+          "approvedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "closedBy" : {
+            "description" : "The closer (UC-PRL-049); null before the close",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "deductions" : {
             "description" : "Cents: the worker's IGSS, the ISR and the store deductions",
             "format" : "int64",
@@ -20807,12 +20816,17 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "reviewedBy" : {
+            "description" : "The reviewer (UC-PRL-048); null before the review",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "stale" : {
             "description" : "A draft whose period was reopened or validated again since it was computed: recompute it (BR-PRL-030)",
             "type" : "boolean"
           },
           "status" : {
-            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
             "type" : "string"
           },
           "version" : {
@@ -20904,6 +20918,18 @@
             "type" : [ "string", "null" ]
           },
           "approvedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "closedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "closedBy" : {
+            "description" : "The closer and the time of the close (UC-PRL-049), who posted the entry",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "closedByName" : {
             "type" : [ "string", "null" ]
           },
           "deductions" : {
@@ -21008,11 +21034,23 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "reviewedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "reviewedBy" : {
+            "description" : "The reviewer and the time of the review (UC-PRL-048); cleared by a return",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reviewedByName" : {
+            "type" : [ "string", "null" ]
+          },
           "stale" : {
             "type" : "boolean"
           },
           "status" : {
-            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
             "type" : "string"
           },
           "validatedAt" : {
@@ -21161,7 +21199,7 @@
             "type" : "string"
           },
           "status" : {
-            "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+            "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
             "type" : "string"
           }
         },
@@ -25991,15 +26029,28 @@
             "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED", "WITHDRAWN" ],
             "type" : "string"
           },
+          "stepCount" : {
+            "description" : "1 for a round closed before V270, 2 for the rounds opened since (validation, then approval)",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "submittedBy" : {
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
           "submittedByName" : {
             "type" : [ "string", "null" ]
+          },
+          "validatedBy" : {
+            "description" : "Who validated the round (its reviewer, UC-PRL-048); null before",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "validatedByName" : {
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "number", "roundId", "status" ],
+        "required" : [ "number", "roundId", "status", "stepCount" ],
         "type" : "object"
       },
       "RunEmployeeChoice" : {
@@ -45364,7 +45415,7 @@
           "name" : "status",
           "schema" : {
             "items" : {
-              "enum" : [ "BORRADOR", "EN_APROBACION", "APROBADA", "PAGADA", "ANULADA", "DESCARTADA" ],
+              "enum" : [ "BORRADOR", "EN_REVISION", "VALIDADA", "APROBADA", "CERRADA", "PAGADA", "ANULADA", "DESCARTADA" ],
               "type" : "string"
             },
             "type" : "array"
@@ -45543,7 +45594,59 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-PRL-022: Approve a payroll run, which posts its entry PL",
+        "summary" : "UC-PRL-022: Approve a reviewed payroll run (Gerencia's final step)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/close" : {
+      "post" : {
+        "operationId" : "closePayrollRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "The run, now closed, with its entry",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-049: Close an approved payroll run, posting its entry PL",
         "tags" : [ "PRL" ]
       }
     },
@@ -45832,7 +45935,43 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-PRL-023: Reject a payroll run with a reason",
+        "summary" : "UC-PRL-023: Return a payroll run to draft with a reason",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/review" : {
+      "post" : {
+        "operationId" : "reviewPayrollRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The run's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-048: Review a submitted payroll run (the accountant's validation)",
         "tags" : [ "PRL" ]
       }
     },
@@ -45868,7 +46007,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-PRL-021: Submit a payroll run for approval",
+        "summary" : "UC-PRL-021: Submit a payroll run for review and approval",
         "tags" : [ "PRL" ]
       }
     },
@@ -45914,7 +46053,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-PRL-025: Void an approved, unpaid payroll run",
+        "summary" : "UC-PRL-025: Void an approved or closed, unpaid payroll run",
         "tags" : [ "PRL" ]
       }
     },

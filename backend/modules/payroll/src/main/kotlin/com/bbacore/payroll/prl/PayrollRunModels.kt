@@ -10,8 +10,11 @@ import java.util.UUID
 /** BR-PRL-030, BR-PRL-036: what a run computes; `AGUINALDO` and `BONO14` come with slice 20h. */
 internal enum class RunKind { ORDINARIA, COMPLEMENTARIA, AGUINALDO, BONO14 }
 
-/** BR-PRL-030: a run's states. `PAGADA` and the way back are slice 20e's payment. */
-internal enum class RunStatus { BORRADOR, EN_APROBACION, APROBADA, PAGADA, ANULADA, DESCARTADA }
+/**
+ * BR-PRL-030: a run's states. Submitted it is `EN_REVISION`, reviewed `VALIDADA`, approved `APROBADA` (no entry yet), closed `CERRADA`
+ * (its entry PL posted), paid `PAGADA` (T-PRL P1; `EN_APROBACION` is gone).
+ */
+internal enum class RunStatus { BORRADOR, EN_REVISION, VALIDADA, APROBADA, CERRADA, PAGADA, ANULADA, DESCARTADA }
 
 /**
  * UC-PRL-017's body. [adjustments] only on a `COMPLEMENTARIA` run (and then required). [aguinaldoPart] only on an `AGUINALDO` run
@@ -72,6 +75,11 @@ internal data class PayrollRunItem(
     val status: RunStatus,
     val preparedBy: UUID,
     val preparedByName: String?,
+    @field:Schema(description = "The reviewer (UC-PRL-048); null before the review")
+    val reviewedBy: UUID?,
+    val approvedBy: UUID?,
+    @field:Schema(description = "The closer (UC-PRL-049); null before the close")
+    val closedBy: UUID?,
     @field:Schema(description = "Cents: every earning, the absences negative")
     val gross: Long,
     @field:Schema(description = "Cents: the worker's IGSS, the ISR and the store deductions")
@@ -138,8 +146,13 @@ internal data class RunApprovalResponse(
     val roundId: UUID,
     val number: Int,
     val status: RoundStatus,
+    @field:Schema(description = "1 for a round closed before V270, 2 for the rounds opened since (validation, then approval)")
+    val stepCount: Int,
     val submittedBy: UUID?,
     val submittedByName: String?,
+    @field:Schema(description = "Who validated the round (its reviewer, UC-PRL-048); null before")
+    val validatedBy: UUID?,
+    val validatedByName: String?,
     val closedBy: UUID?,
     val closedByName: String?,
     val closedAt: Instant?,
@@ -169,6 +182,14 @@ internal data class PayrollRunResponse(
     val approvedBy: UUID?,
     val approvedByName: String?,
     val approvedAt: Instant?,
+    @field:Schema(description = "The reviewer and the time of the review (UC-PRL-048); cleared by a return")
+    val reviewedBy: UUID?,
+    val reviewedByName: String?,
+    val reviewedAt: Instant?,
+    @field:Schema(description = "The closer and the time of the close (UC-PRL-049), who posted the entry")
+    val closedBy: UUID?,
+    val closedByName: String?,
+    val closedAt: Instant?,
     val entryId: UUID?,
     val entryNumber: String?,
     val voidReason: String?,

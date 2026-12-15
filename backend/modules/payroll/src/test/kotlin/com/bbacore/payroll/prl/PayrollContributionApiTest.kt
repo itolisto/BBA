@@ -83,7 +83,9 @@ class PayrollContributionApiTest : AbstractApiTest() {
                 "customer.read",
             )
         val validator = signedIn(tenant, PrlPermissions.VALIDATE, PrlPermissions.READ, PrlPermissions.PREPARE, PrlPermissions.APPROVE)
+        val reviewer = signedIn(tenant, PrlPermissions.REVIEW, PrlPermissions.READ)
         val approver = signedIn(tenant, PrlPermissions.APPROVE, PrlPermissions.READ)
+        val closer = signedIn(tenant, PrlPermissions.CLOSE, PrlPermissions.READ)
         val voider = signedIn(tenant, PrlPermissions.VOID, PrlPermissions.READ)
         val payer = signedIn(tenant, PrlPermissions.PAY)
         val payerVoider = signedIn(tenant, PrlPermissions.PAY, PrlPermissions.VOID)
@@ -258,12 +260,25 @@ class PayrollContributionApiTest : AbstractApiTest() {
         ): ResultActions =
             client.post("$runs/$run/$action", body, mapOf("If-Match" to "\"${hr.get("$runs/$run").read<Int>("$.version")}\""))
 
+        /** [run] sent, reviewed, approved and closed by four people. */
         fun approve(run: String) {
             act(run, "submit", hr).andExpect(status().isOk)
+            act(run, "review", reviewer).andExpect(status().isOk)
             act(run, "approve", approver).andExpect(status().isOk)
+            close(run).andExpect(status().isOk)
         }
 
-        /** An approved run of [guardPeriod]. */
+        fun close(run: String): ResultActions =
+            closer.post(
+                "$runs/$run/close",
+                null,
+                mapOf(
+                    "If-Match" to "\"${hr.get("$runs/$run").read<Int>("$.version")}\"",
+                    "Idempotency-Key" to UUID.randomUUID().toString(),
+                ),
+            )
+
+        /** A closed run of [guardPeriod]. */
         fun approvedRun(): String = prepare(guardPeriod()).andExpect(status().isCreated).read<String>("$.id").also { approve(it) }
 
         fun pay(
@@ -380,8 +395,8 @@ class PayrollContributionApiTest : AbstractApiTest() {
         )
         assertTrue(c.query("SELECT has_movements FROM bank_account WHERE id = '$bank'") { it.getBoolean(1) }.single())
         assertEquals(1, auditEvents(c.tenant, "payroll_contribution.create").size)
-        // The run is untouched: still approved.
-        assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
+        // The run is untouched: still closed.
+        assertEquals("CERRADA", c.hr.get("$runs/$run").read<String>("$.status"))
         // The book item on the bank account shows the payment's number and the kind (UC-TRE-021).
         val ref = DocumentRef(DocumentType.PAYROLL_CONTRIBUTION_PAYMENT, UUID.fromString(id))
         val detail = tenantTx.execute(c.tenant) { bookItems.details(listOf(ref)) }.getValue(ref)
@@ -532,6 +547,31 @@ class PayrollContributionApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-032-05 a run approved and not yet closed carried nothing, so its void is not held by a paid month`() {
+        val c = Company()
+        c.approvedRun()
+        val bank = c.bank()
+        val q1 = c.open("Q1", "2026-11")
+        c.hr
+            .post(
+                "$periods/$q1/attendance",
+                """{"fileName":"asistencia.csv","fileSha256":"${"b".repeat(64)}","rows":[${row("G-1", "2026-11-05", hours = 12_000)}]}""",
+                key(),
+            ).andExpect(status().isCreated)
+        c.validate(q1).andExpect(status().isOk)
+        val second = c.prepare(q1).andExpect(status().isCreated).read<String>("$.id")
+        c.act(second, "submit", c.hr).andExpect(status().isOk)
+        c.act(second, "review", c.reviewer).andExpect(status().isOk)
+        c.act(second, "approve", c.approver).andExpect(status().isOk)
+        c.pay("IGSS", bank).andExpect(status().isCreated)
+        // The trigger watches the close and the void of a closed run only (payroll_run_contribution_tg): this void has no entry to reverse
+        // and its month's contributions were never counted on it.
+        c.act(second, "void", c.voider, """{"reason":"Error"}""").andExpect(status().isOk)
+        assertEquals("ANULADA", c.query("SELECT status FROM payroll_run WHERE id = '$second'") { it.getString(1) }.single())
+        assertEquals(1L, c.query("SELECT count(*) FROM payroll_contribution_payment WHERE status = 'PAGADO'") { it.getLong(1) }.single())
+    }
+
+    @Test
     fun `TC-PRL-032-03 a second run of a paid month is not approved, and an IRTRA payment holds as the kind it pays`() {
         val c = Company()
         c.approvedRun()
@@ -547,20 +587,22 @@ class PayrollContributionApiTest : AbstractApiTest() {
         c.validate(q1).andExpect(status().isOk)
         val second = c.prepare(q1).andExpect(status().isCreated).read<String>("$.id")
         c.act(second, "submit", c.hr).andExpect(status().isOk)
-        // The month is paid for IRTRA alone: a run with IRTRA lines is held, whatever else the run holds.
+        c.act(second, "review", c.reviewer).andExpect(status().isOk)
+        c.act(second, "approve", c.approver).andExpect(status().isOk)
+        // The month is paid for IRTRA alone: a run with IRTRA lines is held at its close, whatever else the run holds (TC-PRL-049-06).
         val paid = c.pay("IRTRA", bank).andExpect(status().isCreated)
         c
-            .act(second, "approve", c.approver)
+            .close(second)
             .expectError(409, "PRL_RUN_CONTRIBUTIONS_PAID")
             .andExpect(jsonPath("$.params.kind").value("IRTRA"))
         assertTrue(
             c
-                .refusedWith("UPDATE payroll_run SET status = 'APROBADA', version = version + 1 WHERE id = '$second'")
+                .refusedWith("UPDATE payroll_run SET status = 'CERRADA', version = version + 1 WHERE id = '$second'")
                 .contains("its month's contributions are paid"),
         )
-        // The payment voided, the run is approved, and the month owes more than the payment paid: nothing live to pay again below it.
+        // The payment voided, the run is closed, and the month owes more than the payment paid: nothing live to pay again below it.
         c.voidPayment(paid.read("$.id"), c.voider).andExpect(status().isOk)
-        c.act(second, "approve", c.approver).andExpect(status().isOk)
+        c.close(second).andExpect(status().isOk)
         assertTrue(c.reader.get("$payments/due?month=2026-11").read<Int>("$.items[1].owed") > 2_018)
         c.pay("IRTRA", bank).andExpect(status().isCreated)
     }
@@ -584,9 +626,9 @@ class PayrollContributionApiTest : AbstractApiTest() {
         ) = "INSERT INTO payroll_contribution_payment (id, tenant_id, number, kind, period_month, bank_account_id, payment_date, amount, " +
             "status, entry_id, version, created_by) VALUES ('${UUID.randomUUID()}', '${c.tenant}', '$number', '$kind', '$month', " +
             "'$bankId', '$date', $amount, '$status', '$planEntry', $version, '${UUID.randomUUID()}')"
-        assertTrue(c.refusedWith(insert(amount = 33_293)).contains("the amount is what the month's approved runs owe of the kind"))
-        assertTrue(c.refusedWith(insert(month = "2026-10-01")).contains("the amount is what the month's approved runs owe of the kind"))
-        assertTrue(c.refusedWith(insert(kind = "IRTRA")).contains("the amount is what the month's approved runs owe of the kind"))
+        assertTrue(c.refusedWith(insert(amount = 33_293)).contains("the amount is what the month's closed runs owe of the kind"))
+        assertTrue(c.refusedWith(insert(month = "2026-10-01")).contains("the amount is what the month's closed runs owe of the kind"))
+        assertTrue(c.refusedWith(insert(kind = "IRTRA")).contains("the amount is what the month's closed runs owe of the kind"))
         assertTrue(c.refusedWith(insert(date = "2026-11-29")).contains("on or after the last period end"))
         assertTrue(c.refusedWith(insert(bankId = c.bank("111020102", active = false))).contains("an active bank account"))
         assertTrue(c.refusedWith(insert(status = "ANULADO")).contains("inserted PAGADO at version 1"))
@@ -749,7 +791,7 @@ class PayrollContributionApiTest : AbstractApiTest() {
         }
         // Nothing of it stuck.
         assertEquals("PAGADO", c.payer.get("$payments/$payment").read<String>("$.status"))
-        assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
+        assertEquals("CERRADA", c.hr.get("$runs/$run").read<String>("$.status"))
     }
 
     // ---- UC-PRL-033..035, UC-PRL-044 ---------------------------------------------------------------------------------------------

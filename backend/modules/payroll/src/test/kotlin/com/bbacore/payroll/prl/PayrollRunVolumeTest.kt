@@ -72,7 +72,9 @@ class PayrollRunVolumeTest : AbstractApiTest() {
                 "customer.read",
             )
         val validator = signedIn(tenant, PrlPermissions.VALIDATE, PrlPermissions.READ)
+        val reviewer = signedIn(tenant, PrlPermissions.REVIEW, PrlPermissions.READ)
         val approver = signedIn(tenant, PrlPermissions.APPROVE, PrlPermissions.READ)
+        val closer = signedIn(tenant, PrlPermissions.CLOSE, PrlPermissions.READ)
         val branch = TestDimensions.branch(tenant, TestDimensions.region(tenant, "01"), "0101")
         val project = TestDimensions.project(tenant, "001")
         val customer = UUID.randomUUID()
@@ -200,9 +202,18 @@ class PayrollRunVolumeTest : AbstractApiTest() {
                         null,
                         ifMatchOf("/api/v1/payroll/runs/$earlierRun"),
                     ).andExpect(status().isOk)
+                reviewer
+                    .post("/api/v1/payroll/runs/$earlierRun/review", null, ifMatchOf("/api/v1/payroll/runs/$earlierRun"))
+                    .andExpect(status().isOk)
                 approver
                     .post("/api/v1/payroll/runs/$earlierRun/approve", null, ifMatchOf("/api/v1/payroll/runs/$earlierRun"))
                     .andExpect(status().isOk)
+                closer
+                    .post(
+                        "/api/v1/payroll/runs/$earlierRun/close",
+                        null,
+                        ifMatchOf("/api/v1/payroll/runs/$earlierRun") + mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+                    ).andExpect(status().isOk)
             }
         }
         val historyMs = ms(history)
@@ -281,7 +292,11 @@ class PayrollRunVolumeTest : AbstractApiTest() {
         hr.post("/api/v1/payroll/runs/$run/submit", null, ifMatch()).andExpect(status().isOk)
         val submitMs = ms(sent)
         val approved = System.nanoTime()
+        reviewer.post("/api/v1/payroll/runs/$run/review", null, ifMatch()).andExpect(status().isOk)
         approver.post("/api/v1/payroll/runs/$run/approve", null, ifMatch()).andExpect(status().isOk)
+        closer
+            .post("/api/v1/payroll/runs/$run/close", null, ifMatch() + mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
+            .andExpect(status().isOk)
         val approveMs = ms(approved)
 
         // The payment: every employee's bank details locked and read, the entry EG built from the run's lines, the proofs at commit.
@@ -333,7 +348,7 @@ class PayrollRunVolumeTest : AbstractApiTest() {
                 "recompute: $recomputeMs ms\n" +
                 "read the run with its entry preview: $readMs ms\n" +
                 "submit: $submitMs ms\n" +
-                "approve (the entry PL and the deferred proofs): $approveMs ms\n" +
+                "review, approve and close (the entry PL and the deferred proofs): $approveMs ms\n" +
                 "pay (the employees locked, the entry EG, its proofs): $payMs ms\n" +
                 "bank file (600 rows): $bankFileMs ms\n" +
                 "payslips (600): $payslipsMs ms\n",

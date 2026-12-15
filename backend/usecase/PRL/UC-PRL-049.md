@@ -104,5 +104,6 @@
 | TC-PRL-049-07 | Stale, no permission, another tenant | A stale version; a holder of `payroll.approve` only; a run of company B | Close each | `412`, `403`, `404` | `params.permission` `payroll.close` | api |
 | TC-PRL-049-08 | The database refuses | The owner role writes `CERRADA` with `closed_by` the preparer, then the approver, and with no entry or another document's entry | Write each | Refused with the guard's own text | `payroll_run_guard`, `payroll_run_entry_agrees` | api |
 | TC-PRL-049-09 | On screen | The accountant opens an approved run | "Cerrar y contabilizar" | "Cerrada" with the entry's number; "Pagar" for treasury | | e2e |
+| TC-PRL-049-10 | The migration's backfill | A scratch database before the migration: an `APROBADA` run holding its PL entry, a `PAGADA` and an `ANULADA` run with theirs, a draft, a discarded run, and a payment | Migrate | The rest of the schema | `APROBADA` becomes `CERRADA` with `closed_by` and `closed_at` taken from its approval, the same entry and no second one; the others keep their status; the payment gets its transfer split; a run still `EN_APROBACION` stops the migration | api |
 
 ---

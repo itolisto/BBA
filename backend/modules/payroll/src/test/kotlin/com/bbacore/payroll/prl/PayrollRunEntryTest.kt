@@ -18,14 +18,14 @@ class PayrollRunEntryTest {
         }
 
     @Test
-    fun `TC-PRL-022-05 the entry balances and a few projects stay under the cap`() {
+    fun `TC-PRL-049-04 the entry balances and a few projects stay under the cap`() {
         val groups = PayrollRunEntry.build(sums(5))
         assertEquals(groups.sumOf { it.debit }, groups.sumOf { it.credit })
         assertTrue(groups.size <= PayrollRunEntry.MAX_LINES)
     }
 
     @Test
-    fun `TC-PRL-022-05 an entry over many projects passes the cap the service refuses`() {
+    fun `TC-PRL-049-04 an entry over many projects passes the cap the service refuses`() {
         // One debit line per role and project: about 85 projects of a guard company reach 500 lines.
         val groups = PayrollRunEntry.build(sums(120))
         assertTrue(groups.size > PayrollRunEntry.MAX_LINES, "${groups.size} lines")

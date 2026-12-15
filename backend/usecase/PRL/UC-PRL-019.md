@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-026, BR-PRL-031, BR-PRL-020, BR-PRL-030, BR-PRL-019
 
-**Implementation Status:** Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the statuses, the reviewer, approver and closer, and the step count and validator of the round. The payment method of each line is not built (it waits for UC-PRL-003's `paymentMethod`). `PayrollRunService.read`; TC-PRL-021-01, TC-PRL-049-01.
+**Implementation Status:** Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the statuses, the reviewer, approver and closer, and the step count and validator of the round. Not built: the reason of the last return and each employee's payment method (it waits for UC-PRL-003's `paymentMethod`), so TC-PRL-019-03 has no test yet. `PayrollRunService.read`; TC-PRL-021-01, TC-PRL-049-01.
 
 #### Main Success Scenario (Basic Flow)
 

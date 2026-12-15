@@ -74,10 +74,11 @@ enum class SubjectType(
     YEAR_CLOSE(setOf(1)),
 
     /**
-     * A payroll run: approved or rejected in one step by another holder of `payroll.approve` than its preparer, who is not the
-     * validator of its period's novedades either (BR-PRL-030, ADR-0017 amendment 12, slice 20d).
+     * A payroll run: validated by a holder of `payroll.review`, then approved by a holder of `payroll.approve`, neither the preparer
+     * nor the validator of its period's novedades (BR-PRL-030, ADR-0017 amendment 12 as amended for V270, slice P1). Rounds closed
+     * before V270 keep one step.
      */
-    PAYROLL(setOf(1)),
+    PAYROLL(setOf(1, 2)),
 
     /**
      * A supplier's regularisation note: requested by a holder of `supplier_regularisation.request` and approved or rejected in one step

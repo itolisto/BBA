@@ -57,35 +57,58 @@ class PayrollInstalmentApiTest : SaleTestBase() {
     ) = by.put("/api/v1/sales/$sale/payroll-plan", body, "\"$version\"")
 
     /**
-     * An ordinary run of the period ending [end] awaiting its approval, written with the triggers off (its lines and entry are payroll's own test).
-     * [settle] gives it its entry, as the run's approval does once the deductions are written.
+     * An ordinary run of the period ending [end] at [status], written with the triggers off (its lines and entry are payroll's own test):
+     * by default `APROBADA`, the status a run holds while its close writes its deductions. [settle] gives it its entry and its closer.
      */
-    private fun SalesCompany.awaitingRun(end: LocalDate): UUID {
+    private fun SalesCompany.runAt(
+        end: LocalDate,
+        status: String = "APROBADA",
+        entry: Any? = null,
+    ): UUID {
         val run = UUID.randomUUID()
         val round = UUID.randomUUID()
         val kind = if (end.dayOfMonth == 15) "Q1" else "Q2"
         val month = end.withDayOfMonth(1)
         val user = UUID.randomUUID()
+        val submitted = status != "BORRADOR"
+        val reviewed = status in listOf("VALIDADA", "APROBADA", "CERRADA", "PAGADA")
+        val approved = status in listOf("APROBADA", "CERRADA", "PAGADA")
+        val closed = status in listOf("CERRADA", "PAGADA")
         owner(
-            "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) " +
-                "VALUES ('$round', '$tenant', 'PAYROLL', '$run', 1, now())",
+            *(
+                if (submitted) {
+                    arrayOf(
+                        "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) " +
+                            "VALUES ('$round', '$tenant', 'PAYROLL', '$run', 1, now())",
+                    )
+                } else {
+                    emptyArray()
+                }
+            ),
             *off,
             "INSERT INTO payroll_period (id, tenant_id, kind, period_month, start_date, end_date, novelty_status, validated_by, " +
                 "validated_at, created_by) SELECT '${UUID.randomUUID()}', '$tenant', '$kind', '$month', " +
                 "CASE '$kind' WHEN 'Q2' THEN date '$month' + 15 ELSE date '$month' END, '$end', 'VALIDADO', '$user', now(), '$user' " +
                 "ON CONFLICT DO NOTHING",
             "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, frequency, status, prepared_by, validated_by, " +
-                "validated_at, submitted_by, round_id, approved_by, approved_at, entry_id, gross, deductions, net, employer_cost, " +
+                "validated_at, submitted_by, round_id, reviewed_by, reviewed_at, approved_by, approved_at, closed_by, closed_at, " +
+                "entry_id, gross, deductions, net, employer_cost, " +
                 "provisions, employee_count, line_count, created_by) SELECT '$run', '$tenant', 'NOM-${end.year}-${"%06d".format(
                     ++runs,
                 )}', " +
-                "id, '$end', 'ORDINARIA', 'QUINCENAL', 'EN_APROBACION', '$user', '$user', now(), '$user', '$round', " +
-                "NULL, NULL, NULL, 100, 0, 100, 0, 0, 1, 1, '$user' FROM payroll_period WHERE tenant_id = '$tenant' " +
+                "id, '$end', 'ORDINARIA', 'QUINCENAL', '$status', '$user', '$user', now(), " +
+                (if (submitted) "'$user', '$round'" else "NULL, NULL") + ", " +
+                (if (reviewed) "'${UUID.randomUUID()}', now()" else "NULL, NULL") + ", " +
+                (if (approved) "'${UUID.randomUUID()}', now()" else "NULL, NULL") + ", " +
+                (if (closed) "'${UUID.randomUUID()}', now(), ${entry?.let { "'$it'" } ?: "NULL"}" else "NULL, NULL, NULL") + ", " +
+                "100, 0, 100, 0, 0, 1, 1, '$user' FROM payroll_period WHERE tenant_id = '$tenant' " +
                 "AND kind = '$kind' AND period_month = '$month'",
             *on,
         )
         return run
     }
+
+    private fun SalesCompany.awaitingRun(end: LocalDate): UUID = runAt(end)
 
     private var runs = 0
 
@@ -103,7 +126,7 @@ class PayrollInstalmentApiTest : SaleTestBase() {
         "created_by) VALUES ('${UUID.randomUUID()}', '$tenant', '$sale', '$run', '$end', $amount, now(), '${UUID.randomUUID()}', " +
         "'${UUID.randomUUID()}')"
 
-    /** The deduction and the run's approval in one transaction (the deferred check wants the run approved at commit). */
+    /** The deduction and the run's close in one transaction (the deferred check wants the run closed at commit). */
     private fun SalesCompany.settle(
         sale: String,
         run: UUID,
@@ -114,7 +137,7 @@ class PayrollInstalmentApiTest : SaleTestBase() {
         listOf(
             deductSql(sale, run, end, amount),
             *off,
-            "UPDATE payroll_run SET status = 'APROBADA', approved_by = '${UUID.randomUUID()}', approved_at = now(), entry_id = '$entry' " +
+            "UPDATE payroll_run SET status = 'CERRADA', closed_by = '${UUID.randomUUID()}', closed_at = now(), entry_id = '$entry' " +
                 "WHERE id = '$run'",
             *on,
         ).joinToString("; "),
@@ -356,22 +379,22 @@ class PayrollInstalmentApiTest : SaleTestBase() {
             "UPDATE sale_payroll_plan SET first_period_end = '${end.withDayOfMonth(10).plusMonths(1)}', version = version + 1 " +
                 "WHERE sale_id = '$sale'",
         )
-        // a deduction: within the sale's balance, of a run that is approved at commit, written while its run awaits approval
+        // a deduction: within the sale's balance, of a run that is closed at commit, written while its run is approved and being closed
         val run = c.awaitingRun(end)
         c.refused("a deduction needs the sale's plan", c.deductSql(other, run, end, 1))
         c.refused("only an ordinary run of the deduction's pay period", c.deductSql(sale, run, end.plusMonths(2), 1))
         c.refused("customer_balance_balance_ck", c.deductSql(sale, run, end, total + 1))
-        c.refused("belongs to an approved run", c.deductSql(sale, run, end, total / 5))
+        c.refused("belongs to a closed run", c.deductSql(sale, run, end, total / 5))
         c.settle(sale, run, end, total / 5, entry)
         // the sale's hold counts the deduction among what is applied: the customer owes enough, the sale does not
         c.issued(c.body(listOf(c.line(c.service, 1000, 100_000)), customer = c.customerOf(sale)))
         val next = if (end.dayOfMonth == 15) end.withDayOfMonth(end.lengthOfMonth()) else end.plusMonths(1).withDayOfMonth(15)
         c.refused("payroll deductions apply", c.deductSql(sale, c.awaitingRun(next), next, total))
-        c.refused("awaits approval", c.deductSql(sale, run, end, 1))
+        c.refused("written while its run is approved and being closed", c.deductSql(sale, run, end, 1))
         // a deduction is only released, once, and its amount never changes
         c.refused("changes only by its release", "UPDATE sale_payroll_deduction SET amount = 1 WHERE payroll_run_id = '$run'")
         c.refused("is never deleted", "DELETE FROM sale_payroll_deduction WHERE payroll_run_id = '$run'")
-        // a live deduction needs its run approved: a released one, its run annulled (the deferred row check)
+        // a live deduction needs its run closed: a released one, its run annulled (the deferred row check)
         c.refused(
             "annulled",
             "UPDATE sale_payroll_deduction SET released_at = now(), released_by = '${UUID.randomUUID()}' WHERE payroll_run_id = '$run'",
@@ -405,5 +428,48 @@ class PayrollInstalmentApiTest : SaleTestBase() {
         val release = "released_at = now(), released_by = '${UUID.randomUUID()}'"
         c.owner("UPDATE sale_payroll_deduction SET $release WHERE payroll_run_id = '$run'")
         c.refused("changes only by its release, once", "UPDATE sale_payroll_deduction SET $release WHERE payroll_run_id = '$run'")
+    }
+
+    @Test
+    fun `TC-DB-20F-P1 a deduction is written only while its run is approved and stands only on a closed run`() {
+        val c = company()
+        val sale = c.socioSale(100_000)
+        val total = c.total(sale)
+        val end = c.firstPeriod(sale)
+        val entry = c.saleEntry(sale)
+
+        fun at(n: Int): LocalDate = end.plusMonths(n.toLong()).withDayOfMonth(15)
+        // The insert: refused at every status but APROBADA (the close writes the deductions before the run turns CERRADA).
+        listOf("BORRADOR", "EN_REVISION", "VALIDADA", "CERRADA", "PAGADA").forEachIndexed { i, status ->
+            val run = c.runAt(at(i + 1), status, c.saleEntry(c.socioSale(10_000)))
+            c.refused("written while its run is approved and being closed", c.deductSql(sale, run, at(i + 1), 1))
+        }
+        // Accepted while APROBADA: with the close in the same transaction it commits, and it holds from then on.
+        val closing = c.runAt(at(6))
+        c.settle(sale, closing, at(6), total / 5, entry)
+        assertEquals(1L, c.query("SELECT count(*) AS n FROM sale_payroll_deduction WHERE payroll_run_id = '$closing'").single()["n"].long())
+        // At commit a live deduction needs its run CERRADA or PAGADA: an approved run left approved refuses it.
+        val staying = c.runAt(at(7))
+        c.refused("belongs to a closed run", c.deductSql(sale, staying, at(7), 1))
+        // The paid run keeps its deductions (PAGADA is a standing status for the row check).
+        val paid = c.runAt(at(8))
+        c.owner(
+            c.deductSql(sale, paid, at(8), 1),
+            *off,
+            "UPDATE payroll_run SET status = 'PAGADA', closed_by = '${UUID.randomUUID()}', closed_at = now(), " +
+                "entry_id = '${c.saleEntry(c.socioSale(10_000))}' " +
+                "WHERE id = '$paid'",
+            *on,
+        )
+        // The run's agreement reads CERRADA and PAGADA as standing (it goes on to the run's DESCUENTO_TIENDA lines, which these lack),
+        // and refuses a deduction on a run that is not (an approved one holds none).
+        c.refused("DESCUENTO_TIENDA lines", "SELECT sale_payroll_deduction_agrees('${c.tenant}', '$closing')")
+        c.refused("DESCUENTO_TIENDA lines", "SELECT sale_payroll_deduction_agrees('${c.tenant}', '$paid')")
+        val third = c.runAt(at(9))
+        c.refused(
+            "has no store deductions",
+            c.deductSql(sale, third, at(9), 1),
+            "SELECT sale_payroll_deduction_agrees('${c.tenant}', '$third')",
+        )
     }
 }

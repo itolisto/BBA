@@ -455,7 +455,10 @@ class PendingApiTest : AbstractApiTest() {
         val preparer = c.client("payroll.prepare", "payroll.approve", "payroll.read")
         val approver = c.client("payroll.approve", "payroll.read")
         val periodValidator = c.client("payroll.approve", "payroll.read")
-        c.openRound("PAYROLL", c.userId(preparer), "EDIT" to c.userId(periodValidator))
+        val round = c.openRound("PAYROLL", c.userId(preparer), "EDIT" to c.userId(periodValidator))
+        // The two-step plan (T-PRL P1): the approval is pending only once the accountant has reviewed the run.
+        assertEquals(0L to 0L, approver.count("PAYROLL_RUN_APPROVAL"), "waiting for its review")
+        c.owner(c.step(round, "VALIDATE", UUID.randomUUID()))
         assertEquals(0L to 1L, preparer.count("PAYROLL_RUN_APPROVAL"), "the preparer")
         assertEquals(0L to 1L, periodValidator.count("PAYROLL_RUN_APPROVAL"), "the period's validator, an editor of the round")
         assertEquals(1L to 1L, approver.count("PAYROLL_RUN_APPROVAL"))

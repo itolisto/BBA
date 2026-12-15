@@ -90,6 +90,15 @@ internal enum class PrlErrorCode(
     /** BR-PRL-036 (slice 20h): a first half is not voided while a live second half follows it; `params.run` (the second half's id). */
     PRL_BENEFIT_HALF_IN_USE(409),
 
+    /** BR-PRL-040 (T-PRL P1): the closer of a run prepared or approved it; `params.role` (`PREPARER`, `APPROVER`). */
+    PRL_CLOSER_NOT_INDEPENDENT(422),
+
+    /** BR-PRL-040 (T-PRL P1): the payer of a run prepared, reviewed, approved or closed it; `params.role` (`PREPARER`, `REVIEWER`, `APPROVER`, `CLOSER`). */
+    PRL_PAYER_NOT_INDEPENDENT(422),
+
+    /** BR-PRL-033 (T-PRL P1): the cheques of a payment are not those the run's employees paid by cheque need; `params.employees` (their codes). */
+    PRL_CHEQUES_MISMATCH(422),
+
     /** BR-PRL-031 (slice 20d): the run's entry would hold more lines than an entry may (500); `params.lines`, `params.maximum`. */
     PRL_ENTRY_TOO_LARGE(422),
     ;
@@ -103,10 +112,12 @@ internal enum class PrlPermission(
 ) : PermissionCode {
     APPROVE(PrlPermissions.APPROVE),
     ATTENDANCE(PrlPermissions.ATTENDANCE),
+    CLOSE(PrlPermissions.CLOSE),
     EMPLOYEE(PrlPermissions.EMPLOYEE),
     PAY(PrlPermissions.PAY),
     PREPARE(PrlPermissions.PREPARE),
     READ(PrlPermissions.READ),
+    REVIEW(PrlPermissions.REVIEW),
     SETTINGS(PrlPermissions.SETTINGS),
     VALIDATE(PrlPermissions.VALIDATE),
     VOID(PrlPermissions.VOID),
@@ -115,10 +126,12 @@ internal enum class PrlPermission(
 internal object PrlPermissions {
     const val APPROVE = "payroll.approve"
     const val ATTENDANCE = "payroll.attendance"
+    const val CLOSE = "payroll.close"
     const val EMPLOYEE = "payroll.employee"
     const val PAY = "payroll.pay"
     const val PREPARE = "payroll.prepare"
     const val READ = "payroll.read"
+    const val REVIEW = "payroll.review"
     const val SETTINGS = "payroll.settings"
     const val VALIDATE = "payroll.validate"
     const val VOID = "payroll.void"

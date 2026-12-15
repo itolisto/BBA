@@ -63,7 +63,9 @@ class PayrollDeductionRunApiTest : SaleTestBase() {
                 "customer.read",
             )
         val validator = signedIn(c.tenant, "payroll.validate", "payroll.read")
+        val reviewer = signedIn(c.tenant, "payroll.review", "payroll.read")
         val approver = signedIn(c.tenant, "payroll.approve", "payroll.read")
+        val closer = signedIn(c.tenant, "payroll.close", "payroll.read")
         val voider = signedIn(c.tenant, "payroll.void", "payroll.read")
         val planner = signedIn(c.tenant, "customer.approve", "sale.read")
         val reader = signedIn(c.tenant, "sale.read", "customer.read", "receipt.read")
@@ -112,6 +114,23 @@ class PayrollDeductionRunApiTest : SaleTestBase() {
             body: String? = null,
         ): ResultActions = by.post("$runs/$run/$action", body, mapOf("If-Match" to "\"${hr.get("$runs/$run").read<Int>("$.version")}\""))
 
+        /** [run] sent, reviewed and approved: no entry and no deduction yet. */
+        fun approve(run: String) {
+            act(run, "submit", hr).andExpect(status().isOk)
+            act(run, "review", reviewer).andExpect(status().isOk)
+            act(run, "approve", approver).andExpect(status().isOk)
+        }
+
+        fun close(run: String): ResultActions =
+            closer.post(
+                "$runs/$run/close",
+                null,
+                mapOf(
+                    "If-Match" to "\"${hr.get("$runs/$run").read<Int>("$.version")}\"",
+                    "Idempotency-Key" to UUID.randomUUID().toString(),
+                ),
+            )
+
         fun storeLines(run: String): Long =
             c
                 .query(
@@ -125,7 +144,7 @@ class PayrollDeductionRunApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-SAL-047-03 an approved run deducts the instalment and its void gives the balance back`() {
+    fun `TC-SAL-047-03 a closed run deducts the instalment and its void gives the balance back`() {
         val k = Case()
         val c = k.c
         val period = k.period()
@@ -133,12 +152,17 @@ class PayrollDeductionRunApiTest : SaleTestBase() {
         val instalment = k.total / 5
         assertEquals(instalment, k.storeLines(run), "the instalment is a DESCUENTO_TIENDA line of the run")
         k.hr.get("$runs/$run").andExpect(status().isOk)
-        assertEquals(0L, k.deductions(), "nothing is deducted until the run is approved")
+        assertEquals(0L, k.deductions(), "nothing is deducted until the run is closed")
         assertEquals(k.total, c.balance(k.customer))
         k.act(run, "submit", k.hr).andExpect(status().isOk)
         assertEquals(0L, k.deductions())
         k.hr.get("$runs/$run").andExpect(status().isOk)
+        k.act(run, "review", k.reviewer).andExpect(status().isOk)
         k.act(run, "approve", k.approver).andExpect(status().isOk)
+        // the approval deducts nothing and posts nothing: the close does
+        assertEquals(0L, k.deductions())
+        assertEquals(k.total, c.balance(k.customer))
+        k.close(run).andExpect(status().isOk)
         // the deduction, the balance everywhere and the entry's receivable credit
         assertEquals(1L, k.deductions())
         val left = k.total - instalment
@@ -164,20 +188,24 @@ class PayrollDeductionRunApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-PRL-022-20F a deduction that moved between the run and its approval is refused`() {
+    fun `TC-PRL-049-05 a deduction that moved between the run and its close is refused`() {
         val k = Case()
         val period = k.period()
         val run = k.prepare(period).andExpect(status().isCreated).read<String>("$.id")
-        k.act(run, "submit", k.hr).andExpect(status().isOk)
+        k.approve(run)
         // the plan is lengthened: the instalment due is no longer the one the run holds
         k.planner
             .put("/api/v1/sales/${k.sale}/payroll-plan", """{"instalments":10}""", "\"1\"")
             .andExpect(status().isOk)
         k
-            .act(run, "approve", k.approver)
+            .close(run)
             .andExpect(status().isConflict)
             .andExpect(jsonPath("$.code").value("PRL_DEDUCTION_CHANGED"))
         assertEquals(0L, k.deductions())
+        assertEquals(k.total, k.c.balance(k.customer))
+        assertEquals("APROBADA", k.hr.get("$runs/$run").read<String>("$.status"))
+        // the approved run is voided and prepared again: it has no entry to reverse and nothing to release
+        k.act(run, "void", k.voider, """{"reason":"Plan cambiado"}""").andExpect(status().isOk)
         assertEquals(k.total, k.c.balance(k.customer))
     }
 }
