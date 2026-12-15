@@ -42,7 +42,7 @@ None.
 
 **Error codes:** `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404)
 
-**What a line manager sees (BR-REP-030):** without `budget.read`, `budget.approve` and `budget.prepare`, a user who neither created nor saved the segment and sees it only because it names a business line they manage gets the cells of the lines they manage; `lines` and the list's `lineCount` (UC-REP-032) hold those cells alone. Its creator and its editors see every cell.
+**What a line manager sees (BR-REP-030):** without `budget.read`, `budget.approve` and `budget.prepare`, a user who neither created nor saved the segment and sees it only because it names a business line they manage gets the cells of the lines they manage; `lines` and the list's `lineCount` (UC-REP-032) hold those cells alone. Its creator and its editors see every cell. The `simulation` saved with the segment (UC-REP-035) carries the whole set's cells and amounts, so that reader gets it `null` (V270 T-BUD B4; TC-REP-033-02).
 
 #### Test Cases
 

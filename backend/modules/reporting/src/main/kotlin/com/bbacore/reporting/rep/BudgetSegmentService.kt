@@ -814,15 +814,21 @@ internal class BudgetSegmentService(
                     )
                 },
             rounds = rounds(row),
+            // The parameters of a simulation carry cells and amounts of the whole segment: a reader narrowed to the lines they manage
+            // (UC-REP-033, BR-REP-031) gets none.
             simulation =
-                jdbc
-                    .sql("SELECT simulation::text FROM budget_segment WHERE tenant_id = :tenant AND id = :id")
-                    .param("tenant", tenant)
-                    .param("id", row.id)
-                    .query { rs, _ -> rs.getString(1) }
-                    .list()
-                    .single()
-                    ?.let { budgets.parseJson(it) },
+                if (only != null) {
+                    null
+                } else {
+                    jdbc
+                        .sql("SELECT simulation::text FROM budget_segment WHERE tenant_id = :tenant AND id = :id")
+                        .param("tenant", tenant)
+                        .param("id", row.id)
+                        .query { rs, _ -> rs.getString(1) }
+                        .list()
+                        .single()
+                        ?.let { budgets.parseJson(it) }
+                },
             version = row.version,
         )
     }

@@ -429,6 +429,12 @@ The reviewer is not named, and every rule of payroll (slice 20) carries "the lab
 - **Blocks / if answered otherwise.** Only the alias table changes.
 - **Links.** B-004, UseCase-INT.md.
 
+### T-BUD B3 and B4: calls taken provisionally
+- **Question.** (1) An order's budget hint on the web asks the order line's whole amount while the invoices already posted against it sit in the Real, so the hint counts that part twice (the stored Comprometido does not: it nets the invoiced base once, UC-REP-040 A6): should the hint net it? (2) The even spread leaves its remainder in December (BR-REP-014), V270 leaves it in the first months. (3) A group or an exception replaces the general result from the base; they do not compound. (4) The database allows a stored `simulation` up to 128 KB (jsonb text), the application and the approved list 64 KB. (5) A reader with `budget_availability.read` alone is answered by account, not by exact cell (UC-REP-040 A4).
+- **Provisional, as built.** As each point says.
+- **Blocks / if answered otherwise.** (1) the hint's netting on the order page and the revision dialog; (2) `BudgetSimulator` and TC-REP-045; (3) the same; (4) one CHECK; (5) the narrow reader's scope in `BudgetAvailability`.
+- **Links.** UC-REP-040, UC-REP-045, BR-REP-035, `docs/decisions/lists/v270/T-BUD.md` (B3, B4 "Taken provisionally").
+
 ### T-AR A2: points of the monthly batch left open
 - **Question.** (1) The workbook is rebuilt from the lines and the customers, so a change of an associate's code or name after the emission changes the file: add `employee_code` and `legal_name` to the batch's lines? (2) Settled in the build, no longer a question: the application records its receipts through UC-SAL-009's recorder in its own lock order (the batch first, the bank account within each receipt), so there is no inversion; (3) After one of a batch's receipts is voided the lines return as arrears and the batch's reference stays claimed: how is the money RR.HH. already deposited applied again (a customer's advance, a later batch)? (4) A receipt applies at most 50 invoices: an associate with more gets several receipts.
 - **Provisional, as built.** (1) no copy; (2) UC-SAL-009's order; (3) the lines return as arrears and nothing else is done; (4) several receipts. All in `docs/decisions/register.md`, "T-AR A2 calls".

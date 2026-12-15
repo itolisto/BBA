@@ -10,6 +10,7 @@ import com.bbacore.purchasing.api.BudgetDocumentType
 import com.bbacore.purchasing.api.BudgetDocuments
 import com.bbacore.purchasing.api.InvoicedBase
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
 import java.sql.ResultSet
 import java.util.UUID
@@ -36,8 +37,22 @@ internal class BudgetCommitments(
         val states = if (refs.isEmpty()) emptyMap() else documents.states(refs)
         val orders = refs.filter { it.type == BudgetDocumentType.PURCHASE_ORDER }.map { it.id }
         val invoiced = if (orders.isEmpty()) emptyMap() else documents.invoicedBase(orders)
-        return decide(rows, states, invoiced)
+        // An order's invoiced base is shared by all its pending reservations, so a page or one row still gets its share: the
+        // siblings the caller did not ask for are read too and only the ids asked are answered.
+        val asked = rows.map { it.id }.toSet()
+        val siblings = if (orders.isEmpty()) emptyList() else pendingOn(orders).filter { it.id !in asked }
+        return decide(rows + siblings, states, invoiced).filterKeys { it in asked }
     }
+
+    private fun pendingOn(orders: List<UUID>): List<ReservationRow> =
+        jdbc
+            .sql(
+                "SELECT $COLUMNS FROM budget_reservation r WHERE r.tenant_id = :tenant AND r.document_type = 'PURCHASE_ORDER' " +
+                    "AND r.document_id = ANY(:orders) AND r.status = 'PENDIENTE'",
+            ).param("tenant", TenantContext.require())
+            .param("orders", SqlArrayValue("uuid", *orders.distinct().sorted().toTypedArray()))
+            .query { rs, _ -> row(rs) }
+            .list()
 
     /**
      * What counts in each cell and month of [year] from [fromMonth] to [toMonth] (a cell and month with nothing that counts is not

@@ -37,6 +37,12 @@ internal data class BudgetSimulationCellRequest(
     @field:Schema(nullable = true) val businessLineId: UUID?,
 )
 
+@Schema(description = "UC-REP-045: the rows of an exception's account, by cost centre and business line (the exception's account)")
+internal data class BudgetSimulationExceptionCellRequest(
+    @field:Schema(nullable = true) val costCenterId: UUID?,
+    @field:Schema(nullable = true) val businessLineId: UUID?,
+)
+
 @Schema(description = "UC-REP-045: one row of the base, a cell with its twelve months in cents")
 internal data class BudgetSimulationRowRequest(
     val accountId: UUID,
@@ -67,7 +73,7 @@ internal data class BudgetSimulationExceptionRequest(
     @field:ArraySchema(
         arraySchema = Schema(description = "Cost centre and business line of the rows it covers; absent: every row", nullable = true),
     )
-    val cells: List<BudgetSimulationCellRequest>?,
+    val cells: List<BudgetSimulationExceptionCellRequest>?,
     @field:Schema(allowableValues = ["PERCENT", "FIXED", "PRICE"]) val kind: String,
     @field:Schema(description = "PERCENT: basis points; FIXED: cents", nullable = true) val value: Long?,
     @field:Schema(description = "PRICE: cents per unit", nullable = true) val price: Long?,

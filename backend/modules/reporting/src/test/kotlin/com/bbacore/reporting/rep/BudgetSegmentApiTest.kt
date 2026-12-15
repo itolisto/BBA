@@ -816,6 +816,21 @@ class BudgetSegmentApiTest : BudgetApiBase() {
         )
         val seen = m.client.get("$SEGMENTS/$id").ok()
         assertEquals(listOf(one.toString()), seen.read<List<String>>("$.lines[*].businessLine.id"))
+        // The simulation saved with the segment holds the whole set's parameters: the narrowed manager gets none (BR-REP-031).
+        p.client
+            .put(
+                "$SEGMENTS/$id/lines",
+                "{\"lines\":[${c.cell(SALARIES, one, 2_000)},${c.cell(SALARIES, two, 900)}],\"simulation\":{\"year\":2027}}",
+                etag(c.segmentVersion(id)),
+            ).ok()
+        assertEquals(
+            2027,
+            p.client
+                .get("$SEGMENTS/$id")
+                .ok()
+                .read<Int>("$.simulation.year"),
+        )
+        assertNull(m.client.get("$SEGMENTS/$id").ok().read<Any?>("$.simulation"))
         assertEquals(
             1,
             m.client

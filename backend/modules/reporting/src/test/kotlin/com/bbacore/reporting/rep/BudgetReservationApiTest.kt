@@ -811,6 +811,27 @@ class BudgetReservationApiTest : BudgetApiBase() {
         assertEquals(0L, u.available(11, cellOf(expense)).item().num("committed"))
     }
 
+    @Test
+    fun `TC-REP-042-03 two reservations on one order share its invoiced base once, whichever page the list shows`() {
+        val c = company()
+        val expense = c.accounts.getValue(Purchases.EXPENSE)
+        BudgetSeed.approvedCells(c.tenant, 2026, mapOf(BudgetSeed.Cell(expense) to BudgetSeed.flat(1_000_000)))
+        val u = signedIn(c.tenant, "budget.read", "budget_reservation.create", "budget_availability.read")
+        val order = c.approvedOrder(units = 2, price = 11_200)
+        val document = "PURCHASE_ORDER" to UUID.fromString(order)
+        u.reserved(body(expense, month = 11, amount = 20_000, reference = "OC-1", document = document))
+        u.reserved(body(expense, month = 11, amount = 30_000, reference = "OC-2", document = document))
+        c.billing(order, 11_200, "2026-11-10")
+        // The invoice moved 10 000 to the Real: it comes off the older reservation only, once.
+        val all = u.get(RESERVATIONS).read<List<Map<String, Any?>>>("$.items").associate { it["reference"] to it.num("counted") }
+        assertEquals(mapOf<Any?, Long>("OC-1" to 10_000L, "OC-2" to 30_000L), all)
+        // The page of the newer reservation alone (the list's newest first) answers the same figure.
+        val page = u.get("$RESERVATIONS?size=1").read<List<Map<String, Any?>>>("$.items")
+        assertEquals(listOf("OC-2"), page.map { it["reference"] })
+        assertEquals(30_000L, page.single().num("counted"))
+        assertEquals(40_000L, u.available(11, cellOf(expense)).item().num("committed"))
+    }
+
     // ---- what counts, as a rule ---------------------------------------------------------------------------------------------------
 
     private fun row(

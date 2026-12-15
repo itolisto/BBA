@@ -201,5 +201,22 @@ class BudgetBaseApiTest : BudgetApiBase() {
             .get(base, "businessLineId" to "none")
             .andExpect(status().isForbidden)
             .andExpect(jsonPath("$.code").value("REP_BUDGET_LINE_NOT_MANAGED"))
+        // A manager of one line is answered nothing of the "Sin asignar" cells the year's actual has, whereas a preparer sees them.
+        c.post("2025-01-15", CASH, SALES, 100_000)
+        val line = TestDimensions.businessLine(c.tenant, "01")
+        val mine = c.person("budget_segment.prepare")
+        c.owner(
+            "INSERT INTO budget_line_manager (tenant_id, business_line_id, user_id, created_by) " +
+                "VALUES ('${c.tenant}', '$line', '${mine.id}', '${mine.id}')",
+        )
+        mine.client
+            .get(base)
+            .ok()
+            .andExpect(jsonPath("$.items.length()").value(0))
+        c.person("budget.prepare")
+            .client
+            .get(base)
+            .ok()
+            .andExpect(jsonPath("$.items.length()").value(1))
     }
 }
