@@ -283,7 +283,7 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(page).toHaveURL(/\/socios\/clientes/);
   });
 
-  test('ADR-0028 Presupuestos holds two headings, its two built screens and six "Próximamente" entries for ADMIN', async ({ page }) => {
+  test('ADR-0028 Presupuestos holds two headings, its three built screens and five "Próximamente" entries for ADMIN', async ({ page }) => {
     await signIn(page, USERS.admin);
     await head(page, 'budgets').click();
     const budgets = panel(page, 'budgets');
@@ -302,13 +302,15 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
       'budget-reservations',
       'budget-execution'
     ]);
-    await expect(budgets.locator('[data-soon]')).toHaveCount(6);
+    // T-BUD B1 built "Control presupuestario" (`budget-control`), which took its slot.
+    await expect(budgets.locator('[data-soon]')).toHaveCount(5);
+    await expect(budgets.locator('[data-menu="budget-control"]')).toBeVisible();
     // A "Próximamente" entry is greyed, no link and not focusable.
     const soon = budgets.locator('[data-soon="budget-simulation"]');
     await expect(soon).toHaveAttribute('aria-disabled', 'true');
     await expect(soon).not.toHaveAttribute('href', /.*/);
     await expect(soon).toContainText('Próximamente');
-    // The two built entries moved out of Reportería, which no longer lists them.
+    // The built entries moved out of Reportería, which no longer lists them.
     await budgets.locator('[data-menu="budgets"]').click();
     await expect(page).toHaveURL(/\/reportes\/presupuestos/);
     await expect(head(page, 'budgets')).toHaveAttribute('data-current', '');

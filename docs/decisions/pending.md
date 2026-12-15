@@ -29,11 +29,11 @@ Total 77. The accountant's minor cards, each with its option already built, are 
 - **Blocks / if answered otherwise.** A reopened row needs a rule revision and the code that follows; nothing else waits.
 - **Links.** Conflicts #6, #18, #19, #20, #21, #22; B-024.
 
-### ADR-0029 open point 4: the index for the budget's actual
-- **Question.** Only if T-BUD's `ReportPlanTest` measurement of the year by account × centre × line × month fails the 60 ms budget: should the parked `journal_entry_line_result_idx` (with `closing`) be applied? It would reverse ADR-0015's follow-up of 2026-11-30 ("no `journal_entry_line_result_idx`").
-- **Options.** (a) apply it; (b) accept the slower year read, as on 2026-11-30. Claude recommends deciding on the measured figures.
-- **Provisional, as built.** Nothing is built; ADR-0029 was accepted on 2026-12-14 with this point open.
-- **Blocks / if answered otherwise.** Nothing until T-BUD measures.
+### ADR-0029 open point 4: the speed of the budget's actual
+- **Question.** T-BUD's B1 measured it on 2026-12-14 (`ReportPlanTest`, 720 000 lines over three years; `backend/usecase/UseCase-REP.md`, "Measured 2026-12-14"): the year by account × centre × line × month takes a median of 268 ms against the 60 ms budget, and 160 ms with the parked `journal_entry_line_result_idx` (created in the test only); the groups, the alerts and one account about 235 ms, the two years' history 451 ms. The cost is F1's shared reader (`DimensionActuals`): a scan of the tenant's lines and a sort spilled to disk. The index alone does not reach 60 ms. What should be done: a faster query, an index, a stored balance by dimension (which would reverse ADR-0015's follow-up of 2026-11-30 and ADR-0029's "the actual comes from journal lines", so a new ADR), or accept the slower reads?
+- **Options.** To be put with a researcher's ranked analysis (requested 2026-12-14). Claude recommends deciding on that analysis.
+- **Provisional, as built.** No index; `ReportPlanTest` holds the budget reads to the 1 000 ms ceiling of the other recorded reads (`PLAN_CEILING_MS`) instead of 60 ms, until the user decides.
+- **Blocks / if answered otherwise.** Nothing blocks; a stored balance would be its own slice and ADR.
 - **Links.** ADR-0029, ADR-0015, `backend/usecase/UseCase-REP.md` "Volume plan".
 
 ### ADR-0017 amendment 9: the `THIRD_PARTY` approval subject

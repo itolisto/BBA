@@ -37,7 +37,7 @@ One deployable, about 20 Gradle modules (decision and reasons: ADR-0013). Module
 
 base = kernel, platform, audit, auth.
 
-The architecture test reads this table (`app`, `ModuleDependencyTest`), so the third column holds only module names and three words: `nothing`, `base` (the line above) and `all` (every module except `test-support`). Notes on the table: `sales` depends on `payroll` for billed hours (`VerifiedHours`, UC-BIL); `reporting` only reads the modules below it, and writes only its own budget tables (`budget_version`, `budget_line`), which feed no posting.
+The architecture test reads this table (`app`, `ModuleDependencyTest`), so the third column holds only module names and three words: `nothing`, `base` (the line above) and `all` (every module except `test-support`). Notes on the table: `sales` depends on `payroll` for billed hours (`VerifiedHours`, UC-BIL); `reporting` only reads the modules below it, and writes only its own budget tables (`budget_version`, `budget_line`, `budget_warning_threshold`), which feed no posting.
 
 - **Dependencies point down only**, declared `implementation`, never `api`, and only the edges in the table. A new edge is a change to this table first.
 - **Public surface is the `api` package** of a module (interfaces, commands, read models, events). Every other declaration is `internal`: entities, repositories, services, controllers. Never import another module's repository or entity.

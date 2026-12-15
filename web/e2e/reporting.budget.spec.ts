@@ -9,7 +9,7 @@ import {
   setBudgetable,
   versionsOf
 } from './support/budgets';
-import { accountByCode } from './support/api';
+import { accountByCode, headers } from './support/api';
 import { menuIds } from './support/menu';
 import { confirmDialog, pick } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
@@ -205,5 +205,64 @@ test('TC-COA-003-11 the annual budget on the card', async ({ page, browser }) =>
   } finally {
     await reader.context().close();
     await freeYear(browser, CURRENT_YEAR);
+  }
+});
+
+// UC-REP-029, UC-REP-030 (V270 T-BUD B1): the year's warning threshold. The history is append-only (BR-REP-029), so the specs work a year
+// five ahead, nothing else reads it, and the second sets 80 again at its end.
+const THRESHOLD_YEAR = CURRENT_YEAR + 4;
+const CONTROL = `/reportes/control-presupuestario?anio=${THRESHOLD_YEAR}`;
+
+interface YearJson {
+  threshold: { percent: number; default: boolean };
+  history: { percent: number }[];
+}
+
+async function yearOf(page: Page): Promise<YearJson> {
+  return (await (await page.request.get(`/api/v1/budget-years/${THRESHOLD_YEAR}`)).json()) as YearJson;
+}
+
+test('TC-REP-029-03 the threshold on screen', async ({ page, browser }) => {
+  await signIn(page, USERS.finance);
+  expect(await menuIds(page)).toContain('budget-control');
+  await page.goto(CONTROL);
+  await expect(page.getByRole('heading', { name: 'Control presupuestario', level: 1 })).toBeVisible();
+  const stored = await yearOf(page);
+  await expect(page.getByTestId('threshold')).toContainText(`alerta desde el ${stored.threshold.percent} %`);
+  await expect(page.getByTestId('threshold-change')).toHaveCount(stored.history.length);
+  await expect(page.getByTestId('threshold-input')).toBeVisible();
+
+  const reader = await (await browser.newContext()).newPage();
+  try {
+    await signIn(reader, USERS.contador);
+    await reader.goto(CONTROL);
+    await expect(reader.getByTestId('threshold')).toContainText(`alerta desde el ${stored.threshold.percent} %`);
+    await expect(reader.getByTestId('threshold-input')).toHaveCount(0);
+  } finally {
+    await reader.context().close();
+  }
+});
+
+test('TC-REP-030-05 set the threshold on screen', async ({ page }) => {
+  await signIn(page, USERS.finance);
+  await page.goto(CONTROL);
+  const before = (await yearOf(page)).threshold.percent;
+  const target = before === 85 ? 86 : 85;
+  try {
+    await page.getByTestId('threshold-input').getByRole('textbox').fill(String(target));
+    await page.getByTestId('threshold-save').click();
+    await expect(page.getByText(`Se guardó el umbral del ${THRESHOLD_YEAR}: ${target} %.`)).toBeVisible();
+    await expect(page.getByTestId('threshold')).toContainText(`alerta desde el ${target} %`);
+    await expect(page.getByTestId('threshold-change').first()).toContainText(`${target} %`);
+    // A value outside 1 to 100 is refused on screen: nothing is sent.
+    await page.getByTestId('threshold-input').getByRole('textbox').fill('101');
+    await expect(page.getByTestId('threshold-save').getByRole('button')).toBeDisabled();
+  } finally {
+    if ((await yearOf(page)).threshold.percent !== 80) {
+      await page.request.put(`/api/v1/budget-years/${THRESHOLD_YEAR}/threshold`, {
+        data: { percent: 80 },
+        headers: await headers(page)
+      });
+    }
   }
 });

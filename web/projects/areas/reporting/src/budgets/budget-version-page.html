@@ -112,6 +112,8 @@
             <thead>
               <tr>
                 <th scope="col" class="col-account">{{ 'reporting.common.account' | translate }}</th>
+                <th scope="col" class="col-dim">{{ 'reporting.budgetPage.costCenter' | translate }}</th>
+                <th scope="col" class="col-dim">{{ 'reporting.budgetPage.businessLine' | translate }}</th>
                 <th scope="col" class="num">{{ 'reporting.budgetPage.annual' | translate }}</th>
                 @for (month of months; track month) {
                   <th scope="col" class="num" [attr.data-closed]="locked().has(month)">
@@ -130,20 +132,22 @@
             @for (group of sections(); track group.section) {
               <tbody>
                 <tr class="section">
-                  <th scope="rowgroup" [attr.colspan]="14 + (showOriginal() ? 1 : 0)">
+                  <th scope="rowgroup" [attr.colspan]="16 + (showOriginal() ? 1 : 0)">
                     {{ 'reporting.budgetSection.' + group.section | translate }}
                   </th>
                 </tr>
-                @for (row of group.lines; track row.accountId) {
+                @for (row of group.lines; track row.key) {
                   <tr
                     data-testid="budget-line"
                     [attr.data-account]="row.code"
-                    [attr.data-marked]="problems().has(row.accountId)"
-                    [class.marked]="problems().has(row.accountId)"
+                    [attr.data-cost-center]="row.costCenter?.code ?? ''"
+                    [attr.data-business-line]="row.businessLine?.code ?? ''"
+                    [attr.data-marked]="problems().has(row.key)"
+                    [class.marked]="problems().has(row.key)"
                   >
                     <th scope="row" class="account">
                       <span class="mono">{{ row.code }}</span> {{ row.name }}
-                      @if (problems().get(row.accountId); as problem) {
+                      @if (problems().get(row.key); as problem) {
                         <span class="line-error" data-testid="line-problem">
                           <mat-icon aria-hidden="true">error</mat-icon>{{ problem.key | translate: problem.params }}
                         </span>
@@ -170,12 +174,25 @@
                         </span>
                       }
                     </th>
+                    <td class="dim" data-testid="line-cost-center">
+                      {{
+                        row.costCenter ? row.costCenter.code + ' · ' + row.costCenter.name : ('reporting.budgetPage.unassigned' | translate)
+                      }}
+                    </td>
+                    <td class="dim" data-testid="line-business-line">
+                      {{
+                        row.businessLine
+                          ? row.businessLine.code + ' · ' + row.businessLine.name
+                          : ('reporting.budgetPage.unassigned' | translate)
+                      }}
+                    </td>
                     @if (editable()) {
                       <td class="cell">
                         <bba-money-input
                           data-testid="line-annual"
                           [label]="'reporting.budgetPage.annual' | translate"
                           [ariaLabel]="'reporting.budgetPage.annualOf' | translate: { code: row.code }"
+                          [allowNegative]="true"
                           [control]="row.annual"
                         />
                       </td>
@@ -191,6 +208,7 @@
                                 'reporting.budgetPage.monthOf'
                                   | translate: { month: ('reporting.month.' + month | translate), code: row.code }
                               "
+                              [allowNegative]="true"
                               [control]="row.months[month - 1]"
                             />
                           }
@@ -208,7 +226,7 @@
                   </tr>
                 }
                 <tr class="total" data-testid="section-total" [attr.data-section]="group.section">
-                  <th scope="row">{{ 'reporting.budgetPage.sectionTotal' | translate }}</th>
+                  <th scope="row" colspan="3">{{ 'reporting.budgetPage.sectionTotal' | translate }}</th>
                   <td class="num amount">{{ money(group.totals.annual) }}</td>
                   @for (month of months; track month) {
                     <td class="num amount">{{ money(group.totals.months[month - 1]) }}</td>
@@ -235,6 +253,22 @@
               (accountsLoaded() && addOptions().length === 0 ? 'reporting.budgetPage.noAccounts' : 'reporting.budgetPage.accountHint')
                 | translate
             "
+          />
+          <bba-select
+            class="add-dim"
+            data-testid="add-cost-center"
+            [label]="'reporting.budgetPage.costCenter' | translate"
+            [control]="addCenter"
+            [options]="centerOptions()"
+            [emptyLabel]="'reporting.budgetPage.unassigned' | translate"
+          />
+          <bba-select
+            class="add-dim"
+            data-testid="add-business-line"
+            [label]="'reporting.budgetPage.businessLine' | translate"
+            [control]="addLine"
+            [options]="lineOptions()"
+            [emptyLabel]="'reporting.budgetPage.unassigned' | translate"
           />
           <bba-button
             variant="outlined"

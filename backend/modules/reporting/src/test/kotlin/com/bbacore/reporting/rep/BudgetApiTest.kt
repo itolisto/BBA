@@ -233,12 +233,19 @@ class BudgetApiTest : BudgetApiBase() {
     fun `TC-REP-012-05 the year`() {
         val c = Company()
         val u = c.person("budget.prepare")
-        listOf(2025, 2028).forEach { year ->
+        // V270 R-31: from the current year -3 to +5 (2023 to 2031 with the clock in 2026).
+        listOf(2022, 2032).forEach { year ->
             u.client
                 .create(year)
                 .andExpect(status().isUnprocessableContent)
                 .andExpect(jsonPath("$.code").value("REP_BUDGET_YEAR_INVALID"))
                 .andExpect(jsonPath("$.params.year").value(year))
+                .andExpect(jsonPath("$.params.min").value(2023))
+                .andExpect(jsonPath("$.params.max").value(2031))
+        }
+        listOf(2023, 2025, 2027, 2031).forEach { year ->
+            val version = created(u.client.create(year)).read<String>("$.id").let { UUID.fromString(it) }
+            u.client.discard(version, c.version(version)).ok()
         }
         u.client
             .create(2027)
@@ -337,7 +344,7 @@ class BudgetApiTest : BudgetApiBase() {
         )
         val id = c.draft(u, SALES to 12_000)
         val notBudgetable = "612010102"
-        val refusals = listOf(GROUP to "NOT_POSTING", notBudgetable to "NOT_BUDGETABLE", OTHER_INCOME to "INACTIVE", CASH to "FAMILY")
+        val refusals = listOf(GROUP to "NOT_POSTING", notBudgetable to "NOT_BUDGETABLE", OTHER_INCOME to "INACTIVE")
         refusals.forEach { (code, reason) ->
             u.client
                 .put(linesPath(id), "{\"lines\":[${c.line(SALES, 12_000)},${c.line(code, 1_200)}]}", etag(c.version(id)))
@@ -351,6 +358,8 @@ class BudgetApiTest : BudgetApiBase() {
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.fieldErrors[0].field").value("lines[0].accountId"))
             .andExpect(jsonPath("$.fieldErrors[0].code").value("REFERENCE_NOT_FOUND"))
+        // Families 1 to 6 (V270 R-26): a budgetable asset account saves.
+        u.client.put(linesPath(id), "{\"lines\":[${c.line(SALES, 12_000)},${c.line(CASH, 1_200)}]}", etag(c.version(id))).ok()
         // A line the draft already carries keeps its account made inactive and not budgetable since (BR-REP-014).
         c.owner("UPDATE account SET budgetable = false, status = 'INACTIVE' WHERE code = '$SALES'")
         u.client.put(linesPath(id), "{\"lines\":[${c.line(SALES, 24_000)}]}", etag(c.version(id))).ok()
@@ -371,9 +380,11 @@ class BudgetApiTest : BudgetApiBase() {
             .andExpect(jsonPath("$.params.annual").value(1_201))
             .andExpect(jsonPath("$.params.sum").value(1_200))
         listOf(
-            c.line(SALES, 0) to ("lines[0].annual" to "OUT_OF_RANGE"),
-            c.line(SALES, 1_100, listOf(-100L) + List(11) { 110L }) to ("lines[0].months[0]" to "OUT_OF_RANGE"),
+            c.line(SALES, 400_000_000_000L) to ("lines[0].annual" to "OUT_OF_RANGE"),
+            c.line(SALES, 360_000_000_000L - 1) to ("lines[0].annual" to "OUT_OF_RANGE"),
+            c.line(SALES, 1_100, listOf(30_000_000_001L) + List(11) { 0L }) to ("lines[0].months[0]" to "OUT_OF_RANGE"),
             c.line(SALES, 1_100, eleven) to ("lines[0].months" to "INVALID_FORMAT"),
+            "{\"accountId\":\"${c.account(SALES)}\"}" to ("lines[0].months" to "REQUIRED"),
         ).forEach { (line, error) ->
             u.client
                 .put(linesPath(id), "{\"lines\":[$line]}", etag(v))
@@ -382,26 +393,34 @@ class BudgetApiTest : BudgetApiBase() {
                 .andExpect(jsonPath("$.fieldErrors[0].field").value(error.first))
                 .andExpect(jsonPath("$.fieldErrors[0].code").value(error.second))
         }
+        // Negative months and an annual amount are saved (V270 R-27), the annual their sum.
         u.client
-            .put(linesPath(id), "{\"lines\":[${c.line(SALES, 100)},${c.line(SALES, 200)}]}", etag(v))
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.fieldErrors[0].field").value("lines[1].accountId"))
-            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_UNIQUE"))
+            .put(
+                linesPath(id),
+                "{\"lines\":[${c.line(SALES, -1_200)},${c.line(SALES, 1_100, listOf(-100L) + List(11) { 110L })}]}",
+                etag(v),
+            ).andExpect(status().isUnprocessableContent)
+            .andExpect(jsonPath("$.code").value("REP_BUDGET_CELL_DUPLICATE"))
+            .andExpect(jsonPath("$.params.accountId").value(c.account(SALES).toString()))
+        u.client
+            .put(linesPath(id), "{\"lines\":[${c.line(SALES, -1_200)}]}", etag(v))
+            .ok()
+        val saved = c.version(id)
         val many =
-            (0..1000).joinToString(
+            (0..2000).joinToString(
                 prefix = "{\"lines\":[",
                 postfix = "]}",
             ) { "{\"accountId\":\"${UUID.randomUUID()}\",\"annual\":1}" }
         u.client
-            .put(linesPath(id), many, etag(v))
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.fieldErrors[0].field").value("lines"))
-            .andExpect(jsonPath("$.fieldErrors[0].code").value("OUT_OF_RANGE"))
+            .put(linesPath(id), many, etag(c.version(id)))
+            .andExpect(status().isUnprocessableContent)
+            .andExpect(jsonPath("$.code").value("REP_BUDGET_TOO_MANY_LINES"))
+            .andExpect(jsonPath("$.params.max").value(2000))
         u.client
-            .put(linesPath(id), "{\"lines\":[${c.line(SALES, 100)}],\"x\":1}", etag(v))
+            .put(linesPath(id), "{\"lines\":[${c.line(SALES, 100)}],\"x\":1}", etag(c.version(id)))
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.fieldErrors[0].code").value("UNKNOWN_FIELD"))
-        assertEquals(v, c.version(id), "nothing saved")
+        assertEquals(saved, c.version(id), "nothing saved by the refused bodies")
     }
 
     @Test

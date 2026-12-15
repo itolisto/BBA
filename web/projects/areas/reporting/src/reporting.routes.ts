@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { requirePermission } from '@bba/core';
 import { BalanceSheetPage } from './balance-sheet/balance-sheet-page';
+import { BudgetControlPage } from './budgets/budget-control-page';
 import { BudgetExecutionPage } from './budget-execution/budget-execution-page';
 import { BudgetVersionPage } from './budgets/budget-version-page';
 import { BudgetsPage } from './budgets/budgets-page';
@@ -43,8 +44,12 @@ export const REPORTING_ROUTES: Routes = [
   // UC-REP-010, UC-REP-011 (slice 18c): a year's budget versions and one version.
   { path: 'presupuestos', component: BudgetsPage, canActivate: canReadBudget },
   { path: 'presupuestos/:id', component: BudgetVersionPage, canActivate: canReadBudget },
+  // UC-REP-029, UC-REP-030 (V270 T-BUD B1): the year's warning threshold and its history.
+  { path: 'control-presupuestario', component: BudgetControlPage, canActivate: canReadBudget },
   // UC-REP-016 (slice 18d): the budget against the books, for whoever reads both (the actual is the books', decision 3).
-  { path: 'presupuesto-y-ejecucion', component: BudgetExecutionPage, canActivate: [...canReadBudget, ...canRead] },
+  // V270 T-BUD B1: "Ejecución y alertas"; the 18d address keeps working, with its query.
+  { path: 'ejecucion-y-alertas', component: BudgetExecutionPage, canActivate: [...canReadBudget, ...canRead] },
+  { path: 'presupuesto-y-ejecucion', redirectTo: 'ejecucion-y-alertas' },
   // UC-INV-037..039 (slice 17-rest): the purchase reports, each behind both codes its endpoint checks (BR-APR-005).
   {
     path: 'compras/reabastecimiento',

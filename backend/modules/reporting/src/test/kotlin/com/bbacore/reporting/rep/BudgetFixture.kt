@@ -12,7 +12,7 @@ import java.util.UUID
 
 /**
  * The budget's tests (slice 18c, UC-REP-010..015, UC-REP-023, UC-REP-024). The clock is fixed in 2026 (`America/Guatemala`), so the
- * years a version may be created for are 2026 and 2027 (BR-REP-015).
+ * years a version may be created for are 2023 to 2031 (BR-REP-015, V270 R-31).
  */
 abstract class BudgetApiBase : AbstractApiTest() {
     @BeforeEach
@@ -101,14 +101,14 @@ abstract class BudgetApiBase : AbstractApiTest() {
             )
 
         /**
-         * A version of the past year 2025 by [who], written as the owner (the application creates only 2026 and 2027): its guard
-         * lets it in, so it stands for a draft whose year has passed.
+         * A version of 2022 by [who], written as the owner (the application creates only 2023 to 2031): its guard lets it in, so it
+         * stands for a draft of a year the range has left.
          */
         fun pastDraft(who: Person): UUID {
             val id = UUID.randomUUID()
             owner(
                 "INSERT INTO budget_version (id, tenant_id, fiscal_year, number, created_by) " +
-                    "VALUES ('$id', '$tenant', 2025, (SELECT coalesce(max(number), 0) + 1 FROM budget_version WHERE fiscal_year = 2025), " +
+                    "VALUES ('$id', '$tenant', 2022, (SELECT coalesce(max(number), 0) + 1 FROM budget_version WHERE fiscal_year = 2022), " +
                     "'${who.id}')",
             )
             return id

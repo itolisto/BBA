@@ -3323,16 +3323,23 @@
         "type" : "object"
       },
       "BudgetAccountInForce" : {
-        "description" : "UC-REP-010: one account's annual amount and months in the version in force",
+        "description" : "UC-REP-010: one account's amount in the version in force: the sum of its cells, and each cell",
         "properties" : {
           "annual" : {
-            "description" : "Cents",
+            "description" : "Cents, the sum of the cells",
             "format" : "int64",
             "type" : "integer"
           },
+          "cells" : {
+            "description" : "The account's cells by cost centre and business line code, \"Sin asignar\" last",
+            "items" : {
+              "$ref" : "#/components/schemas/BudgetCellInForce"
+            },
+            "type" : "array"
+          },
           "months" : {
             "items" : {
-              "description" : "Cents, January to December",
+              "description" : "Cents, January to December, the sum of the cells",
               "format" : "int64",
               "type" : "integer"
             },
@@ -3345,7 +3352,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "annual", "months", "versionNumber" ],
+        "required" : [ "annual", "cells", "months", "versionNumber" ],
         "type" : "object"
       },
       "BudgetAccountOriginal" : {
@@ -3364,15 +3371,64 @@
         "required" : [ "annual", "versionNumber" ],
         "type" : "object"
       },
+      "BudgetCellInForce" : {
+        "description" : "UC-REP-010: one cell of an account in the version in force",
+        "properties" : {
+          "annual" : {
+            "description" : "Cents, the sum of the months",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "months" : {
+            "items" : {
+              "description" : "Cents, January to December",
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "maxItems" : 12,
+            "minItems" : 12,
+            "type" : "array"
+          }
+        },
+        "required" : [ "annual", "months" ],
+        "type" : "object"
+      },
+      "BudgetDimensionRef" : {
+        "description" : "A cost centre or a business line named by id, code and name",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
       "BudgetExecutionAccount" : {
         "description" : "UC-REP-016: a row's account",
         "properties" : {
           "code" : {
             "type" : "string"
-          },
-          "creditSide" : {
-            "description" : "The account's own direction (BR-FIN-004): true on the credit side, false on the debit side (a contra account, a cost, an expense, a financial expense); its figures are in this direction",
-            "type" : "boolean"
           },
           "id" : {
             "format" : "uuid",
@@ -3386,77 +3442,41 @@
             "type" : "string"
           }
         },
-        "required" : [ "code", "creditSide", "id", "name", "status" ],
+        "required" : [ "code", "id", "name", "status" ],
         "type" : "object"
       },
-      "BudgetExecutionFigure" : {
-        "description" : "UC-REP-016: one figure of the budget against the actual, in cents in its row's direction (BR-REP-020)",
+      "BudgetExecutionGroup" : {
+        "description" : "UC-REP-016: a group of BR-REP-028 with its figures in the group's direction",
         "properties" : {
-          "actual" : {
-            "description" : "The books' movement, from the stored balances",
-            "format" : "int64",
+          "cellCount" : {
+            "description" : "How many cells of the group are in the answer",
+            "format" : "int32",
             "type" : "integer"
           },
-          "budget" : {
-            "description" : "The version in force's amount; 0 without one",
-            "format" : "int64",
-            "type" : "integer"
+          "creditSide" : {
+            "type" : "boolean"
           },
-          "favourable" : {
-            "description" : "Null on a \"Sin presupuesto\" row and while the year has no approved version",
-            "type" : [ "boolean", "null" ]
+          "figures" : {
+            "$ref" : "#/components/schemas/BudgetFigures"
           },
-          "original" : {
-            "description" : "The original version's amount; null when the version in force is the original or there is none",
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "variation" : {
-            "description" : "actual - budget",
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "variationBp" : {
-            "description" : "variation in basis points of |budget|, half away from zero; null when budget is 0",
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          }
-        },
-        "required" : [ "actual", "budget", "variation" ],
-        "type" : "object"
-      },
-      "BudgetExecutionMonth" : {
-        "description" : "UC-REP-016: a month's figure",
-        "properties" : {
-          "actual" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "budget" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "favourable" : {
-            "type" : [ "boolean", "null" ]
-          },
-          "month" : {
-            "description" : "YYYY-MM",
+          "key" : {
+            "enum" : [ "NET_SALES", "COST_OF_SALES", "OPERATING_EXPENSES", "OTHER_INCOME", "FINANCIAL_ITEMS", "ASSET", "LIABILITY", "EQUITY" ],
             "type" : "string"
           },
           "original" : {
+            "description" : "The original version's amount of the range; null when there is no separate original",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
-          "variation" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "variationBp" : {
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
+          "previous" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetPrevious"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
-        "required" : [ "actual", "budget", "month", "variation" ],
+        "required" : [ "cellCount", "creditSide", "figures", "key" ],
         "type" : "object"
       },
       "BudgetExecutionResponse" : {
@@ -3465,6 +3485,16 @@
           "fromMonth" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "groups" : {
+            "description" : "Every view answers its groups",
+            "items" : {
+              "$ref" : "#/components/schemas/BudgetExecutionGroup"
+            },
+            "type" : "array"
+          },
+          "metrics" : {
+            "$ref" : "#/components/schemas/BudgetMetrics"
           },
           "original" : {
             "oneOf" : [ {
@@ -3484,11 +3514,17 @@
               "type" : "null"
             } ]
           },
-          "sections" : {
+          "rows" : {
+            "description" : "Empty in the view GROUPS",
             "items" : {
-              "$ref" : "#/components/schemas/BudgetExecutionSection"
+              "$ref" : "#/components/schemas/BudgetExecutionRow"
             },
             "type" : "array"
+          },
+          "thresholdPercent" : {
+            "description" : "The year's warning threshold (BR-REP-029)",
+            "format" : "int32",
+            "type" : "integer"
           },
           "toMonth" : {
             "format" : "int32",
@@ -3501,77 +3537,82 @@
               "type" : "null"
             } ]
           },
+          "view" : {
+            "enum" : [ "GROUPS", "CELLS", "ALERTS", "HISTORY" ],
+            "type" : "string"
+          },
           "year" : {
             "format" : "int32",
             "type" : "integer"
           }
         },
-        "required" : [ "fromMonth", "preliminary", "sections", "toMonth", "year" ],
+        "required" : [ "fromMonth", "groups", "metrics", "preliminary", "rows", "thresholdPercent", "toMonth", "view", "year" ],
         "type" : "object"
       },
       "BudgetExecutionResult" : {
-        "description" : "UC-REP-016: RESULT_BEFORE_TAX month by month and over the range",
+        "description" : "UC-REP-016: RESULT_BEFORE_TAX of the budget and of the books over the range (the five income statement groups)",
         "properties" : {
-          "months" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetExecutionMonth"
-            },
-            "type" : "array"
+          "actual" : {
+            "format" : "int64",
+            "type" : "integer"
           },
-          "range" : {
-            "$ref" : "#/components/schemas/BudgetExecutionFigure"
+          "authorized" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         },
-        "required" : [ "months", "range" ],
+        "required" : [ "actual", "authorized" ],
         "type" : "object"
       },
       "BudgetExecutionRow" : {
-        "description" : "UC-REP-016: an account's row, or \"Sin presupuesto\" when `account` is null",
+        "description" : "UC-REP-016: one cell (account x cost centre x business line), or one cell and month in the view ALERTS",
         "properties" : {
           "account" : {
+            "$ref" : "#/components/schemas/BudgetExecutionAccount"
+          },
+          "businessLine" : {
             "oneOf" : [ {
-              "$ref" : "#/components/schemas/BudgetExecutionAccount"
+              "$ref" : "#/components/schemas/BudgetDimensionRef"
             }, {
               "type" : "null"
             } ]
           },
-          "months" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetExecutionMonth"
-            },
-            "type" : "array"
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
           },
-          "range" : {
-            "$ref" : "#/components/schemas/BudgetExecutionFigure"
-          }
-        },
-        "required" : [ "months", "range" ],
-        "type" : "object"
-      },
-      "BudgetExecutionSection" : {
-        "description" : "UC-REP-016: a section of BR-FIN-004 with its rows and its figures",
-        "properties" : {
-          "key" : {
-            "enum" : [ "NET_SALES", "COST_OF_SALES", "OPERATING_EXPENSES", "OTHER_INCOME", "FINANCIAL_ITEMS" ],
+          "creditSide" : {
+            "description" : "The account's own direction (BR-REP-014)",
+            "type" : "boolean"
+          },
+          "figures" : {
+            "$ref" : "#/components/schemas/BudgetFigures"
+          },
+          "group" : {
             "type" : "string"
           },
-          "months" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetExecutionMonth"
-            },
-            "type" : "array"
+          "month" : {
+            "description" : "1..12, only in the view ALERTS",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
           },
-          "range" : {
-            "$ref" : "#/components/schemas/BudgetExecutionFigure"
+          "original" : {
+            "description" : "The original version's amount of the range; null when there is no separate original",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           },
-          "rows" : {
-            "items" : {
-              "$ref" : "#/components/schemas/BudgetExecutionRow"
-            },
-            "type" : "array"
+          "previous" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetPrevious"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
-        "required" : [ "key", "months", "range", "rows" ],
+        "required" : [ "account", "creditSide", "figures", "group" ],
         "type" : "object"
       },
       "BudgetExecutionVersion" : {
@@ -3592,6 +3633,43 @@
           }
         },
         "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "BudgetFigures" : {
+        "description" : "UC-REP-016: Autorizado, Real, Comprometido and Disponible of a cell, a group or the whole, in cents (BR-REP-028)",
+        "properties" : {
+          "actual" : {
+            "description" : "The books' movement in the account's own direction, closing lines apart (BR-REP-020)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "authorized" : {
+            "description" : "The amount in force",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "available" : {
+            "description" : "authorized - actual - committed",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "committed" : {
+            "description" : "The open reservations (slice B3); 0 until they exist",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "state" : {
+            "description" : "BR-REP-028; null on the credit side",
+            "enum" : [ "SIN_PRESUPUESTO", "SOBREGIRADO", "SIN_ASIGNACION", "AGOTADO", "ALERTA", "DISPONIBLE" ],
+            "type" : [ "string", "null" ]
+          },
+          "usedBp" : {
+            "description" : "(actual + committed) in basis points of authorized, half away from zero; null when authorized is 0 or below",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "actual", "authorized", "available", "committed" ],
         "type" : "object"
       },
       "BudgetInForceRef" : {
@@ -3624,8 +3702,12 @@
             "type" : "string"
           },
           "creditSide" : {
-            "description" : "The account's own direction in the income statement (BR-FIN-004): true for a credit-side account (gross sales, other income, a financial income), false for a debit-side one (a contra account of net sales, a cost, an expense, a financial expense). A line whose direction differs from its section's is subtracted from the section's totals",
+            "description" : "The account's own direction (BR-REP-014): true for a credit-side account (gross sales, other income, a financial income, a liability or equity account), false for a debit-side one (an asset, a contra account of net sales, a cost, an expense, a financial expense). A line whose direction differs from its section's is subtracted from the section's totals",
             "type" : "boolean"
+          },
+          "family" : {
+            "description" : "ASSET, LIABILITY, EQUITY, INCOME, COST or EXPENSE",
+            "type" : "string"
           },
           "id" : {
             "format" : "uuid",
@@ -3635,19 +3717,20 @@
             "type" : "string"
           },
           "section" : {
+            "description" : "Null for an account of families 1 to 3 (ASSET, LIABILITY, EQUITY)",
             "enum" : [ "NET_SALES", "COST_OF_SALES", "OPERATING_EXPENSES", "OTHER_INCOME", "FINANCIAL_ITEMS" ],
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "status" : {
             "description" : "ACTIVE or INACTIVE",
             "type" : "string"
           }
         },
-        "required" : [ "budgetable", "code", "creditSide", "id", "name", "section", "status" ],
+        "required" : [ "budgetable", "code", "creditSide", "family", "id", "name", "status" ],
         "type" : "object"
       },
       "BudgetLineAmounts" : {
-        "description" : "UC-REP-011: the original version's amounts of a line's account (zeros when it did not carry it)",
+        "description" : "UC-REP-011: the original version's amounts of a line's cell (zeros when it did not carry it)",
         "properties" : {
           "annual" : {
             "description" : "Cents",
@@ -3676,14 +3759,24 @@
             "type" : "string"
           },
           "annual" : {
-            "description" : "Cents, above 0",
+            "description" : "Cents, any sign; absent when `months` is sent",
             "format" : "int64",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
+          },
+          "businessLineId" : {
+            "description" : "Null is \"Sin asignar\"",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCenterId" : {
+            "description" : "Null is \"Sin asignar\"",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           },
           "months" : {
-            "description" : "Absent: twelve equal parts, December the rest",
+            "description" : "Absent: twelve parts of the annual amount, December the rest",
             "items" : {
-              "description" : "Cents, 0 or more",
+              "description" : "Cents, any sign, within ±30 000 000 000",
               "format" : "int64",
               "type" : "integer"
             },
@@ -3692,19 +3785,37 @@
             "type" : [ "array", "null" ]
           }
         },
-        "required" : [ "accountId", "annual" ],
+        "required" : [ "accountId" ],
         "type" : "object"
       },
       "BudgetLineResponse" : {
-        "description" : "UC-REP-011: one line",
+        "description" : "UC-REP-011: one line, a cell of the version (account × cost centre × business line)",
         "properties" : {
           "account" : {
             "$ref" : "#/components/schemas/BudgetLineAccount"
           },
           "annual" : {
-            "description" : "Cents",
+            "description" : "Cents, the sum of the months",
             "format" : "int64",
             "type" : "integer"
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
           },
           "months" : {
             "items" : {
@@ -3724,14 +3835,14 @@
             } ]
           }
         },
-        "required" : [ "account", "annual", "months" ],
+        "required" : [ "account", "annual", "id", "months" ],
         "type" : "object"
       },
       "BudgetLinesRequest" : {
         "description" : "UC-REP-013: a draft's whole set of lines",
         "properties" : {
           "lines" : {
-            "description" : "At most 1 000 lines, each account once",
+            "description" : "At most 2 000 lines, each cell once",
             "items" : {
               "$ref" : "#/components/schemas/BudgetLineRequest"
             },
@@ -3739,6 +3850,41 @@
           }
         },
         "required" : [ "lines" ],
+        "type" : "object"
+      },
+      "BudgetMetrics" : {
+        "description" : "UC-REP-016: the cells on the debit side added up, and how many are in each state",
+        "properties" : {
+          "actual" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "authorized" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "available" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "committed" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "states" : {
+            "additionalProperties" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "description" : "BR-REP-028's six states, each with its count of cells; every key is present",
+            "type" : "object"
+          },
+          "usedBp" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "actual", "authorized", "available", "committed", "states" ],
         "type" : "object"
       },
       "BudgetPersonRef" : {
@@ -3753,6 +3899,21 @@
           }
         },
         "required" : [ "id" ],
+        "type" : "object"
+      },
+      "BudgetPrevious" : {
+        "description" : "UC-REP-016 `HISTORY`: the same figures of the year before, the same months",
+        "properties" : {
+          "actual" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "authorized" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "actual", "authorized" ],
         "type" : "object"
       },
       "BudgetRejectRequest" : {
@@ -3805,6 +3966,40 @@
           }
         },
         "required" : [ "id", "number", "status", "stepCount" ],
+        "type" : "object"
+      },
+      "BudgetThresholdChange" : {
+        "description" : "UC-REP-029: one change of the threshold",
+        "properties" : {
+          "percent" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "setAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "setBy" : {
+            "$ref" : "#/components/schemas/BudgetPersonRef"
+          }
+        },
+        "required" : [ "percent", "setAt", "setBy" ],
+        "type" : "object"
+      },
+      "BudgetThresholdInForce" : {
+        "description" : "UC-REP-029: the warning percentage in force",
+        "properties" : {
+          "default" : {
+            "description" : "True when none was ever set: the 80 of BR-REP-029",
+            "type" : "boolean"
+          },
+          "percent" : {
+            "description" : "1 to 100",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "default", "percent" ],
         "type" : "object"
       },
       "BudgetVersionItem" : {
@@ -3979,6 +4174,27 @@
           }
         },
         "required" : [ "closedMonths", "createdAt", "createdBy", "id", "lines", "number", "rounds", "status", "version", "year" ],
+        "type" : "object"
+      },
+      "BudgetYearResponse" : {
+        "description" : "UC-REP-029: a year's budget settings",
+        "properties" : {
+          "history" : {
+            "description" : "Every change, newest first",
+            "items" : {
+              "$ref" : "#/components/schemas/BudgetThresholdChange"
+            },
+            "type" : "array"
+          },
+          "threshold" : {
+            "$ref" : "#/components/schemas/BudgetThresholdInForce"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "history", "threshold", "year" ],
         "type" : "object"
       },
       "BusinessLineMatrixResponse" : {
@@ -7831,7 +8047,7 @@
             "type" : [ "string", "null" ]
           },
           "year" : {
-            "description" : "The current fiscal year or the next",
+            "description" : "From the current fiscal year -3 to +5",
             "example" : 2026,
             "format" : "int32",
             "type" : "integer"
@@ -28730,6 +28946,19 @@
         "required" : [ "absoluteExpiresAt", "idleExpiresAt" ],
         "type" : "object"
       },
+      "SetBudgetThresholdRequest" : {
+        "description" : "UC-REP-030: the year's warning percentage",
+        "properties" : {
+          "percent" : {
+            "description" : "An integer from 1 to 100",
+            "example" : 85,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "percent" ],
+        "type" : "object"
+      },
       "SettlementBankAccountRef" : {
         "description" : "A bank account as a card settlement shows it",
         "properties" : {
@@ -36566,6 +36795,70 @@
           }
         },
         "summary" : "UC-REP-014: Submit a budget draft for approval (its creator)",
+        "tags" : [ "REP" ]
+      }
+    },
+    "/api/v1/budget-years/{year}" : {
+      "get" : {
+        "operationId" : "getBudgetYear",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BudgetYearResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-029: A year's budget settings: the warning threshold and its history",
+        "tags" : [ "REP" ]
+      }
+    },
+    "/api/v1/budget-years/{year}/threshold" : {
+      "put" : {
+        "operationId" : "setBudgetThreshold",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SetBudgetThresholdRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BudgetYearResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-030: Set the year's warning threshold",
         "tags" : [ "REP" ]
       }
     },
@@ -49942,7 +50235,7 @@
         "description" : "Needs report.read besides budget.read (403 AUTH_FORBIDDEN otherwise)",
         "operationId" : "getBudgetExecution",
         "parameters" : [ {
-          "description" : "From 2026 to the next fiscal year; default the current one",
+          "description" : "From three years before the current one to five after; default the current one",
           "in" : "query",
           "name" : "year",
           "schema" : {
@@ -49963,11 +50256,40 @@
             "type" : "integer"
           }
         }, {
-          "description" : "A posting account of families 4 to 6: its row alone (A2)",
+          "description" : "GROUPS (default), CELLS, ALERTS or HISTORY",
+          "in" : "query",
+          "name" : "view",
+          "schema" : {
+            "enum" : [ "GROUPS", "CELLS", "ALERTS", "HISTORY" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the cells of one group (BR-REP-028)",
+          "in" : "query",
+          "name" : "group",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A posting account: its cells alone",
           "in" : "query",
           "name" : "accountId",
           "schema" : {
             "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A cost centre, or `none` for the cells \"Sin asignar\"",
+          "in" : "query",
+          "name" : "costCenterId",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A business line, or `none` for the cells \"Sin asignar\"",
+          "in" : "query",
+          "name" : "businessLineId",
+          "schema" : {
             "type" : "string"
           }
         } ],
@@ -49983,7 +50305,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-REP-016: Budget against actual (\"Presupuesto y ejecución\")",
+        "summary" : "UC-REP-016: Budget execution and alerts (\"Ejecución y alertas\")",
         "tags" : [ "REP" ]
       }
     },

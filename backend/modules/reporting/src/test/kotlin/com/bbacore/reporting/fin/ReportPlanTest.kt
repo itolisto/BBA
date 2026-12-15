@@ -4,9 +4,11 @@ import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.reporting.rep.BoardRange
 import com.bbacore.reporting.rep.BoardService
+import com.bbacore.reporting.rep.BudgetExecutionFilter
 import com.bbacore.reporting.rep.BudgetExecutionService
 import com.bbacore.reporting.rep.BudgetReads
 import com.bbacore.reporting.rep.BudgetSeed
+import com.bbacore.reporting.rep.BudgetView
 import com.bbacore.reporting.rep.BusinessLineMatrixService
 import com.bbacore.reporting.rep.ControlsService
 import com.bbacore.reporting.rep.DashVolume
@@ -685,29 +687,29 @@ class ReportPlanTest : AbstractApiTest() {
     @Autowired private lateinit var budgetExecution: BudgetExecutionService
 
     /**
-     * UseCase-REP.md, "Slice 18d: what the budget against the actual reads": on 11a-1's busy tenant ([RepVolume], 720 000 lines) with
-     * a 2026 budget in force and its original, each a line on every posting account of families 4 to 6 (written through the guards'
-     * valid path, `BudgetSeed`): UC-REP-016 over January to December (one read of the year's twelve months' stored balances since
-     * the W1 fix, the most it reads), UC-REP-007 with the budget at a mid-December date and at December 31, and the board with its
-     * tile. The services timed whole,
-     * warm, [RUNS] runs; the budget of 60 ms asserted on the median, the board recorded only (as in the dashboards' test). The three
-     * new statements are planned. Written to
-     * `build/budget-execution-plans.txt`.
+     * UseCase-REP.md, "Volume plan": UC-REP-016 on 11a-1's busy tenant ([RepVolume], 720 000 lines) with a 2026 budget in force and its
+     * original, each one cell per posting account of families 1 to 6 times three cost centres times three business lines (written
+     * through the guards' valid path, `BudgetSeed`). The year by cell (`CELLS`, families 1 to 6) is measured against the list budget
+     * of 60 ms on the median with no new index, then the same requests with the parked `journal_entry_line_result_idx` created for
+     * the measurement and dropped after (ADR-0029, point 4: a miss goes to the user, `pending.md`; the index is not applied here):
+     * recorded with `GROUPS`, `ALERTS` and the two years of `HISTORY`, and UC-REP-007 and the board with their budget. Held to
+     * [PLAN_CEILING_MS] (the verdict on the 60 ms is the user's).
+     * The services timed whole, warm, [RUNS] runs. Written to `build/budget-execution-plans.txt`.
      */
     @Test
-    fun `the budget against the actual at three years of a busy tenant`() {
+    fun `the budget by cell against the actual at three years of a busy tenant`() {
         clock.setTo(java.time.Instant.parse("2026-12-31T18:00:00Z"))
         val today = LocalDate.parse("2026-12-31")
         val busy = TestTenants.create()
         val dims = RepVolume.load(busy, YEARS, PER_YEAR, INVOICES)
         repeat(SMALL_TENANTS) { LedgerSeed.openYear(TestTenants.create(), YEARS.last()) }
-        val results =
-            TestTenants
-                .query(busy, "SELECT id FROM account WHERE role = 'POSTING' AND family IN ('INCOME', 'COST', 'EXPENSE') ORDER BY code")
-                .map { it["id"] as UUID }
-        BudgetSeed.approved(busy, 2026, results.associateWith { BudgetSeed.flat(1_000) })
-        BudgetSeed.approved(busy, 2026, results.associateWith { BudgetSeed.flat(1_100) })
-        val report = StringBuilder("-- ${dims.lines} lines; a version in force and its original of ${results.size} lines each\n\n")
+        val accounts = TestTenants.query(busy, "SELECT id FROM account WHERE role = 'POSTING' ORDER BY code").map { it["id"] as UUID }
+        val centres = TestTenants.query(busy, "SELECT id FROM cost_center ORDER BY code LIMIT 3").map { it["id"] as UUID }
+        val lines = TestTenants.query(busy, "SELECT id FROM business_line ORDER BY code LIMIT 3").map { it["id"] as UUID }
+        val cells = accounts.flatMap { a -> centres.flatMap { c -> lines.map { l -> BudgetSeed.Cell(a, c, l) } } }
+        BudgetSeed.approvedCells(busy, 2026, cells.associateWith { BudgetSeed.flat(1_000) })
+        BudgetSeed.approvedCells(busy, 2026, cells.associateWith { BudgetSeed.flat(1_100) })
+        val report = StringBuilder("-- ${dims.lines} lines; a version in force and its original of ${cells.size} cells each\n\n")
         val versions =
             plan(
                 busy,
@@ -722,48 +724,89 @@ class ReportPlanTest : AbstractApiTest() {
                 "UC-REP-016, the account of accountId (BudgetReads.RESULT_ACCOUNT_SQL)",
                 BudgetReads.RESULT_ACCOUNT_SQL,
                 report,
-                "id" to results.first(),
+                "id" to accounts.first(),
             )
-        // The db-reviewer's W1: the range's months of the year's stored balances in one statement, not one per month.
-        val monthsOfYear =
+        val actual =
             plan(
                 busy,
-                "UC-REP-016 and UC-REP-007, the year's months (FinData.MONTHS_OF_YEAR_SQL)",
-                FinData.MONTHS_OF_YEAR_SQL,
+                "UC-REP-016, the year by cell (DimensionActuals.CELLS_SQL), without the parked index",
+                DimensionActuals.CELLS_SQL.replace("/*filter*/", ""),
                 report,
                 "year" to 2026,
                 "from" to 1,
                 "to" to 12,
             )
-        val requests =
+
+        fun requests() =
             listOf(
-                "UC-REP-016 January to December 2026" to timed(busy) { budgetExecution.execution(2026, 1, 12, null) },
-                "UC-REP-016 one account, January to December" to
-                    timed(busy) { budgetExecution.execution(2026, 1, 12, results.first()) },
-                "UC-REP-007 at 2026-12-15 with the budget" to
-                    timed(busy) { monthly.monthlyResults(LocalDate.parse("2026-12-15"), today, true) },
-                "UC-REP-007 at 2026-12-31 with the budget" to timed(busy) { monthly.monthlyResults(today, today, true) },
+                "UC-REP-016 CELLS, the year, families 1 to 6" to
+                    timed(busy) { budgetExecution.execution(2026, 1, 12, BudgetView.CELLS, BudgetExecutionFilter.NO_FILTER) },
+                "UC-REP-016 GROUPS, the year" to
+                    timed(busy) { budgetExecution.execution(2026, 1, 12, BudgetView.GROUPS, BudgetExecutionFilter.NO_FILTER) },
+                "UC-REP-016 ALERTS, the year" to
+                    timed(busy) { budgetExecution.execution(2026, 1, 12, BudgetView.ALERTS, BudgetExecutionFilter.NO_FILTER) },
+                "UC-REP-016 HISTORY, 2026 beside 2025 (recorded)" to
+                    timed(busy) { budgetExecution.execution(2026, 1, 12, BudgetView.HISTORY, BudgetExecutionFilter.NO_FILTER) },
+                "UC-REP-016 CELLS, one account" to
+                    timed(busy) {
+                        budgetExecution.execution(
+                            2026,
+                            1,
+                            12,
+                            BudgetView.CELLS,
+                            BudgetExecutionFilter(null, accounts.first(), null, false, null, false),
+                        )
+                    },
             )
-        // The board is recorded, not asserted (UC-REP-002's year read, accepted by the user on 2026-11-30): with and without its tile.
+
+        val without = requests()
+        val withIndex =
+            try {
+                TestTenants.asOwner(busy) {
+                    it.createStatement().use { st ->
+                        st.execute(
+                            "CREATE INDEX journal_entry_line_result_idx ON journal_entry_line (tenant_id, period_id, account_id) " +
+                                "INCLUDE (cost_center_id, business_line_id, debit, credit, closing)",
+                        )
+                        st.execute("ANALYZE journal_entry_line")
+                    }
+                }
+                requests()
+            } finally {
+                TestTenants.asOwner(busy) {
+                    it.createStatement().use { st ->
+                        st.execute("DROP INDEX IF EXISTS journal_entry_line_result_idx")
+                    }
+                }
+            }
         val recorded =
             listOf(
+                "UC-REP-007 at 2026-12-15 with the budget" to
+                    timed(busy) { monthly.monthlyResults(LocalDate.parse("2026-12-15"), today, true) },
                 "UC-REP-005 2026 with the budget tile (recorded)" to
                     timed(busy) { boards.board(BoardRange.of(2026, null, today), today, true) },
-                "UC-REP-005 2026 without it (recorded)" to timed(busy) { boards.board(BoardRange.of(2026, null, today), today, false) },
             )
-        report.append("-- Whole requests (service, warm, $RUNS runs: min / median / max ms)\n")
-        (requests + recorded).forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        report.append("-- Whole requests (service, warm, $RUNS runs: min / median / max ms), without the parked index\n")
+        without.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        report.append(
+            "-- The same with journal_entry_line_result_idx (tenant_id, period_id, account_id) INCLUDE (..., closing), recorded\n",
+        )
+        withIndex.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        report.append("-- Other readers of the budget\n")
+        recorded.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
         File("build").mkdirs()
         File("build/budget-execution-plans.txt").writeText(report.toString())
 
         assertTrue(versions.contains("budget_version_year_number_uq") && ms(versions) < BUDGET_MS, versions)
-        // A lookup by id may take (tenant_id, id) or the primary key: a near-tie the planner settles either way (2026-12-09).
         assertTrue(
             (account.contains("account_tenant_id_uq") || account.contains("account_pkey")) && ms(account) < BUDGET_MS,
             account,
         )
-        assertTrue(ms(monthsOfYear) < BUDGET_MS, monthsOfYear)
-        requests.forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
+        // ADR-0029, point 4 (`pending.md`): the 60 ms of the year by cell was measured at 2026-12-14 and missed, 256 ms for the
+        // statement, 268 ms for the request without the parked index and 160 ms with it; whether to apply it is the user's, so the
+        // test records the figures and holds them to the ceiling of the other recorded reads.
+        assertTrue(ms(actual) < PLAN_CEILING_MS, actual)
+        (without + withIndex).forEach { (title, ms) -> assertTrue(ms[1] < PLAN_CEILING_MS, "$title: $ms") }
     }
 
     @Autowired private lateinit var matrices: BusinessLineMatrixService

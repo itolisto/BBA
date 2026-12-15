@@ -24,6 +24,7 @@ internal enum class RepPermission(
     BUDGET_READ(RepPermissions.BUDGET_READ),
     BUDGET_PREPARE(RepPermissions.BUDGET_PREPARE),
     BUDGET_APPROVE(RepPermissions.BUDGET_APPROVE),
+    BUDGET_CONFIGURE(RepPermissions.BUDGET_CONFIGURE),
 }
 
 internal object RepPermissions {
@@ -33,6 +34,9 @@ internal object RepPermissions {
     const val BUDGET_READ = "budget.read"
     const val BUDGET_PREPARE = "budget.prepare"
     const val BUDGET_APPROVE = "budget.approve"
+
+    /** The year's warning threshold (UC-REP-030, BR-REP-029), and the line managers of B2; V270, T-BUD B1. */
+    const val BUDGET_CONFIGURE = "budget.configure"
 }
 
 @Component

@@ -47,8 +47,8 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | Web | For a posting account of families 4, 5 or 6 and a user with `budget.read`, also sends `GET /api/v1/budget-versions?accountId={id}` (UC-REP-010, the current fiscal year) through `@bba/api`; this endpoint is unchanged |
-| 2 | Web | Shows "Presupuesto anual {año}: Q… (versión n)", "Original: Q…" when the original differs, and "Ver en Presupuestos" (the version in force, `/reportes/presupuestos/{id}`; `/reportes/presupuestos?anio=` when the year has none); "Sin presupuesto aprobado" when the year has none, "Sin presupuesto para esta cuenta en la versión n" when the version in force carries no line for it. Read only (BR-REP-017). Hidden without `budget.read` |
+| 1 | Web | For a posting account (any family, V270 R-26) and a user with `budget.read`, also sends `GET /api/v1/budget-versions?accountId={id}` (UC-REP-010, the current fiscal year) through `@bba/api`; this endpoint is unchanged |
+| 2 | Web | Shows "Presupuesto anual {año}: Q… (versión n)" (the sum of the account's cells in force, V270 T-BUD B1) with "1 celda" or "N celdas", "Original: Q…" when the original differs, and "Ver en Presupuestos" (the version in force, `/reportes/presupuestos/{id}`; `/reportes/presupuestos?anio=` when the year has none); "Sin presupuesto aprobado" when the year has none, "Sin presupuesto para esta cuenta en la versión n" when the version in force carries no line for it. Read only (BR-REP-017). Hidden without `budget.read` |
 
 #### API Endpoint
 

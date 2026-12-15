@@ -12,6 +12,7 @@ answers live in their rules (`backend/rules/`, look for "provisional" and the `a
 - **Prototype V270 is the reference since 2026-12-13** (it replaces V231). The comparison, the four rounds' answers
   and the Wave 1 tracks are in `docs/reviews/2026-12-13-prototype-v270.md`, and the answers in `docs/decisions/register.md`, section "V270".
   Two builds are provisional against Confirmed rules: open conflicts #39 and #40. Full parity with V270 sets 0.270.0.
+- **T-BUD B1 (V270 budgets, 2026-12-14, branch `track/budgets-v270`):** the budget line is a cell (account × cost centre × business line), families 1-6, negative months, years -3..+5, and the year's warning threshold (UC-REP-029, UC-REP-030; `V20261214500000__rep_budget_cells`); "Ejecución y alertas" (UC-REP-016: views by group, cell, month and the year before; Autorizado, Real, Comprometido, Disponible and six states, the actual from F1's `DimensionActuals`, `rep.BudgetActualInvariantTest`), the version grid by cell and "Control presupuestario" on the web. The year by cell misses the 60 ms of `ReportPlanTest` (268 ms median, 160 ms with the parked index; the index is not applied, the decision is the user's, `docs/decisions/pending.md`). The architecture document's §213 carries a sentence for it; its version line is the orchestrator's at merge.
 - **ADRs.** Each ADR's own `Status` line is the record. On 2026-12-12 every ADR was Accepted except ADR-0022 (the AWS
   demo) and ADR-0017 amendment 9 (`THIRD_PARTY`), both still Proposed; ADR-0018 amendment 3 (the real certifier's switch)
   and ADR-0020's three deviations wait for the user's review. ADR-0028 (V270's menu: side panel, rail restyle, 16 groups) and ADR-0029 (budgets: the documents'
@@ -42,7 +43,7 @@ No CLAUDE.md file records what was built.
 
 Since then (one line per version, Spanish as the document):
 
-- v1.44 (2026-12-14): §libros y estados por dimensión: el balance general, la balanza y el libro diario por dimensión, el desglose 612 y el real por dimensión (tramo F1 de V270, BR-FIN-018); §cierre del ejercicio: bajo filtro se excluyen las líneas de cierre. §2 (Presentación) dice que el menú sigue el prototipo V270, un panel lateral con 16 grupos (ADR-0028, que enmienda ADR-0024).
+- v1.44 (2026-12-14): §libros y estados por dimensión: el balance general, la balanza y el libro diario por dimensión, el desglose 612 y el real por dimensión (tramo F1 de V270, BR-FIN-018); §cierre del ejercicio: bajo filtro se excluyen las líneas de cierre. §2 (Presentación) dice que el menú sigue el prototipo V270, un panel lateral con 16 grupos (ADR-0028, que enmienda ADR-0024). §presupuestos: la línea del presupuesto es una celda (cuenta × centro de costo × línea de negocio) y su real sale de las líneas del diario (tramo B1 de V270, ADR-0029).
 - v1.43 (2026-12-12): ADR-0016 am. 6 y 7, ADR-0017 am. 12–18, ADR-0018 am. 4, ADR-0023 am. 4, ADR-0026 y ADR-0027 pasan a aceptadas; §6.5 corrige las colas SQS por la tabla `job` y el trabajador en proceso; §3.6 agrega la nota de débito de venta, la nota de crédito sobre un anticipo y el bloqueo del custodio de caja chica; §2.1 y §4.4 mencionan ADR-0024 y ADR-0022 (propuesta).
 
 ## Web: built so far (verbatim from web/CLAUDE.md, 2026-12-12)

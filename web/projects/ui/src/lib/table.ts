@@ -14,7 +14,7 @@ import { ButtonComponent } from './button';
   imports: [ButtonComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="table-wrap">
+    <div class="table-wrap" [class.sticky-head]="stickyHead()">
       <table class="data-table">
         <caption class="sr-only">
           {{
@@ -63,6 +63,8 @@ export class TableComponent {
   readonly label = input.required<string>();
   /** The current sort in the API's form (`date`, `-number`); null for a table without sortable columns. */
   readonly sort = input<string | null>(null);
+  /** A long table scrolls inside its wrapper and keeps its column headers in view (UC-REP-016's cells). */
+  readonly stickyHead = input(false);
   /** Shows the pager when true. */
   readonly paged = input(false);
   readonly page = input(1);

@@ -12,5 +12,6 @@ internal class ReportingExportPart : ExportPart {
         setOf(
             "budget_line",
             "budget_version",
+            "budget_warning_threshold",
         )
 }
