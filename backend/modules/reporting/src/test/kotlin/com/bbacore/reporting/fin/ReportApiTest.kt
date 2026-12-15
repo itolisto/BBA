@@ -166,6 +166,30 @@ abstract class ReportApiTest : AbstractApiTest() {
         return entry(date, line, cash)
     }
 
+    /**
+     * Closes [year] of [w]'s books (UC-PER-010, UC-PER-011): the year result account is named, [w]'s client requests and a second
+     * person approves. [w] needs `year_close.post`; the closing entry is dated 31 December of [year].
+     */
+    protected fun closeYear(
+        w: World,
+        year: Int,
+    ) {
+        TestTenants.asOwner(w.tenant) {
+            it.createStatement().executeUpdate(
+                "INSERT INTO system_account (tenant_id, role, account_id) VALUES ('${w.tenant}', 'YEAR_RESULT', '${w.id(YEAR_RESULT)}')",
+            )
+        }
+        val approver = client().also { it.signIn(TestUsers.createUser(w.tenant, "report.read", "journal.read", "year_close.post").email) }
+        val id =
+            w.client
+                .post("/api/v1/year-closes", """{"year":$year}""", mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
+                .andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
+                .let { JsonPath.read<String>(it, "$.id") }
+        approver.post("/api/v1/year-closes/$id/approve", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isOk)
+    }
+
     protected fun <T> read(
         json: String,
         path: String,
@@ -203,6 +227,7 @@ abstract class ReportApiTest : AbstractApiTest() {
         const val OTHER_INCOME = "421010101"
         const val COST = "511010101"
         const val SALARIES = "612010101"
+        const val YEAR_RESULT = "311040101"
         const val FINANCIAL = "613010101"
         val BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
     }

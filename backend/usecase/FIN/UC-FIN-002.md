@@ -2,7 +2,7 @@
 
 **Goal:** The user reads every entry of a date range in order, with its lines.
 
-**Description:** The entries from the oldest to the newest: by date and, inside a day, in the order they were posted, as in the prototype (`postings` L12103); each with its lines; voided entries and their reversals are both there (BR-FIN-001). A reversal comes after its original, on the original's date (or, for a manual entry's, on a later date chosen at its void, ADR-0021), whatever its number sorts as (user decision 2026-11-20, review P7). Pages follow a cursor.
+**Description:** The entries from the oldest to the newest: by date and, inside a day, in the order they were posted, as in the prototype (`postings` L12103); each with its lines; voided entries and their reversals are both there (BR-FIN-001). A reversal comes after its original, on the original's date (or, for a manual entry's, on a later date chosen at its void, ADR-0021), whatever its number sorts as (user decision 2026-11-20, review P7). Pages follow a cursor. Since slice F1-2 it takes the four dimension filters (N-49, BR-FIN-016 revised): the entries with a matching line, each showing only those lines, and the totals of those lines.
 
 | Field | Value |
 |---|---|
@@ -13,9 +13,9 @@
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-FIN-001, BR-FIN-002, BR-APR-005
+**Rules:** BR-FIN-001, BR-FIN-002, BR-FIN-016, BR-APR-005
 
-**Prototype:** `renderDI` L12239 with `journalRecords` L12238 (columns Fecha, Cuenta, Descripción, Concepto/Referencia, Débitos, Créditos; totals per folio and cumulative). Deliberate differences: pages by cursor instead of folios; the range is at most 366 days.
+**Prototype:** `renderDI` L12239 with `journalRecords` L12238 (columns Fecha, Cuenta, Descripción, Concepto/Referencia, Débitos, Créditos; totals per folio and cumulative). Deliberate differences: pages by cursor instead of folios; the range is at most 366 days. V270's filtered book (`journalRecords` L20995, `filteredRows` L20802-20812) lists the entries with a matching line and only those lines, as here; its reversals take their original's dimensions at read time (L20808-20810), ours store them when the reversal posts (BR-JRN-013); the practice journal merged in is left out.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -49,11 +49,19 @@
 |---|---|---|
 | 1 | System | With `Accept: text/csv` answers every line of the range (one row per line, with its entry's number, date, concept, reference and state) and writes `report.export` |
 
+**A2: By dimension** (at Step 2) [BR-FIN-016]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | The filter bar adds `regionId`, `branchId`, `costCenterId` and `businessLineId`, any together |
+| 2 | System | Reads the matching lines by keyset on `(entry_date, posting_seq)`, one row per entry, then those entries with their matching lines only; an entry and its reversal both appear, the reversal carrying its original's dimensions. `totals` are the matching lines' debit and credit, which need not be equal; each entry's `total` stays its own. The answer says `filtered: true`; the cursor is bound to the filter, so one made under another is `400 CURSOR_INVALID`. The CSV has only the matching lines and counts them against `FIN_EXPORT_TOO_LARGE` |
+| 3 | Web | Shows the banner of the filtered figures, and for each entry no "Sumas iguales" mismatch: the lines shown are only the matching ones |
+
 #### API Endpoint
 
-`GET /api/v1/reports/journal-book`: synchronous. Pagination mode **cursor** (`cursor`, `size`; default 50 entries, at most 200): the journal is an unbounded table (`db/CLAUDE.md`, "Queries"). A page also ends before the entry that would take it past 5 000 lines, so it may hold fewer entries than `size` and still have a next page. Parameters: `from`, `to` (dates, required, at most 366 days). Sort: date ascending, then the order entries were posted, fixed. The posting order is `journal_entry.posting_seq`, taken from one database sequence when the entry is inserted (one sequence for every company, where the plan of 2026-11-20 said one per company: only its order inside a company is used, no answer shows it, and a cursor names its entry by number, so the value tells a company nothing about another). When drafts exist (UC-APR) it must be taken when a draft is posted.
+`GET /api/v1/reports/journal-book`: synchronous. Pagination mode **cursor** (`cursor`, `size`; default 50 entries, at most 200): the journal is an unbounded table (`db/CLAUDE.md`, "Queries"). A page also ends before the entry that would take it past 5 000 lines, so it may hold fewer entries than `size` and still have a next page. Parameters: `from`, `to` (dates, required, at most 366 days); `regionId`, `branchId`, `costCenterId`, `businessLineId` (ids, optional, all together; since slice F1-2: another company's value answers `404 RESOURCE_NOT_FOUND`, a value that is not an id `400 QUERY_PARAM_INVALID`). Sort: date ascending, then the order entries were posted, fixed. The posting order is `journal_entry.posting_seq`, taken from one database sequence when the entry is inserted (one sequence for every company, where the plan of 2026-11-20 said one per company: only its order inside a company is used, no answer shows it, and a cursor names its entry by number, so the value tells a company nothing about another). When drafts exist (UC-APR) it must be taken when a draft is posted.
 
-**Counts:** `totals` of the range: the whole months inside it from the stored balances (C-001), the days of a month cut by `from` or `to` summed from the entries (at most two partial months per request). No count of entries.
+**Counts:** `totals` of the range: the whole months inside it from the stored balances (C-001), the days of a month cut by `from` or `to` summed from the entries (at most two partial months per request). No count of entries. With a filter `totals` are summed from the matching lines (`journal_entry_line`'s dimension indexes, ADR-0015), and a page's entries are read from the lines, not the stored counts.
 
 **Sample Response** `200`, shortened
 
@@ -72,7 +80,7 @@
 }
 ```
 
-**Error codes:** `FIN_EXPORT_TOO_LARGE` (422), `QUERY_PARAM_INVALID` (400), `CURSOR_INVALID` (400), `PAGE_SIZE_INVALID` (400), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `FIN_EXPORT_TOO_LARGE` (422), `QUERY_PARAM_INVALID` (400), `CURSOR_INVALID` (400), `PAGE_SIZE_INVALID` (400), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -88,5 +96,6 @@
 | TC-FIN-002-08 | Tenant isolation | Entries in tenants A and B | `GET` as a user of B | Only B's entries | | api |
 | TC-FIN-002-09 | Reference and reversal link | A manual entry with a reference; another voided | `GET` the range; then `Accept: text/csv` | `200` | The manual entry has its `reference` and no `reversalOf`; the reversal has `reversalOf` the voided entry's id and its number as `reference`; the CSV has a "Referencia" column after "Concepto" | api |
 | TC-FIN-002-10 | Posting order inside a day | Three entries on one day, the second voided after the third was posted | `size=1` and each `nextCursor` | Four pages | The entries in the order they were posted, the reversal last; a cursor naming an entry the tenant does not have is `CURSOR_INVALID` | api |
+| TC-FIN-002-11 | By dimension (slice F1-2, BR-FIN-016) | Lines on two regions and three branches; an entry voided | The range with `branchId`, `regionId`, two pages of one entry, a cursor reused without the filter and under another, another company's value, a value that is not an id, `Accept: text/csv` | `filtered: true`; the entries with a matching line, each with only those lines and its own `total`; `totals` the matching lines', not equal; the entry and its reversal both listed; `400 CURSOR_INVALID`; `404 RESOURCE_NOT_FOUND`; `400 QUERY_PARAM_INVALID` | An unfiltered answer has no `filtered` and equal totals; the CSV has only the matching lines and its `report.export` carries the ids | api |
 
 ---
