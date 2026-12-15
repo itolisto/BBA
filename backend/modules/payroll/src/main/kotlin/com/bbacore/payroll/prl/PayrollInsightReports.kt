@@ -255,7 +255,17 @@ internal class PayrollProvisionReport(
         val csv =
             Csv()
                 .row("Provisiones de nómina ${report.month}")
-                .row("Código", "Sucursal", "Centro de costo", "Línea de negocio", "Aguinaldo", "Bono 14", "Vacaciones", "Indemnización", "Total")
+                .row(
+                    "Código",
+                    "Sucursal",
+                    "Centro de costo",
+                    "Línea de negocio",
+                    "Aguinaldo",
+                    "Bono 14",
+                    "Vacaciones",
+                    "Indemnización",
+                    "Total",
+                )
         report.rows.forEach {
             csv.row(
                 it.employee.code,
@@ -437,7 +447,15 @@ internal class PayrollBenefitBalanceReport(
             heads
                 .map { head ->
                     val b = known[head.id] ?: zero
-                    BenefitBalanceItem(FileRef(head.id, head.code), head.status, b.aguinaldo, b.bono14, b.vacation, b.vacationDays, b.severance)
+                    BenefitBalanceItem(
+                        FileRef(head.id, head.code),
+                        head.status,
+                        b.aguinaldo,
+                        b.bono14,
+                        b.vacation,
+                        b.vacationDays,
+                        b.severance,
+                    )
                 }.sortedWith(comparatorOf(sort))
         val totals =
             BenefitBalanceTotals(

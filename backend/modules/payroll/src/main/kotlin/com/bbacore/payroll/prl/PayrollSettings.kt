@@ -62,7 +62,9 @@ internal data class PayrollSettingsResponse(
     val hourDivisor: Int,
     @field:Schema(allowableValues = ["QUINCENAL", "MENSUAL"])
     val defaultFrequency: PayFrequency,
-    @field:Schema(description = "T-PRL P4, N-44: the company's employer number at IGSS, 1 to 20 digits; null until the first change sets it")
+    @field:Schema(
+        description = "T-PRL P4, N-44: the company's employer number at IGSS, 1 to 20 digits; null until the first change sets it",
+    )
     val employerIgssNumber: String?,
     @field:Schema(description = "0 while the company never changed its settings (the defaults)")
     val version: Long,
@@ -131,8 +133,9 @@ internal class PayrollSettingsService(
                 jdbc
                     .sql(
                         "INSERT INTO payroll_settings (id, tenant_id, hour_divisor, aguinaldo_bp, bono14_bp, severance_bp, vacation_bp, " +
-                            "default_frequency, employer_igss_number, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, " +
-                            ":divisor, :aguinaldo, :bono14, :severance, :vacation, :frequency, :igss, :now, :user, :now, :user) " +
+                            "default_frequency, employer_igss_number, created_at, created_by, updated_at, updated_by) " +
+                            "VALUES (:id, :tenant, :divisor, :aguinaldo, :bono14, :severance, :vacation, :frequency, :igss, " +
+                            ":now, :user, :now, :user) " +
                             "ON CONFLICT (tenant_id) DO NOTHING",
                     ).params(params + ("id" to id))
                     .update()

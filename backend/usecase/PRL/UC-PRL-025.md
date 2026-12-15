@@ -19,7 +19,7 @@
 
 **Implementation Status:** Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending; `PayLoanService.restoreForVoid`; TC-PRL-025-04 with TC-PRL-049-14 in `PayrollConceptsRunApiTest`). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): an `APROBADA` run is voided with no entry, a `CERRADA` one reverses its entry and releases its deductions; the preparer is barred, and the closer from a `CERRADA` run. `PayrollRunService.void`; TC-PRL-025-01, TC-PRL-025-02, TC-PRL-025-03, TC-PRL-032-05. Web built (T-PRL P1 stage 3, 2026-12-15): "Anular" for `payroll.void` on an `APROBADA` or `CERRADA` run, with a reason.
 
-**Implementation Status (T-PRL P4):** Revised, designed 2026-12-15 (T-PRL P4 stage 1), not built.
+**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending): the void of a closed benefit run clears `netted_run_id` after the run is `ANULADA` (`BenefitRunReads.release`; TC-PRL-025-05 in `PayrollRunApiTest`, tests written, not run).
 
 #### Main Success Scenario (Basic Flow)
 

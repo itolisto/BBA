@@ -49,8 +49,14 @@ internal class BenefitAccount(
 
     val isEmpty: Boolean
         get() =
-            opening == 0L && accrued == 0L && paid == 0L && applied == 0L && authorised == 0L &&
-                daysOpening == 0L && daysEarned == 0L && daysTaken == 0L
+            opening == 0L &&
+                accrued == 0L &&
+                paid == 0L &&
+                applied == 0L &&
+                authorised == 0L &&
+                daysOpening == 0L &&
+                daysEarned == 0L &&
+                daysTaken == 0L
 }
 
 /**
@@ -142,8 +148,7 @@ internal class BenefitAccountService(
                 .sql(
                     "$OPENING_SELECT WHERE o.tenant_id = :tenant AND o.payroll_employee_id = :file " +
                         "ORDER BY o.created_at DESC, o.id DESC",
-                )
-                .param("tenant", TenantContext.require())
+                ).param("tenant", TenantContext.require())
                 .param("file", fileId)
                 .query { rs, _ -> openingOf(rs) }
                 .list()
@@ -152,8 +157,7 @@ internal class BenefitAccountService(
                 .sql(
                     "$APPLICATION_SELECT WHERE a.tenant_id = :tenant AND a.payroll_employee_id = :file " +
                         "ORDER BY a.created_at DESC, a.id DESC",
-                )
-                .param("tenant", TenantContext.require())
+                ).param("tenant", TenantContext.require())
                 .param("file", fileId)
                 .query { rs, _ -> applicationOf(rs) }
                 .list()
@@ -441,6 +445,7 @@ internal class BenefitAccountService(
                 .list()
         return files.associate { (id, hire) ->
             val accounts = accounts(BenefitFile(id, "", id, "", hire, id, null, null), date, date, null, facts)
+
             fun sum(benefit: BenefitKind) = accounts.filter { it.benefit == benefit }.sumOf { it.balance }
             id to
                 FileBenefitBalances(

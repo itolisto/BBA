@@ -113,7 +113,9 @@ internal data class SalaryItem(
 
 /** BR-PRL-049 (T-PRL P4; BR-PRL-011 before): vacation days in thousandths. */
 internal data class VacationBalance(
-    @field:Schema(description = "The days accrued, 1.25 for each full month of each cycle up to 15 a cycle, plus the approved openings' days")
+    @field:Schema(
+        description = "The days accrued, 1.25 for each full month of each cycle up to 15 a cycle, plus the approved openings' days",
+    )
     val earned: Long,
     @field:Schema(description = "The `VACACION` lines of the closed runs and the `VACACION_DIAS` novedades not yet in one, in thousandths")
     val taken: Long,

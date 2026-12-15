@@ -8,7 +8,10 @@ import java.io.File
 class PayrollEventTypesTest {
     @Test
     fun `TC-PRL-066-05 every entity type a payroll write names is in the log's list`() {
-        val source = File("src/main/kotlin")
+        // Gradle runs the tests from the backend directory (or the module's own, from an IDE).
+        val source =
+            listOf("modules/payroll/src/main/kotlin", "src/main/kotlin").map { File(it) }.firstOrNull { it.isDirectory }
+                ?: File("src/main/kotlin")
         assertTrue(source.isDirectory, "the module's sources are read from its own directory: ${source.absolutePath}")
         // Every `ENTITY` constant and every `entityType = "..."` of payroll's code names an entity type of an `audit_event`.
         val literal = Regex("""(?:ENTITY|entityType)\s*=\s*"([a-z_]+)"""")

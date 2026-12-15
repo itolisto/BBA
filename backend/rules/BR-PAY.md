@@ -146,7 +146,7 @@
 | Statement | A supplier payment by TRANSFERENCIA, ACH or ELECTRONICO is prepared and approved only while the supplier's "datos bancarios verificados" (`bankVerified`) is set, read under the supplier's lock; a CHEQUE needs no verification. |
 | Source | Prototype: the supplier's qualification requires `verificadoBancario` for TRANSFERENCIA, ACH and ELECTRONICO (L6825, L6194-6201); the payment modal does not check it (L5835-5837). Designed with increment 6c-2 (2026-11-23, Claude's choice 6, Draft) |
 | Status | Draft |
-| Enforced by | UC-PAY-008 (E7), UC-PAY-009 (E5) |
+| Enforced by | UC-PAY-008 (E7), UC-PAY-009 (E5), UC-PRL-071 (E5b: a benefit application paid by transfer, T-PRL P4) |
 | Related / Conflicts | BR-SUP-006 (the qualification), BR-SUP-009 (a change of the bank details clears the mark), BR-PAY-014 |
 | Last reviewed | 2026-11-23 |
 

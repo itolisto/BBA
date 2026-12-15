@@ -954,9 +954,21 @@ class PayrollContributionApiTest : AbstractApiTest() {
         val grouped = c.reader.get("$reports/provisions?month=2026-11&groupBy=BRANCH").andExpect(status().isOk)
         assertEquals(listOf("0101"), grouped.read<List<String>>("$.groups[*].code"))
         assertEquals(60_752, grouped.read<Int>("$.groups[0].total"))
-        assertEquals(0, c.reader.get("$reports/provisions?month=2026-10").read<List<Any>>("$.rows").size)
+        assertEquals(
+            0,
+            c.reader
+                .get("$reports/provisions?month=2026-10")
+                .read<List<Any>>("$.rows")
+                .size,
+        )
         c.act(run, "void", c.voider, """{"reason":"Error"}""").andExpect(status().isOk)
-        assertEquals(0, c.reader.get("$reports/provisions?month=2026-11").read<List<Any>>("$.rows").size)
+        assertEquals(
+            0,
+            c.reader
+                .get("$reports/provisions?month=2026-11")
+                .read<List<Any>>("$.rows")
+                .size,
+        )
     }
 
     @Test
@@ -996,8 +1008,17 @@ class PayrollContributionApiTest : AbstractApiTest() {
         assertEquals(16_398, report.read<Int>("$.items[0].bono14"))
         assertEquals(19_548, report.read<Int>("$.items[0].severance"))
         assertEquals(report.read<Int>("$.items[0].aguinaldo"), report.read<Int>("$.totals.aguinaldo"))
-        assertEquals(0, c.reader.get("$reports/benefits?date=2026-11-30&status=BAJA").read<List<Any>>("$.items").size)
-        c.reader.get("$reports/benefits").andExpect(status().isOk).andExpect(jsonPath("$.items.length()").value(1))
+        assertEquals(
+            0,
+            c.reader
+                .get("$reports/benefits?date=2026-11-30&status=BAJA")
+                .read<List<Any>>("$.items")
+                .size,
+        )
+        c.reader
+            .get("$reports/benefits")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.items.length()").value(1))
         val file = csv(c.reader.getWith("$reports/benefits?date=2026-11-30", mapOf("Accept" to "text/csv")))
         assertEquals(4, file.size, "title, header, one row, the total")
         c.reader.get("$reports/benefits?status=OTRO").expectError(400, "QUERY_PARAM_INVALID")
@@ -1013,7 +1034,10 @@ class PayrollContributionApiTest : AbstractApiTest() {
         val c = Company()
         val other = Company()
         c.approvedRun()
-        other.reader.get("$reports/benefits").andExpect(status().isOk).andExpect(jsonPath("$.items.length()").value(0))
+        other.reader
+            .get("$reports/benefits")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.items.length()").value(0))
     }
 
     @Test

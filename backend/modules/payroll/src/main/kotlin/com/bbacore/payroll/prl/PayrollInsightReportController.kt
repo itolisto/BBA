@@ -74,7 +74,12 @@ internal class PayrollInsightReportController(
         `in` = ParameterIn.QUERY,
         schema = Schema(allowableValues = ["BRANCH", "COST_CENTRE", "BUSINESS_LINE"]),
     )
-    @Parameter(name = EMPLOYEE_ID, `in` = ParameterIn.QUERY, description = "A labour file's id", schema = Schema(type = "string", format = "uuid"))
+    @Parameter(
+        name = EMPLOYEE_ID,
+        `in` = ParameterIn.QUERY,
+        description = "A labour file's id",
+        schema = Schema(type = "string", format = "uuid"),
+    )
     @Parameter(name = BRANCH_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
     @Parameter(name = COST_CENTRE_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
     @Parameter(name = BUSINESS_LINE_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
@@ -126,7 +131,12 @@ internal class PayrollInsightReportController(
     @RequiresPermission(PrlPermissions.READ)
     @GetMapping("/benefits", produces = [MediaType.APPLICATION_JSON_VALUE])
     @Operation(operationId = "getPayrollBenefitBalances", summary = "UC-PRL-065: Every employee's benefit balances at a date")
-    @Parameter(name = DATE, `in` = ParameterIn.QUERY, description = "ISO date; today by default", schema = Schema(type = "string", format = "date"))
+    @Parameter(
+        name = DATE,
+        `in` = ParameterIn.QUERY,
+        description = "ISO date; today by default",
+        schema = Schema(type = "string", format = "date"),
+    )
     @Parameter(name = STATUS, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = FileStatus::class)))
     @Parameter(name = BRANCH_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
     @Parameter(name = COST_CENTRE_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
@@ -185,8 +195,18 @@ internal class PayrollInsightReportController(
         description = "Repeatable: one of payroll's entity types",
         array = ArraySchema(schema = Schema(type = "string")),
     )
-    @Parameter(name = ENTITY_ID, `in` = ParameterIn.QUERY, description = "Needs one `entityType`", schema = Schema(type = "string", format = "uuid"))
-    @Parameter(name = ACTION, `in` = ParameterIn.QUERY, description = "Repeatable, at most 20", array = ArraySchema(schema = Schema(type = "string")))
+    @Parameter(
+        name = ENTITY_ID,
+        `in` = ParameterIn.QUERY,
+        description = "Needs one `entityType`",
+        schema = Schema(type = "string", format = "uuid"),
+    )
+    @Parameter(
+        name = ACTION,
+        `in` = ParameterIn.QUERY,
+        description = "Repeatable, at most 20",
+        array = ArraySchema(schema = Schema(type = "string")),
+    )
     @Parameter(name = ACTOR_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
     @Parameter(name = SEVERITY, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = AuditSeverity::class)))
     @Parameter(name = "cursor", `in` = ParameterIn.QUERY, schema = Schema(type = "string"))
@@ -211,11 +231,16 @@ internal class PayrollInsightReportController(
         val entityId = query.uuid(ENTITY_ID)
         if (entityId != null && types.distinct().size != 1) throw invalidQuery(ENTITY_ID)
         val actions = query.all(ACTION).distinct()
-        if (actions.size > MAX_ACTIONS || actions.any { it.isEmpty() || it.length > MAX_ACTION_LENGTH || JsonBody.hasControlCharacter(it) }) {
+        if (actions.size > MAX_ACTIONS ||
+            actions.any { it.isEmpty() || it.length > MAX_ACTION_LENGTH || JsonBody.hasControlCharacter(it) }
+        ) {
             throw invalidQuery(ACTION)
         }
         val severities =
-            query.all(SEVERITY).distinct().map { text -> AuditSeverity.entries.firstOrNull { it.name == text } ?: throw invalidQuery(SEVERITY) }
+            query.all(SEVERITY).distinct().map { text ->
+                AuditSeverity.entries.firstOrNull { it.name == text }
+                    ?: throw invalidQuery(SEVERITY)
+            }
         val descending =
             when (val sort = query.one(SORT)) {
                 null, "-occurredAt" -> true
@@ -301,7 +326,7 @@ internal class PayrollInsightReportController(
         private const val MAX_RANGE_DAYS = 366L
         private const val MAX_ACTIONS = 20
         private const val MAX_ACTION_LENGTH = 80
-        private const val MAX_CURSOR = 400
+        private const val MAX_CURSOR = 2_000
         private val EVENT_PARAMS =
             setOf(DATE_FROM, DATE_TO, ENTITY_TYPE, ENTITY_ID, ACTION, ACTOR_ID, SEVERITY, SORT, SIZE, CURSOR)
         private val DATE_FORMAT = Regex("^\\d{4}-\\d{2}-\\d{2}$")

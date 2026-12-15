@@ -21,7 +21,7 @@
 
 **Implementation Status (T-PRL P2):** The frequency `MENSUAL_ANTICIPO`: backend built 2026-12-14 (web built 2026-12-15, T-PRL P2 stage 3: the file dialog offers "Mensual con anticipo quincenal" only while the scheme is fixed salary and lets it go when the scheme turns to turns, the file page and the list show it, and "Expedientes" filters by frequency in `?frecuencia=`; TC-PRL-003-09): the enum `PayFrequency` gains the value (the filter and the body take it), a `TURNOS` file with it is `NOT_ALLOWED_VALUE` on `frequency`, and the company's default frequency still takes `QUINCENAL` or `MENSUAL` only. `LabourFileService.shapeErrors`; TC-PRL-003-08.
 
-**Implementation Status (T-PRL P4):** Revised, designed 2026-12-15 (T-PRL P4 stage 1), not built: the extra fields; migration `prl_benefit_accounts` adds the columns.
+**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending): the eight extra fields and the birth-date check (`LabourFileController`, `LabourFileService.birthErrors`; TC-PRL-003-10 in `LabourFileApiTest`, tests written, not run; TC-PRL-003-11 is the migration test of stage 1).
 
 **Prototype:** "Nuevo empleado" (`btNewEmployeeDemo` L12724), a demo that saves nothing (parity table).
 

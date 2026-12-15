@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-030, BR-PRL-036, BR-PRL-050
 
-**Implementation Status (T-PRL P4):** Revised, designed 2026-12-15 (T-PRL P4 stage 1), not built.
+**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending): the recompute reads the paid applications again (`PayrollRunComputation`; TC-PRL-020-03 in `PayrollRunApiTest`, tests written, not run).
 
 #### Main Success Scenario (Basic Flow)
 

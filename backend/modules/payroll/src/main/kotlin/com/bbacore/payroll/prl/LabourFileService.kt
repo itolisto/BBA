@@ -449,7 +449,16 @@ internal class LabourFileService(
         val hire = values[FileField.HIRE_DATE] as LocalDate? ?: return emptyList()
         val hireOnly = changed != null && FileField.HIRE_DATE in changed && FileField.BIRTH_DATE !in changed
         return when {
-            birth < MIN_BIRTH -> listOf(FieldError(FileField.BIRTH_DATE.json, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to MIN_BIRTH.toString())))
+            birth < MIN_BIRTH ->
+                listOf(
+                    FieldError(
+                        FileField.BIRTH_DATE.json,
+                        FieldErrorCode.OUT_OF_RANGE,
+                        mapOf(
+                            "min" to MIN_BIRTH.toString(),
+                        ),
+                    ),
+                )
             birth >= hire && hireOnly ->
                 listOf(FieldError(FileField.HIRE_DATE.json, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to birth.plusDays(1).toString())))
             birth >= hire ->

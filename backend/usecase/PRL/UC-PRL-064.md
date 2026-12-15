@@ -17,7 +17,7 @@
 
 **Prototype:** V270's provisions report (N-43).
 
-**Implementation Status:** Designed 2026-12-15 (T-PRL P4 stage 1).
+**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending): `PayrollProvisionReport`, `PayrollInsightReportController` (TC-PRL-064-01 to -03 in `PayrollContributionApiTest`, tests written, not run).
 
 #### Main Success Scenario (Basic Flow)
 

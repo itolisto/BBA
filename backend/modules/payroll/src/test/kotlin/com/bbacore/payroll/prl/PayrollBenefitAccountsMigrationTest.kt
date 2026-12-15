@@ -395,7 +395,7 @@ class PayrollBenefitAccountsMigrationTest {
         val columns = StringBuilder("id, tenant_id, number, period_id, period_end, kind, aguinaldo_part, frequency, status, prepared_by, ")
         val values =
             StringBuilder(
-                "'$id', '${co.tenant}', 'NOM-2026-${(100000..999999).random()}', '${UUID.randomUUID()}', DATE '$end', '$kind', $part, 'MENSUAL', '$status', '$user', ",
+                "'$id', '${co.tenant}', 'NOM-$year-${(100000..999999).random()}', '${UUID.randomUUID()}', DATE '$end', '$kind', $part, 'MENSUAL', '$status', '$user', ",
             )
         columns.append("validated_by, validated_at, ")
         values.append("'$user', now(), ")
@@ -588,7 +588,10 @@ class PayrollBenefitAccountsMigrationTest {
         PostgresTestContainer.superuserConnection(url).use { owner ->
             owner.autoCommit = false
             owner.run("SET LOCAL session_replication_role = replica")
-            owner.run("UPDATE journal_entry SET status = 'VOIDED' WHERE id = (SELECT entry_id FROM payroll_benefit_application WHERE id = '$id')")
+            owner.run(
+                "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'Error', reversed_by = '${UUID.randomUUID()}' " +
+                    "WHERE id = (SELECT entry_id FROM payroll_benefit_application WHERE id = '$id')",
+            )
             owner.commit()
         }
         val refused =
@@ -604,7 +607,8 @@ class PayrollBenefitAccountsMigrationTest {
                 owner.autoCommit = false
                 owner.run("SET LOCAL session_replication_role = replica")
                 owner.run(
-                    "UPDATE journal_entry SET status = 'POSTED' WHERE id = (SELECT entry_id FROM payroll_benefit_application " +
+                    "UPDATE journal_entry SET status = 'POSTED', void_reason = NULL, reversed_by = NULL " +
+                        "WHERE id = (SELECT entry_id FROM payroll_benefit_application " +
                         "WHERE id = '$id' AND status = 'PAGADA')",
                 )
                 owner.commit()
@@ -643,16 +647,21 @@ class PayrollBenefitAccountsMigrationTest {
                     "'PAYROLL_BENEFIT_PAYMENT', '$document', 'MAIN', DATE '2026-12-11', ${(1..900000).random()}) ON CONFLICT DO NOTHING",
             )
             db.run(
-                "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, branch_id) " +
-                    "SELECT '${co.tenant}', '$id', 1, s.account_id, 50000, 0, f.branch_id FROM payroll_benefit_application a " +
+                "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, branch_id, entry_date, " +
+                    "period_id, entry_number, posting_seq) " +
+                    "SELECT '${co.tenant}', '$id', 1, s.account_id, 50000, 0, f.branch_id, e.entry_date, e.period_id, e.number, " +
+                    "e.posting_seq FROM payroll_benefit_application a " +
+                    "JOIN journal_entry e ON e.id = '$id' " +
                     "JOIN payroll_employee f ON f.tenant_id = a.tenant_id AND f.id = a.payroll_employee_id " +
                     "JOIN system_account s ON s.tenant_id = a.tenant_id AND s.role = CASE a.benefit WHEN 'AGUINALDO' THEN " +
                     "'PROVISION_AGUINALDO' WHEN 'BONO14' THEN 'PROVISION_BONO14' ELSE 'PROVISION_SEVERANCE' END " +
                     "WHERE a.id = '$document' ON CONFLICT DO NOTHING",
             )
             db.run(
-                "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) " +
-                    "SELECT '${co.tenant}', '$id', 2, b.ledger_account_id, 0, 50000 FROM bank_account b " +
+                "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, entry_date, period_id, " +
+                    "entry_number, posting_seq) " +
+                    "SELECT '${co.tenant}', '$id', 2, b.ledger_account_id, 0, 50000, e.entry_date, e.period_id, e.number, " +
+                    "e.posting_seq FROM bank_account b JOIN journal_entry e ON e.id = '$id' " +
                     "WHERE b.id = '$bank' ON CONFLICT DO NOTHING",
             )
             db.commit()

@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-015
 
-**Implementation Status (T-PRL P4):** Revised, designed 2026-12-15 (T-PRL P4 stage 1), not built: the yearly page. Provisional: the DPI appears only for one file; V270's "ensayo" footer is not taken.
+**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web pending): the yearly page (`PayrollReportService.salaryBook`, `employeeId`; TC-PRL-033-02 and -03 in `PayrollContributionApiTest`, tests written, not run). Provisional: the DPI appears only for one file; V270's "ensayo" footer is not taken.
 
 #### Main Success Scenario (Basic Flow)
 

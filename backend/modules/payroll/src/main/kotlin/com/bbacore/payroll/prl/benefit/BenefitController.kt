@@ -76,7 +76,10 @@ internal class BenefitController(
     ): BenefitsResponse {
         val fileId = BenefitControllerSupport.uuid(id)
         val parameters = request.parameterMap
-        parameters.keys.sorted().firstOrNull { it != DATE }?.let { throw BenefitControllerSupport.invalid(it) }
+        parameters.keys
+            .sorted()
+            .firstOrNull { it != DATE }
+            ?.let { throw BenefitControllerSupport.invalid(it) }
         val date = BenefitControllerSupport.optionalDate(parameters[DATE]?.toList() ?: emptyList(), DATE)
         return accounts.read(fileId, date)
     }

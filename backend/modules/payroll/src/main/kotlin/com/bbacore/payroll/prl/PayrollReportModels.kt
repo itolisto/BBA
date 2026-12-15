@@ -85,7 +85,9 @@ internal data class SalaryBookMonth(
     val vacation: Long,
     @field:Schema(description = "The incentive bonus and the productivity incentive")
     val incentive: Long,
-    @field:Schema(description = "The cash paid in the month: the run's payment less the applications it netted, plus the applications paid in the month")
+    @field:Schema(
+        description = "The cash paid in the month: the run's payment less the applications it netted, plus those paid in the month",
+    )
     val aguinaldo: Long,
     val bono14: Long,
     @field:Schema(description = "The severance applications paid in the month")

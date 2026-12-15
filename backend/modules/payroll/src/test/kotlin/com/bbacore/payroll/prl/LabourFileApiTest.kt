@@ -225,8 +225,8 @@ class LabourFileApiTest : AbstractApiTest() {
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.hireDate").value("2024-03-01"))
             .andExpect(jsonPath("$.salaries[0].validFrom").value("2026-01-01"))
-            // T-PRL P4 (BR-PRL-049): two full cycles of 15 000 and three months of the third at 1 250 a month (hired 2024-03-01, today 2026-07-01).
-            .andExpect(jsonPath("$.vacation.earned").value(33750))
+            // T-PRL P4 (BR-PRL-049): two full cycles of 15 000 and four months of the third at 1 250 a month (hired 2024-03-01, today 2026-07-01).
+            .andExpect(jsonPath("$.vacation.earned").value(35000))
     }
 
     private val extra =
@@ -274,12 +274,17 @@ class LabourFileApiTest : AbstractApiTest() {
     @Test
     fun `TC-PRL-005-07 the vacation accrual counts full months`() {
         val c = Company()
-        val id = c.file("G-1", hire = "2026-03-15")
-        // 2026-03-15 to 2026-09-14 is five full months: 6 250; the day after adds the sixth.
-        clock.setTo(Instant.parse("2026-09-14T18:00:00Z"))
-        c.hr.get("$path/$id").andExpect(jsonPath("$.vacation.earned").value(6250)).andExpect(jsonPath("$.vacation.taken").value(0))
-        clock.setTo(Instant.parse("2026-09-15T18:00:00Z"))
-        c.hr.get("$path/$id").andExpect(jsonPath("$.vacation.earned").value(7500)).andExpect(jsonPath("$.vacation.balance").value(7500))
+        // Today is 2026-07-01: hired on 2026-01-01 the sixth month is full (7 500); hired on 2026-01-02 it is not (5 full months, 6 250).
+        val sixth = c.file("G-1", hire = "2026-01-01")
+        val fifth = c.file("G-2", hire = "2026-01-02")
+        c.hr
+            .get("$path/$sixth")
+            .andExpect(jsonPath("$.vacation.earned").value(7500))
+            .andExpect(jsonPath("$.vacation.taken").value(0))
+        c.hr
+            .get("$path/$fifth")
+            .andExpect(jsonPath("$.vacation.earned").value(6250))
+            .andExpect(jsonPath("$.vacation.balance").value(6250))
     }
 
     @Test
@@ -294,7 +299,10 @@ class LabourFileApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.benefits.pendingOpenings").value(0))
             .andExpect(jsonPath("$.benefits.pendingApplications").value(0))
         val bare = c.file("G-2")
-        c.hr.get("$path/$bare").andExpect(jsonPath("$.address").doesNotExist()).andExpect(jsonPath("$.nationality").doesNotExist())
+        c.hr
+            .get("$path/$bare")
+            .andExpect(jsonPath("$.address").doesNotExist())
+            .andExpect(jsonPath("$.nationality").doesNotExist())
     }
 
     @Test
@@ -315,7 +323,10 @@ class LabourFileApiTest : AbstractApiTest() {
         // A hire date on or before the birth date is refused.
         assertEquals(
             setOf("hireDate" to "OUT_OF_RANGE"),
-            c.hr.patch("$path/$id", """{"hireDate":"2026-01-15"}""", "\"3\"").expectError(400, "VALIDATION_FAILED").errors(),
+            c.hr
+                .patch("$path/$id", """{"hireDate":"2026-01-15"}""", "\"3\"")
+                .expectError(400, "VALIDATION_FAILED")
+                .errors(),
         )
         assertEquals(
             setOf("licenceNumber" to "TOO_LONG"),
