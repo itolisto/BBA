@@ -26,6 +26,13 @@
 .grid .col-account {
   width: 18rem;
 }
+.grid .col-dim {
+  width: 12rem;
+}
+.grid .dim {
+  vertical-align: top;
+  white-space: normal;
+}
 .grid .account {
   font-weight: var(--font-weight-regular);
   white-space: normal;
@@ -89,4 +96,8 @@
 .add-account {
   flex: 1 1 22rem;
   max-width: 36rem;
+}
+.add-dim {
+  flex: 1 1 14rem;
+  max-width: 20rem;
 }

@@ -767,7 +767,8 @@ internal class BudgetService(
             createdAt = row.createdAt,
             approvedAt = approvedAt,
             original = original,
-            closedMonths = closedMonths(row.year),
+            // BR-REP-018 (V270 R-30 × R-31): a year before the current one loads freely, so no month is held.
+            closedMonths = if (row.year < BusinessDate.today(clock).year) emptyList() else closedMonths(row.year),
             lines =
                 lines.map { line ->
                     BudgetLineResponse(

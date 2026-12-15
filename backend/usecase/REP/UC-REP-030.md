@@ -57,6 +57,6 @@
 | TC-REP-030-02 | Refusals | | `0`; `101`; `"a"`; none; `1.5`; an unknown field; a year 2000 and one past +5 | `400 VALIDATION_FAILED` ×5 with `OUT_OF_RANGE`, `OUT_OF_RANGE`, `INVALID_FORMAT`, `REQUIRED`, `INVALID_FORMAT`; `UNKNOWN_FIELD`; `422 REP_BUDGET_YEAR_INVALID` ×2 | | api |
 | TC-REP-030-03 | Permission and tenant | A user with `budget.read` only; a tenant B | `PUT` as each | `403` with `params.permission`; B's rows never in A's history | | api |
 | TC-REP-030-04 | The history is append-only, as the owner role | A row | As `bba_owner`: `UPDATE`, `DELETE`, `TRUNCATE`; a percentage 0 or 101; a year 1999 | Each refused | The insert of a valid row passes | api |
-| TC-REP-030-05 | Set it on screen | `finanzas@` | "Control presupuestario": types 85, "Guardar" | The banner says "Aviso desde el 85 %"; the history shows the row | The spec appends a row it cannot remove: it sets 80 again in `finally` | e2e |
+| TC-REP-030-05 | Set it on screen | `finanzas@` | "Control presupuestario" of a year five ahead: types a percentage other than the one in force, "Guardar umbral" | The toast says it was saved, the page says "alerta desde el N %" and the history's newest row is N | The spec appends rows it cannot remove: it sets 80 again in `finally` | e2e |
 
 ---

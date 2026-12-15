@@ -23,6 +23,17 @@ describe('parseMoney (integer cents, no float step)', () => {
     }
   });
 
+  it('reads one leading minus only when the field allows a negative amount', () => {
+    expect(parseMoney('-5', true)).toBe(-500);
+    expect(parseMoney('-1,234.50', true)).toBe(-123450);
+    expect(parseMoney('- 5', true)).toBe(-500);
+    expect(parseMoney('-0', true)).toBe(0);
+    expect(parseMoney('-', true)).toBeNull();
+    expect(parseMoney('--5', true)).toBeNull();
+    expect(parseMoney('5', true)).toBe(500);
+    expect(parseMoney('-5')).toBeNull();
+  });
+
   it('treats an empty text as nothing typed', () => {
     expect(parseMoney('')).toBeUndefined();
     expect(parseMoney('   ')).toBeUndefined();

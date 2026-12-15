@@ -71,6 +71,8 @@ export class MoneyInputComponent implements DoCheck {
   readonly name = input<string | null>(null);
   /** The input's accessible name when the visible label is short and repeated (an amount per table row): it names the row. */
   readonly ariaLabel = input<string | null>(null);
+  /** A leading minus sign is read (an amount that may be below zero, such as a budget cell); off by default. */
+  readonly allowNegative = input(false);
   protected readonly inputId = `bba-money-${nextId++}`;
   protected readonly text = new FormControl('', { nonNullable: true });
   /** The input is bound to the text; the error belongs to the model, so the field shows the model's error once it was touched. */
@@ -118,14 +120,14 @@ export class MoneyInputComponent implements DoCheck {
   }
 
   private parsed(): number | null {
-    const cents = parseMoney(this.text.value);
+    const cents = parseMoney(this.text.value, this.allowNegative());
     return cents === undefined ? null : cents;
   }
 
   /** On every keystroke: the model follows the text. */
   protected read(): void {
     const control = this.control();
-    const cents = parseMoney(this.text.value);
+    const cents = parseMoney(this.text.value, this.allowNegative());
     control.setValue(typeof cents === 'number' ? cents : null);
     control.markAsDirty();
     if (cents === null) control.setErrors({ format: true });
@@ -134,7 +136,7 @@ export class MoneyInputComponent implements DoCheck {
   /** On blur: a valid amount is shown formatted. */
   protected show(): void {
     this.control().markAsTouched();
-    const cents = parseMoney(this.text.value);
+    const cents = parseMoney(this.text.value, this.allowNegative());
     if (typeof cents === 'number') this.text.setValue(formatMoney(cents), { emitEvent: false });
   }
 

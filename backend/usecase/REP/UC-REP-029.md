@@ -56,6 +56,6 @@
 |---|---|---|---|---|---|---|
 | TC-REP-029-01 | The default and the history | A year with no change; then two changes (85, then 90) | `GET` before and after | `200`, 80 `default` true; then 90 `default` false and history `[90, 85]` | `setBy` names the user; the years apart (another year still 80) | api |
 | TC-REP-029-02 | Permission, year and tenant | A change in tenant A | A user without `budget.read`; `GET /budget-years/abc`; `/1999`; tenant B reads A's year | `403`; `404`; `404`; 80 default, no history of A | | api |
-| TC-REP-029-03 | The threshold on screen | `finanzas@` (budget.read, budget.configure) | "Control presupuestario": the policy banner and the history | Shows "Aviso desde el 80 %" and an empty history | | e2e |
+| TC-REP-029-03 | The threshold on screen | `finanzas@` (budget.read, budget.configure); `contador@` (budget.read only) | "Control presupuestario" of a year five ahead | Shows "alerta desde el N %" with N as the API answers and one history row per change; the menu lists `budget-control`; `finanzas@` has the form, `contador@` has none | The history of a year is never empty after a run of TC-REP-030-05 | e2e |
 
 ---

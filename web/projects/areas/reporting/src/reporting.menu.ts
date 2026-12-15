@@ -123,6 +123,15 @@ export const REPORTING_MENU: MenuGroup = {
       permission: 'budget.read',
       group: 'reports'
     },
+    // UC-REP-029, UC-REP-030 (V270 T-BUD B1): "Control presupuestario". Its group becomes 'budgets' once T-UI's rail has it (T-UI.md §4).
+    {
+      id: 'budget-control',
+      label: 'reporting.menu.budgetControl',
+      icon: 'rule',
+      route: '/reportes/control-presupuestario',
+      permission: 'budget.read',
+      group: 'reports'
+    },
     // UC-REP-016 (slice 18d): after "Presupuestos"; the actual is the books', so it also needs report.read (decision 3).
     {
       id: 'budget-execution',
