@@ -1,9 +1,11 @@
-import { type Locator, type Page, expect, test } from '@playwright/test';
-import { today } from './support/api';
+import { type Browser, type Locator, type Page, expect, test } from '@playwright/test';
+import { type EntryJson, today, voidEntry } from './support/api';
 import { BUDGET_ACCOUNTS, CURRENT_YEAR, approvedModification, setBudgetable } from './support/budgets';
 import { amount, bands, share, tableView } from './support/charts';
+import { postIncome } from './support/income';
 import { menuIds, openMenuEntry } from './support/menu';
 import { USERS, signIn } from './support/session';
+import { personPage } from './support/suppliers';
 
 // Slice 18d: the budget against the books (UC-REP-016), the board's tile (UC-REP-005 `budget`) and the budget on the monthly card
 // (UC-REP-007 `budget`, drawn on "Inicio ejecutivo", UC-REP-003). The e2e stack seeds no budget: the administrator marks the budget
@@ -186,6 +188,11 @@ test('TC-REP-016-01 the report on screen', async ({ page, browser }) => {
   await expect(head).toContainText(`Ejecución y alertas ${CURRENT_YEAR}`);
   await expect(head).toContainText('PRELIMINAR');
   await expect(page.getByTestId('from')).toBeHidden();
+  // The tab bar is a control, and a long table is not clipped to its screen box (its sticky header is plain on paper).
+  await expect(page.getByTestId('tab-celdas')).toBeHidden();
+  const wrap = page.getByTestId('budget-cells').locator('.table-wrap');
+  await expect(wrap).toHaveCSS('max-height', 'none');
+  await expect(wrap).toHaveCSS('overflow-y', 'visible');
   await page.emulateMedia({ media: 'screen' });
 
   // Without budget.read (the treasurer reads the books only) the entry is not offered and the address opens the no-access page.
@@ -237,8 +244,22 @@ test('TC-REP-005-08 the budget tile on the board', async ({ page, browser }) => 
   }
 });
 
+// One income entry today gives the year an actual of its own, so that the card draws on a fresh stack (an empty year shows its empty
+// state); the finance manager voids it in `finally` (an entry's author cannot, BR-APR-007).
 test('TC-REP-003-13 the budget on the monthly card', async ({ page, browser }) => {
   await approvedModification(browser, CURRENT_YEAR, LINES);
+  const accountant = await personPage(browser, USERS.contador);
+  const finance = await personPage(browser, USERS.finance);
+  const entries: EntryJson[] = [];
+  try {
+    entries.push(await postIncome(accountant, `e2e presupuesto mensual ${Date.now()}`, [{ branchId: null, cents: 30_000 }]));
+    await monthlyCard(page, browser);
+  } finally {
+    for (const entry of entries) await voidEntry(finance, entry, 'Limpieza de la prueba e2e');
+  }
+});
+
+async function monthlyCard(page: Page, browser: Browser): Promise<void> {
   await signIn(page, USERS.finance);
   await page.goto('/tableros/inicio-ejecutivo');
   const answer = await json<{ months: MonthJson[] }>(page, '/api/v1/reports/monthly-results');
@@ -280,7 +301,7 @@ test('TC-REP-003-13 the budget on the monthly card', async ({ page, browser }) =
   } finally {
     await treasurer.context().close();
   }
-});
+}
 
 /** A text for a regular expression, its special characters escaped. */
 function escape(text: string): string {

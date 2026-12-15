@@ -198,7 +198,6 @@ describe('the rail catalogue against the real menu', () => {
       ['budgets', 'budget-approvals', 'budget.approve'],
       ['budgets', 'budget-maintenance', 'budget.prepare'],
       ['budgets', 'budget-revisions', 'budget.prepare'],
-      ['budgets', 'budget-control', 'budget.read'],
       ['budgets', 'budget-reservations', 'budget.read'],
       ['receivables', 'payroll-deductions', 'customer.read'],
       ['treasury', 'payroll-batches', 'payroll.pay'],

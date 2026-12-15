@@ -66,10 +66,19 @@
   }
 
   // Tables: no scroll box, the header again on every sheet, a row never split between two.
-  .table-wrap {
+  .table-wrap,
+  .table-wrap.sticky-head {
+    max-height: none;
     overflow: visible;
     border: 0;
     border-radius: 0;
+  }
+  .table-wrap.sticky-head .data-table thead th {
+    position: static;
+  }
+  // The tabs' bar is a control, like the filters; the chosen tab's content is the document.
+  bba-tabs > nav {
+    display: none !important;
   }
   .data-table {
     thead {
