@@ -178,7 +178,6 @@
       "loading": "Cargando expediente…",
       "back": "Expedientes",
       "edit": "Editar",
-      "newSalary": "Nuevo salario",
       "terminate": "Dar de baja",
       "general": "Datos laborales",
       "dimensions": "Sucursal y dimensiones",
@@ -204,7 +203,6 @@
       },
       "done": {
         "terminated": "Expediente dado de baja.",
-        "salary": "Salario registrado.",
         "saved": "Expediente guardado.",
         "post": "Puesto asignado."
       },
@@ -214,7 +212,17 @@
       "validTo": "Hasta",
       "post": "Puesto",
       "schedule": "Horario",
-      "postOpen": "Vigente"
+      "postOpen": "Vigente",
+      "changeSalary": "Cambiar sueldo",
+      "pendingBanner": "Pendiente de aprobación: {{changes}} cambio(s) de pago y {{documents}} documento(s). Hasta que se decidan, la planilla del período no se envía a revisión.",
+      "tabs": {
+        "label": "Secciones del expediente",
+        "general": "Datos",
+        "changes": "Cambios de pago",
+        "loans": "Préstamos",
+        "documents": "Documentos",
+        "counted": "{{label}} ({{count}})"
+      }
     },
     "dialog": {
       "openTitle": "Abrir expediente",
@@ -233,14 +241,6 @@
       "conflict": "Otra persona cambió el expediente. Revise los datos y vuelva a guardar.",
       "unchanged": "No hay cambios que guardar.",
       "paymentMethodHint": "Por transferencia se paga con el archivo del banco; por cheque se anota el número al pagar la planilla."
-    },
-    "salary": {
-      "title": "Nuevo salario",
-      "intro": "El salario rige desde la fecha indicada; el historial no se modifica.",
-      "validFrom": "Vigente desde",
-      "amount": "Salario mensual",
-      "reason": "Motivo",
-      "save": "Guardar"
     },
     "errors": {
       "belowMinimum": "El salario es menor que el mínimo vigente ({{minimum}}).",
@@ -570,7 +570,12 @@
         "PROVISION_SEVERANCE": "Provisión de indemnización",
         "PROVISION_VACATION": "Provisión de vacaciones",
         "ANTICIPO": "Anticipo quincenal",
-        "ANTICIPO_APLICADO": "Anticipo aplicado"
+        "ANTICIPO_APLICADO": "Anticipo aplicado",
+        "COMISION": "Comisión",
+        "BONO_EXTRA": "Bono extra",
+        "INCENTIVO_PRODUCTIVIDAD": "Incentivo de productividad",
+        "PRESTAMO_ABONO": "Cuota de préstamo",
+        "CUOTA_ASOCIACION": "Cuota de asociación"
       },
       "role": {
         "PAYROLL_SALARIES": "Gasto de sueldos",
@@ -589,7 +594,10 @@
         "PROVISION_BONO14": "Provisión de Bono 14",
         "PROVISION_SEVERANCE": "Provisión de indemnización",
         "PROVISION_VACATION": "Provisión de vacaciones",
-        "PAYROLL_ADVANCES": "Anticipos de nómina"
+        "PAYROLL_ADVANCES": "Anticipos de nómina",
+        "PAYROLL_COMMISSIONS": "Gasto de comisiones",
+        "EMPLOYEE_LOANS": "Préstamos a empleados",
+        "ASSOCIATION_FEES_PAYABLE": "Cuotas de asociación por pagar"
       },
       "prepare": {
         "title": "Preparar planilla",
@@ -763,22 +771,212 @@
     },
     "approvals": {
       "title": "Autorizaciones",
-      "subtitle": "Las planillas que esperan su acción, según los permisos de su perfil.",
+      "subtitle": "Las planillas, los cambios de pago y los documentos que esperan su acción, según los permisos de su perfil.",
       "loading": "Cargando autorizaciones…",
       "noStepsTitle": "Sin pasos de nómina asignados",
-      "noStepsBody": "Su perfil no revisa, autoriza, cierra ni paga planillas.",
+      "noStepsBody": "Su perfil no revisa, autoriza, cierra ni paga planillas, ni aprueba cambios de pago.",
       "trays": {
         "review": "Por revisar",
         "approve": "Por autorizar",
         "close": "Por cerrar y contabilizar",
-        "pay": "Por pagar"
+        "pay": "Por pagar",
+        "changes": "Cambios de pago por aprobar",
+        "documents": "Documentos por aprobar"
       },
       "empty": {
         "review": "No hay planillas por revisar.",
         "approve": "No hay planillas por autorizar.",
         "close": "No hay planillas por cerrar.",
-        "pay": "No hay planillas por pagar."
+        "pay": "No hay planillas por pagar.",
+        "changes": "No hay cambios de pago por aprobar.",
+        "documents": "No hay documentos por aprobar."
+      },
+      "columns": {
+        "employee": "Expediente",
+        "actions": "Acciones"
       }
+    },
+    "decision": {
+      "PENDIENTE": "Pendiente",
+      "APROBADO": "Aprobado",
+      "RECHAZADO": "Rechazado"
+    },
+    "changes": {
+      "kind": {
+        "SUELDO": "Sueldo",
+        "COMISION": "Comisión",
+        "BONO_EXTRA": "Bono extra",
+        "INCENTIVO_PRODUCTIVIDAD": "Incentivo de productividad",
+        "COTIZACION_INCENTIVO": "Incentivo en la base del IGSS",
+        "PRESTAMO": "Préstamo",
+        "CUOTA_ASOCIACION": "Cuota de asociación"
+      },
+      "propose": "Proponer cambio",
+      "proposeBlocked": "Ya hay un cambio pendiente: se aprueba o se rechaza antes de proponer otro.",
+      "pending": "Cambio pendiente de aprobación",
+      "pendingNote": "El valor anterior sigue vigente y es el que se paga hasta que otra persona apruebe el cambio.",
+      "ownChange": "Usted propuso este cambio: lo aprueba o rechaza otra persona.",
+      "concepts": "Conceptos vigentes",
+      "conceptsNone": "No hay comisiones, bonos, incentivos ni cuotas vigentes.",
+      "history": "Cambios decididos",
+      "historyNone": "Aún no hay cambios aprobados o rechazados.",
+      "loading": "Cargando los cambios…",
+      "conflict": "Otra persona cambió este cambio de pago. Cierre el diálogo, revise y vuelva a intentarlo.",
+      "optIn": {
+        "yes": "Sí cotiza",
+        "no": "No cotiza"
+      },
+      "ends": "Termina",
+      "columns": {
+        "kind": "Concepto",
+        "value": "Valor",
+        "previous": "Valor anterior",
+        "validFrom": "Vigente desde",
+        "status": "Estado",
+        "detail": "Detalle",
+        "support": "Respaldo",
+        "proposedAt": "Propuesto",
+        "principal": "Capital",
+        "agreement": "Convenio",
+        "indicator": "Indicador"
+      },
+      "dialog": {
+        "title": "Proponer cambio de pago",
+        "intro": "Otra persona debe aprobar el cambio antes de que se pague; mientras tanto sigue vigente el valor anterior.",
+        "kind": "Concepto",
+        "amount": {
+          "SUELDO": "Sueldo mensual",
+          "COMISION": "Comisión mensual",
+          "BONO_EXTRA": "Bono extra mensual",
+          "INCENTIVO_PRODUCTIVIDAD": "Incentivo mensual",
+          "COTIZACION_INCENTIVO": "Monto",
+          "PRESTAMO": "Cuota mensual",
+          "CUOTA_ASOCIACION": "Cuota mensual"
+        },
+        "endHint": "Un monto de 0 termina el concepto desde la fecha.",
+        "principal": "Capital del préstamo",
+        "loanBounds": "La cuota mensual va de {{minimum}} a {{maximum}}: el capital se paga entre 5 y 24 meses.",
+        "optIn": "Incluir los incentivos en la base del IGSS",
+        "optInHint": "Si se activa, la bonificación incentivo y el incentivo de productividad cotizan al IGSS desde la fecha.",
+        "agreement": "Convenio escrito",
+        "indicator": "Indicador",
+        "effectiveFrom": "Vigente desde",
+        "effectiveFromHint": "El 1 o el 16 de un mes. Si una planilla del mes ya pasó de borrador, rige desde el mes siguiente.",
+        "support": {
+          "reason": "Motivo",
+          "authorisation": "Autorización escrita"
+        },
+        "supportHint": {
+          "reason": "De 3 a 160 caracteres.",
+          "authorisation": "Referencia de la autorización firmada, de 3 a 160 caracteres."
+        },
+        "save": "Enviar"
+      },
+      "errors": {
+        "effectiveDay": "Escriba el 1 o el 16 de un mes.",
+        "instalment": "La cuota mensual debe estar entre {{minimum}} y {{maximum}}."
+      },
+      "dateReason": {
+        "NOT_FIRST_OR_SIXTEENTH": "La fecha debe ser el 1 o el 16 de un mes.",
+        "BEFORE_HIRE": "La fecha es anterior al ingreso del empleado.",
+        "SALARY_DATE_TAKEN": "El expediente ya tiene un sueldo desde esa fecha.",
+        "CONCEPT_DATE_TAKEN": "El expediente ya tiene un cambio de ese concepto desde esa fecha."
+      },
+      "approve": {
+        "action": "Aprobar",
+        "title": "Aprobar el cambio",
+        "confirm": "Aprobar",
+        "message": "Se aprueba el cambio de {{kind}} de {{employee}} vigente desde {{date}}.",
+        "intro": "Cambio de sueldo vigente desde {{date}}; el sueldo actual es {{previous}}. Escriba de nuevo el sueldo mensual propuesto para aprobarlo.",
+        "salary": "Sueldo mensual propuesto",
+        "hint": "Debe ser igual al propuesto, al centavo."
+      },
+      "reject": {
+        "action": "Rechazar",
+        "title": "Rechazar el cambio",
+        "confirm": "Rechazar",
+        "message": "Se rechaza el cambio de {{kind}} de {{employee}}; el valor anterior sigue vigente.",
+        "reason": "Motivo del rechazo"
+      },
+      "done": {
+        "proposed": "Cambio propuesto: espera su aprobación.",
+        "approved": "Cambio aprobado.",
+        "rejected": "Cambio rechazado."
+      }
+    },
+    "documents": {
+      "title": "Documentos del expediente",
+      "record": "Registrar documento",
+      "loading": "Cargando los documentos…",
+      "noneTitle": "Sin documentos",
+      "noneBody": "Los contratos, permisos, ausencias sin goce y suspensiones registrados aparecen aquí.",
+      "ownDocument": "Usted registró este documento: lo aprueba o rechaza otra persona.",
+      "kind": {
+        "CONTRATO": "Contrato",
+        "PERMISO_CON_GOCE": "Permiso con goce",
+        "AUSENCIA_SIN_GOCE": "Ausencia sin goce",
+        "SUSPENSION": "Suspensión"
+      },
+      "columns": {
+        "kind": "Tipo",
+        "span": "Período",
+        "days": "Días",
+        "reference": "Referencia",
+        "status": "Estado",
+        "detail": "Detalle",
+        "actions": "Acciones"
+      },
+      "dialog": {
+        "title": "Registrar documento",
+        "intro": "Otra persona lo aprueba. Las ausencias sin goce y las suspensiones aprobadas descuentan días en la planilla; el contrato y el permiso con goce son solo un registro.",
+        "kind": "Tipo",
+        "dateFrom": "Desde",
+        "dateTo": "Hasta",
+        "days": "{{days}} día(s) calendario",
+        "reference": "Referencia",
+        "referenceHint": "Número del documento o una nota breve, de 3 a 60 caracteres."
+      },
+      "errors": {
+        "span": "El período debe tener entre 1 y {{max}} días."
+      },
+      "approve": {
+        "action": "Aprobar",
+        "title": "Aprobar el documento",
+        "confirm": "Aprobar",
+        "message": "Se aprueba el documento de {{kind}} de {{employee}} del {{from}} al {{to}}."
+      },
+      "reject": {
+        "action": "Rechazar",
+        "title": "Rechazar el documento",
+        "confirm": "Rechazar",
+        "message": "Se rechaza el documento de {{kind}} de {{employee}} del {{from}} al {{to}}; la planilla no leerá sus días.",
+        "reason": "Motivo del rechazo"
+      },
+      "done": {
+        "recorded": "Documento registrado: espera su aprobación.",
+        "approved": "Documento aprobado.",
+        "rejected": "Documento rechazado."
+      }
+    },
+    "loans": {
+      "title": "Préstamos",
+      "loading": "Cargando los préstamos…",
+      "noneTitle": "Sin préstamos",
+      "noneBody": "Un préstamo aparece aquí cuando se aprueba un cambio de tipo Préstamo.",
+      "columns": {
+        "principal": "Capital",
+        "instalment": "Cuota mensual",
+        "balance": "Saldo",
+        "recovered": "Recuperado",
+        "status": "Estado",
+        "authorisation": "Autorización",
+        "since": "Desde"
+      },
+      "status": {
+        "ACTIVO": "Activo",
+        "SALDADO": "Saldado"
+      },
+      "note": "El desembolso del préstamo se hace fuera de la nómina: este es el saldo que la nómina lleva y recupera con la cuota de cada mes."
     }
   }
 }

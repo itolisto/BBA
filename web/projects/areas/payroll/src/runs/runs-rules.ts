@@ -199,12 +199,23 @@ export const EARNING_CONCEPTS = [
   'HORAS_DOBLES',
   'VACACION',
   'BONIFICACION',
+  'COMISION',
+  'BONO_EXTRA',
+  'INCENTIVO_PRODUCTIVIDAD',
   'AGUINALDO_PAGO',
   'BONO14_PAGO',
   'AJUSTE',
   'ANTICIPO'
 ] as const;
-export const DEDUCTION_CONCEPTS = ['IGSS_LABORAL', 'ISR', 'DESCUENTO_TIENDA', 'ANTICIPO_APLICADO'] as const;
+/** T-PRL P3 adds the loan's instalment and the association fee: positive deductions (BR-PRL-046), so a pay slip shows them on the employee's side. */
+export const DEDUCTION_CONCEPTS = [
+  'IGSS_LABORAL',
+  'ISR',
+  'DESCUENTO_TIENDA',
+  'ANTICIPO_APLICADO',
+  'PRESTAMO_ABONO',
+  'CUOTA_ASOCIACION'
+] as const;
 export const EMPLOYER_CONCEPTS = ['IGSS_PATRONAL', 'INTECAP', 'IRTRA'] as const;
 export const PROVISION_CONCEPTS = ['PROVISION_AGUINALDO', 'PROVISION_BONO14', 'PROVISION_SEVERANCE', 'PROVISION_VACATION'] as const;
 

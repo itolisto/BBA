@@ -33,7 +33,7 @@ export const PAYROLL_ROUTES: Routes = [
   {
     path: 'autorizaciones',
     component: PayrollApprovalsPage,
-    canActivate: [requireAnyPermission('payroll.read', 'payroll.review', 'payroll.approve', 'payroll.close')]
+    canActivate: [requireAnyPermission('payroll.read', 'payroll.review', 'payroll.approve', 'payroll.close', 'payroll_change.approve')]
   },
   { path: 'lotes', component: PayrollBatchesPage, canActivate: [requireAnyPermission('payroll.pay', 'payroll.read')] },
   { path: 'asistencia', component: AttendancePage, canActivate: [requireAnyPermission('payroll.attendance', 'payroll.validate')] }

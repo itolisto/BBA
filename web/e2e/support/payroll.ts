@@ -98,17 +98,20 @@ export async function labourFile(page: Page, id: string): Promise<LabourFileJson
  * the employee partner it registered deactivated by the finance manager (`employee.block`; employees are never deleted either).
  */
 export async function retire(browser: Browser, hr: Page, fileId: string | null, employeeId: string | null): Promise<void> {
-  if (fileId) {
-    const file = await labourFile(hr, fileId);
-    if (file.status === 'ACTIVO')
-      await hr.request.post(`/api/v1/payroll/employees/${fileId}/termination`, {
-        headers: await headers(hr, { 'If-Match': `"${file.version}"` }),
-        data: { terminationDate: '2026-12-01', reason: 'Prueba e2e' }
-      });
-  }
-  if (!employeeId) return;
+  if (!fileId && !employeeId) return;
   const finance = await personPage(browser, USERS.finance);
   try {
+    if (fileId) {
+      // T-PRL P3: a change or a document left pending is rejected by the finance manager, who holds `payroll_change.approve`.
+      await resolvePending(finance, fileId);
+      const file = await labourFile(hr, fileId);
+      if (file.status === 'ACTIVO')
+        await hr.request.post(`/api/v1/payroll/employees/${fileId}/termination`, {
+          headers: await headers(hr, { 'If-Match': `"${file.version}"` }),
+          data: { terminationDate: '2026-12-01', reason: 'Prueba e2e' }
+        });
+    }
+    if (!employeeId) return;
     const employee = (await (await finance.request.get(`/api/v1/employees/${employeeId}`)).json()) as { version: number; status: string };
     if (employee.status === 'ACTIVO')
       await finance.request.post(`/api/v1/employees/${employeeId}/status`, {
@@ -234,14 +237,89 @@ export async function openedPeriod(hr: Page, month: string, kind: 'MES' | 'Q1' |
   return ((await opened.json()) as { id: string }).id;
 }
 
-/** A new salary of a labour file from [validFrom], as human resources (UC-PRL-007). */
-export async function addSalary(hr: Page, fileId: string, validFrom: string, monthlySalary: number): Promise<void> {
-  const file = await labourFile(hr, fileId);
-  const answer = await hr.request.post(`/api/v1/payroll/employees/${fileId}/salaries`, {
-    headers: await headers(hr, { 'If-Match': `"${file.version}"` }),
-    data: { validFrom, monthlySalary, reason: 'Prueba e2e' }
+/** A pay change as the specs read it over the API (UC-PRL-051): the fields they assert on. */
+export interface PayChangeJson {
+  id: string;
+  kind: string;
+  amount: number;
+  effectiveFrom: string;
+  status: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+  proposedBy: string;
+  version: number;
+  rejectReason: string | null;
+}
+
+/** A staff document as the specs read it over the API (UC-PRL-056). */
+export interface StaffDocumentJson {
+  id: string;
+  kind: string;
+  status: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+  recordedBy: string;
+  version: number;
+}
+
+/** Proposes a pay change of a labour file as [page]'s user (`payroll.employee`, UC-PRL-051); answers the change. */
+export async function proposeChange(page: Page, fileId: string, data: Record<string, unknown>): Promise<PayChangeJson> {
+  const answer = await page.request.post(`/api/v1/payroll/employees/${fileId}/pay-changes`, {
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
+    data: { support: 'Prueba e2e', ...data }
   });
-  if (answer.status() !== 201) throw new Error(`salary answered ${answer.status()}: ${await answer.text()}`);
+  if (answer.status() !== 201) throw new Error(`pay change answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as PayChangeJson;
+}
+
+/** Approves a pay change as [page]'s user (`payroll_change.approve`, not its proposer, UC-PRL-053): a salary needs [salary] typed back. */
+export async function approveChange(page: Page, change: PayChangeJson, salary?: number): Promise<PayChangeJson> {
+  const answer = await page.request.post(`/api/v1/payroll/pay-changes/${change.id}/approve`, {
+    headers: await headers(page, { 'If-Match': `"${change.version}"` }),
+    ...(salary === undefined ? {} : { data: { salary } })
+  });
+  if (answer.status() !== 200) throw new Error(`approval answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as PayChangeJson;
+}
+
+/** A labour file's pay changes, newest first, as [page]'s user reads them (`payroll.read`, UC-PRL-052). */
+export async function changesOf(page: Page, fileId: string): Promise<PayChangeJson[]> {
+  const answer = await page.request.get(`/api/v1/payroll/pay-changes?employeeId=${fileId}&size=100`);
+  return ((await answer.json()) as { items: PayChangeJson[] }).items;
+}
+
+/** A labour file's staff documents, as [page]'s user reads them (`payroll.read`, UC-PRL-057). */
+export async function documentsOf(page: Page, fileId: string): Promise<StaffDocumentJson[]> {
+  const answer = await page.request.get(`/api/v1/payroll/staff-documents?employeeId=${fileId}&size=100`);
+  return ((await answer.json()) as { items: StaffDocumentJson[] }).items;
+}
+
+/** Records a staff document of a labour file as [page]'s user (`payroll.employee`, UC-PRL-056). */
+export async function recordDocument(page: Page, fileId: string, data: Record<string, unknown>): Promise<StaffDocumentJson> {
+  const answer = await page.request.post(`/api/v1/payroll/employees/${fileId}/staff-documents`, {
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
+    data
+  });
+  if (answer.status() !== 201) throw new Error(`document answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as StaffDocumentJson;
+}
+
+/**
+ * Lets nothing of a file wait for a decision: every pay change and staff document still `PENDIENTE` is rejected by [decider] (a
+ * holder of `payroll_change.approve` who did not write it), because a pending paper stops a run's submission (UC-PRL-021, E5).
+ * A refusal is let go: the paper stays for whoever proposed it (the caller then resolves it with another user).
+ */
+export async function resolvePending(decider: Page, fileId: string): Promise<void> {
+  for (const change of await changesOf(decider, fileId)) {
+    if (change.status !== 'PENDIENTE') continue;
+    await decider.request.post(`/api/v1/payroll/pay-changes/${change.id}/reject`, {
+      headers: await headers(decider, { 'If-Match': `"${change.version}"` }),
+      data: { reason: 'Prueba e2e' }
+    });
+  }
+  for (const document of await documentsOf(decider, fileId)) {
+    if (document.status !== 'PENDIENTE') continue;
+    await decider.request.post(`/api/v1/payroll/staff-documents/${document.id}/reject`, {
+      headers: await headers(decider, { 'If-Match': `"${document.version}"` }),
+      data: { reason: 'Prueba e2e' }
+    });
+  }
 }
 
 /**

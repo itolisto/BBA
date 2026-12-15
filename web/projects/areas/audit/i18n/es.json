@@ -428,6 +428,16 @@
         "submit": "Matriz de cuotas enviada a aprobación",
         "approve": "Matriz de cuotas aprobada",
         "reject": "Matriz de cuotas rechazada"
+      },
+      "payroll_pay_change": {
+        "propose": "Cambio de pago propuesto",
+        "approve": "Cambio de pago aprobado",
+        "reject": "Cambio de pago rechazado"
+      },
+      "payroll_staff_document": {
+        "record": "Documento de personal registrado",
+        "approve": "Documento de personal aprobado",
+        "reject": "Documento de personal rechazado"
       }
     },
     "entity": {
@@ -507,7 +517,9 @@
       "payroll_contribution_payment": "Pago de cuotas de nómina",
       "payroll_payment": "Pago de planilla",
       "company_export": "Respaldo de datos",
-      "store_credit_matrix": "Matriz de cuotas de crédito de tienda"
+      "store_credit_matrix": "Matriz de cuotas de crédito de tienda",
+      "payroll_pay_change": "Cambio de pago",
+      "payroll_staff_document": "Documento de personal"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -582,7 +594,10 @@
         "ISO_PAYABLE": "Cuenta del sistema: ISO por pagar",
         "VAT_SPECIAL_WITHHELD": "Cuenta del sistema: IVA facturas especiales",
         "ADVANCES": "Cuenta del sistema: Anticipos",
-        "SUPPLIER_DEBIT_BALANCES": "Cuenta del sistema: Saldos a favor con proveedores"
+        "SUPPLIER_DEBIT_BALANCES": "Cuenta del sistema: Saldos a favor con proveedores",
+        "PAYROLL_COMMISSIONS": "Cuenta del sistema: Comisiones (gasto)",
+        "EMPLOYEE_LOANS": "Cuenta del sistema: Préstamos a empleados",
+        "ASSOCIATION_FEES_PAYABLE": "Cuenta del sistema: Cuotas de asociación por pagar"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",
