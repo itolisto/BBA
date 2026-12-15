@@ -7,7 +7,7 @@ Payroll of all staff (slice 20, gap G-48, c-121 b; the 20-21 list taken under th
 1. **Labour files** (20a): each employee partner (`partners.api.Employees`, slice 14b stage 4) gets one labour file with its scheme, frequency, work centre and dated salaries; the legal rates and amounts are rows of `legal_parameter` (ADR-0012 as amended), shown on "Reglas Guatemala".
 2. **Posts** (20b): a guard is assigned to a contract's post (`partners`' `customer_contract_line`, UC-CLI-023).
 3. **Attendance and novedades** (20c): a period's attendance file is imported and corrected, the novedades recorded, and another person validates them; the validated hours are what payroll pays and billing bills (`payroll.api.VerifiedHours`, c-123 a).
-4. **The run** (20d): prepared by RRHH on a validated period, approved by Gerencia, it posts its entry PL. 20e pays it (one bank movement, a bank file, the payslips); 20f deducts associates' store credit; 20g pays the IGSS and IRTRA and gives the reports; 20h adds the aguinaldo and Bono 14 runs.
+4. **The run** (20d; its flow reworked by T-PRL P1, R-39, **built 2026-12-14 but for the payment's cheques, UC-PRL-003/006's `paymentMethod` and UC-PRL-050**): prepared by RRHH on a validated period and submitted (`EN_REVISION`), reviewed by the accountant (`VALIDADA`, UC-PRL-048), approved by Gerencia (`APROBADA`, UC-PRL-022), closed by the accountant, which posts its entry PL (`CERRADA`, UC-PRL-049), then paid by treasury (`PAGADA`, UC-PRL-026), a fourth person (R-48). A return with a reason sends the run to `BORRADOR` (UC-PRL-023). The slice 20d flow, now superseded, was: prepared, submitted, approved by Gerencia, which posted the entry. 20e pays it (T-PRL P1: one bank transfer and a cheque per employee paid by cheque, a bank file of the transfer employees, the payslips); 20f deducts associates' store credit (at the close, T-PRL P1); 20g pays the IGSS and IRTRA and gives the reports; 20h adds the aguinaldo and Bono 14 runs. "Lotes de nómina" (UC-PRL-050) lists the batches waiting for payment and the paid ones.
 
 Module `payroll` (package `com.bbacore.payroll`, sub-packages `prl.settings`, `prl.employee`, `prl.attendance`, later `prl.run`); web area `payroll` (routes under `/nomina`). Payroll reads employees through `partners.api.Employees` (`find`, `byIds`, `share`, `lock`, `EmployeeRef`; UC-SUP-010..015, BR-SUP-023), contract lines through `partners.api.CustomerContracts` (20b), dimensions through `org.api.Dimensions`, holidays through `tax.api.LegalCalendar` and legal values through `tax.api.LegalParameters`. It never reads `sales`: billing reads payroll through `payroll.api.VerifiedHours`, and `sales` implements `payroll.api.AttendanceHolds` (21a) and `payroll.api.StoreCreditDeductions` (20f); `sales` also reads `payroll.api.EmployeeFiles` (`activeByCodes`: the `ACTIVO` labour files of some employee codes, with the file and its pay frequency; declared and implemented by `payroll` in 20f, for UC-SAL-047). Stage 20d adds the edges `payroll → numbering`, `payroll → approval` and `payroll → treasury` (the module table of `backend/CLAUDE.md`).
 
@@ -19,15 +19,16 @@ Every rule of slice 20 is Draft with **the labour reviewer: pendiente** (c-15, c
 |---|---|---|---|
 | `legal_parameter` | `tax` | Shared by every company: no `tenant_id`, no RLS; the application role only reads it | ADR-0012 as amended (2026-12-11, provisional). `key`, `valid_from`, `valid_to`, `value` (bigint), `unit` (`CENTS`, `BP`, `THOUSANDTHS`), `rule_id`, `citation`, `review` (`PENDIENTE`, `FIRMADO`), `reviewed_by`, `reviewed_on`. No two rows of a key overlap (a constraint trigger). Loaded by migration from `BR-TAX.md` and `BR-PRL.md` |
 | `payroll_settings` | `payroll` | Tenant, RLS | One row per company, created by the first change (UC-PRL-041); standard columns. `hour_divisor` (240), `aguinaldo_bp` (833), `bono14_bp` (833), `severance_bp` (972), `vacation_bp` (417), `default_frequency` (`QUINCENAL`) |
-| `payroll_employee` | `payroll` | Tenant, RLS | The labour file, one per employee partner (`employee_id`, composite FK to `partners`' `employee`); `employee_code` unique per company; `scheme`, `frequency`, `position`, `hire_date`, `termination_date`, `termination_reason`, `work_centre`, `activity`, `igss_number`, `rest_weekday`, `branch_id`, `cost_centre_id`, `business_line_id`, `project_id`, `status` (`ACTIVO`, `BAJA`); standard columns |
+| `payroll_employee` | `payroll` | Tenant, RLS | The labour file, one per employee partner (`employee_id`, composite FK to `partners`' `employee`); `employee_code` unique per company; `scheme`, `frequency`, `position`, `hire_date`, `termination_date`, `termination_reason`, `work_centre`, `activity`, `igss_number`, `rest_weekday`, `branch_id`, `cost_centre_id`, `business_line_id`, `project_id`, `status` (`ACTIVO`, `BAJA`), and from T-PRL P1 (not built) `payment_method` (`TRANSFERENCIA`, the default, or `CHEQUE`, V270 L33575); standard columns |
 | `payroll_salary` | `payroll` | Tenant, RLS | Append-only: `payroll_employee_id`, `valid_from`, `monthly_salary` (cents), `kind` (`INGRESO`, `CAMBIO`), `reason`, `created_at`, `created_by` (who set it); unique `(tenant, payroll_employee_id, valid_from)`; never updated or deleted |
 | `payroll_post_assignment` | `payroll` | Tenant, RLS | 20b. Append-only but for `valid_to`, set once: `payroll_employee_id`, `contract_line_id` (a `PUESTO`, composite FK to `partners`' `customer_contract_line`), `valid_from`, `valid_to`; one open per guard |
 | `payroll_period` | `payroll` | Tenant, RLS | 20c. One per company, `kind` (`Q1`, `Q2`, `MES`) and `month`; `start_date`, `end_date`; `novelty_status` (`ABIERTO`, `VALIDADO`, `REABIERTO`), `validated_by`, `validated_at`, `reopen_reason`, `reopened_by`, `reopened_at`; `contributors` (the users who imported, corrected or recorded anything of it); standard columns |
 | `attendance_import` | `payroll` | Tenant, RLS | 20c. Append-only: `period_id`, `file_name`, `file_sha256`, `row_count`, `created_at`, `created_by` |
 | `attendance_row` | `payroll` | Tenant, RLS | 20c. `period_id`, `import_id`, `payroll_employee_id`, `contract_line_id`, `work_date`, `kind` (`TURNO`, `RELEVO`), `status` (`PRESENTE`, `AUSENCIA`), `start_time`, `end_time`, `hours` (thousandths, 0 to 24 000), `rest_day`, `holiday`, `corrected_reason`, `last_changed_by`; unique `(tenant, payroll_employee_id, work_date, contract_line_id, kind)`; standard columns |
 | `payroll_novelty` | `payroll` | Tenant, RLS | 20c. `period_id`, `payroll_employee_id`, `kind` (`AUSENCIA_DIAS`, `VACACION_DIAS`, `HORAS_EXTRA`, `HORAS_DOBLES`), `quantity` (thousandths), `reason`, `last_changed_by`; unique `(tenant, period_id, payroll_employee_id, kind)`; standard columns |
-| `payroll_run`, `payroll_run_line` | `payroll` | Tenant, RLS | 20d (the list's "Entities") |
-| `payroll_payment` | `payroll` | Tenant, RLS | 20e |
+| `payroll_run`, `payroll_run_line` | `payroll` | Tenant, RLS | 20d (the list's "Entities"). T-PRL P1 (migration `prl_run_flow_v270`, not built): `status` `BORRADOR`, `EN_REVISION`, `VALIDADA`, `APROBADA`, `CERRADA`, `PAGADA`, `ANULADA`, `DESCARTADA` (`EN_APROBACION` dropped); new `reviewed_by`, `reviewed_at`, `closed_by`, `closed_at`; the entry exists from `CERRADA` on (an `ANULADA` run has one only if it was closed); `payroll_run_guard` ties `EN_REVISION` to an `OPEN` round of the run, `VALIDADA` to a round holding its `VALIDATE` step, `APROBADA` to an `APPROVED` round and checks `closed_by` is neither the preparer nor the approver; `payroll_run_entry_agrees` and the round, approved, entry and live-uniqueness checks are restated; existing `APROBADA` runs become `CERRADA` with `closed_by/at` = `approved_by/at` |
+| `payroll_payment` | `payroll` | Tenant, RLS | 20e. T-PRL P1 (not built): `transfer_amount`, `transfer_reference` (3 to 40 characters, null when nobody is paid by transfer), checked by `amount = transfer_amount + Σ cheques`; its guard adds the payer bar (`created_by` is none of the run's preparer, reviewer, approver and closer, BR-PRL-040) |
+| `payroll_payment_cheque` | `payroll` | Tenant, RLS | T-PRL P1 (new, not built): `payment_id`, `payroll_employee_id`, `cheque_number` (1 to 20 digits), `amount` (> 0); unique per payment and employee |
 | `payroll_contribution_payment` | `payroll` | Tenant, RLS | 20g; with its approval round `PAYROLL_CONTRIBUTION` (the coordinator's override of 2026-12-11) |
 
 `partners` owns the contract lines and rates (`UseCase-CLI.md`, UC-CLI-023..025); `sales` owns the store-credit plans and deductions (`UseCase-SAL.md`, UC-SAL-047, UC-SAL-048) and batch billing (`UseCase-BIL.md`).
@@ -38,10 +39,11 @@ Every rule of slice 20 is Draft with **the labour reviewer: pendiente** (c-15, c
 |---|---|---|
 | Human resources | `RRHH` | Payroll settings, labour files and salaries, post assignments, attendance and novedades, prepares runs |
 | Operations head | `OPE_JEF` | Validates and reopens a period's novedades; sees attendance but no salary |
-| Finance manager (Gerencia) | `FIN_GER` | Approves or rejects runs and contribution payments; voids |
-| Treasury | `TESORERIA` | Pays runs; records contribution payments |
-| Reader | `CONTADOR`, `AUDITOR` | `payroll.read` |
-| Administrator | `ADMIN` | Every code (still bound by the segregation of BR-PRL-023 and BR-PRL-030) |
+| Accountant | `CONTADOR` | From T-PRL P1 (built 2026-12-14): reviews a submitted run (UC-PRL-048) and closes an approved one, posting its PL (UC-PRL-049); reads |
+| Finance manager (Gerencia) | `FIN_GER` | Approves a reviewed run or returns it, from T-PRL P1 (UC-PRL-022, UC-PRL-023); voids |
+| Treasury | `TESORERIA` | Pays closed runs; records contribution payments; sees the batches (UC-PRL-050) |
+| Reader | `AUDITOR` (and `CONTADOR`) | `payroll.read` |
+| Administrator | `ADMIN` | Every code (still bound by the segregation of BR-PRL-023, BR-PRL-030 and BR-PRL-040) |
 
 ## Prototype parity
 
@@ -74,7 +76,9 @@ V231's "Nómina y Operación de Guardias" (`btPayrollView` L12709, tabs `btTabs`
 
 **"Asistencia integrada"** (`btAttendancePanel` L12671, `btMarkHtml` L12670, `btShowMark` L12717): see UC-PRL-012's parity notes (20c).
 
-**Plan "Nómina"** (`PLANS27` L14828: "RRHH prepara", "Jefatura valida", "Gerencia autoriza"): BR-PRL-023 and BR-PRL-030, three people (the novedades validation as its own act, then `PAYROLL` {1}).
+**Plan "Nómina"** (`PLANS27` L14828: "RRHH prepara", "Jefatura valida", "Gerencia autoriza"): slice 20d built BR-PRL-023 and BR-PRL-030 as three people (the novedades validation as its own act, then `PAYROLL` {1}). V270 (L33729: RRHH sends, CONTADOR reviews, FIN_GER approves, CONTADOR or ADMIN closes and posts, TESORERIA pays) replaced it in T-PRL P1 (R-39, R-48, **designed, not built**): `PAYROLL` {2} (`SUBMIT`, `VALIDATE`, `APPROVE`), a closer, and a payer who is none of the four people (BR-PRL-030, BR-PRL-040). The period's novedades validation stays for guards (c-123 a).
+
+**V270 and T-PRL P1** (designed 2026-12-14, not built; the list's "V270 parity notes"): left out on purpose, the bank chosen when the run is prepared (V270 L33754; ours is chosen at payment, UC-PRL-026), the reviewer's "visto" tick (L33725; the `If-Match` on the version read does its work, UC-PRL-048) and V270's separate NOM, PROV and PAGO entry types (ours posts one PL with the provisions, and EG for payments). Kept from ours, which V270 does not have: the void of a run and of its payment (UC-PRL-025, UC-PRL-029).
 
 Kept out on purpose (the list's "V231 parity notes"): the three simulated attendance apps and "Validar integración" (d-06 a: a file), the hard-coded overtime per employee, the unexplained "other" deduction (BR-PRL-014), the demo KPIs and hero text.
 
@@ -102,7 +106,7 @@ Kept out on purpose (the list's "V231 parity notes"): the three simulated attend
 | UC-PRL-014 | Record an employee's novedades of a period | `PUT /api/v1/payroll/periods/{id}/novelties/{employeeId}` | `payroll.attendance` | BR-PRL-023, BR-PRL-011 |
 | UC-PRL-017 | Prepare a run | `POST /api/v1/payroll/runs` | `payroll.prepare` | BR-PRL-024, BR-PRL-025, BR-PRL-026, BR-PRL-027, BR-PRL-028, BR-PRL-029, BR-PRL-030, BR-PRL-034, BR-PRL-036, BR-PRL-038, BR-PRL-001, BR-PRL-002, BR-PRL-003, BR-PRL-004, BR-PRL-005, BR-PRL-006, BR-PRL-007, BR-PRL-008, BR-PRL-009, BR-PRL-010, BR-PRL-011, BR-PRL-012, BR-PRL-013, BR-PRL-014, BR-PRL-018, BR-TAX-002, BR-TAX-012, BR-TAX-017, BR-TAX-018, BR-TAX-019, BR-TAX-020, BR-TAX-021, BR-TAX-022, BR-NUM-002 |
 | UC-PRL-020 | Recompute a draft run | `POST /api/v1/payroll/runs/{id}/recompute` | `payroll.prepare` | BR-PRL-030 |
-| UC-PRL-021 | Submit a run for approval | `POST /api/v1/payroll/runs/{id}/submit` | `payroll.prepare` | BR-PRL-030, BR-APR-001 |
+| UC-PRL-021 | Submit a run for review and approval | `POST /api/v1/payroll/runs/{id}/submit` | `payroll.prepare` | BR-PRL-030, BR-APR-001 |
 | UC-PRL-024 | Discard a draft run | `POST /api/v1/payroll/runs/{id}/discard` | `payroll.prepare` | BR-PRL-030 |
 
 ### Operations head Use Cases
@@ -114,15 +118,24 @@ Kept out on purpose (the list's "V231 parity notes"): the three simulated attend
 | UC-PRL-015 | Validate a period's novedades | `POST /api/v1/payroll/periods/{id}/validate` | `payroll.validate` | BR-PRL-023 |
 | UC-PRL-016 | Reopen a validated period with a reason | `POST /api/v1/payroll/periods/{id}/reopen` | `payroll.validate` | BR-PRL-023 |
 
+### Accountant Use Cases
+
+From T-PRL P1 (designed 2026-12-14, not built).
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-PRL-048 | Review a run (the accountant's validation step) | `POST /api/v1/payroll/runs/{id}/review` | `payroll.review` | BR-PRL-030, BR-APR-001, BR-APR-002 |
+| UC-PRL-049 | Close an approved run, posting its PL | `POST /api/v1/payroll/runs/{id}/close` | `payroll.close` | BR-PRL-030, BR-PRL-031, BR-PRL-040, BR-PRL-034, BR-JRN-016, BR-NUM-001, BR-COA-007 |
+
 ### Finance manager Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-PRL-018 | List runs | `GET /api/v1/payroll/runs` | `payroll.read` | BR-PRL-030 |
 | UC-PRL-019 | See a run | `GET /api/v1/payroll/runs/{id}` | `payroll.read` | BR-PRL-026, BR-PRL-031, BR-PRL-020 |
-| UC-PRL-022 | Approve a run, which posts its entry PL | `POST /api/v1/payroll/runs/{id}/approve` | `payroll.approve` | BR-PRL-030, BR-PRL-031, BR-PRL-034, BR-APR-001, BR-COA-007, BR-JRN-016, BR-NUM-001 |
-| UC-PRL-023 | Reject a run with a reason | `POST /api/v1/payroll/runs/{id}/reject` | `payroll.approve` | BR-PRL-030, BR-APR-001 |
-| UC-PRL-025 | Void an approved, unpaid run | `POST /api/v1/payroll/runs/{id}/void` | `payroll.void` | BR-PRL-032 |
+| UC-PRL-022 | Approve a reviewed run (Gerencia's final step; no longer posts) | `POST /api/v1/payroll/runs/{id}/approve` | `payroll.approve` | BR-PRL-030, BR-APR-001, BR-APR-002 |
+| UC-PRL-023 | Return a run to draft with a reason | `POST /api/v1/payroll/runs/{id}/reject` | `payroll.review` or `payroll.approve`, by the run's status | BR-PRL-030, BR-APR-001, BR-APR-002 |
+| UC-PRL-025 | Void an approved or closed, unpaid run | `POST /api/v1/payroll/runs/{id}/void` | `payroll.void` | BR-PRL-032, BR-APR-007 |
 | UC-PRL-029 | Void a run's payment | `POST /api/v1/payroll/runs/{id}/payment/void` | `payroll.void` | BR-PRL-033 |
 | UC-PRL-032 | Void a contribution payment | `POST /api/v1/payroll/contribution-payments/{id}/void` | `payroll.void` | BR-PRL-035 |
 
@@ -130,8 +143,9 @@ Kept out on purpose (the list's "V231 parity notes"): the three simulated attend
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-PRL-026 | Pay an approved run from a bank account | `POST /api/v1/payroll/runs/{id}/payment` | `payroll.pay` | BR-PRL-033, BR-NUM-001 |
+| UC-PRL-026 | Pay a closed run: one transfer and a cheque per employee paid by cheque | `POST /api/v1/payroll/runs/{id}/payment` | `payroll.pay` | BR-PRL-033, BR-PRL-040, BR-NUM-001, BR-TRE-011, BR-SUP-023 |
 | UC-PRL-027 | The run payment's bank file | `GET /api/v1/payroll/runs/{id}/payment/bank-file` | `payroll.pay` | BR-PRL-033 |
+| UC-PRL-050 | Lotes de nómina: the runs waiting for payment and the paid ones | `GET /api/v1/payroll/batches` | `payroll.pay` or `payroll.read` | BR-PRL-033 |
 | UC-PRL-030 | Record a month's IGSS (with INTECAP) or IRTRA payment | `POST /api/v1/payroll/contribution-payments` | `payroll.pay` | BR-PRL-035, BR-NUM-002, BR-TAX-017, BR-TAX-019 |
 | UC-PRL-031 | List contribution payments | `GET /api/v1/payroll/contribution-payments` | `payroll.read` or `payroll.pay` | BR-PRL-035 |
 | UC-PRL-042 | See a contribution payment | `GET /api/v1/payroll/contribution-payments/{id}` | `payroll.read` or `payroll.pay` | BR-PRL-035 |
@@ -147,7 +161,7 @@ Kept out on purpose (the list's "V231 parity notes"): the three simulated attend
 | UC-PRL-035 | ISR on salaries: a month's total | `GET /api/v1/payroll/reports/isr` | `payroll.read` | BR-PRL-016, BR-PRL-028, BR-TAX-012 |
 | UC-PRL-044 | An employee's yearly ISR certificate | `GET /api/v1/payroll/reports/isr-certificate` | `payroll.read` | BR-PRL-016 |
 
-Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint per use case splits them into UC-PRL-041 (the settings' change), UC-PRL-042 and UC-PRL-043 (a contribution payment, and what a month owes) and UC-PRL-044 (the ISR certificate). The coordinator's override (a contribution payment approved by another person) adds UC-PRL-045 and UC-PRL-046; the pay period opened on demand needs UC-PRL-047. UC-PRL-036..040 stay kept for the termination settlement (the list's decision 9). The revisions of UC-PER-003, UC-PER-006 and UC-REP-004 (payroll's close check and "Por atender", BR-PRL-037) are written in their own files.
+Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint per use case splits them into UC-PRL-041 (the settings' change), UC-PRL-042 and UC-PRL-043 (a contribution payment, and what a month owes) and UC-PRL-044 (the ISR certificate). The coordinator's override (a contribution payment approved by another person) adds UC-PRL-045 and UC-PRL-046; the pay period opened on demand needs UC-PRL-047. UC-PRL-036..040 stay kept for the termination settlement (the list's decision 9). The revisions of UC-PER-003, UC-PER-006 and UC-REP-004 (payroll's close check and "Por atender", BR-PRL-037) are written in their own files. T-PRL P1 (2026-12-14, the list `docs/decisions/lists/v270/T-PRL.md`) adds UC-PRL-048 (review), UC-PRL-049 (close) and UC-PRL-050 (Lotes de nómina); UC-PRL-051..072 belong to its later slices.
 
 ---
 
@@ -201,17 +215,17 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 - [UC-PRL-020: Recompute a draft run](PRL/UC-PRL-020.md)
 
-- [UC-PRL-021: Submit a run for approval](PRL/UC-PRL-021.md)
+- [UC-PRL-021: Submit a run for review and approval](PRL/UC-PRL-021.md)
 
-- [UC-PRL-022: Approve a run, which posts its entry PL](PRL/UC-PRL-022.md)
+- [UC-PRL-022: Approve a reviewed run (Gerencia's final step)](PRL/UC-PRL-022.md)
 
-- [UC-PRL-023: Reject a run with a reason](PRL/UC-PRL-023.md)
+- [UC-PRL-023: Return a run to draft with a reason](PRL/UC-PRL-023.md)
 
 - [UC-PRL-024: Discard a draft run](PRL/UC-PRL-024.md)
 
-- [UC-PRL-025: Void an approved, unpaid run](PRL/UC-PRL-025.md)
+- [UC-PRL-025: Void an approved or closed, unpaid run](PRL/UC-PRL-025.md)
 
-- [UC-PRL-026: Pay an approved run from a bank account](PRL/UC-PRL-026.md)
+- [UC-PRL-026: Pay a closed run: one transfer and a cheque per employee paid by cheque](PRL/UC-PRL-026.md)
 
 - [UC-PRL-027: The run payment's bank file](PRL/UC-PRL-027.md)
 
@@ -237,16 +251,26 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 - [UC-PRL-044: An employee's yearly ISR certificate](PRL/UC-PRL-044.md)
 
+## Use cases of T-PRL P1 (designed 2026-12-14, not built)
+
+The run's flow, cheques and Lotes de nómina (R-39, R-40, R-48, N-42); the list is `docs/decisions/lists/v270/T-PRL.md`, "P1". The use cases UC-PRL-021, 022, 023, 025, 026, 027, 028, 029 (consequence), 003, 006, 018, 019, 043 above carry the revisions.
+
+- [UC-PRL-048: Review a run (the accountant's validation step)](PRL/UC-PRL-048.md)
+
+- [UC-PRL-049: Close an approved run, posting its PL](PRL/UC-PRL-049.md)
+
+- [UC-PRL-050: Lotes de nómina: the runs waiting for payment and the paid ones](PRL/UC-PRL-050.md)
+
 ## Implementation Status
 
 | UC | Status |
 |---|---|
 | UC-PRL-001 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-002 | Implemented (backend and web, slice 20a, 2026-12-11) |
-| UC-PRL-003 | Implemented (backend and web, slice 20a, 2026-12-11) |
+| UC-PRL-003 | Revised, not built (T-PRL P1, designed 2026-12-14); slice 20 built the flow it replaces (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-004 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-005 | Implemented (backend and web, slice 20a, 2026-12-11) |
-| UC-PRL-006 | Implemented (backend and web, slice 20a, 2026-12-11) |
+| UC-PRL-006 | Revised, not built (T-PRL P1, designed 2026-12-14); slice 20 built the flow it replaces (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-007 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-008 | Implemented (backend and web, slice 20b, 2026-12-11) |
 | UC-PRL-009 | Implemented (backend and web, slice 20a, 2026-12-11) |
@@ -258,18 +282,18 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | UC-PRL-015 | Implemented (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-016 | Implemented (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-017 | Implemented (backend and web, slice 20d, 2026-12-11; the kinds AGUINALDO and BONO14 in 20h) |
-| UC-PRL-018 | Implemented (backend and web, slice 20d, 2026-12-11) |
-| UC-PRL-019 | Implemented (backend and web, slice 20d, 2026-12-11) |
+| UC-PRL-018 | Built (T-PRL P1, 2026-12-14); first built in backend and web, slice 20d, 2026-12-11 |
+| UC-PRL-019 | Built (T-PRL P1, 2026-12-14) but for the lines\' payment method; first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-020 | Implemented (backend and web, slice 20d, 2026-12-11) |
-| UC-PRL-021 | Implemented (backend and web, slice 20d, 2026-12-11) |
-| UC-PRL-022 | Implemented (backend and web, slice 20d, 2026-12-11) |
-| UC-PRL-023 | Implemented (backend and web, slice 20d, 2026-12-11) |
+| UC-PRL-021 | Built (T-PRL P1, 2026-12-14); first built in backend and web, slice 20d, 2026-12-11 |
+| UC-PRL-022 | Built (T-PRL P1, 2026-12-14); first built in backend and web, slice 20d, 2026-12-11 |
+| UC-PRL-023 | Built (T-PRL P1, 2026-12-14); first built in backend and web, slice 20d, 2026-12-11 |
 | UC-PRL-024 | Implemented (backend and web, slice 20d, 2026-12-11) |
-| UC-PRL-025 | Implemented (backend and web, slice 20d, 2026-12-11) |
-| UC-PRL-026 | Implemented (backend and web, slice 20e, 2026-12-12) |
-| UC-PRL-027 | Implemented (backend and web, slice 20e, 2026-12-12) |
-| UC-PRL-028 | Implemented (backend and web, slice 20e, 2026-12-12) |
-| UC-PRL-029 | Implemented (backend and web, slice 20e, 2026-12-12) |
+| UC-PRL-025 | Built (T-PRL P1, 2026-12-14); first built in backend and web, slice 20d, 2026-12-11 |
+| UC-PRL-026 | Partly built (T-PRL P1, 2026-12-14: the closed run is paid; cheques, payment methods and bank references not built); first built in backend and web, slice 20e, 2026-12-12 |
+| UC-PRL-027 | Revised, not built (T-PRL P1, designed 2026-12-14); slice 20 built the flow it replaces (backend and web, slice 20e, 2026-12-12) |
+| UC-PRL-028 | Partly built (T-PRL P1, 2026-12-14: the closed run is paid; cheques, payment methods and bank references not built); first built in backend and web, slice 20e, 2026-12-12 |
+| UC-PRL-029 | Partly built (T-PRL P1, 2026-12-14: the run returns to `CERRADA`; the reference and cheque claims not built); slice 20 built the flow it replaces (backend and web, slice 20e, 2026-12-12) |
 | UC-PRL-030 | Implemented (backend and web, slice 20g, 2026-12-12) |
 | UC-PRL-031 | Implemented (backend and web, slice 20g, 2026-12-12) |
 | UC-PRL-032 | Implemented (backend and web, slice 20g, 2026-12-12) |
@@ -278,6 +302,9 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | UC-PRL-035 | Implemented (backend and web, slice 20g, 2026-12-12) |
 | UC-PRL-041 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-042 | Implemented (backend and web, slice 20g, 2026-12-12) |
-| UC-PRL-043 | Implemented (backend and web, slice 20g, 2026-12-12) |
+| UC-PRL-043 | Built (T-PRL P1, 2026-12-14); first built in backend and web, slice 20g, 2026-12-12 |
 | UC-PRL-044 | Implemented (backend and web, slice 20g, 2026-12-12) |
 | UC-PRL-047 | Implemented (backend and web, slice 20c, 2026-12-11) |
+| UC-PRL-048 | Built (T-PRL P1, 2026-12-14) |
+| UC-PRL-049 | Built (T-PRL P1, 2026-12-14) |
+| UC-PRL-050 | Designed (T-PRL P1, 2026-12-14): not built |

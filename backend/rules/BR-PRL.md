@@ -4,6 +4,8 @@ Reviewer: a labour lawyer (see `docs/domain/guatemala.md`). Statutory rates and 
 
 Slice 20 (2026-12-11, the 20-21 list taken under the user's standing decision of 2026-12-11) designs payroll: BR-PRL-019..038 below are Draft, each with **the labour reviewer: pendiente** (c-15, c-55 a), and every rate and amount they use is a row of `legal_parameter` (ADR-0012 as amended, BR-PRL-038), loaded `PENDIENTE` until the reviewer signs it.
 
+T-PRL P1 (2026-12-14, the list `docs/decisions/lists/v270/T-PRL.md`; R-39, R-40, R-48, N-42; designed, not built) revises BR-PRL-030..033, 035 and 037 for V270's flow (review, approval, close, payment) and adds BR-PRL-040; all stay Draft. BR-PRL-034 is not revised (its deduction is applied at the close; T-AR's A3 removes it).
+
 Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono 14 under IGSS and others) are listed in `docs/domain/guatemala.md`; no rule is written for them until the lawyer answers.
 
 ### BR-PRL-001: IGSS contribution base (law)
@@ -192,7 +194,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | Each employee partner has at most one labour file, with a scheme (`TURNOS` for a guard, `SALARIO_FIJO`), a frequency (`QUINCENAL` or `MENSUAL`), a work centre and activity, and an `employeeCode` unique in the company; a file is never deleted, turns `BAJA` with its termination date and reason, and no run of a period starting after that date takes the employee; files and salaries are read only with `payroll.read`. |
 | Source | 20-21 list (2026-12-11), c-121 b, §5f (employees are partners, 14b stage 4); V231 "Expedientes" (`btPeoplePanel` L12685, a demo that saves nothing) |
 | Status | Draft (the labour reviewer: pendiente) |
-| Enforced by | UC-PRL-003 (E3, E4), UC-PRL-004, UC-PRL-005, UC-PRL-006 (E3), UC-PRL-009 (E3, E4) (slice 20a) |
+| Enforced by | UC-PRL-003 (E3, E4), UC-PRL-004, UC-PRL-005, UC-PRL-006 (E3), UC-PRL-009 (E3, E4) (slice 20a); UC-PRL-019 (T-PRL P1, designed 2026-12-14, not built) |
 | Related / Conflicts | BR-SUP-023 (the employee record), BR-PRL-004, BR-PRL-020, BR-PRL-034 (the code a `SOCIO`'s `employeeCode` matches). A guard (`TURNOS`) is `QUINCENAL` by default (b-20 a), not forced. A re-hire after a `BAJA` is not designed (a file is reopened by no use case yet) |
 | Last reviewed | 2026-12-11 |
 
@@ -299,42 +301,42 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 ### BR-PRL-030: The run and its approval
 | Field | Value |
 |---|---|
-| Statement | There is one live `ORDINARIA` run per period and frequency, and any number of `COMPLEMENTARIA` runs carrying adjustment lines with a reason; a run is prepared only on a `VALIDADO` period by a holder of `payroll.prepare` who is not its validator, and approved in a `PAYROLL` round of one step by another holder of `payroll.approve` who is neither its preparer nor its validator, so three different people act; a rejection carries a reason and returns the run to `BORRADOR`, which is recomputed or discarded. Only the run's preparer recomputes its draft, so no one rewrites what he will approve (built in 20d; the validator is barred as before). |
-| Source | 20-21 list (2026-12-11), c-123 a, §5d; V231 plan "Nómina" (`PLANS27` L14828: RRHH prepara, Jefatura valida, Gerencia autoriza) |
+| Statement | There is one live `ORDINARIA` run per period and frequency, and any number of `COMPLEMENTARIA` runs carrying adjustment lines with a reason; a run is prepared only on a `VALIDADO` period by a holder of `payroll.prepare` who is not its validator, and goes through a `PAYROLL` round of two steps (BR-APR-001): the preparer submits it (`EN_REVISION`), another holder of `payroll.review` validates it (`VALIDADA`), a third holding `payroll.approve` approves it (`APROBADA`), and a holder of `payroll.close` closes it, which posts its entry (`CERRADA`, BR-PRL-031, BR-PRL-040); the period's validator is barred from both steps of the round (the novedades' validation of BR-PRL-023 stays for guards, c-123 a); a return carries a reason and sends the run to `BORRADOR`, by the reviewer from `EN_REVISION` and by the approver from `VALIDADA`, to be recomputed or discarded. Only the run's preparer recomputes its draft, so no one rewrites what he will review or approve (built in 20d; the validator is barred as before). Every run kind takes the flow (`ORDINARIA`, `COMPLEMENTARIA`, `AGUINALDO`, `BONO14`; P2's `ANTICIPO` is paid from `APROBADA`). `EN_APROBACION` no longer exists. |
+| Source | 20-21 list (2026-12-11), c-123 a, §5d; V231 plan "Nómina" (`PLANS27` L14828: RRHH prepara, Jefatura valida, Gerencia autoriza); revised by T-PRL P1 (2026-12-14): R-39 and R-48 (user, 2026-12-13, V270's flow: RRHH sends, CONTADOR reviews, FIN_GER approves, CONTADOR or ADMIN closes, V270 L33729), which reverse c-123 a for the run (the period's novedades validation stays for guards); `docs/decisions/lists/v270/T-PRL.md`, P1 |
 | Status | Draft |
-| Enforced by | UC-PRL-017, UC-PRL-018, UC-PRL-020, UC-PRL-021, UC-PRL-022, UC-PRL-023, UC-PRL-024 (designed, slice 20d) |
-| Related / Conflicts | BR-APR-001 (`PAYROLL` {1}), BR-APR-002 (Confirmed: the validator bar adds to it), BR-PRL-023 |
-| Last reviewed | 2026-12-11 |
+| Enforced by | UC-PRL-017, UC-PRL-018, UC-PRL-020, UC-PRL-021, UC-PRL-022, UC-PRL-023, UC-PRL-024 (designed, slice 20d); UC-PRL-048 (T-PRL P1, the review), UC-PRL-049 (T-PRL P1, the close); UC-PRL-021, UC-PRL-022, UC-PRL-023 revised for the two-step round (T-PRL P1, designed, not built); UC-PRL-019 (the four people and the return reason) (T-PRL P1, designed 2026-12-14, not built) |
+| Related / Conflicts | BR-APR-001 (`PAYROLL` {1, 2}: a round keeps the count it opened with, so a run approved in slice 20d's one-step round keeps its one), BR-APR-002 (Confirmed: the validator bar adds to it), BR-PRL-023, BR-PRL-040 (the closer and the payer). The register reverses c-123 a for the run in part: no conflict with a Confirmed rule (BR-APR-002 holds) |
+| Last reviewed | 2026-12-14 (T-PRL P1: the two-step flow); 2026-12-11 |
 
 ### BR-PRL-031: The run's entry
 | Field | Value |
 |---|---|
-| Statement | An approved run posts one entry of type PL, origin `PAYROLL`, document `PAYROLL_RUN`, dated on the period's end (BR-JRN-018), its lines grouped by account and dimensions with no partner: debits to `PAYROLL_SALARIES`, `PAYROLL_INCENTIVE_BONUS`, `PAYROLL_EMPLOYER_CONTRIBUTIONS` and the four provision expense roles; credits to `IGSS_EMPLOYEE_PAYABLE`, `IGSS_EMPLOYER_PAYABLE` (employer IGSS with INTECAP), `IRTRA_PAYABLE`, `ISR_SALARIES_WITHHELD`, the four `PROVISION_*` roles, from slice 20f each deducted sale's receivable account, and `SALARIES_PAYABLE` (the net); a guard's salary lines carry each contract's project in proportion to the verified hours there (largest remainder to the cent), an administrator's the file's dimensions; a role that names no account refuses the approval. A journal entry holds at most 500 lines (BR-JRN-001): a run whose entry would hold more is refused at its submission and approval with `PRL_ENTRY_TOO_LARGE` (built in 20d; a run over some 60 to 85 projects reaches it, to be settled with the accountant: a split entry, or the project split posted apart). |
-| Source | 20-21 list (2026-12-11), a-71 a (provisional), c-125 b |
+| Statement | A run posts, when it is closed (UC-PRL-049; the approval no longer posts), one entry of type PL, origin `PAYROLL`, document `PAYROLL_RUN`, dated on the period's end (BR-JRN-018), its lines grouped by account and dimensions with no partner: debits to `PAYROLL_SALARIES`, `PAYROLL_INCENTIVE_BONUS`, `PAYROLL_EMPLOYER_CONTRIBUTIONS` and the four provision expense roles; credits to `IGSS_EMPLOYEE_PAYABLE`, `IGSS_EMPLOYER_PAYABLE` (employer IGSS with INTECAP), `IRTRA_PAYABLE`, `ISR_SALARIES_WITHHELD`, the four `PROVISION_*` roles, from slice 20f each deducted sale's receivable account, and `SALARIES_PAYABLE` (the net); a guard's salary lines carry each contract's project in proportion to the verified hours there (largest remainder to the cent), an administrator's the file's dimensions; a role that names no account refuses the close. A journal entry holds at most 500 lines (BR-JRN-001): a run whose entry would hold more is refused at its submission and close with `PRL_ENTRY_TOO_LARGE` (built in 20d; a run over some 60 to 85 projects reaches it, to be settled with the accountant: a split entry, or the project split posted apart). |
+| Source | 20-21 list (2026-12-11), a-71 a (provisional), c-125 b; moved from the approval to the close by T-PRL P1 (R-39, 2026-12-14; same `Postings.post`, document and type) |
 | Status | Draft (provisional on a-71) |
-| Enforced by | UC-PRL-019 (the entry's preview), UC-PRL-022 (designed, slice 20d) |
+| Enforced by | UC-PRL-019 (the entry's preview), UC-PRL-049 (T-PRL P1: the close posts it; UC-PRL-022 posted it in slice 20d); UC-PRL-021 (E4: the cap at the submission) (T-PRL P1, designed 2026-12-14, not built) |
 | Related / Conflicts | BR-COA-007 (the sixteen roles), BR-JRN-016 (the receivable lines' exemption, slice 20f), ADR-0016 (amendment to be numbered at 20d's merge) |
-| Last reviewed | 2026-12-11 |
+| Last reviewed | 2026-12-14 (T-PRL P1: posted at the close); 2026-12-11 |
 
 ### BR-PRL-032: A run's void
 | Field | Value |
 |---|---|
-| Statement | An approved run is voided only while unpaid, by a holder of `payroll.void` other than its preparer, which reverses its entry (BR-JRN-019) and releases its store deductions; a correction after payment is a `COMPLEMENTARIA` run. |
-| Source | 20-21 list (2026-12-11), §5d |
+| Statement | A run is voided only while unpaid and `APROBADA` or `CERRADA`, by a holder of `payroll.void` who is neither its closer (the recorder of its entry, BR-APR-007) nor its preparer, an administrator included; the void of a `CERRADA` run reverses its entry (BR-JRN-019) and releases its store deductions, and an `APROBADA` run, which has no entry yet, skips the reversal; a correction after payment is a `COMPLEMENTARIA` run. |
+| Source | 20-21 list (2026-12-11), §5d; revised by T-PRL P1 (2026-12-14, R-39: the entry now exists from the close) |
 | Status | Draft |
-| Enforced by | UC-PRL-025 (designed, slice 20d) |
+| Enforced by | UC-PRL-025 (designed, slice 20d); revised for `APROBADA` and `CERRADA` and the closer's bar (T-PRL P1, designed, not built) |
 | Related / Conflicts | BR-APR-007, BR-JRN-019 |
-| Last reviewed | 2026-12-11 |
+| Last reviewed | 2026-12-14 (T-PRL P1); 2026-12-11 |
 
 ### BR-PRL-033: The run's payment
 | Field | Value |
 |---|---|
-| Statement | An approved run is paid once, for its whole net, from an active GTQ bank account (BR-TRE-008), only while every employee of the run has verified bank details, by one EG entry debiting `SALARIES_PAYABLE` and crediting the bank's account on the payment's date; it gives the bank file and the payslips to sign; it is voided by a holder of `payroll.void` other than its recorder, never while matched in a closed reconciliation (BR-TRE-013), and the run returns to `APROBADA`. |
-| Source | 20-21 list (2026-12-11), c-124 b (one bank movement with a bank file; no cheque per employee) |
+| Statement | A closed run is paid once, for its whole net, from an active GTQ bank account (BR-TRE-008): one transfer for the employees whose payment method is `TRANSFERENCIA` (only they need verified bank details, BR-SUP-023) and one cheque for each employee paid by `CHEQUE` (the method read at payment; the cheque numbers typed, no cheque book), by one EG entry debiting `SALARIES_PAYABLE` and crediting the bank's account on the payment's date with one line for the transfer total and one per cheque, so each bank movement is one book item (BR-TRE-011); the transfer's reference and each cheque's number claim a bank reference of the account (BR-TRE-018); it gives the bank file (the transfer employees only) and the payslips to sign (with the method and the cheque's number); the payer is none of the run's preparer, reviewer, approver and closer (BR-PRL-040); it is voided by a holder of `payroll.void` other than its recorder, never while matched in a closed reconciliation (BR-TRE-013), and the run returns to `CERRADA`. |
+| Source | 20-21 list (2026-12-11), c-124 b (one bank movement with a bank file), reversed in part by R-40 (user, 2026-12-13: V270's method per employee, Transferencia or Cheque, V270 L33575; a cheque per employee is added and those employees leave the bank file); revised by T-PRL P1 (2026-12-14) |
 | Status | Draft |
-| Enforced by | UC-PRL-026, UC-PRL-027, UC-PRL-028, UC-PRL-029 (built, slice 20e, 2026-12-12); the database: `payroll_payment_guard`, `payroll_run_guard`, `payroll_payment_agrees` and `payroll_run_payment_agrees` (`V20261212076000`; TC-PRL-026-03) |
-| Related / Conflicts | BR-SUP-023 (the verified bank details), BR-PAY-015's test, BR-TRE-008, BR-TRE-013 |
-| Last reviewed | 2026-12-11 |
+| Enforced by | UC-PRL-026, UC-PRL-027, UC-PRL-028, UC-PRL-029 (built, slice 20e, 2026-12-12); the database: `payroll_payment_guard`, `payroll_run_guard`, `payroll_payment_agrees` and `payroll_run_payment_agrees` (`V20261212076000`; TC-PRL-026-03); revised by T-PRL P1 (designed, not built): UC-PRL-026 (cheques, E6, E7), UC-PRL-027 (transfer employees only), UC-PRL-028 (the method), UC-PRL-029 (back to `CERRADA`), UC-PRL-050 (Lotes de nómina), UC-PRL-003 and UC-PRL-006 (the method) |
+| Related / Conflicts | BR-SUP-023 (the verified bank details), BR-PAY-015's test, BR-TRE-008, BR-TRE-013, BR-PRL-040 (the payer), BR-TRE-011 (a bank movement is one book item), BR-TRE-018 (one live claim per reference) |
+| Last reviewed | 2026-12-14 (T-PRL P1); 2026-12-11 |
 
 ### BR-PRL-034: Store credit recovered by payroll deduction
 | Field | Value |
@@ -342,19 +344,19 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | A `SOCIO` customer's credit sale whose `employeeCode` matches an `ACTIVO` labour file is recovered by payroll deduction in at least five of that employee's pay periods, starting with the first period that ends after the sale; each period deducts the balance / the instalments left, the last the remainder; the worker's own receipt lowers the balance and the instalments are recomputed; a plan is lengthened (up to 24 periods) or started later by `customer.approve`, never shortened below 5; an unmatched `SOCIO` is listed and not deducted; a deduction is applied when its run is approved and released when the run is voided. |
 | Source | 20-21 list (2026-12-11), G-49, N-6 b, R-19 a (BR-PRL-014 as written: V231's Abarrotes in full the next month is not taken); V231 "Cuotas de nómina" (L28409-28505, posts nothing) |
 | Status | Draft (the labour reviewer: pendiente; R-19 a's question whether a written authorisation allows fewer periods) |
-| Enforced by | UC-PRL-017, UC-PRL-022 (designed, slice 20d widened by 20f); UC-SAL-047, UC-SAL-048 (designed, slice 20f); UC-CLI-001, UC-CLI-002, UC-SAL-003, UC-SAL-004, UC-SAL-006, UC-SAL-025 (designed, slice 20f) |
-| Related / Conflicts | BR-PRL-014 (enforced through this rule), BR-CLI-005, BR-SAL-004, BR-JRN-016 |
+| Enforced by | UC-PRL-017, UC-PRL-022 (designed, slice 20d widened by 20f); UC-SAL-047, UC-SAL-048 (designed, slice 20f); UC-CLI-001, UC-CLI-002, UC-SAL-003, UC-SAL-004, UC-SAL-006, UC-SAL-025 (designed, slice 20f); UC-PRL-049 (E7: the deduction is applied at the close, moved from UC-PRL-022) (T-PRL P1, designed 2026-12-14, not built) |
+| Related / Conflicts | BR-PRL-014 (enforced through this rule), BR-CLI-005, BR-SAL-004, BR-JRN-016; T-PRL P1 (2026-12-14): the statement's "applied when its run is approved" now reads the close (UC-PRL-049; the approval no longer posts), the statement left as briefed: T-AR's A3 removes the deduction |
 | Last reviewed | 2026-12-11 |
 
 ### BR-PRL-035: Contribution payments
 | Field | Value |
 |---|---|
-| Statement | A month's `IGSS` payment (the worker's and the employer's shares with INTECAP) and its `IRTRA` payment are each recorded by a holder of `payroll.pay` for exactly what the month's approved runs owe of the kind, never typed, one live per kind and month; it has no approval round: recording it posts one EG entry (each share debiting its liability account on the dimensions of the run lines that raised it, the bank credited with no dimension); it is voided by a holder of `payroll.void` other than its recorder (BR-APR-007), its entry reversed, never while matched in a closed reconciliation (BR-TRE-013); while a payment is live, a run of its month that holds the kind's concepts is neither approved nor voided, so the figures it paid stay the runs' (the correction is to void the payment, fix the run and pay again); its due date, the 20th of the next month, is shown and blocks nothing; the ISR on salaries is paid through slice 14h's SAT payment of type `ISR_ASALARIADOS`. |
-| Source | 20-21 list (2026-12-11), decision 8 (no approval round, kept as built and confirmed by the user on 2026-12-12), BR-TAX-017, BR-TAX-019; the approval round that an earlier draft of this rule asked for (the coordinator's override at the list's review) was dropped when slice 20g was built, as the lane brief and the list say, and is reported to the coordinator (2026-12-12) |
+| Statement | A month's `IGSS` payment (the worker's and the employer's shares with INTECAP) and its `IRTRA` payment are each recorded by a holder of `payroll.pay` for exactly what the month's closed runs (`CERRADA` or `PAGADA`) owe of the kind, never typed, one live per kind and month; it has no approval round: recording it posts one EG entry (each share debiting its liability account on the dimensions of the run lines that raised it, the bank credited with no dimension); it is voided by a holder of `payroll.void` other than its recorder (BR-APR-007), its entry reversed, never while matched in a closed reconciliation (BR-TRE-013); while a payment is live, a run of its month that holds the kind's concepts is neither closed nor voided, so the figures it paid stay the runs' (the correction is to void the payment, fix the run and pay again); its due date, the 20th of the next month, is shown and blocks nothing; the ISR on salaries is paid through slice 14h's SAT payment of type `ISR_ASALARIADOS`. |
+| Source | 20-21 list (2026-12-11), decision 8 (no approval round, kept as built and confirmed by the user on 2026-12-12), BR-TAX-017, BR-TAX-019; the approval round that an earlier draft of this rule asked for (the coordinator's override at the list's review) was dropped when slice 20g was built, as the lane brief and the list say, and is reported to the coordinator (2026-12-12); "approved" reads "closed" since T-PRL P1 (2026-12-14, R-39: the entry posts at the close) |
 | Status | Draft |
-| Enforced by | UC-PRL-030, UC-PRL-031, UC-PRL-032, UC-PRL-042, UC-PRL-043 (built, slice 20g) |
+| Enforced by | UC-PRL-030, UC-PRL-031, UC-PRL-032, UC-PRL-042, UC-PRL-043 (built, slice 20g); UC-PRL-049 (E4: a live payment holds the close) (T-PRL P1, designed 2026-12-14, not built) |
 | Related / Conflicts | BR-APR-007, BR-TAX-017, BR-TAX-019, BR-TAX-026, BR-TRE-013, BR-NUM-002 (series `PCS`, conflict #29) |
-| Last reviewed | 2026-12-12 |
+| Last reviewed | 2026-12-14 (T-PRL P1: closed runs); 2026-12-12 |
 
 ### BR-PRL-036: Aguinaldo and Bono 14 runs
 | Field | Value |
@@ -369,12 +371,12 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 ### BR-PRL-037: Payroll's close check
 | Field | Value |
 |---|---|
-| Statement | A month does not close while a period of it is not `VALIDADO` or its `ORDINARIA` run, for each frequency with active labour files, is not `APROBADA` (BLOCKING), and an approved run unpaid at the month's end is a WARNING. |
-| Source | 20-21 list (2026-12-11), decision 20; c-118 b's depreciation check as the model |
+| Statement | A month does not close while a period of it is not `VALIDADO` or its `ORDINARIA` run, for each frequency with active labour files, is not `CERRADA` or `PAGADA` (BLOCKING), and a closed run unpaid at the month's end is a WARNING. |
+| Source | 20-21 list (2026-12-11), decision 20; c-118 b's depreciation check as the model; "approved" reads "closed" since T-PRL P1 (2026-12-14, R-39) |
 | Status | Draft |
 | Enforced by | UC-PER-003, UC-PER-006, UC-REP-004 (revised, designed with slice 20d) |
 | Related / Conflicts | BR-PER-008 |
-| Last reviewed | 2026-12-11 |
+| Last reviewed | 2026-12-14 (T-PRL P1: closed); 2026-12-11 |
 
 ### BR-PRL-038: Legal parameters in payroll
 | Field | Value |
@@ -385,3 +387,13 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Enforced by | UC-PRL-002, UC-PRL-003 (E5), UC-PRL-006 (E5), UC-PRL-007 (E5) (slice 20a); UC-PRL-017 (designed, slice 20d) |
 | Related / Conflicts | BR-TAX-002, BR-TAX-012, BR-TAX-017..023 (the amounts' home: the table is loaded from them) |
 | Last reviewed | 2026-12-11 |
+
+### BR-PRL-040: The closer and the payer of a run
+| Field | Value |
+|---|---|
+| Statement | The closer of a run is neither its preparer nor its approver, and the payer of its payment is none of its preparer, reviewer, approver and closer, an administrator included; the reviewer may close. They are payroll's own checks (the service refuses, `PRL_CLOSER_NOT_INDEPENDENT` and `PRL_PAYER_NOT_INDEPENDENT`, and the database guards prove them), not steps of the approval engine. |
+| Source | R-39 and R-48 (user, 2026-12-13: V270's flow, in which the closer is CONTADOR or ADMIN and TESORERIA pays as a fourth person, V270 L33729; the bars as recommended); `docs/decisions/lists/v270/T-PRL.md`, P1 |
+| Status | Draft (provisional: the reviewer may close, V270's CONTADOR closes; the payer is not the closer either; both taken in the T-PRL list, to confirm with the user) |
+| Enforced by | UC-PRL-049 (E3: the closer, TC-PRL-049-02), UC-PRL-026 (E7: the payer, TC-PRL-026-06); database: `payroll_run_guard` (`closed_by`), `payroll_payment_guard` (`created_by`) (T-PRL P1, designed, not built) |
+| Related / Conflicts | BR-PRL-030, BR-PRL-033, BR-APR-002 (Confirmed: the engine's bars on the round; this rule adds none to it), BR-APR-007 (the void bars the closer, BR-PRL-032) |
+| Last reviewed | 2026-12-14 |

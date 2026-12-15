@@ -1,0 +1,108 @@
+### UC-PRL-049: Close an approved run, posting its PL
+
+**Goal:** The accountant closes a run Gerencia approved: its entry posts and the run waits for payment.
+
+**Description:** T-PRL P1 (R-39, R-48; V270: CONTADOR or ADMIN closes and posts). The posting that UC-PRL-022 did at the approval moves here. At the run's version, while `APROBADA`, by a holder of `payroll.close` who is neither the run's preparer nor its approver (payroll's own check, BR-PRL-040; the reviewer may close, taken provisionally). In one transaction, in this lock order: the period `FOR NO KEY UPDATE`, the run, 20f's store-credit sales and deductions (`StoreCreditDeductions.apply`, the block moved unchanged from the approval; a changed amount refuses with `PRL_DEDUCTION_CHANGED`, BR-PRL-034), then `Postings.post` of the entry PL (origin `PAYROLL`, document `PAYROLL_RUN`, dated on the period's end, BR-JRN-018; BR-PRL-031's lines; a role with no account refuses with the ledger's code), and the run `CERRADA` with `closed_by` and `closed_at`. The entry exists from `CERRADA` on.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant (`payroll.close`, profile `CONTADOR`) |
+| Trigger | "Cerrar y contabilizar" on an approved run |
+
+**Preconditions:** Permission `payroll.close`.
+
+**Postconditions (Success):** The run `CERRADA` with its entry PL, `closed_by` and `closed_at`; the store deductions applied; an `audit_event` `payroll_run.close`.
+
+**Entities:** `payroll_run` (`closed_by`, `closed_at`, the entry link, the status), `journal_entry` and its lines through `Postings`, 20f's deduction rows through `StoreCreditDeductions`. `payroll_run_guard` checks on the transition that `closed_by` is neither the preparer nor the approver and that the entry is the run's own PL; `payroll_run_entry_agrees` proves the entry against the run (restated for the new statuses).
+
+**Rules:** BR-PRL-030, BR-PRL-031, BR-PRL-040, BR-PRL-034, BR-JRN-016, BR-NUM-001, BR-COA-007, BR-APR-005, BR-PRL-035, BR-JRN-001
+
+**Prototype:** V270's close (L33729): the accountant "closes" and the entries post; ours posts one PL with the provisions where V270 has separate NOM and PROV entries (parity notes of the T-PRL list).
+
+**Implementation Status:** Built (T-PRL P1, 2026-12-14). `PayrollRunController.close`, `PayrollRunService.close`; TC-PRL-049-01, TC-PRL-049-02, TC-PRL-049-03, TC-PRL-049-05, TC-PRL-049-07, TC-PRL-049-08, TC-PRL-049-10 (the migration's backfill), TC-DB-20F-P1.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `POST /api/v1/payroll/runs/{id}/close` with `If-Match` and `Idempotency-Key` |
+| 2 | System | Locks the period, then the run; checks it `APROBADA` and that no live contribution payment of its month blocks it (`PRL_RUN_CONTRIBUTIONS_PAID`, BR-PRL-035) |
+| 3 | System | Checks the closer is neither the preparer nor the approver |
+| 4 | System | Applies 20f's deductions (a changed amount refuses); posts the entry PL; updates the run |
+| 5 | System | Writes the audit event; `200` with the run and its entry's number |
+
+#### Error Flows
+
+**E1: No permission** (at Step 1) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403`, `params.permission` `payroll.close` |
+
+**E2: Not approved** (at Step 2) `PRL_RUN_STATUS_INVALID` (BR-PRL-030)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The run is not `APROBADA` (a second close included): `409`, `params.status` |
+
+**E3: The closer is not independent** (at Step 3) `PRL_CLOSER_NOT_INDEPENDENT` (BR-PRL-040)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The closer prepared or approved the run, an administrator included: `422`, `params.role` `PREPARER` or `APPROVER`. The database proves it too (`payroll_run_guard`) |
+
+**E4: A contribution payment covers the month** (at Step 2) `PRL_RUN_CONTRIBUTIONS_PAID` (BR-PRL-035)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A live IGSS or IRTRA payment of the run's month covers a kind the run holds: `409`, `params.payment`, `params.kind`. The payment's void comes first |
+
+**E5: A role without account, a closed period** (at Step 4) `PRL_SYSTEM_ACCOUNT_MISSING` (BR-COA-007) and the ledger's codes
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A role the entry posts to names no account: `422`, `params.role`; else as `Postings.post` answers; nothing written. The preview (UC-PRL-019) shows the roles with no account |
+
+**E6: Too many lines** (at Step 4, and at the submission, UC-PRL-021) `PRL_ENTRY_TOO_LARGE` (BR-PRL-031, BR-JRN-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The entry PL would hold more than 500 lines: `422`, `params.lines`, `params.maximum`; nothing is written and the run stays `APROBADA`. Moved from UC-PRL-022 (E7); the submission still refuses it first |
+
+**E7: A deduction changed** (at Step 4) `PRL_DEDUCTION_CHANGED` (BR-PRL-034)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A store deduction due now differs from the run's: `409`, `params.employees`. The run stays `APROBADA`: it is voided (UC-PRL-025, which has no entry to reverse) and prepared again, since only a run in review or `VALIDADA` is returned (UC-PRL-023) |
+
+**E8: Not found, stale, no version, idempotency** (at Steps 1, 2) `RESOURCE_NOT_FOUND`, `VERSION_CONFLICT`, `VERSION_REQUIRED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404`; `412` with `params.current`; `428`; `422`; `409`, as `API_CONVENTIONS.md`, section 8 |
+
+#### Alternative Flows
+
+**A1: The same request again** (at Step 1): the stored answer, `200` with the same run.
+
+#### API Endpoint
+
+`POST /api/v1/payroll/runs/{id}/close`: synchronous, no body. **`If-Match` and `Idempotency-Key` required.**
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_CLOSER_NOT_INDEPENDENT` (422), `PRL_RUN_CONTRIBUTIONS_PAID` (409), `PRL_SYSTEM_ACCOUNT_MISSING` (422), `PRL_ENTRY_TOO_LARGE` (422), `PRL_DEDUCTION_CHANGED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), and the ledger's posting codes.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PRL-049-01 | Closed and posted | An approved run; a holder of `payroll.close` who prepared and approved nothing (the reviewer may) | Close | `200` | `CERRADA`; one PL entry that balances, its lines by role and project; `closedBy`, `closedAt`; one `audit_event` `payroll_run.close`; the approval (UC-PRL-022) posted nothing | api |
+| TC-PRL-049-02 | The closer bar | The preparer; the approver (each holds `payroll.close`; an administrator among them) | Close each | `422` twice | `PRL_CLOSER_NOT_INDEPENDENT` `params.role` `PREPARER`, `APPROVER`; no entry; the run `APROBADA` | api |
+| TC-PRL-049-03 | Wrong status, replay | A validated run; a closed run; the same key again | Close each | `409`, `409`; the replay `200` | `PRL_RUN_STATUS_INVALID` with `params.status`; the replay the same run and one entry | api |
+| TC-PRL-049-04 | An entry over the cap | A run over so many projects that its entry would hold more than 500 lines | Close | `422` `PRL_ENTRY_TOO_LARGE` with the count; the run stays `APROBADA` | The unit test builds the entry and shows the cap is passed | api |
+| TC-PRL-049-05 | A deduction changed, a role without account | 20f's store deduction changed since the preparation; a role with no account | Close each | `409` `PRL_DEDUCTION_CHANGED`; `422` `PRL_SYSTEM_ACCOUNT_MISSING` | Nothing written; the run `APROBADA`; the deductions of a closed run applied once (as UC-PRL-022 did at the approval) | api |
+| TC-PRL-049-06 | A contribution payment covers the month | A live IGSS payment of the run's month | Close | `409` `PRL_RUN_CONTRIBUTIONS_PAID` | `params.payment`, `params.kind` | api |
+| TC-PRL-049-07 | Stale, no permission, another tenant | A stale version; a holder of `payroll.approve` only; a run of company B | Close each | `412`, `403`, `404` | `params.permission` `payroll.close` | api |
+| TC-PRL-049-08 | The database refuses | The owner role writes `CERRADA` with `closed_by` the preparer, then the approver, and with no entry or another document's entry | Write each | Refused with the guard's own text | `payroll_run_guard`, `payroll_run_entry_agrees` | api |
+| TC-PRL-049-09 | On screen | The accountant opens an approved run | "Cerrar y contabilizar" | "Cerrada" with the entry's number; "Pagar" for treasury | | e2e |
+
+---

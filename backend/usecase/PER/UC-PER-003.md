@@ -17,6 +17,8 @@
 
 **Revised with slice 20 (designed 2026-12-11, built with 20d):** `payroll` implements `ledger.api.PeriodCloseChecks` (`PayrollPeriodChecks`): BLOCKING while a pay period of the month is not `VALIDADO` or its `ORDINARIA` run, for each frequency with active labour files, is not `APROBADA`; WARNING for an approved run unpaid at the month's end (BR-PRL-037).
 
+**Revised by T-PRL P1 (designed 2026-12-14, not built; BR-PRL-037 as revised):** the check reads **closed**: BLOCKING while the `ORDINARIA` run is not `CERRADA` or `PAGADA` (an approved run has no entry yet); WARNING for a `CERRADA` run unpaid at the month's end.
+
 **Prototype:** `cerrarPeriodo` L2337-2342 (no confirmation, no checks, logs `PERIODO_CERRADO` as CRITICO), button in `ledgerPeriods` L2913. Deliberate differences: the web asks first (a destructive action, `destructive-actions.md`); the action needs the permission in the API and is guarded by the version; the approval plan of BR-APR-001 is not enforced yet (conflict #8).
 
 #### Main Success Scenario (Basic Flow)

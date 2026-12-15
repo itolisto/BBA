@@ -27,7 +27,8 @@ No CLAUDE.md file records what was built.
 
 ## Slices since parity
 
-(none yet)
+- **T-PRL P1 backend, 2026-12-14 (run flow built):** `submit`, `review`, `approve`, `close` (posts the PL and applies the store deductions), `reject` as a return, the void of an `APROBADA` or `CERRADA` run, `PAYROLL` approval plan of two steps, the migrations `V20261214100000` and `V20261214100100`, and the payment of a `CERRADA` run with its payer bar. Not built: cheques and bank references on the payment, `payment_method` on the labour file's API, UC-PRL-050, the reporting trays, the profile grants (seeds). Per use case: "Implementation Status".
+- **T-PRL P1, 2026-12-14, designed only (use cases, rules and registries; not built):** the run's flow `BORRADOR → EN_REVISION → VALIDADA → APROBADA → CERRADA → PAGADA`, cheques per employee and "Lotes de nómina": UC-PRL-048..050 new, UC-PRL-003, 006, 018, 019, 021..023, 025..029, 043 revised; BR-PRL-040 new, BR-PRL-030..033, 035, 037 and BR-APR-001 revised (Draft). Provisional (the list's "Taken provisionally"): the reviewer may close, the payer is not the closer, every run kind takes the flow, the method is read at payment, cheque numbers are typed. The registries `payroll.review`, `payroll.close` and three `PRL_` codes lead the code until the code stage.
 
 ## History until 0.231.0 (verbatim from the root CLAUDE.md "Phase" paragraph, 2026-12-12)
 

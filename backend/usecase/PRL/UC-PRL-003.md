@@ -2,7 +2,7 @@
 
 **Goal:** Human resources give an employee of the company the labour data payroll needs, with the first salary.
 
-**Description:** Slice 20a. The employee must be an `ACTIVO` employee partner (UC-SUP-012, read and locked `FOR SHARE` through `partners.api.Employees.share`) with no labour file yet. The body gives the company's `employeeCode` (1 to 20 characters, one line with no surrounding spaces, compared exactly as the customer's `employeeCode` is; unique in the company: the code a `SOCIO` customer's `employeeCode` matches, BR-PRL-034), `scheme` (`TURNOS`, `SALARIO_FIJO`), `frequency` (`QUINCENAL`, `MENSUAL`; the company's `defaultFrequency` when absent), `position`, `hireDate`, `workCentre` (`CE1`, `CE2`), `activity` (`NO_AGRICOLA`, `AGRICOLA`, `EXPORTADORA`), the optional `igssNumber` and `restWeekday` (1 Monday to 7 Sunday; null for a guard, whose rest days come from the attendance file), the `branchId` and the optional `costCentreId`, `businessLineId` and `projectId` (active values: an administrator's dimensions, BR-PRL-031), and the first `monthlySalary` (cents), in force from `salaryFrom` (on or after `hireDate`, `hireDate` when absent: an employee hired in an earlier year is opened with the salary paid now, since the minimum-wage rows start in 2026). The salary is checked against the minimum wage of the work centre and activity in force on `salaryFrom` (BR-PRL-020, BR-PRL-017): `legal_parameter` key `SALARIO_MINIMO_<workCentre>_<activity>`; a date with no such row refuses (BR-PRL-038). The check is the application's; the database keeps the salary's shape only, so a minimum wage never stored for an earlier year cannot block a fixture. The file starts `ACTIVO`.
+**Description:** Slice 20a. The employee must be an `ACTIVO` employee partner (UC-SUP-012, read and locked `FOR SHARE` through `partners.api.Employees.share`) with no labour file yet. The body gives the company's `employeeCode` (1 to 20 characters, one line with no surrounding spaces, compared exactly as the customer's `employeeCode` is; unique in the company: the code a `SOCIO` customer's `employeeCode` matches, BR-PRL-034), `scheme` (`TURNOS`, `SALARIO_FIJO`), `frequency` (`QUINCENAL`, `MENSUAL`; the company's `defaultFrequency` when absent), `position`, `hireDate`, `workCentre` (`CE1`, `CE2`), `activity` (`NO_AGRICOLA`, `AGRICOLA`, `EXPORTADORA`), the optional `igssNumber` and `restWeekday` (1 Monday to 7 Sunday; null for a guard, whose rest days come from the attendance file), `paymentMethod` (`TRANSFERENCIA`, the default, or `CHEQUE`: how the employee is paid, read at payment, UC-PRL-026; T-PRL P1, R-40, **not built**), the `branchId` and the optional `costCentreId`, `businessLineId` and `projectId` (active values: an administrator's dimensions, BR-PRL-031), and the first `monthlySalary` (cents), in force from `salaryFrom` (on or after `hireDate`, `hireDate` when absent: an employee hired in an earlier year is opened with the salary paid now, since the minimum-wage rows start in 2026). The salary is checked against the minimum wage of the work centre and activity in force on `salaryFrom` (BR-PRL-020, BR-PRL-017): `legal_parameter` key `SALARIO_MINIMO_<workCentre>_<activity>`; a date with no such row refuses (BR-PRL-038). The check is the application's; the database keeps the salary's shape only, so a minimum wage never stored for an earlier year cannot block a fixture. The file starts `ACTIVO`.
 
 | Field | Value |
 |---|---|
@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** A `payroll_employee` row `ACTIVO` at `version` 1 and its first `payroll_salary` (`kind` `INGRESO`, from `salaryFrom`); an `audit_event` `payroll_employee.create` with the fields and the salary.
 
-**Rules:** BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023
+**Rules:** BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-033
+
+**Implementation Status:** Implemented in slice 20a; `paymentMethod` is T-PRL P1's revision, not built (it adds the column `payroll_employee.payment_method`, the file's shape of UC-PRL-005 and the audit fields).
 
 **Prototype:** "Nuevo empleado" (`btNewEmployeeDemo` L12724), a demo that saves nothing (parity table).
 
@@ -40,7 +42,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A required field missing (`REQUIRED`: `employeeId`, `employeeCode`, `scheme`, `position`, `hireDate`, `workCentre`, `activity`, `branchId`, `monthlySalary`); `employeeCode` over 20 characters, with surrounding spaces or a control character, `position` over 80 or not one line, `igssNumber` not 1 to 20 digits (`INVALID_FORMAT`, `TOO_LONG`); an enum outside its values (`NOT_ALLOWED_VALUE`); `restWeekday` not 1 to 7, `monthlySalary` not 1 to 100 000 000 cents (`OUT_OF_RANGE`); `restWeekday` given for `TURNOS` (`NOT_ALLOWED_VALUE`); a dimension value unknown or inactive (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`); an employee id that is not an employee of the company (`REFERENCE_NOT_FOUND` on `employeeId`); an unknown field (`UNKNOWN_FIELD`). `400`, nothing written |
+| 1 | System | A required field missing (`REQUIRED`: `employeeId`, `employeeCode`, `scheme`, `position`, `hireDate`, `workCentre`, `activity`, `branchId`, `monthlySalary`); `employeeCode` over 20 characters, with surrounding spaces or a control character, `position` over 80 or not one line, `igssNumber` not 1 to 20 digits (`INVALID_FORMAT`, `TOO_LONG`); an enum outside its values, `paymentMethod` included (`NOT_ALLOWED_VALUE`); `restWeekday` not 1 to 7, `monthlySalary` not 1 to 100 000 000 cents (`OUT_OF_RANGE`); `restWeekday` given for `TURNOS` (`NOT_ALLOWED_VALUE`); a dimension value unknown or inactive (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`); an employee id that is not an employee of the company (`REFERENCE_NOT_FOUND` on `employeeId`); an unknown field (`UNKNOWN_FIELD`). `400`, nothing written |
 
 **E3: Employee not active** (at Step 3) `PRL_EMPLOYEE_NOT_ACTIVE` (BR-PRL-019)
 
@@ -88,7 +90,7 @@
 { "employeeId": "0193…", "employeeCode": "G-0101", "scheme": "TURNOS", "frequency": "QUINCENAL", "position": "Agente de seguridad",
   "hireDate": "2026-02-01", "workCentre": "CE1", "activity": "NO_AGRICOLA", "igssNumber": "1234567890", "restWeekday": null,
   "branchId": "0193…", "costCentreId": null, "businessLineId": null, "projectId": null, "monthlySalary": 400228,
-  "salaryFrom": null }
+  "salaryFrom": null, "paymentMethod": "TRANSFERENCIA" }
 ```
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `PRL_EMPLOYEE_NOT_ACTIVE` (409), `PRL_EMPLOYEE_FILE_EXISTS` (409), `PRL_LEGAL_PARAMETER_MISSING` (422), `PRL_SALARY_BELOW_MINIMUM` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
@@ -103,5 +105,6 @@
 | TC-PRL-003-04 | Below the minimum, a 2027 hire, an earlier hire | none | Q4,002.27 in CE1 non-agricultural; a hire on 2027-01-04; a hire on 2024-03-01 with no `salaryFrom`, then with `salaryFrom` 2026-01-01 | `422`, `422`, `422`, `201` | `PRL_SALARY_BELOW_MINIMUM` `minimum` 400228; `PRL_LEGAL_PARAMETER_MISSING` `key` `SALARIO_MINIMO_CE1_NO_AGRICOLA`, `date` 2027-01-04, then 2024-03-01; the last opened with its salary from 2026-01-01 | api |
 | TC-PRL-003-05 | Another tenant's employee | An employee of company B | Company A opens a file on it | `400` | `REFERENCE_NOT_FOUND` on `employeeId` | api |
 | TC-PRL-003-06 | Opened on screen | Human resources signed in; a demo employee with no file | "Abrir expediente", the fields, "Guardar" | The file's page | Its code and salary | e2e |
+| TC-PRL-003-07 | The payment method (T-PRL P1) | none | A body with no `paymentMethod`; one with `CHEQUE`; one with `EFECTIVO` | `201`, `201`, `400` | `TRANSFERENCIA` by default, then `CHEQUE`; `NOT_ALLOWED_VALUE` on `paymentMethod` | api |
 
 ---

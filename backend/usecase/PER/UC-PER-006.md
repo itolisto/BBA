@@ -17,6 +17,8 @@
 
 **Revised with slice 20 (designed 2026-12-11, built with 20d):** payroll's two checks join the list (BR-PRL-037), each read with `payroll.read`.
 
+**Revised by T-PRL P1 (designed 2026-12-14, not built):** the two checks read the run's new statuses: the blocking one counts a month whose `ORDINARIA` run is not `CERRADA` or `PAGADA`, the warning a `CERRADA` run unpaid (BR-PRL-037, UC-PER-003).
+
 **Prototype:** none (no checks, `cerrarPeriodo` L2337). Deliberate: c-22 c, c-72 b, c-87 c, c-118 b.
 
 #### Main Success Scenario (Basic Flow)

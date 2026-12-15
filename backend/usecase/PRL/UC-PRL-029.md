@@ -1,8 +1,8 @@
 ### UC-PRL-029: Void a run's payment
 
-**Goal:** Treasury's error is undone: the payment's entry reversed, the run back to `APROBADA`.
+**Goal:** Treasury's error is undone: the payment's entry reversed, the run back to `CERRADA`.
 
-**Description:** Slice 20e. By a holder of `payroll.void` other than the payment's recorder, with a reason; refused while its entry is matched in a closed reconciliation (`EntryVoidHolds`, BR-TRE-013).
+**Description:** Slice 20e. **Revised by T-PRL P1 (built 2026-12-14 for the status; the reference and cheque claims are not built; a consequence of UC-PRL-026, not a row of the approved list): the run returns to `CERRADA`, where its entry exists, and, with the entry's void, the payment's transfer reference is free again while its cheque numbers keep their claim (an own cheque keeps its number when voided, c-82 c, BR-TRE-018), so a new payment takes new cheque numbers.** By a holder of `payroll.void` other than the payment's recorder, with a reason; refused while its entry is matched in a closed reconciliation (`EntryVoidHolds`, BR-TRE-013).
 
 | Field | Value |
 |---|---|
@@ -11,7 +11,7 @@
 
 **Preconditions:** Permission `payroll.void`.
 
-**Postconditions (Success):** The payment voided, its entry reversed; the run `APROBADA`; an `audit_event` `payroll_payment.void` (WARNING).
+**Postconditions (Success):** The payment voided, its entry reversed; the run `CERRADA`; an `audit_event` `payroll_payment.void` (WARNING).
 
 **Rules:** BR-PRL-033
 
@@ -20,7 +20,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/payment/void` with `If-Match` and `{reason}` |
-| 2 | System | Locks the period, then the run (it must be `PAGADA`); refuses the payment's recorder; `Postings.voidFor` reverses the entry; the payment `ANULADO` and the run back to `APROBADA`, which may be paid again |
+| 2 | System | Locks the period, then the run (it must be `PAGADA`); refuses the payment's recorder; `Postings.voidFor` reverses the entry; the payment `ANULADO` and the run back to `CERRADA`, which may be paid again |
 | 3 | System | `200` with the run (its `payments` list both), `ETag` its version |
 
 #### Error Flows
@@ -47,6 +47,6 @@
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PRL-029-01 | Voided | A paid run | Void by another person | `200` | `APROBADA`; the entry reversed | api |
+| TC-PRL-029-01 | Voided | A paid run | Void by another person | `200` | `CERRADA`; the entry reversed; the transfer reference free again, the cheque numbers still claimed | api |
 
 ---

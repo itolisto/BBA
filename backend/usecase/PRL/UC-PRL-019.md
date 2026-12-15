@@ -1,8 +1,8 @@
 ### UC-PRL-019: See a run
 
-**Goal:** The approver checks a run whole before approving it.
+**Goal:** The reviewer and the approver check a run whole before acting on it; the closer and the payer see who did what.
 
-**Description:** Slice 20d. The run with each employee's concepts (salary, overtime, double pay, relief, absences, bonus, IGSS, ISR, store deductions, net), the employer's contributions and provisions, the totals, the entry's preview grouped by account and dimensions (BR-PRL-031), the approval round, and the flags (salary or file changed since the last approved run, BR-PRL-020; a parameter `PENDIENTE`, BR-PRL-038).
+**Description:** Slice 20d. The run with each employee's concepts (salary, overtime, double pay, relief, absences, bonus, IGSS, ISR, store deductions, net), the employer's contributions and provisions, the totals, the entry's preview grouped by account and dimensions (BR-PRL-031), the approval round with its steps and the people who acted (preparer, reviewer, approver, closer, each with the time), the reason of the last return (BR-PRL-030), each employee's payment method (read at payment, UC-PRL-026), the entry's number once the run is `CERRADA` (until then the preview), and the flags (salary or file changed since the last approved run, BR-PRL-020; a parameter `PENDIENTE`, BR-PRL-038).
 
 | Field | Value |
 |---|---|
@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** Nothing changes.
 
-**Rules:** BR-PRL-026, BR-PRL-031, BR-PRL-020
+**Rules:** BR-PRL-026, BR-PRL-031, BR-PRL-020, BR-PRL-030, BR-PRL-019
+
+**Implementation Status:** Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the statuses, the reviewer, approver and closer, and the step count and validator of the round. The payment method of each line is not built (it waits for UC-PRL-003's `paymentMethod`). `PayrollRunService.read`; TC-PRL-021-01, TC-PRL-049-01.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -48,5 +50,6 @@
 |---|---|---|---|---|---|---|
 | TC-PRL-019-01 | The run, its preview and flags | A draft run after a raise | GET | `200` | The preview balances; the raise flagged | api |
 | TC-PRL-019-02 | Another tenant | Company B's run | GET | `404` | | api |
+| TC-PRL-019-03 | The four people and the return (T-PRL P1) | A run returned once, then reviewed, approved and closed by four people | GET | `200` | `reviewedBy`, `approvedBy`, `closedBy` and their times; the last return's reason; the entry's number; each employee's `paymentMethod` | api |
 
 ---

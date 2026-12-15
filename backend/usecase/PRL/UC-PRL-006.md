@@ -2,7 +2,7 @@
 
 **Goal:** Human resources correct a file's data.
 
-**Description:** Slice 20a. A merge patch of `employeeCode`, `scheme`, `frequency`, `position`, `hireDate`, `workCentre`, `activity`, `igssNumber`, `restWeekday`, `branchId`, `costCentreId`, `businessLineId`, `projectId` (`null` clears an optional one) at the version read, only while the file is `ACTIVO`. The salary changes by UC-PRL-007, the end by UC-PRL-009. A change of the work centre or the activity is checked against the salary in force today: below the new minimum it is refused (BR-PRL-020). A `hireDate` after the first salary's `validFrom` is refused (no salary before the hire). From 20d a change marks the employee "changed since the last approved run" on the next run (BR-PRL-020).
+**Description:** Slice 20a. A merge patch of `employeeCode`, `scheme`, `frequency`, `position`, `hireDate`, `workCentre`, `activity`, `igssNumber`, `restWeekday`, `branchId`, `costCentreId`, `businessLineId`, `projectId` (`null` clears an optional one), `paymentMethod` (`TRANSFERENCIA` or `CHEQUE`, never `null`; T-PRL P1, R-40, **not built**: a change applies to the next payment, which reads the method then, and marks the employee changed on the next run, BR-PRL-020) at the version read, only while the file is `ACTIVO`. The salary changes by UC-PRL-007, the end by UC-PRL-009. A change of the work centre or the activity is checked against the salary in force today: below the new minimum it is refused (BR-PRL-020). A `hireDate` after the first salary's `validFrom` is refused (no salary before the hire). From 20d a change marks the employee "changed since the last approved run" on the next run (BR-PRL-020).
 
 | Field | Value |
 |---|---|
@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** The file one version up; an `audit_event` `payroll_employee.update` with the fields before and after.
 
-**Rules:** BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-022 (from 20b)
+**Rules:** BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-022 (from 20b), BR-PRL-033
+
+**Implementation Status:** Implemented in slice 20a; `paymentMethod` is T-PRL P1's revision, not built.
 
 **Prototype:** None (the demo saves nothing).
 
@@ -90,5 +92,6 @@
 | TC-PRL-006-03 | Ended file, taken code, stale version | A `BAJA` file; another file's code | PATCH each; PATCH at an old version | `409`, `409`, `412` | `PRL_EMPLOYEE_NOT_ACTIVE`; `PRL_EMPLOYEE_FILE_EXISTS`; `VERSION_CONFLICT` | api |
 | TC-PRL-006-04 | Another tenant's file | A file of company B | Company A patches it | `404` | | api |
 | TC-PRL-006-05 | A guard's post keeps the file (20b) | A `TURNOS` file with an open post from 2026-03-01 | `hireDate` 2026-03-15; `scheme` `SALARIO_FIJO`; then the same as direct SQL, a `BAJA` with the post open, and an overlapping assignment | `400` twice; the database refuses each | `hireDate` `OUT_OF_RANGE`, `scheme` `NOT_ALLOWED_VALUE`; `23514` from the guards | api |
+| TC-PRL-006-06 | The payment method (T-PRL P1) | An active file | `paymentMethod` `CHEQUE`; `null`; `OTRO` | `200`, `400`, `400` | `version` up once, one `audit_event` with before and after; `REQUIRED`; `NOT_ALLOWED_VALUE` | api |
 
 ---
