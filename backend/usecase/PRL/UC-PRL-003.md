@@ -4,6 +4,8 @@
 
 **Description:** Slice 20a. *T-PRL P3 (designed 2026-12-14, not built): the first salary, from the `INGRESO` date, is still set here; every later salary is a `SUELDO` pay change that another person approves (UC-PRL-051, UC-PRL-053; BR-PRL-042), and UC-PRL-007 is retired. The file's concepts, loans and documents start empty and enter through UC-PRL-051 and UC-PRL-056.* The employee must be an `ACTIVO` employee partner (UC-SUP-012, read and locked `FOR SHARE` through `partners.api.Employees.share`) with no labour file yet. The body gives the company's `employeeCode` (1 to 20 characters, one line with no surrounding spaces, compared exactly as the customer's `employeeCode` is; unique in the company: the code a `SOCIO` customer's `employeeCode` matches, BR-PRL-034), `scheme` (`TURNOS`, `SALARIO_FIJO`), `frequency` (`QUINCENAL`, `MENSUAL`, from T-PRL P2 `MENSUAL_ANTICIPO`, allowed only with the scheme `SALARIO_FIJO`: a month's advance in `Q1` and its settlement in `MES`, BR-PRL-021, R-44; the company's `defaultFrequency` when absent), `position`, `hireDate`, `workCentre` (`CE1`, `CE2`), `activity` (`NO_AGRICOLA`, `AGRICOLA`, `EXPORTADORA`), the optional `igssNumber` and `restWeekday` (1 Monday to 7 Sunday; null for a guard, whose rest days come from the attendance file), `paymentMethod` (`TRANSFERENCIA`, the default, or `CHEQUE`: how the employee is paid, read at payment, UC-PRL-026; T-PRL P1, R-40, built 2026-12-14), the `branchId` and the optional `costCentreId`, `businessLineId` and `projectId` (active values: an administrator's dimensions, BR-PRL-031), and the first `monthlySalary` (cents), in force from `salaryFrom` (on or after `hireDate`, `hireDate` when absent: an employee hired in an earlier year is opened with the salary paid now, since the minimum-wage rows start in 2026). The salary is checked against the minimum wage of the work centre and activity in force on `salaryFrom` (BR-PRL-020, BR-PRL-017): `legal_parameter` key `SALARIO_MINIMO_<workCentre>_<activity>`; a date with no such row refuses (BR-PRL-038). The check is the application's; the database keeps the salary's shape only, so a minimum wage never stored for an earlier year cannot block a fixture. The file starts `ACTIVO`.
 
+**Revision, T-PRL P4 (N-44; designed 2026-12-15, not built).** The body also accepts `address` (1 to 200 characters), `phone` (1 to 30), `department` and `section` (1 to 80 each: texts, not dimensions, provisional), `licenceNumber` (1 to 30), `birthDate` (an ISO date from 1900-01-01 and before `hireDate`), `gender` (1 to 20 characters) and `nationality` (1 to 60); each a trimmed one-line text with no control character, and each optional: absent or `null` leaves it empty. They are the file's own data (V270's folio and the salary book's page read them, UC-PRL-033) and are read with `payroll.read` like the rest of the file (BR-PRL-019); `partners`' `employee` is untouched. A bad value answers `VALIDATION_FAILED` with `TOO_SHORT`, `TOO_LONG`, `INVALID_FORMAT` or `OUT_OF_RANGE` (a `birthDate` before 1900-01-01 or not before `hireDate`) on the field; the audit event of the opening carries them.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Human resources (`payroll.employee`) |
@@ -18,6 +20,8 @@
 **Implementation Status:** Implemented in slice 20a; T-PRL P1 (2026-12-14) added `paymentMethod` (the column `payroll_employee.payment_method`, the request, the file's shape of UC-PRL-005 and the audit fields; absent or null opens it as `TRANSFERENCIA`). `LabourFileService`; TC-PRL-003-07. Web built (T-PRL P1 stage 3, 2026-12-15): the file dialog's "Forma de pago" select (`TRANSFERENCIA` by default) and the file page's "Forma de pago" line; TC-PRL-003-06 asserts both.
 
 **Implementation Status (T-PRL P2):** The frequency `MENSUAL_ANTICIPO`: backend built 2026-12-14 (web built 2026-12-15, T-PRL P2 stage 3: the file dialog offers "Mensual con anticipo quincenal" only while the scheme is fixed salary and lets it go when the scheme turns to turns, the file page and the list show it, and "Expedientes" filters by frequency in `?frecuencia=`; TC-PRL-003-09): the enum `PayFrequency` gains the value (the filter and the body take it), a `TURNOS` file with it is `NOT_ALLOWED_VALUE` on `frequency`, and the company's default frequency still takes `QUINCENAL` or `MENSUAL` only. `LabourFileService.shapeErrors`; TC-PRL-003-08.
+
+**Implementation Status (T-PRL P4):** Revised, designed 2026-12-15 (T-PRL P4 stage 1), not built: the extra fields; migration `prl_benefit_accounts` adds the columns.
 
 **Prototype:** "Nuevo empleado" (`btNewEmployeeDemo` L12724), a demo that saves nothing (parity table).
 
@@ -92,7 +96,9 @@
 { "employeeId": "0193…", "employeeCode": "G-0101", "scheme": "TURNOS", "frequency": "QUINCENAL", "position": "Agente de seguridad",
   "hireDate": "2026-02-01", "workCentre": "CE1", "activity": "NO_AGRICOLA", "igssNumber": "1234567890", "restWeekday": null,
   "branchId": "0193…", "costCentreId": null, "businessLineId": null, "projectId": null, "monthlySalary": 400228,
-  "salaryFrom": null, "paymentMethod": "TRANSFERENCIA" }
+  "salaryFrom": null, "paymentMethod": "TRANSFERENCIA",
+  "address": "5a avenida 10-20, zona 1", "phone": "22223333", "department": "Operaciones", "section": "Seguridad",
+  "licenceNumber": "L-00123", "birthDate": "1990-05-17", "gender": "M", "nationality": "Guatemalteca" }
 ```
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `PRL_EMPLOYEE_NOT_ACTIVE` (409), `PRL_EMPLOYEE_FILE_EXISTS` (409), `PRL_LEGAL_PARAMETER_MISSING` (422), `PRL_SALARY_BELOW_MINIMUM` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
@@ -110,5 +116,7 @@
 | TC-PRL-003-07 | The payment method (T-PRL P1) | none | A body with no `paymentMethod`; one with `CHEQUE`; one with `EFECTIVO` | `201`, `201`, `400` | `TRANSFERENCIA` by default, then `CHEQUE`; `NOT_ALLOWED_VALUE` on `paymentMethod` | api |
 | TC-PRL-003-08 | The frequency `MENSUAL_ANTICIPO` (T-PRL P2) | none | A `SALARIO_FIJO` body with `frequency` `MENSUAL_ANTICIPO`; a `TURNOS` body with it | `201`, `400` | The file opened with the frequency; `NOT_ALLOWED_VALUE` on `frequency`; nothing written by the second | api |
 | TC-PRL-003-09 | The advance frequency on screen (T-PRL P2) | Human resources signed in; a demo employee with no file | "Abrir expediente" on turns, then a fixed salary; the frequency's options; the file's edit dialog back to turns | "Mensual con anticipo quincenal" is offered only with a fixed salary and the file shows it | The options of each scheme; the choice let go when the scheme turns | e2e |
+| TC-PRL-003-10 | The extra fields (T-PRL P4) | An active employee partner | A body with all eight fields; one with none; one with `birthDate` equal to `hireDate`, 1899-12-31, an `address` of 201 characters, a `phone` with a control character | `201`, `201`, `400` | The first file answers every field; the second has them `null`; `OUT_OF_RANGE` on `birthDate`, `TOO_LONG` on `address`, `INVALID_FORMAT` on `phone`; `audit_event` `payroll_employee.create` carries them | api |
+| TC-PRL-003-11 | The database keeps the fields (T-PRL P4) | Owner SQL | Insert a file with `birth_date` after the hire date, an empty `department`, a `nationality` of 61 characters | Refused each | The check's own text | api |
 
 ---

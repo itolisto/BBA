@@ -4,6 +4,8 @@
 
 **Description:** Slice 20g. `year` required; per employee and run, every concept of the approved runs (BR-PRL-015); the same `GET` with `Accept: text/csv` gives the CSV, audited `report.export`.
 
+**Revision, T-PRL P4 (N-44; designed 2026-12-15, not built; V270 L34748-34840).** The book's yearly page: the Acuerdo Ministerial 124-2019 keeps one folio per worker, and V270 prints, in landscape letter, one page per employee with the identity header and the year's twelve months. The answer gains `employer` (`name`, `nit`, `igssNumber` from the settings, UC-PRL-041), and each employee of `employees` gains `identity` (the code, the name, the position, the hire and termination dates, the IGSS affiliation number, `birthDate`, `gender`, `nationality`, `department`, `section`, branch, cost centre and business line codes; and, only when the new query parameter `employeeId` names one file, the employee partner's DPI, which a legal folio prints) and `months`, twelve entries each with the sixteen columns of V270's page, in cents, from the `CERRADA` and `PAGADA` runs of the month (voided runs left out) and the benefit applications: `ordinary` (the salary, the absence and the relief), `overtime` (overtime and double pay), `otherSalaries` (the commission and the extra bonus), `vacation`, `incentive` (the incentive bonus), `aguinaldo`, `bono14` and `severance` (**the cash paid in the month**: a benefit run's payment, less the applications it netted, plus the applications paid in the month by their payment date, voided ones left out, so that the year's column sums to the statutory amount: UC-PRL-017), `totalIncome`, `igss`, `isr`, `otherDeductions` (the loan, the fee and the store deductions), `totalDeductions`, `net`, `advance` (the fortnight advance paid) and `balance` (the month-end payment); and `totals`. Each employee's `rows` (per run) stay. `employeeId` narrows the book to one file; `folio` is `null` until the Ministry's authorisation and numbering are settled (BR-PRL-015: pending). The CSV form (`Accept: text/csv`) stays the per-run rows; the printed page is the web's.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Payroll reader (`payroll.read`) |
@@ -14,6 +16,8 @@
 **Postconditions (Success):** Nothing changes.
 
 **Rules:** BR-PRL-015
+
+**Implementation Status (T-PRL P4):** Revised, designed 2026-12-15 (T-PRL P4 stage 1), not built: the yearly page. Provisional: the DPI appears only for one file; V270's "ensayo" footer is not taken.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -32,14 +36,26 @@
 
 #### API Endpoint
 
-`GET /api/v1/payroll/reports/salary-book?year=YYYY` (`Accept: text/csv` for the file): synchronous.
+`GET /api/v1/payroll/reports/salary-book?year=YYYY[&employeeId=…]` (`Accept: text/csv` for the file): synchronous; the yearly page adds `employer`, `identity` and `months` to each employee (T-PRL P4).
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+```json
+{ "year": 2027, "employer": { "name": "Empresa demo", "nit": "1234567-8", "igssNumber": "1234567" },
+  "employees": [ { "fileId": "0193…", "employeeCode": "G-0101", "identity": { "position": "Agente de seguridad", "hireDate": "2026-02-01",
+      "birthDate": "1990-05-17", "gender": "M", "nationality": "Guatemalteca", "department": "Operaciones", "section": "Seguridad" },
+    "months": [ { "month": 3, "ordinary": 400228, "overtime": 0, "otherSalaries": 0, "vacation": 0, "incentive": 25000, "aguinaldo": 50000,
+                  "bono14": 0, "severance": 0, "totalIncome": 475228, "igss": 19330, "isr": 0, "otherDeductions": 0, "totalDeductions": 19330,
+                  "net": 455898, "advance": 0, "balance": 455898 } ], "rows": [], "totals": {} } ], "totals": {} }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400) (also an `employeeId` that is not an id), `RESOURCE_NOT_FOUND` (404) for an `employeeId` that is not a file of the company.
 
 #### Test Cases
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PRL-033-01 | The book | Two approved runs | GET; CSV | `200` | Each employee's rows; a voided run left out | api |
+| TC-PRL-033-02 | The yearly page (T-PRL P4) | A file with March's closed run, an aguinaldo application of Q500.00 paid in March, the December aguinaldo run netting it, a voided run and a paid fortnight advance | GET the year with `employeeId` | `200` | `months` has twelve entries; March's `aguinaldo` 50 000 and December's the statutory amount less 50 000, so the year sums to the statutory amount; the voided run is in no month; `advance` and `balance` of the month; `identity` with the extra fields and the DPI; `employer.igssNumber` | api |
+| TC-PRL-033-03 | The page without `employeeId`, a bad id, another tenant | Two files; a file of company B | GET the year; GET with `employeeId=abc`; with company B's file | `200`, `400`, `404` | No DPI in the listing; `QUERY_PARAM_INVALID`; `RESOURCE_NOT_FOUND` | api |
+| TC-PRL-033-04 | On screen (T-PRL P4) | Human resources; a year with closed runs | "Libro de salarios", a file, "Imprimir folio" | One yearly page with the identity, twelve months and the totals | | e2e |
 
 ---

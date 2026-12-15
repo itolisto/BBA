@@ -10,6 +10,8 @@ T-PRL P2 (2026-12-14, the same list; R-44, R-45, R-46, N-36, N-45, and the user'
 
 T-PRL P3 (2026-12-14, the same list; N-37, N-38, N-40, R-37, R-38, R-43; designed, not built) adds BR-PRL-042..047 (pay changes and their approval, the pay concepts, the IGSS base of commissions and the extra bonus, the incentive opt-in, loans and association fees, staff documents) and revises BR-PRL-020, 026, 028, 031 and 032 and the Related links of BR-PRL-014, 023 and 027; all stay Draft. BR-PRL-002 (Confirmed) keeps its text: BR-PRL-044 and BR-PRL-045 widen the base it lists, recorded in open conflict #39 (`README.md`). BR-PRL-005 (Confirmed) stands: BR-PRL-047 values a document's days by it.
 
+T-PRL P4 (2026-12-15, the same list; N-41, N-42, N-43, N-44, R-47 and the user's decision T-PRL D-2; designed, not built) adds BR-PRL-048 (the benefit accounts, their cycles and openings), BR-PRL-049 (vacation accrual, provisional) and BR-PRL-050 (cash applications of aguinaldo, Bono 14 and severance) and revises BR-PRL-019 (the file's extra fields) and BR-PRL-036 (a 20h run nets the cycle's paid applications); all stay Draft. BR-PRL-011 and BR-PRL-013 (Confirmed) keep their text: BR-PRL-049 and BR-PRL-050 are built provisional on the open conflicts #40 and #41 (`README.md`), and no new conflict is opened.
+
 Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono 14 under IGSS and others) are listed in `docs/domain/guatemala.md`; no rule is written for them until the lawyer answers.
 
 ### BR-PRL-001: IGSS contribution base (law)
@@ -158,9 +160,9 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | An employer with ten or more permanent workers keeps a salary book authorised by the Ministry of Labour, and one with three to nine workers keeps IGSS-model payrolls; wages and benefits of the prior year are reported to the Ministry within the first two months of each year. |
 | Source | Prototype: text only (L4702). Law: Código de Trabajo arts. 102 and 61 (a) (Mintrab edition Oct 2024, VERIFIED per researcher); Acuerdo Ministerial 124-2019 arts. 1-4, electronic authorisation with one folio per worker (Mintrab, OCR). Answered on the Decisiones page: b-24 a (2026-12-02) |
 | Status | Draft |
-| Enforced by | UC-PRL-033 (designed, slice 20g) |
-| Related / Conflicts | BR-REP-001. Folio numbering and the contract-registration deadline are pending |
-| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Source; the answer covers only part of the statement, so it stays Draft); 2026-11-09 |
+| Enforced by | UC-PRL-033 (designed, slice 20g); UC-PRL-066 (T-PRL P4, designed 2026-12-15, not built) |
+| Related / Conflicts | BR-REP-001. Folio numbering and the contract-registration deadline are pending. T-PRL P4 (N-44, designed 2026-12-15, not built): the book is also printed as one yearly page per employee (UC-PRL-033), and payroll's own audit events are read as the event log (UC-PRL-066); the Statement is unchanged |
+| Last reviewed | 2026-12-15 (T-PRL P4: the yearly page and the event log); 2026-12-02 (answered on the Decisiones page, review 4i: Source; the answer covers only part of the statement, so it stays Draft); 2026-11-09 |
 
 ### BR-PRL-016: ISR and exemptions in payroll
 | Field | Value |
@@ -195,12 +197,12 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 ### BR-PRL-019: The labour file
 | Field | Value |
 |---|---|
-| Statement | Each employee partner has at most one labour file, with a scheme (`TURNOS` for a guard, `SALARIO_FIJO`), a frequency (`QUINCENAL`, `MENSUAL` or, for the scheme `SALARIO_FIJO` only, `MENSUAL_ANTICIPO`: BR-PRL-021), a work centre and activity, and an `employeeCode` unique in the company; a file is never deleted, turns `BAJA` with its termination date and reason, and no run of a period starting after that date takes the employee; files and salaries are read only with `payroll.read`. |
+| Statement | Each employee partner has at most one labour file, with a scheme (`TURNOS` for a guard, `SALARIO_FIJO`), a frequency (`QUINCENAL`, `MENSUAL` or, for the scheme `SALARIO_FIJO` only, `MENSUAL_ANTICIPO`: BR-PRL-021), a work centre and activity, and an `employeeCode` unique in the company; a file is never deleted, turns `BAJA` with its termination date and reason, and no run of a period starting after that date takes the employee; files and salaries are read only with `payroll.read`. T-PRL P4 (N-44; designed 2026-12-15, not built): the file also holds, all optional, an address (up to 200 characters), a phone (up to 30), a department and a section (texts of up to 80, not dimensions), a licence number (up to 30), a birth date (an ISO date from 1900-01-01 and before the hire date), a gender (a text of up to 20) and a nationality (a text of up to 60); they are read with `payroll.read` like the rest of the file, changed with `payroll.employee`, and the partners' `employee` is untouched. |
 | Source | 20-21 list (2026-12-11), c-121 b, §5f (employees are partners, 14b stage 4); V231 "Expedientes" (`btPeoplePanel` L12685, a demo that saves nothing) |
 | Status | Draft (the labour reviewer: pendiente) |
-| Enforced by | UC-PRL-003 (E3, E4), UC-PRL-004, UC-PRL-005, UC-PRL-006 (E3), UC-PRL-009 (E3, E4) (slice 20a); UC-PRL-019 (T-PRL P1, designed 2026-12-14, not built); UC-PRL-051 (E3), UC-PRL-053 (E6), UC-PRL-056 (E3) (T-PRL P3, designed 2026-12-14, not built) |
+| Enforced by | UC-PRL-003 (E3, E4), UC-PRL-004, UC-PRL-005, UC-PRL-006 (E3), UC-PRL-009 (E3, E4) (slice 20a); UC-PRL-019 (T-PRL P1, designed 2026-12-14, not built); UC-PRL-051 (E3), UC-PRL-053 (E6), UC-PRL-056 (E3) (T-PRL P3, designed 2026-12-14, not built); UC-PRL-003, UC-PRL-005, UC-PRL-006 (the extra fields, T-PRL P4, designed 2026-12-15, not built) |
 | Related / Conflicts | BR-SUP-023 (the employee record), BR-PRL-004, BR-PRL-020, BR-PRL-034 (the code a `SOCIO`'s `employeeCode` matches). A guard (`TURNOS`) is `QUINCENAL` by default (b-20 a), not forced. A re-hire after a `BAJA` is not designed (a file is reopened by no use case yet) |
-| Last reviewed | 2026-12-14 (T-PRL P2: the frequency `MENSUAL_ANTICIPO`); 2026-12-11 |
+| Last reviewed | 2026-12-15 (T-PRL P4: the extra fields); 2026-12-14 (T-PRL P2: the frequency `MENSUAL_ANTICIPO`); 2026-12-11 |
 
 ### BR-PRL-020: Salaries are dated and never below the minimum wage
 | Field | Value |
@@ -298,9 +300,9 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | Each run provisions, for each employee and rounded half up to the cent from the exact value, aguinaldo and Bono 14 at the ordinary pay ÷ 12 each, vacation at the wage ÷ 24 and severance at the wage ÷ 12 plus the ordinary pay ÷ 72 (V270's exact fractions on two bases: a salary of Q5,000.00 provisions 416.67, 416.67, 486.11 and 208.33 for aguinaldo, Bono 14, severance and vacation), where the ordinary pay is `SALARIO` + `AUSENCIA` + `RELEVO_ORDINARIO` + `VACACION` (and, from slice P3, `COMISION` and `BONO_EXTRA`) and the wage is the ordinary pay + `HORAS_EXTRA` + `HORAS_DOBLES`; the vacation days taken are paid as salary but charged to the vacation provision. The four rates in basis points of `payroll_settings` are no longer read (their columns stay, unread); an `ANTICIPO` run provisions nothing, the settlement provisions the whole month. |
 | Source | 20-21 list (2026-12-11), a-71 a (provisional: every benefit provisioned each run); BR-PRL-011, BR-PRL-013; revised by T-PRL P2 (2026-12-14): R-45 (user, 2026-12-13: V270's fractions on two bases, provisional), `docs/decisions/lists/v270/T-PRL.md`, P2 |
 | Status | Draft (provisional on a-71; the accountant's flag) |
-| Enforced by | UC-PRL-001, UC-PRL-041 (the rates, slice 20a; they leave the settings with T-PRL P2, designed 2026-12-14, not built); UC-PRL-017 (designed, slice 20d; the fractions, T-PRL P2, designed 2026-12-14, not built) |
-| Related / Conflicts | BR-PRL-011, BR-PRL-013, BR-PRL-031, BR-PRL-036 |
-| Last reviewed | 2026-12-14 (T-PRL P2: the fractions); 2026-12-11 |
+| Enforced by | UC-PRL-001, UC-PRL-041 (the rates, slice 20a; they leave the settings with T-PRL P2, designed 2026-12-14, not built); UC-PRL-017 (designed, slice 20d; the fractions, T-PRL P2, designed 2026-12-14, not built); UC-PRL-064 (the month's provisions report, T-PRL P4, designed 2026-12-15, not built) |
+| Related / Conflicts | BR-PRL-011, BR-PRL-013, BR-PRL-031, BR-PRL-036, BR-PRL-048 (the accruals this rule posts are the account's, T-PRL P4) |
+| Last reviewed | 2026-12-15 (T-PRL P4: the provisions report, UC-PRL-064); 2026-12-14 (T-PRL P2: the fractions); 2026-12-11 |
 
 ### BR-PRL-030: The run and its approval
 | Field | Value |
@@ -365,12 +367,12 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 ### BR-PRL-036: Aguinaldo and Bono 14 runs
 | Field | Value |
 |---|---|
-| Statement | An `AGUINALDO` run in December pays 100 % of the monthly ordinary salary in proportion to the year's service (BR-TAX-020), and a `BONO14` run in July the average ordinary salary of the year ending in June (BR-TAX-021); each debits its provision and a shortfall goes to its expense role; neither is in the IGSS base; their part above the exemption feeds BR-PRL-028; the 50 % December and 50 % January split is a run for the employees chosen. Built in slice 20h (provisional, every point to the accountant): the run hangs on the period that closes the benefit's year (ending 30 November for the aguinaldo, 30 June for Bono 14), the window is the 365 days ending there (366 across 29 February), terminated staff are prorated to their termination date, a shortfall of an employee's provision is a `PROVISION_*` line of the run, an employee is paid once a year per kind (the two halves aside), and the excess over the exemption is taxed through the month's closing ordinary run, never in the benefit run. |
+| Statement | An `AGUINALDO` run in December pays 100 % of the monthly ordinary salary in proportion to the year's service (BR-TAX-020), and a `BONO14` run in July the average ordinary salary of the year ending in June (BR-TAX-021); each debits its provision and a shortfall goes to its expense role; neither is in the IGSS base; their part above the exemption feeds BR-PRL-028; the 50 % December and 50 % January split is a run for the employees chosen. Built in slice 20h (provisional, every point to the accountant): the run hangs on the period that closes the benefit's year (ending 30 November for the aguinaldo, 30 June for Bono 14), the window is the 365 days ending there (366 across 29 February), terminated staff are prorated to their termination date, a shortfall of an employee's provision is a `PROVISION_*` line of the run, an employee is paid once a year per kind (the two halves aside), and the excess over the exemption is taxed through the month's closing ordinary run, never in the benefit run. T-PRL P4 (N-41; designed 2026-12-15, not built; every point provisional): the amount paid by the run is the statutory amount less the cycle's `PAGADA` applications that no run has yet netted (BR-PRL-050); the excess over the exemption is still computed on the whole statutory amount; the application is netted by the `FULL` run or the `SECOND_HALF` run, never by a `FIRST_HALF`, and a run whose net for an employee would be below 0 is refused (`PRL_NET_NEGATIVE`); an employee's provision held includes his approved openings (BR-PRL-048), so the shortfall that goes to the expense role is the statutory amount less the openings, the provision lines and the earlier payments of the kind, when positive. |
 | Source | 20-21 list (2026-12-11), decision 10; slice 20h (2026-12-12), the period and the shortfall line |
 | Status | Draft (the labour reviewer: pendiente) |
-| Enforced by | UC-PRL-017 (slice 20h: `PayrollRunComputation.benefit`, `PayrollBenefits`; V20261213030000's `payroll_run_benefit_ck`, `payroll_run_benefit_agrees` and the totals proof) |
-| Related / Conflicts | BR-TAX-020, BR-TAX-021, BR-PRL-029 |
-| Last reviewed | 2026-12-11 |
+| Enforced by | UC-PRL-017 (slice 20h: `PayrollRunComputation.benefit`, `PayrollBenefits`; V20261213030000's `payroll_run_benefit_ck`, `payroll_run_benefit_agrees` and the totals proof; T-PRL P4: the netting, TC-PRL-017-26 to -28, designed 2026-12-15, not built); UC-PRL-049 (the close nets and re-reads), UC-PRL-025 (the void frees) (T-PRL P4, designed 2026-12-15, not built); UC-PRL-020 (a recompute re-reads the applications, T-PRL P4, designed 2026-12-15, not built) |
+| Related / Conflicts | BR-TAX-020, BR-TAX-021, BR-PRL-029, BR-PRL-048, BR-PRL-050 |
+| Last reviewed | 2026-12-15 (T-PRL P4: the netting of the cycle's paid applications and the opening); 2026-12-11 |
 
 ### BR-PRL-037: Payroll's close check
 | Field | Value |
@@ -408,9 +410,9 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | The entry PL of a run nets to 0 for each business line × cost centre pair: for every pair the debits of its lines equal their credits, and a labour file missing either dimension refuses the run (`PRL_EMPLOYEE_DIMENSION_MISSING`, `params.employees`, at the preparation and at the close). The check is payroll's own, made on the entry's lines before `Postings.post`; BR-JRN-001 (the entry balances in total) is unchanged, and the ledger takes no such rule for other entries. It applies to the PL only: the run's payment EG keeps one bank line per movement (BR-PRL-033). A pair that does not net with both dimensions present is a defect of the computation, never a user error: it stops the close as an internal error and a unit test proves it. |
 | Source | N-45 (user, 2026-12-13: payroll entries only, the ledger's general rule unchanged), `docs/reviews/2026-12-13-prototype-v270.md` §3C; `docs/decisions/lists/v270/T-PRL.md`, P2 |
 | Status | Draft (provisional; the accountant's flag, a-71) |
-| Enforced by | UC-PRL-017 (E11: the file's dimensions), UC-PRL-049 (the check before `Postings.post`), UC-PRL-019 (the preview by pair) (T-PRL P2, designed 2026-12-14, not built) |
+| Enforced by | UC-PRL-017 (E11: the file's dimensions), UC-PRL-049 (the check before `Postings.post`), UC-PRL-019 (the preview by pair) (T-PRL P2, designed 2026-12-14, not built); UC-PRL-071 (E9: the debit line of a benefit payment, T-PRL P4, designed 2026-12-15, not built) |
 | Related / Conflicts | BR-JRN-001 (unchanged), BR-PRL-031, BR-JRN-016 (a store-deduction receivable credit copies its sale's dimensions: conflict #42), BR-PRL-021 |
-| Last reviewed | 2026-12-14 |
+| Last reviewed | 2026-12-15 (T-PRL P4: the payment of an application); 2026-12-14 |
 
 ### BR-PRL-042: Pay changes
 | Field | Value |
@@ -471,3 +473,33 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Enforced by | UC-PRL-056, UC-PRL-057, UC-PRL-058 (E3, E4, E5), UC-PRL-059 (E3, E4), UC-PRL-021 (E5), UC-PRL-017, UC-PRL-015, UC-PRL-005 (T-PRL P3, designed 2026-12-14, not built); database: the check that the recorder differs from the resolver |
 | Related / Conflicts | BR-PRL-005 (Confirmed: unchanged), BR-PRL-023, BR-PRL-042, BR-PRL-024 |
 | Last reviewed | 2026-12-14 |
+
+### BR-PRL-048: The benefit accounts
+| Field | Value |
+|---|---|
+| Statement | An employee has one benefit account for each benefit (`AGUINALDO`, `BONO14`, `VACACION`, `INDEMNIZACION`) and cycle; it is a read of payroll's records, with no movement table. The cycle starts on 1 December (aguinaldo), 1 July (Bono 14), the hire anniversary (vacation) or the hire date (severance: one cycle that never closes). The balance at a date is the approved openings of the cycle, plus its accruals (the employee's `PROVISION_*` lines of `CERRADA` and `PAGADA` runs, a run belonging to the cycle that holds its period's end), minus what was paid out of it (a benefit run's `AGUINALDO_PAGO` or `BONO14_PAGO` line, the `VACACION` lines in cents and days, and the `PAGADA` applications that no run has netted: BR-PRL-050); voided runs and applications, and applications still waiting, are left out. A vacation payment is charged to the oldest cycle that holds a balance. An opening is the balance an account starts with when payroll takes over: recorded by a holder of `payroll.employee` and approved or rejected by another holder of `payroll_change.approve` (payroll's own check, proved by the database; no approval round), one live opening for each employee, benefit and cycle, whose `cycle_start` is a cycle start of the benefit; it posts nothing (the ledger already holds the provision) and, once approved, is not changed. |
+| Source | N-41 (user, 2026-12-13: a benefit account per employee, 20h's runs stay and draw on it; register); V270 L33780-33786 (the cycles), L33843 (the opening); `docs/decisions/lists/v270/T-PRL.md`, P4 |
+| Status | Draft (provisional) |
+| Enforced by | UC-PRL-060, UC-PRL-061, UC-PRL-062, UC-PRL-063, UC-PRL-065, UC-PRL-017, UC-PRL-049 (T-PRL P4, designed 2026-12-15, not built); database: the check that the resolver differs from the recorder and the unique live opening; UC-PRL-005, UC-PRL-067 (T-PRL P4, designed 2026-12-15, not built) |
+| Related / Conflicts | BR-PRL-029, BR-PRL-036, BR-PRL-047 (the same check without a round), BR-PRL-049, BR-PRL-050. The cycle of a payment made mid-month is the run's, so a hire anniversary inside a period is approximated by the period's end (provisional) |
+| Last reviewed | 2026-12-15 |
+
+### BR-PRL-049: Vacation accrues as it is earned
+| Field | Value |
+|---|---|
+| Statement | In the vacation cycle that starts on the hire anniversary, an employee accrues 1.25 days for each full month elapsed (up to 15 days, 12 months), and the days accrued, with the days of an approved opening, may be taken as they accrue: a `VACACION_DIAS` novelty is refused when the days taken (those of the closed runs and the novedades recorded and not yet closed) would exceed the days accrued at the period's end. The day count is in thousandths. BR-PRL-011's text, 15 days after each year of service, is unchanged: it stays the figure a cycle reaches at its end. |
+| Source | R-47 (user, 2026-12-13, against the recommendation: V270 accrues 1.25 days a month and lets accrued days be taken; register); V270 L33780-33860; `docs/decisions/lists/v270/T-PRL.md`, P4 |
+| Status | Draft (provisional on open conflict #40; the labour reviewer: pendiente, c-15) |
+| Enforced by | UC-PRL-014 (E2), UC-PRL-005, UC-PRL-060 (T-PRL P4, designed 2026-12-15, not built) |
+| Related / Conflicts | BR-PRL-011 (Confirmed, text unchanged; **open conflict #40**, `README.md`), BR-PRL-048, BR-PRL-029. Vacation has no cash application: the days taken are paid as salary and charged to the vacation provision (BR-PRL-029) |
+| Last reviewed | 2026-12-15 |
+
+### BR-PRL-050: Cash applications of aguinaldo, Bono 14 and severance
+| Field | Value |
+|---|---|
+| Statement | A cash application of aguinaldo, Bono 14 or severance against an employee's account (BR-PRL-048) is requested by a holder of `payroll.employee`, approved or rejected by another holder of `payroll_change.approve`, and paid by a holder of `payroll.pay` who is neither of them, from an active GTQ bank account (payroll's own check, proved by the database; no approval round). Its amount, above 0, is at most the cycle's balance at the application's date less the cycle's other `AUTORIZADA` applications, checked at the request, the approval and the payment (`PRL_BENEFIT_BALANCE_EXCEEDED`). The payment posts one entry EG, document `PAYROLL_BENEFIT_PAYMENT`, debiting the benefit's `PROVISION_*` role on the employee's branch, business line and cost centre and crediting the bank account; its bank reference (`TRANSFERENCIA` or `CHEQUE`) is claimed as BR-TRE-018 says. A holder of `payroll.void` other than the payer voids a paid application, which reverses the entry; the void is refused while a 20h run nets the application (`PRL_APPLICATION_NETTED`, BR-PRL-036). Vacation has no cash application (BR-PRL-049). **D-2 (user, 2026-12-14, provisional; open conflict #41 on BR-PRL-013, whose text is unchanged):** a severance application may be requested at any time, not only for a `BAJA` file, and three things stand: (i) it is capped at the account's accrued balance; (ii) the future finiquito (UC-PRL-036..040, reserved) nets the earlier payments against BR-PRL-013's amount; (iii) the IGSS and ISR treatment of a payment made while the employee works is provisional: the payment posts no contribution and no ISR withholding, and the labour reviewer and the tax reviewer confirm it. The ISR of an aguinaldo or Bono 14 application is that of its run (BR-PRL-036). |
+| Source | N-41 (user, 2026-12-13: a benefit account per employee; register); T-PRL D-2 (user, 2026-12-14: severance at any time, V270 L33869, against the recommendation; register); V270 L33840-33893 (the flow of three people, L33873); `docs/decisions/lists/v270/T-PRL.md`, P4 |
+| Status | Draft (provisional on open conflict #41; the labour reviewer and the tax reviewer: pendiente, c-15) |
+| Enforced by | UC-PRL-067, UC-PRL-068, UC-PRL-069, UC-PRL-070, UC-PRL-071, UC-PRL-072, UC-PRL-017, UC-PRL-049 (T-PRL P4, designed 2026-12-15, not built); database: the checks that the approver is not the proposer, the payer neither, the voider not the payer; UC-PRL-020, UC-PRL-025 (T-PRL P4, designed 2026-12-15, not built) |
+| Related / Conflicts | BR-PRL-013 (Confirmed, text unchanged; **open conflict #41**, `README.md`), BR-PRL-036, BR-PRL-048, BR-PRL-049, BR-PRL-047 (the same check without a round), BR-APR-007, BR-TRE-008, BR-TRE-011, BR-TRE-013, BR-TRE-018 |
+| Last reviewed | 2026-12-15 |

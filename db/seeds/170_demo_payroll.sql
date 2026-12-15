@@ -4,8 +4,10 @@
 -- invented employees of 160_demo_employees.sql ("Colaborador demo 1" and "2", the two active ones), with invented codes, positions
 -- and salaries at the 2026 minimum wage of their work centre or above it: never a real person's (V231's payroll roster is real people
 -- and is not copied). One guard paid by attendance (TURNOS) and one administrator with a fixed salary and rest on Sunday, both at
--- the branch 0101 and hired in 2026. Written by human resources (rrhh@). The settings keep their defaults (no row). The guard is paid by cheque (T-PRL P1, UC-PRL-026) and the administrator by transfer, so a payment shows both. Idempotent: an
--- employee that already has a file is left as it is.
+-- the branch 0101 and hired in 2026. Written by human resources (rrhh@). The settings keep their defaults (no row). The guard is paid by cheque (T-PRL P1, UC-PRL-026) and the administrator by transfer, so a payment shows both. Since T-PRL P4 (BR-PRL-019 rev.) every file also carries
+-- the extra fields (address, phone, department, section, licence, birth date, gender, nationality), all invented, and the first
+-- administrator one approved opening balance of aguinaldo (BR-PRL-048; recorded by rrhh@, approved by finanzas@, another person).
+-- Idempotent: an employee that already has a file is left as it is (a file seeded before P4 only gets the fields it lacks).
 
 BEGIN;
 
@@ -24,21 +26,33 @@ DECLARE
   pmonth date;
   pid uuid;
   iid uuid;
+  fin uuid;
+  cycle date;
+  oid uuid;
 BEGIN
   PERFORM set_config('app.tenant_id', t::text, true);
   SELECT u.id INTO hr FROM app_user u WHERE u.tenant_id = t AND u.email = 'rrhh@example.test';
   SELECT b.id INTO branch_id FROM branch b WHERE b.tenant_id = t AND b.code = '0101';
-  IF hr IS NULL OR branch_id IS NULL THEN
+  SELECT u.id INTO fin FROM app_user u WHERE u.tenant_id = t AND u.email = 'finanzas@example.test';
+  IF hr IS NULL OR fin IS NULL OR branch_id IS NULL THEN
     RAISE EXCEPTION 'seed 170: run 030_demo_users.sql and 060_demo_dimensions.sql first';
   END IF;
 
   FOR f IN SELECT * FROM (VALUES
     -- employee's CUI, code, scheme, frequency, position, hire date, rest weekday, monthly salary (cents), payment method, cost
-    -- centre and business line codes (060)
-    ('1000000000101', 'G-0001', 'TURNOS', 'QUINCENAL', 'Agente de seguridad', DATE '2026-01-05', NULL::smallint, 400228::bigint, 'CHEQUE', '03', '08', 1),
-    ('1000000000202', 'A-0001', 'SALARIO_FIJO', 'MENSUAL', 'Asistente administrativa', DATE '2026-03-02', 7::smallint, 550000::bigint, 'TRANSFERENCIA', '01', '08', 2),
-    ('1000000000404', 'A-0002', 'SALARIO_FIJO', 'MENSUAL_ANTICIPO', 'Analista administrativo', DATE '2026-03-02', 7::smallint, 600000::bigint, 'TRANSFERENCIA', '01', '08', 3)
-  ) AS v (cui, code, scheme, frequency, position, hire, rest, salary, method, cost_centre, business_line, ord) ORDER BY ord
+    -- centre and business line codes (060), then the extra fields of BR-PRL-019 (rev.): address, phone, department, section, licence,
+    -- birth date, gender, nationality (all invented)
+    ('1000000000101', 'G-0001', 'TURNOS', 'QUINCENAL', 'Agente de seguridad', DATE '2026-01-05', NULL::smallint, 400228::bigint, 'CHEQUE', '03', '08', 1,
+      '1a. avenida demo 1-01, zona 1, Ciudad de Guatemala', '2200 0001', 'Operaciones', 'Seguridad', 'LIC-DEMO-0001', DATE '1990-05-14', 'Masculino',
+      'Guatemalteca'),
+    ('1000000000202', 'A-0001', 'SALARIO_FIJO', 'MENSUAL', 'Asistente administrativa', DATE '2026-03-02', 7::smallint, 550000::bigint, 'TRANSFERENCIA', '01', '08', 2,
+      '2a. calle demo 2-02, zona 4, Ciudad de Guatemala', '2200 0002', 'Administración', 'Secretaría', NULL, DATE '1988-11-03', 'Femenino',
+      'Guatemalteca'),
+    ('1000000000404', 'A-0002', 'SALARIO_FIJO', 'MENSUAL_ANTICIPO', 'Analista administrativo', DATE '2026-03-02', 7::smallint, 600000::bigint, 'TRANSFERENCIA', '01', '08', 3,
+      '3a. avenida demo 3-03, zona 10, Ciudad de Guatemala', '2200 0004', 'Administración', 'Análisis', NULL, DATE '1992-02-21', 'Masculino',
+      'Guatemalteca')
+  ) AS v (cui, code, scheme, frequency, position, hire, rest, salary, method, cost_centre, business_line, ord, address, phone, department,
+    section, licence, birth_date, gender, nationality) ORDER BY ord
   LOOP
     SELECT e.id INTO emp FROM employee e WHERE e.tenant_id = t AND e.cui = f.cui AND e.status = 'ACTIVO';
     CONTINUE WHEN emp IS NULL;
@@ -51,18 +65,43 @@ BEGIN
       -- A file seeded before P2: it gets its dimensions (BR-PRL-041), nothing else changes.
       UPDATE payroll_employee p SET cost_centre_id = cc, business_line_id = bl, updated_by = hr, version = p.version + 1
       WHERE p.tenant_id = t AND p.employee_id = emp AND (p.cost_centre_id IS NULL OR p.business_line_id IS NULL);
+      -- A file seeded before P4: it gets its extra fields (BR-PRL-019 rev.), nothing else changes.
+      UPDATE payroll_employee p SET address = f.address, phone = f.phone, department = f.department, section = f.section,
+        licence_number = f.licence, birth_date = f.birth_date, gender = f.gender, nationality = f.nationality, updated_by = hr,
+        version = p.version + 1
+      WHERE p.tenant_id = t AND p.employee_id = emp AND p.address IS NULL AND p.status = 'ACTIVO';
       CONTINUE;
     END IF;
 
     fid := uuidv7();
     INSERT INTO payroll_employee (id, tenant_id, employee_id, employee_code, scheme, frequency, position, hire_date, work_centre,
-      activity, rest_weekday, branch_id, cost_centre_id, business_line_id, payment_method, status, created_at, created_by, updated_at,
-      updated_by)
+      activity, rest_weekday, branch_id, cost_centre_id, business_line_id, payment_method, address, phone, department, section,
+      licence_number, birth_date, gender, nationality, status, created_at, created_by, updated_at, updated_by)
     VALUES (fid, t, emp, f.code, f.scheme, f.frequency, f.position, f.hire, 'CE1', 'NO_AGRICOLA', f.rest, branch_id, cc, bl, f.method,
+      f.address, f.phone, f.department, f.section, f.licence, f.birth_date, f.gender, f.nationality,
       'ACTIVO', now() - interval '3 days', hr, now() - interval '3 days', hr);
     INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, valid_from, monthly_salary, kind, created_at, created_by)
     VALUES (uuidv7(), t, fid, f.hire, f.salary, 'INGRESO', now() - interval '3 days', hr);
   END LOOP;
+
+  -- Slice P4 (UC-PRL-061, UC-PRL-062, BR-PRL-048): one approved opening balance of aguinaldo for the administrator A-0001, for the cycle
+  -- that contains today (it starts on 1 December), recorded by rrhh and approved by finanzas, another person; the application's order: the
+  -- opening is recorded PENDIENTE, then resolved. Nothing when the file is missing or already holds an opening of that cycle.
+  today := (now() AT TIME ZONE 'America/Guatemala')::date;
+  cycle := make_date(extract(year FROM today)::int - CASE WHEN extract(month FROM today) < 12 THEN 1 ELSE 0 END, 12, 1);
+  SELECT p.id INTO fid FROM payroll_employee p WHERE p.tenant_id = t AND p.employee_code = 'A-0001' AND p.status = 'ACTIVO';
+  IF fid IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM payroll_benefit_opening o WHERE o.tenant_id = t AND o.payroll_employee_id = fid AND o.benefit = 'AGUINALDO'
+          AND o.cycle_start = cycle AND o.status IN ('PENDIENTE', 'APROBADO')) THEN
+    oid := uuidv7();
+    INSERT INTO payroll_benefit_opening (id, tenant_id, payroll_employee_id, benefit, cycle_start, amount, reference, status, recorded_by,
+      created_at, created_by, updated_at, updated_by)
+    VALUES (oid, t, fid, 'AGUINALDO', cycle, 125000, 'Saldo inicial demo', 'PENDIENTE', hr, now() - interval '2 days', hr,
+      now() - interval '2 days', hr);
+    UPDATE payroll_benefit_opening SET status = 'APROBADO', resolved_by = fin, resolved_at = now() - interval '1 day',
+      updated_at = now() - interval '1 day', updated_by = fin, version = version + 1
+    WHERE tenant_id = t AND id = oid;
+  END IF;
 
   -- Slice 20b (UC-PRL-008, BR-PRL-022): the guard G-0001 on the hotel's first post (110), from the hire date or the contract's
   -- start when later. Only while the file has no assignment.

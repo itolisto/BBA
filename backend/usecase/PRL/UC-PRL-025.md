@@ -4,6 +4,8 @@
 
 **Description:** Slice 20d, revised by T-PRL P1 (R-39; built 2026-12-14). While `APROBADA` or `CERRADA` and unpaid, by a holder of `payroll.void` who is neither the run's closer (the recorder of its entry, BR-APR-007) nor its preparer, with a reason. A `CERRADA` run: `Postings.voidFor` reverses its entry (BR-JRN-019), and from 20f its store deductions are released. **T-PRL P3 (R-43; designed 2026-12-14, not built).** The void of a `CERRADA` run also restores the balance of each loan the close lowered, by the amount of the run's `PRESTAMO_ABONO` line of its employee (a `SALDADO` loan whose balance rises above 0 is `ACTIVO` again), and the `payroll_loan.update` audit event records each; the loans are locked in id order after the run (BR-PRL-046, BR-PRL-032). An `APROBADA` run lowered none. An `APROBADA` run has no entry yet and applied no deduction, so its void **skips the reversal**: only the status changes. The run turns `ANULADA` (a closed run keeps its entry and the reversal; an approved one has none); the period may be prepared again. The closer is barred through `refuseVoidByAuthor` on the entry's recorder; the preparer by the run's own stamp.
 
+**Revision, T-PRL P4 (N-41; designed 2026-12-15, not built).** The void of a `CERRADA` `AGUINALDO` or `BONO14` run also clears `netted_run_id` of the applications it netted (those holding the run's id, locked in id order after the loans), so that they can be voided (UC-PRL-072) or netted by the next run; an `APROBADA` run netted none. The balance of each employee's account returns to what it was before the run (BR-PRL-048).
+
 | Field | Value |
 |---|---|
 | Primary Actor | Finance manager (`payroll.void`) |
@@ -13,9 +15,11 @@
 
 **Postconditions (Success):** The run `ANULADA`; its entry reversed when it was `CERRADA`; an `audit_event` `payroll_run.void` (WARNING) with the status it came from.
 
-**Rules:** BR-PRL-032, BR-APR-007, BR-PRL-046
+**Rules:** BR-PRL-032, BR-APR-007, BR-PRL-046, BR-PRL-050, BR-PRL-036
 
 **Implementation Status:** Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending; `PayLoanService.restoreForVoid`; TC-PRL-025-04 with TC-PRL-049-14 in `PayrollConceptsRunApiTest`). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): an `APROBADA` run is voided with no entry, a `CERRADA` one reverses its entry and releases its deductions; the preparer is barred, and the closer from a `CERRADA` run. `PayrollRunService.void`; TC-PRL-025-01, TC-PRL-025-02, TC-PRL-025-03, TC-PRL-032-05. Web built (T-PRL P1 stage 3, 2026-12-15): "Anular" for `payroll.void` on an `APROBADA` or `CERRADA` run, with a reason.
+
+**Implementation Status (T-PRL P4):** Revised, designed 2026-12-15 (T-PRL P4 stage 1), not built.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -65,5 +69,6 @@
 | TC-PRL-025-02 | Refused | The preparer; the closer of a closed run; a paid run; a run `VALIDADA` | Void each | `422`, `422`, `409`, `409` | `JRN_VOID_BY_AUTHOR` twice; `PRL_RUN_PAID`; `PRL_RUN_STATUS_INVALID` | api |
 | TC-PRL-025-03 | Voided, approved | An approved run (no entry) | Void by another person | `200` | `ANULADA`; no reversal, no entry | api |
 | TC-PRL-025-04 | The loans' balances are restored (T-PRL P3) | A closed run whose close lowered a loan from Q12,000.00 to Q11,500.00 and settled another of Q300.00 | Void it | `200` | The balances Q12,000.00 and Q300.00 again, the second loan `ACTIVO` again; a `payroll_loan.update` audit event for each; the balances never above the principal | api |
+| TC-PRL-025-05 | The void frees the applications (T-PRL P4) | A closed aguinaldo run that netted an application | Void the run; void the application | `200`, `200` | `netted_run_id` null after the first; the application `ANULADA` after the second; the account's balance as before the run | api |
 
 ---

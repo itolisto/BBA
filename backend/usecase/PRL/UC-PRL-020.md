@@ -4,6 +4,8 @@
 
 **Description:** Slice 20d. At the run's version, while `BORRADOR`, by the run's own preparer (a holder of `payroll.prepare` who is not the period's validator; another holder is refused `AUTH_FORBIDDEN`, so no one rewrites a draft he will later approve, BR-PRL-030); the period must be `VALIDADO` again. The lines are replaced as UC-PRL-017 computes them; the number stays.
 
+**Revision, T-PRL P4 (designed 2026-12-15, not built).** A recompute of an `AGUINALDO` or `BONO14` draft reads the employees' paid applications again, as UC-PRL-017 does at preparation, so that an application paid or voided since is netted or freed; the close still compares them once more (UC-PRL-049).
+
 | Field | Value |
 |---|---|
 | Primary Actor | Human resources (`payroll.prepare`) |
@@ -13,7 +15,9 @@
 
 **Postconditions (Success):** The run's lines replaced, one version up; an `audit_event` `payroll_run.recompute` with the totals before and after.
 
-**Rules:** BR-PRL-030
+**Rules:** BR-PRL-030, BR-PRL-036, BR-PRL-050
+
+**Implementation Status (T-PRL P4):** Revised, designed 2026-12-15 (T-PRL P4 stage 1), not built.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -55,5 +59,6 @@
 |---|---|---|---|---|---|---|
 | TC-PRL-020-01 | Recomputed after a correction | A draft run; the period reopened, corrected and validated | Recompute | `200` | The new figures; the same number | api |
 | TC-PRL-020-02 | Refused | An approved run; a reopened period's draft | Recompute each | `409` twice | | api |
+| TC-PRL-020-03 | A recompute re-reads the applications (T-PRL P4) | A draft aguinaldo run prepared before an application was paid | Pay the application (UC-PRL-071); recompute | `200` | The employee's `APLICACION_NETEADA` line and net follow the payment; the number stays | api |
 
 ---

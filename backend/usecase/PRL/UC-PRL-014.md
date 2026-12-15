@@ -4,6 +4,8 @@
 
 **Description:** Slice 20c. *T-PRL P3 (designed 2026-12-14, not built): V270's overtime hours entered as a pay change (L33677) are not taken; they stay novedades here (`HORAS_EXTRA`, `HORAS_DOBLES`), and the days of an approved staff document are added to `AUSENCIA_DIAS` by the run without a row being written here (UC-PRL-017, BR-PRL-047).* A whole replacement of the employee's novedades of the period: `AUSENCIA_DIAS`, `VACACION_DIAS`, `HORAS_EXTRA`, `HORAS_DOBLES`, each a quantity in thousandths (0 removes it; days up to the period's days, hours up to 24 000 a day of the period) with a `reason`, for an `ACTIVO` file (or one ended within the period) of the period's frequency (`NOT_ALLOWED_VALUE` on `employeeId` otherwise, slice 20c), at the period's version, while it is `ABIERTO` or `REABIERTO`. The answer is the employee's novedades now and the period's new version (`periodVersion`, also the `ETag`); they are replaced by deleting the employee's rows of the period and inserting the kept ones. Vacation days count against the balance (UC-PRL-005; a balance below zero is shown, not refused: the labour reviewer's point). The recorder joins the period's `contributors`.
 
+**Revision, T-PRL P4 (R-47; designed 2026-12-15, not built; provisional on open conflict #40).** Vacation days are checked against the accrual of BR-PRL-049, which replaces "a balance below zero is shown, not refused" above: a `VACACION_DIAS` quantity is refused when it exceeds the days available at the period's end, which are the days accrued over the file's vacation cycles to that date (1.25 for each full month of each cycle, up to 15 per cycle) plus the approved openings' days, less the days taken elsewhere: those of the `VACACION` lines of the closed runs and the `VACACION_DIAS` novedades recorded in other periods whose run has not closed (this employee's rows of this period, which the request replaces, do not count; two open periods therefore cannot each take the same days). The refusal keeps E2's code: `VALIDATION_FAILED`, `OUT_OF_RANGE` on `items[i].quantity`, with `params.maximum` now the smaller of the period's days and the days available, in thousandths. BR-PRL-011's text is unchanged.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Human resources (`payroll.attendance`) |
@@ -13,7 +15,9 @@
 
 **Postconditions (Success):** The employee's `payroll_novelty` rows replaced; the period one version up; an `audit_event` `payroll_novelty.update` with before and after.
 
-**Rules:** BR-PRL-023, BR-PRL-011
+**Rules:** BR-PRL-023, BR-PRL-011, BR-PRL-049
+
+**Implementation Status (T-PRL P4):** Revised, designed 2026-12-15 (T-PRL P4 stage 1), not built: the check against the accrual. Note: the brief's "keeps its error code" is read as E2's `OUT_OF_RANGE`; before this revision no vacation limit was refused, so this turns "shown" into "refused" (provisional, to the labour reviewer).
 
 **Prototype:** None: V231 hard-codes each employee's overtime (`BT_EMPLOYEES`).
 
@@ -38,7 +42,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A kind repeated (`NOT_UNIQUE`) or unknown; a quantity out of range; a reason missing for a quantity above 0; the employee id not a labour file of the company (`REFERENCE_NOT_FOUND`), or one ended before the period (`OUT_OF_RANGE`). `400` |
+| 1 | System | A kind repeated (`NOT_UNIQUE`) or unknown; a quantity out of range (also, from T-PRL P4, above the vacation days available: `OUT_OF_RANGE` with `params.maximum`, BR-PRL-049); a reason missing for a quantity above 0; the employee id not a labour file of the company (`REFERENCE_NOT_FOUND`), or one ended before the period (`OUT_OF_RANGE`). `400` |
 
 **E3: Period frozen** (at Step 2) `PRL_PERIOD_STATUS_INVALID` (BR-PRL-023)
 
@@ -70,5 +74,7 @@
 | TC-PRL-014-01 | Recorded, then replaced | An open period; an administrator's file | Overtime and vacation; then absence alone | `200` twice | The second leaves one row; the vacation balance moves on the file; the recorder a contributor | api |
 | TC-PRL-014-02 | Refused | A frozen period; an open one | Any; a kind twice; a file ended before the period | `409`, `400`, `400` | | api |
 | TC-PRL-014-03 | On screen | Human resources; an administrator's file of the spec's own; its own `MES` of 2026-08 | "Registrar novedades", the employee, overtime, "Guardar novedades" | The employee's novedades | | e2e |
+| TC-PRL-014-04 | Vacation days against the accrual (T-PRL P4) | A file hired 2026-03-01, the period ending 2026-08-31 (five full months: 6 250 accrued), no earlier days taken | Record `VACACION_DIAS` 6 250; 6 251 | `200`, `400` | `OUT_OF_RANGE` on `items[0].quantity` with `params.maximum` 6 250; nothing replaced by the refusal | api |
+| TC-PRL-014-05 | Two open periods cannot take the same days (T-PRL P4) | The same file; 4 000 recorded in an open period | Record 3 000 in another open period; replace the first with 2 000, then record 3 000 in the second | `400`, `200`, `200` | The first refusal has `maximum` 2 250; replacing a period's own rows does not count against it; an approved opening's days add to what is available | api |
 
 ---
