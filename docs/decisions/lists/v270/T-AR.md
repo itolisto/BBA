@@ -5,6 +5,8 @@ T-AR (`track/store-credit-v270`) replaces slice 20f's in-run deduction of an ass
 - **A2:** the batch to RR.HH. and its return, one receipt per associate, the holds and the ledger per associate.
 - **A3 (one merge):** 20f removed from payroll and sales, its tables and screens dropped, the batch switched on.
 
+> **Note (2026-12-14, after approval):** the V270 registration migration `V20261214000000__reg_v270_codes` (merged in 5ec0bd38; ADR-0017 amendments 19-22) widened every shared closed list this list's lines say a slice restates: the approval subjects, `system_account_role_ck`, `journal_entry_document_ck` and `bank_reference_document_kind_ck`. Those lines are superseded: no slice restates those objects, except T-PRL's P1, which restates `approval_round_step_count_ck` and `approval_subject_steps()` to take `PAYROLL` to two steps (amendment 22).
+
 **Driving answers** (register "V270", `docs/decisions/register.md:525-533,561`):
 - R-32: V270 only. R-32 (20f): remove 20f, with no real data to migrate.
 - R-33: the matrix as is, provisional. It reverses R-19 a (`:411`). The labour item stays open (`docs/decisions/pending.md:354`).
