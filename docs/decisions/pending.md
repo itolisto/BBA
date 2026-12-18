@@ -29,14 +29,6 @@ Total 77. The accountant's minor cards, each with its option already built, are 
 - **Blocks / if answered otherwise.** A reopened row needs a rule revision and the code that follows; nothing else waits.
 - **Links.** Conflicts #6, #18, #19, #20, #21, #22; B-024.
 
-### ADR-0029 open point 4: the index for the budget's actual
-- **Question.** Only if T-BUD's `ReportPlanTest` measurement of the year by account × centre × line × month fails the 60 ms budget: should the parked `journal_entry_line_result_idx` (with `closing`) be applied? It would reverse ADR-0015's follow-up of 2026-11-30 ("no `journal_entry_line_result_idx`").
-- **Options.** (a) apply it; (b) accept the slower year read, as on 2026-11-30. Claude recommends deciding on the measured figures.
-- **Measured (T-BUD, 2026-12-14; `backend/usecase/UseCase-REP.md`, "Re-measured"; one run, one table).** The 60 ms of the year by cell is missed in every variant. Medians of the whole `CELLS` request: before the fix (B1) 268 ms; **A** (period ids first, the filters in SQL, `work_mem` 16 MB; built) 162 ms, and one account 27 ms; **A + B** (the index, test only) 120 ms. The statement alone: before 226 ms (the index does not help it), A 109 ms, A + B 57 ms. The index would save about 40 ms on a request that stays at 111 to 120 ms, and without it A's year read still scans the whole `journal_entry_line` table, so it grows with every tenant's lines. Its posting cost: latency within the noise of the test, WAL +7 % for a 2-line entry and +16 % for a 500-line one (ADR-0015's gate is +15 %).
-- **Provisional, as built.** Option A is built; the index is not applied (ADR-0029 was accepted on 2026-12-14 with this point open).
-- **Blocks / if answered otherwise.** Nothing blocks: T-BUD measured it (above); answered (a), the index goes in its own migration and ADR-0015's follow-up is reversed.
-- **Links.** ADR-0029, ADR-0015, `backend/usecase/UseCase-REP.md` "Volume plan".
-
 ### ADR-0017 amendment 9: the `THIRD_PARTY` approval subject
 - **Question.** Accept amendment 9 (a new approval subject `THIRD_PARTY`, one step) so the master of authorised third parties can be built. It is Proposed and unbuilt on purpose: it waits for the client's real case (item N-8, the client's section).
 - **Options.** (a) leave Proposed until the client's answer (recommended); (b) accept now.
