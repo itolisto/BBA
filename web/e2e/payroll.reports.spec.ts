@@ -37,7 +37,10 @@ test.describe('UC-PRL-033 The salary book, yearly page', () => {
       const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
       fileId = file.id;
       const today = new Date(Date.now() - 6 * 3_600_000).toISOString().slice(0, 10);
-      await approveOpening(finance, await recordOpening(page, file.id, { benefit: 'AGUINALDO', cycleStart: cycleStart(today), amount: 500000 }));
+      await approveOpening(
+        finance,
+        await recordOpening(page, file.id, { benefit: 'AGUINALDO', cycleStart: cycleStart(today), amount: 500000 })
+      );
       const application = await requestApplication(page, file.id, { benefit: 'AGUINALDO', amount: 100000, date: today });
       await payApplication(treasury, await approveApplication(finance, application), today);
 
