@@ -384,7 +384,7 @@ test.describe('UC-PRL-003..009 Labour files', () => {
     let fileId: string | null = null;
     try {
       // Hired before the aguinaldo's cycle that starts on 1 December 2026, so the cycle is open to a balance.
-      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01');
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
       fileId = file.id;
       await page.goto(`/nomina/expedientes/${file.id}?vista=prestaciones`);
       await page.getByTestId('record-opening').click();
@@ -427,7 +427,7 @@ test.describe('UC-PRL-003..009 Labour files', () => {
     const treasury = await personPage(browser, USERS.treasury);
     let fileId: string | null = null;
     try {
-      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01');
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
       fileId = file.id;
       await approveOpening(finance, await recordOpening(page, file.id, { benefit: 'AGUINALDO', cycleStart: '2026-12-01', amount: 500000 }));
 
@@ -447,9 +447,9 @@ test.describe('UC-PRL-003..009 Labour files', () => {
 
       const row = page.getByTestId('application-row').filter({ hasText: 'Aguinaldo' });
       await expect(row).toHaveAttribute('data-status', 'PENDIENTE');
-      // The requester cannot decide it: the buttons stay, disabled, with the reason.
-      await expect(row.getByTestId('approve-application').locator('button')).toBeDisabled();
-      await expect(row.getByTestId('blocked-application')).toContainText('no puede decidirlo');
+      // Human resources holds no `payroll_change.approve`: the row offers it no step to decide (the server would refuse it as well).
+      await expect(row.getByTestId('approve-application')).toHaveCount(0);
+      await expect(row.getByTestId('reject-application')).toHaveCount(0);
 
       await finance.goto('/nomina/autorizaciones');
       const tray = finance.getByTestId('tray-applications').getByTestId('application-row').filter({ hasText: file.employeeCode });
@@ -463,7 +463,10 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       await expect(queued.getByTestId('queue-amount')).toHaveText('1,000.00');
       await queued.getByTestId('pay-application').click();
       const pay = treasury.getByRole('dialog');
-      await choose(treasury, pay.getByTestId('pay-application-bank'), 'BAC Monetaria quetzales');
+      // An account's option reads its name and number, so it is matched by the name.
+      await pay.getByTestId('pay-application-bank').locator('mat-form-field').click();
+      await treasury.getByRole('option', { name: /BAC Monetaria quetzales/ }).click();
+      await expect(treasury.getByRole('listbox')).toHaveCount(0);
       await choose(treasury, pay.getByTestId('pay-application-method'), 'Cheque');
       await pay.getByTestId('pay-application-reference').locator('input').fill(String(Date.now()));
       await pay.getByTestId('save-pay-application').click();
@@ -496,7 +499,7 @@ test.describe('UC-PRL-003..009 Labour files', () => {
     const finance = await personPage(browser, USERS.finance);
     let fileId: string | null = null;
     try {
-      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01');
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
       fileId = file.id;
       await approveOpening(
         finance,

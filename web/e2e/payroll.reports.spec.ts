@@ -1,32 +1,70 @@
 import { expect, test } from '@playwright/test';
 import { choose } from './support/inventory';
 import { openMenuEntry } from './support/menu';
+import {
+  approveApplication,
+  approveOpening,
+  clearBenefits,
+  createEmployee,
+  freshEmployeeCode,
+  openFile,
+  payApplication,
+  recordOpening,
+  requestApplication,
+  retire
+} from './support/payroll';
 import { USERS, signIn } from './support/session';
+import { personPage } from './support/suppliers';
 
 // UC-PRL-033 (the yearly page of the salary book), UC-PRL-064 (provisions), UC-PRL-065 (benefit balances) and UC-PRL-066 (the event
-// log), T-PRL P4. Read-only: they change nothing. They read the demo tenant as it is seeded (the first company's three labour files,
-// db/seeds/170_demo_payroll.sql, and its approved opening balance), so what they assert is the shape of the pages and what the
-// seeds guarantee, not figures a run would move.
+// log), T-PRL P4. The reports read the demo tenant as it is seeded and change nothing. The salary book lists only the files that have
+// something in the year (a closed or paid run, or a benefit application paid in it), and the seeds hold none: its spec opens its own
+// file and pays an application over the API, and voids it at the end, so it does not depend on what other specs left.
+
+/** The first day of the cycle of the aguinaldo that holds [day]: 1 December of the year it falls in or of the year before. */
+const cycleStart = (day: string): string => `${Number(day.slice(5, 7)) === 12 ? day.slice(0, 4) : Number(day.slice(0, 4)) - 1}-12-01`;
 
 test.describe('UC-PRL-033 The salary book, yearly page', () => {
-  test('TC-PRL-033-04 the book shows the employer, each employee and twelve months, and prints in landscape', async ({ page }) => {
-    await signIn(page, USERS.contador);
-    await openMenuEntry(page, 'salary-book');
-    await expect(page).toHaveURL(/\/nomina\/libro-de-salarios/);
-    await expect(page.getByRole('heading', { name: 'Libro de salarios', level: 1 })).toBeVisible();
-    await expect(page.getByTestId('book-employer')).toContainText('Patrono');
-    await expect(page.getByTestId('book-page').first()).toBeVisible();
-    await expect(page.getByTestId('book-month')).toHaveCount((await page.getByTestId('book-page').count()) * 12);
-    await expect(page.getByTestId('book-total').first()).toBeVisible();
+  test('TC-PRL-033-04 the book shows the employer, each employee and twelve months, and prints in landscape', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const name = `Colaborador e2e ${Date.now()}`;
+    const employeeId = await createEmployee(page, name);
+    const finance = await personPage(browser, USERS.finance);
+    const treasury = await personPage(browser, USERS.treasury);
+    const contador = await personPage(browser, USERS.contador);
+    let fileId: string | null = null;
+    try {
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
+      fileId = file.id;
+      const today = new Date(Date.now() - 6 * 3_600_000).toISOString().slice(0, 10);
+      await approveOpening(finance, await recordOpening(page, file.id, { benefit: 'AGUINALDO', cycleStart: cycleStart(today), amount: 500000 }));
+      const application = await requestApplication(page, file.id, { benefit: 'AGUINALDO', amount: 100000, date: today });
+      await payApplication(treasury, await approveApplication(finance, application), today);
 
-    // One employee narrows the page to one file and keeps it in the URL.
-    await choose(page, page.getByTestId('book-employee'), 'G-0001 · Colaborador demo 1');
-    await expect(page).toHaveURL(/empleado=/);
-    await expect(page.getByTestId('book-page')).toHaveCount(1);
-    await expect(page.getByTestId('book-page')).toHaveAttribute('data-code', 'G-0001');
-    await expect(page.locator('.print-landscape')).toHaveCount(1);
-    await expect(page.getByTestId('download-csv')).toBeVisible();
-    await expect(page.getByTestId('print')).toBeEnabled();
+      await openMenuEntry(contador, 'salary-book');
+      await expect(contador).toHaveURL(/\/nomina\/libro-de-salarios/);
+      await expect(contador.getByRole('heading', { name: 'Libro de salarios', level: 1 })).toBeVisible();
+      await expect(contador.getByTestId('book-employer')).toContainText('Patrono');
+      await contador.goto(`/nomina/libro-de-salarios?anio=${today.slice(0, 4)}`);
+      await expect(contador.getByTestId('book-page').first()).toBeVisible();
+      await expect(contador.getByTestId('book-month')).toHaveCount((await contador.getByTestId('book-page').count()) * 12);
+      await expect(contador.getByTestId('book-total').first()).toBeVisible();
+
+      // One employee narrows the page to one file and keeps it in the URL.
+      await choose(contador, contador.getByTestId('book-employee'), `${file.employeeCode} · ${name}`);
+      await expect(contador).toHaveURL(/empleado=/);
+      await expect(contador.getByTestId('book-page')).toHaveCount(1);
+      await expect(contador.getByTestId('book-page')).toHaveAttribute('data-code', file.employeeCode);
+      await expect(contador.locator('.print-landscape')).toHaveCount(1);
+      await expect(contador.getByTestId('download-csv')).toBeVisible();
+      await expect(contador.getByTestId('print')).toBeEnabled();
+    } finally {
+      if (fileId) await clearBenefits(finance, fileId);
+      await contador.context().close();
+      await treasury.context().close();
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
   });
 });
 

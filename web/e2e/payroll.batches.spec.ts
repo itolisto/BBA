@@ -125,7 +125,7 @@ test.describe.serial('UC-PRL-050 Lotes de nómina', () => {
     const employeeId = await createEmployee(hr, `Colaborador e2e ${Date.now()}`);
     let fileId: string | null = null;
     try {
-      const file = await openFile(hr, employeeId, freshEmployeeCode(), '2025-06-01');
+      const file = await openFile(hr, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
       fileId = file.id;
       await approveOpening(finance, await recordOpening(hr, file.id, { benefit: 'BONO14', cycleStart: '2026-07-01', amount: 200000 }));
       const application = await requestApplication(hr, file.id, { benefit: 'BONO14', amount: 50000, date: today() });

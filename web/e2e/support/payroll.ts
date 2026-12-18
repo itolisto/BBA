@@ -11,6 +11,7 @@ export interface LabourFileJson {
   status: 'ACTIVO' | 'BAJA';
   paymentMethod: 'TRANSFERENCIA' | 'CHEQUE';
   salaryInForce: number | null;
+  hireDate?: string;
   version: number;
 }
 
@@ -66,7 +67,8 @@ export async function openFile(
   code: string,
   hireDate = '2026-06-01',
   frequency: 'MENSUAL' | 'MENSUAL_ANTICIPO' = 'MENSUAL',
-  monthlySalary = 450000
+  monthlySalary = 450000,
+  salaryFrom?: string
 ): Promise<LabourFileJson> {
   const answer = await page.request.post('/api/v1/payroll/employees', {
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
@@ -82,7 +84,9 @@ export async function openFile(
       restWeekday: 7,
       branchId: await branch0101(page),
       ...(await filePair(page)),
-      monthlySalary
+      monthlySalary,
+      // The minimum wages are seeded from 2026-01-01: a file hired earlier says from when its salary runs (UC-PRL-003).
+      ...(salaryFrom ? { salaryFrom } : {})
     }
   });
   if (answer.status() !== 201) throw new Error(`file answered ${answer.status()}: ${await answer.text()}`);
@@ -108,7 +112,9 @@ export async function retire(browser: Browser, hr: Page, fileId: string | null, 
       if (file.status === 'ACTIVO')
         await hr.request.post(`/api/v1/payroll/employees/${fileId}/termination`, {
           headers: await headers(hr, { 'If-Match': `"${file.version}"` }),
-          data: { terminationDate: '2026-12-01', reason: 'Prueba e2e' }
+          // A file hired before the other specs' employees (2026-06-01) leaves in February, before every month a spec runs a payroll
+          // for (March to November); the others leave on 1 December.
+          data: { terminationDate: (file.hireDate ?? '9999') < '2026-06-01' ? '2026-02-01' : '2026-12-01', reason: 'Prueba e2e' }
         });
     }
     if (!employeeId) return;

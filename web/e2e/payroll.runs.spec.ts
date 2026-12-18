@@ -160,11 +160,12 @@ test.describe('UC-PRL-017 Prepare an aguinaldo or Bono 14 run (slice 20h, BR-PRL
     const treasury = await personPage(browser, USERS.treasury);
     try {
       // Hired before the cycle of the November 2026 aguinaldo (1 December 2025 to 30 November 2026).
-      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01');
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
       fileId = file.id;
       await approveOpening(finance, await recordOpening(page, file.id, { benefit: 'AGUINALDO', cycleStart: '2025-12-01', amount: 300000 }));
       const today = new Date(Date.now() - 6 * 3_600_000).toISOString().slice(0, 10);
-      const application = await requestApplication(page, file.id, { benefit: 'AGUINALDO', amount: 100000, date: today });
+      // The application is dated inside that cycle (a date after it would open the next cycle, with no balance); it is paid today.
+      const application = await requestApplication(page, file.id, { benefit: 'AGUINALDO', amount: 100000, date: '2026-11-20' });
       await payApplication(treasury, await approveApplication(finance, application), today);
       expect((await applicationsOf(page, file.id))[0].status).toBe('PAGADA');
 
