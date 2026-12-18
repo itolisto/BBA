@@ -23254,7 +23254,7 @@
             "type" : "integer"
           },
           "nettedApplication" : {
-            "description" : "What a benefit run nets of the employee's paid applications (APLICACION_NETEADA), negative or zero",
+            "description" : "What a benefit run nets of the employee's paid applications (APLICACION_NETEADA), negative or zero. In an employee's or the book's `totals` the cash applications paid in the year are added (counted where paid, as the monthly page does), so an application netted within the year nets to zero there; it is also in `gross` and `net` of the totals, never in a run's row",
             "format" : "int64",
             "type" : "integer"
           },
@@ -29248,7 +29248,8 @@
             "type" : "array"
           },
           "totals" : {
-            "$ref" : "#/components/schemas/PayrollFigures"
+            "$ref" : "#/components/schemas/PayrollFigures",
+            "description" : "The runs' rows added, plus the cash applications paid in the year (user, 2026-12-18): the year agrees with the monthly page (`yearTotals`)"
           },
           "yearTotals" : {
             "$ref" : "#/components/schemas/SalaryBookMonth",
@@ -29437,7 +29438,8 @@
             "description" : "T-PRL P4: the company at the head of the page"
           },
           "totals" : {
-            "$ref" : "#/components/schemas/PayrollFigures"
+            "$ref" : "#/components/schemas/PayrollFigures",
+            "description" : "The employees' `totals` added"
           },
           "year" : {
             "format" : "int32",

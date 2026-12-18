@@ -2539,6 +2539,32 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-033-07 the salary book's yearly totals count a netted application where it was paid`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val bank = c.bank()
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.opening(file, 1_000_000)
+        // The application of 50 000 is paid on 2026-11-20 and netted by the aguinaldo run of 332 244.
+        c.paidApplication(file, 50_000, bank)
+        c.close(c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id"))
+        val book = c.decider.get("/api/v1/payroll/reports/salary-book?year=2026").andExpect(status().isOk)
+        val person = "$.employees[?(@.employeeCode == 'A-1')]"
+        // The run's row is as it was: the netting line is in it, so its net is the amount less the application.
+        assertEquals(1, book.read<List<Any>>("$person.rows[*]").size)
+        assertEquals(-50_000, book.read<List<Int>>("$person.rows[0].figures.nettedApplication").single())
+        assertEquals(282_244, book.read<List<Int>>("$person.rows[0].figures.net").single())
+        // The year adds the application where the monthly page counts it: the employee received the statutory amount once.
+        assertEquals(332_244, book.read<List<Int>>("$person.yearTotals.net").single())
+        assertEquals(332_244, book.read<List<Int>>("$person.totals.net").single())
+        assertEquals(332_244, book.read<List<Int>>("$person.totals.gross").single())
+        assertEquals(0, book.read<List<Int>>("$person.totals.nettedApplication").single())
+        assertEquals(332_244, book.read<List<Int>>("$person.yearTotals.aguinaldo").single())
+        assertEquals(332_244, book.read<Int>("$.totals.net"))
+    }
+
+    @Test
     fun `TC-PRL-017-27 the opening counts in the provision held, a pending one does not`() {
         val c = Company()
         val covered = c.file("A-1", admin = true)

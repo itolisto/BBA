@@ -129,11 +129,10 @@ Total 77. The accountant's minor cards, each with its option already built, are 
 - **Links.** BR-REP-002, UC-REP-001, `docs/reviews/2026-12-01-prototype-v136-and-manuals.md` 4i.
 
 ### T-PRL P4: points built provisional
-- **Question.** Two points of the benefit accounts (T-PRL P4) that the build exposed (a third, the vacation accrual after an approved opening, was decided on 2026-12-18: register row "T-PRL P4 vacation accrual"): (2) Neither an approved opening (UC-PRL-061..063) nor an `AUTORIZADA` application (UC-PRL-067..070) can be undone; only a `PAGADA` application can be voided (UC-PRL-072). Should either have a cancel? (3) The salary book's per-employee yearly totals (`people[].totals`, the sum of the per-run rows) net a paid application through the run's negative `APLICACION_NETEADA` line, while the monthly page adds the application where it was paid: an employee with a netted application shows totals short by its amount against the monthly page. Which view should the yearly total follow?
-- **Provisional, as built.** (2) no undo, as designed (user, 2026-12-18: keep and log); (3) as built, the two views differ (the advisor's finding, 2026-12-18).
+- **Question.** One point of the benefit accounts (T-PRL P4) that the build exposed (two others, the vacation accrual after an approved opening and the salary book's yearly totals, were decided on 2026-12-18: register rows "T-PRL P4 vacation accrual" and "T-PRL P4 salary book totals"): (2) Neither an approved opening (UC-PRL-061..063) nor an `AUTORIZADA` application (UC-PRL-067..070) can be undone; only a `PAGADA` application can be voided (UC-PRL-072). Should either have a cancel?
+- **Provisional, as built.** (2) no undo, as designed (user, 2026-12-18: keep and log).
 - **Blocks / if answered otherwise.** (2) a new use case for each cancel.
 - **Links.** BR-PRL-048, BR-PRL-049, BR-PRL-050; conflict #40; register row "T-PRL P4 merge" (2026-12-18).
-
 ## The accountant
 
 ### a-05: the sales notes' accounts

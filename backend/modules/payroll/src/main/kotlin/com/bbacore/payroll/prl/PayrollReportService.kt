@@ -93,6 +93,7 @@ internal class PayrollReportService(
                     )
                 }.list()
         val months = monthsOf(year, employeeId)
+        val paidByFile = paidApplications(year, employeeId).groupBy({ it.fileId }, { it.amount }).mapValues { it.value.sum() }
         val ids = (rows.map { it.first.fileId } + months.keys).distinct()
         val heads = heads(ids)
         val names = employees.byIds(heads.values.map { it.employeeId }.distinct())
@@ -144,7 +145,7 @@ internal class PayrollReportService(
                     yearTotals = totalOf(monthly),
                     folio = null,
                     rows = lines,
-                    totals = sum(lines.map { it.figures }),
+                    totals = withPaidApplications(sum(lines.map { it.figures }), paidByFile[head.fileId] ?: 0L),
                 )
             }
         val issuer = company.issuer()
@@ -536,6 +537,25 @@ internal class PayrollReportService(
                     it[ADVANCE] += rs.getLong("advance")
                 }
             }.list()
+        paidApplications(year, employeeId).forEach { paid ->
+            val slot =
+                when (paid.benefit) {
+                    "AGUINALDO" -> AGUINALDO
+                    "BONO14" -> BONO14
+                    else -> SEVERANCE
+                }
+            raw.getOrPut(paid.fileId to paid.month) { LongArray(FIGURE_COUNT) }[slot] += paid.amount
+        }
+        return raw.entries
+            .groupBy({ it.key.first }, { it.key.second to monthOf(it.key.second, it.value) })
+            .mapValues { it.value.toMap() }
+    }
+
+    /** The cash applications of aguinaldo, Bono 14 and severance paid in [year], by file, benefit and the month of payment. */
+    private fun paidApplications(
+        year: Int,
+        employeeId: UUID?,
+    ): List<PaidApplication> =
         jdbc
             .sql(
                 "SELECT a.payroll_employee_id AS file_id, a.benefit, CAST(extract(month FROM a.payment_date) AS int) AS m, " +
@@ -544,23 +564,35 @@ internal class PayrollReportService(
                     "AND (CAST(:file AS uuid) IS NULL OR a.payroll_employee_id = CAST(:file AS uuid)) " +
                     "GROUP BY a.payroll_employee_id, a.benefit, extract(month FROM a.payment_date) ORDER BY 1, 2, 3",
             ).param("tenant", TenantContext.require())
-            .param("from", from)
-            .param("to", to)
+            .param("from", LocalDate.of(year, 1, 1))
+            .param("to", LocalDate.of(year, 12, 31))
             .param("file", employeeId)
             .query { rs, _ ->
-                val key = rs.getObject("file_id", UUID::class.java) to rs.getInt("m")
-                val slot =
-                    when (rs.getString("benefit")) {
-                        "AGUINALDO" -> AGUINALDO
-                        "BONO14" -> BONO14
-                        else -> SEVERANCE
-                    }
-                raw.getOrPut(key) { LongArray(FIGURE_COUNT) }[slot] += rs.getLong("amount")
+                PaidApplication(
+                    rs.getObject("file_id", UUID::class.java),
+                    rs.getString("benefit"),
+                    rs.getInt("m"),
+                    rs.getLong("amount"),
+                )
             }.list()
-        return raw.entries
-            .groupBy({ it.key.first }, { it.key.second to monthOf(it.key.second, it.value) })
-            .mapValues { it.value.toMap() }
-    }
+
+    private class PaidApplication(
+        val fileId: UUID,
+        val benefit: String,
+        val month: Int,
+        val amount: Long,
+    )
+
+    /**
+     * UC-PRL-033 (user, 2026-12-18): a year's totals follow the monthly page, which counts a cash application in the month it was paid.
+     * The run that nets the application carries it as a negative line, so the sum of the runs alone is short by what the applications
+     * paid in the year hold: [paid] is added to the netting figure (a year in which every application is netted nets to zero there), to
+     * `gross` and to `net`.
+     */
+    private fun withPaidApplications(
+        figures: PayrollFigures,
+        paid: Long,
+    ) = figures.copy(nettedApplication = figures.nettedApplication + paid, gross = figures.gross + paid, net = figures.net + paid)
 
     private fun monthOf(
         month: Int,

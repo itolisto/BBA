@@ -27,7 +27,13 @@ internal data class PayrollFigures(
                 "(not the monthly page's `incentive`, which adds the two)",
     )
     val productivityIncentive: Long,
-    @field:Schema(description = "What a benefit run nets of the employee's paid applications (APLICACION_NETEADA), negative or zero")
+    @field:Schema(
+        description =
+            "What a benefit run nets of the employee's paid applications (APLICACION_NETEADA), negative or zero. In an employee's " +
+                "or the book's `totals` the cash applications paid in the year are added (counted where paid, as the monthly page " +
+                "does), so an application netted within the year nets to zero there; it is also in `gross` and `net` of the totals, " +
+                "never in a run's row",
+    )
     val nettedApplication: Long,
     @field:Schema(
         description =
@@ -149,6 +155,11 @@ internal data class SalaryBookEmployee(
     @field:Schema(description = "Null until the Ministry's authorisation and numbering are settled (BR-PRL-015)")
     val folio: String?,
     val rows: List<SalaryBookRow>,
+    @field:Schema(
+        description =
+            "The runs' rows added, plus the cash applications paid in the year (user, 2026-12-18): the year agrees with the " +
+                "monthly page (`yearTotals`)",
+    )
     val totals: PayrollFigures,
 )
 
@@ -158,6 +169,7 @@ internal data class SalaryBookResponse(
     @field:Schema(description = "T-PRL P4: the company at the head of the page")
     val employer: SalaryBookEmployer,
     val employees: List<SalaryBookEmployee>,
+    @field:Schema(description = "The employees' `totals` added")
     val totals: PayrollFigures,
 )
 
