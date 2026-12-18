@@ -17,7 +17,7 @@
 
 **Prototype:** V270's approval of an application (L33873: the approver is not the proposer).
 
-**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run).
+**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)).
 
 #### Main Success Scenario (Basic Flow)
 

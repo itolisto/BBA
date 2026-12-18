@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-023, BR-PRL-047
 
-**Implementation Status:** Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending; `PayrollPeriodService` answers `documentDays` (`StaffDocumentService.approvedDays`); TC-PRL-015-05 in `PayChangeApiTest`). As built before it: built (backend and web, slice 20c, 2026-12-11).
+**Implementation Status:** Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-18, V270 parity: the attendance screen's section "Días de documentos del personal" lists, for the chosen period, each employee's days of approved suspension and unpaid-absence documents (`documentDays`: the code, the days, the number of documents) with a note that the run adds them to the absences and they are no novedades, or says that nobody has any; e2e TC-PRL-015-06; `PayrollPeriodService` answers `documentDays` (`StaffDocumentService.approvedDays`); TC-PRL-015-05 in `PayChangeApiTest`). As built before it: built (backend and web, slice 20c, 2026-12-11).
 **Prototype:** "Jefatura valida" (`PLANS27` L14828); V231's attendance shows a static "VALIDADO" mark.
 
 #### Main Success Scenario (Basic Flow)
@@ -70,5 +70,6 @@
 | TC-PRL-015-03 | The database bars a contributor | A period with a contributor | `UPDATE` to `VALIDADO` with `validated_by` the contributor, as the owner | Refused by the guard | | api |
 | TC-PRL-015-04 | On screen | The operations head; a `MES` of 2026-07 opened by human resources (reopened afterwards) | "Validar novedades", "Validar" | "Validado" | | e2e |
 | TC-PRL-015-05 | The documents' days are shown (T-PRL P3) | A period with an approved three-day suspension and a pending one | Read the period, validate it | `200` | `documentDays` 3 000 with the approved document's id only; validation unchanged | api |
+| TC-PRL-015-06 | The documents' days on screen (T-PRL P3, V270 parity) | The operations head; a `MES` with no document; then an approved three-day suspension and a pending unpaid absence of one file | Open the period in "Asistencia y novedades" | The section says nobody has documents; after the approval it lists the file's code with 3 days and one document | The pending absence adds nothing | e2e |
 
 ---
