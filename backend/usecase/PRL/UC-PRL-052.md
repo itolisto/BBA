@@ -2,7 +2,7 @@
 
 **Goal:** The approvers and human resources see the pay changes waiting for a decision, and the history of those decided.
 
-**Description:** T-PRL P3 (N-37; designed 2026-12-14, not built). Every pay change of the company with its employee, kind, amount, effective date, status and the people and times of its proposal and decision. The approvers' tray "Autorizaciones" (`payroll-approvals`) reads it with `status=PENDIENTE`; the file's tab "Cambios de pago" reads it with `employeeId`. A change proposed by the caller is listed but shown with the reason it cannot be decided (the web's `barredReason`, BR-APR-002). Salaries are sensitive: the list is `payroll.read`'s (BR-PRL-019).
+**Description:** T-PRL P3 (N-37; built 2026-12-15). Every pay change of the company with its employee, kind, amount, effective date, status and the people and times of its proposal and decision. The approvers' tray "Autorizaciones" (`payroll-approvals`) reads it with `status=PENDIENTE`; the file's tab "Cambios de pago" reads it with `employeeId`. A change proposed by the caller is listed but shown with the reason it cannot be decided (the web's `barredReason`, BR-APR-002). Salaries are sensitive: the list is `payroll.read`'s (BR-PRL-019).
 
 | Field | Value |
 |---|---|

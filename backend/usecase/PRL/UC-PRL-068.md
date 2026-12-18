@@ -2,7 +2,7 @@
 
 **Goal:** Finance, human resources and Treasury see the benefit applications by status, and Treasury works from the `AUTORIZADA` ones.
 
-**Description:** T-PRL P4 (N-41; designed 2026-12-15, not built). The company's benefit applications, each with its employee, benefit, cycle, amount, date, reference, status, the people who proposed, approved, rejected, paid and voided it, and what each step needs (the `version` that the `If-Match` of UC-PRL-069, UC-PRL-070 and UC-PRL-072 needs, and `nettedRunId`, which tells the screen that a paid application can no longer be voided). The web uses it three ways: "Autorizaciones" (`status=PENDIENTE`), "Lotes de nómina" (`status=AUTORIZADA`, oldest first: the queue Treasury pays) and the file's tab (with `employeeId`). A holder of `payroll.pay` sees the list without `payroll.read`, as the batches (UC-PRL-050).
+**Description:** T-PRL P4 (N-41; built 2026-12-15). The company's benefit applications, each with its employee, benefit, cycle, amount, date, reference, status, the people who proposed, approved, rejected, paid and voided it, and what each step needs (the `version` that the `If-Match` of UC-PRL-069, UC-PRL-070 and UC-PRL-072 needs, and `nettedRunId`, which tells the screen that a paid application can no longer be voided). The web uses it three ways: "Autorizaciones" (`status=PENDIENTE`), "Lotes de nómina" (`status=AUTORIZADA`, oldest first: the queue Treasury pays) and the file's tab (with `employeeId`). A holder of `payroll.pay` sees the list without `payroll.read`, as the batches (UC-PRL-050).
 
 | Field | Value |
 |---|---|

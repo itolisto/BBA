@@ -2,7 +2,7 @@
 
 **Goal:** Human resources and the approvers see what the company owes one employee of aguinaldo, Bono 14, vacation and severance, cycle by cycle, with the openings and the applications behind it.
 
-**Description:** T-PRL P4 (N-41, R-47; designed 2026-12-15, not built). A read of one labour file (`{id}` is the file's id). **The account is a read, with no movement table** (BR-PRL-048): for each benefit and cycle, the figures at `date` (default today, in `America/Guatemala`; not after today plus one year, `QUERY_PARAM_INVALID`):
+**Description:** T-PRL P4 (N-41, R-47; built 2026-12-15). A read of one labour file (`{id}` is the file's id). **The account is a read, with no movement table** (BR-PRL-048): for each benefit and cycle, the figures at `date` (default today, in `America/Guatemala`; not after today plus one year, `QUERY_PARAM_INVALID`):
 
 - `opening`: the cycle's `APROBADO` openings (cents; for `VACACION` also their days);
 - `accrued`: the employee's `PROVISION_*` lines of the `CERRADA` and `PAGADA` runs whose period ends on or before `date`, a run belonging to the cycle that holds its period's end (the shortfall line of a 20h run is one of them, BR-PRL-036; an `ANTICIPO` run has none, BR-PRL-029);

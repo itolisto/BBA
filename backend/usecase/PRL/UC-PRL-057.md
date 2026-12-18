@@ -2,7 +2,7 @@
 
 **Goal:** The approvers and human resources see the staff documents waiting for a decision, and the history of those decided.
 
-**Description:** T-PRL P3 (N-40; designed 2026-12-14, not built). Every staff document of the company with its employee, kind, dates, days, reference, status and the people and times of its recording and decision. "Autorizaciones" (`payroll-approvals`) reads it with `status=PENDIENTE`; the file's tab "Documentos" reads it with `employeeId`; the run's page uses it to show the documents behind an employee's absence days. A document recorded by the caller is listed with the reason it cannot be decided (BR-PRL-047). The list is `payroll.read`'s (BR-PRL-019).
+**Description:** T-PRL P3 (N-40; built 2026-12-15). Every staff document of the company with its employee, kind, dates, days, reference, status and the people and times of its recording and decision. "Autorizaciones" (`payroll-approvals`) reads it with `status=PENDIENTE`; the file's tab "Documentos" reads it with `employeeId`; the run's page uses it to show the documents behind an employee's absence days. A document recorded by the caller is listed with the reason it cannot be decided (BR-PRL-047). The list is `payroll.read`'s (BR-PRL-019).
 
 | Field | Value |
 |---|---|

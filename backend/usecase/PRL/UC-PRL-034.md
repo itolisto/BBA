@@ -4,7 +4,7 @@
 
 **Description:** Slice 20g. `month` required: per employee, IGSS number, the base and the worker's and employer's shares of the month's approved runs; `Accept: text/csv` for the filing (its layout a client point).
 
-**Revision, T-PRL P4 (N-44; designed 2026-12-15, not built).** The answer and the CSV's header also carry the company's `employerIgssNumber` from the payroll settings (UC-PRL-041), `null` while unset: the filing names its employer.
+**Revision, T-PRL P4 (N-44; built 2026-12-15).** The answer and the CSV's header also carry the company's `employerIgssNumber` from the payroll settings (UC-PRL-041), `null` while unset: the filing names its employer.
 
 | Field | Value |
 |---|---|

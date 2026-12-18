@@ -2,7 +2,7 @@
 
 **Goal:** A second person rejects a benefit application that should not be paid.
 
-**Description:** T-PRL P4 (N-41; designed 2026-12-15, not built). At the application's version, while `PENDIENTE`, by a holder of `payroll_change.approve` who is not the person who requested it (payroll's own check, BR-PRL-050, proved by the database). The body carries the `reason` (1 to 500 characters, one line). The application turns `RECHAZADA` with `reject_reason`, `rejected_by` and `rejected_at`, and never counts in a balance. Only a `PENDIENTE` application is rejected (the database lets no other status turn `RECHAZADA`): an `AUTORIZADA` one that nobody should pay has no way out yet, a gap reported to the orchestrator (it keeps its amount reserved for the others' check). A rejected application is not edited: a corrected one is requested again (UC-PRL-067).
+**Description:** T-PRL P4 (N-41; built 2026-12-15). At the application's version, while `PENDIENTE`, by a holder of `payroll_change.approve` who is not the person who requested it (payroll's own check, BR-PRL-050, proved by the database). The body carries the `reason` (1 to 500 characters, one line). The application turns `RECHAZADA` with `reject_reason`, `rejected_by` and `rejected_at`, and never counts in a balance. Only a `PENDIENTE` application is rejected (the database lets no other status turn `RECHAZADA`): an `AUTORIZADA` one that nobody should pay has no way out yet, a gap reported to the orchestrator (it keeps its amount reserved for the others' check). A rejected application is not edited: a corrected one is requested again (UC-PRL-067).
 
 | Field | Value |
 |---|---|

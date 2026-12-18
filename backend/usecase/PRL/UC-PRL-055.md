@@ -2,7 +2,7 @@
 
 **Goal:** Human resources and the finance manager see each employee's loans, what they owe and what payroll has recovered.
 
-**Description:** T-PRL P3 (R-43, N-43; designed 2026-12-14, not built). The loans an approved `PRESTAMO` change created (UC-PRL-053), each with its employee, principal, monthly instalment, balance, what has been recovered (principal less balance), its written authorisation and its status (`ACTIVO`, `SALDADO`). The balance is lowered by the run that closes a month (UC-PRL-049) and restored by that run's void (UC-PRL-025), by the loan's own `payroll_loan.update` (BR-PRL-046). A loan's disbursement is outside payroll, so this list is payroll's balance, not the company's ledger of the money lent (`EMPLOYEE_LOANS` in the ledger holds that). The file's tab "Préstamos" reads it with `employeeId`.
+**Description:** T-PRL P3 (R-43, N-43; built 2026-12-15). The loans an approved `PRESTAMO` change created (UC-PRL-053), each with its employee, principal, monthly instalment, balance, what has been recovered (principal less balance), its written authorisation and its status (`ACTIVO`, `SALDADO`). The balance is lowered by the run that closes a month (UC-PRL-049) and restored by that run's void (UC-PRL-025), by the loan's own `payroll_loan.update` (BR-PRL-046). A loan's disbursement is outside payroll, so this list is payroll's balance, not the company's ledger of the money lent (`EMPLOYEE_LOANS` in the ledger holds that). The file's tab "Préstamos" reads it with `employeeId`.
 
 | Field | Value |
 |---|---|

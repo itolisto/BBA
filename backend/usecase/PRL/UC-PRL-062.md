@@ -2,7 +2,7 @@
 
 **Goal:** A second person approves an opening balance, and the account counts it from then on.
 
-**Description:** T-PRL P4 (N-41; designed 2026-12-15, not built). At the opening's version, while `PENDIENTE`, by a holder of `payroll_change.approve` who is not the person who recorded it (payroll's own check, BR-PRL-048: the service refuses with `APR_SEGREGATION_OF_DUTIES`, `role` `SUBMITTER`, and the database proves it with the check that `resolved_by` differs from `recorded_by`; there is no round, as BR-PRL-047). The opening turns `APROBADO` with `resolved_by` and `resolved_at`, and from then on it is part of the account's balance (UC-PRL-060) and of the provision a 20h run finds held (BR-PRL-036). **It posts nothing** and moves no ledger balance. An approved opening is never changed.
+**Description:** T-PRL P4 (N-41; built 2026-12-15). At the opening's version, while `PENDIENTE`, by a holder of `payroll_change.approve` who is not the person who recorded it (payroll's own check, BR-PRL-048: the service refuses with `APR_SEGREGATION_OF_DUTIES`, `role` `SUBMITTER`, and the database proves it with the check that `resolved_by` differs from `recorded_by`; there is no round, as BR-PRL-047). The opening turns `APROBADO` with `resolved_by` and `resolved_at`, and from then on it is part of the account's balance (UC-PRL-060) and of the provision a 20h run finds held (BR-PRL-036). **It posts nothing** and moves no ledger balance. An approved opening is never changed.
 
 | Field | Value |
 |---|---|

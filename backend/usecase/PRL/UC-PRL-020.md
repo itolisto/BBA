@@ -4,7 +4,7 @@
 
 **Description:** Slice 20d. At the run's version, while `BORRADOR`, by the run's own preparer (a holder of `payroll.prepare` who is not the period's validator; another holder is refused `AUTH_FORBIDDEN`, so no one rewrites a draft he will later approve, BR-PRL-030); the period must be `VALIDADO` again. The lines are replaced as UC-PRL-017 computes them; the number stays.
 
-**Revision, T-PRL P4 (designed 2026-12-15, not built).** A recompute of an `AGUINALDO` or `BONO14` draft reads the employees' paid applications again, as UC-PRL-017 does at preparation, so that an application paid or voided since is netted or freed; the close still compares them once more (UC-PRL-049).
+**Revision, T-PRL P4 (built 2026-12-15).** A recompute of an `AGUINALDO` or `BONO14` draft reads the employees' paid applications again, as UC-PRL-017 does at preparation, so that an application paid or voided since is netted or freed; the close still compares them once more (UC-PRL-049).
 
 | Field | Value |
 |---|---|

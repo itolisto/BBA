@@ -2,7 +2,7 @@
 
 **Goal:** A second person turns a pay change down, with the reason, and the previous value stays in force.
 
-**Description:** T-PRL P3 (N-37; designed 2026-12-14, not built). At the change's version, while `PENDIENTE`, by a holder of `payroll_change.approve` who is not its proposer (the engine's `REJECT` step of the `PAYROLL_CHANGE` round, BR-APR-002). The body carries the `reason` (1 to 200 characters, one line). The round ends `REJECTED`, the change `RECHAZADO` with `reject_reason`, `resolved_by` and `resolved_at`; nothing is written to the salaries, concepts or loans, so the employee may be proposed another change straight away. A change is rejected, never withdrawn by its proposer (ADR-0017 amendment 20). Lock order as the approval's: the change, its round, the file.
+**Description:** T-PRL P3 (N-37; built 2026-12-15). At the change's version, while `PENDIENTE`, by a holder of `payroll_change.approve` who is not its proposer (the engine's `REJECT` step of the `PAYROLL_CHANGE` round, BR-APR-002). The body carries the `reason` (1 to 200 characters, one line). The round ends `REJECTED`, the change `RECHAZADO` with `reject_reason`, `resolved_by` and `resolved_at`; nothing is written to the salaries, concepts or loans, so the employee may be proposed another change straight away. A change is rejected, never withdrawn by its proposer (ADR-0017 amendment 20). Lock order as the approval's: the change, its round, the file.
 
 | Field | Value |
 |---|---|

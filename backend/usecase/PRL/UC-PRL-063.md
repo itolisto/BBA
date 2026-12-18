@@ -2,7 +2,7 @@
 
 **Goal:** A second person rejects a mistaken opening, and its cycle is free for a corrected one.
 
-**Description:** T-PRL P4 (N-41; designed 2026-12-15, not built). At the opening's version, while `PENDIENTE`, by a holder of `payroll_change.approve` who is not the person who recorded it (payroll's own check, BR-PRL-048, proved by the database). The body carries the `reason` (1 to 500 characters, one line). The opening turns `RECHAZADO` with `reject_reason`, `resolved_by` and `resolved_at`; it never enters a balance, and the unique live opening of its employee, benefit and cycle is free again (UC-PRL-061, A2). A rejected opening is not edited: a corrected one is recorded again.
+**Description:** T-PRL P4 (N-41; built 2026-12-15). At the opening's version, while `PENDIENTE`, by a holder of `payroll_change.approve` who is not the person who recorded it (payroll's own check, BR-PRL-048, proved by the database). The body carries the `reason` (1 to 500 characters, one line). The opening turns `RECHAZADO` with `reject_reason`, `resolved_by` and `resolved_at`; it never enters a balance, and the unique live opening of its employee, benefit and cycle is free again (UC-PRL-061, A2). A rejected opening is not edited: a corrected one is recorded again.
 
 | Field | Value |
 |---|---|

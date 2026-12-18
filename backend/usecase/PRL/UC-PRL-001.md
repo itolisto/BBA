@@ -2,9 +2,9 @@
 
 **Goal:** Who prepares payroll sees the company's own policy beside the law: the hour divisor and the default frequency.
 
-**Description:** Slice 20a. Answers the company's `payroll_settings`; a company that never changed them gets the defaults with `version` 0 (as UC-POS-008): `hourDivisor` 240 (30 × 8, the prototype's, BR-PRL-025) and `defaultFrequency` `QUINCENAL`. **From T-PRL P2 (R-45; designed 2026-12-14, not built) the four provision rates leave the answer and the screen**: the provisions are V270's exact fractions (BR-PRL-029), so `aguinaldoBp`, `bono14Bp`, `severanceBp` and `vacationBp` are no longer read; their columns stay in `payroll_settings`, unread, until the accountant answers a-71. All of them are company policy, not law (ADR-0012): the law's values are UC-PRL-002's.
+**Description:** Slice 20a. Answers the company's `payroll_settings`; a company that never changed them gets the defaults with `version` 0 (as UC-POS-008): `hourDivisor` 240 (30 × 8, the prototype's, BR-PRL-025) and `defaultFrequency` `QUINCENAL`. **From T-PRL P2 (R-45; built 2026-12-14) the four provision rates leave the answer and the screen**: the provisions are V270's exact fractions (BR-PRL-029), so `aguinaldoBp`, `bono14Bp`, `severanceBp` and `vacationBp` are no longer read; their columns stay in `payroll_settings`, unread, until the accountant answers a-71. All of them are company policy, not law (ADR-0012): the law's values are UC-PRL-002's.
 
-**Revision, T-PRL P4 (N-44; designed 2026-12-15, not built).** The answer also carries `employerIgssNumber`: the company's employer number at IGSS (digits only, 1 to 20; `null` until the first change sets it), kept with the settings because the company has one; it prints on the IGSS payroll (UC-PRL-034) and the salary book's page (UC-PRL-033).
+**Revision, T-PRL P4 (N-44; built 2026-12-15).** The answer also carries `employerIgssNumber`: the company's employer number at IGSS (digits only, 1 to 20; `null` until the first change sets it), kept with the settings because the company has one; it prints on the IGSS payroll (UC-PRL-034) and the salary book's page (UC-PRL-033).
 
 | Field | Value |
 |---|---|

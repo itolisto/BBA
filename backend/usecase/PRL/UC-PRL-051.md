@@ -2,7 +2,7 @@
 
 **Goal:** Human resources propose a new salary, a pay concept, a loan or an association fee for an employee; another person approves it before it is paid.
 
-**Description:** T-PRL P3 (N-37, N-38, R-38, R-43; designed 2026-12-14, not built). Replaces UC-PRL-007 (retired): every salary after the file's first (UC-PRL-003 still sets that one) and every concept now enters through a change that a holder of `payroll_change.approve`, other than the proposer, approves (UC-PRL-053) or rejects (UC-PRL-054). The body names the `kind`: `SUELDO` (a monthly salary), `COMISION`, `BONO_EXTRA`, `INCENTIVO_PRODUCTIVIDAD` (monthly amounts, BR-PRL-043), `COTIZACION_INCENTIVO` (the opt-in, BR-PRL-045), `PRESTAMO` (a loan) or `CUOTA_ASOCIACION` (an association fee), the `effectiveFrom` date, the `support` (3 to 160 characters: why, and for a loan or a fee the reference of the written authorisation, BR-PRL-046) and the fields of the kind:
+**Description:** T-PRL P3 (N-37, N-38, R-38, R-43; built 2026-12-15). Replaces UC-PRL-007 (retired): every salary after the file's first (UC-PRL-003 still sets that one) and every concept now enters through a change that a holder of `payroll_change.approve`, other than the proposer, approves (UC-PRL-053) or rejects (UC-PRL-054). The body names the `kind`: `SUELDO` (a monthly salary), `COMISION`, `BONO_EXTRA`, `INCENTIVO_PRODUCTIVIDAD` (monthly amounts, BR-PRL-043), `COTIZACION_INCENTIVO` (the opt-in, BR-PRL-045), `PRESTAMO` (a loan) or `CUOTA_ASOCIACION` (an association fee), the `effectiveFrom` date, the `support` (3 to 160 characters: why, and for a loan or a fee the reference of the written authorisation, BR-PRL-046) and the fields of the kind:
 
 | Kind | Fields | Rule of the amount |
 |---|---|---|

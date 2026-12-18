@@ -4,7 +4,7 @@
 
 **Description:** Slice 20c. At the period's version, while `ABIERTO` or `REABIERTO`, by a holder of `payroll.validate` who is none of the period's `contributors` (BR-PRL-023; the validation guard checks it in the database too). The period turns `VALIDADO` with who and when; its rows and novedades are frozen by their guards. From then `payroll.api.VerifiedHours` answers its hours (per guard, contract line and day). A period with no row and no novelty may be validated (a month of administrators alone).
 
-**T-PRL P3 (N-40, R-37; designed 2026-12-14, not built).** The period's answer, and the validation's, show the validator the days of each employee's approved `AUSENCIA_SIN_GOCE` and `SUSPENSION` documents inside the period (`documentDays`, in thousandths, with the document ids): the run adds them to `AUSENCIA_DIAS` when it computes (UC-PRL-017), the novelty row is never written, so the validator sees them again beside the novedades they confirm (BR-PRL-023, BR-PRL-047). No document is approved for a period once it is `VALIDADO` (UC-PRL-058, E5); a pending one is not counted until approved.
+**T-PRL P3 (N-40, R-37; built 2026-12-15).** The period's answer, and the validation's, show the validator the days of each employee's approved `AUSENCIA_SIN_GOCE` and `SUSPENSION` documents inside the period (`documentDays`, in thousandths, with the document ids): the run adds them to `AUSENCIA_DIAS` when it computes (UC-PRL-017), the novelty row is never written, so the validator sees them again beside the novedades they confirm (BR-PRL-023, BR-PRL-047). No document is approved for a period once it is `VALIDADO` (UC-PRL-058, E5); a pending one is not counted until approved.
 
 | Field | Value |
 |---|---|

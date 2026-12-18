@@ -2,7 +2,7 @@
 
 **Goal:** A second person turns a staff document down, with the reason, so the run does not read its days.
 
-**Description:** T-PRL P3 (N-40; designed 2026-12-14, not built). At the document's version, while `PENDIENTE`, by a holder of `payroll_change.approve` who is not the person who recorded it (payroll's own check, BR-PRL-047, proved by the database). The body carries the `reason` (1 to 200 characters, one line). The document turns `RECHAZADO` with `reject_reason`, `resolved_by` and `resolved_at`. A rejection is allowed whatever the period's state: it is the way out of a pending document whose period is `VALIDADO` (UC-PRL-058, E5), and the run stops being refused for it (UC-PRL-021, E5). A rejected document is not edited: a corrected one is recorded again (UC-PRL-056).
+**Description:** T-PRL P3 (N-40; built 2026-12-15). At the document's version, while `PENDIENTE`, by a holder of `payroll_change.approve` who is not the person who recorded it (payroll's own check, BR-PRL-047, proved by the database). The body carries the `reason` (1 to 200 characters, one line). The document turns `RECHAZADO` with `reject_reason`, `resolved_by` and `resolved_at`. A rejection is allowed whatever the period's state: it is the way out of a pending document whose period is `VALIDADO` (UC-PRL-058, E5), and the run stops being refused for it (UC-PRL-021, E5). A rejected document is not edited: a corrected one is recorded again (UC-PRL-056).
 
 | Field | Value |
 |---|---|
