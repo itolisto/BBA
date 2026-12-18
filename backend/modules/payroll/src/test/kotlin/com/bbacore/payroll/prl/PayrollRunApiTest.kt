@@ -735,7 +735,7 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-022-02 a run sent by another person keeps its preparer out of both steps, and a role without account refuses the close`() {
+    fun `TC-PRL-022-02 a run sent by another person keeps its preparer out of both steps, TC-PRL-049-05 a role without account refuses`() {
         val c = Company(withRoles = false)
         val period = c.guardPeriod()
         val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
@@ -2684,6 +2684,70 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
         assertNull(c.netted(first))
         assertNull(c.netted(second))
+    }
+
+    @Test
+    fun `TC-PRL-049-18 a first half closed after an application was paid is refused`() {
+        val c = Company()
+        val closing = c.file("A-1", admin = true)
+        val drafted = c.file("A-2", admin = true)
+        val bank = c.bank()
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.opening(closing, 1_000_000)
+        c.opening(drafted, 1_000_000)
+        // The statutory amount is 332,244: the first half pays 166,122 and leaves 166,122 for the second half to net.
+        val first = c.paidApplication(closing, 100_000, bank, cheque = "1001")
+        c.paidApplication(drafted, 100_000, bank, cheque = "1002")
+        val run = c.benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(closing)).andExpect(status().isCreated)
+        val approved = run.read<String>("$.id")
+        c.approve(approved)
+        val draft = c.benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(drafted)).andExpect(status().isCreated)
+        val draftId = draft.read<String>("$.id")
+        val lines = c.query("SELECT count(*) FROM payroll_run_line WHERE run_id = '$draftId'") { it.getLong(1) }.single()
+        // Two applications now exceed 166,122 for each employee: the preparation fitted, what is paid since does not.
+        val second = c.paidApplication(closing, 66_123, bank, cheque = "1003")
+        c.paidApplication(drafted, 66_123, bank, cheque = "1004")
+        c
+            .closeAs(approved, c.closer)
+            .expectError(409, "PRL_DEDUCTION_CHANGED")
+            .andExpect(jsonPath("$.params.employees[0]").value("A-1"))
+        assertEquals("APROBADA", c.hr.get("$runs/$approved").read<String>("$.status"))
+        assertEquals(0L, c.query("SELECT count(*) FROM journal_entry WHERE document_id = '$approved'") { it.getLong(1) }.single())
+        assertNull(c.netted(first))
+        assertNull(c.netted(second))
+        // A recompute of the draft re-applies the preparation's ceiling and writes nothing.
+        c
+            .act(draftId, "recompute", c.hr)
+            .expectError(422, "PRL_NET_NEGATIVE")
+            .andExpect(jsonPath("$.params.employees[0]").value("A-2"))
+        assertEquals("BORRADOR", c.hr.get("$runs/$draftId").read<String>("$.status"))
+        assertEquals(lines, c.query("SELECT count(*) FROM payroll_run_line WHERE run_id = '$draftId'") { it.getLong(1) }.single())
+        // The refused run is voided and prepared again once the second application is voided: the new first half closes.
+        c.act(approved, "void", c.voider, """{"reason":"Aplicacion nueva"}""").andExpect(status().isOk)
+        c.voidApplication(second).andExpect(status().isOk)
+        val again = c.benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(closing)).andExpect(status().isCreated)
+        c.close(again.read<String>("$.id"))
+    }
+
+    @Test
+    fun `TC-PRL-072-04 an application netted by a run is not voided until the run is`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val bank = c.bank()
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.opening(file, 1_000_000)
+        val application = c.paidApplication(file, 50_000, bank)
+        val run = c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id")
+        c.close(run)
+        c
+            .voidApplication(application)
+            .expectError(409, "PRL_APPLICATION_NETTED")
+            .andExpect(jsonPath("$.params.run").value(run))
+        c.act(run, "void", c.voider, """{"reason":"Error de monto"}""").andExpect(status().isOk)
+        assertNull(c.netted(application), "the run's void clears netted_run_id")
+        c.voidApplication(application).andExpect(status().isOk).andExpect(jsonPath("$.status").value("ANULADA"))
     }
 
     @Test

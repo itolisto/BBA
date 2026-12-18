@@ -122,10 +122,14 @@ internal class BenefitRunReads(
      * UC-PRL-049 (T-PRL P4): the close's second look at the applications of a `FULL` or `SECOND_HALF` benefit run, locked `FOR NO KEY
      * UPDATE` in id order. Answers the applications to mark once the run is `CERRADA` (the database allows `netted_run_id` only then),
      * or throws `PRL_DEDUCTION_CHANGED` naming the files whose paid applications differ from the run's `APLICACION_NETEADA` line
-     * (one paid or voided since the preparation). A run of another kind, or a first half, nets nothing.
+     * (one paid or voided since the preparation). A run of another kind nets nothing. A first half nets nothing either, but its close
+     * takes the same locks (the caller then re-applies the preparation's ceiling, `PayrollRunService.refuseOverCeiling`): an
+     * application paid since the preparation is counted by the second half, so it may no longer fit.
      */
     fun lockForClose(run: Run): List<Application> {
-        if ((run.kind != RunKind.AGUINALDO && run.kind != RunKind.BONO14) || run.aguinaldoPart == AguinaldoPart.FIRST_HALF) {
+        if (run.kind != RunKind.AGUINALDO && run.kind != RunKind.BONO14) return emptyList()
+        if (run.aguinaldoPart == AguinaldoPart.FIRST_HALF) {
+            read(fileIds(run.id), run.kind, PayrollBenefits.windowStart(run.periodEnd), "FOR NO KEY UPDATE")
             return emptyList()
         }
         val found = read(fileIds(run.id), run.kind, PayrollBenefits.windowStart(run.periodEnd), "FOR NO KEY UPDATE")

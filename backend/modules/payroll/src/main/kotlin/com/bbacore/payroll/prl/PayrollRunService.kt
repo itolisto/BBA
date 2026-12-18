@@ -784,6 +784,33 @@ internal class PayrollRunService(
     /** The labour files a run holds lines of. */
     private fun storedFiles(runId: UUID): List<UUID> = storedEmployees(runId)
 
+    /**
+     * BR-PRL-036 rev. (provisional 2026-12-18), UC-PRL-049: a first half's close re-applies the ceiling its preparation used, so an
+     * application paid since (which the second half would net) can no longer exceed what the second half still pays. The check is the
+     * preparation's own computation on the run's employees, run after [BenefitRunReads.lockForClose] has locked the applications: a file
+     * whose applications now exceed `owed - payment` is refused as `PRL_DEDUCTION_CHANGED` (the preparation answers it `PRL_NET_NEGATIVE`).
+     */
+    private fun refuseOverCeiling(
+        run: Run,
+        period: PayrollPeriodService.Stored,
+    ) {
+        if (run.kind != RunKind.AGUINALDO || run.aguinaldoPart != AguinaldoPart.FIRST_HALF) return
+        try {
+            computation.benefit(
+                period,
+                run.kind,
+                run.aguinaldoPart,
+                run.frequency,
+                storedEmployees(run.id),
+                strict = false,
+                selfRun = run.id,
+            )
+        } catch (failure: ApiException) {
+            if (failure.errorCode != PrlErrorCode.PRL_NET_NEGATIVE) throw failure
+            throw ApiException(PrlErrorCode.PRL_DEDUCTION_CHANGED, failure.params)
+        }
+    }
+
     private fun storedEmployees(runId: UUID): List<UUID> =
         jdbc
             .sql("SELECT DISTINCT payroll_employee_id FROM payroll_run_line WHERE tenant_id = :tenant AND run_id = :run ORDER BY 1")
@@ -942,6 +969,7 @@ internal class PayrollRunService(
         // BR-PRL-036, BR-PRL-050 (T-PRL P4): a 20h run's netted applications are locked and compared with its lines, after the loans and
         // before the posting; they are marked once the run is CERRADA (the database allows `netted_run_id` only then).
         val netted = benefitReads.lockForClose(run)
+        refuseOverCeiling(run, period)
         val entry =
             postings.post(
                 PostingCommand(

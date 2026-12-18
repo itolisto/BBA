@@ -1282,6 +1282,47 @@ class BenefitApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-072-05 a payment matched in a closed reconciliation is not voided`() {
+        val c = Company()
+        val file = c.file("VD-5")
+        c.balance(file, amount = 100_000)
+        val bank = c.bank()
+        val id = c.paid(file, bank, amount = 50_000)
+        val entry =
+            c
+                .query(
+                    "SELECT id::text AS id, document_date::text AS date FROM journal_entry WHERE document_type = 'PAYROLL_BENEFIT_PAYMENT'",
+                ).single()
+        val line =
+            c
+                .query("SELECT line_no FROM journal_entry_line WHERE entry_id = '${entry["id"]}' AND credit > 0 ORDER BY line_no")
+                .first()["line_no"]
+        val month = (entry["date"] as String).split("-")
+        val statement = UUID.randomUUID()
+        val match = UUID.randomUUID()
+        // The statement is closed with the entry's bank line matched: written as the owner role with the guards off (treasury's tests
+        // cover the import and the close themselves).
+        c.owner(
+            "ALTER TABLE bank_statement DISABLE TRIGGER USER; ALTER TABLE bank_match DISABLE TRIGGER USER; " +
+                "ALTER TABLE bank_match_item DISABLE TRIGGER USER; " +
+                "INSERT INTO bank_statement (id, tenant_id, bank_account_id, year, month, status, is_first, opening_balance, " +
+                "closing_balance, book_balance, outstanding_book_debits, outstanding_book_credits, outstanding_bank_credits, " +
+                "outstanding_bank_debits, close_count, closed_at, closed_by) VALUES ('$statement', '${c.tenant}', '$bank', " +
+                "${month[0].toInt()}, ${month[1].toInt()}, 'CERRADO', true, 0, 0, 0, 0, 0, 0, 0, 1, now(), gen_random_uuid()); " +
+                "INSERT INTO bank_match (id, tenant_id, statement_id, total, line_count, item_count, created_by, updated_by) " +
+                "VALUES ('$match', '${c.tenant}', '$statement', -50000, 1, 1, gen_random_uuid(), gen_random_uuid()); " +
+                "INSERT INTO bank_match_item (id, tenant_id, match_id, entry_id, line_no, amount, entry_date) " +
+                "VALUES (gen_random_uuid(), '${c.tenant}', '$match', '${entry["id"]}', $line, -50000, '${entry["date"]}'); " +
+                "ALTER TABLE bank_statement ENABLE TRIGGER USER; ALTER TABLE bank_match ENABLE TRIGGER USER; " +
+                "ALTER TABLE bank_match_item ENABLE TRIGGER USER",
+        )
+        c.void(id).expectError(409, "TRE_ENTRY_RECONCILED")
+        assertEquals("PAGADA", c.query("SELECT status FROM payroll_benefit_application WHERE id = '$id'").single()["status"])
+        assertEquals("POSTED", c.query("SELECT status FROM journal_entry WHERE id = '${entry["id"]}'").single()["status"])
+        assertEquals(0, c.query("SELECT 1 FROM audit_event WHERE action = 'payroll_benefit_application.void'").size)
+    }
+
+    @Test
     fun `TC-PRL-072-06 not paid, stale, bad reason, no permission, another tenant`() {
         val c = Company()
         val other = Company()
