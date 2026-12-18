@@ -19,7 +19,7 @@ import {
   quantityText
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { BudgetHintComponent, type HintInput, baseOf, budgetHints, cellOf, vatRateOn } from '@bba/widgets';
+import { BudgetHintComponent, type HintInput, budgetHints, cellOf, revisedLineHint, vatRateOn } from '@bba/widgets';
 import { firstValueFrom, map, merge } from 'rxjs';
 import {
   QUOTE_LENGTH,
@@ -233,9 +233,9 @@ export class RevisionDialog {
     return quoteNeeded(this.total(), this.form.controls.quoteReference.value);
   });
   /**
-   * BR-REP-034 (UC-PUR-011 A2): on each line whose amount rises, the hint of the line's own cell for the increase over the order's
-   * line, in the order date's month, with the order's own reservations left out. The order's answer names no IVA regime, so the
-   * base takes the IVA out (BR-PAY-008).
+   * BR-REP-034 (UC-PUR-011 A2): on each line whose amount rises, the hint of the line's own cell for its whole revised base, in the
+   * order date's month, with the order's own reservations left out and what its posted invoices billed there taken off by the server
+   * (UC-REP-040 A6). The order's answer names no IVA regime, so the base takes the IVA out (BR-PAY-008).
    */
   private readonly hintInput = computed<HintInput | null>(() => {
     const rate = vatRateOn(this.order.orderDate);
@@ -245,8 +245,7 @@ export class RevisionDialog {
       document: { type: 'PURCHASE_ORDER', id: this.order.id },
       lines: (this.order.lines ?? []).map((line, index) => {
         const after = draftLineAmount({ quantity: rows[index].quantity, unitPrice: rows[index].unitPrice });
-        const rise = after === null ? 0 : after - line.amount;
-        return rise > 0 ? { amount: baseOf(rise, true, rate), cell: cellOf(line.cell) } : { amount: null };
+        return revisedLineHint(line.amount, after, cellOf(line.cell), rate);
       })
     };
   });

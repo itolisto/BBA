@@ -101,7 +101,7 @@
 |---|---|---|
 | 1 | Web | Changing a line's kind clears its product and description (as the prototype) |
 
-**A3: The budget hint** (at Step 1) (BR-REP-034, ADR-0029; web, B3 stage 4): with `budget_availability.read` or `budget.read`, the web asks UC-PUR-033 for the cells of the draft's lines and UC-REP-040 for each cell with an account, with the order's date month and the line's base (IVA credited out); beside the line it shows "Disponible Q…" and the state, and a notice when the line would leave the cell below zero or at or above the year's threshold. Saving, submitting and approving go on exactly as without it: nothing is stored on the order and nothing is refused because of a budget (R-24).
+**A3: The budget hint** (at Step 1) (BR-REP-034, ADR-0029; web, B3 stage 4): with `budget_availability.read` or `budget.read`, the web asks UC-PUR-033 for the cells of the draft's lines and UC-REP-040 for each cell with an account, with the order's date month and the line's base (IVA credited out); beside the line it shows "Disponible Q…" and the state, and a notice when the line would leave the cell below zero or at or above the year's threshold. Saving, submitting and approving go on exactly as without it: nothing is stored on the order and nothing is refused because of a budget (R-24). For an order already invoiced in part the server takes the invoiced base off the amount (UC-REP-040 A6).
 
 #### API Endpoint
 
