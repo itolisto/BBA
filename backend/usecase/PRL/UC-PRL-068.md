@@ -17,7 +17,7 @@
 
 **Prototype:** V270's list of requests and applications by status (L33840-33893); the queue for Treasury is N-42's list of batches extended.
 
-**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run).
+**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)).
 
 #### Main Success Scenario (Basic Flow)
 

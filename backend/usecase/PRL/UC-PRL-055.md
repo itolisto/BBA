@@ -17,7 +17,7 @@
 
 **Prototype:** V270's loans and their instalments' range (L33683); the report is N-43's.
 
-**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/loans-panel.ts`, the tab "Préstamos"; e2e TC-PRL-055-04). `PayChangeController.loans`, `PayLoanService`; `PayChangeApiTest` TC-PRL-055-03 and TC-PRL-055-05 (the database keeps the balance, added by the code stage); the balances through a close and a void in `PayrollConceptsRunApiTest` TC-PRL-049-14, TC-PRL-025-04.
+**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/loans-panel.ts`, the tab "Préstamos"; e2e TC-PRL-055-04; and 2026-12-18, V270 parity: the company-wide report "Préstamos al personal" in "Reportes de nómina" (`reports/loans-report.ts`, `?informe=LOANS`), every employee's loans with the code, principal, instalment, balance, recovered, status, authorisation and date, narrowed by status, ordered by newest, largest balance or code, read by page ("Cargar más"); the endpoint offers no CSV, so there is no download; e2e TC-PRL-055-06). `PayChangeController.loans`, `PayLoanService`; `PayChangeApiTest` TC-PRL-055-03 and TC-PRL-055-05 (the database keeps the balance, added by the code stage); the balances through a close and a void in `PayrollConceptsRunApiTest` TC-PRL-049-14, TC-PRL-025-04.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -64,5 +64,6 @@
 | TC-PRL-055-03 | Invalid sort and filter, no permission, another tenant | A user with `payroll.validate` alone; a loan of company B | `sort=foo`; `status=OTRO`; GET each | `400`, `400`, `403`; none of B's | `SORT_FIELD_INVALID`, `QUERY_PARAM_INVALID`; `params.permission` `payroll.read` | api |
 | TC-PRL-055-04 | On screen | Human resources; a file with a loan | The tab "Préstamos" | The principal, the instalment and the balance | | e2e |
 | TC-PRL-055-05 | The database keeps the balance | An `ACTIVO` loan | The owner role raises the balance above the principal, sets it to 0 while `ACTIVO`, changes the instalment, deletes the loan | Refused each | The guard's own text | api |
+| TC-PRL-055-06 | The report on screen (V270 parity) | Human resources; a new file with a loan of Q12,000.00 at Q1,000.00 approved by another person | Open "Reportes de nómina" on "Préstamos al personal"; narrow to "Saldado", then "Activo" | The newest row is the file's, with Q12,000.00, Q1,000.00 and a balance of Q12,000.00, "Activo"; no CSV button; the loan is gone under "Saldado" and back under "Activo" | | e2e |
 
 ---

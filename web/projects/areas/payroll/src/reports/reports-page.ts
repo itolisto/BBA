@@ -25,6 +25,7 @@ import { firstValueFrom } from 'rxjs';
 import { monthChoices, monthLabel, previousMonth } from '../contributions/contributions-rules';
 import { BenefitsReportComponent } from './benefits-report';
 import { EventsReportComponent } from './events-report';
+import { LoansReportComponent } from './loans-report';
 import { ProvisionsReportComponent } from './provisions-report';
 import { REPORT_KINDS, type ReportKind, isInsight, yearChoices } from './reports-rules';
 
@@ -52,6 +53,7 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
     EmptyStateComponent,
     BenefitsReportComponent,
     EventsReportComponent,
+    LoansReportComponent,
     ProvisionsReportComponent,
     TranslatePipe
   ],
@@ -115,6 +117,9 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
         }
         @case ('EVENTS') {
           <bba-events-report />
+        }
+        @case ('LOANS') {
+          <bba-loans-report />
         }
       }
     } @else {
@@ -348,7 +353,7 @@ export class PayrollReportsPage implements OnInit {
   protected readonly yearOptions: SelectOption[] = yearChoices(this.today).map((year) => ({ value: year, label: year }));
   protected readonly monthOptions: SelectOption[] = monthChoices(this.today).map((month) => ({ value: month, label: monthLabel(month) }));
 
-  /** The three reports of T-PRL P4 have components of their own: the page shows them and keeps its own filters out. */
+  /** The four reports of T-PRL P3 and P4 have components of their own: the page shows them and keeps its own filters out. */
   protected insight(): boolean {
     return isInsight(this.kindControl.value);
   }

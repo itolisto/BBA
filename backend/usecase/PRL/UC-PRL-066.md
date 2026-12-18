@@ -17,7 +17,7 @@
 
 **Prototype:** V270's payroll log (N-43). The "partidas contables" link of the same menu entry is a filter of the journal's list (UC-JRN) by origin `PAYROLL`, a web link and no endpoint of this module.
 
-**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run): `PayrollEventLog` over `audit.api.AuditEvents` (`JdbcAuditEvents` in `audit`; TC-PRL-066-01, -02 and -05 in `PayrollContributionApiTest` and `PayrollEventTypesTest`, tests written, not run).
+**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): `PayrollEventLog` over `audit.api.AuditEvents` (`JdbcAuditEvents` in `audit`; TC-PRL-066-01, -02 and -05 in `PayrollContributionApiTest` and `PayrollEventTypesTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)).
 
 #### Main Success Scenario (Basic Flow)
 

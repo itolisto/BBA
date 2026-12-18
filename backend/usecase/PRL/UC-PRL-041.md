@@ -19,7 +19,7 @@
 
 **Implementation Status (T-PRL P2):** The rates leave the body: backend built 2026-12-14 (web built 2026-12-15, stage 3: the dialog and the page show the divisor and the default frequency, which offers `QUINCENAL` and `MENSUAL` only; TC-PRL-041-05). A body with a `*Bp` field answers `UNKNOWN_FIELD` for it, with every other field error; the default frequency takes `QUINCENAL` or `MENSUAL` only (`MENSUAL_ANTICIPO` is a file's). `PayrollSettingsController`; TC-PRL-041-02.
 
-**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run): `employerIgssNumber` (`PayrollSettings.kt`, the migration `prl_benefit_accounts`; TC-PRL-041-06 in `PayrollSettingsApiTest`, tests written, not run).
+**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): `employerIgssNumber` (`PayrollSettings.kt`, the migration `prl_benefit_accounts`; TC-PRL-041-06 in `PayrollSettingsApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)).
 
 **Prototype:** None.
 

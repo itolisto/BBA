@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-023, BR-PRL-011, BR-PRL-049
 
-**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run): the check against the accrual (`AttendanceService.replaceNovelties`, `VacationDays`; TC-PRL-014-04 and -05 in `PeriodApiTest`, tests written, not run). Note: the brief's "keeps its error code" is read as E2's `OUT_OF_RANGE`; before this revision no vacation limit was refused, so this turns "shown" into "refused" (provisional, to the labour reviewer).
+**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): the check against the accrual (`AttendanceService.replaceNovelties`, `VacationDays`; TC-PRL-014-04 and -05 in `PeriodApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)). Note: the brief's "keeps its error code" is read as E2's `OUT_OF_RANGE`; before this revision no vacation limit was refused, so this turns "shown" into "refused" (provisional, to the labour reviewer).
 
 **Prototype:** None: V231 hard-codes each employee's overtime (`BT_EMPLOYEES`).
 
