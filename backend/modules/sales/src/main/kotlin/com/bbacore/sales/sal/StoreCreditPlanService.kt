@@ -128,8 +128,8 @@ internal class StoreCreditPlanService(
 
     /**
      * The plans per invoice with an open balance whose first month is on or before [month] (V270 L29201-29204): the split, the plan
-     * and its schedule, and what falls due in [month]. Sorted in memory, as the 20f list (a company's open associate sales are
-     * a few thousand).
+     * and its schedule, and what falls due in [month]. Sorted in memory (a company's open associate sales are a few
+     * thousand).
      */
     @Transactional(readOnly = true)
     fun list(
