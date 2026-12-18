@@ -479,7 +479,7 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         val figures = "$.employees[?(@.employeeCode == 'CR-19')].rows[0].figures"
         assertEquals(150_000, JsonPath.read<List<Int>>(body, "$figures.commission").single())
         assertEquals(30_000, JsonPath.read<List<Int>>(body, "$figures.extraBonus").single())
-        assertEquals(20_000, JsonPath.read<List<Int>>(body, "$figures.incentive").single())
+        assertEquals(20_000, JsonPath.read<List<Int>>(body, "$figures.productivityIncentive").single())
         assertEquals(50_000, JsonPath.read<List<Int>>(body, "$figures.loan").single())
         assertEquals(5_000, JsonPath.read<List<Int>>(body, "$figures.associationFee").single())
         // The invariant: each employee's per-run gross, deductions and net are the run's own lines' (GROSS and DEDUCTIONS of the run).

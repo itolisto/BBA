@@ -358,7 +358,7 @@ internal class PayrollRunComputation(
         // PAGADA applications that no run has netted, read FOR SHARE in id order after the files (the close reads them again).
         val cycle = PayrollBenefits.windowStart(end)
         val openings = benefitReads.openings(ids, kind, cycle)
-        val applications = if (effective == AguinaldoPart.FIRST_HALF) emptyMap() else benefitReads.paidApplications(ids, kind, cycle)
+        val applications = benefitReads.paidApplications(ids, kind, cycle)
         val belowZero = sortedSetOf<String>()
         val payConcept = if (aguinaldo) PayrollCalculator.AGUINALDO_PAGO else PayrollCalculator.BONO14_PAGO
         val provisionConcept = if (aguinaldo) PayrollCalculator.PROVISION_AGUINALDO else PayrollCalculator.PROVISION_BONO14
@@ -393,7 +393,10 @@ internal class PayrollRunComputation(
             val held = (openings[file.id] ?: 0) + state.provisionAccrued - state.provisionDrawn
             val short = PayrollBenefits.shortfall(payment, held)
             val applied = applications[file.id] ?: 0
-            if (applied > payment) belowZero += file.code
+            // A first half nets nothing, but the applications must still fit what the second half can net (owed less this payment);
+            // otherwise the employee is overpaid and the second half is refused for ever (BR-PRL-036, provisional 2026-12-18).
+            val ceiling = if (effective == AguinaldoPart.FIRST_HALF) owed - payment else payment
+            if (applied > ceiling) belowZero += file.code
 
             fun row(
                 concept: String,
@@ -410,7 +413,7 @@ internal class PayrollRunComputation(
             )
             if (file.costCentreId == null || file.businessLineId == null) missing += file.code
             rows += row(payConcept, payment)
-            if (applied > 0) rows += row(PayrollCalculator.APLICACION_NETEADA, -applied)
+            if (applied > 0 && effective != AguinaldoPart.FIRST_HALF) rows += row(PayrollCalculator.APLICACION_NETEADA, -applied)
             if (short > 0) rows += row(provisionConcept, short)
         }
         refuseMissingDimensions(missing) // BR-PRL-041

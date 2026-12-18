@@ -21,13 +21,21 @@ internal data class PayrollFigures(
     val commission: Long,
     @field:Schema(description = "The extra salary bonus (BONO_EXTRA), an earning")
     val extraBonus: Long,
-    @field:Schema(description = "The productivity incentive (INCENTIVO_PRODUCTIVIDAD), an earning; the bonus is the `bonus` column")
-    val incentive: Long,
+    @field:Schema(
+        description =
+            "The productivity incentive (INCENTIVO_PRODUCTIVIDAD), an earning; the bonus is the `bonus` column " +
+                "(not the monthly page's `incentive`, which adds the two)",
+    )
+    val productivityIncentive: Long,
     @field:Schema(description = "What a benefit run nets of the employee's paid applications (APLICACION_NETEADA), negative or zero")
     val nettedApplication: Long,
-    @field:Schema(description = "The fortnight advance of an ANTICIPO run (ANTICIPO), an earning of that run")
+    @field:Schema(
+        description =
+            "The fortnight advance of an ANTICIPO run (ANTICIPO), the one line of that run; it is in neither `gross` nor " +
+                "`deductions`, so that a year's totals count it once (it is added to `net`)",
+    )
     val advance: Long,
-    @field:Schema(description = "Every earning above, so that it is the run line's own gross")
+    @field:Schema(description = "Every earning above but the advance: a settlement's gross is the month's, an advance run's is 0")
     val gross: Long,
     @field:Schema(description = "The worker's IGSS")
     val igss: Long,
@@ -36,10 +44,15 @@ internal data class PayrollFigures(
     val loan: Long,
     @field:Schema(description = "The association fee (CUOTA_ASOCIACION)")
     val associationFee: Long,
-    @field:Schema(description = "The advance a month's settlement nets (ANTICIPO_APLICADO)")
+    @field:Schema(
+        description =
+            "The advance a month's settlement nets (ANTICIPO_APLICADO); it is in neither `gross` nor `deductions`, " +
+                "so that the year's totals count the advance once (it is subtracted from `net`)",
+    )
     val advanceApplied: Long,
-    @field:Schema(description = "The IGSS, the ISR, the loan, the fee and the advance netted, so that the net is the run line's own net")
+    @field:Schema(description = "The IGSS, the ISR, the loan and the fee; the advance netted is `advanceApplied`")
     val deductions: Long,
+    @field:Schema(description = "`gross - deductions + advance - advanceApplied`: the run line's own net, and across a year what is paid")
     val net: Long,
 )
 

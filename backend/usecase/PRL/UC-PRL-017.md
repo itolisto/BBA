@@ -104,6 +104,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | The earnings less IGSS, ISR, the advance netted, the loan's instalment and the association fee (T-PRL P3) leave an employee below 0: `422`, `params.employees` (their codes); nothing is written (T-PRL P2) |
+| 2 | System | Benefit run (T-PRL P4, BR-PRL-036): an employee's `APLICACION_NETEADA` is above the amount the run pays (`FULL`, `SECOND_HALF`), or, for a `FIRST_HALF`, the employee's unnetted `PAGADA` applications of the cycle are above what the second half could still net (the statutory amount less this first half, provisional 2026-12-18): `422`, `params.employees` (their codes); nothing is written |
 
 **E11: A file without its dimensions** (at Step 3) `PRL_EMPLOYEE_DIMENSION_MISSING` (BR-PRL-041)
 
@@ -169,5 +170,6 @@
 | TC-PRL-017-26 | A full aguinaldo nets a paid application (T-PRL P4) | An employee with a statutory amount of Q10,000.00, a provision held of Q10,000.00 and a `PAGADA` aguinaldo application of Q3,000.00 of the cycle | Prepare `AGUINALDO` (`FULL`) | `201` | `AGUINALDO_PAGO` 1 000 000 and `APLICACION_NETEADA` -300 000; the employee's net Q7,000.00; no shortfall line; after the close the entry debits `PROVISION_AGUINALDO` Q7,000.00 and credits `SALARIES_PAYABLE` Q7,000.00 | api |
 | TC-PRL-017-27 | The opening counts in the provision held (T-PRL P4) | An employee whose provision lines hold Q6,000.00, an approved opening of Q3,000.00 and a statutory amount of Q10,000.00; the same without the opening | Prepare each | `201` twice | The shortfall line is Q1,000.00 with the opening and Q4,000.00 without; a `PENDIENTE` opening is not counted | api |
 | TC-PRL-017-28 | The halves and a net below 0 (T-PRL P4) | An application of Q1,000.00; a statutory amount of Q4,000.00 (a half of Q2,000.00); another employee with an application above the statutory amount | `FIRST_HALF`; `SECOND_HALF`; `FULL` for the second employee | `201`, `201`, `422` | The first half nets nothing; the second half pays Q2,000.00 less the whole application, Q1,000.00; `PRL_NET_NEGATIVE` with `params.employees` for the other and nothing written | api |
+| TC-PRL-017-29 | A first half that would leave the application unnettable is refused (T-PRL P4, provisional) | A statutory amount of Q3,322.44 (a first half of Q1,661.22, so the second half can net Q1,661.22 at most); an application of Q1,661.23 for one employee and of Q1,661.22 for another | `FIRST_HALF` for the first employee; `FIRST_HALF` for the second | `422`, `201` | `PRL_NET_NEGATIVE` with `params.employees` for the first and nothing written; the other's first half is accepted and nets nothing, and its second half then pays Q1,661.22 less the whole application, net 0 | api |
 
 ---

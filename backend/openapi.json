@@ -21974,12 +21974,12 @@
             "type" : "integer"
           },
           "advance" : {
-            "description" : "The fortnight advance of an ANTICIPO run (ANTICIPO), an earning of that run",
+            "description" : "The fortnight advance of an ANTICIPO run (ANTICIPO), the one line of that run; it is in neither `gross` nor `deductions`, so that a year's totals count it once (it is added to `net`)",
             "format" : "int64",
             "type" : "integer"
           },
           "advanceApplied" : {
-            "description" : "The advance a month's settlement nets (ANTICIPO_APLICADO)",
+            "description" : "The advance a month's settlement nets (ANTICIPO_APLICADO); it is in neither `gross` nor `deductions`, so that the year's totals count the advance once (it is subtracted from `net`)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -22006,7 +22006,7 @@
             "type" : "integer"
           },
           "deductions" : {
-            "description" : "The IGSS, the ISR, the loan, the fee and the advance netted, so that the net is the run line's own net",
+            "description" : "The IGSS, the ISR, the loan and the fee; the advance netted is `advanceApplied`",
             "format" : "int64",
             "type" : "integer"
           },
@@ -22020,17 +22020,12 @@
             "type" : "integer"
           },
           "gross" : {
-            "description" : "Every earning above, so that it is the run line's own gross",
+            "description" : "Every earning above but the advance: a settlement's gross is the month's, an advance run's is 0",
             "format" : "int64",
             "type" : "integer"
           },
           "igss" : {
             "description" : "The worker's IGSS",
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "incentive" : {
-            "description" : "The productivity incentive (INCENTIVO_PRODUCTIVIDAD), an earning; the bonus is the `bonus` column",
             "format" : "int64",
             "type" : "integer"
           },
@@ -22044,6 +22039,7 @@
             "type" : "integer"
           },
           "net" : {
+            "description" : "`gross - deductions + advance - advanceApplied`: the run line's own net, and across a year what is paid",
             "format" : "int64",
             "type" : "integer"
           },
@@ -22054,6 +22050,11 @@
           },
           "overtime" : {
             "description" : "Overtime, shown apart as BR-PRL-015 asks",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "productivityIncentive" : {
+            "description" : "The productivity incentive (INCENTIVO_PRODUCTIVIDAD), an earning; the bonus is the `bonus` column (not the monthly page's `incentive`, which adds the two)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -22070,7 +22071,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "absence", "adjustment", "advance", "advanceApplied", "aguinaldo", "associationFee", "bono14", "bonus", "commission", "deductions", "doubleTime", "extraBonus", "gross", "igss", "incentive", "isr", "loan", "net", "nettedApplication", "overtime", "relief", "salary", "vacation" ],
+        "required" : [ "absence", "adjustment", "advance", "advanceApplied", "aguinaldo", "associationFee", "bono14", "bonus", "commission", "deductions", "doubleTime", "extraBonus", "gross", "igss", "isr", "loan", "net", "nettedApplication", "overtime", "productivityIncentive", "relief", "salary", "vacation" ],
         "type" : "object"
       },
       "PayrollPaymentRequest" : {

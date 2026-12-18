@@ -626,7 +626,7 @@ internal class PayrollReportService(
         val adjustment = rs.getLong("f_adjustment")
         val commission = rs.getLong("f_commission")
         val extraBonus = rs.getLong("f_extra_bonus")
-        val incentive = rs.getLong("f_incentive")
+        val productivityIncentive = rs.getLong("f_incentive")
         val nettedApplication = rs.getLong("f_netted")
         val advance = rs.getLong("f_advance")
         val igss = rs.getLong("f_igss")
@@ -634,11 +634,12 @@ internal class PayrollReportService(
         val loan = rs.getLong("f_loan")
         val associationFee = rs.getLong("f_fee")
         val advanceApplied = rs.getLong("f_advance_applied")
-        // The run's own gross and deductions (`PayrollRunComputation` GROSS and DEDUCTIONS), so that the net is the line's net.
+        // The advance and its settlement's netting stay in their own fields, outside gross and deductions, so that the sum over an
+        // advance run and its settlement counts the month's earnings once; the net still equals the run line's own net.
         val gross =
             salary + absence + relief + overtime + double + vacation + bonus + aguinaldo + bono14 + adjustment +
-                commission + extraBonus + incentive + nettedApplication + advance
-        val deductions = igss + isr + loan + associationFee + advanceApplied
+                commission + extraBonus + productivityIncentive + nettedApplication
+        val deductions = igss + isr + loan + associationFee
         return PayrollFigures(
             salary = salary,
             absence = absence,
@@ -652,7 +653,7 @@ internal class PayrollReportService(
             adjustment = adjustment,
             commission = commission,
             extraBonus = extraBonus,
-            incentive = incentive,
+            productivityIncentive = productivityIncentive,
             nettedApplication = nettedApplication,
             advance = advance,
             gross = gross,
@@ -662,7 +663,7 @@ internal class PayrollReportService(
             associationFee = associationFee,
             advanceApplied = advanceApplied,
             deductions = deductions,
-            net = gross - deductions,
+            net = gross - deductions + advance - advanceApplied,
         )
     }
 
@@ -680,7 +681,7 @@ internal class PayrollReportService(
             adjustment = figures.sumOf { it.adjustment },
             commission = figures.sumOf { it.commission },
             extraBonus = figures.sumOf { it.extraBonus },
-            incentive = figures.sumOf { it.incentive },
+            productivityIncentive = figures.sumOf { it.productivityIncentive },
             nettedApplication = figures.sumOf { it.nettedApplication },
             advance = figures.sumOf { it.advance },
             gross = figures.sumOf { it.gross },
@@ -707,7 +708,7 @@ internal class PayrollReportService(
             f.adjustment,
             f.commission,
             f.extraBonus,
-            f.incentive,
+            f.productivityIncentive,
             f.nettedApplication,
             f.advance,
             f.gross,

@@ -2587,6 +2587,35 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-017-29 a first half that would leave the application unnettable is refused`() {
+        val c = Company()
+        val over = c.file("A-1", admin = true)
+        val fits = c.file("A-2", admin = true)
+        val bank = c.bank()
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.opening(over, 1_000_000)
+        c.opening(fits, 1_000_000)
+        // The statutory amount is 332,244: a first half of 166,122 leaves 166,122 for the second half to net.
+        c.paidApplication(over, 166_123, bank, cheque = "1001")
+        c.paidApplication(fits, 166_122, bank, cheque = "1002")
+        val before = c.query("SELECT count(*) FROM payroll_run WHERE tenant_id = '${c.tenant}'") { it.getLong(1) }.single()
+        c
+            .benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(over))
+            .expectError(422, "PRL_NET_NEGATIVE")
+            .andExpect(jsonPath("$.params.employees[0]").value("A-1"))
+        assertEquals(before, c.query("SELECT count(*) FROM payroll_run WHERE tenant_id = '${c.tenant}'") { it.getLong(1) }.single())
+        // An application that the second half can net exactly is accepted, and the first half still nets nothing.
+        val half = c.benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(fits)).andExpect(status().isCreated)
+        assertEquals(166_122, half.concepts("A-2")["AGUINALDO_PAGO"])
+        assertNull(half.concepts("A-2")["APLICACION_NETEADA"])
+        c.close(half.read<String>("$.id"))
+        val rest = c.benefit(period, "AGUINALDO", part = "SECOND_HALF", employees = listOf(fits)).andExpect(status().isCreated)
+        assertEquals(-166_122, rest.concepts("A-2")["APLICACION_NETEADA"])
+        assertEquals(0, rest.read<Int>("$.net"))
+    }
+
+    @Test
     fun `TC-PRL-020-03 a recompute re-reads the applications`() {
         val c = Company()
         val file = c.file("A-1", admin = true)
