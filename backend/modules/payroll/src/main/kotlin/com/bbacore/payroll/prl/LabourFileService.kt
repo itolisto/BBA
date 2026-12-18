@@ -31,7 +31,6 @@ import org.springframework.transaction.annotation.Transactional
 import java.sql.ResultSet
 import java.time.Clock
 import java.time.LocalDate
-import java.time.Period
 import java.time.ZoneId
 import java.util.UUID
 
@@ -51,6 +50,10 @@ internal class LabourFileService(
     private val clock: Clock,
     private val posts: PostAssignments,
     private val contracts: CustomerContracts,
+    private val changes: PayChangeService,
+    private val loans: PayLoanService,
+    private val documents: StaffDocumentService,
+    private val vacationDays: VacationDays,
 ) {
     private class Row(
         val id: UUID,
@@ -89,6 +92,7 @@ internal class LabourFileService(
         val employee = employees.share(opening.employeeId)
         if (employee == null) errors += FieldError(EMPLOYEE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
         errors += shapeErrors(values)
+        errors += birthErrors(values, null)
         errors += dimensionErrors(values, FileField.entries.filter { it in DIMENSIONS })
         if (salaryFrom < hire) errors += FieldError(SALARY_FROM, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to hire.toString()))
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
@@ -242,6 +246,7 @@ internal class LabourFileService(
         if (changed.isEmpty()) return responseOf(row) // A1
         val merged = row.values + changed
         val errors = shapeErrors(merged, changed.keys).toMutableList()
+        errors += birthErrors(merged, changed.keys)
         errors += dimensionErrors(merged, changed.keys.filter { it in DIMENSIONS })
         val salaries = salaries(id)
         val first = salaries.minOf { it.validFrom }
@@ -278,47 +283,6 @@ internal class LabourFileService(
                 entityId = id,
                 before = mapOf("employeeCode" to row.code) + changed.keys.associate { it.json to display(row.values[it]) },
                 after = mapOf("employeeCode" to row.code) + changed.entries.associate { (field, value) -> field.json to display(value) },
-            ),
-        )
-        return get(id)
-    }
-
-    // ---- UC-PRL-007 ---------------------------------------------------------------------------------------------------------
-
-    @Transactional
-    fun addSalary(
-        id: UUID,
-        expectedVersion: Long,
-        validFrom: LocalDate,
-        amount: Long,
-        reason: String,
-        session: CurrentSession,
-    ): LabourFileResponse {
-        val row = locked(id, expectedVersion) // E3, E6
-        val salaries = salaries(id)
-        val errors = mutableListOf<FieldError>()
-        if (validFrom < row.hireDate) {
-            errors += FieldError(VALID_FROM, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to row.hireDate.toString()))
-        } else if (salaries.any { it.validFrom == validFrom }) {
-            errors += FieldError(VALID_FROM, FieldErrorCode.NOT_UNIQUE)
-        } else if (validFrom < salaries.minOf { it.validFrom }) {
-            // The opening's salary is the first (BR-PRL-020): a change never goes before it.
-            errors += FieldError(VALID_FROM, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to salaries.minOf { it.validFrom }.toString()))
-        }
-        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
-        checkMinimum(row.values, validFrom, amount) // E4, E5
-        val before = salaries.filter { it.validFrom <= validFrom }.maxByOrNull { it.validFrom }?.monthlySalary
-        insertSalary(id, validFrom, amount, SalaryKind.CAMBIO, reason, session)
-        write(row, emptyList(), emptyMap(), session) // the salary is part of what a reader saw: the file one version up
-        audit.write(
-            AuditEvent(
-                actor = AuditActor.User(session.userId),
-                action = "payroll_employee.salary",
-                entityType = ENTITY,
-                entityId = id,
-                before = mapOf("employeeCode" to row.code, "monthlySalary" to before),
-                after =
-                    mapOf("employeeCode" to row.code, "validFrom" to validFrom.toString(), "monthlySalary" to amount, "reason" to reason),
             ),
         )
         return get(id)
@@ -473,6 +437,36 @@ internal class LabourFileService(
         )
     }
 
+    /**
+     * BR-PRL-019 (T-PRL P4): a birth date from 1900-01-01 and before the hire date, `OUT_OF_RANGE` on the field that was asked to change
+     * (the hire date when only it changed, the birth date otherwise); every field on a create ([changed] null).
+     */
+    private fun birthErrors(
+        values: FileValues,
+        changed: Set<FileField>?,
+    ): List<FieldError> {
+        val birth = values[FileField.BIRTH_DATE] as LocalDate? ?: return emptyList()
+        val hire = values[FileField.HIRE_DATE] as LocalDate? ?: return emptyList()
+        val hireOnly = changed != null && FileField.HIRE_DATE in changed && FileField.BIRTH_DATE !in changed
+        return when {
+            birth < MIN_BIRTH ->
+                listOf(
+                    FieldError(
+                        FileField.BIRTH_DATE.json,
+                        FieldErrorCode.OUT_OF_RANGE,
+                        mapOf(
+                            "min" to MIN_BIRTH.toString(),
+                        ),
+                    ),
+                )
+            birth >= hire && hireOnly ->
+                listOf(FieldError(FileField.HIRE_DATE.json, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to birth.plusDays(1).toString())))
+            birth >= hire ->
+                listOf(FieldError(FileField.BIRTH_DATE.json, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to hire.minusDays(1).toString())))
+            else -> emptyList()
+        }
+    }
+
     /** The dimension values among [fields] that are not active values of the company, read shared until the commit (BR-PRL-031). */
     private fun dimensionErrors(
         values: FileValues,
@@ -580,8 +574,11 @@ internal class LabourFileService(
     private fun salaries(fileId: UUID): List<SalaryItem> =
         jdbc
             .sql(
-                "SELECT valid_from, monthly_salary, kind, reason, created_by, created_at FROM payroll_salary " +
-                    "WHERE tenant_id = :tenant AND payroll_employee_id = :file ORDER BY valid_from DESC",
+                "SELECT s.valid_from, s.monthly_salary, s.kind, s.reason, s.created_by, s.created_at, " +
+                    "(SELECT c.id FROM payroll_pay_change c WHERE c.tenant_id = s.tenant_id AND " +
+                    "c.payroll_employee_id = s.payroll_employee_id " +
+                    "AND c.kind = 'SUELDO' AND c.status = 'APROBADO' AND c.effective_from = s.valid_from) AS change_id " +
+                    "FROM payroll_salary s WHERE s.tenant_id = :tenant AND s.payroll_employee_id = :file ORDER BY s.valid_from DESC",
             ).param("tenant", TenantContext.require())
             .param("file", fileId)
             .query { rs, _ ->
@@ -592,6 +589,7 @@ internal class LabourFileService(
                     reason = rs.getString("reason"),
                     setBy = rs.getObject("created_by", UUID::class.java),
                     setAt = rs.instant("created_at"),
+                    changeId = rs.getObject("change_id", UUID::class.java),
                 )
             }.list()
 
@@ -618,19 +616,11 @@ internal class LabourFileService(
         val today = today()
         val salaries = salaries(row.id)
         val employee = employees.find(row.employeeId)
-        // BR-PRL-011: 15 days per completed year of service, up to today or the termination; taken: the file's VACACION_DIAS novedades.
+        // BR-PRL-049 (T-PRL P4): 1.25 days per full month of each cycle up to 15, to today or the termination, plus the approved
+        // openings' days; taken: the VACACION lines of the closed runs and the VACACION_DIAS novedades not yet in one.
         val until = row.terminationDate?.let { minOf(it, today) } ?: today
-        val years = if (until < row.hireDate) 0 else Period.between(row.hireDate, until).years
-        val earned = years * DAYS_PER_YEAR
-        val taken =
-            jdbc
-                .sql(
-                    "SELECT coalesce(sum(quantity), 0)::bigint FROM payroll_novelty " +
-                        "WHERE tenant_id = :tenant AND payroll_employee_id = :file AND kind = 'VACACION_DIAS'",
-                ).param("tenant", TenantContext.require())
-                .param("file", row.id)
-                .query(Long::class.java)
-                .single()
+        val earned = VacationAccrual.accrued(row.hireDate, until) + vacationDays.openingDays(row.id, until)
+        val taken = vacationDays.taken(row.id, null)
         return LabourFileResponse(
             id = row.id,
             employee = employeeOf(employee, row.employeeId),
@@ -650,17 +640,46 @@ internal class LabourFileService(
             businessLineId = row.values[FileField.BUSINESS_LINE] as UUID?,
             projectId = row.values[FileField.PROJECT] as UUID?,
             paymentMethod = PaymentMethod.valueOf(row.values[FileField.PAYMENT_METHOD] as String),
+            address = row.values[FileField.ADDRESS] as String?,
+            phone = row.values[FileField.PHONE] as String?,
+            department = row.values[FileField.DEPARTMENT] as String?,
+            section = row.values[FileField.SECTION] as String?,
+            licenceNumber = row.values[FileField.LICENCE_NUMBER] as String?,
+            birthDate = row.values[FileField.BIRTH_DATE] as LocalDate?,
+            gender = row.values[FileField.GENDER] as String?,
+            nationality = row.values[FileField.NATIONALITY] as String?,
             status = row.status,
             salaryInForce = salaries.firstOrNull { it.validFrom <= today }?.monthlySalary,
             salaries = salaries,
             postAssignments = posts.views(posts.of(row.id)),
             vacation = VacationBalance(earned, taken, earned - taken),
+            pendingChange = changes.pendingChange(row.id),
+            concepts = changes.conceptsInForce(row.id, today),
+            loans = loans.ofFile(row.id),
+            pendingDocuments = documents.pendingCount(row.id),
+            benefits = benefitsLink(row.id),
             version = row.version,
             createdAt = row.createdAt,
             createdBy = row.createdBy,
             updatedAt = row.updatedAt,
             updatedBy = row.updatedBy,
         )
+    }
+
+    /** UC-PRL-005 (T-PRL P4): the link to UC-PRL-060 with the file's `PENDIENTE` openings and applications. */
+    private fun benefitsLink(fileId: UUID): BenefitsLink {
+        val pending =
+            jdbc
+                .sql(
+                    "SELECT (SELECT count(*) FROM payroll_benefit_opening WHERE tenant_id = :tenant AND payroll_employee_id = :file " +
+                        "AND status = 'PENDIENTE') AS openings, " +
+                        "(SELECT count(*) FROM payroll_benefit_application WHERE tenant_id = :tenant AND payroll_employee_id = :file " +
+                        "AND status = 'PENDIENTE') AS applications",
+                ).param("tenant", TenantContext.require())
+                .param("file", fileId)
+                .query { rs, _ -> rs.getLong("openings") to rs.getLong("applications") }
+                .single()
+        return BenefitsLink("${LabourFileController.PATH}/$fileId/benefits", pending.first, pending.second)
     }
 
     private fun employeeOf(
@@ -678,7 +697,7 @@ internal class LabourFileService(
             values =
                 FileField.entries.associateWith { field ->
                     when (field) {
-                        FileField.HIRE_DATE -> rs.getObject(field.column, LocalDate::class.java)
+                        FileField.HIRE_DATE, FileField.BIRTH_DATE -> rs.getObject(field.column, LocalDate::class.java)
                         FileField.REST_WEEKDAY -> rs.getObject(field.column)?.let { (it as Number).toInt() }
                         in DIMENSIONS -> rs.getObject(field.column, UUID::class.java)
                         else -> rs.getString(field.column)
@@ -740,7 +759,7 @@ internal class LabourFileService(
         const val SCHEME = "scheme"
         const val FREQUENCY = "frequency"
         const val BRANCH_ID = "branchId"
-        const val DAYS_PER_YEAR = 15_000L
+        val MIN_BIRTH: LocalDate = LocalDate.of(1900, 1, 1)
         val GUATEMALA: ZoneId = ZoneId.of("America/Guatemala")
         val DIMENSIONS =
             mapOf(
@@ -752,7 +771,8 @@ internal class LabourFileService(
         const val COLUMNS =
             "f.id, f.employee_id, f.employee_code, f.scheme, f.frequency, f.position, f.hire_date, f.termination_date, " +
                 "f.termination_reason, f.work_centre, f.activity, f.igss_number, f.rest_weekday, f.branch_id, f.cost_centre_id, " +
-                "f.business_line_id, f.project_id, f.payment_method, f.status, f.version, f.created_at, f.created_by, f.updated_at, f.updated_by"
+                "f.business_line_id, f.project_id, f.payment_method, f.address, f.phone, f.department, f.section, f.licence_number, " +
+                "f.birth_date, f.gender, f.nationality, f.status, f.version, f.created_at, f.created_by, f.updated_at, f.updated_by"
 
         private val ACCENTS = mapOf('á' to 'a', 'é' to 'e', 'í' to 'i', 'ó' to 'o', 'ú' to 'u', 'ü' to 'u')
 

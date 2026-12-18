@@ -42,6 +42,10 @@ internal object PayrollRunEntry {
             "AJUSTE" to "PAYROLL_SALARIES",
             PayrollCalculator.VACACION to "PROVISION_VACATION",
             PayrollCalculator.BONIFICACION to "PAYROLL_INCENTIVE_BONUS",
+            // T-PRL P3 (BR-PRL-031, BR-PRL-043): the commission has its own role; the extra bonus and the productivity incentive share the bonus's.
+            PayrollCalculator.COMISION to "PAYROLL_COMMISSIONS",
+            PayrollCalculator.BONO_EXTRA to "PAYROLL_INCENTIVE_BONUS",
+            PayrollCalculator.INCENTIVO_PRODUCTIVIDAD to "PAYROLL_INCENTIVE_BONUS",
             PayrollCalculator.AGUINALDO_PAGO to "PROVISION_AGUINALDO",
             PayrollCalculator.BONO14_PAGO to "PROVISION_BONO14",
             PayrollCalculator.IGSS_PATRONAL to "PAYROLL_EMPLOYER_CONTRIBUTIONS",
@@ -66,12 +70,16 @@ internal object PayrollRunEntry {
             PayrollCalculator.PROVISION_VACATION to "PROVISION_VACATION",
             // T-PRL P2 (BR-PRL-031): the advance netted clears what the advance's payment debited.
             PayrollCalculator.ANTICIPO_APLICADO to "PAYROLL_ADVANCES",
+            // T-PRL P3 (BR-PRL-031, BR-PRL-046): the loan's instalment and the association fee, each on the file's own dimensions.
+            PayrollCalculator.PRESTAMO_ABONO to "EMPLOYEE_LOANS",
+            PayrollCalculator.CUOTA_ASOCIACION to "ASSOCIATION_FEES_PAYABLE",
         )
 
     /** The roles in the order their lines are written: debits first, then credits. */
     private val ROLE_ORDER =
         listOf(
             "PAYROLL_SALARIES",
+            "PAYROLL_COMMISSIONS",
             "PAYROLL_INCENTIVE_BONUS",
             "PAYROLL_EMPLOYER_CONTRIBUTIONS",
             "PAYROLL_AGUINALDO",
@@ -88,6 +96,8 @@ internal object PayrollRunEntry {
             "IRTRA_PAYABLE",
             "PROVISION_SEVERANCE",
             "PAYROLL_ADVANCES",
+            "EMPLOYEE_LOANS",
+            "ASSOCIATION_FEES_PAYABLE",
         )
 
     /** The most lines a journal entry holds (BR-JRN-001). */
@@ -122,7 +132,10 @@ internal object PayrollRunEntry {
         check(off.isEmpty()) { "the run's entry does not net per business line and cost centre (BR-PRL-041): ${off.values}" }
     }
 
-    fun build(sums: List<ConceptSum>): List<EntryGroup> {
+    fun build(
+        sums: List<ConceptSum>,
+        kind: RunKind? = null,
+    ): List<EntryGroup> {
         val totals = LinkedHashMap<Key, Long>()
 
         fun add(
@@ -132,6 +145,12 @@ internal object PayrollRunEntry {
             totals[key] = (totals[key] ?: 0L) + amount
         }
         for (sum in sums) {
+            if (sum.concept == PayrollCalculator.APLICACION_NETEADA) {
+                // T-PRL P4 (BR-PRL-036): the application netted (-A) takes from the debit of the payment line on the same role and
+                // dimensions, so the benefit's provision is debited S - A and the net on SALARIES_PAYABLE is S - A.
+                val role = if (kind == RunKind.BONO14) "PROVISION_BONO14" else "PROVISION_AGUINALDO"
+                add(Key(role, false, sum.branchId, sum.costCentreId, sum.businessLineId, sum.projectId), sum.amount)
+            }
             DEBIT_ROLE[sum.concept]?.let { role ->
                 add(Key(role, false, sum.branchId, sum.costCentreId, sum.businessLineId, sum.projectId), sum.amount)
             }

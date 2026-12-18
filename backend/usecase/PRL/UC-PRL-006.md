@@ -4,6 +4,8 @@
 
 **Description:** Slice 20a. A merge patch of `employeeCode`, `scheme`, `frequency` (from T-PRL P2 also `MENSUAL_ANTICIPO`, only with the scheme `SALARIO_FIJO`; BR-PRL-021), `position`, `hireDate`, `workCentre`, `activity`, `igssNumber`, `restWeekday`, `branchId`, `costCentreId`, `businessLineId`, `projectId` (`null` clears an optional one), `paymentMethod` (`TRANSFERENCIA` or `CHEQUE`, never `null`; T-PRL P1, R-40, built 2026-12-14: a change applies to the next payment, which reads the method then, and marks the employee changed on the next run, BR-PRL-020) at the version read, only while the file is `ACTIVO`. The salary changes by UC-PRL-007, the end by UC-PRL-009. A change of the work centre or the activity is checked against the salary in force today: below the new minimum it is refused (BR-PRL-020). A `hireDate` after the first salary's `validFrom` is refused (no salary before the hire). From 20d a change marks the employee "changed since the last approved run" on the next run (BR-PRL-020).
 
+**Revision, T-PRL P4 (N-44; built 2026-12-15).** The merge patch also takes `address` (1 to 200 characters), `phone` (1 to 30), `department` and `section` (1 to 80 each: texts, not dimensions, provisional), `licenceNumber` (1 to 30), `birthDate` (an ISO date from 1900-01-01 and before `hireDate`), `gender` (1 to 20 characters) and `nationality` (1 to 60); each a trimmed one-line text with no control character, and each optional: absent or `null` leaves it empty (`null` clears one; the file's other fields are untouched). A `hireDate` that would be on or before the file's `birthDate`, or a `birthDate` on or after the `hireDate`, answers `OUT_OF_RANGE` on the field. Changing only these fields leaves the file's salary and minimum-wage checks alone (BR-PRL-020).
+
 | Field | Value |
 |---|---|
 | Primary Actor | Human resources (`payroll.employee`) |
@@ -18,6 +20,8 @@
 **Implementation Status:** Implemented in slice 20a; T-PRL P1 (2026-12-14) added `paymentMethod` (the patch, the file's shape and the audit before and after; the file's `updated_at` marks the employee changed on the next run). `LabourFileService`; TC-PRL-006-06. Web built (T-PRL P1 stage 3, 2026-12-15): the same select in the edit dialog, sent as a changed field only.
 
 **Implementation Status (T-PRL P2):** The frequency `MENSUAL_ANTICIPO`: backend built 2026-12-14 (web built 2026-12-15, T-PRL P2 stage 3, the edit dialog as UC-PRL-003's; TC-PRL-003-09); `NOT_ALLOWED_VALUE` on `frequency` for a `TURNOS` file, on `scheme` when only the scheme was asked to become `TURNOS`; TC-PRL-006-07. A change of frequency applies to the next run; a file already advanced in a month keeps its live advance, which its settlement still nets (BR-PRL-021).
+
+**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run): the extra fields (TC-PRL-006-08 in `LabourFileApiTest`, tests written, not run).
 
 **Prototype:** None (the demo saves nothing).
 
@@ -96,5 +100,6 @@
 | TC-PRL-006-05 | A guard's post keeps the file (20b) | A `TURNOS` file with an open post from 2026-03-01 | `hireDate` 2026-03-15; `scheme` `SALARIO_FIJO`; then the same as direct SQL, a `BAJA` with the post open, and an overlapping assignment | `400` twice; the database refuses each | `hireDate` `OUT_OF_RANGE`, `scheme` `NOT_ALLOWED_VALUE`; `23514` from the guards | api |
 | TC-PRL-006-06 | The payment method (T-PRL P1) | An active file | `paymentMethod` `CHEQUE`; `null`; `OTRO` | `200`, `400`, `400` | `version` up once, one `audit_event` with before and after; `REQUIRED`; `NOT_ALLOWED_VALUE` | api |
 | TC-PRL-006-07 | The frequency `MENSUAL_ANTICIPO` (T-PRL P2) | A `SALARIO_FIJO` file; a `TURNOS` file | `frequency` `MENSUAL_ANTICIPO` on each; then `scheme` `TURNOS` on the first | `200`, `400`, `400` | `version` up once and one `audit_event` with before and after; `NOT_ALLOWED_VALUE` on `frequency`, then on `scheme` | api |
+| TC-PRL-006-08 | The extra fields (T-PRL P4) | An active file | Patch `address`, `birthDate`; patch `address` to `null`; patch `hireDate` to a date on or before the `birthDate`; patch `licenceNumber` with 31 characters | `200`, `200`, `400`, `400` | The values answered by the file (UC-PRL-005); `null` clears; `OUT_OF_RANGE` on `hireDate`; `TOO_LONG`; one `audit_event` with before and after; the version up once each | api |
 
 ---

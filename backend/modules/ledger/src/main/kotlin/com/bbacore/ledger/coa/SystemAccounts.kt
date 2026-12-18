@@ -228,11 +228,18 @@ internal enum class SystemRole {
     /**
      * What a payroll advance's payment debits (the fortnight advance of a `MENSUAL_ANTICIPO` file) and its month's settlement credits back
      * (BR-PRL-021, BR-PRL-031, T-PRL P2; the user's decision D-1: a new provisional account 112040113 "Anticipos de nómina", under 1120401,
-     * because V41's 112040105 already holds `ADVANCES` and an account has one role). The roles `PAYROLL_COMMISSIONS`, `EMPLOYEE_LOANS` and
-     * `ASSOCIATION_FEES_PAYABLE` are admitted by the database (V20261214000000) and join this list with slice P3; a company's row of one
-     * of them is not shown until then.
+     * because V41's 112040105 already holds `ADVANCES` and an account has one role).
      */
     PAYROLL_ADVANCES,
+
+    /** What a payroll run debits with the commissions it pays (BR-PRL-043, BR-PRL-031, T-PRL P3; admitted by V20261214000000). */
+    PAYROLL_COMMISSIONS,
+
+    /** What a payroll run credits with the loans' instalments it deducts (BR-PRL-046, BR-PRL-031, T-PRL P3; admitted by V20261214000000). */
+    EMPLOYEE_LOANS,
+
+    /** What a payroll run credits with the association fees it deducts (BR-PRL-046, BR-PRL-031, T-PRL P3; admitted by V20261214000000). */
+    ASSOCIATION_FEES_PAYABLE,
 }
 
 /** The account a role names, as the list shows it. */

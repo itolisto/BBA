@@ -71,6 +71,7 @@ internal class AttendanceService(
     private val calendar: LegalCalendar,
     private val audit: AuditWriter,
     private val clock: Clock,
+    private val vacation: VacationDays,
 ) {
     private class FileRow(
         val id: UUID,
@@ -640,10 +641,24 @@ internal class AttendanceService(
             !paysIn(file, period) -> errors += FieldError(EMPLOYEE_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
         }
         val days = ChronoUnit.DAYS.between(period.startDate, period.endDate) + 1
+        // BR-PRL-049 (T-PRL P4): the vacation days of the request against what the file has accrued by the period's end, read once.
+        val vacationLeft =
+            if (file != null && items.any { it.kind == NoveltyKind.VACACION_DIAS && it.quantity > 0 }) {
+                vacation.available(file.id, file.hireDate, file.terminationDate, period.endDate, period.id)
+            } else {
+                null
+            }
         items.forEachIndexed { index, item ->
             val max = if (item.kind.days) days * THOUSANDTHS else days * MAX_HOURS
             if (item.quantity !in 0..max) {
                 errors += FieldError("items[$index].quantity", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0, "max" to max))
+            } else if (item.kind == NoveltyKind.VACACION_DIAS && vacationLeft != null && item.quantity > vacationLeft) {
+                errors +=
+                    FieldError(
+                        "items[$index].quantity",
+                        FieldErrorCode.OUT_OF_RANGE,
+                        mapOf("maximum" to minOf(max, maxOf(0L, vacationLeft))),
+                    )
             }
             if (item.quantity > 0 && item.reason == null) errors += FieldError("items[$index].reason", FieldErrorCode.REQUIRED)
         }

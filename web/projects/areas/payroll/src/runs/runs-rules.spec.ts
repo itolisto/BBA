@@ -33,7 +33,13 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
   });
 
   it('puts each concept on its side of the pay slip (BR-PRL-026)', () => {
-    expect(['SALARIO', 'AUSENCIA', 'AJUSTE', 'BONIFICACION'].map(sideOf)).toEqual(['earning', 'earning', 'earning', 'earning']);
+    expect(['SALARIO', 'AUSENCIA', 'AJUSTE', 'BONIFICACION', 'APLICACION_NETEADA'].map(sideOf)).toEqual([
+      'earning',
+      'earning',
+      'earning',
+      'earning',
+      'earning'
+    ]);
     expect(['IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO'].map(sideOf)).toEqual(['deduction', 'deduction', 'deduction']);
     expect(['IGSS_PATRONAL', 'INTECAP', 'IRTRA'].map(sideOf)).toEqual(['employer', 'employer', 'employer']);
     expect(['PROVISION_AGUINALDO', 'PROVISION_VACATION'].map(sideOf)).toEqual(['provision', 'provision']);
@@ -130,6 +136,11 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
   it('sorts the advance and its deduction on their sides of the pay slip', () => {
     expect(sideOf('ANTICIPO')).toBe('earning');
     expect(sideOf('ANTICIPO_APLICADO')).toBe('deduction');
+  });
+
+  it('sorts the standing concepts, the loan and the fee on their sides of the pay slip (T-PRL P3)', () => {
+    for (const concept of ['COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD']) expect(sideOf(concept)).toBe('earning');
+    for (const concept of ['PRESTAMO_ABONO', 'CUOTA_ASOCIACION']) expect(sideOf(concept)).toBe('deduction');
   });
 
   it("pays an advance whole by transfer, whatever the file's method", () => {

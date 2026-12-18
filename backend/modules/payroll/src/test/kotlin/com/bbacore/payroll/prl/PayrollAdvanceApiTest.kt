@@ -166,9 +166,10 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
             file: String,
             from: String,
             salary: Long,
-        ) = hr
-            .post("$files/$file/salaries", """{"validFrom":"$from","monthlySalary":$salary,"reason":"Ajuste"}""", ifMatch(file))
-            .andExpect(status().isCreated)
+        ) = owner(
+            "INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, valid_from, monthly_salary, kind, reason) VALUES " +
+                "('${UUID.randomUUID()}', '$tenant', '$file', '$from', $salary, 'CAMBIO', 'Ajuste')",
+        )
 
         fun open(
             kind: String,
@@ -568,6 +569,66 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
                         it.getLong(2)
                 }.single()
         assertEquals(sides.first, sides.second)
+    }
+
+    @Test
+    fun `TC-PRL-033-06 the salary book counts an advance once across the advance run and its settlement`() {
+        val c = Company()
+        c.file("AD-1", salary = 500_000)
+        c.paidAdvance()
+        val settlement = c.prepare(c.month()).andExpect(status().isCreated).read<String>("$.id")
+        c.approve(settlement)
+        c.close(settlement).andExpect(status().isOk)
+        val body =
+            c.hr
+                .get("/api/v1/payroll/reports/salary-book?year=2026")
+                .andExpect(status().isOk)
+                .andReturn()
+                .response.contentAsString
+        val employee = "$.employees[?(@.employeeCode == 'AD-1')]"
+
+        fun long(path: String): Long {
+            // A filter answers a list, and an index after it may answer the bare value.
+            var value: Any = JsonPath.read<Any>(body, path)
+            while (value is List<*>) value = value.single() as Any
+            return (value as Number).toLong()
+        }
+
+        fun run(
+            kind: String,
+            field: String,
+        ) = long("$employee.rows[?(@.runKind == '$kind')].figures.$field")
+        // The advance run: its one line is the advance, in neither gross nor deductions; its net is what was paid.
+        assertEquals(250_000L, run("ANTICIPO", "advance"))
+        assertEquals(0L, run("ANTICIPO", "gross"))
+        assertEquals(0L, run("ANTICIPO", "deductions"))
+        assertEquals(250_000L, run("ANTICIPO", "net"))
+        // The settlement: the whole month's earnings, the advance netted outside deductions; its net is the run line's own.
+        assertEquals(250_000L, run("ORDINARIA", "advanceApplied"))
+        assertEquals(525_000L, run("ORDINARIA", "gross"), "the salary and the Q250 bonus, with no advance")
+        assertEquals(
+            c.concepts(settlement, "AD-1").getValue("IGSS_LABORAL") + (c.concepts(settlement, "AD-1")["ISR"] ?: 0L),
+            run("ORDINARIA", "deductions"),
+        )
+        val runBody =
+            c.hr
+                .get("$runs/$settlement")
+                .andReturn()
+                .response.contentAsString
+        assertEquals(
+            JsonPath.read<List<Number>>(runBody, "$.employees[?(@.employeeCode == 'AD-1')].net").single().toLong(),
+            run("ORDINARIA", "net"),
+            "per-run net is the run line's net",
+        )
+        // The totals count the month once: the earnings are the month's (no advance in gross), and the net is the month's net.
+        val november = "$employee.months[10]"
+        assertEquals(long("$november.totalIncome"), long("$employee.totals.gross"))
+        assertEquals(long("$november.totalDeductions"), long("$employee.totals.deductions"))
+        assertEquals(long("$november.net"), long("$employee.totals.net"))
+        assertEquals(long("$november.balance"), run("ORDINARIA", "net"))
+        assertEquals(long("$november.advance"), run("ANTICIPO", "net"))
+        assertEquals(long("$employee.totals.net"), long("$.totals.net"))
+        assertEquals(long("$employee.totals.gross"), long("$.totals.gross"))
     }
 
     @Test

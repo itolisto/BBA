@@ -73,6 +73,9 @@ test.describe('UC-AUTH-001 Sign in', () => {
       // T-PRL P1 (UC-PRL-048, UC-PRL-049, UC-PRL-050): "Autorizaciones", in Nómina, and "Lotes de nómina", in Tesorería through `MenuEntry.group`.
       'payroll-approvals',
       'payroll-batches',
+      // T-PRL P4: "Libro de salarios" and "Partidas contables" (a filtered journal link), in Nómina, in place of their "Próximamente".
+      'salary-book',
+      'payroll-entries',
       'purchase-orders',
       // 16c (UC-PUR-020): "Importaciones", in place of its "Próximamente"; the rail's id is `imports`.
       'imports',

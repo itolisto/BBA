@@ -408,6 +408,20 @@
       "cash_flow_setting": {
         "update": "Reserva mínima de caja modificada"
       },
+      "payroll_benefit_opening": {
+        "create": "Saldo de apertura de prestación registrado",
+        "approve": "Saldo de apertura de prestación aprobado",
+        "reject": "Saldo de apertura de prestación rechazado"
+      },
+      "payroll_benefit_application": {
+        "create": "Aplicación de prestación solicitada",
+        "approve": "Aplicación de prestación aprobada",
+        "reject": "Aplicación de prestación rechazada",
+        "pay": "Aplicación de prestación pagada",
+        "void": "Pago de aplicación de prestación anulado",
+        "net": "Aplicación de prestación neteada en una planilla",
+        "release": "Aplicación de prestación liberada de una planilla"
+      },
       "payroll_contribution": {
         "create": "Cuotas de nómina pagadas",
         "void": "Pago de cuotas de nómina anulado"
@@ -436,6 +450,16 @@
         "submit": "Matriz de cuotas enviada a aprobación",
         "approve": "Matriz de cuotas aprobada",
         "reject": "Matriz de cuotas rechazada"
+      },
+      "payroll_pay_change": {
+        "propose": "Cambio de pago propuesto",
+        "approve": "Cambio de pago aprobado",
+        "reject": "Cambio de pago rechazado"
+      },
+      "payroll_staff_document": {
+        "record": "Documento de personal registrado",
+        "approve": "Documento de personal aprobado",
+        "reject": "Documento de personal rechazado"
       }
     },
     "entity": {
@@ -512,12 +536,16 @@
       "cash_flow_commitment": "Compromiso de flujo de caja",
       "cash_flow_expected_date": "Fecha esperada de cobro o pago",
       "cash_flow_setting": "Configuración del flujo de caja",
+      "payroll_benefit_opening": "Saldo de apertura de prestación",
+      "payroll_benefit_application": "Aplicación de prestación",
       "payroll_contribution_payment": "Pago de cuotas de nómina",
       "payroll_payment": "Pago de planilla",
       "company_export": "Respaldo de datos",
+      "store_credit_matrix": "Matriz de cuotas de crédito de tienda",
+      "payroll_pay_change": "Cambio de pago",
+      "payroll_staff_document": "Documento de personal",
       "sale_store_credit": "Plan de crédito de tienda de una factura",
-      "store_credit_batch": "Planilla de crédito de tienda",
-      "store_credit_matrix": "Matriz de cuotas de crédito de tienda"
+      "store_credit_batch": "Planilla de crédito de tienda"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -592,7 +620,10 @@
         "ISO_PAYABLE": "Cuenta del sistema: ISO por pagar",
         "VAT_SPECIAL_WITHHELD": "Cuenta del sistema: IVA facturas especiales",
         "ADVANCES": "Cuenta del sistema: Anticipos",
-        "SUPPLIER_DEBIT_BALANCES": "Cuenta del sistema: Saldos a favor con proveedores"
+        "SUPPLIER_DEBIT_BALANCES": "Cuenta del sistema: Saldos a favor con proveedores",
+        "PAYROLL_COMMISSIONS": "Cuenta del sistema: Comisiones (gasto)",
+        "EMPLOYEE_LOANS": "Cuenta del sistema: Préstamos a empleados",
+        "ASSOCIATION_FEES_PAYABLE": "Cuenta del sistema: Cuotas de asociación por pagar"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",

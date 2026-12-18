@@ -4,6 +4,8 @@
 
 **Description:** Slice 20g. `month` required: per employee, IGSS number, the base and the worker's and employer's shares of the month's approved runs; `Accept: text/csv` for the filing (its layout a client point).
 
+**Revision, T-PRL P4 (N-44; built 2026-12-15).** The answer and the CSV's header also carry the company's `employerIgssNumber` from the payroll settings (UC-PRL-041), `null` while unset: the filing names its employer.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Payroll reader (`payroll.read`) |
@@ -14,6 +16,8 @@
 **Postconditions (Success):** Nothing changes.
 
 **Rules:** BR-TAX-017
+
+**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run): `employerIgssNumber` in the answer and the CSV (TC-PRL-034-03 in `PayrollContributionApiTest`, tests written, not run).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -42,5 +46,6 @@
 |---|---|---|---|---|---|---|
 | TC-PRL-034-01 | The month | Two approved runs of the month | GET | `200` | The totals equal the runs' | api |
 | TC-PRL-034-02 | On screen | No approved run | Pick "Planilla del IGSS" | The empty state and the CSV button | | e2e |
+| TC-PRL-034-03 | The employer's number (T-PRL P4) | The number set in the settings; another company with none | GET; CSV | `200` | `employerIgssNumber` in the answer and in the CSV's header; `null` for the other company | api |
 
 ---

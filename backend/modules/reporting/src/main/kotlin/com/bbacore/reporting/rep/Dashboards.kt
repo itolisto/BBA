@@ -77,6 +77,7 @@ internal object RepCodes {
     const val PAYROLL_CLOSE = "payroll.close"
     const val PAYROLL_PAY = "payroll.pay"
     const val PAYROLL_REVIEW = "payroll.review"
+    const val PAYROLL_CHANGE_APPROVE = "payroll_change.approve"
     const val STOCK_ADJUSTMENT_READ = "stock_adjustment.read"
     const val STOCK_ADJUSTMENT_APPROVE = "stock_adjustment.approve"
     const val JOURNAL_READ = "journal.read"
@@ -161,6 +162,9 @@ internal enum class Part(
 
     /** Slice 20d (BR-PRL-030): the payroll runs another holder of `payroll.approve` than their preparer and validator decides. */
     PAYROLL_RUN_APPROVAL(setOf(RepCodes.PAYROLL_APPROVE, RepCodes.PAYROLL_READ)),
+
+    /** T-PRL P3 (BR-PRL-042, BR-PRL-047): the pay changes and the staff documents another holder of `payroll_change.approve` decides. */
+    PAYROLL_CHANGE_APPROVAL(setOf(RepCodes.PAYROLL_CHANGE_APPROVE, RepCodes.PAYROLL_READ)),
 
     /** T-PRL P1 (UC-PRL-049): the approved payroll runs the person neither prepared nor approved closes, for a holder of `payroll.close`. */
     PAYROLL_RUN_TO_CLOSE(setOf(RepCodes.PAYROLL_CLOSE, RepCodes.PAYROLL_READ)),

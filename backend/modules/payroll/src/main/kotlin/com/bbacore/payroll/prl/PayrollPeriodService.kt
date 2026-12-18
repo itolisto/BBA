@@ -40,6 +40,7 @@ internal class PayrollPeriodService(
     private val audit: AuditWriter,
     private val clock: Clock,
     private val holds: ObjectProvider<AttendanceHolds>,
+    private val documents: StaffDocumentService,
 ) {
     /** A period as stored, with its contributors. */
     internal class Stored(
@@ -345,8 +346,27 @@ internal class PayrollPeriodService(
             contributed = session.userId in stored.contributors,
             attendanceRows = counts?.rows ?: 0,
             novelties = counts?.novelties ?: 0,
+            documentDays = documentDaysOf(stored),
             version = stored.version,
         )
+
+    /** UC-PRL-015 (T-PRL P3): the approved absence documents' days inside the period, by employee, in the order of their codes. */
+    private fun documentDaysOf(stored: Stored): List<PeriodDocumentDays> {
+        val rows = documents.approvedDays(stored.startDate, stored.endDate)
+        if (rows.isEmpty()) return emptyList()
+        val codes =
+            jdbc
+                .sql("SELECT id, employee_code FROM payroll_employee WHERE tenant_id = :tenant AND id = ANY(:ids)")
+                .param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *rows.map { it.fileId }.distinct().toTypedArray()))
+                .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("employee_code") }
+                .list()
+                .toMap()
+        return rows
+            .groupBy { it.fileId }
+            .map { (fileId, own) -> PeriodDocumentDays(fileId, codes.getValue(fileId), own.sumOf { it.days }, own.map { it.documentId }) }
+            .sortedBy { it.employeeCode }
+    }
 
     /** UC-PRL-010, UC-PRL-012: one of [codes], else 403 naming the first. */
     fun mayRead(

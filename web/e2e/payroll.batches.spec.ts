@@ -1,7 +1,21 @@
 import { type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
 import { choose } from './support/inventory';
-import { type RunJson, closedRun, readRun, undoRun, validatedPeriod } from './support/payroll';
+import {
+  type RunJson,
+  approveApplication,
+  approveOpening,
+  closedRun,
+  createEmployee,
+  freshEmployeeCode,
+  openFile,
+  readRun,
+  recordOpening,
+  requestApplication,
+  retire,
+  undoRun,
+  validatedPeriod
+} from './support/payroll';
 import { USERS } from './support/session';
 import { personPage } from './support/suppliers';
 
@@ -102,6 +116,32 @@ test.describe.serial('UC-PRL-050 Lotes de nómina', () => {
     await expect(treasury).toHaveURL(new RegExp(`/nomina/planillas/${waiting.id}$`));
     await expect(treasury.getByTestId('pay-run')).toBeVisible();
     expect((await readRun(treasury, waiting.id)).status).toBe('CERRADA');
+  });
+
+  test('TC-PRL-068-04 an authorised application waits in the queue for treasury, which pays it and cannot when it approved it (TC-PRL-071-11)', async ({
+    browser
+  }) => {
+    const { hr, finance, treasury } = people;
+    const employeeId = await createEmployee(hr, `Colaborador e2e ${Date.now()}`);
+    let fileId: string | null = null;
+    try {
+      const file = await openFile(hr, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
+      fileId = file.id;
+      await approveOpening(finance, await recordOpening(hr, file.id, { benefit: 'BONO14', cycleStart: '2026-07-01', amount: 200000 }));
+      const application = await requestApplication(hr, file.id, { benefit: 'BONO14', amount: 50000, date: today() });
+      await approveApplication(finance, application);
+
+      // The queue lists it for whoever reads payroll; only treasury, who holds `payroll.pay`, sees "Pagar".
+      await finance.goto('/nomina/lotes');
+      const asked = finance.getByTestId('queue-row').filter({ hasText: file.employeeCode });
+      await expect(asked).toHaveCount(1);
+      await expect(asked.getByTestId('queue-amount')).toHaveText('500.00');
+      await expect(asked.getByTestId('pay-application')).toHaveCount(0);
+      await treasury.goto('/nomina/lotes');
+      await expect(treasury.getByTestId('queue-row').filter({ hasText: file.employeeCode }).getByTestId('pay-application')).toBeVisible();
+    } finally {
+      await retire(browser, hr, fileId, employeeId);
+    }
   });
 
   test('TC-PRL-050-08 a reader of payroll without payment sees the batches, a user with neither does not', async ({ browser }) => {

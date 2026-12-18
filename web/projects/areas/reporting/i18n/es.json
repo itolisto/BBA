@@ -399,6 +399,7 @@
         "PAYROLL_NOVELTIES_TO_VALIDATE": "Períodos de nómina con novedades por validar",
         "PAYROLL_RUN_REVIEW": "Planillas por revisar",
         "PAYROLL_RUN_APPROVAL": "Planillas por autorizar",
+        "PAYROLL_CHANGE_APPROVAL": "Cambios de pago por aprobar",
         "PAYROLL_RUN_TO_CLOSE": "Planillas por cerrar",
         "PAYROLL_RUN_TO_PAY": "Planillas por pagar",
         "CASH_CLOSE_REVIEW": "Cierres de caja por revisar",
@@ -528,7 +529,8 @@
         "SALE_NOTE": "Notas de crédito de venta por aprobar",
         "IMPORT_CLOSE": "Cierres de importación por aprobar",
         "STORE_CREDIT_MATRIX": "Matrices de cuotas por aprobar",
-        "PAYROLL": "Planillas por revisar y autorizar"
+        "PAYROLL": "Planillas por revisar y autorizar",
+        "PAYROLL_CHANGE": "Cambios de pago por aprobar"
       },
       "openedSince": "La más antigua desde el {{date}}",
       "reopenUntil": "Reabierto hasta el {{date}}",

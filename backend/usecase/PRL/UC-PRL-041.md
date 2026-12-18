@@ -2,7 +2,9 @@
 
 **Goal:** Human resources set the company's hour divisor and default frequency.
 
-**Description:** Slice 20a (split from the list's UC-PRL-001: one endpoint per use case). A whole replacement of the settings at the version read; the first change creates the company's row (`If-Match: "0"`). A change applies to the runs computed after it (20d); it never touches a run computed before. **From T-PRL P2 (R-45; designed 2026-12-14, not built) the body no longer holds the four provision rates**: the provisions are V270's exact fractions (BR-PRL-029), the rates' columns stay in the table unread, and a body that sends one answers `UNKNOWN_FIELD`; the `defaultFrequency` stays `QUINCENAL` or `MENSUAL` (a file is given `MENSUAL_ANTICIPO` by its own file, UC-PRL-003).
+**Description:** Slice 20a (split from the list's UC-PRL-001: one endpoint per use case). A whole replacement of the settings at the version read; the first change creates the company's row (`If-Match: "0"`). A change applies to the runs computed after it (20d); it never touches a run computed before. **From T-PRL P2 (R-45; built 2026-12-14) the body no longer holds the four provision rates**: the provisions are V270's exact fractions (BR-PRL-029), the rates' columns stay in the table unread, and a body that sends one answers `UNKNOWN_FIELD`; the `defaultFrequency` stays `QUINCENAL` or `MENSUAL` (a file is given `MENSUAL_ANTICIPO` by its own file, UC-PRL-003).
+
+**Revision, T-PRL P4 (N-44; built 2026-12-15).** The body also takes `employerIgssNumber`: the company's employer number at IGSS, digits only, 1 to 20, or `null` to clear it (a text that is not 1 to 20 digits answers `INVALID_FORMAT`, above 20 characters `TOO_LONG`); absent is `null`, as the whole body replaces the settings. It sits in the settings and not on the file, because the company has one (provisional); read with `payroll.read` (UC-PRL-001) and printed by UC-PRL-034 and UC-PRL-033. The audit event `payroll_settings.update` carries the old and new number.
 
 | Field | Value |
 |---|---|
@@ -16,6 +18,8 @@
 **Rules:** BR-PRL-025, BR-PRL-029 (the rates leave, P2)
 
 **Implementation Status (T-PRL P2):** The rates leave the body: backend built 2026-12-14 (web built 2026-12-15, stage 3: the dialog and the page show the divisor and the default frequency, which offers `QUINCENAL` and `MENSUAL` only; TC-PRL-041-05). A body with a `*Bp` field answers `UNKNOWN_FIELD` for it, with every other field error; the default frequency takes `QUINCENAL` or `MENSUAL` only (`MENSUAL_ANTICIPO` is a file's). `PayrollSettingsController`; TC-PRL-041-02.
+
+**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run): `employerIgssNumber` (`PayrollSettings.kt`, the migration `prl_benefit_accounts`; TC-PRL-041-06 in `PayrollSettingsApiTest`, tests written, not run).
 
 **Prototype:** None.
 
@@ -53,7 +57,7 @@
 `PUT /api/v1/payroll/settings`: synchronous. **`If-Match` required** (`"0"` while the company has no row).
 
 ```json
-{ "hourDivisor": 240, "defaultFrequency": "QUINCENAL" }
+{ "hourDivisor": 240, "defaultFrequency": "QUINCENAL", "employerIgssNumber": "1234567" }
 ```
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
@@ -67,5 +71,6 @@
 | TC-PRL-041-03 | Stale version and no permission | The row at `version` 2 | PUT at `"1"`; PUT by `payroll.read` alone | `412`, `403` | `params.current` 2 | api |
 | TC-PRL-041-04 | Changed on screen | Human resources signed in | "Reglas Guatemala", "Editar política", the divisor, "Guardar" | The new divisor shown | | e2e |
 | TC-PRL-041-05 | The rates left, on screen (T-PRL P2) | Human resources signed in | "Reglas Guatemala", "Editar política" | The divisor and the default frequency only, which offers `QUINCENAL` and `MENSUAL`; a PUT with `aguinaldoBp` is refused | `UNKNOWN_FIELD` | e2e |
+| TC-PRL-041-06 | The employer's IGSS number (T-PRL P4) | A company with settings | PUT with `employerIgssNumber` `1234567`; with `12A4`; with 21 digits; with `null` | `200`, `400`, `400`, `200` | The number stored and audited with before and after; `INVALID_FORMAT`, `TOO_LONG`; `null` clears it | api |
 
 ---

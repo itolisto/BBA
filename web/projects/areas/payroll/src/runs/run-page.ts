@@ -27,6 +27,7 @@ import {
 import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { employeesText } from '../changes/changes-rules';
 import { PayRunDialog } from './pay-dialog';
 import {
   RUN_STATUS_TONE,
@@ -662,6 +663,8 @@ export class PayrollRunPage {
         params: { number: run.number },
         confirmLabel: 'payroll.runs.submit.confirm',
         icon: 'send',
+        // PRL_CHANGES_PENDING (UC-PRL-021 E5) names the files whose pay change or staff document is still pending (a list of codes).
+        errorParams: (error) => ({ ...error.params, employees: employeesText(error.params['employees']) }),
         action: () => this.api.submitPayrollRun({ path: { id: run.id }, header: this.headers(run) })
       })
       .subscribe((done) => {

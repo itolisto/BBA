@@ -1,14 +1,21 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
 import {
-  addSalary,
+  applicationsOf,
+  approveApplication,
+  approveChange,
+  approveOpening,
   createEmployee,
   createVerifiedEmployee,
   fileByCode,
   freshEmployeeCode,
   openFile,
   openedPeriod,
+  payApplication,
+  proposeChange,
   readRun,
+  recordOpening,
+  requestApplication,
   retire,
   runStep,
   setPaymentMethod,
@@ -140,6 +147,54 @@ test.describe('UC-PRL-017 Prepare an aguinaldo or Bono 14 run (slice 20h, BR-PRL
       await operations.context().close();
     }
   });
+
+  test('TC-PRL-017-26 an aguinaldo run nets the paid cash application as a negative line (T-PRL P4, BR-PRL-050)', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Administrador aguinaldo e2e ${Date.now()}`);
+    let fileId: string | null = null;
+    const operations = await personPage(browser, USERS.operations);
+    const finance = await personPage(browser, USERS.finance);
+    const treasury = await personPage(browser, USERS.treasury);
+    try {
+      // Hired before the cycle of the November 2026 aguinaldo (1 December 2025 to 30 November 2026).
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
+      fileId = file.id;
+      await approveOpening(finance, await recordOpening(page, file.id, { benefit: 'AGUINALDO', cycleStart: '2025-12-01', amount: 300000 }));
+      const today = new Date(Date.now() - 6 * 3_600_000).toISOString().slice(0, 10);
+      // The application is dated inside that cycle (a date after it would open the next cycle, with no balance); it is paid today.
+      const application = await requestApplication(page, file.id, { benefit: 'AGUINALDO', amount: 100000, date: '2026-11-20' });
+      await payApplication(treasury, await approveApplication(finance, application), today);
+      expect((await applicationsOf(page, file.id))[0].status).toBe('PAGADA');
+
+      const period = await openPeriod(page, BENEFIT_MONTH);
+      await validate(operations, period.id);
+      await page.goto('/nomina/planillas');
+      await page.getByTestId('prepare-run').click();
+      const dialog = page.getByRole('dialog');
+      await choose(page, dialog.getByTestId('run-kind'), 'Aguinaldo');
+      await choosePeriod(page, dialog, BENEFIT_MONTH);
+      await dialog.getByTestId('save-run').click();
+      await expect(page).toHaveURL(/\/nomina\/planillas\/[0-9a-f-]{36}$/);
+
+      // The paid application is a negative earning line of the employee's gross: the cash already given is not paid twice.
+      await page.locator(`tr[data-testid="run-employee"][data-code="${file.employeeCode}"]`).getByTestId('toggle-lines').click();
+      const netted = page.locator('tr[data-concept="APLICACION_NETEADA"]');
+      await expect(netted).toContainText('Aplicación neteada');
+      await expect(netted).toContainText('1,000.00');
+
+      await page.getByTestId('discard-run').click();
+      await confirmDialog(page, 'Descartar');
+      await expect(page.getByTestId('run-status')).toContainText('Descartada');
+    } finally {
+      await retire(browser, page, fileId, employeeId);
+      await treasury.context().close();
+      await finance.context().close();
+      await operations.context().close();
+    }
+  });
 });
 
 test.describe('UC-PRL-023 Return a run', () => {
@@ -181,6 +236,51 @@ test.describe('UC-PRL-023 Return a run', () => {
       await retire(browser, page, fileId, employeeId);
       await operations.context().close();
       await accountant.context().close();
+    }
+  });
+});
+
+test.describe('UC-PRL-021 Submit a run (T-PRL P3)', () => {
+  test('TC-PRL-021-05 a run is not sent while a pay change of its file is pending, and is once it is decided', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Administrador planilla pendiente e2e ${Date.now()}`);
+    let fileId: string | null = null;
+    let runId = '';
+    const operations = await personPage(browser, USERS.operations);
+    const accountant = await personPage(browser, USERS.contador);
+    const finance = await personPage(browser, USERS.finance);
+    try {
+      const code = freshEmployeeCode();
+      fileId = (await openFile(page, employeeId, code)).id;
+      await validatedPeriod({ hr: page, operations }, DISCARD_MONTH);
+      // A commission dated in the run's month, proposed and not decided: the run would pay the previous value (BR-PRL-042).
+      const change = await proposeChange(page, fileId, { kind: 'COMISION', amount: 150_000, effectiveFrom: '2026-09-01' });
+      runId = await prepareOnScreen(page, DISCARD_MONTH);
+      await page.getByTestId('submit-run').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Enviar', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toContainText('pendientes de aprobar');
+      await expect(dialog.getByRole('alert')).toContainText(code);
+      await dialog.getByRole('button', { name: 'Cancelar' }).click();
+      await expect(page.getByTestId('run-status')).toContainText('Borrador');
+
+      // Once another person decides it, the run goes to review.
+      await approveChange(finance, change);
+      await page.getByTestId('submit-run').click();
+      await confirmDialog(page, 'Enviar');
+      await expect(page.getByTestId('run-status')).toContainText('En revisión');
+    } finally {
+      try {
+        if (runId) await undoRun({ hr: page, contador: accountant, finance }, runId);
+      } finally {
+        await retire(browser, page, fileId, employeeId);
+        await operations.context().close();
+        await accountant.context().close();
+        await finance.context().close();
+      }
     }
   });
 });
@@ -466,15 +566,16 @@ test.describe.serial('UC-PRL-017, UC-PRL-026, UC-PRL-029, UC-PRL-050 The fortnig
     await expect(paid.getByTestId('batch-entry')).toContainText('EG-');
   });
 
-  test('TC-PRL-017-20 a settlement whose net would be negative is refused, naming the file', async () => {
-    // The month is paid at the salary of its end: lowered to the minimum after the advance, the Q5,000.00 netted exceeds the pay.
-    await addSalary(people.hr, fileId, '2026-03-20', 400228);
+  // T-PRL P3 (BR-PRL-042): the case needs a pay change dated in the advance's month after the advance has passed `BORRADOR`, and a
+  // change dated in a month with a run past `BORRADOR` takes effect from the next month (UC-PRL-051 A2), so the settlement of March
+  // can no longer be made to read a lower salary or a fee from the screen. The refusal itself, with the files named, is the API's
+  // TC-PRL-017-20 (`PRL_NET_NEGATIVE`, backend tests); the stage's report says so.
+  test.fixme('TC-PRL-017-20 a settlement whose net would be negative is refused, naming the file', async () => {
     const dialog = await openSettlementDialog();
     await dialog.getByTestId('save-run').click();
     await expect(dialog.getByTestId('prepare-run-error')).toContainText('El líquido sería negativo');
     await expect(dialog.getByTestId('prepare-run-error')).toContainText(fileCode);
     await dialog.getByRole('button', { name: 'Cancelar' }).click();
-    await addSalary(people.hr, fileId, '2026-03-25', 1_000_000);
   });
 
   test('TC-PRL-017-18 the settlement nets the advance and provisions at the exact fractions', async () => {

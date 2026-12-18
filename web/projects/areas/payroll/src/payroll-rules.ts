@@ -38,6 +38,22 @@ export const LIMITS = {
   maxDivisor: 744
 } as const;
 
+/** The longest each of the file's extra texts may be (UC-PRL-003, T-PRL P4); each is optional and one line. */
+export const EXTRA_LIMITS = {
+  address: 200,
+  phone: 30,
+  department: 80,
+  section: 80,
+  licenceNumber: 30,
+  gender: 20,
+  nationality: 60
+} as const;
+/** The earliest birth date the API takes (UC-PRL-003). */
+export const EARLIEST_BIRTH = '1900-01-01';
+
+/** `^[0-9]{1,20}$` also shapes the employer's number at IGSS (UC-PRL-041, T-PRL P4). */
+export const EMPLOYER_IGSS_MAX = 20;
+
 /** `^[0-9]{1,20}$`, the IGSS number's shape (UC-PRL-003 E2). */
 export const IGSS_PATTERN = /^[0-9]{1,20}$/;
 
@@ -87,7 +103,15 @@ export const FILE_FIELDS = [
   'branchId',
   'costCentreId',
   'businessLineId',
-  'projectId'
+  'projectId',
+  'address',
+  'phone',
+  'department',
+  'section',
+  'licenceNumber',
+  'birthDate',
+  'gender',
+  'nationality'
 ] as const;
 export type FileField = (typeof FILE_FIELDS)[number];
 export type FileValues = Readonly<Record<FileField, string | number | null>>;

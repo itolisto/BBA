@@ -201,9 +201,12 @@ export class RulesPage implements OnInit {
   protected readonly policy = computed<KeyValueItem[]>(() => {
     const s = this.settings();
     if (!s) return [];
+    // T-PRL P4 (UC-PRL-041): the employer's number at IGSS.
+    const employerIgss = s.employerIgssNumber;
     return [
       { label: this.t('settings.hourDivisor'), value: String(s.hourDivisor) },
-      { label: this.t('settings.defaultFrequency'), value: this.translate.instant(`payroll.frequency.${s.defaultFrequency}`) as string }
+      { label: this.t('settings.defaultFrequency'), value: this.translate.instant(`payroll.frequency.${s.defaultFrequency}`) as string },
+      { label: this.t('settings.employerIgssNumber'), value: employerIgss ?? '—', mono: !!employerIgss }
     ];
   });
 

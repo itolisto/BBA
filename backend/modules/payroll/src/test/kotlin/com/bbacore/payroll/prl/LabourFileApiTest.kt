@@ -89,6 +89,18 @@ class LabourFileApiTest : AbstractApiTest() {
             sql: String,
             vararg parameters: Any?,
         ) = TestTenants.query(tenant, sql, *parameters)
+
+        /** A raise as the owner role writes it: the approved pay change that normally writes it is UC-PRL-053's own test. */
+        fun raise(
+            file: String,
+            from: String,
+            salary: Long,
+        ) = TestTenants.asOwner(tenant) {
+            it.createStatement().executeUpdate(
+                "INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, valid_from, monthly_salary, kind, reason) VALUES " +
+                    "('${UUID.randomUUID()}', '$tenant', '$file', '$from', $salary, 'CAMBIO', 'Ajuste')",
+            )
+        }
     }
 
     private fun key() = mapOf("Idempotency-Key" to UUID.randomUUID().toString())
@@ -213,7 +225,117 @@ class LabourFileApiTest : AbstractApiTest() {
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.hireDate").value("2024-03-01"))
             .andExpect(jsonPath("$.salaries[0].validFrom").value("2026-01-01"))
-            .andExpect(jsonPath("$.vacation.earned").value(30000))
+            // T-PRL P4 (BR-PRL-049): two full cycles of 15 000 and four months of the third at 1 250 a month (hired 2024-03-01, today 2026-07-01).
+            .andExpect(jsonPath("$.vacation.earned").value(35000))
+    }
+
+    private val extra =
+        """"address":"Zona 1, Ciudad de Guatemala","phone":"5555-0000","department":"Operaciones","section":"Seguridad",""" +
+            """"licenceNumber":"L-123456","birthDate":"1990-05-17","gender":"F","nationality":"Guatemalteca""""
+
+    @Test
+    fun `TC-PRL-003-10 the extra fields`() {
+        val c = Company()
+        val full =
+            c
+                .open(c.body(c.partner(), "G-1", extra))
+                .andExpect(status().isCreated)
+                .andExpect(jsonPath("$.address").value("Zona 1, Ciudad de Guatemala"))
+                .andExpect(jsonPath("$.phone").value("5555-0000"))
+                .andExpect(jsonPath("$.department").value("Operaciones"))
+                .andExpect(jsonPath("$.section").value("Seguridad"))
+                .andExpect(jsonPath("$.licenceNumber").value("L-123456"))
+                .andExpect(jsonPath("$.birthDate").value("1990-05-17"))
+                .andExpect(jsonPath("$.gender").value("F"))
+                .andExpect(jsonPath("$.nationality").value("Guatemalteca"))
+        assertTrue(full.read<String>("$.id").isNotBlank())
+        c
+            .open(c.body(c.partner(), "G-2"))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.address").doesNotExist())
+            .andExpect(jsonPath("$.birthDate").doesNotExist())
+        val sameDay = c.open(c.body(c.partner(), "G-3", """"birthDate":"2026-02-01"""")).expectError(400, "VALIDATION_FAILED")
+        assertEquals(setOf("birthDate" to "OUT_OF_RANGE"), sameDay.errors())
+        assertEquals(
+            setOf("birthDate" to "OUT_OF_RANGE"),
+            c.open(c.body(c.partner(), "G-4", """"birthDate":"1899-12-31"""")).expectError(400, "VALIDATION_FAILED").errors(),
+        )
+        assertEquals(
+            setOf("address" to "TOO_LONG"),
+            c.open(c.body(c.partner(), "G-5", """"address":"${"a".repeat(201)}"""")).expectError(400, "VALIDATION_FAILED").errors(),
+        )
+        assertEquals(
+            setOf("phone" to "INVALID_FORMAT"),
+            c.open(c.body(c.partner(), "G-6", """"phone":"55\u00075"""")).expectError(400, "VALIDATION_FAILED").errors(),
+        )
+        assertTrue(auditEvents(c.tenant, "payroll_employee.create").first().after!!.contains("Operaciones"))
+    }
+
+    @Test
+    fun `TC-PRL-005-07 the vacation accrual counts full months`() {
+        val c = Company()
+        // Today is 2026-07-01: hired on 2026-01-01 the sixth month is full (7 500); hired on 2026-01-02 it is not (5 full months, 6 250).
+        val sixth = c.file("G-1", hire = "2026-01-01")
+        val fifth = c.file("G-2", hire = "2026-01-02")
+        c.hr
+            .get("$path/$sixth")
+            .andExpect(jsonPath("$.vacation.earned").value(7500))
+            .andExpect(jsonPath("$.vacation.taken").value(0))
+        c.hr
+            .get("$path/$fifth")
+            .andExpect(jsonPath("$.vacation.earned").value(6250))
+            .andExpect(jsonPath("$.vacation.balance").value(6250))
+    }
+
+    @Test
+    fun `TC-PRL-005-06 the extra fields and the benefits link`() {
+        val c = Company()
+        val full = c.file("G-1", extra = extra)
+        c.hr
+            .get("$path/$full")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.licenceNumber").value("L-123456"))
+            .andExpect(jsonPath("$.benefits.href").value("$path/$full/benefits"))
+            .andExpect(jsonPath("$.benefits.pendingOpenings").value(0))
+            .andExpect(jsonPath("$.benefits.pendingApplications").value(0))
+        val bare = c.file("G-2")
+        c.hr
+            .get("$path/$bare")
+            .andExpect(jsonPath("$.address").doesNotExist())
+            .andExpect(jsonPath("$.nationality").doesNotExist())
+    }
+
+    @Test
+    fun `TC-PRL-006-08 the extra fields change, clear and refuse`() {
+        val c = Company()
+        val id = c.file("G-1")
+        c.hr
+            .patch("$path/$id", """{"address":"Zona 10","birthDate":"2026-01-15"}""", "\"1\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.version").value(2))
+            .andExpect(jsonPath("$.address").value("Zona 10"))
+            .andExpect(jsonPath("$.birthDate").value("2026-01-15"))
+        c.hr
+            .patch("$path/$id", """{"address":null}""", "\"2\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.version").value(3))
+            .andExpect(jsonPath("$.address").doesNotExist())
+        // A hire date on or before the birth date is refused.
+        assertEquals(
+            setOf("hireDate" to "OUT_OF_RANGE"),
+            c.hr
+                .patch("$path/$id", """{"hireDate":"2026-01-15"}""", "\"3\"")
+                .expectError(400, "VALIDATION_FAILED")
+                .errors(),
+        )
+        assertEquals(
+            setOf("licenceNumber" to "TOO_LONG"),
+            c.hr
+                .patch("$path/$id", """{"licenceNumber":"${"L".repeat(31)}"}""", "\"3\"")
+                .expectError(400, "VALIDATION_FAILED")
+                .errors(),
+        )
+        assertEquals(2, auditEvents(c.tenant, "payroll_employee.update").size)
     }
 
     @Test
@@ -307,17 +429,16 @@ class LabourFileApiTest : AbstractApiTest() {
     fun `TC-PRL-005-01 a file with two salaries and a year of service`() {
         val c = Company()
         val id = c.file("G-1", hire = "2025-01-01", extra = """"salaryFrom":"2026-01-01"""")
-        c.hr
-            .post("$path/$id/salaries", """{"validFrom":"2026-06-01","monthlySalary":450000,"reason":"Aumento"}""", c.ifMatch(id))
-            .andExpect(status().isCreated)
+        c.raise(id, "2026-06-01", 450000)
         c.hr
             .get("$path/$id")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.salaries[0].validFrom").value("2026-06-01"))
             .andExpect(jsonPath("$.salaries[1].validFrom").value("2026-01-01"))
             .andExpect(jsonPath("$.salaryInForce").value(450000))
-            .andExpect(jsonPath("$.vacation.earned").value(15000))
-            .andExpect(jsonPath("$.vacation.balance").value(15000))
+            // T-PRL P4: a full first cycle (15 000) and six months of the second (7 500).
+            .andExpect(jsonPath("$.vacation.earned").value(22500))
+            .andExpect(jsonPath("$.vacation.balance").value(22500))
     }
 
     @Test
@@ -429,79 +550,10 @@ class LabourFileApiTest : AbstractApiTest() {
         Company().hr.patch("$path/$id", """{"position":"Otro"}""", "\"1\"").expectError(404, "RESOURCE_NOT_FOUND")
     }
 
-    // UC-PRL-007
+    // UC-PRL-007 is retired (T-PRL P3): a salary changes through a pay change, UC-PRL-051 and UC-PRL-053.
 
     @Test
-    fun `TC-PRL-007-01 a raise`() {
-        val c = Company()
-        val id = c.file("G-1")
-        c.hr
-            .post(
-                "$path/$id/salaries",
-                """{"validFrom":"2026-07-01","monthlySalary":450000,"reason":"Ajuste por desempeño"}""",
-                c.ifMatch(id),
-            ).andExpect(status().isCreated)
-            .andExpect(header().string("ETag", "\"2\""))
-            .andExpect(jsonPath("$.salaries.length()").value(2))
-            .andExpect(jsonPath("$.salaries[0].kind").value("CAMBIO"))
-            .andExpect(jsonPath("$.salaryInForce").value(450000))
-        val events = auditEvents(c.tenant, "payroll_employee.salary")
-        assertEquals(1, events.size)
-        assertTrue(events[0].before!!.contains("400228"), events[0].before)
-        assertTrue(events[0].after!!.contains("450000"), events[0].after)
-    }
-
-    @Test
-    fun `TC-PRL-007-02 dates and amounts refused`() {
-        val c = Company()
-        val id = c.file("G-1")
-
-        fun salary(json: String) = c.hr.post("$path/$id/salaries", json, c.ifMatch(id))
-        salary("""{"validFrom":"2026-01-15","monthlySalary":450000,"reason":"Antes"}""")
-            .expectError(400, "VALIDATION_FAILED")
-            .andExpect(jsonPath("$.fieldErrors[0].code").value("OUT_OF_RANGE"))
-        salary("""{"validFrom":"2026-02-01","monthlySalary":450000,"reason":"Repetido"}""")
-            .expectError(400, "VALIDATION_FAILED")
-            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_UNIQUE"))
-        salary("""{"validFrom":"2026-08-01","monthlySalary":300000,"reason":"Bajo"}""").expectError(422, "PRL_SALARY_BELOW_MINIMUM")
-        salary("""{"validFrom":"2027-01-01","monthlySalary":450000,"reason":"Año nuevo"}""").expectError(422, "PRL_LEGAL_PARAMETER_MISSING")
-        // An employee hired earlier, opened with a 2026 salary: no change before the opening's salary.
-        val earlier = c.file("G-2", hire = "2024-03-01", extra = """"salaryFrom":"2026-01-01"""")
-        c.hr
-            .post("$path/$earlier/salaries", """{"validFrom":"2025-06-01","monthlySalary":450000,"reason":"Antes"}""", c.ifMatch(earlier))
-            .expectError(400, "VALIDATION_FAILED")
-            .andExpect(jsonPath("$.fieldErrors[0].code").value("OUT_OF_RANGE"))
-            .andExpect(jsonPath("$.fieldErrors[0].params.min").value("2026-01-01"))
-    }
-
-    @Test
-    fun `TC-PRL-007-03 ended file, stale version`() {
-        val c = Company()
-        val ended = c.file("G-1")
-        c.hr.post("$path/$ended/termination", """{"terminationDate":"2026-06-30","reason":"Renuncia"}""", c.ifMatch(ended))
-        c.hr
-            .post(
-                "$path/$ended/salaries",
-                """{"validFrom":"2026-07-01","monthlySalary":450000,"reason":"Tarde"}""",
-                mapOf(
-                    "If-Match" to "\"2\"",
-                ),
-            ).expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE")
-            .andExpect(jsonPath("$.params.status").value("BAJA"))
-        val id = c.file("G-2")
-        c.hr.patch("$path/$id", """{"position":"Otro"}""", "\"1\"").andExpect(status().isOk)
-        c.hr
-            .post(
-                "$path/$id/salaries",
-                """{"validFrom":"2026-07-01","monthlySalary":450000,"reason":"Viejo"}""",
-                mapOf(
-                    "If-Match" to "\"1\"",
-                ),
-            ).expectError(412, "VERSION_CONFLICT")
-    }
-
-    @Test
-    fun `TC-PRL-007-04 the database keeps salaries`() {
+    fun `TC-PRL-005-05 the database keeps salaries`() {
         val c = Company()
         val id = c.file("G-1")
         val salary = c.query("SELECT id FROM payroll_salary WHERE payroll_employee_id = ?", UUID.fromString(id)).single()["id"]

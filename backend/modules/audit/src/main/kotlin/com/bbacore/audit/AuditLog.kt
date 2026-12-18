@@ -120,6 +120,8 @@ internal data class AuditFilter(
     val actions: Set<String>,
     val entityType: String?,
     val entityId: UUID?,
+    /** T-PRL P4 (`audit.api.AuditEvents`): the events of any of these entity types, a module's own; empty filters nothing. */
+    val entityTypes: Set<String> = emptySet(),
 ) {
     /** What a cursor is bound to: the same filters, in a fixed spelling (API_CONVENTIONS.md, section 5). */
     fun scope(descending: Boolean): String =
@@ -132,6 +134,7 @@ internal data class AuditFilter(
             actions.sorted().joinToString(","),
             entityType ?: "",
             entityId?.toString() ?: "",
+            entityTypes.sorted().joinToString(","),
         ).joinToString("|", prefix = "audit-events|")
 }
 
@@ -263,6 +266,10 @@ internal class AuditLogService(
         filter.entityType?.let {
             conditions += "e.entity_type = :entityType"
             params["entityType"] = it
+        }
+        if (filter.entityTypes.isNotEmpty()) {
+            conditions += "e.entity_type IN (:entityTypes)"
+            params["entityTypes"] = filter.entityTypes.sorted()
         }
         filter.entityId?.let {
             conditions += "e.entity_id = :entityId"
