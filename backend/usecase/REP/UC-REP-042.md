@@ -70,5 +70,6 @@
 | TC-REP-042-06 | Invalid body, permission, replay | A user with `budget.read` only | An amount 0; no reference; a document with no id; `POST` as the reader; the same key twice, then with another body | `400 VALIDATION_FAILED`; `403` with `params.permission` `budget_reservation.create`; the stored `201`; `422 IDEMPOTENCY_KEY_REUSED` | | api |
 | TC-REP-042-07 | The floor sees a reservation | A cell of 10 000.00 with 4 000.00 posted and 3 000.00 reserved | A segment that lowers it to 6 000.00 approved | `422 REP_BUDGET_BELOW_FLOOR` with `floor` 7 000.00 | BR-REP-032 | api |
 | TC-REP-042-08 | Reserve on screen | A budgeted cell | "Reservar" with an amount and a reference; open the list | The row shows `PENDIENTE` and the cell's Comprometido rises | | e2e |
+| TC-REP-042-09 | Reserve, post, void | An approved order of two units billed 10 000.00 of base each; a reservation of 20 000.00 naming it in a cell of 1 000 000.00 | UC-REP-040 at the start, after the reservation, after the first invoice is posted, after its void, after the release | Available 1 000 000.00, 980 000.00, 980 000.00 (Real 10 000.00, Comprometido 10 000.00), 980 000.00 (Real 0, Comprometido 20 000.00), then 1 000 000.00 | The invoice only moves base from Comprometido to the Real (BR-REP-033) | api |
 
 ---

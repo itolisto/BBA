@@ -832,6 +832,42 @@ class BudgetReservationApiTest : BudgetApiBase() {
         assertEquals(40_000L, u.available(11, cellOf(expense)).item().num("committed"))
     }
 
+    @Test
+    fun `TC-REP-042-09 reserve, post, void - available returns to what the reservation left, and to its start on release`() {
+        val c = company()
+        val expense = c.accounts.getValue(Purchases.EXPENSE)
+        BudgetSeed.approvedCells(c.tenant, 2026, mapOf(BudgetSeed.Cell(expense) to BudgetSeed.flat(1_000_000)))
+        val u = signedIn(c.tenant, "budget.read", "budget_reservation.create", "budget_availability.read")
+        val order = c.approvedOrder(units = 2, price = 11_200)
+
+        fun cell() =
+            u.available(11, cellOf(expense)).item().let { listOf("actual", "committed", "available").map { field -> it.num(field) } }
+        val start = cell()
+        assertEquals(listOf(0L, 0L, 1_000_000L), start, "nothing reserved or posted: the whole month is available")
+        val id =
+            u.reserved(
+                body(
+                    expense,
+                    month = 11,
+                    amount = 20_000,
+                    reference = "OC-1",
+                    document =
+                        "PURCHASE_ORDER" to UUID.fromString(order),
+                ),
+            )
+        val reserved = cell()
+        assertEquals(listOf(0L, 20_000L, 980_000L), reserved, "the reservation holds 20 000 as Comprometido")
+        // The invoice moves 10 000 of the reservation to the Real: the money held is the same, so is what is available.
+        val invoice = c.billing(order, 11_200, "2026-11-10")
+        assertEquals(10_000L, c.bases(invoice).getValue("GASTO"))
+        assertEquals(listOf(10_000L, 10_000L, 980_000L), cell(), "Real 10 000 and Comprometido 10 000: available unchanged")
+        // Its void gives the 10 000 back to the reservation.
+        c.void(invoice)
+        assertEquals(reserved, cell(), "the void returns the figures to what the reservation left")
+        u.release(id).ok()
+        assertEquals(start, cell(), "released: the month is whole again")
+    }
+
     // ---- what counts, as a rule ---------------------------------------------------------------------------------------------------
 
     private fun row(
