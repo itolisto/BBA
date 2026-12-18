@@ -3,7 +3,7 @@
 -- benefit's PROVISION_* role on the employee's branch, cost centre and business line, credit the bank's ledger account; voided with it),
 -- BR-PRL-036 (rev.: a 20h run pays the statutory amount less the cycle's PAGADA applications, one negative APLICACION_NETEADA line per
 -- employee), BR-JRN-014 (a document and its entry agree), BR-TRE-011 (one bank line, one book item). UC-PRL-071, UC-PRL-072, UC-PRL-017.
--- After V20261214540000 (the tables, whose `entry_id` foreign key, its unique index and the `payroll_benefit_application_guard` already stand:
+-- After V20261214580100 (the tables, whose `entry_id` foreign key, its unique index and the `payroll_benefit_application_guard` already stand:
 -- nothing of them is repeated here). V20261214000000 already admits the document PAYROLL_BENEFIT_PAYMENT in `journal_entry_document_ck` and in
 -- `bank_reference_document_kind_ck`; nothing of the ledger's or the bank reference's checks is restated here.
 --
@@ -30,7 +30,7 @@
 -- dimension and one debit for the amount with no project; while PAGADA that debit is on the account the benefit's PROVISION_* role names now
 -- and on the employee's own branch, cost centre and business line (once voided, a later remap of the role or a change of the file's dimensions
 -- cannot undo the proof); an application that is not PAGADA or ANULADA has no entry naming it.
--- Lock order and the guard of the application: V20261214540000's.
+-- Lock order and the guard of the application: V20261214580100's.
 -- Indexes: none new (the two lookups, by entry and by document, are served by `payroll_benefit_application_entry_uq` and the journal's own
 -- document index).
 
