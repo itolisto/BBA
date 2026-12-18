@@ -1,6 +1,15 @@
 import { type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
-import { type LabourFileJson, branch0101, createEmployee, freshEmployeeCode, labourFile, openFile, retire } from './support/payroll';
+import {
+  type LabourFileJson,
+  branch0101,
+  createEmployee,
+  freshEmployeeCode,
+  labourFile,
+  openFile,
+  recordDocument,
+  retire
+} from './support/payroll';
 import { confirmDialog, pick } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
@@ -158,5 +167,49 @@ test('TC-PRL-015-04 The operations head validates a period on screen', async ({ 
         });
     }
     await hr.context().close();
+  }
+});
+
+// June 2026 is a month no other spec opens: an approved document stays on its file, and no document is approved in a validated period.
+test('TC-PRL-015-06 The attendance shows the days of the approved staff documents (N-40)', async ({ page, browser }) => {
+  const hr = await personPage(browser, USERS.hr);
+  const finance = await personPage(browser, USERS.finance);
+  const employeeId = await createEmployee(hr, `Colaborador documentos e2e ${Date.now()}`);
+  let fileId: string | null = null;
+  try {
+    const code = freshEmployeeCode();
+    fileId = (await openFile(hr, employeeId, code)).id;
+    const periodId = (await openPeriod(hr, 'MES', '2026-06')).id;
+    await signIn(page, USERS.operations);
+    await page.goto(`/nomina/asistencia?periodo=${periodId}`);
+    await expect(page.getByTestId('document-days-empty')).toBeVisible();
+    // A three-day suspension, approved by another person, and an unpaid absence still pending: only the first counts.
+    const suspension = await recordDocument(hr, fileId, {
+      kind: 'SUSPENSION',
+      dateFrom: '2026-06-08',
+      dateTo: '2026-06-10',
+      reference: 'Acta e2e 15-06'
+    });
+    await recordDocument(hr, fileId, {
+      kind: 'AUSENCIA_SIN_GOCE',
+      dateFrom: '2026-06-15',
+      dateTo: '2026-06-15',
+      reference: 'Acta e2e 15-07'
+    });
+    const approved = await finance.request.post(`/api/v1/payroll/staff-documents/${suspension.id}/approve`, {
+      headers: await headers(finance, { 'If-Match': `"${suspension.version}"` })
+    });
+    expect(approved.status()).toBe(200);
+
+    await page.reload();
+    await expect(page.getByTestId('document-days-section')).toBeVisible();
+    const mine = page.locator(`tr[data-testid="document-days-row"][data-code="${code}"]`);
+    await expect(mine).toHaveCount(1);
+    await expect(mine.getByTestId('document-days-value')).toContainText('3');
+    await expect(mine).toContainText('1');
+  } finally {
+    await retire(browser, hr, fileId, employeeId);
+    await hr.context().close();
+    await finance.context().close();
   }
 });

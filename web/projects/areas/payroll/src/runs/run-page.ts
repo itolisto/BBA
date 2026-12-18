@@ -105,6 +105,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               'payroll.runs.pendingKeys' | translate: { keys: r.pendingKeys.join(', ') }
             }}</bba-banner>
           }
+          @if (isDraft(r.status) && r.pendingEmployees.length > 0) {
+            <bba-banner tone="warning" data-testid="run-pending-employees" [attr.data-count]="r.pendingEmployees.length">{{
+              'payroll.runs.pendingEmployees' | translate: { codes: r.pendingEmployees.join(', ') }
+            }}</bba-banner>
+          }
           @if (r.status === 'BORRADOR' && r.returnReason) {
             <bba-banner tone="warning" data-testid="run-returned">{{
               'payroll.runs.returned' | translate: { reason: r.returnReason }
@@ -273,6 +278,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       @if (employee.salaryChanged) {
                         <span class="text-secondary" data-testid="salary-changed">{{ 'payroll.runs.salaryChanged' | translate }}</span>
                       }
+                      @if (employee.loanBalance !== null && employee.loanBalance !== undefined) {
+                        <span class="text-secondary name" data-testid="run-loan-balance">{{
+                          'payroll.runs.loanBalance' | translate: { amount: money(employee.loanBalance) }
+                        }}</span>
+                      }
                     </th>
                     <td class="num">{{ money(employee.gross) }}</td>
                     <td class="num">{{ money(employee.deductions) }}</td>
@@ -303,6 +313,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                               ·
                               {{ 'payroll.runs.unit.' + unit(line.concept) | translate: { value: quantity(line.quantity) } }}
                             </span>
+                          }
+                          @if (line.concept === 'PRESTAMO_ABONO' && employee.loanBalance !== null && employee.loanBalance !== undefined) {
+                            <span class="text-secondary" data-testid="run-line-loan-balance">
+                              · {{ 'payroll.runs.loanBalance' | translate: { amount: money(employee.loanBalance) } }}</span
+                            >
                           }
                           @if (line.adjustReason) {
                             <span class="text-secondary"> · {{ line.adjustReason }}</span>

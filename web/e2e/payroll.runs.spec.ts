@@ -241,7 +241,7 @@ test.describe('UC-PRL-023 Return a run', () => {
 });
 
 test.describe('UC-PRL-021 Submit a run (T-PRL P3)', () => {
-  test('TC-PRL-021-05 a run is not sent while a pay change of its file is pending, and is once it is decided', async ({
+  test("TC-PRL-021-05 TC-PRL-019-06 a run is not sent while a pay change of its file is pending, and is once it is decided; the page warns and shows the loan's balance", async ({
     page,
     browser
   }) => {
@@ -256,9 +256,27 @@ test.describe('UC-PRL-021 Submit a run (T-PRL P3)', () => {
       const code = freshEmployeeCode();
       fileId = (await openFile(page, employeeId, code)).id;
       await validatedPeriod({ hr: page, operations }, DISCARD_MONTH);
+      // A loan of Q12,000.00 in force from the month's first day, decided by another person: the run takes its instalment and its page
+      // shows the balance before it (UC-PRL-019, R-43).
+      const loan = await proposeChange(page, fileId, {
+        kind: 'PRESTAMO',
+        principal: 1_200_000,
+        amount: 100_000,
+        effectiveFrom: '2026-09-01',
+        support: 'AUT-E2E-0019'
+      });
+      await approveChange(finance, loan);
       // A commission dated in the run's month, proposed and not decided: the run would pay the previous value (BR-PRL-042).
       const change = await proposeChange(page, fileId, { kind: 'COMISION', amount: 150_000, effectiveFrom: '2026-09-01' });
       runId = await prepareOnScreen(page, DISCARD_MONTH);
+      // The draft warns before the submission does: the file's code, and the loan's balance before the instalment (TC-PRL-019-06).
+      await expect(page.getByTestId('run-pending-employees')).toContainText(code);
+      const employee = page.getByTestId('run-employee').filter({ has: page.locator(`.code:text-is("${code}")`) });
+      await expect(employee.getByTestId('run-loan-balance')).toContainText('12,000.00');
+      await employee.getByTestId('toggle-lines').click();
+      await expect(
+        page.locator('[data-testid="run-line"][data-concept="PRESTAMO_ABONO"]').getByTestId('run-line-loan-balance')
+      ).toContainText('12,000.00');
       await page.getByTestId('submit-run').click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: 'Enviar', exact: true }).click();
@@ -267,8 +285,10 @@ test.describe('UC-PRL-021 Submit a run (T-PRL P3)', () => {
       await dialog.getByRole('button', { name: 'Cancelar' }).click();
       await expect(page.getByTestId('run-status')).toContainText('Borrador');
 
-      // Once another person decides it, the run goes to review.
+      // Once another person decides it, the warning is gone and the run goes to review.
       await approveChange(finance, change);
+      await page.reload();
+      await expect(page.getByTestId('run-pending-employees')).toHaveCount(0);
       await page.getByTestId('submit-run').click();
       await confirmDialog(page, 'Enviar');
       await expect(page.getByTestId('run-status')).toContainText('En revisión');

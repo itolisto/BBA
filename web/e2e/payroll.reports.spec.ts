@@ -3,12 +3,14 @@ import { choose } from './support/inventory';
 import { openMenuEntry } from './support/menu';
 import {
   approveApplication,
+  approveChange,
   approveOpening,
   clearBenefits,
   createEmployee,
   freshEmployeeCode,
   openFile,
   payApplication,
+  proposeChange,
   recordOpening,
   requestApplication,
   retire
@@ -104,5 +106,47 @@ test.describe('UC-PRL-064..066 The insight reports', () => {
     await expect(page.getByTestId('event-row').first()).toBeVisible();
     await choose(page, page.getByTestId('events-entity'), 'Pago de planilla');
     for (const row of await page.getByTestId('event-row').all()) await expect(row).toHaveAttribute('data-entity', 'payroll_payment');
+  });
+});
+
+test.describe('UC-PRL-055 The loans report', () => {
+  test("TC-PRL-055-06 the report lists every employee's loans, newest first, and narrows by status", async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador préstamos e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    let fileId: string | null = null;
+    try {
+      const code = freshEmployeeCode();
+      fileId = (await openFile(page, employeeId, code)).id;
+      const change = await proposeChange(page, fileId, {
+        kind: 'PRESTAMO',
+        principal: 1_200_000,
+        amount: 100_000,
+        effectiveFrom: '2026-11-01',
+        support: 'AUT-E2E-0055'
+      });
+      await approveChange(finance, change);
+
+      // Human resources read it from the reports page: the loan just made is the newest, its balance equal to its principal.
+      await page.goto('/nomina/reportes?informe=LOANS');
+      await expect(page.getByTestId('loans-report')).toBeVisible();
+      const row = page.getByTestId('loan-report-row').first();
+      await expect(row).toHaveAttribute('data-code', code);
+      await expect(row).toContainText('12,000.00');
+      await expect(row).toContainText('1,000.00');
+      await expect(row.getByTestId('loan-report-balance')).toHaveText('12,000.00');
+      await expect(row).toContainText('Activo');
+      await expect(page.getByTestId('download-csv')).toHaveCount(0);
+
+      // Narrowed to the settled ones the loan is gone, and back to the active ones it returns; the page keeps its report in the URL.
+      await choose(page, page.getByTestId('loans-report-status'), 'Saldado');
+      await expect(page).toHaveURL(/informe=LOANS/);
+      await expect(page.locator(`tr[data-code="${code}"]`)).toHaveCount(0);
+      await choose(page, page.getByTestId('loans-report-status'), 'Activo');
+      await expect(page.locator(`tr[data-code="${code}"]`)).toHaveCount(1);
+    } finally {
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
   });
 });

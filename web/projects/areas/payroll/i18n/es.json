@@ -62,7 +62,7 @@
     },
     "reports": {
       "title": "Reportes de nómina",
-      "subtitle": "El libro de salarios, la planilla del IGSS, el ISR retenido, la constancia anual, las provisiones, los saldos de prestaciones y la bitácora de eventos.",
+      "subtitle": "El libro de salarios, la planilla del IGSS, el ISR retenido, la constancia anual, las provisiones, los saldos de prestaciones, la bitácora de eventos y los préstamos.",
       "report": "Reporte",
       "year": "Año",
       "month": "Mes",
@@ -81,7 +81,8 @@
         "CERTIFICATE": "Constancia de retención de ISR",
         "PROVISIONS": "Provisiones de prestaciones",
         "BENEFITS": "Saldos de prestaciones",
-        "EVENTS": "Bitácora de eventos de nómina"
+        "EVENTS": "Bitácora de eventos de nómina",
+        "LOANS": "Préstamos al personal"
       },
       "columns": {
         "employee": "Empleado",
@@ -125,6 +126,15 @@
       },
       "benefits": {
         "emptyBody": "Ningún expediente tiene saldo de prestaciones con ese filtro."
+      },
+      "loans": {
+        "emptyBody": "Ningún empleado tiene préstamos con ese filtro. Un préstamo nace al aprobarse un cambio de tipo Préstamo.",
+        "sort": "Ordenar por",
+        "sorts": {
+          "-createdAt": "Más reciente primero",
+          "-balance": "Mayor saldo primero",
+          "employeeCode": "Código del empleado"
+        }
       },
       "events": {
         "from": "Desde",
@@ -404,6 +414,11 @@
       "noveltiesTitle": "Novedades",
       "noNovelties": "Nadie tiene novedades en este período.",
       "noveltyItems": "Detalle",
+      "documentsTitle": "Días de documentos del personal",
+      "documentsNote": "Días de suspensión y de ausencia sin goce aprobados dentro del período: la planilla los suma a las ausencias al calcular. No son novedades y no se registran aquí; se leen en el expediente, pestaña Documentos.",
+      "noDocuments": "Nadie tiene documentos aprobados con días en este período.",
+      "documentDays": "Días descontados",
+      "documentCount": "Documentos",
       "editNovelties": "Editar",
       "opened": "Período abierto.",
       "imported": "Asistencia importada.",
@@ -543,6 +558,8 @@
       "stale": "Por recalcular",
       "staleBanner": "El período se reabrió o se validó de nuevo desde que se calculó este borrador: recalcúlelo antes de enviarlo.",
       "pendingKeys": "Este cálculo usa parámetros legales aún pendientes de revisión: {{keys}}.",
+      "pendingEmployees": "La planilla no se podrá enviar a revisión mientras estos expedientes tengan un cambio de pago o un documento de personal pendiente de aprobar: {{codes}}. Decídalos en Autorizaciones y el envío quedará libre.",
+      "loanBalance": "Saldo del préstamo antes de la cuota: {{amount}}",
       "voided": "Planilla anulada: {{reason}} ({{at}}).",
       "totals": "Totales",
       "approval": "Preparación y autorización",

@@ -50,8 +50,9 @@ interface MatrixLine {
  * company's pay periods, newest first, one chosen (`?periodo=`); its attendance as a matrix of guards by day (T a shift, R a relief,
  * A an absence; holidays and rest days marked), the rows with "Corregir", each employee's totals and novedades. Human resources
  * (`payroll.attendance`) open a period, import the attendance app's file, correct a row and record novedades while it is not
- * validated; the operations head (`payroll.validate`) validates it when none of it was theirs, and reopens it with a reason. No
- * salary is shown here (BR-PRL-019).
+ * validated; the operations head (`payroll.validate`) validates it when none of it was theirs, and reopens it with a reason. Beside the
+ * novedades it shows each employee's days of approved staff documents (`documentDays`, N-40: a suspension, an unpaid absence) that the run
+ * adds to the absences. No salary is shown here (BR-PRL-019).
  */
 @Component({
   selector: 'bba-attendance-page',
@@ -328,6 +329,35 @@ interface MatrixLine {
                         />
                       }
                     </td>
+                  </tr>
+                }
+              </tbody>
+            </bba-table>
+          }
+        </section>
+
+        <section class="section" data-testid="document-days-section">
+          <h2 class="heading">{{ 'payroll.attendance.documentsTitle' | translate }}</h2>
+          <p class="text-secondary legend">{{ 'payroll.attendance.documentsNote' | translate }}</p>
+          @if (period.documentDays.length === 0) {
+            <p class="text-secondary" data-testid="document-days-empty">{{ 'payroll.attendance.noDocuments' | translate }}</p>
+          } @else {
+            <bba-table data-testid="document-days" [label]="'payroll.attendance.documentsTitle' | translate">
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'payroll.fields.employeeCode' | translate }}</th>
+                  <th scope="col" class="num">{{ 'payroll.attendance.documentDays' | translate }}</th>
+                  <th scope="col" class="num hide-sm">{{ 'payroll.attendance.documentCount' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of period.documentDays; track item.employeeId) {
+                  <tr data-testid="document-days-row" [attr.data-code]="item.employeeCode">
+                    <th scope="row" class="mono code">{{ item.employeeCode }}</th>
+                    <td class="num" data-testid="document-days-value">
+                      {{ 'payroll.attendance.unit.days' | translate: { value: hours(item.days) } }}
+                    </td>
+                    <td class="num hide-sm">{{ item.documents.length }}</td>
                   </tr>
                 }
               </tbody>
