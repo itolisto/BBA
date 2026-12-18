@@ -40,6 +40,9 @@ internal class BenefitAccount(
     var daysEarned = 0L
     var daysTaken = 0L
 
+    /** BR-PRL-049: the day the cycle's approved vacation opening was recorded (`America/Guatemala`); the accrual counts after it. */
+    var openedOn: LocalDate? = null
+
     val balance: Long get() = opening + accrued - paid - applied
 
     /** The balance less what the cycle's `AUTORIZADA` applications reserve; below 0 when they reserve more than is left. */
@@ -77,6 +80,7 @@ internal class BenefitAccountService(
         val cycleStart: LocalDate,
         val amount: Long,
         val days: Long?,
+        val recordedOn: LocalDate,
     )
 
     private class LineRow(
@@ -245,6 +249,7 @@ internal class BenefitAccountService(
             val target = account(row.benefit, cycle(row.benefit, row.cycleStart))
             target.opening += row.amount
             target.daysOpening += row.days ?: 0L
+            if (row.benefit == BenefitKind.VACACION) target.openedOn = row.recordedOn
         }
         var vacationPaid = 0L
         var vacationDays = 0L
@@ -277,7 +282,7 @@ internal class BenefitAccountService(
         vacation(file, date, byKey.values.filter { it.benefit == BenefitKind.VACACION }.map { it.cycleStart }) { start ->
             account(BenefitKind.VACACION, start)
         }.let { cycles ->
-            cycles.forEach { it.daysEarned = BenefitCycles.earnedDays(it.cycleStart, date) }
+            cycles.forEach { it.daysEarned = BenefitCycles.earnedDays(it.cycleStart, date, it.openedOn, it.daysOpening) }
             allocate(cycles.map { it.opening + it.accrued }, vacationPaid).forEachIndexed { index, part -> cycles[index].paid = part }
             allocate(cycles.map { it.daysOpening + it.daysEarned }, vacationDays).forEachIndexed { index, part ->
                 cycles[index].daysTaken = part
@@ -339,7 +344,9 @@ internal class BenefitAccountService(
     ): List<OpeningRow> =
         jdbc
             .sql(
-                "SELECT payroll_employee_id, benefit, cycle_start, amount, days FROM payroll_benefit_opening WHERE tenant_id = :tenant " +
+                "SELECT payroll_employee_id, benefit, cycle_start, amount, days, " +
+                    "(created_at AT TIME ZONE 'America/Guatemala')::date AS recorded_on FROM payroll_benefit_opening " +
+                    "WHERE tenant_id = :tenant " +
                     "AND payroll_employee_id = ANY(:files) AND status = 'APROBADO' AND cycle_start <= :date ORDER BY cycle_start, id",
             ).param("tenant", TenantContext.require())
             .param("files", ids)
@@ -351,6 +358,7 @@ internal class BenefitAccountService(
                     rs.getObject("cycle_start", LocalDate::class.java),
                     rs.getLong("amount"),
                     rs.getLong("days").takeUnless { rs.wasNull() },
+                    rs.getObject("recorded_on", LocalDate::class.java),
                 )
             }.list()
 

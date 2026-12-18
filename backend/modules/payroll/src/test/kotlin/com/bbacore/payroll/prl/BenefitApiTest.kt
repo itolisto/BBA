@@ -266,6 +266,19 @@ class BenefitApiTest : AbstractApiTest() {
                 .maxByOrNull { it["cycleStart"] as String }
         }
 
+        /** The `days` of the vacation account of the cycle that starts on [cycle], at [date]. */
+        @Suppress("UNCHECKED_CAST")
+        fun vacationDays(
+            file: String,
+            date: String,
+            cycle: String,
+        ): Map<String, Number> =
+            JsonPath
+                .read<List<Map<String, Any>>>(
+                    reader.get("$files/$file/benefits?date=$date").andExpect(status().isOk).body(),
+                    "$.accounts",
+                ).first { it["benefit"] == "VACACION" && it["cycleStart"] == cycle }["days"] as Map<String, Number>
+
         fun figure(
             account: Map<String, Any>?,
             name: String,
@@ -332,15 +345,51 @@ class BenefitApiTest : AbstractApiTest() {
     fun `TC-PRL-060-04 vacation days`() {
         val c = Company()
         val file = c.file("BN-4", hire = "2026-02-01")
-        c.balance(file, "VACACION", "2026-02-01", amount = 0, days = 6_250)
-        val account = c.account(file, "VACACION", "2026-08-20")
+        // Recorded on the pinned 2026-12-01: ten full months of the cycle had run, and the opening holds them (12 500).
+        c.balance(file, "VACACION", "2026-02-01", amount = 0, days = 12_500)
 
         @Suppress("UNCHECKED_CAST")
-        val days = account!!["days"] as Map<String, Number>
-        assertEquals(6_250, days.getValue("opening").toInt())
-        assertEquals(7_500, days.getValue("earned").toInt())
-        assertEquals(0, days.getValue("taken").toInt())
-        assertEquals(13_750, days.getValue("balance").toInt())
+        fun days(date: String) = c.account(file, "VACACION", date)!!["days"] as Map<String, Number>
+
+        // 2027-01-20: eleven full months, one of them after the opening.
+        val after = days("2027-01-20")
+        assertEquals(12_500, after.getValue("opening").toInt())
+        assertEquals(1_250, after.getValue("earned").toInt())
+        assertEquals(0, after.getValue("taken").toInt())
+        assertEquals(13_750, after.getValue("balance").toInt())
+        // Before the opening's date nothing accrues beyond the opening: the months are inside it.
+        assertEquals(0, days("2026-08-20").getValue("earned").toInt())
+    }
+
+    @Test
+    fun `TC-PRL-060-08 an opening's cycle accrues from the opening's date`() {
+        val c = Company()
+        val opened = c.file("BN-8", hire = "2026-02-01")
+        val plain = c.file("BN-9", hire = "2026-02-01")
+        c.balance(opened, "VACACION", "2026-02-01", amount = 0, days = 14_000)
+        c.balance(plain, "VACACION", "2026-02-01", amount = 0, days = 1_000)
+
+        fun earned(
+            file: String,
+            date: String,
+            cycle: String,
+        ) = c.vacationDays(file, date, cycle).getValue("earned").toInt()
+
+        // One month after the opening, but the cycle holds 14 000 already: only 1 000 more fit under the 15 000 cap.
+        assertEquals(1_000, earned(opened, "2027-01-20", "2026-02-01"))
+        assertEquals(1_000, earned(opened, "2027-03-20", "2026-02-01"))
+        // The next cycle has no opening: 1.25 a month from its start (2027-02-01), one full month at 2027-03-20.
+        assertEquals(1_250, earned(opened, "2027-03-20", "2027-02-01"))
+        // The file's vacation block (today 2026-12-01) holds the opening's days and no month of accrual after it; the file with a
+        // smaller opening of the same cycle accrues nothing either, since the months so far are inside every opening.
+        c.reader
+            .get("$files/$opened")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.vacation.earned").value(14_000))
+        c.reader
+            .get("$files/$plain")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.vacation.earned").value(1_000))
     }
 
     @Test

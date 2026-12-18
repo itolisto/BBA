@@ -1,10 +1,10 @@
 package com.bbacore.payroll.prl
 
+import com.bbacore.payroll.prl.benefit.BenefitCycles
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -13,31 +13,27 @@ import java.util.UUID
  * days (12 months). BR-PRL-011's 15 days a year is the figure a cycle reaches at its end.
  */
 internal object VacationAccrual {
-    const val PER_MONTH = 1_250L
-    const val PER_CYCLE = 15_000L
-    private const val MONTHS_PER_CYCLE = 12L
+    /** An approved vacation opening: its days (thousandths) and the day it was recorded. */
+    class Opening(
+        val days: Long,
+        val recordedOn: LocalDate,
+    )
 
-    /** The full months from [start] to [until]: a month is full on the same day of the next month, the last day of a shorter one. */
-    fun fullMonths(
-        start: LocalDate,
-        until: LocalDate,
-    ): Long {
-        if (until < start) return 0
-        val months = ChronoUnit.MONTHS.between(start, until)
-        // A month starting on the 29th to the 31st is full on the last day of a shorter month (`plusMonths` keeps the day within it).
-        return if (!start.plusMonths(months + 1).isAfter(until)) months + 1 else months
-    }
-
-    /** The days accrued over every cycle of the file hired on [hire], up to [until]. */
+    /**
+     * The days accrued over every cycle of the file hired on [hire], up to [until]. A cycle with an approved opening in [openings] (by
+     * the cycle's start, the hire anniversary) accrues only after the opening's date (user, 2026-12-18; `BenefitCycles.earnedDays`).
+     */
     fun accrued(
         hire: LocalDate,
         until: LocalDate,
+        openings: Map<LocalDate, Opening> = emptyMap(),
     ): Long {
         var total = 0L
         var cycle = 0L
         while (hire.plusYears(cycle) <= until) {
-            val months = minOf(MONTHS_PER_CYCLE, fullMonths(hire.plusYears(cycle), until))
-            total += minOf(PER_CYCLE, months * PER_MONTH)
+            val start = hire.plusYears(cycle)
+            val opening = openings[start]
+            total += BenefitCycles.earnedDays(start, until, opening?.recordedOn, opening?.days ?: 0L)
             cycle++
         }
         return total
@@ -93,6 +89,36 @@ internal class VacationDays(
             .query(Long::class.java)
             .single()
 
+    /**
+     * The days the file has earned to [until] (BR-PRL-049): the approved openings' days plus the accrual of its vacation cycles, which
+     * counts only after an opening's date in the cycle it opens. A file ended earlier accrues to its end.
+     */
+    fun earned(
+        fileId: UUID,
+        hire: LocalDate,
+        until: LocalDate,
+    ): Long = VacationAccrual.accrued(hire, until, openings(fileId, hire, until)) + openingDays(fileId, until)
+
+    /** The file's `APROBADO` vacation openings of the cycles that start on or before [until], by the cycle's hire anniversary. */
+    private fun openings(
+        fileId: UUID,
+        hire: LocalDate,
+        until: LocalDate,
+    ): Map<LocalDate, VacationAccrual.Opening> =
+        jdbc
+            .sql(
+                "SELECT cycle_start, days, (created_at AT TIME ZONE 'America/Guatemala')::date AS recorded_on " +
+                    "FROM payroll_benefit_opening WHERE tenant_id = :tenant AND payroll_employee_id = :file " +
+                    "AND benefit = 'VACACION' AND status = 'APROBADO' AND cycle_start <= :until",
+            ).param("tenant", TenantContext.require())
+            .param("file", fileId)
+            .param("until", until)
+            .query { rs, _ ->
+                BenefitCycles.anniversary(hire, rs.getObject("cycle_start", LocalDate::class.java)) to
+                    VacationAccrual.Opening(rs.getLong("days"), rs.getObject("recorded_on", LocalDate::class.java))
+            }.list()
+            .toMap()
+
     /** What the file may still take at [until] (a file ended earlier accrues to its end): the accrual and the openings, less the days taken. */
     fun available(
         fileId: UUID,
@@ -102,6 +128,6 @@ internal class VacationDays(
         exceptPeriod: UUID?,
     ): Long {
         val to = termination?.let { minOf(it, until) } ?: until
-        return VacationAccrual.accrued(hire, to) + openingDays(fileId, until) - taken(fileId, exceptPeriod)
+        return earned(fileId, hire, to) - taken(fileId, exceptPeriod)
     }
 }

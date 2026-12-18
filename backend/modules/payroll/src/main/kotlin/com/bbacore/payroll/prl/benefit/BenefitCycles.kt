@@ -67,11 +67,22 @@ internal object BenefitCycles {
         return months
     }
 
-    /** BR-PRL-049: 1.25 days (1 250 thousandths) for each full month of the cycle, 12 months at most (15 000). */
+    /**
+     * BR-PRL-049: 1.25 days (1 250 thousandths) for each full month of the cycle, 12 months at most (15 000). **A cycle with an approved
+     * opening** (user, 2026-12-18) accrues only the full months elapsed after the opening's date [openedOn] (the months the cycle had
+     * run by then are inside the opening's days), and its cycle total, [openingDays] plus the accrual, stays within 15 000.
+     */
     fun earnedDays(
         start: LocalDate,
         on: LocalDate,
-    ): Long = minOf(fullMonths(start, on), MONTHS_A_CYCLE) * DAYS_A_MONTH
+        openedOn: LocalDate? = null,
+        openingDays: Long = 0L,
+    ): Long {
+        val months = minOf(fullMonths(start, on), MONTHS_A_CYCLE)
+        if (openedOn == null) return months * DAYS_A_MONTH
+        val after = maxOf(months - minOf(fullMonths(start, openedOn), MONTHS_A_CYCLE), 0)
+        return minOf(after * DAYS_A_MONTH, maxOf(MONTHS_A_CYCLE * DAYS_A_MONTH - openingDays, 0L))
+    }
 
     private fun lastOn(
         month: Int,

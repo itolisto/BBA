@@ -619,7 +619,7 @@ internal class LabourFileService(
         // BR-PRL-049 (T-PRL P4): 1.25 days per full month of each cycle up to 15, to today or the termination, plus the approved
         // openings' days; taken: the VACACION lines of the closed runs and the VACACION_DIAS novedades not yet in one.
         val until = row.terminationDate?.let { minOf(it, today) } ?: today
-        val earned = VacationAccrual.accrued(row.hireDate, until) + vacationDays.openingDays(row.id, until)
+        val earned = vacationDays.earned(row.id, row.hireDate, until)
         val taken = vacationDays.taken(row.id, null)
         return LabourFileResponse(
             id = row.id,

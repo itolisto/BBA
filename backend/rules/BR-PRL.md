@@ -487,12 +487,12 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 ### BR-PRL-049: Vacation accrues as it is earned
 | Field | Value |
 |---|---|
-| Statement | In the vacation cycle that starts on the hire anniversary, an employee accrues 1.25 days for each full month elapsed (up to 15 days, 12 months), and the days accrued, with the days of an approved opening, may be taken as they accrue: a `VACACION_DIAS` novelty is refused when the days taken (those of the closed runs and the novedades recorded and not yet closed) would exceed the days accrued at the period's end. The day count is in thousandths. BR-PRL-011's text, 15 days after each year of service, is unchanged: it stays the figure a cycle reaches at its end. |
+| Statement | In the vacation cycle that starts on the hire anniversary, an employee accrues 1.25 days for each full month elapsed (up to 15 days, 12 months), and the days accrued, with the days of an approved opening, may be taken as they accrue: a `VACACION_DIAS` novelty is refused when the days taken (those of the closed runs and the novedades recorded and not yet closed) would exceed the days accrued at the period's end. The day count is in thousandths. **A cycle with an approved vacation opening accrues only the full months elapsed after the opening's date** (the day it was recorded, in `America/Guatemala`; user, 2026-12-18): the opening already holds the days earned before it, so the months the cycle had run by then are not counted again, and the cycle's opening plus accrual stays within 15 days; a cycle without an opening accrues from its start as before. BR-PRL-011's text, 15 days after each year of service, is unchanged: it stays the figure a cycle reaches at its end. |
 | Source | R-47 (user, 2026-12-13, against the recommendation: V270 accrues 1.25 days a month and lets accrued days be taken; register); V270 L33780-33860; `docs/decisions/lists/v270/T-PRL.md`, P4 |
 | Status | Draft (provisional on open conflict #40; the labour reviewer: pendiente, c-15) |
 | Enforced by | UC-PRL-014 (E2), UC-PRL-005, UC-PRL-060 (T-PRL P4, built 2026-12-15) |
 | Related / Conflicts | BR-PRL-011 (Confirmed, text unchanged; **open conflict #40**, `README.md`), BR-PRL-048, BR-PRL-029. Vacation has no cash application: the days taken are paid as salary and charged to the vacation provision (BR-PRL-029) |
-| Last reviewed | 2026-12-15 |
+| Last reviewed | 2026-12-18 |
 
 ### BR-PRL-050: Cash applications of aguinaldo, Bono 14 and severance
 | Field | Value |
