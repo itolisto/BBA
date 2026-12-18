@@ -17,7 +17,9 @@
 
 **Revision 12c, the waiting invoice (slice 12c stage 3, list approved by the user 2026-12-07; BR-PUR-004 as revised, BR-PAY-021):** each line's `invoicedQuantity` is what **posted** invoices bill; it also answers `heldQuantity` (what waiting invoices, `PENDIENTE_AUTORIZACION` or `DIFERENCIA_RECHAZADA`, hold of it) and `authorizedExcess` (what authorisations let posted invoices bill above its quantity, UC-PAY-012 A1); `invoices` lists every invoice of the order with its status, the waiting and discarded ones included. The order's status counts posted invoices only. Web (stage 5): "Retenido" per line and the invoice's status chip. Tested by TC-PAY-003-40, TC-PAY-012-02, TC-PAY-015-01.
 
-**Rules:** BR-PUR-001, BR-PUR-004, BR-PAY-021, BR-APR-002, BR-APR-005
+**Revision B3 (V270, T-BUD B3, the list approved 2026-12-14; ADR-0029, BR-PUR-026, BR-PUR-027, BR-REP-034):** the order answers its `businessLine` (`{ id, code, name, active }` or null) and each line its `account` (`{ id, code, name }`, the one a `GASTO` or `ACTIVO_FIJO` line names; null on an `INVENTARIO` line and on a line of an order saved before B3) and its `cell` `{ account, costCenter, businessLine }`, the account and dimensions the line posts, or will post, to (BR-PUR-027): an `INVENTARIO` line the item's inventory account and business line (else the order's), the others their account and the order's business line, the cost centre always the order's; an empty one is "Sin asignar". Resolved by the server, never by the web.
+
+**Rules:** BR-PUR-001, BR-PUR-004, BR-PAY-021, BR-APR-002, BR-APR-005, BR-PUR-026, BR-PUR-027, BR-REP-034
 
 **Prototype:** the row of `orders()` L7313 with `stages` L7311 and `actionButtons` L7312 (the prototype has no order page). Deliberate differences: rows of "Prototype parity".
 
@@ -56,6 +58,8 @@
 |---|---|---|
 | 1 | Web | A line's product with `active` false shows "Inactivo"; on a draft, the creator must replace it before submitting (UC-PUR-005 E5) |
 
+**A2: The budget hint** (at Step 5) (BR-REP-034, ADR-0029; web, B3 stage 4): with `budget_availability.read` or `budget.read`, the web asks UC-PUR-033 for the cells of the order's lines and UC-REP-040 for each cell with an account, with the order's date month and the line's base (IVA credited out); beside the line it shows "Disponible Q…" and the state, and a notice when the line would leave the cell below zero or at or above the year's threshold. Submitting, approving and invoicing go on exactly as without it: nothing is stored on the order and nothing is refused because of a budget (R-24).
+
 #### API Endpoint
 
 `GET /api/v1/purchase-orders/{id}`: synchronous. Answers the order's shape plus `lines`, `invoices` (increment 6c-1) and `rounds`: `[{ number, status, stepCount, openedAt, closedAt, steps: [{ kind, actor: { id, name }, occurredAt, reason }] }]`, rounds newest first, steps in the order they happened; `[]` for a draft. `ETag` is the version.
@@ -84,3 +88,4 @@
 | TC-PUR-002-03 | Not found and tenant isolation | An order of tenant A | `GET` it as a user of B; a random id; `abc` | `404 RESOURCE_NOT_FOUND` each time | | api |
 | TC-PUR-002-04 | No permission | A user without `purchase_order.read` | `GET /purchase-orders/{id}` | `403 AUTH_FORBIDDEN` | `params.permission` is `purchase_order.read` | api |
 | TC-PUR-002-05 | Read only for a reader | The auditor (`purchase_order.read` only), an order pending review | Open it | Its data and its timeline | No "Editar", "Enviar a revisión", "Revisar", "Autorizar", "Rechazar" or "Cancelar" | e2e |
+| TC-PUR-002-06 | The order's business line and each line's account and cell (B3; BR-PUR-026, BR-PUR-027) | A product naming its inventory account and its own business line; one naming none | Create an order with a business line, a cost centre, both products, two `GASTO` lines on two accounts; read it and the list | `businessLine` on the order and the list; each line's `account` (null on `INVENTARIO` lines) and `cell`: the item's account and business line else the order's, the cost centre the order's; null where the order names none; the database refuses an account on an inventory line | A line of an item with no account has `cell.account` null | api |

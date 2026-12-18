@@ -1,4 +1,6 @@
 import { type Browser, type Page, expect, test } from '@playwright/test';
+import { today } from './support/api';
+import { CURRENT_YEAR, availabilityOf, ensureHintCell, overdrawingPrice, setBudgetable } from './support/budgets';
 import { createProduct, freshCode, productByCode } from './support/inventory';
 import {
   BRANCH,
@@ -171,6 +173,8 @@ test.describe('UC-PUR-003 Create a purchase order as a draft', () => {
       await expect(second.getByTestId('line-product')).toHaveCount(0);
       await expect(second.getByTestId('line-description').getByRole('textbox')).toHaveValue('');
       await second.getByTestId('line-description').getByRole('textbox').fill('Servicio de fumigación de bodega');
+      // V270 T-BUD B3 (BR-PUR-026): a Gasto line names its account.
+      await pick(page, second, 'Cuenta', '612010109');
       await second.getByTestId('line-quantity').getByRole('textbox').fill('1');
       await second.getByTestId('line-price').getByRole('textbox').fill('1500');
       await second.getByTestId('line-price').getByRole('textbox').blur();
@@ -376,6 +380,7 @@ test.describe('UC-PUR-007 Authorise a purchase order', () => {
       await line.getByTestId('line-kind').locator('mat-form-field').click();
       await page.getByRole('option', { name: 'Gasto o servicio', exact: true }).click();
       await line.getByTestId('line-description').getByRole('textbox').fill('Mantenimiento de aire acondicionado');
+      await pick(page, line, 'Cuenta', '612010109');
       await line.getByTestId('line-quantity').getByRole('textbox').fill('2');
       await line.getByTestId('line-price').getByRole('textbox').fill('3500');
       await line.getByTestId('line-price').getByRole('textbox').blur();
@@ -494,6 +499,97 @@ test.describe('UC-PUR-009 Cancel a purchase order', () => {
       await expect(page.getByTestId('cancellation')).toContainText(reason);
       await expect(page.getByRole('heading', { name: order.number, level: 1 })).toBeVisible();
       await expect(page.getByTestId('order-actions')).toHaveCount(0);
+    } finally {
+      await finish(team, id);
+    }
+  });
+});
+
+test.describe('V270 T-BUD B3 The order names its business line and the account of its lines', () => {
+  test('TC-PUR-003-15 the business line and a Gasto line account are saved and shown on the order', async ({ page, browser }) => {
+    // The administrator sees the dimensions (`dimension.read`), which the purchasing assistant does not; both may create orders.
+    await signIn(page, USERS.admin);
+    const team: Partial<People> = { purchasing: page };
+    let id: string | null = null;
+    try {
+      await page.goto('/compras/ordenes/nueva');
+      await pick(page, page, 'Proveedor', SUPPLIER);
+      await pick(page, page, 'Sucursal', BRANCH);
+      await pick(page, page, 'Línea de negocio', 'Transporte');
+      const line = page.locator('tr[data-line="1"]');
+      await line.getByTestId('line-kind').locator('mat-form-field').click();
+      await page.getByRole('option', { name: 'Gasto o servicio', exact: true }).click();
+      await line.getByTestId('line-description').getByRole('textbox').fill('Papelería de la línea e2e');
+      await line.getByTestId('line-quantity').getByRole('textbox').fill('1');
+      await line.getByTestId('line-price').getByRole('textbox').fill('112');
+      await line.getByTestId('line-price').getByRole('textbox').blur();
+
+      // BR-PUR-026: a Gasto line cannot be saved without its account (the field asks for it).
+      await page.getByTestId('save-draft').click();
+      await expect(page).toHaveURL(/\/compras\/ordenes\/nueva$/);
+      await pick(page, line, 'Cuenta', '612010109');
+      await page.getByTestId('save-draft').click();
+      await expect(page.getByText(/Se guardó el borrador OC-\d{4}-\d{6}\./)).toBeVisible();
+      id = page.url().split('/').pop()!;
+
+      // The order page names the business line and, under the line, the cell it will count against (BR-PUR-027).
+      await expect(page.getByTestId('order-data')).toContainText('Transporte');
+      const cell = page.getByTestId('order-lines').locator('tr[data-line="1"]').getByTestId('line-cell');
+      await expect(cell).toContainText('612010109');
+      await expect(cell).toContainText('· 01');
+    } finally {
+      await finish({ ...team, admin: page }, id);
+    }
+  });
+});
+
+test.describe('V270 T-BUD B3 The budget hint on an order line', () => {
+  // Several people sign in and the cell is read through the API besides the screen: more than the default 30 s.
+  test.setTimeout(90_000);
+  test.beforeAll(async ({ browser }) => {
+    await setBudgetable(browser, true);
+    await ensureHintCell(browser, CURRENT_YEAR);
+  });
+  test.afterAll(async ({ browser }) => {
+    await setBudgetable(browser, false);
+  });
+
+  test('TC-REP-040-07 a Gasto line that overdraws its cell shows the available budget and a warning, and saves all the same', async ({
+    page,
+    browser
+  }) => {
+    const team = await people(page, browser);
+    let id: string | null = null;
+    try {
+      // The line is sized from what the cell has left now: other specs post on the same account, so no absolute figure is assumed.
+      const now = await availabilityOf(page, CURRENT_YEAR, Number(today().slice(5, 7)));
+      expect(now.accountBudgeted).toBe(true);
+      await page.goto('/compras/ordenes/nueva');
+      await pick(page, page, 'Proveedor', SUPPLIER);
+      await pick(page, page, 'Sucursal', BRANCH);
+      const line = page.locator('tr[data-line="1"]');
+      await line.getByTestId('line-kind').locator('mat-form-field').click();
+      await page.getByRole('option', { name: 'Gasto o servicio', exact: true }).click();
+      await line.getByTestId('line-description').getByRole('textbox').fill('Gasto que sobregira e2e');
+      await pick(page, line, 'Cuenta', '612010109');
+      await line.getByTestId('line-quantity').getByRole('textbox').fill('1');
+      await line
+        .getByTestId('line-price')
+        .getByRole('textbox')
+        .fill(String(overdrawingPrice(now.available)));
+      await line.getByTestId('line-price').getByRole('textbox').blur();
+
+      const hint = line.getByTestId('budget-hint');
+      await expect(hint).toBeVisible();
+      await expect(hint.getByTestId('budget-available')).toBeVisible();
+      await expect(hint).toHaveAttribute('data-warning', 'OVERDRAWN');
+      await expect(hint.getByTestId('budget-warning')).toContainText('Superaría el disponible del presupuesto');
+
+      // BR-REP-034: nothing is refused. The draft saves, and nothing of the warning is stored.
+      await page.getByTestId('save-draft').click();
+      await expect(page.getByText(/Se guardó el borrador OC-\d{4}-\d{6}\./)).toBeVisible();
+      id = page.url().split('/').pop()!;
+      expect(JSON.stringify(await orderOf(page, id))).not.toMatch(/OVERDRAWN|warning/);
     } finally {
       await finish(team, id);
     }

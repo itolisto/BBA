@@ -23,6 +23,15 @@
         <bba-status-tag meta data-testid="budget-status" [tone]="tone()" [label]="'reporting.budgetStatus.' + v.status | translate" />
         <div actions class="header-actions">
           <bba-button variant="text" icon="arrow_back" [label]="'reporting.budgetPage.back' | translate" (clicked)="back()" />
+          @if (canStatement) {
+            <bba-button
+              variant="outlined"
+              icon="request_quote"
+              data-testid="open-statement"
+              [label]="'reporting.budgetPage.statement' | translate"
+              (clicked)="openStatement(v)"
+            />
+          }
           @if (editable()) {
             <bba-button
               variant="filled"
@@ -89,6 +98,21 @@
       <div class="sections no-print">
         <bba-card [heading]="'reporting.budgetPage.data' | translate">
           <bba-key-value data-testid="budget-data" [items]="facts()" />
+        </bba-card>
+        <bba-card [heading]="'reporting.budgetPage.goal.heading' | translate">
+          @if (editable()) {
+            <bba-money-input
+              data-testid="goal-input"
+              [label]="'reporting.budgetPage.goal.label' | translate"
+              [allowNegative]="true"
+              [control]="goalControl"
+              [hint]="'reporting.budgetPage.goal.hint' | translate"
+            />
+          } @else if (v.goal !== null && v.goal !== undefined) {
+            <p class="goal-value" data-testid="goal-value">{{ money(v.goal) }}</p>
+          } @else {
+            <p class="text-secondary" data-testid="goal-none">{{ 'reporting.budgetPage.goal.none' | translate }}</p>
+          }
         </bba-card>
         @if (rounds().length > 0) {
           <bba-card [heading]="'reporting.budgetPage.rounds' | translate">

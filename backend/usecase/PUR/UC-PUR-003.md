@@ -15,7 +15,9 @@
 
 **Postconditions (Success):** An order in `BORRADOR` with its number, lines, `total`, `lineCount`, `approvalLevel` and the caller as its creator; an `audit_event` `purchase_order.create` with the number, the supplier, the branch, the total, the level and the number of lines (the lines summarised, not copied).
 
-**Rules:** BR-PUR-002, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-INV-003, BR-INV-017, BR-DIM-001, BR-NUM-002, BR-APR-005
+**Revision B3 (V270, T-BUD B3, the list approved 2026-12-14; ADR-0029, BR-PUR-026, BR-PUR-027, BR-REP-034):** the body gains `businessLineId` (optional, an active business line, BR-DIM-001) and each line `accountId`: required on a `GASTO` or `ACTIVO_FIJO` line (an `ACTIVO_FIJO` line's must be an active class's asset account, BR-AST-007; a `GASTO` line's an account BR-PAY-009 accepts, the test the invoice applies), absent on an `INVENTARIO` line. The answer carries the order's `businessLine` and each line's `account` and `cell` (UC-PUR-002). The audit event's `after` gains `businessLineId`. The cells of the draft's lines are answered before saving by UC-PUR-033.
+
+**Rules:** BR-PUR-002, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-INV-003, BR-INV-017, BR-DIM-001, BR-NUM-002, BR-APR-005, BR-PUR-026, BR-PUR-027, BR-AST-007, BR-PAY-009, BR-REP-034
 
 **Revision 12a-2 (designed 2026-12-03; built 2026-12-03, stage 2):** an `INVENTARIO` line's product must be available for purchase (E6, BR-INV-017).
 
@@ -72,6 +74,18 @@
 |---|---|---|
 | 1 | System | An `INVENTARIO` line names a product that is not available for purchase, read under the share lock the order takes on its products: `422` with `params.product` (its code) and `params.lineNo`, the first such line; nothing is saved. The form's picker offers only products for purchase (UC-INV-001's `purchasable=true`), so this answers a product turned off while the form was open. Submitting, reviewing and authorising the order check nothing more |
 
+**E7: A line without its account** (at Step 3, after E2 and E3) `PUR_LINE_ACCOUNT_REQUIRED` (BR-PUR-026)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A `GASTO` or `ACTIVO_FIJO` line names no account: `422` with `params.lineNo` (the first such line); nothing is saved |
+
+**E8: An account the line may not have** (at Step 3, after E2 and E3) `PUR_LINE_ACCOUNT_NOT_ALLOWED` (BR-PUR-026, BR-PAY-009, BR-AST-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An `INVENTARIO` line with an account (`params.reason` `NOT_FOR_INVENTORY`), a `GASTO` line whose account fails BR-PAY-009's test (a system role's, a subledger's, a bank's, an item's or a node's account or one in their groups: `EXPENSE_ACCOUNT`), an `ACTIVO_FIJO` line whose account is no active class's asset account (`ASSET_ACCOUNT`): `422` with `params.lineNo` and `params.reason`; an account or business line that does not exist or is inactive is E3's `REFERENCE_NOT_FOUND` or `REFERENCE_INACTIVE` on `lines[n].accountId` or `businessLineId` |
+
 #### Alternative Flows
 
 **A1: Save and submit** (at Step 1)
@@ -86,6 +100,8 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Changing a line's kind clears its product and description (as the prototype) |
+
+**A3: The budget hint** (at Step 1) (BR-REP-034, ADR-0029; web, B3 stage 4): with `budget_availability.read` or `budget.read`, the web asks UC-PUR-033 for the cells of the draft's lines and UC-REP-040 for each cell with an account, with the order's date month and the line's base (IVA credited out); beside the line it shows "Disponible Q…" and the state, and a notice when the line would leave the cell below zero or at or above the year's threshold. Saving, submitting and approving go on exactly as without it: nothing is stored on the order and nothing is refused because of a budget (R-24).
 
 #### API Endpoint
 
@@ -105,7 +121,7 @@
 
 **Sample Response** `201`, `Location: /api/v1/purchase-orders/{id}`, `ETag: "1"`: the order with `number` `OC-2026-000001`, `status` `BORRADOR`, `currency` `GTQ`, `total` 690000, `lineCount` 2, `approvalLevel` 2, `creator` the caller, `round` `null`, and its `lines` with `amount` 540000 and 150000.
 
-**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2, built), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2, built), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401)., `PUR_LINE_ACCOUNT_REQUIRED` (422), `PUR_LINE_ACCOUNT_NOT_ALLOWED` (422)
 
 #### Test Cases
 
@@ -123,3 +139,6 @@
 | TC-PUR-003-10 | The line copies the card's presentation (slice 12c stage 2; BR-PUR-008) | A good in `CAJA` of 24; a good in `UNIDAD` | A draft with 2 `CAJA` of the first at Q240.00, one of 5 of the first `inBaseUnit`, 10 of the second, a GASTO line; then the card changed to `PAQUETE` of 6 and the draft read again; a line of 50 000 boxes | `201`: `presentation` `CAJA`, `factor` 24, `quantity` 2000, `baseQuantity` 48000, `amount` 48000; `UNIDAD`/1 with 5000; `UNIDAD`/1 twice; the total the sum of presentations × price; the read keeps `CAJA`/24; `400 OUT_OF_RANGE` on `lines[0].quantity` with `max` 41666666 | Stored `quantity` in base units | api |
 | TC-PUR-003-11 | A line in boxes on screen (slice 12c stage 2; BR-PUR-008) | A new good of the first demo company in `CAJA` of 24, created by the administrator | "Nueva orden", the product, quantity 2, "En unidades" on and off, price 240, "Guardar borrador" | The hint "Caja de 24 · 48 unidades", then "En unidades sueltas."; amount 480.00; the order's line "2 Caja de 24 · 48 unidad" and total Q 480.00 | The draft left rejected or cancelled (`finish`) | e2e |
 | TC-PUR-003-12 | An asset line in whole units (revision 19a stage 2, BR-AST-007) | none | An `ACTIVO_FIJO` line of 2.5 units; of 101 units; of 3 units | `400` `NOT_ALLOWED_VALUE` on `lines[0].quantity`; `400` `OUT_OF_RANGE` on it; `201` | The same check on a change (UC-PUR-004) and a revision (UC-PUR-011) shares the code | api |
+| TC-PUR-003-13 | The business line and the lines' accounts are saved and answered (B3; BR-PUR-026, BR-PUR-027) | An active business line and cost centre | The body of TC-PUR-002-06 | `201`; the answer carries the business line and each line's account and cell; the audit event names `businessLineId` | See TC-PUR-002-06 | api |
+| TC-PUR-003-14 | Refused accounts and business lines (B3; E3, E7, E8) | An asset class; another company's account; an inactive business line | A `GASTO` line with no account; an `INVENTARIO` line with one; a `GASTO` line on a group account; an `ACTIVO_FIJO` line on an expense account; an account that does not exist or is another company's; an inactive and an unknown business line | `422` `PUR_LINE_ACCOUNT_REQUIRED` with `lineNo`; `422` `PUR_LINE_ACCOUNT_NOT_ALLOWED` with `lineNo` and `reason` `NOT_FOR_INVENTORY`, `EXPENSE_ACCOUNT`, `ASSET_ACCOUNT`; `400` `VALIDATION_FAILED` with `lines[0].accountId` or `businessLineId` `REFERENCE_NOT_FOUND` or `REFERENCE_INACTIVE`; an asset account and an expense account are accepted | No number is taken | api |
+| TC-PUR-003-15 | The business line and a `GASTO` line's account on screen (B3; A3, BR-PUR-026, BR-PUR-027) | An administrator, who reads the dimensions | A new order with the business line `01` and a `GASTO` line; save with no account, then with "Papelería y útiles" | The draft is not saved without the account; once saved the order page names the business line and, under the line, its cell | `order-data`, `line-cell` | e2e |

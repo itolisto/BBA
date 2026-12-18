@@ -1,5 +1,7 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.purchasing.pur.expectError
+import com.bbacore.purchasing.pur.fieldErrors
 import com.bbacore.purchasing.pur.ifMatch
 import com.bbacore.purchasing.pur.read
 import com.bbacore.testsupport.AbstractApiTest
@@ -191,7 +193,12 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
                 c.po.buyer2,
                 order,
                 version,
-                price(invoice, extra = """,{"kind":"GASTO","description":"Flete","quantity":1000,"unitPrice":2500}"""),
+                price(
+                    invoice,
+                    extra = """,{"kind":"GASTO","description":"Flete","accountId":"${c.account(
+                        Codes.EXPENSE,
+                    )}","quantity":1000,"unitPrice":2500}""",
+                ),
             ).andExpect(status().isCreated)
         assertTrue(
             proposed
@@ -208,6 +215,15 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
         assertEquals(listOf(1, 2, 3), proposed.read<List<Int>>("$.revisions[0].lines[*].lineNo"))
         assertEquals(1000, proposed.read<Int>("$.revisions[0].lines[0].unitPriceBefore"))
         assertNull(proposed.read<Any?>("$.revisions[0].lines[2].unitPriceBefore"), "a new line has nothing before")
+        // BR-PUR-026, BR-PUR-027 (B3): the kept GASTO line keeps its account, the new one names its own; the cells follow the posting.
+        assertEquals(
+            listOf(null, Codes.EXPENSE, Codes.EXPENSE),
+            proposed.read<List<Map<String, Any?>?>>("$.revisions[0].lines[*].account").map { it?.get("code") },
+        )
+        assertEquals(
+            listOf(Codes.INVENTORY, Codes.EXPENSE, Codes.EXPENSE),
+            proposed.read<List<Map<String, Any?>?>>("$.revisions[0].lines[*].cell.account").map { it?.get("code") },
+        )
         assertEquals(12 * 1100 + 15_000 + 2500L, proposed.read<Int>("$.revisions[0].total").toLong())
         // While it is pending: no new invoice, no comparison, no cancel, not open for invoicing, a second one refused.
         c
@@ -248,6 +264,12 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
         assertNull(applied.read<Any?>("$.pendingRevision"))
         assertEquals("APROBADA", applied.read<String>("$.status"))
         assertEquals(listOf(1100, 15_000, 2500), applied.read<List<Int>>("$.lines[*].unitPrice"))
+        assertEquals(
+            listOf(null, Codes.EXPENSE, Codes.EXPENSE),
+            applied.read<List<Map<String, Any?>?>>("$.lines[*].account").map {
+                it?.get("code")
+            },
+        )
         assertEquals(12 * 1100 + 15_000 + 2500L, applied.read<Int>("$.total").toLong())
         assertEquals(version + 1, c.orderVersion(order))
         // The invoice compared again has no difference now: it posts, its round left rejected.
@@ -255,6 +277,87 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
         assertEquals("CONTABILIZADA", posted.read<String>("$.status"))
         assertEquals(listOf("REJECTED"), posted.read<List<String>>("$.rounds[*].status"))
         assertEquals("FACTURADA_PARCIAL", c.orderStatus(order))
+        assertTrue(c.drift().isEmpty())
+    }
+
+    @Test
+    fun `TC-PUR-011-09 a line the revision adds names its account and the kept lines keep theirs`() {
+        val c = company()
+        c.assetClass()
+        val order = c.order()
+        val invoice = c.rejected(order)
+        val version = c.orderVersion(order)
+
+        fun add(extra: String) = propose(c.po.buyer2, order, version, price(invoice, extra = extra))
+
+        fun gasto(account: String?) =
+            """,{"kind":"GASTO","description":"Flete",""" + (account?.let { """"accountId":"${c.account(it)}",""" } ?: "") +
+                """"quantity":1000,"unitPrice":2500}"""
+        // E10: no account on an added GASTO line; the number it would take is 3.
+        assertEquals(3, add(gasto(null)).expectError(422, "PUR_LINE_ACCOUNT_REQUIRED").read<Int>("$.params.lineNo"))
+        // E11: an account on an INVENTARIO line; an account that is no asset account on an ACTIVO_FIJO line; an account the invoice
+        // would refuse on a GASTO line.
+        val inventory = """,{"kind":"INVENTARIO","productId":"${c.p2}","accountId":"${c.account(
+            Codes.EXPENSE,
+        )}","quantity":1000,"unitPrice":100}"""
+        assertEquals("NOT_FOR_INVENTORY", add(inventory).expectError(422, "PUR_LINE_ACCOUNT_NOT_ALLOWED").read<String>("$.params.reason"))
+        val asset = """,{"kind":"ACTIVO_FIJO","description":"Laptop","accountId":"${c.account(
+            Codes.EXPENSE,
+        )}","quantity":1000,"unitPrice":100}"""
+        assertEquals("ASSET_ACCOUNT", add(asset).expectError(422, "PUR_LINE_ACCOUNT_NOT_ALLOWED").read<String>("$.params.reason"))
+        assertEquals(
+            "EXPENSE_ACCOUNT",
+            add(gasto(Codes.GROUP)).expectError(422, "PUR_LINE_ACCOUNT_NOT_ALLOWED").read<String>("$.params.reason"),
+        )
+        // An existing line takes no account in the body: it keeps the order's.
+        val existing =
+            """{"invoiceId":"$invoice","reason":"El proveedor subió el precio","lines":[{"lineNo":1,"quantity":12000,"unitPrice":1100},""" +
+                """{"lineNo":2,"quantity":1000,"unitPrice":15000,"accountId":"${c.account(Codes.OTHER_EXPENSE)}"}]}"""
+        assertEquals(
+            listOf("lines[1].accountId" to "NOT_ALLOWED_VALUE"),
+            propose(c.po.buyer2, order, version, existing).expectError(400, "VALIDATION_FAILED").fieldErrors(),
+        )
+        assertEquals(version, c.orderVersion(order))
+        assertEquals(emptyList<Any>(), c.query("SELECT 1 FROM purchase_order_revision WHERE order_id = ?::uuid", order))
+        // Accepted: the account of the added line is the revision's, then the order's once approved, and the database agrees.
+        add(gasto(Codes.OTHER_EXPENSE)).andExpect(status().isCreated)
+        val applied = act(c.po.reviewer, order, 1, "review").andExpect(status().isOk)
+        assertEquals(
+            listOf(null, Codes.EXPENSE, Codes.OTHER_EXPENSE),
+            applied.read<List<Map<String, Any?>?>>("$.lines[*].account").map {
+                it?.get("code")
+            },
+        )
+        assertEquals(
+            listOf(Codes.OTHER_EXPENSE),
+            c
+                .query(
+                    "SELECT a.code FROM purchase_order_line l JOIN account a ON a.id = l.account_id WHERE l.order_id = ?::uuid AND l.line_no = 3",
+                    order,
+                ).map { it["code"] },
+        )
+        assertTrue(c.drift().isEmpty())
+    }
+
+    @Test
+    fun `TC-PUR-011-11 a legacy order whose GASTO line has no account is still revised and applied`() {
+        val c = company()
+        val order = c.order()
+        val invoice = c.rejected(order)
+        // Orders approved before B3 carry no account on a GASTO line: the owner clears it, trigger and all.
+        c.owner(
+            "ALTER TABLE purchase_order_line DISABLE TRIGGER USER",
+            "UPDATE purchase_order_line SET account_id = NULL WHERE order_id = '$order'::uuid AND line_no = 2",
+            "ALTER TABLE purchase_order_line ENABLE TRIGGER USER",
+        )
+        val version = c.orderVersion(order)
+        propose(c.po.buyer2, order, version, price(invoice)).andExpect(status().isCreated)
+        val applied = act(c.po.reviewer, order, 1, "review").andExpect(status().isOk)
+        assertEquals(
+            listOf(null, null),
+            applied.read<List<Map<String, Any?>?>>("$.lines[*].account").map { it?.get("code") },
+        )
+        assertEquals(1100L, applied.read<Number>("$.lines[0].unitPrice").toLong())
         assertTrue(c.drift().isEmpty())
     }
 
@@ -509,7 +612,9 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
         assertEquals("FACTURADA", c.orderStatus(order))
         val body =
             """{"invoiceId":"$invoice","reason":"Más unidades y flete","quoteReference":"COT-9",""" +
-                """"lines":[{"lineNo":1,"quantity":600000,"unitPrice":1000},{"kind":"GASTO","description":"Flete","quantity":1000,"unitPrice":2500}]}"""
+                """"lines":[{"lineNo":1,"quantity":600000,"unitPrice":1000},{"kind":"GASTO","description":"Flete","accountId":"${c.account(
+                    Codes.EXPENSE,
+                )}","quantity":1000,"unitPrice":2500}]}"""
         val proposed = propose(c.po.buyer2, order, c.orderVersion(order), body).andExpect(status().isCreated)
         assertEquals(2, proposed.read<Int>("$.revisions[0].approvalLevel"))
         assertEquals(1, proposed.read<Int>("$.revisions[0].round.stepCount"))
@@ -648,6 +753,12 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
             "UPDATE purchase_order_line SET unit_price = 1100 WHERE order_id = '$order' AND line_no = 1",
         )
         refused("never change", "DELETE FROM purchase_order_line WHERE order_id = '$order' AND line_no = 2")
+        // BR-PUR-026 (B3): an approved order's line account is part of what only a revision changes.
+        refused(
+            "changes only to its approved revision",
+            "UPDATE purchase_order_line SET account_id = '${c.account(Codes.OTHER_EXPENSE)}' WHERE order_id = '$order' AND line_no = 2",
+        )
+
         // The revision's own content; its lines; a WITHDRAW by another than its proposer; a WITHDRAW on an order's round.
         refused(
             "content never changes",
@@ -708,6 +819,7 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
             only: String = "",
             product: String = "product_id",
             round: Boolean = true,
+            line2Account: String = "account_id",
         ): Array<String> {
             val count = if (only.isEmpty()) 2 else 1
             val total = q1 * p1 / 1000 + (if (only.isEmpty()) 15_000 else 0)
@@ -720,10 +832,11 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
                         "'$proposer', '$proposer', quote_reference FROM purchase_order WHERE id = '$target'",
                     "INSERT INTO purchase_order_revision_line (tenant_id, revision_id, line_no, kind, " +
                         "product_id, description, presentation, " +
-                        "factor, quantity, unit_price, quantity_before, unit_price_before) SELECT tenant_id, '$rid', line_no, kind, " +
+                        "factor, quantity, unit_price, quantity_before, unit_price_before, account_id) " +
+                        "SELECT tenant_id, '$rid', line_no, kind, " +
                         "CASE WHEN line_no = 1 THEN $product ELSE product_id END, description, presentation, factor, " +
                         "CASE WHEN line_no = 1 THEN $q1 ELSE quantity END, CASE WHEN line_no = 1 THEN $p1 ELSE unit_price END, " +
-                        "quantity, unit_price FROM purchase_order_line WHERE tenant_id = '$t' AND order_id = '$target' $only",
+                        "quantity, unit_price, CASE WHEN line_no = 2 THEN $line2Account ELSE account_id END FROM purchase_order_line WHERE tenant_id = '$t' AND order_id = '$target' $only",
                 )
             val named =
                 listOf(
@@ -770,6 +883,11 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
         refused("a pending revision names its round", *numbered(revision(next(), round = false)))
         refused("keeps every line of the order", *numbered(revision(next(), only = "AND line_no = 1")))
         refused("keeps every line of the order", *numbered(revision(next(), product = "'${c.p2}'::uuid")))
+        // BR-PUR-026 (B3): a revision keeps each line's account.
+        refused(
+            "keeps every line of the order",
+            *numbered(revision(next(), line2Account = "'${c.account(Codes.OTHER_EXPENSE)}'::uuid")),
+        )
         val a = next()
         refused("approved and applied to its order together", *numbered(revision(a, p1 = 1100)), *approved(a))
         val b = next()

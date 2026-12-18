@@ -1,5 +1,6 @@
 import { type Browser, type Page, expect, test } from '@playwright/test';
-import { accountByCode } from './support/api';
+import { accountByCode, today } from './support/api';
+import { CURRENT_YEAR, availabilityOf, ensureHintCell, overdrawingPrice, setBudgetable } from './support/budgets';
 import { type AgingTotals, expectAgingChart } from './support/charts';
 import { choose, productByCode, stockByBranch } from './support/inventory';
 import { SUPPLIER, act, branchId, confirmDialog, finish, orderOf, pick, supplierId, todayGT } from './support/purchase-orders';
@@ -557,6 +558,63 @@ test.describe('UC-PAY-005 See the payables aged by supplier', () => {
       await treasury.context().close();
     } finally {
       await voidAll(finance, ids);
+    }
+  });
+});
+
+test.describe('V270 T-BUD B3 The budget hint on a supplier invoice', () => {
+  // Several people sign in and the cell is read through the API besides the screen: more than the default 30 s.
+  test.setTimeout(90_000);
+  test.beforeAll(async ({ browser }) => {
+    await setBudgetable(browser, true);
+    await ensureHintCell(browser, CURRENT_YEAR);
+  });
+  test.afterAll(async ({ browser }) => {
+    await setBudgetable(browser, false);
+  });
+
+  test('TC-PAY-003-100 an expense line that overdraws its cell shows the warning, posts all the same and names its cell', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.contador);
+    const finance = await personPage(browser, USERS.finance);
+    let id: string | null = null;
+    try {
+      const now = await availabilityOf(page, CURRENT_YEAR, Number(today().slice(5, 7)));
+      expect(now.accountBudgeted).toBe(true);
+      await page.goto('/compras/facturas/nueva');
+      await pick(page, page, 'Proveedor', SUPPLIER);
+      await page.getByTestId('dte-series').getByRole('textbox').fill('A');
+      await page.getByTestId('dte-number').getByRole('textbox').fill(freshDte());
+      await pick(page, page, 'Sucursal', 'ASTRA Zona 12');
+      const line = page.getByTestId('form-lines').locator('tr[data-line="1"]');
+      await choose(page, line.getByTestId('line-kind'), 'Gasto o servicio');
+      await line.getByTestId('line-description').getByRole('textbox').fill('Papelería que sobregira e2e');
+      await pick(page, line, 'Cuenta', EXPENSE_ACCOUNT);
+      await line.getByTestId('line-quantity').getByRole('textbox').fill('1');
+      await line
+        .getByTestId('line-price')
+        .getByRole('textbox')
+        .fill(String(overdrawingPrice(now.available)));
+      await line.getByTestId('line-price').getByRole('textbox').blur();
+
+      const hint = line.getByTestId('budget-hint');
+      await expect(hint).toHaveAttribute('data-warning', 'OVERDRAWN');
+      await expect(hint.getByTestId('budget-warning')).toContainText('Superaría el disponible del presupuesto');
+      await expect(hint.getByTestId('budget-available')).toBeVisible();
+
+      // BR-REP-034: the warning refuses nothing.
+      await page.getByTestId('post-invoice').click();
+      await confirmDialog(page, 'Contabilizar');
+      await expect(page.getByText(/Se contabilizó la factura CMP-\d{4}-\d{6} con la partida CO-\d{4}-\d{6}\./)).toBeVisible();
+      id = page.url().split('/').pop()!;
+      await expect(status(page)).toHaveText('Contabilizada');
+      // The posted invoice names the cell its line counted against (BR-PUR-027), and shows no hint any more.
+      await expect(page.getByTestId('invoice-lines').locator('tr[data-line="1"]').getByTestId('line-cell')).toContainText(EXPENSE_ACCOUNT);
+      await expect(page.getByTestId('budget-hint')).toHaveCount(0);
+    } finally {
+      await voidAll(finance, [id]);
     }
   });
 });

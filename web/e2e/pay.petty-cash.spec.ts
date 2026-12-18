@@ -1,5 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
-import { accountByCode } from './support/api';
+import { accountByCode, today } from './support/api';
+import { CURRENT_YEAR, ensureHintCell, freshReference, release, reserveWhatIsLeft, setBudgetable } from './support/budgets';
 import { openMenuEntry } from './support/menu';
 import { type FundJson, type VoucherJson, discardVoucher, recordVoucher, sharedFund } from './support/petty-cash';
 import { confirmDialog, pick } from './support/purchase-orders';
@@ -195,5 +196,50 @@ test.describe('UC-PAY-069 List the payments to employees', () => {
     await expect(page.getByTestId('employee-payment-status-chips')).toBeVisible();
     await page.goto('/compras/pagos-empleados?estado=todos&q=zzzz-sin-resultados');
     await expect(page.getByText('Ningún resultado coincide con la búsqueda')).toBeVisible();
+  });
+});
+
+test.describe('V270 T-BUD B3 The budget hint on a petty-cash voucher', () => {
+  // Several people sign in and the cell is read through the API besides the screen: more than the default 30 s.
+  test.setTimeout(90_000);
+  test.beforeAll(async ({ browser }) => {
+    await setBudgetable(browser, true);
+    await ensureHintCell(browser, CURRENT_YEAR);
+  });
+  test.afterAll(async ({ browser }) => {
+    await setBudgetable(browser, false);
+  });
+
+  test('TC-PAY-065-06 a voucher that overdraws the cell shows the warning and records all the same', async ({ page, browser }) => {
+    await signIn(page, USERS.treasury);
+    const admin = await personPage(browser, USERS.admin);
+    const accountant = await personPage(browser, USERS.contador);
+    let voucherId: string | null = null;
+    let reservationId: string | null = null;
+    try {
+      // The cell is emptied with a reservation of what it has left, so any voucher goes past it.
+      reservationId =
+        (await reserveWhatIsLeft(accountant, CURRENT_YEAR, Number(today().slice(5, 7)), freshReference('E2E-HINT-CCH')))?.id ?? null;
+      const fund = await sharedFund(admin);
+      const account = await accountByCode(page, EXPENSE_ACCOUNT, 'EXPENSE');
+      await page.goto(`/compras/comprobantes-caja-chica/nuevo?fondo=${fund.id}`);
+      await page.getByTestId('voucher-document-ref').getByRole('textbox').fill(`REC-E2E-${Date.now()}`);
+      await page.getByTestId('voucher-description').getByRole('textbox').fill('Papelería que sobregira (e2e)');
+      await pick(page, page.getByTestId('voucher-account'), 'Cuenta de gasto', account.code);
+      await page.getByTestId('voucher-amount-input').getByRole('textbox').fill('125.50');
+      const hint = page.getByTestId('budget-hint');
+      await expect(hint).toHaveAttribute('data-warning', 'OVERDRAWN');
+      await expect(hint.getByTestId('budget-warning')).toContainText('Superaría el disponible del presupuesto');
+
+      await page.getByTestId('voucher-save').click();
+      await expect(page).toHaveURL(/\/compras\/comprobantes-caja-chica\/[0-9a-f-]{36}$/);
+      voucherId = idOf(page);
+      await expect(page.getByTestId('voucher-status')).toHaveText('Abierto');
+      // The open voucher shows the hint again on its page.
+      await expect(page.getByTestId('budget-hint')).toHaveAttribute('data-warning', 'OVERDRAWN');
+    } finally {
+      await discardVoucher(page, voucherId);
+      await release(accountant, reservationId);
+    }
   });
 });

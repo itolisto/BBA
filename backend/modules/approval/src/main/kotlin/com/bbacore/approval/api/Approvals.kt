@@ -120,6 +120,13 @@ enum class SubjectType(
     IMPORT_CLOSE(setOf(1)),
 
     /**
+     * A budget segment, the cells of one year a line manager or a preparer sends: submitted by one of its editors, approved or
+     * rejected in one step by a holder of `budget.approve` who is none of its editors (BR-REP-031, ADR-0017 amendment 19, V270
+     * T-BUD B2; registered by `reg_v270_codes`). Several rounds per segment, none withdrawn.
+     */
+    BUDGET_SEGMENT(setOf(1)),
+
+    /**
      * A payroll pay change (a salary, a concept, a loan, a fee or the IGSS opt-in): proposed by a holder of `payroll.employee` and
      * approved or rejected in one step by another holder of `payroll_change.approve`, never withdrawn (BR-PRL-042, ADR-0017
      * amendment 20, slice P3 of T-PRL; registered by `V20261214000000`).

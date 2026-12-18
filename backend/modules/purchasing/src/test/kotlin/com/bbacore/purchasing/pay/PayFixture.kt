@@ -72,7 +72,7 @@ internal class PayCompany(
     val b1: UUID get() = po.b1
     val b2: UUID get() = po.b2
     val cc: UUID get() = po.cc
-    val accounts: Map<String, UUID> = LedgerSeed.chart(tenant)
+    val accounts: Map<String, UUID> = po.chart
     val periods: Map<Int, Map<Int, UUID>> = years.associateWith { LedgerSeed.openYear(tenant, it) }
     private var codes = 100
 
@@ -108,19 +108,13 @@ internal class PayCompany(
 
     fun account(code: String): UUID = accounts.getValue(code)
 
-    /**
-     * A fixed-asset class written as the owner, as the seed does (BR-AST-001): Equipo de computación on 121010103 by default, so an
-     * `ACTIVO_FIJO` line on that account passes BR-AST-007 (the stub `StubFixedAssetIntake` reads the classes).
-     */
+    /** A fixed-asset class written as the owner (see [PurchasingCompany.assetClass]). */
     fun assetClass(
         code: String = "COMP",
         asset: String = FIXED_ASSET,
         accumulated: String = "121010187",
         expense: String = "612010146",
-    ) = owner(
-        "INSERT INTO fixed_asset_class (tenant_id, code, name, rate_bp, asset_account_id, accumulated_account_id, expense_account_id) " +
-            "VALUES ('$tenant', '$code', 'Clase $code', 3333, '${account(asset)}', '${account(accumulated)}', '${account(expense)}')",
-    )
+    ) = po.assetClass(code, asset, accumulated, expense)
 
     fun role(
         role: String,
@@ -324,8 +318,13 @@ internal class PayCompany(
         lines: List<String>,
         supplier: UUID = this.supplier,
         orderDate: LocalDate = today(),
+        extra: String = "",
     ): String {
-        val id = po.create(po.body(lines, supplier = supplier, orderDate = orderDate)).andExpect(status().isCreated).read<String>("$.id")
+        val id =
+            po
+                .create(po.body(lines, supplier = supplier, orderDate = orderDate, extra = extra))
+                .andExpect(status().isCreated)
+                .read<String>("$.id")
         po.submit(id).andExpect(status().isOk)
         po.review(id).andExpect(status().isOk)
         return id

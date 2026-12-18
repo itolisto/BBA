@@ -52,6 +52,7 @@ internal object Profiles {
         )
     val LOG_GER =
         arrayOf(
+            "budget.read",
             "purchase_order.approve",
             "purchase_order.read",
             "stock.read",

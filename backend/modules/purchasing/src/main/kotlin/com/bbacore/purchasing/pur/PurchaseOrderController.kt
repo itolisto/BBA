@@ -450,9 +450,21 @@ internal class PurchaseOrderController(
                 extra += linesOutOfRange()
                 null
             } else {
-                fields.objects(LINES, MAX_LINES, LINE_NO, KIND, PRODUCT_ID, DESCRIPTION, QUANTITY, UNIT_PRICE, IN_BASE_UNIT)?.also {
-                    if (it.isEmpty()) extra += linesOutOfRange()
-                }
+                fields
+                    .objects(
+                        LINES,
+                        MAX_LINES,
+                        LINE_NO,
+                        KIND,
+                        PRODUCT_ID,
+                        DESCRIPTION,
+                        QUANTITY,
+                        UNIT_PRICE,
+                        IN_BASE_UNIT,
+                        ACCOUNT_ID,
+                    )?.also {
+                        if (it.isEmpty()) extra += linesOutOfRange()
+                    }
             }
         val parsed =
             lines?.mapIndexed { index, line ->
@@ -463,7 +475,7 @@ internal class PurchaseOrderController(
                 if (sent?.get(LINE_NO)?.isNull == false) {
                     // An existing line: only its quantity and price.
                     val lineNo = line.integer(LINE_NO, 1, MAX_LINES.toLong())
-                    listOf(KIND, PRODUCT_ID, DESCRIPTION, IN_BASE_UNIT).forEach { field ->
+                    listOf(KIND, PRODUCT_ID, DESCRIPTION, IN_BASE_UNIT, ACCOUNT_ID).forEach { field ->
                         if (sent.get(field)?.isNull == false) extra += FieldError("$path.$field", FieldErrorCode.NOT_ALLOWED_VALUE)
                     }
                     if (lineNo != null && quantity != null && unitPrice != null) {
@@ -510,7 +522,15 @@ internal class PurchaseOrderController(
                     // BR-AST-007 (slice 19a stage 2): a new asset line in whole units, 1 to 100; an existing one is checked by the service.
                     if (kind == LineKind.ACTIVO_FIJO && quantity != null) assetUnitsError("$path.$QUANTITY", quantity)?.let { extra += it }
                     if (kind != null && quantity != null && unitPrice != null) {
-                        RevisionLineInput.Added(kind, product, description, quantity, unitPrice, inBaseUnit && kind == LineKind.INVENTARIO)
+                        RevisionLineInput.Added(
+                            kind,
+                            product,
+                            description,
+                            quantity,
+                            unitPrice,
+                            inBaseUnit && kind == LineKind.INVENTARIO,
+                            line.optionalUuid(ACCOUNT_ID),
+                        )
                     } else {
                         null
                     }
@@ -542,7 +562,19 @@ internal class PurchaseOrderController(
     /** UC-PUR-003 E2, UC-PUR-004 E2: every fault of the draft's body in one answer (BR-PUR-006). */
     private fun parse(body: JsonNode?): DraftCommand {
         val fields =
-            JsonBody.of(body, ORDER_DATE, REQUIRED_DATE, SUPPLIER_ID, BRANCH_ID, COST_CENTER_ID, QUOTE_REFERENCE, NOTES, CURRENCY, LINES)
+            JsonBody.of(
+                body,
+                ORDER_DATE,
+                REQUIRED_DATE,
+                SUPPLIER_ID,
+                BRANCH_ID,
+                COST_CENTER_ID,
+                BUSINESS_LINE_ID,
+                QUOTE_REFERENCE,
+                NOTES,
+                CURRENCY,
+                LINES,
+            )
         val extra = mutableListOf<FieldError>()
         val today = BusinessDate.today(clock)
         val orderDate =
@@ -562,6 +594,7 @@ internal class PurchaseOrderController(
         val supplier = fields.uuid(SUPPLIER_ID)
         val branch = fields.uuid(BRANCH_ID)
         val costCenter = fields.optionalUuid(COST_CENTER_ID)
+        val businessLine = fields.optionalUuid(BUSINESS_LINE_ID)
         val quote = fields.string(QUOTE_REFERENCE, required = false, maxLength = MAX_QUOTE, trim = true, singleLine = true)
         val notes = fields.string(NOTES, required = false, maxLength = MAX_NOTES, trim = true)
         body?.get(CURRENCY)?.takeUnless { it.isNull }?.let {
@@ -576,7 +609,7 @@ internal class PurchaseOrderController(
                 extra += linesOutOfRange()
                 null
             } else {
-                fields.objects(LINES, MAX_LINES, KIND, PRODUCT_ID, DESCRIPTION, QUANTITY, UNIT_PRICE, IN_BASE_UNIT)?.also {
+                fields.objects(LINES, MAX_LINES, KIND, PRODUCT_ID, DESCRIPTION, QUANTITY, UNIT_PRICE, IN_BASE_UNIT, ACCOUNT_ID)?.also {
                     if (it.isEmpty()) extra += linesOutOfRange()
                 }
             }
@@ -623,7 +656,10 @@ internal class PurchaseOrderController(
                 }
                 // BR-PUR-008 (slice 12c): an INVENTARIO line in the base unit instead of its card's presentation (decision 2).
                 val inBaseUnit = line.patchBoolean(IN_BASE_UNIT) ?: false
-                kind?.let { k -> DraftLine(k, product, description, quantity ?: 0, unitPrice ?: 0, inBaseUnit && k == LineKind.INVENTARIO) }
+                val account = line.optionalUuid(ACCOUNT_ID)
+                kind?.let { k ->
+                    DraftLine(k, product, description, quantity ?: 0, unitPrice ?: 0, inBaseUnit && k == LineKind.INVENTARIO, account)
+                }
             }
         try {
             fields.validate()
@@ -637,6 +673,7 @@ internal class PurchaseOrderController(
             supplierId = checkNotNull(supplier),
             branchId = checkNotNull(branch),
             costCenterId = costCenter,
+            businessLineId = businessLine,
             quoteReference = quote,
             notes = notes,
             lines = checkNotNull(parsed).map { checkNotNull(it) },
@@ -678,6 +715,8 @@ internal class PurchaseOrderController(
         const val SUPPLIER_ID = "supplierId"
         const val BRANCH_ID = "branchId"
         const val COST_CENTER_ID = "costCenterId"
+        const val BUSINESS_LINE_ID = "businessLineId"
+        const val ACCOUNT_ID = "accountId"
         const val FROM = "from"
         const val TO = "to"
         const val Q = "q"

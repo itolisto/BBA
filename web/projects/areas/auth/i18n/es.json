@@ -157,6 +157,7 @@
         "PAYROLL_CHANGE": "Cambio de pago de un empleado: sueldo, concepto, préstamo o cuota",
         "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja",
         "BUDGET": "Versión del presupuesto anual",
+        "BUDGET_SEGMENT": "Segmento del presupuesto anual",
         "STOCK_ADJUSTMENT": "Ajuste de inventario",
         "CUSTOMER_NOTE": "Nota de regularización de cliente: cargo o abono",
         "SALE_NOTE": "Nota de crédito de venta (NCRE): su anulación o devolución",

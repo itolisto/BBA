@@ -93,7 +93,8 @@
       "lineCount": "Líneas",
       "total": "Total",
       "level": "Nivel",
-      "status": "Estado"
+      "status": "Estado",
+      "businessLine": "Línea de negocio"
     },
     "line": {
       "no": "#",
@@ -104,7 +105,9 @@
       "amount": "Importe",
       "invoiced": "Facturado",
       "held": "Retenido",
-      "packQuantity": "{{quantity}} {{presentation}} de {{factor}} · {{units}} {{unit}}"
+      "packQuantity": "{{quantity}} {{presentation}} de {{factor}} · {{units}} {{unit}}",
+      "account": "Cuenta",
+      "cell": "Celda presupuestaria"
     },
     "level": {
       "label": "Nivel {{level}}:",
@@ -223,7 +226,8 @@
       "inUnits": "En unidades sueltas.",
       "packHint": "{{presentation}} de {{factor}} · {{units}} unidades",
       "referenceCost": "Costo de referencia sin IVA: Q {{amount}} por {{unit}}",
-      "proposedPrice": "Precio propuesto con IVA a partir de la última compra: escriba otro para cambiarlo."
+      "proposedPrice": "Precio propuesto con IVA a partir de la última compra: escriba otro para cambiarlo.",
+      "account": "Cuenta"
     },
     "invoices": {
       "title": "Facturas de proveedor",
@@ -2145,6 +2149,14 @@
       "emptyTitle": "No hay pagos a empleados",
       "emptyBody": "Un pago se prepara desde la página de un anticipo o de un fondo de caja chica.",
       "concept": "Concepto"
+    },
+    "cell": {
+      "unassigned": "Sin asignar"
+    },
+    "accountReason": {
+      "NOT_FOR_INVENTORY": "una línea de inventario no lleva cuenta",
+      "EXPENSE_ACCOUNT": "no es una cuenta de gasto que se pueda usar",
+      "ASSET_ACCOUNT": "no es la cuenta de activo de una clase de activo fijo"
     }
   }
 }

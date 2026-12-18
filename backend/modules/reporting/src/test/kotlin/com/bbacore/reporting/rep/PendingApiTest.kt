@@ -170,7 +170,10 @@ class PendingApiTest : AbstractApiTest() {
         fun order(total: Long): String {
             val body =
                 """{"orderDate":"${today()}","requiredDate":"${today()}","supplierId":"${c.supplier}","branchId":"${c.branch}",""" +
-                    """"quoteReference":"COT-1","lines":[{"kind":"GASTO","description":"Servicio","quantity":1000,"unitPrice":$total}]}"""
+                    """"quoteReference":"COT-1","lines":[{"kind":"GASTO","description":"Servicio","accountId":"${c.accounts.getValue(
+                        "612010109",
+                    )}",""" +
+                    """"quantity":1000,"unitPrice":$total}]}"""
             val id: String = JsonPath.read(s.post(path, body, key()).andExpect(status().isCreated).json(201), "$.id")
             s.post("$path/$id/submit", null, ifMatch(version(s, "$path/$id"))).andExpect(status().isOk)
             return id
@@ -449,6 +452,7 @@ class PendingApiTest : AbstractApiTest() {
                                 "SUPPLIER_REGULARISATION_APPROVAL",
                                 "EXPENSE_REPORT_APPROVAL",
                                 "BUDGET_APPROVAL",
+                                "BUDGET_SEGMENT_APPROVAL",
                                 "FIXED_ASSET_MOVEMENT_APPROVAL",
                                 "STOCK_ADJUSTMENT_APPROVAL",
                                 "PERIOD_CLOSE_DUE",

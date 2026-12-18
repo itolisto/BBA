@@ -61,6 +61,16 @@
               [hint]="'purchasing.form.optional' | translate"
             />
           }
+          @if (canCostCenter) {
+            <bba-combobox
+              class="business-line"
+              data-testid="order-business-line"
+              [label]="'purchasing.order.businessLine' | translate"
+              [control]="businessLineId"
+              [options]="choiceList('businessLineOptions')"
+              [hint]="'purchasing.form.optional' | translate"
+            />
+          }
           <bba-field
             class="quote"
             data-testid="quote-reference"
@@ -123,13 +133,24 @@
                       [options]="choiceList('productOptions')"
                     />
                   } @else {
-                    <bba-field
-                      data-testid="line-description"
-                      [label]="'purchasing.form.description' | translate"
-                      [control]="row.controls.description"
-                      [maxLength]="descriptionLength"
-                    />
+                    <div class="item-stack">
+                      <bba-field
+                        data-testid="line-description"
+                        [label]="'purchasing.form.description' | translate"
+                        [control]="row.controls.description"
+                        [maxLength]="descriptionLength"
+                      />
+                      @if (canAccount) {
+                        <bba-combobox
+                          data-testid="line-account"
+                          [label]="'purchasing.form.account' | translate"
+                          [control]="row.controls.accountId"
+                          [options]="choiceList('accountOptions')"
+                        />
+                      }
+                    </div>
                   }
+                  <bba-budget-hint [hint]="hints().get(index)" />
                 </td>
                 <td>
                   <bba-field

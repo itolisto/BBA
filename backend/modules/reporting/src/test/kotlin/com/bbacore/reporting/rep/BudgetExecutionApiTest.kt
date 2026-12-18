@@ -205,7 +205,8 @@ class BudgetExecutionApiTest : AbstractApiTest() {
         )
         val dimensioned = body.cell(SALES, "01", "01")
         assertEquals(
-            listOf(0L, 80_000L, 25_000L),
+            // BR-REP-017 (V270): the original is per cell, so a cell the modification added starts with its own first amount.
+            listOf(80_000L, 80_000L, 25_000L),
             listOf(dimensioned.long("original"), dimensioned.figure("authorized"), dimensioned.figure("actual")),
         )
         val centreOnly = body.cell(SALES, "01", null)
@@ -221,7 +222,8 @@ class BudgetExecutionApiTest : AbstractApiTest() {
         assertEquals("SIN_PRESUPUESTO", cost.state())
         val salaries = body.cell(SALARIES)
         assertEquals(
-            listOf(0L, 60_000L, 35_000L),
+            // A cell the modification added: its original is its own first approved amount (BR-REP-017, V270).
+            listOf(60_000L, 60_000L, 35_000L),
             listOf(salaries.long("original"), salaries.figure("authorized"), salaries.figure("actual")),
         )
         assertEquals("DISPONIBLE", salaries.state())
@@ -412,11 +414,14 @@ class BudgetExecutionApiTest : AbstractApiTest() {
                 "CAJERO" to Profiles.CAJERO,
                 "COMPRAS_AUX" to Profiles.COMPRAS_AUX,
                 "COMPRAS_REV" to Profiles.COMPRAS_REV,
-                "LOG_GER" to Profiles.LOG_GER,
                 "no permission" to emptyArray(),
             )
-        (missingBudget.mapValues { "budget.read" } + mapOf("budget.read alone" to "report.read")).forEach { (profile, missing) ->
-            val codes = missingBudget[profile] ?: arrayOf("budget.read")
+        // V270 T-BUD B2: LOG_GER reads the budget (to see the amounts in force) but not the reports: the execution needs both.
+        val lineManager = arrayOf(*Profiles.LOG_GER)
+        (
+            missingBudget.mapValues { "budget.read" } + mapOf("budget.read alone" to "report.read", "LOG_GER" to "report.read")
+        ).forEach { (profile, missing) ->
+            val codes = missingBudget[profile] ?: if (profile == "LOG_GER") lineManager else arrayOf("budget.read")
             listOf(c.client(*codes).get(PATH), c.client(*codes).getWith(PATH, mapOf("Accept" to "text/csv"))).forEach {
                 val response = it.andReturn().response
                 assertEquals(403, response.status, profile)
@@ -458,7 +463,7 @@ class BudgetExecutionApiTest : AbstractApiTest() {
             cells[0],
         )
         assertEquals(1 + 6, cells.size)
-        assertTrue(cells[1].contains("\"01 Centro 01\",\"01 Línea 01\",0.00,800.00,250.00,0.00,550.00,"), cells[1])
+        assertTrue(cells[1].contains("\"01 Centro 01\",\"01 Línea 01\",800.00,800.00,250.00,0.00,550.00,"), cells[1])
         assertTrue(cells[3].contains("\"Sin asignar\",\"Sin asignar\",2000.00,2200.00,1200.00,"), cells[3])
         assertTrue(cells.last().endsWith("\"Sin presupuesto\""), cells.last())
         assertTrue(csv("ALERTS")[0].contains("\"Mes\""))

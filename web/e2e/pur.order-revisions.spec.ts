@@ -1,5 +1,6 @@
 import { type Browser, type Page, expect, test } from '@playwright/test';
-import { headers } from './support/api';
+import { headers, today } from './support/api';
+import { CURRENT_YEAR, availabilityOf, ensureHintCell, overdrawingPrice, setBudgetable } from './support/budgets';
 import { ConsoleErrors } from './support/console';
 import { productByCode } from './support/inventory';
 import { act, branchId, confirmDialog, finish, orderOf, supplierId, todayGT } from './support/purchase-orders';
@@ -311,6 +312,53 @@ test.describe('UC-REP-004 The waiting invoice and the revision on "Por atender"'
       await revisionLine.getByTestId('pending-link').click();
       await expect(logistics).toHaveURL(/\/compras\/ordenes\?bandeja=revisiones/);
       await expect(logistics.getByText(waiting.orderNumber)).toBeVisible();
+    } finally {
+      await cleanUp(people, orderId, invoiceId);
+    }
+  });
+});
+
+test.describe('V270 T-BUD B3 The budget hint on a revision of an order', () => {
+  // Several people sign in and the cell is read through the API besides the screen: more than the default 30 s.
+  test.setTimeout(90_000);
+  test.beforeAll(async ({ browser }) => {
+    await setBudgetable(browser, true);
+    await ensureHintCell(browser, CURRENT_YEAR);
+  });
+  test.afterAll(async ({ browser }) => {
+    await setBudgetable(browser, false);
+  });
+
+  test('TC-PUR-011-10 a line whose price rises past what the cell has left shows the warning in the dialog', async ({ page, browser }) => {
+    await signIn(page, USERS.contador);
+    const people = await team(browser, page);
+    let orderId: string | null = null;
+    let invoiceId: string | null = null;
+    try {
+      // A revision is proposed from a rejected difference (BR-PUR-010), as in TC-PUR-011-01.
+      const waiting = await waitingInvoice(people);
+      orderId = waiting.orderId;
+      invoiceId = waiting.invoiceId;
+      await invoiceAct(people.logistics, waiting.invoiceId, 'reject-difference', { reason: 'El proveedor subió el precio' });
+      const left = await availabilityOf(people.purchasing, CURRENT_YEAR, Number(today().slice(5, 7)));
+      expect(left.accountBudgeted).toBe(true);
+
+      const purchasing = people.purchasing;
+      await purchasing.goto(`/compras/ordenes/${waiting.orderId}`);
+      await purchasing.getByTestId('order-revisions').getByTestId('propose-revision').click();
+      const dialog = purchasing.getByRole('dialog');
+      // Line 2 is the Gasto line of Q1,500.00 on "Papelería y útiles": the hint is on the rise over it (UC-PUR-011 A2).
+      const row = dialog.locator('tr[data-line="2"]');
+      await row
+        .getByTestId('revision-line-price')
+        .getByRole('textbox')
+        .fill(String(1_500 + overdrawingPrice(left.available)));
+      await expect(row.getByTestId('budget-hint')).toHaveAttribute('data-warning', 'OVERDRAWN');
+      await expect(row.getByTestId('budget-warning')).toContainText('Superaría el disponible del presupuesto');
+      // Line 1 holds stock: no account, no hint.
+      await expect(dialog.locator('tr[data-line="1"]').getByTestId('budget-hint')).toHaveCount(0);
+      await purchasing.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
     } finally {
       await cleanUp(people, orderId, invoiceId);
     }

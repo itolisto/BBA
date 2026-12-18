@@ -3,6 +3,7 @@ package com.bbacore.reporting.rep
 import com.bbacore.reporting.fin.IncomeSection
 import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Schema
+import tools.jackson.databind.JsonNode
 import java.time.Instant
 import java.util.UUID
 
@@ -218,6 +219,10 @@ internal data class BudgetVersionResponse(
     val closedMonths: List<Int>,
     val lines: List<BudgetLineResponse>,
     val rounds: List<BudgetRoundResponse>,
+    @field:Schema(description = "Cents, any sign, within ±3 000 000 000 000: the annual goal of the result before tax (BR-REP-037)")
+    val goal: Long?,
+    @field:Schema(description = "The parameters of the simulation that made the lines, kept for the record (BR-REP-035)")
+    val simulation: JsonNode?,
     val version: Long,
 )
 
@@ -251,6 +256,16 @@ internal data class BudgetLineRequest(
 internal data class BudgetLinesRequest(
     @field:ArraySchema(arraySchema = Schema(description = "At most 2 000 lines, each cell once"))
     val lines: List<BudgetLineRequest>,
+    @field:Schema(
+        description = "A draft's annual goal in cents (±3 000 000 000 000): absent keeps it, null clears it; a segment has none",
+        nullable = true,
+    )
+    val goal: Long? = null,
+    @field:Schema(
+        description = "The simulation's parameters, a JSON object of at most 64 KB: absent keeps it, null clears it",
+        nullable = true,
+    )
+    val simulation: JsonNode? = null,
 )
 
 /** One line as stored: its twelve months, and the annual amount, their sum (BR-REP-014; the database computes it too). */

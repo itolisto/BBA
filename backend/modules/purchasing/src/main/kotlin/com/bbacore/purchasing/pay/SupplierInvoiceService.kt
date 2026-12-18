@@ -20,9 +20,7 @@ import com.bbacore.inventory.api.StockEntryLine
 import com.bbacore.inventory.api.StockLateCostLine
 import com.bbacore.inventory.api.productNotForPurchase
 import com.bbacore.kernel.UuidV7
-import com.bbacore.ledger.api.AccountHolds
 import com.bbacore.ledger.api.Accounts
-import com.bbacore.ledger.api.ControlledAccounts
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
 import com.bbacore.ledger.api.ExchangeRates
@@ -62,7 +60,11 @@ import com.bbacore.purchasing.api.ExpenseInvoiceCommand
 import com.bbacore.purchasing.api.FixedAssetIntake
 import com.bbacore.purchasing.api.InvoiceDteType
 import com.bbacore.purchasing.imp.ImportControlPanel
+import com.bbacore.purchasing.pur.BudgetCellView
+import com.bbacore.purchasing.pur.CellLine
+import com.bbacore.purchasing.pur.LineAccountChecks
 import com.bbacore.purchasing.pur.LineBilling
+import com.bbacore.purchasing.pur.LineCells
 import com.bbacore.purchasing.pur.LineKind
 import com.bbacore.purchasing.pur.OrderStatus
 import com.bbacore.purchasing.pur.PurErrorCode
@@ -106,9 +108,10 @@ internal class SupplierInvoiceService(
     private val itemAccounts: ItemAccounts,
     private val accounts: Accounts,
     private val systemAccounts: SystemAccounts,
-    private val holds: List<AccountHolds>,
-    /** Since slice 12a stage 3: the accounts of `inventory`'s nodes and products (BR-INV-015, BR-PAY-009 as widened). */
-    private val controlled: List<ControlledAccounts>,
+    /** BR-PAY-009 and BR-AST-007's tests of a line's account, shared with the purchase order (BR-PUR-026). */
+    private val accountChecks: LineAccountChecks,
+    /** BR-PUR-027: a waiting invoice's cells, resolved as its posting will. */
+    private val lineCells: LineCells,
     private val dimensions: Dimensions,
     private val numbers: NumberSequences,
     private val postings: Postings,
@@ -858,7 +861,7 @@ internal class SupplierInvoiceService(
         }
         val found = products.find(command.lines.mapNotNull { it.productId }.distinct())
         val lineAccounts = accounts.find(command.lines.mapNotNull { it.accountId }.distinct())
-        val assetAccounts = assetAccountsOf(command.lines.map { it.kind to it.accountId })
+        val assetAccounts = accountChecks.assetAccountsOf(command.lines.map { it.kind to it.accountId })
         command.lines.forEachIndexed { index, line ->
             line.productId?.let { id ->
                 val product = found[id]
@@ -870,7 +873,10 @@ internal class SupplierInvoiceService(
                 }?.let { errors += FieldError("lines[$index].productId", it) }
             }
             line.accountId?.let { id ->
-                assetLineError(line.kind, id, lineAccounts, assetAccounts)?.let { errors += FieldError("lines[$index].accountId", it) }
+                accountChecks.assetLineError(line.kind, id, lineAccounts, assetAccounts)?.let {
+                    errors +=
+                        FieldError("lines[$index].accountId", it)
+                }
             }
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
@@ -1689,10 +1695,10 @@ internal class SupplierInvoiceService(
         }
         // E5 (BR-PAY-009): an asset or expense line's account may still be posted (a system role or a controlled account since).
         val lineAccounts = accounts.find(stored.mapNotNull { it.accountId }.distinct())
-        val assetAccounts = assetAccountsOf(stored.map { it.kind to it.accountId }) // BR-AST-007 again (slice 19a stage 2)
+        val assetAccounts = accountChecks.assetAccountsOf(stored.map { it.kind to it.accountId }) // BR-AST-007 again (slice 19a stage 2)
         stored.forEach { line ->
             val accountId = line.accountId ?: return@forEach
-            assetLineError(line.kind, accountId, lineAccounts, assetAccounts)?.let {
+            accountChecks.assetLineError(line.kind, accountId, lineAccounts, assetAccounts)?.let {
                 throw ApiException(
                     GenericErrorCode.VALIDATION_FAILED,
                     fieldErrors = listOf(FieldError("lines[${line.lineNo - 1}].accountId", it)),
@@ -2107,39 +2113,6 @@ internal class SupplierInvoiceService(
             .single()
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
-
-    /**
-     * BR-PAY-009 (BR-TRE-005's rule for a document's own account): an active posting account no system role names, not beside the
-     * receivables, suppliers or inventory account, and not a bank account's ledger account; since slice 12a stage 3 not an account a
-     * catalogue node or a product names, nor one in the group of one named as inventory (BR-INV-015).
-     */
-    private fun accountError(
-        id: UUID,
-        found: Map<UUID, com.bbacore.ledger.api.AccountRef>,
-    ): FieldErrorCode? {
-        val account = found[id] ?: return FieldErrorCode.REFERENCE_NOT_FOUND
-        val held = holds.any { it.holder(EXPENSE_HOLD_ROLE, id) != null } || controlled.any { id in it.controlledAmong(listOf(id)) }
-        return expenseAccountError(account, held = held)
-    }
-
-    /**
-     * BR-AST-007 (slice 19a stage 2): the accounts of the `ACTIVO_FIJO` lines among [lines] that are an active class's asset account,
-     * asked of `assets` in one statement; none asked when there is no asset line.
-     */
-    private fun assetAccountsOf(lines: List<Pair<LineKind, UUID?>>): Set<UUID> {
-        val asked = lines.filter { it.first == LineKind.ACTIVO_FIJO }.mapNotNull { it.second }.distinct()
-        return if (asked.isEmpty()) emptySet() else assetIntake().assetAccountsAmong(asked)
-    }
-
-    /** [accountError], and for an `ACTIVO_FIJO` line an account that is no active class's asset account (BR-AST-007). */
-    private fun assetLineError(
-        kind: LineKind,
-        id: UUID,
-        found: Map<UUID, com.bbacore.ledger.api.AccountRef>,
-        assetAccounts: Set<UUID>,
-    ): FieldErrorCode? =
-        accountError(id, found)
-            ?: FieldErrorCode.REFERENCE_NOT_ALLOWED.takeIf { kind == LineKind.ACTIVO_FIJO && id !in assetAccounts }
 
     /** The assets module (fail closed: an asset line is never posted without it, `FixedAssetIntake`). */
     private fun assetIntake(): FixedAssetIntake =
@@ -2623,6 +2596,7 @@ internal class SupplierInvoiceService(
         val history = approvals.history(Subject(SubjectType.SUPPLIER_INVOICE, row.id))
         val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
         val named = accounts.find(accountIds.filterNotNull().distinct())
+        val cells = cellsOf(row, stored, entryLines)
         return responses(listOf(row), isrDate).single().copy(
             lines =
                 stored.mapIndexed { index, line ->
@@ -2639,6 +2613,7 @@ internal class SupplierInvoiceService(
                                 }?.let { InvoiceProductRef(it.id, it.code, it.name, it.unit, it.active) },
                         description = line.description,
                         account = accountIds[index]?.let { named[it] }?.let { InvoiceAccountRef(it.id, it.code, it.name) },
+                        cell = cells[index],
                         presentation = line.presentation,
                         factor = line.factor,
                         quantity = line.presentationQuantity,
@@ -2680,6 +2655,33 @@ internal class SupplierInvoiceService(
                     )
                 },
         )
+    }
+
+    /**
+     * BR-PUR-027: each line's cell. A posted (or voided) invoice's is its entry line's, as posted (line n of the invoice is line n of
+     * its entry, BR-PAY-012); an `IMPORTACION` line's and a late cost's account is none (the role's account stands for it, so the
+     * cell would not name a budget line), with the invoice's dimensions. A waiting invoice's is resolved as its posting will.
+     */
+    private fun cellsOf(
+        row: Row,
+        stored: List<StoredLine>,
+        entryLines: Map<Int, com.bbacore.ledger.api.PostedLine>,
+    ): List<BudgetCellView> {
+        val costCenter = row.dimensions[DimensionKind.COST_CENTER]
+        val businessLine = row.dimensions[DimensionKind.BUSINESS_LINE]
+        return when {
+            row.lateCost -> lineCells.named(costCenter, stored.map { null to businessLine })
+            row.entryId != null ->
+                lineCells.named(
+                    costCenter,
+                    stored.map { line ->
+                        val posted = entryLines[line.lineNo]
+                        val account = posted?.accountId?.takeIf { line.kind != LineKind.IMPORTACION }
+                        account to (posted?.businessLineId ?: businessLine)
+                    },
+                )
+            else -> lineCells.resolve(costCenter, businessLine, stored.map { CellLine(it.kind, it.productId, it.accountId) })
+        }
     }
 
     /** Slice 14c-1 part b: the numbers of the advances [ids] (one statement). */

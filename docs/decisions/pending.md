@@ -29,11 +29,12 @@ Total 77. The accountant's minor cards, each with its option already built, are 
 - **Blocks / if answered otherwise.** A reopened row needs a rule revision and the code that follows; nothing else waits.
 - **Links.** Conflicts #6, #18, #19, #20, #21, #22; B-024.
 
-### ADR-0029 open point 4: the speed of the budget's actual
-- **Question.** T-BUD's B1 measured it on 2026-12-14 (`ReportPlanTest`, 720 000 lines over three years; `backend/usecase/UseCase-REP.md`, "Measured 2026-12-14"): the year by account × centre × line × month takes a median of 268 ms against the 60 ms budget, and 160 ms with the parked `journal_entry_line_result_idx` (created in the test only); the groups, the alerts and one account about 235 ms, the two years' history 451 ms. The cost is F1's shared reader (`DimensionActuals`): a scan of the tenant's lines and a sort spilled to disk. The index alone does not reach 60 ms. What should be done: a faster query, an index, a stored balance by dimension (which would reverse ADR-0015's follow-up of 2026-11-30 and ADR-0029's "the actual comes from journal lines", so a new ADR), or accept the slower reads?
-- **Options.** To be put with a researcher's ranked analysis (requested 2026-12-14). Claude recommends deciding on that analysis.
-- **Provisional, as built.** No index; `ReportPlanTest` holds the budget reads to the 1 000 ms ceiling of the other recorded reads (`PLAN_CEILING_MS`) instead of 60 ms, until the user decides.
-- **Blocks / if answered otherwise.** Nothing blocks; a stored balance would be its own slice and ADR.
+### ADR-0029 open point 4: the index for the budget's actual
+- **Question.** Only if T-BUD's `ReportPlanTest` measurement of the year by account × centre × line × month fails the 60 ms budget: should the parked `journal_entry_line_result_idx` (with `closing`) be applied? It would reverse ADR-0015's follow-up of 2026-11-30 ("no `journal_entry_line_result_idx`").
+- **Options.** (a) apply it; (b) accept the slower year read, as on 2026-11-30. Claude recommends deciding on the measured figures.
+- **Measured (T-BUD, 2026-12-14; `backend/usecase/UseCase-REP.md`, "Re-measured"; one run, one table).** The 60 ms of the year by cell is missed in every variant. Medians of the whole `CELLS` request: before the fix (B1) 268 ms; **A** (period ids first, the filters in SQL, `work_mem` 16 MB; built) 162 ms, and one account 27 ms; **A + B** (the index, test only) 120 ms. The statement alone: before 226 ms (the index does not help it), A 109 ms, A + B 57 ms. The index would save about 40 ms on a request that stays at 111 to 120 ms, and without it A's year read still scans the whole `journal_entry_line` table, so it grows with every tenant's lines. Its posting cost: latency within the noise of the test, WAL +7 % for a 2-line entry and +16 % for a 500-line one (ADR-0015's gate is +15 %).
+- **Provisional, as built.** Option A is built; the index is not applied (ADR-0029 was accepted on 2026-12-14 with this point open).
+- **Blocks / if answered otherwise.** Nothing blocks: T-BUD measured it (above); answered (a), the index goes in its own migration and ADR-0015's follow-up is reversed.
 - **Links.** ADR-0029, ADR-0015, `backend/usecase/UseCase-REP.md` "Volume plan".
 
 ### ADR-0017 amendment 9: the `THIRD_PARTY` approval subject
@@ -433,6 +434,12 @@ The reviewer is not named, and every rule of payroll (slice 20) carries "the lab
 - **Provisional, as built.** Assumed aliases in `DTE_HEADER_ALIASES` (`web/projects/areas/integrations/src/dte-csv.ts`).
 - **Blocks / if answered otherwise.** Only the alias table changes.
 - **Links.** B-004, UseCase-INT.md.
+
+### T-BUD B3 and B4: calls taken provisionally
+- **Question.** (1) An order's budget hint on the web asks the order line's whole amount while the invoices already posted against it sit in the Real, so the hint counts that part twice (the stored Comprometido does not: it nets the invoiced base once, UC-REP-040 A6): should the hint net it? (2) The even spread leaves its remainder in December (BR-REP-014), V270 leaves it in the first months. (3) A group or an exception replaces the general result from the base; they do not compound. (4) The database allows a stored `simulation` up to 128 KB (jsonb text), the application and the approved list 64 KB. (5) A reader with `budget_availability.read` alone is answered by account, not by exact cell (UC-REP-040 A4).
+- **Provisional, as built.** As each point says.
+- **Blocks / if answered otherwise.** (1) the hint's netting on the order page and the revision dialog; (2) `BudgetSimulator` and TC-REP-045; (3) the same; (4) one CHECK; (5) the narrow reader's scope in `BudgetAvailability`.
+- **Links.** UC-REP-040, UC-REP-045, BR-REP-035, `docs/decisions/lists/v270/T-BUD.md` (B3, B4 "Taken provisionally").
 
 ### T-AR A2: points of the monthly batch left open
 - **Question.** (1) The workbook is rebuilt from the lines and the customers, so a change of an associate's code or name after the emission changes the file: add `employee_code` and `legal_name` to the batch's lines? (2) Settled in the build, no longer a question: the application records its receipts through UC-SAL-009's recorder in its own lock order (the batch first, the bank account within each receipt), so there is no inversion; (3) After one of a batch's receipts is voided the lines return as arrears and the batch's reference stays claimed: how is the money RR.HH. already deposited applied again (a customer's advance, a later batch)? (4) A receipt applies at most 50 invoices: an associate with more gets several receipts.

@@ -237,6 +237,27 @@ class DimensionActualsTest : ReportApiTest() {
     }
 
     @Test
+    fun `BR-FIN-018 case 6 the scope keeps one account and the cells with no cost centre or no business line`() {
+        val s = Scene()
+        s.lines()
+        val all = s.cells()
+
+        fun scoped(
+            scope: CellScope,
+            filter: DimensionFilter = DimensionFilter.NONE,
+        ) = tenantTransaction.execute(s.w.tenant) { actuals.cells(2025, 1, 12, null, filter, scope) }
+        assertEquals(all.filter { it.accountId == s.w.id(SALARIES) }, scoped(CellScope(accountId = s.w.id(SALARIES))))
+        assertEquals(all.filter { it.costCenterId == null }, scoped(CellScope(costCenterNone = true)))
+        assertEquals(all.filter { it.businessLineId == null }, scoped(CellScope(businessLineNone = true)))
+        assertEquals(
+            all.filter { it.accountId == s.w.id(SALES) && it.costCenterId == null && it.businessLineId == s.services },
+            scoped(CellScope(accountId = s.w.id(SALES), costCenterNone = true), DimensionFilter(businessLineId = s.services)),
+            "a scope and a filter together",
+        )
+        assertTrue(scoped(CellScope(accountId = UUID.randomUUID())).isEmpty())
+    }
+
+    @Test
     fun `BR-FIN-018 case 5 another company sees none of the cells`() {
         val a = Scene()
         a.lines()

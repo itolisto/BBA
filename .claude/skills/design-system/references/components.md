@@ -315,6 +315,16 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Benefit application | `RECHAZADA` (terminal, its reason kept) | danger | Rechazada (UC-PRL-070) |
 | Benefit application | `ANULADA` (its payment voided, terminal) | neutral | Anulada (UC-PRL-072) |
 | Budget version | `DESCARTADA` (a draft set aside, terminal, UC-REP-023) | neutral | Descartada (UC-REP-010, UC-REP-011) |
+| Budget cell | `SIN_PRESUPUESTO` (nothing authorized and something spent, BR-REP-028) | danger | Sin presupuesto (UC-REP-016) |
+| Budget cell | `SOBREGIRADO` (available below 0) | danger | Sobregirado (UC-REP-016) |
+| Budget cell | `SIN_ASIGNACION` (nothing authorized and nothing spent) | neutral | Sin asignación (UC-REP-016) |
+| Budget cell | `AGOTADO` (available 0) | warning | Agotado (UC-REP-016) |
+| Budget cell | `ALERTA` (used at or above the year's threshold, BR-REP-029) | warning | Alerta (UC-REP-016) |
+| Budget cell | `DISPONIBLE` | success | Disponible (UC-REP-016) |
+| Budget cell (the hint beside a document's line) | the same six states, as `HINT_TONES` of `@bba/widgets` (`bba-budget-hint`) | as the cell's | as the cell's (UC-REP-040) |
+| Budget reservation | `PENDIENTE` (counts as Comprometido) | warning | Pendiente (UC-REP-041) |
+| Budget reservation | `LIBERADA` (final) | neutral | Liberada (UC-REP-041) |
+| Budget reservation | settled (its document posted and not voided; a tag beside the state, never stored) | success | Liquidada (UC-REP-041) |
 | Store-credit matrix version (V270 build, slice A1) | `BORRADOR` (its creator edits its ranges, UC-CLI-028) | neutral | Borrador (UC-CLI-026, UC-CLI-031) |
 | Store-credit matrix version | `EN_APROBACION` (one round open, its ranges fixed, BR-CLI-020) | warning | En aprobación (UC-CLI-026, UC-CLI-031) |
 | Store-credit matrix version | `APROBADA` (the version in force, tagged "Vigente" beside it) | success | Aprobada (UC-CLI-026, UC-CLI-031) |
@@ -322,12 +332,6 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Store-credit matrix version | `DESCARTADA` (a draft set aside, terminal, UC-CLI-032) | neutral | Descartada (UC-CLI-026, UC-CLI-031) |
 | Store-credit plan (V270 build, slice A1) | `PROGRAMADA` (its schedule is computed) | info | Programada (UC-SAL-049) |
 | Store-credit plan | `SOUVENIRS_PENDIENTES` (its Souvenirs have no instalment plan yet, BR-SAL-046) | warning | Souvenirs pendientes (UC-SAL-049) |
-| Budget cell | `SIN_PRESUPUESTO` (nothing authorized and something spent, BR-REP-028) | danger | Sin presupuesto (UC-REP-016) |
-| Budget cell | `SOBREGIRADO` (available below 0) | danger | Sobregirado (UC-REP-016) |
-| Budget cell | `SIN_ASIGNACION` (nothing authorized and nothing spent) | neutral | Sin asignación (UC-REP-016) |
-| Budget cell | `AGOTADO` (available 0) | warning | Agotado (UC-REP-016) |
-| Budget cell | `ALERTA` (used at or above the year's threshold, BR-REP-029) | warning | Alerta (UC-REP-016) |
-| Budget cell | `DISPONIBLE` | success | Disponible (UC-REP-016) |
 | Store-credit batch (V270 build, slice A2) | `EMITIDA` (sent to RR.HH., waiting for its return and its application, BR-SAL-048) | warning | Emitida (UC-SAL-051, UC-SAL-052) |
 | Store-credit batch | `APLICADA` (the return applied: one receipt per associate) | success | Aplicada (UC-SAL-051, UC-SAL-052) |
 | Store-credit hold (V270 build, slice A2) | each reason of a held invoice: `OTHER`, `OUTSIDE_PAYMENT`, `CHANGED`, `NO_MATRIX`, `OUT_OF_RANGE`, `THIRD_PURCHASE` (BR-SAL-047) | warning | Se cobra con cobros ordinarios, Pago fuera de la planilla, Factura modificada, Sin matriz vigente, Compra fuera de la matriz, Tercera compra (UC-SAL-050, UC-SAL-058) |

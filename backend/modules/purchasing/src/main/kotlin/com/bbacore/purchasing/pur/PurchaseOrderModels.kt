@@ -122,6 +122,11 @@ internal data class OrderLineView(
     val heldQuantity: Long,
     @field:Schema(description = "Thousandths of the base unit the authorisations let posted invoices bill above the quantity (BR-PUR-004)")
     val authorizedExcess: Long,
+    @field:Schema(
+        description = "The `GASTO` or `ACTIVO_FIJO` line's account (BR-PUR-026); null on an `INVENTARIO` line and before B3",
+    )
+    val account: CellAccountRef?,
+    @field:Schema(description = "The account and dimensions the line posts, or will post, to (BR-PUR-027)") val cell: BudgetCellView,
 )
 
 @Schema(description = "A supplier invoice that bills the order (UC-PUR-002)")
@@ -153,6 +158,11 @@ internal data class OpenOrderLineView(
     val pendingQuantity: Long,
     @field:Schema(description = "Cents per presentation, IVA included") val unitPrice: Long,
     @field:Schema(description = "Cents: pending quantity x unit price / (1000 x factor), rounded half up") val pendingAmount: Long,
+    @field:Schema(
+        description = "The line's account, proposed to the invoice (BR-PUR-026); null on an `INVENTARIO` line and before B3",
+    )
+    val account: CellAccountRef?,
+    @field:Schema(description = "The account and dimensions the line will post to (BR-PUR-027)") val cell: BudgetCellView,
 )
 
 @Schema(description = "An order of the supplier open for invoicing (UC-PUR-010)")
@@ -162,6 +172,8 @@ internal data class OpenOrderView(
     val orderDate: LocalDate,
     @field:Schema(allowableValues = ["APROBADA", "FACTURADA_PARCIAL"]) val status: OrderStatus,
     val branch: OrderDimensionRef,
+    @field:Schema(description = "The order's business line, proposed to the invoice (BR-PUR-026); null when it names none")
+    val businessLine: OrderDimensionRef?,
     @field:Schema(description = "Cents") val total: Long,
     @field:Schema(description = "Cents: the sum of the lines' pending amounts") val pendingAmount: Long,
     val lines: List<OpenOrderLineView>,
@@ -195,6 +207,8 @@ internal data class PurchaseOrderResponse(
     val supplier: OrderSupplierRef,
     val branch: OrderDimensionRef,
     val costCenter: OrderDimensionRef?,
+    @field:Schema(description = "The order's business line, optional (BR-PUR-026); null on an order saved before B3 or without one")
+    val businessLine: OrderDimensionRef?,
     val quoteReference: String?,
     val notes: String?,
     @field:Schema(allowableValues = ["GTQ"]) val currency: String,
@@ -238,6 +252,11 @@ internal data class OrderRevisionLineView(
     val amount: Long,
     @field:Schema(description = "The order's line at the proposal, null for a new line: its base quantity") val baseQuantityBefore: Long?,
     @field:Schema(description = "The order's line at the proposal, null for a new line: its price") val unitPriceBefore: Long?,
+    @field:Schema(
+        description = "The account the line names (BR-PUR-026); null on an `INVENTARIO` line and on a line of an order saved before B3",
+    )
+    val account: CellAccountRef?,
+    @field:Schema(description = "The account and dimensions the line posts, or will post, to (BR-PUR-027)") val cell: BudgetCellView,
 )
 
 @Schema(description = "A revision of the order (UC-PUR-011..015)")
@@ -272,6 +291,8 @@ internal data class PurchaseOrderRevisionLineRequest(
     @field:Schema(description = "Thousandths of the line's presentation (an existing line keeps its own)") val quantity: Long,
     @field:Schema(description = "Cents per presentation, IVA included") val unitPrice: Long,
     @field:Schema(description = "A new INVENTARIO line in the base unit; default false") val inBaseUnit: Boolean?,
+    @field:Schema(description = "A new `GASTO` or `ACTIVO_FIJO` line's account, required (BR-PUR-026); refused on an `INVENTARIO` line")
+    val accountId: UUID?,
 )
 
 @Schema(description = "The body of UC-PUR-011; lines not listed are kept as they are")
@@ -298,6 +319,7 @@ internal sealed interface RevisionLineInput {
         val quantity: Long,
         val unitPrice: Long,
         val inBaseUnit: Boolean,
+        val accountId: UUID? = null,
     ) : RevisionLineInput
 }
 
@@ -326,6 +348,10 @@ internal data class PurchaseOrderLineRequest(
         description = "An INVENTARIO line in the base unit (`UNIDAD`, factor 1) instead of the card's presentation; default false",
     )
     val inBaseUnit: Boolean?,
+    @field:Schema(
+        description = "Required for `GASTO` and `ACTIVO_FIJO`, refused for `INVENTARIO` (BR-PUR-026): an account the invoice would accept",
+    )
+    val accountId: UUID?,
 )
 
 @Schema(description = "The draft's body (UC-PUR-003, UC-PUR-004)")
@@ -335,6 +361,7 @@ internal data class PurchaseOrderRequest(
     val supplierId: UUID,
     val branchId: UUID,
     val costCenterId: UUID?,
+    @field:Schema(description = "An active business line, optional (BR-PUR-026)") val businessLineId: UUID?,
     @field:Schema(maxLength = 60) val quoteReference: String?,
     @field:Schema(maxLength = 500) val notes: String?,
     @field:Schema(allowableValues = ["GTQ"]) val currency: String?,
@@ -354,6 +381,7 @@ internal data class DraftLine(
     val quantity: Long,
     val unitPrice: Long,
     val inBaseUnit: Boolean = false,
+    val accountId: UUID? = null,
 ) {
     val amount: Long get() = amountOf(quantity, unitPrice)
 }
@@ -391,6 +419,7 @@ internal data class DraftCommand(
     val supplierId: UUID,
     val branchId: UUID,
     val costCenterId: UUID?,
+    val businessLineId: UUID?,
     val quoteReference: String?,
     val notes: String?,
     val lines: List<DraftLine>,

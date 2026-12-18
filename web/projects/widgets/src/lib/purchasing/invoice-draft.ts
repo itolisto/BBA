@@ -266,7 +266,8 @@ export function orderLines(
       orderLineNo: line.lineNo,
       productId: line.product?.id ?? null,
       description: line.description ?? '',
-      accountId: line.kind === 'INVENTARIO' ? null : defaultAccountId,
+      // UC-PUR-010 (B3): a `GASTO` or `ACTIVO_FIJO` line proposes the account the order line names, else the supplier's.
+      accountId: line.kind === 'INVENTARIO' ? null : (line.account?.id ?? defaultAccountId),
       quantity: quantityText(filled.quantity),
       unitPrice: filled.unitPrice,
       inBaseUnit: filled.inBaseUnit

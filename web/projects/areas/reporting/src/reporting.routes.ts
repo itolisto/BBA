@@ -1,8 +1,14 @@
 import { Routes } from '@angular/router';
-import { requirePermission } from '@bba/core';
+import { requireAnyPermission, requirePermission } from '@bba/core';
 import { BalanceSheetPage } from './balance-sheet/balance-sheet-page';
 import { BudgetControlPage } from './budgets/budget-control-page';
 import { BudgetExecutionPage } from './budget-execution/budget-execution-page';
+import { BudgetMaintenancePage } from './budgets/budget-maintenance-page';
+import { BudgetReservationsPage } from './budgets/budget-reservations-page';
+import { BudgetSegmentPage } from './budgets/budget-segment-page';
+import { BudgetSegmentsPage } from './budgets/budget-segments-page';
+import { BudgetSimulationPage } from './budgets/budget-simulation-page';
+import { BudgetStatementPage } from './budgets/budget-statement-page';
 import { BudgetVersionPage } from './budgets/budget-version-page';
 import { BudgetsPage } from './budgets/budgets-page';
 import { CashFlowPage } from './cash-flow/cash-flow-page';
@@ -22,6 +28,8 @@ import { VatWithheldPage } from './vat-withheld/vat-withheld-page';
 
 const canRead = [requirePermission('report.read')];
 const canReadBudget = [requirePermission('budget.read')];
+// V270 T-BUD B2: the segments are read by who reads the budget and by a line manager (who prepares segments), as the API's list says.
+const canSeeSegments = [requireAnyPermission('budget.read', 'budget_segment.prepare')];
 
 export const REPORTING_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'balanza' },
@@ -44,8 +52,27 @@ export const REPORTING_ROUTES: Routes = [
   // UC-REP-010, UC-REP-011 (slice 18c): a year's budget versions and one version.
   { path: 'presupuestos', component: BudgetsPage, canActivate: canReadBudget },
   { path: 'presupuestos/:id', component: BudgetVersionPage, canActivate: canReadBudget },
+  // UC-REP-044, UC-REP-045 (V270 T-BUD B4): "Simulación", for who prepares a version or a segment.
+  {
+    path: 'simulacion-presupuestaria',
+    component: BudgetSimulationPage,
+    canActivate: [requireAnyPermission('budget.prepare', 'budget_segment.prepare')]
+  },
+  // UC-REP-046 (V270 T-BUD B4): the budget as an income statement, with the annual goal; the actual is the books', so both codes.
+  { path: 'presupuesto-estado-de-resultados', component: BudgetStatementPage, canActivate: [...canReadBudget, ...canRead] },
   // UC-REP-029, UC-REP-030 (V270 T-BUD B1): the year's warning threshold and its history.
   { path: 'control-presupuestario', component: BudgetControlPage, canActivate: canReadBudget },
+  // UC-REP-032..039, UC-REP-047 (V270 T-BUD B2): "Aprobación", "Mantenimiento", "Ampliaciones o disminuciones" and one segment.
+  { path: 'aprobacion-presupuestaria', component: BudgetSegmentsPage, data: { mode: 'approval' }, canActivate: canSeeSegments },
+  { path: 'mantenimiento-presupuestario', component: BudgetMaintenancePage, canActivate: canReadBudget },
+  { path: 'ampliaciones-presupuestarias', component: BudgetSegmentsPage, data: { mode: 'revisions' }, canActivate: canSeeSegments },
+  { path: 'segmentos-presupuestarios/:id', component: BudgetSegmentPage, canActivate: canSeeSegments },
+  // UC-REP-041..043 (V270 T-BUD B3): "Reservas y compromisos", read by who reads the budget and by a creator of reservations (their own).
+  {
+    path: 'reservas-y-compromisos',
+    component: BudgetReservationsPage,
+    canActivate: [requireAnyPermission('budget.read', 'budget_reservation.create')]
+  },
   // UC-REP-016 (slice 18d): the budget against the books, for whoever reads both (the actual is the books', decision 3).
   // V270 T-BUD B1: "Ejecución y alertas"; the 18d address keeps working, with its query.
   { path: 'ejecucion-y-alertas', component: BudgetExecutionPage, canActivate: [...canReadBudget, ...canRead] },

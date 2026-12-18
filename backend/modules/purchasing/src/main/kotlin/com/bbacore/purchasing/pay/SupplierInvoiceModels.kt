@@ -4,6 +4,7 @@ import com.bbacore.ledger.api.AccountRef
 import com.bbacore.partners.api.SupplierTerms
 import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.purchasing.api.InvoiceDteType
+import com.bbacore.purchasing.pur.BudgetCellView
 import com.bbacore.purchasing.pur.LineKind
 import io.swagger.v3.oas.annotations.media.Schema
 import java.math.BigInteger
@@ -132,6 +133,10 @@ internal data class InvoiceLineView(
                 "INVENTORY role's before)",
     )
     val account: InvoiceAccountRef?,
+    @field:Schema(
+        description = "The account and dimensions the line posts, or will post, to (BR-PUR-027): a posted invoice's are its entry line's",
+    )
+    val cell: BudgetCellView,
     @field:Schema(description = "`UNIDAD`, `DOCENA`, `CAJA` or `PAQUETE`, copied from the item's card at recording (BR-PUR-008)")
     val presentation: String,
     @field:Schema(description = "Base units in one presentation, copied with it (BR-INV-016)") val factor: Int,

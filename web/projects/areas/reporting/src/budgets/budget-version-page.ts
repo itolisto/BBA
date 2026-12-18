@@ -82,6 +82,9 @@ interface RowProblem {
 
 const PAGE = 200;
 
+/** The goal's bound, in cents (UC-REP-013, BR-REP-037). */
+const MAX_GOAL = 3_000_000_000_000;
+
 const dimensionOption = (value: BudgetDimensionRef): SelectOption => ({ value: value.id, label: `${value.code} · ${value.name}` });
 
 /** The grid's order inside a group (the server's): account code, then cost centre, then business line, "Sin asignar" last. */
@@ -141,6 +144,10 @@ export class BudgetVersionPage {
   protected readonly months = MONTH_NUMBERS;
   protected readonly canPrepare = this.session.can('budget.prepare');
   protected readonly canApprove = this.session.can('budget.approve');
+  /** UC-REP-046 needs `budget.read` (this page's) and `report.read`: the statement's link shows only with both. */
+  protected readonly canStatement = this.session.can('budget.read') && this.session.can('report.read');
+  /** The year's goal for the result before tax (BR-REP-037): set with the draft's lines, shown on any version. */
+  protected readonly goalControl = new FormControl<number | null>(null);
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly rows = signal<Row[]>([]);
   /** Bumped on every change of the grid, so the totals and the save button follow the controls. */
@@ -248,6 +255,11 @@ export class BudgetVersionPage {
   });
 
   constructor() {
+    this.goalControl.valueChanges.subscribe(() => {
+      this.dirty.set(true);
+      this.conflict.set(false);
+      this.failure.set(null);
+    });
     effect(() => {
       this.id();
       untracked(() => void this.reload());
@@ -266,6 +278,11 @@ export class BudgetVersionPage {
   protected value(control: FormControl<number | null>): string {
     this.edits();
     return this.money(control.value);
+  }
+
+  /** UC-REP-046: this version's budgeted income statement. */
+  protected openStatement(v: BudgetVersionResponse): void {
+    void this.router.navigate(['/reportes/presupuesto-estado-de-resultados'], { queryParams: { anio: v.year, version: v.id } });
   }
 
   protected back(): void {
@@ -303,6 +320,7 @@ export class BudgetVersionPage {
         )
       )
     );
+    this.goalControl.setValue(version.goal ?? null, { emitEvent: false });
     this.problems.set(new Map());
     this.dirty.set(false);
     this.edits.update((n) => n + 1);
@@ -465,12 +483,17 @@ export class BudgetVersionPage {
       this.failure.set({ key: `reporting.budgetPage.marked.${plural(problems.size)}`, params: { count: problems.size } });
       return;
     }
+    const goal = this.goalControl.value;
+    if (goal !== null && Math.abs(goal) > MAX_GOAL) {
+      this.failure.set({ key: 'reporting.budgetPage.goalRange', params: { max: formatMoney(MAX_GOAL) } });
+      return;
+    }
     this.failure.set(null);
     this.saving.set(true);
     const lines = requestLines(this.rows().map((row) => this.gridLine(row)));
     try {
       const saved = await firstValueFrom(
-        this.api.replaceBudgetLines({ path: { id: v.id }, header: { 'If-Match': `"${v.version}"` } }, { lines })
+        this.api.replaceBudgetLines({ path: { id: v.id }, header: { 'If-Match': `"${v.version}"` } }, { lines, goal })
       );
       this.show(saved);
       this.toast.success('reporting.budgetPage.saved');

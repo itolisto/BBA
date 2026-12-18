@@ -7,3 +7,7 @@ export * from './lib/reconciled-void';
 export * from './lib/purchasing/invoice-draft';
 export * from './lib/purchasing/invoice-form';
 export * from './lib/purchasing/purchase-choices';
+// The budget hint beside a document's line (V270 T-BUD B3, BR-REP-034): UC-PUR-033 for the draft lines' cells, then UC-REP-040.
+export * from './lib/purchasing/budget-hint';
+export * from './lib/purchasing/budget-hint-rules';
+export * from './lib/purchasing/line-accounts';

@@ -114,6 +114,23 @@ abstract class BudgetApiBase : AbstractApiTest() {
             return id
         }
 
+        private val journal: Person by lazy { person("journal.post", "journal.read") }
+
+        /** Posts [amount] cents from [credit] to [debit] on [date] (UC-JRN-001): an actual for the floor and the execution. */
+        fun post(
+            date: String,
+            debit: String,
+            credit: String,
+            amount: Long,
+        ): UUID {
+            val body =
+                "{\"date\":\"$date\",\"concept\":\"Asiento de prueba\",\"reference\":null,\"lines\":[" +
+                    "{\"accountId\":\"${account(debit)}\",\"description\":null,\"debit\":$amount,\"credit\":0}," +
+                    "{\"accountId\":\"${account(credit)}\",\"description\":null,\"debit\":0,\"credit\":$amount}]}"
+            val answer = journal.client.post("/api/v1/journal-entries", body, mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
+            return UUID.fromString(created(answer).read<String>("$.id"))
+        }
+
         // ---- rounds, written as the owner, past the application (the API's own decisions are BudgetDecisionApiTest's) -------
 
         /**

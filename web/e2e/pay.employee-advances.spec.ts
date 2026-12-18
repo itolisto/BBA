@@ -1,5 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
-import { accountByCode, headers } from './support/api';
+import { accountByCode, headers, today } from './support/api';
+import { CURRENT_YEAR, freshReference, release, reserveWhatIsLeft, ensureHintCell, setBudgetable } from './support/budgets';
 import { openMenuEntry } from './support/menu';
 import { confirmDialog, pick, todayGT } from './support/purchase-orders';
 import { branch0101 } from './support/payroll';
@@ -303,6 +304,61 @@ test.describe('UC-PAY-045 Reject the expense report of an employee advance', () 
     } finally {
       await closeReport(page, reportId);
       await closePayment(page, paymentId);
+    }
+  });
+});
+
+test.describe('V270 T-BUD B3 The budget hint on an expense report', () => {
+  // Several people sign in and the cell is read through the API besides the screen: more than the default 30 s.
+  test.setTimeout(90_000);
+  test.beforeAll(async ({ browser }) => {
+    await setBudgetable(browser, true);
+    await ensureHintCell(browser, CURRENT_YEAR);
+  });
+  test.afterAll(async ({ browser }) => {
+    await setBudgetable(browser, false);
+  });
+
+  test('TC-PAY-043-08 a receipt that overdraws the cell shows the warning on the form and the report still saves', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.treasury);
+    const admin = await personPage(browser, USERS.admin);
+    const finance = await personPage(browser, USERS.finance);
+    const accountant = await personPage(browser, USERS.contador);
+    let paymentId: string | null = null;
+    let reportId: string | null = null;
+    let reservationId: string | null = null;
+    try {
+      // An advance's report is capped by the advance (Q200.00), so the cell is emptied first with a reservation of what it has left:
+      // any receipt then goes past it.
+      reservationId =
+        (await reserveWhatIsLeft(accountant, CURRENT_YEAR, Number(today().slice(5, 7)), freshReference('E2E-HINT-INF')))?.id ?? null;
+      const advance = await recordAdvance(admin, 20_000);
+      paymentId = (await payAdvance(page, finance, advance)).id;
+      const account = await accountByCode(page, EXPENSE_ACCOUNT, 'EXPENSE');
+
+      await page.goto(`/compras/liquidaciones/nueva?anticipo=${advance.id}`);
+      const receipt = page.getByTestId('receipt-0');
+      await receipt.getByTestId('receipt-description').getByRole('textbox').fill('Almuerzo que sobregira (e2e)');
+      await receipt.getByTestId('receipt-document-ref').getByRole('textbox').fill('REC-E2E-HINT');
+      await pick(page, receipt, 'Cuenta de gasto', account.code);
+      await pick(page, receipt, 'Sucursal', 'ASTRA Zona 12');
+      await receipt.getByTestId('receipt-amount').getByRole('textbox').fill('200.00');
+      await expect(receipt.getByTestId('budget-hint')).toHaveAttribute('data-warning', 'OVERDRAWN');
+      await expect(receipt.getByTestId('budget-warning')).toContainText('Superaría el disponible del presupuesto');
+
+      // BR-REP-034: the warning refuses nothing; the pending report shows the hint again on its page.
+      await page.getByTestId('expense-report-save').click();
+      await expect(page).toHaveURL(/\/compras\/liquidaciones\/[0-9a-f-]{36}$/);
+      reportId = idOf(page);
+      await expect(page.getByTestId('expense-report-status')).toHaveText('Pendiente de aprobación');
+      await expect(page.getByTestId('expense-report-lines').getByTestId('budget-hint')).toHaveAttribute('data-warning', 'OVERDRAWN');
+    } finally {
+      await closeReport(finance, reportId);
+      await closePayment(finance, paymentId);
+      await release(accountant, reservationId);
     }
   });
 });

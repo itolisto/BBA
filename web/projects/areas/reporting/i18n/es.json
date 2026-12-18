@@ -24,7 +24,12 @@
       "replenishment": "Reabastecimiento",
       "purchasesBySupplier": "Compras por proveedor",
       "vatWithheld": "Retenciones de IVA recibidas",
-      "budgetControl": "Control presupuestario"
+      "budgetControl": "Control presupuestario",
+      "budgetApprovals": "Aprobación",
+      "budgetMaintenance": "Mantenimiento",
+      "budgetRevisions": "Ampliaciones o disminuciones",
+      "budgetReservations": "Reservas y compromisos",
+      "budgetSimulation": "Simulación"
     },
     "month": {
       "1": "Enero",
@@ -394,6 +399,7 @@
         "SUPPLIER_REGULARISATION_APPROVAL": "Regularizaciones de proveedor por aprobar",
         "EXPENSE_REPORT_APPROVAL": "Liquidaciones de gastos por aprobar",
         "BUDGET_APPROVAL": "Presupuestos por aprobar",
+        "BUDGET_SEGMENT_APPROVAL": "Segmentos de presupuesto por aprobar",
         "STOCK_TRANSFER_APPROVAL": "Traslados por autorizar",
         "STOCK_ADJUSTMENT_APPROVAL": "Ajustes de inventario por autorizar",
         "PAYROLL_NOVELTIES_TO_VALIDATE": "Períodos de nómina con novedades por validar",
@@ -524,6 +530,7 @@
         "SUPPLIER_INVOICE": "Facturas de proveedor por autorizar",
         "STOCK_TRANSFER": "Traslados por autorizar",
         "BUDGET": "Presupuestos en aprobación",
+        "BUDGET_SEGMENT": "Segmentos de presupuesto en aprobación",
         "STOCK_ADJUSTMENT": "Ajustes de inventario por autorizar",
         "CUSTOMER_NOTE": "Notas de cliente por aprobar",
         "SALE_NOTE": "Notas de crédito de venta por aprobar",
@@ -657,7 +664,8 @@
         "message": "Se crea una nueva versión en borrador con las líneas de la versión {{number}}, la vigente. La versión {{number}} sigue vigente hasta que otra persona apruebe la nueva.",
         "reason": "Motivo de la modificación",
         "confirm": "Modificar presupuesto"
-      }
+      },
+      "statement": "Estado de resultados"
     },
     "budgetPage": {
       "loading": "Cargando la versión del presupuesto…",
@@ -747,7 +755,15 @@
       },
       "costCenter": "Centro de costo",
       "businessLine": "Línea de negocio",
-      "unassigned": "Sin asignar"
+      "unassigned": "Sin asignar",
+      "statement": "Estado de resultados",
+      "goal": {
+        "heading": "Meta anual de utilidad",
+        "label": "Meta de resultado antes de ISR",
+        "hint": "Se guarda con las líneas del borrador. Déjela vacía si la empresa no fijó una.",
+        "none": "Sin meta anual"
+      },
+      "goalRange": "La meta no puede pasar de {{max}}, positiva ni negativa."
     },
     "boardFilter": {
       "year": "Ejercicio",
@@ -1038,6 +1054,366 @@
       "noHistory": "Este ejercicio no tiene cambios: rige el valor inicial.",
       "setBy": "Cambió",
       "setAt": "Fecha"
+    },
+    "segments": {
+      "title": {
+        "approval": "Aprobación",
+        "revisions": "Ampliaciones o disminuciones"
+      },
+      "subtitle": {
+        "approval": "Los segmentos del presupuesto que esperan una decisión, y las versiones completas en aprobación",
+        "revisions": "Cambios al presupuesto vigente por partes: cada segmento se aprueba y se une a una nueva versión"
+      },
+      "loading": "Cargando los segmentos…",
+      "loadingOne": "Cargando el segmento…",
+      "tableLabel": "Segmentos del presupuesto {{year}}",
+      "emptyTitle": "El {{year}} no tiene segmentos",
+      "emptyBody": {
+        "approval": "Cuando alguien envíe un segmento a aprobación aparecerá aquí.",
+        "revisions": "Cree un segmento para ampliar o disminuir el presupuesto vigente, o para agregar celdas que aún no tiene."
+      },
+      "number": "Segmento",
+      "segmentNumber": "Segmento {{number}}",
+      "page": "Segmento {{number}} del presupuesto {{year}}",
+      "kind": "Tipo",
+      "kindName": {
+        "INICIAL": "Inicial",
+        "AJUSTE": "Ampliación o disminución"
+      },
+      "kindHint": {
+        "INICIAL": "Agrega celdas que el presupuesto vigente aún no tiene.",
+        "AJUSTE": "Sube o baja celdas que el presupuesto vigente ya tiene."
+      },
+      "status": {
+        "BORRADOR": "Borrador",
+        "EN_APROBACION": "En aprobación",
+        "APROBADA": "Aprobada",
+        "DESCARTADA": "Descartada"
+      },
+      "scope": "Alcance",
+      "scopeHint": "Qué cubre el segmento, por ejemplo la línea y el tipo de gasto",
+      "cells": "Celdas",
+      "new": {
+        "heading": "Nuevo segmento",
+        "button": "Nuevo segmento"
+      },
+      "created": "Se creó el segmento {{number}} del presupuesto {{year}}.",
+      "saved": "Se guardaron las celdas del segmento.",
+      "versionsInApproval": "Versiones completas en aprobación",
+      "noVersionsInApproval": "No hay versiones completas esperando una decisión.",
+      "back": "Volver",
+      "basedOn": "Hecho sobre",
+      "noBase": "Sin presupuesto vigente",
+      "editors": "Quienes lo prepararon",
+      "merged": "Versión que originó",
+      "inForce": "Vigente",
+      "before": "Vigente al guardar",
+      "after": "Propuesto",
+      "difference": "Diferencia",
+      "months": "Meses",
+      "monthsChanged": {
+        "one": "{{count}} mes cambia",
+        "other": "{{count}} meses cambian"
+      },
+      "addCell": "Agregar celda",
+      "noCells": "El segmento no tiene celdas.",
+      "noCellsEdit": "El segmento aún no tiene celdas: agregue una cuenta con su centro de costo y línea de negocio.",
+      "submit": "Enviar a aprobación",
+      "barred": "Usted preparó o envió este segmento: otra persona con permiso para aprobar presupuestos debe aprobarlo o rechazarlo.",
+      "conflict": "Otra persona cambió este segmento. Se muestra lo guardado; revise y vuelva a hacer sus cambios.",
+      "confirm": {
+        "submit": {
+          "title": "¿Enviar el segmento {{number}} a aprobación?",
+          "message": "Sus celdas quedan fijas hasta que otra persona lo apruebe o lo rechace.",
+          "confirm": "Enviar"
+        },
+        "approve": {
+          "title": "¿Aprobar el segmento {{number}} del presupuesto {{year}}?",
+          "message": "Sus celdas se unen al presupuesto vigente: nace una nueva versión vigente.",
+          "confirm": "Aprobar"
+        },
+        "reject": {
+          "title": "¿Rechazar el segmento {{number}} del presupuesto {{year}}?",
+          "message": "Vuelve a borrador a quienes lo prepararon, con el motivo, para que lo corrijan y lo envíen de nuevo.",
+          "reason": "Motivo del rechazo",
+          "confirm": "Rechazar"
+        },
+        "discard": {
+          "title": "¿Descartar el segmento {{number}} del presupuesto {{year}}?",
+          "message": "El borrador se deja de lado y sus celdas quedan libres para otro segmento.",
+          "confirm": "Descartar",
+          "keep": "Conservarlo"
+        }
+      },
+      "done": {
+        "submitted": "Se envió a aprobación el segmento {{number}} del presupuesto {{year}}.",
+        "approved": "Se aprobó el segmento {{number}}: ya rige una nueva versión del presupuesto {{year}}.",
+        "rejected": "Se rechazó el segmento {{number}} del presupuesto {{year}}.",
+        "discarded": "Se descartó el segmento {{number}} del presupuesto {{year}}."
+      }
+    },
+    "maintenance": {
+      "title": "Mantenimiento",
+      "subtitle": "El presupuesto vigente celda por celda y la versión de la que viene",
+      "revisions": "Ampliaciones o disminuciones",
+      "loading": "Cargando el presupuesto vigente…",
+      "allLines": "Todas las líneas",
+      "tableLabel": "Celdas de la versión {{number}} del presupuesto {{year}}",
+      "noneTitle": "El {{year}} no tiene presupuesto vigente",
+      "noneBody": "Cuando se apruebe una versión o un segmento inicial, sus celdas aparecerán aquí."
+    },
+    "managers": {
+      "heading": "Gerentes de línea",
+      "meaning": "Quien gestiona una línea de negocio prepara los segmentos de sus celdas; su perfil debe darle el permiso para preparar segmentos. Vale para todos los años.",
+      "loading": "Cargando los gerentes…",
+      "noLines": "La empresa aún no tiene líneas de negocio.",
+      "managers": "Gerentes",
+      "none": "Sin gerente",
+      "actions": "Acciones",
+      "edit": "Cambiar",
+      "editLine": "Cambiar los gerentes de la línea {{code}}",
+      "editing": "Gerentes de {{code}} · {{name}}",
+      "loadingUsers": "Cargando los usuarios…",
+      "noUsers": "No hay usuarios activos para elegir.",
+      "save": "Guardar gerentes",
+      "cancel": "Cancelar",
+      "saved": "Se guardaron los gerentes de la línea."
+    },
+    "reservations": {
+      "title": "Reservas y compromisos",
+      "subtitle": "Montos apartados en el presupuesto: cuentan como comprometidos hasta que se liberan o su documento se contabiliza",
+      "loading": "Cargando las reservas…",
+      "tableLabel": "Reservas del presupuesto {{year}}",
+      "emptyTitle": "El {{year}} no tiene reservas",
+      "emptyBody": "Una reserva aparta un monto de una celda del presupuesto para un documento que viene.",
+      "month": "Mes",
+      "allMonths": "Todos los meses",
+      "cell": "Celda",
+      "document": "Documento",
+      "amount": "Monto",
+      "counted": "Comprometido",
+      "reference": "Referencia",
+      "actions": "Acciones",
+      "settled": "Liquidada",
+      "unassigned": "Sin asignar",
+      "more": "Cargar más",
+      "optional": "Opcional",
+      "status": {
+        "PENDIENTE": "Pendiente",
+        "LIBERADA": "Liberada"
+      },
+      "documentName": {
+        "PURCHASE_ORDER": "Orden de compra",
+        "SUPPLIER_INVOICE": "Factura de proveedor",
+        "EXPENSE_REPORT": "Liquidación de gastos",
+        "PETTY_CASH_VOUCHER": "Comprobante de caja chica"
+      },
+      "new": {
+        "heading": "Reservar",
+        "button": "Reservar"
+      },
+      "account": "Cuenta",
+      "accountHint": "Cuentas de activo, costo y gasto",
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "referenceHint": "Única en el año, por ejemplo el número de la orden",
+      "documentType": "Documento",
+      "noDocument": "Sin documento",
+      "cellReason": {
+        "NOT_FOUND": "no existe",
+        "INACTIVE": "está inactiva",
+        "NOT_POSTING": "no es una cuenta de movimiento",
+        "NOT_DEBIT_SIDE": "su presupuesto es del lado del crédito"
+      },
+      "availability": {
+        "heading": "Disponible de la celda",
+        "none": "Elija el mes y la cuenta para ver lo que queda de la celda.",
+        "authorized": "Autorizado",
+        "actual": "Real",
+        "committed": "Comprometido",
+        "available": "Disponible",
+        "after": "Con esta reserva: Q {{amount}}"
+      },
+      "release": {
+        "button": "Liberar",
+        "title": "Liberar la reserva",
+        "message": "La reserva {{reference}} por Q {{amount}} deja de contar como comprometida y la celda recupera ese disponible.",
+        "confirm": "Liberar",
+        "keep": "Conservar"
+      },
+      "done": {
+        "created": "Reserva {{reference}} registrada.",
+        "released": "Reserva {{reference}} liberada."
+      }
+    },
+    "budgetStatement": {
+      "title": "Estado de resultados del presupuesto",
+      "subtitle": "El presupuesto del año como estado de resultados, junto a lo real y al original, y su meta anual de utilidad",
+      "back": "Plan operativo",
+      "version": "Versión",
+      "inForce": "Versión vigente",
+      "versionItem": "Versión {{number}} · {{status}}",
+      "noBudget": "El año {{year}} no tiene presupuesto: se muestra solo lo real.",
+      "shown": "Presupuesto {{year}}, versión {{number}} ({{status}}).",
+      "original": "Original: versión {{number}}.",
+      "real": "Real",
+      "originalColumn": "Original",
+      "budget": "Presupuesto",
+      "variation": "Real − presupuesto",
+      "goal": {
+        "heading": "Meta anual de utilidad",
+        "goal": "Meta anual de la empresa",
+        "projected": "Resultado proyectado",
+        "shortfall": "Faltante para la meta",
+        "surplus": "Excedente sobre la meta",
+        "met": "La meta se cumple",
+        "extraSales": "Ventas adicionales estimadas",
+        "extraNote": "Al margen bruto proyectado de {{margin}} %, manteniendo los demás gastos constantes.",
+        "noMargin": "El margen bruto proyectado no permite estimar las ventas adicionales.",
+        "filtered": "La meta es de la empresa: no se muestra con un filtro de centro de costo o de línea de negocio.",
+        "none": "Esta versión no tiene meta anual de utilidad."
+      }
+    },
+    "simulation": {
+      "title": "Simulación",
+      "subtitle": "Parta de lo real del año anterior, pruebe un ajuste y vea los doce meses de cada cuenta antes de guardar",
+      "unassigned": "Sin asignar",
+      "cell": "Cuenta, centro de costo y línea de negocio",
+      "month": "Mes",
+      "allMonths": "todo el año",
+      "remove": "Quitar",
+      "removeCell": "Quitar {{cell}}",
+      "removeGroup": "Quitar el grupo {{number}}",
+      "removeException": "Quitar la excepción {{number}}",
+      "removeOverride": "Quitar el monto final {{number}}",
+      "calculate": "Calcular",
+      "base": {
+        "heading": "Base: lo real del año anterior",
+        "families": "Familias de cuentas",
+        "family": {
+          "1": "1 · Activo",
+          "2": "2 · Pasivo",
+          "3": "3 · Capital",
+          "4": "4 · Ingresos",
+          "5": "5 · Costos",
+          "6": "6 · Gastos"
+        },
+        "costCenter": "Centro de costo",
+        "businessLine": "Línea de negocio",
+        "all": "Todos",
+        "load": "Cargar base",
+        "idle": "Elija el año y las familias y cargue la base.",
+        "loading": "Cargando la base…",
+        "emptyTitle": "Sin lo real de {{year}}",
+        "emptyBody": "El año anterior no tiene movimientos de cuentas presupuestables con estos filtros.",
+        "summary": "{{count}} combinaciones de cuenta, centro de costo y línea de negocio con lo real de {{year}}: {{annual}} en el año.",
+        "december": {
+          "AVERAGE": "Diciembre: promedio de enero a noviembre.",
+          "ACTUAL": "Diciembre real."
+        }
+      },
+      "adjustment": {
+        "heading": "Ajuste general",
+        "kind": "Tipo de ajuste",
+        "kinds": {
+          "PERCENT": "Porcentaje",
+          "FIXED": "Monto fijo"
+        },
+        "percent": "Porcentaje de ajuste (%)",
+        "percentHint": "Por ejemplo 5 o -2.5; de -100 a 1000, con hasta dos decimales",
+        "fixed": "Monto por mes",
+        "fixedHint": "Se suma a cada cuenta en los meses elegidos y se reparte entre sus celdas",
+        "months": "Meses del ajuste"
+      },
+      "spread": {
+        "label": "Distribución del año",
+        "MONTHLY": "Mes a mes",
+        "EVEN": "En partes iguales"
+      },
+      "problem": {
+        "ADJUSTMENT": "El porcentaje no es válido: use un número de -100 a 1000 con hasta dos decimales.",
+        "MONTHS": "Elija al menos un mes para el ajuste.",
+        "EVEN_MONTHS": "La distribución en partes iguales necesita todo el año: elija los doce meses."
+      },
+      "groups": {
+        "heading": "Tasas por grupo (hasta {{max}})",
+        "hint": "Un grupo aplica su propio porcentaje sobre la base, en lugar del ajuste general, a las celdas que elija. Una celda va en un solo grupo.",
+        "addCell": "Agregar celda",
+        "rate": "Porcentaje del grupo (%)",
+        "add": "Agregar grupo",
+        "item": "{{count}} celdas al {{rate}} %"
+      },
+      "exceptions": {
+        "heading": "Excepciones por cuenta",
+        "hint": "Una excepción reemplaza el resultado de todas las celdas de la cuenta en los meses que elija.",
+        "account": "Cuenta",
+        "kind": "Tipo de excepción",
+        "kinds": {
+          "PERCENT": "Porcentaje",
+          "FIXED": "Monto fijo",
+          "PRICE": "Precio por unidades"
+        },
+        "price": "Precio por unidad",
+        "units": "Unidades",
+        "months": "Meses de la excepción",
+        "add": "Agregar excepción",
+        "item": "{{account}}: {{kind}} {{amount}} en {{months}}"
+      },
+      "overrides": {
+        "heading": "Montos finales",
+        "hint": "Un monto final reemplaza lo que dieron el ajuste, los grupos y las excepciones en esa celda y ese mes.",
+        "amount": "Monto del mes",
+        "add": "Agregar monto final",
+        "item": "{{cell}}, {{month}}: {{amount}}"
+      },
+      "reason": {
+        "EMPTY": "no hay celdas que simular",
+        "EVEN_NEEDS_YEAR": "la distribución en partes iguales necesita los doce meses",
+        "RATE_RANGE": "un porcentaje está fuera de -100 % a 1 000 %",
+        "AMOUNT_RANGE": "un monto, o un mes del resultado, pasa de Q 300,000,000.00",
+        "GROUP_OVERLAP": "la celda {{cell}} está en dos grupos (grupo {{number}})",
+        "EXCEPTION_OVERLAP": "la cuenta {{cell}} tiene dos excepciones en {{month}} (excepción {{number}})",
+        "OVERRIDE_DUPLICATE": "hay dos montos finales para {{cell}} en {{month}} (monto {{number}})"
+      },
+      "result": {
+        "heading": "Resultado de la simulación",
+        "totals": "Base {{base}} · Resultado {{annual}} · Cambio {{change}}",
+        "base": "Base anual",
+        "annual": "Anual",
+        "change": "Cambio"
+      },
+      "apply": {
+        "heading": "Aplicar el resultado",
+        "hint": "El resultado reemplaza todas las líneas del destino y se guarda con los parámetros usados.",
+        "target": "Destino",
+        "draft": "A un borrador del presupuesto",
+        "segmentTarget": "A un segmento",
+        "segment": "Segmento",
+        "segmentItem": "Segmento {{number}} · {{scope}}",
+        "noSegments": "No hay segmentos en borrador de {{year}}: créelo en «Ampliaciones o disminuciones» o «Aprobación».",
+        "none": "Su perfil no puede aplicar el resultado a un borrador ni a un segmento.",
+        "button": "Aplicar",
+        "blocked": {
+          "YEAR": "Solo se prepara el presupuesto de los ejercicios cercanos al actual."
+        }
+      },
+      "confirmDraft": {
+        "titleNew": "¿Crear un borrador del presupuesto {{year}} con la simulación?",
+        "titleReplace": "¿Reemplazar las líneas del borrador {{year}}?",
+        "messageNew": "Se crea la primera versión del presupuesto {{year}} en borrador con las {{count}} líneas del resultado.",
+        "messageModification": "Se crea una modificación en borrador de la versión {{inForce}}, la vigente, y sus líneas se reemplazan por las {{count}} del resultado; los meses cerrados conservan el monto vigente.",
+        "messageReplace": "Las líneas del borrador, versión {{number}}, se reemplazan por las {{count}} del resultado.",
+        "confirm": "Aplicar"
+      },
+      "confirmSegment": {
+        "title": "¿Aplicar la simulación al segmento {{number}}?",
+        "message": "Las celdas del segmento «{{scope}}» se reemplazan por las {{count}} del resultado.",
+        "confirm": "Aplicar"
+      },
+      "done": {
+        "draft": "Simulación aplicada al presupuesto {{year}}.",
+        "segment": "Simulación aplicada al segmento {{number}}."
+      }
     }
   }
 }

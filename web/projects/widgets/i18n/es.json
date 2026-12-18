@@ -178,6 +178,22 @@
       "DOCENA": "Docena",
       "CAJA": "Caja",
       "PAQUETE": "Paquete"
+    },
+    "budgetHint": {
+      "available": "Disponible",
+      "after": "Con esta línea: Q {{amount}}",
+      "state": {
+        "SIN_PRESUPUESTO": "Sin presupuesto",
+        "SOBREGIRADO": "Sobregirado",
+        "SIN_ASIGNACION": "Sin asignación",
+        "AGOTADO": "Agotado",
+        "ALERTA": "Alerta",
+        "DISPONIBLE": "Disponible"
+      },
+      "warning": {
+        "OVERDRAWN": "Superaría el disponible del presupuesto",
+        "THRESHOLD": "Alcanzaría el umbral de alerta del presupuesto"
+      }
     }
   }
 }

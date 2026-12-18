@@ -91,7 +91,7 @@ internal class InvoiceCompany(
         )
 
     /**
-     * An order of [lines] (purchase order line bodies: an `ACTIVO_FIJO` line names no account, BR-AST-007) dated [date], created and
+     * An order of [lines] (purchase order line bodies: a `GASTO` or `ACTIVO_FIJO` line names its account, BR-PUR-026) dated [date], created and
      * submitted by the buyer and approved by the reviewer in one step (R3: at most Q25,000); its id.
      */
     fun approvedOrder(

@@ -209,3 +209,23 @@
 | Enforced by | UC-PAY-003 as revised by slice 16f-b; database: `supplier_invoice_import_file_ck`, `supplier_invoice_import_agrees`, `import_file_close_agrees` (costs from the lines' base), `supplier_invoice_foreign_ck` (no advance on a quetzal document), migration `pur_import_local_cost` |
 | Related / Conflicts | BR-PUR-016, BR-PUR-018, BR-PUR-020, BR-PUR-022, BR-PUR-024, BR-PAY-032, BR-PAY-012. No conflict found (registry searched 2026-12-12). |
 | Last reviewed | 2026-12-12 (slice 16f-b, built) |
+
+### BR-PUR-026: A purchase order's line account and business line
+| Field | Value |
+|---|---|
+| Statement | A purchase order has an optional business line (an active one, BR-DIM-001), and each of its lines saved from V270 T-BUD B3 on names its account: a `GASTO` line an account of BR-PAY-009's test (the one the supplier invoice applies), an `ACTIVO_FIJO` line an account of an active asset class (BR-AST-007), an `INVENTARIO` line none (its item's inventory account posts, BR-INV-015). A `GASTO` or `ACTIVO_FIJO` line without an account is refused (`PUR_LINE_ACCOUNT_REQUIRED`, with the line's number), an `INVENTARIO` line with one, or an account the line's kind does not accept, too (`PUR_LINE_ACCOUNT_NOT_ALLOWED`); orders saved before keep no account and are read as they are. A revision (UC-PUR-011) keeps each line's account and requires one on a line it adds. An invoice that bills the order proposes the order's account and business line, both editable. |
+| Source | User, 2026-12-14 (ADR-0029 open point 1, option (a): GASTO and ACTIVO_FIJO order lines get an account, the order a business line; an INVENTARIO line takes its item's; the invoice copies them). Claude's choices in the list, provisional: existing orders keep their null accounts; the order's test is the invoice's own, BR-PAY-009's (the list named BR-PAY-043, a payment's adjustments, whose extra excluded prefixes the invoice does not apply, so an order accepted here could be refused at invoicing); a revision's kept lines keep theirs |
+| Status | Draft |
+| Enforced by | UC-PUR-003 (E7, E8), UC-PUR-004 (E8, E9), UC-PUR-011 (E10), UC-PUR-002 (shown), UC-PUR-010 (the proposal), UC-PAY-003 (a billed order's account and line proposed; A-flow); database `purchase_order_line_account_kind_ck`, the line guard's comparison of the account with the approved revision's (B3 migration `pur_order_budget_columns`) |
+| Related / Conflicts | BR-AST-007 (revised: "an order line names no account" goes), BR-PAY-009, BR-INV-015, BR-DIM-001, BR-PUR-006, BR-PUR-010, BR-PUR-027. No conflict found with a Confirmed rule (registry searched 2026-12-15 for order line account, activo fijo, cuenta de la línea) |
+| Last reviewed | 2026-12-15 (T-BUD B3 stage 2, built in `purchasing`) |
+
+### BR-PUR-027: The cell of a document's line
+| Field | Value |
+|---|---|
+| Statement | Every line of a purchase order, an order's revision and a supplier invoice answers its `cell`: the account, cost centre and business line it posts, or will post, to, resolved by `purchasing` with the posting's own rules and never by the web. An `INVENTARIO` line takes its item's inventory account and the item's business line, else the document's (BR-DIM-002 as revised, `inventory.api.ItemAccounts`); a `GASTO` or `ACTIVO_FIJO` line the account named on it and the document's business line; the cost centre is always the document's; a value the document does not carry is empty, "Sin asignar" (BR-DIM-002). The cell of a posted invoice's line is its entry line's, as posted. A draft's cells are answered without storing anything (UC-PUR-033). |
+| Source | User, 2026-12-14 (ADR-0029: a line's cell is the account and dimensions it will post to, as `purchasing` resolves them; where a response does not carry them, T-BUD's list adds them; the T-BUD list approved the same day). Claude's choices in the list, provisional: an import line (`IMPORTACION`) and a late cost post to the role accounts at the invoice's dimensions, so their `cell.account` is empty |
+| Status | Draft |
+| Enforced by | UC-PUR-033, UC-PUR-002, UC-PUR-004, UC-PUR-010, UC-PUR-011, UC-PAY-002, UC-PAY-003 (each line's `cell`; business line of an order), UC-PUR-003 |
+| Related / Conflicts | BR-PUR-026, BR-REP-034 (what the web asks with it), BR-DIM-002, BR-INV-015, BR-PAY-012. No conflict found (registry searched 2026-12-15 for cell, celda, dimensión de la línea) |
+| Last reviewed | 2026-12-15 (T-BUD B3 stage 2, built in `purchasing`) |

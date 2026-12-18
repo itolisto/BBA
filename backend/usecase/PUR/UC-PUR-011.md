@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** A `purchase_order_revision` `PENDIENTE_REVISION` with its lines and its open round, submitted by the caller; the order unchanged (its `version` too); an `audit_event` `purchase_order.revision.propose` on the order with the revision's number, the invoice, the reason, the total before and after, the level and the step count.
 
-**Rules:** BR-PUR-010, BR-PUR-001, BR-PUR-003, BR-PUR-004, BR-PUR-006, BR-PUR-008, BR-APR-002
+**Revision B3 (V270, T-BUD B3, the list approved 2026-12-14; ADR-0029, BR-PUR-026, BR-PUR-027, BR-REP-034):** an existing line of the revision keeps the order line's account, which the body does not change; a line the revision adds names its `accountId` as UC-PUR-003 does (`GASTO` or `ACTIVO_FIJO`, absent on `INVENTARIO`). Each revision line answers its `account` and `cell`; approving the revision writes the lines' accounts onto the order's lines with the rest of their content (the database proves the two agree). A line of an order saved before B3 may still have no account.
+
+**Rules:** BR-PUR-010, BR-PUR-001, BR-PUR-003, BR-PUR-004, BR-PUR-006, BR-PUR-008, BR-APR-002, BR-PUR-026, BR-PUR-027, BR-AST-007, BR-REP-034
 
 **Prototype:** none: V136 refuses a different invoice instead ("revise y autorice la orden antes de facturar", L13572) and has no revision; c-62 b.
 
@@ -85,9 +87,15 @@
 |---|---|---|
 | 1 | System | A revised total above Q5,000.00 with no quote reference: `422` with `params.threshold` and `params.total` |
 
+**E10: An added line without its account** (at Step 3) `PUR_LINE_ACCOUNT_REQUIRED` (BR-PUR-026): `422` with `params.lineNo` (the number the new line would take).
+
+**E11: An account the added line may not have** (at Step 3) `PUR_LINE_ACCOUNT_NOT_ALLOWED` (BR-PUR-026, BR-AST-007): `422` with `params.lineNo` and `params.reason`, as UC-PUR-003 E8.
+
 #### Alternative Flows
 
 **A1: Only a quote reference or a price.** A revision may change prices alone, quantities alone, add lines alone, or keep every line (a new quote reference); it is approved the same way.
+
+**A2: The budget hint** (at Step 1) (BR-REP-034, ADR-0029; web, B3 stage 4): as UC-PUR-003 A3, on each line of the revision whose amount rises: the line's amount is the increase over the order's line, the month the order's date's (no hint on a line that does not rise).
 
 #### API Endpoint
 
@@ -107,7 +115,7 @@
 
 **Sample Response** `201`, `Location: /api/v1/purchase-orders/{id}/revisions/1`, `ETag: "4"`: the order, unchanged, with `pendingRevision` 1 and `revisions[0]` `PENDIENTE_REVISION`, its lines with `baseQuantityBefore` and `unitPriceBefore`, its `round` open with `stepCount`, and its own `version` 2.
 
-**Error codes:** `VALIDATION_FAILED` (400), `PUR_ORDER_STATUS_INVALID` (409), `PUR_REVISION_PENDING` (409), `PUR_REVISION_NOT_ALLOWED` (422), `PUR_REVISION_BELOW_BILLED` (422), `PUR_QUOTE_REFERENCE_REQUIRED` (422), `INV_PRODUCT_NOT_FOR_PURCHASE` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `PUR_ORDER_STATUS_INVALID` (409), `PUR_REVISION_PENDING` (409), `PUR_REVISION_NOT_ALLOWED` (422), `PUR_REVISION_BELOW_BILLED` (422), `PUR_QUOTE_REFERENCE_REQUIRED` (422), `INV_PRODUCT_NOT_FOR_PURCHASE` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401)., `PUR_LINE_ACCOUNT_REQUIRED` (422), `PUR_LINE_ACCOUNT_NOT_ALLOWED` (422)
 
 #### Test Cases
 
@@ -121,3 +129,6 @@
 | TC-PUR-011-06 | Body | — | an unknown `lineNo`, a `lineNo` twice, a `kind` on an existing line, an empty list, a total above Q5,000.00 with no quote reference | `400` with each field error; `422 PUR_QUOTE_REFERENCE_REQUIRED` | — | api |
 | TC-PUR-011-07 | Version, tenant, permission | — | stale `If-Match`; none; another company's order; a reader | `412`, `428`, `404`, `403` | — | api |
 | TC-PUR-011-08 | The database's guards | As the owner role | a revision on a draft order; a second pending one; a revision dropping a line; a revision line changing a line's item; a round opened twice; a pending revision with no round at commit; a `WITHDRAW` step by another user than the proposer; a `WITHDRAW` on a purchase order's round; the revision's round approved with the revision left pending; the revision `RETIRADA` with its round open; the kind of a product only a pending revision's new line names | Each refused by its guard or check | — | api |
+| TC-PUR-011-09 | A line the revision adds names its account; the kept lines keep theirs (B3; E10, E11) | An approved order with an `INVENTARIO` and a `GASTO` line, an invoice with a rejected difference | Add a `GASTO` line without account; an `INVENTARIO` line with one; an `ACTIVO_FIJO` line on an expense account; a `GASTO` line on a group account; an existing line with an `accountId`; then a valid line, approved | `422` `PUR_LINE_ACCOUNT_REQUIRED` with `lineNo` 3; `422` `PUR_LINE_ACCOUNT_NOT_ALLOWED` with `NOT_FOR_INVENTORY`, `ASSET_ACCOUNT`, `EXPENSE_ACCOUNT`; `400` `NOT_ALLOWED_VALUE` on `lines[1].accountId`; the order's lines carry the accounts, the database agrees | The revision's lines answer `account` and `cell`; no revision was written by a refusal | api |
+| TC-PUR-011-10 | The hint on a revision's line on screen (B3; A2) | An approved order with a `GASTO` line of 1 500.00 on a budgeted cell; the proposer holds `budget_availability.read` | In "Proponer revisión", raise that line's price past what the cell has left | The line shows "Disponible" and the overdraw warning; the stock line shows none; closing the dialog saves nothing | `data-warning` | e2e |
+| TC-PUR-011-11 | An approved order from before B3, its GASTO line without an account, is revised and applied (B3; E10 only for added lines) | An approved order whose GASTO line has no account, as the owner; a rejected invoice | Propose a price revision of line 1; review it | `201`; `200`, the order keeps the line without an account | | api |

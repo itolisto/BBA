@@ -169,6 +169,8 @@ export interface DraftLine {
   readonly kind: LineKind;
   readonly productId: string | null;
   readonly description: string;
+  /** BR-PUR-026: the account a `GASTO` or `ACTIVO_FIJO` line names; none on an inventory line. */
+  readonly accountId?: string | null;
   /** In the presentation of its product's card (BR-PUR-008), else in single units when `inBaseUnit`. */
   readonly quantity: string;
   /** Per presentation, IVA included. */
@@ -197,6 +199,8 @@ export interface DraftHeader {
   readonly requiredDate: string;
   readonly branchId: string;
   readonly costCenterId: string | null;
+  /** BR-PUR-026: the order's optional business line. */
+  readonly businessLineId?: string | null;
   readonly quoteReference: string;
   readonly notes: string;
 }
@@ -214,6 +218,7 @@ export function draftBody(header: DraftHeader, lines: readonly DraftLine[]): Pur
     supplierId: header.supplierId,
     branchId: header.branchId,
     ...(header.costCenterId ? { costCenterId: header.costCenterId } : {}),
+    ...(header.businessLineId ? { businessLineId: header.businessLineId } : {}),
     ...(quote ? { quoteReference: quote } : {}),
     ...(notes ? { notes } : {}),
     lines: lines.map((line) => {
@@ -222,6 +227,7 @@ export function draftBody(header: DraftHeader, lines: readonly DraftLine[]): Pur
         kind: line.kind,
         ...(line.kind === 'INVENTARIO' && line.productId ? { productId: line.productId } : {}),
         ...(description ? { description } : {}),
+        ...(line.kind !== 'INVENTARIO' && line.accountId ? { accountId: line.accountId } : {}),
         quantity: parseQuantity(line.quantity) ?? 0,
         unitPrice: line.unitPrice ?? 0,
         ...(line.kind === 'INVENTARIO' && line.inBaseUnit ? { inBaseUnit: true } : {})

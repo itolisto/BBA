@@ -17,7 +17,9 @@
 
 **Revision 12c, the waiting invoice (slice 12c stage 3, list approved by the user 2026-12-07; BR-PUR-004 as revised):** the pending is the line's quantity plus the authorised excess of its posted lines, minus what posted invoices bill and what waiting invoices hold, never below 0; each line also answers `heldQuantity`, and `invoicedQuantity` counts posted invoices only. An order whose lines are all held by waiting invoices is not listed. Tested by TC-PAY-003-40.
 
-**Rules:** BR-PUR-004, BR-PUR-005, BR-APR-005
+**Revision B3 (V270, T-BUD B3, the list approved 2026-12-14; ADR-0029, BR-PUR-026, BR-PUR-027, BR-REP-034):** each open order answers its `businessLine` and each open line its `account` (the order line's, null for `INVENTARIO` and for an order saved before B3) and its `cell` (BR-PUR-027), so the invoice that bills the order proposes the account and the business line (editable) and the web can ask the hint (UC-REP-040) with them.
+
+**Rules:** BR-PUR-004, BR-PUR-005, BR-APR-005, BR-PUR-026, BR-PUR-027
 
 **Prototype:** "Órdenes de compra disponibles para convertir" of `invoicesView` L7735, `openOrdersForSupplier` L7724, `pendingQty` L7720, `pendingAmount` L7721. Deliberate differences: rows of "Prototype parity" (here and in `UseCase-PAY.md`).
 
@@ -88,5 +90,6 @@ The screen path is TC-PAY-003-02 (billing part of an order, then the rest).
 | TC-PUR-010-03 | Invalid parameters | none | No `supplierId`; `supplierId=abc`; `foo=1` | `400 QUERY_PARAM_INVALID` each | `params.param` names the parameter | api |
 | TC-PUR-010-04 | Tenant isolation and no permission | An open order of a supplier of tenant A; the purchasing reviewer (no `supplier_invoice.post`) | `GET` as the accountant of B with A's supplier; as the reviewer | `200` with no items; `403 AUTH_FORBIDDEN` with `params.permission` `supplier_invoice.post` | A's order does not show | api |
 | TC-PUR-010-05 | Pending in base units, priced per presentation (slice 12c stage 2) | An approved order with 2 `CAJA` of 24 at Q240.00, 30 units invoiced | `GET …/open-for-invoice` | The line: `presentation` `CAJA`, `factor` 24, `quantity` 48000, `invoicedQuantity` 30000, `pendingQuantity` 18000, `pendingAmount` 18000 (18 units at Q10.00) | | api |
+| TC-PUR-010-06 | An open order proposes its lines' accounts and cells and its business line (B3; BR-PUR-026, BR-PUR-027) | An approved order with an inventory line (an item with its own account and business line) and a `GASTO` line, a business line and a cost centre | `GET …/open-for-invoice`; then record the invoice that bills it with those proposals | `businessLine` on the order, `account` and `cell` on each line; the posted invoice's `cell`s equal the proposals and the order's own | Item's account and line; the others the order's line | api |
 
 ---

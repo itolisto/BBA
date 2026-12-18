@@ -42,6 +42,8 @@ internal class PurchaseOrderRevisionService(
     private val products: Products,
     private val approvals: Approvals,
     private val orders: PurchaseOrderService,
+    /** BR-PUR-026: the test of a new line's account. */
+    private val accountChecks: LineAccountChecks,
     private val suppliers: Suppliers,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -68,6 +70,7 @@ internal class PurchaseOrderRevisionService(
         val factor: Int,
         val quantity: Long,
         val unitPrice: Long,
+        val accountId: UUID?,
     )
 
     /** A proposed line, as stored: base [quantity]. */
@@ -82,6 +85,7 @@ internal class PurchaseOrderRevisionService(
         val unitPrice: Long,
         val quantityBefore: Long? = null,
         val unitPriceBefore: Long? = null,
+        val accountId: UUID? = null,
     ) {
         val amount: Long get() = amountOfBase(quantity, unitPrice, factor)
     }
@@ -160,9 +164,9 @@ internal class PurchaseOrderRevisionService(
                 .sql(
                     "INSERT INTO purchase_order_revision_line (tenant_id, revision_id, line_no, kind, " +
                         "product_id, description, presentation, " +
-                        "factor, quantity, unit_price, quantity_before, unit_price_before) VALUES (:tenant, " +
+                        "factor, quantity, unit_price, quantity_before, unit_price_before, account_id) VALUES (:tenant, " +
                         ":revision, :lineNo, :kind, :product, " +
-                        ":description, :presentation, :factor, :quantity, :unitPrice, :quantityBefore, :unitPriceBefore)",
+                        ":description, :presentation, :factor, :quantity, :unitPrice, :quantityBefore, :unitPriceBefore, :account)",
                 ).param("tenant", tenant)
                 .param("revision", id)
                 .param("lineNo", line.lineNo)
@@ -175,6 +179,7 @@ internal class PurchaseOrderRevisionService(
                 .param("unitPrice", line.unitPrice)
                 .param("quantityBefore", line.quantityBefore)
                 .param("unitPriceBefore", line.unitPriceBefore)
+                .param("account", line.accountId)
                 .update()
         }
         // The round: its count comes from the revision's level (the purchasing trigger on approval_round), then the revision names it.
@@ -395,9 +400,9 @@ internal class PurchaseOrderRevisionService(
                     .sql(
                         "INSERT INTO purchase_order_line (tenant_id, order_id, line_no, kind, product_id, " +
                             "description, quantity, unit_price, " +
-                            "presentation, factor) VALUES (:tenant, :order, :lineNo, :kind, :product, :description, " +
+                            "presentation, factor, account_id) VALUES (:tenant, :order, :lineNo, :kind, :product, :description, " +
                             ":quantity, :unitPrice, " +
-                            ":presentation, :factor)",
+                            ":presentation, :factor, :account)",
                     ).param("tenant", tenant)
                     .param("order", order.id)
                     .param("lineNo", line.lineNo)
@@ -408,6 +413,7 @@ internal class PurchaseOrderRevisionService(
                     .param("unitPrice", line.unitPrice)
                     .param("presentation", line.presentation)
                     .param("factor", line.factor)
+                    .param("account", line.accountId)
                     .update()
             } else if (was.quantity != line.quantity || was.unitPrice != line.unitPrice) {
                 jdbc
@@ -460,11 +466,22 @@ internal class PurchaseOrderRevisionService(
                 }
             code?.let { errors += FieldError("$LINES[$index].productId", it) }
         }
+        // BR-PUR-026 (UC-PUR-011 E10, E11): a line the revision adds names its account as an order's new line does; the number it
+        // would take is `current.size + n + 1`.
+        val accountChecked =
+            accountChecks.orderLines(
+                added.mapIndexed { n, (index, value) ->
+                    val line = value as RevisionLineInput.Added
+                    OrderLineAccount("$LINES[$index]", current.size + n + 1, line.kind, line.accountId)
+                },
+            )
+        errors += accountChecked.errors
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         added.forEach { (index, value) ->
             val product = (value as RevisionLineInput.Added).productId?.let { found.getValue(it) } ?: return@forEach
             if (!product.purchasable) throw productNotForPurchase(product.code, index + 1)
         }
+        accountChecked.fault?.let { throw it }
         val kept =
             current.map { line ->
                 val change = changes[line.lineNo]
@@ -479,6 +496,7 @@ internal class PurchaseOrderRevisionService(
                     change?.unitPrice ?: line.unitPrice,
                     line.quantity,
                     line.unitPrice,
+                    line.accountId,
                 )
             }
         val fresh =
@@ -502,6 +520,7 @@ internal class PurchaseOrderRevisionService(
                     pack.factor,
                     line.quantity * pack.factor,
                     line.unitPrice,
+                    accountId = line.accountId,
                 )
             }
         val all = kept + fresh
@@ -608,8 +627,8 @@ internal class PurchaseOrderRevisionService(
     private fun currentLines(orderId: UUID): List<Current> =
         jdbc
             .sql(
-                "SELECT line_no, kind, product_id, description, presentation, factor, quantity, unit_price FROM purchase_order_line " +
-                    "WHERE tenant_id = :tenant AND order_id = :order ORDER BY line_no",
+                "SELECT line_no, kind, product_id, description, presentation, factor, quantity, unit_price, account_id " +
+                    "FROM purchase_order_line WHERE tenant_id = :tenant AND order_id = :order ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("order", orderId)
             .query { rs, _ ->
@@ -622,13 +641,14 @@ internal class PurchaseOrderRevisionService(
                     rs.getInt("factor"),
                     rs.getLong("quantity"),
                     rs.getLong("unit_price"),
+                    rs.getObject("account_id", UUID::class.java),
                 )
             }.list()
 
     private fun revisionLines(revisionId: UUID): List<Proposed> =
         jdbc
             .sql(
-                "SELECT line_no, kind, product_id, description, presentation, factor, quantity, unit_price " +
+                "SELECT line_no, kind, product_id, description, presentation, factor, quantity, unit_price, account_id " +
                     "FROM purchase_order_revision_line " +
                     "WHERE tenant_id = :tenant AND revision_id = :revision ORDER BY line_no",
             ).param("tenant", TenantContext.require())
@@ -643,6 +663,7 @@ internal class PurchaseOrderRevisionService(
                     rs.getInt("factor"),
                     rs.getLong("quantity"),
                     rs.getLong("unit_price"),
+                    accountId = rs.getObject("account_id", UUID::class.java),
                 )
             }.list()
 

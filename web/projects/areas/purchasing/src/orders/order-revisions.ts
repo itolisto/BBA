@@ -29,6 +29,7 @@ import {
   revisionActionsOf,
   timelineOf
 } from '../order-rules';
+import { BudgetHintComponent, type HintInput, baseOf, budgetHints, cellOf, vatRateOn } from '@bba/widgets';
 import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
 
 /**
@@ -40,7 +41,16 @@ import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
  */
 @Component({
   selector: 'bba-order-revisions',
-  imports: [RouterLink, ButtonComponent, CardComponent, StatusTagComponent, StepperComponent, TableComponent, TranslatePipe],
+  imports: [
+    RouterLink,
+    ButtonComponent,
+    BudgetHintComponent,
+    CardComponent,
+    StatusTagComponent,
+    StepperComponent,
+    TableComponent,
+    TranslatePipe
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-card data-testid="order-revisions" [heading]="'purchasing.revision.heading' | translate">
@@ -107,6 +117,9 @@ import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
                       }
                       @if (line.baseQuantityBefore === null || line.baseQuantityBefore === undefined) {
                         <span class="text-secondary text-caption"> · {{ 'purchasing.revision.newLine' | translate }}</span>
+                      }
+                      @if (revision.number === pendingNumber()) {
+                        <bba-budget-hint [hint]="hints().get($index)" />
                       }
                     </th>
                     <td class="num cell-nowrap">{{ before(line.baseQuantityBefore) }}</td>
@@ -229,6 +242,27 @@ export class OrderRevisions {
 
   protected readonly canInvoices = this.session.can('supplier_invoice.read');
   protected readonly revisions = computed(() => this.order().revisions ?? []);
+  protected readonly pendingNumber = computed(() => this.order().pendingRevision ?? null);
+  /**
+   * BR-REP-034 (UC-PUR-011 A2): the pending revision's lines whose amount rises get the hint of their own cell for the increase over
+   * the order's line (the lines of a revision answer their `cell`, BR-PUR-027).
+   */
+  private readonly hintInput = computed<HintInput | null>(() => {
+    const order = this.order();
+    const pending = (order.revisions ?? []).find((revision) => revision.number === order.pendingRevision);
+    if (!pending) return null;
+    const rate = vatRateOn(order.orderDate);
+    return {
+      date: order.orderDate,
+      document: { type: 'PURCHASE_ORDER', id: order.id },
+      lines: pending.lines.map((line) => {
+        const before = (order.lines ?? []).find((item) => item.lineNo === line.lineNo)?.amount ?? 0;
+        const rise = line.amount - before;
+        return rise > 0 ? { amount: baseOf(rise, true, rate), cell: cellOf(line.cell) } : { amount: null };
+      })
+    };
+  });
+  protected readonly hints = budgetHints(() => this.hintInput());
   protected readonly canPropose = computed(() => canProposeRevision(this.order(), (permission) => this.session.can(permission)));
 
   protected actionsOf(revision: OrderRevisionView): RevisionActions {

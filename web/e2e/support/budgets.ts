@@ -30,14 +30,21 @@ export const BUDGET_ACCOUNTS = {
   other: { code: '612010110', name: 'Honorarios', family: 'EXPENSE' }
 } as const;
 
+/** A posting account of family 5 (cost of sales) the statement's spec uses: nobody else marks it budgetable. */
+export const COST_ACCOUNT = { code: '511020201', name: 'costos en Alquiler de vehiculos', family: 'COST' } as const;
+
 /**
- * Marks the specs' accounts budgetable (UC-COA-004) or puts them back, as the administrator (the only seeded profile with
- * `account.update`): the seeded chart has no budgetable account (BR-COA-004's default).
+ * Marks the specs' accounts ([accounts], by default [BUDGET_ACCOUNTS]) budgetable (UC-COA-004) or puts them back, as the
+ * administrator (the only seeded profile with `account.update`): the seeded chart has no budgetable account (BR-COA-004's default).
  */
-export async function setBudgetable(browser: Browser, budgetable: boolean): Promise<void> {
+export async function setBudgetable(
+  browser: Browser,
+  budgetable: boolean,
+  accounts: readonly { code: string; family: string }[] = Object.values(BUDGET_ACCOUNTS)
+): Promise<void> {
   const admin = await personPage(browser, USERS.admin);
   try {
-    for (const { code, family } of Object.values(BUDGET_ACCOUNTS)) {
+    for (const { code, family } of accounts) {
       const account = await accountByCode(admin, code, family);
       if (account.budgetable === budgetable) continue;
       const answer = await admin.request.patch(`/api/v1/accounts/${account.id}`, {
@@ -57,7 +64,7 @@ export async function versionsOf(page: Page, year: number): Promise<BudgetListJs
   return (await answer.json()) as BudgetListJson;
 }
 
-async function act(page: Page, version: BudgetVersionJson, action: string, data?: unknown): Promise<BudgetVersionJson> {
+export async function act(page: Page, version: BudgetVersionJson, action: string, data?: unknown): Promise<BudgetVersionJson> {
   const answer = await page.request.post(`/api/v1/budget-versions/${version.id}/${action}`, {
     ...(data ? { data } : {}),
     headers: await headers(page, { 'If-Match': `"${version.version}"` })
@@ -176,4 +183,153 @@ export async function approveAsFinance(browser: Browser, version: BudgetVersionJ
   } finally {
     await finance.context().close();
   }
+}
+
+/** The cell a document's hint is read on: the expense account with no cost centre and no business line (every profile reads it). */
+export const HINT_CELL = BUDGET_ACCOUNTS.expense;
+
+/**
+ * Makes sure [year]'s version in force carries a row for [HINT_CELL] with no dimensions (V270 T-BUD B3 stage 4): a first version, or
+ * a modification of the one in force that carries its rows and adds this one with [monthly] cents in each open month, approved by
+ * the finance manager. A year whose version in force already has the row is left alone: the hint specs read the cell's available
+ * budget (`availableOf`) and size their line from it, so they do not depend on its amount. Approved versions are never undone
+ * (BR-REP-015), so the year keeps the row.
+ */
+export async function ensureHintCell(browser: Browser, year: number, monthly = 100_000): Promise<void> {
+  await freeYear(browser, year);
+  const accountant = await personPage(browser, USERS.contador);
+  try {
+    const account = await accountByCode(accountant, HINT_CELL.code, HINT_CELL.family);
+    const inForce = (await versionsOf(accountant, year)).inForce;
+    const carried: Record<string, unknown>[] = [];
+    let closed = new Set<number>();
+    if (inForce) {
+      const current = (await (await accountant.request.get(`/api/v1/budget-versions/${inForce.id}`)).json()) as {
+        closedMonths: number[];
+        lines: {
+          account: { id: string };
+          costCenter: { id: string } | null;
+          businessLine: { id: string } | null;
+          annual: number;
+          months: number[];
+        }[];
+      };
+      if (current.lines.some((line) => line.account.id === account.id && !line.costCenter && !line.businessLine)) return;
+      closed = new Set(current.closedMonths);
+      for (const line of current.lines) {
+        carried.push({
+          accountId: line.account.id,
+          costCenterId: line.costCenter?.id ?? null,
+          businessLineId: line.businessLine?.id ?? null,
+          annual: line.annual,
+          months: line.months
+        });
+      }
+    }
+    const created = await accountant.request.post('/api/v1/budget-versions', {
+      data: inForce ? { year, reason: 'e2e: celda de la sugerencia' } : { year },
+      headers: await headers(accountant, { 'Idempotency-Key': crypto.randomUUID() })
+    });
+    if (!created.ok()) throw new Error(`creating ${year} answered ${created.status()}: ${await created.text()}`);
+    const draft = (await created.json()) as BudgetVersionJson;
+    const months = Array.from({ length: 12 }, (_, index) => (closed.has(index + 1) ? 0 : monthly));
+    const row = {
+      accountId: account.id,
+      costCenterId: null,
+      businessLineId: null,
+      annual: months.reduce((sum, cents) => sum + cents, 0),
+      months
+    };
+    const saved = await accountant.request.put(`/api/v1/budget-versions/${draft.id}/lines`, {
+      data: { lines: [...carried, row] },
+      headers: await headers(accountant, { 'If-Match': `"${draft.version}"` })
+    });
+    if (!saved.ok()) throw new Error(`saving ${year} answered ${saved.status()}: ${await saved.text()}`);
+    await approveAsFinance(browser, await act(accountant, (await saved.json()) as BudgetVersionJson, 'submit'));
+  } finally {
+    await accountant.context().close();
+  }
+}
+
+/** One cell's answer of UC-REP-040 as the specs read it. */
+export interface AvailabilityJson {
+  authorized: number;
+  actual: number;
+  committed: number;
+  available: number;
+  state: string | null;
+  accountBudgeted: boolean;
+  availableAfter?: number | null;
+  warning?: string | null;
+}
+
+/** The available budget of [HINT_CELL] in [month] of [year] (UC-REP-040), with [amount] added when given, read as [page]'s user. */
+export async function availabilityOf(page: Page, year: number, month: number, amount: number | null = null): Promise<AvailabilityJson> {
+  const account = await accountByCode(page, HINT_CELL.code, HINT_CELL.family);
+  const cell = `${account.id}:::${amount ?? ''}`;
+  const answer = await page.request.get(`/api/v1/budget-availability?year=${year}&month=${month}&cell=${encodeURIComponent(cell)}`);
+  if (!answer.ok()) throw new Error(`reading the availability answered ${answer.status()}: ${await answer.text()}`);
+  return ((await answer.json()) as { items: AvailabilityJson[] }).items[0];
+}
+
+/** The price, IVA included and in whole quetzales, of one unit that takes more than is left of [available] (cents) once the IVA is out. */
+export const overdrawingPrice = (available: number): number => Math.ceil(((Math.max(available, 0) + 20_000) * 1.12) / 100);
+
+/** A reservation as the specs read it (UC-REP-041). */
+export interface ReservationJson {
+  id: string;
+  reference: string;
+  month: number;
+  amount: number;
+  counted: number;
+  status: 'PENDIENTE' | 'LIBERADA';
+  version: number;
+}
+
+/** A reference no other reservation of the year has (BR-REP-033), at most 80 characters. */
+export const freshReference = (prefix: string): string => `${prefix}-${Date.now()}`.slice(0, 80);
+
+/**
+ * Reserves [amount] cents of [HINT_CELL] in [month] of [year] through the API as [page]'s user (`budget_reservation.create`,
+ * UC-REP-042) and answers the reservation.
+ */
+export async function reserve(page: Page, year: number, month: number, amount: number, reference: string): Promise<ReservationJson> {
+  const account = await accountByCode(page, HINT_CELL.code, HINT_CELL.family);
+  const answer = await page.request.post('/api/v1/budget-reservations', {
+    data: { year, month, cell: { accountId: account.id, costCenterId: null, businessLineId: null }, amount, reference },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (answer.status() !== 201) throw new Error(`reserving answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as ReservationJson;
+}
+
+/** Releases a reservation through the API (UC-REP-043); one already released stays so. Used in `finally` to leave the cell as found. */
+export async function release(page: Page, id: string | null): Promise<void> {
+  if (!id) return;
+  const found = await findReservation(page, id);
+  if (!found || found.status !== 'PENDIENTE') return;
+  const answer = await page.request.post(`/api/v1/budget-reservations/${id}/release`, {
+    headers: await headers(page, { 'If-Match': `"${found.version}"` })
+  });
+  if (!answer.ok()) throw new Error(`releasing a reservation answered ${answer.status()}: ${await answer.text()}`);
+}
+
+/** A reservation by its id, read from the lists of the years the specs use (there is no read of one). */
+async function findReservation(page: Page, id: string): Promise<ReservationJson | undefined> {
+  for (const year of [CURRENT_YEAR, CURRENT_YEAR + 1]) {
+    const answer = await page.request.get(`/api/v1/budget-reservations?year=${year}&size=200`);
+    const found = ((await answer.json()) as { items: ReservationJson[] }).items.find((item) => item.id === id);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * Takes what [HINT_CELL] has left in [month] of [year] with one reservation, so any amount asked of it afterwards overdraws it
+ * (UC-REP-040): the hint specs of the documents whose amount a spec cannot size (an advance's report, a voucher). Answers the
+ * reservation to release, or `null` when nothing was left to reserve (the cell is overdrawn already).
+ */
+export async function reserveWhatIsLeft(page: Page, year: number, month: number, reference: string): Promise<ReservationJson | null> {
+  const left = (await availabilityOf(page, year, month)).available;
+  return left > 0 ? reserve(page, year, month, left, reference) : null;
 }

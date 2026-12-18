@@ -53,7 +53,8 @@ class BudgetRoundApiTest : BudgetApiBase() {
         assertEquals(120_000L, a.read<Number>("$.account.original.annual").toLong())
         val b = u.client.get(PATH, "year" to "$YEAR", "accountId" to c.account(COST).toString()).ok()
         assertEquals(60_000L, b.read<Number>("$.account.inForce.annual").toLong())
-        assertEquals(0L, b.read<Number>("$.account.original.annual").toLong())
+        // A cell version 2 added has its own first amounts as its original (BR-REP-017, per cell since V270).
+        assertEquals(60_000L, b.read<Number>("$.account.original.annual").toLong())
         listOf(c.account(EXPENSE), UUID.randomUUID()).forEach { account ->
             val none = u.client.get(PATH, "year" to "$YEAR", "accountId" to account.toString()).ok()
             assertEquals(0L, none.read<Number>("$.account.inForce.annual").toLong())
@@ -91,8 +92,8 @@ class BudgetRoundApiTest : BudgetApiBase() {
         assertNotNull(page.read<String?>("$.approvedAt"))
         assertEquals(listOf(1, 2), page.read<List<Int>>("$.closedMonths"))
         assertEquals(120_000L, page.read<Number>("$.lines[0].original.annual").toLong())
-        assertEquals(0L, page.read<Number>("$.lines[1].original.annual").toLong(), "the new account's zeros")
-        assertEquals(twelve(0), page.read<List<Number>>("$.lines[1].original.months").map { it.toLong() })
+        assertEquals(12_000L, page.read<Number>("$.lines[1].original.annual").toLong(), "the new account's own first amounts")
+        assertEquals(twelve(1_000), page.read<List<Number>>("$.lines[1].original.months").map { it.toLong() })
         assertEquals(24_000L, page.read<Number>("$.lines[2].original.annual").toLong())
         // Each line's account carries its own direction (BR-FIN-004): the sales on the credit side, the cost and salaries on the debit.
         assertEquals(listOf(true, false, false), page.read<List<Boolean>>("$.lines[*].account.creditSide"))

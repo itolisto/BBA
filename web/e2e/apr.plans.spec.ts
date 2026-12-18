@@ -10,14 +10,15 @@ test('TC-APR-001-01 plans on screen', async ({ page }) => {
   expect(await menuIds(page)).toContain('approval-plans');
   await page.goto('/usuarios/planes');
   const plans = page.getByTestId('approval-plans');
-  // Twenty-one subjects, every one of the engine's `SubjectType`: the seven of slices 23a and 12c, since slice 13a the reopening of a closed period (one step by another holder of
+  // Twenty-two subjects, every one of the engine's `SubjectType`: the seven of slices 23a and 12c, since slice 13a the reopening of a closed period (one step by another holder of
   // `period.reopen`), since slice 19b an asset's movement (one step by another holder of `fixed_asset.move`), since slice 18c a
   // budget version (one step by a holder of `budget.approve` other than its creator), and since slice 17-adj a stock adjustment (one
   // step by another holder of `stock_adjustment.approve`), and those the sprint of 2026-12-11 added: the year's closing entry (22), a
   // payroll run (20d), the regularisation notes of a supplier (14d-2) and of a customer (15c), an expense report (14c-2), a sale's
   // credit note (15d), an import file's close (16d) and a supplier's SAT payment (14a).
-  // T-PRL P3 adds a twenty-first, a pay change (one step by another holder of `payroll_change.approve`, BR-PRL-042).
-  await expect(plans.locator('[data-subject]')).toHaveCount(21);
+  // Then the three of V270: the store-credit matrix's version (A1), a budget segment (T-BUD B2, one step by a holder of `budget.approve`
+  // who is none of its editors) and a pay change (T-PRL P3, one step by another holder of `payroll_change.approve`, BR-PRL-042).
+  await expect(plans.locator('[data-subject]')).toHaveCount(22);
   await expect(plans.locator('[data-subject="PAYROLL"]')).toContainText('Planilla de nómina');
   // T-PRL P1 (BR-APR-001): the run's round has two steps after the submission, as the supplier's: the accountant validates it
   // (`payroll.review`) and another person approves it (`payroll.approve`); closing and paying are payroll's own checks, not steps.
@@ -33,6 +34,7 @@ test('TC-APR-001-01 plans on screen', async ({ page }) => {
   await expect(plans.locator('[data-subject="STOCK_ADJUSTMENT"]')).toContainText('Ajuste de inventario');
   await expect(plans.locator('[data-subject="PERIOD_REOPEN"]')).toContainText('Reapertura de un período contable cerrado');
   await expect(plans.locator('[data-subject="BUDGET"]')).toContainText('Versión del presupuesto anual');
+  await expect(plans.locator('[data-subject="BUDGET_SEGMENT"]')).toContainText('Segmento del presupuesto anual');
   // V270 build, slice A1 (TC-APR-001-06): the store-credit matrix's plan, from `partners`.
   await expect(plans.locator('[data-subject="STORE_CREDIT_MATRIX"]')).toContainText('Versión de la matriz de cuotas de crédito de tienda');
   await expect(page.getByRole('tab', { name: 'Usuarios', exact: true })).toHaveCount(0);

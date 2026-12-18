@@ -1,0 +1,329 @@
+@switch (load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.segments.loadingOne' | translate" />
+  }
+  @case ('error') {
+    <bba-report-header [title]="'reporting.segments.title.revisions' | translate" [withCsv]="false">
+      <div actions>
+        <bba-button variant="text" icon="arrow_back" [label]="'reporting.segments.back' | translate" (clicked)="back()" />
+      </div>
+    </bba-report-header>
+    <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+  }
+  @default {
+    @if (segment(); as s) {
+      <bba-report-header
+        [title]="'reporting.segments.page' | translate: { year: s.year, number: s.number }"
+        [subtitle]="'reporting.segments.kindName.' + s.kind | translate"
+        [range]="'reporting.segments.status.' + s.status | translate"
+        [withCsv]="false"
+      >
+        <bba-status-tag meta data-testid="segment-status" [tone]="tone()" [label]="'reporting.segments.status.' + s.status | translate" />
+        <div actions class="header-actions">
+          <bba-button variant="text" icon="arrow_back" [label]="'reporting.segments.back' | translate" (clicked)="back()" />
+          @if (editable()) {
+            <bba-button
+              variant="filled"
+              icon="check"
+              data-testid="save-segment"
+              [label]="'reporting.budgetPage.save' | translate"
+              [loading]="saving()"
+              [disabled]="!dirty() || saving()"
+              (clicked)="save()"
+            />
+          }
+          @if (canSend()) {
+            <bba-button
+              variant="outlined"
+              icon="send"
+              data-testid="submit-segment"
+              [label]="'reporting.segments.submit' | translate"
+              [disabled]="dirty() || saving()"
+              (clicked)="submit(s)"
+            />
+          }
+          @if (canDiscard()) {
+            <bba-button
+              variant="outlined"
+              tone="warn"
+              icon="block"
+              data-testid="discard-segment"
+              [label]="'reporting.budgetPage.discard' | translate"
+              [disabled]="saving()"
+              (clicked)="discard(s)"
+            />
+          }
+          @if (canApprove && s.status === 'EN_APROBACION') {
+            <bba-button
+              variant="filled"
+              icon="verified"
+              data-testid="approve-segment"
+              [label]="'reporting.budgetPage.approve' | translate"
+              [disabled]="barred()"
+              (clicked)="approve(s)"
+            />
+            <bba-button
+              variant="outlined"
+              tone="warn"
+              icon="cancel"
+              data-testid="reject-segment"
+              [label]="'reporting.budgetPage.reject' | translate"
+              [disabled]="barred()"
+              (clicked)="reject(s)"
+            />
+          }
+        </div>
+      </bba-report-header>
+
+      @if (canApprove && s.status === 'EN_APROBACION' && barred()) {
+        <!-- UC-REP-037 E1 (BR-REP-031): who saved or sent the segment cannot decide it; said in words, never only in a tooltip. -->
+        <p class="text-secondary note no-print" data-testid="decision-barred">{{ 'reporting.segments.barred' | translate }}</p>
+      }
+      @if (editable() && dirty()) {
+        <p class="text-secondary note no-print" data-testid="unsaved">{{ 'reporting.budgetPage.unsaved' | translate }}</p>
+      }
+      @if (conflict()) {
+        <bba-banner tone="warning" data-testid="conflict-notice">{{ 'reporting.segments.conflict' | translate }}</bba-banner>
+      }
+
+      <div class="sections no-print">
+        <bba-card [heading]="'reporting.budgetPage.data' | translate">
+          <bba-key-value data-testid="segment-data" [items]="facts()" />
+        </bba-card>
+        @if (rounds().length > 0) {
+          <bba-card [heading]="'reporting.budgetPage.rounds' | translate">
+            <bba-stepper data-testid="segment-rounds" [label]="'reporting.budgetPage.rounds' | translate" [steps]="rounds()" />
+          </bba-card>
+        }
+      </div>
+
+      @if (rows().length === 0) {
+        <p class="text-secondary note" data-testid="no-cells">
+          {{ (editable() ? 'reporting.segments.noCellsEdit' : 'reporting.segments.noCells') | translate }}
+        </p>
+      } @else if (editable()) {
+        <div class="table-wrap">
+          <table class="data-table grid editing" data-testid="segment-cells">
+            <caption class="sr-only">
+              {{
+                'reporting.segments.page' | translate: { year: s.year, number: s.number }
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" class="col-account">{{ 'reporting.common.account' | translate }}</th>
+                <th scope="col" class="col-dim">{{ 'reporting.budgetPage.costCenter' | translate }}</th>
+                <th scope="col" class="col-dim">{{ 'reporting.budgetPage.businessLine' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.segments.inForce' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.budgetPage.annual' | translate }}</th>
+                @for (month of months; track month) {
+                  <th scope="col" class="num" [attr.data-closed]="locked().has(month)">
+                    {{ 'reporting.monthShort.' + month | translate }}
+                    @if (locked().has(month)) {
+                      <mat-icon class="lock" aria-hidden="true">lock</mat-icon>
+                      <span class="sr-only">{{ 'reporting.budgetPage.closed' | translate }}</span>
+                    }
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of view(); track item.row.key) {
+                <tr
+                  data-testid="segment-cell"
+                  [attr.data-account]="item.row.code"
+                  [attr.data-cost-center]="item.row.costCenter?.code ?? ''"
+                  [attr.data-business-line]="item.row.businessLine?.code ?? ''"
+                  [attr.data-marked]="problems().has(item.row.key)"
+                  [class.marked]="problems().has(item.row.key)"
+                >
+                  <th scope="row" class="account">
+                    <span class="mono">{{ item.row.code }}</span> {{ item.row.name }}
+                    @if (problems().get(item.row.key); as problem) {
+                      <span class="line-error" data-testid="line-problem">
+                        <mat-icon aria-hidden="true">error</mat-icon>{{ problem.key | translate: problem.params }}
+                      </span>
+                    }
+                    <span class="row-actions no-print">
+                      <bba-button
+                        variant="text"
+                        size="sm"
+                        data-testid="spread-line"
+                        [label]="'reporting.budgetPage.spread' | translate"
+                        [ariaLabel]="'reporting.budgetPage.spreadLine' | translate: { code: item.row.code }"
+                        (clicked)="spreadRow(item.row)"
+                      />
+                      <bba-button
+                        variant="text"
+                        size="sm"
+                        data-testid="remove-line"
+                        [label]="'reporting.budgetPage.remove' | translate"
+                        [ariaLabel]="'reporting.budgetPage.removeLine' | translate: { code: item.row.code }"
+                        (clicked)="removeRow(item.row)"
+                      />
+                    </span>
+                  </th>
+                  <td class="dim">
+                    {{
+                      item.row.costCenter
+                        ? item.row.costCenter.code + ' · ' + item.row.costCenter.name
+                        : ('reporting.budgetPage.unassigned' | translate)
+                    }}
+                  </td>
+                  <td class="dim">
+                    {{
+                      item.row.businessLine
+                        ? item.row.businessLine.code + ' · ' + item.row.businessLine.name
+                        : ('reporting.budgetPage.unassigned' | translate)
+                    }}
+                  </td>
+                  <td class="num amount" data-testid="cell-before">{{ money(item.row.before.annual) }}</td>
+                  <td class="cell">
+                    <bba-money-input
+                      data-testid="line-annual"
+                      [label]="'reporting.budgetPage.annual' | translate"
+                      [ariaLabel]="'reporting.budgetPage.annualOf' | translate: { code: item.row.code }"
+                      [allowNegative]="true"
+                      [control]="item.row.annual"
+                    />
+                  </td>
+                  @for (month of months; track month) {
+                    <td class="cell" [attr.data-month]="month">
+                      @if (locked().has(month)) {
+                        <span class="amount kept">{{ value(item.row.months[month - 1]) }}</span>
+                      } @else {
+                        <bba-money-input
+                          [attr.data-testid]="'line-month-' + month"
+                          [label]="'reporting.monthShort.' + month | translate"
+                          [ariaLabel]="
+                            'reporting.budgetPage.monthOf'
+                              | translate: { month: ('reporting.month.' + month | translate), code: item.row.code }
+                          "
+                          [allowNegative]="true"
+                          [control]="item.row.months[month - 1]"
+                        />
+                      }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <div class="table-wrap">
+          <table class="data-table grid" data-testid="segment-cells">
+            <caption class="sr-only">
+              {{
+                'reporting.segments.page' | translate: { year: s.year, number: s.number }
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" class="col-account">{{ 'reporting.common.account' | translate }}</th>
+                <th scope="col" class="col-dim">{{ 'reporting.budgetPage.costCenter' | translate }}</th>
+                <th scope="col" class="col-dim">{{ 'reporting.budgetPage.businessLine' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.segments.before' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.segments.after' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.segments.difference' | translate }}</th>
+                <th scope="col">{{ 'reporting.segments.months' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of view(); track item.row.key) {
+                <tr
+                  data-testid="segment-cell"
+                  [attr.data-account]="item.row.code"
+                  [attr.data-cost-center]="item.row.costCenter?.code ?? ''"
+                  [attr.data-business-line]="item.row.businessLine?.code ?? ''"
+                >
+                  <th scope="row" class="account">
+                    <span class="mono">{{ item.row.code }}</span> {{ item.row.name }}
+                  </th>
+                  <td class="dim">
+                    {{
+                      item.row.costCenter
+                        ? item.row.costCenter.code + ' · ' + item.row.costCenter.name
+                        : ('reporting.budgetPage.unassigned' | translate)
+                    }}
+                  </td>
+                  <td class="dim">
+                    {{
+                      item.row.businessLine
+                        ? item.row.businessLine.code + ' · ' + item.row.businessLine.name
+                        : ('reporting.budgetPage.unassigned' | translate)
+                    }}
+                  </td>
+                  <td class="num amount" data-testid="cell-before">{{ money(item.row.before.annual) }}</td>
+                  <td class="num amount" data-testid="cell-after">{{ money(item.after.annual) }}</td>
+                  <td class="num amount diff" data-testid="cell-difference" [attr.data-sign]="sign(item.diff)">{{ signed(item.diff) }}</td>
+                  <td>
+                    @if (item.changed.length > 0) {
+                      <details class="months-detail">
+                        <summary>
+                          {{
+                            'reporting.segments.monthsChanged.' + plural(item.changed.length) | translate: { count: item.changed.length }
+                          }}
+                        </summary>
+                        <ul>
+                          @for (month of item.changed; track month) {
+                            <li [attr.data-month]="month">
+                              {{ 'reporting.monthShort.' + month | translate }}: {{ money(item.row.before.months[month - 1] ?? 0) }} →
+                              {{ money(item.after.months[month - 1]) }}
+                            </li>
+                          }
+                        </ul>
+                      </details>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      @if (editable()) {
+        <div class="add no-print">
+          <bba-combobox
+            class="add-account"
+            data-testid="add-account"
+            [label]="'reporting.budgetPage.account' | translate"
+            [control]="addControl"
+            [options]="addOptions()"
+            [hint]="
+              (accountsLoaded() && addOptions().length === 0 ? 'reporting.budgetPage.noAccounts' : 'reporting.budgetPage.accountHint')
+                | translate
+            "
+          />
+          <bba-select
+            class="add-dim"
+            data-testid="add-cost-center"
+            [label]="'reporting.budgetPage.costCenter' | translate"
+            [control]="addCenter"
+            [options]="centerOptions()"
+            [emptyLabel]="'reporting.budgetPage.unassigned' | translate"
+          />
+          <bba-select
+            class="add-dim"
+            data-testid="add-business-line"
+            [label]="'reporting.budgetPage.businessLine' | translate"
+            [control]="addLine"
+            [options]="lineOptions()"
+            [emptyLabel]="'reporting.budgetPage.unassigned' | translate"
+          />
+          <bba-button
+            variant="outlined"
+            icon="add"
+            data-testid="add-line"
+            [label]="'reporting.segments.addCell' | translate"
+            (clicked)="addCell()"
+          />
+        </div>
+      }
+      @if (failure(); as failed) {
+        <div class="form-error" role="alert" data-testid="form-error">{{ failed.key | translate: failed.params }}</div>
+      }
+    }
+  }
+}

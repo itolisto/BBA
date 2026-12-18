@@ -186,7 +186,7 @@ class SupplierInvoiceWaitingApiTest : AbstractApiTest() {
     fun `TC-PAY-012-09 a waiting invoice's assets are created when it posts, never while it waits`() {
         val c = company()
         c.assetClass()
-        val order = c.approvedOrder(listOf("""{"kind":"ACTIVO_FIJO","description":"Laptop","quantity":2000,"unitPrice":100000}"""))
+        val order = c.approvedOrder(listOf(c.po.asset(units = 2, cents = 100_000)))
         val id =
             c
                 .record(

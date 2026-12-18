@@ -18,6 +18,9 @@ import { PurApi } from '@bba/api/pur';
 import { SupApi } from '@bba/api/sup';
 import { TreApi } from '@bba/api/tre';
 import { PayApi } from '@bba/api/pay';
+import { loadAllAccounts, loadBankLedgerIds } from './line-accounts';
+import { BudgetHintComponent, budgetHints } from './budget-hint';
+import type { HintInput } from './budget-hint-rules';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, sendToStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
@@ -93,8 +96,6 @@ import {
   supplierOptions,
   withSaved
 } from './purchase-choices';
-
-const PAGE_SIZE = 200;
 
 interface Choices {
   readonly suppliers: readonly SupplierResponse[];
@@ -280,6 +281,7 @@ type Line = ReturnType<typeof newLine>;
     SpinnerComponent,
     ErrorStateComponent,
     FileUploadComponent,
+    BudgetHintComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -523,6 +525,25 @@ export class InvoiceFormComponent implements OnInit {
   });
 
   /**
+   * BR-REP-034 (UC-PAY-003 A7): each line's cell and base for the budget hint, the invoice date's month, the invoice's cost centre
+   * and business line; a line's cell is resolved by the API (UC-PUR-033), never here.
+   */
+  private readonly hintInput = computed<HintInput | null>(() => {
+    this.formChanges();
+    const figures = this.summary().lines;
+    return {
+      date: this.invoiceDate.value,
+      costCenterId: this.costCenterId.value,
+      businessLineId: this.businessLineId.value,
+      lines: this.draftLines().map((line, index) => ({
+        amount: figures[index]?.base ?? null,
+        draft: { kind: line.kind, id: line.kind === 'INVENTARIO' ? line.productId : line.accountId }
+      }))
+    };
+  });
+  protected readonly hints = budgetHints(() => this.hintInput());
+
+  /**
    * The hint under "Crédito fiscal IVA": the rate it splits at; why it is off when the supplier's regime gives none (BR-PAY-008); and,
    * for a received DTE, why it is off whatever the regime: a small taxpayer's invoice (BR-TAX-016) or a DTE whose IVA SAT gives as 0
    * (BR-INT-005). Without a prefill (purchasing's own form) only the first two apply.
@@ -680,28 +701,13 @@ export class InvoiceFormComponent implements OnInit {
     this.locking = false;
   }
 
-  private async allAccounts(): Promise<AccountResponse[]> {
-    const items: AccountResponse[] = [];
-    for (let page = 1; ; page++) {
-      const answer = await firstValueFrom(this.coa.listAccounts({ query: { page, size: PAGE_SIZE } }));
-      items.push(...answer.items);
-      if (!answer.page.hasNext) return items;
-    }
+  private allAccounts(): Promise<AccountResponse[]> {
+    return loadAllAccounts(this.coa);
   }
 
   /** The bank accounts' ledger accounts, for who may list them (`bank.read`); the API refuses the others by name (BR-PAY-009). */
-  private async bankLedgerIds(): Promise<Set<string>> {
-    if (!this.session.can('bank.read')) return new Set();
-    const ids = new Set<string>();
-    try {
-      for (let page = 1; ; page++) {
-        const answer = await firstValueFrom(this.treasury.listBankAccounts({ query: { page, size: PAGE_SIZE } }));
-        for (const bank of answer.items) ids.add(bank.ledgerAccount.id);
-        if (!answer.page.hasNext) return ids;
-      }
-    } catch {
-      return ids;
-    }
+  private bankLedgerIds(): Promise<Set<string>> {
+    return loadBankLedgerIds(this.treasury, this.session.can('bank.read'));
   }
 
   /**
@@ -900,6 +906,9 @@ export class InvoiceFormComponent implements OnInit {
         row.controls.productId.disable({ emitEvent: false });
       });
       if (this.choices()?.branchOptions.some((option) => option.value === order.branch.id)) this.branchId.setValue(order.branch.id);
+      // UC-PAY-003 B3 revision: the order's business line is proposed, editable (BR-PUR-026).
+      const line = order.businessLine?.id ?? null;
+      if (line && this.choices()?.businessLineOptions.some((option) => option.value === line)) this.businessLineId.setValue(line);
       return;
     }
     for (const row of this.lines.controls) {

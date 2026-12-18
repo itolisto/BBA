@@ -27,6 +27,8 @@ import com.bbacore.reporting.fin.RepPermissions
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
 import java.sql.ResultSet
 import java.time.Clock
 import java.time.Instant
@@ -74,7 +76,9 @@ internal class BudgetService(
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val dimensions: Dimensions,
+    private val floor: BudgetFloor,
     private val clock: Clock,
+    private val mapper: JsonMapper,
 ) {
     // ---- UC-REP-010 ---------------------------------------------------------------------------------------------------------------
 
@@ -118,7 +122,14 @@ internal class BudgetService(
                         },
                     original =
                         original?.takeIf { it.id != inForce?.id }?.let {
-                            BudgetAccountOriginal(it.number, cellsOf(it.id, id).sumOf { c -> c.annual })
+                            // BR-REP-017: per cell, each in the first approved version that carried it.
+                            BudgetAccountOriginal(
+                                it.number,
+                                originalLines(year)
+                                    .filter { l ->
+                                        l.account.id == id
+                                    }.sumOf { l -> l.amounts.annual },
+                            )
                         },
                 )
             }
@@ -243,8 +254,11 @@ internal class BudgetService(
         val id = UuidV7.generate(now)
         jdbc
             .sql(
-                "INSERT INTO budget_version (id, tenant_id, fiscal_year, number, based_on_id, reason, created_at, created_by, " +
-                    "updated_at, updated_by) VALUES (:id, :tenant, :year, :number, :basedOn, :reason, :now, :user, :now, :user)",
+                "INSERT INTO budget_version (id, tenant_id, fiscal_year, number, based_on_id, reason, goal, created_at, created_by, " +
+                    "updated_at, updated_by) VALUES (:id, :tenant, :year, :number, :basedOn, :reason, " +
+                    // BR-REP-037: a modification starts with the goal in force (the version copied, held FOR SHARE above).
+                    "(SELECT g.goal FROM budget_version g WHERE g.tenant_id = :tenant AND g.id = :basedOn), " +
+                    ":now, :user, :now, :user)",
             ).param("id", id)
             .param("tenant", tenant)
             .param("year", year)
@@ -291,9 +305,10 @@ internal class BudgetService(
     fun replaceLines(
         id: UUID,
         expectedVersion: Long,
-        lines: List<BudgetLineCommand>,
+        body: BudgetLinesBody,
         session: CurrentSession,
     ): BudgetVersionResponse {
+        val lines = body.lines
         val row = lock(id, expectedVersion)
         if (row.status != BudgetStatus.BORRADOR) throw statusInvalid(row) // E2
         if (row.createdBy != session.userId) throw ApiException(RepErrorCode.REP_BUDGET_NOT_DRAFT_CREATOR) // E1
@@ -350,13 +365,21 @@ internal class BudgetService(
                 .param("businessLine", cell.businessLineId)
                 .update()
         }
+        // BR-REP-037, BR-REP-035: a goal or a simulation the body sent is set or cleared; one it did not send stays.
+        val goalBefore = goalOf(id)
         val updated =
             jdbc
                 .sql(
-                    "UPDATE budget_version SET updated_at = :now, updated_by = :user, version = version + 1 " +
+                    "UPDATE budget_version SET updated_at = :now, updated_by = :user, version = version + 1, " +
+                        "goal = CASE WHEN :setGoal THEN CAST(:goal AS bigint) ELSE goal END, " +
+                        "simulation = CASE WHEN :setSimulation THEN CAST(:simulation AS jsonb) ELSE simulation END " +
                         "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'BORRADOR'",
                 ).param("now", clock.instant().toSqlTimestamp())
                 .param("user", session.userId)
+                .param("setGoal", body.goal != null)
+                .param("goal", body.goal?.value)
+                .param("setSimulation", body.simulation != null)
+                .param("simulation", body.simulation?.value?.toString())
                 .param("tenant", tenant)
                 .param("id", id)
                 .param("version", expectedVersion)
@@ -369,14 +392,18 @@ internal class BudgetService(
                 entityType = ENTITY,
                 entityId = id,
                 after =
-                    mapOf(
+                    mapOf<String, Any?>(
                         "year" to row.year,
                         "number" to row.number,
                         "added" to added.size,
                         "changed" to changed.size,
                         "removed" to removed.size,
                         "lineCount" to sent.size,
-                    ),
+                    ) +
+                        listOfNotNull(
+                            body.goal?.let { "goal" to mapOf("from" to goalBefore, "to" to it.value) },
+                            body.simulation?.let { "simulation" to if (it.value == null) "CLEARED" else "SET" },
+                        ),
             ),
         )
         return detail(checkNotNull(find(id, lock = false)))
@@ -515,8 +542,11 @@ internal class BudgetService(
                 .query { rs, _ -> Triple(rs.getObject("id", UUID::class.java), rs.getInt("number"), rs.getLong("version")) }
                 .optional()
                 .orElse(null)
-        // The version in force is always the one this version copied, and a first version of a year finds none (BR-REP-015).
-        check(replaced?.first == row.basedOnId) { "the version in force is not the one this version copied" }
+        // BR-REP-015 (rev.): a segment approved since the draft was copied changed the version in force, so the draft's base is stale.
+        if (replaced?.first != row.basedOnId) {
+            throw ApiException(RepErrorCode.REP_BUDGET_BASE_CHANGED, mapOf("year" to row.year))
+        }
+        floorOfVersion(row, id)
         val now = clock.instant().toSqlTimestamp()
         replaced?.let { (oldId, _, oldVersion) ->
             val superseded =
@@ -550,6 +580,36 @@ internal class BudgetService(
             ),
         )
         return detail(checkNotNull(find(id, lock = false)))
+    }
+
+    /** BR-REP-032 for a whole version: every cell of [id] against the version it copied, which is the one in force. */
+    private fun floorOfVersion(
+        row: BudgetVersionRow,
+        id: UUID,
+    ) {
+        val new = lines(id)
+        val old =
+            row.basedOnId
+                ?.let { lines(it) }
+                .orEmpty()
+                .associateBy { it.cell }
+        val seen = new.map { it.cell }.toSet()
+        val changes =
+            new.map { line ->
+                val before = old[line.cell]
+                FloorCell(
+                    line.cell,
+                    line.account.family,
+                    line.account.creditSide,
+                    before?.amounts ?: BudgetAmounts.ZERO,
+                    line.amounts,
+                    before != null,
+                )
+            } +
+                old.values.filter { it.cell !in seen }.map {
+                    FloorCell(it.cell, it.account.family, it.account.creditSide, it.amounts, BudgetAmounts.ZERO, true)
+                }
+        floor.check(row.year, changes)
     }
 
     // ---- UC-REP-024 ---------------------------------------------------------------------------------------------------------------
@@ -654,6 +714,7 @@ internal class BudgetService(
         basedOn: UUID,
         sent: List<Pair<BudgetCell, BudgetAmounts>>,
         lockPeriods: Boolean = false,
+        keepOthers: Boolean = false,
     ) {
         if (year < BusinessDate.today(clock).year) return
         val closed = closedMonths(year, lockPeriods)
@@ -663,7 +724,18 @@ internal class BudgetService(
         val sentCells = sent.map { it.first }.toSet()
         val compared =
             sent.map { (cell, amounts) -> Triple(cell, amounts, byCell[cell] ?: BudgetAmounts.ZERO) } +
-                inForce.filter { it.cell !in sentCells }.map { Triple(it.cell, BudgetAmounts.ZERO, it.amounts) }
+                // A segment keeps every cell it does not name (BR-REP-030); a whole version drops the ones it leaves out.
+                if (keepOthers) {
+                    emptyList()
+                } else {
+                    inForce.filter { it.cell !in sentCells }.map {
+                        Triple(
+                            it.cell,
+                            BudgetAmounts.ZERO,
+                            it.amounts,
+                        )
+                    }
+                }
         compared.forEach { (cell, amounts, kept) ->
             closed.firstOrNull { month -> amounts.months[month - 1] != kept.months[month - 1] }?.let { month ->
                 throw ApiException(
@@ -683,7 +755,13 @@ internal class BudgetService(
      * families 1 to 3 after the five sections, by family), then its code, then the cost centre's and the business line's codes,
      * "Sin asignar" last.
      */
-    fun lines(versionId: UUID): List<BudgetLineRow> =
+    fun lines(versionId: UUID): List<BudgetLineRow> = lineRows("l.version_id = :id", mapOf("id" to versionId))
+
+    /** The lines that satisfy [condition] (over `budget_line l`, with the tenant already named), read as [lines] reads them. */
+    private fun lineRows(
+        condition: String,
+        binds: Map<String, Any>,
+    ): List<BudgetLineRow> =
         jdbc
             .sql(
                 "SELECT l.id, a.id AS account_id, a.code, a.name, a.status, a.budgetable, " +
@@ -692,9 +770,9 @@ internal class BudgetService(
                     "FROM budget_line l JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
                     "LEFT JOIN cost_center cc ON cc.tenant_id = l.tenant_id AND cc.id = l.cost_center_id " +
                     "LEFT JOIN business_line bl ON bl.tenant_id = l.tenant_id AND bl.id = l.business_line_id " +
-                    "WHERE l.tenant_id = :tenant AND l.version_id = :id",
+                    "WHERE l.tenant_id = :tenant AND $condition",
             ).param("tenant", TenantContext.require())
-            .param("id", versionId)
+            .params(binds)
             .query { rs, _ ->
                 val code = rs.getString("code")
                 BudgetLineRow(
@@ -715,22 +793,27 @@ internal class BudgetService(
                     amounts = amounts(rs),
                 )
             }.list()
-            .sortedWith(
-                compareBy<BudgetLineRow>(
-                    { it.account.section?.ordinal ?: BudgetSection.entries.size },
-                    { it.account.code },
-                    { it.costCenter == null },
-                    { it.costCenter?.code },
-                    { it.businessLine == null },
-                    { it.businessLine?.code },
-                    { it.id },
-                ),
-            )
+            .sortedWith(LINE_ORDER)
+
+    /**
+     * BR-REP-017 (V270, T-BUD B2): the year's original per cell, in the order of [lines]: each cell with its amounts in the first
+     * approved version of the year (the lowest number ever `APROBADA`, in force or replaced) that carried it, so a later segment
+     * never moves an earlier cell's original and a cell a segment adds starts its own. A year with no approved version has none.
+     */
+    fun originalLines(year: Int): List<BudgetLineRow> =
+        lineRows(
+            "l.id IN (SELECT DISTINCT ON (o.account_id, o.cost_center_id, o.business_line_id) o.id " +
+                "FROM budget_line o JOIN budget_version v ON v.tenant_id = o.tenant_id AND v.id = o.version_id " +
+                "WHERE o.tenant_id = :tenant AND v.fiscal_year = :year AND v.status IN ('APROBADA', 'REEMPLAZADA') " +
+                "ORDER BY o.account_id, o.cost_center_id, o.business_line_id, v.number)",
+            mapOf("year" to year),
+        )
 
     /** The response of UC-REP-011 for [row] (read in the caller's transaction). */
     fun detail(row: BudgetVersionRow): BudgetVersionResponse {
         val tenant = TenantContext.require()
         val lines = lines(row.id)
+        val (goal, simulation) = goalAndSimulation(row.id)
         val original =
             jdbc
                 .sql(
@@ -742,7 +825,7 @@ internal class BudgetService(
                 .optional()
                 .orElse(null)
                 ?.takeIf { it.id != row.id }
-        val originalLines = original?.let { lines(it.id).associate { l -> l.cell to l.amounts } }
+        val originalLines = original?.let { originalLines(row.year).associate { l -> l.cell to l.amounts } }
         val basedOnNumber =
             row.basedOnId?.let {
                 jdbc
@@ -786,6 +869,8 @@ internal class BudgetService(
                     )
                 },
             rounds = rounds(row),
+            goal = goal,
+            simulation = simulation,
             version = row.version,
         )
     }
@@ -846,7 +931,7 @@ internal class BudgetService(
      * The months of [year] whose period is closed (`accounting_period_tenant_month_uq`). With [lock], every period of the year is read
      * `FOR SHARE`, the open ones too, so a close of any of them waits for the caller's commit (UC-REP-015, BR-REP-018).
      */
-    private fun closedMonths(
+    fun closedMonths(
         year: Int,
         lock: Boolean = false,
     ): List<Int> =
@@ -877,7 +962,7 @@ internal class BudgetService(
      * a value of the company (`NOT_FOUND`) that is active (`INACTIVE`): `REP_BUDGET_DIMENSION_INVALID` with the field. The dimension
      * values are read `FOR SHARE` so a deactivation in flight waits for this save.
      */
-    private fun checkNewCells(
+    fun checkNewCells(
         news: List<BudgetLineCommand>,
         all: List<BudgetLineCommand>,
     ) {
@@ -978,7 +1063,42 @@ internal class BudgetService(
 
     private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
 
+    /** The goal of the version [id] (BR-REP-037), null when it has none. */
+    fun goalOf(id: UUID): Long? =
+        jdbc
+            .sql("SELECT goal FROM budget_version WHERE tenant_id = :tenant AND id = :id")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ -> rs.getLong("goal").takeUnless { rs.wasNull() } }
+            .list()
+            .single()
+
+    /** The goal and the simulation of the version [id]: the two columns the list's rows do not carry. */
+    private fun goalAndSimulation(id: UUID): Pair<Long?, JsonNode?> =
+        jdbc
+            .sql("SELECT goal, simulation::text AS simulation FROM budget_version WHERE tenant_id = :tenant AND id = :id")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ -> rs.getLong("goal").takeUnless { rs.wasNull() } to parseJson(rs.getString("simulation")) }
+            .list()
+            .single()
+
+    /** A stored simulation as JSON, null when none. */
+    fun parseJson(text: String?): JsonNode? = text?.let { mapper.readTree(it) }
+
     internal companion object {
+        /** The order of a version's lines (BR-FIN-004's sections, then code, cost centre and business line, "Sin asignar" last). */
+        private val LINE_ORDER =
+            compareBy<BudgetLineRow>(
+                { it.account.section?.ordinal ?: BudgetSection.entries.size },
+                { it.account.code },
+                { it.costCenter == null },
+                { it.costCenter?.code },
+                { it.businessLine == null },
+                { it.businessLine?.code },
+                { it.id },
+            )
+
         const val ENTITY = "budget_version"
         const val REASON = "reason"
         val MONTHS = (1..BudgetAmounts.MONTHS).map { "m%02d".format(it) }

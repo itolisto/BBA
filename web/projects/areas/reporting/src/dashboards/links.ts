@@ -47,6 +47,9 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/compras/liquidaciones', { estado: 'PENDIENTE_APROBACION' });
     case 'BUDGET_APPROVAL':
       return link('/reportes/presupuestos', { estado: 'EN_APROBACION' });
+    // V270 T-BUD B2 (UC-REP-037): the segments sent for approval, in "Aprobación".
+    case 'BUDGET_SEGMENT_APPROVAL':
+      return link('/reportes/aprobacion-presupuestaria', { estado: 'EN_APROBACION' });
     case 'STOCK_TRANSFER_APPROVAL':
       return link('/inventario/traslados', { estado: 'PENDIENTE' });
     case 'FIXED_ASSET_MOVEMENT_APPROVAL':
@@ -153,6 +156,8 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
       return link('/activos-fijos/movimientos', { estado: 'PENDIENTE' });
     case 'BUDGET':
       return link('/reportes/presupuestos', { estado: 'EN_APROBACION' });
+    case 'BUDGET_SEGMENT':
+      return link('/reportes/aprobacion-presupuestaria', { estado: 'EN_APROBACION' });
     case 'STOCK_ADJUSTMENT':
       return link('/inventario/ajustes', { estado: 'PENDIENTE' });
     // The count covers both steps of the run's round (review and authorization): the tray of the runs waiting for the person.

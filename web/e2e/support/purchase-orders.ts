@@ -1,5 +1,5 @@
 import { type Locator, type Page, expect } from '@playwright/test';
-import { headers } from './api';
+import { accountByCode, headers } from './api';
 import { productByCode } from './inventory';
 
 /** Purchase order fields the specs read. */
@@ -30,17 +30,38 @@ export const BRANCH = 'ASTRA Zona 12';
 export const BRANCH_CODE = '0101';
 export const PRODUCT_CODE = 'AB-001';
 
+/**
+ * The accounts an order's non-inventory lines name since V270 T-BUD B3 (BR-PUR-026): "Papelería y útiles" for a `GASTO` line, no
+ * dimension required, and the computers' asset account for an `ACTIVO_FIJO` line (a class account, BR-AST-007).
+ */
+export const EXPENSE_LINE_ACCOUNT = '612010109';
+export const ASSET_LINE_ACCOUNT = '121010103';
+
+/** The ids of those two accounts, read with [page]'s cookies (the purchasing assistant holds `account.read`). */
+export interface LineAccounts {
+  readonly expense: string;
+  readonly asset: string;
+}
+
+export async function lineAccounts(page: Page): Promise<LineAccounts> {
+  const expense = await accountByCode(page, EXPENSE_LINE_ACCOUNT, 'EXPENSE');
+  const asset = await accountByCode(page, ASSET_LINE_ACCOUNT, 'ASSET');
+  return { expense: expense.id, asset: asset.id };
+}
+
 /** The lines of each approval level (BR-PUR-001), prices with IVA in cents, quantities in thousandths. */
 export const LEVEL_LINES = {
   /** Q450.00: 10 bottles at Q45.00. */
   1: (productId: string) => [{ kind: 'INVENTARIO', productId, quantity: 10_000, unitPrice: 4_500 }],
   /** Q6,900.00 (the use case's sample): 12 at Q450.00 and a service of Q1,500.00. */
-  2: (productId: string) => [
+  2: (productId: string, accounts: LineAccounts) => [
     { kind: 'INVENTARIO', productId, quantity: 12_000, unitPrice: 45_000 },
-    { kind: 'GASTO', description: 'Servicio de fumigación de bodega', quantity: 1_000, unitPrice: 150_000 }
+    { kind: 'GASTO', description: 'Servicio de fumigación de bodega', accountId: accounts.expense, quantity: 1_000, unitPrice: 150_000 }
   ],
   /** Q30,000.00: one fixed asset. */
-  3: () => [{ kind: 'ACTIVO_FIJO', description: 'Planta eléctrica de respaldo', quantity: 1_000, unitPrice: 3_000_000 }]
+  3: (_productId: string, accounts: LineAccounts) => [
+    { kind: 'ACTIVO_FIJO', description: 'Planta eléctrica de respaldo', accountId: accounts.asset, quantity: 1_000, unitPrice: 3_000_000 }
+  ]
 } as const;
 
 /** Today in Guatemala as `YYYY-MM-DD` (UTC-6, no daylight saving), the day the API checks an order date against. */
@@ -73,7 +94,7 @@ export async function createOrder(page: Page, level: 1 | 2 | 3, quoteReference: 
       branchId: await branchId(page),
       ...(quoteReference ? { quoteReference } : {}),
       notes: 'Orden de prueba e2e',
-      lines: LEVEL_LINES[level](product.id)
+      lines: LEVEL_LINES[level](product.id, level === 1 ? { expense: '', asset: '' } : await lineAccounts(page))
     },
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
   });

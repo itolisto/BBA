@@ -286,6 +286,7 @@ internal class ControlsService(
                 SubjectType.EXPENSE_REPORT to Part.ROUNDS_EXPENSE_REPORT,
                 SubjectType.STOCK_TRANSFER to Part.ROUNDS_STOCK_TRANSFER,
                 SubjectType.BUDGET to Part.ROUNDS_BUDGET,
+                SubjectType.BUDGET_SEGMENT to Part.ROUNDS_BUDGET_SEGMENT,
                 SubjectType.STOCK_ADJUSTMENT to Part.ROUNDS_STOCK_ADJUSTMENT,
                 SubjectType.PAYROLL to Part.ROUNDS_PAYROLL,
             )

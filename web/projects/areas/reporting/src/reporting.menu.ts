@@ -132,6 +132,52 @@ export const REPORTING_MENU: MenuGroup = {
       permission: 'budget.read',
       group: 'budgets'
     },
+    // UC-REP-032..039, UC-REP-047 (V270 T-BUD B2): V270's "Aprobación", "Mantenimiento" and "Ampliaciones o disminuciones" slots of the
+    // rail's Presupuestos (T-UI.md §4); each replaces the "Próximamente" entry of its id.
+    {
+      id: 'budget-approvals',
+      label: 'reporting.menu.budgetApprovals',
+      icon: 'task_alt',
+      route: '/reportes/aprobacion-presupuestaria',
+      permission: 'budget.read',
+      group: 'budgets'
+    },
+    {
+      id: 'budget-maintenance',
+      label: 'reporting.menu.budgetMaintenance',
+      icon: 'edit',
+      route: '/reportes/mantenimiento-presupuestario',
+      permission: 'budget.read',
+      group: 'budgets'
+    },
+    {
+      id: 'budget-revisions',
+      label: 'reporting.menu.budgetRevisions',
+      icon: 'swap_horiz',
+      route: '/reportes/ampliaciones-presupuestarias',
+      permission: 'budget_segment.prepare',
+      group: 'budgets'
+    },
+    // UC-REP-041..043 (V270 T-BUD B3): V270's "Reservas y compromisos" slot of the rail's Presupuestos; it replaces the "Próximamente" entry.
+    {
+      id: 'budget-reservations',
+      label: 'reporting.menu.budgetReservations',
+      icon: 'lock',
+      route: '/reportes/reservas-y-compromisos',
+      permission: 'budget.read',
+      group: 'budgets'
+    },
+    // UC-REP-044, UC-REP-045 (V270 T-BUD B4): V270's "Simulación" slot of the rail's Presupuestos; it replaces the "Próximamente" entry.
+    // A preparer of versions or of segments opens it (a line manager holds `budget_segment.prepare` alone).
+    {
+      id: 'budget-simulation',
+      label: 'reporting.menu.budgetSimulation',
+      icon: 'trending_up',
+      route: '/reportes/simulacion-presupuestaria',
+      permission: 'budget.prepare',
+      anyOf: ['budget_segment.prepare'],
+      group: 'budgets'
+    },
     // UC-REP-016 (slice 18d): after "Presupuestos"; the actual is the books', so it also needs report.read (decision 3).
     {
       id: 'budget-execution',

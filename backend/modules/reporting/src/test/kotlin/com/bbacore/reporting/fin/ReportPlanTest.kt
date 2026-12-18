@@ -23,6 +23,7 @@ import com.bbacore.reporting.rep.RepVolume
 import com.bbacore.reporting.rep.ResultsByDimensionService
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
+import com.bbacore.testsupport.PostgresTestContainer
 import com.bbacore.testsupport.TestTenants
 import com.bbacore.treasury.api.CashAccounts
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -55,10 +56,21 @@ class ReportPlanTest : AbstractApiTest() {
         sql: String,
         report: StringBuilder,
         vararg parameters: Pair<String, Any?>,
+    ): String = planWith(tenant, title, sql, report, emptyList(), *parameters)
+
+    /** [plan] after [settings] (each a `SET LOCAL ...`), to record what a planner setting changes in one statement. */
+    private fun planWith(
+        tenant: UUID,
+        title: String,
+        sql: String,
+        report: StringBuilder,
+        settings: List<String>,
+        vararg parameters: Pair<String, Any?>,
     ): String {
         val text =
             tenantTransaction.execute(tenant) {
                 jdbc.sql("SET LOCAL max_parallel_workers_per_gather = 0").update()
+                settings.forEach { jdbc.sql(it).update() }
                 if (withoutSeqScan) jdbc.sql("SET LOCAL enable_seqscan = off").update()
                 // Measured warm: the statement runs once first, so the time is not that of the first read of pages the bulk
                 // load left unread or dirty (a 5 ms budget measured 8.7 ms cold in a full run, 2026-11-20).
@@ -686,6 +698,17 @@ class ReportPlanTest : AbstractApiTest() {
 
     @Autowired private lateinit var budgetExecution: BudgetExecutionService
 
+    @Autowired private lateinit var budgetReads: BudgetReads
+
+    /** `VACUUM (ANALYZE)` of the tables the volume tests read, outside a transaction (a bulk load leaves their statistics stale). */
+    private fun vacuumAnalyze() {
+        PostgresTestContainer.ownerConnection().use { connection ->
+            connection.createStatement().use { st ->
+                listOf("journal_entry_line", "journal_entry", "accounting_period", "account").forEach { st.execute("VACUUM (ANALYZE) $it") }
+            }
+        }
+    }
+
     /**
      * UseCase-REP.md, "Volume plan": UC-REP-016 on 11a-1's busy tenant ([RepVolume], 720 000 lines) with a 2026 budget in force and its
      * original, each one cell per posting account of families 1 to 6 times three cost centres times three business lines (written
@@ -709,6 +732,8 @@ class ReportPlanTest : AbstractApiTest() {
         val cells = accounts.flatMap { a -> centres.flatMap { c -> lines.map { l -> BudgetSeed.Cell(a, c, l) } } }
         BudgetSeed.approvedCells(busy, 2026, cells.associateWith { BudgetSeed.flat(1_000) })
         BudgetSeed.approvedCells(busy, 2026, cells.associateWith { BudgetSeed.flat(1_100) })
+        // The bulk load leaves the planner's statistics stale (it estimated 240 000 groups for 33 924): measured after a VACUUM ANALYZE.
+        vacuumAnalyze()
         val report = StringBuilder("-- ${dims.lines} lines; a version in force and its original of ${cells.size} cells each\n\n")
         val versions =
             plan(
@@ -726,16 +751,71 @@ class ReportPlanTest : AbstractApiTest() {
                 report,
                 "id" to accounts.first(),
             )
-        val actual =
-            plan(
-                busy,
-                "UC-REP-016, the year by cell (DimensionActuals.CELLS_SQL), without the parked index",
-                DimensionActuals.CELLS_SQL.replace("/*filter*/", ""),
-                report,
-                "year" to 2026,
-                "from" to 1,
-                "to" to 12,
+        val periods2026 =
+            TestTenants.query(busy, "SELECT id FROM accounting_period WHERE year = 2026 ORDER BY month").map { it["id"] as UUID }
+        val periodsParam = "periods" to SqlArrayValue("uuid", *periods2026.toTypedArray())
+        val tableQuery = "SELECT reltuples::bigint AS n FROM pg_class WHERE relname = 'journal_entry_line'"
+        val tableLines = TestTenants.query(busy, tableQuery).single()["n"]
+        report.append("-- journal_entry_line holds about $tableLines lines in this run, the busy tenant's ${dims.lines}\n\n")
+
+        // The statement as it was before slice B2 (the year only through a hash join with accounting_period), the statement as built
+        // (the period ids first) at the default work_mem (4 MB) and at the 16 MB `cells` sets, in one run so the table is the same.
+        fun statements(label: String): List<Pair<String, String>> =
+            listOf(
+                "before: the join with accounting_period, 4MB" to
+                    planWith(
+                        busy,
+                        "UC-REP-016, the year by cell, before B2 ($label)",
+                        OLD_CELLS_SQL,
+                        report,
+                        emptyList(),
+                        "year" to 2026,
+                        "from" to 1,
+                        "to" to 12,
+                    ),
+                "A: the period ids first, 4MB" to
+                    planWith(
+                        busy,
+                        "UC-REP-016, the year by cell (DimensionActuals.CELLS_SQL), 4MB ($label)",
+                        DimensionActuals.CELLS_SQL.replace("/*filter*/", ""),
+                        report,
+                        emptyList(),
+                        periodsParam,
+                    ),
+                "A: the period ids first, 16MB (as built)" to
+                    planWith(
+                        busy,
+                        "UC-REP-016, the year by cell (DimensionActuals.CELLS_SQL), 16MB ($label)",
+                        DimensionActuals.CELLS_SQL.replace("/*filter*/", ""),
+                        report,
+                        listOf("SET LOCAL work_mem = '16MB'"),
+                        periodsParam,
+                    ),
             )
+
+        val withoutIndexStatements = statements("without the parked index")
+        val actual = withoutIndexStatements[1].second
+
+        // CREATE STATISTICS (ndistinct) on the grouping columns, at the default work_mem (created as owner, dropped after).
+        fun owner(vararg sql: String) = TestTenants.asOwner(busy) { c -> c.createStatement().use { st -> sql.forEach { st.execute(it) } } }
+        owner(
+            "CREATE STATISTICS journal_entry_line_cells_st (ndistinct) ON period_id, account_id, cost_center_id, business_line_id " +
+                "FROM journal_entry_line",
+            "ANALYZE journal_entry_line",
+        )
+        val withStatistics =
+            try {
+                planWith(
+                    busy,
+                    "UC-REP-016, the year by cell, 4MB, with CREATE STATISTICS (ndistinct)",
+                    DimensionActuals.CELLS_SQL.replace("/*filter*/", ""),
+                    report,
+                    emptyList(),
+                    periodsParam,
+                )
+            } finally {
+                owner("DROP STATISTICS journal_entry_line_cells_st", "ANALYZE journal_entry_line")
+            }
 
         fun requests() =
             listOf(
@@ -760,17 +840,19 @@ class ReportPlanTest : AbstractApiTest() {
             )
 
         val without = requests()
+        var indexStatements: List<Pair<String, String>> = emptyList()
         val withIndex =
             try {
                 TestTenants.asOwner(busy) {
                     it.createStatement().use { st ->
                         st.execute(
-                            "CREATE INDEX journal_entry_line_result_idx ON journal_entry_line (tenant_id, period_id, account_id) " +
-                                "INCLUDE (cost_center_id, business_line_id, debit, credit, closing)",
+                            "CREATE INDEX journal_entry_line_result_idx ON journal_entry_line " +
+                                "(tenant_id, period_id, account_id, cost_center_id, business_line_id) INCLUDE (debit, credit, closing)",
                         )
                         st.execute("ANALYZE journal_entry_line")
                     }
                 }
+                indexStatements = statements("with the parked index")
                 requests()
             } finally {
                 TestTenants.asOwner(busy) {
@@ -779,6 +861,15 @@ class ReportPlanTest : AbstractApiTest() {
                     }
                 }
             }
+        // Where the request's time goes besides the actual (recorded): the version in force, the original, the books of the year.
+        val parts =
+            listOf(
+                "the version in force (BudgetReads.cells)" to
+                    timed(busy) { budgetReads.approved(2026).inForce?.let(budgetReads::cells) },
+                "the original per cell (BudgetReads.originalCells)" to timed(busy) { budgetReads.originalCells(2026) },
+                "the year's actual, families 1 to 6 (DimensionActuals.cells)" to
+                    timed(busy) { actuals.cells(2026, 1, 12, setOf("ASSET", "LIABILITY", "EQUITY", "INCOME", "COST", "EXPENSE")) },
+            )
         val recorded =
             listOf(
                 "UC-REP-007 at 2026-12-15 with the budget" to
@@ -786,12 +877,20 @@ class ReportPlanTest : AbstractApiTest() {
                 "UC-REP-005 2026 with the budget tile (recorded)" to
                     timed(busy) { boards.board(BoardRange.of(2026, null, today), today, true) },
             )
+        report.append("-- The statement alone (ms, without / with the parked index)\n")
+        withoutIndexStatements.zip(indexStatements).forEach { (without, with) ->
+            report.append("--   ${without.first}: ${ms(without.second)} / ${ms(with.second)}\n")
+        }
+        report.append("--   A, 4MB, with CREATE STATISTICS (ndistinct): ${ms(withStatistics)}\n")
         report.append("-- Whole requests (service, warm, $RUNS runs: min / median / max ms), without the parked index\n")
         without.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
         report.append(
-            "-- The same with journal_entry_line_result_idx (tenant_id, period_id, account_id) INCLUDE (..., closing), recorded\n",
+            "-- The same with journal_entry_line_result_idx (tenant_id, period_id, account_id, cost_center_id, business_line_id) " +
+                "INCLUDE (debit, credit, closing), recorded\n",
         )
         withIndex.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        report.append("-- The parts of the request (without the parked index)\n")
+        parts.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
         report.append("-- Other readers of the budget\n")
         recorded.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
         File("build").mkdirs()
@@ -1363,6 +1462,22 @@ class ReportPlanTest : AbstractApiTest() {
         const val HEAVY_DAY = "2026-09-15"
         const val HEAVY = 10_000
         const val HEAVY_FIRST = 500_001
+
+        /** The statement of `DimensionActuals` before slice B2 of T-BUD, kept to measure against (the year only by a hash join). */
+        const val OLD_CELLS_SQL =
+            """
+            SELECT l.account_id, l.cost_center_id, l.business_line_id, p.month,
+              coalesce(sum(l.debit) FILTER (WHERE NOT l.closing), 0)::bigint AS debit,
+              coalesce(sum(l.credit) FILTER (WHERE NOT l.closing), 0)::bigint AS credit,
+              coalesce(sum(l.debit) FILTER (WHERE l.closing), 0)::bigint AS closing_debit,
+              coalesce(sum(l.credit) FILTER (WHERE l.closing), 0)::bigint AS closing_credit
+            FROM journal_entry_line l
+            JOIN accounting_period p ON p.tenant_id = l.tenant_id AND p.id = l.period_id
+            JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+            WHERE l.tenant_id = :tenant AND p.year = :year AND p.month BETWEEN :from AND :to
+            GROUP BY l.account_id, l.cost_center_id, l.business_line_id, p.month
+            ORDER BY p.month, l.account_id, l.cost_center_id NULLS FIRST, l.business_line_id NULLS FIRST
+            """
 
         /** The latency budget of a read (db/CLAUDE.md, "Counters"); a keyset page or a stored figure should take a fraction of it. */
         const val BUDGET_MS = 60.0
