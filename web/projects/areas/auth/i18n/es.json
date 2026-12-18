@@ -154,6 +154,7 @@
         "PERIOD_REOPEN": "Reapertura de un período contable cerrado",
         "YEAR_CLOSE": "Asiento de cierre del ejercicio",
         "PAYROLL": "Planilla de nómina",
+        "PAYROLL_CHANGE": "Cambio de pago de un empleado: sueldo, concepto, préstamo o cuota",
         "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja",
         "BUDGET": "Versión del presupuesto anual",
         "BUDGET_SEGMENT": "Segmento del presupuesto anual",

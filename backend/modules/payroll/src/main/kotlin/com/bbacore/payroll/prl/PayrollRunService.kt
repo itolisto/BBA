@@ -69,6 +69,9 @@ internal class PayrollRunService(
     private val employees: Employees,
     private val bankAccounts: BankAccounts,
     private val contributionHolds: PayrollContributionHolds,
+    private val loans: PayLoanService,
+    private val documents: StaffDocumentService,
+    private val benefitReads: BenefitRunReads,
 ) {
     internal class Run(
         val id: UUID,
@@ -461,8 +464,36 @@ internal class PayrollRunService(
                         else -> PaymentMethod.TRANSFERENCIA
                     },
                 chequeNumber = live?.get(first.fileId),
+                loanBalance = null,
                 lines = rows.map { it.line },
             )
+        }
+    }
+
+    /**
+     * UC-PRL-019 (T-PRL P3): each employee's loan balance before the run's instalment: the newest loan's balance now, plus the
+     * instalment this run took once it is closed (the close lowered it).
+     */
+    private fun withLoanBalances(
+        employees: List<RunEmployeeResponse>,
+        run: Run,
+    ): List<RunEmployeeResponse> {
+        if (employees.isEmpty()) return employees
+        val balances =
+            jdbc
+                .sql(
+                    "SELECT DISTINCT ON (payroll_employee_id) payroll_employee_id, balance FROM payroll_loan WHERE tenant_id = :tenant " +
+                        "AND payroll_employee_id = ANY(:ids) ORDER BY payroll_employee_id, created_at DESC, id DESC",
+                ).param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *employees.map { it.fileId }.toTypedArray()))
+                .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to rs.getLong("balance") }
+                .list()
+                .toMap()
+        val closed = run.status == RunStatus.CERRADA || run.status == RunStatus.PAGADA
+        return employees.map { e ->
+            val now = balances[e.fileId] ?: return@map e
+            val taken = if (closed) e.lines.filter { it.concept == PayrollCalculator.PRESTAMO_ABONO }.sumOf { it.amount } else 0L
+            e.copy(loanBalance = now + taken)
         }
     }
 
@@ -494,7 +525,7 @@ internal class PayrollRunService(
             ?.reason
 
     private fun responseOf(run: Run): PayrollRunResponse {
-        val staff = staff(run.id)
+        val staff = withLoanBalances(staff(run.id), run)
         val round = run.roundId?.let { approvals.summaries(listOf(it))[it] }
         val names =
             actors.namesOf(
@@ -554,10 +585,16 @@ internal class PayrollRunService(
             approval = round?.let { approvalOf(it, names) },
             returnReason = lastReturnReason(run.id),
             employees = staff,
+            pendingEmployees =
+                if (run.status == RunStatus.BORRADOR && (run.kind == RunKind.ORDINARIA || run.kind == RunKind.ANTICIPO)) {
+                    documents.pendingFiles(staff.map { it.fileId }, run.periodStart, run.periodEnd)
+                } else {
+                    emptyList()
+                },
             payments = paymentsOf(run.id),
             // An advance has no run entry: its EG is its payment's (BR-PRL-031).
             entryPreview =
-                (if (run.kind == RunKind.ANTICIPO) emptyList() else PayrollRunEntry.build(entrySums(run.id))).map { group ->
+                (if (run.kind == RunKind.ANTICIPO) emptyList() else PayrollRunEntry.build(entrySums(run.id), run.kind)).map { group ->
                     EntryPreviewLine(
                         role = group.role,
                         accountId = systemAccounts.accountFor(group.role),
@@ -744,6 +781,36 @@ internal class PayrollRunService(
         return get(id, session)
     }
 
+    /** The labour files a run holds lines of. */
+    private fun storedFiles(runId: UUID): List<UUID> = storedEmployees(runId)
+
+    /**
+     * BR-PRL-036 rev. (provisional 2026-12-18), UC-PRL-049: a first half's close re-applies the ceiling its preparation used, so an
+     * application paid since (which the second half would net) can no longer exceed what the second half still pays. The check is the
+     * preparation's own computation on the run's employees, run after [BenefitRunReads.lockForClose] has locked the applications: a file
+     * whose applications now exceed `owed - payment` is refused as `PRL_DEDUCTION_CHANGED` (the preparation answers it `PRL_NET_NEGATIVE`).
+     */
+    private fun refuseOverCeiling(
+        run: Run,
+        period: PayrollPeriodService.Stored,
+    ) {
+        if (run.kind != RunKind.AGUINALDO || run.aguinaldoPart != AguinaldoPart.FIRST_HALF) return
+        try {
+            computation.benefit(
+                period,
+                run.kind,
+                run.aguinaldoPart,
+                run.frequency,
+                storedEmployees(run.id),
+                strict = false,
+                selfRun = run.id,
+            )
+        } catch (failure: ApiException) {
+            if (failure.errorCode != PrlErrorCode.PRL_NET_NEGATIVE) throw failure
+            throw ApiException(PrlErrorCode.PRL_DEDUCTION_CHANGED, failure.params)
+        }
+    }
+
     private fun storedEmployees(runId: UUID): List<UUID> =
         jdbc
             .sql("SELECT DISTINCT payroll_employee_id FROM payroll_run_line WHERE tenant_id = :tenant AND run_id = :run ORDER BY 1")
@@ -780,8 +847,13 @@ internal class PayrollRunService(
         if (run.status != RunStatus.BORRADOR) throw statusInvalid(run) // E2
         versionCheck(run, expectedVersion)
         requireStamp(run, period)
-        // E4: the store lines' accounts are read at the close; an advance has no entry to size.
-        if (run.kind != RunKind.ANTICIPO) checkEntrySize(PayrollRunEntry.build(entrySums(id)))
+        // E4: an advance has no entry to size.
+        if (run.kind != RunKind.ANTICIPO) checkEntrySize(PayrollRunEntry.build(entrySums(id), run.kind))
+        // E5, BR-PRL-042, BR-PRL-047 (T-PRL P3): an ordinary run or an advance is not sent while a change or a document of its employees is pending.
+        if (run.kind == RunKind.ORDINARIA || run.kind == RunKind.ANTICIPO) {
+            val pending = documents.pendingFiles(storedFiles(id), run.periodStart, run.periodEnd)
+            if (pending.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_CHANGES_PENDING, mapOf("employees" to pending))
+        }
         val round = approvals.submit(Subject(SubjectType.PAYROLL, id), session.userId)
         // The preparer and the period's validator are barred from the two steps of the round (BR-PRL-030): the sender is barred by
         // the engine already, the others are noted as editors of the round, so "Por atender" counts only who may take the step.
@@ -891,6 +963,13 @@ internal class PayrollRunService(
         // E3, BR-PRL-040: the closer is neither the preparer nor the approver, an administrator included (the database proves it too).
         if (session.userId == run.preparedBy) throw closerNotIndependent("PREPARER")
         if (session.userId == run.approvedBy) throw closerNotIndependent("APPROVER")
+        // BR-PRL-046 (T-PRL P3): the loans' balances go down first, locked in id order after the run.
+        val changed = loans.lowerForClose(run.id, session.userId)
+        if (changed.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_DEDUCTION_CHANGED, mapOf("employees" to changed))
+        // BR-PRL-036, BR-PRL-050 (T-PRL P4): a 20h run's netted applications are locked and compared with its lines, after the loans and
+        // before the posting; they are marked once the run is CERRADA (the database allows `netted_run_id` only then).
+        val netted = benefitReads.lockForClose(run)
+        refuseOverCeiling(run, period)
         val entry =
             postings.post(
                 PostingCommand(
@@ -910,6 +989,7 @@ internal class PayrollRunService(
             mapOf("user" to session.userId, "at" to clock.instant().toSqlTimestamp(), "entry" to entry.id),
             session,
         )
+        benefitReads.markNetted(run, netted, session.userId)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -961,7 +1041,7 @@ internal class PayrollRunService(
     }
 
     private fun entryLines(run: Run): List<PostingLine> {
-        val groups = PayrollRunEntry.build(entrySums(run.id))
+        val groups = PayrollRunEntry.build(entrySums(run.id), run.kind)
         checkEntrySize(groups)
         // BR-PRL-041: payroll's own check before the entry is posted; a pair that does not net is a defect, an internal error.
         PayrollRunEntry.checkPairs(groups)
@@ -1086,9 +1166,14 @@ internal class PayrollRunService(
         if (run.status != RunStatus.APROBADA && run.status != RunStatus.CERRADA) throw statusInvalid(run)
         versionCheck(run, expectedVersion)
         if (run.aguinaldoPart == AguinaldoPart.FIRST_HALF) refuseWhileSecondHalfLive(run) // E4, BR-PRL-036
+        var netted = emptyList<BenefitRunReads.Application>()
         if (run.status == RunStatus.CERRADA) {
             // BR-PRL-035: only a closed run carries the month's contributions; the void of one approved and not yet closed carried nothing.
             contributionHolds.refuse(run.id)
+            // BR-PRL-032 (T-PRL P3): each loan the close lowered gets its instalment back.
+            loans.restoreForVoid(id, checkNotNull(run.closedAt), session.userId)
+            // BR-PRL-036 (T-PRL P4): the applications the run netted are locked (id order, after the loans) to be freed below.
+            netted = benefitReads.lockNetted(id)
             postings.voidFor(DocumentRef(DocumentType.PAYROLL_RUN, id), reason, session.userId)
         }
         update(
@@ -1097,6 +1182,8 @@ internal class PayrollRunService(
             mapOf("reason" to reason, "at" to clock.instant().toSqlTimestamp(), "user" to session.userId),
             session,
         )
+        // The run is ANULADA first, then its applications are freed (BR-PRL-036): the database allows a netted run only while live.
+        benefitReads.release(run, netted, session.userId)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),

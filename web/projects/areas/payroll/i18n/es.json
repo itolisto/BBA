@@ -8,7 +8,9 @@
       "contributions": "Pagos de cuotas",
       "reports": "Reportes de nómina",
       "approvals": "Autorizaciones",
-      "batches": "Lotes de nómina"
+      "batches": "Lotes de nómina",
+      "salaryBook": "Libro de salarios",
+      "entries": "Partidas contables"
     },
     "contributions": {
       "title": "Pagos de cuotas",
@@ -60,7 +62,7 @@
     },
     "reports": {
       "title": "Reportes de nómina",
-      "subtitle": "El libro de salarios, la planilla del IGSS, el ISR retenido y la constancia anual, de las planillas cerradas.",
+      "subtitle": "El libro de salarios, la planilla del IGSS, el ISR retenido, la constancia anual, las provisiones, los saldos de prestaciones y la bitácora de eventos.",
       "report": "Reporte",
       "year": "Año",
       "month": "Mes",
@@ -76,7 +78,10 @@
         "SALARY_BOOK": "Libro de salarios",
         "IGSS": "Planilla del IGSS",
         "ISR": "ISR de asalariados",
-        "CERTIFICATE": "Constancia de retención de ISR"
+        "CERTIFICATE": "Constancia de retención de ISR",
+        "PROVISIONS": "Provisiones de prestaciones",
+        "BENEFITS": "Saldos de prestaciones",
+        "EVENTS": "Bitácora de eventos de nómina"
       },
       "columns": {
         "employee": "Empleado",
@@ -95,7 +100,52 @@
         "month": "Mes",
         "earnings": "Sueldos y horas",
         "bonus": "Bonificación",
-        "aguinaldo": "Aguinaldo y Bono 14"
+        "aguinaldo": "Aguinaldo y Bono 14",
+        "status": "Estado",
+        "benefitAguinaldo": "Aguinaldo",
+        "benefitBono14": "Bono 14",
+        "benefitVacation": "Vacaciones",
+        "benefitSeverance": "Indemnización",
+        "benefitTotal": "Total",
+        "vacationDays": "Días de vacación"
+      },
+      "asOf": "Al",
+      "anyStatus": "Cualquier estado",
+      "provisions": {
+        "groupBy": "Agrupar por",
+        "noGroup": "Sin agrupar",
+        "emptyBody": "No hay planillas cerradas y pagadas en ese mes.",
+        "groups": "Provisiones por dimensión",
+        "noDimension": "Sin dimensión",
+        "group": {
+          "BRANCH": "Sucursal",
+          "COST_CENTRE": "Centro de costo",
+          "BUSINESS_LINE": "Línea de negocio"
+        }
+      },
+      "benefits": {
+        "emptyBody": "Ningún expediente tiene saldo de prestaciones con ese filtro."
+      },
+      "events": {
+        "from": "Desde",
+        "to": "Hasta",
+        "entity": "Registro",
+        "anyEntity": "Cualquiera",
+        "emptyBody": "No hay eventos de nómina en ese rango.",
+        "when": "Fecha y hora",
+        "action": "Acción",
+        "record": "Registro",
+        "actor": "Persona",
+        "more": "Cargar más",
+        "entities": {
+          "payroll_benefit_opening": "Saldo de apertura de prestación",
+          "payroll_benefit_application": "Aplicación de prestación",
+          "payroll_run": "Planilla",
+          "payroll_employee": "Expediente",
+          "payroll_pay_change": "Cambio de pago",
+          "payroll_staff_document": "Documento de personal",
+          "payroll_payment": "Pago de planilla"
+        }
       }
     },
     "status": {
@@ -155,7 +205,15 @@
       "salaryFrom": "Salario vigente desde",
       "salaryInForce": "Salario vigente",
       "status": "Estado",
-      "paymentMethod": "Forma de pago"
+      "paymentMethod": "Forma de pago",
+      "address": "Dirección",
+      "phone": "Teléfono",
+      "department": "Departamento",
+      "section": "Sección",
+      "licenceNumber": "Número de licencia",
+      "birthDate": "Fecha de nacimiento",
+      "gender": "Género",
+      "nationality": "Nacionalidad"
     },
     "list": {
       "title": "Expedientes",
@@ -178,7 +236,6 @@
       "loading": "Cargando expediente…",
       "back": "Expedientes",
       "edit": "Editar",
-      "newSalary": "Nuevo salario",
       "terminate": "Dar de baja",
       "general": "Datos laborales",
       "dimensions": "Sucursal y dimensiones",
@@ -204,7 +261,6 @@
       },
       "done": {
         "terminated": "Expediente dado de baja.",
-        "salary": "Salario registrado.",
         "saved": "Expediente guardado.",
         "post": "Puesto asignado."
       },
@@ -214,7 +270,19 @@
       "validTo": "Hasta",
       "post": "Puesto",
       "schedule": "Horario",
-      "postOpen": "Vigente"
+      "postOpen": "Vigente",
+      "changeSalary": "Cambiar sueldo",
+      "pendingBanner": "Pendiente de aprobación: {{changes}} cambio(s) de pago y {{documents}} documento(s). Hasta que se decidan, la planilla del período no se envía a revisión.",
+      "tabs": {
+        "label": "Secciones del expediente",
+        "general": "Datos",
+        "changes": "Cambios de pago",
+        "loans": "Préstamos",
+        "documents": "Documentos",
+        "counted": "{{label}} ({{count}})",
+        "benefits": "Prestaciones"
+      },
+      "personal": "Datos personales"
     },
     "dialog": {
       "openTitle": "Abrir expediente",
@@ -232,15 +300,9 @@
       "save": "Guardar",
       "conflict": "Otra persona cambió el expediente. Revise los datos y vuelva a guardar.",
       "unchanged": "No hay cambios que guardar.",
-      "paymentMethodHint": "Por transferencia se paga con el archivo del banco; por cheque se anota el número al pagar la planilla."
-    },
-    "salary": {
-      "title": "Nuevo salario",
-      "intro": "El salario rige desde la fecha indicada; el historial no se modifica.",
-      "validFrom": "Vigente desde",
-      "amount": "Salario mensual",
-      "reason": "Motivo",
-      "save": "Guardar"
+      "paymentMethodHint": "Por transferencia se paga con el archivo del banco; por cheque se anota el número al pagar la planilla.",
+      "personal": "Datos personales y de puesto",
+      "departmentHint": "Del organigrama de la empresa; no es una dimensión contable."
     },
     "errors": {
       "belowMinimum": "El salario es menor que el mínimo vigente ({{minimum}}).",
@@ -285,7 +347,9 @@
       "settings": {
         "hourDivisor": "Divisor de horas del mes",
         "hourDivisorHint": "Horas con que se divide el salario mensual para el valor de una hora (30 × 8 = 240).",
-        "defaultFrequency": "Frecuencia de pago por defecto"
+        "defaultFrequency": "Frecuencia de pago por defecto",
+        "employerIgssNumber": "Número patronal del IGSS",
+        "employerIgssNumberHint": "Solo dígitos, de 1 a 20. Va en el encabezado del libro de salarios; vacío lo quita."
       },
       "dialog": {
         "title": "Editar política de nómina",
@@ -464,7 +528,8 @@
         "intro": "Lo que guarde reemplaza las novedades del colaborador en este período. Una cantidad vacía o cero la quita; cada novedad lleva su motivo.",
         "employee": "Colaborador",
         "quantityInvalid": "Un número con hasta tres decimales.",
-        "save": "Guardar novedades"
+        "save": "Guardar novedades",
+        "quantityMax": "La cantidad no puede pasar de {{maximum}}, el saldo de días disponible."
       }
     },
     "runs": {
@@ -569,7 +634,13 @@
         "PROVISION_SEVERANCE": "Provisión de indemnización",
         "PROVISION_VACATION": "Provisión de vacaciones",
         "ANTICIPO": "Anticipo quincenal",
-        "ANTICIPO_APLICADO": "Anticipo aplicado"
+        "ANTICIPO_APLICADO": "Anticipo aplicado",
+        "COMISION": "Comisión",
+        "BONO_EXTRA": "Bono extra",
+        "INCENTIVO_PRODUCTIVIDAD": "Incentivo de productividad",
+        "PRESTAMO_ABONO": "Cuota de préstamo",
+        "CUOTA_ASOCIACION": "Cuota de asociación",
+        "APLICACION_NETEADA": "Aplicación neteada"
       },
       "role": {
         "PAYROLL_SALARIES": "Gasto de sueldos",
@@ -588,7 +659,10 @@
         "PROVISION_BONO14": "Provisión de Bono 14",
         "PROVISION_SEVERANCE": "Provisión de indemnización",
         "PROVISION_VACATION": "Provisión de vacaciones",
-        "PAYROLL_ADVANCES": "Anticipos de nómina"
+        "PAYROLL_ADVANCES": "Anticipos de nómina",
+        "PAYROLL_COMMISSIONS": "Gasto de comisiones",
+        "EMPLOYEE_LOANS": "Préstamos a empleados",
+        "ASSOCIATION_FEES_PAYABLE": "Cuotas de asociación por pagar"
       },
       "prepare": {
         "title": "Preparar planilla",
@@ -758,25 +832,409 @@
         "reference": "Referencia",
         "paymentDate": "Fecha del pago",
         "entry": "Partida del pago"
+      },
+      "applications": {
+        "title": "Aplicaciones de prestaciones por pagar",
+        "empty": "No hay aplicaciones autorizadas por pagar."
       }
     },
     "approvals": {
       "title": "Autorizaciones",
-      "subtitle": "Las planillas que esperan su acción, según los permisos de su perfil.",
+      "subtitle": "Las planillas, los cambios de pago y los documentos que esperan su acción, según los permisos de su perfil.",
       "loading": "Cargando autorizaciones…",
       "noStepsTitle": "Sin pasos de nómina asignados",
-      "noStepsBody": "Su perfil no revisa, autoriza, cierra ni paga planillas.",
+      "noStepsBody": "Su perfil no revisa, autoriza, cierra ni paga planillas, ni aprueba cambios de pago.",
       "trays": {
         "review": "Por revisar",
         "approve": "Por autorizar",
         "close": "Por cerrar y contabilizar",
-        "pay": "Por pagar"
+        "pay": "Por pagar",
+        "changes": "Cambios de pago por aprobar",
+        "documents": "Documentos por aprobar",
+        "openings": "Saldos de apertura de prestaciones por aprobar",
+        "applications": "Aplicaciones de prestaciones por aprobar"
       },
       "empty": {
         "review": "No hay planillas por revisar.",
         "approve": "No hay planillas por autorizar.",
         "close": "No hay planillas por cerrar.",
-        "pay": "No hay planillas por pagar."
+        "pay": "No hay planillas por pagar.",
+        "changes": "No hay cambios de pago por aprobar.",
+        "documents": "No hay documentos por aprobar.",
+        "openings": "No hay saldos de apertura por aprobar.",
+        "applications": "No hay aplicaciones de prestaciones por aprobar."
+      },
+      "columns": {
+        "employee": "Expediente",
+        "actions": "Acciones"
+      }
+    },
+    "decision": {
+      "PENDIENTE": "Pendiente",
+      "APROBADO": "Aprobado",
+      "RECHAZADO": "Rechazado"
+    },
+    "changes": {
+      "kind": {
+        "SUELDO": "Sueldo",
+        "COMISION": "Comisión",
+        "BONO_EXTRA": "Bono extra",
+        "INCENTIVO_PRODUCTIVIDAD": "Incentivo de productividad",
+        "COTIZACION_INCENTIVO": "Incentivo en la base del IGSS",
+        "PRESTAMO": "Préstamo",
+        "CUOTA_ASOCIACION": "Cuota de asociación"
+      },
+      "propose": "Proponer cambio",
+      "proposeBlocked": "Ya hay un cambio pendiente: se aprueba o se rechaza antes de proponer otro.",
+      "pending": "Cambio pendiente de aprobación",
+      "pendingNote": "El valor anterior sigue vigente y es el que se paga hasta que otra persona apruebe el cambio.",
+      "ownChange": "Usted propuso este cambio: lo aprueba o rechaza otra persona.",
+      "concepts": "Conceptos vigentes",
+      "conceptsNone": "No hay comisiones, bonos, incentivos ni cuotas vigentes.",
+      "history": "Cambios decididos",
+      "historyNone": "Aún no hay cambios aprobados o rechazados.",
+      "loading": "Cargando los cambios…",
+      "conflict": "Otra persona cambió este cambio de pago. Cierre el diálogo, revise y vuelva a intentarlo.",
+      "optIn": {
+        "yes": "Sí cotiza",
+        "no": "No cotiza"
+      },
+      "ends": "Termina",
+      "columns": {
+        "kind": "Concepto",
+        "value": "Valor",
+        "previous": "Valor anterior",
+        "validFrom": "Vigente desde",
+        "status": "Estado",
+        "detail": "Detalle",
+        "support": "Respaldo",
+        "proposedAt": "Propuesto",
+        "principal": "Capital",
+        "agreement": "Convenio",
+        "indicator": "Indicador"
+      },
+      "dialog": {
+        "title": "Proponer cambio de pago",
+        "intro": "Otra persona debe aprobar el cambio antes de que se pague; mientras tanto sigue vigente el valor anterior.",
+        "kind": "Concepto",
+        "amount": {
+          "SUELDO": "Sueldo mensual",
+          "COMISION": "Comisión mensual",
+          "BONO_EXTRA": "Bono extra mensual",
+          "INCENTIVO_PRODUCTIVIDAD": "Incentivo mensual",
+          "COTIZACION_INCENTIVO": "Monto",
+          "PRESTAMO": "Cuota mensual",
+          "CUOTA_ASOCIACION": "Cuota mensual"
+        },
+        "endHint": "Un monto de 0 termina el concepto desde la fecha.",
+        "principal": "Capital del préstamo",
+        "loanBounds": "La cuota mensual va de {{minimum}} a {{maximum}}: el capital se paga entre 5 y 24 meses.",
+        "optIn": "Incluir los incentivos en la base del IGSS",
+        "optInHint": "Si se activa, la bonificación incentivo y el incentivo de productividad cotizan al IGSS desde la fecha.",
+        "agreement": "Convenio escrito",
+        "indicator": "Indicador",
+        "effectiveFrom": "Vigente desde",
+        "effectiveFromHint": "El 1 o el 16 de un mes. Si una planilla del mes ya pasó de borrador, rige desde el mes siguiente.",
+        "support": {
+          "reason": "Motivo",
+          "authorisation": "Autorización escrita"
+        },
+        "supportHint": {
+          "reason": "De 3 a 160 caracteres.",
+          "authorisation": "Referencia de la autorización firmada, de 3 a 160 caracteres."
+        },
+        "save": "Enviar"
+      },
+      "errors": {
+        "effectiveDay": "Escriba el 1 o el 16 de un mes.",
+        "instalment": "La cuota mensual debe estar entre {{minimum}} y {{maximum}}."
+      },
+      "dateReason": {
+        "NOT_FIRST_OR_SIXTEENTH": "La fecha debe ser el 1 o el 16 de un mes.",
+        "BEFORE_HIRE": "La fecha es anterior al ingreso del empleado.",
+        "SALARY_DATE_TAKEN": "El expediente ya tiene un sueldo desde esa fecha.",
+        "CONCEPT_DATE_TAKEN": "El expediente ya tiene un cambio de ese concepto desde esa fecha."
+      },
+      "approve": {
+        "action": "Aprobar",
+        "title": "Aprobar el cambio",
+        "confirm": "Aprobar",
+        "message": "Se aprueba el cambio de {{kind}} de {{employee}} vigente desde {{date}}.",
+        "intro": "Cambio de sueldo vigente desde {{date}}; el sueldo actual es {{previous}}. Escriba de nuevo el sueldo mensual propuesto para aprobarlo.",
+        "salary": "Sueldo mensual propuesto",
+        "hint": "Debe ser igual al propuesto, al centavo."
+      },
+      "reject": {
+        "action": "Rechazar",
+        "title": "Rechazar el cambio",
+        "confirm": "Rechazar",
+        "message": "Se rechaza el cambio de {{kind}} de {{employee}}; el valor anterior sigue vigente.",
+        "reason": "Motivo del rechazo"
+      },
+      "done": {
+        "proposed": "Cambio propuesto: espera su aprobación.",
+        "approved": "Cambio aprobado.",
+        "rejected": "Cambio rechazado."
+      }
+    },
+    "documents": {
+      "title": "Documentos del expediente",
+      "record": "Registrar documento",
+      "loading": "Cargando los documentos…",
+      "noneTitle": "Sin documentos",
+      "noneBody": "Los contratos, permisos, ausencias sin goce y suspensiones registrados aparecen aquí.",
+      "ownDocument": "Usted registró este documento: lo aprueba o rechaza otra persona.",
+      "kind": {
+        "CONTRATO": "Contrato",
+        "PERMISO_CON_GOCE": "Permiso con goce",
+        "AUSENCIA_SIN_GOCE": "Ausencia sin goce",
+        "SUSPENSION": "Suspensión"
+      },
+      "columns": {
+        "kind": "Tipo",
+        "span": "Período",
+        "days": "Días",
+        "reference": "Referencia",
+        "status": "Estado",
+        "detail": "Detalle",
+        "actions": "Acciones"
+      },
+      "dialog": {
+        "title": "Registrar documento",
+        "intro": "Otra persona lo aprueba. Las ausencias sin goce y las suspensiones aprobadas descuentan días en la planilla; el contrato y el permiso con goce son solo un registro.",
+        "kind": "Tipo",
+        "dateFrom": "Desde",
+        "dateTo": "Hasta",
+        "days": "{{days}} día(s) calendario",
+        "reference": "Referencia",
+        "referenceHint": "Número del documento o una nota breve, de 3 a 60 caracteres."
+      },
+      "errors": {
+        "span": "El período debe tener entre 1 y {{max}} días."
+      },
+      "approve": {
+        "action": "Aprobar",
+        "title": "Aprobar el documento",
+        "confirm": "Aprobar",
+        "message": "Se aprueba el documento de {{kind}} de {{employee}} del {{from}} al {{to}}."
+      },
+      "reject": {
+        "action": "Rechazar",
+        "title": "Rechazar el documento",
+        "confirm": "Rechazar",
+        "message": "Se rechaza el documento de {{kind}} de {{employee}} del {{from}} al {{to}}; la planilla no leerá sus días.",
+        "reason": "Motivo del rechazo"
+      },
+      "done": {
+        "recorded": "Documento registrado: espera su aprobación.",
+        "approved": "Documento aprobado.",
+        "rejected": "Documento rechazado."
+      }
+    },
+    "loans": {
+      "title": "Préstamos",
+      "loading": "Cargando los préstamos…",
+      "noneTitle": "Sin préstamos",
+      "noneBody": "Un préstamo aparece aquí cuando se aprueba un cambio de tipo Préstamo.",
+      "columns": {
+        "principal": "Capital",
+        "instalment": "Cuota mensual",
+        "balance": "Saldo",
+        "recovered": "Recuperado",
+        "status": "Estado",
+        "authorisation": "Autorización",
+        "since": "Desde"
+      },
+      "status": {
+        "ACTIVO": "Activo",
+        "SALDADO": "Saldado"
+      },
+      "note": "El desembolso del préstamo se hace fuera de la nómina: este es el saldo que la nómina lleva y recupera con la cuota de cada mes."
+    },
+    "salaryBook": {
+      "title": "Libro de salarios",
+      "subtitle": "La hoja anual de cada empleado: doce meses, de ingresos y deducciones, con sus totales del año.",
+      "allEmployees": "Todos los empleados",
+      "folio": "Folio {{folio}}",
+      "cut": "Año {{year}}",
+      "employer": {
+        "name": "Patrono",
+        "nit": "NIT del patrono",
+        "igssNumber": "Número patronal del IGSS"
+      },
+      "identity": {
+        "position": "Puesto",
+        "hireDate": "Fecha de ingreso",
+        "terminationDate": "Fecha de baja",
+        "igssNumber": "Número de afiliación IGSS",
+        "birthDate": "Fecha de nacimiento",
+        "gender": "Género",
+        "nationality": "Nacionalidad",
+        "department": "Departamento",
+        "section": "Sección",
+        "branch": "Sucursal",
+        "costCentre": "Centro de costo",
+        "businessLine": "Línea de negocio",
+        "dpi": "DPI"
+      },
+      "columns": {
+        "ordinary": "Sueldo ordinario",
+        "overtime": "Horas extra",
+        "otherSalaries": "Otros sueldos",
+        "vacation": "Vacaciones",
+        "incentive": "Incentivos",
+        "aguinaldo": "Aguinaldo",
+        "bono14": "Bono 14",
+        "severance": "Indemnización",
+        "totalIncome": "Total de ingresos",
+        "igss": "IGSS laboral",
+        "isr": "ISR",
+        "otherDeductions": "Otros descuentos",
+        "totalDeductions": "Total de descuentos",
+        "net": "Líquido",
+        "advance": "Anticipo",
+        "balance": "Saldo"
+      },
+      "months": {
+        "1": "Enero",
+        "2": "Febrero",
+        "3": "Marzo",
+        "4": "Abril",
+        "5": "Mayo",
+        "6": "Junio",
+        "7": "Julio",
+        "8": "Agosto",
+        "9": "Septiembre",
+        "10": "Octubre",
+        "11": "Noviembre",
+        "12": "Diciembre"
+      }
+    },
+    "benefits": {
+      "asOf": "Saldos al",
+      "loading": "Cargando prestaciones…",
+      "recordOpening": "Registrar saldo de apertura",
+      "requestApplication": "Solicitar aplicación",
+      "accounts": "Cuentas de prestaciones",
+      "accountsNoneTitle": "Sin cuentas de prestaciones",
+      "accountsNoneBody": "La cuenta de cada prestación aparece con el primer devengo, saldo de apertura o aplicación.",
+      "accountsNote": "Disponible es lo que una aplicación en efectivo puede pedir: el saldo menos las aplicaciones ya autorizadas. Las vacaciones se llevan además en días; el cálculo es provisional (1.25 días por mes completo).",
+      "cycleOpen": "sin cierre",
+      "days": "Ganados {{earned}} · gozados {{taken}} · saldo {{balance}} días",
+      "openings": "Saldos de apertura",
+      "openingsNone": "Este expediente no tiene saldos de apertura.",
+      "applications": "Aplicaciones en efectivo",
+      "applicationsNone": "Este expediente no tiene aplicaciones en efectivo.",
+      "pendingNote": "Hay saldos de apertura pendientes: no cambian la cuenta hasta que otra persona los apruebe.",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "reason": "Motivo",
+      "columns": {
+        "benefit": "Prestación",
+        "cycle": "Ciclo",
+        "cycleStart": "Inicio del ciclo",
+        "opening": "Apertura",
+        "accrued": "Devengado",
+        "paid": "Pagado",
+        "applied": "Aplicado",
+        "authorised": "Autorizado",
+        "balance": "Saldo",
+        "available": "Disponible",
+        "amount": "Monto",
+        "date": "Fecha",
+        "reference": "Referencia",
+        "status": "Estado",
+        "detail": "Detalle",
+        "actions": "Acciones"
+      },
+      "kind": {
+        "AGUINALDO": "Aguinaldo",
+        "BONO14": "Bono 14",
+        "VACACION": "Vacaciones",
+        "INDEMNIZACION": "Indemnización"
+      },
+      "openingStatus": {
+        "PENDIENTE": "Pendiente",
+        "APROBADO": "Aprobado",
+        "RECHAZADO": "Rechazado"
+      },
+      "applicationStatus": {
+        "PENDIENTE": "Pendiente",
+        "AUTORIZADA": "Autorizada",
+        "PAGADA": "Pagada",
+        "RECHAZADA": "Rechazada",
+        "ANULADA": "Anulada"
+      },
+      "actions": {
+        "approve": "Aprobar",
+        "reject": "Rechazar",
+        "pay": "Pagar",
+        "void": "Anular pago"
+      },
+      "blocked": {
+        "own": "Quien lo registró o solicitó no puede decidirlo.",
+        "paperOfYours": "Quien solicitó o aprobó la aplicación no puede pagarla.",
+        "payer": "Quien pagó no puede anular el pago.",
+        "netted": "Una planilla ya la neteó; no se puede anular el pago."
+      },
+      "opening": {
+        "title": "Saldo de apertura de {{code}}",
+        "intro": "El saldo con que se abre la cuenta de la prestación en el ciclo elegido, por ejemplo el de antes de usar el sistema. No hace partida; otra persona con permiso de aprobación debe aprobarlo.",
+        "cycleHint": "Cada empleado, prestación y ciclo tiene un solo saldo de apertura.",
+        "days": "Días de vacación",
+        "daysHint": "Los días ganados y no gozados al inicio, con hasta tres decimales.",
+        "daysInvalid": "Un número de días con hasta tres decimales.",
+        "referenceHint": "El documento que respalda el saldo (de 3 a 160 caracteres)."
+      },
+      "application": {
+        "title": "Solicitar aplicación de {{code}}",
+        "available": "Disponible en el ciclo: {{amount}}",
+        "referenceHint": "El motivo o el documento que respalda la solicitud (de 3 a 160 caracteres).",
+        "confirm": "Solicitar",
+        "severanceCap": "La indemnización se puede pedir en cualquier momento, hasta el saldo devengado.",
+        "severanceNet": "El finiquito la descontará del pago final.",
+        "severanceTax": "El tratamiento de IGSS e ISR de este pago es provisional."
+      },
+      "pay": {
+        "title": "Pagar aplicación",
+        "intro": "Se paga la aplicación de {{benefit}} de {{code}} por {{amount}}, en una sola partida. Quien la solicitó o la aprobó no puede pagarla.",
+        "method": "Forma de pago",
+        "chequeNumber": "Número del cheque",
+        "chequeHint": "De 1 a 20 dígitos.",
+        "confirm": "Pagar",
+        "notIndependent": "Quien solicitó o aprobó la aplicación no puede pagarla. Pídalo a otra persona de tesorería."
+      },
+      "openingApprove": {
+        "title": "Aprobar saldo de apertura",
+        "message": "Se aprueba el saldo de apertura de {{benefit}} de {{employee}} para el ciclo {{cycle}}, por {{amount}}. No hace partida."
+      },
+      "openingReject": {
+        "title": "Rechazar saldo de apertura",
+        "message": "Se rechaza el saldo de apertura de {{benefit}} de {{employee}} para el ciclo {{cycle}}, por {{amount}}. Quedará registrado con su motivo."
+      },
+      "applicationApprove": {
+        "title": "Aprobar aplicación",
+        "message": "Se aprueba la aplicación de {{benefit}} de {{employee}} del {{date}}, por {{amount}}. Tesorería podrá pagarla."
+      },
+      "applicationReject": {
+        "title": "Rechazar aplicación",
+        "message": "Se rechaza la aplicación de {{benefit}} de {{employee}} del {{date}}, por {{amount}}. Quedará registrada con su motivo."
+      },
+      "void": {
+        "title": "Anular el pago",
+        "message": "Se anula el pago de la aplicación de {{benefit}} de {{employee}} del {{date}}, por {{amount}}. La partida se revierte y la aplicación queda anulada.",
+        "warning": "Un pago que una planilla ya neteó no se puede anular.",
+        "confirm": "Anular pago"
+      },
+      "done": {
+        "openingRecorded": "Saldo de apertura registrado.",
+        "openingApproved": "Saldo de apertura aprobado.",
+        "openingRejected": "Saldo de apertura rechazado.",
+        "applicationRequested": "Aplicación solicitada.",
+        "applicationApproved": "Aplicación aprobada.",
+        "applicationRejected": "Aplicación rechazada.",
+        "paid": "Aplicación pagada.",
+        "voided": "Pago anulado."
       }
     }
   }

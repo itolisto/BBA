@@ -6,6 +6,7 @@ import com.bbacore.approval.api.StepKind
 import com.bbacore.approval.api.SubjectType
 import com.bbacore.approval.api.pending
 import com.bbacore.integrations.api.ReceivedDteAlerts
+import com.bbacore.payroll.api.StaffDocumentsToDecide
 import com.bbacore.platform.api.security.AuthenticatedOnly
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
@@ -53,6 +54,7 @@ internal enum class PendingKind {
     PAYROLL_NOVELTIES_TO_VALIDATE,
     PAYROLL_RUN_REVIEW,
     PAYROLL_RUN_APPROVAL,
+    PAYROLL_CHANGE_APPROVAL,
     PAYROLL_RUN_TO_CLOSE,
     PAYROLL_RUN_TO_PAY,
     CASH_CLOSE_REVIEW,
@@ -107,6 +109,7 @@ internal class PendingService(
     private val invoices: WaitingSupplierInvoices,
     private val dteAlerts: ReceivedDteAlerts,
     private val billsToReview: BillsToReview,
+    private val staffDocuments: StaffDocumentsToDecide,
     private val jdbc: JdbcClient,
     private val clock: Clock,
 ) {
@@ -133,7 +136,12 @@ internal class PendingService(
                     in ROUND_LINES -> {
                         val (type, step) = ROUND_LINES.getValue(kind)
                         val (count, waiting) = round(rounds.pending(type, step))
-                        PendingLine(kind, count, waiting, null, null)
+                        if (kind == PendingKind.PAYROLL_CHANGE_APPROVAL) {
+                            val documents = staffDocuments.count(session.userId)
+                            PendingLine(kind, count + documents.count, waiting + documents.waiting, null, null)
+                        } else {
+                            PendingLine(kind, count, waiting, null, null)
+                        }
                     }
                     PendingKind.PURCHASE_ORDER_REVIEW -> {
                         val (count, waiting) = round(checkNotNull(purchaseOrders).review)
@@ -325,6 +333,8 @@ internal class PendingService(
                 PendingKind.PAYROLL_RUN_REVIEW to (SubjectType.PAYROLL to StepKind.VALIDATE),
                 // The run's submission records its preparer and its period's validator as editors of the round, so the engine bars them.
                 PendingKind.PAYROLL_RUN_APPROVAL to (SubjectType.PAYROLL to StepKind.APPROVE),
+                // T-PRL P3 (BR-PRL-042): the pay changes' rounds; the staff documents pending are added to it below (BR-PRL-047).
+                PendingKind.PAYROLL_CHANGE_APPROVAL to (SubjectType.PAYROLL_CHANGE to StepKind.APPROVE),
                 PendingKind.PERIOD_REOPEN_APPROVAL to (SubjectType.PERIOD_REOPEN to StepKind.APPROVE),
                 PendingKind.BUDGET_APPROVAL to (SubjectType.BUDGET to StepKind.APPROVE),
                 PendingKind.BUDGET_SEGMENT_APPROVAL to (SubjectType.BUDGET_SEGMENT to StepKind.APPROVE),

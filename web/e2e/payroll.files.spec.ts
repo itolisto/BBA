@@ -1,9 +1,25 @@
 import { expect, test } from '@playwright/test';
+import { headers } from './support/api';
 import { choose } from './support/inventory';
 import { openMenuEntry } from './support/menu';
-import { createEmployee, freshEmployeeCode, labourFile, openFile, retire } from './support/payroll';
-import { pick } from './support/purchase-orders';
+import {
+  applicationsOf,
+  approveChange,
+  approveOpening,
+  changesOf,
+  createEmployee,
+  freshEmployeeCode,
+  labourFile,
+  openFile,
+  openingsOf,
+  proposeChange,
+  recordDocument,
+  recordOpening,
+  retire
+} from './support/payroll';
+import { confirmDialog, pick } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
+import { personPage } from './support/suppliers';
 
 // The first company's three demo labour files (db/seeds/170_demo_payroll.sql, invented people): "G-0001", a guard of "Colaborador
 // demo 1" at Q4,002.28, "A-0001", an assistant of "Colaborador demo 2" at Q5,500.00, and "A-0002", an analyst of "Colaborador demo 4"
@@ -126,7 +142,391 @@ test.describe('UC-PRL-003..009 Labour files', () => {
     }
   });
 
-  test('TC-PRL-007-05 A new salary on screen', async ({ page, browser }) => {
+  // T-PRL P3: UC-PRL-007 is retired. A salary is proposed by human resources and approved by another person who types it back
+  // (UC-PRL-051, UC-PRL-053, BR-PRL-042). The dates are the 1st or the 16th of a month before the termination `retire` writes (2026-12-01).
+  test('TC-PRL-051-09 TC-PRL-053-10 A salary is proposed by human resources and approved, typed back, by the finance manager', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    let fileId: string | null = null;
+    try {
+      const file = await openFile(page, employeeId, freshEmployeeCode());
+      fileId = file.id;
+      await page.goto(`/nomina/expedientes/${file.id}`);
+      await page.getByTestId('change-salary').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByTestId('change-kind')).toContainText('Sueldo');
+      await dialog.getByLabel('Sueldo mensual', { exact: true }).fill('4800.00');
+      await dialog.getByLabel('Vigente desde').fill('16/11/2026');
+      await dialog.getByLabel('Motivo').fill('Aumento por desempeño');
+      await dialog.getByTestId('save-change').click();
+
+      // The change waits, and the salary paid is still the previous one; human resources hold no approval.
+      await expect(page).toHaveURL(/vista=cambios/);
+      const pending = page.getByTestId('pending-change');
+      await expect(pending).toContainText('4,800.00');
+      await expect(pending).toContainText('16/11/2026');
+      await expect(page.getByTestId('approve-change')).toHaveCount(0);
+      await expect(page.getByTestId('change-salary').locator('button')).toBeDisabled();
+      expect((await labourFile(page, file.id)).salaryInForce).toBe(450_000);
+
+      // The finance manager approves: the salary typed back must be the proposed one.
+      await finance.goto(`/nomina/expedientes/${file.id}?vista=cambios`);
+      await finance.getByTestId('approve-change').click();
+      const approve = finance.getByRole('dialog');
+      await approve.getByLabel('Sueldo mensual propuesto').fill('4700.00');
+      await approve.getByTestId('confirm-approve').click();
+      await expect(approve.getByTestId('approve-error')).toContainText('no coincide');
+      await approve.getByLabel('Sueldo mensual propuesto').fill('4800.00');
+      await approve.getByTestId('confirm-approve').click();
+      await expect(finance.getByRole('dialog')).toHaveCount(0);
+
+      await expect(finance.getByTestId('pending-change')).toHaveCount(0);
+      const decided = finance.getByTestId('changes').locator('tr[data-kind="SUELDO"]');
+      await expect(decided).toHaveAttribute('data-status', 'APROBADO');
+      await expect(decided.getByTestId('change-value')).toHaveText('4,800.00');
+      expect((await labourFile(page, file.id)).salaryInForce).toBe(480_000);
+      // The salary history of the file's data shows it, newest first.
+      await page.goto(`/nomina/expedientes/${file.id}`);
+      const rows = page.getByTestId('salaries').locator('tbody tr');
+      await expect(rows).toHaveCount(2);
+      await expect(rows.first()).toContainText('16/11/2026');
+      await expect(rows.first().getByTestId('salary-amount')).toHaveText('4,800.00');
+    } finally {
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('TC-PRL-054-04 The finance manager rejects a pending change from "Autorizaciones" with a reason, and human resources propose again', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    let fileId: string | null = null;
+    try {
+      const code = freshEmployeeCode();
+      const file = await openFile(page, employeeId, code);
+      fileId = file.id;
+      await proposeChange(page, file.id, {
+        kind: 'COMISION',
+        amount: 150_000,
+        effectiveFrom: '2026-11-01',
+        support: 'Convenio de comisión'
+      });
+
+      await finance.goto('/nomina/autorizaciones');
+      const row = finance.getByTestId('tray-changes').locator(`tr[data-code="${code}"]`);
+      await expect(row).toContainText('Comisión');
+      await expect(row).toContainText('1,500.00');
+      await row.getByTestId('reject-change').click();
+      await confirmDialog(finance, 'Rechazar', 'El monto no coincide con el convenio');
+      await expect(row).toHaveCount(0);
+
+      await finance.goto(`/nomina/expedientes/${file.id}?vista=cambios`);
+      const decided = finance.getByTestId('changes').locator('tr[data-kind="COMISION"]');
+      await expect(decided).toHaveAttribute('data-status', 'RECHAZADO');
+      await expect(decided.getByTestId('change-detail')).toContainText('El monto no coincide con el convenio');
+      await expect(finance.getByTestId('concept-row')).toHaveCount(0);
+
+      // Nothing is pending: human resources may propose another change straight away.
+      await page.goto(`/nomina/expedientes/${file.id}?vista=cambios`);
+      await expect(page.getByTestId('propose-change').locator('button')).toBeEnabled();
+    } finally {
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('TC-PRL-053-03 The proposer cannot approve a change, an administrator included: the buttons say why', async ({ page, browser }) => {
+    await signIn(page, USERS.admin);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    let fileId: string | null = null;
+    try {
+      const file = await openFile(page, employeeId, freshEmployeeCode());
+      fileId = file.id;
+      const change = await proposeChange(page, file.id, { kind: 'BONO_EXTRA', amount: 100_000, effectiveFrom: '2026-11-01' });
+      await page.goto(`/nomina/expedientes/${file.id}?vista=cambios`);
+      await expect(page.getByTestId('approve-change').locator('button')).toBeDisabled();
+      await expect(page.getByTestId('reject-change').locator('button')).toBeDisabled();
+      await expect(page.getByTestId('own-change')).toContainText('Usted propuso este cambio');
+      // The server decides: the API refuses the proposer too.
+      const answer = await page.request.post(`/api/v1/payroll/pay-changes/${change.id}/approve`, {
+        headers: await headers(page, { 'If-Match': `"${change.version}"` })
+      });
+      expect(answer.status()).toBe(422);
+      expect(((await answer.json()) as { code: string }).code).toBe('APR_SEGREGATION_OF_DUTIES');
+    } finally {
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('TC-PRL-056-06 TC-PRL-058-06 TC-PRL-059-05 A staff document is recorded by human resources and decided by the finance manager', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    const admin = await personPage(browser, USERS.admin);
+    let fileId: string | null = null;
+    try {
+      const code = freshEmployeeCode();
+      const file = await openFile(page, employeeId, code);
+      fileId = file.id;
+      await page.goto(`/nomina/expedientes/${file.id}?vista=documentos`);
+      await page.getByTestId('record-document').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByTestId('document-kind')).toContainText('Ausencia sin goce');
+      await dialog.getByLabel('Desde').fill('07/12/2026');
+      await dialog.getByLabel('Hasta').fill('08/12/2026');
+      await expect(dialog.getByTestId('document-days')).toContainText('2');
+      await dialog.getByLabel('Referencia').fill('Acta e2e 12-2026');
+      await dialog.getByTestId('save-document').click();
+      const row = page.getByTestId('document-row').filter({ hasText: 'Acta e2e 12-2026' });
+      await expect(row).toHaveAttribute('data-status', 'PENDIENTE');
+      await expect(page.getByTestId('pending-banner')).toBeVisible();
+      // Human resources record it; they hold no approval.
+      await expect(page.getByTestId('approve-document')).toHaveCount(0);
+
+      // The finance manager finds it in "Autorizaciones" and approves it.
+      await finance.goto('/nomina/autorizaciones');
+      const tray = finance.getByTestId('tray-documents').locator(`tr[data-code="${code}"]`);
+      await expect(tray).toContainText('Ausencia sin goce');
+      await tray.getByTestId('approve-document').click();
+      await confirmDialog(finance, 'Aprobar');
+      await expect(tray).toHaveCount(0);
+      await finance.goto(`/nomina/expedientes/${file.id}?vista=documentos`);
+      await expect(finance.getByTestId('document-row').filter({ hasText: 'Acta e2e 12-2026' })).toHaveAttribute('data-status', 'APROBADO');
+
+      // A second one is rejected with a reason; the administrator who recorded a third cannot decide it.
+      await recordDocument(page, file.id, {
+        kind: 'SUSPENSION',
+        dateFrom: '2026-12-10',
+        dateTo: '2026-12-10',
+        reference: 'Acta e2e 13-2026'
+      });
+      await recordDocument(admin, file.id, {
+        kind: 'PERMISO_CON_GOCE',
+        dateFrom: '2026-12-11',
+        dateTo: '2026-12-11',
+        reference: 'Permiso e2e'
+      });
+      await finance.reload();
+      const suspension = finance.getByTestId('document-row').filter({ hasText: 'Acta e2e 13-2026' });
+      await suspension.getByTestId('reject-document').click();
+      await confirmDialog(finance, 'Rechazar', 'El acta no corresponde al empleado');
+      await expect(suspension).toHaveAttribute('data-status', 'RECHAZADO');
+      await expect(suspension.getByTestId('document-detail')).toContainText('El acta no corresponde al empleado');
+      await admin.goto(`/nomina/expedientes/${file.id}?vista=documentos`);
+      const leave = admin.getByTestId('document-row').filter({ hasText: 'Permiso e2e' });
+      await expect(leave.getByTestId('approve-document').locator('button')).toBeDisabled();
+      await expect(leave.getByTestId('own-document')).toContainText('Usted registró este documento');
+    } finally {
+      await admin.context().close();
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('TC-PRL-055-04 A loan is proposed within its bounds, approved, and the tab "Préstamos" shows it', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    let fileId: string | null = null;
+    try {
+      const file = await openFile(page, employeeId, freshEmployeeCode());
+      fileId = file.id;
+      await page.goto(`/nomina/expedientes/${file.id}?vista=cambios`);
+      await page.getByTestId('propose-change').click();
+      const dialog = page.getByRole('dialog');
+      await choose(page, dialog.getByTestId('change-kind'), 'Préstamo');
+      await dialog.getByLabel('Capital del préstamo').fill('12000.00');
+      // The instalment goes from the principal over 24 months to the principal over 5 (BR-PRL-046).
+      await expect(dialog.getByTestId('loan-bounds')).toContainText('500.00');
+      await expect(dialog.getByTestId('loan-bounds')).toContainText('2,400.00');
+      await dialog.getByLabel('Cuota mensual').fill('100.00');
+      await dialog.getByLabel('Vigente desde').fill('01/11/2026');
+      await dialog.getByLabel('Autorización escrita').fill('AUT-E2E-0001');
+      await dialog.getByTestId('save-change').click();
+      await expect(dialog.getByTestId('change-error')).toContainText('La cuota mensual debe estar entre');
+      await dialog.getByLabel('Cuota mensual').fill('1000.00');
+      await dialog.getByTestId('save-change').click();
+      await expect(page.getByTestId('pending-change')).toContainText('12,000.00');
+
+      const change = (await changesOf(page, file.id))[0];
+      await approveChange(finance, change);
+      await page.goto(`/nomina/expedientes/${file.id}?vista=prestamos`);
+      const loan = page.getByTestId('loan-row');
+      await expect(loan).toHaveCount(1);
+      await expect(loan.getByTestId('loan-principal')).toHaveText('12,000.00');
+      await expect(loan.getByTestId('loan-instalment')).toHaveText('1,000.00');
+      await expect(loan.getByTestId('loan-balance')).toHaveText('12,000.00');
+      await expect(loan).toContainText('Activo');
+    } finally {
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('TC-PRL-061-07 An opening is recorded on the tab "Prestaciones" and another person approves it (TC-PRL-062-05)', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    let fileId: string | null = null;
+    try {
+      // Hired before the aguinaldo's cycle that starts on 1 December 2026, so the cycle is open to a balance.
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
+      fileId = file.id;
+      await page.goto(`/nomina/expedientes/${file.id}?vista=prestaciones`);
+      await page.getByTestId('record-opening').click();
+      const dialog = page.getByRole('dialog');
+      await choose(page, dialog.getByTestId('opening-benefit'), 'Aguinaldo');
+      await dialog.getByTestId('opening-amount').locator('input').fill('5000.00');
+      await dialog.getByTestId('opening-reference').locator('input').fill('Saldo inicial e2e');
+      await dialog.getByTestId('save-opening').click();
+      await expect(dialog).toHaveCount(0);
+
+      // Pending: the account does not move until another person approves it.
+      const row = page.getByTestId('opening-row').filter({ hasText: 'Aguinaldo' });
+      await expect(row).toHaveAttribute('data-status', 'PENDIENTE');
+      await expect(page.getByTestId('benefits-pending')).toBeVisible();
+
+      await finance.goto(`/nomina/autorizaciones`);
+      const tray = finance.getByTestId('tray-openings').getByTestId('opening-row').filter({ hasText: file.employeeCode });
+      await expect(tray).toHaveCount(1);
+      await tray.getByTestId('approve-opening').click();
+      await confirmDialog(finance, 'Aprobar');
+      await expect(tray).toHaveCount(0);
+
+      await page.reload();
+      await expect(page.getByTestId('opening-row').filter({ hasText: 'Aguinaldo' })).toHaveAttribute('data-status', 'APROBADO');
+      const account = page.locator('[data-testid="account-row"][data-benefit="AGUINALDO"]');
+      await expect(account.getByTestId('account-balance')).toHaveText('5,000.00');
+    } finally {
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('TC-PRL-067-08 An application is requested, approved, paid by treasury and voided (TC-PRL-069-06, TC-PRL-071-11, TC-PRL-072-07)', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    const treasury = await personPage(browser, USERS.treasury);
+    let fileId: string | null = null;
+    try {
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
+      fileId = file.id;
+      await approveOpening(finance, await recordOpening(page, file.id, { benefit: 'AGUINALDO', cycleStart: '2026-12-01', amount: 500000 }));
+
+      await page.goto(`/nomina/expedientes/${file.id}?vista=prestaciones`);
+      await page.getByTestId('request-application').click();
+      const dialog = page.getByRole('dialog');
+      await choose(page, dialog.getByTestId('application-benefit'), 'Aguinaldo');
+      await expect(dialog.getByTestId('application-available')).toContainText('5,000.00');
+      // Above the available balance, the dialog refuses with the figures.
+      await dialog.getByTestId('application-amount').locator('input').fill('6000.00');
+      await dialog.getByTestId('application-reference').locator('input').fill('Solicitud e2e');
+      await dialog.getByTestId('save-application').click();
+      await expect(dialog.getByTestId('application-error')).toContainText('5,000.00');
+      await dialog.getByTestId('application-amount').locator('input').fill('1000.00');
+      await dialog.getByTestId('save-application').click();
+      await expect(dialog).toHaveCount(0);
+
+      const row = page.getByTestId('application-row').filter({ hasText: 'Aguinaldo' });
+      await expect(row).toHaveAttribute('data-status', 'PENDIENTE');
+      // Human resources holds no `payroll_change.approve`: the row offers it no step to decide (the server would refuse it as well).
+      await expect(row.getByTestId('approve-application')).toHaveCount(0);
+      await expect(row.getByTestId('reject-application')).toHaveCount(0);
+
+      await finance.goto('/nomina/autorizaciones');
+      const tray = finance.getByTestId('tray-applications').getByTestId('application-row').filter({ hasText: file.employeeCode });
+      await tray.getByTestId('approve-application').click();
+      await confirmDialog(finance, 'Aprobar');
+      await expect(tray).toHaveCount(0);
+
+      // Treasury pays it from "Lotes de nómina" (by cheque, a number only); the approver cannot pay it.
+      await treasury.goto('/nomina/lotes');
+      const queued = treasury.getByTestId('queue-row').filter({ hasText: file.employeeCode });
+      await expect(queued.getByTestId('queue-amount')).toHaveText('1,000.00');
+      await queued.getByTestId('pay-application').click();
+      const pay = treasury.getByRole('dialog');
+      // An account's option reads its name and number, so it is matched by the name.
+      await pay.getByTestId('pay-application-bank').locator('mat-form-field').click();
+      await treasury.getByRole('option', { name: /BAC Monetaria quetzales/ }).click();
+      await expect(treasury.getByRole('listbox')).toHaveCount(0);
+      await choose(treasury, pay.getByTestId('pay-application-method'), 'Cheque');
+      await pay.getByTestId('pay-application-reference').locator('input').fill(String(Date.now()));
+      await pay.getByTestId('save-pay-application').click();
+      await expect(pay).toHaveCount(0);
+      await expect(queued).toHaveCount(0);
+
+      const paid = (await applicationsOf(page, file.id))[0];
+      expect(paid.status).toBe('PAGADA');
+
+      // The finance manager voids the payment (not the payer); the account has the amount again.
+      await finance.goto(`/nomina/expedientes/${file.id}?vista=prestaciones`);
+      const paidRow = finance.getByTestId('application-row').filter({ hasText: 'Aguinaldo' });
+      await paidRow.getByTestId('void-application').click();
+      await confirmDialog(finance, 'Anular pago', 'Prueba e2e');
+      await expect(paidRow).toHaveAttribute('data-status', 'ANULADA');
+      expect((await applicationsOf(page, file.id))[0].status).toBe('ANULADA');
+    } finally {
+      await treasury.context().close();
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('UC-PRL-067 (T-PRL D-2) Severance may be asked for at any time, capped at the balance, with its three notes', async ({
+    page,
+    browser
+  }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    let fileId: string | null = null;
+    try {
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
+      fileId = file.id;
+      await approveOpening(
+        finance,
+        await recordOpening(page, file.id, { benefit: 'INDEMNIZACION', cycleStart: '2025-06-01', amount: 300000 })
+      );
+      await page.goto(`/nomina/expedientes/${file.id}?vista=prestaciones`);
+      await page.getByTestId('request-application').click();
+      const dialog = page.getByRole('dialog');
+      await choose(page, dialog.getByTestId('application-benefit'), 'Indemnización');
+      const notes = dialog.getByTestId('severance-notes');
+      await expect(notes).toContainText('hasta el saldo devengado');
+      await expect(notes).toContainText('finiquito');
+      await expect(notes).toContainText('provisional');
+      await expect(dialog.getByTestId('application-available')).toContainText('3,000.00');
+      await dialog.getByTestId('application-amount').locator('input').fill('800.00');
+      await dialog.getByTestId('application-reference').locator('input').fill('Anticipo de indemnización e2e');
+      await dialog.getByTestId('save-application').click();
+      await expect(dialog).toHaveCount(0);
+      expect((await applicationsOf(page, file.id)).map((item) => item.benefit)).toEqual(['INDEMNIZACION']);
+      expect((await openingsOf(page, file.id)).length).toBe(1);
+    } finally {
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('UC-PRL-006 (T-PRL P4) The file shows and edits its eight extra fields', async ({ page, browser }) => {
     await signIn(page, USERS.hr);
     const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
     let fileId: string | null = null;
@@ -134,19 +534,19 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       const file = await openFile(page, employeeId, freshEmployeeCode());
       fileId = file.id;
       await page.goto(`/nomina/expedientes/${file.id}`);
-      await page.getByTestId('new-salary').click();
+      await expect(page.getByTestId('file-personal')).toContainText('Dirección');
+      await page.getByTestId('edit-file').click();
       const dialog = page.getByRole('dialog');
-      await dialog.getByLabel('Vigente desde').fill('01/11/2026');
-      await dialog.getByLabel('Salario mensual').fill('4800.00');
-      await dialog.getByLabel('Motivo').fill('Aumento por desempeño');
-      await dialog.getByTestId('save-salary').click();
-
-      const rows = page.getByTestId('salaries').locator('tbody tr');
-      await expect(rows).toHaveCount(2);
-      // Newest first.
-      await expect(rows.first()).toContainText('01/11/2026');
-      await expect(rows.first().getByTestId('salary-amount')).toHaveText('4,800.00');
-      await expect(rows.first()).toContainText('Aumento por desempeño');
+      await dialog.getByTestId('file-address').locator('input').fill('6a. avenida 12-34, zona 1');
+      await dialog.getByTestId('file-phone').locator('input').fill('5555-1234');
+      await dialog.getByTestId('file-department').locator('input').fill('Operaciones');
+      await dialog.getByTestId('file-nationality').locator('input').fill('Guatemalteca');
+      await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      const personal = page.getByTestId('file-personal');
+      await expect(personal).toContainText('6a. avenida 12-34, zona 1');
+      await expect(personal).toContainText('Operaciones');
+      await expect(personal).toContainText('Guatemalteca');
     } finally {
       await retire(browser, page, fileId, employeeId);
     }

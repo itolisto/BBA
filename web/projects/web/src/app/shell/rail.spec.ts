@@ -203,8 +203,7 @@ describe('the rail catalogue against the real menu', () => {
       return entry?.kind === 'soon';
     };
     const slots: [string, string, string][] = [
-      ['payroll', 'payroll-entries', 'payroll.read'],
-      ['payroll', 'salary-book', 'payroll.read']
+      // Both tracks built their slots (budgets B2-B4, payroll P3/P4): none is left without a screen for this check.
     ];
     for (const [group, id, code] of slots) {
       expect(soon([code], group, id), `${id} with ${code}`).toBe(true);

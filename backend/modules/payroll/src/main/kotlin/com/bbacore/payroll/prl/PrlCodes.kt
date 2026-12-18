@@ -21,8 +21,10 @@ internal enum class PrlErrorCode(
     /** BR-PRL-035 (slice 20g): the action is not allowed in the contribution payment's status; `params.status`. */
     PRL_CONTRIBUTION_STATUS_INVALID(409),
 
-    /** Retired 2026-12-15 (V270 slice A3, slice 20f's store deduction): kept so the code is never reused; nothing raises it. */
-    @Deprecated("Retired: slice 20f was removed (V270 slice A3)")
+    /**
+     * BR-PRL-046, BR-PRL-050 (T-PRL P3, P4): a loan's balance or a benefit application the close finds differs from the run's lines;
+     * `params.employees` (their codes).
+     */
     PRL_DEDUCTION_CHANGED(409),
 
     /** BR-PRL-019: the employee has a labour file, or another file has the code; `params.field`. */
@@ -91,7 +93,11 @@ internal enum class PrlErrorCode(
     /** BR-PRL-040 (T-PRL P1): the closer of a run prepared or approved it; `params.role` (`PREPARER`, `APPROVER`). */
     PRL_CLOSER_NOT_INDEPENDENT(422),
 
-    /** BR-PRL-040 (T-PRL P1): the payer of a run prepared, reviewed, approved or closed it; `params.role` (`PREPARER`, `REVIEWER`, `APPROVER`, `CLOSER`). */
+    /**
+     * BR-PRL-040 (T-PRL P1): the payer of a run prepared, reviewed, approved or closed it; `params.role` (`PREPARER`, `REVIEWER`,
+     * `APPROVER`, `CLOSER`). BR-PRL-050 (T-PRL P4): the payer of a benefit application requested or approved it; `params.role`
+     * (`PROPOSER`, `APPROVER`).
+     */
     PRL_PAYER_NOT_INDEPENDENT(422),
 
     /** BR-PRL-021 (T-PRL P2): the payment of an `ANTICIPO` run is not voided while a live settlement of its month nets the advance; `params.run` (the settlement's id). */
@@ -111,6 +117,42 @@ internal enum class PrlErrorCode(
 
     /** BR-PRL-031 (slice 20d): the run's entry would hold more lines than an entry may (500); `params.lines`, `params.maximum`. */
     PRL_ENTRY_TOO_LARGE(422),
+
+    /** BR-PRL-042 (T-PRL P3): the employee already has a pay change waiting for its decision; `params.change` (its id). */
+    PRL_CHANGE_PENDING(409),
+
+    /** BR-PRL-042 (T-PRL P3): the pay change is not `PENDIENTE`; `params.status`. */
+    PRL_CHANGE_STATUS_INVALID(409),
+
+    /** BR-PRL-042 (T-PRL P3): the effective date is not the 1st or the 16th, is before the hire or is already taken; `params.reason`. */
+    PRL_CHANGE_DATE_INVALID(422),
+
+    /** BR-PRL-042 (T-PRL P3): the salary typed back to approve a `SUELDO` change is not the proposed one. */
+    PRL_CHANGE_CONFIRMATION_MISMATCH(422),
+
+    /** BR-PRL-047 (T-PRL P3): the staff document is not `PENDIENTE`; `params.status`. */
+    PRL_DOCUMENT_STATUS_INVALID(409),
+
+    /** BR-PRL-042, BR-PRL-047 (T-PRL P3): a run is not submitted while a change or a document of its employees is pending; `params.employees`. */
+    PRL_CHANGES_PENDING(409),
+
+    /** BR-PRL-046 (T-PRL P3): the instalment of a loan is outside the principal's 24th to 5th; `params.minimum`, `params.maximum` (cents). */
+    PRL_LOAN_INSTALMENT_INVALID(422),
+
+    /** BR-PRL-048 (T-PRL P4): a live (`PENDIENTE` or `APROBADO`) opening exists for the benefit and cycle; `params.opening` (its id). */
+    PRL_OPENING_EXISTS(409),
+
+    /** BR-PRL-048, BR-PRL-050 (T-PRL P4): the opening or the application is not in the status the action needs; `params.status`. */
+    PRL_BENEFIT_STATUS_INVALID(409),
+
+    /**
+     * BR-PRL-050 (T-PRL P4): the amount exceeds the cycle's balance less its other `AUTORIZADA` applications;
+     * `params.available`, `params.requested` (cents).
+     */
+    PRL_BENEFIT_BALANCE_EXCEEDED(422),
+
+    /** BR-PRL-050, BR-PRL-036 (T-PRL P4): a 20h run nets the paid application, so it is not voided; `params.run` (the run's id). */
+    PRL_APPLICATION_NETTED(409),
     ;
 
     override val code: String get() = name
@@ -122,6 +164,7 @@ internal enum class PrlPermission(
 ) : PermissionCode {
     APPROVE(PrlPermissions.APPROVE),
     ATTENDANCE(PrlPermissions.ATTENDANCE),
+    CHANGE_APPROVE(PrlPermissions.CHANGE_APPROVE),
     CLOSE(PrlPermissions.CLOSE),
     EMPLOYEE(PrlPermissions.EMPLOYEE),
     PAY(PrlPermissions.PAY),
@@ -136,6 +179,7 @@ internal enum class PrlPermission(
 internal object PrlPermissions {
     const val APPROVE = "payroll.approve"
     const val ATTENDANCE = "payroll.attendance"
+    const val CHANGE_APPROVE = "payroll_change.approve"
     const val CLOSE = "payroll.close"
     const val EMPLOYEE = "payroll.employee"
     const val PAY = "payroll.pay"

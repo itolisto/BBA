@@ -9,6 +9,7 @@ import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -94,6 +95,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         val voider = signedIn(tenant, PrlPermissions.VOID, PrlPermissions.READ)
         val payer = signedIn(tenant, PrlPermissions.PAY, PrlPermissions.READ)
         val payerVoider = signedIn(tenant, PrlPermissions.PAY, PrlPermissions.VOID, PrlPermissions.READ)
+        val decider = signedIn(tenant, PrlPermissions.CHANGE_APPROVE, PrlPermissions.READ)
         val verifier = signedIn(tenant, "employee.verify", "employee.read")
         val branch: UUID = TestDimensions.branch(tenant, TestDimensions.region(tenant, "01"), "0101")
         val costCentre: UUID = TestDimensions.costCenter(tenant, "11")
@@ -733,7 +735,7 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-022-02 a run sent by another person keeps its preparer out of both steps, and a role without account refuses the close`() {
+    fun `TC-PRL-022-02 a run sent by another person keeps its preparer out of both steps, TC-PRL-049-05 a role without account refuses`() {
         val c = Company(withRoles = false)
         val period = c.guardPeriod()
         val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
@@ -2443,6 +2445,326 @@ class PayrollRunApiTest : AbstractApiTest() {
                     "DO \$\$ BEGIN PERFORM payroll_run_benefit_agrees('${c.tenant}', '$firstRun'); END \$\$",
             )
         assertTrue(refused.contains("stays while a second half of the same year follows it"), refused)
+    }
+
+    // ---- T-PRL P4 (BR-PRL-036 rev., 048, 050): the 20h run nets the paid applications ---------------------------------------------
+
+    private val benefits = "/api/v1/payroll"
+
+    /** An approved aguinaldo opening of [amount] for the cycle of December 2025 (the one a November run pays), recorded by human resources. */
+    private fun Company.opening(
+        file: String,
+        amount: Long,
+        approved: Boolean = true,
+    ): String {
+        val id =
+            hr
+                .post(
+                    "$benefits/employees/$file/benefit-openings",
+                    """{"benefit":"AGUINALDO","cycleStart":"2025-12-01","amount":$amount,"reference":"Saldo inicial demo"}""",
+                    key(),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+        if (approved) decider.post("$benefits/benefit-openings/$id/approve", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isOk)
+        return id
+    }
+
+    /** An application of [amount] requested by human resources, approved by the decider and paid by the payer (cheque), the PAGADA id. */
+    private fun Company.paidApplication(
+        file: String,
+        amount: Long,
+        bank: UUID,
+        cheque: String = "1001",
+    ): String {
+        val id =
+            hr
+                .post(
+                    "$benefits/employees/$file/benefit-applications",
+                    """{"benefit":"AGUINALDO","amount":$amount,"date":"2026-11-10","reference":"Solicitud demo"}""",
+                    key(),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+        decider.post("$benefits/benefit-applications/$id/approve", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isOk)
+        payer
+            .post(
+                "$benefits/benefit-applications/$id/payment",
+                """{"bankAccountId":"$bank","date":"2026-11-20","method":"CHEQUE","reference":"$cheque"}""",
+                key(),
+            ).andExpect(status().isCreated)
+        return id
+    }
+
+    private fun Company.netted(application: String): String? =
+        query("SELECT netted_run_id::text FROM payroll_benefit_application WHERE id = '$application'") { it.getString(1) }.single()
+
+    private fun Company.voidApplication(application: String): ResultActions {
+        val version = query("SELECT version FROM payroll_benefit_application WHERE id = '$application'") { it.getLong(1) }.single()
+        return voider.post(
+            "$benefits/benefit-applications/$application/void",
+            """{"reason":"Error de captura"}""",
+            mapOf("If-Match" to "\"$version\"") + key(),
+        )
+    }
+
+    private fun ResultActions.side(
+        role: String,
+        key: String,
+    ): Long =
+        JsonPath
+            .read<List<Number>>(andReturn().response.contentAsString, "$.entryPreview[?(@.role == '$role')].$key")
+            .sumOf { it.toLong() }
+
+    @Test
+    fun `TC-PRL-017-26 a full aguinaldo nets a paid application`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val bank = c.bank()
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        // An opening that holds more than the statutory amount of 332 244: no shortfall, the application of 50 000 is netted.
+        c.opening(file, 1_000_000)
+        c.paidApplication(file, 50_000, bank)
+        val created = c.benefit(period, "AGUINALDO").andExpect(status().isCreated)
+        val concepts = created.concepts("A-1")
+        assertEquals(332_244, concepts["AGUINALDO_PAGO"])
+        assertEquals(-50_000, concepts["APLICACION_NETEADA"])
+        assertNull(concepts["PROVISION_AGUINALDO"], "the opening covers the payment: no shortfall line")
+        // The netted line is an earning of the run: the employee's net is the amount less the application.
+        assertEquals(282_244, created.read<Int>("$.net"))
+        assertEquals(0, created.read<Int>("$.deductions"))
+        assertEquals(0, created.read<Int>("$.provisions"))
+        assertEquals(282_244, created.side("PROVISION_AGUINALDO", "debit"))
+        assertEquals(282_244, created.side("SALARIES_PAYABLE", "credit"))
+        assertEquals(0, created.side("PAYROLL_AGUINALDO", "debit"))
+    }
+
+    @Test
+    fun `TC-PRL-017-27 the opening counts in the provision held, a pending one does not`() {
+        val c = Company()
+        val covered = c.file("A-1", admin = true)
+        c.file("A-2", admin = true)
+        val pending = c.file("A-3", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.opening(covered, 300_000)
+        c.opening(pending, 300_000, approved = false)
+        val created = c.benefit(period, "AGUINALDO").andExpect(status().isCreated)
+        // 332 244 less the opening of 300 000 is the shortfall; the others hold nothing (an opening in PENDIENTE is not counted).
+        assertEquals(32_244, created.concepts("A-1")["PROVISION_AGUINALDO"])
+        assertEquals(332_244, created.concepts("A-2")["PROVISION_AGUINALDO"])
+        assertEquals(332_244, created.concepts("A-3")["PROVISION_AGUINALDO"])
+    }
+
+    @Test
+    fun `TC-PRL-017-28 the halves and a net below 0`() {
+        val c = Company()
+        val first = c.file("A-1", admin = true)
+        val second = c.file("A-2", admin = true)
+        val bank = c.bank()
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.opening(first, 1_000_000)
+        c.opening(second, 1_000_000)
+        c.paidApplication(first, 100_000, bank, cheque = "1001")
+        c.paidApplication(second, 400_000, bank, cheque = "1002")
+        // The first half nets nothing: its payment stays whole.
+        val half = c.benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(first)).andExpect(status().isCreated)
+        assertEquals(166_122, half.concepts("A-1")["AGUINALDO_PAGO"])
+        assertNull(half.concepts("A-1")["APLICACION_NETEADA"])
+        c.close(half.read<String>("$.id"))
+        // The second half pays the rest of the statutory amount less the whole application (the line is the application, not a half).
+        val rest = c.benefit(period, "AGUINALDO", part = "SECOND_HALF", employees = listOf(first)).andExpect(status().isCreated)
+        assertEquals(166_122, rest.concepts("A-1")["AGUINALDO_PAGO"])
+        assertEquals(-100_000, rest.concepts("A-1")["APLICACION_NETEADA"])
+        assertEquals(66_122, rest.read<Int>("$.net"))
+        // Another employee holds an application above the statutory amount: the whole run is refused, nothing is written.
+        val before = c.query("SELECT count(*) FROM payroll_run WHERE tenant_id = '${c.tenant}'") { it.getLong(1) }.single()
+        c
+            .benefit(period, "AGUINALDO")
+            .expectError(422, "PRL_NET_NEGATIVE")
+            .andExpect(jsonPath("$.params.employees[0]").value("A-2"))
+        assertEquals(before, c.query("SELECT count(*) FROM payroll_run WHERE tenant_id = '${c.tenant}'") { it.getLong(1) }.single())
+    }
+
+    @Test
+    fun `TC-PRL-017-29 a first half that would leave the application unnettable is refused`() {
+        val c = Company()
+        val over = c.file("A-1", admin = true)
+        val fits = c.file("A-2", admin = true)
+        val bank = c.bank()
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.opening(over, 1_000_000)
+        c.opening(fits, 1_000_000)
+        // The statutory amount is 332,244: a first half of 166,122 leaves 166,122 for the second half to net.
+        c.paidApplication(over, 166_123, bank, cheque = "1001")
+        c.paidApplication(fits, 166_122, bank, cheque = "1002")
+        val before = c.query("SELECT count(*) FROM payroll_run WHERE tenant_id = '${c.tenant}'") { it.getLong(1) }.single()
+        c
+            .benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(over))
+            .expectError(422, "PRL_NET_NEGATIVE")
+            .andExpect(jsonPath("$.params.employees[0]").value("A-1"))
+        assertEquals(before, c.query("SELECT count(*) FROM payroll_run WHERE tenant_id = '${c.tenant}'") { it.getLong(1) }.single())
+        // An application that the second half can net exactly is accepted, and the first half still nets nothing.
+        val half = c.benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(fits)).andExpect(status().isCreated)
+        assertEquals(166_122, half.concepts("A-2")["AGUINALDO_PAGO"])
+        assertNull(half.concepts("A-2")["APLICACION_NETEADA"])
+        c.close(half.read<String>("$.id"))
+        val rest = c.benefit(period, "AGUINALDO", part = "SECOND_HALF", employees = listOf(fits)).andExpect(status().isCreated)
+        assertEquals(-166_122, rest.concepts("A-2")["APLICACION_NETEADA"])
+        assertEquals(0, rest.read<Int>("$.net"))
+    }
+
+    @Test
+    fun `TC-PRL-020-03 a recompute re-reads the applications`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val bank = c.bank()
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.opening(file, 1_000_000)
+        val created = c.benefit(period, "AGUINALDO").andExpect(status().isCreated)
+        val run = created.read<String>("$.id")
+        val number = created.read<String>("$.number")
+        assertNull(created.concepts("A-1")["APLICACION_NETEADA"])
+        c.paidApplication(file, 50_000, bank)
+        val recomputed = c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        assertEquals(-50_000, recomputed.concepts("A-1")["APLICACION_NETEADA"])
+        assertEquals(282_244, recomputed.read<Int>("$.net"))
+        assertEquals(number, recomputed.read<String>("$.number"))
+    }
+
+    @Test
+    fun `TC-PRL-049-16 the close nets the applications`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val bank = c.bank()
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.opening(file, 1_000_000)
+        val application = c.paidApplication(file, 50_000, bank)
+        val run = c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id")
+        assertNull(c.netted(application), "a draft nets nothing")
+        val closed = c.close(run)
+        assertEquals("CERRADA", closed.read<String>("$.status"))
+        assertEquals(run, c.netted(application))
+        c
+            .voidApplication(application)
+            .expectError(409, "PRL_APPLICATION_NETTED")
+            .andExpect(jsonPath("$.params.run").value(run))
+        val entry = closed.read<String>("$.entryId")
+        assertEquals(
+            282_244L,
+            c
+                .query(
+                    "SELECT debit FROM journal_entry_line WHERE entry_id = '$entry' AND account_id = '${c.chart.getValue("231010201")}' " +
+                        "AND debit > 0",
+                ) { it.getLong(1) }
+                .single(),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-049-17 an application changed since the preparation`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val bank = c.bank()
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.opening(file, 1_000_000)
+        val first = c.paidApplication(file, 50_000, bank, cheque = "1001")
+        val run = c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id")
+        c.approve(run)
+        // A second application paid after the preparation: the close would net another sum than the line shows.
+        val second = c.paidApplication(file, 20_000, bank, cheque = "1002")
+        c
+            .closeAs(run, c.closer)
+            .expectError(409, "PRL_DEDUCTION_CHANGED")
+            .andExpect(jsonPath("$.params.employees[0]").value("A-1"))
+        assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
+        assertNull(c.netted(first))
+        assertNull(c.netted(second))
+    }
+
+    @Test
+    fun `TC-PRL-049-18 a first half closed after an application was paid is refused`() {
+        val c = Company()
+        val closing = c.file("A-1", admin = true)
+        val drafted = c.file("A-2", admin = true)
+        val bank = c.bank()
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.opening(closing, 1_000_000)
+        c.opening(drafted, 1_000_000)
+        // The statutory amount is 332,244: the first half pays 166,122 and leaves 166,122 for the second half to net.
+        val first = c.paidApplication(closing, 100_000, bank, cheque = "1001")
+        c.paidApplication(drafted, 100_000, bank, cheque = "1002")
+        val run = c.benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(closing)).andExpect(status().isCreated)
+        val approved = run.read<String>("$.id")
+        c.approve(approved)
+        val draft = c.benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(drafted)).andExpect(status().isCreated)
+        val draftId = draft.read<String>("$.id")
+        val lines = c.query("SELECT count(*) FROM payroll_run_line WHERE run_id = '$draftId'") { it.getLong(1) }.single()
+        // Two applications now exceed 166,122 for each employee: the preparation fitted, what is paid since does not.
+        val second = c.paidApplication(closing, 66_123, bank, cheque = "1003")
+        c.paidApplication(drafted, 66_123, bank, cheque = "1004")
+        c
+            .closeAs(approved, c.closer)
+            .expectError(409, "PRL_DEDUCTION_CHANGED")
+            .andExpect(jsonPath("$.params.employees[0]").value("A-1"))
+        assertEquals("APROBADA", c.hr.get("$runs/$approved").read<String>("$.status"))
+        assertEquals(0L, c.query("SELECT count(*) FROM journal_entry WHERE document_id = '$approved'") { it.getLong(1) }.single())
+        assertNull(c.netted(first))
+        assertNull(c.netted(second))
+        // A recompute of the draft re-applies the preparation's ceiling and writes nothing.
+        c
+            .act(draftId, "recompute", c.hr)
+            .expectError(422, "PRL_NET_NEGATIVE")
+            .andExpect(jsonPath("$.params.employees[0]").value("A-2"))
+        assertEquals("BORRADOR", c.hr.get("$runs/$draftId").read<String>("$.status"))
+        assertEquals(lines, c.query("SELECT count(*) FROM payroll_run_line WHERE run_id = '$draftId'") { it.getLong(1) }.single())
+        // The refused run is voided and prepared again once the second application is voided: the new first half closes.
+        c.act(approved, "void", c.voider, """{"reason":"Aplicacion nueva"}""").andExpect(status().isOk)
+        c.voidApplication(second).andExpect(status().isOk)
+        val again = c.benefit(period, "AGUINALDO", part = "FIRST_HALF", employees = listOf(closing)).andExpect(status().isCreated)
+        c.close(again.read<String>("$.id"))
+    }
+
+    @Test
+    fun `TC-PRL-072-04 an application netted by a run is not voided until the run is`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val bank = c.bank()
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.opening(file, 1_000_000)
+        val application = c.paidApplication(file, 50_000, bank)
+        val run = c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id")
+        c.close(run)
+        c
+            .voidApplication(application)
+            .expectError(409, "PRL_APPLICATION_NETTED")
+            .andExpect(jsonPath("$.params.run").value(run))
+        c.act(run, "void", c.voider, """{"reason":"Error de monto"}""").andExpect(status().isOk)
+        assertNull(c.netted(application), "the run's void clears netted_run_id")
+        c.voidApplication(application).andExpect(status().isOk).andExpect(jsonPath("$.status").value("ANULADA"))
+    }
+
+    @Test
+    fun `TC-PRL-025-05 the void frees the applications`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val bank = c.bank()
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.opening(file, 1_000_000)
+        val application = c.paidApplication(file, 50_000, bank)
+        val run = c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id")
+        c.close(run)
+        assertEquals(run, c.netted(application))
+        c.act(run, "void", c.voider, """{"reason":"Error de monto"}""").andExpect(status().isOk)
+        assertNull(c.netted(application))
+        c.voidApplication(application).andExpect(status().isOk).andExpect(jsonPath("$.status").value("ANULADA"))
     }
 
     private companion object {

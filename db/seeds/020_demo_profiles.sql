@@ -700,6 +700,12 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'payroll.review'),
   ('ADMIN', 'payroll.close');
 
+-- T-PRL P3 (BR-PRL-042, the pay changes' approval, PAYROLL_CHANGE with one step; PERMISSIONS.md): payroll_change.approve for the finance
+-- manager and the administrator, as payroll.approve. Its own statement.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('FIN_GER', 'payroll_change.approve'),
+  ('ADMIN', 'payroll_change.approve');
+
 -- The monthly batch's codes (slice A2, UC-SAL-050..059, BR-SAL-048): store_credit.prepare (emit the batch, load RR.HH.'s return,
 -- reconcile a hold) for ADMIN and COM_GER; store_credit.post (apply the return) for ADMIN, FIN_GER and TESORERIA. The emitter never
 -- applies, ADMIN included (R-36, BR-APR-007). Its own statement.

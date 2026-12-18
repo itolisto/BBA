@@ -136,6 +136,49 @@ class PayrollSettingsApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.params.permission").value("payroll.settings"))
     }
 
+    @Test
+    fun `TC-PRL-001-03 the employer's IGSS number`() {
+        val tenant = TestTenants.create()
+        val hr = signedIn(tenant, PrlPermissions.READ, PrlPermissions.SETTINGS)
+        hr
+            .get(path)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.employerIgssNumber").doesNotExist())
+            .andExpect(jsonPath("$.version").value(0))
+        hr.put(path, withNumber("1234567"), "\"0\"").andExpect(status().isOk)
+        hr.get(path).andExpect(jsonPath("$.employerIgssNumber").value("1234567"))
+    }
+
+    @Test
+    fun `TC-PRL-041-06 the employer's IGSS number is stored, audited, validated and cleared`() {
+        val tenant = TestTenants.create()
+        val hr = signedIn(tenant, PrlPermissions.READ, PrlPermissions.SETTINGS)
+        hr
+            .put(path, withNumber("1234567"), "\"0\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.employerIgssNumber").value("1234567"))
+        val events = auditEvents(tenant, "payroll_settings.update")
+        assertEquals(1, events.size)
+        assertTrue(events[0].after!!.contains("1234567"), events[0].after)
+        hr
+            .put(path, withNumber("12A4"), "\"1\"")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("employerIgssNumber"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID_FORMAT"))
+        hr
+            .put(path, withNumber("1".repeat(21)), "\"1\"")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("employerIgssNumber"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("TOO_LONG"))
+        hr
+            .put(path, body(), "\"1\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.employerIgssNumber").doesNotExist())
+            .andExpect(jsonPath("$.version").value(2))
+    }
+
+    private fun withNumber(number: String) = """{"hourDivisor":240,"defaultFrequency":"QUINCENAL","employerIgssNumber":"$number"}"""
+
     // UC-PRL-002
 
     @Test

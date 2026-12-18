@@ -36,7 +36,7 @@ import tools.jackson.databind.JsonNode
 import java.util.UUID
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 
-/** UC-PRL-003..007, UC-PRL-009: the labour files ("Expedientes"; BR-PRL-019, BR-PRL-020). */
+/** UC-PRL-003..006, UC-PRL-009 (UC-PRL-007 is retired, T-PRL P3): the labour files ("Expedientes"; BR-PRL-019, BR-PRL-020). */
 @RestController
 @RequestMapping(LabourFileController.PATH)
 @Tag(name = "PRL")
@@ -161,39 +161,6 @@ internal class LabourFileController(
     }
 
     @RequiresPermission(PrlPermissions.EMPLOYEE)
-    @PostMapping("/{id}/salaries")
-    @Operation(
-        operationId = "addLabourFileSalary",
-        summary = "UC-PRL-007: Set a salary from a date",
-        responses = [
-            ApiResponse(
-                responseCode = "201",
-                description = "The file with its new salary",
-                headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
-                content = [Content(schema = Schema(implementation = LabourFileResponse::class))],
-            ),
-        ],
-    )
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = SalaryRequest::class))])
-    fun addSalary(
-        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-        @Parameter(description = IF_MATCH_TEXT, required = true)
-        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
-        @RequestBody(required = false) body: JsonNode?,
-        @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<LabourFileResponse> {
-        val fileId = uuid(id)
-        val version = IfMatch.parse(ifMatch)
-        val fields = JsonBody.of(body, VALID_FROM, MONTHLY_SALARY, REASON)
-        val from = fields.date(VALID_FROM)
-        val amount = fields.integer(MONTHLY_SALARY, 1, MAX_SALARY)
-        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true, singleLine = true)
-        fields.validate()
-        val saved = files.addSalary(fileId, version, checkNotNull(from), checkNotNull(amount), checkNotNull(reason), session)
-        return ResponseEntity.status(201).header(HttpHeaders.ETAG, IfMatch.etag(saved.version)).body(saved)
-    }
-
-    @RequiresPermission(PrlPermissions.EMPLOYEE)
     @PostMapping("/{id}/termination")
     @Operation(operationId = "terminateLabourFile", summary = "UC-PRL-009: End an employment")
     @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = TerminationRequest::class))])
@@ -306,11 +273,26 @@ internal class LabourFileController(
                     FileField.WORK_CENTRE -> choice(fields, field, WorkCentre.entries.map { it.name }, extra)
                     FileField.ACTIVITY -> choice(fields, field, WorkActivity.entries.map { it.name }, extra)
                     FileField.PAYMENT_METHOD -> choice(fields, field, PaymentMethod.entries.map { it.name }, extra)
+                    FileField.ADDRESS -> text(fields, field, MAX_ADDRESS)
+                    FileField.PHONE -> text(fields, field, MAX_PHONE)
+                    FileField.DEPARTMENT -> text(fields, field, MAX_UNIT)
+                    FileField.SECTION -> text(fields, field, MAX_UNIT)
+                    FileField.LICENCE_NUMBER -> text(fields, field, MAX_LICENCE)
+                    FileField.BIRTH_DATE -> fields.date(field.json)
+                    FileField.GENDER -> text(fields, field, MAX_GENDER)
+                    FileField.NATIONALITY -> text(fields, field, MAX_NATIONALITY)
                 }
             if (value != null) values[field] = value
         }
         return values
     }
+
+    /** T-PRL P4 (N-44): a trimmed one-line text of the file's own data, within its column's length. */
+    private fun text(
+        fields: JsonBody,
+        field: FileField,
+        max: Int,
+    ): String? = fields.string(field.json, required = true, maxLength = max, trim = true, singleLine = true)
 
     private fun choice(
         fields: JsonBody,
@@ -373,6 +355,12 @@ internal class LabourFileController(
         private const val MAX_POSITION = 80
         private const val MAX_IGSS = 20
         private const val MAX_CHOICE = 20
+        private const val MAX_ADDRESS = 200
+        private const val MAX_PHONE = 30
+        private const val MAX_UNIT = 80
+        private const val MAX_LICENCE = 30
+        private const val MAX_GENDER = 20
+        private const val MAX_NATIONALITY = 60
         private const val MAX_REASON = 200
         private const val MAX_SALARY = 100_000_000L
         private const val IF_MATCH_TEXT = "The file's version as the client read it, quoted: `\"3\"`"

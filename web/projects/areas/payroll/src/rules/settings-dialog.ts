@@ -8,7 +8,7 @@ import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { ButtonComponent, FieldComponent, type SelectOption, SelectComponent } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { DEFAULT_FREQUENCIES, LIMITS } from '../payroll-rules';
+import { DEFAULT_FREQUENCIES, EMPLOYER_IGSS_MAX, IGSS_PATTERN, LIMITS } from '../payroll-rules';
 
 export interface SettingsDialogData {
   readonly settings: PayrollSettingsResponse;
@@ -21,6 +21,11 @@ function divisorValidator(control: AbstractControl<string>): ValidationErrors | 
   return /^\d+$/.test(text) && n >= 1 && n <= LIMITS.maxDivisor
     ? null
     : { server: { key: 'payroll.rules.dialog.divisorInvalid', params: {} } };
+}
+
+function employerIgssValidator(control: AbstractControl<string>): ValidationErrors | null {
+  const text = control.value.trim();
+  return text === '' || IGSS_PATTERN.test(text) ? null : { server: { key: 'core.fieldErrors.INVALID_FORMAT', params: {} } };
 }
 
 /**
@@ -55,6 +60,15 @@ function divisorValidator(control: AbstractControl<string>): ValidationErrors | 
             [label]="'payroll.rules.settings.hourDivisor' | translate"
             [hint]="'payroll.rules.settings.hourDivisorHint' | translate"
             [control]="form.controls.hourDivisor"
+          />
+          <bba-field
+            data-testid="settings-employer-igss"
+            name="employerIgssNumber"
+            inputMode="numeric"
+            [label]="'payroll.rules.settings.employerIgssNumber' | translate"
+            [hint]="'payroll.rules.settings.employerIgssNumberHint' | translate"
+            [control]="form.controls.employerIgssNumber"
+            [maxLength]="employerIgssMax"
           />
           <bba-select
             data-testid="settings-frequency"
@@ -101,6 +115,7 @@ export class SettingsDialog {
     value,
     label: this.translate.instant(`payroll.frequency.${value}`) as string
   }));
+  protected readonly employerIgssMax = EMPLOYER_IGSS_MAX;
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   private version = this.data.settings.version;
@@ -110,7 +125,11 @@ export class SettingsDialog {
       nonNullable: true,
       validators: [Validators.required, divisorValidator]
     }),
-    defaultFrequency: new FormControl<string | null>(this.data.settings.defaultFrequency, [Validators.required])
+    defaultFrequency: new FormControl<string | null>(this.data.settings.defaultFrequency, [Validators.required]),
+    employerIgssNumber: new FormControl(this.data.settings.employerIgssNumber ?? '', {
+      nonNullable: true,
+      validators: [employerIgssValidator]
+    })
   });
 
   protected cancel(): void {
@@ -131,7 +150,9 @@ export class SettingsDialog {
           { header: { 'If-Match': `"${this.version}"` } },
           {
             hourDivisor: Number(v.hourDivisor.trim()),
-            defaultFrequency: v.defaultFrequency as 'QUINCENAL' | 'MENSUAL'
+            defaultFrequency: v.defaultFrequency as 'QUINCENAL' | 'MENSUAL',
+            // UC-PRL-041: the whole body replaces the settings, so the number is always sent (null clears it).
+            employerIgssNumber: v.employerIgssNumber.trim() === '' ? null : v.employerIgssNumber.trim()
           }
         )
       );

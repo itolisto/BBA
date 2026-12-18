@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import java.time.YearMonth
+import java.util.UUID
 
 /**
  * UC-PRL-033, UC-PRL-034, UC-PRL-035, UC-PRL-044: payroll's reports, read-only. The file of the first three is the same `GET` with
@@ -41,7 +42,16 @@ internal class PayrollReportController(
         required = true,
         schema = Schema(type = "integer", minimum = "2000", maximum = "2100"),
     )
-    fun salaryBook(request: HttpServletRequest): SalaryBookResponse = reports.salaryBook(year(request))
+    @Parameter(
+        name = EMPLOYEE_ID,
+        `in` = ParameterIn.QUERY,
+        description = "T-PRL P4: one labour file's page, with the employee's DPI",
+        schema = Schema(type = "string", format = "uuid"),
+    )
+    fun salaryBook(request: HttpServletRequest): SalaryBookResponse {
+        val query = Query(request, YEAR, EMPLOYEE_ID)
+        return reports.salaryBook(query.year(), query.file())
+    }
 
     @Hidden
     @RequiresPermission(PrlPermissions.READ)
@@ -50,8 +60,9 @@ internal class PayrollReportController(
         request: HttpServletRequest,
         session: CurrentSession,
     ): ResponseEntity<ByteArray> {
-        val year = year(request)
-        return reports.salaryBookCsv(year, session).toResponse("libro-de-salarios-$year.csv")
+        val query = Query(request, YEAR, EMPLOYEE_ID)
+        val year = query.year()
+        return reports.salaryBookCsv(year, query.file(), session).toResponse("libro-de-salarios-$year.csv")
     }
 
     // ---- UC-PRL-034 ---------------------------------------------------------------------------------------------------------
@@ -130,8 +141,6 @@ internal class PayrollReportController(
 
     // ---- query --------------------------------------------------------------------------------------------------------------
 
-    private fun year(request: HttpServletRequest): Int = Query(request, YEAR).year()
-
     private fun month(request: HttpServletRequest): YearMonth {
         val query = Query(request, MONTH)
         return query.one(MONTH)?.let { PayrollContributionController.month(it) } ?: throw invalid(MONTH)
@@ -154,6 +163,9 @@ internal class PayrollReportController(
             if (values.size != 1 || values[0].isEmpty() || JsonBody.hasControlCharacter(values[0])) throw invalid(name)
             return values[0]
         }
+
+        /** T-PRL P4: the optional `employeeId` of the salary book, an id or `QUERY_PARAM_INVALID`. */
+        fun file(): UUID? = one(EMPLOYEE_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(EMPLOYEE_ID) }
 
         fun year(): Int {
             val text = one(YEAR) ?: throw invalid(YEAR)

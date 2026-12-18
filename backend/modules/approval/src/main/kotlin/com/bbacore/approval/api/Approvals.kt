@@ -125,6 +125,13 @@ enum class SubjectType(
      * T-BUD B2; registered by `reg_v270_codes`). Several rounds per segment, none withdrawn.
      */
     BUDGET_SEGMENT(setOf(1)),
+
+    /**
+     * A payroll pay change (a salary, a concept, a loan, a fee or the IGSS opt-in): proposed by a holder of `payroll.employee` and
+     * approved or rejected in one step by another holder of `payroll_change.approve`, never withdrawn (BR-PRL-042, ADR-0017
+     * amendment 20, slice P3 of T-PRL; registered by `V20261214000000`).
+     */
+    PAYROLL_CHANGE(setOf(1)),
 }
 
 /** One object under approval. */

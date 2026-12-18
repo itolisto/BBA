@@ -32,7 +32,7 @@ export const PAYROLL_MENU: MenuGroup = {
       icon: 'inbox',
       route: '/nomina/autorizaciones',
       permission: 'payroll.read',
-      anyOf: ['payroll.review', 'payroll.approve', 'payroll.close'],
+      anyOf: ['payroll.review', 'payroll.approve', 'payroll.close', 'payroll_change.approve'],
       group: 'payroll'
     },
     {
@@ -67,6 +67,24 @@ export const PAYROLL_MENU: MenuGroup = {
       icon: 'description',
       route: '/nomina/reportes',
       permission: 'payroll.read',
+      group: 'payroll'
+    },
+    // T-PRL P4: the yearly page of the book (UC-PRL-033) and the payroll entries (UC-PRL-024: the journal, filtered to payroll's `PL-`).
+    {
+      id: 'salary-book',
+      label: 'payroll.menu.salaryBook',
+      icon: 'menu_book',
+      route: '/nomina/libro-de-salarios',
+      permission: 'payroll.read',
+      group: 'payroll'
+    },
+    {
+      id: 'payroll-entries',
+      label: 'payroll.menu.entries',
+      icon: 'receipt_long',
+      route: '/contabilidad/partidas',
+      query: { q: 'PL-' },
+      permission: 'journal.read',
       group: 'payroll'
     },
     {

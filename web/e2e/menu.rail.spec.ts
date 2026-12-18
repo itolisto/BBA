@@ -383,6 +383,22 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
       await manager.context().close();
     }
   });
+
+  test('T-PRL P4 "Libro de salarios" and "Partidas contables" are built entries of Nómina', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await head(page, 'payroll').click();
+    const payroll = panel(page, 'payroll');
+    await expect(payroll.locator('[data-menu="salary-book"]')).toHaveText(/Libro de salarios/);
+    await expect(payroll.locator('[data-menu="payroll-entries"]')).toHaveText(/Partidas contables/);
+    await expect(payroll.locator('[data-soon="salary-book"]')).toHaveCount(0);
+    await expect(payroll.locator('[data-soon="payroll-entries"]')).toHaveCount(0);
+    await openMenuEntry(page, 'salary-book');
+    await expect(page).toHaveURL(/\/nomina\/libro-de-salarios/);
+    await expect(page.getByRole('heading', { name: 'Libro de salarios', level: 1 })).toBeVisible();
+    await openMenuEntry(page, 'payroll-entries');
+    // The journal's register filtered to payroll's entries (their numbers start with PL-).
+    await expect(page).toHaveURL(/\/contabilidad\/partidas\?q=PL-/);
+  });
 });
 
 /** The panel in the dark theme (ADR-0028: V270 has none, so the values are ours and darker than the rail's surface). */

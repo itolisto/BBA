@@ -568,6 +568,19 @@ class PendingApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-REP-004-18 the pay change line counts the open pay change rounds the person did not propose`() {
+        val c = company()
+        val proposer = c.client("payroll_change.approve", "payroll.read")
+        val approver = c.client("payroll_change.approve", "payroll.read")
+        assertEquals(0L to 0L, approver.count("PAYROLL_CHANGE_APPROVAL"), "nothing pending")
+        c.openRound("PAYROLL_CHANGE", c.userId(proposer))
+        assertEquals(0L to 1L, proposer.count("PAYROLL_CHANGE_APPROVAL"), "the proposer is barred")
+        assertEquals(1L to 1L, approver.count("PAYROLL_CHANGE_APPROVAL"))
+        assertEquals(emptyList<String>(), c.client("payroll_change.approve").kinds().filter { it == "PAYROLL_CHANGE_APPROVAL" })
+        assertEquals(emptyList<String>(), c.client("payroll.read").kinds().filter { it == "PAYROLL_CHANGE_APPROVAL" })
+    }
+
+    @Test
     fun `TC-REP-004-12 the period lines`() {
         val c = company()
         val period = arrayOf("period.close", "period.reopen", "period.read")

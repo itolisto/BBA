@@ -622,6 +622,18 @@
         "SUPPLIER_DEBIT_BALANCES": {
           "name": "Saldos a favor con proveedores",
           "use": "Parte de una nota de crédito de proveedor que no rebaja una factura: lo que el proveedor debe a la empresa (provisional)"
+        },
+        "PAYROLL_COMMISSIONS": {
+          "name": "Comisiones (gasto)",
+          "use": "Gasto de las comisiones fijas de los empleados en la planilla (provisional)"
+        },
+        "EMPLOYEE_LOANS": {
+          "name": "Préstamos a empleados",
+          "use": "Lo que los empleados deben por préstamos; la cuota de la planilla lo acredita (provisional)"
+        },
+        "ASSOCIATION_FEES_PAYABLE": {
+          "name": "Cuotas de asociación por pagar",
+          "use": "Cuotas de la asociación solidarista que la planilla descuenta y entrega a la asociación (provisional)"
         }
       }
     },

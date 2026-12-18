@@ -306,6 +306,14 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Payroll run | `PAGADA` | success | Pagada (UC-PRL-026) |
 | Payroll run | `ANULADA` | danger | Anulada (UC-PRL-025) |
 | Payroll run | `DESCARTADA` | neutral | Descartada (UC-PRL-024) |
+| Benefit opening balance (T-PRL P4, `OPENING_TONE`) | `PENDIENTE` (recorded, waits for another person's approval, BR-PRL-048) | warning | Pendiente (UC-PRL-061, UC-PRL-073) |
+| Benefit opening balance | `APROBADO` (the account opens with it) | success | Aprobado (UC-PRL-062) |
+| Benefit opening balance | `RECHAZADO` (terminal, its reason kept) | danger | Rechazado (UC-PRL-063) |
+| Benefit application (T-PRL P4, `APPLICATION_TONE`) | `PENDIENTE` (requested, waits for another person's approval, BR-PRL-050) | warning | Pendiente (UC-PRL-067, UC-PRL-069) |
+| Benefit application | `AUTORIZADA` (approved, waits for Treasury's payment) | info | Autorizada (UC-PRL-069, UC-PRL-071) |
+| Benefit application | `PAGADA` (paid by an entry EG, or netted in a 20h run) | success | Pagada (UC-PRL-071) |
+| Benefit application | `RECHAZADA` (terminal, its reason kept) | danger | Rechazada (UC-PRL-070) |
+| Benefit application | `ANULADA` (its payment voided, terminal) | neutral | Anulada (UC-PRL-072) |
 | Budget version | `DESCARTADA` (a draft set aside, terminal, UC-REP-023) | neutral | Descartada (UC-REP-010, UC-REP-011) |
 | Budget cell | `SIN_PRESUPUESTO` (nothing authorized and something spent, BR-REP-028) | danger | Sin presupuesto (UC-REP-016) |
 | Budget cell | `SOBREGIRADO` (available below 0) | danger | Sobregirado (UC-REP-016) |

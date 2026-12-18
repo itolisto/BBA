@@ -4,6 +4,8 @@
 
 **Description:** Slice 20c. At the period's version, while `ABIERTO` or `REABIERTO`, by a holder of `payroll.validate` who is none of the period's `contributors` (BR-PRL-023; the validation guard checks it in the database too). The period turns `VALIDADO` with who and when; its rows and novedades are frozen by their guards. From then `payroll.api.VerifiedHours` answers its hours (per guard, contract line and day). A period with no row and no novelty may be validated (a month of administrators alone).
 
+**T-PRL P3 (N-40, R-37; built 2026-12-15).** The period's answer, and the validation's, show the validator the days of each employee's approved `AUSENCIA_SIN_GOCE` and `SUSPENSION` documents inside the period (`documentDays`, in thousandths, with the document ids): the run adds them to `AUSENCIA_DIAS` when it computes (UC-PRL-017), the novelty row is never written, so the validator sees them again beside the novedades they confirm (BR-PRL-023, BR-PRL-047). No document is approved for a period once it is `VALIDADO` (UC-PRL-058, E5); a pending one is not counted until approved.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Operations head (`payroll.validate`) |
@@ -13,8 +15,9 @@
 
 **Postconditions (Success):** The period `VALIDADO`, one version up; an `audit_event` `payroll_period.validate` with its counts.
 
-**Rules:** BR-PRL-023
+**Rules:** BR-PRL-023, BR-PRL-047
 
+**Implementation Status:** Revised, backend built 2026-12-15 (T-PRL P3 code stage; web pending; `PayrollPeriodService` answers `documentDays` (`StaffDocumentService.approvedDays`); TC-PRL-015-05 in `PayChangeApiTest`). As built before it: built (backend and web, slice 20c, 2026-12-11).
 **Prototype:** "Jefatura valida" (`PLANS27` L14828); V231's attendance shows a static "VALIDADO" mark.
 
 #### Main Success Scenario (Basic Flow)
@@ -66,5 +69,6 @@
 | TC-PRL-015-02 | A contributor, twice | The importer holds `payroll.validate` too; a validated period | The importer validates; validate again | `403`, `409` | `PRL_VALIDATOR_IS_CONTRIBUTOR`; `PRL_PERIOD_STATUS_INVALID` | api |
 | TC-PRL-015-03 | The database bars a contributor | A period with a contributor | `UPDATE` to `VALIDADO` with `validated_by` the contributor, as the owner | Refused by the guard | | api |
 | TC-PRL-015-04 | On screen | The operations head; a `MES` of 2026-07 opened by human resources (reopened afterwards) | "Validar novedades", "Validar" | "Validado" | | e2e |
+| TC-PRL-015-05 | The documents' days are shown (T-PRL P3) | A period with an approved three-day suspension and a pending one | Read the period, validate it | `200` | `documentDays` 3 000 with the approved document's id only; validation unchanged | api |
 
 ---

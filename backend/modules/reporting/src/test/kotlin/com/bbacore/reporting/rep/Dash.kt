@@ -179,6 +179,7 @@ internal object Profiles {
             "payroll.read",
             "payroll.review",
             "payroll.validate",
+            "payroll_change.approve",
             "period.close",
             "period.read",
             "period.reopen",

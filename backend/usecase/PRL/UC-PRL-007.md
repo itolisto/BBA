@@ -1,8 +1,10 @@
-### UC-PRL-007: Set a salary from a date
+### UC-PRL-007: Set a salary from a date (retired)
 
 **Goal:** Human resources record a salary change from a date, with its reason, keeping the history.
 
-**Description:** Slice 20a. Adds a `payroll_salary` row (`kind` `CAMBIO`) to an `ACTIVO` file: `validFrom` on or after the hire date and after the opening salary's date (an employee opened with a 2026 salary has no earlier history), not a date the file has a salary from already; `monthlySalary` 1 to 100 000 000 cents, not below the minimum wage in force on `validFrom` (BR-PRL-020); `reason` 1 to 200 characters. A salary is never changed or deleted: a mistaken amount is corrected by a row from a later date (one row per date, so the same date cannot be typed again; the run of the mistaken period is then corrected by a `COMPLEMENTARIA` run, 20d). The file's version goes one up (the salary is part of what a reader saw). From 20d a run marks the employee "salary changed since the last approved run" (BR-PRL-020).
+**RETIRED by T-PRL P3 (N-37; built 2026-12-15).** A salary is no longer set by a direct request: every salary after the file's first is a `SUELDO` pay change that another person approves (UC-PRL-051 proposes, UC-PRL-053 approves, UC-PRL-054 rejects; BR-PRL-042, BR-PRL-020), and approving types the salary back. The endpoint `POST /api/v1/payroll/employees/{id}/salaries` is removed with the code stage of P3 (the operation leaves `backend/openapi.json`, the web's "Nuevo salario" becomes "Proponer cambio", and TC-PRL-007-01 to -05 are replaced by TC-PRL-051 and TC-PRL-053; this file, its test case ids and its number are kept, never reused). Until then what follows is the contract as built. The checks of the date and the minimum below are UC-PRL-051's (E5, E6, E7) and UC-PRL-053's (E7).
+
+**Description (as built, slice 20a):** Adds a `payroll_salary` row (`kind` `CAMBIO`) to an `ACTIVO` file: `validFrom` on or after the hire date and after the opening salary's date (an employee opened with a 2026 salary has no earlier history), not a date the file has a salary from already; `monthlySalary` 1 to 100 000 000 cents, not below the minimum wage in force on `validFrom` (BR-PRL-020); `reason` 1 to 200 characters. A salary is never changed or deleted: a mistaken amount is corrected by a row from a later date (one row per date, so the same date cannot be typed again; the run of the mistaken period is then corrected by a `COMPLEMENTARIA` run, 20d). The file's version goes one up (the salary is part of what a reader saw). From 20d a run marks the employee "salary changed since the last approved run" (BR-PRL-020).
 
 | Field | Value |
 |---|---|
@@ -16,6 +18,8 @@
 **Rules:** BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023
 
 **Prototype:** None.
+
+**Implementation Status:** Retired by T-PRL P3 (built 2026-12-15): replaced by UC-PRL-051 for `SUELDO`; its endpoint `POST /employees/{id}/salaries` and its tests are removed (TC-PRL-007-04 is now TC-PRL-005-05); as built before it: built (backend and web, slice 20a, 2026-12-11).
 
 #### Main Success Scenario (Basic Flow)
 

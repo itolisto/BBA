@@ -1,0 +1,579 @@
+package com.bbacore.payroll.prl
+
+import com.bbacore.testsupport.AbstractApiTest
+import com.bbacore.testsupport.LedgerSeed
+import com.bbacore.testsupport.TestClient
+import com.bbacore.testsupport.TestDimensions
+import com.bbacore.testsupport.TestTenants
+import com.jayway.jsonpath.JsonPath
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * T-PRL P3 (BR-PRL-043..047): what the run reads of the approved pay changes and staff documents (UC-PRL-017 and UC-PRL-019), the
+ * submission's refusal while one is pending (UC-PRL-021), the close that lowers the loans and the void that restores them (UC-PRL-049,
+ * UC-PRL-025). Every person is invented and every amount worked by hand.
+ */
+class PayrollConceptsRunApiTest : AbstractApiTest() {
+    private val runs = "/api/v1/payroll/runs"
+    private val periods = "/api/v1/payroll/periods"
+    private val files = "/api/v1/payroll/employees"
+    private val documents = "/api/v1/payroll/staff-documents"
+
+    @BeforeEach
+    fun pinClock() {
+        clock.setTo(Instant.parse("2026-12-01T18:00:00Z"))
+    }
+
+    private var cuis = 4_800_000_000_000L + (System.nanoTime() % 1_000_000L) * 1_000L
+
+    private val roles =
+        listOf(
+            "PAYROLL_SALARIES" to "612010101",
+            "PAYROLL_SEVERANCE" to "612010103",
+            "PAYROLL_VACATION" to "612010104",
+            "PAYROLL_AGUINALDO" to "612010105",
+            "PAYROLL_BONO14" to "612010106",
+            "PAYROLL_INCENTIVE_BONUS" to "612010107",
+            "PAYROLL_EMPLOYER_CONTRIBUTIONS" to "612010108",
+            "SALARIES_PAYABLE" to "211030101",
+            "IGSS_EMPLOYEE_PAYABLE" to "211020103",
+            "IGSS_EMPLOYER_PAYABLE" to "211020104",
+            "IRTRA_PAYABLE" to "211020102",
+            "ISR_SALARIES_WITHHELD" to "211020203",
+            "PROVISION_AGUINALDO" to "231010201",
+            "PROVISION_BONO14" to "231010202",
+            "PROVISION_SEVERANCE" to "231010203",
+            "PROVISION_VACATION" to "231010204",
+            "PAYROLL_ADVANCES" to "112040102",
+            "PAYROLL_COMMISSIONS" to "612010102",
+            "EMPLOYEE_LOANS" to "112040101",
+            "ASSOCIATION_FEES_PAYABLE" to "211020301",
+        )
+
+    private inner class Company {
+        val tenant: UUID = TestTenants.create()
+        val chart: Map<String, UUID> = LedgerSeed.chart(tenant)
+        val hr =
+            signedIn(
+                tenant,
+                PrlPermissions.READ,
+                PrlPermissions.EMPLOYEE,
+                PrlPermissions.ATTENDANCE,
+                PrlPermissions.PREPARE,
+                "employee.read",
+                "employee.create",
+            )
+        val decider = signedIn(tenant, PrlPermissions.CHANGE_APPROVE, PrlPermissions.READ)
+        val validator = signedIn(tenant, PrlPermissions.VALIDATE, PrlPermissions.READ)
+        val reviewer = signedIn(tenant, PrlPermissions.REVIEW, PrlPermissions.READ)
+        val approver = signedIn(tenant, PrlPermissions.APPROVE, PrlPermissions.READ)
+        val closer = signedIn(tenant, PrlPermissions.CLOSE, PrlPermissions.READ)
+        val voider = signedIn(tenant, PrlPermissions.VOID, PrlPermissions.READ)
+        val branch: UUID = TestDimensions.branch(tenant, TestDimensions.region(tenant, "01"), "0101")
+        val costCentre: UUID = TestDimensions.costCenter(tenant, "11")
+        val businessLine: UUID = TestDimensions.businessLine(tenant, "01")
+
+        init {
+            LedgerSeed.openYear(tenant, 2026)
+            roles.forEach { (role, code) ->
+                owner("INSERT INTO system_account (tenant_id, role, account_id) VALUES ('$tenant', '$role', '${chart.getValue(code)}')")
+            }
+        }
+
+        fun owner(sql: String) = TestTenants.asOwner(tenant) { it.createStatement().executeUpdate(sql) }
+
+        fun <T> query(
+            sql: String,
+            read: (java.sql.ResultSet) -> T,
+        ): List<T> =
+            TestTenants.asOwner(tenant) { connection ->
+                connection.createStatement().use { st ->
+                    st.executeQuery(sql).use { rs -> buildList { while (rs.next()) add(read(rs)) } }
+                }
+            }
+
+        fun file(
+            code: String,
+            salary: Long = 500_000,
+            frequency: String = "MENSUAL",
+            hire: String = "2026-02-01",
+        ): String {
+            val partner =
+                hr
+                    .post("/api/v1/employees", """{"name":"Colaborador demo $code","cui":"${cuis++}"}""", key())
+                    .andExpect(status().isCreated)
+                    .read<String>("$.id")
+            return hr
+                .post(
+                    files,
+                    """{"employeeId":"$partner","employeeCode":"$code","scheme":"SALARIO_FIJO",""" +
+                        """"frequency":"$frequency","restWeekday":7,""" +
+                        """"position":"Puesto demo","hireDate":"$hire","workCentre":"CE1","activity":"NO_AGRICOLA",""" +
+                        """"branchId":"$branch","costCentreId":"$costCentre","businessLineId":"$businessLine","monthlySalary":$salary}""",
+                    key(),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+        }
+
+        fun propose(
+            file: String,
+            kind: String,
+            from: String,
+            extra: String,
+        ): ResultActions =
+            hr.post(
+                "$files/$file/pay-changes",
+                """{"kind":"$kind","effectiveFrom":"$from","support":"Acta 2026-001",$extra}""",
+                key(),
+            )
+
+        /** A change proposed by human resources and approved by another person. */
+        fun change(
+            file: String,
+            kind: String,
+            from: String,
+            extra: String,
+        ): String {
+            val id = propose(file, kind, from, extra).andExpect(status().isCreated).read<String>("$.id")
+            decider.post("/api/v1/payroll/pay-changes/$id/approve", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isOk)
+            return id
+        }
+
+        fun open(
+            kind: String,
+            month: String = "2026-11",
+        ): String = hr.post(periods, """{"kind":"$kind","month":"$month"}""", key()).andExpect(status().is2xxSuccessful).read("$.id")
+
+        fun validated(kind: String): String {
+            val period = open(kind)
+            val version = hr.get("$periods/$period/attendance").read<Int>("$.period.version")
+            validator.post("$periods/$period/validate", null, mapOf("If-Match" to "\"$version\"")).andExpect(status().isOk)
+            return period
+        }
+
+        fun prepare(
+            period: String,
+            frequency: String = "MENSUAL",
+        ): ResultActions = hr.post(runs, """{"periodId":"$period","kind":"ORDINARIA","frequency":"$frequency"}""", key())
+
+        fun version(run: String): Map<String, String> = mapOf("If-Match" to "\"${hr.get("$runs/$run").read<Int>("$.version")}\"")
+
+        fun act(
+            run: String,
+            action: String,
+            client: TestClient,
+            body: String? = null,
+        ): ResultActions = client.post("$runs/$run/$action", body, version(run))
+
+        fun submit(run: String): ResultActions = act(run, "submit", hr)
+
+        fun approve(run: String) {
+            submit(run).andExpect(status().isOk)
+            act(run, "review", reviewer).andExpect(status().isOk)
+            act(run, "approve", approver).andExpect(status().isOk)
+        }
+
+        fun close(run: String): ResultActions = closer.post("$runs/$run/close", null, version(run) + key())
+
+        fun lines(
+            run: String,
+            code: String,
+        ): Map<String, Long> {
+            val body =
+                hr
+                    .get("$runs/$run")
+                    .andReturn()
+                    .response.contentAsString
+            val lines = JsonPath.read<List<Map<String, Any>>>(body, "$.employees[?(@.employeeCode == '$code')].lines[*]")
+            return lines.groupBy { it["concept"] as String }.mapValues { (_, rows) -> rows.sumOf { (it["amount"] as Number).toLong() } }
+        }
+
+        fun loan(file: String): Pair<Long, String> =
+            query(
+                "SELECT balance, status FROM payroll_loan WHERE payroll_employee_id = '$file'",
+            ) { it.getLong(1) to it.getString(2) }.single()
+
+        fun record(
+            file: String,
+            kind: String,
+            from: String,
+            to: String?,
+        ): String =
+            hr
+                .post(
+                    "$files/$file/staff-documents",
+                    """{"kind":"$kind","dateFrom":"$from",${to?.let { """"dateTo":"$it",""" }.orEmpty()}"reference":"Acta 55"}""",
+                    key(),
+                ).andExpect(status().isCreated)
+                .read("$.id")
+
+        fun decideDocument(
+            id: String,
+            action: String,
+        ): ResultActions =
+            decider.post(
+                "$documents/$id/$action",
+                if (action == "reject") """{"reason":"Sin soporte"}""" else null,
+                mapOf("If-Match" to "\"1\""),
+            )
+    }
+
+    private fun key() = mapOf("Idempotency-Key" to UUID.randomUUID().toString())
+
+    private fun <T> ResultActions.read(path: String): T = JsonPath.read(andReturn().response.contentAsString, path)
+
+    private fun ResultActions.expectError(
+        httpStatus: Int,
+        code: String,
+    ): ResultActions = andExpect(status().`is`(httpStatus)).andExpect(jsonPath("$.code").value(code))
+
+    private val commission = """"amount":150000"""
+    private val bonus = """"amount":30000"""
+    private val productivity = """"amount":20000,"agreement":"Convenio 4","indicator":"Ventas""""
+
+    // ---- UC-PRL-017 ------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun `TC-PRL-017-21 the concepts in the closing run only`() {
+        val c = Company()
+        val fortnightly = c.file("CR-1", frequency = "QUINCENAL")
+        val monthly = c.file("CR-2")
+        listOf(fortnightly, monthly).forEach {
+            c.change(it, "COMISION", "2026-11-01", commission)
+            c.change(it, "BONO_EXTRA", "2026-11-01", bonus)
+            c.change(it, "INCENTIVO_PRODUCTIVIDAD", "2026-11-01", productivity)
+        }
+        val first = c.prepare(c.validated("Q1"), "QUINCENAL").andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(emptySet<String>(), c.lines(first, "CR-1").keys.intersect(setOf("COMISION", "BONO_EXTRA", "INCENTIVO_PRODUCTIVIDAD")))
+        val second = c.prepare(c.validated("Q2"), "QUINCENAL").andExpect(status().isCreated).read<String>("$.id")
+        val q2 = c.lines(second, "CR-1")
+        assertEquals(150_000L, q2["COMISION"])
+        assertEquals(30_000L, q2["BONO_EXTRA"])
+        assertEquals(20_000L, q2["INCENTIVO_PRODUCTIVIDAD"])
+        val month = c.prepare(c.validated("MES")).andExpect(status().isCreated)
+        val id = month.read<String>("$.id")
+        val m = c.lines(id, "CR-2")
+        assertEquals(150_000L, m["COMISION"])
+        assertEquals(30_000L, m["BONO_EXTRA"])
+        assertEquals(20_000L, m["INCENTIVO_PRODUCTIVIDAD"])
+        // The accounts of the preview: the commission's own role, the bonus's for the other two.
+        assertEquals(
+            150_000L,
+            JsonPath.read<List<Number>>(month.body(), "$.entryPreview[?(@.role == 'PAYROLL_COMMISSIONS')].debit").sumOf { it.toLong() },
+        )
+    }
+
+    @Test
+    fun `TC-PRL-017-21 a concept ended at 0 has no line`() {
+        val c = Company()
+        val ended = c.file("CR-1B")
+        c.change(ended, "COMISION", "2026-10-01", commission)
+        c.change(ended, "COMISION", "2026-11-01", """"amount":0""")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        assertNull(c.lines(run, "CR-1B")["COMISION"])
+    }
+
+    private fun ResultActions.body(): String = andReturn().response.contentAsString
+
+    @Test
+    fun `TC-PRL-017-22 a change of the 16th splits a monthly month`() {
+        val c = Company()
+        val monthly = c.file("CR-3")
+        val fortnightly = c.file("CR-4", frequency = "QUINCENAL")
+        listOf(monthly, fortnightly).forEach {
+            c.change(it, "COMISION", "2026-10-01", """"amount":100001""")
+            c.change(it, "COMISION", "2026-11-16", """"amount":200001""")
+        }
+        val month = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        // 15 ÷ 30 of each, half up to the cent: (100 001 + 200 001) ÷ 2.
+        assertEquals(150_001L, c.lines(month, "CR-3")["COMISION"])
+        c.validated("Q1")
+        val q2 = c.prepare(c.validated("Q2"), "QUINCENAL").andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(200_001L, c.lines(q2, "CR-4")["COMISION"])
+    }
+
+    @Test
+    fun `TC-PRL-017-23 the contribution base and the ISR`() {
+        val c = Company()
+        val salary = 500_000L
+        c.file("CR-5", salary)
+        val commissioned = c.file("CR-6", salary)
+        val optedIn = c.file("CR-7", salary)
+        listOf(commissioned, optedIn).forEach {
+            c.change(it, "COMISION", "2026-11-01", commission)
+            c.change(it, "BONO_EXTRA", "2026-11-01", bonus)
+        }
+        c.change(optedIn, "INCENTIVO_PRODUCTIVIDAD", "2026-11-01", productivity)
+        c.change(optedIn, "COTIZACION_INCENTIVO", "2026-11-01", """"optIn":true""")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+
+        fun igss(base: Long) = (base * 483 + 5_000) / 10_000
+        val a = c.lines(run, "CR-5")
+        val b = c.lines(run, "CR-6")
+        val d = c.lines(run, "CR-7")
+        assertEquals(igss(salary), a["IGSS_LABORAL"])
+        assertEquals(
+            igss(salary + 150_000 + 30_000),
+            b["IGSS_LABORAL"],
+            "the commission and the extra bonus are in the base whoever the employee is",
+        )
+        val incentive = d.getValue("BONIFICACION")
+        assertEquals(igss(salary + 150_000 + 30_000 + incentive + 20_000), d["IGSS_LABORAL"], "with the opt-in the incentives join it")
+        assertNull(a["COMISION"])
+    }
+
+    @Test
+    fun `TC-PRL-017-24 the negative net`() {
+        val c = Company()
+        c.file("CR-9B")
+        val broke = c.file("CR-10", salary = 400_228)
+        c.change(broke, "CUOTA_ASOCIACION", "2026-11-01", """"amount":450000""")
+        val period = c.validated("MES")
+        c.prepare(period).expectError(422, "PRL_NET_NEGATIVE").andExpect(jsonPath("$.params.employees[0]").value("CR-10"))
+        assertEquals(0L, c.query("SELECT count(*) FROM payroll_run") { it.getLong(1) }.single(), "nothing is written")
+    }
+
+    @Test
+    fun `TC-PRL-017-24 the instalment is capped at the balance and nothing moves at the preparation`() {
+        val c = Company()
+        val borrower = c.file("CR-8")
+        val settled = c.file("CR-9")
+        c.change(borrower, "PRESTAMO", "2026-11-01", """"principal":1200000,"amount":50000""")
+        c.change(borrower, "CUOTA_ASOCIACION", "2026-11-01", """"amount":5000""")
+        c.change(settled, "PRESTAMO", "2026-11-01", """"principal":1200000,"amount":50000""")
+        c.owner("UPDATE payroll_loan SET balance = 30000, version = version + 1 WHERE payroll_employee_id = '$settled'")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated)
+        val id = run.read<String>("$.id")
+        val first = c.lines(id, "CR-8")
+        assertEquals(50_000L, first["PRESTAMO_ABONO"])
+        assertEquals(5_000L, first["CUOTA_ASOCIACION"])
+        assertEquals(30_000L, c.lines(id, "CR-9")["PRESTAMO_ABONO"])
+        assertEquals(1_200_000L, c.loan(borrower).first, "the preparation moves no balance")
+        val body = run.body()
+        assertEquals(
+            1_200_000,
+            JsonPath.read<List<Int>>(body, "$.employees[?(@.employeeCode == 'CR-8')].loanBalance").single(),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-017-25 the documents' days`() {
+        val c = Company()
+        val inside = c.file("CR-11", salary = 600_000)
+        val straddling = c.file("CR-12", salary = 600_000)
+        val other = c.file("CR-13", salary = 600_000)
+        c.decideDocument(c.record(inside, "SUSPENSION", "2026-11-10", "2026-11-12"), "approve").andExpect(status().isOk)
+        c.decideDocument(c.record(straddling, "AUSENCIA_SIN_GOCE", "2026-11-29", "2026-12-03"), "approve").andExpect(status().isOk)
+        c.record(other, "SUSPENSION", "2026-11-20", "2026-11-21") // pending: adds nothing
+        c.decideDocument(c.record(other, "CONTRATO", "2026-11-01", null), "approve").andExpect(status().isOk)
+        val period = c.validated("MES")
+        val novelties = c.query("SELECT count(*) FROM payroll_novelty") { it.getLong(1) }.single()
+        // A pending document blocks the submission, not the preparation.
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        // The deduction is salary ÷ 30 × days: 600 000 ÷ 30 = 20 000 a day.
+        assertEquals(-60_000L, c.lines(run, "CR-11")["AUSENCIA"])
+        assertEquals(-40_000L, c.lines(run, "CR-12")["AUSENCIA"], "two days of the five are inside the period")
+        assertNull(c.lines(run, "CR-13")["AUSENCIA"])
+        assertEquals(novelties, c.query("SELECT count(*) FROM payroll_novelty") { it.getLong(1) }.single(), "no novelty row is written")
+    }
+
+    // ---- UC-PRL-021 ------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun `TC-PRL-021-03 a pending change refuses the submission`() {
+        val c = Company()
+        val first = c.file("CR-14")
+        val second = c.file("CR-15")
+        val period = c.validated("MES")
+        val commission = c.propose(first, "COMISION", "2026-11-01", commission).andExpect(status().isCreated).read<String>("$.id")
+        c.propose(second, "SUELDO", "2026-12-01", """"amount":600000""").andExpect(status().isCreated) // after the period's end
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(listOf("CR-14"), c.hr.get("$runs/$run").read<List<String>>("$.pendingEmployees"))
+        c.submit(run).expectError(409, "PRL_CHANGES_PENDING").andExpect(jsonPath("$.params.employees[0]").value("CR-14"))
+        assertEquals("BORRADOR", c.hr.get("$runs/$run").read<String>("$.status"))
+        c.decider.post("/api/v1/payroll/pay-changes/$commission/approve", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isOk)
+        c.submit(run).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-021-04 a pending document refuses it`() {
+        val c = Company()
+        val file = c.file("CR-16")
+        val period = c.validated("MES")
+        val pending = c.record(file, "SUSPENSION", "2026-11-10", "2026-11-11")
+        c.record(file, "CONTRATO", "2026-12-05", null) // another month: does not block
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        c.submit(run).expectError(409, "PRL_CHANGES_PENDING").andExpect(jsonPath("$.params.employees[0]").value("CR-16"))
+        c.decideDocument(pending, "reject").andExpect(status().isOk)
+        c.submit(run).andExpect(status().isOk)
+    }
+
+    // ---- UC-PRL-049, UC-PRL-025 ------------------------------------------------------------------------------------------------
+
+    @Test
+    fun `TC-PRL-049-14 the close lowers the loans and posts the new lines, TC-PRL-025-04 the void restores them`() {
+        val c = Company()
+        val borrower = c.file("CR-17")
+        val last = c.file("CR-18")
+        c.change(borrower, "COMISION", "2026-11-01", commission)
+        c.change(borrower, "BONO_EXTRA", "2026-11-01", bonus)
+        c.change(borrower, "INCENTIVO_PRODUCTIVIDAD", "2026-11-01", productivity)
+        c.change(borrower, "CUOTA_ASOCIACION", "2026-11-01", """"amount":5000""")
+        c.change(borrower, "PRESTAMO", "2026-11-01", """"principal":1200000,"amount":50000""")
+        c.change(last, "PRESTAMO", "2026-11-01", """"principal":1200000,"amount":50000""")
+        c.owner("UPDATE payroll_loan SET balance = 1150000, version = version + 1 WHERE payroll_employee_id = '$borrower'")
+        c.owner("UPDATE payroll_loan SET balance = 30000, version = version + 1 WHERE payroll_employee_id = '$last'")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        c.approve(run)
+        val closed = c.close(run).andExpect(status().isOk)
+        assertEquals(1_100_000L, c.loan(borrower).first)
+        assertEquals(0L to "SALDADO", c.loan(last))
+        assertEquals(2, c.query("SELECT 1 FROM audit_event WHERE action = 'payroll_loan.update'") { 1 }.size)
+        val entry = closed.read<String>("$.entryId")
+        val sides =
+            c
+                .query(
+                    "SELECT a.code, sum(l.debit), sum(l.credit) FROM journal_entry_line l JOIN account a ON a.id = l.account_id " +
+                        "WHERE l.entry_id = '$entry' GROUP BY a.code",
+                ) { Triple(it.getString(1), it.getLong(2), it.getLong(3)) }
+                .associateBy { it.first }
+        assertEquals(150_000L, sides["612010102"]?.second, "PAYROLL_COMMISSIONS debit")
+        assertTrue(
+            (sides["612010107"]?.second ?: 0L) >= 50_000L,
+            "PAYROLL_INCENTIVE_BONUS holds the extra bonus and the productivity incentive",
+        )
+        assertEquals(80_000L, sides["112040101"]?.third, "EMPLOYEE_LOANS credit: both instalments (50 000 and 30 000)")
+        assertEquals(5_000L, sides["211020301"]?.third, "ASSOCIATION_FEES_PAYABLE credit")
+        assertEquals(sides.values.sumOf { it.second }, sides.values.sumOf { it.third }, "the entry nets to 0")
+        // The void restores each balance and reopens the settled loan.
+        c.act(run, "void", c.voider, """{"reason":"Error de monto"}""").andExpect(status().isOk)
+        assertEquals(1_150_000L, c.loan(borrower).first)
+        assertEquals(30_000L to "ACTIVO", c.loan(last))
+        assertEquals(4, c.query("SELECT 1 FROM audit_event WHERE action = 'payroll_loan.update'") { 1 }.size)
+    }
+
+    @Test
+    fun `TC-PRL-033-05 the salary book's per-run figures carry every line of the run and their net is the run's`() {
+        val c = Company()
+        val borrower = c.file("CR-19")
+        c.file("CR-20")
+        c.change(borrower, "COMISION", "2026-11-01", commission)
+        c.change(borrower, "BONO_EXTRA", "2026-11-01", bonus)
+        c.change(borrower, "INCENTIVO_PRODUCTIVIDAD", "2026-11-01", productivity)
+        c.change(borrower, "CUOTA_ASOCIACION", "2026-11-01", """"amount":5000""")
+        c.change(borrower, "PRESTAMO", "2026-11-01", """"principal":1200000,"amount":50000""")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        c.approve(run)
+        c.close(run).andExpect(status().isOk)
+        val book = c.hr.get("/api/v1/payroll/reports/salary-book?year=2026").andExpect(status().isOk)
+        val body = book.andReturn().response.contentAsString
+        val figures = "$.employees[?(@.employeeCode == 'CR-19')].rows[0].figures"
+        assertEquals(150_000, JsonPath.read<List<Int>>(body, "$figures.commission").single())
+        assertEquals(30_000, JsonPath.read<List<Int>>(body, "$figures.extraBonus").single())
+        assertEquals(20_000, JsonPath.read<List<Int>>(body, "$figures.productivityIncentive").single())
+        assertEquals(50_000, JsonPath.read<List<Int>>(body, "$figures.loan").single())
+        assertEquals(5_000, JsonPath.read<List<Int>>(body, "$figures.associationFee").single())
+        // The invariant: each employee's per-run gross, deductions and net are the run's own lines' (GROSS and DEDUCTIONS of the run).
+        val earnings =
+            setOf(
+                "SALARIO",
+                "AUSENCIA",
+                "RELEVO_ORDINARIO",
+                "HORAS_EXTRA",
+                "HORAS_DOBLES",
+                "VACACION",
+                "BONIFICACION",
+                "COMISION",
+                "BONO_EXTRA",
+                "INCENTIVO_PRODUCTIVIDAD",
+                "AGUINALDO_PAGO",
+                "BONO14_PAGO",
+                "APLICACION_NETEADA",
+                "AJUSTE",
+                "ANTICIPO",
+            )
+        val taken = setOf("IGSS_LABORAL", "ISR", "ANTICIPO_APLICADO", "PRESTAMO_ABONO", "CUOTA_ASOCIACION")
+        var runNet = 0L
+        listOf("CR-19", "CR-20").forEach { code ->
+            val lines = c.lines(run, code)
+            val g = lines.filterKeys { it in earnings }.values.sum()
+            val d = lines.filterKeys { it in taken }.values.sum()
+            val row = "$.employees[?(@.employeeCode == '$code')].rows[0].figures"
+            assertEquals(g, JsonPath.read<List<Number>>(body, "$row.gross").single().toLong(), "gross of $code")
+            assertEquals(d, JsonPath.read<List<Number>>(body, "$row.deductions").single().toLong(), "deductions of $code")
+            assertEquals(g - d, JsonPath.read<List<Number>>(body, "$row.net").single().toLong(), "net of $code")
+            runNet += g - d
+        }
+        assertEquals(runNet, book.read<Number>("$.totals.net").toLong(), "the book's net is the sum of the employees' lines")
+        assertEquals(
+            c.hr
+                .get("$runs/$run")
+                .read<Number>("$.net")
+                .toLong(),
+            runNet,
+            "and the run's net",
+        )
+    }
+
+    @Test
+    fun `TC-PRL-049-15 a loan moved since the preparation`() {
+        val c = Company()
+        val borrower = c.file("CR-19")
+        c.change(borrower, "PRESTAMO", "2026-11-01", """"principal":1200000,"amount":50000""")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        c.approve(run)
+        // A void of an earlier run restored the balance, or the loan was settled: here the balance fell behind the run's back.
+        c.owner("UPDATE payroll_loan SET balance = 20000, version = version + 1 WHERE payroll_employee_id = '$borrower'")
+        c.close(run).expectError(409, "PRL_DEDUCTION_CHANGED").andExpect(jsonPath("$.params.employees[0]").value("CR-19"))
+        assertEquals(20_000L, c.loan(borrower).first)
+        assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
+    }
+
+    // ---- UC-PRL-051 A2, UC-PRL-053 A1 ------------------------------------------------------------------------------------------
+
+    @Test
+    fun `TC-PRL-051-04 the date moves to the next month`() {
+        val c = Company()
+        c.file("CR-22")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        c.approve(run)
+        val late = c.file("CR-23")
+        c
+            .propose(late, "COMISION", "2026-11-16", commission)
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.effectiveFrom").value("2026-12-01"))
+    }
+
+    @Test
+    fun `TC-PRL-053-07 the date moves at approval`() {
+        val c = Company()
+        c.file("CR-20")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        val late = c.file("CR-21") // hired after the run was prepared: not one of its employees
+        val id =
+            c
+                .propose(late, "COMISION", "2026-11-01", commission)
+                .andExpect(status().isCreated)
+                .also {
+                    it.andExpect(jsonPath("$.effectiveFrom").value("2026-11-01"))
+                }.read<String>("$.id")
+        c.approve(run) // the month's run is past BORRADOR now
+        c.decider
+            .post("/api/v1/payroll/pay-changes/$id/approve", null, mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.effectiveFrom").value("2026-12-01"))
+        assertEquals(
+            "2026-12-01",
+            c.query("SELECT valid_from::text FROM payroll_pay_concept WHERE payroll_employee_id = '$late'") { it.getString(1) }.single(),
+        )
+    }
+}

@@ -133,6 +133,8 @@ class DashboardGatesApiTest : AbstractApiTest() {
                 listOf("payroll.review", "payroll.read") to listOf("PAYROLL_RUN_REVIEW"),
                 listOf("payroll.approve", "payroll.read") to listOf("PAYROLL_RUN_APPROVAL"),
                 listOf("payroll.approve", "payroll.validate") to emptyList(),
+                listOf("payroll_change.approve", "payroll.read") to listOf("PAYROLL_CHANGE_APPROVAL"),
+                listOf("payroll_change.approve") to emptyList(),
                 listOf("payroll.close", "payroll.read") to listOf("PAYROLL_RUN_TO_CLOSE"),
                 listOf("payroll.pay", "payroll.read") to listOf("PAYROLL_RUN_TO_PAY"),
                 listOf("cash.read", "cash.operate") to listOf("CASH_CLOSE_REVIEW"),

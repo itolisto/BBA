@@ -5,10 +5,10 @@ import { MatIcon } from '@angular/material/icon';
 import type { EmployeeNovelties, PayrollPeriodResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, type ComboOption, ComboboxComponent, FieldComponent, parseQuantity, quantityText } from '@bba/ui';
+import { ButtonComponent, type ComboOption, ComboboxComponent, FieldComponent, formatQuantity, parseQuantity, quantityText } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { ATTENDANCE_LIMITS, NOVELTY_KINDS, type NoveltyKind, noveltyUnit } from './attendance-rules';
+import { ATTENDANCE_LIMITS, NOVELTY_KINDS, type NoveltyKind, noveltyUnit, quantityFailure } from './attendance-rules';
 
 export interface NoveltiesDialogData {
   readonly period: PayrollPeriodResponse;
@@ -234,10 +234,14 @@ export class NoveltiesDialog {
           const control = match
             ? this.items[body[Number(match[1])].kind].controls[match[2] as 'quantity' | 'reason']
             : this.form.controls.fileId;
-          control.setErrors({ server: { key: fieldErrorKey(field.code), params: field.params } });
+          control.setErrors({
+            server: quantityFailure(field.code, field.params, formatQuantity) ?? { key: fieldErrorKey(field.code), params: field.params }
+          });
         }
         const first = failure.fieldErrors[0];
-        this.failure.set({ key: fieldErrorKey(first.code), params: first.params });
+        this.failure.set(
+          quantityFailure(first.code, first.params, formatQuantity) ?? { key: fieldErrorKey(first.code), params: first.params }
+        );
       } else {
         this.failure.set({ key: errorKey(failure.code), params: failure.params });
       }

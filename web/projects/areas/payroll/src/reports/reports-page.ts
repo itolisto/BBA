@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import type { IgssReportResponse, IsrCertificateResponse, IsrReportResponse, SalaryBookResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { type ApiError, FileDownload, errorKey, toApiError } from '@bba/core';
@@ -22,7 +23,10 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { monthChoices, monthLabel, previousMonth } from '../contributions/contributions-rules';
-import { REPORT_KINDS, type ReportKind, yearChoices } from './reports-rules';
+import { BenefitsReportComponent } from './benefits-report';
+import { EventsReportComponent } from './events-report';
+import { ProvisionsReportComponent } from './provisions-report';
+import { REPORT_KINDS, type ReportKind, isInsight, yearChoices } from './reports-rules';
 
 type Data =
   | { kind: 'SALARY_BOOK'; book: SalaryBookResponse }
@@ -46,13 +50,16 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
+    BenefitsReportComponent,
+    EventsReportComponent,
+    ProvisionsReportComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header [title]="'payroll.reports.title' | translate" [subtitle]="'payroll.reports.subtitle' | translate">
       <div actions>
-        @if (kindControl.value !== 'CERTIFICATE') {
+        @if (kindControl.value !== 'CERTIFICATE' && !insight()) {
           <bba-button
             variant="outlined"
             icon="download"
@@ -72,7 +79,7 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
         [control]="kindControl"
         [options]="kindOptions"
       />
-      @if (kindControl.value === 'SALARY_BOOK' || kindControl.value === 'CERTIFICATE') {
+      @if (!insight() && (kindControl.value === 'SALARY_BOOK' || kindControl.value === 'CERTIFICATE')) {
         <bba-select
           data-testid="report-year"
           [label]="'payroll.reports.year' | translate"
@@ -98,183 +105,197 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
       }
     </bba-filters-bar>
 
-    @switch (load().state) {
-      @case ('idle') {
-        <bba-empty-state
-          icon="description"
-          [title]="'payroll.reports.pickTitle' | translate"
-          [body]="'payroll.reports.pickBody' | translate"
-        />
+    @if (insight()) {
+      @switch (kindControl.value) {
+        @case ('PROVISIONS') {
+          <bba-provisions-report />
+        }
+        @case ('BENEFITS') {
+          <bba-benefits-report />
+        }
+        @case ('EVENTS') {
+          <bba-events-report />
+        }
       }
-      @case ('loading') {
-        <bba-spinner [label]="'payroll.reports.loading' | translate" />
-      }
-      @case ('error') {
-        <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
-      }
-      @default {
-        @let d = $any(load()).data;
-        @switch (d.kind) {
-          @case ('SALARY_BOOK') {
-            @if (d.book.employees.length === 0) {
-              <bba-empty-state
-                icon="description"
-                [title]="'payroll.reports.emptyTitle' | translate"
-                [body]="'payroll.reports.emptyBody' | translate"
-              />
-            } @else {
-              <bba-table data-testid="salary-book" [label]="'payroll.reports.kind.SALARY_BOOK' | translate">
-                <thead>
-                  <tr>
-                    <th scope="col">{{ 'payroll.reports.columns.employee' | translate }}</th>
-                    <th scope="col">{{ 'payroll.reports.columns.run' | translate }}</th>
-                    <th scope="col" class="num">{{ 'payroll.reports.columns.gross' | translate }}</th>
-                    <th scope="col" class="num">{{ 'payroll.reports.columns.igss' | translate }}</th>
-                    <th scope="col" class="num">{{ 'payroll.reports.columns.isr' | translate }}</th>
-                    <th scope="col" class="num">{{ 'payroll.reports.columns.net' | translate }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (person of d.book.employees; track person.fileId) {
-                    @for (row of person.rows; track row.runId) {
-                      <tr data-testid="salary-row" [attr.data-code]="person.employeeCode">
+    } @else {
+      @switch (load().state) {
+        @case ('idle') {
+          <bba-empty-state
+            icon="description"
+            [title]="'payroll.reports.pickTitle' | translate"
+            [body]="'payroll.reports.pickBody' | translate"
+          />
+        }
+        @case ('loading') {
+          <bba-spinner [label]="'payroll.reports.loading' | translate" />
+        }
+        @case ('error') {
+          <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+        }
+        @default {
+          @let d = $any(load()).data;
+          @switch (d.kind) {
+            @case ('SALARY_BOOK') {
+              @if (d.book.employees.length === 0) {
+                <bba-empty-state
+                  icon="description"
+                  [title]="'payroll.reports.emptyTitle' | translate"
+                  [body]="'payroll.reports.emptyBody' | translate"
+                />
+              } @else {
+                <bba-table data-testid="salary-book" [label]="'payroll.reports.kind.SALARY_BOOK' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'payroll.reports.columns.employee' | translate }}</th>
+                      <th scope="col">{{ 'payroll.reports.columns.run' | translate }}</th>
+                      <th scope="col" class="num">{{ 'payroll.reports.columns.gross' | translate }}</th>
+                      <th scope="col" class="num">{{ 'payroll.reports.columns.igss' | translate }}</th>
+                      <th scope="col" class="num">{{ 'payroll.reports.columns.isr' | translate }}</th>
+                      <th scope="col" class="num">{{ 'payroll.reports.columns.net' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (person of d.book.employees; track person.fileId) {
+                      @for (row of person.rows; track row.runId) {
+                        <tr data-testid="salary-row" [attr.data-code]="person.employeeCode">
+                          <td>
+                            <span class="mono">{{ person.employeeCode }}</span> {{ person.name }}
+                          </td>
+                          <td class="cell-nowrap">{{ row.runNumber }} · {{ date(row.periodStart) }} - {{ date(row.periodEnd) }}</td>
+                          <td class="num">{{ money(row.figures.gross) }}</td>
+                          <td class="num">{{ money(row.figures.igss) }}</td>
+                          <td class="num">{{ money(row.figures.isr) }}</td>
+                          <td class="num">{{ money(row.figures.net) }}</td>
+                        </tr>
+                      }
+                    }
+                    <tr class="total" data-testid="salary-total">
+                      <th scope="row" colspan="2">{{ 'payroll.reports.total' | translate }}</th>
+                      <td class="num">{{ money(d.book.totals.gross) }}</td>
+                      <td class="num">{{ money(d.book.totals.igss) }}</td>
+                      <td class="num">{{ money(d.book.totals.isr) }}</td>
+                      <td class="num">{{ money(d.book.totals.net) }}</td>
+                    </tr>
+                  </tbody>
+                </bba-table>
+              }
+            }
+            @case ('IGSS') {
+              @if (d.igss.rows.length === 0) {
+                <bba-empty-state
+                  icon="description"
+                  [title]="'payroll.reports.emptyTitle' | translate"
+                  [body]="'payroll.reports.emptyBody' | translate"
+                />
+              } @else {
+                <bba-table data-testid="igss-report" [label]="'payroll.reports.kind.IGSS' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'payroll.reports.columns.employee' | translate }}</th>
+                      <th scope="col" class="hide-sm">{{ 'payroll.reports.columns.igssNumber' | translate }}</th>
+                      <th scope="col" class="num">{{ 'payroll.reports.columns.base' | translate }}</th>
+                      <th scope="col" class="num">{{ 'payroll.reports.columns.worker' | translate }}</th>
+                      <th scope="col" class="num">{{ 'payroll.reports.columns.employer' | translate }}</th>
+                      <th scope="col" class="num">{{ 'payroll.reports.columns.intecap' | translate }}</th>
+                      <th scope="col" class="num">{{ 'payroll.reports.columns.irtra' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of d.igss.rows; track row.fileId) {
+                      <tr data-testid="igss-row" [attr.data-code]="row.employeeCode">
                         <td>
-                          <span class="mono">{{ person.employeeCode }}</span> {{ person.name }}
+                          <span class="mono">{{ row.employeeCode }}</span> {{ row.name }}
                         </td>
-                        <td class="cell-nowrap">{{ row.runNumber }} · {{ date(row.periodStart) }} - {{ date(row.periodEnd) }}</td>
-                        <td class="num">{{ money(row.figures.gross) }}</td>
-                        <td class="num">{{ money(row.figures.igss) }}</td>
-                        <td class="num">{{ money(row.figures.isr) }}</td>
-                        <td class="num">{{ money(row.figures.net) }}</td>
+                        <td class="hide-sm">{{ row.igssNumber }}</td>
+                        <td class="num">{{ money(row.base) }}</td>
+                        <td class="num">{{ money(row.worker) }}</td>
+                        <td class="num">{{ money(row.employer) }}</td>
+                        <td class="num">{{ money(row.intecap) }}</td>
+                        <td class="num">{{ money(row.irtra) }}</td>
                       </tr>
                     }
-                  }
-                  <tr class="total" data-testid="salary-total">
-                    <th scope="row" colspan="2">{{ 'payroll.reports.total' | translate }}</th>
-                    <td class="num">{{ money(d.book.totals.gross) }}</td>
-                    <td class="num">{{ money(d.book.totals.igss) }}</td>
-                    <td class="num">{{ money(d.book.totals.isr) }}</td>
-                    <td class="num">{{ money(d.book.totals.net) }}</td>
-                  </tr>
-                </tbody>
-              </bba-table>
+                    @if (d.igss.totals; as totals) {
+                      <tr class="total" data-testid="igss-total">
+                        <th scope="row" colspan="2">{{ 'payroll.reports.total' | translate }}</th>
+                        <td class="num">{{ money(totals.base) }}</td>
+                        <td class="num">{{ money(totals.worker) }}</td>
+                        <td class="num">{{ money(totals.employer) }}</td>
+                        <td class="num">{{ money(totals.intecap) }}</td>
+                        <td class="num">{{ money(totals.irtra) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </bba-table>
+              }
             }
-          }
-          @case ('IGSS') {
-            @if (d.igss.rows.length === 0) {
-              <bba-empty-state
-                icon="description"
-                [title]="'payroll.reports.emptyTitle' | translate"
-                [body]="'payroll.reports.emptyBody' | translate"
-              />
-            } @else {
-              <bba-table data-testid="igss-report" [label]="'payroll.reports.kind.IGSS' | translate">
-                <thead>
-                  <tr>
-                    <th scope="col">{{ 'payroll.reports.columns.employee' | translate }}</th>
-                    <th scope="col" class="hide-sm">{{ 'payroll.reports.columns.igssNumber' | translate }}</th>
-                    <th scope="col" class="num">{{ 'payroll.reports.columns.base' | translate }}</th>
-                    <th scope="col" class="num">{{ 'payroll.reports.columns.worker' | translate }}</th>
-                    <th scope="col" class="num">{{ 'payroll.reports.columns.employer' | translate }}</th>
-                    <th scope="col" class="num">{{ 'payroll.reports.columns.intecap' | translate }}</th>
-                    <th scope="col" class="num">{{ 'payroll.reports.columns.irtra' | translate }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (row of d.igss.rows; track row.fileId) {
-                    <tr data-testid="igss-row" [attr.data-code]="row.employeeCode">
-                      <td>
-                        <span class="mono">{{ row.employeeCode }}</span> {{ row.name }}
-                      </td>
-                      <td class="hide-sm">{{ row.igssNumber }}</td>
-                      <td class="num">{{ money(row.base) }}</td>
-                      <td class="num">{{ money(row.worker) }}</td>
-                      <td class="num">{{ money(row.employer) }}</td>
-                      <td class="num">{{ money(row.intecap) }}</td>
-                      <td class="num">{{ money(row.irtra) }}</td>
+            @case ('ISR') {
+              @if (d.isr.rows.length === 0) {
+                <bba-empty-state
+                  icon="description"
+                  [title]="'payroll.reports.emptyTitle' | translate"
+                  [body]="'payroll.reports.emptyBody' | translate"
+                />
+              } @else {
+                <bba-table data-testid="isr-report" [label]="'payroll.reports.kind.ISR' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'payroll.reports.columns.employee' | translate }}</th>
+                      <th scope="col" class="hide-sm">{{ 'payroll.reports.columns.nit' | translate }}</th>
+                      <th scope="col" class="num">{{ 'payroll.reports.columns.isr' | translate }}</th>
                     </tr>
-                  }
-                  @if (d.igss.totals; as totals) {
-                    <tr class="total" data-testid="igss-total">
+                  </thead>
+                  <tbody>
+                    @for (row of d.isr.rows; track row.fileId) {
+                      <tr data-testid="isr-row" [attr.data-code]="row.employeeCode">
+                        <td>
+                          <span class="mono">{{ row.employeeCode }}</span> {{ row.name }}
+                        </td>
+                        <td class="hide-sm">{{ row.nit }}</td>
+                        <td class="num">{{ money(row.isr) }}</td>
+                      </tr>
+                    }
+                    <tr class="total" data-testid="isr-total">
                       <th scope="row" colspan="2">{{ 'payroll.reports.total' | translate }}</th>
-                      <td class="num">{{ money(totals.base) }}</td>
-                      <td class="num">{{ money(totals.worker) }}</td>
-                      <td class="num">{{ money(totals.employer) }}</td>
-                      <td class="num">{{ money(totals.intecap) }}</td>
-                      <td class="num">{{ money(totals.irtra) }}</td>
+                      <td class="num">{{ money(d.isr.total) }}</td>
                     </tr>
-                  }
-                </tbody>
-              </bba-table>
+                  </tbody>
+                </bba-table>
+              }
             }
-          }
-          @case ('ISR') {
-            @if (d.isr.rows.length === 0) {
-              <bba-empty-state
-                icon="description"
-                [title]="'payroll.reports.emptyTitle' | translate"
-                [body]="'payroll.reports.emptyBody' | translate"
-              />
-            } @else {
-              <bba-table data-testid="isr-report" [label]="'payroll.reports.kind.ISR' | translate">
+            @case ('CERTIFICATE') {
+              <bba-table data-testid="certificate" [label]="'payroll.reports.kind.CERTIFICATE' | translate">
                 <thead>
                   <tr>
-                    <th scope="col">{{ 'payroll.reports.columns.employee' | translate }}</th>
-                    <th scope="col" class="hide-sm">{{ 'payroll.reports.columns.nit' | translate }}</th>
+                    <th scope="col">{{ 'payroll.reports.columns.month' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.reports.columns.earnings' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.reports.columns.bonus' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.reports.columns.aguinaldo' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.reports.columns.igss' | translate }}</th>
                     <th scope="col" class="num">{{ 'payroll.reports.columns.isr' | translate }}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (row of d.isr.rows; track row.fileId) {
-                    <tr data-testid="isr-row" [attr.data-code]="row.employeeCode">
-                      <td>
-                        <span class="mono">{{ row.employeeCode }}</span> {{ row.name }}
-                      </td>
-                      <td class="hide-sm">{{ row.nit }}</td>
+                  @for (row of d.certificate.months; track row.month) {
+                    <tr data-testid="certificate-row">
+                      <td class="cell-nowrap">{{ monthText(row.month) }}</td>
+                      <td class="num">{{ money(row.earnings) }}</td>
+                      <td class="num">{{ money(row.bonus) }}</td>
+                      <td class="num">{{ money(row.aguinaldoBono14) }}</td>
+                      <td class="num">{{ money(row.igss) }}</td>
                       <td class="num">{{ money(row.isr) }}</td>
                     </tr>
                   }
-                  <tr class="total" data-testid="isr-total">
-                    <th scope="row" colspan="2">{{ 'payroll.reports.total' | translate }}</th>
-                    <td class="num">{{ money(d.isr.total) }}</td>
+                  <tr class="total" data-testid="certificate-total">
+                    <th scope="row">{{ 'payroll.reports.total' | translate }}</th>
+                    <td class="num">{{ money(d.certificate.totals.earnings) }}</td>
+                    <td class="num">{{ money(d.certificate.totals.bonus) }}</td>
+                    <td class="num">{{ money(d.certificate.totals.aguinaldoBono14) }}</td>
+                    <td class="num">{{ money(d.certificate.totals.igss) }}</td>
+                    <td class="num">{{ money(d.certificate.totals.isr) }}</td>
                   </tr>
                 </tbody>
               </bba-table>
             }
-          }
-          @case ('CERTIFICATE') {
-            <bba-table data-testid="certificate" [label]="'payroll.reports.kind.CERTIFICATE' | translate">
-              <thead>
-                <tr>
-                  <th scope="col">{{ 'payroll.reports.columns.month' | translate }}</th>
-                  <th scope="col" class="num">{{ 'payroll.reports.columns.earnings' | translate }}</th>
-                  <th scope="col" class="num">{{ 'payroll.reports.columns.bonus' | translate }}</th>
-                  <th scope="col" class="num">{{ 'payroll.reports.columns.aguinaldo' | translate }}</th>
-                  <th scope="col" class="num">{{ 'payroll.reports.columns.igss' | translate }}</th>
-                  <th scope="col" class="num">{{ 'payroll.reports.columns.isr' | translate }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of d.certificate.months; track row.month) {
-                  <tr data-testid="certificate-row">
-                    <td class="cell-nowrap">{{ monthText(row.month) }}</td>
-                    <td class="num">{{ money(row.earnings) }}</td>
-                    <td class="num">{{ money(row.bonus) }}</td>
-                    <td class="num">{{ money(row.aguinaldoBono14) }}</td>
-                    <td class="num">{{ money(row.igss) }}</td>
-                    <td class="num">{{ money(row.isr) }}</td>
-                  </tr>
-                }
-                <tr class="total" data-testid="certificate-total">
-                  <th scope="row">{{ 'payroll.reports.total' | translate }}</th>
-                  <td class="num">{{ money(d.certificate.totals.earnings) }}</td>
-                  <td class="num">{{ money(d.certificate.totals.bonus) }}</td>
-                  <td class="num">{{ money(d.certificate.totals.aguinaldoBono14) }}</td>
-                  <td class="num">{{ money(d.certificate.totals.igss) }}</td>
-                  <td class="num">{{ money(d.certificate.totals.isr) }}</td>
-                </tr>
-              </tbody>
-            </bba-table>
           }
         }
       }
@@ -307,6 +328,8 @@ export class PayrollReportsPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   protected readonly load = signal<Load>({ state: 'idle' });
   protected readonly downloading = signal(false);
@@ -325,11 +348,24 @@ export class PayrollReportsPage implements OnInit {
   protected readonly yearOptions: SelectOption[] = yearChoices(this.today).map((year) => ({ value: year, label: year }));
   protected readonly monthOptions: SelectOption[] = monthChoices(this.today).map((month) => ({ value: month, label: monthLabel(month) }));
 
+  /** The three reports of T-PRL P4 have components of their own: the page shows them and keeps its own filters out. */
+  protected insight(): boolean {
+    return isInsight(this.kindControl.value);
+  }
+
   ngOnInit(): void {
+    // `?informe=` opens a report (a link to the provisions, the balances or the event log).
+    const wanted = this.route.snapshot.queryParamMap.get('informe');
+    if (wanted && (REPORT_KINDS as readonly string[]).includes(wanted))
+      this.kindControl.setValue(wanted as ReportKind, { emitEvent: false });
+    this.kindControl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((kind) => {
+      void this.router.navigate([], { queryParams: { informe: kind }, replaceUrl: true });
+    });
     for (const control of [this.kindControl, this.yearControl, this.monthControl, this.employeeControl]) {
       control.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.fetch());
     }
     void this.loadEmployees();
+    if (this.kindControl.value && !isInsight(this.kindControl.value)) void this.fetch();
   }
 
   protected reload(): void {
@@ -349,7 +385,7 @@ export class PayrollReportsPage implements OnInit {
     const kind = this.kindControl.value;
     const year = Number(this.yearControl.value);
     const month = this.monthControl.value;
-    if (!kind) {
+    if (!kind || isInsight(kind)) {
       this.load.set({ state: 'idle' });
       return;
     }
@@ -370,13 +406,18 @@ export class PayrollReportsPage implements OnInit {
         case 'ISR':
           data = { kind, isr: await firstValueFrom(this.api.getPayrollIsr({ query: { month: month as string } })) };
           break;
-        default:
+        case 'CERTIFICATE':
           data = {
             kind,
             certificate: await firstValueFrom(
               this.api.getPayrollIsrCertificate({ query: { employeeId: this.employeeControl.value as string, year } })
             )
           };
+          break;
+        default:
+          // The reports of T-PRL P4 load themselves.
+          this.load.set({ state: 'idle' });
+          return;
       }
       this.load.set({ state: 'ready', data });
     } catch (error) {
@@ -387,7 +428,7 @@ export class PayrollReportsPage implements OnInit {
   /** The CSV of the report on screen: the same `GET` with `Accept: text/csv`. */
   protected async download(): Promise<void> {
     const kind = this.kindControl.value;
-    if (!kind) return;
+    if (!kind || isInsight(kind)) return;
     const year = this.yearControl.value as string;
     const month = this.monthControl.value as string;
     const target: { path: string; query: Record<string, string>; name: string } =

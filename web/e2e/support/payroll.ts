@@ -11,6 +11,7 @@ export interface LabourFileJson {
   status: 'ACTIVO' | 'BAJA';
   paymentMethod: 'TRANSFERENCIA' | 'CHEQUE';
   salaryInForce: number | null;
+  hireDate?: string;
   version: number;
 }
 
@@ -66,7 +67,8 @@ export async function openFile(
   code: string,
   hireDate = '2026-06-01',
   frequency: 'MENSUAL' | 'MENSUAL_ANTICIPO' = 'MENSUAL',
-  monthlySalary = 450000
+  monthlySalary = 450000,
+  salaryFrom?: string
 ): Promise<LabourFileJson> {
   const answer = await page.request.post('/api/v1/payroll/employees', {
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
@@ -82,7 +84,9 @@ export async function openFile(
       restWeekday: 7,
       branchId: await branch0101(page),
       ...(await filePair(page)),
-      monthlySalary
+      monthlySalary,
+      // The minimum wages are seeded from 2026-01-01: a file hired earlier says from when its salary runs (UC-PRL-003).
+      ...(salaryFrom ? { salaryFrom } : {})
     }
   });
   if (answer.status() !== 201) throw new Error(`file answered ${answer.status()}: ${await answer.text()}`);
@@ -98,17 +102,22 @@ export async function labourFile(page: Page, id: string): Promise<LabourFileJson
  * the employee partner it registered deactivated by the finance manager (`employee.block`; employees are never deleted either).
  */
 export async function retire(browser: Browser, hr: Page, fileId: string | null, employeeId: string | null): Promise<void> {
-  if (fileId) {
-    const file = await labourFile(hr, fileId);
-    if (file.status === 'ACTIVO')
-      await hr.request.post(`/api/v1/payroll/employees/${fileId}/termination`, {
-        headers: await headers(hr, { 'If-Match': `"${file.version}"` }),
-        data: { terminationDate: '2026-12-01', reason: 'Prueba e2e' }
-      });
-  }
-  if (!employeeId) return;
+  if (!fileId && !employeeId) return;
   const finance = await personPage(browser, USERS.finance);
   try {
+    if (fileId) {
+      // T-PRL P3: a change or a document left pending is rejected by the finance manager, who holds `payroll_change.approve`.
+      await resolvePending(finance, fileId);
+      const file = await labourFile(hr, fileId);
+      if (file.status === 'ACTIVO')
+        await hr.request.post(`/api/v1/payroll/employees/${fileId}/termination`, {
+          headers: await headers(hr, { 'If-Match': `"${file.version}"` }),
+          // A file hired before the other specs' employees (2026-06-01) leaves in February, before every month a spec runs a payroll
+          // for (March to November); the others leave on 1 December.
+          data: { terminationDate: (file.hireDate ?? '9999') < '2026-06-01' ? '2026-02-01' : '2026-12-01', reason: 'Prueba e2e' }
+        });
+    }
+    if (!employeeId) return;
     const employee = (await (await finance.request.get(`/api/v1/employees/${employeeId}`)).json()) as { version: number; status: string };
     if (employee.status === 'ACTIVO')
       await finance.request.post(`/api/v1/employees/${employeeId}/status`, {
@@ -234,14 +243,91 @@ export async function openedPeriod(hr: Page, month: string, kind: 'MES' | 'Q1' |
   return ((await opened.json()) as { id: string }).id;
 }
 
-/** A new salary of a labour file from [validFrom], as human resources (UC-PRL-007). */
-export async function addSalary(hr: Page, fileId: string, validFrom: string, monthlySalary: number): Promise<void> {
-  const file = await labourFile(hr, fileId);
-  const answer = await hr.request.post(`/api/v1/payroll/employees/${fileId}/salaries`, {
-    headers: await headers(hr, { 'If-Match': `"${file.version}"` }),
-    data: { validFrom, monthlySalary, reason: 'Prueba e2e' }
+/** A pay change as the specs read it over the API (UC-PRL-051): the fields they assert on. */
+export interface PayChangeJson {
+  id: string;
+  kind: string;
+  amount: number;
+  effectiveFrom: string;
+  status: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+  proposedBy: string;
+  version: number;
+  rejectReason: string | null;
+}
+
+/** A staff document as the specs read it over the API (UC-PRL-056). */
+export interface StaffDocumentJson {
+  id: string;
+  kind: string;
+  status: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+  recordedBy: string;
+  version: number;
+}
+
+/** Proposes a pay change of a labour file as [page]'s user (`payroll.employee`, UC-PRL-051); answers the change. */
+export async function proposeChange(page: Page, fileId: string, data: Record<string, unknown>): Promise<PayChangeJson> {
+  const answer = await page.request.post(`/api/v1/payroll/employees/${fileId}/pay-changes`, {
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
+    data: { support: 'Prueba e2e', ...data }
   });
-  if (answer.status() !== 201) throw new Error(`salary answered ${answer.status()}: ${await answer.text()}`);
+  if (answer.status() !== 201) throw new Error(`pay change answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as PayChangeJson;
+}
+
+/** Approves a pay change as [page]'s user (`payroll_change.approve`, not its proposer, UC-PRL-053): a salary needs [salary] typed back. */
+export async function approveChange(page: Page, change: PayChangeJson, salary?: number): Promise<PayChangeJson> {
+  const answer = await page.request.post(`/api/v1/payroll/pay-changes/${change.id}/approve`, {
+    headers: await headers(page, { 'If-Match': `"${change.version}"` }),
+    ...(salary === undefined ? {} : { data: { salary } })
+  });
+  if (answer.status() !== 200) throw new Error(`approval answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as PayChangeJson;
+}
+
+/** A labour file's pay changes, newest first, as [page]'s user reads them (`payroll.read`, UC-PRL-052). */
+export async function changesOf(page: Page, fileId: string): Promise<PayChangeJson[]> {
+  const answer = await page.request.get(`/api/v1/payroll/pay-changes?employeeId=${fileId}&size=100`);
+  return ((await answer.json()) as { items: PayChangeJson[] }).items;
+}
+
+/** A labour file's staff documents, as [page]'s user reads them (`payroll.read`, UC-PRL-057). */
+export async function documentsOf(page: Page, fileId: string): Promise<StaffDocumentJson[]> {
+  const answer = await page.request.get(`/api/v1/payroll/staff-documents?employeeId=${fileId}&size=100`);
+  return ((await answer.json()) as { items: StaffDocumentJson[] }).items;
+}
+
+/** Records a staff document of a labour file as [page]'s user (`payroll.employee`, UC-PRL-056). */
+export async function recordDocument(page: Page, fileId: string, data: Record<string, unknown>): Promise<StaffDocumentJson> {
+  const answer = await page.request.post(`/api/v1/payroll/employees/${fileId}/staff-documents`, {
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
+    data
+  });
+  if (answer.status() !== 201) throw new Error(`document answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as StaffDocumentJson;
+}
+
+/**
+ * Lets nothing of a file wait for a decision: every pay change and staff document still `PENDIENTE` is rejected by [decider] (a
+ * holder of `payroll_change.approve` who did not write it), because a pending paper stops a run's submission (UC-PRL-021, E5).
+ * A refusal is let go: the paper stays for whoever proposed it (the caller then resolves it with another user).
+ */
+export async function resolvePending(decider: Page, fileId: string): Promise<void> {
+  for (const change of await changesOf(decider, fileId)) {
+    if (change.status !== 'PENDIENTE') continue;
+    await decider.request.post(`/api/v1/payroll/pay-changes/${change.id}/reject`, {
+      headers: await headers(decider, { 'If-Match': `"${change.version}"` }),
+      data: { reason: 'Prueba e2e' }
+    });
+  }
+  for (const document of await documentsOf(decider, fileId)) {
+    if (document.status !== 'PENDIENTE') continue;
+    await decider.request.post(`/api/v1/payroll/staff-documents/${document.id}/reject`, {
+      headers: await headers(decider, { 'If-Match': `"${document.version}"` }),
+      data: { reason: 'Prueba e2e' }
+    });
+  }
+  // T-PRL P4: the benefit accounts' pending papers and paid applications are let go too (`clearBenefits`).
+  await clearBenefits(decider, fileId);
 }
 
 /**
@@ -310,5 +396,132 @@ export async function undoRun(people: { hr: Page; contador: Page; finance: Page 
     await runStep(people.hr, await readRun(people.hr, id), 'discard');
   } else if (run.status === 'BORRADOR') {
     await runStep(people.hr, run, 'discard');
+  }
+}
+
+// ---- T-PRL P4: benefit accounts, openings and cash applications (UC-PRL-060..073) ---------------------------------------------------
+
+/** An opening balance as the API answers it (UC-PRL-061). */
+export interface BenefitOpeningJson {
+  id: string;
+  benefit: string;
+  cycleStart: string;
+  amount: number;
+  status: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+  recordedBy: string;
+  version: number;
+}
+
+/** A cash application as the API answers it (UC-PRL-067). */
+export interface BenefitApplicationJson {
+  id: string;
+  benefit: string;
+  amount: number;
+  status: 'PENDIENTE' | 'AUTORIZADA' | 'PAGADA' | 'RECHAZADA' | 'ANULADA';
+  proposedBy: string;
+  approvedBy: string | null;
+  version: number;
+}
+
+/** Records an opening balance as [page]'s user (`payroll.employee`, UC-PRL-061). */
+export async function recordOpening(page: Page, fileId: string, data: Record<string, unknown>): Promise<BenefitOpeningJson> {
+  const answer = await page.request.post(`/api/v1/payroll/employees/${fileId}/benefit-openings`, {
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
+    data: { days: null, reference: 'Saldo e2e', ...data }
+  });
+  if (answer.status() !== 201) throw new Error(`opening answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as BenefitOpeningJson;
+}
+
+/** Approves an opening as [page]'s user (`payroll_change.approve`, not its recorder, UC-PRL-062). */
+export async function approveOpening(page: Page, opening: BenefitOpeningJson): Promise<BenefitOpeningJson> {
+  const answer = await page.request.post(`/api/v1/payroll/benefit-openings/${opening.id}/approve`, {
+    headers: await headers(page, { 'If-Match': `"${opening.version}"` })
+  });
+  if (answer.status() !== 200) throw new Error(`opening approval answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as BenefitOpeningJson;
+}
+
+/** Requests a cash application as [page]'s user (`payroll.employee`, UC-PRL-067). */
+export async function requestApplication(page: Page, fileId: string, data: Record<string, unknown>): Promise<BenefitApplicationJson> {
+  const answer = await page.request.post(`/api/v1/payroll/employees/${fileId}/benefit-applications`, {
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
+    data: { reference: 'Solicitud e2e', ...data }
+  });
+  if (answer.status() !== 201) throw new Error(`application answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as BenefitApplicationJson;
+}
+
+/** Approves an application as [page]'s user (`payroll_change.approve`, not its requester, UC-PRL-069). */
+export async function approveApplication(page: Page, application: BenefitApplicationJson): Promise<BenefitApplicationJson> {
+  const answer = await page.request.post(`/api/v1/payroll/benefit-applications/${application.id}/approve`, {
+    headers: await headers(page, { 'If-Match': `"${application.version}"` })
+  });
+  if (answer.status() !== 200) throw new Error(`application approval answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as BenefitApplicationJson;
+}
+
+/** The applications of a file, as [page]'s user reads them (`payroll.read`, UC-PRL-068). */
+export async function applicationsOf(page: Page, fileId: string): Promise<BenefitApplicationJson[]> {
+  const answer = await page.request.get(`/api/v1/payroll/benefit-applications?employeeId=${fileId}&size=100`);
+  return ((await answer.json()) as { items: BenefitApplicationJson[] }).items;
+}
+
+/** The openings of a file, as [page]'s user reads them (`payroll.read`, UC-PRL-073). */
+export async function openingsOf(page: Page, fileId: string): Promise<BenefitOpeningJson[]> {
+  const answer = await page.request.get(`/api/v1/payroll/benefit-openings?employeeId=${fileId}&size=100`);
+  return ((await answer.json()) as { items: BenefitOpeningJson[] }).items;
+}
+
+/** Pays an authorised application by cheque as [page]'s user (`payroll.pay`, neither requester nor approver, UC-PRL-071). */
+export async function payApplication(page: Page, application: BenefitApplicationJson, date: string): Promise<BenefitApplicationJson> {
+  const banks = (await (await page.request.get('/api/v1/bank-accounts?active=true&size=200')).json()) as {
+    items: { id: string; name: string }[];
+  };
+  const bank = banks.items.find((item) => item.name.includes('BAC Monetaria quetzales'));
+  if (!bank) throw new Error('no BAC account');
+  const answer = await page.request.post(`/api/v1/payroll/benefit-applications/${application.id}/payment`, {
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
+    data: { bankAccountId: bank.id, date, method: 'CHEQUE', reference: String(Date.now()) }
+  });
+  if (answer.status() !== 201 && answer.status() !== 200) throw new Error(`payment answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as BenefitApplicationJson;
+}
+
+/** Voids a paid application as [page]'s user (`payroll.void`, not the payer, UC-PRL-072). */
+export async function voidApplication(page: Page, application: BenefitApplicationJson): Promise<BenefitApplicationJson> {
+  const answer = await page.request.post(`/api/v1/payroll/benefit-applications/${application.id}/void`, {
+    headers: await headers(page, { 'If-Match': `"${application.version}"` }),
+    data: { reason: 'Prueba e2e' }
+  });
+  if (answer.status() !== 200) throw new Error(`void answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as BenefitApplicationJson;
+}
+
+/**
+ * Lets nothing of a file's benefit accounts wait or stand: a pending application is rejected and a paid one voided by [finance]
+ * (not the people who requested and paid them in the specs), and a pending opening is rejected, so the demo's queues are as the spec
+ * found them. A refusal is let go (the paper stays for the person who wrote it).
+ */
+export async function clearBenefits(finance: Page, fileId: string): Promise<void> {
+  for (const application of await applicationsOf(finance, fileId)) {
+    if (application.status === 'PENDIENTE' || application.status === 'AUTORIZADA') {
+      await finance.request.post(`/api/v1/payroll/benefit-applications/${application.id}/reject`, {
+        headers: await headers(finance, { 'If-Match': `"${application.version}"` }),
+        data: { reason: 'Prueba e2e' }
+      });
+    } else if (application.status === 'PAGADA') {
+      await finance.request.post(`/api/v1/payroll/benefit-applications/${application.id}/void`, {
+        headers: await headers(finance, { 'If-Match': `"${application.version}"` }),
+        data: { reason: 'Prueba e2e' }
+      });
+    }
+  }
+  for (const opening of await openingsOf(finance, fileId)) {
+    if (opening.status !== 'PENDIENTE') continue;
+    await finance.request.post(`/api/v1/payroll/benefit-openings/${opening.id}/reject`, {
+      headers: await headers(finance, { 'If-Match': `"${opening.version}"` }),
+      data: { reason: 'Prueba e2e' }
+    });
   }
 }
