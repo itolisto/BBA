@@ -29,7 +29,7 @@ import {
   revisionActionsOf,
   timelineOf
 } from '../order-rules';
-import { BudgetHintComponent, type HintInput, baseOf, budgetHints, cellOf, vatRateOn } from '@bba/widgets';
+import { BudgetHintComponent, type HintInput, budgetHints, cellOf, revisedLineHint, vatRateOn } from '@bba/widgets';
 import { RevisionDialog, type RevisionDialogData } from './revision-dialog';
 
 /**
@@ -244,8 +244,9 @@ export class OrderRevisions {
   protected readonly revisions = computed(() => this.order().revisions ?? []);
   protected readonly pendingNumber = computed(() => this.order().pendingRevision ?? null);
   /**
-   * BR-REP-034 (UC-PUR-011 A2): the pending revision's lines whose amount rises get the hint of their own cell for the increase over
-   * the order's line (the lines of a revision answer their `cell`, BR-PUR-027).
+   * BR-REP-034 (UC-PUR-011 A2): the pending revision's lines whose amount rises get the hint of their own cell for their whole
+   * revised base, less what the order's posted invoices billed there (the server's, UC-REP-040 A6; the lines of a revision answer
+   * their `cell`, BR-PUR-027).
    */
   private readonly hintInput = computed<HintInput | null>(() => {
     const order = this.order();
@@ -257,8 +258,7 @@ export class OrderRevisions {
       document: { type: 'PURCHASE_ORDER', id: order.id },
       lines: pending.lines.map((line) => {
         const before = (order.lines ?? []).find((item) => item.lineNo === line.lineNo)?.amount ?? 0;
-        const rise = line.amount - before;
-        return rise > 0 ? { amount: baseOf(rise, true, rate), cell: cellOf(line.cell) } : { amount: null };
+        return revisedLineHint(before, line.amount, cellOf(line.cell), rate);
       })
     };
   });

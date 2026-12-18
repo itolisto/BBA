@@ -58,7 +58,7 @@
 |---|---|---|
 | 1 | Web | A line's product with `active` false shows "Inactivo"; on a draft, the creator must replace it before submitting (UC-PUR-005 E5) |
 
-**A2: The budget hint** (at Step 5) (BR-REP-034, ADR-0029; web, B3 stage 4): with `budget_availability.read` or `budget.read`, the web asks UC-PUR-033 for the cells of the order's lines and UC-REP-040 for each cell with an account, with the order's date month and the line's base (IVA credited out); beside the line it shows "Disponible Q…" and the state, and a notice when the line would leave the cell below zero or at or above the year's threshold. Submitting, approving and invoicing go on exactly as without it: nothing is stored on the order and nothing is refused because of a budget (R-24).
+**A2: The budget hint** (at Step 5) (BR-REP-034, ADR-0029; web, B3 stage 4): with `budget_availability.read` or `budget.read`, the web asks UC-PUR-033 for the cells of the order's lines and UC-REP-040 for each cell with an account, with the order's date month and the line's base (IVA credited out); beside the line it shows "Disponible Q…" and the state, and a notice when the line would leave the cell below zero or at or above the year's threshold. Submitting, approving and invoicing go on exactly as without it: nothing is stored on the order and nothing is refused because of a budget (R-24). For an order already invoiced in part the server takes the invoiced base off the amount (UC-REP-040 A6).
 
 #### API Endpoint
 

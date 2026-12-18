@@ -124,6 +124,22 @@ export function baseOf(amount: number, vatCredit: boolean, rate: number | null):
   return Number((BigInt(amount) * 20_000n + divisor) / (2n * divisor));
 }
 
+/**
+ * The hint line of an order's line a revision changes (BR-REP-034, UC-PUR-011 A2): a line whose amount rises asks its whole revised
+ * base in its own cell, and the server takes off what the order's posted invoices already billed there (UC-REP-040 A6), so the hint
+ * leaves what the revised line would still hold; a line that does not rise has no hint. The order's answer names no IVA regime, so
+ * the base takes the IVA out (BR-PAY-008).
+ */
+export function revisedLineHint(
+  before: number,
+  after: number | null,
+  cell: HintLine['cell'],
+  rate: number | null
+): { amount: number | null; cell?: HintLine['cell'] } {
+  if (after === null || after <= before) return { amount: null };
+  return { amount: baseOf(after, true, rate), cell };
+}
+
 /** A line's cell as one text (BR-PUR-027): its account and dimensions, "Sin asignar" for an empty one. */
 export function cellLabel(
   cell: {

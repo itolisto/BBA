@@ -347,7 +347,7 @@ test.describe('V270 T-BUD B3 The budget hint on a revision of an order', () => {
       await purchasing.goto(`/compras/ordenes/${waiting.orderId}`);
       await purchasing.getByTestId('order-revisions').getByTestId('propose-revision').click();
       const dialog = purchasing.getByRole('dialog');
-      // Line 2 is the Gasto line of Q1,500.00 on "Papelería y útiles": the hint is on the rise over it (UC-PUR-011 A2).
+      // Line 2 is the Gasto line of Q1,500.00 on "Papelería y útiles": the hint is on its whole revised base, less what posted invoices billed (UC-PUR-011 A2, UC-REP-040 A6).
       const row = dialog.locator('tr[data-line="2"]');
       await row
         .getByTestId('revision-line-price')

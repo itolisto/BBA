@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AvailabilityItem } from '@bba/api';
-import { baseOf, cellParam, draftLineParam, hintOf, periodOf, shownState, yearAsked } from './budget-hint-rules';
+import { baseOf, cellParam, draftLineParam, hintOf, periodOf, revisedLineHint, shownState, yearAsked } from './budget-hint-rules';
 
 const ID = '0193a5c2-8a00-7b10-9c01-0000000000a1';
 const OTHER = '0193a5c2-8a00-7b10-9c01-0000000000d1';
@@ -59,5 +59,13 @@ describe('budget hint rules', () => {
     expect(baseOf(11_200, true, 1200)).toBe(10_000);
     expect(baseOf(11_200, false, 1200)).toBe(11_200);
     expect(baseOf(11_200, true, null)).toBe(11_200);
+  });
+
+  it('asks the whole revised base on a line that rises, and nothing on one that does not (UC-REP-040 A6)', () => {
+    const cell = { accountId: 'a', costCenterId: null, businessLineId: null };
+    expect(revisedLineHint(150_000, 224_000, cell, 1200)).toEqual({ amount: 200_000, cell });
+    expect(revisedLineHint(150_000, 150_000, cell, 1200)).toEqual({ amount: null });
+    expect(revisedLineHint(150_000, 100_000, cell, 1200)).toEqual({ amount: null });
+    expect(revisedLineHint(150_000, null, cell, 1200)).toEqual({ amount: null });
   });
 });

@@ -868,6 +868,37 @@ class BudgetReservationApiTest : BudgetApiBase() {
         assertEquals(start, cell(), "released: the month is whole again")
     }
 
+    @Test
+    fun `TC-REP-040-09 an order's invoices come off the amount asked for its cell, once, and the void gives it back`() {
+        val c = company()
+        val expense = c.accounts.getValue(Purchases.EXPENSE)
+        BudgetSeed.approvedCells(c.tenant, 2026, mapOf(BudgetSeed.Cell(expense) to BudgetSeed.flat(1_000_000)))
+        val u = signedIn(c.tenant, "budget.read", "budget_availability.read")
+        val order = c.approvedOrder(units = 2, price = 11_200)
+        val named = listOf("documentType" to "PURCHASE_ORDER", "documentId" to order)
+
+        fun counted(
+            vararg amounts: Long,
+            extra: List<Pair<String, String>> = named,
+        ) = u.available(11, *amounts.map { cellOf(expense, it) }.toTypedArray(), extra = extra).let { r ->
+            amounts.indices.map { r.item(it).num("counted") }
+        }
+        // Nothing invoiced yet: the whole amount counts.
+        assertEquals(listOf(20_000L), counted(20_000))
+        val invoice = c.billing(order, 11_200, "2026-11-10")
+        assertEquals(10_000L, c.bases(invoice).getValue("GASTO"))
+        // 10 000 of the base is in the Real: it comes off the amount, so the cell does not count it twice.
+        assertEquals(listOf(10_000L), counted(20_000))
+        val after = u.available(11, cellOf(expense, 20_000), extra = named).item()
+        assertEquals(listOf(10_000L, 980_000L), listOf("actual", "availableAfter").map { after.num(it) })
+        assertEquals(listOf(0L), counted(4_000), "never below 0")
+        assertEquals(listOf(5_000L, 15_000L), counted(15_000, 15_000), "two asks of one cell share the invoiced base once, in order")
+        assertEquals(listOf(20_000L), counted(20_000, extra = emptyList()), "no document named: the whole amount")
+        // The void takes the invoice out of the Real: the whole amount counts again.
+        c.void(invoice)
+        assertEquals(listOf(20_000L), counted(20_000))
+    }
+
     // ---- what counts, as a rule ---------------------------------------------------------------------------------------------------
 
     private fun row(
@@ -891,6 +922,16 @@ class BudgetReservationApiTest : BudgetApiBase() {
         null,
         1,
     )
+
+    @Test
+    fun `TC-REP-040-09 netOfInvoiced, the base of a cell comes off its asks once, in order, never below zero`() {
+        val a = BudgetCell(ACCOUNT, null, null)
+        val b = BudgetCell(ACCOUNT, UUID.randomUUID(), null)
+        val net = BudgetAvailabilityService.Companion::netOfInvoiced
+        assertEquals(listOf<Long?>(30_000L, null, 0L), net(listOf(a to 40_000L, a to null, b to 0L), mapOf(a to 10_000L)))
+        assertEquals(listOf<Long?>(0L, 5_000L, 7_000L), net(listOf(a to 4_000L, a to 9_000L, b to 7_000L), mapOf(a to 8_000L)))
+        assertEquals(listOf<Long?>(5L, null, 9L), net(listOf(a to 5L, null, b to 9L), emptyMap()), "a cell out of scope takes nothing")
+    }
 
     @Test
     fun `TC-REP-041-01 and BR-REP-033 what counts, an order less the base its invoices debited to the cell, never below zero`() {

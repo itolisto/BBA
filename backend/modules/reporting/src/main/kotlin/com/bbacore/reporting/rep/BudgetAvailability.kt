@@ -92,15 +92,22 @@ internal class BudgetAvailabilityService(
                 real[cell] = (real[cell] ?: 0L) + if (creditSide) c.credit - c.debit else c.debit - c.credit
             }
         }
+        // An order's posted invoices already sit in the Real: what they billed in a cell comes off the amounts asked for that cell, once,
+        // in the order asked (BR-REP-033's own netting, UC-REP-040 A6).
+        val netted =
+            netOfInvoiced(
+                asks.map { if (outOfScope(it)) null else it.cell to it.amount },
+                if (document?.type == BudgetDocumentType.PURCHASE_ORDER && !settled) invoicedBy(document.id) else emptyMap(),
+            )
         val items =
-            asks.map { ask ->
-                if (outOfScope(ask)) return@map blank(ask)
+            asks.mapIndexed { position, ask ->
+                if (outOfScope(ask)) return@mapIndexed blank(ask)
                 val creditSide = isCredit(codes.getValue(ask.cell.accountId))
                 val authorized = byCell[ask.cell]?.amounts?.months?.get(month - 1) ?: 0L
                 val actual = real[ask.cell] ?: 0L
                 val committed = if (creditSide) 0L else held[ask.cell] ?: 0L
                 val consumed = actual + committed
-                val counted = ask.amount?.let { if (settled) 0L else it }
+                val counted = ask.amount?.let { if (settled) 0L else netted[position] }
                 val after = counted?.let { consumed + it }
                 val availableAfter = after?.let { authorized - it }
                 val usedAfter = after?.let { Threshold.basisPoints(it, authorized) }
@@ -129,6 +136,14 @@ internal class BudgetAvailabilityService(
             }
         return BudgetAvailabilityResponse(year, month, inForce.number, percent, items)
     }
+
+    /** What the order's posted, not voided invoices billed in each cell, never below 0 (BR-REP-033). */
+    private fun invoicedBy(order: UUID): Map<BudgetCell, Long> =
+        documents
+            .invoicedBase(listOf(order))[order]
+            .orEmpty()
+            .groupBy({ BudgetCell(it.accountId, it.costCenterId, it.businessLineId) }, { it.base })
+            .mapValues { (_, bases) -> bases.sum().coerceAtLeast(0L) }
 
     /** An item with no figure: a year with no version (A2) or a cell outside a narrow reader's scope (A4). */
     private fun blank(it: AvailabilityAsk) =
@@ -198,8 +213,27 @@ internal class BudgetAvailabilityService(
 
     private fun isCredit(code: String): Boolean = code.first() in '1'..'6' && budgetCreditSide(code)
 
-    private companion object {
+    internal companion object {
         const val BASIS_PER_PERCENT = 100L
+
+        /**
+         * The amounts asked, less the base [invoiced] in their cell: each cell's base comes off the amounts asked for it, in the order
+         * asked, once and never below 0 (the same sharing as [BudgetCommitments.decide]). A null entry (a cell outside the reader's
+         * scope) or a null amount takes nothing and answers null.
+         */
+        fun netOfInvoiced(
+            asked: List<Pair<BudgetCell, Long?>?>,
+            invoiced: Map<BudgetCell, Long>,
+        ): List<Long?> {
+            val left = invoiced.toMutableMap()
+            return asked.map { ask ->
+                val (cell, amount) = ask ?: return@map null
+                if (amount == null) return@map null
+                val taken = minOf(left[cell] ?: 0L, amount)
+                left[cell] = (left[cell] ?: 0L) - taken
+                amount - taken
+            }
+        }
     }
 }
 

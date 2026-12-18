@@ -95,7 +95,7 @@
 
 **A1: Only a quote reference or a price.** A revision may change prices alone, quantities alone, add lines alone, or keep every line (a new quote reference); it is approved the same way.
 
-**A2: The budget hint** (at Step 1) (BR-REP-034, ADR-0029; web, B3 stage 4): as UC-PUR-003 A3, on each line of the revision whose amount rises: the line's amount is the increase over the order's line, the month the order's date's (no hint on a line that does not rise).
+**A2: The budget hint** (at Step 1) (BR-REP-034, ADR-0029; web, B3 stage 4): as UC-PUR-003 A3, on each line of the revision whose amount rises: the line's amount is its whole revised base, the month the order's date's (no hint on a line that does not rise); the order's own reservations leave Comprometido and what the order's posted invoices already billed in the line's cell comes off the amount, so it is not counted twice (UC-REP-040 A6; user 2026-12-18).
 
 #### API Endpoint
 
