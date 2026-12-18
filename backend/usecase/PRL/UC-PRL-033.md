@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-015
 
-**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run): the yearly page (`PayrollReportService.salaryBook`, `employeeId`; TC-PRL-033-02 and -03 in `PayrollContributionApiTest`, tests written, not run). Provisional: the DPI appears only for one file; V270's "ensayo" footer is not taken.
+**Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, not run): the yearly page (`PayrollReportService.salaryBook`, `employeeId`; TC-PRL-033-02 and -03 in `PayrollContributionApiTest`, tests written, not run). Provisional: the DPI appears only for one file; V270's "ensayo" footer is not taken. Revised 2026-12-18 (T-PRL P4 point b): each per-run row also carries the commission, extra bonus, productivity incentive, netted application, advance, loan instalment, association fee and advance netted (CSV columns too), so its gross, deductions and net equal the run line's own (TC-PRL-033-05 in `PayrollConceptsRunApiTest`).
 
 #### Main Success Scenario (Basic Flow)
 

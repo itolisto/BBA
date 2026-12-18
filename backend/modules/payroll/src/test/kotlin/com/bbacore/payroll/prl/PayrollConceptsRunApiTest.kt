@@ -462,6 +462,69 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-033-05 the salary book's per-run figures carry every line of the run and their net is the run's`() {
+        val c = Company()
+        val borrower = c.file("CR-19")
+        c.file("CR-20")
+        c.change(borrower, "COMISION", "2026-11-01", commission)
+        c.change(borrower, "BONO_EXTRA", "2026-11-01", bonus)
+        c.change(borrower, "INCENTIVO_PRODUCTIVIDAD", "2026-11-01", productivity)
+        c.change(borrower, "CUOTA_ASOCIACION", "2026-11-01", """"amount":5000""")
+        c.change(borrower, "PRESTAMO", "2026-11-01", """"principal":1200000,"amount":50000""")
+        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
+        c.approve(run)
+        c.close(run).andExpect(status().isOk)
+        val book = c.hr.get("/api/v1/payroll/reports/salary-book?year=2026").andExpect(status().isOk)
+        val body = book.andReturn().response.contentAsString
+        val figures = "$.employees[?(@.employeeCode == 'CR-19')].rows[0].figures"
+        assertEquals(150_000, JsonPath.read<List<Int>>(body, "$figures.commission").single())
+        assertEquals(30_000, JsonPath.read<List<Int>>(body, "$figures.extraBonus").single())
+        assertEquals(20_000, JsonPath.read<List<Int>>(body, "$figures.incentive").single())
+        assertEquals(50_000, JsonPath.read<List<Int>>(body, "$figures.loan").single())
+        assertEquals(5_000, JsonPath.read<List<Int>>(body, "$figures.associationFee").single())
+        // The invariant: each employee's per-run gross, deductions and net are the run's own lines' (GROSS and DEDUCTIONS of the run).
+        val earnings =
+            setOf(
+                "SALARIO",
+                "AUSENCIA",
+                "RELEVO_ORDINARIO",
+                "HORAS_EXTRA",
+                "HORAS_DOBLES",
+                "VACACION",
+                "BONIFICACION",
+                "COMISION",
+                "BONO_EXTRA",
+                "INCENTIVO_PRODUCTIVIDAD",
+                "AGUINALDO_PAGO",
+                "BONO14_PAGO",
+                "APLICACION_NETEADA",
+                "AJUSTE",
+                "ANTICIPO",
+            )
+        val taken = setOf("IGSS_LABORAL", "ISR", "ANTICIPO_APLICADO", "PRESTAMO_ABONO", "CUOTA_ASOCIACION")
+        var runNet = 0L
+        listOf("CR-19", "CR-20").forEach { code ->
+            val lines = c.lines(run, code)
+            val g = lines.filterKeys { it in earnings }.values.sum()
+            val d = lines.filterKeys { it in taken }.values.sum()
+            val row = "$.employees[?(@.employeeCode == '$code')].rows[0].figures"
+            assertEquals(g, JsonPath.read<List<Number>>(body, "$row.gross").single().toLong(), "gross of $code")
+            assertEquals(d, JsonPath.read<List<Number>>(body, "$row.deductions").single().toLong(), "deductions of $code")
+            assertEquals(g - d, JsonPath.read<List<Number>>(body, "$row.net").single().toLong(), "net of $code")
+            runNet += g - d
+        }
+        assertEquals(runNet, book.read<Number>("$.totals.net").toLong(), "the book's net is the sum of the employees' lines")
+        assertEquals(
+            c.hr
+                .get("$runs/$run")
+                .read<Number>("$.net")
+                .toLong(),
+            runNet,
+            "and the run's net",
+        )
+    }
+
+    @Test
     fun `TC-PRL-049-15 a loan moved since the preparation`() {
         val c = Company()
         val borrower = c.file("CR-19")

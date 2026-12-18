@@ -21973,7 +21973,22 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "advance" : {
+            "description" : "The fortnight advance of an ANTICIPO run (ANTICIPO), an earning of that run",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "advanceApplied" : {
+            "description" : "The advance a month's settlement nets (ANTICIPO_APLICADO)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "aguinaldo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "associationFee" : {
+            "description" : "The association fee (CUOTA_ASOCIACION)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -21985,8 +22000,13 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "commission" : {
+            "description" : "The standing commission (COMISION), an earning of the run that closes the month",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "deductions" : {
-            "description" : "The IGSS and the ISR",
+            "description" : "The IGSS, the ISR, the loan, the fee and the advance netted, so that the net is the run line's own net",
             "format" : "int64",
             "type" : "integer"
           },
@@ -21994,8 +22014,13 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "extraBonus" : {
+            "description" : "The extra salary bonus (BONO_EXTRA), an earning",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "gross" : {
-            "description" : "Every earning above",
+            "description" : "Every earning above, so that it is the run line's own gross",
             "format" : "int64",
             "type" : "integer"
           },
@@ -22004,11 +22029,26 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "incentive" : {
+            "description" : "The productivity incentive (INCENTIVO_PRODUCTIVIDAD), an earning; the bonus is the `bonus` column",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "isr" : {
             "format" : "int64",
             "type" : "integer"
           },
+          "loan" : {
+            "description" : "The instalment of the employee's loan (PRESTAMO_ABONO)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "net" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "nettedApplication" : {
+            "description" : "What a benefit run nets of the employee's paid applications (APLICACION_NETEADA), negative or zero",
             "format" : "int64",
             "type" : "integer"
           },
@@ -22030,7 +22070,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "absence", "adjustment", "aguinaldo", "bono14", "bonus", "deductions", "doubleTime", "gross", "igss", "isr", "net", "overtime", "relief", "salary", "vacation" ],
+        "required" : [ "absence", "adjustment", "advance", "advanceApplied", "aguinaldo", "associationFee", "bono14", "bonus", "commission", "deductions", "doubleTime", "extraBonus", "gross", "igss", "incentive", "isr", "loan", "net", "nettedApplication", "overtime", "relief", "salary", "vacation" ],
         "type" : "object"
       },
       "PayrollPaymentRequest" : {

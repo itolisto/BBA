@@ -17,12 +17,28 @@ internal data class PayrollFigures(
     val aguinaldo: Long,
     val bono14: Long,
     val adjustment: Long,
-    @field:Schema(description = "Every earning above")
+    @field:Schema(description = "The standing commission (COMISION), an earning of the run that closes the month")
+    val commission: Long,
+    @field:Schema(description = "The extra salary bonus (BONO_EXTRA), an earning")
+    val extraBonus: Long,
+    @field:Schema(description = "The productivity incentive (INCENTIVO_PRODUCTIVIDAD), an earning; the bonus is the `bonus` column")
+    val incentive: Long,
+    @field:Schema(description = "What a benefit run nets of the employee's paid applications (APLICACION_NETEADA), negative or zero")
+    val nettedApplication: Long,
+    @field:Schema(description = "The fortnight advance of an ANTICIPO run (ANTICIPO), an earning of that run")
+    val advance: Long,
+    @field:Schema(description = "Every earning above, so that it is the run line's own gross")
     val gross: Long,
     @field:Schema(description = "The worker's IGSS")
     val igss: Long,
     val isr: Long,
-    @field:Schema(description = "The IGSS and the ISR")
+    @field:Schema(description = "The instalment of the employee's loan (PRESTAMO_ABONO)")
+    val loan: Long,
+    @field:Schema(description = "The association fee (CUOTA_ASOCIACION)")
+    val associationFee: Long,
+    @field:Schema(description = "The advance a month's settlement nets (ANTICIPO_APLICADO)")
+    val advanceApplied: Long,
+    @field:Schema(description = "The IGSS, the ISR, the loan, the fee and the advance netted, so that the net is the run line's own net")
     val deductions: Long,
     val net: Long,
 )

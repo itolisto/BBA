@@ -181,9 +181,17 @@ internal class PayrollReportService(
                     "Aguinaldo",
                     "Bono 14",
                     "Ajustes",
+                    "Comisión",
+                    "Bono extra",
+                    "Incentivo",
+                    "Aplicaciones netas",
+                    "Anticipo",
                     "Devengado",
                     "IGSS laboral",
                     "ISR",
+                    "Préstamo",
+                    "Cuota asociación",
+                    "Anticipo aplicado",
                     "Deducciones",
                     "Líquido",
                 )
@@ -616,26 +624,45 @@ internal class PayrollReportService(
         val aguinaldo = rs.getLong("f_aguinaldo")
         val bono14 = rs.getLong("f_bono14")
         val adjustment = rs.getLong("f_adjustment")
+        val commission = rs.getLong("f_commission")
+        val extraBonus = rs.getLong("f_extra_bonus")
+        val incentive = rs.getLong("f_incentive")
+        val nettedApplication = rs.getLong("f_netted")
+        val advance = rs.getLong("f_advance")
         val igss = rs.getLong("f_igss")
         val isr = rs.getLong("f_isr")
-        val gross = salary + absence + relief + overtime + double + vacation + bonus + aguinaldo + bono14 + adjustment
-        val deductions = igss + isr
+        val loan = rs.getLong("f_loan")
+        val associationFee = rs.getLong("f_fee")
+        val advanceApplied = rs.getLong("f_advance_applied")
+        // The run's own gross and deductions (`PayrollRunComputation` GROSS and DEDUCTIONS), so that the net is the line's net.
+        val gross =
+            salary + absence + relief + overtime + double + vacation + bonus + aguinaldo + bono14 + adjustment +
+                commission + extraBonus + incentive + nettedApplication + advance
+        val deductions = igss + isr + loan + associationFee + advanceApplied
         return PayrollFigures(
-            salary,
-            absence,
-            relief,
-            overtime,
-            double,
-            vacation,
-            bonus,
-            aguinaldo,
-            bono14,
-            adjustment,
-            gross,
-            igss,
-            isr,
-            deductions,
-            gross - deductions,
+            salary = salary,
+            absence = absence,
+            relief = relief,
+            overtime = overtime,
+            doubleTime = double,
+            vacation = vacation,
+            bonus = bonus,
+            aguinaldo = aguinaldo,
+            bono14 = bono14,
+            adjustment = adjustment,
+            commission = commission,
+            extraBonus = extraBonus,
+            incentive = incentive,
+            nettedApplication = nettedApplication,
+            advance = advance,
+            gross = gross,
+            igss = igss,
+            isr = isr,
+            loan = loan,
+            associationFee = associationFee,
+            advanceApplied = advanceApplied,
+            deductions = deductions,
+            net = gross - deductions,
         )
     }
 
@@ -651,9 +678,17 @@ internal class PayrollReportService(
             aguinaldo = figures.sumOf { it.aguinaldo },
             bono14 = figures.sumOf { it.bono14 },
             adjustment = figures.sumOf { it.adjustment },
+            commission = figures.sumOf { it.commission },
+            extraBonus = figures.sumOf { it.extraBonus },
+            incentive = figures.sumOf { it.incentive },
+            nettedApplication = figures.sumOf { it.nettedApplication },
+            advance = figures.sumOf { it.advance },
             gross = figures.sumOf { it.gross },
             igss = figures.sumOf { it.igss },
             isr = figures.sumOf { it.isr },
+            loan = figures.sumOf { it.loan },
+            associationFee = figures.sumOf { it.associationFee },
+            advanceApplied = figures.sumOf { it.advanceApplied },
             deductions = figures.sumOf { it.deductions },
             net = figures.sumOf { it.net },
         )
@@ -670,9 +705,17 @@ internal class PayrollReportService(
             f.aguinaldo,
             f.bono14,
             f.adjustment,
+            f.commission,
+            f.extraBonus,
+            f.incentive,
+            f.nettedApplication,
+            f.advance,
             f.gross,
             f.igss,
             f.isr,
+            f.loan,
+            f.associationFee,
+            f.advanceApplied,
             f.deductions,
             f.net,
         ).map { Csv.money(it) }.toTypedArray()
@@ -724,8 +767,16 @@ internal class PayrollReportService(
                 "aguinaldo" to "AGUINALDO_PAGO",
                 "bono14" to "BONO14_PAGO",
                 "adjustment" to "AJUSTE",
+                "commission" to "COMISION",
+                "extra_bonus" to "BONO_EXTRA",
+                "incentive" to "INCENTIVO_PRODUCTIVIDAD",
+                "netted" to "APLICACION_NETEADA",
+                "advance" to "ANTICIPO",
                 "igss" to "IGSS_LABORAL",
                 "isr" to "ISR",
+                "loan" to "PRESTAMO_ABONO",
+                "fee" to "CUOTA_ASOCIACION",
+                "advance_applied" to "ANTICIPO_APLICADO",
             ).joinToString(", ") { (name, concept) -> "coalesce(sum(l.amount) FILTER (WHERE l.concept = '$concept'), 0) AS f_$name" }
     }
 }
