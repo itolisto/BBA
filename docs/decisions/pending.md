@@ -375,6 +375,12 @@ The reviewer is not named, and every rule of payroll (slice 20) carries "the lab
 - **Blocks / if answered otherwise.** A "no" on (1), (3) or (5) closes its conflict for the Confirmed rule and removes the option; (4) revises BR-PRL-026.
 - **Links.** Conflicts #39, #40, #41; BR-PRL-002, BR-PRL-011, BR-PRL-013, BR-PRL-026; R-38, R-43, R-47; the T-PRL list's D-2. Waits on c-15, the reviewer still unnamed.
 
+### T-PRL P4: points built provisional
+- **Question.** Two points of the benefit accounts (T-PRL P4) that the build exposed: (1) an approved vacation opening for the cycle in course, recorded at go-live, already holds the days the employee earned before it, and BR-PRL-049 adds to it the 1.25 days of every full month since the hire anniversary, those same months included. Should the accrual count only the months after the opening's date? (2) Neither an approved opening (UC-PRL-061..063) nor an `AUTORIZADA` application (UC-PRL-067..070) can be undone; only a `PAGADA` application can be voided (UC-PRL-072). Should either have a cancel?
+- **Provisional, as built.** (1) as BR-PRL-049 reads (the opening's days plus the whole cycle's accrual); (2) no undo, as designed (user, 2026-12-18: keep and log).
+- **Blocks / if answered otherwise.** (1) a revision of BR-PRL-049 and of UC-PRL-014 E2 and UC-PRL-060; (2) a new use case for each cancel.
+- **Links.** BR-PRL-048, BR-PRL-049, BR-PRL-050; conflict #40; register row "T-PRL P4 merge" (2026-12-18).
+
 ### The six unverified labour-law points
 - **Question.** The labour lawyer verifies (`docs/domain/guatemala.md` "Pending", Labour): (1) whether art. 124(c) of the Código de Trabajo and AG 346-1960 cover private security agencies' guards (overtime); (2) the statutory hourly and daily divisors, and the weekly day-work limit (44 or 45 hours); (3) Bono 14 under IGSS, Decreto 78-89, and AG 417-2013; (4) IGSS: the 2026 minimum base, who is exempt from IVS, Resolución 08-SGF/2026; (5) IRTRA's scope, INTECAP's 1 %, and the work centre that sets a guard's minimum wage at a client's site; (6) the SAT form numbers for the income certificate, the declaration's deadline and Mintrab's contract-registration deadline.
 - **Provisional, as built.** Conflicts #9, #10 and #11 (decided 2026-12-02) give guards art. 124(c), overtime past 12 hours a day, and 200 % on holidays; the rest is the rules' Draft text.

@@ -411,7 +411,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Source | N-45 (user, 2026-12-13: payroll entries only, the ledger's general rule unchanged), `docs/reviews/2026-12-13-prototype-v270.md` §3C; `docs/decisions/lists/v270/T-PRL.md`, P2 |
 | Status | Draft (provisional; the accountant's flag, a-71) |
 | Enforced by | UC-PRL-017 (E11: the file's dimensions), UC-PRL-049 (the check before `Postings.post`), UC-PRL-019 (the preview by pair) (T-PRL P2, designed 2026-12-14, not built); UC-PRL-071 (E9: the debit line of a benefit payment, T-PRL P4, designed 2026-12-15, not built) |
-| Related / Conflicts | BR-JRN-001 (unchanged), BR-PRL-031, BR-JRN-016 (a store-deduction receivable credit copies its sale's dimensions: conflict #42), BR-PRL-021 |
+| Related / Conflicts | BR-JRN-001 (unchanged), BR-PRL-031, BR-PRL-021. Conflict #42 (the store-deduction receivable credits) is moot since T-AR's A3 removed those lines (2026-12-15) |
 | Last reviewed | 2026-12-15 (T-PRL P4: the payment of an application); 2026-12-14 |
 
 ### BR-PRL-042: Pay changes
