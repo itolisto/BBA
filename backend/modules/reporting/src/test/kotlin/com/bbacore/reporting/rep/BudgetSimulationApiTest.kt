@@ -356,6 +356,7 @@ class BudgetSimulationApiTest : BudgetApiBase() {
         val u = c.person("budget.prepare")
         val income = c.row("613010201", flat(1_000))
         val expense = c.row(FINANCIAL, flat(1_000))
+
         fun fixed(value: Long) = "\"adjustment\":{\"kind\":\"FIXED\",\"value\":$value}"
 
         val incomeOnly = u.simulate(body(income, fixed(100))).ok()

@@ -619,16 +619,18 @@ internal class BudgetSimulationService(
         val missing =
             scopeMissing +
                 rows.flatMapIndexed { index, row ->
-                listOfNotNull(
-                    if (row.cell.accountId !in accounts) FieldError("rows[$index].accountId", FieldErrorCode.REFERENCE_NOT_FOUND) else null,
-                    row.cell.costCenterId?.takeIf { it !in costCenters }?.let {
-                        FieldError("rows[$index].costCenterId", FieldErrorCode.REFERENCE_NOT_FOUND)
-                    },
-                    row.cell.businessLineId?.takeIf { it !in businessLines }?.let {
-                        FieldError("rows[$index].businessLineId", FieldErrorCode.REFERENCE_NOT_FOUND)
-                    },
-                )
-            }
+                    listOfNotNull(
+                        row.cell.accountId.takeIf { it !in accounts }?.let {
+                            FieldError("rows[$index].accountId", FieldErrorCode.REFERENCE_NOT_FOUND)
+                        },
+                        row.cell.costCenterId?.takeIf { it !in costCenters }?.let {
+                            FieldError("rows[$index].costCenterId", FieldErrorCode.REFERENCE_NOT_FOUND)
+                        },
+                        row.cell.businessLineId?.takeIf { it !in businessLines }?.let {
+                            FieldError("rows[$index].businessLineId", FieldErrorCode.REFERENCE_NOT_FOUND)
+                        },
+                    )
+                }
         if (missing.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = missing)
 
         // E7 (BR-REP-030): a holder of budget.prepare is never refused; a line manager names only the lines they manage.
