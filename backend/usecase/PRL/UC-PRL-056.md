@@ -17,6 +17,8 @@
 
 **Rules:** BR-PRL-047, BR-PRL-005, BR-PRL-019
 
+**Revision (V338 HR-3 stage B, 2026-12-19):** a `SUSPENSION` is no longer recorded here: V338 registers it with the run (BR-PRL-047, revised), so the body's `kind` `SUSPENSION` answers `400 VALIDATION_FAILED` with `NOT_ALLOWED_VALUE` (the allowed kinds listed in `params.allowed`) and the database guard refuses an insert of that kind. Rows that already hold it stay readable. HR-1 builds the suspension's own recording (UC-PRL-056 as revised there).
+
 **Prototype:** V270's staff documents (the register's N-40): ours keeps the days and drops the typed cut (R-37).
 
 **Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/document-dialog.ts`; e2e TC-PRL-056-06). `StaffDocumentController.record`, `StaffDocumentService.record`; `PayChangeApiTest` TC-PRL-056-01 to -05. A `CONTRATO` with no `dateTo` is stored with `date_to` = `date_from` and `days` 1 000 (the table needs both). The database also refuses an overlapping live absence of the same file (guard added to the migration).

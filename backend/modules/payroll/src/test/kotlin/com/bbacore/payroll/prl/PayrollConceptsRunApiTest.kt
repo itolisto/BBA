@@ -375,9 +375,9 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         val inside = c.file("CR-11", salary = 600_000)
         val straddling = c.file("CR-12", salary = 600_000)
         val other = c.file("CR-13", salary = 600_000)
-        c.decideDocument(c.record(inside, "SUSPENSION", "2026-11-10", "2026-11-12"), "approve").andExpect(status().isOk)
+        c.decideDocument(c.record(inside, "AUSENCIA_SIN_GOCE", "2026-11-10", "2026-11-12"), "approve").andExpect(status().isOk)
         c.decideDocument(c.record(straddling, "AUSENCIA_SIN_GOCE", "2026-11-29", "2026-12-03"), "approve").andExpect(status().isOk)
-        c.record(other, "SUSPENSION", "2026-11-20", "2026-11-21") // pending: adds nothing
+        c.record(other, "AUSENCIA_SIN_GOCE", "2026-11-20", "2026-11-21") // pending: adds nothing
         c.decideDocument(c.record(other, "CONTRATO", "2026-11-01", null), "approve").andExpect(status().isOk)
         val period = c.validated("MES")
         val novelties = c.query("SELECT count(*) FROM payroll_novelty") { it.getLong(1) }.single()
@@ -413,7 +413,7 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         val c = Company()
         val file = c.file("CR-16")
         val period = c.validated("MES")
-        val pending = c.record(file, "SUSPENSION", "2026-11-10", "2026-11-11")
+        val pending = c.record(file, "AUSENCIA_SIN_GOCE", "2026-11-10", "2026-11-11")
         c.record(file, "CONTRATO", "2026-12-05", null) // another month: does not block
         val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
         c.submit(run).expectError(409, "PRL_CHANGES_PENDING").andExpect(jsonPath("$.params.employees[0]").value("CR-16"))

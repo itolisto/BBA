@@ -15,22 +15,24 @@
 
 A field the kind does not take is refused. The effective date is the 1st or the 16th of a month (BR-PRL-042): when a live run of the file's frequency whose period lies in that month is already past `BORRADOR`, the change takes effect on the 1st of the first later month whose live runs are all still `BORRADOR` (or that has none), and the answer's `effectiveFrom` is the date applied (A2). The employee has at most one `PENDIENTE` change; the previous value is paid until the change is approved; a change is not withdrawn (ADR-0017 amendment 20). In one transaction: the file locked, a `PAYROLL_CHANGE` round of one step opened with its `SUBMIT` step, the change inserted `PENDIENTE` with the round, the audit event. The file itself is not changed, so its version stays.
 
+**Revision, V338 HR-3 stage B (2026-12-19; BR-PRL-042, BR-PRL-078, V338:Q6):** the body takes `draft` (default `false`). With `draft: true` the change is saved as a `BORRADOR` with no round and no effect: the file is `ACTIVO`, the date is the 1st or the 16th and not before the hire, and the shape of the kind is valid; the other checks of the proposal (the date's resolution, the minimum wage, the loan's instalment and uniqueness, a date already taken) wait until the draft is sent (UC-PRL-121). A change is no longer "never withdrawn": its proposer may discard a draft (UC-PRL-122), Gerencia may return a pending change (UC-PRL-120) or close it "No autorizada" (UC-PRL-054), and the proposer corrects a returned change or completes a draft (UC-PRL-121). The employee has at most one open change, counting a draft, a pending change and a returned one (E4). The change records the value in force before its date that the proposer saw (`previous_amount`: the salary, or the concept of the kind; none for a loan or the opt-in), which the approval checks again (UC-PRL-053 E10).
+
 | Field | Value |
 |---|---|
 | Primary Actor | Human resources (`payroll.employee`) |
 | Trigger | "Proponer cambio" on the file's tab "Cambios de pago" |
 
-**Preconditions:** Permission `payroll.employee`; an `ACTIVO` file with no pending change.
+**Preconditions:** Permission `payroll.employee`; an `ACTIVO` file with no open change (a draft, a pending or a returned one).
 
 **Postconditions (Success):** A `payroll_pay_change` `PENDIENTE` with its `OPEN` round; an `audit_event` `payroll_pay_change.propose` with the kind, the amount and the date (no salary in the log's text beyond what `payroll.read` already sees).
 
-**Entities:** `payroll_pay_change` (new, T-PRL P3): `payroll_employee_id`, `kind`, `amount`, `principal`, `opt_in`, `effective_from` (a check: the 1st or the 16th), `support`, `agreement`, `indicator`, `status`, `round_id`, `proposed_by`, `resolved_by`, `resolved_at`, `reject_reason`; at most one `PENDIENTE` per employee; a guard ties `PENDIENTE` to an `OPEN` `PAYROLL_CHANGE` round and `APROBADO` to that round `APPROVED`.
+**Entities:** `payroll_pay_change` (new, T-PRL P3; V338 HR-3 stage B adds `revision`, `previous_amount`, `decision_note` and the statuses `BORRADOR`, `DEVUELTA`, `DESCARTADA`): `payroll_employee_id`, `kind`, `amount`, `principal`, `opt_in`, `effective_from` (a check: the 1st or the 16th), `support`, `agreement`, `indicator`, `status`, `round_id`, `proposed_by`, `resolved_by`, `resolved_at`, `reject_reason`; at most one open (`BORRADOR`, `PENDIENTE`, `DEVUELTA`) per employee; a guard ties `PENDIENTE` to an `OPEN` `PAYROLL_CHANGE` round and `APROBADO` to that round `APPROVED`.
 
-**Rules:** BR-PRL-042, BR-PRL-043, BR-PRL-045, BR-PRL-046, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-PRL-019, BR-APR-001
+**Rules:** BR-PRL-042, BR-PRL-043, BR-PRL-045, BR-PRL-046, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-PRL-019, BR-APR-001, BR-PRL-078
 
 **Prototype:** V270's pay changes with one pending per employee (L33672): ours takes the V270 kinds that the register approves (N-37, N-38, R-38, R-43); V270's overtime hours as a change (L33677) stay novedades (UC-PRL-014) and its sample floor of Q4,500 (L33681) is not taken, BR-PRL-017's minimum applies.
 
-**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/change-dialog.ts` from the tab or "Cambiar sueldo"; e2e TC-PRL-051-09 in `payroll.files.spec.ts`). `PayChangeController.propose`, `PayChangeService.propose`; `PayChangeApiTest` TC-PRL-051-01, -02, -03, -05, -06, -07, -08; TC-PRL-051-04 in `PayrollConceptsRunApiTest`. The ledger roles and the approval plan `PayrollChangeApprovalPlans` (`PAYROLL_CHANGE`) with it. A second change of the same concept and date answers `PRL_CHANGE_DATE_INVALID` with `reason` `CONCEPT_DATE_TAKEN` (a choice of the code stage).
+**Implementation Status:** Revised, backend implemented 2026-12-19 (V338 HR-3 stage B: the draft, the open change counting drafts and returned ones, `previous_amount`; web pending): `PayChangeService.propose`; `PayChangeApiTest` TC-PRL-051-10 to -14. As built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/change-dialog.ts` from the tab or "Cambiar sueldo"; e2e TC-PRL-051-09 in `payroll.files.spec.ts`). `PayChangeController.propose`, `PayChangeService.propose`; `PayChangeApiTest` TC-PRL-051-01, -02, -03, -05, -06, -07, -08; TC-PRL-051-04 in `PayrollConceptsRunApiTest`. The ledger roles and the approval plan `PayrollChangeApprovalPlans` (`PAYROLL_CHANGE`) with it. A second change of the same concept and date answers `PRL_CHANGE_DATE_INVALID` with `reason` `CONCEPT_DATE_TAKEN` (a choice of the code stage).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -63,11 +65,11 @@ A field the kind does not take is refused. The effective date is the 1st or the 
 |---|---|---|
 | 1 | System | `409`, `params.status` `BAJA` |
 
-**E4: A change is pending** (at Step 2) `PRL_CHANGE_PENDING` (BR-PRL-042)
+**E4: A change is open** (at Step 2) `PRL_CHANGE_PENDING` (BR-PRL-042)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The employee has a `PENDIENTE` change: `409`, `params.change` (its id). The previous value stays in force; the proposer waits for its approval or rejection |
+| 1 | System | The employee has an open change, `BORRADOR`, `PENDIENTE` or `DEVUELTA` (V338 HR-3 stage B): `409`, `params.change` (its id). The previous value stays in force; the proposer completes, corrects or discards that change, or waits for its decision |
 
 **E5: A date that is not valid** (at Step 3) `PRL_CHANGE_DATE_INVALID` (BR-PRL-042)
 
@@ -115,6 +117,8 @@ A field the kind does not take is refused. The effective date is the 1st or the 
 { "kind": "COMISION", "amount": 150000, "effectiveFrom": "2027-02-01", "support": "Acuerdo de comisión del contrato de ventas" }
 ```
 
+With `"draft": true` the answer is `201` with `status` `BORRADOR` and `roundId` null.
+
 ```json
 { "kind": "PRESTAMO", "principal": 1200000, "amount": 100000, "effectiveFrom": "2027-02-16", "support": "Autorización escrita firmada, ref. AUT-0042" }
 ```
@@ -123,10 +127,10 @@ A field the kind does not take is refused. The effective date is the 1st or the 
 { "id": "0193…", "employeeId": "0193…", "kind": "COMISION", "amount": 150000, "principal": null, "optIn": null,
   "effectiveFrom": "2027-02-01", "support": "Acuerdo de comisión del contrato de ventas", "agreement": null, "indicator": null,
   "status": "PENDIENTE", "roundId": "0193…", "proposedBy": "0193…", "proposedAt": "2027-01-20T15:00:00Z",
-  "resolvedBy": null, "resolvedAt": null, "rejectReason": null, "version": 1 }
+  "resolvedBy": null, "resolvedAt": null, "rejectReason": null, "previousAmount": null, "revision": 1, "decisionNote": null, "version": 1 }
 ```
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `PRL_EMPLOYEE_NOT_ACTIVE` (409), `PRL_CHANGE_PENDING` (409), `PRL_CHANGE_DATE_INVALID` (422), `PRL_SALARY_BELOW_MINIMUM` (422), `PRL_LEGAL_PARAMETER_MISSING` (422), `PRL_LOAN_INSTALMENT_INVALID` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `PRL_EMPLOYEE_NOT_ACTIVE` (409), `PRL_CHANGE_PENDING` (409, any open change), `PRL_CHANGE_DATE_INVALID` (422), `PRL_SALARY_BELOW_MINIMUM` (422), `PRL_LEGAL_PARAMETER_MISSING` (422), `PRL_LOAN_INSTALMENT_INVALID` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
 
 #### Test Cases
 
@@ -141,5 +145,10 @@ A field the kind does not take is refused. The effective date is the 1st or the 
 | TC-PRL-051-07 | The kind's fields | none | A productivity incentive with no `agreement`; a commission with `principal`; a concept at 0 with none in force; an unknown kind; a `support` of 2 characters | `400` each | `fieldErrors`: `REQUIRED`, `UNKNOWN_FIELD`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `TOO_SHORT` | api |
 | TC-PRL-051-08 | Ended file, no permission, another tenant, replay | A `BAJA` file; a user with `payroll.read` only; a file of company B; the same key twice, then with another body | Propose each | `409`, `403`, `404`; the replay `201` with the same change; `422` | `PRL_EMPLOYEE_NOT_ACTIVE`; `params.permission` `payroll.employee`; one change for the key | api |
 | TC-PRL-051-09 | On screen | Human resources signed in; a demo file | "Cambios de pago", "Proponer cambio", a commission, "Enviar" | The change in the tab as "Pendiente"; the previous value still shown | | e2e |
+| TC-PRL-051-10 | Save a draft | An active file with its opening salary | Propose a raise with `draft` true | `201` | `BORRADOR`, `roundId` null, `revision` 1, `previousAmount` the salary in force; no round of the subject; no salary row; `audit_event` `payroll_pay_change.draft`; the owner role inserting `BORRADOR` with a round, or `PENDIENTE` with none, is refused by the guard | api |
+| TC-PRL-051-11 | One open change counting drafts and returned ones | A file with a draft; then with a returned change; then with an approved, a closed and a discarded one | Propose another each time | `409`, `409`, `201` ×3 | `PRL_CHANGE_PENDING` with `params.change` of the draft and of the returned change; the database refuses a second open row written by the owner role (`payroll_pay_change_open_uq`) | api |
+| TC-PRL-051-12 | The value seen is kept | A file with a salary and a commission in force | Propose a raise; a commission change; a first bonus; a loan; the opt-in | `201` ×5 | `previous_amount` is the salary, the commission, null, null, null; the check refuses a negative value, and a value on a loan, written by the owner role | api |
+| TC-PRL-051-13 | A draft takes the day checks only | A file hired 2027-01-10 | A draft with `effectiveFrom` 2027-02-05; a draft below the minimum wage; a draft before the hire | `422`, `201`, `422` | `PRL_CHANGE_DATE_INVALID` (`NOT_FIRST_OR_SIXTEENTH`, `BEFORE_HIRE`); the below-minimum draft is saved and refused at the send (TC-PRL-121-05) | api |
+| TC-PRL-051-14 | Drafts and returned changes do not block a run | A file with a draft pay change; a file with a returned one; a file with a pending one, each effective before the period's end | Submit the period's run | `409` | Only the file with the `PENDIENTE` change is named by `PRL_CHANGES_PENDING` (BR-PRL-042 stays: pending means `PENDIENTE` only) | api |
 
 ---

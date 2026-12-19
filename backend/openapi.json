@@ -22102,6 +22102,16 @@
         "required" : [ "reason" ],
         "type" : "object"
       },
+      "NoteRequest" : {
+        "properties" : {
+          "note" : {
+            "description" : "3 to 300 characters, one line; refused when it says nothing (BR-PRL-079)",
+            "type" : "string"
+          }
+        },
+        "required" : [ "note" ],
+        "type" : "object"
+      },
       "NoteRoundRef" : {
         "description" : "How the approval stands: who requested, who decided, and a rejection's reason",
         "properties" : {
@@ -23258,12 +23268,15 @@
       },
       "PayChangeApproval" : {
         "properties" : {
+          "note" : {
+            "description" : "Optional comment, 1 to 300 characters, one line",
+            "type" : [ "string", "null" ]
+          },
           "salary" : {
             "format" : "int64",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           }
         },
-        "required" : [ "salary" ],
         "type" : "object"
       },
       "PayChangeListResponse" : {
@@ -23291,6 +23304,10 @@
             "description" : "Cents a month; the monthly salary of a SUELDO, the instalment of a PRESTAMO; absent for COTIZACION_INCENTIVO",
             "format" : "int64",
             "type" : [ "integer", "null" ]
+          },
+          "draft" : {
+            "description" : "V338 HR-3: true saves a draft (no round, no effect); default false",
+            "type" : [ "boolean", "null" ]
           },
           "effectiveFrom" : {
             "description" : "ISO date; the 1st or the 16th of a month",
@@ -23330,6 +23347,10 @@
           "amount" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "decisionNote" : {
+            "description" : "The approver's optional comment (`APROBADO` only)",
+            "type" : [ "string", "null" ]
           },
           "effectiveFrom" : {
             "description" : "The date applied: the date asked for, or the 1st of a later month when a run had passed BORRADOR",
@@ -23375,6 +23396,7 @@
             "type" : "string"
           },
           "rejectReason" : {
+            "description" : "The note that returned (`DEVUELTA`) or closed (`RECHAZADO`) the change",
             "type" : [ "string", "null" ]
           },
           "resolvedAt" : {
@@ -23385,12 +23407,18 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "revision" : {
+            "description" : "1, and one more each time a draft is sent or a returned change is corrected and sent",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "roundId" : {
+            "description" : "The current round; null while a draft and once discarded",
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "status" : {
-            "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO" ],
+            "enum" : [ "BORRADOR", "PENDIENTE", "DEVUELTA", "APROBADO", "RECHAZADO", "DESCARTADA" ],
             "type" : "string"
           },
           "support" : {
@@ -23401,7 +23429,48 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "effectiveFrom", "employee", "employeeId", "id", "kind", "proposedAt", "proposedBy", "roundId", "status", "support", "version" ],
+        "required" : [ "amount", "effectiveFrom", "employee", "employeeId", "id", "kind", "proposedAt", "proposedBy", "revision", "status", "support", "version" ],
+        "type" : "object"
+      },
+      "PayChangeUpdateRequest" : {
+        "properties" : {
+          "agreement" : {
+            "type" : [ "string", "null" ]
+          },
+          "amount" : {
+            "description" : "Cents a month, as UC-PRL-051",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "draft" : {
+            "description" : "true saves a draft in place (a returned change cannot go back to a draft); default false: send it",
+            "type" : [ "boolean", "null" ]
+          },
+          "effectiveFrom" : {
+            "description" : "ISO date; the 1st or the 16th of a month",
+            "format" : "date",
+            "type" : "string"
+          },
+          "indicator" : {
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "SUELDO", "COMISION", "BONO_EXTRA", "INCENTIVO_PRODUCTIVIDAD", "COTIZACION_INCENTIVO", "PRESTAMO", "CUOTA_ASOCIACION" ],
+            "type" : [ "string", "null" ]
+          },
+          "optIn" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "principal" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "support" : {
+            "description" : "3 to 160 characters",
+            "type" : "string"
+          }
+        },
+        "required" : [ "effectiveFrom", "support" ],
         "type" : "object"
       },
       "PayablesAmounts" : {
@@ -32951,6 +33020,7 @@
             "type" : "string"
           },
           "rejectReason" : {
+            "description" : "The note that returned (`DEVUELTA`) or rejected (`RECHAZADO`) the document",
             "type" : [ "string", "null" ]
           },
           "resolvedAt" : {
@@ -32961,8 +33031,18 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "revision" : {
+            "description" : "1, and one more each time a returned document is corrected and sent",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "salaryAdjustment" : {
+            "description" : "Cents, AUSENCIA_SIN_GOCE only: the backed adjustment (HR-1); null when none",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "status" : {
-            "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO" ],
+            "enum" : [ "PENDIENTE", "DEVUELTA", "APROBADO", "RECHAZADO" ],
             "type" : "string"
           },
           "version" : {
@@ -32970,7 +33050,31 @@
             "type" : "integer"
           }
         },
-        "required" : [ "dateFrom", "dateTo", "days", "employee", "employeeId", "id", "kind", "recordedAt", "recordedBy", "reference", "status", "version" ],
+        "required" : [ "dateFrom", "dateTo", "days", "employee", "employeeId", "id", "kind", "recordedAt", "recordedBy", "reference", "revision", "status", "version" ],
+        "type" : "object"
+      },
+      "StaffDocumentUpdateRequest" : {
+        "properties" : {
+          "dateFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "dateTo" : {
+            "description" : "Absent only for a CONTRATO, whose end is then its start",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "reference" : {
+            "description" : "3 to 60 characters",
+            "type" : "string"
+          },
+          "salaryAdjustment" : {
+            "description" : "Cents, 0 to 100 000 000; AUSENCIA_SIN_GOCE only (HR-1)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "dateFrom", "reference" ],
         "type" : "object"
       },
       "StatementBankAccountRef" : {
@@ -52019,7 +52123,7 @@
                 }
               }
             },
-            "description" : "The change, PENDIENTE, with its round",
+            "description" : "The change, PENDIENTE with its round (BORRADOR with none when `draft` is true)",
             "headers" : {
               "ETag" : {
                 "schema" : {
@@ -52599,7 +52703,7 @@
           "name" : "status",
           "schema" : {
             "items" : {
-              "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO" ],
+              "enum" : [ "BORRADOR", "PENDIENTE", "DEVUELTA", "APROBADO", "RECHAZADO", "DESCARTADA" ],
               "type" : "string"
             },
             "type" : "array"
@@ -52678,6 +52782,60 @@
         "tags" : [ "PRL" ]
       }
     },
+    "/api/v1/payroll/pay-changes/{id}" : {
+      "put" : {
+        "operationId" : "updatePayChange",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The change's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PayChangeUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayChangeResponse"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-121: Change a pay change: complete a draft or correct a returned one, and send it",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/pay-changes/{id}/approve" : {
       "post" : {
         "operationId" : "approvePayChange",
@@ -52731,6 +52889,50 @@
         "tags" : [ "PRL" ]
       }
     },
+    "/api/v1/payroll/pay-changes/{id}/discard" : {
+      "post" : {
+        "operationId" : "discardPayChange",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The change's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayChangeResponse"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-122: Discard a draft pay change",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/pay-changes/{id}/reject" : {
       "post" : {
         "operationId" : "rejectPayChange",
@@ -52781,7 +52983,61 @@
             }
           }
         },
-        "summary" : "UC-PRL-054: Reject a pay change with a reason",
+        "summary" : "UC-PRL-054: Close a pay change unauthorised (\"No autorizada\"), with a note",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/pay-changes/{id}/return" : {
+      "post" : {
+        "operationId" : "returnPayChange",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The change's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NoteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayChangeResponse"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-120: Return a pay change for correction, with a note",
         "tags" : [ "PRL" ]
       }
     },
@@ -54288,7 +54544,7 @@
           "name" : "status",
           "schema" : {
             "items" : {
-              "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO" ],
+              "enum" : [ "PENDIENTE", "DEVUELTA", "APROBADO", "RECHAZADO" ],
               "type" : "string"
             },
             "type" : "array"
@@ -54364,6 +54620,60 @@
           }
         },
         "summary" : "UC-PRL-057: List staff documents",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/staff-documents/{id}" : {
+      "put" : {
+        "operationId" : "updateStaffDocument",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The document's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StaffDocumentUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaffDocumentResponse"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-123: Correct a returned staff document and send it again",
         "tags" : [ "PRL" ]
       }
     },
@@ -54461,7 +54771,7 @@
             }
           }
         },
-        "summary" : "UC-PRL-059: Reject a staff document with a reason",
+        "summary" : "UC-PRL-059: Return a staff document for correction, with a note",
         "tags" : [ "PRL" ]
       }
     },
