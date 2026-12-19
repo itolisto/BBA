@@ -10,7 +10,9 @@ dependencies {
     implementation(project(":modules:kernel"))
     implementation(project(":modules:platform"))
     implementation(project(":modules:audit"))
+    implementation(project(":modules:auth"))
     implementation(project(":modules:org"))
+    implementation(project(":modules:ledger"))
 
     testImplementation(project(":modules:test-support"))
 }

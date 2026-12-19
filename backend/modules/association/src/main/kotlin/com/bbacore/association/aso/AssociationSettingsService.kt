@@ -1,5 +1,7 @@
 package com.bbacore.association.aso
 
+import com.bbacore.auth.api.UserGrants
+import com.bbacore.ledger.api.Accounts
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -18,6 +20,8 @@ import java.util.UUID
 @Service
 internal class AssociationSettingsService(
     private val jdbc: JdbcClient,
+    private val ledgerAccounts: Accounts,
+    private val grants: UserGrants,
     private val gate: AssociationGate,
     private val journal: AssociationJournal,
     private val clock: Clock,
@@ -47,19 +51,13 @@ internal class AssociationSettingsService(
         gate.require()
         if (key !in KEYS) throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         val version = gate.lockSettings(expectedVersion)
-        val account =
-            jdbc
-                .sql("SELECT role, status FROM account WHERE tenant_id = :tenant AND id = :id FOR SHARE")
-                .param("tenant", TenantContext.require())
-                .param("id", accountId)
-                .query { rs, _ -> rs.getString("role") to rs.getString("status") }
-                .optional()
-                .orElse(null)
+        // The ledger's api answers for its own table (backend/CLAUDE.md, "One owner per table"); the row is locked shared.
+        val account = ledgerAccounts.find(listOf(accountId), forShare = true)[accountId]
         val error =
             when {
                 account == null -> FieldErrorCode.REFERENCE_NOT_FOUND
-                account.second != "ACTIVE" -> FieldErrorCode.REFERENCE_INACTIVE
-                account.first != "POSTING" -> FieldErrorCode.REFERENCE_NOT_ALLOWED
+                account.status != "ACTIVE" -> FieldErrorCode.REFERENCE_INACTIVE
+                account.role != "POSTING" -> FieldErrorCode.REFERENCE_NOT_ALLOWED
                 else -> null
             }
         if (error != null) {
@@ -176,29 +174,17 @@ internal class AssociationSettingsService(
     private fun defaults(): List<AccountDefaultView> {
         val set =
             jdbc
-                .sql(
-                    "SELECT d.key, a.id, a.code, a.name FROM association_account_default d " +
-                        "JOIN account a ON a.tenant_id = d.tenant_id AND a.id = d.account_id WHERE d.tenant_id = :tenant",
-                ).param("tenant", TenantContext.require())
-                .query { rs, _ ->
-                    rs.getString("key") to
-                        AccountRef(rs.getObject("id", UUID::class.java), rs.getString("code"), rs.getString("name"))
-                }.list()
+                .sql("SELECT key, account_id FROM association_account_default WHERE tenant_id = :tenant")
+                .param("tenant", TenantContext.require())
+                .query { rs, _ -> rs.getString("key") to rs.getObject("account_id", UUID::class.java) }
+                .list()
                 .toMap()
-        return KEYS.map { AccountDefaultView(it, set[it]) }
+        val accounts = ledgerAccounts.find(set.values)
+        return KEYS.map { key -> AccountDefaultView(key, set[key]?.let { accounts[it] }?.let { AccountRef(it.id, it.code, it.name) }) }
     }
 
     /** The active users whose profile holds [code] (BR-ASO-033): the officers of a seat. */
-    private fun officers(code: String): List<Officer> =
-        jdbc
-            .sql(
-                "SELECT u.id, u.name FROM app_user u " +
-                    "JOIN profile_permission pp ON pp.tenant_id = u.tenant_id AND pp.profile_id = u.profile_id " +
-                    "WHERE u.tenant_id = :tenant AND u.active AND pp.permission = :code ORDER BY u.name, u.id",
-            ).param("tenant", TenantContext.require())
-            .param("code", code)
-            .query { rs, _ -> Officer(rs.getObject("id", UUID::class.java), rs.getString("name")) }
-            .list()
+    private fun officers(code: String): List<Officer> = grants.holders(code).map { Officer(it.userId, it.name) }
 
     companion object {
         val KEYS =
