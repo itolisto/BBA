@@ -227,7 +227,10 @@ export class MemberDialog {
       const failure = toApiError(error);
       if (failure.code === 'VERSION_CONFLICT' && current) {
         // UC-ASO-006 E2: the next save compares with what is stored now and sends its version; the user's edits stay in the form.
-        this.baseline.set(await firstValueFrom(this.api.getAssociationMember({ path: { id: current.id } })));
+        const stored = await firstValueFrom(this.api.getAssociationMember({ path: { id: current.id } }));
+        this.baseline.set(stored);
+        // A field the person did not touch shows what is stored now, so the next save never undoes the other person's change.
+        this.fill(stored, true);
         this.failure.set({ key: 'association.members.dialog.conflict', params: {} });
       } else if (failure.code === 'ASO_EMPLOYER_CODE_DUPLICATE') {
         const field = failure.params['field'] === 'legacyCode' ? 'legacyCode' : 'employerCode';
@@ -253,25 +256,28 @@ export class MemberDialog {
     }
   }
 
-  private fill(member: MemberResponse | null): void {
+  /** Puts [member]'s values in the form; with [pristineOnly] only the controls the person has not edited. */
+  private fill(member: MemberResponse | null, pristineOnly = false): void {
     if (!member) return;
-    this.form.setValue(
-      {
-        employerCode: member.employerCode,
-        legacyCode: member.legacyCode ?? '',
-        name: member.name,
-        position: member.position ?? '',
-        area: member.area ?? '',
-        workEmail: member.workEmail ?? '',
-        phone: member.phone ?? '',
-        address: member.address ?? '',
-        hiredOn: member.hiredOn ?? '',
-        affiliatedOn: member.affiliatedOn ?? '',
-        leftOn: member.leftOn ?? '',
-        status: member.status
-      },
-      { emitEvent: false }
-    );
+    const values = {
+      employerCode: member.employerCode,
+      legacyCode: member.legacyCode ?? '',
+      name: member.name,
+      position: member.position ?? '',
+      area: member.area ?? '',
+      workEmail: member.workEmail ?? '',
+      phone: member.phone ?? '',
+      address: member.address ?? '',
+      hiredOn: member.hiredOn ?? '',
+      affiliatedOn: member.affiliatedOn ?? '',
+      leftOn: member.leftOn ?? '',
+      status: member.status
+    };
+    for (const key of Object.keys(values) as (keyof typeof values)[]) {
+      const control = this.form.controls[key];
+      if (pristineOnly && control.dirty) continue;
+      control.setValue(values[key] as never, { emitEvent: false });
+    }
   }
 
   private values(): MemberValues {

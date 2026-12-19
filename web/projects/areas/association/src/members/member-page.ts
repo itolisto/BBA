@@ -309,7 +309,15 @@ export class MemberPage {
   protected readonly bankItems = computed<KeyValueItem[]>(() => {
     const m = this.member();
     const bank = m?.bank;
-    if (!m || !bank) return [{ label: this.t('page.bankDetails'), value: this.t('bankState.NONE') }];
+    if (!m || !bank) {
+      return [
+        {
+          label: this.t('page.bankDetails'),
+          value: null,
+          tag: { tone: this.bankTone(), label: this.t('bankState.NONE'), testId: 'bank-state' }
+        }
+      ];
+    }
     const byMe = (who: string | null | undefined) => (who && who === this.me() ? ` ${this.t('page.byYou')}` : '');
     const when = (instant: string | null | undefined) => (instant ? formatInstant(instant) : '—');
     return [

@@ -73,8 +73,18 @@ test.describe('UC-ASO-011..014 Rates and authorisation matrix', () => {
     await expect(page.getByRole('heading', { name: 'Matriz de autorización', level: 1 })).toBeVisible();
     const seats = page.getByTestId('seats').locator('tbody tr');
     await expect(seats).toHaveCount(5);
-    for (const seat of ['Presidencia', 'Vicepresidencia', 'Tesorería', 'Gerencia administrativa', 'Junta directiva']) {
-      await expect(seats.filter({ hasText: seat }).getByTestId('officers')).not.toContainText('Sin titular');
+    // One row per seat by its code (the names overlap: "Presidencia" is inside "Vicepresidencia").
+    const names = {
+      PRESIDENCIA: 'Presidencia',
+      VICEPRESIDENCIA: 'Vicepresidencia',
+      TESORERIA: 'Tesorería',
+      GERENCIA: 'Gerencia administrativa',
+      JUNTA: 'Junta directiva'
+    };
+    for (const [seat, name] of Object.entries(names)) {
+      const row = page.locator(`[data-testid="seats"] tbody tr[data-seat="${seat}"]`);
+      await expect(row.getByRole('rowheader')).toHaveText(name);
+      await expect(row.getByTestId('officers')).not.toContainText('Sin titular');
     }
     await expect(page.getByTestId('limit')).toContainText('Q 50,000.00');
     await expect(page.getByTestId('routing')).toContainText('hasta Q 50,000.00, inclusive');
