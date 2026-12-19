@@ -947,3 +947,21 @@ Collected with the other lists' needs into one migration, `V20261219000000__reg_
 - **Open conflict #44** (reconciled 2026-12-19): BR-NUM-002 (Confirmed) against BR-PRL-051, the lot number `LOT-YYYY-MM-<Q1|Q2|MES>[-Cnn]` derived from the cut (ASTRA338 L35442), not a `TIPO-YYYY-NNNNNN` counter. Decided by V338:Q6 (V338 wins outside the invariants), provisional; BR-NUM-002 is widened through `add-business-rule` as conflicts #28, #29, #31 did. #45..#47 free.
 - **TC numbers of the shared payroll use cases** (UC-PRL-017, 020, 021, 022, 023, 026, 029, 048): the blocks in RECONCILE.md, "TC blocks"; a `-*` above means this slice's block.
 - **ADR-0017:** amendment 23 (`PAYROLL_HELD_CASE` {1}, and `PAYROLL` withdrawable for RUN-2's recall).
+
+## Build log (provisional)
+
+One line per call the list did not settle; the orchestrator folds them into the register at merge.
+
+- 2026-12-19, RUN-1 design: a zero lot (every remaining net 0 while a case is open) is `PAGADO` at creation and posts one `PL` of NOM and PROV together on document `PAYROLL_LOT`, with no payment row and no bank line, recorded by its creator; NOM's own document is a payment, which needs a bank and an amount above 0. Consequence: a run with a paid zero lot is refused for a lot's void.
+- 2026-12-19, RUN-1 design: UC-PRL-074 shows account numbers masked to their last four digits; the unmasked number stays in `payroll_lot_line` and the bank file.
+- 2026-12-19, RUN-1 design: a taken-back mark is a soft remove (`removed_by`/`removed_at`) so the case's history stays; `ask_note`/`asked_by`/`asked_at` are columns of `payroll_held_case` for the manager's question (UC-PRL-079).
+- 2026-12-19, RUN-1 design: the makers' HR sources (`MOVEMENT`, `DECLARATION`) are read through T-PRL-HR's `PersonnelControl.makers`; until HR-1/HR-2 merge the seam is a no-op and the bar covers the preparer and the pay-change proposers only.
+- 2026-12-19, RUN-1 design: an `ANTICIPO` run also gets lots (transfer only, no cheque); `RETIRAR_ALTA` and `RETIRAR_BAJA` answer `PRL_CASE_OUTCOME_INVALID` until HR-1 exists.
+- 2026-12-19, RUN-1 design: UC-PRL-043 (contribution pay) answers the pending runs with `pendingRuns` and the check id `PRL_RUNS_UNPAID`/`PRL_PERIODS_UNPAID`, not an error; the new error `PRL_CONTRIBUTION_RUNS_PENDING` is UC-PRL-030's.
+- 2026-12-19, RUN-1 design: TC numbers past RECONCILE's blocks (025: 06..09, 027: 03, 028: 05, 030: 04, 050: 11, UC-PER-003: 27, UC-PER-006: 08) are the next free ones; `TC-PRL-049-90` is kept on the retired UC-PRL-049 for the migration's refusal test.
+- 2026-12-19, RUN-1 design: conflict #43 (a carried advance netted first) is RUN-2's and is not written here; #44 (BR-NUM-002 against BR-PRL-051) is written Confirmed-vs-provisional per V338:Q6 and carries the series `LOT` in BR-NUM-002.
+- 2026-12-19, RUN-1 migration: the in-flight refusal runs after `NO FORCE ROW LEVEL SECURITY` on the three tables it touches (the owner role would otherwise see no tenant's rows; V20261214510100 does the same) and before every other change; a refusal rolls the file back whole.
+- 2026-12-19, RUN-1 migration: `payroll_run.advance_account_id` is added here (RUN-1's backfill of the built advances sets it); RUN-2's migration must not add it again. `payroll_held_case_line.concept` has a length check only, not the run line's concept list, so a track adding a concept does not restate this table.
+- 2026-12-19, RUN-1 migration: `payroll_salary` keeps `payroll_salary_file_date_uq` (valid_from unique) for `INGRESO`/`CAMBIO` rows and widens the full key to include `created_at` for `CASO` rows. Needs the user's go (RECONCILE section 9 item 5, money-related, forward-only).
+- 2026-12-19, RUN-1 migration: `payroll_payment_live_uq` (one live payment per run) is replaced by one for payments without a lot and one live payment per lot; a legacy payment keeps `lot_id` null.
+- 2026-12-19, RUN-1 migration: the held-case plan is one step (`payroll.review` submits, `payroll.approve` approves); the answerer and the run's makers and reviewer (noted as editors) are barred from the release.
