@@ -155,7 +155,7 @@ class DteBoundedReadApiTest : DteTestBase() {
         assertEquals(2_000, many.rows)
         assertEquals(few.statements, many.statements, "the statements of a read do not grow with the rows, suppliers, accounts or dates")
         assertTrue(many.statements <= 30, "a handful of statements: ${many.statements}")
-        File("build/dte-bounded-read.txt").writeText(
+        File("build/dte-bounded-read.txt").apply { parentFile.mkdirs() }.writeText(
             "TC-INT-003-10 (UC-INT-003, increment 10b stage 1)\n" +
                 "20 rows, 10 suppliers: ${few.statements} statements, ${"%.1f".format(few.millis)} ms\n" +
                 "2000 rows, 300 suppliers, 90 cost centres, ${accounts.size} debit accounts, 60 dates: ${many.statements} statements, " +

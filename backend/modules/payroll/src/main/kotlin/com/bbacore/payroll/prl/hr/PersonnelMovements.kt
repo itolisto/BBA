@@ -25,7 +25,7 @@ internal interface PersonnelMovements {
         periodId: UUID,
         frequency: PayFrequency,
         approver: UUID,
-        heldEmployeeIds: Set<UUID>,
+        heldEmployeeIds: Collection<UUID>,
     )
 
     /** A held case's outcome `RETIRAR_*`: the movement is withdrawn with its [reason]. */
@@ -57,7 +57,7 @@ internal class NoPersonnelMovements : PersonnelMovements {
         periodId: UUID,
         frequency: PayFrequency,
         approver: UUID,
-        heldEmployeeIds: Set<UUID>,
+        heldEmployeeIds: Collection<UUID>,
     ) = Unit
 
     override fun withdrawForCase(

@@ -24,6 +24,12 @@ internal data class PersonnelRoster(
     val excluded: List<RosterExclusion>,
 )
 
+/** One recorder of an input of a fortnight (a movement's or a declaration's): [source] is `MOVEMENT` or `DECLARATION`. */
+internal data class PersonnelMaker(
+    val userId: UUID,
+    val source: String,
+)
+
 /**
  * HR-2's "Control de personal" gate (HR-2; `docs/decisions/lists/v338/T-PRL-HR.md`, HR-2 "Design"; RECONCILE.md, contract 1),
  * used by the run's services. Declared by PRL-0 with a no-op implementation ([NoPersonnelControl]); HR-2 replaces it.
@@ -41,11 +47,11 @@ internal interface PersonnelControl {
         frequency: PayFrequency,
     )
 
-    /** The movement recorders and declarants of the fortnight (user ids), barred from the run's round by the makers bar. */
+    /** The movement recorders and declarants of the fortnight, barred from the run's round, by the run's makers bar. */
     fun makers(
         periodId: UUID,
         frequency: PayFrequency,
-    ): Set<UUID>
+    ): List<PersonnelMaker>
 }
 
 /** PRL-0's placeholder: the gate passes and nobody is a maker. */
@@ -64,5 +70,5 @@ internal class NoPersonnelControl : PersonnelControl {
     override fun makers(
         periodId: UUID,
         frequency: PayFrequency,
-    ): Set<UUID> = emptySet()
+    ): List<PersonnelMaker> = emptyList()
 }
