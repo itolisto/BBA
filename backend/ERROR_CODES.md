@@ -43,6 +43,25 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 |---|---|---|---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002; BR-PUR-002 for `REJECT` by the `VALIDATOR` of a purchase order; BR-PAY-017 for a supplier payment's preparer | UC-SUP-005..007, UC-INV-010, UC-INV-011, UC-PUR-006..008, UC-PAY-009, UC-PAY-011, UC-CLI-005..007, UC-AST-013, UC-AST-014, UC-REP-015, UC-REP-024, UC-PUR-028, UC-PUR-029, UC-CLI-030, UC-CLI-033, UC-PRL-053, UC-PRL-054 (a pay change's proposer), UC-PRL-058, UC-PRL-059 (a staff document's recorder, `role` `SUBMITTER`: payroll's own check, no round; T-PRL P3, designed 2026-12-14, not built) |
 
+### ASO
+
+The codes of the solidarity association's member services (ADR-0030, T-ASOC S1, UC-ASO-001..014; the module's one enum, `AsoErrorCode`). A company without association settings answers `ASO_NOT_ENABLED` on every endpoint but UC-ASO-001.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `ASO_BANK_ALREADY_VERIFIED` | 409 | The member's bank details are verified already | none | BR-ASO-004 | UC-ASO-008 (E4) |
+| `ASO_BANK_MISSING` | 422 | The member has no bank details to verify (nor to be paid by transfer) | none | BR-ASO-004 | UC-ASO-008 (E3) |
+| `ASO_BANK_VERIFIER_NOT_INDEPENDENT` | 422 | Whoever last set the bank details does not verify them, the administrator included | `reason` `setBy`, `setBy` | BR-ASO-004, BR-APR-002 | UC-ASO-008 (E5) |
+| `ASO_EMPLOYER_CODE_DUPLICATE` | 409 | The employer's code or the legacy code is another member's | `field` `employerCode` or `legacyCode` | BR-ASO-003 | UC-ASO-005 (E4), UC-ASO-006 (E4) |
+| `ASO_INSTRUCTION_LIMITS` | 422 | A limit of the payroll instruction is broken | `limit`: `ORDINARY_MIN`, `EXTRA_CAP`, `TOTAL_OVER_SALARY` or `OTHER_LABEL` | BR-ASO-005 | UC-ASO-009 (E4) |
+| `ASO_INSTRUCTION_MONTH_BACKWARDS` | 422 | The instruction's month is before the member's last one | `last` (`YYYY-MM`) | BR-ASO-005 | UC-ASO-009 (E5) |
+| `ASO_MEMBER_DATES_INVALID` | 422 | The member's status and dates do not agree, or an instruction starts before the affiliation | `rule`: `AFFILIATION_REQUIRED`, `AFFILIATION_RANGE`, `LEAVING_REQUIRED`, `LEAVING_RANGE`, `LEAVING_ONLY_INACTIVE` or `MONTH_BEFORE_AFFILIATION` | BR-ASO-003, BR-ASO-005 | UC-ASO-005 (E3), UC-ASO-006 (E3), UC-ASO-009 (E6) |
+| `ASO_MEMBER_NOT_ACTIVE` | 422 | The member is not `ACTIVO` (an enabled instruction, a verification) | `status` | BR-ASO-003, BR-ASO-005 | UC-ASO-008 (E6), UC-ASO-009 (E3) |
+| `ASO_NOT_ENABLED` | 409 | The company has no association settings, so it is not an association; the administrator is refused alike | none | BR-ASO-001 | UC-ASO-002..014 (E2) |
+| `ASO_RATE_AGREEMENT_DUPLICATE` | 409 | An agreement of the band has this act reference and date | none | BR-ASO-010 | UC-ASO-012 (E4) |
+| `ASO_RATE_LATER_AGREEMENT` | 409 | A later agreement of the band exists | `effectiveOn` | BR-ASO-010 | UC-ASO-012 (E3) |
+| `ASO_RATE_UNCHANGED` | 422 | The rate is the one in force at the date | `rateBps` | BR-ASO-010 | UC-ASO-012 (E5) |
+
 ### AUD
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |

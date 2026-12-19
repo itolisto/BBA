@@ -15,6 +15,8 @@
 
 **Rules:** BR-COA-001, BR-APR-005, BR-REP-017 (A1)
 
+**Revised 2026-12-19 (V338:Q8, V338:Q14, T-ASOC S1; ADR-0030):** `family` is the account's own `chart_family` when it names one (BR-COA-005).
+
 **Prototype:** `renderDetail41` L11656 ("MANTENIMIENTO DE CUENTA"). Deliberate differences: no "Naturaleza" on the card (BR-COA-003 is a draft); "Partidas registradas" is labelled "Movimientos registrados", because it counts lines; the balance and the report links only with `report.read`.
 
 #### Main Success Scenario (Basic Flow)

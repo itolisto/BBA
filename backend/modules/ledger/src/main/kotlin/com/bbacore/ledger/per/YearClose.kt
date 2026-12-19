@@ -427,7 +427,7 @@ internal class YearCloseService(
                         "sum(l.debit) - sum(l.credit) AS balance " +
                         "FROM journal_entry_line l JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
                         "WHERE l.tenant_id = :tenant AND l.entry_date BETWEEN :first AND :last AND NOT l.closing " +
-                        "AND left(a.code, 1) IN ('4', '5', '6') " +
+                        "AND a.family IN ('INCOME', 'COST', 'EXPENSE') " +
                         "GROUP BY l.account_id, a.code, a.name, l.branch_id, l.cost_center_id, l.business_line_id, l.project_id " +
                         "HAVING sum(l.debit) <> sum(l.credit) " +
                         "ORDER BY a.code, l.branch_id NULLS FIRST, l.cost_center_id NULLS FIRST, l.business_line_id NULLS FIRST, " +
@@ -707,7 +707,7 @@ internal class YearCloseCheck(
                 "SELECT EXISTS (SELECT 1 FROM account_period_balance b " +
                     "JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id " +
                     "JOIN account a ON a.tenant_id = b.tenant_id AND a.id = b.account_id " +
-                    "WHERE b.tenant_id = :tenant AND p.year = :year AND left(a.code, 1) IN ('4', '5', '6') " +
+                    "WHERE b.tenant_id = :tenant AND p.year = :year AND a.family IN ('INCOME', 'COST', 'EXPENSE') " +
                     "GROUP BY b.account_id HAVING sum(b.debit) <> sum(b.credit))",
             ).param("tenant", TenantContext.require())
             .param("year", year)

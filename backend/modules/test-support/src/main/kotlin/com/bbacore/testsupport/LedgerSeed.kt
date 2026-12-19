@@ -78,6 +78,73 @@ object LedgerSeed {
         return ids
     }
 
+    /**
+     * A small own chart for tests (V338:Q14, ADR-0030): the shape of the association's, with synthetic names. Codes of 1, 2, 3, 5 and
+     * 7 digits, posting accounts at levels 3 to 5, family 5 EXPENSE with 511 and its children COST, and a `result_section` on every
+     * result account. Code, name, role, parent, chart family and section ("" for none).
+     */
+    val ownChartRows: List<List<String>> =
+        listOf(
+            listOf("1", "Activo propio", "GROUP", "", "", ""),
+            listOf("11", "Disponible propio", "GROUP", "1", "", ""),
+            listOf("111", "Bancos propios", "GROUP", "11", "", ""),
+            listOf("11101", "Banco A propio", "GROUP", "111", "", ""),
+            listOf("1110101", "Cuenta monetaria propia", "POSTING", "11101", "", ""),
+            listOf("112", "Cuentas por cobrar propias", "POSTING", "11", "", ""),
+            listOf("2", "Pasivo propio", "GROUP", "", "", ""),
+            listOf("21", "Cuentas por pagar propias", "POSTING", "2", "", ""),
+            listOf("3", "Patrimonio propio", "GROUP", "", "", ""),
+            listOf("31", "Aportes propios", "POSTING", "3", "", ""),
+            listOf("4", "Ingresos propios", "GROUP", "", "", ""),
+            listOf("41", "Ingresos por servicios propios", "GROUP", "4", "", ""),
+            listOf("411", "Servicios propios", "GROUP", "41", "", ""),
+            listOf("41101", "Servicio uno propio", "GROUP", "411", "INCOME", "GROSS_SALES"),
+            listOf("41102", "Servicio dos propio", "POSTING", "411", "INCOME", "GROSS_SALES"),
+            listOf("4110101", "Servicio uno detalle propio", "POSTING", "41101", "INCOME", "GROSS_SALES"),
+            listOf("42", "Productos financieros propios", "POSTING", "4", "INCOME", "FINANCIAL_INCOME"),
+            listOf("43", "Otros ingresos propios", "POSTING", "4", "INCOME", "OTHER_INCOME"),
+            listOf("5", "Gastos propios", "GROUP", "", "EXPENSE", ""),
+            listOf("51", "Gastos de operación propios", "GROUP", "5", "EXPENSE", ""),
+            listOf("511", "Costos propios", "GROUP", "51", "COST", "COST_OF_SALES"),
+            listOf("51101", "Costo uno propio", "POSTING", "511", "COST", "COST_OF_SALES"),
+            listOf("512", "Gastos administrativos propios", "GROUP", "51", "EXPENSE", "OPERATING_EXPENSES"),
+            listOf("51201", "Gasto uno propio", "POSTING", "512", "EXPENSE", "OPERATING_EXPENSES"),
+            listOf("51202", "Gasto dos propio", "POSTING", "512", "EXPENSE", "OPERATING_EXPENSES"),
+            listOf("52", "Gastos financieros propios", "POSTING", "5", "EXPENSE", "FINANCIAL_EXPENSES"),
+        )
+
+    /**
+     * Loads [ownChartRows] into [tenantId] as the company's own chart (`origin` `OFFICIAL`), marks the tenant's scheme `OWN` and writes
+     * each account's own family and section, as the owner. The id of each account by its code.
+     */
+    fun ownChart(tenantId: UUID): Map<String, UUID> {
+        val rows =
+            ownChartRows.map { (code, name, role, parent) ->
+                AccountRow(code, name, role, "ACTIVE", parent.ifEmpty { null }, null, null, null, null)
+            }
+        val ids = chart(tenantId, rows)
+        TestTenants.asOwner(tenantId) { connection ->
+            connection.prepareStatement("INSERT INTO ledger_chart_setting (tenant_id, chart_scheme) VALUES (?, 'OWN')").use {
+                it.setObject(1, tenantId)
+                it.executeUpdate()
+            }
+            connection
+                .prepareStatement(
+                    "UPDATE account SET chart_family = nullif(?, ''), result_section = nullif(?, '') WHERE tenant_id = ? AND code = ?",
+                ).use { statement ->
+                    ownChartRows.forEach { row ->
+                        statement.setString(1, row[4])
+                        statement.setString(2, row[5])
+                        statement.setObject(3, tenantId)
+                        statement.setString(4, row[0])
+                        statement.addBatch()
+                    }
+                    statement.executeBatch()
+                }
+        }
+        return ids
+    }
+
     /** Opens [year] for [tenantId]: twelve open periods. The id of each by month. */
     fun openYear(
         tenantId: UUID,

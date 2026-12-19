@@ -1,6 +1,6 @@
 # T-ASOC use-case lists (draft for approval, 2026-12-19)
 
-T-ASOC (`track/asoc-v338`) builds the solidarity association's member services from V338's second payload (`core-asoc`, the live layer ASOC338 L40502-42795) in the demo tenant `…0003`, in a new module `association` (ADR-0030, Proposed with this list). It covers all of "Atención al asociado" (ASOC338 L40499) except "Casos de referencia", and Treasury's "Desembolso de préstamos" (ASOC338 L14496, L28417).
+T-ASOC (`track/asoc-v338`) builds the solidarity association's member services from V338's second payload (`core-asoc`, the live layer ASOC338 L40502-42795) in the demo tenant `…0003`, in a new module `association` (ADR-0030, written with this list and Accepted with S1). It covers all of "Atención al asociado" (ASOC338 L40499) except "Casos de referencia", and Treasury's "Desembolso de préstamos" (ASOC338 L14496, L28417).
 
 **Driving answers:**
 - V338:Q1 (full ASOC; tenancy unchanged);
@@ -1321,3 +1321,23 @@ The release 0.338.0 waits for S6 (V338:Q4).
 - ADR-0017: amendments 25, 26, 27.
 
 **Open conflicts:** #55 taken (BR-NUM-002); #56..#59 unused.
+
+## Build log (provisional)
+
+One line per small call the list did not settle (date, slice, the call, why). A conflict with a Confirmed rule would be an Open conflict instead.
+
+- 2026-12-19, S1 stage 1: reporting classifiers read the per-account family and section through a transaction-scoped registry (`ChartClassification`) rather than threading `AccountInfo.resultSection` through every query, so ASTRA's SQL stays byte-identical.
+- 2026-12-19, S1 stage 1: `JournalService` and `YearClose` read `a.family` (the new `COALESCE(chart_family, first-digit rule)` column); equal to the old rule for V41. The golden does not cover these two paths.
+- 2026-12-19, S1 stage 1: an extra check `account_chart_family_result_ck` (a per-account family only on codes 4, 5 and 6, result families only) and the `chart_family` check restricted to INCOME, COST and EXPENSE, from the db-reviewer's findings.
+- 2026-12-19, S1 stage 1: the role field of an account is required in the `OWN` scheme and unknown in `V41`; the `LedgerSeed.ownChart` fixture builds a small own chart for tests; `AccountDatabaseTest` TC-COA-005-15 now asserts "posts at level 6 only" for V41.
+- 2026-12-19, S1 stage 1: the new test cases took the -30 series (TC-FIN-004-30/31, TC-REP-002-30, TC-REP-018-30, TC-REP-007-30) because -10 ids already existed; their rows were added to the use cases.
+- 2026-12-19, S1 stage 2: 40 generic-name overrides (people, companies and banks of the payload), 39 applied to differing names, and `51213` repairs a garbled accent; the script reads no balance, no entity name and no source file name.
+- 2026-12-19, S1 stage 3: `aso_core` stamped `V20261219045000` provisionally; it is re-stamped at the final rebase.
+- 2026-12-19, S1 stage 3: member numbers are the highest + 1 under an advisory lock per company, with no year (Open conflict #55 against BR-NUM-002; the exception is the orchestrator's).
+- 2026-12-19, S1 stage 3: an instruction is not unique per month; an equal month is allowed and a month before the last is refused (BR-ASO-005); the latest by month then insertion order is the current one.
+- 2026-12-19, S1 stage 3: two extra codes, `ASO_BANK_MISSING` and `ASO_BANK_ALREADY_VERIFIED`, for UC-ASO-008; the verifier is `ASO_GERENCIA` and `ADMIN` (provisional).
+- 2026-12-19, S1 stage 3: the five seat codes and the two credit codes are registered, held by the profiles and listed in the matrix now (their endpoints come in S3 and S4).
+- 2026-12-19, S1 stage 3: the settings row's `version` is the `If-Match` of the account defaults, the limit and the matrix.
+- 2026-12-19, S1 stage 3: the member card omits the savings and loan totals until S2 and later; "per year" of the savings yield is not enforced (no savings yet).
+- 2026-12-19, S1 stage 3: seed 200 went in stage 3 (it needs the stage 3 tables), with two default accounts only (`EMPLOYER_CONTRIBUTION` 312, `INTEREST_INCOME` 42102); the other seven stay unset for the accountant. The seeds ran clean against a scratch PostgreSQL 18 with every migration (ON_ERROR_STOP), twice.
+- 2026-12-19, S1 stage 3 (coordinator's security review): a bank account number is masked as `****` plus at most its last four characters and never any of its first four (a short number shows fewer); no shared helper existed (treasury's, partners' and purchasing's masks keep the last four whatever the length), so the rule is the module's own; the account number's minimum length is raised from 3 to 6 characters in the API and in `association_member_bank_number_ck`.

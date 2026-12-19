@@ -264,7 +264,7 @@ internal class JournalService(
                 .sql(
                     "SELECT EXISTS (SELECT 1 FROM journal_entry_line l " +
                         "JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
-                        "WHERE l.tenant_id = :tenant AND l.entry_id = :entry AND left(a.code, 1) IN ('4', '5', '6'))",
+                        "WHERE l.tenant_id = :tenant AND l.entry_id = :entry AND a.family IN ('INCOME', 'COST', 'EXPENSE'))",
                 ).param("tenant", TenantContext.require())
                 .param("entry", entryId)
                 .query(Boolean::class.java)

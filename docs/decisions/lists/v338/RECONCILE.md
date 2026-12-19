@@ -19,7 +19,7 @@ Counted by `ids.py` (a scratch script, not committed) over the six lists after t
 - **Retired endpoints (ids never reused):** UC-PRL-006 `PATCH /api/v1/payroll/employees/{id}` (HR-3, replaced by UC-PRL-112..119); UC-PRL-009 `POST /api/v1/payroll/employees/{id}/termination` (HR-1, replaced by the Baja, UC-PRL-101); UC-PRL-049 `POST /api/v1/payroll/runs/{id}/close` (RUN-1). With them: the permission `payroll.close` (struck, "retired V338"), the error `PRL_CLOSER_NOT_INDEPENDENT`, the pending kind `PAYROLL_RUN_TO_CLOSE`. No other endpoint is retired.
 - **New permissions:** `payroll.payment_control` (RUN-5) and the association's codes (T-ASOC, seeded in `…0003` only).
 - **New Open conflicts:** #43 (RUN, carried advance), #44 (RUN, lot number), #48 (HR, suspension), #50 (HR, movement and file-change numbers), #55 (ASOC, numbers without year), #60 (UI, company switch). #49 is **not** opened (V338:Q10). Free: #45..#47, #51..#54, #56..#59.
-- **Amendments:** ADR-0017 23..27 (§3); ADR-0019 amendment 4 (ASOC: content hash, `read`, XLSX); ADR-0028 amendment 1 (the rail, T-UI U1); ADR-0004 note (the switch, U2); ADR-0020 amendment note (U3); ADR-0006 unchanged (the switch types the password, V338:Q12); ADR-0030 (new, Proposed).
+- **Amendments:** ADR-0017 23..27 (§3); ADR-0019 amendment 4 (ASOC: content hash, `read`, XLSX); ADR-0028 amendment 1 (the rail, T-UI U1); ADR-0004 note (the switch, U2); ADR-0020 amendment note (U3); ADR-0006 unchanged (the switch types the password, V338:Q12); ADR-0030 (new; Accepted with T-ASOC S1).
 - **New account:** 211020113 (RUN-4, the judicial-withholdings role; provisional). 112040113 already exists.
 
 ## 2. The registration migration

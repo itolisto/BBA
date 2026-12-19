@@ -1,0 +1,96 @@
+\ir 000_guard.sql
+
+-- The demo association's member services (T-ASOC S1, ADR-0030, UC-ASO-001..014), in its tenant only (...0003): the settings that make
+-- the company an association, the initial rates table, two default accounts and eight SYNTHETIC members ("Asociado demo N", codes
+-- ASD-NNN, addresses at example.test) in every status. No name, code, salary or account number of the V338 payload is read or copied.
+-- Needs 025, 030, 045 and the association_* tables (aso_core). Idempotent: a company that already has settings is left as it is.
+--
+-- PROVISIONAL, for the accountant and the Board: the Gerencia's limit (Q50,000.00, "Límite provisional de prueba"), the initial rates
+-- (the first and third loan bands at 1450 and 1350 bps, vehicle at 1200 bps; the Q100,000.01-101,000.00 band and the savings yield undefined = "Por definir", T-ASOC list) and the
+-- default accounts (only the two the chart names plainly; the other seven stay unset until the accountant chooses).
+
+BEGIN;
+
+DO $$
+DECLARE
+  t constant uuid := '0193a5c2-7d10-7001-8a00-000000000003';
+  op uuid;
+  mgr uuid;
+  n int;
+BEGIN
+  PERFORM set_config('app.tenant_id', t::text, true);
+  IF EXISTS (SELECT 1 FROM association_settings WHERE tenant_id = t) THEN
+    RETURN;
+  END IF;
+  SELECT id INTO op FROM app_user WHERE tenant_id = t AND email = 'operaciones3@example.test';
+  SELECT id INTO mgr FROM app_user WHERE tenant_id = t AND email = 'gerencia3@example.test';
+  IF op IS NULL OR mgr IS NULL THEN
+    RAISE EXCEPTION 'seed 200: run 025_demo_asoc_profiles.sql and 030_demo_users.sql first';
+  END IF;
+  IF (SELECT count(*) FROM account WHERE tenant_id = t AND code IN ('312', '42102')) <> 2 THEN
+    RAISE EXCEPTION 'seed 200: run 045_demo_asoc_chart.sql first';
+  END IF;
+
+  INSERT INTO association_settings (tenant_id, approval_limit, limit_reference, limit_set_by, limit_set_at, created_by, updated_by)
+  VALUES (t, 5000000, 'Límite provisional de prueba', op, now(), op, op);
+
+  INSERT INTO association_account_default (tenant_id, key, account_id)
+  SELECT t, v.key, a.id
+  FROM (VALUES ('EMPLOYER_CONTRIBUTION', '312'), ('INTEREST_INCOME', '42102')) AS v (key, code)
+  JOIN account a ON a.tenant_id = t AND a.code = v.code;
+
+  -- Initial rates ("Base inicial", before any Board act); the savings yield is "Por definir" (a null rate).
+  INSERT INTO association_rate_agreement (tenant_id, band, rate_bps, effective_on, act_reference, reason, recorded_by)
+  VALUES (t, 'HASTA_100K', 1450, DATE '2026-01-01', 'Base inicial', 'Tasa inicial de prueba', NULL),
+         (t, 'TRAMO_100K_101K', NULL, DATE '2026-01-01', 'Base inicial', 'Por definir por la Junta', NULL),
+         (t, 'MAYOR_101K', 1350, DATE '2026-01-01', 'Base inicial', 'Tasa inicial de prueba', NULL),
+         (t, 'VEHICULO', 1200, DATE '2026-01-01', 'Base inicial', 'Tasa inicial de prueba', NULL),
+         (t, 'RENDIMIENTO_AHORRO', NULL, DATE '2026-01-01', 'Base inicial', 'Por definir por la Junta', NULL);
+
+  -- Eight members, one more than the highest number each, in every status. Bank details are set by operaciones3 and, for some,
+  -- verified by gerencia3 (another person, BR-ASO-004). The numbers are invented.
+  INSERT INTO association_member (tenant_id, member_number, employer_code, legacy_code, name, position, area, work_email, hired_on,
+                                  affiliated_on, left_on, status, bank_code, bank_name, bank_account_type, bank_account_number,
+                                  created_by, updated_by)
+  VALUES
+    (t, 'ASO-000001', 'ASD-001', 'LEG-001', 'Asociado demo 1', 'Analista', 'Operaciones', 'asociado1@example.test', '2018-03-01', '2019-01-15', NULL, 'ACTIVO', 'BI', 'Banco Industrial', 'MONETARIA', '100-000001-1', op, op),
+    (t, 'ASO-000002', 'ASD-002', NULL, 'Asociado demo 2', 'Supervisor', 'Operaciones', 'asociado2@example.test', '2017-06-01', '2018-02-01', NULL, 'ACTIVO', 'BAC', 'BAC Credomatic', 'AHORRO', '200-000002-2', op, op),
+    (t, 'ASO-000003', 'ASD-003', NULL, 'Asociado demo 3', 'Contador', 'Finanzas', 'asociado3@example.test', '2020-01-10', '2021-03-01', NULL, 'ACTIVO', 'GYT', 'G&T Continental', 'MONETARIA', '300-000003-3', op, op),
+    (t, 'ASO-000004', 'ASD-004', NULL, 'Asociado demo 4', 'Asistente', 'Administración', 'asociado4@example.test', '2022-05-02', '2022-06-01', NULL, 'ACTIVO', NULL, NULL, NULL, NULL, op, op),
+    (t, 'ASO-000005', 'ASD-005', NULL, 'Asociado demo 5', 'Auxiliar', 'Bodega', 'asociado5@example.test', '2026-09-01', NULL, NULL, 'POR_CONFIRMAR', NULL, NULL, NULL, NULL, op, op),
+    (t, 'ASO-000006', 'ASD-006', NULL, 'Asociado demo 6', 'Auxiliar', 'Bodega', NULL, '2026-10-15', NULL, NULL, 'POR_CONFIRMAR', 'BANRURAL', 'Banrural', 'AHORRO', '400-000006-6', op, op),
+    (t, 'ASO-000007', 'ASD-007', 'LEG-007', 'Asociado demo 7', 'Guardia', 'Seguridad', NULL, '2016-02-01', '2016-03-01', NULL, 'ACTIVO', 'PROMERICA', 'Banco Promerica', 'MONETARIA', '500-000007-7', op, op),
+    (t, 'ASO-000008', 'ASD-008', NULL, 'Asociado demo 8', 'Guardia', 'Seguridad', NULL, '2019-08-01', '2019-09-01', NULL, 'ACTIVO', NULL, NULL, NULL, NULL, op, op);
+
+  -- The first three members' details are verified by another person; member 7's stay unverified.
+  UPDATE association_member
+     SET bank_verified_by = mgr, bank_verified_at = now(), updated_by = mgr
+   WHERE tenant_id = t AND member_number IN ('ASO-000001', 'ASO-000002', 'ASO-000003');
+
+  -- Payroll instructions (append-only): the active members enabled from their affiliation month on; member 2 raises its extraordinary
+  -- deduction later; member 4's is pending; member 7 left, so its last one is suspended from the leaving month.
+  INSERT INTO association_payroll_instruction (tenant_id, member_id, effective_month, state, base_salary, ordinary_bps, extra_mode,
+                                               extra_bps, extra_amount, other_amount, other_label, created_by)
+  SELECT t, m.id, v.month, v.state, v.base_salary, v.ordinary_bps, v.extra_mode, v.extra_bps, v.extra_amount, v.other_amount, v.other_label, op
+  FROM (VALUES
+    ('ASO-000001', '2026-01', 'HABILITADA', 450000, 500, 'NO_APLICA', NULL::int, NULL::bigint, 0, NULL::text),
+    ('ASO-000002', '2026-01', 'HABILITADA', 600000, 600, 'NO_APLICA', NULL, NULL, 0, NULL),
+    ('ASO-000002', '2026-07', 'HABILITADA', 600000, 600, 'PORCENTAJE', 1000, NULL, 0, NULL),
+    ('ASO-000003', '2026-01', 'HABILITADA', 800000, 400, 'MONTO_FIJO', NULL, 20000, 5000, 'Seguro'),
+    ('ASO-000004', '2026-01', 'PENDIENTE', 0, 0, 'NO_APLICA', NULL, NULL, 0, NULL),
+    ('ASO-000007', '2026-01', 'HABILITADA', 500000, 500, 'NO_APLICA', NULL, NULL, 0, NULL),
+    ('ASO-000007', '2026-03', 'SUSPENDIDA', 500000, 500, 'NO_APLICA', NULL, NULL, 0, NULL)
+  ) AS v (member_number, month, state, base_salary, ordinary_bps, extra_mode, extra_bps, extra_amount, other_amount, other_label)
+  JOIN association_member m ON m.tenant_id = t AND m.member_number = v.member_number
+  ORDER BY v.member_number, v.month;
+
+  -- The two leavers are inserted ACTIVO (an enabled instruction needs an active member) and leave afterwards.
+  UPDATE association_member SET status = 'INACTIVO', left_on = DATE '2026-03-31', updated_by = op WHERE tenant_id = t AND member_number = 'ASO-000007';
+  UPDATE association_member SET status = 'INACTIVO', left_on = DATE '2026-06-30', updated_by = op WHERE tenant_id = t AND member_number = 'ASO-000008';
+
+  INSERT INTO association_log (tenant_id, actor, event, subject_type, detail)
+  VALUES (t, op, 'association_settings.seed', 'SETTINGS', '{"reference":"Límite provisional de prueba"}'::jsonb);
+END
+$$;
+
+COMMIT;

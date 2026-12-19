@@ -148,6 +148,12 @@ internal data class AccountCreateRequest(
     val defaultBusinessLineId: UUID? = null,
     @field:Schema(description = "An active project (BR-DIM-002)")
     val defaultProjectId: UUID? = null,
+    @field:Schema(
+        description = "GROUP or POSTING: named only in a company with its own chart (scheme OWN); an unknown field otherwise",
+        allowableValues = ["GROUP", "POSTING"],
+        nullable = true,
+    )
+    val role: String? = null,
 )
 
 /** The body of `POST /accounts/{id}/deactivate`, for the OpenAPI document (UC-COA-008). */
@@ -257,8 +263,28 @@ internal class AccountController(
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<JsonNode> {
-        val fields = JsonBody.of(body, PARENT_ID, CODE, NAME, *SETTINGS)
+        // BR-COA-006: an `OWN` company's account names its role; a `V41` company's follows from the level and `role` is unknown there.
+        val own = accounts.ownChart()
+        val fields =
+            if (own) {
+                JsonBody.of(
+                    body,
+                    PARENT_ID,
+                    CODE,
+                    NAME,
+                    ROLE,
+                    *SETTINGS,
+                )
+            } else {
+                JsonBody.of(body, PARENT_ID, CODE, NAME, *SETTINGS)
+            }
         val parentId = fields.uuid(PARENT_ID)
+        val role =
+            if (own) {
+                fields.string(ROLE, required = true, maxLength = ROLE_LENGTH, pattern = ROLES)?.let(AccountRole::valueOf)
+            } else {
+                null
+            }
         val code = fields.string(CODE, required = true, maxLength = CODE_LENGTH, pattern = DIGITS)
         val name = fields.string(NAME, required = true, maxLength = NAME_LENGTH, trim = true, singleLine = true)
         // A4: a flag is true or false (a `null` is REQUIRED); a default is an id, or null for none.
@@ -281,7 +307,7 @@ internal class AccountController(
             .run(key, "POST", "/api/v1/accounts", body, session.userId) {
                 val created =
                     accounts.create(
-                        CreateAccountCommand(checkNotNull(parentId), checkNotNull(code), checkNotNull(name), settings, settingsSent),
+                        CreateAccountCommand(checkNotNull(parentId), checkNotNull(code), checkNotNull(name), role, settings, settingsSent),
                         session,
                     )
                 Created(
@@ -398,6 +424,9 @@ internal class AccountController(
                 DEFAULT_BUSINESS_LINE_ID,
                 DEFAULT_PROJECT_ID,
             )
+        const val ROLE = "role"
+        const val ROLE_LENGTH = 7
+        val ROLES = Regex("GROUP|POSTING")
         const val CODE_LENGTH = 9
         const val NAME_LENGTH = 200
         const val REASON = "reason"

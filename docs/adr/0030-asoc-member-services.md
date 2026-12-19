@@ -1,6 +1,6 @@
 # ADR-0030: The solidarity association's member services (ASOC): one `association` module, the association's own chart, exact loan math, approvals by permission
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-19, with the merge of T-ASOC S1; the user approved the lists and answered V338:Q1, Q8, Q9, Q14, Q15)
 - **Date:** 2026-12-19
 - **Deciders:** Mauricio Flores
 - **Builds on:** ADR-0004 (one company per tenant; unchanged), ADR-0005 (integer cents), ADR-0013 (the module order), ADR-0016 (posting from modules), ADR-0017 (the approval engine; three subjects drafted as an amendment in `docs/decisions/lists/v338/T-ASOC.md`), ADR-0019 (files; an amendment drafted below), ADR-0026 (jobs). It amends ADR-0013's module table and drafts amendments to ADR-0017 and ADR-0019.

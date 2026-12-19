@@ -15,6 +15,8 @@
 
 **Rules:** BR-COA-006, BR-COA-004, BR-DIM-002, BR-COA-001, BR-COA-005, BR-APR-005
 
+**Revised 2026-12-19 (V338:Q8, V338:Q14, T-ASOC S1; ADR-0030):** in a company whose chart scheme is `OWN` (`ledger_chart_setting`; the association) the role is chosen, not derived (A5).
+
 **Prototype:** button "+ Nueva subcuenta" in the chart's header (L11717), enabled only while a grouping account is selected (L11708); `createAccount41` L11728-11733. V338 (`createAccount41` ASTRA338 L20968-21150): the header button is always enabled (L20948) and the dialog has a "Cuenta superior" picker (L20972-20973), the level, the proposed code (L21064-21068) and, for a posting account, the three defaults and the three "Exigir" (L21031-21037). Deliberate differences, each a row of "Prototype parity": a permission and an audit event (the prototype checks none and writes no log); the button is on the card of the grouping account it extends and in the header; the settings need `account.update` as well; V338's weaker parent check is not ported; the role follows from the level instead of being chosen (the prototype lets a level-6 account be a grouping account, which could hold neither postings nor sub-accounts); an inactive parent is refused; a code that would sit between an account and a sub-account it already has is refused; a toast confirms.
 
 #### Main Success Scenario (Basic Flow)
@@ -140,6 +142,14 @@
 | 1 | Web | Sends the request again with the same key, after a timeout |
 | 2 | System | Answers the stored `201` with the same body; nothing is created twice (`API_CONVENTIONS.md`, section 8) |
 
+**A5: A company with its own chart** (at Steps 2, 5 and 8; BR-COA-006, BR-COA-001, BR-COA-005) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | In a company whose scheme is `OWN` the dialog also asks "Rol" (agrupación or movimiento) and sends `role` (`GROUP` or `POSTING`) |
+| 2 | System | Accepts `role` and requires it (`REQUIRED`; another value `INVALID_FORMAT`); in a `V41` company `role` stays an unknown field (E5). The parent is an active grouping account of up to 7 digits; the new code extends it by one level as in Step 7. A `GROUP` at 9 digits has no next level and is refused with `INVALID_FORMAT` on `role` |
+| 3 | System | Inserts the account with the role asked for, at levels 2 to 6. The database sets it `COMPANY`, and copies the parent's `chart_family` and `result_section` (none for an asset, liability or equity account), so the account is in its parent's family and section in the books (BR-COA-005, BR-FIN-004) |
+
 #### API Endpoint
 
 `POST /api/v1/accounts`: synchronous. Permission `account.create`, and `account.update` as well when the body carries any of the six settings of A4 (E9; an exception stated in `backend/PERMISSIONS.md`, as UC-PUR-007's). **`Idempotency-Key` required** (a creation: `API_CONVENTIONS.md`, section 8). No `If-Match` (nothing exists yet).
@@ -204,6 +214,12 @@
 | TC-COA-005-15 | The database keeps the rule | As the application role, tenant bound | Insert naming `origin`; a `GROUP` at 9 digits; a code that does not extend its parent; a parent that is a posting account | Each refused by the database | The seeded chart is unchanged | api |
 | TC-COA-005-16 | A new account in the books | A posting sub-account created under `1110101`; and two chains of new accounts from a root down to level 6, `14`…`141010101` and `43`…`431010101` | An entry on each (UC-JRN-001); the trial balance at levels 5 and 6 (UC-FIN-001), the balance sheet (UC-FIN-005) and the income statement (UC-FIN-004) | `201`; `200` | At level 6 the account is a row of its own and at level 5 its amount is in `1110101`; the new asset is in "Activo no corriente" and the new income in "Otros ingresos" (BR-FIN-004, BR-FIN-005 classify by family, with a section for every code), the balance sheet's difference is 0 | api |
 | TC-COA-005-17 | No button where it does not apply | A posting account's card; an inactive grouping account's; the read-only user | Open them | No "Nueva subcuenta" on the cards; none in the header for the read-only user | | e2e |
+| TC-COA-005-25 | An own grouping sub-account | A company with its own chart (the association's shape) | `{ parentId, code: "11102", name, role: "GROUP" }`, then a `POSTING` account under it; `role` absent; `role` `OTHER` | `201` twice with the role asked for; `400 VALIDATION_FAILED` (`REQUIRED`); `400` (`INVALID_FORMAT`) | levels 4 and 5, `origin` `COMPANY` | api |
+| TC-COA-005-26 | An own posting sub-account at 5 and at 7 digits | As TC-COA-005-25 | `POSTING` under a 3-digit grouping account and under a 5-digit one; a `GROUP` at 9 digits; a code that does not extend its parent | `201`; `201`; `400`; `422 COA_CODE_NOT_UNDER_PARENT` | A 7-digit grouping account takes 9-digit posting children | api |
+| TC-COA-005-27 | A V41 company is unchanged | The V41 chart | A body with `role`; a body without; the database: a posting account at 5 digits | `400 UNKNOWN_FIELD`; `201` `POSTING`; the database refuses it | The role still follows the level | api |
+| TC-COA-005-28 | Inherited family and section | An own chart where 5 is EXPENSE and 511 COST | A sub-account under 511, under 512 and under an asset grouping account | `201` each | `chart_family` and `result_section` as the parent's; none for the asset; `family` COST, EXPENSE, ASSET | api |
+| TC-COA-005-29 | The migration keeps every family | A scratch database migrated to the version before `V20261219040000` with the whole V41 catalogue (`db/seeds/data/chart_of_accounts_v41.csv`) | Migrate the rest | Every account keeps its `family`, the first digit's; no account has a `chart_family` or a `result_section` | `account.family` is `COALESCE(chart_family, first digit)`; `JournalService` and `YearClose` read it outside ASTRA's golden | api |
+| TC-COA-005-30 | The application role cannot change what the guard reads | The migrated catalogue | The privileges of `bba_app` on `account` | No UPDATE on `code`, `role`, `origin`, `parent_id`, `chart_family`, `result_section`, `family`, `level`, nor on the table as a whole | `account_company_guard` may run on INSERT only (BR-COA-006) | api |
 | TC-COA-005-18 | A parent inactivated while the creation waits | A grouping account with no active sub-account, its inactivation in progress and not committed | A sub-account under it, then the inactivation commits | The creation waits for the parent's lock, then `422 COA_PARENT_INACTIVE` (E2), never a database error | Nothing created (BR-COA-009) | api |
 | TC-COA-005-19 | A posting sub-account with settings | A user with `account.create` and `account.update`; an active cost centre, business line | `{ parentId: 1110101, code: "111010103", name, requireCostCenter: true, requireProject: true, defaultCostCenterId, defaultBusinessLineId }` | `201`, `ETag: "1"` | `version` 1; the two flags and the two defaults in the answer and in `GET`; one `account.create` event with them (the defaults as codes) and no `account.update` event | api |
 | TC-COA-005-20 | Settings without `account.update` | A user with `account.create` only | A body with `requireCostCenter: true`; with `requireProject: false`; with a default; with `defaultProjectId: null` | `403 AUTH_FORBIDDEN`, `params.permission` `account.update` each time | Nothing created; no event; the same body without the setting then gives `201` | api |

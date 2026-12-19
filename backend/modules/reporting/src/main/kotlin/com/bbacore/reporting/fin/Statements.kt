@@ -345,7 +345,11 @@ internal class StatementService(
             val named = NAMED_ROWS[key] ?: return built
             // BR-FIN-017: each named row takes the accounts under its prefix; "the rest" takes what no named row did and shows only
             // when it is not zero, so the rows add up to the section.
-            val taken = named.prefixes.map { (name, prefix) -> name to members.filter { it.account.code.startsWith(prefix) } }
+            val taken =
+                named.prefixes.map { (name, prefix) ->
+                    name to
+                        members.filter { ChartClassification.section(it.account.code) == null && it.account.code.startsWith(prefix) }
+                }
             val groups =
                 taken.map { (name, part) -> StatementGroup(name, part.sumOf { key.ownDirection(it.range) }) } +
                     listOfNotNull(
@@ -374,9 +378,8 @@ internal class StatementService(
         val operatingAccounts =
             balances
                 .filter {
-                    IncomeSection.of(
-                        it.account.code,
-                    ) == IncomeSection.OPERATING_EXPENSES &&
+                    IncomeSection.of(it.account.code) == IncomeSection.OPERATING_EXPENSES &&
+                        ChartClassification.section(it.account.code) == null &&
                         it.account.code.startsWith(OPERATING_612)
                 }.filter { it.range.debit != 0L || it.range.credit != 0L }
                 .sortedBy { it.account.code }
@@ -717,8 +720,14 @@ internal enum class IncomeSection(
     fun ownDirection(sides: Sides): Long = if (creditSide) -sides.net else sides.net
 
     companion object {
-        /** The section of the account [code], or null for an account outside families 4, 5 and 6 (BR-FIN-004). */
-        fun of(code: String): IncomeSection? =
+        /**
+         * The section of the account [code], or null for an account outside families 4, 5 and 6 (BR-FIN-004): the section the account
+         * names for itself when it has one (an own chart, V338:Q14, [ChartClassification]), else the one its code gives. No V41
+         * account names one.
+         */
+        fun of(code: String): IncomeSection? = ChartClassification.section(code) ?: byCode(code)
+
+        private fun byCode(code: String): IncomeSection? =
             when {
                 code.startsWith("41") ->
                     if (StatementService.SALES_DISCOUNTS.any(code::startsWith)) SALES_DISCOUNTS else GROSS_SALES

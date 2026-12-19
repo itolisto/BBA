@@ -17,6 +17,7 @@ internal class LedgerExportPart : ExportPart {
             "exchange_rate",
             "journal_entry",
             "journal_entry_line",
+            "ledger_chart_setting",
             "period_close_warning",
             "period_reopen_request",
             "period_setting",
