@@ -3265,8 +3265,10 @@ class PayrollRunApiTest : AbstractApiTest() {
         // The paid zero lot takes no line later (the month's contributions were counted without it).
         val late =
             c.refusedWith(
-                "INSERT INTO payroll_lot_line (tenant_id, lot_id, payroll_employee_id, source, method, bank_name, account_type, account_number, net, " +
-                    "created_by) SELECT tenant_id, '${lot[0]}', payroll_employee_id, 'RUN', method, bank_name, account_type, account_number, net, " +
+                "INSERT INTO payroll_lot_line (tenant_id, lot_id, payroll_employee_id, source, method, bank_name, account_type, account_number, " +
+                    "net, " +
+                    "created_by) SELECT tenant_id, '${lot[0]}', payroll_employee_id, 'RUN', method, bank_name, account_type, account_number, " +
+                    "net, " +
                     "created_by FROM payroll_run_recipient WHERE run_id = '$run' AND payroll_employee_id = '${staff.getValue(
                         "G-2",
                     ).first}'",
