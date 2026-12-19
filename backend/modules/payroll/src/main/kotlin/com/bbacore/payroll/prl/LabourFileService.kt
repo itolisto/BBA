@@ -85,6 +85,10 @@ internal class LabourFileService(
         // A2: the company's frequency when the body gives none.
         if (values[FileField.FREQUENCY] == null) values[FileField.FREQUENCY] = settings.get().defaultFrequency.name
         if (values[FileField.PAYMENT_METHOD] == null) values[FileField.PAYMENT_METHOD] = PaymentMethod.TRANSFERENCIA.name // R-40
+        // BR-PRL-070: a new file starts with both contract permissions off and the system's ISR projection.
+        if (values[FileField.OVERTIME_ALLOWED] == null) values[FileField.OVERTIME_ALLOWED] = false
+        if (values[FileField.PRODUCTIVITY_ALLOWED] == null) values[FileField.PRODUCTIVITY_ALLOWED] = false
+        if (values[FileField.ISR_METHOD] == null) values[FileField.ISR_METHOD] = IsrMethod.AUTOMATICO.name
         val hire = values[FileField.HIRE_DATE] as LocalDate
         val salaryFrom = opening.salaryFrom ?: hire // A3
         val errors = mutableListOf<FieldError>()
@@ -199,6 +203,8 @@ internal class LabourFileService(
                         id = row.id,
                         employee = employeeOf(names[row.employeeId], row.employeeId),
                         employeeCode = row.code,
+                        givenNames = row.values[FileField.GIVEN_NAMES] as String?,
+                        surnames = row.values[FileField.SURNAMES] as String?,
                         scheme = PayScheme.valueOf(row.values[FileField.SCHEME] as String),
                         frequency = PayFrequency.valueOf(row.values[FileField.FREQUENCY] as String),
                         position = row.values[FileField.POSITION] as String,
@@ -427,9 +433,27 @@ internal class LabourFileService(
         val advanced =
             values[FileField.FREQUENCY] == PayFrequency.MENSUAL_ANTICIPO.name && values[FileField.SCHEME] == PayScheme.TURNOS.name
         val schemeAsked = changed != null && FileField.SCHEME in changed && FileField.FREQUENCY !in changed
+        // BR-PRL-070: the names come together; a licence number needs the status SI or none stated.
+        val namesAsked = changed == null || FileField.GIVEN_NAMES in changed || FileField.SURNAMES in changed
+        val lonelyName = (values[FileField.GIVEN_NAMES] == null) != (values[FileField.SURNAMES] == null)
+        val licenceAsked = changed == null || FileField.LICENCE_STATUS in changed || FileField.LICENCE_NUMBER in changed
         return listOfNotNull(
             FieldError(FileField.REST_WEEKDAY.json, FieldErrorCode.NOT_ALLOWED_VALUE)
                 .takeIf { values[FileField.SCHEME] == PayScheme.TURNOS.name && values[FileField.REST_WEEKDAY] != null },
+            FieldError(
+                if (values[FileField.GIVEN_NAMES] == null) FileField.GIVEN_NAMES.json else FileField.SURNAMES.json,
+                FieldErrorCode.REQUIRED,
+            ).takeIf { namesAsked && lonelyName },
+            FieldError(
+                if (changed != null && FileField.LICENCE_NUMBER in changed && FileField.LICENCE_STATUS !in changed) {
+                    FileField.LICENCE_NUMBER.json
+                } else {
+                    FileField.LICENCE_STATUS.json
+                },
+                FieldErrorCode.NOT_ALLOWED_VALUE,
+            ).takeIf {
+                licenceAsked && values[FileField.LICENCE_STATUS] == LicenceStatus.NO.name && values[FileField.LICENCE_NUMBER] != null
+            },
             FieldError(
                 if (schemeAsked) FileField.SCHEME.json else FileField.FREQUENCY.json,
                 FieldErrorCode.NOT_ALLOWED_VALUE,
@@ -648,6 +672,12 @@ internal class LabourFileService(
             birthDate = row.values[FileField.BIRTH_DATE] as LocalDate?,
             gender = row.values[FileField.GENDER] as String?,
             nationality = row.values[FileField.NATIONALITY] as String?,
+            overtimeAllowed = row.values[FileField.OVERTIME_ALLOWED] as Boolean,
+            productivityAllowed = row.values[FileField.PRODUCTIVITY_ALLOWED] as Boolean,
+            isrMethod = IsrMethod.valueOf(row.values[FileField.ISR_METHOD] as String),
+            givenNames = row.values[FileField.GIVEN_NAMES] as String?,
+            surnames = row.values[FileField.SURNAMES] as String?,
+            licenceStatus = (row.values[FileField.LICENCE_STATUS] as String?)?.let { LicenceStatus.valueOf(it) },
             status = row.status,
             salaryInForce = salaries.firstOrNull { it.validFrom <= today }?.monthlySalary,
             salaries = salaries,
@@ -699,6 +729,7 @@ internal class LabourFileService(
                     when (field) {
                         FileField.HIRE_DATE, FileField.BIRTH_DATE -> rs.getObject(field.column, LocalDate::class.java)
                         FileField.REST_WEEKDAY -> rs.getObject(field.column)?.let { (it as Number).toInt() }
+                        FileField.OVERTIME_ALLOWED, FileField.PRODUCTIVITY_ALLOWED -> rs.getBoolean(field.column)
                         in DIMENSIONS -> rs.getObject(field.column, UUID::class.java)
                         else -> rs.getString(field.column)
                     }
@@ -772,7 +803,8 @@ internal class LabourFileService(
             "f.id, f.employee_id, f.employee_code, f.scheme, f.frequency, f.position, f.hire_date, f.termination_date, " +
                 "f.termination_reason, f.work_centre, f.activity, f.igss_number, f.rest_weekday, f.branch_id, f.cost_centre_id, " +
                 "f.business_line_id, f.project_id, f.payment_method, f.address, f.phone, f.department, f.section, f.licence_number, " +
-                "f.birth_date, f.gender, f.nationality, f.status, f.version, f.created_at, f.created_by, f.updated_at, f.updated_by"
+                "f.birth_date, f.gender, f.nationality, f.overtime_allowed, f.productivity_allowed, f.isr_method, f.given_names, " +
+                "f.surnames, f.licence_status, f.status, f.version, f.created_at, f.created_by, f.updated_at, f.updated_by"
 
         private val ACCENTS = mapOf('á' to 'a', 'é' to 'e', 'í' to 'i', 'ó' to 'o', 'ú' to 'u', 'ü' to 'u')
 

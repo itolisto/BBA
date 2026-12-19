@@ -51,7 +51,8 @@ class RegV270CodesDatabaseTest : AbstractApiTest() {
         for (role in added) {
             assertTrue(roles.contains("'$role'"), "system_account_role_ck lacks $role")
         }
-        assertEquals(54, quoted(roles).size, "fifty roles before this registration, four added")
+        // 54 roles after this registration; V20261219000000__reg_v338_codes adds more (RegV338CodesDatabaseTest holds the count).
+        assertTrue(quoted(roles).size >= 54, "fifty roles before this registration, four added")
         assertTrue(definition("journal_entry_document_ck").contains("'PAYROLL_BENEFIT_PAYMENT'"))
         val references = definition("bank_reference_document_kind_ck")
         for (type in listOf("PAYROLL_PAYMENT", "PAYROLL_BENEFIT_PAYMENT", "STORE_CREDIT_BATCH", "ADVANCE_REFUND")) {

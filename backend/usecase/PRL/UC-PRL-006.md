@@ -6,6 +6,8 @@
 
 **Revision, T-PRL P4 (N-44; built 2026-12-15).** The merge patch also takes `address` (1 to 200 characters), `phone` (1 to 30), `department` and `section` (1 to 80 each: texts, not dimensions, provisional), `licenceNumber` (1 to 30), `birthDate` (an ISO date from 1900-01-01 and before `hireDate`), `gender` (1 to 20 characters) and `nationality` (1 to 60); each a trimmed one-line text with no control character, and each optional: absent or `null` leaves it empty (`null` clears one; the file's other fields are untouched). A `hireDate` that would be on or before the file's `birthDate`, or a `birthDate` on or after the `hireDate`, answers `OUT_OF_RANGE` on the field. Changing only these fields leaves the file's salary and minimum-wage checks alone (BR-PRL-020).
 
+**Revision, V338 PRL-0 (V338:Q6; built 2026-12-19; BR-PRL-070; until HR-3 retires this endpoint).** The patch also takes `overtimeAllowed`, `productivityAllowed`, `isrMethod`, `givenNames`, `surnames` and `licenceStatus` as UC-PRL-003 reads them, so that T-PRL-RUN's tests and the file's dialogs can set them until an authorised file change does. The permissions and the method are never null (`null` is `REQUIRED`); the names clear together (one alone is `REQUIRED` on the other); `licenceStatus` `NO` against a `licenceNumber` the file holds is `NOT_ALLOWED_VALUE` on `licenceStatus`, a number given to a file with the status `NO` on `licenceNumber`. T-PRL-RUN's tests set the flags through a test-support fixture, not through this patch (RECONCILE.md, section 4).
+
 | Field | Value |
 |---|---|
 | Primary Actor | Human resources (`payroll.employee`) |
@@ -15,13 +17,15 @@
 
 **Postconditions (Success):** The file one version up; an `audit_event` `payroll_employee.update` with the fields before and after.
 
-**Rules:** BR-PRL-021, BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-022 (from 20b), BR-PRL-033
+**Rules:** BR-PRL-021, BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-022 (from 20b), BR-PRL-033, BR-PRL-070
 
 **Implementation Status:** Implemented in slice 20a; T-PRL P1 (2026-12-14) added `paymentMethod` (the patch, the file's shape and the audit before and after; the file's `updated_at` marks the employee changed on the next run). `LabourFileService`; TC-PRL-006-06. Web built (T-PRL P1 stage 3, 2026-12-15): the same select in the edit dialog, sent as a changed field only.
 
 **Implementation Status (T-PRL P2):** The frequency `MENSUAL_ANTICIPO`: backend built 2026-12-14 (web built 2026-12-15, T-PRL P2 stage 3, the edit dialog as UC-PRL-003's; TC-PRL-003-09); `NOT_ALLOWED_VALUE` on `frequency` for a `TURNOS` file, on `scheme` when only the scheme was asked to become `TURNOS`; TC-PRL-006-07. A change of frequency applies to the next run; a file already advanced in a month keeps its live advance, which its settlement still nets (BR-PRL-021).
 
 **Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): the extra fields (TC-PRL-006-08 in `LabourFileApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)).
+
+**Implementation Status (V338 PRL-0):** Built 2026-12-19 (backend): `LabourFileController.readFields` and `LabourFileService.shapeErrors`; TC-PRL-006-09 in `LabourFileApiTest`, run green 2026-12-19.
 
 **Prototype:** None (the demo saves nothing).
 
@@ -101,5 +105,6 @@
 | TC-PRL-006-06 | The payment method (T-PRL P1) | An active file | `paymentMethod` `CHEQUE`; `null`; `OTRO` | `200`, `400`, `400` | `version` up once, one `audit_event` with before and after; `REQUIRED`; `NOT_ALLOWED_VALUE` | api |
 | TC-PRL-006-07 | The frequency `MENSUAL_ANTICIPO` (T-PRL P2) | A `SALARIO_FIJO` file; a `TURNOS` file | `frequency` `MENSUAL_ANTICIPO` on each; then `scheme` `TURNOS` on the first | `200`, `400`, `400` | `version` up once and one `audit_event` with before and after; `NOT_ALLOWED_VALUE` on `frequency`, then on `scheme` | api |
 | TC-PRL-006-08 | The extra fields (T-PRL P4) | An active file | Patch `address`, `birthDate`; patch `address` to `null`; patch `hireDate` to a date on or before the `birthDate`; patch `licenceNumber` with 31 characters | `200`, `200`, `400`, `400` | The values answered by the file (UC-PRL-005); `null` clears; `OUT_OF_RANGE` on `hireDate`; `TOO_LONG`; one `audit_event` with before and after; the version up once each | api |
+| TC-PRL-006-09 | The V338 fields (PRL-0) | An active file | Patch the flags, the method and the names; the same again; the names to `null`; the flags and the method to `null`; one name alone; `licenceStatus` `NO` against a held number; the status `NO` with the number cleared, then a number | `200`, `200` (no new version), `200`, `400`, `400`, `400`, `200`, `400` | `version` up once by the first; `REQUIRED` on `overtimeAllowed` and `isrMethod`; `REQUIRED` on `surnames`; `NOT_ALLOWED_VALUE` on `licenceStatus`; `NOT_ALLOWED_VALUE` on `licenceNumber` for the last | api |
 
 ---

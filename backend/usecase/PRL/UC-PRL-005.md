@@ -8,6 +8,8 @@
 
 **Revision, T-PRL P4 (N-44, N-41, R-47; built 2026-12-15).** The file also answers `address` (1 to 200 characters), `phone` (1 to 30), `department` and `section` (1 to 80 each: texts, not dimensions, provisional), `licenceNumber` (1 to 30), `birthDate` (an ISO date from 1900-01-01 and before `hireDate`), `gender` (1 to 20 characters) and `nationality` (1 to 60) (the eight fields of UC-PRL-003, each `null` while empty) and `benefits`, the link to the file's accounts: `href` (UC-PRL-060's endpoint) with `pendingOpenings` and `pendingApplications`, the counts of the file's `PENDIENTE` openings and applications, as `pendingDocuments` does for the documents. **`vacation` is restated under BR-PRL-049** (provisional on open conflict #40; BR-PRL-011's text is unchanged): `earned` is the days accrued over the file's vacation cycles, 1.25 for each full month of each cycle up to 15 per cycle (in a cycle with an approved opening, only the months after the day the opening was recorded: user, 2026-12-18), plus the days of the approved openings; `taken` the days charged (the `VACACION` lines of the closed runs and the `VACACION_DIAS` novedades not yet in one); `balance` their difference, in thousandths. It is the sum of UC-PRL-060's `days` over the cycles at today.
 
+**Revision, V338 PRL-0 (V338:Q6; built 2026-12-19; BR-PRL-070).** The file also answers `overtimeAllowed` and `productivityAllowed` (booleans: the contract permissions; `true` for every file that existed before V338), `isrMethod` (`AUTOMATICO` or `OPERADOR`), `givenNames` and `surnames` (`null` while empty, both or neither) and `licenceStatus` (`SI`, `NO` or `null`).
+
 | Field | Value |
 |---|---|
 | Primary Actor | Payroll reader (`payroll.read`) |
@@ -17,11 +19,13 @@
 
 **Postconditions (Success):** Nothing changes.
 
-**Rules:** BR-PRL-019, BR-PRL-011, BR-PRL-042, BR-PRL-043, BR-PRL-046, BR-PRL-047, BR-PRL-049, BR-PRL-048
+**Rules:** BR-PRL-019, BR-PRL-011, BR-PRL-042, BR-PRL-043, BR-PRL-046, BR-PRL-047, BR-PRL-049, BR-PRL-048, BR-PRL-070
 
 **Implementation Status:** Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: the tabs "Cambios de pago", "Préstamos" and "Documentos" of `files/file-page.ts`; `LabourFileService.responseOf` reads `pendingChange`, `concepts`, `loans`, `pendingDocuments` and `changeId` on each salary; TC-PRL-005-04 and TC-PRL-005-05 (the database keeps salaries, moved from TC-PRL-007-04) in `PayChangeApiTest` and `LabourFileApiTest`); as built before it: built (backend and web, slice 20a, 2026-12-11).
 
 **Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): the extra fields, `benefits` (`href` and the two pending counts) and the vacation block under BR-PRL-049 (`VacationDays.kt`; TC-PRL-005-06 and -07 in `LabourFileApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)). TC-PRL-005-01 changed: its `vacation.earned` of 15 000 becomes 22 500 under the accrual (a full first cycle and six months of the second).
+
+**Implementation Status (V338 PRL-0):** Built 2026-12-19 (backend; the web shows them with the file page, not yet): `LabourFileService.responseOf`; TC-PRL-005-08 in `LabourFileApiTest`, run green 2026-12-19.
 
 **Prototype:** "Abrir ficha" (`btShowEmployee` L12721).
 
@@ -62,6 +66,8 @@
   "vacation": { "earned": 0, "taken": 0, "balance": 0 }, "postAssignments": [],
   "address": "5a avenida 10-20, zona 1", "phone": "22223333", "department": "Operaciones", "section": "Seguridad", "licenceNumber": "L-00123",
   "birthDate": "1990-05-17", "gender": "M", "nationality": "Guatemalteca",
+  "overtimeAllowed": false, "productivityAllowed": false, "isrMethod": "AUTOMATICO", "givenNames": "Empleado", "surnames": "Demo Uno",
+  "licenceStatus": "SI",
   "benefits": { "href": "/api/v1/payroll/employees/0193…/benefits", "pendingOpenings": 0, "pendingApplications": 1 },
   "pendingChange": null, "concepts": [ { "kind": "COMISION", "amount": 150000, "validFrom": "2027-02-01", "changeId": "0193…" } ],
   "loans": [], "pendingDocuments": 0,
@@ -81,5 +87,6 @@
 | TC-PRL-005-05 | The database keeps salaries | A file with its opening salary | The application role updates and deletes it; the owner role updates and deletes it | Refused each | `permission denied`; the table is append-only (moved from TC-PRL-007-04) | api |
 | TC-PRL-005-06 | The extra fields and the benefits link (T-PRL P4) | A file with all eight fields, a pending opening and two pending applications; a file with none | GET each | `200` | The values and `null`s; `benefits.pendingOpenings` 1 and `pendingApplications` 2; `href` is UC-PRL-060's | api |
 | TC-PRL-005-07 | The vacation accrual (T-PRL P4) | A file hired 2026-03-15, the clock at 2026-09-14 (five full months), two days taken in a closed run, one recorded in an open period, an approved opening of 4.5 days | GET | `200` | `earned` 10 750 (6 250 accrued + 4 500 opening), `taken` 3 000, `balance` 7 750; the day before the sixth month adds nothing | api |
+| TC-PRL-005-08 | The V338 fields (PRL-0) | A file opened with the six fields; a file opened with none | GET each | `200` | The values; `false`, `false`, `AUTOMATICO` and no names or licence status on the second | api |
 
 ---

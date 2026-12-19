@@ -6,6 +6,8 @@
 
 **Revision, T-PRL P4 (N-44; built 2026-12-15).** The body also accepts `address` (1 to 200 characters), `phone` (1 to 30), `department` and `section` (1 to 80 each: texts, not dimensions, provisional), `licenceNumber` (1 to 30), `birthDate` (an ISO date from 1900-01-01 and before `hireDate`), `gender` (1 to 20 characters) and `nationality` (1 to 60); each a trimmed one-line text with no control character, and each optional: absent or `null` leaves it empty. They are the file's own data (V270's folio and the salary book's page read them, UC-PRL-033) and are read with `payroll.read` like the rest of the file (BR-PRL-019); `partners`' `employee` is untouched. A bad value answers `VALIDATION_FAILED` with `TOO_SHORT`, `TOO_LONG`, `INVALID_FORMAT` or `OUT_OF_RANGE` (a `birthDate` before 1900-01-01 or not before `hireDate`) on the field; the audit event of the opening carries them.
 
+**Revision, V338 PRL-0 (V338:Q6; built 2026-12-19; BR-PRL-070).** The body also accepts `overtimeAllowed` and `productivityAllowed` (booleans: the contract permissions; `false` when absent), `isrMethod` (`AUTOMATICO`, the default, or `OPERADOR`), `givenNames` and `surnames` (trimmed one-line texts of 1 to 120 characters, both or neither: the one missing is `REQUIRED`) and `licenceStatus` (`SI` or `NO`, optional; `NO` admits no `licenceNumber`: `NOT_ALLOWED_VALUE` on `licenceStatus`). The permissions and the method are never null (a `null` sent is as absent on a create); the pay run's slices of T-PRL-RUN read them, this slice only holds them. The audit event of the opening carries them.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Human resources (`payroll.employee`) |
@@ -15,13 +17,15 @@
 
 **Postconditions (Success):** A `payroll_employee` row `ACTIVO` at `version` 1 and its first `payroll_salary` (`kind` `INGRESO`, from `salaryFrom`); an `audit_event` `payroll_employee.create` with the fields and the salary.
 
-**Rules:** BR-PRL-021, BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-033
+**Rules:** BR-PRL-021, BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-033, BR-PRL-070
 
 **Implementation Status:** Implemented in slice 20a; T-PRL P1 (2026-12-14) added `paymentMethod` (the column `payroll_employee.payment_method`, the request, the file's shape of UC-PRL-005 and the audit fields; absent or null opens it as `TRANSFERENCIA`). `LabourFileService`; TC-PRL-003-07. Web built (T-PRL P1 stage 3, 2026-12-15): the file dialog's "Forma de pago" select (`TRANSFERENCIA` by default) and the file page's "Forma de pago" line; TC-PRL-003-06 asserts both.
 
 **Implementation Status (T-PRL P2):** The frequency `MENSUAL_ANTICIPO`: backend built 2026-12-14 (web built 2026-12-15, T-PRL P2 stage 3: the file dialog offers "Mensual con anticipo quincenal" only while the scheme is fixed salary and lets it go when the scheme turns to turns, the file page and the list show it, and "Expedientes" filters by frequency in `?frecuencia=`; TC-PRL-003-09): the enum `PayFrequency` gains the value (the filter and the body take it), a `TURNOS` file with it is `NOT_ALLOWED_VALUE` on `frequency`, and the company's default frequency still takes `QUINCENAL` or `MENSUAL` only. `LabourFileService.shapeErrors`; TC-PRL-003-08.
 
 **Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): the eight extra fields and the birth-date check (`LabourFileController`, `LabourFileService.birthErrors`; TC-PRL-003-10 in `LabourFileApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10); TC-PRL-003-11 in `LabourFileApiTest`, the database refusing a birth date on or after the hire date, an empty department and a nationality of 61 characters as the owner role; the migration test `P4 db - the file's extra fields and the employer's IGSS number` holds the columns and the grants).
+
+**Implementation Status (V338 PRL-0):** Built 2026-12-19 (backend; web follows with the file page and dialog): the six fields (`FileField`, `LabourFileController.readFields`, `LabourFileService.shapeErrors`; the columns of `V20261219000100__prl_v338_file_columns`); TC-PRL-003-12 and TC-PRL-003-13 in `LabourFileApiTest`, TC-PRL-003-14 in `PayrollV338FileColumnsMigrationTest`, run green 2026-12-19.
 
 **Prototype:** "Nuevo empleado" (`btNewEmployeeDemo` L12724), a demo that saves nothing (parity table).
 
@@ -48,7 +52,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A required field missing (`REQUIRED`: `employeeId`, `employeeCode`, `scheme`, `position`, `hireDate`, `workCentre`, `activity`, `branchId`, `monthlySalary`); `employeeCode` over 20 characters, with surrounding spaces or a control character, `position` over 80 or not one line, `igssNumber` not 1 to 20 digits (`INVALID_FORMAT`, `TOO_LONG`); an enum outside its values, `paymentMethod` included (`NOT_ALLOWED_VALUE`); `frequency` `MENSUAL_ANTICIPO` with the scheme `TURNOS` (`NOT_ALLOWED_VALUE` on `frequency`, T-PRL P2); `restWeekday` not 1 to 7, `monthlySalary` not 1 to 100 000 000 cents (`OUT_OF_RANGE`); `restWeekday` given for `TURNOS` (`NOT_ALLOWED_VALUE`); a dimension value unknown or inactive (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`); an employee id that is not an employee of the company (`REFERENCE_NOT_FOUND` on `employeeId`); an unknown field (`UNKNOWN_FIELD`). `400`, nothing written |
+| 1 | System | A required field missing (`REQUIRED`: `employeeId`, `employeeCode`, `scheme`, `position`, `hireDate`, `workCentre`, `activity`, `branchId`, `monthlySalary`); `employeeCode` over 20 characters, with surrounding spaces or a control character, `position` over 80 or not one line, `igssNumber` not 1 to 20 digits (`INVALID_FORMAT`, `TOO_LONG`); an enum outside its values, `paymentMethod` included (`NOT_ALLOWED_VALUE`); `frequency` `MENSUAL_ANTICIPO` with the scheme `TURNOS` (`NOT_ALLOWED_VALUE` on `frequency`, T-PRL P2); `restWeekday` not 1 to 7, `monthlySalary` not 1 to 100 000 000 cents (`OUT_OF_RANGE`); `restWeekday` given for `TURNOS` (`NOT_ALLOWED_VALUE`); `isrMethod` or `licenceStatus` outside its values (`NOT_ALLOWED_VALUE`), `overtimeAllowed` or `productivityAllowed` not a boolean (`INVALID_FORMAT`), `givenNames` over 120 characters (`TOO_LONG`), one of `givenNames` and `surnames` without the other (`REQUIRED` on the missing one), `licenceStatus` `NO` with a `licenceNumber` (`NOT_ALLOWED_VALUE` on `licenceStatus`, BR-PRL-070); a dimension value unknown or inactive (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`); an employee id that is not an employee of the company (`REFERENCE_NOT_FOUND` on `employeeId`); an unknown field (`UNKNOWN_FIELD`). `400`, nothing written |
 
 **E3: Employee not active** (at Step 3) `PRL_EMPLOYEE_NOT_ACTIVE` (BR-PRL-019)
 
@@ -98,7 +102,9 @@
   "branchId": "0193…", "costCentreId": null, "businessLineId": null, "projectId": null, "monthlySalary": 400228,
   "salaryFrom": null, "paymentMethod": "TRANSFERENCIA",
   "address": "5a avenida 10-20, zona 1", "phone": "22223333", "department": "Operaciones", "section": "Seguridad",
-  "licenceNumber": "L-00123", "birthDate": "1990-05-17", "gender": "M", "nationality": "Guatemalteca" }
+  "licenceNumber": "L-00123", "birthDate": "1990-05-17", "gender": "M", "nationality": "Guatemalteca",
+  "overtimeAllowed": false, "productivityAllowed": false, "isrMethod": "AUTOMATICO", "givenNames": "Empleado", "surnames": "Demo Uno",
+  "licenceStatus": "SI" }
 ```
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `PRL_EMPLOYEE_NOT_ACTIVE` (409), `PRL_EMPLOYEE_FILE_EXISTS` (409), `PRL_LEGAL_PARAMETER_MISSING` (422), `PRL_SALARY_BELOW_MINIMUM` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
@@ -118,5 +124,8 @@
 | TC-PRL-003-09 | The advance frequency on screen (T-PRL P2) | Human resources signed in; a demo employee with no file | "Abrir expediente" on turns, then a fixed salary; the frequency's options; the file's edit dialog back to turns | "Mensual con anticipo quincenal" is offered only with a fixed salary and the file shows it | The options of each scheme; the choice let go when the scheme turns | e2e |
 | TC-PRL-003-10 | The extra fields (T-PRL P4) | An active employee partner | A body with all eight fields; one with none; one with `birthDate` equal to `hireDate`, 1899-12-31, an `address` of 201 characters, a `phone` with a control character | `201`, `201`, `400` | The first file answers every field; the second has them `null`; `OUT_OF_RANGE` on `birthDate`, `TOO_LONG` on `address`, `INVALID_FORMAT` on `phone`; `audit_event` `payroll_employee.create` carries them | api |
 | TC-PRL-003-11 | The database keeps the fields (T-PRL P4) | Owner SQL | Insert a file with `birth_date` after the hire date, an empty `department`, a `nationality` of 61 characters | Refused each | The check's own text | api |
+| TC-PRL-003-12 | The contract permissions, the ISR method, the names and the licence status (V338 PRL-0) | An active employee partner | A body with all six; one with none; a lone given name, a lone surname; `licenceStatus` `NO` with a licence number; `isrMethod` `MANUAL`, `licenceStatus` `TAL VEZ`, `overtimeAllowed` `"si"`; a given name of 121 characters | `201`, `201`, then `400` five times | The first file answers every field; the second `false`, `false`, `AUTOMATICO` and no names or status; `REQUIRED` on the missing name; `NOT_ALLOWED_VALUE` on `licenceStatus`; `NOT_ALLOWED_VALUE` on `isrMethod`, `NOT_ALLOWED_VALUE` on `licenceStatus` and `INVALID_FORMAT` on `overtimeAllowed` together; `TOO_LONG` on `givenNames`; only the two files exist; the audit event carries the fields | api |
+| TC-PRL-003-13 | The database keeps the V338 fields | Owner SQL | A lone given name, `isr_method` `MANUAL`, `licence_status` `X`, status `NO` with a licence number, a surname with a leading space | Refused each | The checks `payroll_employee_names_ck`, `payroll_employee_isr_method_ck`, `payroll_employee_licence_status_ck`, `payroll_employee_licence_status_number_ck`, `payroll_employee_surnames_ck` | api |
+| TC-PRL-003-14 | The migration keeps what existing files pay (V338 PRL-0) | A scratch database before `V20261219000100` holding an active file and a terminated one | Migrate; insert a file naming no new column | Both existing files `true`, `true`, `AUTOMATICO`, version 1; the new file `false`, `false`, `AUTOMATICO` | The terminated file untouched (the guard bars any update, so the default adds the column without a row update); the cross-column checks refuse a lone name and a licence number with the status `NO` | api |
 
 ---

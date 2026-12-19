@@ -297,6 +297,182 @@ class LabourFileApiTest : AbstractApiTest() {
         }
     }
 
+    private val v338 =
+        """"overtimeAllowed":true,"productivityAllowed":true,"isrMethod":"OPERADOR","givenNames":"Empleado","surnames":"Demo Uno",""" +
+            """"licenceStatus":"SI","licenceNumber":"L-1""""
+
+    @Test
+    fun `TC-PRL-003-12 the contract permissions, the ISR method, the names and the licence status`() {
+        val c = Company()
+        c
+            .open(c.body(c.partner(), "G-1", v338))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.overtimeAllowed").value(true))
+            .andExpect(jsonPath("$.productivityAllowed").value(true))
+            .andExpect(jsonPath("$.isrMethod").value("OPERADOR"))
+            .andExpect(jsonPath("$.givenNames").value("Empleado"))
+            .andExpect(jsonPath("$.surnames").value("Demo Uno"))
+            .andExpect(jsonPath("$.licenceStatus").value("SI"))
+        // Nothing sent: both permissions off, the system's ISR projection, no names and no licence status.
+        c
+            .open(c.body(c.partner(), "G-2"))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.overtimeAllowed").value(false))
+            .andExpect(jsonPath("$.productivityAllowed").value(false))
+            .andExpect(jsonPath("$.isrMethod").value("AUTOMATICO"))
+            .andExpect(jsonPath("$.givenNames").doesNotExist())
+            .andExpect(jsonPath("$.surnames").doesNotExist())
+            .andExpect(jsonPath("$.licenceStatus").doesNotExist())
+        assertEquals(
+            setOf("surnames" to "REQUIRED"),
+            c.open(c.body(c.partner(), "G-3", """"givenNames":"Empleado"""")).expectError(400, "VALIDATION_FAILED").errors(),
+        )
+        assertEquals(
+            setOf("givenNames" to "REQUIRED"),
+            c.open(c.body(c.partner(), "G-4", """"surnames":"Demo"""")).expectError(400, "VALIDATION_FAILED").errors(),
+        )
+        assertEquals(
+            setOf("licenceStatus" to "NOT_ALLOWED_VALUE"),
+            c
+                .open(c.body(c.partner(), "G-5", """"licenceStatus":"NO","licenceNumber":"L-9""""))
+                .expectError(400, "VALIDATION_FAILED")
+                .errors(),
+        )
+        assertEquals(
+            setOf("isrMethod" to "NOT_ALLOWED_VALUE", "licenceStatus" to "NOT_ALLOWED_VALUE", "overtimeAllowed" to "INVALID_FORMAT"),
+            c
+                .open(c.body(c.partner(), "G-6", """"isrMethod":"MANUAL","licenceStatus":"TAL VEZ","overtimeAllowed":"si""""))
+                .expectError(400, "VALIDATION_FAILED")
+                .errors(),
+        )
+        assertEquals(
+            setOf("givenNames" to "TOO_LONG"),
+            c
+                .open(c.body(c.partner(), "G-7", """"givenNames":"${"a".repeat(121)}","surnames":"Demo""""))
+                .expectError(400, "VALIDATION_FAILED")
+                .errors(),
+        )
+        assertEquals(2, c.query("SELECT id FROM payroll_employee").size)
+        assertTrue(auditEvents(c.tenant, "payroll_employee.create").any { it.after!!.contains("OPERADOR") })
+    }
+
+    @Test
+    fun `TC-PRL-003-13 the database keeps the V338 fields`() {
+        val c = Company()
+        val file = c.file("G-1")
+
+        fun refused(set: String): String =
+            (
+                runCatching {
+                    TestTenants.asOwner(c.tenant) {
+                        it.createStatement().executeUpdate("UPDATE payroll_employee SET $set, version = version + 1 WHERE id = '$file'")
+                    }
+                }.exceptionOrNull() as java.sql.SQLException?
+            )?.message ?: error("not refused: $set")
+        assertTrue(refused("given_names = 'Ana'").contains("payroll_employee_names_ck"), "a lone given name")
+        assertTrue(refused("isr_method = 'MANUAL'").contains("payroll_employee_isr_method_ck"), "an unknown method")
+        assertTrue(refused("licence_status = 'X'").contains("payroll_employee_licence_status_ck"), "an unknown status")
+        assertTrue(
+            refused("licence_status = 'NO', licence_number = 'L-1'").contains("payroll_employee_licence_status_number_ck"),
+            "a licence number with the status NO",
+        )
+        assertTrue(refused("surnames = ' x', given_names = 'y'").contains("payroll_employee_surnames_ck"), "surrounding space")
+    }
+
+    @Test
+    fun `TC-PRL-004-06 the list carries the names`() {
+        val c = Company()
+        c.file("G-1", extra = """"givenNames":"Empleado","surnames":"Demo Uno"""")
+        c.file("G-2")
+        c.hr
+            .get("$path?sort=employeeCode")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.items[0].givenNames").value("Empleado"))
+            .andExpect(jsonPath("$.items[0].surnames").value("Demo Uno"))
+            .andExpect(jsonPath("$.items[1].givenNames").doesNotExist())
+    }
+
+    @Test
+    fun `TC-PRL-005-08 the file shows the V338 fields`() {
+        val c = Company()
+        val id = c.file("G-1", extra = v338)
+        c.hr
+            .get("$path/$id")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.overtimeAllowed").value(true))
+            .andExpect(jsonPath("$.productivityAllowed").value(true))
+            .andExpect(jsonPath("$.isrMethod").value("OPERADOR"))
+            .andExpect(jsonPath("$.givenNames").value("Empleado"))
+            .andExpect(jsonPath("$.licenceStatus").value("SI"))
+        c.hr
+            .get("$path/${c.file("G-2")}")
+            .andExpect(jsonPath("$.overtimeAllowed").value(false))
+            .andExpect(jsonPath("$.isrMethod").value("AUTOMATICO"))
+    }
+
+    @Test
+    fun `TC-PRL-006-09 the patch takes the V338 fields and never clears the permissions or the method`() {
+        val c = Company()
+        val id = c.file("G-1")
+        c.hr
+            .patch(
+                "$path/$id",
+                """{"overtimeAllowed":true,"productivityAllowed":true,"isrMethod":"OPERADOR","givenNames":"Empleado","surnames":"Demo"}""",
+                "\"1\"",
+            ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.version").value(2))
+            .andExpect(jsonPath("$.overtimeAllowed").value(true))
+            .andExpect(jsonPath("$.productivityAllowed").value(true))
+            .andExpect(jsonPath("$.isrMethod").value("OPERADOR"))
+            .andExpect(jsonPath("$.surnames").value("Demo"))
+        // The same values again change nothing (A1); the names clear together.
+        c.hr
+            .patch("$path/$id", """{"overtimeAllowed":true,"isrMethod":"OPERADOR"}""", "\"2\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.version").value(2))
+        c.hr
+            .patch("$path/$id", """{"givenNames":null,"surnames":null}""", "\"2\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.version").value(3))
+            .andExpect(jsonPath("$.givenNames").doesNotExist())
+        assertEquals(
+            setOf("overtimeAllowed" to "REQUIRED", "isrMethod" to "REQUIRED"),
+            c.hr
+                .patch("$path/$id", """{"overtimeAllowed":null,"isrMethod":null}""", "\"3\"")
+                .expectError(400, "VALIDATION_FAILED")
+                .errors(),
+        )
+        assertEquals(
+            setOf("surnames" to "REQUIRED"),
+            c.hr
+                .patch("$path/$id", """{"givenNames":"Empleado"}""", "\"3\"")
+                .expectError(400, "VALIDATION_FAILED")
+                .errors(),
+        )
+        // The status NO against a licence number the file already holds is refused on the field that was asked.
+        c.hr.patch("$path/$id", """{"licenceNumber":"L-5"}""", "\"3\"").andExpect(status().isOk)
+        assertEquals(
+            setOf("licenceStatus" to "NOT_ALLOWED_VALUE"),
+            c.hr
+                .patch("$path/$id", """{"licenceStatus":"NO"}""", "\"4\"")
+                .expectError(400, "VALIDATION_FAILED")
+                .errors(),
+        )
+        // Both together: the number goes and the status NO stands; then a number on that file is refused on the number.
+        c.hr
+            .patch("$path/$id", """{"licenceStatus":"NO","licenceNumber":null}""", "\"4\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.licenceStatus").value("NO"))
+            .andExpect(jsonPath("$.licenceNumber").doesNotExist())
+        assertEquals(
+            setOf("licenceNumber" to "NOT_ALLOWED_VALUE"),
+            c.hr
+                .patch("$path/$id", """{"licenceNumber":"L-6"}""", "\"5\"")
+                .expectError(400, "VALIDATION_FAILED")
+                .errors(),
+        )
+    }
+
     @Test
     fun `TC-PRL-005-07 the vacation accrual counts full months`() {
         val c = Company()
