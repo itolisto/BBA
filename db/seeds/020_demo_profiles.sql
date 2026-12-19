@@ -692,13 +692,12 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('AUDITOR', 'store_credit.read'),
   ('RRHH', 'store_credit.read');
 
--- T-PRL P1 (R-39, V270's flow; PERMISSIONS.md, "Seeded profiles"): the accountant reviews and closes a run; the administrator holds both.
--- Its own statement, so that earlier slices' lines stay as they were.
+-- T-PRL P1 (R-39, V270's flow; PERMISSIONS.md, "Seeded profiles"): the accountant reviews a run (and answers a held case, T-PRL-RUN RUN-1);
+-- the administrator holds both. `payroll.close` is retired (V338:Q5): a run is paid by lots, with no month-end close. Its own statement, so
+-- that earlier slices' lines stay as they were.
 INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'payroll.review'),
-  ('CONTADOR', 'payroll.close'),
-  ('ADMIN', 'payroll.review'),
-  ('ADMIN', 'payroll.close');
+  ('ADMIN', 'payroll.review');
 
 -- T-PRL P3 (BR-PRL-042, the pay changes' approval, PAYROLL_CHANGE with one step; PERMISSIONS.md): payroll_change.approve for the finance
 -- manager and the administrator, as payroll.approve. Its own statement.

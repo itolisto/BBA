@@ -1886,6 +1886,8 @@ BEGIN
     IF NEW.outcome IS NULL OR NEW.round_id IS NULL OR NEW.round_id IS NOT DISTINCT FROM OLD.round_id OR NEW.answered_by IS NULL
        OR NEW.answered_by IS NOT DISTINCT FROM OLD.sent_by
        OR EXISTS (SELECT 1 FROM public.payroll_run_maker m WHERE m.tenant_id = NEW.tenant_id AND m.run_id = NEW.run_id AND m.user_id = NEW.answered_by)
+       OR NOT EXISTS (SELECT 1 FROM public.approval_round a WHERE a.tenant_id = NEW.tenant_id AND a.id = NEW.round_id
+                       AND a.subject_type = 'PAYROLL_HELD_CASE' AND a.subject_id = NEW.id)
        OR NOT EXISTS (SELECT 1 FROM public.approval_step s WHERE s.tenant_id = NEW.tenant_id AND s.round_id = NEW.round_id AND s.kind = 'SUBMIT'
                        AND s.actor_id = NEW.answered_by)
        OR NOT EXISTS (SELECT 1 FROM public.payroll_held_case_line c WHERE c.tenant_id = NEW.tenant_id AND c.held_case_id = NEW.id)
@@ -1908,6 +1910,7 @@ BEGIN
        OR EXISTS (SELECT 1 FROM public.payroll_run_maker m WHERE m.tenant_id = NEW.tenant_id AND m.run_id = NEW.run_id AND m.user_id = NEW.released_by)
        OR NOT EXISTS (SELECT 1 FROM public.approval_round a JOIN public.approval_step s ON s.tenant_id = a.tenant_id AND s.round_id = a.id
                        WHERE a.tenant_id = NEW.tenant_id AND a.id = OLD.round_id AND a.status = 'APPROVED'
+                         AND a.subject_type = 'PAYROLL_HELD_CASE' AND a.subject_id = NEW.id
                          AND s.kind = 'APPROVE' AND s.actor_id = NEW.released_by) THEN
       RAISE EXCEPTION 'payroll_held_case of %: released by the approver of its round, who did not hold or answer it and is no maker or reviewer of the run (BR-APR-007, BR-PRL-053)',
         r.number USING ERRCODE = 'check_violation';
