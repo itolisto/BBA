@@ -247,7 +247,7 @@ internal class FileChangeService(
         val before = typed(change.before)
         val after = typed(change.after)
         val current = currentOf(row, ref, settings.get().employerIgssNumber)
-        val stale = after.keys.filter { before[it] != current[it] }
+        val stale = after.keys.filter { !sameValue(it, before[it], current[it]) }
         if (stale.isNotEmpty()) throw staleOf(stale) // E7
         if (ChangeField.runLocked(change.scope, after.keys)) liveRunPast(row)?.let { throw runLocked(it) } // E8
         val fileValues = fileValuesOf(after)
@@ -417,7 +417,7 @@ internal class FileChangeService(
         val fileValues = fileValuesOf(changed)
         val errors = validationErrors(row, ref, changed, fileValues, current)
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
-        val stale = input.after.keys.filter { input.before[it] != current[it] }
+        val stale = input.after.keys.filter { !sameValue(it, input.before[it], current[it]) }
         if (stale.isNotEmpty()) throw staleOf(stale) // E5
         if (changed.isEmpty()) throw ApiException(PrlErrorCode.PRL_FILE_CHANGE_NO_CHANGE) // E6
         return Plan(changed.keys.associateWith { input.before[it] }, changed, fileValues)
@@ -679,7 +679,7 @@ internal class FileChangeService(
         // The approver of a PENDIENTE request sees the new number he authorises (and verifies); never the values in force, and never
         // after the decision (security review 2026-12-19).
         val seeAfter = session.permissions.contains(PrlPermissions.CHANGE_APPROVE) && change.status == FileChangeStatus.PENDIENTE
-        val bankWritten = change.status == FileChangeStatus.AUTORIZADA && change.after.keys.any { it == "bankName" }
+        val bankWritten = change.status == FileChangeStatus.AUTORIZADA && change.after.keys.any { it.startsWith("bank") }
         return FileChangeResponse(
             id = change.id,
             number = change.number,
@@ -910,6 +910,21 @@ internal class FileChangeService(
     private fun open(change: UUID) = ApiException(PrlErrorCode.PRL_FILE_CHANGE_OPEN, mapOf("change" to change.toString()))
 
     private fun runLocked(run: UUID) = ApiException(PrlErrorCode.PRL_FILE_CHANGE_RUN_LOCKED, mapOf("run" to run.toString()))
+
+    /**
+     * The stale check's equality. A proposer who may not read the account number in force (it is whole only to `employee.update` /
+     * `employee.verify` holders, BR-SUP-023) sends it in its masked form, `****` and the last four characters; that form matches the
+     * number in force when its last four characters do. Every other value is compared whole.
+     */
+    private fun sameValue(
+        field: ChangeField,
+        before: Any?,
+        current: Any?,
+    ): Boolean {
+        if (before == current) return true
+        if (field != ChangeField.BANK_ACCOUNT_NUMBER || before !is String || current !is String) return false
+        return before == "****" + current.takeLast(MASK_TAIL)
+    }
 
     private fun staleOf(fields: List<ChangeField>) =
         ApiException(

@@ -950,6 +950,25 @@ class FileChangeApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-112-11 a proposer who cannot read the account number sends its masked form as before`() {
+        val c = Company()
+        val file = c.file("FC-42")
+        val first =
+            c.proposeId(
+                file,
+                "PAGO",
+                """"bankName":null,"bankAccountType":null,"bankAccountNumber":null""",
+                """"bankName":"Banco Demo","bankAccountType":"AHORRO","bankAccountNumber":"001234567890"""",
+            )
+        c.approve(first, client = c.verifier).andExpect(status().isOk)
+        // The masked form of the number in force is accepted; another last four is stale.
+        val stale = c.propose(file, "PAGO", """"bankAccountNumber":"****0000"""", """"bankAccountNumber":"009876543210"""")
+        stale.expectError(409, "PRL_REQUEST_STALE")
+        val second = c.proposeId(file, "PAGO", """"bankAccountNumber":"****7890"""", """"bankAccountNumber":"009876543210"""")
+        c.approve(second, client = c.verifier).andExpect(status().isOk).andExpect(jsonPath("$.bankVerified").value(true))
+    }
+
+    @Test
     fun `TC-PRL-117-05 ORGANIZACION and LIBRO`() {
         val c = Company()
         val file = c.file("FC-27")

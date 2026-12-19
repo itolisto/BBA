@@ -73,7 +73,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A value of `before` is not the one in force now: `409`, `params.fields` (their names); nothing is saved |
+| 1 | System | A value of `before` is not the one in force now: `409`, `params.fields` (their names); nothing is saved | The account number in force may be sent in its masked form (`****` and its last four characters), which matches when the last four do (BR-SUP-023; TC-PRL-112-11).
 
 **E6: Nothing changes** (at Step 4) `PRL_FILE_CHANGE_NO_CHANGE` (BR-PRL-077)
 
@@ -139,3 +139,4 @@
 | TC-PRL-112-08 | The minimum wage | A file at the minimum of `CE1`, `NO_AGRICOLA`; a minimum for `CE2` above its salary; a date with no minimum row | `CONTRATO` to `CE2`; to `AGRICOLA` with no row | `422`, `422` | `PRL_SALARY_BELOW_MINIMUM` with `params.minimum`, `params.key`; `PRL_LEGAL_PARAMETER_MISSING` | api |
 | TC-PRL-112-09 | Ended file, no permission, another tenant, replay | A `BAJA` file; a user with `payroll.read` only; a file of company B; the same key twice, then with another body | Propose each | `409`, `403`, `404`; the replay `201` with the same request; `422` | `PRL_EMPLOYEE_NOT_ACTIVE`; `params.permission` `payroll.employee`; one request for the key | api |
 | TC-PRL-112-10 | The employer's IGSS number | A `PENDIENTE` `IDENTIDAD` change of `employerIgssNumber` on one file | The same field proposed on another file; a draft of it; `igssNumber` on a third file | `409`, `201`, `201` | `PRL_FILE_CHANGE_OPEN` with `params.change`; the database refuses a second `PENDIENTE` change of the number written by the owner role | api |
+| TC-PRL-112-11 | A masked account number as `before` | A file whose bank account number is in force; a proposer without `employee.update` or `employee.verify` | Propose a `PAGO` change with `before.bankAccountNumber` as `****` and the last four characters; then with other last four characters | `201`; `409` `PRL_REQUEST_STALE` | The masked form of the number in force is accepted as the stale check's `before` (BR-SUP-023: the proposer cannot read it whole); any other value is stale | api |
