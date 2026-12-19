@@ -517,8 +517,10 @@ internal class PayrollRunComputation(
                     "AND r.period_end BETWEEN :yearStart AND :yearEnd), 0) AS paid, " +
                     "coalesce(sum(l.amount) FILTER (WHERE l.concept = :pay AND r.kind = :kind AND r.aguinaldo_part = 'FIRST_HALF' " +
                     "AND EXISTS (SELECT 1 FROM payroll_posted_line q WHERE q.tenant_id = l.tenant_id AND q.run_id = l.run_id " +
-                    "AND q.payroll_employee_id = l.payroll_employee_id AND q.line_no = l.line_no) AND r.period_end BETWEEN :yearStart AND :yearEnd), 0) AS first_half, " +
-                    "coalesce(sum(l.amount) FILTER (WHERE l.concept = :provision AND EXISTS (SELECT 1 FROM payroll_posted_line q WHERE q.tenant_id = l.tenant_id AND q.run_id = l.run_id " +
+                    "AND q.payroll_employee_id = l.payroll_employee_id AND q.line_no = l.line_no) AND r.period_end " +
+                    "BETWEEN :yearStart AND :yearEnd), 0) AS first_half, " +
+                    "coalesce(sum(l.amount) FILTER (WHERE l.concept = :provision AND EXISTS (SELECT 1 FROM " +
+                    "payroll_posted_line q WHERE q.tenant_id = l.tenant_id AND q.run_id = l.run_id " +
                     "AND q.payroll_employee_id = l.payroll_employee_id AND q.line_no = l.line_no) AND r.period_end <= :end), 0) " +
                     "AS accrued, " +
                     "coalesce(sum(l.amount) FILTER (WHERE l.concept = :pay AND r.status IN $live), 0) AS drawn " +

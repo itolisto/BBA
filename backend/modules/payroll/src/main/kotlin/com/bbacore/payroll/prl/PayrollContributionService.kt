@@ -112,7 +112,8 @@ internal class PayrollContributionService(
                 .sql(
                     "SELECT r.number FROM payroll_run r JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
                         "WHERE r.tenant_id = :tenant AND p.period_month = :month AND r.status = 'APROBADA' AND r.kind <> 'ANTICIPO' " +
-                        "AND (EXISTS (SELECT 1 FROM payroll_lot t WHERE t.tenant_id = r.tenant_id AND t.run_id = r.id AND t.status = 'POR_PAGAR') " +
+                        "AND (EXISTS (SELECT 1 FROM payroll_lot t WHERE t.tenant_id = r.tenant_id AND t.run_id = r.id AND " +
+                        "t.status = 'POR_PAGAR') " +
                         "OR EXISTS (SELECT 1 FROM payroll_held_case c WHERE c.tenant_id = r.tenant_id AND c.run_id = r.id " +
                         "AND c.removed_by IS NULL AND c.stage <> 'RESUELTA')) ORDER BY r.number LIMIT 100",
                 ).param("tenant", TenantContext.require())

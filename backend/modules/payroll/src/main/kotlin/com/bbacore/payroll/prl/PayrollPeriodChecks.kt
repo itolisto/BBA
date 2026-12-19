@@ -55,7 +55,8 @@ internal class PayrollPeriodChecks(
                 .sql(
                     "SELECT count(*) FROM payroll_run r WHERE r.tenant_id = :tenant " +
                         "AND ((r.status = 'CERRADA' AND r.net > 0) OR (r.status = 'APROBADA' AND (r.kind = 'ANTICIPO' " +
-                        "OR EXISTS (SELECT 1 FROM payroll_lot t WHERE t.tenant_id = r.tenant_id AND t.run_id = r.id AND t.status = 'POR_PAGAR') " +
+                        "OR EXISTS (SELECT 1 FROM payroll_lot t WHERE t.tenant_id = r.tenant_id AND t.run_id = r.id AND " +
+                        "t.status = 'POR_PAGAR') " +
                         "OR EXISTS (SELECT 1 FROM payroll_held_case c WHERE c.tenant_id = r.tenant_id AND c.run_id = r.id " +
                         "AND c.removed_by IS NULL AND c.stage <> 'RESUELTA')))) " +
                         "AND r.period_end >= :start AND r.period_end <= :end",
