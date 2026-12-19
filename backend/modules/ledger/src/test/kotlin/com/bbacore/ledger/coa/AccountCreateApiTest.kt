@@ -2,6 +2,7 @@ package com.bbacore.ledger.coa
 
 import com.bbacore.testsupport.PostgresTestContainer
 import com.bbacore.testsupport.TestClient
+import com.bbacore.testsupport.TestDimensions
 import com.bbacore.testsupport.TestTenants
 import com.bbacore.testsupport.TestUsers
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -310,6 +311,118 @@ class AccountCreateApiTest : CoaApiTest() {
             .andExpect(jsonPath("$.params.permission").value("account.create"))
         val noHeader = signedIn(c.tenant, read, create).also { it.sendXsrfHeader = false }
         noHeader.create(body(parent, "111010103")).expectError(403, "CSRF_TOKEN_INVALID")
+        c.unchanged()
+    }
+
+    @Test
+    fun `TC-COA-005-19 a posting sub-account with settings`() {
+        val c = chart()
+        val parent = c.ids.getValue("1110101")
+        val costCenter = TestDimensions.costCenter(c.tenant, "02", "Ventas")
+        val businessLine = TestDimensions.businessLine(c.tenant, "05", "Abarrotes")
+        val client = signedIn(c.tenant, read, create, update)
+
+        val created =
+            client
+                .create(
+                    """{"parentId":"$parent","code":"111010103","name":"Caja Sucursal Norte","requireCostCenter":true,""" +
+                        """"requireProject":true,"defaultCostCenterId":"$costCenter","defaultBusinessLineId":"$businessLine"}""",
+                ).andExpect(status().isCreated)
+                .andExpect(header().string("ETag", "\"1\""))
+                .andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.requireCostCenter").value(true))
+                .andExpect(jsonPath("$.requireBusinessLine").value(false))
+                .andExpect(jsonPath("$.requireProject").value(true))
+                .andExpect(jsonPath("$.defaultCostCenter.code").value("02"))
+                .andExpect(jsonPath("$.defaultBusinessLine.name").value("Abarrotes"))
+                .andExpect(jsonPath("$.defaultProject").value(null as Any?))
+        val id: String = created.read("$.id")
+        client
+            .get("/api/v1/accounts/$id")
+            .andExpect(jsonPath("$.requireCostCenter").value(true))
+            .andExpect(jsonPath("$.requireProject").value(true))
+            .andExpect(jsonPath("$.defaultCostCenter.id").value(costCenter.toString()))
+            .andExpect(jsonPath("$.defaultBusinessLine.code").value("05"))
+
+        val events = auditEvents(c.tenant, "account.create")
+        assertEquals(1, events.size)
+        val after = events.single().after!!
+        assertTrue(after.contains("\"defaultCostCenter\": \"02\"") && after.contains("\"requireProject\": true"), after)
+        assertTrue(after.contains("\"code\": \"111010103\""), after)
+        assertEquals(0, auditEvents(c.tenant, "account.update").size)
+    }
+
+    @Test
+    fun `TC-COA-005-20 settings without account update`() {
+        val c = chart()
+        val parent = c.ids.getValue("1110101")
+        val costCenter = TestDimensions.costCenter(c.tenant, "02")
+        val client = signedIn(c.tenant, read, create)
+
+        listOf(
+            """"requireCostCenter":true""",
+            """"requireProject":false""",
+            """"defaultCostCenterId":"$costCenter"""",
+            """"defaultProjectId":null""",
+        ).forEach { setting ->
+            client
+                .create("""{"parentId":"$parent","code":"111010103","name":"Caja Sucursal Norte",$setting}""")
+                .expectError(403, "AUTH_FORBIDDEN")
+                .andExpect(jsonPath("$.params.permission").value("account.update"))
+        }
+        client.create(body(parent, "111010103")).andExpect(status().isCreated)
+        assertEquals(ChartFixture.rows.size + 1, codes(c.tenant).size)
+        assertEquals(1, auditEvents(c.tenant, "account.create").size)
+    }
+
+    @Test
+    fun `TC-COA-005-21 settings on a grouping sub-account`() {
+        val c = chart()
+        val client = signedIn(c.tenant, read, create, update)
+
+        client
+            .create("""{"parentId":"${c.ids.getValue("11101")}","code":"1110103","name":"Grupo","requireProject":true}""")
+            .expectError(422, "COA_ACCOUNT_NOT_POSTING")
+        client
+            .create("""{"parentId":"${c.ids.getValue("11101")}","code":"1110103","name":"Grupo","requireProject":false}""")
+            .expectError(422, "COA_ACCOUNT_NOT_POSTING")
+        c.unchanged()
+    }
+
+    @Test
+    fun `TC-COA-005-22 an inactive default, another tenant's, another kind's`() {
+        val c = chart()
+        val parent = c.ids.getValue("1110101")
+        val inactive = TestDimensions.project(c.tenant, "007", active = false)
+        val businessLine = TestDimensions.businessLine(c.tenant, "05")
+        val foreign = TestDimensions.costCenter(TestTenants.create(), "02")
+        val client = signedIn(c.tenant, read, create, update)
+
+        client
+            .create("""{"parentId":"$parent","code":"111010103","name":"Caja","defaultProjectId":"$inactive"}""")
+            .expectError(422, "COA_DEFAULT_DIMENSION_INACTIVE")
+            .andExpect(jsonPath("$.params.field").value("defaultProjectId"))
+            .andExpect(jsonPath("$.params.code").value("007"))
+        val bodies =
+            listOf(businessLine, foreign, UUID.randomUUID()).map { id ->
+                client
+                    .create("""{"parentId":"$parent","code":"111010103","name":"Caja","defaultCostCenterId":"$id"}""")
+                    .expectError(400, "VALIDATION_FAILED")
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("defaultCostCenterId"))
+                    .andExpect(jsonPath("$.fieldErrors[0].code").value("REFERENCE_NOT_FOUND"))
+                    .body()
+                    .substringBefore("traceId")
+            }
+        assertEquals(1, bodies.distinct().size)
+        client
+            .create("""{"parentId":"$parent","code":"111010103","name":"Caja","defaultCostCenterId":"x","requireProject":null}""")
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[?(@.field=='defaultCostCenterId')].code").value("INVALID_FORMAT"))
+            .andExpect(jsonPath("$.fieldErrors[?(@.field=='requireProject')].code").value("REQUIRED"))
+        client
+            .create("""{"parentId":"$parent","code":"111010103","name":"Caja","budgetable":true}""")
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("UNKNOWN_FIELD"))
         c.unchanged()
     }
 

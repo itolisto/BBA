@@ -94,6 +94,21 @@
             "pattern" : "^[0-9]+$",
             "type" : "string"
           },
+          "defaultBusinessLineId" : {
+            "description" : "An active business line (BR-DIM-002)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "defaultCostCenterId" : {
+            "description" : "An active cost centre (BR-DIM-002)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "defaultProjectId" : {
+            "description" : "An active project (BR-DIM-002)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "name" : {
             "maxLength" : 200,
             "type" : "string"
@@ -102,6 +117,16 @@
             "description" : "The grouping account the new one goes under",
             "format" : "uuid",
             "type" : "string"
+          },
+          "requireBusinessLine" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "requireCostCenter" : {
+            "description" : "BR-COA-004, UC-COA-005 A4: only for a posting account; any of the six settings needs `account.update` too",
+            "type" : [ "boolean", "null" ]
+          },
+          "requireProject" : {
+            "type" : [ "boolean", "null" ]
           }
         },
         "required" : [ "code", "name", "parentId" ],

@@ -3,6 +3,7 @@ package com.bbacore.ledger.coa
 import com.bbacore.kernel.SortKey
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.DimensionRef
+import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -137,6 +138,16 @@ internal data class AccountCreateRequest(
     val code: String,
     @field:Schema(maxLength = 200)
     val name: String,
+    @field:Schema(description = "BR-COA-004, UC-COA-005 A4: only for a posting account; any of the six settings needs `account.update` too")
+    val requireCostCenter: Boolean? = null,
+    val requireBusinessLine: Boolean? = null,
+    val requireProject: Boolean? = null,
+    @field:Schema(description = "An active cost centre (BR-DIM-002)")
+    val defaultCostCenterId: UUID? = null,
+    @field:Schema(description = "An active business line (BR-DIM-002)")
+    val defaultBusinessLineId: UUID? = null,
+    @field:Schema(description = "An active project (BR-DIM-002)")
+    val defaultProjectId: UUID? = null,
 )
 
 /** The body of `POST /accounts/{id}/deactivate`, for the OpenAPI document (UC-COA-008). */
@@ -246,14 +257,33 @@ internal class AccountController(
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<JsonNode> {
-        val fields = JsonBody.of(body, PARENT_ID, CODE, NAME)
+        val fields = JsonBody.of(body, PARENT_ID, CODE, NAME, *SETTINGS)
         val parentId = fields.uuid(PARENT_ID)
         val code = fields.string(CODE, required = true, maxLength = CODE_LENGTH, pattern = DIGITS)
         val name = fields.string(NAME, required = true, maxLength = NAME_LENGTH, trim = true, singleLine = true)
+        // A4: a flag is true or false (a `null` is REQUIRED); a default is an id, or null for none.
+        val settings =
+            CreationSettings(
+                requireCostCenter = fields.patchBoolean(REQUIRE_COST_CENTER) ?: false,
+                requireBusinessLine = fields.patchBoolean(REQUIRE_BUSINESS_LINE) ?: false,
+                requireProject = fields.patchBoolean(REQUIRE_PROJECT) ?: false,
+                defaultCostCenterId = fields.optionalUuid(DEFAULT_COST_CENTER_ID),
+                defaultBusinessLineId = fields.optionalUuid(DEFAULT_BUSINESS_LINE_ID),
+                defaultProjectId = fields.optionalUuid(DEFAULT_PROJECT_ID),
+            )
         fields.validate() // E5
+        // E9: any of the six settings, whatever its value, is `account.update`'s (UC-COA-004); checked before the parent is read.
+        val settingsSent = SETTINGS.any { fields.has(it) }
+        if (settingsSent && CoaPermissions.ACCOUNT_UPDATE !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to CoaPermissions.ACCOUNT_UPDATE))
+        }
         return idempotency
             .run(key, "POST", "/api/v1/accounts", body, session.userId) {
-                val created = accounts.create(CreateAccountCommand(checkNotNull(parentId), checkNotNull(code), checkNotNull(name)), session)
+                val created =
+                    accounts.create(
+                        CreateAccountCommand(checkNotNull(parentId), checkNotNull(code), checkNotNull(name), settings, settingsSent),
+                        session,
+                    )
                 Created(
                     201,
                     mapOf(HttpHeaders.LOCATION to "/api/v1/accounts/${created.id}", HttpHeaders.ETAG to IfMatch.etag(created.version)),
@@ -353,6 +383,21 @@ internal class AccountController(
         const val PARENT_ID = "parentId"
         const val CODE = "code"
         const val NAME = "name"
+        const val REQUIRE_COST_CENTER = "requireCostCenter"
+        const val REQUIRE_BUSINESS_LINE = "requireBusinessLine"
+        const val REQUIRE_PROJECT = "requireProject"
+        const val DEFAULT_COST_CENTER_ID = "defaultCostCenterId"
+        const val DEFAULT_BUSINESS_LINE_ID = "defaultBusinessLineId"
+        const val DEFAULT_PROJECT_ID = "defaultProjectId"
+        val SETTINGS =
+            arrayOf(
+                REQUIRE_COST_CENTER,
+                REQUIRE_BUSINESS_LINE,
+                REQUIRE_PROJECT,
+                DEFAULT_COST_CENTER_ID,
+                DEFAULT_BUSINESS_LINE_ID,
+                DEFAULT_PROJECT_ID,
+            )
         const val CODE_LENGTH = 9
         const val NAME_LENGTH = 200
         const val REASON = "reason"

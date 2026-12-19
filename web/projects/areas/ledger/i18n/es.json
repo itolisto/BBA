@@ -397,10 +397,13 @@
       "create": "Crear",
       "created": "Se creó la cuenta {{code}}.",
       "grouping": "Será una cuenta de agrupación: podrá tener sus propias subcuentas.",
+      "level": "Nivel {{level}}",
       "name": "Nombre de la cuenta",
       "note": "Se añade como cuenta propia de la empresa; el catálogo oficial no cambia.",
       "parent": "Cuenta superior",
       "posting": "Será una cuenta de movimiento: recibirá partidas.",
+      "sameLevel": "La nueva subcuenta quedará al mismo nivel que {{code}}.",
+      "settingsHeading": "Dimensiones y configuración de movimientos",
       "title": "Nueva subcuenta"
     },
     "system": {

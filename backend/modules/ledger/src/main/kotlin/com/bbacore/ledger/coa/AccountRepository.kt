@@ -156,25 +156,35 @@ internal class AccountRepository(
             .orElse(null)
 
     /**
-     * Inserts a company's own account (UC-COA-005 step 8) and returns its id. The application may name only these columns: the
-     * database gives the rest their defaults, `origin` `COMPANY` among them (migration `V20261120130000`).
+     * Inserts a company's own account (UC-COA-005 step 8) with its [settings] (A4) and returns its id. The application may name only
+     * these columns: the database gives the rest their defaults, `origin` `COMPANY` among them (migration `V20261120130000`).
      */
     fun insert(
         parentId: UUID,
         code: String,
         name: String,
         role: AccountRole,
+        settings: CreationSettings,
         now: Instant,
         userId: UUID,
     ): UUID =
         jdbc
             .sql(
                 """
-                INSERT INTO account (tenant_id, code, name, parent_id, role, created_at, created_by, updated_at, updated_by)
-                VALUES (:tenantId, :code, :name, :parentId, :role, :now, :userId, :now, :userId)
+                INSERT INTO account (tenant_id, code, name, parent_id, role, require_cost_center, require_business_line, require_project,
+                                     default_cost_center_id, default_business_line_id, default_project_id,
+                                     created_at, created_by, updated_at, updated_by)
+                VALUES (:tenantId, :code, :name, :parentId, :role, :requireCostCenter, :requireBusinessLine, :requireProject,
+                        :defaultCostCenterId, :defaultBusinessLineId, :defaultProjectId, :now, :userId, :now, :userId)
                 RETURNING id
                 """.trimIndent(),
             ).param("tenantId", TenantContext.require())
+            .param("requireCostCenter", settings.requireCostCenter)
+            .param("requireBusinessLine", settings.requireBusinessLine)
+            .param("requireProject", settings.requireProject)
+            .param("defaultCostCenterId", settings.defaultCostCenterId)
+            .param("defaultBusinessLineId", settings.defaultBusinessLineId)
+            .param("defaultProjectId", settings.defaultProjectId)
             .param("code", code)
             .param("name", name)
             .param("parentId", parentId)
