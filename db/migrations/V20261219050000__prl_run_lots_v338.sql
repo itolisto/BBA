@@ -709,10 +709,9 @@ BEGIN
     END IF;
   ELSIF OLD.status = 'APROBADA' AND NEW.status = 'APROBADA' THEN
     -- The first lot's payment fixes the run's bank (set from null only to the bank of a live lot payment of the run); it is cleared when the
-    -- last lot payment is voided (never while one is live), and never changes to another account. An advance's bank is set at its preparation.
+    -- last lot payment is voided (never while one is live), and never changes to another account.
     IF NEW.entry_id IS DISTINCT FROM OLD.entry_id OR NEW.approved_by IS DISTINCT FROM OLD.approved_by OR NEW.round_id IS DISTINCT FROM OLD.round_id
        OR (OLD.bank_account_id IS NOT NULL AND NEW.bank_account_id IS NOT NULL AND NEW.bank_account_id <> OLD.bank_account_id)
-       OR (NEW.kind = 'ANTICIPO' AND NEW.bank_account_id IS DISTINCT FROM OLD.bank_account_id)
        OR (OLD.bank_account_id IS NULL AND NEW.bank_account_id IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM public.payroll_payment y WHERE y.tenant_id = NEW.tenant_id AND y.run_id = NEW.id AND y.status = 'PAGADO'
                             AND y.lot_id IS NOT NULL AND y.bank_account_id = NEW.bank_account_id))
@@ -881,7 +880,7 @@ BEGIN
       RAISE EXCEPTION 'payroll_run %: PAGADA exactly while every lot is paid and no held case is open (BR-PRL-033, BR-PRL-051)', r.number
         USING ERRCODE = 'check_violation';
     END IF;
-  ELSIF (r.status = 'PAGADA') <> (legacy = 1 OR (r.kind = 'ANTICIPO' AND r.net = 0)) THEN
+  ELSIF (r.status = 'PAGADA') <> (legacy = 1 OR (r.kind = 'ANTICIPO' AND r.net = 0 AND r.status IN ('APROBADA', 'PAGADA'))) THEN
     RAISE EXCEPTION 'payroll_run %: PAGADA exactly while it has one live payment (BR-PRL-033)', r.number USING ERRCODE = 'check_violation';
   END IF;
 END
@@ -1507,7 +1506,11 @@ BEGIN
         RAISE EXCEPTION 'payroll_benefit_application %: netted only by a closed 20h run of its own benefit and cycle (BR-PRL-036)', OLD.id
           USING ERRCODE = 'check_violation';
       END IF;
-    ELSIF NOT FOUND OR r.status <> 'ANULADA' THEN
+    ELSIF NOT FOUND OR NOT (r.status = 'ANULADA'
+                            OR (r.status IN ('APROBADA', 'PAGADA') AND EXISTS (SELECT 1 FROM public.payroll_lot t WHERE t.tenant_id = NEW.tenant_id
+                                                                       AND t.run_id = OLD.netted_run_id)
+                            AND NOT EXISTS (SELECT 1 FROM public.payroll_lot t WHERE t.tenant_id = NEW.tenant_id
+                                                                       AND t.run_id = OLD.netted_run_id AND t.status = 'PAGADO' AND t.amount > 0))) THEN
       RAISE EXCEPTION 'payroll_benefit_application %: the netting is cleared when its run is voided (BR-PRL-036)', OLD.id
         USING ERRCODE = 'check_violation';
     END IF;

@@ -33,9 +33,15 @@ class PayrollRunFlowMigrationTest {
             connection.run(run(ids[2], tenant, 3, "ANULADA", approver, entries[2]))
             connection.run(run(ids[3], tenant, 4, "BORRADOR", null, null))
             connection.run(run(ids[4], tenant, 5, "DESCARTADA", null, null))
+            val bank = UUID.randomUUID()
+            // The later migration gives the paid run the bank of its payment: the account is a real row (its ledger account is not under test).
+            connection.run(
+                "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id, active, " +
+                    "currency) VALUES ('$bank', '$tenant', 'Cuenta demo', 'Banco', 'MONETARIA', '0001', '${UUID.randomUUID()}', true, 'GTQ')",
+            )
             connection.run(
                 "INSERT INTO payroll_payment (id, tenant_id, run_id, bank_account_id, payment_date, amount, status, entry_id, " +
-                    "created_by) VALUES ('${UUID.randomUUID()}', '$tenant', '${ids[1]}', '${UUID.randomUUID()}', DATE '2026-12-01', 100, " +
+                    "created_by) VALUES ('${UUID.randomUUID()}', '$tenant', '${ids[1]}', '$bank', DATE '2026-12-01', 100, " +
                     "'PAGADO', '${UUID.randomUUID()}', '${UUID.randomUUID()}')",
             )
             connection.commit()

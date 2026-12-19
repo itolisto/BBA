@@ -966,6 +966,7 @@ internal class PayrollRunService(
         versionCheck(run, expectedVersion)
         if (session.userId == run.validatedBy) throw ApiException(PrlErrorCode.PRL_APPROVER_IS_VALIDATOR) // E4
         requireStamp(run, period)
+        contributionHolds.refuse(run.id) // BR-PRL-035 (TC-PRL-032-03): a month whose contributions are paid takes no run with them
         // E3: the engine bars the one who sent it, the editors (the preparer and the makers) and the reviewer.
         approvals.approve(checkNotNull(run.roundId), session.userId)
         // BR-PRL-051 (E8): a recipient whose method or bank details moved since the submission is refused, the employees locked in id order.
@@ -1206,6 +1207,23 @@ internal class PayrollRunService(
         session: CurrentSession,
     ) {
         val user = session.userId
+        // Everyone who acted in the run's round is barred, read from the round's own steps (submitter, editors, reviewer, approver); the
+        // run's columns repeat it for the preparer and the stamps, and the period's validator is barred at the top of `reject`.
+        approvals
+            .history(Subject(SubjectType.PAYROLL, run.id))
+            .firstOrNull { it.id == run.roundId }
+            ?.steps
+            ?.firstOrNull { it.actorId == user && it.kind in BARRED_STEPS }
+            ?.let { step ->
+                val role =
+                    when (step.kind) {
+                        StepKind.SUBMIT -> RoundRole.SUBMITTER
+                        StepKind.EDIT -> RoundRole.EDITOR
+                        StepKind.VALIDATE -> RoundRole.VALIDATOR
+                        else -> RoundRole.SUBMITTER // the approver
+                    }
+                throw segregationOfDuties(StepKind.APPROVE, role)
+            }
         if (user == run.approvedBy) throw segregationOfDuties(StepKind.APPROVE, RoundRole.SUBMITTER)
         if (user == run.reviewedBy) throw segregationOfDuties(StepKind.APPROVE, RoundRole.VALIDATOR)
         if (user == run.preparedBy || user == run.submittedBy) throw segregationOfDuties(StepKind.APPROVE, RoundRole.EDITOR)
@@ -1237,20 +1255,36 @@ internal class PayrollRunService(
         )
     }
 
-    /** The run's lots still to pay become `ANULADO`, so that a return or a void follows (BR-PRL-051). */
+    /** The run's lots still to pay become `ANULADO`, so that a return or a void follows (BR-PRL-051); each drop is audited. */
     private fun dropLots(
         run: Run,
         actor: UUID,
     ) {
-        jdbc
-            .sql(
-                "UPDATE payroll_lot SET status = 'ANULADO', updated_at = :now, updated_by = :user, version = version + 1 " +
-                    "WHERE tenant_id = :tenant AND run_id = :run AND status = 'POR_PAGAR'",
-            ).param("now", clock.instant().toSqlTimestamp())
-            .param("user", actor)
-            .param("tenant", TenantContext.require())
-            .param("run", run.id)
-            .update()
+        val dropped =
+            jdbc
+                .sql(
+                    "UPDATE payroll_lot SET status = 'ANULADO', updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND run_id = :run AND status = 'POR_PAGAR' RETURNING id, number, amount",
+                ).param("now", clock.instant().toSqlTimestamp())
+                .param("user", actor)
+                .param("tenant", TenantContext.require())
+                .param("run", run.id)
+                .query { rs, _ -> Triple(rs.getObject("id", UUID::class.java), rs.getString("number"), rs.getLong("amount")) }
+                .list()
+                .filterNotNull()
+                .sortedBy { it.second }
+        dropped.forEach { (lotId, number, amount) ->
+            audit.write(
+                AuditEvent(
+                    actor = AuditActor.User(actor),
+                    action = "payroll_lot.drop",
+                    entityType = "payroll_lot",
+                    entityId = lotId,
+                    before = mapOf("number" to number, "status" to LotStatus.POR_PAGAR.name, "amount" to amount),
+                    after = mapOf("number" to number, "status" to LotStatus.ANULADO.name, "run" to run.number),
+                ),
+            )
+        }
     }
 
     // ---- UC-PRL-024 ---------------------------------------------------------------------------------------------------------
@@ -1297,9 +1331,7 @@ internal class PayrollRunService(
         versionCheck(run, expectedVersion)
         if (run.status == RunStatus.APROBADA) {
             // BR-PRL-032, BR-PRL-051: a paid lot's payment is voided first; the lots still to pay are dropped; no held case stays open.
-            if (lots.lotsOf(run.id).any { it.status == LotStatus.PAGADO }) {
-                throw ApiException(PrlErrorCode.PRL_LOT_STATUS_INVALID, mapOf("status" to LotStatus.PAGADO.name))
-            }
+            if (lots.lotsOf(run.id).any { it.status == LotStatus.PAGADO }) throw ApiException(PrlErrorCode.PRL_RUN_PAID)
             if (heldCases.liveOf(run.id).isNotEmpty()) throw ApiException(PrlErrorCode.PRL_CASES_OPEN)
             dropLots(run, session.userId)
         }
@@ -1624,6 +1656,8 @@ internal class PayrollRunService(
         )
 
     companion object {
+        private val BARRED_STEPS = setOf(StepKind.SUBMIT, StepKind.EDIT, StepKind.VALIDATE, StepKind.APPROVE)
+
         const val ENTITY = "payroll_run"
         const val STATUS = "status"
         const val KIND = "kind"

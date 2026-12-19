@@ -77,6 +77,13 @@ internal class PayrollPaymentService(
 
     // ---- UC-PRL-026 ---------------------------------------------------------------------------------------------------------
 
+    /** A run built with lots is paid, read and voided by lot: the call without a `lotId` names the field (BR-PRL-051). */
+    private fun refuseLotRun(runId: UUID) {
+        if (lots.lotsOf(runId).isNotEmpty()) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError("lotId", FieldErrorCode.REQUIRED)))
+        }
+    }
+
     @Transactional
     fun pay(
         id: UUID,
@@ -86,9 +93,7 @@ internal class PayrollPaymentService(
         // BR-PRL-051 (V338:Q5): an approved run is paid by its lots; the payment of the run whole stays for the runs built before them.
         request.lotId?.let { return lotPayments.pay(id, it, request, session) }
         val (run, _) = runs.lockRun(id)
-        if (lots.lotsOf(run.id).isNotEmpty()) {
-            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError("lotId", FieldErrorCode.REQUIRED)))
-        }
+        refuseLotRun(run.id)
         // E2: a run is paid once closed; an advance (`ANTICIPO`, T-PRL P2) is paid from its approval and never closes (BR-PRL-021).
         val advance = run.kind == RunKind.ANTICIPO
         if (run.status != (if (advance) RunStatus.APROBADA else RunStatus.CERRADA)) throw runs.statusInvalid(run)
@@ -284,6 +289,7 @@ internal class PayrollPaymentService(
     ): Csv {
         lotId?.let { return lotPayments.bankFile(id, it, session) }
         val run = runs.read(id, lock = false) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+        refuseLotRun(run.id)
         if (run.status != RunStatus.PAGADA) throw runs.statusInvalid(run) // E2
         val payment = checkNotNull(livePayment(run.id)) { "a paid run has its live payment" }
         val byCheque = chequeFiles(payment.id)
@@ -373,6 +379,7 @@ internal class PayrollPaymentService(
     ): PayrollRunResponse {
         lotId?.let { return lotPayments.void(id, it, expectedVersion, reason, session) }
         val (run, _) = runs.lockRun(id)
+        refuseLotRun(run.id)
         val payment = livePayment(run.id)
         if (run.status != RunStatus.PAGADA || payment == null) throw runs.statusInvalid(run)
         refuseVoidByAuthor(DocumentType.PAYROLL_PAYMENT, payment.recordedBy, session.userId) // E2, BR-APR-007: the recorder

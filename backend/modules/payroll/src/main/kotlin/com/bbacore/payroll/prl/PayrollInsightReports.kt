@@ -160,7 +160,7 @@ internal class PayrollProvisionReport(
                         "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'PROVISION_BONO14'), 0) AS bono14, " +
                         "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'PROVISION_VACATION'), 0) AS vacation, " +
                         "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'PROVISION_SEVERANCE'), 0) AS severance, " +
-                        "sum(l.amount) AS total FROM payroll_run_line l " +
+                        "sum(l.amount) AS total FROM payroll_posted_line l " +
                         "JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                         "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
                         "JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id " +
@@ -626,6 +626,8 @@ internal class PayrollEventLog(
                 "payroll_novelty",
                 "payroll_run",
                 "payroll_payment",
+                "payroll_lot",
+                "payroll_held_case",
                 "payroll_contribution",
                 "payroll_contribution_payment",
                 "payroll_pay_change",
