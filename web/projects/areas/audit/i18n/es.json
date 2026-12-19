@@ -464,6 +464,22 @@
         "record": "Documento de personal registrado",
         "approve": "Documento de personal aprobado",
         "reject": "Documento de personal rechazado"
+      },
+      "association_instruction": {
+        "create": "Instrucción de descuento del asociado registrada"
+      },
+      "association_member": {
+        "create": "Asociado registrado",
+        "update": "Asociado modificado",
+        "bank_set": "Datos bancarios del asociado registrados",
+        "bank_verify": "Datos bancarios del asociado verificados"
+      },
+      "association_rate": {
+        "create": "Acuerdo de tasa registrado"
+      },
+      "association_settings": {
+        "accounts": "Cuenta predeterminada de la asociación cambiada",
+        "limit": "Límite de aprobación de la Gerencia cambiado"
       }
     },
     "entity": {
@@ -550,7 +566,11 @@
       "payroll_pay_change": "Cambio de pago",
       "payroll_staff_document": "Documento de personal",
       "sale_store_credit": "Plan de crédito de tienda de una factura",
-      "store_credit_batch": "Planilla de crédito de tienda"
+      "store_credit_batch": "Planilla de crédito de tienda",
+      "association_instruction": "Instrucción de descuento",
+      "association_member": "Asociado",
+      "association_rate": "Acuerdo de tasa",
+      "association_settings": "Configuración de la asociación"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",

@@ -54,7 +54,17 @@ export const USERS = {
   /** Their twins in the second demo company, where specs create customers (a customer is never deleted). */
   sales2: 'ventas2@example.test',
   salesReviewer2: 'revisorventas2@example.test',
-  commercial2: 'comercial2@example.test'
+  commercial2: 'comercial2@example.test',
+  /**
+   * The Asociación Solidarista's people (third company, db/seeds/README.md "Demo users"): the operator (register and change members,
+   * bank details, instructions; reads the whole account number), the manager (verifies bank details), the Board (rate agreements and
+   * the Gerencia's limit), the accountant (reads, sees the account masked), and the administrator, who holds no association code.
+   */
+  asoOperations: 'operaciones3@example.test',
+  asoManager: 'gerencia3@example.test',
+  asoBoard: 'junta3@example.test',
+  asoAccountant: 'contador3@example.test',
+  asoAdmin: 'admin3@example.test'
 } as const;
 
 export const password = (): string => process.env['BBA_DEMO_PASSWORD'] ?? '';

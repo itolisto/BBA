@@ -64,5 +64,6 @@ none.
 |---|---|---|---|---|---|---|
 | TC-ASO-004-01 | The account is masked without bank_read | A member with bank details | `GET` as a holder of `bank_read` and as a reader | `200` | `0001234567` and `****4567`; a number of 6 characters shows `****56`; the bank's name `Banco Industrial`; not verified | api |
 | TC-ASO-004-02 | Not found | A member of another company | `GET` it; `GET` a bad id | `404` | `RESOURCE_NOT_FOUND` | api |
+| TC-ASO-004-03 | The account number is masked without bank_read | A member with verified bank details | Open the member as the operator and as the accountant | Screen | The operator sees the whole number; the accountant `****` and its last four, no edit actions (`aso.members.spec.ts`) | e2e |
 
 ---

@@ -101,20 +101,20 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 | UC | Status |
 |---|---|
-| UC-ASO-001 | Implemented (backend, slice T-ASOC S1, 2026-12-19; the web area is stage 4 of the slice) |
-| UC-ASO-002 | Implemented (backend, slice T-ASOC S1, 2026-12-19; the web area is stage 4 of the slice) |
-| UC-ASO-003 | Implemented (backend, slice T-ASOC S1, 2026-12-19; the web area is stage 4 of the slice) |
-| UC-ASO-004 | Implemented (backend, slice T-ASOC S1, 2026-12-19; the web area is stage 4 of the slice) |
-| UC-ASO-005 | Implemented (backend, slice T-ASOC S1, 2026-12-19; the web area is stage 4 of the slice) |
-| UC-ASO-006 | Implemented (backend, slice T-ASOC S1, 2026-12-19; the web area is stage 4 of the slice) |
-| UC-ASO-007 | Implemented (backend, slice T-ASOC S1, 2026-12-19; the web area is stage 4 of the slice) |
-| UC-ASO-008 | Implemented (backend, slice T-ASOC S1, 2026-12-19; the web area is stage 4 of the slice) |
-| UC-ASO-009 | Implemented (backend, slice T-ASOC S1, 2026-12-19; the web area is stage 4 of the slice) |
-| UC-ASO-010 | Implemented (backend, slice T-ASOC S1, 2026-12-19; the web area is stage 4 of the slice) |
-| UC-ASO-011 | Implemented (backend, slice T-ASOC S1, 2026-12-19; the web area is stage 4 of the slice) |
-| UC-ASO-012 | Implemented (backend, slice T-ASOC S1, 2026-12-19; the web area is stage 4 of the slice) |
-| UC-ASO-013 | Implemented (backend, slice T-ASOC S1, 2026-12-19; the web area is stage 4 of the slice) |
-| UC-ASO-014 | Implemented (backend, slice T-ASOC S1, 2026-12-19; the web area is stage 4 of the slice) |
+| UC-ASO-001 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
+| UC-ASO-002 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
+| UC-ASO-003 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
+| UC-ASO-004 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
+| UC-ASO-005 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
+| UC-ASO-006 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
+| UC-ASO-007 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
+| UC-ASO-008 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
+| UC-ASO-009 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
+| UC-ASO-010 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
+| UC-ASO-011 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
+| UC-ASO-012 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
+| UC-ASO-013 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
+| UC-ASO-014 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
 
 Built 2026-12-19: backend module `association` (package `com.bbacore.association.aso`), migration `aso_core`, the demo association's seeds `db/seeds/025_demo_asoc_profiles.sql`, `045_demo_asoc_chart.sql`, `075_demo_asoc_system_accounts.sql`, `105_demo_asoc_bank_accounts.sql` and `200_demo_association.sql`. Member numbering is one more than the highest, with no year (Open conflict #55 against BR-NUM-002). The member card's savings and loan totals join with their slices.
 

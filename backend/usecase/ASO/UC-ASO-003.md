@@ -64,5 +64,6 @@ none.
 |---|---|---|---|---|---|---|
 | TC-ASO-003-01 | Default order, a tie, filters and the total | Three members | `GET`; with `status=ACTIVO`; with `q`; with `sort=-name` | `200` | Name order, then id; the total 3; each filter answers its member | api |
 | TC-ASO-003-02 | Bad filters, another company, no permission | Members in two companies | `status=NOPE`; `sort=salary`; the other company's reader; a user without the permission | `400`; `400`; `200` empty; `403` | `QUERY_PARAM_INVALID`; `SORT_FIELD_INVALID` | api |
+| TC-ASO-003-03 | The list on screen | The demo association | Open "Maestro de socios" as the operator; search by employer code; filter by status; a search with no match | Screen | The list with each member's bank and instruction state; one row; the filtered rows; the filtered empty state (`aso.members.spec.ts`) | e2e |
 
 ---

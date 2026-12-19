@@ -71,5 +71,6 @@
 |---|---|---|---|---|---|---|
 | TC-ASO-007-01 | Set, changed and cleared | A member without details | `PUT` the details; `PUT` all `null` | `200` | `Banco Industrial` beside the code; `setBy` the person; `bank` absent after the clearing; two audit events | api |
 | TC-ASO-007-02 | Whole, from the list, digits | A member | Only the bank; a bank outside the list; a number of two digits; a number with spaces and hyphens; a reader | `400`; `400`; `400`; `200`; `403` | `REQUIRED`, `NOT_ALLOWED_VALUE`, `INVALID_FORMAT` | api |
+| TC-ASO-007-03 | Bank details set and cleared on screen | A member without details | Save with nothing chosen; choose the bank, the type and the number; "Quitar datos" | Screen | The missing ones are asked for; `Por verificar` with the number; `Sin datos` after clearing (`aso.members.spec.ts`) | e2e |
 
 ---

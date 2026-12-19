@@ -17,7 +17,7 @@ projects/
   widgets/    @bba/widgets  domain-aware shared pieces (account, partner and dimension pickers; the approval
                             timeline is the generic bba-stepper of ui, fed by each area)
   areas/<area>/             ledger, partners, purchasing, sales, treasury, inventory, assets,
-                            payroll, integrations, reporting, org, auth, audit
+                            payroll, integrations, reporting, org, auth, audit, association
 ```
 
 What each area holds: its folder under `projects/areas/` (history: `docs/status.md`, "Web: built so far").

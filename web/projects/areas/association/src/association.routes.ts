@@ -1,0 +1,14 @@
+import { Routes } from '@angular/router';
+import { requirePermission } from '@bba/core';
+import { MatrixPage } from './matrix/matrix-page';
+import { MemberPage } from './members/member-page';
+import { MembersPage } from './members/members-page';
+import { RatesPage } from './rates/rates-page';
+
+export const ASSOCIATION_ROUTES: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: 'socios' },
+  { path: 'socios', component: MembersPage, canActivate: [requirePermission('association_member.read')] },
+  { path: 'socios/:id', component: MemberPage, canActivate: [requirePermission('association_member.read')] },
+  { path: 'tasas', component: RatesPage, canActivate: [requirePermission('association_member.read')] },
+  { path: 'matriz', component: MatrixPage, canActivate: [requirePermission('association_member.read')] }
+];
