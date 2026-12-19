@@ -185,7 +185,7 @@ CREATE TABLE payroll_held_case (
   -- A taken-back mark (UC-PRL-076): the case stays, off the live set.
   removed_by          uuid,
   removed_at          timestamptz,
-  -- The send of the mark to the accountant is the round's submission (BR-APR-001, subject PAYROLL_HELD_CASE).
+  -- The send of the mark to the accountant is the approval's (sent_by); the round (BR-APR-001, subject PAYROLL_HELD_CASE) opens with the answer.
   round_id            uuid,
   sent_by             uuid,
   sent_at             timestamptz,
@@ -214,7 +214,7 @@ CREATE TABLE payroll_held_case (
   CONSTRAINT payroll_held_case_employee_fk FOREIGN KEY (tenant_id, payroll_employee_id) REFERENCES payroll_employee (tenant_id, id),
   CONSTRAINT payroll_held_case_round_fk FOREIGN KEY (tenant_id, round_id) REFERENCES approval_round (tenant_id, id),
   CONSTRAINT payroll_held_case_removed_ck CHECK ((removed_by IS NULL) = (removed_at IS NULL)),
-  CONSTRAINT payroll_held_case_sent_ck CHECK ((sent_by IS NULL) = (sent_at IS NULL) AND (sent_by IS NULL) = (round_id IS NULL)),
+  CONSTRAINT payroll_held_case_sent_ck CHECK ((sent_by IS NULL) = (sent_at IS NULL) AND (round_id IS NULL OR sent_by IS NOT NULL)),
   CONSTRAINT payroll_held_case_answer_ck CHECK ((answered_by IS NULL) = (answered_at IS NULL) AND (answered_by IS NULL) = (outcome IS NULL)),
   CONSTRAINT payroll_held_case_ask_ck CHECK ((asked_by IS NULL) = (asked_at IS NULL) AND (asked_by IS NULL) = (ask_note IS NULL)),
   CONSTRAINT payroll_held_case_release_ck CHECK ((released_by IS NULL) = (released_at IS NULL) AND (released_by IS NULL) = (final_net IS NULL)),
@@ -333,7 +333,22 @@ CREATE TRIGGER payroll_lot_no_delete_tg BEFORE DELETE ON payroll_lot FOR EACH RO
 CREATE TRIGGER payroll_lot_no_truncate_tg BEFORE TRUNCATE ON payroll_lot FOR EACH STATEMENT EXECUTE FUNCTION refuse_truncate();
 CREATE TRIGGER payroll_held_case_no_delete_tg BEFORE DELETE ON payroll_held_case FOR EACH ROW EXECUTE FUNCTION refuse_delete();
 CREATE TRIGGER payroll_held_case_no_truncate_tg BEFORE TRUNCATE ON payroll_held_case FOR EACH STATEMENT EXECUTE FUNCTION refuse_truncate();
-CREATE TRIGGER payroll_held_case_line_no_delete_tg BEFORE DELETE ON payroll_held_case_line FOR EACH ROW EXECUTE FUNCTION refuse_delete();
+CREATE FUNCTION payroll_held_case_line_delete_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  st text;
+BEGIN
+  SELECT stage INTO st FROM public.payroll_held_case WHERE tenant_id = OLD.tenant_id AND id = OLD.held_case_id FOR SHARE;
+  IF st IS DISTINCT FROM 'CONTABILIDAD' THEN
+    RAISE EXCEPTION 'payroll_held_case_line: the lines are replaced only while the case is with the accountant (BR-PRL-052)' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN OLD;
+END
+$$;
+CREATE TRIGGER payroll_held_case_line_delete_tg BEFORE DELETE ON payroll_held_case_line
+  FOR EACH ROW EXECUTE FUNCTION payroll_held_case_line_delete_guard();
 CREATE TRIGGER payroll_held_case_line_no_truncate_tg BEFORE TRUNCATE ON payroll_held_case_line FOR EACH STATEMENT EXECUTE FUNCTION refuse_truncate();
 CREATE TRIGGER payroll_run_maker_no_delete_tg BEFORE DELETE ON payroll_run_maker FOR EACH ROW EXECUTE FUNCTION refuse_delete();
 CREATE TRIGGER payroll_run_maker_no_truncate_tg BEFORE TRUNCATE ON payroll_run_maker FOR EACH STATEMENT EXECUTE FUNCTION refuse_truncate();
@@ -385,7 +400,7 @@ GRANT INSERT (id, tenant_id, run_id, payroll_employee_id, stage, note, marked_by
   ON payroll_held_case TO bba_app;
 GRANT UPDATE (stage, removed_by, removed_at, round_id, sent_by, sent_at, outcome, answer_note, answered_by, answered_at, ask_note, asked_by,
               asked_at, released_by, released_at, final_net, updated_at, updated_by, version) ON payroll_held_case TO bba_app;
-GRANT SELECT ON payroll_held_case_line TO bba_app;
+GRANT SELECT, DELETE ON payroll_held_case_line TO bba_app;
 GRANT INSERT (tenant_id, held_case_id, line_no, payroll_employee_id, concept, quantity, amount, branch_id, cost_centre_id,
               business_line_id, project_id, adjust_reason, salary_changed) ON payroll_held_case_line TO bba_app;
 GRANT SELECT ON payroll_run_maker TO bba_app;
@@ -507,6 +522,9 @@ BEGIN
           USING ERRCODE = 'check_violation';
       END IF;
     END IF;
+    IF NEW.kind <> 'ANTICIPO' AND NEW.bank_account_id IS NOT NULL THEN
+      RAISE EXCEPTION 'payroll_run %: a run''s bank is fixed by its first lot''s payment (BR-PRL-051)', NEW.number USING ERRCODE = 'check_violation';
+    END IF;
     PERFORM public.payroll_run_advance_tie(NEW.tenant_id, NEW.number, NEW.kind, NEW.frequency, NEW.advance_run_id, p.period_month);
     RETURN NEW;
   END IF;
@@ -541,6 +559,16 @@ BEGIN
       RAISE EXCEPTION 'payroll_run %: a recomputation changes the figures only', OLD.number USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
+  END IF;
+
+  -- The run's accounts: the bank is set and cleared only by a lot's payment (the move APROBADA to APROBADA, below); the advance's account is
+  -- set while the draft is prepared (RUN-2) and never after. Every other move keeps both as they were (security review, 2026-12-19).
+  IF NEW.bank_account_id IS DISTINCT FROM OLD.bank_account_id AND NOT (OLD.status = 'APROBADA' AND NEW.status = 'APROBADA') THEN
+    RAISE EXCEPTION 'payroll_run %: its bank is set and cleared by a lot''s payment only (BR-PRL-051)', OLD.number USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.advance_account_id IS DISTINCT FROM OLD.advance_account_id AND NOT (OLD.status = 'BORRADOR' AND NEW.status = 'BORRADOR') THEN
+    RAISE EXCEPTION 'payroll_run %: its advance account is set while the draft is prepared only (BR-PRL-021)', OLD.number
+      USING ERRCODE = 'check_violation';
   END IF;
 
   -- Every other move keeps the figures and the stamp as they were.
@@ -680,11 +708,19 @@ BEGIN
       RAISE EXCEPTION 'payroll_run %: CERRADA only on its approved round (BR-PRL-030)', OLD.number USING ERRCODE = 'check_violation';
     END IF;
   ELSIF OLD.status = 'APROBADA' AND NEW.status = 'APROBADA' THEN
-    -- The first lot's payment fixes the run's bank; it is cleared when the last payment is voided, and never changes to another account.
+    -- The first lot's payment fixes the run's bank (set from null only to the bank of a live lot payment of the run); it is cleared when the
+    -- last lot payment is voided (never while one is live), and never changes to another account. An advance's bank is set at its preparation.
     IF NEW.entry_id IS DISTINCT FROM OLD.entry_id OR NEW.approved_by IS DISTINCT FROM OLD.approved_by OR NEW.round_id IS DISTINCT FROM OLD.round_id
-       OR (OLD.bank_account_id IS NOT NULL AND NEW.bank_account_id IS NOT NULL AND NEW.bank_account_id <> OLD.bank_account_id) THEN
-      RAISE EXCEPTION 'payroll_run %: an approved run changes only its bank, which its first payment fixes (BR-PRL-051)', OLD.number
-        USING ERRCODE = 'check_violation';
+       OR (OLD.bank_account_id IS NOT NULL AND NEW.bank_account_id IS NOT NULL AND NEW.bank_account_id <> OLD.bank_account_id)
+       OR (NEW.kind = 'ANTICIPO' AND NEW.bank_account_id IS DISTINCT FROM OLD.bank_account_id)
+       OR (OLD.bank_account_id IS NULL AND NEW.bank_account_id IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM public.payroll_payment y WHERE y.tenant_id = NEW.tenant_id AND y.run_id = NEW.id AND y.status = 'PAGADO'
+                            AND y.lot_id IS NOT NULL AND y.bank_account_id = NEW.bank_account_id))
+       OR (OLD.bank_account_id IS NOT NULL AND NEW.bank_account_id IS NULL
+           AND EXISTS (SELECT 1 FROM public.payroll_payment y WHERE y.tenant_id = NEW.tenant_id AND y.run_id = NEW.id AND y.status = 'PAGADO'
+                        AND y.lot_id IS NOT NULL)) THEN
+      RAISE EXCEPTION 'payroll_run %: an approved run changes only its bank, set to the bank of a lot payment and cleared with none (BR-PRL-051)',
+        OLD.number USING ERRCODE = 'check_violation';
     END IF;
   ELSIF OLD.status = 'APROBADA' AND NEW.status = 'BORRADOR' THEN
     -- A return from APROBADA (UC-PRL-023, BR-PRL-030): its round is already APPROVED (the engine's rejection is not used), its lots are dropped
@@ -815,7 +851,7 @@ DECLARE
   lotpay integer;
   lots   integer;
 BEGIN
-  SELECT number, kind, status, net INTO r FROM public.payroll_run WHERE tenant_id = p_tenant AND id = p_run;
+  SELECT number, kind, status, net, bank_account_id INTO r FROM public.payroll_run WHERE tenant_id = p_tenant AND id = p_run;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'payroll_payment: its run % does not exist', p_run USING ERRCODE = 'check_violation';
   END IF;
@@ -825,6 +861,15 @@ BEGIN
   IF legacy > 1 OR (legacy > 0 AND lots > 0) OR (lotpay > 0 AND r.status NOT IN ('APROBADA', 'PAGADA')) THEN
     RAISE EXCEPTION 'payroll_run %: at most one live payment without a lot, and none beside lots (BR-PRL-033)', r.number
       USING ERRCODE = 'check_violation';
+  END IF;
+  IF lots > 0 AND r.kind <> 'ANTICIPO' THEN
+    -- The run's bank is its live lot payments' bank, and only theirs (BR-PRL-051).
+    IF EXISTS (SELECT 1 FROM public.payroll_payment y WHERE y.tenant_id = p_tenant AND y.run_id = p_run AND y.status = 'PAGADO'
+                AND y.lot_id IS NOT NULL AND y.bank_account_id IS DISTINCT FROM r.bank_account_id)
+       OR (r.bank_account_id IS NOT NULL AND lotpay = 0) THEN
+      RAISE EXCEPTION 'payroll_run %: its bank is the bank of its live lot payments, and none without one (BR-PRL-051)', r.number
+        USING ERRCODE = 'check_violation';
+    END IF;
   END IF;
   IF lots > 0 THEN
     IF (r.status = 'PAGADA') <> (EXISTS (SELECT 1 FROM public.payroll_lot t WHERE t.tenant_id = p_tenant AND t.run_id = p_run AND t.status = 'PAGADO')
@@ -885,7 +930,9 @@ BEGIN
       IF NEW.amount <> l.amount OR NEW.amount <= 0 THEN
         RAISE EXCEPTION 'payroll_payment of %: the lot''s whole amount, above 0 (BR-PRL-033)', r.number USING ERRCODE = 'check_violation';
       END IF;
-      IF r.bank_account_id IS DISTINCT FROM NEW.bank_account_id THEN
+      IF (r.bank_account_id IS NOT NULL AND r.bank_account_id <> NEW.bank_account_id)
+         OR (r.bank_account_id IS NULL AND EXISTS (SELECT 1 FROM public.payroll_payment z WHERE z.tenant_id = NEW.tenant_id AND z.run_id = NEW.run_id
+                                                    AND z.status = 'PAGADO' AND z.lot_id IS NOT NULL)) THEN
         RAISE EXCEPTION 'payroll_payment of %: every lot is paid from the run''s bank, which the first payment fixes (BR-PRL-051)', r.number
           USING ERRCODE = 'check_violation';
       END IF;
@@ -1468,6 +1515,49 @@ BEGIN
   RETURN NEW;
 END
 $$;
+
+-- The snapshot of the recipients (security review, 2026-12-19: payment diversion): a row is written while the run is a draft, for an employee
+-- of its lines, with the method of the labour file (an advance pays everyone by transfer) and, for a transfer, the bank details the employee's
+-- record holds now, verified when the net is above 0. A transfer of a zero net with no bank details is recorded as a cheque (nothing is paid).
+CREATE FUNCTION payroll_run_recipient_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  r record;
+  f record;
+  e record;
+BEGIN
+  SELECT number, kind, status INTO r FROM public.payroll_run WHERE tenant_id = NEW.tenant_id AND id = NEW.run_id FOR SHARE;
+  IF NOT FOUND OR r.status <> 'BORRADOR' THEN
+    RAISE EXCEPTION 'payroll_run_recipient: the snapshot is written while its run is a draft (BR-PRL-051)' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.payroll_run_line l WHERE l.tenant_id = NEW.tenant_id AND l.run_id = NEW.run_id
+                  AND l.payroll_employee_id = NEW.payroll_employee_id) THEN
+    RAISE EXCEPTION 'payroll_run %: a recipient is an employee of its lines (BR-PRL-051)', r.number USING ERRCODE = 'check_violation';
+  END IF;
+  SELECT payment_method, employee_id INTO f FROM public.payroll_employee
+   WHERE tenant_id = NEW.tenant_id AND id = NEW.payroll_employee_id FOR SHARE;
+  SELECT bank_name, bank_account_type, bank_account_number, bank_verified INTO e FROM public.employee
+   WHERE tenant_id = NEW.tenant_id AND id = f.employee_id FOR SHARE;
+  IF NEW.method = 'TRANSFERENCIA' THEN
+    IF NOT (r.kind = 'ANTICIPO' OR f.payment_method = 'TRANSFERENCIA')
+       OR NEW.bank_name IS DISTINCT FROM e.bank_name OR NEW.account_type IS DISTINCT FROM e.bank_account_type
+       OR NEW.account_number IS DISTINCT FROM e.bank_account_number
+       OR (NEW.net > 0 AND NOT coalesce(e.bank_verified, false)) THEN
+      RAISE EXCEPTION 'payroll_run %: a transfer recipient takes the employee''s verified bank details as they stand (BR-PRL-051, BR-SUP-023)', r.number
+        USING ERRCODE = 'check_violation';
+    END IF;
+  ELSIF r.kind = 'ANTICIPO' OR (f.payment_method <> 'CHEQUE' AND NOT (NEW.net = 0 AND e.bank_name IS NULL)) THEN
+    RAISE EXCEPTION 'payroll_run %: a cheque recipient is paid by cheque in the labour file (BR-PRL-051)', r.number USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER payroll_run_recipient_guard_tg BEFORE INSERT ON payroll_run_recipient FOR EACH ROW EXECUTE FUNCTION payroll_run_recipient_guard();
+
+-- One CASO salary row per held case.
+CREATE UNIQUE INDEX payroll_salary_case_uq ON payroll_salary (tenant_id, held_case_id) WHERE held_case_id IS NOT NULL;
 -- payroll_salary_guard, restated whole from V20261211170200__prl_labour_file (its only text): a CASO row is the previous salary of a held case.
 CREATE OR REPLACE FUNCTION payroll_salary_guard() RETURNS trigger
 LANGUAGE plpgsql
@@ -1477,6 +1567,9 @@ DECLARE
   f_status text;
   f_hire   date;
   first_from date;
+  cs         record;
+  chg        date;
+  prev       bigint;
 BEGIN
   IF TG_OP = 'UPDATE' THEN
     RAISE EXCEPTION 'payroll_salary %: a salary is never changed (BR-PRL-020)', OLD.id USING ERRCODE = 'check_violation';
@@ -1496,11 +1589,29 @@ BEGIN
   SELECT min(s.valid_from) INTO first_from
     FROM public.payroll_salary s
    WHERE s.tenant_id = NEW.tenant_id AND s.payroll_employee_id = NEW.payroll_employee_id;
-  IF NEW.kind = 'CASO' AND NOT EXISTS (SELECT 1 FROM public.payroll_held_case c
-                                        WHERE c.tenant_id = NEW.tenant_id AND c.id = NEW.held_case_id AND c.payroll_employee_id = NEW.payroll_employee_id
-                                          AND c.outcome = 'SUELDO_ANTERIOR') THEN
-    RAISE EXCEPTION 'payroll_salary: a case salary belongs to the employee''s held case answered with the previous salary (BR-PRL-052)'
-      USING ERRCODE = 'check_violation';
+  IF NEW.kind = 'CASO' THEN
+    -- The previous salary of a held case (BR-PRL-052; security review 2026-12-19): the case is the employee's, answered SUELDO_ANTERIOR and
+    -- awaiting its release; the row is dated like the change of the run's period it overrides and holds the salary in force before that change.
+    SELECT c.outcome, c.stage, c.payroll_employee_id, p.start_date, p.end_date INTO cs
+      FROM public.payroll_held_case c
+      JOIN public.payroll_run r ON r.tenant_id = c.tenant_id AND r.id = c.run_id
+      JOIN public.payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id
+     WHERE c.tenant_id = NEW.tenant_id AND c.id = NEW.held_case_id FOR SHARE OF c;
+    IF NOT FOUND OR cs.payroll_employee_id <> NEW.payroll_employee_id OR cs.outcome IS DISTINCT FROM 'SUELDO_ANTERIOR' OR cs.stage <> 'GERENCIA' THEN
+      RAISE EXCEPTION 'payroll_salary: a case salary belongs to the employee''s held case answered with the previous salary, awaiting its release (BR-PRL-052)'
+        USING ERRCODE = 'check_violation';
+    END IF;
+    SELECT s.valid_from INTO chg FROM public.payroll_salary s
+     WHERE s.tenant_id = NEW.tenant_id AND s.payroll_employee_id = NEW.payroll_employee_id AND s.kind <> 'CASO'
+       AND s.valid_from BETWEEN cs.start_date AND cs.end_date ORDER BY s.valid_from DESC LIMIT 1;
+    SELECT s.monthly_salary INTO prev FROM public.payroll_salary s
+     WHERE s.tenant_id = NEW.tenant_id AND s.payroll_employee_id = NEW.payroll_employee_id AND s.kind <> 'CASO' AND s.valid_from < chg
+     ORDER BY s.valid_from DESC LIMIT 1;
+    IF chg IS NULL OR prev IS NULL OR NEW.valid_from <> chg OR NEW.monthly_salary <> prev THEN
+      RAISE EXCEPTION 'payroll_salary: a case salary is dated as the period''s change and holds the salary before it (BR-PRL-052, BR-PRL-020)'
+        USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
   END IF;
   IF NEW.kind = 'INGRESO' AND first_from IS NOT NULL THEN
     RAISE EXCEPTION 'payroll_salary: the opening salary is the first (BR-PRL-020)' USING ERRCODE = 'check_violation';
@@ -1580,6 +1691,7 @@ AS $$
 DECLARE
   t record;
   c record;
+  q record;
 BEGIN
   SELECT run_id, status, amount, number INTO t FROM public.payroll_lot WHERE tenant_id = NEW.tenant_id AND id = NEW.lot_id FOR SHARE;
   IF NOT FOUND OR NOT (t.status = 'POR_PAGAR' OR (t.status = 'PAGADO' AND t.amount = 0)) THEN
@@ -1590,10 +1702,17 @@ BEGIN
                 AND x.payroll_employee_id = NEW.payroll_employee_id) THEN
     RAISE EXCEPTION 'payroll_lot %: an employee is paid in one live lot of the run (BR-PRL-051)', t.number USING ERRCODE = 'check_violation';
   END IF;
+  -- The snapshot's row is the lot line's payment instruction: the method and the account are the snapshot's, character for character (payment
+  -- diversion, security review 2026-12-19); a RUN line's net is the snapshot's too.
+  SELECT method, bank_name, account_type, account_number, net INTO q FROM public.payroll_run_recipient
+   WHERE tenant_id = NEW.tenant_id AND run_id = t.run_id AND payroll_employee_id = NEW.payroll_employee_id;
+  IF NOT FOUND OR NEW.method <> q.method OR NEW.bank_name IS DISTINCT FROM q.bank_name OR NEW.account_type IS DISTINCT FROM q.account_type
+     OR NEW.account_number IS DISTINCT FROM q.account_number OR (NEW.source = 'RUN' AND NEW.net <> q.net) THEN
+    RAISE EXCEPTION 'payroll_lot %: a line pays as the run''s snapshot says: its method, account and (for a run line) net (BR-PRL-051)', t.number
+      USING ERRCODE = 'check_violation';
+  END IF;
   IF NEW.source = 'RUN' THEN
-    IF NOT EXISTS (SELECT 1 FROM public.payroll_run_recipient q WHERE q.tenant_id = NEW.tenant_id AND q.run_id = t.run_id
-                    AND q.payroll_employee_id = NEW.payroll_employee_id)
-       OR EXISTS (SELECT 1 FROM public.payroll_held_case h WHERE h.tenant_id = NEW.tenant_id AND h.run_id = t.run_id
+    IF EXISTS (SELECT 1 FROM public.payroll_held_case h WHERE h.tenant_id = NEW.tenant_id AND h.run_id = t.run_id
                    AND h.payroll_employee_id = NEW.payroll_employee_id AND h.removed_by IS NULL) THEN
       RAISE EXCEPTION 'payroll_lot %: a line of the run is of a recipient of its snapshot who is not held (BR-PRL-051, BR-PRL-052)', t.number
         USING ERRCODE = 'check_violation';
@@ -1627,6 +1746,19 @@ BEGIN
   SELECT coalesce(sum(net), 0) INTO s FROM public.payroll_lot_line WHERE tenant_id = p_tenant AND lot_id = p_lot;
   IF t.amount <> s THEN
     RAISE EXCEPTION 'payroll_lot %: its amount is the sum of its lines (BR-PRL-051)', t.number USING ERRCODE = 'check_violation';
+  END IF;
+  -- Each line's net is what its employee's lines come to: the gross concepts less the worker's IGSS, the ISR, the advance netted, the loan's
+  -- instalment and the fee (the run's, or the released case's own lines).
+  IF EXISTS (
+       SELECT 1 FROM public.payroll_lot_line x
+        WHERE x.tenant_id = p_tenant AND x.lot_id = p_lot
+          AND x.net <> (SELECT coalesce(sum(CASE WHEN q.concept IN ('SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', 'HORAS_DOBLES', 'VACACION',
+                                                                      'BONIFICACION', 'AGUINALDO_PAGO', 'BONO14_PAGO', 'AJUSTE', 'ANTICIPO', 'COMISION',
+                                                                      'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'APLICACION_NETEADA') THEN q.amount
+                                                 WHEN q.concept IN ('IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO', 'PRESTAMO_ABONO', 'CUOTA_ASOCIACION')
+                                                 THEN -q.amount ELSE 0 END), 0)
+                          FROM public.payroll_lot_lines(p_tenant, p_lot) q WHERE q.payroll_employee_id = x.payroll_employee_id)) THEN
+    RAISE EXCEPTION 'payroll_lot %: each line''s net is its employee''s lines'' net (BR-PRL-051)', t.number USING ERRCODE = 'check_violation';
   END IF;
   IF (t.status = 'PAGADO' AND t.amount > 0) <> EXISTS (SELECT 1 FROM public.payroll_payment y WHERE y.tenant_id = p_tenant AND y.lot_id = p_lot
                                                        AND y.status = 'PAGADO') THEN
@@ -1710,15 +1842,17 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
-  r record;
+  r       record;
+  allowed text[] := ARRAY['updated_at', 'updated_by', 'version'];
 BEGIN
-  SELECT number, status INTO r FROM public.payroll_run WHERE tenant_id = NEW.tenant_id AND id = NEW.run_id FOR SHARE;
+  SELECT number, status, reviewed_by INTO r FROM public.payroll_run WHERE tenant_id = NEW.tenant_id AND id = NEW.run_id FOR SHARE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'payroll_held_case: its run does not exist' USING ERRCODE = 'check_violation';
   END IF;
   IF TG_OP = 'INSERT' THEN
     IF NEW.stage <> 'MARCADA' OR NEW.version <> 1 OR r.status <> 'VALIDADA' OR NEW.sent_by IS NOT NULL OR NEW.outcome IS NOT NULL
-       OR NEW.released_by IS NOT NULL OR NEW.removed_by IS NOT NULL OR NEW.ask_note IS NOT NULL THEN
+       OR NEW.released_by IS NOT NULL OR NEW.removed_by IS NOT NULL OR NEW.ask_note IS NOT NULL OR NEW.round_id IS NOT NULL
+       OR NEW.answered_by IS NOT NULL OR NEW.final_net IS NOT NULL THEN
       RAISE EXCEPTION 'payroll_held_case of %: marked on a VALIDADA run, MARCADA at version 1 (BR-PRL-052)', r.number USING ERRCODE = 'check_violation';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM public.payroll_run_recipient q WHERE q.tenant_id = NEW.tenant_id AND q.run_id = NEW.run_id
@@ -1737,39 +1871,93 @@ BEGIN
   IF OLD.removed_by IS NOT NULL THEN
     RAISE EXCEPTION 'payroll_held_case of %: a mark taken back is final (BR-PRL-052)', r.number USING ERRCODE = 'check_violation';
   END IF;
+  -- Each move writes its own columns and no other (security review, 2026-12-19): the rest of the row is compared whole.
   IF NEW.removed_by IS NOT NULL THEN
     IF OLD.stage <> 'MARCADA' OR NEW.stage <> 'MARCADA' OR r.status NOT IN ('VALIDADA', 'APROBADA', 'BORRADOR', 'ANULADA') THEN
       RAISE EXCEPTION 'payroll_held_case of %: only a mark not yet sent is taken back (BR-PRL-052)', r.number USING ERRCODE = 'check_violation';
     END IF;
-    RETURN NEW;
-  END IF;
-  IF OLD.stage = 'MARCADA' AND NEW.stage = 'CONTABILIDAD' THEN
+    allowed := allowed || ARRAY['removed_by', 'removed_at'];
+  ELSIF OLD.stage = 'MARCADA' AND NEW.stage = 'CONTABILIDAD' THEN
     IF NEW.sent_by IS NULL OR NEW.round_id IS NOT NULL OR r.status <> 'APROBADA' THEN
       RAISE EXCEPTION 'payroll_held_case of %: sent to the accountant with the approval (BR-PRL-052)', r.number USING ERRCODE = 'check_violation';
     END IF;
+    allowed := allowed || ARRAY['stage', 'sent_by', 'sent_at'];
   ELSIF OLD.stage = 'CONTABILIDAD' AND NEW.stage = 'GERENCIA' THEN
-    IF NEW.outcome IS NULL OR NEW.round_id IS NULL OR NEW.answered_by IS NULL OR NEW.answered_by IS NOT DISTINCT FROM OLD.sent_by
-       OR EXISTS (SELECT 1 FROM public.payroll_run_maker m WHERE m.tenant_id = NEW.tenant_id AND m.run_id = NEW.run_id AND m.user_id = NEW.answered_by) THEN
-      RAISE EXCEPTION 'payroll_held_case of %: answered by an accountant who is neither the sender nor a maker of the run (BR-PRL-053)', r.number
-        USING ERRCODE = 'check_violation';
+    IF NEW.outcome IS NULL OR NEW.round_id IS NULL OR NEW.round_id IS NOT DISTINCT FROM OLD.round_id OR NEW.answered_by IS NULL
+       OR NEW.answered_by IS NOT DISTINCT FROM OLD.sent_by
+       OR EXISTS (SELECT 1 FROM public.payroll_run_maker m WHERE m.tenant_id = NEW.tenant_id AND m.run_id = NEW.run_id AND m.user_id = NEW.answered_by)
+       OR NOT EXISTS (SELECT 1 FROM public.approval_step s WHERE s.tenant_id = NEW.tenant_id AND s.round_id = NEW.round_id AND s.kind = 'SUBMIT'
+                       AND s.actor_id = NEW.answered_by)
+       OR NOT EXISTS (SELECT 1 FROM public.payroll_held_case_line c WHERE c.tenant_id = NEW.tenant_id AND c.held_case_id = NEW.id)
+          AND NEW.outcome <> 'RETIRAR_ALTA' THEN
+      RAISE EXCEPTION 'payroll_held_case of %: answered by the round''s submitter, an accountant who is neither the sender nor a maker of the run, with the outcome''s lines stored (BR-PRL-053)',
+        r.number USING ERRCODE = 'check_violation';
     END IF;
+    allowed := allowed || ARRAY['stage', 'round_id', 'outcome', 'answer_note', 'answered_by', 'answered_at'];
   ELSIF OLD.stage = 'GERENCIA' AND NEW.stage = 'CONTABILIDAD' THEN
-    IF NEW.ask_note IS NULL OR NEW.asked_by IS NULL OR NEW.outcome IS NOT NULL THEN
+    IF NEW.ask_note IS NULL OR NEW.asked_by IS NULL OR NEW.outcome IS NOT NULL OR NEW.answered_by IS NOT NULL OR NEW.answer_note IS NOT NULL THEN
       RAISE EXCEPTION 'payroll_held_case of %: asked back to the accountant with a note and the answer cleared (BR-PRL-052)', r.number
         USING ERRCODE = 'check_violation';
     END IF;
+    allowed := allowed || ARRAY['stage', 'ask_note', 'asked_by', 'asked_at', 'outcome', 'answer_note', 'answered_by', 'answered_at'];
   ELSIF OLD.stage = 'GERENCIA' AND NEW.stage = 'RESUELTA' THEN
-    IF NEW.released_by IS NULL OR NEW.final_net IS NULL OR NEW.released_by = NEW.answered_by
-       OR EXISTS (SELECT 1 FROM public.payroll_run_maker m WHERE m.tenant_id = NEW.tenant_id AND m.run_id = NEW.run_id AND m.user_id = NEW.released_by) THEN
-      RAISE EXCEPTION 'payroll_held_case of %: released by a manager who is neither the answerer nor a maker of the run (BR-PRL-053)', r.number
-        USING ERRCODE = 'check_violation';
+    -- SoD (BR-APR-007, BR-PRL-053): the releaser is the one who gave the round's APPROVE step, and is none of the one who held the case, the one
+    -- who answered it, the run's reviewer and its makers.
+    IF NEW.released_by IS NULL OR NEW.final_net IS NULL
+       OR NEW.released_by IN (OLD.marked_by, OLD.answered_by) OR NEW.released_by IS NOT DISTINCT FROM r.reviewed_by
+       OR EXISTS (SELECT 1 FROM public.payroll_run_maker m WHERE m.tenant_id = NEW.tenant_id AND m.run_id = NEW.run_id AND m.user_id = NEW.released_by)
+       OR NOT EXISTS (SELECT 1 FROM public.approval_round a JOIN public.approval_step s ON s.tenant_id = a.tenant_id AND s.round_id = a.id
+                       WHERE a.tenant_id = NEW.tenant_id AND a.id = OLD.round_id AND a.status = 'APPROVED'
+                         AND s.kind = 'APPROVE' AND s.actor_id = NEW.released_by) THEN
+      RAISE EXCEPTION 'payroll_held_case of %: released by the approver of its round, who did not hold or answer it and is no maker or reviewer of the run (BR-APR-007, BR-PRL-053)',
+        r.number USING ERRCODE = 'check_violation';
     END IF;
+    allowed := allowed || ARRAY['stage', 'released_by', 'released_at', 'final_net'];
   ELSIF OLD.stage = NEW.stage AND NEW.stage <> 'RESUELTA' THEN
     NULL;
   ELSE
     RAISE EXCEPTION 'payroll_held_case of %: % to % is not a move of a case (BR-PRL-052)', r.number, OLD.stage, NEW.stage USING ERRCODE = 'check_violation';
   END IF;
+  IF (to_jsonb(NEW) - allowed) IS DISTINCT FROM (to_jsonb(OLD) - allowed) THEN
+    RAISE EXCEPTION 'payroll_held_case of %: a move changes its own columns only (BR-PRL-052)', r.number USING ERRCODE = 'check_violation';
+  END IF;
   RETURN NEW;
 END
 $$;
 CREATE TRIGGER payroll_held_case_guard_tg BEFORE INSERT OR UPDATE ON payroll_held_case FOR EACH ROW EXECUTE FUNCTION payroll_held_case_guard();
+
+-- The case's lines (security review, 2026-12-19): written in the answer stage only, for the case's own employee, and never once a lot holds the
+-- case; a deferred check proves again every lot that holds it.
+CREATE FUNCTION payroll_held_case_line_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  c record;
+BEGIN
+  SELECT stage, removed_by, payroll_employee_id INTO c FROM public.payroll_held_case
+   WHERE tenant_id = NEW.tenant_id AND id = NEW.held_case_id FOR SHARE;
+  IF NOT FOUND OR c.stage <> 'CONTABILIDAD' OR c.removed_by IS NOT NULL OR c.payroll_employee_id <> NEW.payroll_employee_id
+     OR EXISTS (SELECT 1 FROM public.payroll_lot_line x WHERE x.tenant_id = NEW.tenant_id AND x.held_case_id = NEW.held_case_id) THEN
+    RAISE EXCEPTION 'payroll_held_case_line: written for the case''s employee while the case is with the accountant and no lot holds it (BR-PRL-052)'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER payroll_held_case_line_guard_tg BEFORE INSERT ON payroll_held_case_line FOR EACH ROW EXECUTE FUNCTION payroll_held_case_line_guard();
+CREATE FUNCTION payroll_held_case_line_check() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  x record;
+BEGIN
+  FOR x IN SELECT DISTINCT lot_id FROM public.payroll_lot_line WHERE tenant_id = NEW.tenant_id AND held_case_id = NEW.held_case_id ORDER BY lot_id LOOP
+    PERFORM public.payroll_lot_agrees(NEW.tenant_id, x.lot_id);
+  END LOOP;
+  RETURN NULL;
+END
+$$;
+CREATE CONSTRAINT TRIGGER payroll_held_case_line_check_tg AFTER INSERT ON payroll_held_case_line DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION payroll_held_case_line_check();
