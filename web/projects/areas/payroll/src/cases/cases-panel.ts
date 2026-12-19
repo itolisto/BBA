@@ -179,6 +179,8 @@ export class HeldCasesPanel {
   readonly stages = input<readonly CaseStage[]>([]);
   /** A banner for an empty list instead of the empty state, for a panel inside another page. */
   readonly compact = input(false);
+  /** The holder's own version (a run's): a change reads the list again, since the holder's step moves the cases (the approval sends them). */
+  readonly refreshOn = input<number | null>(null);
   readonly changed = output<void>();
 
   private readonly api = inject(PrlApi);
@@ -195,6 +197,7 @@ export class HeldCasesPanel {
     effect(() => {
       this.runId();
       this.stages();
+      this.refreshOn();
       untracked(() => void this.fetch());
     });
   }

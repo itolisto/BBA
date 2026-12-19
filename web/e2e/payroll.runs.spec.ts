@@ -20,7 +20,8 @@ import {
   runStep,
   setPaymentMethod,
   undoRun,
-  validatedPeriod
+  validatedPeriod,
+  verifyEveryBank
 } from './support/payroll';
 import { choose } from './support/inventory';
 import { confirmDialog } from './support/purchase-orders';
@@ -202,8 +203,9 @@ test.describe('UC-PRL-023 Return a run', () => {
     page,
     browser
   }) => {
+    await verifyEveryBank(browser);
     await signIn(page, USERS.hr);
-    const employeeId = await createEmployee(page, `Administrador planilla devuelta e2e ${Date.now()}`);
+    const employeeId = await createVerifiedEmployee(browser, `Administrador planilla devuelta e2e ${Date.now()}`);
     let fileId: string | null = null;
     const operations = await personPage(browser, USERS.operations);
     const accountant = await personPage(browser, USERS.contador);
@@ -246,7 +248,8 @@ test.describe('UC-PRL-021 Submit a run (T-PRL P3)', () => {
     browser
   }) => {
     await signIn(page, USERS.hr);
-    const employeeId = await createEmployee(page, `Administrador planilla pendiente e2e ${Date.now()}`);
+    await verifyEveryBank(browser);
+    const employeeId = await createVerifiedEmployee(browser, `Administrador planilla pendiente e2e ${Date.now()}`);
     let fileId: string | null = null;
     let runId = '';
     const operations = await personPage(browser, USERS.operations);

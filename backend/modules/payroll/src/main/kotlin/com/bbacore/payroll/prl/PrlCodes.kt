@@ -175,6 +175,10 @@ internal enum class PrlErrorCode(
     /** BR-PRL-051: the lot is not in the status the action needs; `params.status`. */
     PRL_LOT_STATUS_INVALID(409),
 
+    /** Retired 2026-12-19 with the month-end close (V338:Q5, T-PRL-RUN RUN-1): kept so the code is never reused; nothing raises it. */
+    @Deprecated("Retired: a run has no closer; the makers' bar is PRL_MAKER_NOT_INDEPENDENT (BR-PRL-053)")
+    PRL_CLOSER_NOT_INDEPENDENT(422),
+
     /** BR-PRL-053: the one returning an approved run, answering or releasing a case is a maker of the run; `params.role`, `params.source`. */
     PRL_MAKER_NOT_INDEPENDENT(422),
 

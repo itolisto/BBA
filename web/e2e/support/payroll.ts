@@ -195,6 +195,26 @@ export async function createVerifiedEmployee(browser: Browser, name: string): Pr
   }
 }
 
+/**
+ * The finance manager verifies the bank details of every employee still unverified (BR-SUP-023): a run is refused at its sending while a
+ * transfer recipient's details are unverified (`PRL_BANK_NOT_VERIFIED`, RUN-1), and the demo's A-0001 comes with none verified.
+ */
+export async function verifyEveryBank(browser: Browser): Promise<void> {
+  const finance = await personPage(browser, USERS.finance);
+  try {
+    const listed = await finance.request.get('/api/v1/employees?bankVerified=false&size=200');
+    const items = ((await listed.json()) as { items: { id: string; version: number; bankAccountNumber: string | null }[] }).items;
+    for (const employee of items.filter((item) => item.bankAccountNumber)) {
+      const answer = await finance.request.post(`/api/v1/employees/${employee.id}/verify-bank`, {
+        headers: await headers(finance, { 'If-Match': `"${employee.version}"` })
+      });
+      if (answer.status() >= 500) throw new Error(`verification answered ${answer.status()}: ${await answer.text()}`);
+    }
+  } finally {
+    await finance.context().close();
+  }
+}
+
 /** A run as the specs read it through the API. */
 export interface RunJson {
   id: string;

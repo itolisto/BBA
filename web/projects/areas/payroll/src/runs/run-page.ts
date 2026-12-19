@@ -336,7 +336,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           @if (r.heldCases.length > 0) {
             <section class="section" data-testid="run-cases-section">
               <h2 class="heading">{{ 'payroll.runs.cases' | translate }}</h2>
-              <bba-held-cases-panel [runId]="r.id" [compact]="true" (changed)="reload()" />
+              <bba-held-cases-panel [runId]="r.id" [refreshOn]="r.version" [compact]="true" (changed)="reload()" />
             </section>
           }
 

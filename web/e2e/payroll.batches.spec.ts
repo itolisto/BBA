@@ -1,7 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 import { choose } from './support/inventory';
 import {
-  type RunJson,
   approveApplication,
   approveOpening,
   approvedRun,
@@ -13,8 +12,10 @@ import {
   recordOpening,
   requestApplication,
   retire,
+  type RunJson,
   undoRun,
-  validatedPeriod
+  validatedPeriod,
+  verifyEveryBank
 } from './support/payroll';
 import { USERS } from './support/session';
 import { personPage } from './support/suppliers';
@@ -43,6 +44,7 @@ test.describe.serial('UC-PRL-050 Lotes de nómina', () => {
     people.contador = await personPage(browser, USERS.contador);
     people.finance = await personPage(browser, USERS.finance);
     people.treasury = await personPage(browser, USERS.treasury);
+    await verifyEveryBank(browser);
     const month = await validatedPeriod(people, MONTH, 'MES');
     const fortnight = await validatedPeriod(people, MONTH, 'Q1');
     waiting = await approvedRun(people, month, 'MENSUAL');

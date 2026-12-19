@@ -519,7 +519,8 @@ internal class PayrollRunService(
         if (lotCount == 0L) return null
         return jdbc
             .sql(
-                "SELECT x.payroll_employee_id FROM payroll_lot_line x JOIN payroll_lot t ON t.tenant_id = x.tenant_id AND t.id = x.lot_id " +
+                "SELECT x.payroll_employee_id FROM payroll_lot_line x " +
+                    "JOIN payroll_lot t ON t.tenant_id = x.tenant_id AND t.id = x.lot_id " +
                     "WHERE x.tenant_id = :tenant AND t.run_id = :run AND t.status = 'PAGADO' ORDER BY x.payroll_employee_id",
             ).param("tenant", TenantContext.require())
             .param("run", runId)
@@ -550,12 +551,25 @@ internal class PayrollRunService(
             .toMap()
     }
 
-    /** The reason of the last return to draft: the newest round that was rejected, even if a later round followed (UC-PRL-019). */
+    /**
+     * The reason of the run's latest return: the one written with the return's audit event (a return from `APROBADA` leaves the round
+     * approved, so the engine holds no rejection for it), else the round's rejection (UC-PRL-023).
+     */
     private fun lastReturnReason(runId: UUID): String? =
-        approvals
-            .history(Subject(SubjectType.PAYROLL, runId))
-            .firstNotNullOfOrNull { round -> round.steps.lastOrNull { it.kind == StepKind.REJECT } }
-            ?.reason
+        jdbc
+            .sql(
+                "SELECT after ->> 'reason' FROM audit_event WHERE tenant_id = :tenant AND entity_type = :type AND entity_id = :id " +
+                    "AND action = 'payroll_run.return' ORDER BY occurred_at DESC, id DESC LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("type", ENTITY)
+            .param("id", runId)
+            .query(String::class.java)
+            .optional()
+            .orElse(null)
+            ?: approvals
+                .history(Subject(SubjectType.PAYROLL, runId))
+                .firstNotNullOfOrNull { round -> round.steps.lastOrNull { it.kind == StepKind.REJECT } }
+                ?.reason
 
     private fun responseOf(run: Run): PayrollRunResponse {
         val staff = withLoanBalances(staff(run.id), run)

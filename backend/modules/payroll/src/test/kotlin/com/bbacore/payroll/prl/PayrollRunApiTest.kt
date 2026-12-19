@@ -3095,6 +3095,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         )
         val returned = c.act(run, "reject", c.manager, body).andExpect(status().isOk)
         assertEquals("BORRADOR", returned.read<String>("$.status"))
+        assertEquals("Falta un descuento", returned.read<String>("$.returnReason"), "TC-PRL-023-10: the draft shows the reason")
         assertEquals(listOf("ANULADO"), c.query("SELECT status FROM payroll_lot WHERE run_id = '$run'") { it.getString(1) })
         assertEquals(null, c.query("SELECT entry_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single())
         val event = auditEvents(c.tenant, "payroll_run.return").single()
