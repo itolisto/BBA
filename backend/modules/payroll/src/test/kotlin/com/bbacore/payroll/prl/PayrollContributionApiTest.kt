@@ -176,6 +176,7 @@ class PayrollContributionApiTest : AbstractApiTest() {
             code: String,
             admin: Boolean = false,
             salary: Long = 400_228,
+            branchId: UUID = branch,
         ): String {
             val partner =
                 hr
@@ -193,7 +194,7 @@ class PayrollContributionApiTest : AbstractApiTest() {
                         "/api/v1/payroll/employees",
                         """{"employeeId":"$partner","employeeCode":"$code","scheme":$scheme,"position":"Puesto demo",""" +
                             """"hireDate":"2026-02-01","workCentre":"CE1","activity":"NO_AGRICOLA",""" +
-                            """"branchId":"$branch","costCentreId":"$costCentre","businessLineId":"$businessLine",""" +
+                            """"branchId":"$branchId","costCentreId":"$costCentre","businessLineId":"$businessLine",""" +
                             """"monthlySalary":$salary}""",
                         key(),
                     ).andExpect(status().isCreated)
@@ -972,27 +973,66 @@ class PayrollContributionApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-064-02 the CSV twin`() {
+    fun `TC-PRL-064-02 a benefit run's shortfall is left out`() {
         val c = Company()
-        c.approvedRun()
-        val file = csv(c.reader.getWith("$reports/provisions?month=2026-11", mapOf("Accept" to "text/csv")))
-        assertEquals(4, file.size, "title, header, one row, the total")
-        assertTrue(file[2].startsWith("\"G-1\""), file[2])
-        assertTrue(file[3].startsWith("\"Total\""), file[3])
-        assertEquals(1, auditEvents(c.tenant, "report.export").size)
+        val file = c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        // With no opening the aguinaldo run books its whole payment as a shortfall line, a PROVISION_AGUINALDO of its own.
+        val run =
+            c.hr
+                .post(runs, """{"periodId":"$period","kind":"AGUINALDO","frequency":"MENSUAL"}""", key())
+                .andExpect(status().isCreated)
+                .read<String>("$.id")
+        assertTrue(
+            c
+                .query(
+                    "SELECT count(*) FROM payroll_run_line WHERE run_id = '$run' AND concept = 'PROVISION_AGUINALDO'",
+                ) { it.getLong(1) }
+                .single() >
+                0,
+            "the run has its shortfall line",
+        )
+        c.approve(run)
+        val report = c.reader.get("$reports/provisions?month=2026-11").andExpect(status().isOk)
+        assertEquals(0, report.read<List<Any>>("$.rows").size, "the shortfall is in no figure")
+        assertEquals(0, report.read<Int>("$.totals.total"))
+        assertEquals(file, c.query("SELECT id::text FROM payroll_employee") { it.getString(1) }.single())
     }
 
     @Test
-    fun `TC-PRL-064-03 refused and no permission`() {
+    fun `TC-PRL-064-03 the provisions grouped by branch and narrowed by employee and business line`() {
         val c = Company()
-        c.reader.get("$reports/provisions").expectError(400, "QUERY_PARAM_INVALID")
-        c.reader.get("$reports/provisions?month=2026-13").expectError(400, "QUERY_PARAM_INVALID")
-        c.reader.get("$reports/provisions?month=2026-11&groupBy=PROJECT").expectError(400, "QUERY_PARAM_INVALID")
-        c.reader.get("$reports/provisions?month=2026-11&employeeId=abc").expectError(400, "QUERY_PARAM_INVALID")
-        c.reader.get("$reports/provisions?month=2026-11&page=2").expectError(400, "QUERY_PARAM_INVALID")
-        c.reader.get("$reports/provisions?month=2026-11&sort=bogus").expectError(400, "SORT_FIELD_INVALID")
-        c.reader.get("$reports/provisions?month=2026-11&sort=-total").andExpect(status().isOk)
-        c.payer.get("$reports/provisions?month=2026-11").expectError(403, "AUTH_FORBIDDEN")
+        val second = TestDimensions.branch(c.tenant, TestDimensions.region(c.tenant, "02"), "0201")
+        val files = listOf(c.file("P-1", admin = true), c.file("P-2", admin = true), c.file("P-3", admin = true, branchId = second))
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.approve(c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id"))
+        val all = c.reader.get("$reports/provisions?month=2026-11&groupBy=BRANCH").andExpect(status().isOk)
+        assertEquals(3, all.read<List<Any>>("$.rows").size)
+        assertEquals(listOf("0101", "0201"), all.read<List<String>>("$.groups[*].code"))
+        assertEquals(all.read<Int>("$.totals.total"), all.read<List<Int>>("$.groups[*].total").sum(), "the groups sum to the totals")
+        assertEquals(2 * all.read<Int>("$.rows[0].total"), all.read<Int>("$.groups[0].total"))
+        val one = c.reader.get("$reports/provisions?month=2026-11&employeeId=${files[2]}").andExpect(status().isOk)
+        assertEquals(listOf("P-3"), one.read<List<String>>("$.rows[*].employee.code"))
+        assertEquals(
+            listOf("P-3"),
+            c.reader.get("$reports/provisions?month=2026-11&branchId=$second").read<List<String>>("$.rows[*].employee.code"),
+        )
+        assertEquals(
+            3,
+            c.reader
+                .get("$reports/provisions?month=2026-11&businessLineId=${c.businessLine}")
+                .read<List<Any>>("$.rows")
+                .size,
+        )
+        assertEquals(
+            0,
+            c.reader
+                .get("$reports/provisions?month=2026-11&businessLineId=${UUID.randomUUID()}")
+                .read<List<Any>>("$.rows")
+                .size,
+        )
     }
 
     @Test
@@ -1030,47 +1070,321 @@ class PayrollContributionApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-065-02 another tenant's employees are not listed`() {
+    fun `TC-PRL-065-02 the balances agree with the provision accounts of the ledger`() {
         val c = Company()
-        val other = Company()
         c.approvedRun()
-        other.reader
-            .get("$reports/benefits")
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.items.length()").value(0))
+        val totals = c.reader.get("$reports/benefits?date=2026-11-30").andExpect(status().isOk)
+        val reported = listOf("aguinaldo", "bono14", "vacation", "severance").sumOf { totals.read<Int>("$.totals.$it").toLong() }
+        // No opening and nothing paid: the four columns are what the run credited to the four provision accounts.
+        val ledger =
+            c
+                .query(
+                    "SELECT coalesce(sum(l.credit - l.debit), 0) FROM journal_entry_line l JOIN account a ON a.id = l.account_id " +
+                        "WHERE a.code IN ('231010201', '231010202', '231010203', '231010204')",
+                ) { it.getLong(1) }
+                .single()
+        assertEquals(60_752L, reported)
+        assertEquals(ledger, reported)
     }
 
     @Test
-    fun `TC-PRL-066-01 the log of payroll's events, filtered and paged`() {
+    fun `TC-PRL-066-01 the log holds payroll's events only, newest first, with the tie broken by id`() {
         val c = Company()
         c.approvedRun()
-        val all = c.reader.get("$reports/events").andExpect(status().isOk)
-        assertTrue(all.read<List<String>>("$.items[*].action").isNotEmpty())
-        all.andExpect(jsonPath("$.items[0].before").doesNotExist())
-        val runs = c.reader.get("$reports/events?entityType=payroll_run").andExpect(status().isOk)
-        assertTrue(runs.read<List<String>>("$.items[*].entityType").all { it == "payroll_run" })
-        val close = c.reader.get("$reports/events?entityType=payroll_run&action=payroll_run.close").andExpect(status().isOk)
-        assertEquals(listOf("payroll_run.close"), close.read<List<String>>("$.items[*].action").distinct())
-        // Newest first by default; paged by cursor, the second page starting after the first.
-        val first = c.reader.get("$reports/events?size=1").andExpect(status().isOk)
-        assertEquals(true, first.read<Boolean>("$.page.hasNext"))
-        val second = c.reader.get("$reports/events?size=1&cursor=${first.read<String>("$.page.nextCursor")}").andExpect(status().isOk)
-        assertTrue(first.read<String>("$.items[0].id") != second.read<String>("$.items[0].id"))
+        // A journal entry's and a customer's events are in the company's log too, but not in payroll's.
+        c.owner(
+            "INSERT INTO audit_event (tenant_id, actor_type, action, entity_type) VALUES " +
+                "('${c.tenant}', 'SYSTEM', 'journal.post', 'journal_entry'), ('${c.tenant}', 'SYSTEM', 'customer.update', 'customer')",
+        )
+        c.events(8, "payroll_run.demo")
+        val all = c.reader.get("$reports/events?size=200").andExpect(status().isOk)
+        val types = all.read<List<String>>("$.items[*].entityType")
+        assertTrue(types.isNotEmpty())
+        assertTrue(types.all { it in PayrollEventLog.ENTITY_TYPES }, "payroll's entity types only: $types")
+        assertTrue(all.read<List<String>>("$.items[?(@.action == 'journal.post' || @.action == 'customer.update')].action").isEmpty())
+        all.andExpect(jsonPath("$.items[0].before").doesNotExist()).andExpect(jsonPath("$.items[0].after").doesNotExist())
+        // Newest first; events at the same instant come with the larger id first (the log's order, as the audit log's).
+        val times = all.read<List<String>>("$.items[*].occurredAt").map { Instant.parse(it) }
+        assertEquals(times.sortedDescending(), times)
+        val ids = all.read<List<String>>("$.items[*].id")
+        val ties =
+            ids
+                .zip(times)
+                .groupBy({ it.second }, { it.first })
+                .values
+                .filter { it.size > 1 }
+        assertTrue(ties.isNotEmpty(), "the demo events share instants")
+        ties.forEach { assertEquals(it.sortedDescending(), it) }
         c.reader.get("$reports/events?sort=occurredAt").andExpect(status().isOk)
     }
 
     @Test
-    fun `TC-PRL-066-02 refused and no permission`() {
+    fun `TC-PRL-066-02 the log is narrowed by type, entity, action, actor, dates and severity`() {
         val c = Company()
-        c.reader.get("$reports/events?entityType=journal_entry").expectError(400, "QUERY_PARAM_INVALID")
-        c.reader.get("$reports/events?entityId=${UUID.randomUUID()}").expectError(400, "QUERY_PARAM_INVALID")
-        c.reader.get("$reports/events?entityType=payroll_run&entityId=abc").expectError(400, "QUERY_PARAM_INVALID")
-        c.reader.get("$reports/events?dateFrom=2026-01-01&dateTo=2028-01-01").expectError(400, "QUERY_PARAM_INVALID")
-        c.reader.get("$reports/events?severity=FATAL").expectError(400, "QUERY_PARAM_INVALID")
-        c.reader.get("$reports/events?sort=actor").expectError(400, "SORT_FIELD_INVALID")
+        val first = UUID.randomUUID()
+        val second = UUID.randomUUID()
+        val run = UUID.randomUUID()
+        val change = UUID.randomUUID()
+
+        fun event(
+            at: String,
+            actor: UUID,
+            action: String,
+            type: String,
+            entity: UUID,
+            severity: String = "INFO",
+        ) = "('${c.tenant}', timestamptz '$at', 'USER', '$actor', '$action', '$type', '$entity', '$severity')"
+        c.owner(
+            "INSERT INTO audit_event (tenant_id, occurred_at, actor_type, actor_id, action, entity_type, entity_id, severity) VALUES " +
+                listOf(
+                    event("2026-10-01 10:00:00+00", first, "payroll_run.close", "payroll_run", run),
+                    event("2026-10-15 10:00:00+00", second, "payroll_run.void", "payroll_run", run, "WARNING"),
+                    event("2026-11-20 10:00:00+00", first, "payroll_pay_change.approve", "payroll_pay_change", change),
+                ).joinToString(),
+        )
+
+        fun actions(query: String) =
+            c.reader
+                .get("$reports/events?$query")
+                .andExpect(status().isOk)
+                .read<List<String>>("$.items[*].action")
+        assertEquals(listOf("payroll_run.void", "payroll_run.close"), actions("entityType=payroll_run"))
+        assertEquals(listOf("payroll_run.void", "payroll_run.close"), actions("entityType=payroll_run&entityId=$run"))
+        assertEquals(emptyList<String>(), actions("entityType=payroll_run&entityId=$change"))
+        assertEquals(
+            listOf("payroll_pay_change.approve", "payroll_run.void", "payroll_run.close"),
+            actions("entityType=payroll_run&entityType=payroll_pay_change"),
+        )
+        assertEquals(listOf("payroll_run.void"), actions("actorId=$second"))
+        assertEquals(listOf("payroll_run.close", "payroll_pay_change.approve"), actions("actorId=$first").reversed())
+        assertEquals(listOf("payroll_run.close"), actions("action=payroll_run.close"))
+        assertEquals(listOf("payroll_run.void"), actions("dateFrom=2026-10-10&dateTo=2026-10-31"))
+        assertEquals(listOf("payroll_run.void"), actions("severity=WARNING"))
+    }
+
+    /** Three monthly files on a branch and the run of November that provisions them: the first two hold the same salary, the third more. */
+    private fun Company.monthOfThree(prefix: String): List<String> {
+        val files =
+            listOf(file("$prefix-1", admin = true), file("$prefix-2", admin = true), file("$prefix-3", admin = true, salary = 600_000))
+        val period = open("MES", "2026-11")
+        validate(period).andExpect(status().isOk)
+        approve(prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id"))
+        return files
+    }
+
+    private fun ResultActions.permission(): ResultActions = andExpect(jsonPath("$.params.permission").value("payroll.read"))
+
+    @Test
+    fun `TC-PRL-064-04 the provisions as a CSV, one row for each employee`() {
+        val c = Company()
+        c.monthOfThree("P")
+        val file = csv(c.reader.getWith("$reports/provisions?month=2026-11", mapOf("Accept" to "text/csv")))
+        assertEquals(6, file.size, "title, header, three employees, the total")
+        assertTrue(file[0].contains("2026-11"), file[0])
+        assertEquals(listOf("\"P-1\"", "\"P-2\"", "\"P-3\""), file.subList(2, 5).map { it.substringBefore(",") })
+        assertTrue(file[5].startsWith("\"Total\""), file[5])
+        val events = auditEvents(c.tenant, "report.export")
+        assertEquals(1, events.size)
+        assertTrue(events.single().after!!.contains("payroll-provisions"), events.single().after)
+    }
+
+    @Test
+    fun `TC-PRL-064-05 the tie broken by id, the refusals, no permission and none of another tenant's`() {
+        val c = Company()
+        val other = Company()
+        val files = c.monthOfThree("P")
+        other.monthOfThree("Z")
+        // P-1 and P-2 hold the same salary, so their totals tie; the file's id breaks it, ascending, in either direction.
+        val byTotal = c.reader.get("$reports/provisions?month=2026-11&sort=total").andExpect(status().isOk)
+        val ascending = byTotal.read<List<Int>>("$.rows[*].total")
+        assertEquals(ascending.sorted(), ascending)
+        assertEquals(ascending[0], ascending[1], "the first two tie")
+        val tied = byTotal.read<List<String>>("$.rows[0:2].employee.id")
+        assertEquals(tied.sorted(), tied)
+        assertEquals(files[2], byTotal.read<String>("$.rows[2].employee.id"))
+        val descending = c.reader.get("$reports/provisions?month=2026-11&sort=-total").andExpect(status().isOk)
+        assertEquals(files[2], descending.read<String>("$.rows[0].employee.id"))
+        val tiedBack = descending.read<List<String>>("$.rows[1:3].employee.id")
+        assertEquals(tiedBack.sorted(), tiedBack)
+        // Only this company's files, whichever sort.
+        assertEquals(setOf("P-1", "P-2", "P-3"), byTotal.read<List<String>>("$.rows[*].employee.code").toSet())
+        assertEquals(
+            setOf("Z-1", "Z-2", "Z-3"),
+            other.reader
+                .get("$reports/provisions?month=2026-11")
+                .read<List<String>>("$.rows[*].employee.code")
+                .toSet(),
+        )
+        c.reader
+            .get("$reports/provisions")
+            .expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("month"))
+        c.reader
+            .get(
+                "$reports/provisions?month=2027-13",
+            ).expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("month"))
+        c.reader.get("$reports/provisions?month=2026-11&sort=foo").expectError(400, "SORT_FIELD_INVALID")
+        c.reader.get("$reports/provisions?month=2026-11&groupBy=PROJECT").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/provisions?month=2026-11&employeeId=abc").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/provisions?month=2026-11&page=2").expectError(400, "QUERY_PARAM_INVALID")
+        c.payer
+            .get("$reports/provisions?month=2026-11")
+            .expectError(403, "AUTH_FORBIDDEN")
+            .permission()
+    }
+
+    /** One guard with a run on the first branch (so his balances are above 0), three monthly files on a second one, the last of them ended. */
+    private fun Company.balances(): Triple<List<String>, UUID, String> {
+        approvedRun()
+        val second = TestDimensions.branch(tenant, TestDimensions.region(tenant, "02"), "0201")
+        val files = listOf("B-1", "B-2", "B-3").map { file(it, admin = true, branchId = second) }
+        val version = hr.get("/api/v1/payroll/employees/${files[2]}").read<Int>("$.version")
+        hr
+            .post(
+                "/api/v1/payroll/employees/${files[2]}/termination",
+                """{"terminationDate":"2026-10-31","reason":"Renuncia"}""",
+                mapOf("If-Match" to "\"$version\""),
+            ).andExpect(status().isOk)
+        val guard = query("SELECT id::text FROM payroll_employee WHERE employee_code = 'G-1'") { it.getString(1) }.single()
+        return Triple(files, second, guard)
+    }
+
+    @Test
+    fun `TC-PRL-065-03 the balances narrowed by status and branch, ordered with the tie broken by id, in pages`() {
+        val c = Company()
+        val (files, second, guard) = c.balances()
+        val ended = c.reader.get("$reports/benefits?status=BAJA").andExpect(status().isOk)
+        assertEquals(listOf(files[2]), ended.read<List<String>>("$.items[*].employee.id"))
+        assertEquals(listOf("B-3"), ended.read<List<String>>("$.items[*].employee.code"))
+        val onSecond = c.reader.get("$reports/benefits?branchId=$second").andExpect(status().isOk)
+        assertEquals(files.toSet(), onSecond.read<List<String>>("$.items[*].employee.id").toSet())
+        c.reader.get("$reports/benefits?branchId=$second&status=ACTIVO").andExpect(jsonPath("$.items.length()").value(2))
+        // By vacation, descending: the guard holds a provision, the others tie at 0 and the file's id breaks it.
+        val pages =
+            (1..2).map { number ->
+                c.reader.get("$reports/benefits?sort=-vacation&size=2&page=$number").andExpect(status().isOk)
+            }
+        pages[0].andExpect(jsonPath("$.page.hasNext").value(true))
+        pages[1].andExpect(jsonPath("$.page.hasNext").value(false))
+        val ids = pages.flatMap { it.read<List<String>>("$.items[*].employee.id") }
+        assertEquals(4, ids.size)
+        assertEquals(4, ids.toSet().size, "no row repeated between the pages")
+        assertEquals(guard, ids[0])
+        assertEquals(files.sortedBy { UUID.fromString(it) }, ids.drop(1))
+        assertEquals(ids, c.reader.get("$reports/benefits?sort=-vacation&size=200").read<List<String>>("$.items[*].employee.id"))
+    }
+
+    @Test
+    fun `TC-PRL-065-04 the balances as a CSV hold every row, not a page`() {
+        val c = Company()
+        val (files, _, _) = c.balances()
+        val file = csv(c.reader.getWith("$reports/benefits?size=2&page=2", mapOf("Accept" to "text/csv")))
+        assertEquals(7, file.size, "title, header, the guard and the three files, the total")
+        assertEquals(
+            setOf("G-1", "B-1", "B-2", "B-3"),
+            file.subList(2, 6).map { it.substringBefore(",").trim('"') }.toSet(),
+        )
+        assertTrue(file[6].startsWith("\"Total\""), file[6])
+        assertEquals(1, auditEvents(c.tenant, "report.export").size)
+        assertEquals(3, files.size)
+    }
+
+    @Test
+    fun `TC-PRL-065-05 the balances refuse a bad date, sort and size, and no permission, and list none of another tenant's`() {
+        val c = Company()
+        val other = Company()
+        c.balances()
+        other.file("Z-1", admin = true)
+        c.reader
+            .get(
+                "$reports/benefits?date=2027-02-30",
+            ).expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("date"))
+        c.reader.get("$reports/benefits?sort=foo").expectError(400, "SORT_FIELD_INVALID")
+        c.reader.get("$reports/benefits?size=500").expectError(400, "PAGE_SIZE_INVALID")
+        c.payer
+            .get("$reports/benefits")
+            .expectError(403, "AUTH_FORBIDDEN")
+            .permission()
+        val codes = c.reader.get("$reports/benefits?size=200").read<List<String>>("$.items[*].employee.code")
+        assertEquals(setOf("G-1", "B-1", "B-2", "B-3"), codes.toSet())
+        assertEquals(listOf("Z-1"), other.reader.get("$reports/benefits").read<List<String>>("$.items[*].employee.code"))
+    }
+
+    private fun Company.events(
+        count: Int,
+        action: String,
+    ) = owner(
+        "INSERT INTO audit_event (tenant_id, occurred_at, actor_type, action, entity_type) SELECT '$tenant', " +
+            "timestamptz '2026-11-01 10:00:00+00' + (g / 4) * interval '1 minute', 'SYSTEM', '$action', 'payroll_run' " +
+            "FROM generate_series(1, $count) g",
+    )
+
+    @Test
+    fun `TC-PRL-066-03 the log is read by cursor, no event repeated or skipped`() {
+        val c = Company()
+        c.events(120, "payroll_run.demo")
+        val query = "$reports/events?entityType=payroll_run&action=payroll_run.demo"
+        val everything =
+            c.reader
+                .get("$query&size=200")
+                .andExpect(status().isOk)
+                .read<List<String>>("$.items[*].id")
+        assertEquals(120, everything.size)
+        val seen = mutableListOf<String>()
+        val sizes = mutableListOf<Int>()
+        var cursor: String? = null
+        var firstCursor: String? = null
+        repeat(3) { number ->
+            val page = c.reader.get("$query&size=50${cursor?.let { "&cursor=$it" }.orEmpty()}").andExpect(status().isOk)
+            seen += page.read<List<String>>("$.items[*].id")
+            sizes += page.read<List<Any>>("$.items").size
+            if (number < 2) {
+                page.andExpect(jsonPath("$.page.hasNext").value(true))
+                cursor = page.read<String>("$.page.nextCursor")
+                if (number == 0) firstCursor = cursor
+            } else {
+                page.andExpect(jsonPath("$.page.hasNext").value(false))
+            }
+        }
+        assertEquals(listOf(50, 50, 20), sizes)
+        assertEquals(everything, seen, "the three pages are the whole log in order, with no event repeated or skipped")
+        assertEquals(120, seen.toSet().size)
+        // A cursor issued for the newest-first order is not the oldest-first one's.
+        c.reader.get("$query&size=50&sort=occurredAt&cursor=$firstCursor").expectError(400, "CURSOR_INVALID")
+        c.reader.get("$query&size=50&sort=-occurredAt&cursor=$firstCursor").andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-066-04 the log refuses what it does not take, and no permission, and lists none of another tenant's`() {
+        val c = Company()
+        val other = Company()
+        other.events(5, "payroll_run.other")
+        c.events(1, "payroll_run.mine")
+        c.reader
+            .get("$reports/events?entityId=${UUID.randomUUID()}")
+            .expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("entityId"))
+        c.reader
+            .get("$reports/events?entityType=journal_entry")
+            .expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("entityType"))
+        c.reader
+            .get("$reports/events?dateFrom=2026-01-01&dateTo=2027-02-05")
+            .expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("dateTo"))
+        c.reader.get("$reports/events?sort=action").expectError(400, "SORT_FIELD_INVALID")
+        c.reader.get("$reports/events?size=500").expectError(400, "PAGE_SIZE_INVALID")
         c.reader.get("$reports/events?size=0").expectError(400, "PAGE_SIZE_INVALID")
+        c.reader.get("$reports/events?entityType=payroll_run&entityId=abc").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get("$reports/events?severity=FATAL").expectError(400, "QUERY_PARAM_INVALID")
         c.reader.get("$reports/events?cursor=garbage").expectError(400, "CURSOR_INVALID")
-        c.payer.get("$reports/events").expectError(403, "AUTH_FORBIDDEN")
+        // A holder of the audit log's own permission alone does not read payroll's log.
+        signedIn(c.tenant, "audit.read").get("$reports/events").expectError(403, "AUTH_FORBIDDEN").permission()
+        val mine = c.reader.get("$reports/events?size=200").andExpect(status().isOk)
+        assertEquals(listOf("payroll_run.mine"), mine.read<List<String>>("$.items[?(@.action == 'payroll_run.mine')].action"))
+        assertEquals(emptyList<String>(), mine.read<List<String>>("$.items[?(@.action == 'payroll_run.other')].action"))
     }
 
     @Test
