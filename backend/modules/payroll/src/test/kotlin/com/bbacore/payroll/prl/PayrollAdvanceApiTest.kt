@@ -580,7 +580,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
     // ---- the settlement's close ------------------------------------------------------------------------------------------------
 
     @Test
-    fun `TC-PRL-049-11 the settlement's lot credits the advance role for what it netted and the bank for the net`() {
+    fun `TC-PRL-026-19 the settlement's lot credits the advance role for what it netted and the bank for the net`() {
         val c = Company()
         c.file("AD-1", salary = 500_000)
         c.file("AD-2", salary = 400_228, pair = 2)
@@ -675,7 +675,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-049-12 a line with no business line is refused at the close, nothing posted, the run still approved`() {
+    fun `TC-PRL-026-22 a line with no business line is refused at the close, nothing posted, the run still approved`() {
         val c = Company()
         c.file("AD-1", frequency = "MENSUAL")
         val run = c.prepare(c.month(), frequency = "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
@@ -787,6 +787,18 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         c.verifyOnSubmit = false
         c.act(run, "submit", c.hr).expectError(422, "PRL_BANK_NOT_VERIFIED").andExpect(jsonPath("$.params.employees[0]").value("AD-1"))
         assertEquals("BORRADOR", c.hr.get("$runs/$run").read<String>("$.status"))
+    }
+
+    @Test
+    fun `TC-PRL-022-25 the advance's lot pays every employee by transfer`() {
+        val c = Company()
+        c.file("AD-1", salary = 500_000)
+        c.file("AD-2", salary = 400_228, pair = 2)
+        val run = c.advance(c.open("Q1")).andExpect(status().isCreated).read<String>("$.id")
+        c.approve(run)
+        val lot = c.query("SELECT id::text FROM payroll_lot WHERE run_id = '$run'") { it.getString(1) }.single()
+        assertEquals(2L, c.query("SELECT count(*) FROM payroll_lot_line WHERE lot_id = '$lot' AND method = 'TRANSFERENCIA'") { it.getLong(1) }.single())
+        assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
     }
 
     // ---- the void --------------------------------------------------------------------------------------------------------------

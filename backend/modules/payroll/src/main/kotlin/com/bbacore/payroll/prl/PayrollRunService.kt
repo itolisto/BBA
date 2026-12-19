@@ -452,6 +452,7 @@ internal class PayrollRunService(
         val partners = employees.byIds(lines.map { it.partnerId }.toSet())
         // Once the run is paid, the method is the one its live payment used (a later change of the file does not rewrite it).
         val live = liveCheques(runId)
+        val paidFiles = if (live == null) null else filesOfPaidLots(runId)
         return lines.groupBy { it.fileId }.values.map { rows ->
             val first = rows.first()
             val gross = rows.filter { it.line.concept in Computation.GROSS }.sumOf { it.line.amount }
@@ -469,7 +470,8 @@ internal class PayrollRunService(
                     when {
                         live == null -> first.method
                         first.fileId in live -> PaymentMethod.CHEQUE
-                        else -> PaymentMethod.TRANSFERENCIA
+                        paidFiles == null || first.fileId in paidFiles -> PaymentMethod.TRANSFERENCIA
+                        else -> first.method
                     },
                 chequeNumber = live?.get(first.fileId),
                 loanBalance = null,
@@ -505,21 +507,44 @@ internal class PayrollRunService(
         }
     }
 
-    /** The live payment's cheques by labour file (the cheque's number), or null when the run has no live payment. */
+    /** The labour files of the run's paid lots, or null when the run has no lot (a legacy payment paid everyone). */
+    private fun filesOfPaidLots(runId: UUID): Set<UUID>? {
+        val lotCount =
+            jdbc
+                .sql("SELECT count(*) FROM payroll_lot WHERE tenant_id = :tenant AND run_id = :run")
+                .param("tenant", TenantContext.require())
+                .param("run", runId)
+                .query(Long::class.java)
+                .single()
+        if (lotCount == 0L) return null
+        return jdbc
+            .sql(
+                "SELECT x.payroll_employee_id FROM payroll_lot_line x JOIN payroll_lot t ON t.tenant_id = x.tenant_id AND t.id = x.lot_id " +
+                    "WHERE x.tenant_id = :tenant AND t.run_id = :run AND t.status = 'PAGADO' ORDER BY x.payroll_employee_id",
+            ).param("tenant", TenantContext.require())
+            .param("run", runId)
+            .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) }
+            .list()
+            .toSet()
+    }
+
+    /** The live payments' cheques by labour file (the cheque's number), or null when the run has no live payment (one per paid lot). */
     private fun liveCheques(runId: UUID): Map<UUID, String>? {
         val live =
             jdbc
-                .sql("SELECT id FROM payroll_payment WHERE tenant_id = :tenant AND run_id = :run AND status = 'PAGADO'")
+                .sql("SELECT id FROM payroll_payment WHERE tenant_id = :tenant AND run_id = :run AND status = 'PAGADO' ORDER BY id")
                 .param("tenant", TenantContext.require())
                 .param("run", runId)
                 .query(UUID::class.java)
-                .optional()
-                .orElse(null) ?: return null
+                .list()
+        if (live.isEmpty()) return null
         return jdbc
             .sql(
-                "SELECT payroll_employee_id, cheque_number FROM payroll_payment_cheque WHERE tenant_id = :tenant AND payment_id = :payment",
+                "SELECT c.payroll_employee_id, c.cheque_number FROM payroll_payment_cheque c JOIN payroll_payment y " +
+                    "ON y.tenant_id = c.tenant_id AND y.id = c.payment_id WHERE c.tenant_id = :tenant AND y.run_id = :run " +
+                    "AND y.status = 'PAGADO' ORDER BY c.payroll_employee_id, y.id",
             ).param("tenant", TenantContext.require())
-            .param("payment", live)
+            .param("run", runId)
             .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to rs.getString("cheque_number") }
             .list()
             .toMap()
@@ -993,7 +1018,7 @@ internal class PayrollRunService(
             }
         } else if (specs.isNotEmpty()) {
             // BR-PRL-051: the first lot pays every employee but the held ones; a lot of total 0 is paid at once (BR-PRL-031).
-            val lot = lots.createLot(approved, 0, specs, session.userId)
+            val lot = lots.createLot(approved, lots.lotsOf(run.id).size, specs, session.userId) // after a return the dropped lots count
             lotNumber = lot.number
             if (lot.amount == 0L && run.kind != RunKind.ANTICIPO) lots.postZeroLot(approved, lot, session.userId)
             settleIfDone(run.id, session)
@@ -1207,6 +1232,10 @@ internal class PayrollRunService(
         session: CurrentSession,
     ) {
         val user = session.userId
+        // A maker other than the preparer (who proposed a pay change, recorded a movement) is named as one: his own code and its source.
+        lots.makersOf(run.id)[user]?.takeIf { it != "PREPARER" }?.let {
+            throw ApiException(PrlErrorCode.PRL_MAKER_NOT_INDEPENDENT, mapOf("role" to "RETURNER", "source" to it))
+        }
         // Everyone who acted in the run's round is barred, read from the round's own steps (submitter, editors, reviewer, approver); the
         // run's columns repeat it for the preparer and the stamps, and the period's validator is barred at the top of `reject`.
         approvals

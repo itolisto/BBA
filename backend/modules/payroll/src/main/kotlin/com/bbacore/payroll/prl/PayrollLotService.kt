@@ -386,7 +386,7 @@ internal class PayrollLotService(
         val id = UuidV7.generate(clock.instant())
         val amount = specs.sumOf { it.instruction.net }
         val now = clock.instant().toSqlTimestamp()
-        val number = numberFor(run, sequence)
+        val number = numberFor(run)
         jdbc
             .sql(
                 "INSERT INTO payroll_lot (id, tenant_id, run_id, number, sequence, status, amount, created_at, created_by, updated_at, " +
@@ -441,7 +441,6 @@ internal class PayrollLotService(
      */
     private fun numberFor(
         run: PayrollRunService.Run,
-        sequence: Int,
     ): String {
         val base = "LOT-${run.periodMonth}-${run.periodKind.name}"
         jdbc
@@ -457,8 +456,7 @@ internal class PayrollLotService(
                 .query(String::class.java)
                 .list()
                 .toSet()
-        val first = if (sequence == 0) 0 else sequence
-        for (n in first..MAX_SEQUENCE) {
+        for (n in 0..MAX_SEQUENCE) {
             val candidate = if (n == 0) base else "$base-C${"%02d".format(n)}"
             if (candidate !in used) return candidate
         }

@@ -1969,3 +1969,17 @@ END
 $$;
 CREATE CONSTRAINT TRIGGER payroll_held_case_line_check_tg AFTER INSERT ON payroll_held_case_line DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION payroll_held_case_line_check();
+-- Written once (security review, 2026-12-19): the snapshot's rows, the lot's lines, the case's lines and the run's makers are inserted and never
+-- updated, whoever writes: the guards above check an insert, so an UPDATE would slip past every one of them.
+CREATE FUNCTION payroll_written_once_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+  RAISE EXCEPTION '%: a row is written once and never updated (BR-PRL-051, BR-PRL-052)', TG_TABLE_NAME USING ERRCODE = 'check_violation';
+END
+$$;
+CREATE TRIGGER payroll_run_recipient_no_update_tg BEFORE UPDATE ON payroll_run_recipient FOR EACH ROW EXECUTE FUNCTION payroll_written_once_guard();
+CREATE TRIGGER payroll_lot_line_no_update_tg BEFORE UPDATE ON payroll_lot_line FOR EACH ROW EXECUTE FUNCTION payroll_written_once_guard();
+CREATE TRIGGER payroll_held_case_line_no_update_tg BEFORE UPDATE ON payroll_held_case_line FOR EACH ROW EXECUTE FUNCTION payroll_written_once_guard();
+CREATE TRIGGER payroll_run_maker_no_update_tg BEFORE UPDATE ON payroll_run_maker FOR EACH ROW EXECUTE FUNCTION payroll_written_once_guard();

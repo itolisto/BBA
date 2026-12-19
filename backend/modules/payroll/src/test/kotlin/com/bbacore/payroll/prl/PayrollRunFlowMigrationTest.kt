@@ -8,7 +8,7 @@ import java.sql.Connection
 import java.util.UUID
 
 /**
- * TC-PRL-049-10: T-PRL P1's migration `V20261214510100__prl_run_flow_v270` moves the runs the one-step approval posted to the new flow:
+ * TC-PRL-049-90: T-PRL P1's migration `V20261214510100__prl_run_flow_v270` moves the runs the one-step approval posted to the new flow:
  * an APROBADA run that holds its entry becomes CERRADA with its closer and time taken from its approver (the entry is the same, no
  * second one is written), the PAGADA and ANULADA runs that hold an entry get the same stamps, a draft or a discarded run is left
  * alone, and each payment gets its transfer split and the run's number as its reference. The migration refuses to run while a run is
@@ -16,7 +16,7 @@ import java.util.UUID
  */
 class PayrollRunFlowMigrationTest {
     @Test
-    fun `TC-PRL-049-10 the backfill moves an approved run with its entry to closed, without a second entry`() {
+    fun `TC-PRL-049-90 the backfill moves an approved run with its entry to closed, without a second entry`() {
         val url = PostgresTestContainer.scratchDatabase("bba_prl_049_10_${UUID.randomUUID().toString().replace("-", "").take(12)}")
         PostgresTestContainer.migrate(url, BEFORE)
         val tenant = UUID.randomUUID()
@@ -115,7 +115,7 @@ class PayrollRunFlowMigrationTest {
     }
 
     @Test
-    fun `TC-PRL-049-10 the migration refuses to run while a run is awaiting its approval`() {
+    fun `TC-PRL-049-90 the migration refuses to run while a run is awaiting its approval`() {
         val url = PostgresTestContainer.scratchDatabase("bba_prl_049_11_${UUID.randomUUID().toString().replace("-", "").take(12)}")
         PostgresTestContainer.migrate(url, BEFORE)
         val tenant = UUID.randomUUID()

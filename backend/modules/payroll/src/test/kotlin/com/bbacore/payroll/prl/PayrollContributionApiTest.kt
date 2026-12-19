@@ -659,7 +659,7 @@ class PayrollContributionApiTest : AbstractApiTest() {
         val c = Company()
         c.approvedRun()
         val bank = c.bank()
-        // The month is paid for IRTRA alone: a second run with IRTRA lines is held at its approval, whatever else it holds (TC-PRL-049-06).
+        // The month is paid for IRTRA alone: a second run with IRTRA lines is held at its approval, whatever else it holds.
         val paid = c.pay("IRTRA", bank).andExpect(status().isCreated)
         val second = c.sentQ1()
         c

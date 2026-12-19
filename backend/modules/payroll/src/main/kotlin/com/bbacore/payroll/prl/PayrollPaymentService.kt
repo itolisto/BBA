@@ -337,10 +337,18 @@ internal class PayrollPaymentService(
             if (lot.status != LotStatus.PAGADO) {
                 throw ApiException(PrlErrorCode.PRL_LOT_STATUS_INVALID, mapOf("status" to lot.status.name)) // E2
             }
-        } else if (run.status != RunStatus.CERRADA && run.status != RunStatus.PAGADA) {
+        }
+        // An approved run with a paid lot reads the paid lots' employees (TC-PRL-028-05); with none paid it reads none (E2).
+        val paidFiles =
+            if (lot == null && run.status == RunStatus.APROBADA) {
+                lots.lotsOf(run.id).filter { it.status == LotStatus.PAGADO }.flatMap { l -> lots.linesOf(l.id).map { it.fileId } }.toSet()
+            } else {
+                null
+            }
+        if (lot == null && run.status != RunStatus.CERRADA && run.status != RunStatus.PAGADA && paidFiles.isNullOrEmpty()) {
             throw runs.statusInvalid(run) // E2
         }
-        val inLot = lot?.let { l -> lots.linesOf(l.id).map { it.fileId }.toSet() }
+        val inLot = lot?.let { l -> lots.linesOf(l.id).map { it.fileId }.toSet() } ?: paidFiles
         val staff = runs.staff(run.id).filter { (employeeId == null || it.fileId == employeeId) && (inLot == null || it.fileId in inLot) }
         val paidOn =
             jdbc

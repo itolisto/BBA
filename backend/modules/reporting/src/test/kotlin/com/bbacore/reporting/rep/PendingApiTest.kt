@@ -515,19 +515,15 @@ class PendingApiTest : AbstractApiTest() {
     @Test
     fun `TC-REP-004-17 the payroll run lines follow the run's flow, each for the person who may take the step`() {
         val c = company()
-        val steps = arrayOf("payroll.review", "payroll.approve", "payroll.close", "payroll.pay", "payroll.read")
+        val steps = arrayOf("payroll.review", "payroll.approve", "payroll.pay", "payroll.read")
         val preparer = c.client(*steps)
         val periodValidator = c.client(*steps)
         val reviewer = c.client(*steps)
         val approver = c.client(*steps)
-        val closer = c.client(*steps)
-        val payer = c.client(*steps)
         val reader = c.client("payroll.read")
         val p = c.userId(preparer)
         val v = c.userId(periodValidator)
         val r = c.userId(reviewer)
-        val a = c.userId(approver)
-        val k = c.userId(closer)
 
         // A run sent for review: the engine bars its preparer and the editor of its round (the period's validator).
         val round = c.openRound("PAYROLL", p, "EDIT" to v)
@@ -539,32 +535,10 @@ class PendingApiTest : AbstractApiTest() {
         assertEquals(0L to 0L, reviewer.count("PAYROLL_RUN_REVIEW"))
         assertEquals(0L to 1L, reviewer.count("PAYROLL_RUN_APPROVAL"), "the reviewer does not approve")
         assertEquals(1L to 1L, approver.count("PAYROLL_RUN_APPROVAL"))
-
-        // An approved run: closed by anyone but its preparer and approver (the reviewer may close it).
-        c.payrollRun("2026-11-15", "APROBADA", p, r, a, null)
-        assertEquals(0L to 1L, preparer.count("PAYROLL_RUN_TO_CLOSE"))
-        assertEquals(0L to 1L, approver.count("PAYROLL_RUN_TO_CLOSE"))
-        assertEquals(1L to 1L, reviewer.count("PAYROLL_RUN_TO_CLOSE"))
-        assertEquals(1L to 1L, closer.count("PAYROLL_RUN_TO_CLOSE"))
-
-        // A closed run: paid by anyone but the four who prepared, reviewed, approved and closed it.
-        c.payrollRun("2026-11-30", "CERRADA", p, r, a, k)
-        listOf(preparer, reviewer, approver, closer).forEach { assertEquals(0L to 1L, it.count("PAYROLL_RUN_TO_PAY")) }
-        assertEquals(1L to 1L, payer.count("PAYROLL_RUN_TO_PAY"))
-        assertEquals(1L to 1L, closer.count("PAYROLL_RUN_TO_CLOSE"), "the closer's run is still approved")
-
-        // An approved advance (T-PRL P2): paid from its approval by anyone but its preparer, reviewer and approver; it has no closer,
-        // so it is never a run to close.
-        c.payrollRun("2026-10-15", "APROBADA", p, r, a, null, advance = true)
-        listOf(preparer, reviewer, approver).forEach { assertEquals(0L to 2L, it.count("PAYROLL_RUN_TO_PAY")) }
-        assertEquals(2L to 2L, payer.count("PAYROLL_RUN_TO_PAY"))
-        assertEquals(1L to 2L, closer.count("PAYROLL_RUN_TO_PAY"), "the closer of the other run may pay the advance")
-        assertEquals(1L to 1L, closer.count("PAYROLL_RUN_TO_CLOSE"), "an advance is not closed")
-
-        // Whoever holds only `payroll.read` sees none of the lines; another company's runs never count.
+        // The run's close and pay lines are retired (V338:Q5): a run is paid by lots (TC-REP-004-19).
+        assertEquals(emptyList<String>(), approver.kinds().filter { it == "PAYROLL_RUN_TO_CLOSE" || it == "PAYROLL_RUN_TO_PAY" })
+        // Whoever holds only `payroll.read` sees none of the lines.
         assertEquals(emptyList<String>(), reader.kinds().filter { it.startsWith("PAYROLL_RUN") })
-        val other = company()
-        assertEquals(0L to 0L, other.client(*steps).count("PAYROLL_RUN_TO_PAY"))
     }
 
     @Test

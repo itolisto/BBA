@@ -564,7 +564,7 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
     // ---- UC-PRL-049, UC-PRL-025 ------------------------------------------------------------------------------------------------
 
     @Test
-    fun `TC-PRL-049-14 the close lowers the loans and posts the new lines, TC-PRL-025-04 the void restores them`() {
+    fun `TC-PRL-026-19 the close lowers the loans and posts the new lines, TC-PRL-025-04 the void restores them`() {
         val c = Company()
         val borrower = c.file("CR-17")
         val last = c.file("CR-18")
@@ -758,7 +758,7 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-049-15 a loan moved since the preparation`() {
+    fun `TC-PRL-026-19 a loan moved since the preparation`() {
         val c = Company()
         val borrower = c.file("CR-19")
         c.change(borrower, "PRESTAMO", "2026-11-01", """"principal":1200000,"amount":50000""")

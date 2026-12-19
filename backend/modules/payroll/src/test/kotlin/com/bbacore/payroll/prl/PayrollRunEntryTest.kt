@@ -19,14 +19,14 @@ class PayrollRunEntryTest {
         }
 
     @Test
-    fun `TC-PRL-049-04 the entry balances and a few projects stay under the cap`() {
+    fun `TC-PRL-026-13 the entry balances and a few projects stay under the cap`() {
         val groups = PayrollRunEntry.build(sums(5))
         assertEquals(groups.sumOf { it.debit }, groups.sumOf { it.credit })
         assertTrue(groups.size <= PayrollRunEntry.MAX_LINES)
     }
 
     @Test
-    fun `TC-PRL-049-04 an entry over many projects passes the cap the service refuses`() {
+    fun `TC-PRL-026-22 an entry over many projects passes the cap the service refuses`() {
         // One debit line per role and project: about 85 projects of a guard company reach 500 lines.
         val groups = PayrollRunEntry.build(sums(120))
         assertTrue(groups.size > PayrollRunEntry.MAX_LINES, "${groups.size} lines")
@@ -45,7 +45,7 @@ class PayrollRunEntryTest {
     ) = ConceptSum(concept, branch, costCentre, line, null, amount)
 
     @Test
-    fun `TC-PRL-049-12 every pair of business line and cost centre nets, an advance counted on the file's pair`() {
+    fun `TC-PRL-026-22 every pair of business line and cost centre nets, an advance counted on the file's pair`() {
         val sums =
             listOf(
                 // Pair A: a salary, its IGSS and an advance netted.
@@ -67,7 +67,7 @@ class PayrollRunEntryTest {
     }
 
     @Test
-    fun `TC-PRL-049-12 a pair that does not net is an internal error, never a refusal for the user`() {
+    fun `TC-PRL-026-22 a pair that does not net is an internal error, never a refusal for the user`() {
         val sums = listOf(onPair("SALARIO", 100_000, costCentreA, lineA), onPair("SALARIO", 50_000, costCentreB, lineB))
         val groups = PayrollRunEntry.build(sums)
         // A credit moved to the other pair (a defect of the lines' dimensions, or of the entry's build).
