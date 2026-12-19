@@ -132,6 +132,13 @@ enum class SubjectType(
      * amendment 20, slice P3 of T-PRL; registered by `V20261214000000`).
      */
     PAYROLL_CHANGE(setOf(1)),
+
+    /**
+     * A change to an employee's labour file in one of five scopes: proposed by a holder of `payroll.employee` and authorised or
+     * rejected in one step by another holder of `payroll_change.approve`; several rounds per request (returned for correction, then
+     * sent again), none withdrawn (BR-PRL-077, BR-PRL-078, ADR-0017 amendment 24, V338 HR-3; registered by `reg_v338_codes`).
+     */
+    PAYROLL_FILE_CHANGE(setOf(1)),
 }
 
 /** One object under approval. */

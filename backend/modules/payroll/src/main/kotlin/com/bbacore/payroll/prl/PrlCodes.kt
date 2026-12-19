@@ -153,6 +153,27 @@ internal enum class PrlErrorCode(
 
     /** BR-PRL-050, BR-PRL-036 (T-PRL P4): a 20h run nets the paid application, so it is not voided; `params.run` (the run's id). */
     PRL_APPLICATION_NETTED(409),
+
+    /**
+     * BR-PRL-077, BR-PRL-078 (V338 HR-3): the employee has an open file change in the scope, or a pending change of the employer's IGSS
+     * number exists; `params.change` (its id).
+     */
+    PRL_FILE_CHANGE_OPEN(409),
+
+    /** BR-PRL-078 (V338 HR-3): the file change is not in the status the action needs; `params.status`. */
+    PRL_FILE_CHANGE_STATUS_INVALID(409),
+
+    /** BR-PRL-077 (V338 HR-3): every field of the change equals its value in force. */
+    PRL_FILE_CHANGE_NO_CHANGE(422),
+
+    /** BR-PRL-077 (V338 HR-3): a run of the file's frequency is past `BORRADOR`, so the change waits; `params.run` (the run's id). */
+    PRL_FILE_CHANGE_RUN_LOCKED(409),
+
+    /** BR-PRL-077 (V338 HR-3): the values the request saw are no longer in force; `params.fields` (their names). */
+    PRL_REQUEST_STALE(409),
+
+    /** BR-PRL-079 (V338 HR-3): the note that returns or closes a request says nothing. */
+    PRL_DECISION_NOTE_INVALID(422),
     ;
 
     override val code: String get() = name

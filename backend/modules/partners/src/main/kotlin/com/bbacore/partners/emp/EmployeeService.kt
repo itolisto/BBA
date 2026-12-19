@@ -227,13 +227,28 @@ internal class EmployeeService(
         session: CurrentSession,
     ): EmployeeResponse {
         val row = locked(id, expectedVersion)
+        if (!change(row, values, session.userId, via = null)) return responses(listOf(row), session).single() // A1
+        return get(id, session)
+    }
+
+    /**
+     * The change UC-SUP-013 makes and `Employees.updateIdentity` and `setBank` make for payroll (UC-PRL-117): [row] is locked, [actor]
+     * is stamped as the writer (and so as who set the bank details, BR-SUP-023), and the audit event names [via] when another module
+     * asked. False when nothing changes.
+     */
+    private fun change(
+        row: Row,
+        values: EmployeeValues,
+        actor: UUID,
+        via: String?,
+    ): Boolean {
         val merged = row.values + values
         val incomplete = bankIncomplete(merged)
         if (incomplete.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = incomplete) // E2
         val changed = values.filter { (field, value) -> row.values[field] != value }
-        if (changed.isEmpty()) return responses(listOf(row), session).single() // A1
+        if (changed.isEmpty()) return false // A1
 
-        val taken = references(changed, except = id)
+        val taken = references(changed, except = row.id)
         if (taken.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = taken) // E3
         // BR-SUP-023: the guard stamps the writer as who set the bank details and clears their verification (A2).
         val bankChanged = changed.keys.any { it.bankDetail }
@@ -241,23 +256,89 @@ internal class EmployeeService(
         val linkChanged = EmployeeField.USER in changed
         val sets = changed.keys.map { "${it.column} = :${it.column}" } + listOfNotNull("bank_verified = false".takeIf { linkChanged })
         try {
-            write(row, sets, changed.mapKeys { it.key.column }, session)
+            write(row, sets, changed.mapKeys { it.key.column }, actor)
         } catch (duplicate: DuplicateKeyException) {
             throw duplicateOf(duplicate)
         }
         audit.write(
             AuditEvent(
-                actor = AuditActor.User(session.userId),
+                actor = AuditActor.User(actor),
                 action = "employee.update",
                 entityType = ENTITY,
-                entityId = id,
+                entityId = row.id,
                 before = mapOf("code" to row.code) + changed.keys.associate { it.json to display(it, row.values[it]) },
                 after =
                     mapOf("code" to row.code, "bankVerificationCleared" to ((bankChanged || linkChanged) && row.bankVerified)) +
-                        changed.entries.associate { (field, value) -> field.json to display(field, value) },
+                        changed.entries.associate { (field, value) -> field.json to display(field, value) } +
+                        listOfNotNull(via?.let { "via" to it }),
             ),
         )
-        return get(id, session)
+        return true
+    }
+
+    /** `Employees.updateIdentity`: the employee's name and CUI, as UC-SUP-013 changes them, written by [actor]. */
+    @Transactional
+    fun changeIdentity(
+        id: UUID,
+        name: String,
+        cui: String,
+        actor: UUID,
+        via: String,
+    ) {
+        val row = find(id, lock = true) ?: throw notFound()
+        change(row, mapOf(EmployeeField.NAME to name, EmployeeField.CUI to cui), actor, via)
+    }
+
+    /** `Employees.setBank`: the three bank details, or all cleared when [details] is null, written by [actor] (BR-SUP-023). */
+    @Transactional
+    fun changeBank(
+        id: UUID,
+        details: Triple<String, String, String>?,
+        actor: UUID,
+        via: String,
+    ) {
+        val row = find(id, lock = true) ?: throw notFound()
+        val values =
+            mapOf(
+                EmployeeField.BANK_NAME to details?.first,
+                EmployeeField.BANK_ACCOUNT_TYPE to details?.second,
+                EmployeeField.BANK_ACCOUNT_NUMBER to details?.third,
+            )
+        change(row, values, actor, via)
+    }
+
+    /**
+     * `Employees.verifyBank`: verifies the bank details as [actor] when UC-SUP-014's bars allow it; true when they are verified now.
+     * Where UC-SUP-014 answers an error (no details, an `INACTIVO` employee, the employee's own user, whoever set the details) this
+     * leaves them unverified and answers false, so the authorisation of a payment method does not fail on it.
+     */
+    @Transactional
+    fun verifyBankFor(
+        id: UUID,
+        actor: UUID,
+    ): Boolean {
+        val row = find(id, lock = true) ?: throw notFound()
+        if (row.bankVerified) return true
+        val barred =
+            row.status != EmployeeStatus.ACTIVO || !row.hasBank || row.values[EmployeeField.USER] == actor || row.bankDetailsSetBy == actor
+        if (barred) return false
+        write(row, listOf("bank_verified = true"), emptyMap(), actor)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(actor),
+                action = "employee.verify_bank",
+                entityType = ENTITY,
+                entityId = id,
+                after =
+                    mapOf(
+                        "code" to row.code,
+                        "bankName" to row.values[EmployeeField.BANK_NAME],
+                        "bankAccountNumber" to mask(row.values[EmployeeField.BANK_ACCOUNT_NUMBER] as String?),
+                        "bankDetailsSetBy" to row.bankDetailsSetBy,
+                    ),
+            ),
+        )
+        return true
     }
 
     /** UC-SUP-014 (BR-SUP-023, BR-APR-002). */
@@ -278,7 +359,7 @@ internal class EmployeeService(
         if (row.bankDetailsSetBy == session.userId) {
             throw ApiException(SupErrorCode.SUP_EMPLOYEE_BANK_SELF_VERIFY, mapOf("reason" to "setBy", "setBy" to row.bankDetailsSetBy))
         }
-        write(row, listOf("bank_verified = true"), emptyMap(), session)
+        write(row, listOf("bank_verified = true"), emptyMap(), session.userId)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -311,7 +392,12 @@ internal class EmployeeService(
         if (reason == row.statusReason) { // E2: the database wants a reason of its own for each change (BR-SUP-023)
             throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError("reason", FieldErrorCode.NOT_UNIQUE)))
         }
-        write(row, listOf("status = :status", "status_reason = :reason"), mapOf("status" to status.name, "reason" to reason), session)
+        write(
+            row,
+            listOf("status = :status", "status_reason = :reason"),
+            mapOf("status" to status.name, "reason" to reason),
+            session.userId,
+        )
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -331,7 +417,7 @@ internal class EmployeeService(
         row: Row,
         sets: List<String>,
         params: Map<String, Any?>,
-        session: CurrentSession,
+        actor: UUID,
     ) {
         val all = sets + listOf("updated_at = :updatedAt", "updated_by = :updatedBy", "version = version + 1")
         val updated =
@@ -341,7 +427,7 @@ internal class EmployeeService(
                     params +
                         mapOf(
                             "updatedAt" to clock.instant().toSqlTimestamp(),
-                            "updatedBy" to session.userId,
+                            "updatedBy" to actor,
                             "tenant" to TenantContext.require(),
                             "id" to row.id,
                             "version" to row.version,

@@ -164,6 +164,19 @@ internal class PayrollSettingsService(
         return checkNotNull(row(lock = null)).response
     }
 
+    /**
+     * UC-PRL-117 (V338 HR-3): an authorised `IDENTIDAD` change writes the company's employer IGSS number, keeping the other settings
+     * as they are; the settings row is locked last, after the request, its round, the file and the employee.
+     */
+    @Transactional
+    fun setEmployerIgss(
+        number: String?,
+        session: CurrentSession,
+    ) {
+        val current = row(lock = "FOR UPDATE")?.response ?: DEFAULT
+        set(current.version, PayrollSettingsRequest(current.hourDivisor, current.defaultFrequency, number), session)
+    }
+
     private fun valuesOf(response: PayrollSettingsResponse) =
         PayrollSettingsRequest(response.hourDivisor, response.defaultFrequency, response.employerIgssNumber)
 

@@ -581,6 +581,19 @@ class PendingApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-REP-004-24 the payroll change line also counts the open file-change rounds the person did not propose`() {
+        val c = company()
+        val proposer = c.client("payroll_change.approve", "payroll.read")
+        val approver = c.client("payroll_change.approve", "payroll.read")
+        c.openRound("PAYROLL_CHANGE", c.userId(proposer))
+        c.openRound("PAYROLL_FILE_CHANGE", c.userId(proposer))
+        c.openRound("PAYROLL_FILE_CHANGE", c.userId(approver))
+        assertEquals(1L to 3L, proposer.count("PAYROLL_CHANGE_APPROVAL"), "the proposer is barred from their own rounds")
+        assertEquals(2L to 3L, approver.count("PAYROLL_CHANGE_APPROVAL"), "the pay change and the file change of the other person")
+        assertEquals(emptyList<String>(), c.client("payroll.read").kinds().filter { it == "PAYROLL_CHANGE_APPROVAL" })
+    }
+
+    @Test
     fun `TC-REP-004-12 the period lines`() {
         val c = company()
         val period = arrayOf("period.close", "period.reopen", "period.read")

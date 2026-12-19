@@ -42,6 +42,7 @@ internal val SERIES_TYPES: List<String> =
         "DI",
         "EG",
         "EMP",
+        "FI",
         "FM",
         "GAS",
         "IMP",

@@ -1,5 +1,6 @@
 package com.bbacore.partners.emp
 
+import com.bbacore.partners.api.EmployeeBankDetails
 import com.bbacore.partners.api.EmployeeRef
 import com.bbacore.partners.api.Employees
 import com.bbacore.partners.common.PartnerText.fold
@@ -19,6 +20,7 @@ import java.util.UUID
 @Transactional(propagation = Propagation.MANDATORY)
 internal class JdbcEmployees(
     private val jdbc: JdbcClient,
+    private val service: EmployeeService,
 ) : Employees {
     override fun find(id: UUID): EmployeeRef? = one(id, "")
 
@@ -59,6 +61,24 @@ internal class JdbcEmployees(
             .list()
             .toSet()
 
+    override fun updateIdentity(
+        id: UUID,
+        name: String,
+        cui: String,
+        actor: UUID,
+    ) = service.changeIdentity(id, name, cui, actor, VIA)
+
+    override fun setBank(
+        id: UUID,
+        details: EmployeeBankDetails?,
+        actor: UUID,
+    ) = service.changeBank(id, details?.let { Triple(it.bankName, it.accountType, it.accountNumber) }, actor, VIA)
+
+    override fun verifyBank(
+        id: UUID,
+        actor: UUID,
+    ): Boolean = service.verifyBankFor(id, actor)
+
     private fun one(
         id: UUID,
         lock: String,
@@ -88,6 +108,7 @@ internal class JdbcEmployees(
         )
 
     private companion object {
+        const val VIA = "payroll_file_change"
         const val COLUMNS =
             "id, code, name, cui, nit, status, bank_code, bank_name, bank_account_type, bank_account_number, bank_verified, user_id"
     }

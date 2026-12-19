@@ -3,7 +3,6 @@ package com.bbacore.payroll.prl
 import com.bbacore.kernel.SortKey
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
-import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
 import com.bbacore.platform.api.idempotency.Created
@@ -220,95 +219,12 @@ internal class LabourFileController(
         return FileOpening(checkNotNull(employeeId), values, checkNotNull(salary), salaryFrom)
     }
 
-    /**
-     * The file's fields of [body] (UC-PRL-003 E2, UC-PRL-006 E2). On a create every field is read: a required one missing is
-     * `REQUIRED` (but the [DEFAULTED] fields: `frequency`, which defaults to the company's, `paymentMethod`, a transfer by default, and V338's contract permissions and ISR method), an optional one absent is null. On a patch only the fields
-     * sent; `null` clears an optional one and is `REQUIRED` on a required one.
-     */
     private fun readFields(
         body: JsonNode,
         fields: JsonBody,
         extra: MutableList<FieldError>,
         create: Boolean,
-    ): FileValues {
-        val values = mutableMapOf<FileField, Any?>()
-        for (field in FileField.entries) {
-            val node = body.get(field.json)
-            if (node == null || (create && node.isNull)) {
-                if (create) {
-                    if (field.required && field !in DEFAULTED) {
-                        extra += FieldError(field.json, FieldErrorCode.REQUIRED)
-                    } else {
-                        values[field] = null
-                    }
-                }
-                continue
-            }
-            if (node.isNull) {
-                if (field.required) extra += FieldError(field.json, FieldErrorCode.REQUIRED) else values[field] = null
-                continue
-            }
-            val value: Any? =
-                when (field) {
-                    FileField.EMPLOYEE_CODE ->
-                        fields
-                            .string(field.json, required = true, maxLength = MAX_CODE, singleLine = true)
-                            ?.also {
-                                if (it.trim() != it) extra += FieldError(field.json, FieldErrorCode.INVALID_FORMAT)
-                            }?.takeIf { it.trim() == it }
-                    FileField.POSITION ->
-                        fields.string(
-                            field.json,
-                            required = true,
-                            maxLength = MAX_POSITION,
-                            trim = true,
-                            singleLine = true,
-                        )
-                    FileField.IGSS_NUMBER -> fields.string(field.json, required = true, maxLength = MAX_IGSS, pattern = IGSS)
-                    FileField.HIRE_DATE -> fields.date(field.json)
-                    FileField.REST_WEEKDAY -> fields.integer(field.json, 1, 7)?.toInt()
-                    FileField.BRANCH, FileField.COST_CENTRE, FileField.BUSINESS_LINE, FileField.PROJECT -> fields.uuid(field.json)
-                    FileField.SCHEME -> choice(fields, field, PayScheme.entries.map { it.name }, extra)
-                    FileField.FREQUENCY -> choice(fields, field, PayFrequency.entries.map { it.name }, extra)
-                    FileField.WORK_CENTRE -> choice(fields, field, WorkCentre.entries.map { it.name }, extra)
-                    FileField.ACTIVITY -> choice(fields, field, WorkActivity.entries.map { it.name }, extra)
-                    FileField.PAYMENT_METHOD -> choice(fields, field, PaymentMethod.entries.map { it.name }, extra)
-                    FileField.ADDRESS -> text(fields, field, MAX_ADDRESS)
-                    FileField.PHONE -> text(fields, field, MAX_PHONE)
-                    FileField.DEPARTMENT -> text(fields, field, MAX_UNIT)
-                    FileField.SECTION -> text(fields, field, MAX_UNIT)
-                    FileField.LICENCE_NUMBER -> text(fields, field, MAX_LICENCE)
-                    FileField.BIRTH_DATE -> fields.date(field.json)
-                    FileField.GENDER -> text(fields, field, MAX_GENDER)
-                    FileField.NATIONALITY -> text(fields, field, MAX_NATIONALITY)
-                    FileField.OVERTIME_ALLOWED, FileField.PRODUCTIVITY_ALLOWED -> fields.patchBoolean(field.json)
-                    FileField.ISR_METHOD -> choice(fields, field, IsrMethod.entries.map { it.name }, extra)
-                    FileField.GIVEN_NAMES, FileField.SURNAMES -> text(fields, field, MAX_NAME)
-                    FileField.LICENCE_STATUS -> choice(fields, field, LicenceStatus.entries.map { it.name }, extra)
-                }
-            if (value != null) values[field] = value
-        }
-        return values
-    }
-
-    /** T-PRL P4 (N-44): a trimmed one-line text of the file's own data, within its column's length. */
-    private fun text(
-        fields: JsonBody,
-        field: FileField,
-        max: Int,
-    ): String? = fields.string(field.json, required = true, maxLength = max, trim = true, singleLine = true)
-
-    private fun choice(
-        fields: JsonBody,
-        field: FileField,
-        allowed: List<String>,
-        extra: MutableList<FieldError>,
-    ): String? {
-        val text = fields.string(field.json, required = true, maxLength = MAX_CHOICE) ?: return null
-        if (text in allowed) return text
-        extra += FieldError(field.json, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to allowed))
-        return null
-    }
+    ): FileValues = FileFieldReader.read(body, fields, extra, create)
 
     private fun refuse(
         fields: JsonBody,
@@ -355,30 +271,9 @@ internal class LabourFileController(
         private const val TERMINATION_DATE = "terminationDate"
         private const val REASON = "reason"
         private const val MAX_Q = 50
-        private const val MAX_CODE = 20
-        private const val MAX_POSITION = 80
-        private const val MAX_IGSS = 20
-        private const val MAX_CHOICE = 20
-        private const val MAX_ADDRESS = 200
-        private const val MAX_PHONE = 30
-        private const val MAX_UNIT = 80
-        private const val MAX_LICENCE = 30
-        private const val MAX_GENDER = 20
-        private const val MAX_NATIONALITY = 60
-        private const val MAX_NAME = 120
 
-        /** Required on a patch (never cleared), but a create may omit them: the service gives them their default (BR-PRL-070). */
-        private val DEFAULTED =
-            setOf(
-                FileField.FREQUENCY,
-                FileField.PAYMENT_METHOD,
-                FileField.OVERTIME_ALLOWED,
-                FileField.PRODUCTIVITY_ALLOWED,
-                FileField.ISR_METHOD,
-            )
         private const val MAX_REASON = 200
         private const val MAX_SALARY = 100_000_000L
         private const val IF_MATCH_TEXT = "The file's version as the client read it, quoted: `\"3\"`"
-        private val IGSS = Regex("^[0-9]{1,20}$")
     }
 }

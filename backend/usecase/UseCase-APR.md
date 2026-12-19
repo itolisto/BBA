@@ -34,7 +34,7 @@ None. The plans are declarations in code (`approval.api.ApprovalPlan`), read on 
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-APR-001 | List the approval plans in force | `GET /api/v1/approval-plans` | `approval_plan.read` | BR-APR-005 (and shows the plans' rules, below) |
+| UC-APR-001 | List the approval plans in force | `GET /api/v1/approval-plans` | `approval_plan.read` | BR-APR-005 (and shows the plans' rules, below) V338 HR-3 stage A (2026-12-19): `payroll` declares `PAYROLL_FILE_CHANGE` (`PayrollFileChangeApprovalPlans`, the twenty-third plan; `ApprovalPlanListApiTest`); its web label and the e2e count follow with the web stage. |
 
 ---
 

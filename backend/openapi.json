@@ -1052,7 +1052,7 @@
             "type" : "array"
           },
           "subjectType" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE", "PAYROLL_FILE_CHANGE" ],
             "type" : "string"
           },
           "submitPermissions" : {
@@ -1083,7 +1083,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE", "PAYROLL_FILE_CHANGE" ],
             "type" : "string"
           }
         },
@@ -14743,6 +14743,279 @@
             "type" : [ "integer", "null" ]
           }
         },
+        "type" : "object"
+      },
+      "FileChangeApproval" : {
+        "properties" : {
+          "note" : {
+            "description" : "An optional comment, up to 300 characters",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "FileChangeListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FileChangeResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "FileChangeNote" : {
+        "properties" : {
+          "note" : {
+            "description" : "Required, up to 300 characters; not a stock phrase (BR-PRL-079)",
+            "type" : "string"
+          }
+        },
+        "required" : [ "note" ],
+        "type" : "object"
+      },
+      "FileChangeRequest" : {
+        "properties" : {
+          "after" : {
+            "additionalProperties" : { },
+            "description" : "The values asked, the same fields as `before`; `null` clears an optional field",
+            "type" : "object"
+          },
+          "before" : {
+            "additionalProperties" : { },
+            "description" : "The values in force the proposer saw, by JSON name, for the fields to change",
+            "type" : "object"
+          },
+          "draft" : {
+            "description" : "True saves a draft: no round, no run lock, no support needed; false when absent",
+            "type" : [ "boolean", "null" ]
+          },
+          "scope" : {
+            "enum" : [ "IDENTIDAD", "CONTRATO", "PAGO", "ORGANIZACION", "LIBRO" ],
+            "type" : "string"
+          },
+          "support" : {
+            "description" : "3 to 160 characters; required but for `LIBRO` and a draft",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "after", "before", "scope" ],
+        "type" : "object"
+      },
+      "FileChangeResponse" : {
+        "properties" : {
+          "after" : {
+            "additionalProperties" : { },
+            "description" : "The values asked, the same fields as `before`",
+            "type" : "object"
+          },
+          "bankVerified" : {
+            "description" : "An authorised `PAGO` request that wrote bank details: whether they are verified; null otherwise",
+            "type" : [ "boolean", "null" ]
+          },
+          "before" : {
+            "additionalProperties" : { },
+            "description" : "The values the proposer saw, only the fields that change, by JSON name; a bank account number is masked to a reader without the right to see it",
+            "type" : "object"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "decidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "decisionNote" : {
+            "description" : "The note of a return or a close, or the optional comment of an authorisation",
+            "type" : [ "string", "null" ]
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`FI-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "proposedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "proposedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "revision" : {
+            "description" : "1, and one more each time a draft is sent or a returned request is corrected and sent",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "revisions" : {
+            "description" : "Oldest first; empty in a list",
+            "items" : {
+              "$ref" : "#/components/schemas/FileChangeRevision"
+            },
+            "type" : "array"
+          },
+          "roundId" : {
+            "description" : "The request's current round; null while a draft",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "rounds" : {
+            "description" : "The approval engine's rounds, newest first; empty in a list",
+            "items" : {
+              "$ref" : "#/components/schemas/FileChangeRound"
+            },
+            "type" : "array"
+          },
+          "scope" : {
+            "enum" : [ "IDENTIDAD", "CONTRATO", "PAGO", "ORGANIZACION", "LIBRO" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "PENDIENTE", "DEVUELTA", "AUTORIZADA", "NO_AUTORIZADA", "DESCARTADA" ],
+            "type" : "string"
+          },
+          "support" : {
+            "description" : "3 to 160 characters; null for a `LIBRO` request or a draft with none",
+            "type" : [ "string", "null" ]
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "after", "before", "createdAt", "employeeCode", "employeeId", "id", "number", "proposedAt", "proposedBy", "revision", "revisions", "rounds", "scope", "status", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "FileChangeRevision" : {
+        "properties" : {
+          "note" : {
+            "description" : "The note that returned it, when it was returned",
+            "type" : [ "string", "null" ]
+          },
+          "recordedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "recordedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "revision" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "snapshot" : {
+            "additionalProperties" : { },
+            "description" : "What that revision asked and how it ended: before, after, support, status, decisionNote, decidedBy, roundId",
+            "type" : "object"
+          }
+        },
+        "required" : [ "recordedAt", "recordedBy", "revision", "snapshot" ],
+        "type" : "object"
+      },
+      "FileChangeRound" : {
+        "properties" : {
+          "closedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "openedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED", "WITHDRAWN" ],
+            "type" : "string"
+          },
+          "steps" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FileChangeStep"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "id", "number", "openedAt", "status", "steps" ],
+        "type" : "object"
+      },
+      "FileChangeStep" : {
+        "properties" : {
+          "actorId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "actorId", "kind", "occurredAt" ],
+        "type" : "object"
+      },
+      "FileChangeUpdateRequest" : {
+        "properties" : {
+          "after" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "before" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "draft" : {
+            "description" : "True keeps a `BORRADOR` request a draft; refused on a returned one",
+            "type" : [ "boolean", "null" ]
+          },
+          "support" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "after", "before" ],
         "type" : "object"
       },
       "FileEmployee" : {
@@ -51653,6 +51926,60 @@
         "tags" : [ "PRL" ]
       }
     },
+    "/api/v1/payroll/employees/{id}/file-changes" : {
+      "post" : {
+        "operationId" : "proposeFileChange",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FileChangeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FileChangeResponse"
+                }
+              }
+            },
+            "description" : "The request, PENDIENTE with its round, or BORRADOR",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-112: Propose a file change in one scope (or save its draft)",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/employees/{id}/pay-changes" : {
       "post" : {
         "operationId" : "proposePayChange",
@@ -51856,6 +52183,322 @@
           }
         },
         "summary" : "UC-PRL-009: End an employment",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/file-changes" : {
+      "get" : {
+        "operationId" : "listFileChanges",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "BORRADOR", "PENDIENTE", "DEVUELTA", "AUTORIZADA", "NO_AUTORIZADA", "DESCARTADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "scope",
+          "schema" : {
+            "items" : {
+              "enum" : [ "IDENTIDAD", "CONTRATO", "PAGO", "ORGANIZACION", "LIBRO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "employeeId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`createdAt`, `number` or `employeeCode`, `-` for descending; default `-createdAt`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FileChangeListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-115: List file changes",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/file-changes/{id}" : {
+      "get" : {
+        "operationId" : "getFileChange",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FileChangeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-116: See a file change, its revisions and rounds",
+        "tags" : [ "PRL" ]
+      },
+      "put" : {
+        "operationId" : "updateFileChange",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The request's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FileChangeUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FileChangeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-113: Correct a draft or a returned file change, and send it",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/file-changes/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveFileChange",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The request's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FileChangeApproval"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FileChangeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-117: Authorise a file change, which applies at once",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/file-changes/{id}/close" : {
+      "post" : {
+        "operationId" : "closeFileChange",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The request's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FileChangeNote"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FileChangeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-119: Close a file change as not authorised, with a note",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/file-changes/{id}/discard" : {
+      "post" : {
+        "operationId" : "discardFileChange",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The request's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FileChangeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-114: Discard a draft file change",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/file-changes/{id}/return" : {
+      "post" : {
+        "operationId" : "returnFileChange",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The request's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FileChangeNote"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FileChangeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-118: Return a file change for correction, with a note",
         "tags" : [ "PRL" ]
       }
     },

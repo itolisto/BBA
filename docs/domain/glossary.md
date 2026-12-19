@@ -648,3 +648,10 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Desembolso | `disbursement` | T-ASOC (S3, S4): the paying out of a granted credit; not built in S1 |
 | Lote de descuentos | `deductionBatch` | T-ASOC (S4 and later): a month's deductions sent to the employer; not built in S1 |
 | Excepción de cuota | `installmentException` | T-ASOC (S3): a loan's agreed change of one instalment; not built in S1 |
+| Solicitud de cambio de expediente | `payrollFileChange`; table `payroll_file_change`; number `FI-YYYY-NNNNNN` | V338 HR-3 (2026-12-19; UC-PRL-112..119, BR-PRL-077, BR-PRL-078): a request to change an employee's labour file in one of five scopes, proposed by RRHH and authorised by another holder of `payroll_change.approve`; authorising applies it at once. One open request per employee and scope |
+| Ámbito (de una solicitud de cambio) | `scope`: `IDENTIDAD`, `CONTRATO`, `PAGO`, `ORGANIZACION`, `LIBRO` | The five tabs of "Editar" in V338: "Identidad", "Contrato", "Pago", "Organización" and "Libro de salarios" (nationality and gender). The fields of each: BR-PRL-077 |
+| Estado de una solicitud de cambio | `status`: `BORRADOR` "Borrador", `PENDIENTE` "Pendiente", `DEVUELTA` "Devuelta", `AUTORIZADA` "Autorizada", `NO_AUTORIZADA` "No autorizada", `DESCARTADA` "Descartada" | BR-PRL-078. "Devolver" (UC-PRL-118) sends it back for correction with a note; "No autorizar" (UC-PRL-119) closes it with a note; a draft let go is "Descartada", never deleted |
+| Revisión (de una solicitud) | `revision`; table `payroll_request_revision` | The number of times a request was sent (1, then one more each time a draft is completed or a returned request is corrected and sent again); the values of each earlier revision and the note that returned it are kept, never changed (BR-PRL-078) |
+| Soporte (de un cambio) | `support` | The 3 to 160 characters that say why a file change is asked (an agreement, a document); optional for `LIBRO` and for a draft |
+| Valores vistos (de una solicitud) | `before` | The values in force the proposer saw; if any differs when the request is sent or authorised, the answer is `PRL_REQUEST_STALE` |
+
