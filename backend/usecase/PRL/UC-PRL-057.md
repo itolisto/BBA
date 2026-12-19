@@ -19,7 +19,7 @@
 
 **Prototype:** V270's staff documents (N-40).
 
-**Implementation Status:** Revised, backend implemented 2026-12-19 (V338 HR-3 stage B: the new status and revision; web pending): `PayChangeApiTest` TC-PRL-057-04. As built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/documents-panel.ts` and the tray "Documentos por aprobar"). `StaffDocumentController.list`; `PayChangeApiTest` TC-PRL-057-01, -02, -03.
+**Implementation Status:** Revised, backend implemented 2026-12-19 (V338 HR-3 stage B: the new status and revision; web built 2026-12-19 (V338 HR-3 stage C)): `PayChangeApiTest` TC-PRL-057-04. As built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/documents-panel.ts` and the tray "Documentos por aprobar"). `StaffDocumentController.list`; `PayChangeApiTest` TC-PRL-057-01, -02, -03. Web: the statuses `PENDIENTE`, `DEVUELTA`, `APROBADO` of a document and "Corregir".
 
 #### Main Success Scenario (Basic Flow)
 

@@ -19,7 +19,7 @@
 
 **Prototype:** V338's "Corregir y reenviar" of a returned change and the draft's completion (ASTRA338 L38589, L35488).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage B; web pending). `PayChangeController.update`, `PayChangeService.update`; `PayChangeApiTest` TC-PRL-121-01 to -05.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage B; web built 2026-12-19 (V338 HR-3 stage C)). `PayChangeController.update`, `PayChangeService.update`; `PayChangeApiTest` TC-PRL-121-01 to -05. Web: "Corregir" and "Completar" open `ChangeDialog` with `change`; `payroll.changes.spec.ts` TC-PRL-121-05.
 
 #### Main Success Scenario (Basic Flow)
 

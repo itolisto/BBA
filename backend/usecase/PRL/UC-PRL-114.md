@@ -19,7 +19,7 @@
 
 **Prototype:** V338's draft of a request and its discard (ASTRA338 L38589).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending). `FileChangeController.discard`, `FileChangeService.discard`; `FileChangeApiTest` TC-PRL-114-01, -02.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web built 2026-12-19 (V338 HR-3 stage C)). `FileChangeController.discard`, `FileChangeService.discard`; `FileChangeApiTest` TC-PRL-114-01, -02. Web: "Descartar" on the request's row (`bba-request-actions`, `FileChangeActions.discard`).
 
 #### Main Success Scenario (Basic Flow)
 

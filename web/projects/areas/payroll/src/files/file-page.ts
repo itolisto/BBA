@@ -35,7 +35,8 @@ import { ChangesPanel } from '../changes/changes-panel';
 import { DocumentsPanel } from '../changes/documents-panel';
 import { LoansPanel } from '../changes/loans-panel';
 import { FILE_STATUS_TONE, type FileStatus, LIMITS, daysText } from '../payroll-rules';
-import { FileDialog, type FileDialogData } from './file-dialog';
+import { FileChangeActions } from '../changes/file-change-actions';
+import { FileChangesCard } from './file-changes-card';
 import { PostDialog, type PostDialogData } from './post-dialog';
 
 /** The openings and applications of the file waiting for a decision (UC-PRL-005's `benefits` link). */
@@ -49,7 +50,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 /**
  * A labour file's page (UC-PRL-005; V231's "Abrir ficha"): its labour data, branch and dimensions, the salary history newest first
  * and the vacation balance (BR-PRL-011), with a link to the employee's own page for the CUI and bank details (UC-SUP-011). For who
- * holds `payroll.employee`, on an active file: "Editar" (UC-PRL-006), "Cambiar sueldo" (which proposes a salary change, UC-PRL-051; UC-PRL-007
+ * holds `payroll.employee`, on an active file: "Editar" (a request to change the file, UC-PRL-112), "Cambiar sueldo" (which proposes a salary change, UC-PRL-051; UC-PRL-007
  * is retired) and "Dar de baja" with its date and reason (UC-PRL-009). Since T-PRL P3 the page has tabs in `?vista=`: the file's data,
  * "Cambios de pago" (UC-PRL-051..054), "Préstamos" (UC-PRL-055) and "Documentos" (UC-PRL-056..059). Every action sends the version on
  * screen as `If-Match`.
@@ -72,6 +73,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     ChangesPanel,
     LoansPanel,
     DocumentsPanel,
+    FileChangesCard,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -164,6 +166,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               }
               @default {
                 <div class="tab-body">
+                  <bba-file-changes-card [file]="f" (changed)="reload()" />
                   <div class="sections">
                     <bba-card [heading]="'payroll.page.general' | translate">
                       <bba-key-value data-testid="file-general" [items]="general()" />
@@ -303,6 +306,7 @@ export class FilePage {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  private readonly fileChanges = inject(FileChangeActions);
   protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -464,19 +468,9 @@ export class FilePage {
     }
   }
 
-  /** UC-PRL-006. */
+  /** UC-PRL-112: "Editar" proposes a change in one scope; another person authorises it (BR-PRL-077). UC-PRL-006 is retired in the web. */
   protected async edit(): Promise<void> {
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<FileDialog, FileDialogData, LabourFileResponse>(FileDialog, {
-          ...dialogSize('lg'),
-          data: { file: this.file()! },
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (saved) this.toast.success('payroll.page.done.saved');
-    await this.reload();
+    if (await this.fileChanges.edit(this.file()!)) await this.reload();
   }
 
   /** UC-PRL-051: a salary is proposed, never set: another person approves it, and the tab shows it pending (UC-PRL-007 is retired). */

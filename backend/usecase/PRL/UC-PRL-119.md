@@ -19,7 +19,7 @@
 
 **Prototype:** V338's "Cerrar sin autorizar" with a required note (ASTRA338 L38589, L38858).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending). `FileChangeController.close`, `FileChangeService.close`; `FileChangeApiTest` TC-PRL-119-01 to -03.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web built 2026-12-19 (V338 HR-3 stage C)). `FileChangeController.close`, `FileChangeService.close`; `FileChangeApiTest` TC-PRL-119-01 to -03. Web: "Cerrar sin autorizar" with a required note; `payroll.changes.spec.ts` TC-PRL-119-01.
 
 #### Main Success Scenario (Basic Flow)
 

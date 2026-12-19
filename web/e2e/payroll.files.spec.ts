@@ -122,11 +122,15 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       fileId = /\/nomina\/expedientes\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? null;
       await expect(page.getByTestId('file-general')).toContainText('Mensual con anticipo quincenal');
 
-      // Back to a guard's scheme: the choice is let go, so the API is never sent the advance mode with turns.
+      // Back to a guard's scheme (V338 HR-3: "Editar" asks for a change in the scope "Contrato"; the API refuses the advance mode with turns
+      // and the request is not saved, BR-PRL-021).
       await page.getByTestId('edit-file').click();
       const edit = page.getByRole('dialog');
-      await choose(page, edit.getByTestId('file-scheme'), 'Turnos (guardia)');
-      await expect(edit.getByTestId('file-frequency')).not.toContainText('Mensual con anticipo quincenal');
+      await edit.getByTestId('file-scopes').locator('[data-value="CONTRATO"]').click();
+      await choose(page, edit.getByTestId('fc-scheme'), 'Turnos (guardia)');
+      await edit.getByTestId('fc-support').locator('textarea').fill('Pasa a turnos de guardia');
+      await edit.getByTestId('fc-send').click();
+      await expect(edit.getByTestId('fc-error')).toBeVisible();
       await edit.getByRole('button', { name: 'Cancelar' }).click();
 
       // The list's filter keeps the files of the frequency, in the URL: the demo's own (A-0002) and this one, no guard.
@@ -226,7 +230,7 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       await expect(row).toContainText('Comisión');
       await expect(row).toContainText('1,500.00');
       await row.getByTestId('reject-change').click();
-      await confirmDialog(finance, 'Rechazar', 'El monto no coincide con el convenio');
+      await confirmDialog(finance, 'Cerrar sin autorizar', 'El monto no coincide con el convenio');
       await expect(row).toHaveCount(0);
 
       await finance.goto(`/nomina/expedientes/${file.id}?vista=cambios`);
@@ -305,9 +309,10 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       await finance.goto(`/nomina/expedientes/${file.id}?vista=documentos`);
       await expect(finance.getByTestId('document-row').filter({ hasText: 'Acta e2e 12-2026' })).toHaveAttribute('data-status', 'APROBADO');
 
-      // A second one is rejected with a reason; the administrator who recorded a third cannot decide it.
+      // A second one is returned with a note (V338 HR-3: "Devolver"; a suspension is no longer recorded as a document, BR-PRL-047); the
+      // administrator who recorded a third cannot decide it.
       await recordDocument(page, file.id, {
-        kind: 'SUSPENSION',
+        kind: 'AUSENCIA_SIN_GOCE',
         dateFrom: '2026-12-10',
         dateTo: '2026-12-10',
         reference: 'Acta e2e 13-2026'
@@ -321,9 +326,24 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       await finance.reload();
       const suspension = finance.getByTestId('document-row').filter({ hasText: 'Acta e2e 13-2026' });
       await suspension.getByTestId('reject-document').click();
-      await confirmDialog(finance, 'Rechazar', 'El acta no corresponde al empleado');
-      await expect(suspension).toHaveAttribute('data-status', 'RECHAZADO');
+      await confirmDialog(finance, 'Devolver', 'El acta no corresponde al empleado');
+      await expect(suspension).toHaveAttribute('data-status', 'DEVUELTA');
       await expect(suspension.getByTestId('document-detail')).toContainText('El acta no corresponde al empleado');
+      // The recorder corrects the returned document and sends it again (UC-PRL-123): pending, on the same row of the file.
+      await page.reload();
+      const returned = page.getByTestId('document-row').filter({ hasText: 'Acta e2e 13-2026' });
+      await expect(returned).toHaveAttribute('data-status', 'DEVUELTA');
+      await expect(returned.getByTestId('approve-document')).toHaveCount(0);
+      await returned.getByTestId('correct-document').click();
+      const correction = page.getByRole('dialog');
+      await expect(correction.getByTestId('returned-note')).toContainText('El acta no corresponde al empleado');
+      await correction.getByLabel('Referencia').fill('Acta e2e 13-2026 corregida');
+      await correction.getByTestId('save-document').click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByTestId('document-row').filter({ hasText: 'Acta e2e 13-2026 corregida' })).toHaveAttribute(
+        'data-status',
+        'PENDIENTE'
+      );
       await admin.goto(`/nomina/expedientes/${file.id}?vista=documentos`);
       const leave = admin.getByTestId('document-row').filter({ hasText: 'Permiso e2e' });
       await expect(leave.getByTestId('approve-document').locator('button')).toBeDisabled();
@@ -640,28 +660,78 @@ test.describe('UC-PRL-003..009 Labour files', () => {
     }
   });
 
-  test('UC-PRL-006 (T-PRL P4) The file shows and edits its eight extra fields', async ({ page, browser }) => {
+  test('TC-PRL-112-01 TC-PRL-117-01 "Editar" proposes a request per scope and another person approves it; the file then shows the data (UC-PRL-006 retired in the web)', async ({
+    page,
+    browser
+  }) => {
     await signIn(page, USERS.hr);
     const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
     let fileId: string | null = null;
     try {
-      const file = await openFile(page, employeeId, freshEmployeeCode());
+      const code = freshEmployeeCode();
+      const file = await openFile(page, employeeId, code);
       fileId = file.id;
       await page.goto(`/nomina/expedientes/${file.id}`);
       await expect(page.getByTestId('file-personal')).toContainText('Dirección');
+      await expect(page.getByTestId('file-changes-none')).toBeVisible();
+
+      // The first tab, "Identidad": the address and the phone, with the reason. The file does not change until another person approves.
       await page.getByTestId('edit-file').click();
       const dialog = page.getByRole('dialog');
-      await dialog.getByTestId('file-address').locator('input').fill('6a. avenida 12-34, zona 1');
-      await dialog.getByTestId('file-phone').locator('input').fill('5555-1234');
-      await dialog.getByTestId('file-department').locator('input').fill('Operaciones');
-      await dialog.getByTestId('file-nationality').locator('input').fill('Guatemalteca');
-      await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
-      await expect(dialog).toHaveCount(0);
+      await dialog.getByTestId('fc-address').locator('input').fill('6a. avenida 12-34, zona 1');
+      await dialog.getByTestId('fc-phone').locator('input').fill('5555-1234');
+      await dialog.getByTestId('fc-support').locator('textarea').fill('Datos entregados por el empleado');
+      await dialog.getByTestId('fc-send').click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      const identity = page.getByTestId('file-change-row').filter({ hasText: 'Identidad' });
+      await expect(identity).toHaveAttribute('data-status', 'PENDIENTE');
+      await expect(page.getByTestId('file-change-open')).toContainText('1');
+      await expect(page.getByTestId('file-personal')).not.toContainText('6a. avenida 12-34, zona 1');
+
+      // "Libro de salarios" needs no reason; one open request per scope, so a second "Identidad" is refused by the API with its code.
+      await page.getByTestId('edit-file').click();
+      const book = page.getByRole('dialog');
+      await book.getByTestId('file-scopes').locator('[data-value="LIBRO"]').click();
+      await book.getByTestId('fc-nationality').locator('input').fill('Guatemalteca');
+      await book.getByTestId('fc-send').click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByTestId('file-change-row').filter({ hasText: 'Libro de salarios' })).toHaveAttribute(
+        'data-status',
+        'PENDIENTE'
+      );
+      await page.getByTestId('edit-file').click();
+      const again = page.getByRole('dialog');
+      await again.getByTestId('fc-phone').locator('input').fill('5555-9999');
+      await again.getByTestId('fc-support').locator('textarea').fill('Otro motivo');
+      await again.getByTestId('fc-send').click();
+      await expect(again.getByTestId('fc-error')).toContainText('solicitud abierta');
+      await again.getByRole('button', { name: 'Cancelar' }).click();
+
+      // The finance manager approves both from "Cambios de sueldo y prestaciones"; the proposer's own row says why it cannot.
+      await finance.goto('/nomina/cambios');
+      for (const label of ['Identidad', 'Libro de salarios']) {
+        const row = finance.locator(`tr[data-code="${code}"][data-type="FILE"]`).filter({ hasText: label });
+        await row.getByTestId('request-approve').click();
+        await finance.getByTestId('confirm-comment').click();
+        await expect(finance.getByRole('dialog')).toHaveCount(0);
+        await expect(row).toHaveAttribute('data-status', 'AUTORIZADA');
+      }
+      await page.goto(`/nomina/expedientes/${file.id}`);
       const personal = page.getByTestId('file-personal');
       await expect(personal).toContainText('6a. avenida 12-34, zona 1');
-      await expect(personal).toContainText('Operaciones');
+      await expect(personal).toContainText('5555-1234');
       await expect(personal).toContainText('Guatemalteca');
+      await expect(page.getByTestId('file-change-row').filter({ hasText: 'Identidad' })).toHaveAttribute('data-status', 'AUTORIZADA');
+      // The request's history: its number, its revision and its values.
+      await page.getByTestId('file-change-row').filter({ hasText: 'Identidad' }).getByTestId('file-change-open-detail').click();
+      const detail = page.getByRole('dialog');
+      await expect(detail.getByTestId('fc-summary')).toContainText('FI-');
+      await expect(detail.getByTestId('fc-values')).toContainText('5555-1234');
+      await expect(detail.getByTestId('fc-revision')).toHaveCount(1);
+      await detail.getByTestId('fc-close').click();
     } finally {
+      await finance.context().close();
       await retire(browser, page, fileId, employeeId);
     }
   });

@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { requireAnyPermission, requirePermission } from '@bba/core';
 import { PayrollApprovalsPage } from './approvals/approvals-page';
 import { AttendancePage } from './attendance/attendance-page';
+import { PayrollChangesPage } from './changes/changes-page';
 import { SalaryBookPage } from './benefits/salary-book/salary-book-page';
 import { PayrollBatchesPage } from './batches/batches-page';
 import { ContributionsPage } from './contributions/contributions-page';
@@ -23,6 +24,8 @@ export const PAYROLL_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'expedientes' },
   { path: 'expedientes', component: FilesPage, canActivate: canRead },
   { path: 'expedientes/:id', component: FilePage, canActivate: canRead },
+  // V338 HR-3: "Cambios de sueldo y prestaciones" (UC-PRL-115, UC-PRL-052, UC-PRL-057: the pay changes, file changes and documents together).
+  { path: 'cambios', component: PayrollChangesPage, canActivate: canRead },
   { path: 'reglas', component: RulesPage, canActivate: canRead },
   // Slice 20g: "Pagos de cuotas" (UC-PRL-030..032, UC-PRL-043) and "Reportes de nómina" (UC-PRL-033..035, UC-PRL-044).
   { path: 'cuotas', component: ContributionsPage, canActivate: [requireAnyPermission('payroll.read', 'payroll.pay')] },

@@ -545,7 +545,8 @@
         "IMPORT_CLOSE": "Cierres de importación por aprobar",
         "STORE_CREDIT_MATRIX": "Matrices de cuotas por aprobar",
         "PAYROLL": "Planillas por revisar y autorizar",
-        "PAYROLL_CHANGE": "Cambios de pago por aprobar"
+        "PAYROLL_CHANGE": "Cambios de pago por aprobar",
+        "PAYROLL_FILE_CHANGE": "Cambios de expediente por aprobar"
       },
       "openedSince": "La más antigua desde el {{date}}",
       "reopenUntil": "Reabierto hasta el {{date}}",

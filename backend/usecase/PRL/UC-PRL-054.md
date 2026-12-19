@@ -19,7 +19,7 @@
 
 **Prototype:** V270's rejection of a pay change (L33672); ours carries a reason.
 
-**Implementation Status:** Revised, backend implemented 2026-12-19 (V338 HR-3 stage B: the note checked, the status shown "No autorizada"; web pending): `PayChangeController.reject`, `PayChangeService.decide`; `PayChangeApiTest` TC-PRL-054-05, -06. As built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/change-actions.ts` (a reason is asked); e2e TC-PRL-054-04). `PayChangeService.reject`; `PayChangeApiTest` TC-PRL-054-01, -02, -03.
+**Implementation Status:** Revised, backend implemented 2026-12-19 (V338 HR-3 stage B: the note checked, the status shown "No autorizada"; web built 2026-12-19 (V338 HR-3 stage C)): `PayChangeController.reject`, `PayChangeService.decide`; `PayChangeApiTest` TC-PRL-054-05, -06. As built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/change-actions.ts` (a reason is asked); e2e TC-PRL-054-04). `PayChangeService.reject`; `PayChangeApiTest` TC-PRL-054-01, -02, -03. Web: "Cerrar sin autorizar" (status `RECHAZADO` shown "No autorizada"); `payroll.changes.spec.ts` TC-PRL-054-05.
 
 #### Main Success Scenario (Basic Flow)
 

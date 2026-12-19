@@ -24,7 +24,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ChangeDialog, type ChangeDialogData } from './change-dialog';
 import { PayChangeActions } from './change-actions';
-import { type ChangeKind, DECISION_TONE, type DecisionStatus, changeValueText, ownPaper } from './changes-rules';
+import { type ChangeKind, DECISION_TONE, type DecisionStatus, OPEN_STATUSES, changeValueText, ownPaper } from './changes-rules';
 
 type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; changes: PayChangeResponse[] };
 
@@ -57,10 +57,10 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
           icon="add"
           data-testid="propose-change"
           [label]="'payroll.changes.propose' | translate"
-          [disabled]="!!file().pendingChange"
+          [disabled]="!!file().pendingChange || !!openChange()"
           (clicked)="propose()"
         />
-        @if (file().pendingChange) {
+        @if (file().pendingChange || openChange()) {
           <span class="text-secondary" data-testid="propose-blocked">{{ 'payroll.changes.proposeBlocked' | translate }}</span>
         }
       </div>
@@ -79,6 +79,14 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
               [label]="'payroll.changes.approve.action' | translate"
               [disabled]="own()"
               (clicked)="approve(pending)"
+            />
+            <bba-button
+              variant="outlined"
+              icon="undo"
+              data-testid="return-change"
+              [label]="'payroll.changes.return.action' | translate"
+              [disabled]="own()"
+              (clicked)="giveBack(pending)"
             />
             <bba-button
               variant="outlined"
@@ -143,6 +151,7 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
                   <th scope="col" class="num hide-sm">{{ 'payroll.changes.columns.previous' | translate }}</th>
                   <th scope="col">{{ 'payroll.changes.columns.status' | translate }}</th>
                   <th scope="col" class="hide-sm">{{ 'payroll.changes.columns.detail' | translate }}</th>
+                  <th scope="col">{{ 'payroll.approvals.columns.actions' | translate }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -158,9 +167,39 @@ type History = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
                       <bba-status-tag [tone]="tone(change.status)" [label]="'payroll.decision.' + change.status | translate" />
                     </td>
                     <td class="hide-sm" data-testid="change-detail">
-                      {{ change.status === 'RECHAZADO' ? (change.rejectReason ?? '—') : change.support }}
+                      {{ change.status === 'RECHAZADO' || change.status === 'DEVUELTA' ? (change.rejectReason ?? '—') : change.support }}
                       @if (change.resolvedAt) {
                         <span class="text-secondary"> · {{ instant(change.resolvedAt) }}</span>
+                      }
+                    </td>
+                    <td>
+                      @if (mine(change) && change.status === 'BORRADOR') {
+                        <div class="actions">
+                          <bba-button
+                            variant="filled"
+                            size="sm"
+                            data-testid="complete-change"
+                            [label]="'payroll.requests.complete' | translate"
+                            (clicked)="edit(change)"
+                          />
+                          <bba-button
+                            variant="outlined"
+                            tone="warn"
+                            size="sm"
+                            data-testid="discard-change"
+                            [label]="'payroll.requests.discard' | translate"
+                            (clicked)="discard(change)"
+                          />
+                        </div>
+                      }
+                      @if (mine(change) && change.status === 'DEVUELTA') {
+                        <bba-button
+                          variant="filled"
+                          size="sm"
+                          data-testid="correct-change"
+                          [label]="'payroll.requests.correct' | translate"
+                          (clicked)="edit(change)"
+                        />
                       }
                     </td>
                   </tr>
@@ -218,6 +257,11 @@ export class ChangesPanel {
   protected readonly decided = computed(() => {
     const history = this.history();
     return history.state === 'ready' ? history.changes.filter((change) => change.status !== 'PENDIENTE') : [];
+  });
+  /** A draft, a pending or a returned change holds the employee's one open slot (BR-PRL-078). */
+  protected readonly openChange = computed(() => {
+    const history = this.history();
+    return history.state === 'ready' ? (history.changes.find((change) => OPEN_STATUSES.includes(change.status)) ?? null) : null;
   });
   protected readonly canPropose = computed(() => this.session.can('payroll.employee') && this.file().status === 'ACTIVO');
   protected readonly own = computed(() => ownPaper(this.session.me()?.user?.id, this.file().pendingChange?.proposedBy));
@@ -289,18 +333,43 @@ export class ChangesPanel {
 
   /** UC-PRL-051: a proposed change waits for the approval; the date applied may be later than the one asked (A2). */
   protected async propose(kind: ChangeKind = 'SUELDO'): Promise<void> {
-    const change = await firstValueFrom(
+    await this.open({ file: this.file(), kind }, 'payroll.changes.done.proposed');
+  }
+
+  /** UC-PRL-121: the proposer completes a draft or corrects a returned change and sends it. */
+  protected async edit(change: PayChangeResponse): Promise<void> {
+    await this.open({ file: this.file(), change }, 'payroll.changes.done.sent');
+  }
+
+  private async open(data: ChangeDialogData, done: string): Promise<void> {
+    const saved = await firstValueFrom(
       this.dialog
         .open<ChangeDialog, ChangeDialogData, PayChangeResponse>(ChangeDialog, {
           ...dialogSize('md'),
-          data: { file: this.file(), kind },
+          data,
           autoFocus: 'first-tabbable'
         })
         .afterClosed()
     );
-    if (change) {
-      this.toast.success('payroll.changes.done.proposed');
+    if (saved) {
+      this.toast.success(saved.status === 'BORRADOR' ? 'payroll.changes.done.drafted' : done);
       this.changed.emit();
+      await this.fetch();
+    }
+  }
+
+  protected mine(change: PayChangeResponse): boolean {
+    return this.session.can('payroll.employee') && ownPaper(this.session.me()?.user?.id, change.proposedBy);
+  }
+
+  protected async giveBack(change: PayChangeResponse): Promise<void> {
+    if (await this.actions.returnChange(change)) this.changed.emit();
+  }
+
+  protected async discard(change: PayChangeResponse): Promise<void> {
+    if (await this.actions.discardChange(change)) {
+      this.changed.emit();
+      await this.fetch();
     }
   }
 

@@ -183,9 +183,10 @@ test('TC-PRL-015-06 The attendance shows the days of the approved staff document
     await signIn(page, USERS.operations);
     await page.goto(`/nomina/asistencia?periodo=${periodId}`);
     await expect(page.getByTestId('document-days-empty')).toBeVisible();
-    // A three-day suspension, approved by another person, and an unpaid absence still pending: only the first counts.
+    // A three-day unpaid absence, approved by another person, and another still pending: only the first counts. (A suspension is no
+    // longer recorded as a document since V338 HR-3, BR-PRL-047: the IGSS registers it with the run.)
     const suspension = await recordDocument(hr, fileId, {
-      kind: 'SUSPENSION',
+      kind: 'AUSENCIA_SIN_GOCE',
       dateFrom: '2026-06-08',
       dateTo: '2026-06-10',
       reference: 'Acta e2e 15-06'

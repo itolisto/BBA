@@ -14,30 +14,54 @@ export const CHANGE_KINDS = [
 ] as const;
 export type ChangeKind = (typeof CHANGE_KINDS)[number];
 
-/** A change's and a staff document's states (UC-PRL-052, UC-PRL-057): waiting for a second person, then decided. */
-export const DECISION_STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO'] as const;
+/**
+ * The states of a pay change, a file change and a staff document (UC-PRL-052, UC-PRL-057, UC-PRL-115; BR-PRL-078): a draft, waiting
+ * for a second person, returned for correction, then decided. `RECHAZADO` is shown "No autorizada" (V338), as the file change's own
+ * `NO_AUTORIZADA`; `AUTORIZADA` is a file change's `APROBADO`.
+ */
+export const DECISION_STATUSES = [
+  'BORRADOR',
+  'PENDIENTE',
+  'DEVUELTA',
+  'APROBADO',
+  'AUTORIZADA',
+  'RECHAZADO',
+  'NO_AUTORIZADA',
+  'DESCARTADA'
+] as const;
 export type DecisionStatus = (typeof DECISION_STATUSES)[number];
 
 export const DECISION_TONE: Readonly<Record<DecisionStatus, StatusTone>> = {
+  BORRADOR: 'neutral',
   PENDIENTE: 'warning',
+  DEVUELTA: 'info',
   APROBADO: 'success',
-  RECHAZADO: 'danger'
+  AUTORIZADA: 'success',
+  RECHAZADO: 'danger',
+  NO_AUTORIZADA: 'danger',
+  DESCARTADA: 'neutral'
 };
+
+/** The statuses that hold the employee's one open slot (BR-PRL-078): a draft, a pending and a returned request. */
+export const OPEN_STATUSES: readonly string[] = ['BORRADOR', 'PENDIENTE', 'DEVUELTA'];
 
 /** The loans' states (UC-PRL-055). */
 export const LOAN_STATUSES = ['ACTIVO', 'SALDADO'] as const;
 export type LoanStatus = (typeof LOAN_STATUSES)[number];
 export const LOAN_TONE: Readonly<Record<LoanStatus, StatusTone>> = { ACTIVO: 'info', SALDADO: 'success' };
 
-/** The staff documents' kinds (UC-PRL-056): a contract and a paid leave are records, an unpaid absence and a suspension reach the run. */
-export const DOCUMENT_KINDS = ['CONTRATO', 'PERMISO_CON_GOCE', 'AUSENCIA_SIN_GOCE', 'SUSPENSION'] as const;
+/**
+ * The staff documents' kinds a person records (UC-PRL-056): a contract and a paid leave are records, an unpaid absence reaches the run.
+ * `SUSPENSION` is refused since V338 HR-3 (BR-PRL-047): the IGSS suspension is registered with the run (HR-1); old ones stay readable.
+ */
+export const DOCUMENT_KINDS = ['CONTRATO', 'PERMISO_CON_GOCE', 'AUSENCIA_SIN_GOCE'] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 /** The limits UC-PRL-051, UC-PRL-054, UC-PRL-056 and UC-PRL-059 check, so the form refuses what the API would. */
 export const CHANGE_LIMITS = {
   maxAmount: 100_000_000,
   text: { min: 3, max: 160 },
-  reason: 200,
+  reason: 300,
   reference: { min: 3, max: 60 },
   maxSpanDays: 366
 } as const;
@@ -104,6 +128,44 @@ export function typedBackMatches(typed: number | null | undefined, proposed: num
 /** Whether [userId] proposed or recorded the paper, so it cannot decide it (BR-APR-002, BR-PRL-047); the API decides. */
 export function ownPaper(userId: string | null | undefined, authorId: string | null | undefined): boolean {
   return !!userId && !!authorId && userId === authorId;
+}
+
+/** The three kinds of request "Cambios de sueldo y prestaciones" lists together (UC-PRL-115, UC-PRL-052, UC-PRL-057). */
+export type RequestType = 'PAY' | 'FILE' | 'DOC';
+
+/** What a person may do with a request, from its status and who proposed it (the API decides: this only shows the buttons). */
+export type RequestAction = 'complete' | 'correct' | 'discard' | 'approve' | 'return' | 'close';
+
+export interface RequestFacts {
+  readonly type: RequestType;
+  readonly status: string;
+  /** Who proposed a pay or file change, or recorded a document. */
+  readonly author: string | null | undefined;
+}
+
+export interface Who {
+  readonly userId: string | null | undefined;
+  readonly can: (code: string) => boolean;
+}
+
+/**
+ * The actions a request offers (BR-PRL-077, BR-PRL-078, BR-PRL-079): its proposer completes a draft, corrects a returned one and
+ * discards a draft (a document has no draft); a holder of `payroll_change.approve` authorises, returns or closes a pending one (a
+ * document is only approved or returned). `own` says the proposer holds the approval too: the buttons stay, disabled with the reason
+ * (BR-APR-002), as on the file's tabs.
+ */
+export function requestActions(request: RequestFacts, who: Who): { actions: RequestAction[]; own: boolean } {
+  const mine = who.can('payroll.employee') && ownPaper(who.userId, request.author);
+  const out: RequestAction[] = [];
+  let own = false;
+  if (request.status === 'BORRADOR' && mine) out.push('complete', 'discard');
+  if (request.status === 'DEVUELTA' && mine) out.push('correct');
+  if (request.status === 'PENDIENTE' && who.can('payroll_change.approve')) {
+    own = ownPaper(who.userId, request.author);
+    out.push('approve', 'return');
+    if (request.type !== 'DOC') out.push('close');
+  }
+  return { actions: out, own };
 }
 
 /** The values a proposal's form holds. */

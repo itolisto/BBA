@@ -5,7 +5,7 @@ import { MatIcon } from '@angular/material/icon';
 import type { PayChangeResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, MoneyInputComponent, formatDate, formatMoney } from '@bba/ui';
+import { ButtonComponent, FieldComponent, MoneyInputComponent, formatDate, formatMoney } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { CHANGE_LIMITS, typedBackMatches } from './changes-rules';
@@ -28,6 +28,7 @@ export interface ApproveDialogData {
     MatIcon,
     ReactiveFormsModule,
     ButtonComponent,
+    FieldComponent,
     MoneyInputComponent,
     TranslatePipe
   ],
@@ -45,6 +46,15 @@ export interface ApproveDialogData {
           [label]="'payroll.changes.approve.salary' | translate"
           [hint]="'payroll.changes.approve.hint' | translate"
           [control]="form.controls.salary"
+        />
+        <bba-field
+          name="note"
+          data-testid="approve-comment"
+          [multiline]="true"
+          [label]="'payroll.requests.comment' | translate"
+          [hint]="'payroll.requests.commentHint' | translate"
+          [control]="form.controls.note"
+          [maxLength]="300"
         />
         @if (failure(); as failure) {
           <div class="form-error" role="alert" data-testid="approve-error">
@@ -87,7 +97,8 @@ export class ApproveDialog {
   private version = this.change.version;
 
   protected readonly form = new FormGroup({
-    salary: new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(CHANGE_LIMITS.maxAmount)])
+    salary: new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(CHANGE_LIMITS.maxAmount)]),
+    note: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(300)] })
   });
 
   protected date(iso: string): string {
@@ -116,7 +127,10 @@ export class ApproveDialog {
     this.dialogRef.disableClose = true;
     try {
       const approved = await firstValueFrom(
-        this.api.approvePayChange({ path: { id: this.change.id }, header: { 'If-Match': `"${this.version}"` } }, { salary })
+        this.api.approvePayChange(
+          { path: { id: this.change.id }, header: { 'If-Match': `"${this.version}"` } },
+          { salary, note: this.form.controls.note.value.trim() || null }
+        )
       );
       this.dialogRef.close(approved);
     } catch (error) {

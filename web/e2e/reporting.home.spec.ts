@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 import { CLOSE_YEAR, type EntryJson, decideReopen, ensureYear, periodsOf, requestReopen, setPeriod, today, voidEntry } from './support/api';
 import { postIncome } from './support/income';
+import { createEmployee, freshEmployeeCode, openFile, proposeFileChange, retire } from './support/payroll';
 import { amount, bands, focusCategory, tableView } from './support/charts';
 import { openMenuEntry } from './support/menu';
 import { USERS, fillSignIn, signIn } from './support/session';
@@ -414,6 +415,36 @@ test.describe('UC-REP-004 The period lines (slice 13a)', () => {
       await context.close();
       await decideReopen(page, request, 'reject');
       await setPeriod(page, CLOSE_YEAR, 12, 'OPEN');
+    }
+  });
+
+  // V338 HR-3 (BR-PRL-077): a file change waiting counts in the pay change line, which opens "Cambios de sueldo y prestaciones".
+  test('TC-REP-004-24 a file change counts in "Cambios de pago por aprobar"', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const context = await browser.newContext({ baseURL: WEB_URL, locale: 'es-GT' });
+    const finance = await context.newPage();
+    let fileId: string | null = null;
+    try {
+      await signIn(finance, USERS.finance);
+      const counted = async (): Promise<number> => {
+        await finance.goto('/por-atender');
+        await expect(finance.getByTestId('pending')).toBeVisible();
+        const line = finance.getByTestId('pending').locator('li[data-kind="PAYROLL_CHANGE_APPROVAL"]');
+        return (await line.count()) === 0 ? 0 : Number(await line.getByTestId('pending-count').innerText());
+      };
+      const before = await counted();
+      fileId = (await openFile(page, employeeId, freshEmployeeCode())).id;
+      await proposeFileChange(page, fileId, 'LIBRO', { nationality: null }, { nationality: 'Guatemalteca' });
+      // A draft counts for nobody.
+      await proposeFileChange(page, fileId, 'ORGANIZACION', { department: null }, { department: 'Operaciones' }, 'Prueba e2e', true);
+      expect(await counted()).toBe(before + 1);
+      const line = finance.getByTestId('pending').locator('li[data-kind="PAYROLL_CHANGE_APPROVAL"]');
+      await line.getByTestId('pending-link').click();
+      await expect(finance).toHaveURL(/\/nomina\/cambios\?estado=PENDIENTE/);
+    } finally {
+      await context.close();
+      await retire(browser, page, fileId, employeeId);
     }
   });
 });

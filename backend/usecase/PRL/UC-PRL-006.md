@@ -27,6 +27,8 @@
 
 **Implementation Status (V338 PRL-0):** Built 2026-12-19 (backend): `LabourFileController.readFields` and `LabourFileService.shapeErrors`; TC-PRL-006-09 in `LabourFileApiTest`, run green 2026-12-19.
 
+**Implementation Status (V338 HR-3 stage C):** Retired in the web 2026-12-19: "Editar" on the file's page no longer sends this patch; it opens the request of UC-PRL-112 (five scopes), approved by another person (UC-PRL-117), and the pay method, the personal, organisation and book fields reach the file only that way. The endpoint stays, with no screen, as the fixture of the backend tests (`FileChangeApiTest`, `LabourFileApiTest`, `PostAssignmentApiTest`, `PayrollAdvanceApiTest`) and of `web/e2e/support/payroll.ts` (`setPaymentMethod`); removing it, with its tests and its row, is a later cleanup (`docs/decisions/lists/v338/T-PRL-HR.md`, build log). The e2e spec of its dialog is replaced by `web/e2e/payroll.files.spec.ts` TC-PRL-112-01.
+
 **Prototype:** None (the demo saves nothing).
 
 #### Main Success Scenario (Basic Flow)

@@ -19,7 +19,7 @@
 
 **Prototype:** V338's "Devolver" with a required note (ASTRA338 L38589, L38858).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage B; web pending). `PayChangeController.returnChange`, `PayChangeService.decide`; `PayChangeApiTest` TC-PRL-120-01 to -03.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage B; web built 2026-12-19 (V338 HR-3 stage C)). `PayChangeController.returnChange`, `PayChangeService.decide`; `PayChangeApiTest` TC-PRL-120-01 to -03. Web: "Devolver" on a pending pay change (`PayChangeActions.returnChange`); `payroll.changes.spec.ts` TC-PRL-120-01.
 
 #### Main Success Scenario (Basic Flow)
 

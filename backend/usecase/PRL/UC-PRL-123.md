@@ -19,7 +19,7 @@
 
 **Prototype:** V338's return of a staff document for correction (ASTRA338 L34862-34865).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage B; web pending). `StaffDocumentController.update`, `StaffDocumentService.correct`; `PayChangeApiTest` TC-PRL-123-01 to -03.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage B; web built 2026-12-19 (V338 HR-3 stage C)). `StaffDocumentController.update`, `StaffDocumentService.correct`; `PayChangeApiTest` TC-PRL-123-01 to -03. Web: "Corregir" on a returned document (`DocumentDialog` with `document`); `payroll.files.spec.ts` TC-PRL-056-06 and TC-PRL-059-05.
 
 #### Main Success Scenario (Basic Flow)
 

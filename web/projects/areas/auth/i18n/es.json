@@ -155,6 +155,7 @@
         "YEAR_CLOSE": "Asiento de cierre del ejercicio",
         "PAYROLL": "Planilla de nómina",
         "PAYROLL_CHANGE": "Cambio de pago de un empleado: sueldo, concepto, préstamo o cuota",
+        "PAYROLL_FILE_CHANGE": "Cambio del expediente laboral de un empleado: identidad, libro, organización, contrato o pago",
         "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja",
         "BUDGET": "Versión del presupuesto anual",
         "BUDGET_SEGMENT": "Segmento del presupuesto anual",

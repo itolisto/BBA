@@ -19,7 +19,7 @@
 
 **Prototype:** V338's draft of a pay change, discarded (ASTRA338 L35488).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage B; web pending). `PayChangeController.discard`, `PayChangeService.discard`; `PayChangeApiTest` TC-PRL-122-01, -02.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage B; web built 2026-12-19 (V338 HR-3 stage C)). `PayChangeController.discard`, `PayChangeService.discard`; `PayChangeApiTest` TC-PRL-122-01, -02. Web: "Descartar" of a draft (`PayChangeActions.discardChange`); `payroll.changes.spec.ts` TC-PRL-122-01.
 
 #### Main Success Scenario (Basic Flow)
 

@@ -19,7 +19,7 @@
 
 **Prototype:** V338's list of requests with their drafts and returned rows (ASTRA338 L38589-38709).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending). `FileChangeController.list`, `FileChangeService.list`; `FileChangeApiTest` TC-PRL-115-01, -02.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web built 2026-12-19 (V338 HR-3 stage C)). `FileChangeController.list`, `FileChangeService.list`; `FileChangeApiTest` TC-PRL-115-01, -02. Web: the file page's card `FileChangesCard` and the page `/nomina/cambios` (`PayrollChangesPage`, filters by type and status, `?estado=`).
 
 #### Main Success Scenario (Basic Flow)
 

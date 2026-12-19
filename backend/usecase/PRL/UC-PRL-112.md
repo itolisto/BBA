@@ -29,7 +29,7 @@
 
 **Prototype:** V338's "Editar" with five tabs and one open request per employee and scope (ASTRA338 L38599-38709); the draft ("Guardar borrador") and the stale refusal of the seen values (L38635, L38641, L38651); the number `FI-0001` (L38665) is ours `FI-YYYY-NNNNNN` (BR-NUM-002, Open conflict #50).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending). `FileChangeController.propose`, `FileChangeService.propose`; `FileChangeApiTest` TC-PRL-112-01 to -10. The approval plan `PayrollFileChangeApprovalPlans` (`PAYROLL_FILE_CHANGE`, ADR-0017 amendment 24) and the series `FI` with it.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web built 2026-12-19 (V338 HR-3 stage C)). `FileChangeController.propose`, `FileChangeService.propose`; `FileChangeApiTest` TC-PRL-112-01 to -10. The approval plan `PayrollFileChangeApprovalPlans` (`PAYROLL_FILE_CHANGE`, ADR-0017 amendment 24) and the series `FI` with it. Web: "Editar" on the file's page opens `FileChangeDialog` (five scopes, before and after, support, "Guardar borrador" and "Enviar"); `web/e2e/payroll.files.spec.ts` TC-PRL-112-01, `web/e2e/payroll.changes.spec.ts` TC-PRL-112-03.
 
 #### Main Success Scenario (Basic Flow)
 

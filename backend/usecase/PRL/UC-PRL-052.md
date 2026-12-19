@@ -19,7 +19,7 @@
 
 **Prototype:** V270's pending pay changes (L33672); ours adds the value each replaces.
 
-**Implementation Status:** Revised, backend implemented 2026-12-19 (V338 HR-3 stage B: the new statuses and revisions; web pending): `PayChangeApiTest` TC-PRL-052-04. As built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: the tab "Cambios de pago" and the tray "Cambios de pago por aprobar" of "Autorizaciones"). `PayChangeController.list`; `PayChangeApiTest` TC-PRL-052-01, -02, -03. The range filters are `effectiveFromFrom` and `effectiveFromTo`.
+**Implementation Status:** Revised, backend implemented 2026-12-19 (V338 HR-3 stage B: the new statuses and revisions; web built 2026-12-19 (V338 HR-3 stage C)): `PayChangeApiTest` TC-PRL-052-04. As built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: the tab "Cambios de pago" and the tray "Cambios de pago por aprobar" of "Autorizaciones"). `PayChangeController.list`; `PayChangeApiTest` TC-PRL-052-01, -02, -03. The range filters are `effectiveFromFrom` and `effectiveFromTo`. Web: the history with the new statuses and the page `/nomina/cambios`.
 
 #### Main Success Scenario (Basic Flow)
 

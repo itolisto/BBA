@@ -19,7 +19,7 @@
 
 **Prototype:** V338's "Corregir y reenviar" of a returned request (ASTRA338 L38589).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending). `FileChangeController.update`, `FileChangeService.update`; `FileChangeApiTest` TC-PRL-113-01 to -04.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web built 2026-12-19 (V338 HR-3 stage C)). `FileChangeController.update`, `FileChangeService.update`; `FileChangeApiTest` TC-PRL-113-01 to -04. Web: the dialog opens on the returned or draft request (`FileChangeDialog` with `change`), the returned note shown; `payroll.changes.spec.ts` TC-PRL-113-02.
 
 #### Main Success Scenario (Basic Flow)
 

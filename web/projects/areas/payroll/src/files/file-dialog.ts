@@ -36,12 +36,11 @@ import {
   SCHEMES,
   WEEKDAYS,
   WORK_CENTRES,
-  employeeCodeValid,
-  fileDiff
+  employeeCodeValid
 } from '../payroll-rules';
 
 export interface FileDialogData {
-  /** Null to open a file (UC-PRL-003), else the file to change (UC-PRL-006). */
+  /** Always null: the dialog opens a file (UC-PRL-003). A file is changed by a request, `FileChangeDialog` (UC-PRL-112). */
   readonly file: LabourFileResponse | null;
 }
 
@@ -60,11 +59,11 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
 }
 
 /**
- * "Abrir expediente" (UC-PRL-003) and "Editar" (UC-PRL-006). Opening picks an active employee of "Empleados" with no file (the API
+ * "Abrir expediente" (UC-PRL-003). Since V338 HR-3 stage C the dialog only opens: a file changes through a request in one of five scopes
+ * (UC-PRL-112, BR-PRL-077; UC-PRL-006 is retired in the web). Opening picks an active employee of "Empleados" with no file (the API
  * decides, E3, E4), the company's code, scheme and frequency (empty: the company's default, A2), position, hire date, work centre and
  * activity, the IGSS number, the rest day of a fixed-salary employee, the branch and optional dimensions, and the first salary with the
- * date it starts (empty: the hire date, A3). A change sends only the changed fields at the version shown; the salary is UC-PRL-007's.
- * The minimum wage (E5, E6) and every field error come back from the API and show on their field.
+ * date it starts (empty: the hire date, A3). The minimum wage (E5, E6) and every field error come back from the API and show on their field.
  */
 @Component({
   selector: 'bba-file-dialog',
@@ -85,24 +84,18 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>
-      @if (current) {
-        {{ 'payroll.dialog.editTitle' | translate: { code: current.employeeCode } }}
-      } @else {
-        {{ 'payroll.dialog.openTitle' | translate }}
-      }
+      {{ 'payroll.dialog.openTitle' | translate }}
     </h2>
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <div class="form-stack">
-          @if (!current) {
-            <bba-combobox
-              data-testid="file-employee"
-              [label]="'payroll.fields.employee' | translate"
-              [control]="form.controls.employeeId"
-              [options]="employees()"
-              [hint]="'payroll.dialog.employeeHint' | translate"
-            />
-          }
+          <bba-combobox
+            data-testid="file-employee"
+            [label]="'payroll.fields.employee' | translate"
+            [control]="form.controls.employeeId"
+            [options]="employees()"
+            [hint]="'payroll.dialog.employeeHint' | translate"
+          />
           <div class="pair">
             <bba-field
               name="employeeCode"
@@ -129,7 +122,7 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
               [label]="'payroll.fields.frequency' | translate"
               [control]="form.controls.frequency"
               [options]="frequencies()"
-              [emptyLabel]="current ? null : ('payroll.dialog.frequencyDefault' | translate)"
+              [emptyLabel]="'payroll.dialog.frequencyDefault' | translate"
             />
           </div>
           <div class="pair">
@@ -272,24 +265,22 @@ function igssValidator(control: AbstractControl<string>): ValidationErrors | nul
             [control]="form.controls.licenceNumber"
             [maxLength]="extra.licenceNumber"
           />
-          @if (!current) {
-            <div class="pair">
-              <bba-money-input
-                data-testid="file-salary"
-                name="monthlySalary"
-                [label]="'payroll.fields.monthlySalary' | translate"
-                [control]="form.controls.monthlySalary"
-                [hint]="'payroll.dialog.salaryHint' | translate"
-              />
-              <bba-date-input
-                data-testid="file-salary-from"
-                name="salaryFrom"
-                [label]="'payroll.fields.salaryFrom' | translate"
-                [control]="form.controls.salaryFrom"
-                [hint]="'payroll.dialog.salaryFromHint' | translate"
-              />
-            </div>
-          }
+          <div class="pair">
+            <bba-money-input
+              data-testid="file-salary"
+              name="monthlySalary"
+              [label]="'payroll.fields.monthlySalary' | translate"
+              [control]="form.controls.monthlySalary"
+              [hint]="'payroll.dialog.salaryHint' | translate"
+            />
+            <bba-date-input
+              data-testid="file-salary-from"
+              name="salaryFrom"
+              [label]="'payroll.fields.salaryFrom' | translate"
+              [control]="form.controls.salaryFrom"
+              [hint]="'payroll.dialog.salaryFromHint' | translate"
+            />
+          </div>
         </div>
         @if (failure(); as failure) {
           <div class="form-error" role="alert" data-testid="file-error">
@@ -339,18 +330,13 @@ export class FileDialog implements OnInit {
   private readonly destroy = inject(DestroyRef);
   private readonly key = new IdempotencyKey();
 
-  protected readonly current = this.data.file;
   protected readonly limits = LIMITS;
   protected readonly extra = EXTRA_LIMITS;
   protected readonly earliestBirth = EARLIEST_BIRTH;
-  /** The file's extra fields (UC-PRL-003, T-PRL P4), empty while the file is new. */
-  private readonly currentExtras: Partial<LabourFileResponse> = this.data.file ?? {};
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly employees = signal<ComboOption[]>([]);
   protected readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
-  /** The version the next save sends: the one shown, or the stored one after a `412`. */
-  private version = this.current?.version ?? 0;
 
   private readonly options = (prefix: string, values: readonly (string | number)[]): SelectOption[] =>
     values.map((value) => ({ value: String(value), label: this.translate.instant(`payroll.${prefix}.${value}`) as string }));
@@ -362,54 +348,30 @@ export class FileDialog implements OnInit {
   protected readonly paymentMethods = this.options('paymentMethods', PAYMENT_METHODS);
 
   protected readonly form = new FormGroup({
-    employeeId: new FormControl<string | null>(null, this.current ? [] : [Validators.required]),
-    employeeCode: new FormControl(this.current?.employeeCode ?? '', {
-      nonNullable: true,
-      validators: [Validators.required, codeValidator]
-    }),
-    position: new FormControl(this.current?.position ?? '', { nonNullable: true, validators: [Validators.required] }),
-    scheme: new FormControl<string | null>(this.current?.scheme ?? 'TURNOS', [Validators.required]),
-    frequency: new FormControl<string | null>(this.current?.frequency ?? null),
-    hireDate: new FormControl(this.current?.hireDate ?? '', { nonNullable: true, validators: [Validators.required] }),
-    paymentMethod: new FormControl<string | null>(this.current?.paymentMethod ?? 'TRANSFERENCIA', [Validators.required]),
-    igssNumber: new FormControl(this.current?.igssNumber ?? '', { nonNullable: true, validators: [igssValidator] }),
-    workCentre: new FormControl<string | null>(this.current?.workCentre ?? 'CE1', [Validators.required]),
-    activity: new FormControl<string | null>(this.current?.activity ?? 'NO_AGRICOLA', [Validators.required]),
-    restWeekday: new FormControl<string | null>(this.current?.restWeekday ? String(this.current.restWeekday) : null),
-    branchId: new FormControl<string | null>(this.current?.branchId ?? null, [Validators.required]),
-    costCentreId: new FormControl<string | null>(this.current?.costCentreId ?? null),
-    businessLineId: new FormControl<string | null>(this.current?.businessLineId ?? null),
-    projectId: new FormControl<string | null>(this.current?.projectId ?? null),
-    address: new FormControl(this.currentExtras.address ?? '', {
-      nonNullable: true,
-      validators: [Validators.maxLength(EXTRA_LIMITS.address)]
-    }),
-    phone: new FormControl(this.currentExtras.phone ?? '', { nonNullable: true, validators: [Validators.maxLength(EXTRA_LIMITS.phone)] }),
-    department: new FormControl(this.currentExtras.department ?? '', {
-      nonNullable: true,
-      validators: [Validators.maxLength(EXTRA_LIMITS.department)]
-    }),
-    section: new FormControl(this.currentExtras.section ?? '', {
-      nonNullable: true,
-      validators: [Validators.maxLength(EXTRA_LIMITS.section)]
-    }),
-    licenceNumber: new FormControl(this.currentExtras.licenceNumber ?? '', {
-      nonNullable: true,
-      validators: [Validators.maxLength(EXTRA_LIMITS.licenceNumber)]
-    }),
-    birthDate: new FormControl(this.currentExtras.birthDate ?? '', { nonNullable: true }),
-    gender: new FormControl(this.currentExtras.gender ?? '', {
-      nonNullable: true,
-      validators: [Validators.maxLength(EXTRA_LIMITS.gender)]
-    }),
-    nationality: new FormControl(this.currentExtras.nationality ?? '', {
-      nonNullable: true,
-      validators: [Validators.maxLength(EXTRA_LIMITS.nationality)]
-    }),
-    monthlySalary: new FormControl<number | null>(
-      null,
-      this.current ? [] : [Validators.required, Validators.min(1), Validators.max(LIMITS.maxSalary)]
-    ),
+    employeeId: new FormControl<string | null>(null, [Validators.required]),
+    employeeCode: new FormControl('', { nonNullable: true, validators: [Validators.required, codeValidator] }),
+    position: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    scheme: new FormControl<string | null>('TURNOS', [Validators.required]),
+    frequency: new FormControl<string | null>(null),
+    hireDate: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    paymentMethod: new FormControl<string | null>('TRANSFERENCIA', [Validators.required]),
+    igssNumber: new FormControl('', { nonNullable: true, validators: [igssValidator] }),
+    workCentre: new FormControl<string | null>('CE1', [Validators.required]),
+    activity: new FormControl<string | null>('NO_AGRICOLA', [Validators.required]),
+    restWeekday: new FormControl<string | null>(null),
+    branchId: new FormControl<string | null>(null, [Validators.required]),
+    costCentreId: new FormControl<string | null>(null),
+    businessLineId: new FormControl<string | null>(null),
+    projectId: new FormControl<string | null>(null),
+    address: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(EXTRA_LIMITS.address)] }),
+    phone: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(EXTRA_LIMITS.phone)] }),
+    department: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(EXTRA_LIMITS.department)] }),
+    section: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(EXTRA_LIMITS.section)] }),
+    licenceNumber: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(EXTRA_LIMITS.licenceNumber)] }),
+    birthDate: new FormControl('', { nonNullable: true }),
+    gender: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(EXTRA_LIMITS.gender)] }),
+    nationality: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(EXTRA_LIMITS.nationality)] }),
+    monthlySalary: new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(LIMITS.maxSalary)]),
     salaryFrom: new FormControl('', { nonNullable: true })
   });
 
@@ -445,26 +407,14 @@ export class FileDialog implements OnInit {
     this.failure.set(null);
     this.dialogRef.disableClose = true;
     try {
-      let saved: LabourFileResponse;
-      if (this.current) {
-        const patch = fileDiff(this.valuesOf(this.current), values);
-        if (Object.keys(patch).length === 0) {
-          this.dialogRef.close(this.current);
-          return;
-        }
-        saved = await firstValueFrom(
-          this.api.updateLabourFile({ path: { id: this.current.id }, header: { 'If-Match': `"${this.version}"` } }, patch as never)
-        );
-      } else {
-        const v = this.form.getRawValue();
-        const body = {
-          employeeId: v.employeeId!,
-          ...values,
-          monthlySalary: v.monthlySalary!,
-          salaryFrom: v.salaryFrom === '' ? null : v.salaryFrom
-        } as unknown as LabourFileRequest;
-        saved = await firstValueFrom(this.api.openLabourFile({ header: { 'Idempotency-Key': this.key.current() } }, body));
-      }
+      const v = this.form.getRawValue();
+      const body = {
+        employeeId: v.employeeId!,
+        ...values,
+        monthlySalary: v.monthlySalary!,
+        salaryFrom: v.salaryFrom === '' ? null : v.salaryFrom
+      } as unknown as LabourFileRequest;
+      const saved = await firstValueFrom(this.api.openLabourFile({ header: { 'Idempotency-Key': this.key.current() } }, body));
       this.dialogRef.close(saved);
     } catch (error) {
       this.refused(error);
@@ -475,11 +425,7 @@ export class FileDialog implements OnInit {
 
   private refused(error: unknown): void {
     const failure = toApiError(error);
-    if (failure.code === 'VERSION_CONFLICT') {
-      const current = Number(failure.params['current']);
-      if (Number.isInteger(current)) this.version = current;
-      this.failure.set({ key: 'payroll.dialog.conflict', params: {} });
-    } else if (failure.fieldErrors.length > 0) {
+    if (failure.fieldErrors.length > 0) {
       for (const field of failure.fieldErrors) {
         const control = this.form.get(field.field);
         control?.setErrors({ server: { key: fieldErrorKey(field.code), params: field.params } });
@@ -535,41 +481,10 @@ export class FileDialog implements OnInit {
     };
   }
 
-  private valuesOf(file: LabourFileResponse): FileValues {
-    const extras = file;
-    return {
-      employeeCode: file.employeeCode,
-      scheme: file.scheme,
-      frequency: file.frequency,
-      position: file.position,
-      hireDate: file.hireDate,
-      workCentre: file.workCentre,
-      activity: file.activity,
-      paymentMethod: file.paymentMethod,
-      igssNumber: file.igssNumber ?? null,
-      restWeekday: file.restWeekday ?? null,
-      branchId: file.branchId,
-      costCentreId: file.costCentreId ?? null,
-      businessLineId: file.businessLineId ?? null,
-      projectId: file.projectId ?? null,
-      address: extras.address ?? null,
-      phone: extras.phone ?? null,
-      department: extras.department ?? null,
-      section: extras.section ?? null,
-      licenceNumber: extras.licenceNumber ?? null,
-      birthDate: extras.birthDate ?? null,
-      gender: extras.gender ?? null,
-      nationality: extras.nationality ?? null
-    };
-  }
-
   /** The active dimension values, and to open a file the active employees that have none yet. */
   private async loadChoices(): Promise<void> {
     try {
-      const [dimensions, employees] = await Promise.all([
-        loadDimensionOptions(this.dim),
-        this.current ? Promise.resolve([]) : this.freeEmployees()
-      ]);
+      const [dimensions, employees] = await Promise.all([loadDimensionOptions(this.dim), this.freeEmployees()]);
       this.dimensions.set(dimensions);
       this.employees.set(employees);
     } catch (error) {

@@ -7,6 +7,7 @@ import type { LabourFileResponse, PayChangeResponse } from '@bba/api';
 import { PrlApi } from '@bba/api/prl';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
+  BannerComponent,
   ButtonComponent,
   DateInputComponent,
   FieldComponent,
@@ -36,6 +37,8 @@ export interface ChangeDialogData {
   readonly file: LabourFileResponse;
   /** The kind the dialog opens on: `SUELDO` from "Cambiar sueldo". */
   readonly kind?: ChangeKind;
+  /** A draft to complete or a returned change to correct (UC-PRL-121): the dialog sends `PUT` instead of proposing. */
+  readonly change?: PayChangeResponse;
 }
 
 /** A validator whose error the fields show as it is: `{ server: { key } }` is the shape `bba-field` reads (the key is translated). */
@@ -47,7 +50,9 @@ function failing(key: string): ValidationErrors {
  * "Proponer cambio" (UC-PRL-051): a salary, a standing concept, the incentive's opt-in, a loan or an association fee, from the 1st or the
  * 16th of a month, with its support. Another person approves it (UC-PRL-053); until then the value paid does not change. Only the fields the
  * kind takes are asked and sent (BR-PRL-043, BR-PRL-045, BR-PRL-046). The `Idempotency-Key` is one per intention, kept on a retry. Closes
- * with the change as the API answered, whose `effectiveFrom` may be a later date than the one asked (A2).
+ * with the change as the API answered, whose `effectiveFrom` may be a later date than the one asked (A2). "Guardar borrador" keeps it
+ * without sending (BR-PRL-078); given a draft or a returned change, the dialog completes or corrects it and sends it again
+ * (UC-PRL-121, the kind fixed, a returned change never saved as a draft).
  */
 @Component({
   selector: 'bba-change-dialog',
@@ -57,6 +62,7 @@ function failing(key: string): ValidationErrors {
     MatDialogActions,
     MatIcon,
     ReactiveFormsModule,
+    BannerComponent,
     ButtonComponent,
     DateInputComponent,
     FieldComponent,
@@ -67,10 +73,15 @@ function failing(key: string): ValidationErrors {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ 'payroll.changes.dialog.title' | translate }}</h2>
-    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <h2 mat-dialog-title>{{ (editing ? 'payroll.changes.dialog.editTitle' : 'payroll.changes.dialog.title') | translate }}</h2>
+    <form [formGroup]="form" (ngSubmit)="save(false)" novalidate>
       <mat-dialog-content>
         <p class="text-secondary intro">{{ 'payroll.changes.dialog.intro' | translate }}</p>
+        @if (change && change.status === 'DEVUELTA' && change.rejectReason) {
+          <bba-banner tone="warning" data-testid="returned-note">{{
+            'payroll.requests.returnedNote' | translate: { note: change.rejectReason }
+          }}</bba-banner>
+        }
         <div class="form-stack">
           <bba-select
             data-testid="change-kind"
@@ -156,6 +167,15 @@ function failing(key: string): ValidationErrors {
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <bba-button variant="text" [label]="'payroll.dialog.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
+        @if (!change || change.status === 'BORRADOR') {
+          <bba-button
+            variant="outlined"
+            data-testid="save-change-draft"
+            [label]="'payroll.requests.saveDraft' | translate"
+            [disabled]="saving()"
+            (clicked)="save(true)"
+          />
+        }
         <bba-button
           type="submit"
           variant="filled"
@@ -183,6 +203,8 @@ export class ChangeDialog {
   private readonly key = new IdempotencyKey();
 
   protected readonly file = this.data.file;
+  protected readonly change = this.data.change ?? null;
+  protected readonly editing = !!this.data.change;
   protected readonly limits = CHANGE_LIMITS;
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
@@ -192,23 +214,23 @@ export class ChangeDialog {
   }));
 
   protected readonly form = new FormGroup({
-    kind: new FormControl<string | null>(this.data.kind ?? 'SUELDO', { validators: [Validators.required] }),
-    effectiveFrom: new FormControl(nextEffectiveDate(todayInGuatemala()), {
+    kind: new FormControl<string | null>(this.data.change?.kind ?? this.data.kind ?? 'SUELDO', { validators: [Validators.required] }),
+    effectiveFrom: new FormControl(this.data.change?.effectiveFrom ?? nextEffectiveDate(todayInGuatemala()), {
       nonNullable: true,
       validators: [
         Validators.required,
         (control: AbstractControl) => (isEffectiveDay(control.value) ? null : failing('payroll.changes.errors.effectiveDay'))
       ]
     }),
-    support: new FormControl('', {
+    support: new FormControl(this.data.change?.support ?? '', {
       nonNullable: true,
       validators: [Validators.required, Validators.minLength(CHANGE_LIMITS.text.min), Validators.maxLength(CHANGE_LIMITS.text.max)]
     }),
-    amount: new FormControl<number | null>(null),
-    principal: new FormControl<number | null>(null),
-    optIn: new FormControl(true, { nonNullable: true }),
-    agreement: new FormControl('', { nonNullable: true }),
-    indicator: new FormControl('', { nonNullable: true })
+    amount: new FormControl<number | null>(this.data.change?.kind === 'COTIZACION_INCENTIVO' ? null : (this.data.change?.amount ?? null)),
+    principal: new FormControl<number | null>(this.data.change?.principal ?? null),
+    optIn: new FormControl(this.data.change?.optIn ?? true, { nonNullable: true }),
+    agreement: new FormControl(this.data.change?.agreement ?? '', { nonNullable: true }),
+    indicator: new FormControl(this.data.change?.indicator ?? '', { nonNullable: true })
   });
 
   private readonly values = toSignal(this.form.valueChanges.pipe(startWith(this.form.getRawValue())), {
@@ -232,6 +254,8 @@ export class ChangeDialog {
     this.form.controls.kind.valueChanges
       .pipe(startWith(this.form.controls.kind.value))
       .subscribe((kind) => this.applyKind(kind ?? 'SUELDO'));
+    // A change keeps its kind (UC-PRL-121).
+    if (this.editing) this.form.controls.kind.disable({ emitEvent: false });
   }
 
   protected money(cents: number): string {
@@ -260,7 +284,7 @@ export class ChangeDialog {
     this.failure.set(null);
   }
 
-  protected async save(): Promise<void> {
+  protected async save(draft: boolean): Promise<void> {
     if (this.saving()) return;
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
@@ -277,21 +301,26 @@ export class ChangeDialog {
     this.failure.set(null);
     this.dialogRef.disableClose = true;
     try {
-      const change = await firstValueFrom(
-        this.api.proposePayChange(
-          { path: { id: this.file.id }, header: { 'Idempotency-Key': this.key.current() } },
-          proposalBody({
-            kind: v.kind ?? 'SUELDO',
-            effectiveFrom: v.effectiveFrom,
-            support: v.support,
-            amount: v.amount,
-            principal: v.principal,
-            optIn: v.optIn,
-            agreement: v.agreement,
-            indicator: v.indicator
-          })
-        )
-      );
+      const body = {
+        ...proposalBody({
+          kind: v.kind ?? 'SUELDO',
+          effectiveFrom: v.effectiveFrom,
+          support: v.support,
+          amount: v.amount,
+          principal: v.principal,
+          optIn: v.optIn,
+          agreement: v.agreement,
+          indicator: v.indicator
+        }),
+        draft
+      };
+      const change = this.change
+        ? await firstValueFrom(
+            this.api.updatePayChange({ path: { id: this.change.id }, header: { 'If-Match': `"${this.change.version}"` } }, body)
+          )
+        : await firstValueFrom(
+            this.api.proposePayChange({ path: { id: this.file.id }, header: { 'Idempotency-Key': this.key.current() } }, body)
+          );
       this.dialogRef.close(change);
     } catch (error) {
       const failure = toApiError(error);

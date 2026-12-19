@@ -19,7 +19,7 @@
 
 **Prototype:** V338's request history (ASTRA338 L38589).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending). `FileChangeController.get`, `FileChangeService.get`; `FileChangeApiTest` TC-PRL-116-01, -02.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web built 2026-12-19 (V338 HR-3 stage C)). `FileChangeController.get`, `FileChangeService.get`; `FileChangeApiTest` TC-PRL-116-01, -02. Web: `FileChangeDetail` (values, decision note, revisions).
 
 #### Main Success Scenario (Basic Flow)
 

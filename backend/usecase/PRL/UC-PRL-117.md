@@ -19,7 +19,7 @@
 
 **Prototype:** V338's "Autorizar" of a request, which checks the values again and applies them (ASTRA338 L38680-38709).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending). `FileChangeController.approve`, `FileChangeService.approve`; `Employees.updateIdentity`, `setBank`, `verifyBank` (`JdbcEmployees`, `EmployeeService`); `FileChangeApiTest` TC-PRL-117-01 to -08.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-3 stage A; web built 2026-12-19 (V338 HR-3 stage C)). `FileChangeController.approve`, `FileChangeService.approve`; `Employees.updateIdentity`, `setBank`, `verifyBank` (`JdbcEmployees`, `EmployeeService`); `FileChangeApiTest` TC-PRL-117-01 to -08. Web: "Aprobar" with an optional comment (`CommentDialog`); `payroll.files.spec.ts` TC-PRL-117-01.
 
 #### Main Success Scenario (Basic Flow)
 

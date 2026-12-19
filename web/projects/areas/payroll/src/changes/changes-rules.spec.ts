@@ -9,6 +9,7 @@ import {
   nextEffectiveDate,
   ownPaper,
   proposalBody,
+  requestActions,
   spanDays,
   typedBackMatches
 } from './changes-rules';
@@ -115,5 +116,37 @@ describe('the employees a refusal names', () => {
     expect(employeesText(['G-0001', 'A-0002'])).toBe('G-0001, A-0002');
     expect(employeesText('G-0001')).toBe('G-0001');
     expect(employeesText(undefined)).toBe('');
+  });
+});
+
+describe('the actions a request offers (BR-PRL-077, BR-PRL-078)', () => {
+  const hr = (userId: string) => ({ userId, can: (code: string) => code === 'payroll.employee' });
+  const boss = (userId: string) => ({ userId, can: (code: string) => code === 'payroll_change.approve' });
+  const both = (userId: string) => ({ userId, can: () => true });
+
+  it('lets only the proposer complete or discard a draft and correct a returned request', () => {
+    expect(requestActions({ type: 'PAY', status: 'BORRADOR', author: 'a' }, hr('a')).actions).toEqual(['complete', 'discard']);
+    expect(requestActions({ type: 'FILE', status: 'DEVUELTA', author: 'a' }, hr('a')).actions).toEqual(['correct']);
+    expect(requestActions({ type: 'DOC', status: 'DEVUELTA', author: 'a' }, hr('a')).actions).toEqual(['correct']);
+    expect(requestActions({ type: 'PAY', status: 'BORRADOR', author: 'a' }, hr('b')).actions).toEqual([]);
+    expect(requestActions({ type: 'PAY', status: 'DEVUELTA', author: 'a' }, boss('a')).actions).toEqual([]);
+  });
+
+  it('offers authorise, return and close on a pending request, a document only authorise and return', () => {
+    expect(requestActions({ type: 'FILE', status: 'PENDIENTE', author: 'a' }, boss('b'))).toEqual({
+      actions: ['approve', 'return', 'close'],
+      own: false
+    });
+    expect(requestActions({ type: 'DOC', status: 'PENDIENTE', author: 'a' }, boss('b')).actions).toEqual(['approve', 'return']);
+    expect(requestActions({ type: 'PAY', status: 'PENDIENTE', author: 'a' }, hr('a')).actions).toEqual([]);
+  });
+
+  it('keeps the proposer from deciding: the buttons show, flagged own', () => {
+    expect(requestActions({ type: 'PAY', status: 'PENDIENTE', author: 'a' }, both('a')).own).toBe(true);
+  });
+
+  it('offers nothing on a decided request', () => {
+    for (const status of ['APROBADO', 'AUTORIZADA', 'RECHAZADO', 'NO_AUTORIZADA', 'DESCARTADA'])
+      expect(requestActions({ type: 'PAY', status, author: 'a' }, both('b')).actions).toEqual([]);
   });
 });

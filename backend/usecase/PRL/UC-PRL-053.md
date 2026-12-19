@@ -25,7 +25,7 @@
 
 **Prototype:** V270's approval of a pay change (L33672): the approver is another person and types the salary again (R-37's typed cut of a staff document is not taken, BR-PRL-047); ours also refuses the proposer in the database (the engine's step guard).
 
-**Implementation Status:** Revised, backend implemented 2026-12-19 (V338 HR-3 stage B: the stale check and the comment; web pending): `PayChangeService.approve`; `PayChangeApiTest` TC-PRL-053-11 to -13. As built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/approve-dialog.ts` (the salary typed back) and `changes/change-actions.ts`; e2e TC-PRL-053-03, TC-PRL-053-10). `PayChangeService.approve`; `PayChangeApiTest` TC-PRL-053-01, -02, -03, -04, -05, -06, -08, -09; TC-PRL-053-07 in `PayrollConceptsRunApiTest`. The migration's guard lets `effective_from` move later together with the approval (A1).
+**Implementation Status:** Revised, backend implemented 2026-12-19 (V338 HR-3 stage B: the stale check and the comment; web built 2026-12-19 (V338 HR-3 stage C)): `PayChangeService.approve`; `PayChangeApiTest` TC-PRL-053-11 to -13. As built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/approve-dialog.ts` (the salary typed back) and `changes/change-actions.ts`; e2e TC-PRL-053-03, TC-PRL-053-10). `PayChangeService.approve`; `PayChangeApiTest` TC-PRL-053-01, -02, -03, -04, -05, -06, -08, -09; TC-PRL-053-07 in `PayrollConceptsRunApiTest`. The migration's guard lets `effective_from` move later together with the approval (A1). Web: "Aprobar" with an optional comment; the stale refusal is shown by its code and fields.
 
 #### Main Success Scenario (Basic Flow)
 

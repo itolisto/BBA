@@ -64,9 +64,10 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/nomina/planillas', { estado: 'EN_REVISION' });
     case 'PAYROLL_RUN_APPROVAL':
       return link('/nomina/planillas', { estado: 'VALIDADA' });
-    // T-PRL P3 (UC-REP-004, BR-PRL-042, BR-PRL-047): the pay changes and the staff documents waiting for a second person, in "Autorizaciones".
+    // T-PRL P3 (UC-REP-004, BR-PRL-042, BR-PRL-047): the pay changes and the staff documents waiting for a second person; since V338 HR-3
+    // the file changes too (BR-PRL-077), so the line opens "Cambios de sueldo y prestaciones", which lists the three kinds.
     case 'PAYROLL_CHANGE_APPROVAL':
-      return link('/nomina/autorizaciones');
+      return link('/nomina/cambios', { estado: 'PENDIENTE' });
     case 'PAYROLL_RUN_TO_CLOSE':
       return link('/nomina/planillas', { estado: 'APROBADA' });
     case 'PAYROLL_RUN_TO_PAY':
@@ -166,6 +167,9 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
     // T-PRL P3: a pay change's round, in the same tray (with the staff documents, which are not a round).
     case 'PAYROLL_CHANGE':
       return link('/nomina/autorizaciones');
+    // V338 HR-3 (BR-PRL-077): a file change's round, on "Cambios de sueldo y prestaciones" narrowed to the pending ones.
+    case 'PAYROLL_FILE_CHANGE':
+      return link('/nomina/cambios', { estado: 'PENDIENTE' });
     // Slice 15c: "Notas de cargo y abono", its tray "Por aprobar".
     case 'CUSTOMER_NOTE':
       return link('/ventas/notas-de-cargo-y-abono', { estado: 'PENDIENTE' });

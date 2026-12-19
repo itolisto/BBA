@@ -19,7 +19,7 @@
 
 **Prototype:** V270's rejection of a staff document (N-40).
 
-**Implementation Status:** Revised, backend implemented 2026-12-19 (V338 HR-3 stage B: "Devolver" with a checked note; web pending): `StaffDocumentService.reject` (now returns); `PayChangeApiTest` TC-PRL-059-01 to -04 (expectations updated: `DEVUELTA`), -06, -07. As built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/change-actions.ts`; e2e TC-PRL-059-05). `StaffDocumentService.reject`; `PayChangeApiTest` TC-PRL-059-01, -02, -04; TC-PRL-059-03 is read in `PayrollConceptsRunApiTest` (TC-PRL-021-04: the run of a validated period is refused for a pending document and no longer once it is rejected).
+**Implementation Status:** Revised, backend implemented 2026-12-19 (V338 HR-3 stage B: "Devolver" with a checked note; web built 2026-12-19 (V338 HR-3 stage C)): `StaffDocumentService.reject` (now returns); `PayChangeApiTest` TC-PRL-059-01 to -04 (expectations updated: `DEVUELTA`), -06, -07. As built before it: backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/change-actions.ts`; e2e TC-PRL-059-05). `StaffDocumentService.reject`; `PayChangeApiTest` TC-PRL-059-01, -02, -04; TC-PRL-059-03 is read in `PayrollConceptsRunApiTest` (TC-PRL-021-04: the run of a validated period is refused for a pending document and no longer once it is rejected). Web: "Devolver" in place of "Rechazar" (SUSPENSION no longer offered in the dialog, BR-PRL-047).
 
 #### Main Success Scenario (Basic Flow)
 

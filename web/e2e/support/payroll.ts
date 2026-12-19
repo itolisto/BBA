@@ -12,6 +12,7 @@ export interface LabourFileJson {
   paymentMethod: 'TRANSFERENCIA' | 'CHEQUE';
   salaryInForce: number | null;
   hireDate?: string;
+  department?: string | null;
   version: number;
 }
 
@@ -140,7 +141,10 @@ export async function fileByCode(page: Page, code: string): Promise<LabourFileJs
   return labourFile(page, found.id);
 }
 
-/** Changes how a file's employee is paid, as human resources (UC-PRL-006); answers the file before the change. */
+/**
+ * Changes how a file's employee is paid, as human resources, through UC-PRL-006's endpoint, which V338 HR-3 retires from the web but
+ * keeps for fixtures (the screens propose a file change instead, UC-PRL-112); answers the file before the change.
+ */
 export async function setPaymentMethod(hr: Page, fileId: string, paymentMethod: PaymentMethod): Promise<LabourFileJson> {
   const before = await labourFile(hr, fileId);
   const answer = await hr.request.patch(`/api/v1/payroll/employees/${fileId}`, {
@@ -249,17 +253,31 @@ export interface PayChangeJson {
   kind: string;
   amount: number;
   effectiveFrom: string;
-  status: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+  status: 'BORRADOR' | 'PENDIENTE' | 'DEVUELTA' | 'APROBADO' | 'RECHAZADO' | 'DESCARTADA';
   proposedBy: string;
   version: number;
   rejectReason: string | null;
+}
+
+/** A file-change request as the specs read it over the API (UC-PRL-112, UC-PRL-115): the fields they assert on. */
+export interface FileChangeJson {
+  id: string;
+  number: string;
+  scope: string;
+  status: 'BORRADOR' | 'PENDIENTE' | 'DEVUELTA' | 'AUTORIZADA' | 'NO_AUTORIZADA' | 'DESCARTADA';
+  revision: number;
+  proposedBy: string;
+  version: number;
+  decisionNote: string | null;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
 }
 
 /** A staff document as the specs read it over the API (UC-PRL-056). */
 export interface StaffDocumentJson {
   id: string;
   kind: string;
-  status: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+  status: 'PENDIENTE' | 'DEVUELTA' | 'APROBADO' | 'RECHAZADO';
   recordedBy: string;
   version: number;
 }
@@ -290,6 +308,30 @@ export async function changesOf(page: Page, fileId: string): Promise<PayChangeJs
   return ((await answer.json()) as { items: PayChangeJson[] }).items;
 }
 
+/** Proposes a file change (UC-PRL-112) as [page]'s user (`payroll.employee`); answers the request. */
+export async function proposeFileChange(
+  page: Page,
+  fileId: string,
+  scope: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  support = 'Prueba e2e',
+  draft = false
+): Promise<FileChangeJson> {
+  const answer = await page.request.post(`/api/v1/payroll/employees/${fileId}/file-changes`, {
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
+    data: { scope, before, after, support, draft }
+  });
+  if (answer.status() !== 201) throw new Error(`file change answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as FileChangeJson;
+}
+
+/** A labour file's file-change requests, newest first, as [page]'s user reads them (`payroll.read`, UC-PRL-115). */
+export async function fileChangesOf(page: Page, fileId: string): Promise<FileChangeJson[]> {
+  const answer = await page.request.get(`/api/v1/payroll/file-changes?employeeId=${fileId}&size=100`);
+  return ((await answer.json()) as { items: FileChangeJson[] }).items;
+}
+
 /** A labour file's staff documents, as [page]'s user reads them (`payroll.read`, UC-PRL-057). */
 export async function documentsOf(page: Page, fileId: string): Promise<StaffDocumentJson[]> {
   const answer = await page.request.get(`/api/v1/payroll/staff-documents?employeeId=${fileId}&size=100`);
@@ -307,7 +349,7 @@ export async function recordDocument(page: Page, fileId: string, data: Record<st
 }
 
 /**
- * Lets nothing of a file wait for a decision: every pay change and staff document still `PENDIENTE` is rejected by [decider] (a
+ * Lets nothing of a file wait for a decision: every pay change still `PENDIENTE` is closed and every staff document returned by [decider] (a
  * holder of `payroll_change.approve` who did not write it), because a pending paper stops a run's submission (UC-PRL-021, E5).
  * A refusal is let go: the paper stays for whoever proposed it (the caller then resolves it with another user).
  */
@@ -324,6 +366,14 @@ export async function resolvePending(decider: Page, fileId: string): Promise<voi
     await decider.request.post(`/api/v1/payroll/staff-documents/${document.id}/reject`, {
       headers: await headers(decider, { 'If-Match': `"${document.version}"` }),
       data: { reason: 'Prueba e2e' }
+    });
+  }
+  // V338 HR-3: a file change left pending is closed "No autorizada" (a draft or a returned one waits for its proposer, who retires the file).
+  for (const change of await fileChangesOf(decider, fileId)) {
+    if (change.status !== 'PENDIENTE') continue;
+    await decider.request.post(`/api/v1/payroll/file-changes/${change.id}/close`, {
+      headers: await headers(decider, { 'If-Match': `"${change.version}"` }),
+      data: { note: 'Prueba e2e' }
     });
   }
   // T-PRL P4: the benefit accounts' pending papers and paid applications are let go too (`clearBenefits`).
