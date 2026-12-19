@@ -16,18 +16,6 @@ import java.util.UUID
 class StoreCreditHoldsLedgerApiTest : StoreCreditBatchFixture() {
     private val reconcile = "/api/v1/sales/%s/store-credit/reconcile"
 
-    private fun SalesCompany.planVersion(sale: String): Long =
-        query("SELECT version FROM sale_store_credit WHERE sale_id = ?::uuid", sale).single()["version"].long()
-
-    private fun SalesCompany.ordinaryReceipt(
-        sale: String,
-        customer: UUID,
-        amount: Long,
-    ) {
-        val d = desk(this)
-        d.record(d.body(listOf(sale to amount), customer = customer, form = "TRANSFERENCIA", bank = bank)).andExpect(status().isCreated)
-    }
-
     @Test
     fun `TC-SAL-057-02 an outside payment holds the invoice until it is reconciled, TC-SAL-057-05 and again after another`() {
         val c = twoYears()
