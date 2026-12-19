@@ -300,7 +300,14 @@ describe('the rail catalogue against the real menu', () => {
   });
 
   it('shows the 17th group "Atención al asociado" only with entries that name it, after Nóminas', () => {
-    expect(buildRail(MENU, () => true, true).some((g) => g.id === 'associates')).toBe(false);
+    // Without the association's own entries (a user who holds none of its codes) the group is not shown.
+    expect(buildRail(MENU, only('journal.read'), true).some((g) => g.id === 'associates')).toBe(false);
+    expect(
+      ids(
+        buildRail(MENU, () => true, true),
+        'associates'
+      )
+    ).toEqual(['asoc-members', 'asoc-rates', 'asoc-matrix']);
     const withAssociate: MenuGroup[] = [
       {
         id: 'a',
@@ -311,7 +318,7 @@ describe('the rail catalogue against the real menu', () => {
     const rail = buildRail(withAssociate, only('member.read'), true);
     expect(rail.map((g) => g.id)).toContain('associates');
     expect(ids(rail, 'associates')).toEqual(['members']);
-    const order = buildRail([...MENU, ...withAssociate], () => true, true).map((g) => g.id);
+    const order = buildRail(MENU, () => true, true).map((g) => g.id);
     expect(order.indexOf('associates')).toBe(order.indexOf('payroll') + 1);
   });
 
