@@ -1,10 +1,10 @@
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { SaleDimensionRef, SaleNoteResponse, SaleResponse } from '@bba/api';
 import { OrgApi } from '@bba/api/org';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, IdempotencyKey, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, IdempotencyKey, SessionStore, safeReturnUrl, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -67,7 +67,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // The ticket leaves the page once the print dialog closes, so the screen prints as itself again (Ctrl+P).
-  host: { '(window:afterprint)': 'ticketShown.set(false)' },
+  host: { '(window:afterprint)': 'afterPrint()' },
   template: `
     @switch (load().state) {
       @case ('loading') {
@@ -76,7 +76,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       @case ('error') {
         <bba-page-header [title]="'sales.list.title' | translate">
           <div actions>
-            <bba-button variant="text" icon="arrow_back" [label]="'sales.page.back' | translate" (clicked)="back()" />
+            <bba-button
+              data-testid="sale-back"
+              variant="text"
+              icon="arrow_back"
+              [label]="'sales.page.back' | translate"
+              (clicked)="back()"
+            />
           </div>
         </bba-page-header>
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
@@ -99,7 +105,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 }
               </div>
               <div actions class="header-actions">
-                <bba-button variant="text" icon="arrow_back" [label]="'sales.page.back' | translate" (clicked)="back()" />
+                <bba-button
+                  data-testid="sale-back"
+                  variant="text"
+                  icon="arrow_back"
+                  [label]="'sales.page.back' | translate"
+                  (clicked)="back()"
+                />
                 <bba-button
                   variant="outlined"
                   icon="print"
@@ -220,9 +232,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dt class="text-caption">{{ 'sales.sale.entry' | translate }}</dt>
                     <dd>
                       @if (canJournal) {
-                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', s.entry.id]">{{
-                          s.entry.number
-                        }}</a>
+                        <a
+                          class="mono link"
+                          data-testid="entry-link"
+                          [routerLink]="['/contabilidad/partidas', s.entry.id]"
+                          [queryParams]="returnTo('entry-link')"
+                          >{{ s.entry.number }}</a
+                        >
                       } @else {
                         <span class="mono" data-testid="entry-number">{{ s.entry.number }}</span>
                       }
@@ -234,9 +250,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <dt class="text-caption">{{ 'sales.sale.costEntry' | translate }}</dt>
                       <dd>
                         @if (canJournal) {
-                          <a class="mono link" data-testid="cost-entry-link" [routerLink]="['/contabilidad/partidas', cost.id]">{{
-                            cost.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="cost-entry-link"
+                            [routerLink]="['/contabilidad/partidas', cost.id]"
+                            [queryParams]="returnTo('cost-entry-link')"
+                            >{{ cost.number }}</a
+                          >
                         } @else {
                           <span class="mono" data-testid="cost-entry-number">{{ cost.number }}</span>
                         }
@@ -249,9 +269,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <dt class="text-caption">{{ 'sales.page.' + reversal.kind | translate }}</dt>
                       <dd>
                         @if (canJournal) {
-                          <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
-                            reversal.number
-                          }}</a>
+                          <a
+                            class="mono link"
+                            data-testid="reversal-link"
+                            [routerLink]="['/contabilidad/partidas', reversal.id]"
+                            [queryParams]="returnTo('reversal-link')"
+                            >{{ reversal.number }}</a
+                          >
                         } @else {
                           <span class="mono" data-testid="reversal-number">{{ reversal.number }}</span>
                         }
@@ -663,6 +687,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 })
 export class SalePage {
   readonly id = input.required<string>();
+  /** `?foco=<testid>`, set by the way back from an entry (UC-SAL-002 A4): the link that opened it takes the focus once the page has loaded. */
+  readonly foco = input<string | undefined>();
 
   private readonly api = inject(SalApi);
   private readonly confirm = inject(ConfirmDialogService);
@@ -672,6 +698,9 @@ export class SalePage {
   private readonly session = inject(SessionStore);
   private readonly org = inject(OrgApi);
   private readonly document = inject(DOCUMENT);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Where the person came from, when it is the sales list (with its query) or a cash session; read once, while the route activates. */
+  private readonly opener = this.router.currentNavigation()?.previousNavigation?.finalUrl?.toString() ?? null;
 
   protected readonly canVoid = this.session.can('sale.void');
   protected readonly canJournal = this.session.can('journal.read');
@@ -818,6 +847,28 @@ export class SalePage {
     return formatDate(iso);
   }
 
+  /** The ticket leaves the page when the print dialog closes, and the focus goes back to "Imprimir ticket" (UC-SAL-002 A3). */
+  protected afterPrint(): void {
+    this.ticketShown.set(false);
+    this.focus('print-ticket');
+  }
+
+  /** Back from an entry: the link that opened it takes the focus, and the parameter goes so a reload does not repeat it. */
+  private focusReturned(): void {
+    const target = this.foco();
+    if (!target) return;
+    void this.router.navigate([], { queryParams: { foco: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    this.focus(target);
+  }
+
+  /** Focuses the control under `data-testid` [testid] after the next render: a link, or the button inside a `bba-button`. */
+  private focus(testid: string): void {
+    setTimeout(() => {
+      const element = this.host.nativeElement.querySelector<HTMLElement>(`[data-testid="${testid}"]`);
+      (element?.matches('a, button') ? element : element?.querySelector<HTMLElement>('button'))?.focus();
+    });
+  }
+
   /** "Imprimir ticket" (D9): the legal name and NIT read once (a refusal keeps the name in the system), then the browser's print. */
   protected async printTicket(): Promise<void> {
     if (this.printing()) return;
@@ -837,6 +888,7 @@ export class SalePage {
       this.document.defaultView?.print();
     } finally {
       this.printing.set(false);
+      this.focus('print-ticket');
     }
   }
 
@@ -862,8 +914,16 @@ export class SalePage {
     return formatQuantity(bp * 10);
   }
 
+  /** The sale's own address with the link to give the focus back to, for an entry's "Regresar al comprobante" (UC-JRN-003 A2). */
+  protected returnTo(focus: string): { volver: string } {
+    return { volver: `/ventas/${this.id()}?foco=${focus}` };
+  }
+
+  /** "Volver": to the sales list or the cash session the sale was opened from, else the sales list. */
   protected back(): void {
-    void this.router.navigate(['/ventas']);
+    const from = this.opener;
+    const known = from !== null && safeReturnUrl(from) === from && /^\/ventas(\/caja\/[^/?#]+)?(\?|$)/.test(from);
+    void this.router.navigateByUrl(known ? from : '/ventas');
   }
 
   protected receiptTone(status: keyof typeof RECEIPT_TONE) {
@@ -893,6 +953,7 @@ export class SalePage {
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
     try {
       this.load.set({ state: 'ready', sale: await firstValueFrom(this.api.getSale({ path: { id: this.id() } })) });
+      this.focusReturned();
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
       return;

@@ -49,6 +49,12 @@
 | 1 | User | Presses "Imprimir" on the entry's page (or arrives through `?imprimir=1` from the posting banner, UC-JRN-001) |
 | 2 | Web | Prints the "Comprobante contable" from the answer already loaded, in letter landscape: the company's legal name and NIT, number, status ("ANULADA" when voided), "Fecha contable", "Referencia", "Sucursal / Agencia" ("Varias" when the lines differ), "Origen", "Concepto", the partner when the answer names it, the void reason and the reversal's number or the original's, the lines (account, description, cost centre, business line and project, debit, credit), "Totales de la partida", "Registrada por" (`createdByName`, "—" when null), "Fecha de registro" (`createdAt` in `America/Guatemala`, 24 h) and "Diferencia" (debits less credits, always Q 0.00). The page itself is not printed |
 
+**A2: Opened from another page** (at Step 4) (V338, C-BIL-1; web only)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | An address with `?volver=<path>`, where the path is inside the app (checked as `safeReturnUrl`: it starts with a single `/`, has no backslash and is not the sign-in), changes the back button to "Regresar al comprobante" and its target to that path. Any other value is ignored: the button is "Volver a las partidas" and goes to the register. The parameter follows the person to a reversal opened from this page |
+
 #### API Endpoint
 
 `GET /api/v1/journal-entries/{id}`: synchronous, nothing beyond `API_CONVENTIONS.md`.
@@ -73,3 +79,4 @@
 | TC-JRN-003-10 | The lines grouped by account (N-21 c, T-PRICE, web only) | An entry of three lines: 211010101 debit 100.00 and debit 25.00, 111010101 credit 125.00 | "Agrupar por cuenta" on the entry's page, then off again | Two rows: 211010101 debit 125.00 "2 líneas agrupadas", 111010101 credit 125.00; off, the three lines; the totals 125.00 throughout | The entry keeps its three lines; voided in `finally` | e2e |
 | TC-JRN-003-11 | The recorder's name (V338, BR-JRN-023) | An entry the caller posted; a module's entry; an entry whose `created_by` names no user of the company | `GET` each | `200` | `createdByName` is the poster's name for the first two, `null` for the third; never another tenant's user | api |
 | TC-JRN-003-12 | The voucher of a voided entry (V338, C-JRN1) | A manual entry with a branch and a business line, voided | "Imprimir" on its page | The print layout shows "ANULADA", the reason, the reversal's number, the lines with their dimensions, "Registrada por" with the user's name and "Diferencia Q 0.00" | The company's legal name and NIT head it; the page is not in the print | e2e |
+| TC-JRN-003-13 | The way back follows `?volver=` only inside the app (V338, C-BIL-1) | An entry | Opens it with `volver` a path of the app; with `https://evil.example/`; with `//evil.example/`; presses the back button each time | The button reads "Regresar al comprobante" and goes to the path; for the two foreign addresses it reads "Volver a las partidas" and goes to the register | | e2e |

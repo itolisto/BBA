@@ -6,7 +6,13 @@
   @case ('error') {
     <bba-page-header [title]="'ledger.detail.title' | translate" />
     <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
-    <bba-button variant="text" icon="arrow_back" [label]="'ledger.detail.back' | translate" (clicked)="back()" />
+    <bba-button
+      data-testid="back-entry"
+      variant="text"
+      icon="arrow_back"
+      [label]="(returnUrl() ? 'ledger.detail.backToVoucher' : 'ledger.detail.back') | translate"
+      (clicked)="back()"
+    />
   }
   @default {
     @let entry = $any(load()).entry;
@@ -23,7 +29,13 @@
           }
         </div>
         <div actions class="actions-row">
-          <bba-button variant="text" icon="arrow_back" [label]="'ledger.detail.back' | translate" (clicked)="back()" />
+          <bba-button
+            data-testid="back-entry"
+            variant="text"
+            icon="arrow_back"
+            [label]="(returnUrl() ? 'ledger.detail.backToVoucher' : 'ledger.detail.back') | translate"
+            (clicked)="back()"
+          />
           <bba-button
             variant="outlined"
             icon="print"

@@ -7,7 +7,7 @@ import type { EntryResponse, EntryLineResponse } from '@bba/api';
 import { JrnApi } from '@bba/api/jrn';
 import { PosApi } from '@bba/api/pos';
 import { SalApi } from '@bba/api/sal';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, SessionStore, safeReturnUrl, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   ConfirmDialogService,
@@ -65,6 +65,12 @@ export class EntryDetailPage implements OnInit {
   readonly id = input.required<string>();
   /** `?imprimir=1`, from the posting banner's "Imprimir": the voucher prints once the entry has loaded (UC-JRN-001 A4). */
   readonly imprimir = input<string | undefined>();
+  /** `?volver=`, a path inside the app (UC-JRN-003 A2): where "Regresar al comprobante" goes. Anything else is ignored. */
+  readonly volver = input<string | undefined>();
+  protected readonly returnUrl = computed(() => {
+    const value = this.volver();
+    return value && safeReturnUrl(value) === value ? value : null;
+  });
 
   private readonly api = inject(JrnApi);
   private readonly pos = inject(PosApi);
@@ -329,10 +335,12 @@ export class EntryDetailPage implements OnInit {
   }
 
   protected goTo(id: string): void {
-    void this.router.navigate(['/contabilidad/partidas', id]).then(() => this.reload());
+    void this.router
+      .navigate(['/contabilidad/partidas', id], { queryParams: this.returnUrl() ? { volver: this.returnUrl() } : {} })
+      .then(() => this.reload());
   }
 
   protected back(): void {
-    void this.router.navigate(['/contabilidad/partidas']);
+    void this.router.navigateByUrl(this.returnUrl() ?? '/contabilidad/partidas');
   }
 }

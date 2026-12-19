@@ -58,4 +58,60 @@ test.describe('UC-SAL-002 A3 The sale ticket', () => {
       await voidSales(finance, ids);
     }
   });
+
+  test('TC-SAL-002-08 back from the sale and from its entry, and the focus after the ticket', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const reader = await personPage(browser, USERS.admin);
+    const ids: string[] = [];
+    await closeOpenSessions(page);
+    try {
+      await openSession(page);
+      const issued = await counterSale(page, 1, 'CARD');
+      ids.push(issued.id);
+      const sale = (await saleOf(page, issued.id)) as unknown as { number: string };
+
+      // Opened from the sales list with its query, "Volver" goes back to that list and its query.
+      await reader.goto(`/ventas?q=${sale.number}`);
+      await reader.getByTestId('sales').getByTestId('sale-link').click();
+      await expect(reader.getByRole('heading', { name: sale.number, level: 1 })).toBeVisible();
+      await reader.getByTestId('sale-back').first().click();
+      await expect(reader).toHaveURL(new RegExp(`/ventas\\?q=${sale.number}`));
+
+      // The entry opens with a way back to the sale, and the focus returns to the link that opened it.
+      await reader.getByTestId('sales').getByTestId('sale-link').click();
+      await expect(reader.getByRole('heading', { name: sale.number, level: 1 })).toBeVisible();
+      await reader.getByTestId('entry-link').click();
+      await expect(reader).toHaveURL(/\/contabilidad\/partidas\/.+volver=/);
+      const back = reader.getByTestId('back-entry');
+      await expect(back).toContainText('Regresar al comprobante');
+      await back.getByRole('button').click();
+      await expect(reader).toHaveURL(new RegExp(`/ventas/${issued.id}$`));
+      await expect(reader.getByTestId('entry-link')).toBeFocused();
+
+      // Opened with no list behind it (a reload of the sale), "Volver" goes to the sales list.
+      await reader.reload();
+      await reader.getByTestId('sale-back').first().click();
+      await expect(reader).toHaveURL(/\/ventas$/);
+
+      // The ticket: after the print dialog closes the focus is back on "Imprimir ticket"; the button is the reprint.
+      await reader.goto(`/ventas/${issued.id}`);
+      await reader.evaluate(() => {
+        window.print = () => undefined;
+      });
+      const print = reader.getByTestId('print-ticket').getByRole('button');
+      await print.click();
+      await expect(reader.getByTestId('sale-ticket')).toBeAttached();
+      await expect(print).toBeFocused(); // the print call returned: the focus is back already
+      await reader.getByTestId('entry-link').focus();
+      await reader.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+      await expect(reader.getByTestId('sale-ticket')).toHaveCount(0);
+      await expect(print).toBeFocused();
+      await print.click();
+      await expect(reader.getByTestId('sale-ticket')).toBeAttached();
+    } finally {
+      await closeOpenSessions(page);
+      await voidSales(finance, ids);
+    }
+  });
 });
