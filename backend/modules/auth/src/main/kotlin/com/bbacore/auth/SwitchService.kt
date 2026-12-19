@@ -3,6 +3,7 @@ package com.bbacore.auth
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -44,25 +45,32 @@ internal class SwitchService(
         credentials.confirmOwnPassword(session, identityId, password) // step 6, E1b
 
         val now = clock.instant()
-        // Step 7: the new session, in the target company's own transaction. Its limits start as a sign-in's: the password was typed.
-        val (sessionId, signedIn) =
-            tenantTransaction.execute(target.tenantId) {
-                val (sessionId, tokens) = sessions.start(target.tenantId, target.userId, now)
-                audit.write(
-                    AuditEvent(
-                        AuditActor.User(target.userId),
-                        "auth.sign_in",
-                        SessionService.SESSION_ENTITY,
-                        sessionId,
-                        after = mapOf("method" to "SWITCH"),
-                    ),
-                )
-                // The user was active a moment ago; if that changed in between, nothing is kept (A1).
-                val me = sessions.describe(target.userId, sessionId, now) ?: throw notFound()
-                sessionId to SignInResult.SignedIn(tokens, me)
+        // Steps 7 and 8, one transaction across both companies (each step with its own tenant bound): the old session is replaced
+        // only if it is still live (the UPDATE counts its rows), and only then does the new one exist. Two switches at the same moment
+        // from one session cannot both succeed (the second waits for the row and finds it revoked), and a session revoked meanwhile
+        // (sign-out, a deactivation) never leaves a new one behind: the whole transaction rolls back, E2. Its limits start as a
+        // sign-in's: the password was typed.
+        val signedIn =
+            tenantTransaction.executeAcross { steps ->
+                if (!steps.within(session.tenantId) { sessions.replaced(session.userId, session.sessionId) }) {
+                    throw ApiException(AccessErrorCode.AUTH_UNAUTHENTICATED)
+                }
+                steps.within(target.tenantId) {
+                    val (sessionId, tokens) = sessions.start(target.tenantId, target.userId, now)
+                    audit.write(
+                        AuditEvent(
+                            AuditActor.User(target.userId),
+                            "auth.sign_in",
+                            SessionService.SESSION_ENTITY,
+                            sessionId,
+                            after = mapOf("method" to "SWITCH"),
+                        ),
+                    )
+                    // The user was active a moment ago; if that changed in between, nothing is kept (A1).
+                    val me = sessions.describe(target.userId, sessionId, now) ?: throw notFound()
+                    SignInResult.SignedIn(tokens, me)
+                }
             }
-        // Step 8: the old session ends (REPLACED, as UC-AUTH-001 A3 writes it), in its own company's log.
-        sessions.replaceSession(session.tenantId, session.userId, session.sessionId, sessionId)
         return signedIn
     }
 

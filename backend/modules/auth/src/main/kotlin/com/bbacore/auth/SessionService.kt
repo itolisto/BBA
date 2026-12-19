@@ -157,20 +157,29 @@ internal class SessionService(
         newSessionId: UUID,
     ) {
         if (sessionId == newSessionId) return
-        val now = clock.instant()
-        tenantTransaction.execute(tenantId) {
-            if (store.revoke(sessionId, RevocationReason.REPLACED, now)) {
-                audit.write(
-                    AuditEvent(
-                        AuditActor.User(userId),
-                        "auth.session_revoked",
-                        SESSION_ENTITY,
-                        sessionId,
-                        after = mapOf("reason" to RevocationReason.REPLACED.name),
-                    ),
-                )
-            }
-        }
+        tenantTransaction.execute(tenantId) { replaced(userId, sessionId) }
+    }
+
+    /**
+     * Revokes [sessionId] (reason `REPLACED`) and writes `auth.session_revoked`, in the transaction the caller holds, bound to the
+     * session's company. False when the session was not live any more (revoked meanwhile): nothing was changed. The event holds the
+     * reason and nothing of the session that replaces it, so the company left learns nothing of the one entered (BR-AUTH-014).
+     */
+    fun replaced(
+        userId: UUID,
+        sessionId: UUID,
+    ): Boolean {
+        if (!store.revoke(sessionId, RevocationReason.REPLACED, clock.instant())) return false
+        audit.write(
+            AuditEvent(
+                AuditActor.User(userId),
+                "auth.session_revoked",
+                SESSION_ENTITY,
+                sessionId,
+                after = mapOf("reason" to RevocationReason.REPLACED.name),
+            ),
+        )
+        return true
     }
 
     private fun revokeForReuse(

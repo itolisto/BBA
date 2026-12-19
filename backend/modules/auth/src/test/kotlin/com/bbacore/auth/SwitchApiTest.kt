@@ -12,6 +12,10 @@ import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** UC-AUTH-020: switch to another company of mine, typing the password again. UC-AUTH-004's `companies` is TC-AUTH-004-09. */
 class SwitchApiTest : AuthApiTest() {
@@ -191,5 +195,109 @@ class SwitchApiTest : AuthApiTest() {
             .get("/api/v1/me")
             .andExpect(jsonPath("$.companies.length()").value(1))
             .andExpect(jsonPath("$.companies[0].id").value(tenant.toString()))
+    }
+
+    /** A second browser holding the same cookies as [browser]: the same session, as two tabs or a copied cookie would. */
+    private fun sameSession(browser: TestClient): TestClient =
+        client().also {
+            it.setCookie("bba_access", browser.cookie("bba_access")!!, "/api/v1")
+            it.setCookie("XSRF-TOKEN", browser.cookie("XSRF-TOKEN")!!, "/")
+        }
+
+    @Test
+    fun `TC-AUTH-020-11 two switches at the same moment from one session - exactly one succeeds`() {
+        val p = Pair2()
+        val twin = sameSession(p.browser)
+        val ready = CountDownLatch(2)
+        val pool = Executors.newFixedThreadPool(2)
+        val statuses =
+            try {
+                listOf(p.browser, twin)
+                    .map { browser ->
+                        pool.submit<Int> {
+                            ready.countDown()
+                            ready.await()
+                            switch(browser, p.tenantB).andReturn().response.status
+                        }
+                    }.map { it.get(60, TimeUnit.SECONDS) }
+            } finally {
+                pool.shutdown()
+            }
+
+        assertEquals(listOf(200, 401), statuses.sorted())
+        assertEquals(1, sessions(p.tenantB).size, "one new session")
+        assertEquals(1, auditEvents(p.tenantB, "auth.sign_in").size)
+        assertEquals(listOf("REPLACED"), sessions(p.tenantA).map { it["revoked_reason"] })
+        assertEquals(1, auditEvents(p.tenantA, "auth.session_revoked").size)
+    }
+
+    @Test
+    fun `TC-AUTH-020-12 a session revoked while the switch waits leaves no new session`() {
+        val p = Pair2()
+        val sessionA = sessions(p.tenantA).single()["id"]
+        val outcome = AtomicInteger()
+        var worker: Thread? = null
+        // The owner revokes the session in a transaction that is still open: the request passes its session probe (it reads the
+        // committed row), types the password, and then waits for the row at the replacement. The commit lets it through.
+        TestTenants.asOwner(p.tenantA) { connection ->
+            connection.prepareStatement("UPDATE auth_session SET revoked_at = now(), revoked_reason = 'SIGNED_OUT' WHERE id = ?").use {
+                it.setObject(1, sessionA)
+                it.executeUpdate()
+            }
+            worker = Thread { outcome.set(switch(p.browser, p.tenantB).andReturn().response.status) }.also { it.start() }
+            // Long enough for the request to reach the row and wait, short of the role's 5 s lock_timeout.
+            Thread.sleep(1_500)
+        }
+        worker!!.join(60_000)
+
+        assertEquals(401, outcome.get())
+        assertEquals(0, sessions(p.tenantB).size, "no session in the company entered")
+        assertEquals(0, auditEvents(p.tenantB, "auth.sign_in").size)
+        assertEquals(listOf("SIGNED_OUT"), sessions(p.tenantA).map { it["revoked_reason"] })
+        assertEquals(0, auditEvents(p.tenantA, "auth.session_revoked").size, "the sign-out's own event is not this test's")
+    }
+
+    @Test
+    fun `TC-AUTH-020-13 a company where the person has not accepted yet is refused like the others`() {
+        val p = Pair2()
+        val pending = TestTenants.create("Épsilon ${UUID.randomUUID()}")
+        TestUsers.addUser(p.person, pending, accepted = false)
+
+        switch(p.browser, pending)
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("tenantId"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("REFERENCE_NOT_FOUND"))
+        assertEquals(0, sessions(pending).size)
+        p.browser.get("/api/v1/me").andExpect(status().isOk).andExpect(jsonPath("$.tenant.id").value(p.tenantA.toString()))
+    }
+
+    @Test
+    fun `TC-AUTH-020-14 a session already live in the target company stays, as at sign-in (A3)`() {
+        val p = Pair2()
+        val other = client().also { it.signIn(p.person.email, tenantId = p.tenantB).andExpect(status().isOk) }
+
+        switch(p.browser, p.tenantB).andExpect(status().isOk)
+
+        assertEquals(2, sessions(p.tenantB).size)
+        assertTrue(sessions(p.tenantB).all { it["revoked_reason"] == null }, "both live: only the browser's own session is replaced")
+        other.get("/api/v1/me").andExpect(status().isOk)
+        // And as sign-in does, the one revoked is the one the request carried, in its own company.
+        assertEquals(listOf("REPLACED"), sessions(p.tenantA).map { it["revoked_reason"] })
+    }
+
+    @Test
+    fun `TC-AUTH-020-15 the company left keeps nothing of the company entered`() {
+        val p = Pair2()
+
+        val response = switch(p.browser, p.tenantB).andExpect(status().isOk)
+        val newAccess = response.setCookies().single { it.startsWith("bba_access=") }
+        val sessionB = sessions(p.tenantB).single()["id"].toString()
+
+        val leaked = listOf(p.tenantB.toString(), sessionB, p.userB.toString())
+        val sessionRows = TestTenants.query(p.tenantA, "SELECT * FROM auth_session").map { it.toString() }
+        val eventRows = TestTenants.query(p.tenantA, "SELECT * FROM audit_event").map { it.toString() }
+        (sessionRows + eventRows).forEach { row -> leaked.forEach { id -> assertFalse(row.contains(id), "company A's row names $id: $row") } }
+        assertTrue(auditEvents(p.tenantA, "auth.session_revoked").single().after!!.contains("REPLACED"))
+        assertTrue(newAccess.isNotBlank())
     }
 }

@@ -27,8 +27,8 @@
 | 4 | System | Reads the person's active companies (the person behind the session's user) |
 | 5 | System | `tenantId` must be one of them and not the session's own |
 | 6 | System | Claims an attempt of the address's password-check limit and verifies the password against the session's person (BR-AUTH-008); a right one gives the attempt back |
-| 7 | System | In the target company's transaction: starts a session and writes `auth.sign_in` (`SWITCH`) |
-| 8 | System | In the old company's transaction: revokes the old session (`REPLACED`) and writes `auth.session_revoked` |
+| 7 | System | In one transaction across both companies, each step with its own tenant bound: first revokes the old session only if it is still live (`REPLACED`, one `UPDATE ... WHERE revoked_at IS NULL`, its row count checked) and writes `auth.session_revoked` in the old company |
+| 8 | System | In the same transaction, in the target company: starts a session and writes `auth.sign_in` (`SWITCH`). Either both happen or neither |
 | 9 | System | Sets both cookies and answers `200` `{ status: "SIGNED_IN", me, tenants: null }`, UC-AUTH-001's shape |
 | 10 | Web | Reloads at `/` (the old company's state must not survive) |
 
@@ -46,11 +46,11 @@
 |---|---|---|
 | 1 | System | Wrong: `422`, counted, `auth.password_check_failed` in the company the session is in (actor: the user; `after.reason` `SWITCH`). The fifth failure in 15 minutes and every attempt while the address is held: `429` with `params.retryAfterSeconds`. The sign-in lock is not touched and `AUTH_ACCOUNT_LOCKED` is not used. The session stays as it was |
 
-**E2: No session, or a revoked or expired one** (at Step 3) `AUTH_UNAUTHENTICATED`
+**E2: No session, or a revoked or expired one** (at Step 3 or 7) `AUTH_UNAUTHENTICATED`
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `401` |
+| 1 | System | `401`. At Step 3 the session is not live. At Step 7 the session was revoked after Step 3 (a sign-out, a deactivation, another switch from the same session): the `UPDATE` finds no live row, the transaction rolls back, no session is left in the target company and no event is written. Two switches sent at the same moment from one session: exactly one succeeds, the other answers this |
 
 **E3: Missing or wrong XSRF header** (at Step 3) `CSRF_TOKEN_INVALID`
 
@@ -77,6 +77,14 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | User | Types the password each time; each starts fresh limits and revokes the session it carried |
+
+**A3: The person already has a session in the target company** (at Step 8)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-AUTH-001 A3: the other session stays live (sessions are not unique per person and company); only the one the request carries is replaced |
+
+**Parity with UC-AUTH-001.** Everything sign-in decides after the password and this model has, the switch decides alike: the person must be an active user who accepted in the target company (E1, A1, TC-AUTH-020-04, -07, -13); the password is checked against the person's current hash with the address's limit (E1b; the held address answers `429` even to the right password, TC-AUTH-020-03); a session already live in the target company is left alone (A3, TC-AUTH-020-14). The model has no "must change the password", "password expired" or per-person lock state: the only lock is the address's (BR-AUTH-003 for sign-in, BR-AUTH-008 here), so there is nothing more to mirror.
 
 #### API Endpoint
 
@@ -108,5 +116,10 @@
 | TC-AUTH-020-06 | CSRF, no session, the body | | The switch without the header; without a session; no `tenantId`; an extra field; a `tenantId` that is not a UUID | `403`; `401`; `400` `REQUIRED`, `UNKNOWN_FIELD`, `INVALID_FORMAT` | No session in B | api |
 | TC-AUTH-020-07 | A deactivated target | The person's user in B deactivated | The switch to B | `400` `REFERENCE_NOT_FOUND` | `me.companies` lists one company | api |
 | TC-AUTH-020-08 | Two switches in a row | | A to B to A | `200` twice | B's session `REPLACED`; A has two sessions, one live | api |
+| TC-AUTH-020-11 | Two switches at the same moment from one session | Two clients with the same cookies | Both switch to B at once | One `200`, one `401` | One session in B and one `auth.sign_in`; A's session `REPLACED` once, one `auth.session_revoked` | api |
+| TC-AUTH-020-12 | The session is revoked while the switch waits | The owner revokes the session in an open transaction; the switch waits for the row | The switch to B, then the commit | `401` | No session and no `auth.sign_in` in B; A's session keeps `SIGNED_OUT` and gains no `auth.session_revoked` | api |
+| TC-AUTH-020-13 | A company where the person has not accepted | A pending user in a third company | The switch to it | `400` `REFERENCE_NOT_FOUND` | No session there; the session stays in A | api |
+| TC-AUTH-020-14 | A live session in the target company stays | The person is also signed in to B in another browser | The switch to B | `200` | Two live sessions in B; A's `REPLACED`; the other browser works | api |
+| TC-AUTH-020-15 | The company left keeps nothing of the one entered | The switch to B | | `200` | No row of `auth_session` or `audit_event` in A holds B's tenant id, B's user id or B's session id; the revocation event holds only `reason` `REPLACED` | api |
 | TC-AUTH-020-10 | No row for one company | `admin@example.test` | Sign in | No "Cambiar empresa" in the rail | | e2e |
 | TC-AUTH-020-09 | Switch on screen | `externo@example.test`, a user of both demo companies | "Cambiar empresa", the other company, the password | The rail shows the new company and profile | No password in browser storage; the old session's token is refused | e2e |
