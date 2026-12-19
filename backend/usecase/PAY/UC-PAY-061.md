@@ -35,3 +35,7 @@
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-061-01 | The call answers as the use case says | A paid or waiting employee advance as the call needs | The call | its success | status, entry | api |
+
+#### Revision of T-TRE stage 2 (2026-12-19)
+
+Each advance of the answer carries `kind`, `discountDate`, `confirmed` and `payroll` as UC-PAY-048 (BR-PAY-054; the panel of a salary advance's payment).

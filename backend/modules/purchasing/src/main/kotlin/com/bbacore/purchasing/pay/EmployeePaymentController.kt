@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.JsonNode
 import java.time.Clock
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.UUID
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 
@@ -65,6 +66,9 @@ private const val STATUS = "status"
 private const val FROM = "from"
 private const val TO = "to"
 private const val Q = "q"
+private const val KIND = "kind"
+private const val DISCOUNT_MONTH = "discountMonth"
+private val MONTH_FORMAT = Regex("^\\d{4}-\\d{2}$")
 
 private fun invalid(param: String) = ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to param))
 
@@ -117,7 +121,7 @@ internal class EmployeeAdvanceController(
         ListSpec(
             sortable = setOf("advanceDate", "number", "amount"),
             defaultSort = listOf(SortKey("advanceDate", descending = true)),
-            filters = setOf(EMPLOYEE_ID, STATUS, FROM, TO, Q),
+            filters = setOf(EMPLOYEE_ID, STATUS, KIND, DISCOUNT_MONTH, FROM, TO, Q),
         )
 
     @RequiresPermission(PayPermissions.ADVANCE_READ)
@@ -125,6 +129,18 @@ internal class EmployeeAdvanceController(
     @Operation(operationId = "listEmployeeAdvances", summary = "UC-PAY-068: List the advances to employees")
     @Parameter(name = EMPLOYEE_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
     @Parameter(name = STATUS, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = AdvanceStatus::class)))
+    @Parameter(
+        name = KIND,
+        `in` = ParameterIn.QUERY,
+        description = "`EMPLEADO` or `SUELDO` (T-TRE stage 2); none means both",
+        array = ArraySchema(schema = Schema(implementation = AdvanceKind::class)),
+    )
+    @Parameter(
+        name = DISCOUNT_MONTH,
+        `in` = ParameterIn.QUERY,
+        description = "`YYYY-MM`: the salary advances whose discount date is in the month",
+        schema = Schema(type = "string", pattern = "^\\d{4}-\\d{2}$"),
+    )
     @Parameter(
         name = FROM,
         `in` = ParameterIn.QUERY,
@@ -158,10 +174,23 @@ internal class EmployeeAdvanceController(
     fun list(request: HttpServletRequest): ListResponse<EmployeeAdvanceResponse> {
         val list = listSpec.parse(request.parameterMap)
         val statuses = list.filter(STATUS).map { value -> AdvanceStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
+        val kinds =
+            list.filter(KIND).map { value ->
+                AdvanceKind.entries.firstOrNull { it.name == value && (it == AdvanceKind.EMPLEADO || it == AdvanceKind.SUELDO) }
+                    ?: throw invalid(KIND)
+            }
+        val month =
+            single(list, DISCOUNT_MONTH)?.let {
+                if (!MONTH_FORMAT.matches(it)) throw invalid(DISCOUNT_MONTH)
+                runCatching { YearMonth.parse(it) }.getOrNull() ?: throw invalid(DISCOUNT_MONTH)
+            }
         val from = dateOf(list, FROM)
         val to = dateOf(list, TO)
         checkRange(from, to)
-        return advances.listEmployees(list, EmployeeAdvanceFilter(uuidParam(list, EMPLOYEE_ID), statuses, from, to, textParam(list)))
+        return advances.listEmployees(
+            list,
+            EmployeeAdvanceFilter(uuidParam(list, EMPLOYEE_ID), kinds, month, statuses, from, to, textParam(list)),
+        )
     }
 
     @RequiresPermission(PayPermissions.ADVANCE_CREATE)

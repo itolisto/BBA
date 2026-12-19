@@ -90,7 +90,8 @@ internal enum class PayErrorCode(
     /**
      * BR-PAY-045: the advance is held. A payment pending approval already pays it, so another payment cannot name it and it cannot be
      * cancelled (UC-PAY-008 E16, UC-PAY-009 E14, UC-PAY-040 E4; `params.document`, that payment's number); or (stages b and c) an
-     * invoice applies it or a refund returns part of it, so the payment that paid it is not voided. `params.advance`.
+     * invoice applies it or a refund returns part of it, so the payment that paid it is not voided; or (BR-PAY-054) a run of payroll
+     * counts a salary advance (`params.document`, the run's number). `params.advance`.
      */
     PAY_ADVANCE_IN_USE(409),
 
@@ -242,7 +243,8 @@ internal enum class PayErrorCode(
 
     /**
      * BR-PAY-029: the bank reference of a payment to SAT, or of an ACH or electronic supplier payment, is frozen, its entry having
-     * been matched in a bank reconciliation (UC-PAY-024 E5, UC-PAY-025 E5).
+     * been matched in a bank reconciliation (UC-PAY-024 E5, UC-PAY-025 E5); or (BR-PAY-054, UC-PAY-072 E5) a salary advance's payment
+     * whose advance payroll counts in a run (`params.reason` `PAYROLL`, `params.document` the run's number).
      */
     PAY_REFERENCE_FROZEN(409),
 
@@ -331,6 +333,15 @@ internal enum class PayErrorCode(
     /** BR-TRE-019, BR-PAY-048: the fund is not `ACTIVO`; `params.status`. UC-PAY-065, UC-PAY-043, UC-PAY-008. */
     PAY_FUND_NOT_ACTIVE(409),
     PAY_FUND_CUSTODIAN_APPROVAL(422),
+
+    /**
+     * BR-PAY-053 (T-TRE stage 2): the employee may not receive an extraordinary salary advance on the date; `params.reason` is the
+     * window's (`NO_FILE`, `FILE_NOT_ACTIVE`, `HIRED_AFTER`, `MONTH_IN_PROCESS`, `PENDING_MOVEMENT`). UC-PAY-071, UC-PAY-062.
+     */
+    PAY_SALARY_ADVANCE_NOT_ELIGIBLE(422),
+
+    /** BR-PAY-053: the employee paid, through the user linked to them, prepares or approves their own salary advance. UC-PAY-071, UC-PAY-062. */
+    PAY_SALARY_ADVANCE_OWN(422),
 
     /** BR-PAY-048: the payment's employee is not the fund's custodian (no active employee is linked to that user); `params.fund`. UC-PAY-008 E22. */
     PAY_FUND_PAYEE(422),

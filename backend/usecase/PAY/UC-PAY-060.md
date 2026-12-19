@@ -44,3 +44,7 @@
 | TC-PAY-065-05 | On screen: a user who keeps no fund records none (slice W2) | The administrator, who holds the code but keeps no fund | The form | The notice that no fund is kept, and no button | The notice | e2e |
 | TC-PAY-060-03 | A payment restores a fund to its custodian, posts Dr the fund and Cr the bank, and is voided by another person; the payee, the limit and a spent box are refused | A fund and its custodian as an employee | The calls | `201`, `200`, `422` | bank amount, the entry's lines, the fund's balance, codes | api |
 | TC-PAY-060-04 | On screen: the restoring payment's page (slice W2) | A fund of Q2,500.00 with nothing in its box; the treasurer | "Restituir" on the fund's page | What the fund lacks, and either the form or the notice that no employee is linked to the custodian | The amount, the form or the notice | e2e |
+
+#### Revision of T-TRE stage 2 (2026-12-19)
+
+A `SUELDO` advance (BR-PAY-053) is never named by this payment: it is paid by the one prepared by UC-PAY-071. The refusal is `422 PAY_ADVANCE_NOT_ALLOWED` with `params.reason` `KIND` (TC-PAY-071-05).

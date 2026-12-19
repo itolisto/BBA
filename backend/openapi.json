@@ -1193,7 +1193,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO" ],
+            "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO", "SUELDO" ],
             "type" : "string"
           },
           "number" : {
@@ -15813,6 +15813,15 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "confirmed" : {
+            "description" : "A salary advance's payment is a cheque, or a transfer whose bank reference is recorded; null for any other kind",
+            "type" : [ "boolean", "null" ]
+          },
+          "discountDate" : {
+            "description" : "A salary advance's discount date; null for any other kind",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
           "employee" : {
             "$ref" : "#/components/schemas/EmployeePaymentEmployee"
           },
@@ -15820,8 +15829,20 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "kind" : {
+            "description" : "`EMPLEADO`, or `SUELDO` for an extraordinary salary advance (BR-PAY-053)",
+            "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO", "SUELDO" ],
+            "type" : "string"
+          },
           "number" : {
             "type" : "string"
+          },
+          "payroll" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SalaryAdvancePayroll"
+            }, {
+              "type" : "null"
+            } ]
           },
           "purpose" : {
             "type" : "string"
@@ -15835,7 +15856,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "advanceDate", "amount", "balance", "branchId", "employee", "id", "number", "purpose", "status", "version" ],
+        "required" : [ "advanceDate", "amount", "balance", "branchId", "employee", "id", "kind", "number", "purpose", "status", "version" ],
         "type" : "object"
       },
       "EmployeeListResponse" : {
@@ -15881,15 +15902,36 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "confirmed" : {
+            "description" : "A salary advance's payment is a cheque, or a transfer whose bank reference is recorded; null for any other kind",
+            "type" : [ "boolean", "null" ]
+          },
+          "discountDate" : {
+            "description" : "A salary advance's discount date; null for any other kind",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
           },
+          "kind" : {
+            "description" : "`EMPLEADO`, or `SUELDO` for an extraordinary salary advance (BR-PAY-053)",
+            "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO", "SUELDO" ],
+            "type" : "string"
+          },
           "number" : {
             "type" : "string"
+          },
+          "payroll" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SalaryAdvancePayroll"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
-        "required" : [ "amount", "id", "number" ],
+        "required" : [ "amount", "id", "kind", "number" ],
         "type" : "object"
       },
       "EmployeePaymentEmployee" : {
@@ -27898,7 +27940,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO" ],
+            "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO", "SUELDO" ],
             "type" : "string"
           },
           "number" : {
@@ -34073,7 +34115,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO" ],
+            "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO", "SUELDO" ],
             "type" : "string"
           },
           "number" : {
@@ -34988,6 +35030,92 @@
           }
         },
         "required" : [ "amount", "bankAccountId", "cheques", "entryId", "id", "paymentDate", "recordedAt", "recordedBy", "status", "transferAmount" ],
+        "type" : "object"
+      },
+      "SalaryAdvanceEmployeesResponse" : {
+        "description" : "The employees who may receive a salary advance on a date (UC-PAY-073)",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EmployeePaymentEmployee"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "SalaryAdvancePayroll" : {
+        "description" : "Payroll's side of a salary advance (UC-PAY-061, UC-PAY-048, UC-PAY-068)",
+        "properties" : {
+          "decision" : {
+            "enum" : [ "DESCONTAR", "DIFERIR" ],
+            "type" : [ "string", "null" ]
+          },
+          "entryNumber" : {
+            "description" : "The entry that paid the net and settled the advance",
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "runNumber" : {
+            "description" : "`NOM-YYYY-NNNNNN`: the run that holds or settled it",
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "SIN_CONFIRMAR", "PENDIENTE", "EN_CORRIDA", "DESCONTADO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "status" ],
+        "type" : "object"
+      },
+      "SalaryAdvanceRequest" : {
+        "description" : "The body of UC-PAY-071: an extraordinary salary advance and its payment, prepared in one step (BR-PAY-053)",
+        "properties" : {
+          "advanceDate" : {
+            "description" : "Not after today; also the payment's date",
+            "format" : "date",
+            "type" : "string"
+          },
+          "amount" : {
+            "description" : "Cents, 1 to 1 000 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "discountDate" : {
+            "description" : "On or after `advanceDate`, at most a year later: the day payroll may recover it from",
+            "format" : "date",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "method" : {
+            "enum" : [ "CHEQUE", "ACH", "ELECTRONICO" ],
+            "type" : "string"
+          },
+          "purpose" : {
+            "description" : "Defaults to \"Anticipo extraordinario de sueldo\"",
+            "maxLength" : 500,
+            "type" : [ "string", "null" ]
+          },
+          "reference" : {
+            "description" : "The cheque number (required for a cheque) or the bank reference (optional for a transfer, UC-PAY-072)",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "advanceDate", "amount", "bankAccountId", "branchId", "discountDate", "employeeId", "method" ],
         "type" : "object"
       },
       "SalaryBookEmployee" : {
@@ -44445,7 +44573,7 @@
           "name" : "kind",
           "schema" : {
             "items" : {
-              "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO" ],
+              "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO", "SUELDO" ],
               "type" : "string"
             },
             "type" : "array"
@@ -55151,6 +55279,25 @@
               "type" : "string"
             },
             "type" : "array"
+          }
+        }, {
+          "description" : "`EMPLEADO` or `SUELDO` (T-TRE stage 2); none means both",
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO", "SUELDO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "`YYYY-MM`: the salary advances whose discount date is in the month",
+          "in" : "query",
+          "name" : "discountMonth",
+          "schema" : {
+            "pattern" : "^\\d{4}-\\d{2}$",
+            "type" : "string"
           }
         }, {
           "description" : "Advance date, inclusive",
@@ -68592,6 +68739,86 @@
         },
         "summary" : "UC-REP-026: IVA withheld from the company in a month",
         "tags" : [ "REP" ]
+      }
+    },
+    "/api/v1/salary-advances" : {
+      "post" : {
+        "operationId" : "prepareSalaryAdvance",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SalaryAdvanceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmployeePaymentResponse"
+                }
+              }
+            },
+            "description" : "The payment of the advance, waiting for its approval",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PAY-071: Prepare an extraordinary salary advance and its payment, for another person to approve",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/salary-advances/eligible-employees" : {
+      "get" : {
+        "operationId" : "listSalaryAdvanceEmployees",
+        "parameters" : [ {
+          "description" : "`YYYY-MM-DD`, not after today; default today",
+          "in" : "query",
+          "name" : "date",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SalaryAdvanceEmployeesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-073: The employees who may receive a salary advance on a date",
+        "tags" : [ "PAY" ]
       }
     },
     "/api/v1/sale-notes" : {
