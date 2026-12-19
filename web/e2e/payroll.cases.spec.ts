@@ -135,8 +135,8 @@ test.describe.serial('UC-PRL-074..080 Held cases and the lot', () => {
     await dialog.getByTestId('answer-note').locator('textarea').fill('El sueldo consta en el expediente y en el cambio de pago aprobado');
     await dialog.getByTestId('confirm-answer').click();
     await expect(contador.getByRole('dialog')).toHaveCount(0);
-    await expect(row).toHaveAttribute('data-stage', 'GERENCIA');
-    await expect(row.getByTestId('case-answer')).toHaveCount(0);
+    // The case moved to Gerencia, so it leaves the accountant's tray (the next test finds it in Gerencia's).
+    await expect(row).toHaveCount(0);
   });
 
   test('TC-PRL-078-08 TC-REP-004-21 Gerencia finds the answered case in "Por atender" and releases it into the lot', async () => {

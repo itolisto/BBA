@@ -460,12 +460,8 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
     await dialog.getByTestId('pay-reference').locator('input').fill(transferReference);
     await dialog.getByTestId('pay-cheque').locator('input').fill(chequeNumber);
 
-    // The employee's method changes while the dialog is open: it no longer matches what the run's submission recorded, so the lot is not
-    // paid (UC-PRL-026, `PRL_RECIPIENT_CHANGED`: the recipients are the snapshot of the send).
+    // The lot pays the recipients of the send's snapshot (BR-PRL-051): a change of the file's method after it does not move the lot.
     await setPaymentMethod(hr, assistantFileId, 'TRANSFERENCIA');
-    await dialog.getByTestId('save-pay').click();
-    await expect(dialog.getByTestId('pay-run-error')).toContainText('cambió desde que se envió la planilla');
-    await setPaymentMethod(hr, assistantFileId, 'CHEQUE');
     await dialog.getByTestId('save-pay').click();
     await expect(treasury.getByRole('dialog')).toHaveCount(0);
 
