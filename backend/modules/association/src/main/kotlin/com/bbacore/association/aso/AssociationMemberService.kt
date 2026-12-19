@@ -392,12 +392,7 @@ internal class AssociationMemberService(
         if (halfUpBps(v.baseSalary, v.ordinaryBps) + extra + v.otherAmount > v.baseSalary) refuse("TOTAL_OVER_SALARY")
     }
 
-    private fun extraAmount(v: InstructionValues): Long =
-        when (v.extraMode) {
-            "PORCENTAJE" -> halfUpBps(v.baseSalary, checkNotNull(v.extraBps))
-            "MONTO_FIJO" -> checkNotNull(v.extraAmount)
-            else -> 0
-        }
+    private fun extraAmount(v: InstructionValues): Long = extraAmountOf(v.extraMode, v.baseSalary, v.extraBps, v.extraAmount)
 
     private fun insertInstruction(
         newId: UUID,
@@ -492,12 +487,7 @@ internal class AssociationMemberService(
         val extraAmount = rs.getObject("extra_amount") as Long?
         val other = rs.getLong("other_amount")
         val ordinary = halfUpBps(base, ordinaryBps)
-        val extraordinary =
-            when (mode) {
-                "PORCENTAJE" -> halfUpBps(base, checkNotNull(extraBps))
-                "MONTO_FIJO" -> checkNotNull(extraAmount)
-                else -> 0L
-            }
+        val extraordinary = extraAmountOf(mode, base, extraBps, extraAmount)
         return InstructionResponse(
             id = rs.getObject("id", UUID::class.java),
             effectiveMonth = rs.getString("effective_month"),
