@@ -217,7 +217,8 @@ internal class PayrollHeldCaseService(
         val now = clock.instant().toSqlTimestamp()
         jdbc
             .sql(
-                "INSERT INTO payroll_held_case (id, tenant_id, run_id, payroll_employee_id, stage, note, marked_by, marked_at, created_at, " +
+                "INSERT INTO payroll_held_case (id, tenant_id, run_id, payroll_employee_id, stage, note, marked_by, " +
+                    "marked_at, created_at, " +
                     "updated_at, updated_by, version) VALUES (:id, :tenant, :run, :file, 'MARCADA', :note, :user, :now, :now, :now, :user, 1)",
             ).param("id", id)
             .param("tenant", TenantContext.require())
@@ -261,7 +262,11 @@ internal class PayrollHeldCaseService(
         val located = store.byId(id, lock = false)?.takeUnless { it.removed } ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         val (run, _) = runs.lockRun(located.runId)
         val case = checkNotNull(store.byId(id, lock = true))
-        if (case.removed || case.stage != CaseStage.MARCADA) throw ApiException(PrlErrorCode.PRL_CASE_STATUS_INVALID, mapOf("stage" to case.stage.name))
+        if (case.removed ||
+            case.stage != CaseStage.MARCADA
+        ) {
+            throw ApiException(PrlErrorCode.PRL_CASE_STATUS_INVALID, mapOf("stage" to case.stage.name))
+        }
         if (run.status != RunStatus.VALIDADA) throw runs.statusInvalid(run)
         versionCheck(case, expectedVersion)
         requireMayApprove(run, session.userId)
@@ -297,12 +302,25 @@ internal class PayrollHeldCaseService(
         session: CurrentSession,
     ): HeldCaseResponse {
         val (run, period, case) = lockCase(id)
-        if (case.stage != CaseStage.CONTABILIDAD) throw ApiException(PrlErrorCode.PRL_CASE_STATUS_INVALID, mapOf("stage" to case.stage.name))
+        if (case.stage !=
+            CaseStage.CONTABILIDAD
+        ) {
+            throw ApiException(PrlErrorCode.PRL_CASE_STATUS_INVALID, mapOf("stage" to case.stage.name))
+        }
         if (run.status != RunStatus.APROBADA) throw runs.statusInvalid(run)
         versionCheck(case, expectedVersion)
         val makers = lots.makersOf(run.id)
-        if (session.userId == case.sentBy) throw ApiException(PrlErrorCode.PRL_MAKER_NOT_INDEPENDENT, mapOf("role" to "ANSWERER", "source" to "SENDER"))
-        makers[session.userId]?.let { throw ApiException(PrlErrorCode.PRL_MAKER_NOT_INDEPENDENT, mapOf("role" to "ANSWERER", "source" to it)) }
+        if (session.userId ==
+            case.sentBy
+        ) {
+            throw ApiException(PrlErrorCode.PRL_MAKER_NOT_INDEPENDENT, mapOf("role" to "ANSWERER", "source" to "SENDER"))
+        }
+        makers[session.userId]?.let {
+            throw ApiException(
+                PrlErrorCode.PRL_MAKER_NOT_INDEPENDENT,
+                mapOf("role" to "ANSWERER", "source" to it),
+            )
+        }
         val lines = outcomeLines(run, period, case, request.outcome)
         val net = netOf(lines)
         jdbc
@@ -410,7 +428,11 @@ internal class PayrollHeldCaseService(
         user: UUID,
         role: String,
     ) {
-        lots.makersOf(run.id)[user]?.let { throw ApiException(PrlErrorCode.PRL_MAKER_NOT_INDEPENDENT, mapOf("role" to role, "source" to it)) }
+        lots
+            .makersOf(
+                run.id,
+            )[user]
+            ?.let { throw ApiException(PrlErrorCode.PRL_MAKER_NOT_INDEPENDENT, mapOf("role" to role, "source" to it)) }
         if (user == run.reviewedBy || user == case.markedBy) throw segregationOfDuties(StepKind.APPROVE, RoundRole.EDITOR)
         if (user == case.answeredBy) throw segregationOfDuties(StepKind.APPROVE, RoundRole.SUBMITTER)
     }
@@ -423,7 +445,9 @@ internal class PayrollHeldCaseService(
         val net = lots.netsOf(run.id).firstOrNull { it.fileId == case.fileId } ?: return true
         val partner = employees.lockAll(listOf(net.partnerId))[net.partnerId]
         if (snapshot.method == PaymentMethod.CHEQUE) return false
-        return partner?.bankVerified != true || partner.bankName != snapshot.bankName || partner.bankAccountType != snapshot.accountType ||
+        return partner?.bankVerified != true ||
+            partner.bankName != snapshot.bankName ||
+            partner.bankAccountType != snapshot.accountType ||
             partner.bankAccountNumber != snapshot.accountNumber
     }
 
@@ -459,7 +483,16 @@ internal class PayrollHeldCaseService(
         session: CurrentSession,
     ): UUID {
         val snapshot = checkNotNull(lots.recipients(run.id).firstOrNull { it.fileId == case.fileId }) { "a held employee is a recipient" }
-        val line = PayrollLotService.Instruction(case.fileId, case.code, snapshot.method, snapshot.bankName, snapshot.accountType, snapshot.accountNumber, finalNet)
+        val line =
+            PayrollLotService.Instruction(
+                case.fileId,
+                case.code,
+                snapshot.method,
+                snapshot.bankName,
+                snapshot.accountType,
+                snapshot.accountNumber,
+                finalNet,
+            )
         val spec = PayrollLotService.Spec(line, "CASE", case.id)
         val all = lots.lotsOf(run.id)
         val open = all.firstOrNull { it.status == LotStatus.POR_PAGAR }
@@ -477,7 +510,8 @@ internal class PayrollHeldCaseService(
             jdbc
                 .sql(
                     "INSERT INTO payroll_lot_line (tenant_id, lot_id, payroll_employee_id, source, held_case_id, method, bank_name, " +
-                        "account_type, account_number, net, created_at, created_by) VALUES (:tenant, :lot, :file, 'CASE', :case, :method, " +
+                        "account_type, account_number, net, created_at, created_by) VALUES (:tenant, :lot, :file, 'CASE', " +
+                        ":case, :method, " +
                         ":bank, :type, :account, :net, :now, :user)",
                 ).param("tenant", TenantContext.require())
                 .param("lot", open.id)
@@ -516,8 +550,10 @@ internal class PayrollHeldCaseService(
         val now = clock.instant().toSqlTimestamp()
         jdbc
             .sql(
-                "UPDATE payroll_held_case SET stage = 'CONTABILIDAD', ask_note = :note, asked_by = :user, asked_at = :now, outcome = NULL, " +
-                    "answer_note = NULL, answered_by = NULL, answered_at = NULL, updated_at = :now, updated_by = :user, version = version + 1 " +
+                "UPDATE payroll_held_case SET stage = 'CONTABILIDAD', ask_note = :note, asked_by = :user, asked_at = " +
+                    ":now, outcome = NULL, " +
+                    "answer_note = NULL, answered_by = NULL, answered_at = NULL, updated_at = :now, updated_by = :user, " +
+                    "version = version + 1 " +
                     "WHERE tenant_id = :tenant AND id = :id",
             ).param("note", request.note)
             .param("user", session.userId)
@@ -565,7 +601,8 @@ internal class PayrollHeldCaseService(
         val previous =
             jdbc
                 .sql(
-                    "SELECT monthly_salary FROM payroll_salary WHERE tenant_id = :tenant AND payroll_employee_id = :file AND kind <> 'CASO' " +
+                    "SELECT monthly_salary FROM payroll_salary WHERE tenant_id = :tenant AND payroll_employee_id = :file " +
+                        "AND kind <> 'CASO' " +
                         "AND valid_from < :from ORDER BY valid_from DESC LIMIT 1",
                 ).param("tenant", TenantContext.require())
                 .param("file", fileId)
@@ -599,7 +636,13 @@ internal class PayrollHeldCaseService(
             CaseOutcome.SUELDO_ANTERIOR -> {
                 val change =
                     periodChange(case.fileId, period)
-                        ?: throw ApiException(PrlErrorCode.PRL_CASE_OUTCOME_INVALID, mapOf("outcome" to outcome.name, "reason" to "NO_SALARY_CHANGE"))
+                        ?: throw ApiException(
+                            PrlErrorCode.PRL_CASE_OUTCOME_INVALID,
+                            mapOf(
+                                "outcome" to outcome.name,
+                                "reason" to "NO_SALARY_CHANGE",
+                            ),
+                        )
                 computation.ordinary(period, run.frequency, run.id, run.advanceRunId, case.fileId, change.previous).lines
             }
         }
@@ -610,7 +653,8 @@ internal class PayrollHeldCaseService(
     ): List<RunLineRow> =
         jdbc
             .sql(
-                "SELECT concept, quantity, amount, branch_id, cost_centre_id, business_line_id, project_id, adjust_reason, salary_changed " +
+                "SELECT concept, quantity, amount, branch_id, cost_centre_id, business_line_id, project_id, " +
+                    "adjust_reason, salary_changed " +
                     "FROM payroll_run_line WHERE tenant_id = :tenant AND run_id = :run AND payroll_employee_id = :file ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("run", runId)
@@ -651,8 +695,10 @@ internal class PayrollHeldCaseService(
         lines.forEachIndexed { index, line ->
             jdbc
                 .sql(
-                    "INSERT INTO payroll_held_case_line (tenant_id, held_case_id, line_no, payroll_employee_id, concept, quantity, amount, " +
-                        "branch_id, cost_centre_id, business_line_id, project_id, adjust_reason, salary_changed) VALUES (:tenant, :case, :no, " +
+                    "INSERT INTO payroll_held_case_line (tenant_id, held_case_id, line_no, payroll_employee_id, concept, " +
+                        "quantity, amount, " +
+                        "branch_id, cost_centre_id, business_line_id, project_id, adjust_reason, salary_changed) VALUES " +
+                        "(:tenant, :case, :no, " +
                         ":file, :concept, :quantity, :amount, :branch, :cc, :bl, :project, :reason, :changed)",
                 ).param("tenant", TenantContext.require())
                 .param("case", caseId)
@@ -786,10 +832,12 @@ internal class PayrollHeldCaseService(
             jdbc
                 .sql(
                     "SELECT c.id, c.run_id, c.payroll_employee_id, f.employee_code, f.employee_id AS partner_id, c.stage, c.note, " +
-                        "c.marked_by, c.marked_at, c.removed_by, c.round_id, c.sent_by, c.sent_at, c.outcome, c.answer_note, c.answered_by, " +
+                        "c.marked_by, c.marked_at, c.removed_by, c.round_id, c.sent_by, c.sent_at, c.outcome, c.answer_note, " +
+                        "c.answered_by, " +
                         "c.answered_at, c.ask_note, c.released_by, c.released_at, c.final_net, c.version, r.number AS run_number, " +
                         "r.kind AS run_kind, r.status AS run_status, p.period_month, p.kind AS period_kind, " +
-                        "(SELECT sum(CASE WHEN l.concept = ANY(:gross) THEN l.amount WHEN l.concept = ANY(:deductions) THEN -l.amount ELSE 0 END) " +
+                        "(SELECT sum(CASE WHEN l.concept = ANY(:gross) THEN l.amount WHEN l.concept = ANY(:deductions) THEN " +
+                        "-l.amount ELSE 0 END) " +
                         "FROM payroll_held_case_line l WHERE l.tenant_id = c.tenant_id AND l.held_case_id = c.id) AS proposed, " +
                         "t.id AS lot_id, t.number AS lot_number FROM payroll_held_case c " +
                         "JOIN payroll_employee f ON f.tenant_id = c.tenant_id AND f.id = c.payroll_employee_id " +
@@ -809,7 +857,9 @@ internal class PayrollHeldCaseService(
                         rs.getString("run_number"),
                         RunKind.valueOf(rs.getString("run_kind")),
                         RunStatus.valueOf(rs.getString("run_status")),
-                        java.time.YearMonth.from(rs.getObject("period_month", LocalDate::class.java)).toString(),
+                        java.time.YearMonth
+                            .from(rs.getObject("period_month", LocalDate::class.java))
+                            .toString(),
                         PayrollPeriodKind.valueOf(rs.getString("period_kind")),
                         rs.getObject("partner_id", UUID::class.java),
                         rs.getLong("proposed").takeUnless { rs.wasNull() },

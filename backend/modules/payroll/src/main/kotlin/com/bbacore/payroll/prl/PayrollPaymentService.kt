@@ -322,9 +322,15 @@ internal class PayrollPaymentService(
     ): PayslipsResponse {
         val run = runs.read(id, lock = false) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         // BR-PRL-051: the payslips of a lot are the lot's employees', once it is paid; those of a whole run, once it is closed or paid.
-        val lot = lotId?.let { lots.lot(it, lock = false)?.takeIf { l -> l.runId == run.id } ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND) }
+        val lot =
+            lotId?.let {
+                lots.lot(it, lock = false)?.takeIf { l -> l.runId == run.id }
+                    ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+            }
         if (lot != null) {
-            if (lot.status != LotStatus.PAGADO) throw ApiException(PrlErrorCode.PRL_LOT_STATUS_INVALID, mapOf("status" to lot.status.name)) // E2
+            if (lot.status != LotStatus.PAGADO) {
+                throw ApiException(PrlErrorCode.PRL_LOT_STATUS_INVALID, mapOf("status" to lot.status.name)) // E2
+            }
         } else if (run.status != RunStatus.CERRADA && run.status != RunStatus.PAGADA) {
             throw runs.statusInvalid(run) // E2
         }
@@ -394,7 +400,12 @@ internal class PayrollPaymentService(
         // settlement `FOR SHARE`, after the lock order of P1 (period, run, entry, payment): a settlement takes the period, then this advance, then
         // its own rows, never the reverse. The database's guard on the run refuses it too, but its text would reach the client as an internal error.
         val back = if (advance) RunStatus.APROBADA else RunStatus.CERRADA
-        if (advance) runs.liveSettlementOf(run.id)?.let { throw ApiException(PrlErrorCode.PRL_ADVANCE_SETTLED, mapOf("run" to it.toString())) }
+        if (advance) {
+            runs
+                .liveSettlementOf(
+                    run.id,
+                )?.let { throw ApiException(PrlErrorCode.PRL_ADVANCE_SETTLED, mapOf("run" to it.toString())) }
+        }
         runs.update(run, "status = '${back.name}'", emptyMap(), session)
         audit.write(
             AuditEvent(

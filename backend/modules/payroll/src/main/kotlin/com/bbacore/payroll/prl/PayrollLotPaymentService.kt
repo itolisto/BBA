@@ -129,7 +129,9 @@ internal class PayrollLotPaymentService(
             transferLines
                 .filter { line ->
                     val employee = locked[line.partnerId]
-                    employee?.bankVerified != true || employee.bankName != line.bankName || employee.bankAccountType != line.accountType ||
+                    employee?.bankVerified != true ||
+                        employee.bankName != line.bankName ||
+                        employee.bankAccountType != line.accountType ||
                         employee.bankAccountNumber != line.accountNumber
                 }.map { it.code }
         if (moved.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_RECIPIENT_CHANGED, mapOf("employees" to moved.take(MAX_LISTED)))
@@ -165,7 +167,12 @@ internal class PayrollLotPaymentService(
         val bankLines =
             listOfNotNull(
                 reference?.let {
-                    PostingLine(accountId = bank.ledgerAccountId, debit = 0, credit = transferTotal, description = "${bank.name} · $it".take(MAX_CONCEPT))
+                    PostingLine(
+                        accountId = bank.ledgerAccountId,
+                        debit = 0,
+                        credit = transferTotal,
+                        description = "${bank.name} · $it".take(MAX_CONCEPT),
+                    )
                 },
             ) +
                 chequeFor.map {
@@ -223,7 +230,8 @@ internal class PayrollLotPaymentService(
         jdbc
             .sql(
                 "INSERT INTO payroll_payment (id, tenant_id, run_id, lot_id, bank_account_id, payment_date, amount, transfer_amount, " +
-                    "transfer_reference, status, entry_id, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :run, :lot, " +
+                    "transfer_reference, status, entry_id, created_at, created_by, updated_at, updated_by) VALUES (:id, " +
+                    ":tenant, :run, :lot, " +
                     ":bank, :date, :amount, :transfer, :reference, 'PAGADO', :entry, :now, :user, :now, :user)",
             ).param("id", paymentId)
             .param("tenant", TenantContext.require())
@@ -257,7 +265,8 @@ internal class PayrollLotPaymentService(
         if (run.bankAccountId == null) runs.update(run, "bank_account_id = :bank", mapOf("bank" to bank.id), session)
         jdbc
             .sql(
-                "UPDATE payroll_lot SET status = 'PAGADO', bank_account_id = :bank, updated_at = :now, updated_by = :user, version = version + 1 " +
+                "UPDATE payroll_lot SET status = 'PAGADO', bank_account_id = :bank, updated_at = :now, updated_by = " +
+                    ":user, version = version + 1 " +
                     "WHERE tenant_id = :tenant AND id = :id AND status = 'POR_PAGAR'",
             ).param("bank", bank.id)
             .param("now", now)
@@ -308,7 +317,12 @@ internal class PayrollLotPaymentService(
         val full = PayrollRunEntry.build(lots.sumsOf(lot.id, provisions = false), run.kind)
         lots.checkSize(full.size)
         PayrollRunEntry.checkPairs(full)
-        check(full.filter { it.role == SALARIES_PAYABLE }.sumOf { it.credit - it.debit } == lot.amount) { "the lot's net on SALARIES_PAYABLE is its amount" }
+        check(
+            full
+                .filter {
+                    it.role == SALARIES_PAYABLE
+                }.sumOf { it.credit - it.debit } == lot.amount,
+        ) { "the lot's net on SALARIES_PAYABLE is its amount" }
         return full.filterNot { it.role == SALARIES_PAYABLE }
     }
 
@@ -367,7 +381,12 @@ internal class PayrollLotPaymentService(
         payable: List<PayrollLotService.LotLine>,
     ): ApiException {
         val codes = payable.associate { it.fileId to it.code }
-        return ApiException(PrlErrorCode.PRL_CHEQUES_MISMATCH, mapOf("employees" to ids.map { codes[it] ?: it.toString() }.sorted().take(MAX_LISTED)))
+        return ApiException(
+            PrlErrorCode.PRL_CHEQUES_MISMATCH,
+            mapOf(
+                "employees" to ids.map { codes[it] ?: it.toString() }.sorted().take(MAX_LISTED),
+            ),
+        )
     }
 
     /** The role the payer held on the run, if any (BR-PRL-040): preparer, reviewer, approver, maker or a case's answerer or releaser. */
@@ -399,7 +418,9 @@ internal class PayrollLotPaymentService(
     ): Csv {
         val run = runs.read(id, lock = false) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         val lot = lots.lot(lotId, lock = false)?.takeIf { it.runId == run.id } ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
-        if (lot.status != LotStatus.PAGADO) throw ApiException(PrlErrorCode.PRL_LOT_STATUS_INVALID, mapOf("status" to lot.status.name)) // E2
+        if (lot.status != LotStatus.PAGADO) {
+            throw ApiException(PrlErrorCode.PRL_LOT_STATUS_INVALID, mapOf("status" to lot.status.name)) // E2
+        }
         val payment = livePayment(lot.id) ?: throw ApiException(PrlErrorCode.PRL_LOT_STATUS_INVALID, mapOf("status" to lot.status.name))
         val lines = lots.linesOf(lot.id).filter { it.net > 0 && it.method == PaymentMethod.TRANSFERENCIA }
         val names = employees.byIds(lines.map { it.partnerId })
@@ -432,7 +453,11 @@ internal class PayrollLotPaymentService(
         val (run, _) = runs.lockRun(id)
         val lot = lots.lot(lotId, lock = true)?.takeIf { it.runId == run.id } ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         val payment = livePayment(lot.id)
-        if (lot.status != LotStatus.PAGADO || payment == null) throw ApiException(PrlErrorCode.PRL_LOT_STATUS_INVALID, mapOf("status" to lot.status.name))
+        if (lot.status != LotStatus.PAGADO ||
+            payment == null
+        ) {
+            throw ApiException(PrlErrorCode.PRL_LOT_STATUS_INVALID, mapOf("status" to lot.status.name))
+        }
         if (run.status != RunStatus.APROBADA && run.status != RunStatus.PAGADA) throw runs.statusInvalid(run)
         refuseVoidByAuthor(DocumentType.PAYROLL_PAYMENT, payment.recordedBy, session.userId) // E2, BR-APR-007: the recorder
         runs.versionCheck(run, expectedVersion)
@@ -476,7 +501,12 @@ internal class PayrollLotPaymentService(
             .update()
         benefitReads.release(run, netted, session.userId)
         // BR-PRL-021, UC-PRL-029 E4: an advance's payment is not voided while a live settlement of the month nets it.
-        if (advance) runs.liveSettlementOf(run.id)?.let { throw ApiException(PrlErrorCode.PRL_ADVANCE_SETTLED, mapOf("run" to it.toString())) }
+        if (advance) {
+            runs
+                .liveSettlementOf(
+                    run.id,
+                )?.let { throw ApiException(PrlErrorCode.PRL_ADVANCE_SETTLED, mapOf("run" to it.toString())) }
+        }
         var current = run
         if (run.status == RunStatus.PAGADA) {
             runs.update(run, "status = 'APROBADA'", emptyMap(), session)
@@ -491,7 +521,14 @@ internal class PayrollLotPaymentService(
                 entityType = ENTITY,
                 entityId = payment.id,
                 before = mapOf("run" to run.number, "lot" to lot.number, "status" to run.status.name),
-                after = mapOf("run" to run.number, "lot" to lot.number, "status" to LotStatus.POR_PAGAR.name, "reason" to reason, "amount" to lot.amount),
+                after =
+                    mapOf(
+                        "run" to run.number,
+                        "lot" to lot.number,
+                        "status" to LotStatus.POR_PAGAR.name,
+                        "reason" to reason,
+                        "amount" to lot.amount,
+                    ),
                 severity = AuditSeverity.WARNING,
             ),
         )

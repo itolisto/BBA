@@ -155,7 +155,11 @@ internal class PayrollBatchService(
             entryNumber = row.entryNumber,
             plEntryNumber = row.plEntryNumber,
             provisionEntryNumber = row.provisionEntryNumber,
-            heldCases = row.caseCodes?.split(',')?.filter { it.isNotEmpty() }.orEmpty(),
+            heldCases =
+                row.caseCodes
+                    ?.split(',')
+                    ?.filter { it.isNotEmpty() }
+                    .orEmpty(),
         )
     }
 
@@ -242,6 +246,7 @@ internal class PayrollBatchService(
         /** What the filter `status` accepts: a lot (or a run built before lots) waiting for its payment, or paid. */
         val FILTER_STATUSES = BatchStatus.entries.map { it.name }
         private const val CHEQUE = "CHEQUE"
+
         /**
          * The rows: every lot to pay or paid with an amount above 0 (a dropped lot and a zero lot are not listed), and a run built before
          * lots (no lot at all) that is closed with a net, paid, or an approved advance (BR-PRL-051, UC-PRL-050).
@@ -264,11 +269,13 @@ internal class PayrollBatchService(
                 "AND t.run_id = r.id) AND (r.status IN ('CERRADA', 'PAGADA') OR (r.status = 'APROBADA' AND r.kind = 'ANTICIPO'))) "
         private const val SELECT =
             "SELECT b.run_id, b.lot_id, b.lot_number, b.status, b.run_number, b.kind, b.period_end, b.start_date, b.net, b.pl_number, " +
-                "b.sort_id, b.case_codes, y.id AS payment_id, y.bank_account_id, y.payment_date, coalesce(y.amount, 0) AS payment_amount, " +
+                "b.sort_id, b.case_codes, y.id AS payment_id, y.bank_account_id, y.payment_date, coalesce(y.amount, " +
+                "0) AS payment_amount, " +
                 "y.transfer_amount, y.transfer_reference, ye.number AS payment_entry_number, " +
                 "(SELECT pe.number FROM journal_entry pe WHERE pe.tenant_id = :tenant AND pe.document_type = 'PAYROLL_LOT' " +
                 "AND pe.document_id = b.lot_id AND pe.status = 'POSTED' ORDER BY pe.id LIMIT 1) AS provision_number FROM b " +
-                "LEFT JOIN payroll_payment y ON y.tenant_id = :tenant AND y.status = 'PAGADO' AND ((b.lot_id IS NOT NULL AND y.lot_id = b.lot_id) " +
+                "LEFT JOIN payroll_payment y ON y.tenant_id = :tenant AND y.status = 'PAGADO' AND ((b.lot_id IS NOT " +
+                "NULL AND y.lot_id = b.lot_id) " +
                 "OR (b.lot_id IS NULL AND y.run_id = b.run_id AND y.lot_id IS NULL)) " +
                 "LEFT JOIN journal_entry ye ON ye.tenant_id = :tenant AND ye.id = y.entry_id"
     }

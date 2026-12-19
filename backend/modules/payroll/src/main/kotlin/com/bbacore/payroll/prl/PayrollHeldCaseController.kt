@@ -170,7 +170,10 @@ internal class PayrollHeldCaseController(
 
     @RequiresPermission(PrlPermissions.APPROVE)
     @PostMapping("/held-cases/{id}/ask")
-    @Operation(operationId = "askPayrollHeldCase", summary = "UC-PRL-079: Gerencia sends an answered case back to the accountant with a question")
+    @Operation(
+        operationId = "askPayrollHeldCase",
+        summary = "UC-PRL-079: Gerencia sends an answered case back to the accountant with a question",
+    )
     @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = HeldCaseAskRequest::class))])
     fun ask(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
@@ -191,7 +194,10 @@ internal class PayrollHeldCaseController(
 
     @AuthenticatedOnly
     @GetMapping("/held-cases")
-    @Operation(operationId = "listPayrollHeldCases", summary = "UC-PRL-080: List the held cases (payroll.read, payroll.review or payroll.approve)")
+    @Operation(
+        operationId = "listPayrollHeldCases",
+        summary = "UC-PRL-080: List the held cases (payroll.read, payroll.review or payroll.approve)",
+    )
     @Parameter(
         name = PayrollHeldCaseService.STAGE,
         `in` = ParameterIn.QUERY,
@@ -230,10 +236,12 @@ internal class PayrollHeldCaseController(
     private fun note(fields: JsonBody): String? =
         fields.string(NOTE, required = true, minLength = MIN_NOTE, maxLength = MAX_NOTE, trim = true, singleLine = true).also { text ->
             // "no" and its like say nothing: a note must explain (UC-PRL-075 E3).
-            if (text != null && text.lowercase() in EMPTY_NOTES) throw ApiException(
-                GenericErrorCode.VALIDATION_FAILED,
-                fieldErrors = listOf(FieldError(NOTE, FieldErrorCode.INVALID_FORMAT)),
-            )
+            if (text != null && text.lowercase() in EMPTY_NOTES) {
+                throw ApiException(
+                    GenericErrorCode.VALIDATION_FAILED,
+                    fieldErrors = listOf(FieldError(NOTE, FieldErrorCode.INVALID_FORMAT)),
+                )
+            }
         }
 
     private fun answer(case: HeldCaseResponse): ResponseEntity<HeldCaseResponse> =

@@ -101,7 +101,8 @@ internal class PayrollLotService(
     internal fun netsOf(runId: UUID): List<Net> =
         jdbc
             .sql(
-                "SELECT f.id AS file_id, f.employee_id, f.employee_code, f.payment_method, sum(CASE WHEN l.concept = ANY(:gross) THEN l.amount " +
+                "SELECT f.id AS file_id, f.employee_id, f.employee_code, f.payment_method, sum(CASE WHEN l.concept = " +
+                    "ANY(:gross) THEN l.amount " +
                     "WHEN l.concept = ANY(:deductions) THEN -l.amount ELSE 0 END) AS net " +
                     "FROM payroll_run_line l JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id " +
                     "WHERE l.tenant_id = :tenant AND l.run_id = :run GROUP BY f.id, f.employee_id, f.employee_code, f.payment_method " +
@@ -132,7 +133,15 @@ internal class PayrollLotService(
         val transfer = advance || net.fileMethod == PaymentMethod.TRANSFERENCIA
         val details = partner?.bankName != null && partner.bankAccountType != null && partner.bankAccountNumber != null
         return if (transfer && details) {
-            Instruction(net.fileId, net.code, PaymentMethod.TRANSFERENCIA, partner?.bankName, partner?.bankAccountType, partner?.bankAccountNumber, net.net)
+            Instruction(
+                net.fileId,
+                net.code,
+                PaymentMethod.TRANSFERENCIA,
+                partner?.bankName,
+                partner?.bankAccountType,
+                partner?.bankAccountNumber,
+                net.net,
+            )
         } else {
             Instruction(net.fileId, net.code, PaymentMethod.CHEQUE, null, null, null, net.net)
         }
@@ -161,7 +170,12 @@ internal class PayrollLotService(
         val nets = netsOf(run.id)
         val partners = employees.lockAll(nets.map { it.partnerId })
         val unverified = nets.filter { mustBeVerified(it, partners[it.partnerId], advance) }.map { it.code }
-        if (unverified.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_BANK_NOT_VERIFIED, mapOf("employees" to unverified.take(MAX_LISTED)))
+        if (unverified.isNotEmpty()) {
+            throw ApiException(
+                PrlErrorCode.PRL_BANK_NOT_VERIFIED,
+                mapOf("employees" to unverified.take(MAX_LISTED)),
+            )
+        }
         val now = clock.instant().toSqlTimestamp()
         nets.forEach { net ->
             val row = desired(net, partners[net.partnerId], advance)
@@ -218,8 +232,12 @@ internal class PayrollLotService(
             .filter { net ->
                 val was = stored.getValue(net.fileId)
                 val now = desired(net, partners[net.partnerId], advance)
-                was.method != now.method || was.bankName != now.bankName || was.accountType != now.accountType ||
-                    was.accountNumber != now.accountNumber || was.net != net.net || mustBeVerified(net, partners[net.partnerId], advance)
+                was.method != now.method ||
+                    was.bankName != now.bankName ||
+                    was.accountType != now.accountType ||
+                    was.accountNumber != now.accountNumber ||
+                    was.net != net.net ||
+                    mustBeVerified(net, partners[net.partnerId], advance)
             }.map { it.code }
     }
 
@@ -249,7 +267,8 @@ internal class PayrollLotService(
         found.forEach { (user, source) ->
             jdbc
                 .sql(
-                    "INSERT INTO payroll_run_maker (tenant_id, run_id, user_id, source, created_at) VALUES (:tenant, :run, :user, :source, :now) " +
+                    "INSERT INTO payroll_run_maker (tenant_id, run_id, user_id, source, created_at) VALUES (:tenant, " +
+                        ":run, :user, :source, :now) " +
                         "ON CONFLICT DO NOTHING",
                 ).param("tenant", TenantContext.require())
                 .param("run", run.id)
@@ -387,7 +406,8 @@ internal class PayrollLotService(
             jdbc
                 .sql(
                     "INSERT INTO payroll_lot_line (tenant_id, lot_id, payroll_employee_id, source, held_case_id, method, bank_name, " +
-                        "account_type, account_number, net, created_at, created_by) VALUES (:tenant, :lot, :file, :source, :case, :method, " +
+                        "account_type, account_number, net, created_at, created_by) VALUES (:tenant, :lot, :file, :source, " +
+                        ":case, :method, " +
                         ":bank, :type, :account, :net, :now, :user)",
                 ).param("tenant", TenantContext.require())
                 .param("lot", id)
@@ -597,7 +617,11 @@ internal class PayrollLotService(
                     arrayOf(
                         rs.getString("number"),
                         rs.getString("kind"),
-                        rs.getObject("period_month", java.time.LocalDate::class.java).let { java.time.YearMonth.from(it).toString() },
+                        rs.getObject("period_month", java.time.LocalDate::class.java).let {
+                            java.time.YearMonth
+                                .from(it)
+                                .toString()
+                        },
                         rs.getString("period_kind"),
                     )
                 }.single()

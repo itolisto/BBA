@@ -1069,7 +1069,12 @@ internal class PayrollRunService(
         val run = fresh(runId)
         if (run.status != RunStatus.APROBADA) return
         val all = lots.lotsOf(runId)
-        if (all.none { it.status == LotStatus.PAGADO } || all.any { it.status == LotStatus.POR_PAGAR } || heldCases.openCount(runId) > 0) return
+        if (all.none { it.status == LotStatus.PAGADO } ||
+            all.any { it.status == LotStatus.POR_PAGAR } ||
+            heldCases.openCount(runId) > 0
+        ) {
+            return
+        }
         update(run, "status = 'PAGADA'", emptyMap(), session)
     }
 
@@ -1204,9 +1209,24 @@ internal class PayrollRunService(
         if (user == run.approvedBy) throw segregationOfDuties(StepKind.APPROVE, RoundRole.SUBMITTER)
         if (user == run.reviewedBy) throw segregationOfDuties(StepKind.APPROVE, RoundRole.VALIDATOR)
         if (user == run.preparedBy || user == run.submittedBy) throw segregationOfDuties(StepKind.APPROVE, RoundRole.EDITOR)
-        lots.makersOf(run.id)[user]?.let { throw ApiException(PrlErrorCode.PRL_MAKER_NOT_INDEPENDENT, mapOf("role" to "RETURNER", "source" to it)) }
+        lots.makersOf(run.id)[user]?.let {
+            throw ApiException(
+                PrlErrorCode.PRL_MAKER_NOT_INDEPENDENT,
+                mapOf(
+                    "role" to "RETURNER",
+                    "source" to it,
+                ),
+            )
+        }
         val all = lots.lotsOf(run.id)
-        if (all.any { it.status == LotStatus.PAGADO }) throw ApiException(PrlErrorCode.PRL_LOT_STATUS_INVALID, mapOf("status" to LotStatus.PAGADO.name))
+        if (all.any { it.status == LotStatus.PAGADO }) {
+            throw ApiException(
+                PrlErrorCode.PRL_LOT_STATUS_INVALID,
+                mapOf(
+                    "status" to LotStatus.PAGADO.name,
+                ),
+            )
+        }
         if (heldCases.liveOf(run.id).isNotEmpty()) throw ApiException(PrlErrorCode.PRL_CASES_OPEN)
         dropLots(run, user)
         update(
@@ -1356,7 +1376,6 @@ internal class PayrollRunService(
             .query(UUID::class.java)
             .optional()
             .orElse(null)
-
 
     /** The period `FOR NO KEY UPDATE`, then the run (the lock order, the migration's header); 404 when the run is not the company's. */
     internal fun lockRun(id: UUID): Pair<Run, PayrollPeriodService.Stored> {
