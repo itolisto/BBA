@@ -276,6 +276,8 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 |---|---|---|---|---|
 | UC-PAY-008 | Prepare a supplier payment | `POST /api/v1/supplier-payments` | `payment.prepare` | BR-PAY-006, BR-PAY-013, BR-PAY-014, BR-PAY-015, BR-PAY-016, BR-PAY-017, BR-APR-001, BR-APR-005, BR-SUP-003, BR-TRE-002, BR-NUM-002, BR-PAY-045 |
 | UC-PAY-020 | Prepare a payment to SAT: a month's withholdings, or since slice 14h another tax | `POST /api/v1/sat-payments` | `payment.prepare` | BR-PAY-027, BR-PAY-030, BR-PAY-005, BR-APR-001, BR-NUM-002; A1, another tax (`IMPUESTO`), built with slice 14h, 2026-12-11 (TC-PAY-020-06, TC-PAY-020-07, `SatTaxPaymentApiTest`) |
+| UC-PAY-071 | Prepare an extraordinary salary advance: record the `SUELDO` advance and prepare its payment, for another person to approve | `POST /api/v1/salary-advances` | `payment.prepare` | BR-PAY-053, BR-PAY-044, BR-PAY-042, BR-PAY-020, BR-APR-001, BR-NUM-002, BR-TRE-018 |
+| UC-PAY-073 | The employees who may receive a salary advance on a date | `GET /api/v1/salary-advances/eligible-employees` | `payment.prepare` | BR-PAY-053 |
 | UC-PAY-038 | Read the payment settings | `GET /api/v1/payment-settings` | `payment.read` | BR-PAY-043 |
 | UC-PAY-039 | Change the payment settings | `PUT /api/v1/payment-settings` | `payment_setting.update` | BR-PAY-043 |
 
@@ -339,6 +341,7 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 |---|---|---|---|---|
 | UC-PAY-024 | Complete a payment to SAT's BancaSAT reference | `PATCH /api/v1/sat-payments/{id}/bank-reference` | `payment_reference.update` | BR-PAY-029, BR-PAY-027 |
 | UC-PAY-025 | Complete an electronic supplier payment's bank reference | `PATCH /api/v1/supplier-payments/{id}/bank-reference` | `payment_reference.update` | BR-PAY-029, BR-PAY-016, BR-TRE-018 |
+| UC-PAY-072 | Complete an employee payment's bank reference | `PATCH /api/v1/employee-payments/{id}/bank-reference` | `payment_reference.update` | BR-PAY-029, BR-PAY-054, BR-TRE-018 |
 | UC-PAY-033 | Record an advance's refund, by hand or from a statement line | `POST /api/v1/advance-refunds` | `advance_refund.create` | BR-PAY-031, BR-PAY-045, BR-PAY-046, BR-TRE-008, BR-TRE-015, BR-TRE-016, BR-TRE-018, BR-NUM-002, BR-JRN-013, BR-JRN-014, BR-JRN-018, BR-APR-005 |
 
 ### Logistics manager Use Cases
@@ -700,6 +703,9 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-063 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-063-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-063-02) |
 | UC-PAY-064 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-064-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; its void is a button of the same page as TC-PAY-060-02) |
 | UC-PAY-034 | Backend implemented 2026-12-11 (slice 14c-1 stage c; TC-PAY-034-01, TC-PAY-034-02; the payment's hold TC-PAY-010-19); web implemented 2026-12-11 (slice 14c-1 stage d: "Anular reintegro" on the refund's page, barred for its recorder; e2e TC-PAY-034-03) |
+| UC-PAY-071 | Designed 2026-12-19 (V338 T-TRE, V338:Q16 a): built by stage 2 (the migration `pay_salary_advance`, the endpoint, UC-PAY-060..064 as revised); stage 1 (the `payroll.api` seam: `SalaryAdvanceWindow` and `SalaryAdvances`, the edge `purchasing -> payroll`) is built, with no endpoint |
+| UC-PAY-072 | Designed 2026-12-19 (V338 T-TRE); built by stage 3 |
+| UC-PAY-073 | Designed 2026-12-19 (V338 T-TRE); the window it reads (`SalaryAdvanceWindow.eligible`, `payroll.prl.JdbcSalaryAdvanceWindow`, TC-PAY-073-01 in `SalaryAdvanceWindowTest`) built 2026-12-19 in stage 1; the endpoint by stage 2 |
 
 Backend of increment 6c-2 built 2026-11-23 (the design committed the same day; the user's decisions after it: the copied values of a payment's debit lines are not refused for being inactive, BR-JRN-015; the payee only for `payment.prepare` and `payment.approve`; ADR-0017's note accepted as amendment 3): in `purchasing` the package `pay` (`SupplierPaymentController`, `SupplierPaymentService`, `SupplierPaymentModels`, `InvoicePayments`, and the changes to `SupplierInvoiceService`, `PayablesService` and `PayCodes`) and the migration `V20261123160200__pay_supplier_payment` (the two tables, the guards, the deferred checks, the journal-side trigger, the cheque index, `supplier_balance_write()` and `supplier_balance_drift()` replaced, the invoice's check extended); in `ledger` the migrations `V20261123160000__jrn_payment_types` (the origin `PURCHASING` posts `EG` for `SUPPLIER_PAYMENT`) and `V20261123160300__jrn_payment_line_exemption` (the line guard's exemption of BR-JRN-015), `DocumentType.SUPPLIER_PAYMENT` and `Postings.lines` with the dimension values; in `approval` the migration `V20261123160100__apr_payment_subject` and `SubjectType.PAYMENT`; in `treasury` the first `api`, `treasury.api.BankAccounts` (`JdbcBankAccounts`); in `partners` `Suppliers.lock` with the bank details and `Suppliers.terms` (the same read without a lock); `purchasing` depends on `treasury` as `implementation`; `payment.void` seeded for `FIN_GER` and `ADMIN`. The `api` tests `SupplierPaymentPrepareApiTest`, `SupplierPaymentApproveApiTest`, `SupplierPaymentVoidApiTest`, `SupplierPaymentReadApiTest` (UC-PAY-006, 007, 011) and `SupplierPaymentDatabaseApiTest` (TC-PAY-009-09), with `PaymentFixture`.
 
@@ -823,11 +829,11 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `supplier_invoice.approve` | UC-PAY-012, UC-PAY-013 (since slice 12c) | `ADMIN`, `LOG_GER` |
 | `supplier_invoice.void` | UC-PAY-004 | `ADMIN`, `FIN_GER` |
 | `payment.read` | UC-PAY-005, UC-PAY-006, UC-PAY-007, UC-PAY-016, UC-PAY-018, UC-PAY-019 (slice 14a); UC-PAY-026 (slice 14h); UC-PAY-070 (slice 16f); UC-PAY-030 (15a, with `supplier_invoice.read`) | `ADMIN`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `CONTADOR` |
-| `payment.prepare` | UC-PAY-008, UC-PAY-020 | `ADMIN`, `TESORERIA` |
+| `payment.prepare` | UC-PAY-008, UC-PAY-020; UC-PAY-071, UC-PAY-073 (V338 T-TRE, designed 2026-12-19) | `ADMIN`, `TESORERIA` |
 | `payment.approve` | UC-PAY-009, UC-PAY-011, UC-PAY-021, UC-PAY-022 | `ADMIN`, `FIN_GER` |
 | `payment.void` | UC-PAY-010 (new with increment 6c-2), UC-PAY-023 | `ADMIN`, `FIN_GER` |
 | `isr_withholding.update` | UC-PAY-017 (new with slice 14a) | `ADMIN`, `CONTADOR` |
-| `payment_reference.update` | UC-PAY-024 (new with slice 14a) | `ADMIN`, `TESORERIA`, `CONTADOR` |
+| `payment_reference.update` | UC-PAY-024 (new with slice 14a); UC-PAY-072 (V338 T-TRE, designed 2026-12-19) | `ADMIN`, `TESORERIA`, `CONTADOR` |
 | `advance.read` | UC-PAY-027, UC-PAY-028, UC-PAY-031, UC-PAY-032 (new with slice 14c-1) | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 | `advance.create` | UC-PAY-029 (new with slice 14c-1) | `ADMIN`, `COMPRAS_AUX`, `CONTADOR` |
 | `advance.cancel` | UC-PAY-040 (new with slice 14c-1) | `ADMIN`, `LOG_GER`, `FIN_GER` |
@@ -896,3 +902,17 @@ The employee advances and the payments to employees had no list: "Anticipos a em
 - [UC-PAY-068: List the advances to employees](PAY/UC-PAY-068.md)
 
 - [UC-PAY-069: List the payments to employees](PAY/UC-PAY-069.md)
+
+## V338 T-TRE: the extraordinary salary advance (designed 2026-12-19)
+
+V338's "Anticipo extraordinario de sueldo" (ASTRA338 L27738-27789, L28035-28037, L28065): Treasury pays an employee by cheque or transfer, debiting the advance account (the role `ADVANCES`) and crediting the bank; payroll recovers it at the month's settlement or defers it with a reason. **Decided by the user, V338:Q16 a:** it is an advance of kind `SUELDO` in this module, paid by an employee payment (UC-PAY-060..064), with the module edge `purchasing -> payroll` (`backend/CLAUDE.md`, "Modules"). V338 records and posts in one step by one person, which BR-APR-002 forbids: it is built as prepare (UC-PAY-071) then approve by another person (V338:Q6). Rules: BR-PAY-053 (the advance and its eligibility), BR-PAY-054 (its recovery by payroll).
+
+**Stage 1 (built 2026-12-19, no migration, no endpoint):** `payroll.api.SalaryAdvanceWindow` (declared and implemented by `payroll`; `check` and `eligible`, the reasons `NO_FILE`, `FILE_NOT_ACTIVE`, `HIRED_AFTER`, `MONTH_IN_PROCESS`, and `PENDING_MOVEMENT`, declared and never answered until T-PRL-HR HR-1 fills `JdbcSalaryAdvanceWindow.pendingMovementFiles`) and the declaration of `payroll.api.SalaryAdvances` (`open`, `decide`, `release`, `settle`, `unsettle`; implemented by `purchasing` in stage 2). T-PRL-RUN's RUN-1 (the payment's `settle`) and RUN-4 (`open`, `decide`, `release`) code against it with their own stub.
+
+**Stages 2 to 5 (designed, not built):** stage 2 the migration `pay_salary_advance` (the kind `SUELDO`, `discount_date`, the table `salary_advance_decision`, the restated guards), UC-PAY-071, the revisions of UC-PAY-060..064, 048, 061 and 068 and the `SalaryAdvances` implementation; stage 3 UC-PAY-072; stage 4 the screens; stage 5 the demo. The revisions are written in each use case when its stage builds it.
+
+- [UC-PAY-071: Prepare an extraordinary salary advance](PAY/UC-PAY-071.md)
+
+- [UC-PAY-072: Complete an employee payment's bank reference](PAY/UC-PAY-072.md)
+
+- [UC-PAY-073: The employees who may receive a salary advance on a date](PAY/UC-PAY-073.md)

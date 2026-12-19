@@ -330,3 +330,12 @@ Recommendation:
   - BR-PAY-055..060;
   - UC-TRE-046..050, BR-TRE-026..030;
   - Open conflicts #53, #54.
+
+## Build log (provisional)
+
+- 2026-12-19, TRE-1 stage 1: `employeeId` in `SalaryAdvanceWindow` and in every `SalaryAdvances` call is the `partners` employee's id (`employee.id`, what PAY's advances and payments carry), not the labour file's id; RUN maps its file to `payroll_employee.employee_id`. Why: PAY has no labour-file id, and the list did not say.
+- 2026-12-19, TRE-1 stage 1: "the run that closes the month" is the file's own: an `ORDINARIA` run of the file's frequency on the month's `Q2` period (`QUINCENAL`) or `MES` period (`MENSUAL`, `MENSUAL_ANTICIPO`); a fortnight's `ANTICIPO`, `Q1` runs, benefit and complementary runs never close it. In process = any status but `BORRADOR`, `DESCARTADA`, `ANULADA` (written as the complement, so RUN-1's new statuses count). Why: the list said only "past `BORRADOR`".
+- 2026-12-19, TRE-1 stage 1: `PENDING_MOVEMENT` is declared in `SalaryAdvanceIneligibility` now and never answered; HR-1 fills `JdbcSalaryAdvanceWindow.pendingMovementFiles` (set-based). `advanceDate <= today` is PAY's field error in stage 2, not a window reason.
+- 2026-12-19, TRE-1 stage 1: the edge is written in `backend/CLAUDE.md`'s table only; `purchasing/build.gradle.kts` gets `implementation(project(":modules:payroll"))` in stage 2, when the first code needs it (`ModuleDependencyTest` accepts a table edge with no Gradle line; `backend/CLAUDE.md` says to declare an edge when first needed).
+- 2026-12-19, TRE-1 stage 1: `PAY_SALARY_ADVANCE_NOT_ELIGIBLE` and `PAY_SALARY_ADVANCE_OWN` are not yet in `ERROR_CODES.md` or the web's `es.json`: `ErrorCodeRegistryTest` requires every registry code of a module that has code to be in an enum, and nothing raises them before stage 2. UC-PAY-071 names them in its flows and lists them in "Error codes"; they join the registry, the `PayCodes` enum and `es.json` in stage 2.
+- 2026-12-19, TRE-1 stage 1: the revisions of UC-PAY-060..064, 048, 061, 068 and of BR-PAY-029, 044, 045, 047 are left to stage 2 (they describe behaviour the migration brings); BR-PAY-053 and 054 list them under "Enforced by".
