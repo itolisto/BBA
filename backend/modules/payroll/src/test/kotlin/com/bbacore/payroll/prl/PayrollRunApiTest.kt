@@ -3263,15 +3263,12 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(0L, lines[1])
         assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
         // The paid zero lot takes no line later (the month's contributions were counted without it).
+        val g2 = staff.getValue("G-2").first
+        val columns = "tenant_id, lot_id, payroll_employee_id, source, method, bank_name, account_type, account_number, net, created_by"
         val late =
             c.refusedWith(
-                "INSERT INTO payroll_lot_line (tenant_id, lot_id, payroll_employee_id, source, method, bank_name, account_type, account_number, " +
-                    "net, " +
-                    "created_by) SELECT tenant_id, '${lot[0]}', payroll_employee_id, 'RUN', method, bank_name, account_type, account_number, " +
-                    "net, " +
-                    "created_by FROM payroll_run_recipient WHERE run_id = '$run' AND payroll_employee_id = '${staff.getValue(
-                        "G-2",
-                    ).first}'",
+                "INSERT INTO payroll_lot_line ($columns) SELECT tenant_id, '${lot[0]}', payroll_employee_id, 'RUN', method, bank_name, " +
+                    "account_type, account_number, net, created_by FROM payroll_run_recipient WHERE run_id = '$run' AND payroll_employee_id = '$g2'",
             )!!
         assertTrue(late.contains("written with a lot to pay"), late)
     }
