@@ -30,7 +30,7 @@ test('TC-AUTH-020-09 switch company on screen, with the password again', async (
   // A wrong password is refused on its field and the session stays.
   await dialog.getByLabel('Contraseña').fill('no-es-la-clave');
   await buttons.first().getByRole('button').click();
-  await expect(dialog.getByText('contraseña', { exact: false }).first()).toBeVisible();
+  await expect(dialog.getByText('La contraseña no es correcta.')).toBeVisible();
   await expect(page.getByTestId('company-name')).toHaveText(FIRST);
 
   await dialog.getByLabel('Contraseña').fill(password());

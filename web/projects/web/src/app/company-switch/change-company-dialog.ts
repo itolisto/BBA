@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
@@ -6,6 +7,7 @@ import { SessionService, SessionStore, errorKey, toApiError } from '@bba/core';
 import { ButtonComponent } from '@bba/ui/button';
 import { FieldComponent } from '@bba/ui/field';
 import { TranslatePipe } from '@ngx-translate/core';
+import { map } from 'rxjs';
 
 const PASSWORD_MAX = 128;
 
@@ -49,7 +51,7 @@ const PASSWORD_MAX = 128;
               [fullWidth]="true"
               [label]="company.name"
               [attr.data-testid]="'switch-to'"
-              [disabled]="password.invalid || switching() !== null"
+              [disabled]="!typed() || switching() !== null"
               [loading]="switching() === company.id"
               (clicked)="switchTo(company.id)"
             />
@@ -100,6 +102,8 @@ export class ChangeCompanyDialog {
     nonNullable: true,
     validators: [Validators.required, Validators.maxLength(PASSWORD_MAX)]
   });
+  /** The buttons wait for a password; a signal, so the OnPush view follows every keystroke. */
+  protected readonly typed = toSignal(this.password.valueChanges.pipe(map((value) => value.length > 0)), { initialValue: false });
   protected readonly switching = signal<string | null>(null);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
 
@@ -118,7 +122,7 @@ export class ChangeCompanyDialog {
   }
 
   protected async switchTo(tenantId: string): Promise<void> {
-    if (this.switching() !== null || this.password.invalid) return;
+    if (this.switching() !== null || !this.typed()) return;
     this.switching.set(tenantId);
     this.failure.set(null);
     this.ref.disableClose = true;
