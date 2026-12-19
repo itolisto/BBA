@@ -56,7 +56,7 @@ internal class AssociationSettingsController(
     @RequiresPermission(AsoPermissions.MEMBER_READ)
     @GetMapping("/matrix")
     @Operation(operationId = "getAssociationMatrix", summary = "UC-ASO-013: The authorisation matrix")
-    fun matrix(): ResponseEntity<MatrixResponse> {
+    fun matrix(): ResponseEntity<AuthorisationMatrixResponse> {
         val matrix = settings.matrix()
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(matrix.version)).body(matrix)
     }
@@ -70,7 +70,7 @@ internal class AssociationSettingsController(
         @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<MatrixResponse> {
+    ): ResponseEntity<AuthorisationMatrixResponse> {
         val version = IfMatch.parse(ifMatch)
         val fields = JsonBody.of(body, "approvalLimit", "actReference")
         val amount = fields.integer("approvalLimit", 0, MAX_CENTS)

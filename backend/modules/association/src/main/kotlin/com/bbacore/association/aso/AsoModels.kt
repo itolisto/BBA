@@ -169,7 +169,7 @@ internal data class LimitView(
     val setAt: Instant?,
 )
 
-internal data class MatrixResponse(
+internal data class AuthorisationMatrixResponse(
     val limit: LimitView,
     @field:Schema(description = "Up to the limit, inclusive: the holders of `upToLimit`; above it, of `aboveLimit` (BR-ASO-016)")
     val routing: Map<String, String>,

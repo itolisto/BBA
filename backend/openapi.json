@@ -1499,6 +1499,32 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "AuthorisationMatrixResponse" : {
+        "properties" : {
+          "limit" : {
+            "$ref" : "#/components/schemas/LimitView"
+          },
+          "routing" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "description" : "Up to the limit, inclusive: the holders of `upToLimit`; above it, of `aboveLimit` (BR-ASO-016)",
+            "type" : "object"
+          },
+          "seats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SeatView"
+            },
+            "type" : "array"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "limit", "routing", "seats", "version" ],
+        "type" : "object"
+      },
       "AvailabilityCell" : {
         "description" : "UC-REP-040: the cell asked",
         "properties" : {
@@ -19056,6 +19082,27 @@
         "required" : [ "actReference", "approvalLimit" ],
         "type" : "object"
       },
+      "LimitView" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "setAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "setBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "amount" ],
+        "type" : "object"
+      },
       "LineMatchRef" : {
         "description" : "The live match a line or a book item is in, and the statement it was made in",
         "properties" : {
@@ -21818,6 +21865,19 @@
           }
         },
         "required" : [ "lastValue", "type", "year" ],
+        "type" : "object"
+      },
+      "Officer" : {
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "userId" ],
         "type" : "object"
       },
       "OpenCashSessionRequest" : {
@@ -32161,6 +32221,24 @@
         "required" : [ "reference" ],
         "type" : "object"
       },
+      "SeatView" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "officers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Officer"
+            },
+            "type" : "array"
+          },
+          "seat" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "officers", "seat" ],
+        "type" : "object"
+      },
       "ServiceContractItem" : {
         "properties" : {
           "branch" : {
@@ -38647,7 +38725,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/MatrixResponse"
+                  "$ref" : "#/components/schemas/AuthorisationMatrixResponse"
                 }
               }
             },
@@ -38685,7 +38763,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/MatrixResponse"
+                  "$ref" : "#/components/schemas/AuthorisationMatrixResponse"
                 }
               }
             },

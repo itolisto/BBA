@@ -91,7 +91,7 @@ internal class AssociationSettingsService(
 
     /** UC-ASO-013. */
     @Transactional(readOnly = true)
-    fun matrix(): MatrixResponse {
+    fun matrix(): AuthorisationMatrixResponse {
         gate.require()
         val limit =
             jdbc
@@ -113,7 +113,7 @@ internal class AssociationSettingsService(
                 "upToLimit" to AsoPermissions.CREDIT_APPROVE,
                 "aboveLimit" to AsoPermissions.CREDIT_APPROVE_UNLIMITED,
             )
-        return MatrixResponse(limit.first, routing, seats, limit.second)
+        return AuthorisationMatrixResponse(limit.first, routing, seats, limit.second)
     }
 
     /** UC-ASO-014. */
@@ -123,7 +123,7 @@ internal class AssociationSettingsService(
         reference: String,
         expectedVersion: Long,
         session: CurrentSession,
-    ): MatrixResponse {
+    ): AuthorisationMatrixResponse {
         gate.require()
         val version = gate.lockSettings(expectedVersion)
         val before =
