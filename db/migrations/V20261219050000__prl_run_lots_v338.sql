@@ -1759,15 +1759,18 @@ BEGIN
   END IF;
   -- Each line's net is what its employee's lines come to: the gross concepts less the worker's IGSS, the ISR, the advance netted, the loan's
   -- instalment and the fee (the run's, or the released case's own lines).
+  -- One pass over the lot's lines (the proof runs once per line at commit, so each pass is linear, not a call for every line).
   IF EXISTS (
-       SELECT 1 FROM public.payroll_lot_line x
-        WHERE x.tenant_id = p_tenant AND x.lot_id = p_lot
-          AND x.net <> (SELECT coalesce(sum(CASE WHEN q.concept IN ('SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', 'HORAS_DOBLES', 'VACACION',
-                                                                      'BONIFICACION', 'AGUINALDO_PAGO', 'BONO14_PAGO', 'AJUSTE', 'ANTICIPO', 'COMISION',
-                                                                      'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'APLICACION_NETEADA') THEN q.amount
-                                                 WHEN q.concept IN ('IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO', 'PRESTAMO_ABONO', 'CUOTA_ASOCIACION')
-                                                 THEN -q.amount ELSE 0 END), 0)
-                          FROM public.payroll_lot_lines(p_tenant, p_lot) q WHERE q.payroll_employee_id = x.payroll_employee_id)) THEN
+       WITH nets AS MATERIALIZED (
+          SELECT q.payroll_employee_id,
+                 sum(CASE WHEN q.concept IN ('SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', 'HORAS_DOBLES', 'VACACION',
+                                             'BONIFICACION', 'AGUINALDO_PAGO', 'BONO14_PAGO', 'AJUSTE', 'ANTICIPO', 'COMISION',
+                                             'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'APLICACION_NETEADA') THEN q.amount
+                          WHEN q.concept IN ('IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO', 'PRESTAMO_ABONO', 'CUOTA_ASOCIACION')
+                          THEN -q.amount ELSE 0 END) AS net
+            FROM public.payroll_lot_lines(p_tenant, p_lot) q GROUP BY q.payroll_employee_id)
+       SELECT 1 FROM public.payroll_lot_line x LEFT JOIN nets n ON n.payroll_employee_id = x.payroll_employee_id
+        WHERE x.tenant_id = p_tenant AND x.lot_id = p_lot AND x.net <> coalesce(n.net, 0)) THEN
     RAISE EXCEPTION 'payroll_lot %: each line''s net is its employee''s lines'' net (BR-PRL-051)', t.number USING ERRCODE = 'check_violation';
   END IF;
   IF (t.status = 'PAGADO' AND t.amount > 0) <> EXISTS (SELECT 1 FROM public.payroll_payment y WHERE y.tenant_id = p_tenant AND y.lot_id = p_lot
@@ -1785,13 +1788,7 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp
 AS $$
 BEGIN
-  -- The whole proof runs once for a lot and a transaction: the line with the lowest employee among those this transaction wrote carries it
-  -- (a lot of 400 lines would otherwise prove itself 400 times at commit; db-reviewer 2026-12-19).
-  IF EXISTS (SELECT 1 FROM public.payroll_lot_line n JOIN public.payroll_lot_line o
-                ON o.tenant_id = n.tenant_id AND o.lot_id = n.lot_id AND o.xmin = n.xmin AND o.payroll_employee_id < n.payroll_employee_id
-              WHERE n.tenant_id = NEW.tenant_id AND n.lot_id = NEW.lot_id AND n.payroll_employee_id = NEW.payroll_employee_id) THEN
-    RETURN NULL;
-  END IF;
+  -- Every line proves its lot at commit (no row stands in for another: a proof skipped for a sibling would fail open when a check ran early).
   PERFORM public.payroll_lot_agrees(NEW.tenant_id, NEW.lot_id);
   RETURN NULL;
 END

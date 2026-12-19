@@ -3358,6 +3358,46 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-026-23 a lot's lines written in several statements of one transaction are proved whole at the commit`() {
+        val c = Company()
+        val (run, _, _) = c.caseRun()
+        val lot = c.lotOf(run)!!
+        val nets = c.query("SELECT net FROM payroll_lot_line WHERE lot_id = '$lot' ORDER BY payroll_employee_id LIMIT 3") { it.getLong(1) }
+        assertEquals(3, nets.size)
+        val newLot = UUID.randomUUID()
+        val columns = "tenant_id, lot_id, payroll_employee_id, source, method, bank_name, account_type, account_number, net, created_by"
+        val line = { offset: Int, net: Long ->
+            "INSERT INTO payroll_lot_line ($columns) SELECT tenant_id, '$newLot', payroll_employee_id, source, method, bank_name, " +
+                "account_type, account_number, $net, created_by FROM payroll_lot_line WHERE lot_id = '$lot' " +
+                "ORDER BY payroll_employee_id OFFSET $offset LIMIT 1"
+        }
+
+        fun write(lastNet: Long) =
+            runCatching {
+                TestTenants.asOwner(c.tenant) { connection ->
+                    connection.createStatement().use { st ->
+                        // The employee's one-live-lot guard is off for the fixture: the proof at the commit is what is under test.
+                        st.execute("ALTER TABLE payroll_lot_line DISABLE TRIGGER payroll_lot_line_guard_tg")
+                        st.execute(
+                            "INSERT INTO payroll_lot (id, tenant_id, run_id, number, sequence, status, amount, created_by, updated_by) " +
+                                "SELECT '$newLot', tenant_id, run_id, 'LOT-2026-11-Q2-C07', 1, 'POR_PAGAR', ${nets.sum()}, " +
+                                "created_by, created_by FROM payroll_lot WHERE id = '$lot'",
+                        )
+                        st.execute(line(0, nets[0]))
+                        st.execute(line(1, nets[1]))
+                        st.execute(line(2, lastNet))
+                        st.execute("ALTER TABLE payroll_lot_line ENABLE TRIGGER payroll_lot_line_guard_tg")
+                    }
+                }
+            }.exceptionOrNull() as SQLException?
+        // The last statement breaks the lot (a line's net is not its employee's net, and the sum differs): the commit is refused.
+        val refused = write(nets[2] + 1)
+        assertNotNull(refused)
+        assertTrue(refused!!.message!!.contains("payroll_lot"), refused.message)
+        assertEquals(0L, c.query("SELECT count(*) FROM payroll_lot WHERE id = '$newLot'") { it.getLong(1) }.single())
+    }
+
+    @Test
     fun `TC-PRL-022-27 the database keeps the snapshot, the lot lines, the case, its salary and the run's bank, for every writer`() {
         val c = Company()
         val run = c.mixedRun(methods = mapOf("G-2" to "CHEQUE"), approve = false)
