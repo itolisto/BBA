@@ -22,14 +22,11 @@ export const freshCui = (): string => String(3_000_000_000_000 + Math.floor(Math
 /** An employee code no other file has: files are never deleted, a terminated one keeps its code (BR-PRL-019). */
 export const freshEmployeeCode = (): string => `E2E-${Date.now().toString(36).toUpperCase()}`;
 
-/** Registers an employee partner as [page]'s user (UC-SUP-012), with no bank details; answers its id. */
+/** Registers an employee partner (UC-SUP-012) with verified bank details; answers its id. */
 export async function createEmployee(page: Page, name: string): Promise<string> {
-  const answer = await page.request.post('/api/v1/employees', {
-    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
-    data: { name, cui: freshCui() }
-  });
-  if (answer.status() !== 201) throw new Error(`employee answered ${answer.status()}: ${await answer.text()}`);
-  return ((await answer.json()) as { id: string }).id;
+  // A run is refused at its sending while a transfer recipient's bank details are unverified (RUN-1, BR-SUP-023), and an employee a spec
+  // leaves in a month stays in that month's run: every employee is made with a verified bank.
+  return createVerifiedEmployee(page.context().browser()!, name);
 }
 
 /** The id of the first company's branch 0101, read as [page]'s user (`dimension.read`). */
@@ -208,7 +205,7 @@ export async function verifyEveryBank(browser: Browser): Promise<void> {
       const answer = await finance.request.post(`/api/v1/employees/${employee.id}/verify-bank`, {
         headers: await headers(finance, { 'If-Match': `"${employee.version}"` })
       });
-      if (answer.status() >= 500) throw new Error(`verification answered ${answer.status()}: ${await answer.text()}`);
+      if (answer.status() !== 200) throw new Error(`verification answered ${answer.status()}: ${await answer.text()}`);
     }
   } finally {
     await finance.context().close();

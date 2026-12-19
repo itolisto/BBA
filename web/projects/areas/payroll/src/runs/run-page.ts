@@ -256,7 +256,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </bba-card>
           </div>
 
-          @if (r.lots.length > 0) {
+          @if (liveLots(r).length > 0) {
             <section class="section" data-testid="run-lots-section">
               <h2 class="heading">{{ 'payroll.runs.lots' | translate }}</h2>
               <bba-table data-testid="run-lots" [label]="'payroll.runs.lots' | translate">
@@ -270,7 +270,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   </tr>
                 </thead>
                 <tbody>
-                  @for (lot of r.lots; track lot.id) {
+                  @for (lot of liveLots(r); track lot.id) {
                     <tr data-testid="run-lot" [attr.data-number]="lot.number" [attr.data-status]="lot.status">
                       <td class="cell-nowrap">
                         <a class="mono" data-testid="lot-link" [routerLink]="['/nomina/lotes', lot.id]">{{ lot.number }}</a>
@@ -974,6 +974,11 @@ export class PayrollRunPage {
       .subscribe((done) => {
         if (done) this.done('payroll.runs.paymentVoidedToast');
       });
+  }
+
+  /** The lots a run stands on: the ones a return dropped (`ANULADO`) are history, not listed (UC-PRL-023, TC-PRL-023-10). */
+  protected liveLots(run: PayrollRunResponse): RunLotResponse[] {
+    return run.lots.filter((lot) => lot.status !== 'ANULADO');
   }
 
   /** UC-PRL-026: a run built before the lots is paid whole: one entry EG from a bank account, a transfer for some and a cheque each for the others. */

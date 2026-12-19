@@ -1251,7 +1251,8 @@ internal class PayrollRunService(
             throw ApiException(PrlErrorCode.PRL_MAKER_NOT_INDEPENDENT, mapOf("role" to "RETURNER", "source" to it))
         }
         // Everyone who acted in the run's round is barred, read from the round's own steps (submitter, editors, reviewer, approver); the
-        // run's columns repeat it for the preparer and the stamps, and the run's own validator (`validatedBy`, who validated the novelties the run rests on) is barred at the top of `reject`.
+        // run's columns repeat it for the preparer and the stamps; `validatedBy` is the period's validator (who validated the novelties the
+        // run rests on, not a step of the round) and is barred at the top of this method.
         approvals
             .history(Subject(SubjectType.PAYROLL, run.id))
             .firstOrNull { it.id == run.roundId }

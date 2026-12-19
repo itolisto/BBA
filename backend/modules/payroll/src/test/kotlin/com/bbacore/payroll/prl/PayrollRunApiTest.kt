@@ -3291,6 +3291,17 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertTrue(lines[0] > 0)
         assertEquals(0L, lines[1])
         assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
+        // TC-PRL-023-11: a zero lot is a paid lot, so the return is refused and its PL stays live (nothing is voided by a refusal).
+        c.act(run, "reject", c.manager, """{"reason":"Falta un descuento"}""").expectError(409, "PRL_LOT_STATUS_INVALID")
+        assertEquals(
+            1L,
+            c
+                .query(
+                    "SELECT count(*) FROM journal_entry WHERE document_type = 'PAYROLL_LOT' AND document_id = '${lot[0]}' " +
+                        "AND status = 'POSTED'",
+                ) { it.getLong(1) }
+                .single(),
+        )
         // The paid zero lot takes no line later (the month's contributions were counted without it).
         val g2 = staff.getValue("G-2").first
         val columns = "tenant_id, lot_id, payroll_employee_id, source, method, bank_name, account_type, account_number, net, created_by"
@@ -3396,7 +3407,7 @@ class PayrollRunApiTest : AbstractApiTest() {
                 "UPDATE payroll_run SET status = 'CERRADA', closed_by = approved_by, closed_at = now(), version = version + 1 " +
                     "WHERE id = '${g.run}'",
             )!!
-        assertTrue(closed.contains("payroll_run"), closed)
+        assertTrue(closed.contains("only a run whose net is 0"), closed)
         assertEquals("APROBADA", c.hr.get("$runs/${g.run}").read<String>("$.status"))
     }
 
@@ -3428,11 +3439,7 @@ class PayrollRunApiTest : AbstractApiTest() {
                     "1, " +
                     "prepared_by FROM payroll_run WHERE id = '$run'",
             )!!
-        assertTrue(
-            diverted.contains("a transfer recipient takes the employee's verified bank details") ||
-                diverted.contains("payroll_run_recipient"),
-            diverted,
-        )
+        assertTrue(diverted.contains("a transfer recipient takes the employee's verified bank details"), diverted)
     }
 
     private fun lotLineFor(
@@ -3530,7 +3537,7 @@ class PayrollRunApiTest : AbstractApiTest() {
                     "112040102",
                 )}', version = version + 1 WHERE id = '${g.run}'",
             )!!
-        assertTrue(moved.contains("payroll_run"), moved)
+        assertTrue(moved.contains("its advance account is set while the draft is prepared only"), moved)
     }
 
     @Test
@@ -3562,7 +3569,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         c.caseAct(g.caseB, "answer", c.reviewer, answerBody).andExpect(status().isOk)
         val roundB = c.caseState(g.caseB)[1]
         val swapped = c.refusedWith("UPDATE payroll_held_case SET round_id = '$roundB', version = version + 1 WHERE id = '${g.caseA}'")!!
-        assertTrue(swapped.contains("a move changes its own columns only") || swapped.contains("payroll_held_case"), swapped)
+        assertTrue(swapped.contains("a move changes its own columns only"), swapped)
     }
 
     @Test
@@ -3684,7 +3691,8 @@ class PayrollRunApiTest : AbstractApiTest() {
         val g = c.guarded()
         c.closeNovember()
         // BR-JRN-018 (provisional, logged): both entries keep the period's end as their document date and post in the open month; the bank
-        // movement's date is the payment's, kept on the payment and on each bank line's description (the reconciliation reads it there).
+        // movement's date is the payment's, kept on the payment and on each bank line's description as a human aid (the reconciliation
+        // matches on the entry's date within its window).
         c.payLot(g.run, date = "2026-12-01")
         val nom = c.nomEntry(g.run)
         val prov = c.provEntry(g.lot)
@@ -3702,6 +3710,28 @@ class PayrollRunApiTest : AbstractApiTest() {
                 it.getString(1)
             }
         assertTrue(bankLines.isNotEmpty() && bankLines.all { it.contains("2026-12-01") }, bankLines.toString())
+        // A complementary lot released after the close (`-C01`) is paid the next day: its entries are dated as the first lot's.
+        for (case in listOf(g.caseA, g.caseB)) {
+            c.caseAct(case, "answer", c.reviewer, answerBody).andExpect(status().isOk)
+            c.caseAct(case, "release", c.manager).andExpect(status().isOk)
+        }
+        c.payLot(g.run, date = "2026-12-02")
+        val second =
+            c
+                .query("SELECT id::text, number FROM payroll_lot WHERE run_id = '${g.run}' AND sequence = 1") {
+                    it.getString(1) to it.getString(2)
+                }.single()
+        assertTrue(second.second.endsWith("-C01"), second.second)
+        val secondDates =
+            c.query(
+                "SELECT e.document_date::text, e.entry_date::text FROM journal_entry e JOIN payroll_payment p ON p.entry_id = e.id " +
+                    "WHERE p.lot_id = '${second.first}' AND p.status = 'PAGADO'",
+            ) { it.getString(1) to it.getString(2) }
+        assertEquals(listOf("2026-11-30" to "2026-12-01"), secondDates)
+        assertEquals(
+            "2026-12-02",
+            c.query("SELECT payment_date::text FROM payroll_payment WHERE lot_id = '${second.first}'") { it.getString(1) }.single(),
+        )
     }
 
     @Test
