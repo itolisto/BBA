@@ -60,7 +60,7 @@
 
 **A4: Both classes held** (at Step 5): the fingerprint is of all the outside movements and changes of the invoice, so one reconciliation of either outside kind covers both at that moment.
 
-**A5: The database keeps the reconciliation** (at Step 5) [api]: the row is inserted only for a live store-credit sale of the same customer, never changed or deleted, with its amounts at least 0, its instalments 1 to 120, its kind's fields only and a reason of 5 to 500 characters; the plan's instalments set once. TC-SAL-057-07 breaks each of these as the owner role (the database holds no same-customer check: the row names its plan by a foreign key), and TC-SAL-057-08 the update and the delete as the owner role.
+**A5: The database keeps the reconciliation** (at Step 5) [api]: the row is inserted only for a live store-credit sale of the same customer, never changed or deleted, with its amounts at least 0, its instalments 1 to 120, its kind's fields only and a reason of 5 to 500 characters; the plan's instalments set once. TC-SAL-057-07 breaks the amounts, the instalments, the kind's fields, the reason, the plan's group, the plan's foreign key and the plans' instalments as the owner role (the database holds no same-customer check: the row names its plan by a foreign key), and TC-SAL-057-08 the update and the delete as the owner role.
 
 #### API Endpoint
 

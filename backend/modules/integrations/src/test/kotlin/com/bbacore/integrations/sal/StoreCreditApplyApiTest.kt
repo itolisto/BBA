@@ -334,11 +334,17 @@ class StoreCreditApplyApiTest : StoreCreditBatchFixture() {
             val nextBatch = next.emit()
             next.settleLoad(nextBatch)
             val e = desk(next)
+            val teller = e.treasurer
             val applier = signedIn(next.tenant, "store_credit.read", "store_credit.post", "bank.read", "sale.read")
             val pair =
                 e.concurrently(
                     { next.apply(nextBatch, 130_000, by = applier, reference = "RACE-3") },
-                    { e.record(e.body(listOf(own to 5_000L), form = "TRANSFERENCIA", bank = next.bank, reference = "RACE-4")) },
+                    {
+                        e.record(
+                            e.body(listOf(own to 5_000L), form = "TRANSFERENCIA", bank = next.bank, reference = "RACE-4"),
+                            by = teller,
+                        )
+                    },
                 )
             assertEquals(listOf(200, 201), pair.map { it.httpStatus() }, pair.joinToString { it.body() })
             assertEquals(emptyList<Map<String, Any?>>(), next.drift())
@@ -350,6 +356,7 @@ class StoreCreditApplyApiTest : StoreCreditBatchFixture() {
             val thirdBatch = third.emit()
             third.settleLoad(thirdBatch)
             val t = desk(third)
+            val teller3 = t.treasurer
             val applier3 = signedIn(third.tenant, "store_credit.read", "store_credit.post", "bank.read", "sale.read")
             val outcome =
                 t.concurrently(
@@ -363,6 +370,7 @@ class StoreCreditApplyApiTest : StoreCreditBatchFixture() {
                                 bank = third.bank,
                                 reference = "RACE-6",
                             ),
+                            by = teller3,
                         )
                     },
                 )

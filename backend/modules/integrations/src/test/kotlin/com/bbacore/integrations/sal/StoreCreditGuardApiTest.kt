@@ -76,9 +76,32 @@ class StoreCreditGuardApiTest : StoreCreditBatchFixture() {
         // A receipt of the batch is written by its application: an ordinary receipt cannot be pointed at an applied batch afterwards.
         val d = desk(c)
         d.record(d.body(listOf(credit to 1_000L), form = "TRANSFERENCIA", bank = c.bank)).andExpect(status().isCreated)
+        // An ordinary receipt cannot be pointed at the batch afterwards (the receipt's own guard).
         c.refused(
             "is not a change of BR-SAL-020",
             "UPDATE receipt SET store_credit_batch_id = '$batch' WHERE store_credit_batch_id IS NULL",
+        )
+        // A receipt cannot be written naming a batch that is no longer EMITIDA: a copy of the batch's own receipt, with a new id and number.
+        val columns =
+            c
+                .query(
+                    "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'receipt' ORDER BY ordinal_position",
+                ).map {
+                    it["column_name"].toString()
+                }
+        val copied =
+            columns.joinToString(", ") { column ->
+                when (column) {
+                    "id" -> "gen_random_uuid()"
+                    "number" -> "'REC-9999-000001'"
+                    else -> column
+                }
+            }
+        c.refused(
+            "written by its application, while the batch is EMITIDA",
+            "INSERT INTO receipt (${columns.joinToString(
+                ", ",
+            )}) SELECT $copied FROM receipt WHERE store_credit_batch_id = '$batch' LIMIT 1",
         )
     }
 
