@@ -263,6 +263,8 @@ ALTER TABLE bank_reference VALIDATE CONSTRAINT bank_reference_document_kind_ck;
 
 PRL-0's second migration is `V20261219000100__prl_v338_file_columns.sql` (T-PRL-HR, PRL-0).
 
+**Found at PRL-0's merge (2026-12-19, db-reviewer and advisor).** Admitting `PAYROLL` in `approval_round_withdrawn_ck` is inert on its own: a recall also needs `approval_step_guard` and `approval_round_withdrawn_check` restated so a `PAYROLL` round may be withdrawn. **RUN-2's migration restates both** (from their newest text, additions only), with RUN-2's tests of the recall.
+
 ## 3. ADR-0017 amendment numbers (in merge order of the slices that bring their guards)
 
 | No. | Subject | Steps | Withdrawable | Slice | Drafted in |

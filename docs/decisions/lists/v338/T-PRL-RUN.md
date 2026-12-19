@@ -423,6 +423,8 @@ Otherwise none with a Confirmed rule:
 
 ## RUN-2: The fortnight advance per cut, its account and bank, the recall, the carried balance
 
+**Found at PRL-0's merge (2026-12-19).** The recall needs `approval_step_guard` and `approval_round_withdrawn_check` restated so a `PAYROLL` round may be withdrawn: RUN-2's migration carries both (RECONCILE §2, note after the SQL).
+
 ### Entities
 Owner `payroll`, migration `prl_advance_rules_v338`, after RUN-1's.
 
@@ -577,6 +579,8 @@ Owner `payroll`, migration `prl_advance_rules_v338`, after RUN-1's.
 ---
 
 ## RUN-3: Monthly entries per period, contract flags, the mid-month hire
+
+**Found at PRL-0's merge (2026-12-19).** A file opened through the API (POST, `scripts/demo-data.py`, the run fixtures) now starts with `overtime_allowed` and `productivity_allowed` false (seeded files keep true). Before RUN-3's monthly entries read them, `scripts/demo-data.py` and every run fixture that pays overtime or productivity set both flags, or the demo's guards lose those lines.
 
 ### Entities
 Owner `payroll`, migration `prl_monthly_entries`.

@@ -338,6 +338,12 @@ Cards whose recommended or chosen option is already built and which the page did
 
 The reviewer is not named, and every rule of payroll (slice 20) carries "the labour reviewer: pendiente". The user said on 2026-12-02 that the Laboral answers were reviewed by a labour reviewer, yet card c-15 (who) is blank; item "c-15" below states the three places that disagree.
 
+### BR-PRL-070: the file's contract permissions (V338, provisional)
+- **Question.** V338 gives each labour file two contract permissions (overtime, productivity), an ISR method (automatic or typed by the operator), names and a licence status. Existing files were given both permissions on, so they keep what they are paid today; new files start with both off, as V338's unchecked boxes. Is that right for the labour reviewer, and is an employee whose contract allows neither still paid overtime the law requires?
+- **Provisional, as built.** Existing files: both on; new files: both off; ISR automatic (PRL-0, 2026-12-19; V338:Q7).
+- **Blocks / if answered otherwise.** A data fix on the files; RUN-3's monthly entries read the flags.
+- **Links.** BR-PRL-070, BR-PRL-019; `docs/decisions/lists/v338/T-PRL-HR.md` "PRL-0".
+
 ### c-15: who is the labour reviewer
 - **Question.** (Blank on the page: no option, no note.) Who reviews payroll and labour rules? `BR-PRL.md` line 5 says "a labour lawyer"; `docs/domain/guatemala.md` says "to be named by the user; until named, every rule in this column stays Draft"; the review of 2026-12-02 (4i) records the user saying a labour reviewer had reviewed the Laboral cards while c-15 stayed blank.
 - **Options.** (a) a named lawyer; (b) the accountant covers payroll temporarily. No recommendation recorded.
