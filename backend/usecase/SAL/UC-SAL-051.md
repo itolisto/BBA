@@ -53,8 +53,8 @@
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-SAL-051-01 | The list, its default order and the status filter | Two applied batches of consecutive months | `GET` the list; with `status=EMITIDA` and `status=APLICADA` | `200` | The newest month first; the filters answer what they say | api |
-| TC-SAL-051-02 | An invalid sort, status or page size; the permission; the list of another company (TC-SAL-051-03) | A batch emitted | `sort=received`; `status=X`; `size=201`; a user without `store_credit.read` | `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID`; `400 PAGE_SIZE_INVALID`; `403 AUTH_FORBIDDEN` | `sort=total` answers `200` | api |
+| TC-SAL-051-02 | An invalid sort, status or page size; the permission; the list of another company | A batch emitted | `sort=received`; `status=X`; `size=201`; a user without `store_credit.read` | `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID`; `400 PAGE_SIZE_INVALID`; `403 AUTH_FORBIDDEN` | `sort=total` answers `200` | api |
 
-The other api test cases designed for this use case (the page's links, a filter by month, the page links) are the backlog item "A2 api test cases designed and not built".
+A filter by month and the page's links have no api test case of their own yet.
 
 ---
