@@ -34,7 +34,13 @@ class StoreCreditLedgerApiTest : StoreCreditBatchFixture() {
         val applier = signedIn(c.tenant, "store_credit.read", "store_credit.post", "bank.read", "sale.read")
         c.apply(batch, 130_000, by = applier, reference = "TRF-58").andExpect(status().isOk)
         val saleNumber = c.query("SELECT number FROM sale WHERE id = ?::uuid", f.saleOne).single()["number"]
-        val receipt = c.query("SELECT id, number, version FROM receipt WHERE store_credit_batch_id = ?::uuid AND customer_id = ?::uuid", batch, f.one.toString()).single()
+        val receipt =
+            c
+                .query(
+                    "SELECT id, number, version FROM receipt WHERE store_credit_batch_id = ?::uuid AND customer_id = ?::uuid",
+                    batch,
+                    f.one.toString(),
+                ).single()
 
         // One row per batch line paid: in the order of the batch month, receipt, sale and group (Abarrotes first).
         val paid = c.ledgerOf(f.one).andExpect(status().isOk)
@@ -57,7 +63,8 @@ class StoreCreditLedgerApiTest : StoreCreditBatchFixture() {
         assertEquals(listOf(0), paid.list("$.plans[0].lines[?(@.group == 'AB')].left").map { (it as Number).toInt() })
 
         // The receipt is voided by another person: the payment is still listed, as ANULADO, and the lines are owed again.
-        desk(c).finance
+        desk(c)
+            .finance
             .post("/api/v1/receipts/${receipt["id"]}/void", """{"reason":"Planilla mal aplicada"}""", ifMatch(receipt["version"]!!) + key())
             .andExpect(status().isOk)
         val voided = c.ledgerOf(f.one).andExpect(status().isOk)
@@ -72,7 +79,9 @@ class StoreCreditLedgerApiTest : StoreCreditBatchFixture() {
         voided.andExpect(jsonPath("$.plans[0].lines[?(@.group == 'AB')].paid").value(0))
         voided.andExpect(jsonPath("$.plans[0].lines[?(@.group == 'AB')].left").value(100_000))
         // The other associate's receipt stays.
-        c.ledgerOf(f.two).andExpect(jsonPath("$.payments[0].receiptStatus").value("CONTABILIZADO"))
+        c
+            .ledgerOf(f.two)
+            .andExpect(jsonPath("$.payments[0].receiptStatus").value("CONTABILIZADO"))
             .andExpect(jsonPath("$.totals.groceriesPaid").value(20_000))
     }
 
@@ -80,12 +89,13 @@ class StoreCreditLedgerApiTest : StoreCreditBatchFixture() {
     fun `TC-SAL-058-03 the money outside the batches and the holds on the ledger`() {
         val c = twoYears()
         var third = ""
-        val f = Fixture(c) { fixture ->
-            val buyer = c.associate("DEMO-T003")
-            c.sold(buyer, c.line(fixture.so))
-            c.sold(buyer, c.line(fixture.so))
-            third = c.sold(buyer, c.line(fixture.so))
-        }
+        val f =
+            Fixture(c) { fixture ->
+                val buyer = c.associate("DEMO-T003")
+                c.sold(buyer, c.line(fixture.so))
+                c.sold(buyer, c.line(fixture.so))
+                third = c.sold(buyer, c.line(fixture.so))
+            }
         val first = c.ledgerOf(f.one).andExpect(status().isOk)
         first.andExpect(jsonPath("$.plans[0].held.length()").value(0))
 
@@ -122,7 +132,11 @@ class StoreCreditLedgerApiTest : StoreCreditBatchFixture() {
         pending.andExpect(jsonPath("$.plans[2].purchase").value(null as String?))
         pending.andExpect(jsonPath("$.plans[2].held[0]").value("THIRD_PURCHASE"))
         pending.andExpect(jsonPath("$.plans[2].lines.length()").value(0))
-        c.reconcile(third, """{"kind":"THIRD_PURCHASE","instalments":5,"reason":"Plazo acordado por la Gerencia"}""").andExpect(status().isOk)
+        c
+            .reconcile(
+                third,
+                """{"kind":"THIRD_PURCHASE","instalments":5,"reason":"Plazo acordado por la Gerencia"}""",
+            ).andExpect(status().isOk)
         val set = c.ledgerOf(buyer).andExpect(status().isOk)
         set.andExpect(jsonPath("$.plans[2].purchase").value("PLAZO_ANTERIOR"))
         set.andExpect(jsonPath("$.plans[2].instalments").value(5))
@@ -165,18 +179,41 @@ class StoreCreditLedgerApiTest : StoreCreditBatchFixture() {
 
         // An associate with no credit sale: empty, no error (A4).
         val none = c.associate("DEMO-T010")
-        c.ledgerOf(none).andExpect(status().isOk)
+        c
+            .ledgerOf(none)
+            .andExpect(status().isOk)
             .andExpect(jsonPath("$.plans.length()").value(0))
             .andExpect(jsonPath("$.payments.length()").value(0))
             .andExpect(jsonPath("$.totals.groceriesScheduled").value(0))
             .andExpect(jsonPath("$.totals.souvenirsDue").value(0))
 
         // The default: the current month in Guatemala, not in UTC.
-        clock.setTo(YearMonth.from(c.today()).plusMonths(1).atDay(1).atTime(2, 0).toInstant(ZoneOffset.UTC))
+        clock.setTo(
+            YearMonth
+                .from(c.today())
+                .plusMonths(1)
+                .atDay(1)
+                .atTime(2, 0)
+                .toInstant(ZoneOffset.UTC),
+        )
         val guatemala = YearMonth.from(c.today())
-        c.preparer().get(ledger, "customerId" to f.one.toString()).andExpect(status().isOk).andExpect(jsonPath("$.month").value(guatemala.toString()))
-        c.preparer().get("$ledger.xlsx", "customerId" to f.one.toString()).andExpect(status().isOk)
-            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Content-Disposition", "attachment; filename=\"cedula-DEMO-T001-$guatemala.xlsx\""))
+        c
+            .preparer()
+            .get(
+                ledger,
+                "customerId" to f.one.toString(),
+            ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.month").value(guatemala.toString()))
+        c
+            .preparer()
+            .get("$ledger.xlsx", "customerId" to f.one.toString())
+            .andExpect(status().isOk)
+            .andExpect(
+                org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string(
+                    "Content-Disposition",
+                    "attachment; filename=\"cedula-DEMO-T001-$guatemala.xlsx\"",
+                ),
+            )
     }
 
     @Test
@@ -186,14 +223,25 @@ class StoreCreditLedgerApiTest : StoreCreditBatchFixture() {
         val reader = c.preparer()
         val id = f.one.toString()
         reader.get(ledger).expectError(400, "QUERY_PARAM_INVALID").andExpect(jsonPath("$.params.param").value("customerId"))
-        reader.get(ledger, "customerId" to "x").expectError(400, "QUERY_PARAM_INVALID").andExpect(jsonPath("$.params.param").value("customerId"))
-        reader.get(ledger, "customerId" to id, "customerId" to id).expectError(400, "QUERY_PARAM_INVALID")
+        reader
+            .get(
+                ledger,
+                "customerId" to "x",
+            ).expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("customerId"))
+        reader
+            .get(ledger, "customerId" to id, "customerId" to id)
+            .expectError(400, "QUERY_PARAM_INVALID")
             .andExpect(jsonPath("$.params.param").value("customerId"))
         for (bad in listOf("2026-13", "2025-12", "abc", "2027-1")) {
-            reader.get(ledger, "customerId" to id, "month" to bad).expectError(400, "QUERY_PARAM_INVALID")
+            reader
+                .get(ledger, "customerId" to id, "month" to bad)
+                .expectError(400, "QUERY_PARAM_INVALID")
                 .andExpect(jsonPath("$.params.param").value("month"))
         }
-        reader.get(ledger, "customerId" to id, "month" to "2027-01", "month" to "2027-02").expectError(400, "QUERY_PARAM_INVALID")
+        reader
+            .get(ledger, "customerId" to id, "month" to "2027-01", "month" to "2027-02")
+            .expectError(400, "QUERY_PARAM_INVALID")
             .andExpect(jsonPath("$.params.param").value("month"))
         // Another parameter is ignored.
         reader.get(ledger, "customerId" to id, "x" to "1").andExpect(status().isOk).andExpect(jsonPath("$.employeeCode").value("DEMO-T001"))
@@ -204,7 +252,9 @@ class StoreCreditLedgerApiTest : StoreCreditBatchFixture() {
         other.preparer().get(ledger, "customerId" to id).expectError(404, "RESOURCE_NOT_FOUND")
         reader.get(ledger, "customerId" to other.associate("DEMO-T001").toString()).expectError(404, "RESOURCE_NOT_FOUND")
         // The permission.
-        signedIn(c.tenant, "sale.read").get(ledger, "customerId" to id).expectError(403, "AUTH_FORBIDDEN")
+        signedIn(c.tenant, "sale.read")
+            .get(ledger, "customerId" to id)
+            .expectError(403, "AUTH_FORBIDDEN")
             .andExpect(jsonPath("$.params.permission").value("store_credit.read"))
         signedIn(c.tenant, "store_credit.prepare").get(ledger, "customerId" to id).expectError(403, "AUTH_FORBIDDEN")
         client().get(ledger, "customerId" to id).expectError(401, "AUTH_UNAUTHENTICATED")
@@ -225,10 +275,14 @@ class StoreCreditLedgerApiTest : StoreCreditBatchFixture() {
         held.andExpect(jsonPath("$.holds[?(@.saleId == '${f.saleTwo}')].liftable").value(true))
         held.andExpect(jsonPath("$.associates.length()").value(1))
         // The manager states the split of what was settled outside: at most what the note took (the 5000 of its balance).
-        c.reconcile(f.saleTwo, """{"kind":"CHANGED","groceriesOutside":6000,"souvenirsOutside":0,"reason":"Nota de crédito"}""")
-            .expectError(422, "SAL_STORE_CREDIT_HOLD_INVALID").andExpect(jsonPath("$.params.reason").value("OUTSIDE_TOTAL"))
-        c.reconcile(f.saleTwo, """{"kind":"CHANGED","groceriesOutside":0,"souvenirsOutside":0,"reason":"Nota de crédito"}""")
-            .andExpect(status().isOk).andExpect(jsonPath("$.kind").value("CHANGED"))
+        c
+            .reconcile(f.saleTwo, """{"kind":"CHANGED","groceriesOutside":6000,"souvenirsOutside":0,"reason":"Nota de crédito"}""")
+            .expectError(422, "SAL_STORE_CREDIT_HOLD_INVALID")
+            .andExpect(jsonPath("$.params.reason").value("OUTSIDE_TOTAL"))
+        c
+            .reconcile(f.saleTwo, """{"kind":"CHANGED","groceriesOutside":0,"souvenirsOutside":0,"reason":"Nota de crédito"}""")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.kind").value("CHANGED"))
         // Lifted: the associate is sent what the invoice still owes (the credit note's 5000 is not collected twice).
         val lifted = c.preview().andExpect(status().isOk)
         lifted.andExpect(jsonPath("$.holds.length()").value(0))

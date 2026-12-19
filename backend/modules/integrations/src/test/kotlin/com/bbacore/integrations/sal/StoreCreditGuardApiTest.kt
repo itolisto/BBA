@@ -30,7 +30,10 @@ class StoreCreditGuardApiTest : StoreCreditBatchFixture() {
         val applier = UUID.randomUUID()
 
         // A batch leaves EMITIDA only with its reference, pay date, bank account, amount, who and when.
-        c.refused("store_credit_batch_applied_ck", "UPDATE store_credit_batch SET status = 'APLICADA', version = version + 1 WHERE id = '$batch'")
+        c.refused(
+            "store_credit_batch_applied_ck",
+            "UPDATE store_credit_batch SET status = 'APLICADA', version = version + 1 WHERE id = '$batch'",
+        )
         c.refused(
             "store_credit_batch_applied_ck",
             "UPDATE store_credit_batch SET status = 'APLICADA', reference = 'X-1', pay_date = current_date, received = 130000, " +
@@ -39,7 +42,8 @@ class StoreCreditGuardApiTest : StoreCreditBatchFixture() {
         // Applied with nothing applied: the deferred agreement refuses at the commit (the applications total what was received).
         c.refused(
             "the applications total the amount received",
-            "UPDATE store_credit_batch SET status = 'APLICADA', reference = 'X-1', pay_date = current_date, bank_account_id = '${c.bank}', " +
+            "UPDATE store_credit_batch SET status = 'APLICADA', reference = 'X-1', pay_date = current_date, " +
+                "bank_account_id = '${c.bank}', " +
                 "received = 130000, applied_by = '$applier', applied_at = now(), version = version + 1 WHERE id = '$batch'",
         )
         // An application is written only for a receipt of the batch, of the line's associate.
@@ -51,8 +55,14 @@ class StoreCreditGuardApiTest : StoreCreditBatchFixture() {
 
         c.apply(batch, 130_000).andExpect(status().isOk)
         // An applied batch never changes.
-        c.refused("an applied batch never changes", "UPDATE store_credit_batch SET received = received + 1, version = version + 1 WHERE id = '$batch'")
-        c.refused("an applied batch never changes", "UPDATE store_credit_batch SET status = 'EMITIDA', version = version + 1 WHERE id = '$batch'")
+        c.refused(
+            "an applied batch never changes",
+            "UPDATE store_credit_batch SET received = received + 1, version = version + 1 WHERE id = '$batch'",
+        )
+        c.refused(
+            "an applied batch never changes",
+            "UPDATE store_credit_batch SET status = 'EMITIDA', version = version + 1 WHERE id = '$batch'",
+        )
         // An application is never changed or deleted, nor written after the application.
         c.refused("a row is never changed or deleted", "UPDATE store_credit_application SET amount = amount + 1 WHERE batch_id = '$batch'")
         c.refused("a row is never changed or deleted", "DELETE FROM store_credit_application WHERE batch_id = '$batch'")
@@ -66,7 +76,10 @@ class StoreCreditGuardApiTest : StoreCreditBatchFixture() {
         // A receipt of the batch is written by its application: an ordinary receipt cannot be pointed at an applied batch afterwards.
         val d = desk(c)
         d.record(d.body(listOf(credit to 1_000L), form = "TRANSFERENCIA", bank = c.bank)).andExpect(status().isCreated)
-        c.refused("is not a change of BR-SAL-020", "UPDATE receipt SET store_credit_batch_id = '$batch' WHERE store_credit_batch_id IS NULL")
+        c.refused(
+            "is not a change of BR-SAL-020",
+            "UPDATE receipt SET store_credit_batch_id = '$batch' WHERE store_credit_batch_id IS NULL",
+        )
     }
 
     @Test
@@ -82,8 +95,10 @@ class StoreCreditGuardApiTest : StoreCreditBatchFixture() {
             souvenirs: String = "NULL",
             instalments: String = "NULL",
             reason: String = "'Pagó en caja'",
-        ) = "INSERT INTO sale_store_credit_reconciliation (id, tenant_id, sale_id, kind, groceries_outside, souvenirs_outside, instalments, " +
-            "fingerprint, reason, created_by) VALUES (gen_random_uuid(), '$t', '$sale', '$kind', $groceries, $souvenirs, $instalments, '', " +
+        ) = "INSERT INTO sale_store_credit_reconciliation (id, tenant_id, sale_id, kind, groceries_outside, souvenirs_outside, " +
+            "instalments, " +
+            "fingerprint, reason, created_by) VALUES (gen_random_uuid(), '$t', '$sale', '$kind', $groceries, $souvenirs, " +
+            "$instalments, '', " +
             "$reason, '${UUID.randomUUID()}')"
 
         val ok = "OUTSIDE_PAYMENT"

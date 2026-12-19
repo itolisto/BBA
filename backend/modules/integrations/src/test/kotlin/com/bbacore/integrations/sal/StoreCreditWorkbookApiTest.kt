@@ -42,7 +42,14 @@ class StoreCreditWorkbookApiTest : StoreCreditBatchFixture() {
         assertEquals("attachment; filename=\"planilla-descuentos-${c.month()}.xlsx\"", answer.disposition())
         val book = answer.workbook()
         assertEquals(
-            listOf("[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/styles.xml", "xl/worksheets/sheet1.xml"),
+            listOf(
+                "[Content_Types].xml",
+                "_rels/.rels",
+                "xl/workbook.xml",
+                "xl/_rels/workbook.xml.rels",
+                "xl/styles.xml",
+                "xl/worksheets/sheet1.xml",
+            ),
             book.entries,
         )
         assertEquals("PLANILLA", book.sheetName)
@@ -53,7 +60,18 @@ class StoreCreditWorkbookApiTest : StoreCreditBatchFixture() {
         assertEquals(c.month(), book.text("D5"))
         assertEquals("Planilla", book.text("K7"))
         assertEquals(batch, book.text("L7"))
-        val headings = mapOf("A" to "No.", "B" to "Código SAP", "C" to "Asociado", "D" to "Código de cliente", "E" to "Facturas", "F" to "Atrasos", "H" to "Abarrotes", "I" to "Souvenirs", "J" to "Total")
+        val headings =
+            mapOf(
+                "A" to "No.",
+                "B" to "Código SAP",
+                "C" to "Asociado",
+                "D" to "Código de cliente",
+                "E" to "Facturas",
+                "F" to "Atrasos",
+                "H" to "Abarrotes",
+                "I" to "Souvenirs",
+                "J" to "Total",
+            )
         headings.forEach { (column, text) -> assertEquals(text, book.text("${column}9"), "${column}9") }
         assertNull(book.cells["G9"])
 
@@ -91,12 +109,18 @@ class StoreCreditWorkbookApiTest : StoreCreditBatchFixture() {
         val c = twoYears()
         val f = Fixture(c)
         c.owner(
-            "UPDATE customer SET legal_name = '=HYPERLINK(\"http://x\",\"<b>A&B</b>\")', employee_code = '+DEMO-T001', version = version + 1 " +
+            "UPDATE customer SET legal_name = '=HYPERLINK(\"http://x\",\"<b>A&B</b>\")', employee_code = '+DEMO-T001', " +
+                "version = version + 1 " +
                 "WHERE id = '${f.one}'",
             "UPDATE customer SET legal_name = '@SUM(1+1)', employee_code = '-DEMO-T002', version = version + 1 WHERE id = '${f.two}'",
         )
         val batch = c.emit()
-        val book = c.preparer().get("$batches/$batch/file").andExpect(status().isOk).workbook()
+        val book =
+            c
+                .preparer()
+                .get("$batches/$batch/file")
+                .andExpect(status().isOk)
+                .workbook()
         assertEquals("+DEMO-T001", book.text("B10"))
         assertEquals("=HYPERLINK(\"http://x\",\"<b>A&B</b>\")", book.text("C10"))
         assertEquals("-DEMO-T002", book.text("B11"))
@@ -119,14 +143,28 @@ class StoreCreditWorkbookApiTest : StoreCreditBatchFixture() {
         other.preparer().get("$batches/$batch/file").expectError(404, "RESOURCE_NOT_FOUND")
         c.preparer().get("$batches/${UUID.randomUUID()}/file").expectError(404, "RESOURCE_NOT_FOUND")
         c.preparer().get("$batches/not-a-uuid/file").expectError(404, "RESOURCE_NOT_FOUND")
-        signedIn(c.tenant, "sale.read").get("$batches/$batch/file").expectError(403, "AUTH_FORBIDDEN")
+        signedIn(c.tenant, "sale.read")
+            .get("$batches/$batch/file")
+            .expectError(403, "AUTH_FORBIDDEN")
             .andExpect(jsonPath("$.params.permission").value("store_credit.read"))
         signedIn(c.tenant, "store_credit.prepare").get("$batches/$batch/file").expectError(403, "AUTH_FORBIDDEN")
         client().get("$batches/$batch/file").expectError(401, "AUTH_UNAUTHENTICATED")
         // The same file in both states (EMITIDA, APLICADA): the workbook does not depend on the batch's state (A1).
-        val before = c.preparer().get("$batches/$batch/file").andExpect(status().isOk).andReturn().response.contentAsByteArray
+        val before =
+            c
+                .preparer()
+                .get("$batches/$batch/file")
+                .andExpect(status().isOk)
+                .andReturn()
+                .response.contentAsByteArray
         c.settle(batch)
-        val after = c.preparer().get("$batches/$batch/file").andExpect(status().isOk).andReturn().response.contentAsByteArray
+        val after =
+            c
+                .preparer()
+                .get("$batches/$batch/file")
+                .andExpect(status().isOk)
+                .andReturn()
+                .response.contentAsByteArray
         assertTrue(before.contentEquals(after))
     }
 
@@ -176,14 +214,25 @@ class StoreCreditWorkbookApiTest : StoreCreditBatchFixture() {
         val path = "$ledger.xlsx"
         val id = f.one.toString()
         reader.get(path).expectError(400, "QUERY_PARAM_INVALID").andExpect(jsonPath("$.params.param").value("customerId"))
-        reader.get(path, "customerId" to "x").expectError(400, "QUERY_PARAM_INVALID").andExpect(jsonPath("$.params.param").value("customerId"))
-        reader.get(path, "customerId" to id, "customerId" to id).expectError(400, "QUERY_PARAM_INVALID")
+        reader
+            .get(
+                path,
+                "customerId" to "x",
+            ).expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("customerId"))
+        reader
+            .get(path, "customerId" to id, "customerId" to id)
+            .expectError(400, "QUERY_PARAM_INVALID")
             .andExpect(jsonPath("$.params.param").value("customerId"))
         for (bad in listOf("2026-13", "2025-12", "abc")) {
-            reader.get(path, "customerId" to id, "month" to bad).expectError(400, "QUERY_PARAM_INVALID")
+            reader
+                .get(path, "customerId" to id, "month" to bad)
+                .expectError(400, "QUERY_PARAM_INVALID")
                 .andExpect(jsonPath("$.params.param").value("month"))
         }
-        reader.get(path, "customerId" to id, "month" to "2027-01", "month" to "2027-02").expectError(400, "QUERY_PARAM_INVALID")
+        reader
+            .get(path, "customerId" to id, "month" to "2027-01", "month" to "2027-02")
+            .expectError(400, "QUERY_PARAM_INVALID")
             .andExpect(jsonPath("$.params.param").value("month"))
         // Another parameter is ignored; the month defaults to the current one.
         val ok = reader.get(path, "customerId" to id, "x" to "1").andExpect(status().isOk)
@@ -200,12 +249,15 @@ class StoreCreditWorkbookApiTest : StoreCreditBatchFixture() {
         val named = reader.get(path, "customerId" to codeless.toString()).andExpect(status().isOk)
         assertEquals("cedula-${c.customerRow(codeless)["code"]}-${c.month()}.xlsx", filename(named))
         assertEquals(c.customerRow(codeless)["code"], named.workbook().text("B3"))
-        signedIn(c.tenant, "sale.read").get(path, "customerId" to id).expectError(403, "AUTH_FORBIDDEN")
+        signedIn(c.tenant, "sale.read")
+            .get(path, "customerId" to id)
+            .expectError(403, "AUTH_FORBIDDEN")
             .andExpect(jsonPath("$.params.permission").value("store_credit.read"))
         client().get(path, "customerId" to id).expectError(401, "AUTH_UNAUTHENTICATED")
     }
 
     private fun decoded(header: String?): String = java.net.URLDecoder.decode(header.orEmpty(), Charsets.UTF_8)
 
-    private fun filename(answer: ResultActions): String = Regex("""filename="?([^";]+)"?""").find(answer.disposition().orEmpty())!!.groupValues[1]
+    private fun filename(answer: ResultActions): String =
+        Regex("""filename="?([^";]+)"?""").find(answer.disposition().orEmpty())!!.groupValues[1]
 }

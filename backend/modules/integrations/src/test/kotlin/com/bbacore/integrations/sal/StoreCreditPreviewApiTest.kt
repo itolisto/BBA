@@ -57,7 +57,9 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
 
         // The mixed invoice's hold is never lifted: the reconciliation is refused (E3).
         val mixedSale = c.query("SELECT sale_id FROM sale_store_credit WHERE other > 0").single()["sale_id"].toString()
-        c.reconcile(mixedSale, outsideBody(0, 0)).expectError(422, "SAL_STORE_CREDIT_HOLD_INVALID")
+        c
+            .reconcile(mixedSale, outsideBody(0, 0))
+            .expectError(422, "SAL_STORE_CREDIT_HOLD_INVALID")
             .andExpect(jsonPath("$.params.reason").value("NOT_LIFTABLE"))
 
         // The reconciliation lifts the hold: the associate is sent what is left, and the plan's version moves.
@@ -84,21 +86,31 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
         val current = YearMonth.from(c.today())
 
         // Nothing is due before the sales' first month; the next month is not yet the batch's (after the current one).
-        c.preview(current.minusMonths(1).toString()).andExpect(status().isOk)
+        c
+            .preview(current.minusMonths(1).toString())
+            .andExpect(status().isOk)
             .andExpect(jsonPath("$.associates.length()").value(0))
             .andExpect(jsonPath("$.canEmit").value(false))
             .andExpect(jsonPath("$.batch").value(null as String?))
-        c.preview(current.plusMonths(1).toString()).andExpect(status().isOk)
+        c
+            .preview(current.plusMonths(1).toString())
+            .andExpect(status().isOk)
             .andExpect(jsonPath("$.associates.length()").value(2))
             .andExpect(jsonPath("$.canEmit").value(false))
         c.preview().andExpect(jsonPath("$.canEmit").value(true)).andExpect(jsonPath("$.batch").value(null as String?))
 
         // An emitted batch: the month has its batch, and no other can be emitted while it waits.
         val first = c.emit()
-        c.preview().andExpect(jsonPath("$.canEmit").value(false))
+        c
+            .preview()
+            .andExpect(jsonPath("$.canEmit").value(false))
             .andExpect(jsonPath("$.batch.id").value(first))
             .andExpect(jsonPath("$.batch.status").value("EMITIDA"))
-        c.preview(current.plusMonths(1).toString()).andExpect(jsonPath("$.canEmit").value(false)).andExpect(jsonPath("$.batch").value(null as String?))
+        c
+            .preview(
+                current.plusMonths(1).toString(),
+            ).andExpect(jsonPath("$.canEmit").value(false))
+            .andExpect(jsonPath("$.batch").value(null as String?))
 
         // Applied: still no emission for that month, and the next month is not the current one yet.
         c.settle(first)
@@ -109,7 +121,9 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
         moveToMidMonth(1)
         c.preview().andExpect(jsonPath("$.canEmit").value(true)).andExpect(jsonPath("$.associates.length()").value(1))
         // A month before the last emitted one is still answered, from the live data, with its batch and no emission (A3).
-        c.preview(current.toString()).andExpect(status().isOk)
+        c
+            .preview(current.toString())
+            .andExpect(status().isOk)
             .andExpect(jsonPath("$.canEmit").value(false))
             .andExpect(jsonPath("$.batch.id").value(first))
             .andExpect(jsonPath("$.batch.status").value("APLICADA"))
@@ -119,7 +133,9 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
 
         // A company with nothing due cannot emit.
         val empty = twoYears()
-        empty.preview().andExpect(status().isOk)
+        empty
+            .preview()
+            .andExpect(status().isOk)
             .andExpect(jsonPath("$.canEmit").value(false))
             .andExpect(jsonPath("$.associates.length()").value(0))
             .andExpect(jsonPath("$.holds.length()").value(0))
@@ -132,22 +148,36 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
         Fixture(c)
         // 02:00 UTC of the 1st is 20:00 of the last day of the month before, in Guatemala: its month is still the earlier one.
         val guatemala = YearMonth.from(c.today())
-        clock.setTo(guatemala.plusMonths(1).atDay(1).atTime(2, 0).toInstant(ZoneOffset.UTC))
+        clock.setTo(
+            guatemala
+                .plusMonths(1)
+                .atDay(1)
+                .atTime(2, 0)
+                .toInstant(ZoneOffset.UTC),
+        )
         assertEquals(guatemala, YearMonth.from(c.today()))
         val reader = c.preparer()
         reader.get("$batches/preview").andExpect(status().isOk).andExpect(jsonPath("$.month").value(guatemala.toString()))
         reader.get("$batches/preview", "month" to "").andExpect(status().isOk).andExpect(jsonPath("$.month").value(guatemala.toString()))
-        reader.get("$batches/preview", "month" to "2027-01", "other" to "x").andExpect(status().isOk)
+        reader
+            .get("$batches/preview", "month" to "2027-01", "other" to "x")
+            .andExpect(status().isOk)
             .andExpect(jsonPath("$.month").value("2027-01"))
 
         for (bad in listOf("2026-13", "2025-12", "abc", "2027-1", "2027-01-01", "2026-00")) {
-            reader.get("$batches/preview", "month" to bad).expectError(400, "QUERY_PARAM_INVALID")
+            reader
+                .get("$batches/preview", "month" to bad)
+                .expectError(400, "QUERY_PARAM_INVALID")
                 .andExpect(jsonPath("$.params.param").value("month"))
         }
-        reader.get("$batches/preview", "month" to "2027-01", "month" to "2027-02").expectError(400, "QUERY_PARAM_INVALID")
+        reader
+            .get("$batches/preview", "month" to "2027-01", "month" to "2027-02")
+            .expectError(400, "QUERY_PARAM_INVALID")
             .andExpect(jsonPath("$.params.param").value("month"))
 
-        signedIn(c.tenant, "sale.read").get("$batches/preview").expectError(403, "AUTH_FORBIDDEN")
+        signedIn(c.tenant, "sale.read")
+            .get("$batches/preview")
+            .expectError(403, "AUTH_FORBIDDEN")
             .andExpect(jsonPath("$.params.permission").value("store_credit.read"))
         c.applier().get("$batches/preview").andExpect(status().isOk)
         client().get("$batches/preview").expectError(401, "AUTH_UNAUTHENTICATED")
@@ -161,7 +191,9 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
         val first = c.emit()
         val other = twoYears()
         // A company with no sales sees nothing of the first one's batch or associates.
-        other.preview().andExpect(status().isOk)
+        other
+            .preview()
+            .andExpect(status().isOk)
             .andExpect(jsonPath("$.batch").value(null as String?))
             .andExpect(jsonPath("$.associates.length()").value(0))
             .andExpect(jsonPath("$.holds.length()").value(0))
@@ -169,7 +201,9 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
         // A second company with the same codes (`DEMO-T001`, `DEMO-T002`) has its own figures, not the sum of both.
         val third = twoYears()
         Fixture(third)
-        third.preview().andExpect(status().isOk)
+        third
+            .preview()
+            .andExpect(status().isOk)
             .andExpect(jsonPath("$.associates.length()").value(2))
             .andExpect(jsonPath("$.totals.total").value(130_000))
             .andExpect(jsonPath("$.batch").value(null as String?))
@@ -221,7 +255,15 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
         after.andExpect(jsonPath("$.associates[1].returnedSouvenirs").value(null as Long?))
         after.andExpect(jsonPath("$.associates[1].shortfall").value(20_000))
         after.andExpect(jsonPath("$.associates[1].lines[0].allocated").value(0))
-        assertEquals(f.saleTwo, c.query("SELECT sale_id FROM store_credit_batch_line WHERE customer_id = ?::uuid", f.two.toString()).single()["sale_id"].toString())
+        assertEquals(
+            f.saleTwo,
+            c
+                .query(
+                    "SELECT sale_id FROM store_credit_batch_line WHERE customer_id = ?::uuid",
+                    f.two.toString(),
+                ).single()["sale_id"]
+                .toString(),
+        )
     }
 
     @Test
@@ -248,12 +290,24 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
         assertEquals(listOf("CONTABILIZADO", "CONTABILIZADO"), applied.read<List<String>>("$.receipts[*].status"))
         applied.andExpect(jsonPath("$.receipts[?(@.customerId == '${f.one}')].amount").value(110_000))
         applied.andExpect(jsonPath("$.receipts[?(@.customerId == '${f.two}')].amount").value(20_000))
-        val numbers = c.query("SELECT number FROM receipt WHERE store_credit_batch_id = ?::uuid ORDER BY number", batch).map { it["number"] }
+        val numbers =
+            c
+                .query(
+                    "SELECT number FROM receipt WHERE store_credit_batch_id = ?::uuid ORDER BY number",
+                    batch,
+                ).map { it["number"] }
         assertEquals(numbers, JsonPath.read<List<String>>(applied.body(), "$.receipts[*].number"))
 
         // A receipt voided by another person: the batch stays APLICADA and shows the receipt as ANULADO; what each line was allocated stays.
-        val receipt = c.query("SELECT id, version FROM receipt WHERE store_credit_batch_id = ?::uuid AND customer_id = ?::uuid", batch, f.one.toString()).single()
-        desk(c).finance
+        val receipt =
+            c
+                .query(
+                    "SELECT id, version FROM receipt WHERE store_credit_batch_id = ?::uuid AND customer_id = ?::uuid",
+                    batch,
+                    f.one.toString(),
+                ).single()
+        desk(c)
+            .finance
             .post("/api/v1/receipts/${receipt["id"]}/void", """{"reason":"Planilla mal aplicada"}""", ifMatch(receipt["version"]!!) + key())
             .andExpect(status().isOk)
         val voided = c.preparer().get("$batches/$batch").andExpect(status().isOk)
@@ -291,7 +345,14 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
         // Live money outside the batch moves the preview, never the batch.
         c.ordinaryReceipt(f.saleTwo, f.two, 5_000)
         c.preview().andExpect(jsonPath("$.associates.length()").value(1)).andExpect(jsonPath("$.holds.length()").value(1))
-        assertEquals(snapshot, c.preparer().get("$batches/$batch").andExpect(status().isOk).body())
+        assertEquals(
+            snapshot,
+            c
+                .preparer()
+                .get("$batches/$batch")
+                .andExpect(status().isOk)
+                .body(),
+        )
     }
 
     @Test
@@ -299,7 +360,9 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
         val c = twoYears()
         Fixture(c)
         val batch = c.emit()
-        signedIn(c.tenant, "sale.read").get("$batches/$batch").expectError(403, "AUTH_FORBIDDEN")
+        signedIn(c.tenant, "sale.read")
+            .get("$batches/$batch")
+            .expectError(403, "AUTH_FORBIDDEN")
             .andExpect(jsonPath("$.params.permission").value("store_credit.read"))
         signedIn(c.tenant, "store_credit.prepare").get("$batches/$batch").expectError(403, "AUTH_FORBIDDEN")
         client().get("$batches/$batch").expectError(401, "AUTH_UNAUTHENTICATED")
@@ -339,6 +402,7 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
         val seller = signedIn(c.tenant, SALE_READ, SALE_CREATE, "stock_cost.read", "journal.read", "bank.read", CASH_OPERATE)
 
         fun sell() = c.issue(c.body(listOf(c.line(so)), customer = socio), by = seller).andExpect(status().isCreated).read<String>("$.id")
+
         fun turn(sale: String) = c.query("SELECT turn FROM sale_store_credit WHERE sale_id = ?::uuid", sale).single()["turn"]?.long()
         assertEquals(1L, turn(a))
 
@@ -354,7 +418,8 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
         assertNotNull(c.query("SELECT instalments FROM sale_store_credit WHERE sale_id = ?::uuid", third).single()["instalments"])
         // A voided receipt of the batch opens the plan again.
         val receipt = c.query("SELECT id, version FROM receipt WHERE store_credit_batch_id = ?::uuid", batch).single()
-        desk(c).finance
+        desk(c)
+            .finance
             .post("/api/v1/receipts/${receipt["id"]}/void", """{"reason":"Planilla mal aplicada"}""", ifMatch(receipt["version"]!!) + key())
             .andExpect(status().isOk)
         val fourth = sell()
@@ -375,7 +440,9 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
                 // Above the matrix's last ceiling (Q2,000.00).
                 above = c.sold(c.associate("DEMO-T008"), c.line(c.item(250_000, fixture.soClass)))
             }
-        fun plan(sale: String) = c.query("SELECT turn, instalments, matrix_id, version FROM sale_store_credit WHERE sale_id = ?::uuid", sale).single()
+
+        fun plan(sale: String) =
+            c.query("SELECT turn, instalments, matrix_id, version FROM sale_store_credit WHERE sale_id = ?::uuid", sale).single()
         val thirdBefore = plan(third)
         val aboveBefore = plan(above)
         assertNull(thirdBefore["instalments"])
@@ -396,7 +463,13 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
         sent.andExpect(jsonPath("$.associateCount").value(3))
         assertEquals(
             0L,
-            c.query("SELECT count(*) AS n FROM store_credit_batch_line WHERE sale_id IN (?::uuid, ?::uuid)", third, above).single()["n"].long(),
+            c
+                .query(
+                    "SELECT count(*) AS n FROM store_credit_batch_line WHERE sale_id IN (?::uuid, ?::uuid)",
+                    third,
+                    above,
+                ).single()["n"]
+                .long(),
         )
         // The plans are untouched: pending, at the same version, until a person reconciles them (UC-SAL-057).
         assertEquals(thirdBefore["version"], plan(third)["version"])
@@ -407,6 +480,9 @@ class StoreCreditPreviewApiTest : StoreCreditBatchFixture() {
         val after = c.preview().andExpect(status().isOk)
         after.andExpect(jsonPath("$.holds[?(@.saleId == '$third')].reasons[0]").value("THIRD_PURCHASE"))
         after.andExpect(jsonPath("$.holds[?(@.saleId == '$above')].reasons[0]").value("OUT_OF_RANGE"))
-        assertEquals(f.one, c.query("SELECT customer_id FROM sale_store_credit WHERE sale_id = ?::uuid", f.saleOne).single()["customer_id"] as UUID)
+        assertEquals(
+            f.one,
+            c.query("SELECT customer_id FROM sale_store_credit WHERE sale_id = ?::uuid", f.saleOne).single()["customer_id"] as UUID,
+        )
     }
 }

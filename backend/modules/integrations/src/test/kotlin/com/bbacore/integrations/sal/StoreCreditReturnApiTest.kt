@@ -27,12 +27,16 @@ class StoreCreditReturnApiTest : StoreCreditBatchFixture() {
         val c = twoYears()
         val f = Fixture(c)
         val batch = c.emit()
-        c.load(batch, rows(Triple("DEMO-T001", 100_000, 10_000), Triple("DEMO-T002", 20_000, 0))).andExpect(status().isOk)
+        c
+            .load(batch, rows(Triple("DEMO-T001", 100_000, 10_000), Triple("DEMO-T002", 20_000, 0)))
+            .andExpect(status().isOk)
             .andExpect(header().string("ETag", "\"2\""))
         assertEquals(mapOf(f.one to (100_000L to 10_000L), f.two to (20_000L to 0L)), c.returnRows(batch))
 
         // A row with 0 in both groups is accepted and stored as no row; the associate not listed returned nothing.
-        c.load(batch, rows(Triple("DEMO-T001", 5, 0), Triple("DEMO-T002", 0, 0))).andExpect(status().isOk)
+        c
+            .load(batch, rows(Triple("DEMO-T001", 5, 0), Triple("DEMO-T002", 0, 0)))
+            .andExpect(status().isOk)
             .andExpect(header().string("ETag", "\"3\""))
             .andExpect(jsonPath("$.returnTotal").value(5))
             .andExpect(jsonPath("$.associates[0].shortfall").value(109_995))
@@ -71,7 +75,9 @@ class StoreCreditReturnApiTest : StoreCreditBatchFixture() {
         voided.void(f.saleTwo, version = version, by = signedIn(voided.tenant, SALE_READ, SALE_VOID)).andExpect(status().isOk)
         clock.setTo(moved)
         val number = voided.query("SELECT number FROM sale WHERE id = ?::uuid", f.saleTwo).single()["number"]
-        voided.load(batch, rows(Triple("DEMO-T001", 1, 0))).expectError(409, "SAL_STORE_CREDIT_INVOICE_CHANGED")
+        voided
+            .load(batch, rows(Triple("DEMO-T001", 1, 0)))
+            .expectError(409, "SAL_STORE_CREDIT_INVOICE_CHANGED")
             .andExpect(jsonPath("$.params.sale").value(number))
         // Nothing is replaced: the earlier return and the version stand.
         assertEquals(mapOf(f.one to (100_000L to 10_000L)), voided.returnRows(batch))
@@ -85,7 +91,9 @@ class StoreCreditReturnApiTest : StoreCreditBatchFixture() {
         val other = held.emit()
         held.ordinaryReceipt(g.saleTwo, g.two, 1_000)
         val heldNumber = held.query("SELECT number FROM sale WHERE id = ?::uuid", g.saleTwo).single()["number"]
-        held.load(other, rows(Triple("DEMO-T001", 100_000, 10_000))).expectError(409, "SAL_STORE_CREDIT_INVOICE_CHANGED")
+        held
+            .load(other, rows(Triple("DEMO-T001", 100_000, 10_000)))
+            .expectError(409, "SAL_STORE_CREDIT_INVOICE_CHANGED")
             .andExpect(jsonPath("$.params.sale").value(heldNumber))
         assertEquals(emptyMap<UUID, Pair<Long, Long>>(), held.returnRows(other))
         assertEquals(1L, held.batchVersion(other))
@@ -100,7 +108,13 @@ class StoreCreditReturnApiTest : StoreCreditBatchFixture() {
         val version = c.batchVersion(batch)
         val sent = rows(Triple("DEMO-T001", 1, 0))
         // E5 answers before the version is compared.
-        c.load(batch, sent, version = 99).expectError(409, "SAL_STORE_CREDIT_STATUS_INVALID").andExpect(jsonPath("$.params.status").value("APLICADA"))
+        c
+            .load(
+                batch,
+                sent,
+                version = 99,
+            ).expectError(409, "SAL_STORE_CREDIT_STATUS_INVALID")
+            .andExpect(jsonPath("$.params.status").value("APLICADA"))
         c.load(batch, sent, version = version).expectError(409, "SAL_STORE_CREDIT_STATUS_INVALID")
         assertEquals(mapOf(f.one to (100_000L to 10_000L), f.two to (20_000L to 0L)), c.returnRows(batch))
         assertEquals(version, c.batchVersion(batch))
@@ -119,7 +133,9 @@ class StoreCreditReturnApiTest : StoreCreditBatchFixture() {
         val first = c.load(batch, body, version = 1).andExpect(status().isOk).andExpect(header().string("ETag", "\"2\""))
         assertFalse(first.body().contains("SAL_STORE_CREDIT_BATCH_OFF"))
         // A repeat of the same file with the old version: another person loaded one meanwhile.
-        c.load(batch, rows(Triple("DEMO-T002", 20_000, 0)), version = 1).expectError(412, "VERSION_CONFLICT")
+        c
+            .load(batch, rows(Triple("DEMO-T002", 20_000, 0)), version = 1)
+            .expectError(412, "VERSION_CONFLICT")
             .andExpect(jsonPath("$.params.current").value(2))
         assertEquals(mapOf(f.one to (100_000L to 10_000L)), c.returnRows(batch))
     }
@@ -150,12 +166,21 @@ class StoreCreditReturnApiTest : StoreCreditBatchFixture() {
         assertEquals(0, auditEvents(c.tenant, action).size)
 
         c.preparer().put(path, rows(Triple("DEMO-T001", 1, 0)), "\"1\"").andExpect(status().isOk)
-        c.applier().put(path, rows(Triple("DEMO-T001", 1, 0)), "\"2\"").expectError(403, "AUTH_FORBIDDEN")
+        c
+            .applier()
+            .put(path, rows(Triple("DEMO-T001", 1, 0)), "\"2\"")
+            .expectError(403, "AUTH_FORBIDDEN")
             .andExpect(jsonPath("$.params.permission").value("store_credit.prepare"))
         client().put(path, rows(Triple("DEMO-T001", 1, 0)), "\"2\"").expectError(401, "AUTH_UNAUTHENTICATED")
         val other = twoYears()
         other.preparer().put(path, rows(Triple("DEMO-T001", 1, 0)), "\"2\"").expectError(404, "RESOURCE_NOT_FOUND")
-        c.preparer().put("$batches/${UUID.randomUUID()}/return", rows(Triple("DEMO-T001", 1, 0)), "\"1\"").expectError(404, "RESOURCE_NOT_FOUND")
+        c
+            .preparer()
+            .put(
+                "$batches/${UUID.randomUUID()}/return",
+                rows(Triple("DEMO-T001", 1, 0)),
+                "\"1\"",
+            ).expectError(404, "RESOURCE_NOT_FOUND")
         c.preparer().put("$batches/not-a-uuid/return", rows(Triple("DEMO-T001", 1, 0)), "\"1\"").expectError(404, "RESOURCE_NOT_FOUND")
         assertEquals(2L, c.batchVersion(batch))
         val events = auditEvents(c.tenant, action)

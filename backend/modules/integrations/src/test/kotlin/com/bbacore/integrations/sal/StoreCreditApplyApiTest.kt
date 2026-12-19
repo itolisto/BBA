@@ -27,7 +27,8 @@ class StoreCreditApplyApiTest : StoreCreditBatchFixture() {
         assertEquals(
             0L,
             query("SELECT count(*) AS n FROM bank_reference WHERE document_type = 'STORE_CREDIT_BATCH' AND document_id = ?::uuid", batch)
-                .single()["n"].long(),
+                .single()["n"]
+                .long(),
         )
         assertEquals(receiptNumber, counter("REC"))
     }
@@ -42,7 +43,10 @@ class StoreCreditApplyApiTest : StoreCreditBatchFixture() {
         val batch = c.emit()
         // DEMO-T001 returned the Abarrotes only; DEMO-T002's row is 0 and 0.
         c.load(batch, rows(Triple("DEMO-T001", 100_000, 0), Triple("DEMO-T002", 0, 0))).andExpect(status().isOk)
-        c.apply(batch, 100_000).andExpect(status().isOk).andExpect(jsonPath("$.status").value("APLICADA"))
+        c
+            .apply(batch, 100_000)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("APLICADA"))
             .andExpect(jsonPath("$.receipts.length()").value(1))
             .andExpect(jsonPath("$.receipts[0].customerId").value(f.one.toString()))
             .andExpect(jsonPath("$.receipts[0].amount").value(100_000))
@@ -74,14 +78,19 @@ class StoreCreditApplyApiTest : StoreCreditBatchFixture() {
         c.apply(batch, 130_000, reference = "TRF-8").andExpect(status().isOk)
         val version = c.batchVersion(batch)
         val number = c.counter("REC")
-        c.apply(batch, 130_000, reference = "TRF-8B").expectError(409, "SAL_STORE_CREDIT_STATUS_INVALID")
+        c
+            .apply(batch, 130_000, reference = "TRF-8B")
+            .expectError(409, "SAL_STORE_CREDIT_STATUS_INVALID")
             .andExpect(jsonPath("$.params.status").value("APLICADA"))
         // The state is checked before the version, the emitter and the total.
         c.apply(batch, 1, reference = "TRF-8C", version = 99).expectError(409, "SAL_STORE_CREDIT_STATUS_INVALID")
         assertEquals(version, c.batchVersion(batch))
         assertEquals(2, c.receipts(batch).size)
         assertEquals(number, c.counter("REC"))
-        assertEquals(1L, c.query("SELECT count(*) AS n FROM bank_reference WHERE document_type = 'STORE_CREDIT_BATCH'").single()["n"].long())
+        assertEquals(
+            1L,
+            c.query("SELECT count(*) AS n FROM bank_reference WHERE document_type = 'STORE_CREDIT_BATCH'").single()["n"].long(),
+        )
         assertEquals(1, auditEvents(c.tenant, "store_credit_batch.apply").size)
     }
 
@@ -93,7 +102,10 @@ class StoreCreditApplyApiTest : StoreCreditBatchFixture() {
         val credit = d0.sale(100_000)
         val f = Fixture(c)
         val d = desk(c)
-        d.record(d.body(listOf(credit to 10_000L), form = "TRANSFERENCIA", bank = c.bank, reference = "RRHH-DUP")).andExpect(status().isCreated)
+        d
+            .record(
+                d.body(listOf(credit to 10_000L), form = "TRANSFERENCIA", bank = c.bank, reference = "RRHH-DUP"),
+            ).andExpect(status().isCreated)
         val batch = c.emit()
         c.load(batch, rows(Triple("DEMO-T001", 100_000, 10_000), Triple("DEMO-T002", 20_000, 0))).andExpect(status().isOk)
         val version = c.batchVersion(batch)
@@ -120,7 +132,10 @@ class StoreCreditApplyApiTest : StoreCreditBatchFixture() {
         c.apply(second, 10_000, reference = "RRHH-DUP", bank = other).expectError(409, "TRE_REFERENCE_DUPLICATE")
         c.assertNothingSaved(second, secondVersion, secondNumber)
         c.apply(second, 10_000, reference = "RRHH-DUP-2", bank = other).andExpect(status().isOk)
-        assertEquals(2L, c.query("SELECT count(*) AS n FROM bank_reference WHERE document_type = 'STORE_CREDIT_BATCH'").single()["n"].long())
+        assertEquals(
+            2L,
+            c.query("SELECT count(*) AS n FROM bank_reference WHERE document_type = 'STORE_CREDIT_BATCH'").single()["n"].long(),
+        )
         assertEquals(f.one, c.receipts(second).single()["customer_id"])
     }
 
@@ -189,7 +204,10 @@ class StoreCreditApplyApiTest : StoreCreditBatchFixture() {
         send(body(), by = noBank).expectError(403, "AUTH_FORBIDDEN").andExpect(jsonPath("$.params.permission").value("bank.read"))
         c.assertNothingSaved(batch, version, number)
         // E12: the version, and its absence before the body is read.
-        send(body(), headers = key() + ifMatch(99)).expectError(412, "VERSION_CONFLICT").andExpect(jsonPath("$.params.current").value(version))
+        send(
+            body(),
+            headers = key() + ifMatch(99),
+        ).expectError(412, "VERSION_CONFLICT").andExpect(jsonPath("$.params.current").value(version))
         send("{}", headers = key()).expectError(428, "VERSION_REQUIRED")
         // E14: another company's batch and an unknown one.
         send(body(), by = twoYears().applier()).expectError(404, "RESOURCE_NOT_FOUND")
@@ -226,7 +244,11 @@ class StoreCreditApplyApiTest : StoreCreditBatchFixture() {
         val sales = List(51) { c.sold(socio, c.line(item)) }
         moveToMidMonth(1)
         val batch = c.emit()
-        c.preparer().get("$batches/$batch").andExpect(jsonPath("$.lineCount").value(51)).andExpect(jsonPath("$.associateCount").value(1))
+        c
+            .preparer()
+            .get("$batches/$batch")
+            .andExpect(jsonPath("$.lineCount").value(51))
+            .andExpect(jsonPath("$.associateCount").value(1))
         c.load(batch, rows(Triple("DEMO-T009", 51_000, 0))).andExpect(status().isOk)
         c.apply(batch, 51_000).andExpect(status().isOk).andExpect(jsonPath("$.receipts.length()").value(2))
 
@@ -234,7 +256,12 @@ class StoreCreditApplyApiTest : StoreCreditBatchFixture() {
         assertEquals(listOf(socio, socio), receipts.map { it["customer_id"] })
         assertEquals(listOf(50_000L, 1_000L), receipts.map { it["amount"].long() }.sortedDescending())
         val perReceipt =
-            receipts.associate { it["id"] to c.query("SELECT sale_id FROM receipt_application WHERE receipt_id = ?::uuid", it["id"].toString()).map { r -> r["sale_id"].toString() } }
+            receipts.associate {
+                it["id"] to
+                    c.query("SELECT sale_id FROM receipt_application WHERE receipt_id = ?::uuid", it["id"].toString()).map { r ->
+                        r["sale_id"].toString()
+                    }
+            }
         assertEquals(listOf(1, 50), perReceipt.values.map { it.size }.sorted())
         assertEquals(sales.toSet(), perReceipt.values.flatten().toSet())
         assertEquals(51L, c.query("SELECT count(*) AS n FROM store_credit_application").single()["n"].long())
@@ -293,7 +320,10 @@ class StoreCreditApplyApiTest : StoreCreditBatchFixture() {
             assertEquals(409, loser.httpStatus(), loser.body())
             assertEquals("SAL_STORE_CREDIT_STATUS_INVALID", JsonPath.read<String>(loser.body(), "$.code"))
             assertEquals(2, c.receipts(batch).size)
-            assertEquals(1L, c.query("SELECT count(*) AS n FROM bank_reference WHERE document_type = 'STORE_CREDIT_BATCH'").single()["n"].long())
+            assertEquals(
+                1L,
+                c.query("SELECT count(*) AS n FROM bank_reference WHERE document_type = 'STORE_CREDIT_BATCH'").single()["n"].long(),
+            )
             assertEquals(emptyList<Map<String, Any?>>(), c.drift())
             assertEquals(f.one, c.receipts(batch).first()["customer_id"])
 
@@ -324,7 +354,17 @@ class StoreCreditApplyApiTest : StoreCreditBatchFixture() {
             val outcome =
                 t.concurrently(
                     { third.apply(thirdBatch, 130_000, by = applier3, reference = "RACE-5") },
-                    { t.record(t.body(listOf(h.saleTwo to 1_000L), customer = h.two, form = "TRANSFERENCIA", bank = third.bank, reference = "RACE-6")) },
+                    {
+                        t.record(
+                            t.body(
+                                listOf(h.saleTwo to 1_000L),
+                                customer = h.two,
+                                form = "TRANSFERENCIA",
+                                bank = third.bank,
+                                reference = "RACE-6",
+                            ),
+                        )
+                    },
                 )
             val applied = outcome[0].httpStatus()
             val received = outcome[1].httpStatus()
@@ -336,8 +376,14 @@ class StoreCreditApplyApiTest : StoreCreditBatchFixture() {
                 // The receipt was first: the application finds the invoice held (409) or collected beyond its balance (E8, 422).
                 val code = JsonPath.read<String>(outcome[0].body(), "$.code")
                 assertTrue(code in setOf("SAL_STORE_CREDIT_INVOICE_CHANGED", "SAL_RECEIPT_ABOVE_BALANCE"), code)
-                assertEquals("EMITIDA", third.query("SELECT status FROM store_credit_batch WHERE id = ?::uuid", thirdBatch).single()["status"])
-                assertEquals(0L, third.query("SELECT count(*) AS n FROM receipt WHERE store_credit_batch_id IS NOT NULL").single()["n"].long())
+                assertEquals(
+                    "EMITIDA",
+                    third.query("SELECT status FROM store_credit_batch WHERE id = ?::uuid", thirdBatch).single()["status"],
+                )
+                assertEquals(
+                    0L,
+                    third.query("SELECT count(*) AS n FROM receipt WHERE store_credit_batch_id IS NOT NULL").single()["n"].long(),
+                )
             }
             assertEquals(
                 emptyList<Map<String, Any?>>(),
