@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** One `journal_entry` with status `POSTED`, the type sent (`DI` when none), origin `MANUAL`, its number and its partner, if any, exists with its lines, each carrying the entry's partner; the counter of that type and the entry's year has moved by one; an `audit_event` `journal_entry.post` exists; the request's idempotency record is stored. Nothing else changes: no balance is stored (balances are computed by reports).
 
-**Rules:** BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-004, BR-JRN-006, BR-JRN-007, BR-JRN-012, BR-JRN-010, BR-JRN-011, BR-JRN-013, BR-JRN-017, BR-COA-008, BR-DIM-002, BR-PER-004, BR-NUM-001, BR-APR-005
+**Rules:** BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-004, BR-JRN-006, BR-JRN-007, BR-JRN-012, BR-JRN-010, BR-JRN-011, BR-JRN-013, BR-JRN-017, BR-COA-008, BR-DIM-002, BR-PER-004, BR-NUM-001, BR-JRN-023, BR-APR-005
 
 **Prototype:** `crearPartida` L2848-2854 (the override; the base at L718-756 is dead), the manual screen `partidaManual` L8448 with its save `ledgerSaveJournal` L7430-7468. Kept from the prototype's form: the optional reference (`j18Ref` L9016, stored at L2853; added 2026-11-20 after the coverage review, P2). Deliberate differences: the number comes from a counter row, not a count of existing entries (BR-NUM-001); a month with no period is refused instead of created (BR-PER-004); a line with no amount is refused instead of dropped silently; amounts are validated as integers; inactive accounts are refused (BR-JRN-011), and a line on an account that requires a dimension must carry it (BR-JRN-013; the prototype stores the flags and never reads them); a dimension value must exist and be active (the prototype keeps a typed cost centre or project that matches none); the action needs a permission and is audited (the prototype checks neither); the origin of the lines is not in this slice. Since slice 12e (2026-12-07) the class and the partner of V136's entry form are ported (D1, c-17 a, c-68 a).
 
@@ -208,6 +208,13 @@ The checks run in the order of the steps: when an entry has several faults, the 
 |---|---|---|
 | 1 | System | Postings of the same type and year queue on the counter row, one after another. Each gets the next number; there is no duplicate and no gap, because a posting that fails rolls the counter back with the rest |
 
+**A4: Print the voucher from the banner** (after Step 9, web only) (V338, C-JRN1; BR-JRN-023)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | The posting banner adds "Imprimir" beside "Ver la partida" and "Registrar otra", for a holder of `journal.read` |
+| 2 | Web | It opens the entry's page with `?imprimir=1`; once the entry has loaded the page prints its voucher (UC-JRN-003 A1) and drops the parameter |
+
 #### API Endpoint
 
 `POST /api/v1/journal-entries`: synchronous. **`Idempotency-Key` required** (a create that writes accounting data, so a retry must not post twice). No `If-Match` (nothing exists to guard).
@@ -330,3 +337,4 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-001-55 | Every module's document of a closed month (BR-JRN-018; ADR-0023 amendment 1, point 1) | Documents recorded on 26/11; then 03/12 with November closed (`integrations`, `ClosedMonthDocumentsApiTest`) | A bank movement of 20/11; a supplier invoice of 10/11 and its payment of 20/11; a credit sale of goods of 30/11 and its receipt of 30/11; then from lines of November's statement a bank movement, a card settlement, a cheque's return and a deposit's correction | The first five post their entries (the sale's `MAIN` and `COST`) on 03/12 with `document_date` their own date; the four from a line `409 JRN_PERIOD_CLOSED` with month 11 | No line claimed | api |
 | TC-JRN-001-54 | The migration gives each document's entry its date (`V20261209000700`; db-reviewer 2026-12-08) | A scratch database migrated to `V20261209000100`; two companies, each with a posted and a voided bank movement's entry, the reversal and a manual entry | Migrate to `V20261209000700` | Each document's entry carries its own date as `document_date`, in both companies; the reversals and manual entries none | FORCE back on `journal_entry`; `journal_entry_void_only_tg` enabled again; `journal_entry_document_date_ck` validated | api |
 | TC-JRN-001-56 | An employee as the partner (E19, E21; slice 14b stage 4, BR-JRN-017 and BR-COA-008 as revised) | `partners` deployed; an account that requires an employee; an employee `INACTIVO`; another company's employee | A manual entry on the account naming the inactive employee; one naming a supplier; one naming the other company's employee; the register filtered by the employee; the entry read with and without `employee.read`; its void | `201`; `422 JRN_PARTNER_KIND_MISMATCH`; `400 VALIDATION_FAILED`; `200` | The entry and its lines name `EMPLOYEE` and the employee's id; `params.partnerKind` `EMPLOYEE`; `REFERENCE_NOT_FOUND` on `partner.id`; the register holds that entry alone; the employee's `code` and `name` only for `employee.read`; the reversal names the employee | api |
+| TC-JRN-001-57 | The banner's "Imprimir" (V338, A4) | A manual entry just posted | "Imprimir" on the banner | The entry's page opens and its print layout is the voucher | `?imprimir=1` is gone from the URL after printing | e2e |

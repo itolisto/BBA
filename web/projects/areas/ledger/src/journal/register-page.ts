@@ -75,6 +75,8 @@ export class RegisterPage implements OnInit {
   readonly desde = input<string | undefined>();
   readonly hasta = input<string | undefined>();
   readonly q = input<string | undefined>();
+  /** `?buscar=1`, from "Consultar partidas": the search box takes the cursor when the page opens. */
+  readonly buscar = input<string | undefined>();
   readonly tipo = input<string | undefined>();
   readonly cuenta = input<string | undefined>();
   readonly socio = input<string | undefined>();

@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-FIN-001, BR-JRN-017, BR-APR-005
+**Rules:** BR-FIN-001, BR-JRN-017, BR-JRN-024, BR-APR-005
 
 **Prototype:** `VISTAS.partidas` L2157-2175 and `tablaPartidas` L2177-2194 (filter by origin only; columns Número, Fecha, Concepto, Origen, Importe, Estado; newest first; no search, no pages). Deliberate differences: date range, state, type and account filters, a text search, pages, and the sort the use case documents; the number of lines instead of a "Manual or Automática" origin column (a module's entry reads its origin beside its type, increment 6a).
 
@@ -39,7 +39,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An unknown parameter, a date that does not parse, `from` after `to`, a `status` or `type` outside its set, a malformed `accountId`, a `partnerKind` outside `CUSTOMER`, `SUPPLIER` and `EMPLOYEE`, a malformed `partnerId` or one sent without `partnerKind` (reported on `partnerKind`) or a `q` over 100 characters gives `QUERY_PARAM_INVALID`, and so does a `q` sent with a range longer than 366 days (no index can serve a contains-search under RLS, so a search reads at most a year), and a `page` whose rows lie past the first 10 000 (`page` × `size` over 10 000: a narrower date range finds them); a sort field outside the whitelist gives `SORT_FIELD_INVALID`; `size` above 200 or below 1 gives `PAGE_SIZE_INVALID`. All `400` |
+| 1 | System | An unknown parameter, a date that does not parse, `from` after `to`, a `status` or `type` outside its set, a malformed `accountId`, a `partnerKind` outside `CUSTOMER`, `SUPPLIER` and `EMPLOYEE`, a malformed `partnerId` or one sent without `partnerKind` (reported on `partnerKind`) or a `q` over 100 characters, or one of more than 8 tokens, gives `QUERY_PARAM_INVALID` (`params.param` `q`), and so does a `q` sent with a range longer than 366 days (no index can serve a contains-search under RLS, so a search reads at most a year), and a `page` whose rows lie past the first 10 000 (`page` × `size` over 10 000: a narrower date range finds them); a sort field outside the whitelist gives `SORT_FIELD_INVALID`; `size` above 200 or below 1 gives `PAGE_SIZE_INVALID`. All `400` |
 
 #### Alternative Flows
 
@@ -48,11 +48,19 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | User | Types in the search box |
-| 2 | Web | Sends `q`, which matches the number or the concept, ignoring case (not accents: the database has no accent-folding collation), after the box has been idle for 300 ms |
+| 2 | Web | Sends `q`, after the box has been idle for 300 ms. Since V338 ("Consultar partidas", C-JRN2, BR-JRN-024) the text splits into at most 8 tokens and every token must match somewhere in the entry: the number, the reference, the concept, a line's account code or name, a line's branch, cost centre, business line or project (code or name), the recorder's name, the partner's code or name (only for a kind the caller may read, BR-JRN-017), an amount the token reads as (the total or a line's debit or credit, to the cent; `1,250.00` and `1250` read alike, a `q` before digits is dropped) and a date it reads as (`DD/MM/YYYY`). Case and the Spanish accents are ignored. A line's description is not searched (no index serves it: measured over a year of a busy tenant it read all the tenant's lines, 297 ms against the 150 ms budget). The range stays at most 366 days |
+| 3 | System | Resolves each token to the ids of the accounts, dimension values, partners and users it names before the statement, so the statement holds only bound parameters; a partner kind the caller may not read adds nothing |
+
+**A2: "Consultar partidas"** (at Step 1) (web only)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Presses "Consultar partidas" on the entry screen or on the journal book (a holder of `journal.read`) |
+| 2 | Web | Opens the register with the search box focused |
 
 #### API Endpoint
 
-`GET /api/v1/journal-entries`: synchronous. Pagination mode **offset** (`page`, `size`; default 50, at most 200): a register is bounded by the date range and browsed by a person. Filter whitelist: `from` and `to` (dates, default 1 January and 31 December of the current year in `America/Guatemala`), `status` (repeatable, `POSTED` or `VOIDED`), `type` (repeatable, `DI`, `AJ`, `IN`, `EG` or `TB`; `CO` with increment 6c-1; since slice 12e `AP` and `RV`, and `AJ` names manual adjustments only), `accountId` (entries with a line on that account), `partnerKind` and `partnerId` (since slice 12e: the entries naming a partner of that kind, or that partner; `partnerId` needs `partnerKind`), `q` (number or concept, at most 100 characters). Default sort `-date` (date descending, then number descending, then `id`); sortable fields: `date`, `number`.
+`GET /api/v1/journal-entries`: synchronous. Pagination mode **offset** (`page`, `size`; default 50, at most 200): a register is bounded by the date range and browsed by a person. Filter whitelist: `from` and `to` (dates, default 1 January and 31 December of the current year in `America/Guatemala`), `status` (repeatable, `POSTED` or `VOIDED`), `type` (repeatable, `DI`, `AJ`, `IN`, `EG` or `TB`; `CO` with increment 6c-1; since slice 12e `AP` and `RV`, and `AJ` names manual adjustments only), `accountId` (entries with a line on that account), `partnerKind` and `partnerId` (since slice 12e: the entries naming a partner of that kind, or that partner; `partnerId` needs `partnerKind`), `q` (the wide search of A1: at most 100 characters and 8 tokens). Default sort `-date` (date descending, then number descending, then `id`); sortable fields: `date`, `number`.
 
 **Counts:** none (`hasNext`). The screen never shows a total it does not have.
 
@@ -100,3 +108,8 @@
 | TC-JRN-002-17 | The register by partner at volume (slice 12e) | The projected 12-month volume, one supplier of 100 on every twentieth manual entry | `partnerKind=SUPPLIER&partnerId=…` over the year, first page | Within the register's budget | The plan uses `journal_entry_partner_idx` (`JournalIndexPlanTest`, volume tag) | api |
 | TC-JRN-002-18 | The register by partner (slice 12e) | `partners` deployed; an entry naming a supplier, one naming a customer, one with none | `partnerKind` and `partnerId` of the supplier; `partnerKind=CUSTOMER`; the customer kind with the supplier's id; no filter | The supplier's entry; the customer's; none; the three | | api |
 | TC-JRN-002-14 | Filters and sort on screen | A voided entry of today and its reversal | Choose type "Reversión" ("Ajuste" until slice 12e stage 2), then an account, then click the Número header twice | Only reversals; the account narrows the list; the header reads ascending, then descending | Type, account and sort are in the URL | e2e |
+| TC-JRN-002-19 | A token per field (V338, BR-JRN-024) | Entries with a reference, a cost centre, a business line, a project and a branch; one posted by a named user | `q` of the reference; an account code; an account name; a cost centre's name; a business line's code; a project's name; a branch's code; the author's name; `1,250.00` and `1250`; `15/03/2026`; two tokens together | `200` each | Each finds its entry; a line's description finds nothing; two tokens are ANDed; accents and case do not matter | api |
+| TC-JRN-002-20 | The partner's name for who may read it (BR-JRN-017, BR-JRN-024) | `partners` deployed; an entry naming a supplier, one naming an employee | `q` of the supplier's name as a reader with `supplier.read`, then without; the employee's name with and without `employee.read` | `200` | The entry is found only by who may read the kind | api (in `partners`) |
+| TC-JRN-002-21 | Limits and isolation of the search | Two tenants | 9 tokens; `%` and `_` in `q`; another tenant's account name or user name | `400 QUERY_PARAM_INVALID` for the first; `200` | `%` and `_` are text; another tenant's names find nothing | api |
+| TC-JRN-002-22 | The wide search at volume | The projected volume of a busy tenant, one year | One rare token; 8 rare tokens | Each answers within `SEARCH_BUDGET_MS` | Recorded in `JournalIndexPlanTest` | api (volume) |
+| TC-JRN-002-23 | "Consultar partidas" on screen | An entry with a known account | "Consultar partidas" on the entry screen; search the account's name | The register opens with the box focused and finds the entry | The search is in the URL | e2e |

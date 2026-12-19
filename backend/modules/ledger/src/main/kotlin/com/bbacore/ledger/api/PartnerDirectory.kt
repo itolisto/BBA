@@ -41,4 +41,15 @@ interface PartnerDirectory {
         partners: Collection<PartnerRef>,
         permissions: Set<String>,
     ): Map<PartnerRef, PartnerName>
+
+    /**
+     * The customers, suppliers and employees whose code or name contains [text], ignoring case and the Spanish accents, for the
+     * kinds [permissions] may read (as [names] decides): the register's search by partner (BR-JRN-024). At most [limit] per kind, by
+     * code. A kind the caller may not read is not searched, so a partner's name cannot be probed through the search.
+     */
+    fun matching(
+        text: String,
+        permissions: Set<String>,
+        limit: Int,
+    ): Set<PartnerRef>
 }

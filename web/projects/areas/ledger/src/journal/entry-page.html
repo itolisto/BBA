@@ -1,5 +1,14 @@
 <bba-page-header [title]="'ledger.entry.title' | translate" [subtitle]="'ledger.entry.subtitle' | translate">
   <div actions>
+    @if (session.can('journal.read')) {
+      <bba-button
+        variant="outlined"
+        icon="search"
+        data-testid="search-entries"
+        [label]="'ledger.entry.search' | translate"
+        (clicked)="search()"
+      />
+    }
     <bba-button variant="text" icon="list_alt" [label]="'ledger.entry.toRegister' | translate" (clicked)="list()" />
   </div>
 </bba-page-header>
@@ -9,6 +18,15 @@
     <p>{{ 'ledger.entry.postedBanner' | translate: { number: done.number } }}</p>
     <div action class="done-actions">
       <bba-button variant="outlined" [label]="'ledger.entry.openPosted' | translate" (clicked)="open(done.id)" />
+      @if (session.can('journal.read')) {
+        <bba-button
+          variant="outlined"
+          icon="print"
+          data-testid="print-posted"
+          [label]="'ledger.entry.print' | translate"
+          (clicked)="print(done.id)"
+        />
+      }
       <bba-button variant="filled" icon="add" [label]="'ledger.entry.another' | translate" (clicked)="another()" />
     </div>
   </bba-banner>

@@ -103,53 +103,63 @@
                     </span>
                   </th>
                 </tr>
-                <tr class="computed" data-testid="block-opening">
-                  <td class="cell-nowrap">{{ block.continued ? '' : formatDate(from()) }}</td>
-                  <th scope="row" colspan="4">
-                    {{ (block.continued ? 'reporting.generalLedger.continued' : 'reporting.generalLedger.opening') | translate }}
-                  </th>
-                  <td class="num"></td>
-                  <td class="num"></td>
-                  <td class="num">{{ formatMoney(block.opening) }}</td>
-                </tr>
-                @for (line of block.lines; track line.entryId + '/' + line.lineNo) {
-                  <tr [attr.data-number]="line.number">
-                    <td class="cell-nowrap">{{ formatDate(line.date) }}</td>
-                    <td class="cell-nowrap">
-                      @if (session.can('journal.read')) {
-                        <a class="row-link mono" [routerLink]="['/contabilidad/partidas', line.entryId]">{{ line.number }}</a>
-                      } @else {
-                        <span class="mono">{{ line.number }}</span>
-                      }
-                    </td>
-                    <td class="hide-xs">{{ line.description || '' }}</td>
-                    <td class="hide-xs" data-testid="line-branch">
-                      @if (line.branch; as branch) {
-                        <span class="mono">{{ branch.code }}</span> {{ branch.name }}
-                      } @else {
-                        <span class="text-secondary">{{ 'reporting.generalLedger.unassigned' | translate }}</span>
-                      }
-                    </td>
-                    <td class="hide-xs" data-testid="line-business-line">
-                      @if (line.businessLine; as businessLine) {
-                        <span class="mono">{{ businessLine.code }}</span> {{ businessLine.name }}
-                      } @else {
-                        <span class="text-secondary">{{ 'reporting.generalLedger.unassigned' | translate }}</span>
-                      }
-                    </td>
-                    <td class="num">{{ amount(line.debit) }}</td>
-                    <td class="num">{{ amount(line.credit) }}</td>
-                    <td class="num">{{ formatMoney(line.balance) }}</td>
+                @if (block.idle) {
+                  <tr class="computed" data-testid="block-idle">
+                    <td class="cell-nowrap">{{ formatDate(from()) }}</td>
+                    <th scope="row" colspan="4">{{ 'reporting.generalLedger.idle' | translate }}</th>
+                    <td class="num"></td>
+                    <td class="num"></td>
+                    <td class="num">{{ formatMoney(block.opening) }}</td>
                   </tr>
-                }
-                @if (block.totals; as totals) {
-                  <tr class="result" data-testid="block-totals">
-                    <td class="cell-nowrap">{{ formatDate(to()) }}</td>
-                    <th scope="row" colspan="4">{{ 'reporting.generalLedger.totalsClosing' | translate }}</th>
-                    <td class="num">{{ formatMoney(totals.debit) }}</td>
-                    <td class="num">{{ formatMoney(totals.credit) }}</td>
-                    <td class="num">{{ formatMoney(totals.closing) }}</td>
+                } @else {
+                  <tr class="computed" data-testid="block-opening">
+                    <td class="cell-nowrap">{{ block.continued ? '' : formatDate(from()) }}</td>
+                    <th scope="row" colspan="4">
+                      {{ (block.continued ? 'reporting.generalLedger.continued' : 'reporting.generalLedger.opening') | translate }}
+                    </th>
+                    <td class="num"></td>
+                    <td class="num"></td>
+                    <td class="num">{{ formatMoney(block.opening) }}</td>
                   </tr>
+                  @for (line of block.lines; track line.entryId + '/' + line.lineNo) {
+                    <tr [attr.data-number]="line.number">
+                      <td class="cell-nowrap">{{ formatDate(line.date) }}</td>
+                      <td class="cell-nowrap">
+                        @if (session.can('journal.read')) {
+                          <a class="row-link mono" [routerLink]="['/contabilidad/partidas', line.entryId]">{{ line.number }}</a>
+                        } @else {
+                          <span class="mono">{{ line.number }}</span>
+                        }
+                      </td>
+                      <td class="hide-xs">{{ line.description || '' }}</td>
+                      <td class="hide-xs" data-testid="line-branch">
+                        @if (line.branch; as branch) {
+                          <span class="mono">{{ branch.code }}</span> {{ branch.name }}
+                        } @else {
+                          <span class="text-secondary">{{ 'reporting.generalLedger.unassigned' | translate }}</span>
+                        }
+                      </td>
+                      <td class="hide-xs" data-testid="line-business-line">
+                        @if (line.businessLine; as businessLine) {
+                          <span class="mono">{{ businessLine.code }}</span> {{ businessLine.name }}
+                        } @else {
+                          <span class="text-secondary">{{ 'reporting.generalLedger.unassigned' | translate }}</span>
+                        }
+                      </td>
+                      <td class="num">{{ amount(line.debit) }}</td>
+                      <td class="num">{{ amount(line.credit) }}</td>
+                      <td class="num">{{ formatMoney(line.balance) }}</td>
+                    </tr>
+                  }
+                  @if (block.totals; as totals) {
+                    <tr class="result" data-testid="block-totals">
+                      <td class="cell-nowrap">{{ formatDate(to()) }}</td>
+                      <th scope="row" colspan="4">{{ 'reporting.generalLedger.totalsClosing' | translate }}</th>
+                      <td class="num">{{ formatMoney(totals.debit) }}</td>
+                      <td class="num">{{ formatMoney(totals.credit) }}</td>
+                      <td class="num">{{ formatMoney(totals.closing) }}</td>
+                    </tr>
+                  }
                 }
               </tbody>
             }

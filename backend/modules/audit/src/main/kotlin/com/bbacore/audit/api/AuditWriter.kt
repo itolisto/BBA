@@ -47,4 +47,13 @@ sealed interface AuditActor {
  */
 interface ActorDirectory {
     fun namesOf(userIds: Collection<UUID>): Map<UUID, String>
+
+    /**
+     * The company's users whose name contains [text], ignoring case and the Spanish accents, at most [limit], by name then id
+     * (the register's search by recorder, BR-JRN-024).
+     */
+    fun idsNamed(
+        text: String,
+        limit: Int,
+    ): Set<UUID>
 }

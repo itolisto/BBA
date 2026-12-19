@@ -107,7 +107,8 @@
       "reversalDateHint": "Por omisión, la fecha de la partida. Puede ser posterior, en un período abierto.",
       "partner": "Socio",
       "grouped": "Agrupar por cuenta",
-      "groupedCount": "{{count}} líneas agrupadas"
+      "groupedCount": "{{count}} líneas agrupadas",
+      "print": "Imprimir"
     },
     "entry": {
       "title": "Nueva partida",
@@ -156,7 +157,9 @@
         "required": "Una cuenta de la partida exige un socio: elíjalo.",
         "kind": "Una cuenta de la partida exige un socio de otro tipo.",
         "unavailable": "Una cuenta de la partida exige un socio, y su perfil no permite ver clientes ni proveedores: pida la partida a quien pueda elegirlo."
-      }
+      },
+      "print": "Imprimir",
+      "search": "Consultar partidas"
     },
     "entryStatus": {
       "POSTED": "Contabilizada",
@@ -349,7 +352,7 @@
       "loading": "Cargando partidas…",
       "newEntry": "Nueva partida",
       "number": "Número",
-      "search": "Buscar por número o concepto",
+      "search": "Consultar partidas: número, concepto, cuenta, socio, importe o fecha",
       "showVoided": "Incluir anuladas",
       "status": "Estado",
       "subtitle": "Partidas contabilizadas del ejercicio {{year}}",
@@ -736,6 +739,31 @@
       "emptyTitle": "Sin tipos de cambio",
       "emptyBody": "Todavía no se ha registrado ningún tipo de cambio.",
       "emptyBodyRecord": "Registre el tipo de cambio de Banguat de cada fecha que lo necesite."
+    },
+    "voucher": {
+      "title": "Comprobante contable",
+      "voided": "ANULADA",
+      "date": "Fecha contable",
+      "reference": "Referencia",
+      "branch": "Sucursal / Agencia",
+      "several": "Varias",
+      "origin": "Origen",
+      "concept": "Concepto",
+      "partner": "Socio de negocios",
+      "voidReason": "Motivo de la anulación",
+      "reversal": "reversión {{number}}",
+      "reverses": "Reversión de",
+      "account": "Cuenta",
+      "description": "Descripción",
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio / proyecto",
+      "project": "Proyecto",
+      "debit": "Debe",
+      "credit": "Haber",
+      "totals": "Totales de la partida",
+      "recordedBy": "Registrada por",
+      "recordedAt": "Fecha de registro",
+      "difference": "Diferencia"
     }
   }
 }

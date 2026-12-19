@@ -72,8 +72,8 @@ One prototype screen holds the books and two statements: the IIFE of V136 L12660
 | "Fecha de corte": any date, for the balance sheet (L12924) | UC-FIN-005 | deliberate: the end of a month |
 | "Nivel de presentación" 1 to 6 ("Nivel 1 · Resumen", "Nivel 6 · Movimientos"), default 4 (L12926, L12664), for the trial balance and the balance sheet | UC-FIN-001, UC-FIN-005 | same; deliberate: only the rows of that level (the prototype lists every level down to it) |
 | "Cuenta de movimiento" (L12927) | UC-FIN-003 | same |
-| "Alcance": "Cuenta seleccionada" or "Todas las cuentas" (L12927; `renderMA` L12865) | UC-FIN-003, UC-FIN-010 | same since slice 18a ("Una cuenta", "Todas las cuentas"); deliberate: a third scope, "Rango de cuentas" (§5d default, BR-FIN-011) |
-| "Todas las cuentas": every posting account with an opening or a movement, by code (L12865, L12868, L12870) | UC-FIN-010 | same (BR-FIN-011), any status |
+| "Alcance": "Cuenta seleccionada" or "Todas las cuentas" (L12927; `renderMA` L12865); V338: "Todas las cuentas" (`@all`), "Con saldo o movimiento" (`@activity`) or one account (`majorChoice337` ASTRA338 L21791-21794, L21907) | UC-FIN-003, UC-FIN-010, A6 | V338 wins since 2026-12-19: "Una cuenta", "Todas las cuentas" (every posting account, an idle one as "Sin movimiento"), "Con saldo o movimiento" (the former "Todas las cuentas") and, deliberate, "Rango de cuentas" (§5d default, BR-FIN-011); deliberate: the default stays "Con saldo o movimiento" (V338 opens on "Todas las cuentas", L21793), a chart of idle blocks spending the 5 000-row limit for nothing |
+| "Todas las cuentas": every posting account with an opening or a movement, by code (L12865, L12868, L12870) | UC-FIN-010 | same since slice 18a under the name "Con saldo o movimiento" (BR-FIN-011), any status; V338's "Todas las cuentas" is A6 |
 | "Folio inicial propuesto" (L12928), folios of 7 digits (L12748, L12936), 28 units a page for the books (L12834, L12866), 19 to 24 rows for the statements (L12777, L12808, L12828) | pages by cursor | deliberate; legal folios: deferred: the law on authorised folios (BR-REP-001; a later reporting slice) |
 | "Validación de movimientos" box over each report (L12933-12934, `audit` L12718-12737) | none | deliberate: the database refuses each of those faults when the entry is written (BR-AUD-003) |
 | Page header: company, title, "… · Quetzales GTQ · EMPRESA", folio, "Página n / N", "PRELIMINAR — no habilitado"; footer "Emisión: …" (`pageHeader` L12748, `paper` L12749) | the print layout | same except the folio (the legal folios later, BR-REP-001) |
@@ -90,6 +90,7 @@ One prototype screen holds the books and two statements: the IIFE of V136 L12660
 | General ledger: Fecha, Partida, Explicación, Debe, Haber, Saldo (L12883); a block per account "CÓDIGO · NOMBRE" (L12872); "SALDO ANTERIOR" (L12873); "TOTALES … · SALDO FINAL" (L12880) | UC-FIN-003, UC-FIN-010 | same |
 | "(CONTINUACIÓN) · SALDO TRASLADADO" when an account runs past a page (L12876) | UC-FIN-010 | same: a block continued on the next page carries the balance brought forward; UC-FIN-003 has no such row (one account, the running balance continues across pages) |
 | A signed balance, debit positive (L12877, `Q` L12668) | UC-FIN-003, UC-FIN-010 | same |
+| V338 "Detalle": "Con saldo o movimiento" / "Todas las cuentas" in the trial balance (`renderBC` ASTRA338 L21733-21750, L21880, L21906; `leaf()` L21530) | UC-FIN-001, A5 | V338 wins since 2026-12-19: `accounts=ALL` adds every posting account, any status, with zeros; deliberate: the default stays the rows with something in them |
 | Trial balance: the seven columns, deeper accounts added into their ancestor, a row only with something in it, "TOTALES GENERALES", the three checks, "ADVERTENCIA: EXISTE DESCUADRE" (`renderBC` L12813-12832) | UC-FIN-001 | same |
 | Income statement arithmetic and subtotals (`renderER` L12775-12780), "No se calcula ISR" (L12778) | UC-FIN-004 | same |
 | Income statement named rows inside the subtotals (`resultRows` L12756-12772) | UC-FIN-004 | deferred: ASTRA's accountant (review P9) |
@@ -114,7 +115,7 @@ One prototype screen holds the books and two statements: the IIFE of V136 L12660
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-FIN-001 | Trial balance for any dates of one fiscal year | `GET /api/v1/reports/trial-balance` | `report.read` | BR-FIN-001, BR-FIN-002, BR-FIN-003, BR-FIN-007, BR-FIN-015, BR-FIN-016, BR-APR-005 |
-| UC-FIN-002 | Journal book | `GET /api/v1/reports/journal-book` | `report.read` | BR-FIN-001, BR-FIN-002, BR-FIN-016, BR-APR-005 |
+| UC-FIN-002 | Journal book | `GET /api/v1/reports/journal-book` | `report.read` (+ `journal.read` for the links) | BR-FIN-001, BR-FIN-002, BR-FIN-016, BR-JRN-024, BR-APR-005 |
 | UC-FIN-003 | General ledger of an account | `GET /api/v1/reports/general-ledger` | `report.read` | BR-FIN-001, BR-FIN-002, BR-FIN-007, BR-APR-005 |
 | UC-FIN-004 | Income statement with a comparative | `GET /api/v1/reports/income-statement` | `report.read` | BR-FIN-004, BR-FIN-007, BR-FIN-010, BR-FIN-016, BR-FIN-017, BR-FIN-019, BR-APR-005 |
 | UC-FIN-005 | Balance sheet with a comparative | `GET /api/v1/reports/balance-sheet` | `report.read` | BR-FIN-005, BR-FIN-007, BR-FIN-010, BR-FIN-015, BR-FIN-016, BR-APR-005 |
@@ -164,13 +165,13 @@ One prototype screen holds the books and two statements: the IIFE of V136 L12660
 
 | UC | Status |
 |---|---|
-| UC-FIN-001 | Implemented (backend and web) |
-| UC-FIN-002 | Implemented (backend and web) |
+| UC-FIN-001 | Implemented (backend and web); A5 "Todas las cuentas" (`accounts=ALL`, `?detalle=todas`) built 2026-12-19 (V338 F2, C-FIN2; TC-FIN-001-16, TC-FIN-001-17) |
+| UC-FIN-002 | Implemented (backend and web); A3 the entry links (gated on `journal.read`) and "Consultar partidas" built 2026-12-19 (V338 F1, C-FIN1; TC-FIN-002-13) |
 | UC-FIN-003 | Implemented (backend and web) |
 | UC-FIN-004 | Implemented (backend and web) |
 | UC-FIN-005 | Implemented (backend and web) |
 | UC-FIN-006 | Implemented (backend and web) |
-| UC-FIN-010 | Implemented (backend and web) |
+| UC-FIN-010 | Implemented (backend and web); A6 "Todas las cuentas" (`accounts=ALL`, idle blocks) and the renamed "Con saldo o movimiento" built 2026-12-19 (V338 F2, C-FIN3; TC-FIN-010-13, TC-FIN-010-14) |
 | UC-FIN-011 | Implemented (backend and web), 2026-12-09 (slice 18e: package `reporting.fin`, `CashFlowService`; the page `/reportes/flujo-de-efectivo`) |
 | UC-FIN-012 | Implemented (backend and web), 2026-12-09 (slice 18e: the side panel of the statement's page) |
 

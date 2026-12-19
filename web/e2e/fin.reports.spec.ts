@@ -228,9 +228,10 @@ test.describe('UC-FIN Books and financial statements', () => {
     await openMenuEntry(page, 'general-ledger');
     await expect(page.getByRole('heading', { name: 'Libro mayor' })).toBeVisible();
 
-    // Every account: a block per account, each opening with its balance before the range.
-    await choose(page, page.getByTestId('scope'), 'Todas las cuentas');
-    await expect(page).toHaveURL(/alcance=todas/);
+    // The accounts with an opening or a movement (V338: "Con saldo o movimiento", the former "Todas las cuentas"): a block per
+    // account, each opening with its balance before the range.
+    await choose(page, page.getByTestId('scope'), 'Con saldo o movimiento');
+    await expect(page).toHaveURL(/alcance=movimiento/);
     const book = page.getByTestId('general-ledger-book');
     await expect(book.locator('tbody.block').first().getByTestId('block-opening')).toContainText('Saldo anterior');
 
@@ -337,6 +338,34 @@ test.describe('UC-FIN Books and financial statements', () => {
     await expect(page).not.toHaveURL(/sucursal=/);
   });
 
+  test('TC-FIN-001-17 "Detalle: Todas las cuentas" in the trial balance', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await postEntry(page, `e2e balanza todas ${Date.now()}`);
+    await openMenuEntry(page, 'trial-balance');
+    await expect(page.getByRole('heading', { name: 'Balanza de comprobación' })).toBeVisible();
+    const table = page.getByTestId('trial-balance');
+    await choose(page, page.getByTestId('level'), 'Nivel 6');
+    await expect(table.locator('tr[data-code="111010101"]')).toBeVisible();
+    const withActivity = await table.locator('tbody tr').count();
+    const totals = await page.getByTestId('totals').textContent();
+
+    // Every posting account is a row, the idle ones with zeros; the choice is in the URL and the totals do not change.
+    await choose(page, page.getByTestId('detail'), 'Todas las cuentas');
+    await expect(page).toHaveURL(/detalle=todas/);
+    await expect(async () => {
+      expect(await table.locator('tbody tr').count()).toBeGreaterThan(withActivity);
+    }).toPass();
+    await expect(page.getByTestId('totals')).toHaveText(totals ?? '');
+    await expect(page.getByTestId('unbalanced')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('detail')).toContainText('Todas las cuentas');
+    await expect(table.locator('tbody tr').nth(withActivity)).toBeVisible();
+
+    await choose(page, page.getByTestId('detail'), 'Con saldo o movimiento');
+    await expect(page).not.toHaveURL(/detalle=/);
+    await expect(table.locator('tbody tr')).toHaveCount(withActivity);
+  });
+
   test('TC-FIN-001-15 trial balance by dimension, with no warning of a mismatch', async ({ page }) => {
     await signIn(page, USERS.admin);
     await postEntry(page, `e2e balanza por sucursal ${Date.now()}`);
@@ -363,6 +392,31 @@ test.describe('UC-FIN Books and financial statements', () => {
     await clearBranch(page);
     await expect(page.getByTestId('filtered')).toHaveCount(0);
     await expect(page).not.toHaveURL(/sucursal=/);
+  });
+
+  test('TC-FIN-002-13 an entry number opens the entry, for who may read the journal', async ({ page, browser }) => {
+    await signIn(page, USERS.admin);
+    const entry = await postEntry(page, `e2e libro enlaces ${Date.now()}`);
+    const book = async (who: Page): Promise<Locator> => {
+      await who.goto(`/reportes/libro-diario?desde=${today()}&hasta=${today()}`);
+      await expect(who.getByRole('heading', { name: 'Libro diario' })).toBeVisible();
+      await loadAll(who);
+      return who.locator(`tbody[data-number="${entry.number}"]`);
+    };
+
+    // The accountant follows the number to the entry; the book offers "Consultar partidas".
+    const accountant = await personPage(browser, USERS.contador);
+    const posted = await book(accountant);
+    await expect(accountant.getByTestId('search-entries')).toBeVisible();
+    await posted.getByTestId('entry-link').click();
+    await expect(accountant).toHaveURL(new RegExp(`/contabilidad/partidas/${entry.id}`));
+
+    // The treasurer reads reports and not the journal: plain numbers, and no search.
+    const treasury = await personPage(browser, USERS.treasury);
+    const plain = await book(treasury);
+    await expect(plain.locator('.mono').first()).toHaveText(entry.number);
+    await expect(treasury.getByTestId('entry-link')).toHaveCount(0);
+    await expect(treasury.getByTestId('search-entries')).toHaveCount(0);
   });
 
   test('TC-FIN-002-12 journal book by dimension, from its first page', async ({ page }) => {
@@ -449,11 +503,35 @@ test.describe('UC-FIN Books and financial statements', () => {
     }
   });
 
+  test('TC-FIN-010-14 "Alcance: Todas las cuentas" shows an account without movement', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await openMenuEntry(page, 'general-ledger');
+    await expect(page.getByRole('heading', { name: 'Libro mayor' })).toBeVisible();
+    // "Todas las cuentas" lists every posting account of the chart (`accounts=ALL`): an account nothing posted to is a block of its
+    // own, found by loading the pages.
+    await choose(page, page.getByTestId('scope'), 'Todas las cuentas');
+    await expect(page).toHaveURL(/alcance=todas/);
+    const book = page.getByTestId('general-ledger-book');
+    await expect(book).toBeVisible();
+    await loadAll(page);
+    const idle = book.locator('tbody[data-code="111010206"]');
+    await expect(idle).toContainText('Sin movimiento');
+    await expect(idle.getByTestId('block-idle')).toBeVisible();
+    await expect(idle.getByTestId('block-totals')).toHaveCount(0);
+
+    // "Con saldo o movimiento" is the former "Todas las cuentas": no idle block.
+    await choose(page, page.getByTestId('scope'), 'Con saldo o movimiento');
+    await expect(page).toHaveURL(/alcance=movimiento/);
+    await loadAll(page);
+    await expect(book.locator('tbody[data-code="111010206"]')).toHaveCount(0);
+    await expect(book.getByTestId('block-idle')).toHaveCount(0);
+  });
+
   test('TC-FIN-003-12 general ledger by branch, with its branch and business line columns', async ({ page }) => {
     await signIn(page, USERS.admin);
     const entry = await postEntry(page, `e2e mayor por sucursal ${Date.now()}`);
     await openMenuEntry(page, 'general-ledger');
-    await choose(page, page.getByTestId('scope'), 'Todas las cuentas');
+    await choose(page, page.getByTestId('scope'), 'Con saldo o movimiento');
     const book = page.getByTestId('general-ledger-book');
     await expect(book.locator('thead')).toContainText('Sucursal');
     await expect(book.locator('thead')).toContainText('Línea de negocio');

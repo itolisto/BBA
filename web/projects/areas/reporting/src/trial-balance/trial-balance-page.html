@@ -22,6 +22,13 @@
     [control]="levelControl"
     [options]="levels"
   />
+  <bba-select
+    class="level"
+    data-testid="detail"
+    [label]="'reporting.trialBalance.detail.label' | translate"
+    [control]="detailControl"
+    [options]="details()"
+  />
   <bba-dimension-filter [value]="dimensions()" (changed)="setDimensions($event)" />
 </div>
 

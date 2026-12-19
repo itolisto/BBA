@@ -1,5 +1,7 @@
 package com.bbacore.reporting.fin
 
+import com.bbacore.testsupport.TestDimensions
+import com.bbacore.testsupport.TestTenants
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -121,6 +123,77 @@ class StatementsApiTest : ReportApiTest() {
                 ).expectError(400, "QUERY_PARAM_INVALID")
                 .andExpect(jsonPath("$.params.param").value(param))
         }
+    }
+
+    @Test
+    fun `TC-FIN-001-16 accounts ALL adds the accounts with nothing`() {
+        val w = World()
+        w.books()
+        val idle = "111010102"
+        val inactive = "421010103"
+        TestTenants.asOwner(w.tenant) { connection ->
+            connection.prepareStatement("UPDATE account SET status = 'INACTIVE' WHERE code = ?").use {
+                it.setString(1, inactive)
+                it.executeUpdate()
+            }
+        }
+
+        for (level in listOf("4", "6")) {
+            val few = w.json("trial-balance", *days, "level" to level)
+            val all = w.json("trial-balance", *days, "level" to level, "accounts" to "ALL")
+            val fewCodes = read<List<String>>(few, "$.rows[*].code")
+            val allCodes = read<List<String>>(all, "$.rows[*].code")
+            assertTrue(allCodes.containsAll(fewCodes) && allCodes.size > fewCodes.size, "level $level")
+            assertEquals(allCodes.sorted(), allCodes)
+            // Every added row is a zero row; the totals and the three checks are the default's.
+            val added = allCodes - fewCodes.toSet()
+            added.forEach { code ->
+                val zero = row(all, "rows", code)
+                listOf("openingDebit", "openingCredit", "debit", "credit", "closingDebit", "closingCredit").forEach {
+                    assertEquals(0L, (zero[it] as Number).toLong(), "$code $it")
+                }
+            }
+            listOf("openingDebit", "openingCredit", "debit", "credit", "closingDebit", "closingCredit").forEach {
+                assertEquals(amount(few, "$.totals.$it"), amount(all, "$.totals.$it"), it)
+            }
+            assertEquals(read<Any>(few, "$.balanced"), read<Any>(all, "$.balanced"))
+        }
+        val six = w.json("trial-balance", *days, "level" to "6", "accounts" to "ALL")
+        assertEquals("ACTIVE", row(six, "rows", idle)["accountStatus"])
+        assertEquals("INACTIVE", row(six, "rows", inactive)["accountStatus"])
+        // A group with only idle descendants is a zero row at level 4; the default leaves it out.
+        val four = w.json("trial-balance", *days, "level" to "4", "accounts" to "ALL")
+        assertEquals(0L, (row(four, "rows", "51102")["debit"] as Number).toLong())
+        assertTrue(
+            read<List<String>>(w.json("trial-balance", *days, "level" to "4", "accounts" to "WITH_ACTIVITY"), "$.rows[*].code").none {
+                it ==
+                    "51102"
+            },
+        )
+
+        // Under a branch filter: the same rows, with the filtered (here zero) figures.
+        val branch = TestDimensions.branch(w.tenant, TestDimensions.region(w.tenant, "01"), "0101", "ASTRA Zona 12")
+        val filtered = w.json("trial-balance", *days, "level" to "6", "accounts" to "ALL", "branchId" to branch.toString())
+        assertEquals(read<List<String>>(six, "$.rows[*].code"), read<List<String>>(filtered, "$.rows[*].code"))
+        assertEquals(0L, amount(filtered, "$.totals.debit"))
+        assertTrue(read<Boolean>(filtered, "$.filtered"))
+
+        // The CSV carries the rows and the parameter.
+        val csv = w.csv("trial-balance", *days, "level" to "6", "accounts" to "ALL")
+        assertTrue(csv.contains("\"$idle\",\"") && csv.contains("\"$inactive\",\""), csv)
+        assertTrue(w.exports().single().contains("ALL"))
+        assertEquals(
+            read<Int>(six, "$.rows.length()") + 3,
+            csv.trim().split("\r\n").size,
+        )
+
+        w
+            .get(
+                "trial-balance",
+                *days,
+                "accounts" to "ACTIVE",
+            ).expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("accounts"))
     }
 
     @Test

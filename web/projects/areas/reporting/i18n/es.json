@@ -111,6 +111,11 @@
       "closingEntryCredit": "Cierre acreedor",
       "closingDebit": "Final deudor",
       "closingCredit": "Final acreedor",
+      "detail": {
+        "label": "Detalle",
+        "activity": "Con saldo o movimiento",
+        "all": "Todas las cuentas"
+      },
       "unbalanced": "La balanza no cuadra. Revise las partidas del rango o avise al administrador.",
       "quick": {
         "label": "Período",
@@ -126,7 +131,8 @@
       "reversalOf": "Reversión de {{number}}",
       "reference": "Referencia {{reference}}",
       "sums": "Sumas iguales",
-      "entries": "{{count}} partidas en pantalla"
+      "entries": "{{count}} partidas en pantalla",
+      "search": "Consultar partidas"
     },
     "generalLedger": {
       "title": "Libro mayor",
@@ -145,8 +151,10 @@
         "label": "Alcance",
         "account": "Una cuenta",
         "all": "Todas las cuentas",
+        "activity": "Con saldo o movimiento",
         "range": "Rango de cuentas"
       },
+      "idle": "Sin movimiento · saldo anterior = saldo final",
       "codeFrom": "Desde el código",
       "codeTo": "Hasta el código",
       "codesProblem": {

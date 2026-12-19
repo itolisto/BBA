@@ -2,7 +2,7 @@
 
 **Goal:** The user sees, for any range of dates within one fiscal year, every account's opening balance, movements and closing balance, and whether the books balance.
 
-**Description:** One row per account at the chosen level (1 to 6, default 4): a deeper account is added into its ancestor at that level; a posting account above that level shows as itself. Rows with nothing in any column are left out. Voided entries and their reversals both count (BR-FIN-001), so gross movements include them. The range is any two dates of one fiscal year (B4, user 2026-12-01; BR-FIN-003 as revised with slice 18a): until slice 18a it was whole months. Since slice F1-2 it takes the four dimension filters (N-49, BR-FIN-016 revised): only the lines they keep count, "Resultados de ejercicios anteriores" is computed from the matching result lines and the "Cierre" columns are empty (BR-FIN-015 revised), and the answer says `filtered`.
+**Description:** One row per account at the chosen level (1 to 6, default 4): a deeper account is added into its ancestor at that level; a posting account above that level shows as itself. Rows with nothing in any column are left out, unless `accounts=ALL` asks for every account (A5). Voided entries and their reversals both count (BR-FIN-001), so gross movements include them. The range is any two dates of one fiscal year (B4, user 2026-12-01; BR-FIN-003 as revised with slice 18a): until slice 18a it was whole months. Since slice F1-2 it takes the four dimension filters (N-49, BR-FIN-016 revised): only the lines they keep count, "Resultados de ejercicios anteriores" is computed from the matching result lines and the "Cierre" columns are empty (BR-FIN-015 revised), and the answer says `filtered`.
 
 | Field | Value |
 |---|---|
@@ -15,7 +15,7 @@
 
 **Rules:** BR-FIN-001, BR-FIN-002, BR-FIN-003, BR-FIN-007, BR-FIN-015, BR-FIN-016, BR-APR-005
 
-**Prototype:** V136 `renderBC` L12813-12832 (two dates; columns Código / Cuenta, Inicial deudor, Inicial acreedor, Debe, Haber, Final deudor, Final acreedor; opening from 1900-01-01 with no year reset). Deliberate differences: the range stays in one fiscal year; the year reset of BR-FIN-007 with the row of prior years' results. The filters of V270 (`astra-v46-libs-auditoria-js` L20789-20848: `accountingFilters` L20821-20826, `filteredRows` L20802-20812) are here the four of BR-FIN-016, matched by id; V270's practice journal merged into the books (`includePayroll`, "Libro de consulta") is left out, being demo-only.
+**Prototype:** V338 `renderBC` ASTRA338 L21733-21750: "Detalle" "Con saldo o movimiento" / "Todas las cuentas" (L21880, L21906), every official posting account, inactive ones included, zero rows included (`leaf()` L21530, L21736); here A5, with "Con saldo o movimiento" the default. V136 `renderBC` L12813-12832 (two dates; columns Código / Cuenta, Inicial deudor, Inicial acreedor, Debe, Haber, Final deudor, Final acreedor; opening from 1900-01-01 with no year reset). Deliberate differences: the range stays in one fiscal year; the year reset of BR-FIN-007 with the row of prior years' results. The filters of V270 (`astra-v46-libs-auditoria-js` L20789-20848: `accountingFilters` L20821-20826, `filteredRows` L20802-20812) are here the four of BR-FIN-016, matched by id; V270's practice journal merged into the books (`includePayroll`, "Libro de consulta") is left out, being demo-only.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -64,9 +64,17 @@
 | 2 | System | Reads the journal lines the filters keep (`FinData.balancesBetween` with the filter; no balance is stored per dimension), the closing entry's lines left out on both sides, and answers `filtered: true`. The opening, movements and closing, the row of prior years' results and the three checks are those of the matching lines |
 | 3 | Web | Shows the banner of the filtered figures in place of "ADVERTENCIA: EXISTE DESCUADRE": the other dimensions' lines are absent by design, so a check that fails is no mismatch |
 
+**A5: Every account** (at Step 2) (V338, C-FIN2; BR-FIN-003)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Detalle" offers "Con saldo o movimiento" (default) and "Todas las cuentas" (`?detalle=todas`); the second sends `accounts=ALL` |
+| 2 | System | Adds every posting account of the tenant, in any status, that has no figure, with zeros, so that each account of the level a posting account reaches shows as a row, and every posting account above the level shows as itself. A grouping account with no posting account under it shows nothing. The totals and the three checks are those of the default answer; under a dimension filter the same rows come with the filtered figures. The CSV takes the parameter and its `report.export` event carries it |
+| 3 | System | An `accounts` value other than `WITH_ACTIVITY` and `ALL` answers `400 QUERY_PARAM_INVALID` with `params.param` `accounts` |
+
 #### API Endpoint
 
-`GET /api/v1/reports/trial-balance`: synchronous, not paginated (at most the chart, 364 accounts today). Parameters: `from`, `to` (`YYYY-MM-DD`, required, `from` ≤ `to`, one fiscal year), `level` (1 to 6, default 4); `regionId`, `branchId`, `costCenterId`, `businessLineId` (ids, optional, all together; since slice F1-2). The month form (`YYYY-MM`) left the API with slice 18a. Another company's value answers `404 RESOURCE_NOT_FOUND`, a value that is not an id `400 QUERY_PARAM_INVALID` (`params.param`). The CSV takes the same parameters and its `report.export` event carries them.
+`GET /api/v1/reports/trial-balance`: synchronous, not paginated (at most the chart, 364 accounts today). Parameters: `from`, `to` (`YYYY-MM-DD`, required, `from` ≤ `to`, one fiscal year), `level` (1 to 6, default 4), `accounts` (`WITH_ACTIVITY`, the default, or `ALL`, A5); `regionId`, `branchId`, `costCenterId`, `businessLineId` (ids, optional, all together; since slice F1-2). The month form (`YYYY-MM`) left the API with slice 18a. Another company's value answers `404 RESOURCE_NOT_FOUND`, a value that is not an id `400 QUERY_PARAM_INVALID` (`params.param`). The CSV takes the same parameters and its `report.export` event carries them.
 
 **Counts:** stored balances (C-001) for the whole months; the lines of at most two months cut by `from` or `to`, one range of `journal_entry_line_account_book_idx` per account with a stored balance in that month. From a first day to a last day of a month it reads no line and answers what the month form answered. With a filter the lines the filter keeps are read, no balance being stored per dimension (`FILTERED_BALANCES_SQL`, the dimension indexes of `journal_entry_line`, ADR-0015); measured in "Entities" of `UseCase-FIN.md`.
 
@@ -108,3 +116,5 @@
 | TC-FIN-001-15 | By dimension on screen (slice F1-3, BR-FIN-016) | The demo company; an entry with no dimensions | Open the trial balance; choose a branch; reload; download the CSV; choose "Todas" | The banner of the filtered figures and `sucursal=` in the URL, no warning of a mismatch, kept on reload; the CSV request carries `branchId`; "Todas" removes the banner and the parameter | | e2e |
 
 ---
+| TC-FIN-001-16 | Every account (V338, C-FIN2, BR-FIN-003) | Books with entries; one account never used, one inactive; a branch | `accounts=ALL` at levels 4 and 6; with `branchId`; the CSV; `accounts=ACTIVE` | `200`; the CSV; `400 QUERY_PARAM_INVALID` (`accounts`) | The default's rows plus zero rows (the idle account, the inactive one with its status, a level-4 group with only idle accounts); totals and checks equal the default's; under the branch the same rows with zero figures; the event carries `ALL` | api |
+| TC-FIN-001-17 | "Detalle: Todas las cuentas" on screen | The demo company | Choose "Todas las cuentas"; reload | More rows, some with zeros; `?detalle=todas` in the URL; "Con saldo o movimiento" goes back | The totals do not change | e2e |

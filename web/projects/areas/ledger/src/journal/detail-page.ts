@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -27,6 +28,7 @@ import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { groupLines } from './grouped-lines';
+import { EntryVoucherComponent } from './voucher';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; entry: EntryResponse };
 
@@ -48,16 +50,21 @@ const REASON_LENGTH = 500;
     StatusTagComponent,
     KeyValueComponent,
     SwitchComponent,
+    EntryVoucherComponent,
     RouterLink,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // The voucher leaves the page once the print dialog closes, so the screen prints as itself again (Ctrl+P); on paper it is landscape.
+  host: { '(window:afterprint)': 'voucherShown.set(false)', '[class.print-landscape]': 'voucherShown()' },
   templateUrl: './detail-page.html',
   styleUrl: './detail-page.scss'
 })
 export class EntryDetailPage implements OnInit {
   /** The id in the route. */
   readonly id = input.required<string>();
+  /** `?imprimir=1`, from the posting banner's "Imprimir": the voucher prints once the entry has loaded (UC-JRN-001 A4). */
+  readonly imprimir = input<string | undefined>();
 
   private readonly api = inject(JrnApi);
   private readonly pos = inject(PosApi);
@@ -66,6 +73,7 @@ export class EntryDetailPage implements OnInit {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly document = inject(DOCUMENT);
   protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -77,6 +85,12 @@ export class EntryDetailPage implements OnInit {
   /** 10a-2: the receipt whose cheque's return the entry posts, found by the entry's reference (the REC number). */
   private readonly returnReceipt = signal<string | null>(null);
   protected formatMoney = formatMoney;
+  /** The voucher is in the page from "Imprimir" until the print dialog closes (`afterprint`). */
+  protected readonly voucherShown = signal(false);
+  protected readonly printing = signal(false);
+  private readonly voucher = viewChild(EntryVoucherComponent);
+  /** The reversal's number of a voided entry, for the voucher: the entry's answer holds only its id. */
+  protected readonly reversalNumber = signal<string | null>(null);
   /**
    * N-21 c (T-PRICE, V231's consolidated view): "Agrupar por cuenta" sums the lines of one account, side and dimensions, on screen and
    * so in the print; the stored entry keeps its lines (BR-JRN-002).
@@ -135,11 +149,44 @@ export class EntryDetailPage implements OnInit {
       const entry = await firstValueFrom(this.api.getJournalEntry({ path: { id: this.id() } }));
       this.depositSession.set(null);
       this.returnReceipt.set(null);
+      this.reversalNumber.set(null);
       this.load.set({ state: 'ready', entry });
       void this.findDepositSession(entry);
       void this.findReturnReceipt(entry);
+      // The posting banner's "Imprimir" arrives with `?imprimir=1`: print once, then drop the parameter.
+      if (this.imprimir() === '1') {
+        void this.router.navigate([], { queryParams: { imprimir: null }, queryParamsHandling: 'merge', replaceUrl: true });
+        void this.printVoucher();
+      }
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /**
+   * "Imprimir" (UC-JRN-003 A1, BR-JRN-023): the reversal's number of a voided entry and the company's legal name and NIT are read,
+   * the voucher takes the page's place in print, and the browser prints it.
+   */
+  protected async printVoucher(): Promise<void> {
+    const state = this.load();
+    if (state.state !== 'ready' || this.printing()) return;
+    this.printing.set(true);
+    try {
+      if (state.entry.reversedBy && this.reversalNumber() === null) {
+        try {
+          this.reversalNumber.set((await firstValueFrom(this.api.getJournalEntry({ path: { id: state.entry.reversedBy } }))).number);
+        } catch {
+          // The voucher then names the reason only.
+        }
+      }
+      this.voucherShown.set(true);
+      await new Promise((resolve) => setTimeout(resolve));
+      await this.voucher()?.ready();
+      // The voucher and its heading are on paper after the next task.
+      await new Promise((resolve) => setTimeout(resolve));
+      this.document.defaultView?.print();
+    } finally {
+      this.printing.set(false);
     }
   }
 

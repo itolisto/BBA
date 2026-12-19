@@ -30,6 +30,9 @@ internal data class LedgerBlock(
     /** True when the block goes on from the page before; its [opening] is then the balance carried ("saldo trasladado"). */
     val continued: Boolean,
     val opening: Long,
+    /** True for an account with neither an opening nor a line in the range, listed by `accounts=ALL` (BR-FIN-011); absent otherwise. */
+    @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    val idle: Boolean = false,
     val lines: List<LedgerLine>,
     /** The account's totals of the whole range and its closing balance; null while the block goes on in the next page. */
     val totals: LedgerTotals?,
@@ -69,10 +72,13 @@ internal class GeneralLedgerBookService(
         cursor: String?,
         size: Int,
         filter: DimensionFilter = DimensionFilter.NONE,
+        allAccounts: Boolean = false,
     ): GeneralLedgerBookResponse {
         data.requireExists(filter)
-        val accounts = accountsOf(from, to, accountFrom, accountTo, filter)
-        val scope = "general-ledger-book|$from|$to|${accountFrom ?: "-"}|${accountTo ?: "-"}|${filter.scope()}"
+        val accounts = accountsOf(from, to, accountFrom, accountTo, filter, allAccounts)
+        val scope =
+            "general-ledger-book|$from|$to|${accountFrom ?: "-"}|${accountTo ?: "-"}|${filter.scope()}" +
+                (if (allAccounts) "|ALL" else "")
         val after = cursor?.let { decode(it, scope) }
         val start =
             when {
@@ -127,9 +133,10 @@ internal class GeneralLedgerBookService(
         accountFrom: String?,
         accountTo: String?,
         filter: DimensionFilter = DimensionFilter.NONE,
+        allAccounts: Boolean = false,
     ): List<LedgerBlock> {
         data.requireExists(filter)
-        val accounts = accountsOf(from, to, accountFrom, accountTo, filter)
+        val accounts = accountsOf(from, to, accountFrom, accountTo, filter, allAccounts)
         refuseOver(accounts.map { it.account.id }, from, to, filter)
         val picked = accounts.map { Pick(it, limit = Int.MAX_VALUE - 1, key = null) }
         val lines = linesOf(picked, from, to, filter)
@@ -139,7 +146,8 @@ internal class GeneralLedgerBookService(
 
     /**
      * The posting accounts of the codes with an opening other than zero or a line in the range, by code (BR-FIN-011): a line has
-     * exactly one side above zero, so an account with lines has movements.
+     * exactly one side above zero, so an account with lines has movements. With [allAccounts] (`accounts=ALL`) every posting account
+     * of the range, in any status, whatever it holds: one with nothing is an idle block with a zero opening.
      */
     private fun accountsOf(
         from: LocalDate,
@@ -147,13 +155,30 @@ internal class GeneralLedgerBookService(
         accountFrom: String?,
         accountTo: String?,
         filter: DimensionFilter,
-    ): List<PostingBalance> =
-        data
-            .balancesBetween(from, to, filter)
-            .map { it.withClosing() }
-            .filter { inCodes(it.account.code, accountFrom, accountTo) }
-            .filter { it.opening.net != 0L || it.range.debit != 0L || it.range.credit != 0L }
-            .sortedBy { it.account.code }
+        allAccounts: Boolean,
+    ): List<PostingBalance> {
+        val held =
+            data
+                .balancesBetween(
+                    from,
+                    to,
+                    filter,
+                ).map { it.withClosing() }
+                .filter { inCodes(it.account.code, accountFrom, accountTo) }
+        if (!allAccounts) {
+            return held
+                .filter {
+                    it.opening.net != 0L || it.range.debit != 0L || it.range.credit != 0L
+                }.sortedBy { it.account.code }
+        }
+        val seen = held.mapTo(HashSet()) { it.account.id }
+        val idle =
+            data
+                .postingAccounts()
+                .filter { it.id !in seen && inCodes(it.code, accountFrom, accountTo) }
+                .map { PostingBalance(it, Sides(), Sides(), Sides()) }
+        return (held + idle).sortedBy { it.account.code }
+    }
 
     private fun block(
         pick: Pick,
@@ -174,6 +199,7 @@ internal class GeneralLedgerBookService(
             account = LedgerBookAccount(account.id, account.code, account.name, statuses.getValue(account.id)),
             continued = pick.key != null,
             opening = pick.key?.balance ?: opening,
+            idle = pick.key == null && opening == 0L && balance.range.debit == 0L && balance.range.credit == 0L && lines.isEmpty() && !cut,
             lines = shown,
             totals = if (cut) null else LedgerTotals(balance.range.debit, balance.range.credit, opening + balance.range.net),
         )

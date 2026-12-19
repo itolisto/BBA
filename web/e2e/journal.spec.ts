@@ -25,6 +25,18 @@ async function choosePartner(page: Page): Promise<void> {
   await page.getByRole('option').filter({ hasText: ENTRY_SUPPLIER }).click();
 }
 
+/** Stands in for the browser's print dialog, so a spec counts the prints and then looks at the paper layout (`emulateMedia`). */
+async function stubPrint(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const paper = window as unknown as { __prints: number };
+    paper.__prints = 0;
+    window.print = () => {
+      paper.__prints++;
+    };
+  });
+}
+const prints = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { __prints: number }).__prints);
+
 async function openEntryForm(page: Page): Promise<void> {
   await signIn(page, USERS.admin);
   await openMenuEntry(page, 'new-entry');
@@ -54,6 +66,40 @@ test.describe('UC-JRN-001 Post a manual journal entry', () => {
     await banner.getByRole('button', { name: 'Nueva partida' }).click();
     await expect(page.getByLabel('Concepto')).toHaveValue('');
     await expect(page.getByTestId('posted')).toHaveCount(0);
+  });
+
+  test('TC-JRN-001-57 the banner prints the voucher, with its dimensions', async ({ page }) => {
+    await stubPrint(page);
+    await openEntryForm(page);
+    await page.getByLabel('Concepto').fill(unique('comprobante'));
+    await page.getByTestId('entry-branch').getByRole('combobox').fill('0101');
+    await page.getByRole('option').filter({ hasText: '0101' }).click();
+    await chooseAccount(page, 1, 'caja tienda', '111010101');
+    await chooseAccount(page, 2, 'ventas de abarrotes', '411010101');
+    await line(page, 1).getByLabel('Debe').fill('100');
+    await line(page, 2).getByLabel('Haber').fill('100');
+    await page.getByRole('button', { name: 'Contabilizar' }).click();
+
+    // "Imprimir" opens the entry's page, which prints once it has loaded and drops the parameter.
+    const banner = page.getByTestId('posted');
+    const number = (await banner.innerText()).match(/DI-\d{4}-\d{6}/)![0];
+    await banner.getByTestId('print-posted').getByRole('button').click();
+    await expect(page.getByRole('heading', { name: number })).toBeVisible();
+    await expect.poll(() => prints(page)).toBe(1);
+    await expect(page).not.toHaveURL(/imprimir=/);
+
+    // On paper: the voucher, not the page; the company's heading, the lines with their dimensions, the foot.
+    await page.emulateMedia({ media: 'print' });
+    const voucher = page.getByTestId('voucher');
+    await expect(voucher).toBeVisible();
+    await expect(page.getByTestId('print-entry')).toBeHidden();
+    await expect(voucher.getByTestId('print-company')).toContainText('Empresa Demo, S.A.');
+    await expect(voucher.getByTestId('voucher-number')).toHaveText(number);
+    await expect(voucher.getByTestId('voucher-branch')).toContainText('0101');
+    await expect(voucher.getByTestId('voucher-lines')).toContainText('Ventas');
+    await expect(voucher.getByTestId('voucher-lines')).toContainText('05 Abarrotes');
+    await expect(voucher.getByTestId('voucher-difference')).toHaveText('Q 0.00');
+    await page.emulateMedia({ media: 'screen' });
   });
 
   test('TC-JRN-001-02 running totals and inline errors', async ({ page }) => {
@@ -199,6 +245,25 @@ test.describe('UC-JRN-002 List journal entries', () => {
   });
 });
 
+test.describe('UC-JRN-002 "Consultar partidas"', () => {
+  test('TC-JRN-002-23 from the entry screen, by an account name', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    const stamp = String(Date.now());
+    await postEntry(page, unique(`consulta ${stamp}`));
+    await openMenuEntry(page, 'new-entry');
+    await page.getByTestId('search-entries').getByRole('button').click();
+    await expect(page).toHaveURL(/\/contabilidad\/partidas\?buscar=1/);
+    // The search box takes the cursor; the account's name and a word of the concept are looked for together.
+    const box = page.getByRole('main').getByRole('searchbox');
+    await expect(box).toBeFocused();
+    await box.fill(`caja ${stamp}`);
+    await expect(page).toHaveURL(/q=caja/);
+    const rows = page.getByTestId('register').locator('tbody tr');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText(`consulta ${stamp}`);
+  });
+});
+
 test.describe('UC-JRN-002 filters and sort on screen', () => {
   test('TC-JRN-002-14 type, account and sort on screen', async ({ page, browser }) => {
     await signIn(page, USERS.admin);
@@ -261,6 +326,31 @@ test.describe('UC-JRN-003 Get one journal entry', () => {
     await page.getByRole('button', { name: 'Ver la reversión' }).click();
     await expect(page.getByText(`Reversión de ${entry.number}`).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Anular partida' })).toHaveCount(0);
+  });
+
+  test('TC-JRN-003-12 the voucher of a voided entry', async ({ page, browser }) => {
+    await stubPrint(page);
+    await signIn(page, USERS.admin);
+    const name = ((await (await page.request.get('/api/v1/me')).json()) as { user: { name: string } }).user.name;
+    const entry = await postEntry(page, unique('comprobante anulada'));
+    // Whoever posted an entry cannot void it (BR-APR-007): the finance manager does.
+    const voided = await voidEntry(await personPage(browser, USERS.finance), entry, 'Cuenta equivocada');
+    const reversal = await (await page.request.get(`/api/v1/journal-entries/${voided.reversedBy}`)).json();
+    await page.goto(`/contabilidad/partidas/${entry.id}`);
+    await page.getByTestId('print-entry').getByRole('button').click();
+    await expect.poll(() => prints(page)).toBe(1);
+
+    await page.emulateMedia({ media: 'print' });
+    const voucher = page.getByTestId('voucher');
+    await expect(voucher.getByTestId('voucher-voided')).toHaveText('ANULADA');
+    await expect(voucher.getByTestId('voucher-void')).toContainText('Cuenta equivocada');
+    await expect(voucher.getByTestId('voucher-void')).toContainText((reversal as { number: string }).number);
+    await expect(voucher.getByTestId('voucher-lines').locator('tbody tr')).toHaveCount(2);
+    await expect(voucher.getByTestId('voucher-lines')).toContainText('211010101');
+    await expect(voucher.getByTestId('voucher-recorded-by')).toHaveText(name);
+    await expect(voucher.getByTestId('voucher-difference')).toHaveText('Q 0.00');
+    await expect(voucher.getByTestId('print-company')).toContainText('Empresa Demo, S.A.');
+    await page.emulateMedia({ media: 'screen' });
   });
 
   test('TC-JRN-003-10 the lines grouped by account', async ({ page, browser }) => {

@@ -1,10 +1,9 @@
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
-import { OrgApi } from '@bba/api/org';
-import { FileDownload, PageFrame, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal, viewChild } from '@angular/core';
+import { FileDownload, PageFrame, errorKey, toApiError } from '@bba/core';
 import { ButtonComponent, PageHeaderComponent, StatusTagComponent, ToastService } from '@bba/ui';
+import { PrintIssuerComponent } from '@bba/widgets';
 import { TranslatePipe } from '@ngx-translate/core';
-import { firstValueFrom } from 'rxjs';
 
 /**
  * The CSV of a report: the operation's path under `/api/v1/reports/` (or, starting with `/api/`, the whole path of an operation
@@ -27,7 +26,7 @@ export interface CsvRequest {
  */
 @Component({
   selector: 'bba-report-header',
-  imports: [PageHeaderComponent, ButtonComponent, StatusTagComponent, TranslatePipe],
+  imports: [PageHeaderComponent, ButtonComponent, StatusTagComponent, PrintIssuerComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header class="no-print" [title]="title()" [subtitle]="subtitle()">
@@ -63,10 +62,7 @@ export interface CsvRequest {
       </div>
     </bba-page-header>
     <header class="print-only" data-testid="print-head">
-      <p class="company" data-testid="print-company">{{ issuer()?.legalName ?? session.me()?.tenant?.name }}</p>
-      @if (issuer()?.nit; as nit) {
-        <p class="nit" data-testid="print-nit">{{ 'reporting.common.nit' | translate: { nit } }}</p>
-      }
+      <bba-print-issuer />
       <p class="report">{{ title() }}</p>
       <p class="range">{{ range() }}</p>
       @if (preliminary()) {
@@ -96,14 +92,10 @@ export interface CsvRequest {
     .print-only p {
       margin: 0;
     }
-    .company {
-      font-weight: var(--font-weight-semibold);
-    }
     .report {
       font-size: var(--font-size-subheading);
       font-weight: var(--font-weight-semibold);
     }
-    .nit,
     .range,
     .note {
       color: var(--text-secondary);
@@ -129,14 +121,12 @@ export class ReportHeaderComponent {
   readonly prepare = input<(() => Promise<boolean>) | null>(null);
 
   private readonly files = inject(FileDownload);
-  private readonly org = inject(OrgApi);
   private readonly toast = inject(ToastService);
   private readonly document = inject(DOCUMENT);
-  protected readonly session = inject(SessionStore);
   protected readonly downloading = signal(false);
   protected readonly preparing = signal(false);
   /** The company's legal name and NIT for the printed heading, read at the first print. */
-  protected readonly issuer = signal<{ legalName: string | null; nit: string | null } | null>(null);
+  protected readonly issuer = viewChild(PrintIssuerComponent);
   protected readonly printDisabled = computed(() => (this.withCsv() ? !this.csv() : !this.printable()));
   private readonly frame = inject(PageFrame, { optional: true });
   protected readonly framed = this.frame !== null;
@@ -169,14 +159,7 @@ export class ReportHeaderComponent {
 
   protected async print(): Promise<void> {
     if (this.preparing()) return;
-    if (!this.issuer()) {
-      try {
-        const company = await firstValueFrom(this.org.getCompany());
-        this.issuer.set({ legalName: company.legalName ?? null, nit: company.nit ?? null });
-      } catch {
-        // The heading keeps the company's name in the system.
-      }
-    }
+    await this.issuer()?.load();
     const prepare = this.prepare();
     if (prepare) {
       this.preparing.set(true);

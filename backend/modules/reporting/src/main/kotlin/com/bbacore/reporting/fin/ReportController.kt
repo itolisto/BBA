@@ -65,10 +65,16 @@ internal class ReportController(
         description = FILTER_LINE,
         schema = Schema(type = "string", format = "uuid"),
     )
+    @Parameter(
+        name = ACCOUNTS,
+        `in` = ParameterIn.QUERY,
+        description = ACCOUNTS_TB,
+        schema = Schema(type = "string", allowableValues = ["WITH_ACTIVITY", "ALL"], defaultValue = "WITH_ACTIVITY"),
+    )
     fun trialBalance(request: HttpServletRequest): TrialBalanceResponse {
-        val query = Query(request, FROM, TO, LEVEL, *DIMENSIONS)
+        val query = Query(request, FROM, TO, LEVEL, ACCOUNTS, *DIMENSIONS)
         val (from, to) = query.dates(oneYear = true)
-        return statements.trialBalance(from, to, query.level(), query.dimensions())
+        return statements.trialBalance(from, to, query.level(), query.dimensions(), query.allAccounts())
     }
 
     @Hidden
@@ -78,9 +84,11 @@ internal class ReportController(
         request: HttpServletRequest,
         session: CurrentSession,
     ): ResponseEntity<ByteArray> {
-        val query = Query(request, FROM, TO, LEVEL, *DIMENSIONS)
+        val query = Query(request, FROM, TO, LEVEL, ACCOUNTS, *DIMENSIONS)
         val (from, to) = query.dates(oneYear = true)
-        return exports.trialBalance(from, to, query.level(), session, query.dimensions()).toResponse("balanza-$from-$to.csv")
+        return exports
+            .trialBalance(from, to, query.level(), session, query.dimensions(), query.allAccounts())
+            .toResponse("balanza-$from-$to.csv")
     }
 
     // ---- UC-FIN-002 -------------------------------------------------------------------------------------------------
@@ -232,11 +240,26 @@ internal class ReportController(
         description = FILTER_LINE,
         schema = Schema(type = "string", format = "uuid"),
     )
+    @Parameter(
+        name = ACCOUNTS,
+        `in` = ParameterIn.QUERY,
+        description = ACCOUNTS_GL,
+        schema = Schema(type = "string", allowableValues = ["WITH_ACTIVITY", "ALL"], defaultValue = "WITH_ACTIVITY"),
+    )
     fun generalLedgerBook(request: HttpServletRequest): GeneralLedgerBookResponse {
-        val query = Query(request, FROM, TO, ACCOUNT_FROM, ACCOUNT_TO, CURSOR, SIZE, *DIMENSIONS)
+        val query = Query(request, FROM, TO, ACCOUNT_FROM, ACCOUNT_TO, ACCOUNTS, CURSOR, SIZE, *DIMENSIONS)
         val (from, to) = query.dates(oneYear = true)
         val (accountFrom, accountTo) = query.codes()
-        return ledgerBook.page(from, to, accountFrom, accountTo, query.one(CURSOR), query.size(LEDGER_PAGE), query.dimensions())
+        return ledgerBook.page(
+            from,
+            to,
+            accountFrom,
+            accountTo,
+            query.one(CURSOR),
+            query.size(LEDGER_PAGE),
+            query.dimensions(),
+            query.allAccounts(),
+        )
     }
 
     @Hidden
@@ -246,11 +269,11 @@ internal class ReportController(
         request: HttpServletRequest,
         session: CurrentSession,
     ): ResponseEntity<ByteArray> {
-        val query = Query(request, FROM, TO, ACCOUNT_FROM, ACCOUNT_TO, *DIMENSIONS)
+        val query = Query(request, FROM, TO, ACCOUNT_FROM, ACCOUNT_TO, ACCOUNTS, *DIMENSIONS)
         val (from, to) = query.dates(oneYear = true)
         val (accountFrom, accountTo) = query.codes()
         return exports
-            .generalLedgerBook(from, to, accountFrom, accountTo, session, query.dimensions())
+            .generalLedgerBook(from, to, accountFrom, accountTo, session, query.dimensions(), query.allAccounts())
             .toResponse("mayor-general-$from-$to.csv")
     }
 
@@ -498,6 +521,13 @@ internal class ReportController(
          * `accountFrom` and `accountTo` of a range of codes (BR-FIN-011), each optional; `accountFrom` above `accountTo` is refused
          * unless it lies under it (`111020101` to `111`).
          */
+        fun allAccounts(): Boolean =
+            when (one(ACCOUNTS)) {
+                null, WITH_ACTIVITY -> false
+                ALL -> true
+                else -> throw invalid(ACCOUNTS)
+            }
+
         fun codes(): Pair<String?, String?> {
             val accountFrom = code(ACCOUNT_FROM)
             val accountTo = code(ACCOUNT_TO)
@@ -523,12 +553,21 @@ internal class ReportController(
         const val CURSOR = "cursor"
         const val SIZE = "size"
         const val ACCOUNT_ID = "accountId"
+        const val ACCOUNTS = "accounts"
+        const val WITH_ACTIVITY = "WITH_ACTIVITY"
+        const val ALL = "ALL"
         const val ACCOUNT_FROM = "accountFrom"
         const val ACCOUNT_TO = "accountTo"
         const val REGION_ID = "regionId"
         const val BRANCH_ID = "branchId"
         const val COST_CENTER_ID = "costCenterId"
         const val BUSINESS_LINE_ID = "businessLineId"
+        const val ACCOUNTS_TB =
+            "WITH_ACTIVITY (default): the accounts with a figure; ALL: every account at the level that a posting account reaches, " +
+                "idle and inactive ones with zeros (BR-FIN-003)"
+        const val ACCOUNTS_GL =
+            "WITH_ACTIVITY (default): the accounts with an opening or a line; ALL: every posting account of the range, any status, " +
+                "an idle one as a block with `idle` true (BR-FIN-011)"
         const val FILTER_REGION = "Only the lines of the branches of this region (BR-FIN-016)"
         const val FILTER_BRANCH = "Only the lines of this branch (BR-FIN-016)"
         const val FILTER_COST = "Only the lines of this cost centre (BR-FIN-016)"

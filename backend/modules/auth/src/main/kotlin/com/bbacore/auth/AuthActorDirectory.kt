@@ -1,6 +1,7 @@
 package com.bbacore.auth
 
 import com.bbacore.audit.api.ActorDirectory
+import com.bbacore.kernel.TextFold
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
@@ -21,4 +22,19 @@ internal class AuthActorDirectory(
             .list()
             .toMap()
     }
+
+    override fun idsNamed(
+        text: String,
+        limit: Int,
+    ): Set<UUID> =
+        jdbc
+            .sql(
+                "SELECT u.id FROM app_user u WHERE u.tenant_id = :tenantId AND ${TextFold.sql("u.name")} LIKE :pattern ESCAPE '\\' " +
+                    "ORDER BY u.name, u.id LIMIT :limit",
+            ).param("tenantId", TenantContext.require())
+            .param("pattern", TextFold.contains(text))
+            .param("limit", limit)
+            .query { row, _ -> row.getObject("id", UUID::class.java) }
+            .list()
+            .toSet()
 }

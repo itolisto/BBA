@@ -1,5 +1,8 @@
 {
   "widgets": {
+    "printIssuer": {
+      "nit": "NIT {{nit}}"
+    },
     "invoiceForm": {
       "loading": "Cargando proveedores, artículos, cuentas y dimensiones…",
       "header": "Encabezado de la factura",

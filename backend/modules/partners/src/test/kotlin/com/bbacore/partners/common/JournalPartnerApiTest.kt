@@ -131,6 +131,59 @@ class JournalPartnerApiTest : CustomerTestBase() {
     }
 
     @Test
+    fun `TC-JRN-002-20 a partner's name finds the entry only for who may read its kind`() {
+        val b = Books()
+        val staff = signedIn(b.c.tenant, "employee.read", "employee.create")
+        val worker: String =
+            staff
+                .post(
+                    "/api/v1/employees",
+                    """{"name":"Colaboradora Ñandú de prueba","cui":"1000000004571"}""",
+                    mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+                ).andExpect(status().isCreated)
+                .read("$.id")
+        val supplierEntry: String = b.post(b.body(b.partner("SUPPLIER", b.supplier))).andExpect(status().isCreated).read("$.id")
+        val employeeEntry: String =
+            b.post(b.body(b.partner("EMPLOYEE", worker), debit = b.cash)).andExpect(status().isCreated).read("$.id")
+        val customerEntry: String =
+            b.post(b.body(b.partner("CUSTOMER", b.c.finalConsumer), debit = b.cash)).andExpect(status().isCreated).read("$.id")
+
+        fun find(
+            client: TestClient,
+            q: String,
+        ): List<String> =
+            client
+                .get("/api/v1/journal-entries", "from" to "$year-01-01", "to" to "$year-12-31", "q" to q)
+                .andExpect(status().isOk)
+                .read("$.items[*].id")
+        val supplierReader = signedIn(b.c.tenant, "journal.read", "supplier.read")
+        val employeeReader = signedIn(b.c.tenant, "journal.read", "employee.read")
+        val customerReader = signedIn(b.c.tenant, "journal.read", "customer.read")
+
+        // A supplier's name, with the accents folded, for who holds `supplier.read`; the others get nothing.
+        assertEquals(listOf(supplierEntry), find(supplierReader, "proveedor DEL diario"))
+        assertEquals(emptyList<String>(), find(b.poster, "proveedor del diario"))
+        assertEquals(emptyList<String>(), find(employeeReader, "proveedor del diario"))
+        // An employee's name for `employee.read`.
+        assertEquals(listOf(employeeEntry), find(employeeReader, "nandu"))
+        assertEquals(emptyList<String>(), find(supplierReader, "nandu"))
+        // A customer's code or name for `customer.read`.
+        val customerName: String =
+            b.c
+                .query(
+                    "SELECT legal_name FROM customer WHERE id = ?",
+                    UUID.fromString(b.c.finalConsumer),
+                ).single()["legal_name"] as String
+        assertEquals(listOf(customerEntry), find(customerReader, customerName))
+        assertEquals(emptyList<String>(), find(b.poster, customerName))
+        // Another company's partner is never found.
+        assertEquals(
+            emptyList<String>(),
+            find(signedIn(Company().tenant, "journal.read", "supplier.read", "employee.read"), "proveedor del diario"),
+        )
+    }
+
+    @Test
     fun `TC-JRN-004-30 the reversal of an entry with a partner carries it, on a later date`() {
         val b = Books()
         val id: String = b.post(b.body(b.partner("SUPPLIER", b.supplier))).andExpect(status().isCreated).read("$.id")

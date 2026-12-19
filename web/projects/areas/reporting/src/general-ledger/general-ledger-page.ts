@@ -47,12 +47,15 @@ interface Book {
   readonly next: string | null;
 }
 
-/** "Una cuenta" (UC-FIN-003), "Todas las cuentas" or "Rango de cuentas" (UC-FIN-010). */
-export type LedgerScope = 'account' | 'all' | 'range';
+/**
+ * "Una cuenta" (UC-FIN-003), "Todas las cuentas" (every posting account, `accounts=ALL`), "Con saldo o movimiento" (the accounts
+ * with an opening or a line, the former "Todas las cuentas") or "Rango de cuentas" (UC-FIN-010, A6).
+ */
+export type LedgerScope = 'account' | 'all' | 'activity' | 'range';
 
-const SCOPES: readonly LedgerScope[] = ['account', 'all', 'range'];
-/** The scope in the URL (`?alcance=`): absent for one account. */
-const SCOPE_PARAM: Record<LedgerScope, string | null> = { account: null, all: 'todas', range: 'rango' };
+const SCOPES: readonly LedgerScope[] = ['account', 'all', 'activity', 'range'];
+/** The scope in the URL (`?alcance=`): absent for one account. An old `todas` link now shows the superset, idle blocks included. */
+const SCOPE_PARAM: Record<LedgerScope, string | null> = { account: null, all: 'todas', activity: 'movimiento', range: 'rango' };
 const SIZE = 100;
 const ACCOUNTS_PAGE = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -138,7 +141,8 @@ export class GeneralLedgerPage extends DateRangePage implements OnInit {
       to: this.to(),
       ...dimensionQuery(this.dimensions()),
       ...(accountFrom ? { accountFrom } : {}),
-      ...(accountTo ? { accountTo } : {})
+      ...(accountTo ? { accountTo } : {}),
+      ...(this.scope() === 'all' ? { accounts: 'ALL' as const } : {})
     };
   });
   protected readonly accountId = computed(() => (UUID.test(this.cuenta() ?? '') ? this.cuenta()! : null));

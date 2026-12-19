@@ -13446,6 +13446,10 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "createdByName" : {
+            "description" : "The recorder's current name; null when createdBy is null or names no user of the company (BR-JRN-023)",
+            "type" : [ "string", "null" ]
+          },
           "currency" : {
             "type" : "string"
           },
@@ -18416,6 +18420,9 @@
           "continued" : {
             "type" : "boolean"
           },
+          "idle" : {
+            "type" : "boolean"
+          },
           "lines" : {
             "items" : {
               "$ref" : "#/components/schemas/LedgerLine"
@@ -18434,7 +18441,7 @@
             } ]
           }
         },
-        "required" : [ "account", "continued", "lines", "opening" ],
+        "required" : [ "account", "continued", "idle", "lines", "opening" ],
         "type" : "object"
       },
       "LedgerBookAccount" : {
@@ -48846,7 +48853,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "Number or concept, at most 100 characters",
+          "description" : "Words to find (at most 100 characters and 8 words, every one must match): the number, reference, concept, a line's description, account, dimension value, the recorder, a partner the caller may read, an amount or a DD/MM/YYYY date; needs a range of at most 366 days",
           "in" : "query",
           "name" : "q",
           "schema" : {
@@ -56783,6 +56790,15 @@
             "format" : "uuid",
             "type" : "string"
           }
+        }, {
+          "description" : "WITH_ACTIVITY (default): the accounts with an opening or a line; ALL: every posting account of the range, any status, an idle one as a block with `idle` true (BR-FIN-011)",
+          "in" : "query",
+          "name" : "accounts",
+          "schema" : {
+            "default" : "WITH_ACTIVITY",
+            "enum" : [ "WITH_ACTIVITY", "ALL" ],
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -57428,6 +57444,15 @@
           "name" : "businessLineId",
           "schema" : {
             "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "WITH_ACTIVITY (default): the accounts with a figure; ALL: every account at the level that a posting account reaches, idle and inactive ones with zeros (BR-FIN-003)",
+          "in" : "query",
+          "name" : "accounts",
+          "schema" : {
+            "default" : "WITH_ACTIVITY",
+            "enum" : [ "WITH_ACTIVITY", "ALL" ],
             "type" : "string"
           }
         } ],

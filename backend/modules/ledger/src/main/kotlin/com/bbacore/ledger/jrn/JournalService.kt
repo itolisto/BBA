@@ -1,9 +1,11 @@
 package com.bbacore.ledger.jrn
 
+import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.SortKey
+import com.bbacore.kernel.TextFold
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.EntryVoidHolds
@@ -90,6 +92,8 @@ internal class JournalService(
      * deployed (the ledger's own tests): then no partner can be named, and a manual entry naming one answers that it is not found.
      */
     private val partners: List<PartnerDirectory>,
+    /** The recorder's name (UC-JRN-003, BR-JRN-023) and the register's search by recorder (BR-JRN-024). */
+    private val actors: ActorDirectory,
     /** BR-PER-006 (slice 13a): a month that has started opens at its first posting, before the shared lock. */
     private val opener: PeriodOpener,
 ) {
@@ -311,15 +315,9 @@ internal class JournalService(
             where.append(" AND e.partner_id = :partnerId")
             parameters["partnerId"] = it
         }
-        filter.text?.let {
-            // ILIKE: served by the trigram index (journal_entry_search_idx). The text is escaped, so `%` and `_` are text.
-            where.append(" AND (e.number ILIKE :text ESCAPE '\\' OR e.concept ILIKE :text ESCAPE '\\')")
-            parameters["text"] = "%" +
-                it
-                    .replace("\\", "\\\\")
-                    .replace("%", "\\%")
-                    .replace("_", "\\_") + "%"
-        }
+        // BR-JRN-024: no index serves a contains-search under RLS (a trigram index was tried and dropped: ILIKE is not leakproof), so
+        // the search is bounded to a year by the controller and the statement is measured by `JournalIndexPlanTest`.
+        filter.text?.let { where.append(" AND ").append(searchCondition(it, session.permissions, parameters)) }
         // A register read gives up after 5 s instead of the role's 30 s: one heavy search must not hold a pooled connection long.
         jdbc.sql("SET LOCAL statement_timeout = '5s'").update()
         parameters["limit"] = request.size + 1
@@ -329,6 +327,92 @@ internal class JournalService(
         val rows = statement.query { row, _ -> row.toSummary() }.list()
         return ListResponse.ofFetched(withPartnerNames(rows, session.permissions), request.size)
     }
+
+    /**
+     * BR-JRN-024: one condition per token of [text], ANDed. Each token is first resolved to the ids it names (accounts, dimension
+     * values, partners the caller may read, users) so that the statement holds only bound parameters; a set that is empty drops
+     * its term. Accents and case are folded on both sides (`TextFold`).
+     */
+    internal fun searchCondition(
+        text: String,
+        permissions: Set<String>,
+        parameters: MutableMap<String, Any?>,
+    ): String {
+        val chart by lazy {
+            jdbc
+                .sql("SELECT id, code, name FROM account WHERE tenant_id = :tenant")
+                .param("tenant", TenantContext.require())
+                .query {
+                    row,
+                    _,
+                    ->
+                    Named(row.getObject("id", UUID::class.java), TextFold.fold(row.getString("code")), TextFold.fold(row.getString("name")))
+                }.list()
+        }
+        val values by lazy {
+            LINE_DIMENSIONS.associate { (kind, column) ->
+                column to dimensions.all(kind).map { Named(it.id, TextFold.fold(it.code), TextFold.fold(it.name)) }
+            }
+        }
+        return JournalSearch.tokens(text).withIndex().joinToString(" AND ") { (i, token) ->
+            val folded = TextFold.fold(token)
+            val like = "LIKE :t$i ESCAPE '\\'"
+            parameters["t$i"] = TextFold.contains(token)
+            val entry =
+                mutableListOf(
+                    "${TextFold.sql("e.number")} $like",
+                    "${TextFold.sql("e.reference")} $like",
+                    "${TextFold.sql("e.concept")} $like",
+                )
+            val line = mutableListOf<String>()
+
+            fun ids(
+                name: String,
+                found: List<UUID>,
+            ): String? =
+                found.takeIf { it.isNotEmpty() }?.let { parameters[name] = SqlArrayValue("uuid", *it.toTypedArray()) }?.let { ":$name" }
+
+            ids("acc$i", chart.filter { folded in it.code || folded in it.name }.map { it.id })?.let { line += "l.account_id = ANY($it)" }
+            values.forEach { (column, named) ->
+                ids("${column}$i", named.filter { folded in it.code || folded in it.name }.map { it.id })?.let {
+                    line +=
+                        "l.$column = ANY($it)"
+                }
+            }
+            JournalSearch.amount(token)?.let {
+                parameters["amt$i"] = it
+                entry += "e.total = :amt$i"
+                line += "l.debit = :amt$i"
+                line += "l.credit = :amt$i"
+            }
+            JournalSearch.date(token)?.let {
+                parameters["date$i"] = it
+                entry += "e.entry_date = :date$i"
+            }
+            partners
+                .flatMap { it.matching(token, permissions, JournalSearch.SET_LIMIT) }
+                .groupBy({ it.kind }, { it.id })
+                .forEach { (kind, found) ->
+                    ids("p${kind.name}$i", found)?.let { entry += "(e.partner_kind = '${kind.name}' AND e.partner_id = ANY($it))" }
+                }
+            ids("usr$i", actors.idsNamed(token, JournalSearch.SET_LIMIT).toList())?.let { entry += "e.created_by = ANY($it)" }
+            "(" + entry.joinToString(" OR ") +
+                (
+                    if (line.isEmpty()) {
+                        ""
+                    } else {
+                        " OR EXISTS (SELECT 1 FROM journal_entry_line l WHERE l.tenant_id = e.tenant_id " +
+                            "AND l.entry_id = e.id AND (" + line.joinToString(" OR ") + "))"
+                    }
+                ) + ")"
+        }
+    }
+
+    private class Named(
+        val id: UUID,
+        val code: String,
+        val name: String,
+    )
 
     /** UC-JRN-003. Another tenant's id is not found, the same as an id that does not exist (ADR-0004). */
     @Transactional(readOnly = true)
@@ -568,6 +652,7 @@ internal class JournalService(
             kind: DimensionKind,
         ): DimensionRef? = ids[kind]?.let { values.getValue(kind)[it] }
         return summary.withLines(
+            summary.createdBy?.let { actors.namesOf(setOf(it))[it] },
             lines.map { (line, ids) ->
                 line.copy(
                     branch = value(ids, DimensionKind.BRANCH),
