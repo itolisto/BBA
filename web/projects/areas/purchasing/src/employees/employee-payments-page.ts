@@ -6,6 +6,7 @@ import type { EmployeePaymentResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
+  ButtonComponent,
   ButtonToggleGroupComponent,
   DateInputComponent,
   EmptyStateComponent,
@@ -50,6 +51,7 @@ const SIZE = 50;
   imports: [
     RouterLink,
     PageHeaderComponent,
+    ButtonComponent,
     ButtonToggleGroupComponent,
     FiltersBarComponent,
     SearchComponent,
@@ -67,7 +69,19 @@ const SIZE = 50;
     <bba-page-header
       [title]="'purchasing.employeePayments.title' | translate"
       [subtitle]="'purchasing.employeePayments.subtitle' | translate"
-    />
+    >
+      @if (canSalaryAdvance) {
+        <div actions>
+          <bba-button
+            variant="outlined"
+            icon="payments"
+            data-testid="salary-advance"
+            [label]="'purchasing.employeePayments.salaryAdvance' | translate"
+            (clicked)="newSalaryAdvance()"
+          />
+        </div>
+      }
+    </bba-page-header>
 
     <bba-button-toggle-group
       data-testid="employee-payment-status-chips"
@@ -199,6 +213,8 @@ export class EmployeePaymentsPage implements OnInit {
 
   /** Who approves lands on the payments waiting for it. */
   private readonly approver = this.session.can('payment.approve');
+  /** UC-PAY-071: "Anticipo de sueldo" starts a salary advance and its payment (BR-PAY-053). */
+  protected readonly canSalaryAdvance = this.session.can('payment.prepare');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly from = new FormControl('', { nonNullable: true });
   protected readonly to = new FormControl('', { nonNullable: true });
@@ -294,6 +310,10 @@ export class EmployeePaymentsPage implements OnInit {
 
   protected goToPage(page: number): void {
     this.navigate({ pagina: page === 1 ? null : page });
+  }
+
+  protected newSalaryAdvance(): void {
+    void this.router.navigate(['/compras/pagos-empleados/anticipo-sueldo']);
   }
 
   protected clearFilters(): void {
