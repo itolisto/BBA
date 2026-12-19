@@ -1383,6 +1383,20 @@
         "EXCEPTION_OVERLAP": "la cuenta {{cell}} tiene dos excepciones en {{month}} (excepción {{number}})",
         "OVERRIDE_DUPLICATE": "hay dos montos finales para {{cell}} en {{month}} (monto {{number}})"
       },
+      "effect": {
+        "period": "Período",
+        "wholeYear": "Todo el año",
+        "annual": "Efecto anual en utilidad antes de impuestos",
+        "month": "Efecto de {{month}} en utilidad antes de impuestos",
+        "row": "Utilidad antes de impuestos",
+        "current": "Utilidad actual",
+        "projected": "Utilidad proyectada",
+        "variation": "Variación",
+        "increase": "Aumento",
+        "decrease": "Disminución",
+        "none": "Sin cambio",
+        "scope": "Total del estado de resultados del alcance: el resultado de todas las cuentas del año base, no solo las simuladas."
+      },
       "result": {
         "heading": "Resultado de la simulación",
         "totals": "Base {{base}} · Resultado {{annual}} · Cambio {{change}}",

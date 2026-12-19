@@ -5402,6 +5402,13 @@
             },
             "type" : "array"
           },
+          "scope" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BudgetSimulationScopeRequest"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "spread" : {
             "description" : "Absent: MONTHLY",
             "enum" : [ "MONTHLY", "EVEN" ],
@@ -5427,6 +5434,10 @@
             },
             "type" : "array"
           },
+          "resultBeforeTax" : {
+            "$ref" : "#/components/schemas/BudgetSimulationResult",
+            "description" : "BR-REP-038: the result before tax of the scope, the base year's actual and the projection"
+          },
           "totals" : {
             "$ref" : "#/components/schemas/BudgetSimulationTotals"
           },
@@ -5435,7 +5446,34 @@
             "type" : "integer"
           }
         },
-        "required" : [ "items", "totals", "year" ],
+        "required" : [ "items", "resultBeforeTax", "totals", "year" ],
+        "type" : "object"
+      },
+      "BudgetSimulationResult" : {
+        "description" : "BR-REP-038: the result before tax of the request's scope, by month, base year's actual and projected",
+        "properties" : {
+          "base" : {
+            "items" : {
+              "description" : "Cents, January to December",
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "maxItems" : 12,
+            "minItems" : 12,
+            "type" : "array"
+          },
+          "projected" : {
+            "items" : {
+              "description" : "Cents, January to December",
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "maxItems" : 12,
+            "minItems" : 12,
+            "type" : "array"
+          }
+        },
+        "required" : [ "base", "projected" ],
         "type" : "object"
       },
       "BudgetSimulationRowRequest" : {
@@ -5465,6 +5503,22 @@
           }
         },
         "required" : [ "accountId", "months" ],
+        "type" : "object"
+      },
+      "BudgetSimulationScopeRequest" : {
+        "description" : "UC-REP-045: the scope of the result before tax; absent is the whole company",
+        "properties" : {
+          "businessLineId" : {
+            "description" : "Only the lines of this business line",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCenterId" : {
+            "description" : "Only the lines of this cost centre",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
         "type" : "object"
       },
       "BudgetSimulationTotals" : {

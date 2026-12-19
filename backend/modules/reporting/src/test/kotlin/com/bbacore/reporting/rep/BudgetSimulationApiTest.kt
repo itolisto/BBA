@@ -314,6 +314,99 @@ class BudgetSimulationApiTest : BudgetApiBase() {
         assertTrue(auditEvents(c.tenant, "budget_version.create").isEmpty())
     }
 
+    private fun ResultActions.result(field: String): List<Long> = read<List<Number>>("$.resultBeforeTax.$field").map { it.toLong() }
+
+    @Test
+    fun `TC-REP-045-12 the effect on the result before tax equals the signed change of the rows`() {
+        val c = Company()
+        // The base year is 2026: a sale in January (+110 000), a cost in February (-22 000); December is not closed, so each cell's
+        // December is the average of its eleven months (BR-REP-036): +10 000 for the sale, -2 000 for the cost.
+        c.post("2026-01-15", CASH, SALES, 110_000)
+        c.post("2026-02-10", COST, CASH, 22_000)
+        val u = c.person("budget.prepare")
+        val rows = c.row(SALES, flat(1_000)) + "," + c.row(SALARIES, flat(100))
+        val percent = "\"adjustment\":{\"kind\":\"PERCENT\",\"value\":500}"
+
+        val answer = u.simulate(body(rows, percent)).ok()
+        val base = answer.result("base")
+        assertEquals(110_000L, base[0])
+        assertEquals(-22_000L, base[1])
+        assertEquals(8_000L, base[11], "December: the sale's average less the cost's")
+        assertEquals(0L, base[5])
+        // The sale (a credit section) adds its +50 a month, the salaries (a debit section) subtract their +5.
+        val projected = answer.result("projected")
+        assertEquals(base.map { it + 45L }, projected)
+        assertEquals(45L * 12, projected.sum() - base.sum(), "the footer's variation is the rows' signed change")
+        // Nothing is stored.
+        assertTrue(auditEvents(c.tenant, "budget_version.create").isEmpty())
+
+        // Once December of the base year is closed, its real figure is the base.
+        c.owner(
+            "ALTER TABLE accounting_period DISABLE TRIGGER USER",
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
+                "version = version + 1 WHERE year = 2026 AND month = 12",
+            "ALTER TABLE accounting_period ENABLE TRIGGER USER",
+        )
+        assertEquals(0L, u.simulate(body(rows, percent)).ok().result("base")[11])
+    }
+
+    @Test
+    fun `TC-REP-045-13 the financial income adds to the result and the financial expense subtracts from it`() {
+        val c = Company()
+        val u = c.person("budget.prepare")
+        val income = c.row("613010201", flat(1_000))
+        val expense = c.row(FINANCIAL, flat(1_000))
+        fun fixed(value: Long) = "\"adjustment\":{\"kind\":\"FIXED\",\"value\":$value}"
+
+        val incomeOnly = u.simulate(body(income, fixed(100))).ok()
+        assertEquals(List(12) { 100L }, incomeOnly.result("projected").zip(incomeOnly.result("base")) { p, b -> p - b })
+        val expenseOnly = u.simulate(body(expense, fixed(100))).ok()
+        assertEquals(List(12) { -100L }, expenseOnly.result("projected").zip(expenseOnly.result("base")) { p, b -> p - b })
+        // A cut by the section of the code: 6130102's family is 6, but it is a credit section.
+        val both = u.simulate(body("$income,$expense", fixed(100))).ok()
+        assertEquals(List(12) { 0L }, both.result("projected").zip(both.result("base")) { p, b -> p - b })
+    }
+
+    @Test
+    fun `TC-REP-045-14 the result is read for a scope, and a line manager is limited to their lines`() {
+        val c = Company()
+        c.post("2026-01-15", CASH, SALES, 110_000)
+        val line1 = TestDimensions.businessLine(c.tenant, "01")
+        val line2 = TestDimensions.businessLine(c.tenant, "02")
+        val u = c.person("budget.prepare")
+        val rows = c.row(SALES, flat(1_000), businessLine = line1)
+
+        // The posted line carries no business line: the company's base has it, line 01's does not.
+        assertEquals(110_000L, u.simulate(body(rows)).ok().result("base")[0])
+        val scoped = u.simulate(body(rows, "\"scope\":{\"businessLineId\":\"$line1\"}")).ok()
+        assertEquals(List(12) { 0L }, scoped.result("base"))
+        // Another company's cost centre or an unknown line is the same refusal as a row's.
+        val foreign = TestDimensions.costCenter(Company().tenant, "01")
+        u
+            .simulate(body(rows, "\"scope\":{\"costCenterId\":\"$foreign\"}"))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("scope.costCenterId"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("REFERENCE_NOT_FOUND"))
+        u
+            .simulate(body(rows, "\"scope\":{\"extra\":1}"))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("UNKNOWN_FIELD"))
+
+        val manager = c.person("budget_segment.prepare")
+        c.owner(
+            "INSERT INTO budget_line_manager (tenant_id, business_line_id, user_id, created_by) " +
+                "VALUES ('${c.tenant}', '$line1', '${manager.id}', '${manager.id}')",
+        )
+        // Their lines only: the company's cells with no line are not theirs, and a line they do not manage is refused.
+        assertEquals(List(12) { 0L }, manager.simulate(body(rows)).ok().result("base"))
+        manager.simulate(body(rows, "\"scope\":{\"businessLineId\":\"$line1\"}")).ok()
+        manager
+            .simulate(body(rows, "\"scope\":{\"businessLineId\":\"$line2\"}"))
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.code").value("REP_BUDGET_LINE_NOT_MANAGED"))
+            .andExpect(jsonPath("$.params.businessLineId").value(line2.toString()))
+    }
+
     private companion object {
         const val SIMULATIONS = "/api/v1/budget-simulations"
     }
