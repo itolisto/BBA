@@ -690,7 +690,7 @@ internal class BudgetSimulationService(
         val filter = DimensionFilter(costCenterId = parsed.scope?.costCenterId, businessLineId = parsed.scope?.businessLineId)
         val perCell = LinkedHashMap<Triple<UUID, UUID?, UUID?>, LongArray>()
         if (managed == null || managed.isNotEmpty()) {
-            actuals.cells(baseYear, 1, BudgetAmounts.MONTHS, INCOME_STATEMENT_FAMILIES, filter).forEach { cell ->
+            actuals.cells(baseYear, 1, BudgetAmounts.MONTHS, RESULT_FAMILIES, filter).forEach { cell ->
                 if (managed != null && cell.businessLineId !in managed) return@forEach
                 // The result gains what an account is credited and loses what it is debited, whichever section it is in.
                 perCell.getOrPut(Triple(cell.accountId, cell.costCenterId, cell.businessLineId)) { LongArray(BudgetAmounts.MONTHS) }[
@@ -756,7 +756,6 @@ internal class BudgetSimulationService(
 }
 
 private const val DECEMBER = 12
-private val INCOME_STATEMENT_FAMILIES = setOf("INCOME", "COST", "EXPENSE")
 
 /** UC-REP-045: `POST /api/v1/budget-simulations`, a calculation (`budget.prepare` or `budget_segment.prepare`); stores nothing. */
 @RestController

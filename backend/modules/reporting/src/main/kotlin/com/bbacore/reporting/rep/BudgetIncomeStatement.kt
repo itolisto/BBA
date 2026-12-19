@@ -310,7 +310,6 @@ internal class BudgetIncomeStatementService(
         const val OPERATING_RESULT = "OPERATING_RESULT"
         const val RESULT_BEFORE_TAX = "RESULT_BEFORE_TAX"
         val BP: BigInteger = BigInteger.valueOf(10_000)
-        val RESULT_FAMILIES = setOf("INCOME", "COST", "EXPENSE")
 
         /** The sections in the order of UC-FIN-004. */
         val KEYS =

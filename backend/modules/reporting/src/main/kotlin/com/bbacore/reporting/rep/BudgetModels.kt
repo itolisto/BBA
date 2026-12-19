@@ -59,6 +59,9 @@ internal fun budgetCreditSide(code: String): Boolean =
         else -> checkNotNull(IncomeSection.of(code)) { "account $code is not of families 1 to 6" }.creditSide
     }
 
+/** The account families the income statement reads (BR-FIN-004): the actual of the result before tax is taken from the accounts of these families. */
+internal val RESULT_FAMILIES = setOf("INCOME", "COST", "EXPENSE")
+
 /** The family of an account by its code (BR-COA-005): `ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `COST` or `EXPENSE`. */
 internal fun budgetFamily(code: String): String =
     when (code.first()) {
