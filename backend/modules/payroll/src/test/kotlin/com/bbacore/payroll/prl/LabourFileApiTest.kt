@@ -18,7 +18,7 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * UC-PRL-003..007, UC-PRL-009: the labour files and their salaries (BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038). Every person
+ * UC-PRL-003..005, UC-PRL-009: the labour files and their salaries (BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038). Every person
  * here is invented. The clock is pinned inside 2026, the year the minimum wages are loaded for.
  */
 class LabourFileApiTest : AbstractApiTest() {
@@ -411,69 +411,6 @@ class LabourFileApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-006-09 the patch takes the V338 fields and never clears the permissions or the method`() {
-        val c = Company()
-        val id = c.file("G-1")
-        c.hr
-            .patch(
-                "$path/$id",
-                """{"overtimeAllowed":true,"productivityAllowed":true,"isrMethod":"OPERADOR","givenNames":"Empleado","surnames":"Demo"}""",
-                "\"1\"",
-            ).andExpect(status().isOk)
-            .andExpect(jsonPath("$.version").value(2))
-            .andExpect(jsonPath("$.overtimeAllowed").value(true))
-            .andExpect(jsonPath("$.productivityAllowed").value(true))
-            .andExpect(jsonPath("$.isrMethod").value("OPERADOR"))
-            .andExpect(jsonPath("$.surnames").value("Demo"))
-        // The same values again change nothing (A1); the names clear together.
-        c.hr
-            .patch("$path/$id", """{"overtimeAllowed":true,"isrMethod":"OPERADOR"}""", "\"2\"")
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.version").value(2))
-        c.hr
-            .patch("$path/$id", """{"givenNames":null,"surnames":null}""", "\"2\"")
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.version").value(3))
-            .andExpect(jsonPath("$.givenNames").doesNotExist())
-        assertEquals(
-            setOf("overtimeAllowed" to "REQUIRED", "isrMethod" to "REQUIRED"),
-            c.hr
-                .patch("$path/$id", """{"overtimeAllowed":null,"isrMethod":null}""", "\"3\"")
-                .expectError(400, "VALIDATION_FAILED")
-                .errors(),
-        )
-        assertEquals(
-            setOf("surnames" to "REQUIRED"),
-            c.hr
-                .patch("$path/$id", """{"givenNames":"Empleado"}""", "\"3\"")
-                .expectError(400, "VALIDATION_FAILED")
-                .errors(),
-        )
-        // The status NO against a licence number the file already holds is refused on the field that was asked.
-        c.hr.patch("$path/$id", """{"licenceNumber":"L-5"}""", "\"3\"").andExpect(status().isOk)
-        assertEquals(
-            setOf("licenceStatus" to "NOT_ALLOWED_VALUE"),
-            c.hr
-                .patch("$path/$id", """{"licenceStatus":"NO"}""", "\"4\"")
-                .expectError(400, "VALIDATION_FAILED")
-                .errors(),
-        )
-        // Both together: the number goes and the status NO stands; then a number on that file is refused on the number.
-        c.hr
-            .patch("$path/$id", """{"licenceStatus":"NO","licenceNumber":null}""", "\"4\"")
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.licenceStatus").value("NO"))
-            .andExpect(jsonPath("$.licenceNumber").doesNotExist())
-        assertEquals(
-            setOf("licenceNumber" to "NOT_ALLOWED_VALUE"),
-            c.hr
-                .patch("$path/$id", """{"licenceNumber":"L-6"}""", "\"5\"")
-                .expectError(400, "VALIDATION_FAILED")
-                .errors(),
-        )
-    }
-
-    @Test
     fun `TC-PRL-005-07 the vacation accrual counts full months`() {
         val c = Company()
         // Today is 2026-07-01: hired on 2026-01-01 the sixth month is full (7 500); hired on 2026-01-02 it is not (5 full months, 6 250).
@@ -505,39 +442,6 @@ class LabourFileApiTest : AbstractApiTest() {
             .get("$path/$bare")
             .andExpect(jsonPath("$.address").doesNotExist())
             .andExpect(jsonPath("$.nationality").doesNotExist())
-    }
-
-    @Test
-    fun `TC-PRL-006-08 the extra fields change, clear and refuse`() {
-        val c = Company()
-        val id = c.file("G-1")
-        c.hr
-            .patch("$path/$id", """{"address":"Zona 10","birthDate":"2026-01-15"}""", "\"1\"")
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.version").value(2))
-            .andExpect(jsonPath("$.address").value("Zona 10"))
-            .andExpect(jsonPath("$.birthDate").value("2026-01-15"))
-        c.hr
-            .patch("$path/$id", """{"address":null}""", "\"2\"")
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.version").value(3))
-            .andExpect(jsonPath("$.address").doesNotExist())
-        // A hire date on or before the birth date is refused.
-        assertEquals(
-            setOf("hireDate" to "OUT_OF_RANGE"),
-            c.hr
-                .patch("$path/$id", """{"hireDate":"2026-01-15"}""", "\"3\"")
-                .expectError(400, "VALIDATION_FAILED")
-                .errors(),
-        )
-        assertEquals(
-            setOf("licenceNumber" to "TOO_LONG"),
-            c.hr
-                .patch("$path/$id", """{"licenceNumber":"${"L".repeat(31)}"}""", "\"3\"")
-                .expectError(400, "VALIDATION_FAILED")
-                .errors(),
-        )
-        assertEquals(2, auditEvents(c.tenant, "payroll_employee.update").size)
     }
 
     @Test
@@ -658,100 +562,7 @@ class LabourFileApiTest : AbstractApiTest() {
         signedIn(c.tenant, PrlPermissions.VALIDATE).get("$path/$id").expectError(403, "AUTH_FORBIDDEN")
     }
 
-    // UC-PRL-006
-
-    @Test
-    fun `TC-PRL-006-01 changed, then the same again`() {
-        val c = Company()
-        val id = c.file("G-1")
-        val project = TestDimensions.project(c.tenant, "001")
-        val json = """{"position":"Supervisor","projectId":"$project"}"""
-        c.hr
-            .patch("$path/$id", json, "\"1\"")
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.version").value(2))
-            .andExpect(jsonPath("$.position").value("Supervisor"))
-            .andExpect(jsonPath("$.projectId").value(project.toString()))
-        c.hr
-            .patch("$path/$id", json, "\"2\"")
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.version").value(2))
-        val events = auditEvents(c.tenant, "payroll_employee.update")
-        assertEquals(1, events.size)
-        assertTrue(events[0].after!!.contains("Supervisor"), events[0].after)
-        // A required field cannot be cleared.
-        c.hr.patch("$path/$id", """{"position":null}""", "\"2\"").expectError(400, "VALIDATION_FAILED")
-    }
-
-    @Test
-    fun `TC-PRL-006-06 the payment method changes once, is never cleared and takes no other value`() {
-        val c = Company()
-        val id = c.file("G-1")
-        c.hr
-            .patch("$path/$id", """{"paymentMethod":"CHEQUE"}""", "\"1\"")
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.version").value(2))
-            .andExpect(jsonPath("$.paymentMethod").value("CHEQUE"))
-        c.hr
-            .patch(
-                "$path/$id",
-                """{"paymentMethod":"CHEQUE"}""",
-                "\"2\"",
-            ).andExpect(status().isOk)
-            .andExpect(jsonPath("$.version").value(2))
-        c
-            .hr
-            .patch("$path/$id", """{"paymentMethod":null}""", "\"2\"")
-            .expectError(400, "VALIDATION_FAILED")
-            .andExpect(jsonPath("$.fieldErrors[0].code").value("REQUIRED"))
-        c
-            .hr
-            .patch("$path/$id", """{"paymentMethod":"OTRO"}""", "\"2\"")
-            .expectError(400, "VALIDATION_FAILED")
-            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_ALLOWED_VALUE"))
-        val events = auditEvents(c.tenant, "payroll_employee.update")
-        assertEquals(1, events.size)
-        assertTrue(events[0].before!!.contains("TRANSFERENCIA") && events[0].after!!.contains("CHEQUE"), events[0].toString())
-    }
-
-    @Test
-    fun `TC-PRL-006-02 the new work centre's minimum`() {
-        val c = Company()
-        val id = c.file("G-1", salary = 381690, workCentre = "CE2")
-        c.hr
-            .patch("$path/$id", """{"workCentre":"CE1"}""", "\"1\"")
-            .expectError(422, "PRL_SALARY_BELOW_MINIMUM")
-            .andExpect(jsonPath("$.params.minimum").value(400228))
-        c.hr
-            .get("$path/$id")
-            .andExpect(jsonPath("$.workCentre").value("CE2"))
-            .andExpect(jsonPath("$.version").value(1))
-    }
-
-    @Test
-    fun `TC-PRL-006-03 ended file, taken code, stale version`() {
-        val c = Company()
-        val ended = c.file("G-1")
-        c.hr.post("$path/$ended/termination", """{"terminationDate":"2026-06-30","reason":"Renuncia"}""", c.ifMatch(ended))
-        c.hr.patch("$path/$ended", """{"position":"Otro"}""", "\"2\"").expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE")
-        val id = c.file("G-2")
-        c.hr
-            .patch("$path/$id", """{"employeeCode":"G-1"}""", "\"1\"")
-            .expectError(409, "PRL_EMPLOYEE_FILE_EXISTS")
-            .andExpect(jsonPath("$.params.field").value("employeeCode"))
-        c.hr.patch("$path/$id", """{"position":"Otro"}""", "\"1\"").andExpect(status().isOk)
-        c.hr
-            .patch("$path/$id", """{"position":"Otro más"}""", "\"1\"")
-            .expectError(412, "VERSION_CONFLICT")
-            .andExpect(jsonPath("$.params.current").value(2))
-    }
-
-    @Test
-    fun `TC-PRL-006-04 another tenant's file`() {
-        val id = Company().file("G-1")
-        Company().hr.patch("$path/$id", """{"position":"Otro"}""", "\"1\"").expectError(404, "RESOURCE_NOT_FOUND")
-    }
-
+    // UC-PRL-006 is retired (V338 HR-3): a file changes through a file-change request, UC-PRL-112 and UC-PRL-117 (`FileChangeApiTest`).
     // UC-PRL-007 is retired (T-PRL P3): a salary changes through a pay change, UC-PRL-051 and UC-PRL-053.
 
     @Test
@@ -797,7 +608,7 @@ class LabourFileApiTest : AbstractApiTest() {
         val events = auditEvents(c.tenant, "payroll_employee.terminate")
         assertEquals(1, events.size)
         assertEquals("WARNING", events[0].severity)
-        c.hr.patch("$path/$id", """{"position":"Otro"}""", "\"2\"").expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE")
+        FileChangeFixtures.propose(c.hr, id, "position" to "\"Otro\"").expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE") // UC-PRL-112 E2
     }
 
     @Test

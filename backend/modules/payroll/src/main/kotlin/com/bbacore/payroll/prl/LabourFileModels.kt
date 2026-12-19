@@ -31,7 +31,7 @@ internal enum class LicenceStatus { SI, NO }
 internal enum class SalaryKind { INGRESO, CAMBIO }
 
 /**
- * The fields of a labour file a body may send (UC-PRL-003, UC-PRL-006), with their JSON name and column. [required]: a create must
+ * The fields of a labour file a body may send (UC-PRL-003), with their JSON name and column. [required]: a create must
  * send it and a patch may not clear it.
  */
 internal enum class FileField(
@@ -145,7 +145,7 @@ internal data class BenefitsLink(
     val pendingApplications: Long,
 )
 
-/** UC-PRL-005, UC-PRL-006, UC-PRL-009: a labour file whole. */
+/** UC-PRL-005, UC-PRL-009: a labour file whole. */
 internal data class LabourFileResponse(
     val id: UUID,
     val employee: FileEmployee,
@@ -285,44 +285,6 @@ internal data class LabourFileRequest(
     val monthlySalary: Long,
     @field:Schema(description = "On or after `hireDate`; `hireDate` when absent")
     val salaryFrom: LocalDate?,
-)
-
-/** UC-PRL-006's merge patch, for the OpenAPI document. */
-internal data class LabourFilePatch(
-    val employeeCode: String?,
-    val scheme: PayScheme?,
-    val frequency: PayFrequency?,
-    val position: String?,
-    val hireDate: LocalDate?,
-    val workCentre: WorkCentre?,
-    val activity: WorkActivity?,
-    val igssNumber: String?,
-    val restWeekday: Int?,
-    val branchId: UUID?,
-    val costCentreId: UUID?,
-    val businessLineId: UUID?,
-    val projectId: UUID?,
-    @field:Schema(description = "`TRANSFERENCIA` or `CHEQUE`; never null")
-    val paymentMethod: PaymentMethod?,
-    val address: String?,
-    val phone: String?,
-    val department: String?,
-    val section: String?,
-    val licenceNumber: String?,
-    val birthDate: LocalDate?,
-    val gender: String?,
-    val nationality: String?,
-    @field:Schema(description = "V338 PRL-0: never null")
-    val overtimeAllowed: Boolean?,
-    @field:Schema(description = "V338 PRL-0: never null")
-    val productivityAllowed: Boolean?,
-    @field:Schema(description = "V338 PRL-0: `AUTOMATICO` or `OPERADOR`")
-    val isrMethod: IsrMethod?,
-    val givenNames: String?,
-    @field:Schema(description = "With `givenNames` or not at all")
-    val surnames: String?,
-    @field:Schema(description = "`SI` or `NO`; `NO` admits no `licenceNumber`")
-    val licenceStatus: LicenceStatus?,
 )
 
 /** UC-PRL-009's body. */

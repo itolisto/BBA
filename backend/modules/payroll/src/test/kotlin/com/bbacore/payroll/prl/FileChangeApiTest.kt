@@ -58,6 +58,12 @@ class FileChangeApiTest : AbstractApiTest() {
         fun owner(vararg sql: String) =
             TestTenants.asOwner(tenant) { c -> c.createStatement().use { st -> sql.forEach { st.executeUpdate(it) } } }
 
+        /** A file's phone moved behind a request's back, as the owner role: the request flow cannot while a request of the scope is open. */
+        fun movePhone(
+            file: String,
+            phone: String,
+        ) = owner("UPDATE payroll_employee SET phone = '$phone', version = version + 1 WHERE id = '$file'")
+
         fun refusedWith(vararg sql: String): String =
             (runCatching { owner(*sql) }.exceptionOrNull() as SQLException?)?.message ?: error("not refused: ${sql.toList()}")
 
@@ -79,6 +85,7 @@ class FileChangeApiTest : AbstractApiTest() {
             salary: Long = 400_228,
             frequency: String = "QUINCENAL",
             workCentre: String = "CE1",
+            scheme: String = "TURNOS",
         ): String {
             val partner =
                 hr
@@ -88,7 +95,8 @@ class FileChangeApiTest : AbstractApiTest() {
             return hr
                 .post(
                     files,
-                    """{"employeeId":"$partner","employeeCode":"$code","scheme":"TURNOS","frequency":"$frequency",""" +
+                    """{"employeeId":"$partner","employeeCode":"$code","scheme":"$scheme","frequency":"$frequency",""" +
+                        (if (scheme == "TURNOS") "" else """"restWeekday":7,""") +
                         """"position":"Puesto demo","hireDate":"$hire","workCentre":"$workCentre","activity":"NO_AGRICOLA",""" +
                         """"branchId":"$branch","monthlySalary":$salary}""",
                     key(),
@@ -226,6 +234,12 @@ class FileChangeApiTest : AbstractApiTest() {
         code: String,
     ): ResultActions = andExpect(status().`is`(httpStatus)).andExpect(jsonPath("$.code").value(code))
 
+    private fun ResultActions.errors(): Set<Pair<String, String>> =
+        JsonPath
+            .read<List<String>>(body(), "$.fieldErrors[*].field")
+            .zip(JsonPath.read<List<String>>(body(), "$.fieldErrors[*].code"))
+            .toSet()
+
     /** A 400 whose `fieldErrors` carry [code] on [field]. */
     private fun ResultActions.expectField(
         field: String,
@@ -336,7 +350,7 @@ class FileChangeApiTest : AbstractApiTest() {
     fun `TC-PRL-112-03 the seen values are stale`() {
         val c = Company()
         val file = c.file("FC-3")
-        c.hr.patch("$files/$file", """{"phone":"5555-0002"}""", "\"1\"").andExpect(status().isOk)
+        c.movePhone(file, "5555-0002")
         c
             .propose(file, "IDENTIDAD", """"phone":null""", """"phone":"5555-0003"""")
             .expectError(409, "PRL_REQUEST_STALE")
@@ -349,7 +363,7 @@ class FileChangeApiTest : AbstractApiTest() {
     fun `TC-PRL-112-04 nothing changes`() {
         val c = Company()
         val file = c.file("FC-4")
-        c.hr.patch("$files/$file", """{"phone":"5555-0002"}""", "\"1\"").andExpect(status().isOk)
+        c.movePhone(file, "5555-0002")
         c.propose(file, "IDENTIDAD", """"phone":"5555-0002"""", """"phone":"5555-0002"""").expectError(422, "PRL_FILE_CHANGE_NO_CHANGE")
         val request =
             c
@@ -622,7 +636,7 @@ class FileChangeApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.params.reason").value("NOT_PROPOSER"))
         // A returned request whose value was changed since is stale.
         c.returnIt(pending).andExpect(status().isOk)
-        c.hr.patch("$files/$file", """{"phone":"5555-0099"}""", "\"1\"").andExpect(status().isOk)
+        c.movePhone(file, "5555-0099")
         c.hr.put("$changes/$pending", c.body(null, phone.first, phone.second), "\"2\"").expectError(409, "PRL_REQUEST_STALE")
         c.hr.put("$changes/$pending", c.body(null, """"phone":"5555-0099"""", phone.second), "\"1\"").expectError(412, "VERSION_CONFLICT")
         c.hr.put("$changes/$pending", c.body(null, """"phone":"5555-0099"""", phone.second), null).expectError(428, "VERSION_REQUIRED")
@@ -859,6 +873,9 @@ class FileChangeApiTest : AbstractApiTest() {
             .get("$files/$file")
             .andExpect(jsonPath("$.position").value("Jefe demo"))
             .andExpect(jsonPath("$.overtimeAllowed").value(true))
+        val events = auditEvents(c.tenant, "payroll_employee.update")
+        assertEquals(1, events.size)
+        assertTrue(events[0].before!!.contains("Puesto demo") && events[0].after!!.contains("Jefe demo"), events[0].toString())
         // The minimum is looked up again when it is authorised: the year turns before the approver acts, and no minimum is loaded.
         val move = c.proposeId(file, "CONTRATO", """"workCentre":"CE1"""", """"workCentre":"CE2"""")
         clock.setTo(Instant.parse("2027-01-01T06:01:00Z"))
@@ -973,12 +990,13 @@ class FileChangeApiTest : AbstractApiTest() {
         val c = Company()
         val file = c.file("FC-27")
         val second = TestDimensions.branch(c.tenant, TestDimensions.region(c.tenant, "02"), "0201")
+        val project = TestDimensions.project(c.tenant, "001")
         val organisation =
             c.proposeId(
                 file,
                 "ORGANIZACION",
-                """"department":null,"branchId":"${c.branch}"""",
-                """"department":"Operaciones","branchId":"$second"""",
+                """"department":null,"branchId":"${c.branch}","projectId":null""",
+                """"department":"Operaciones","branchId":"$second","projectId":"$project"""",
             )
         val libro =
             c.proposeId(
@@ -992,7 +1010,10 @@ class FileChangeApiTest : AbstractApiTest() {
         c.approve(libro).andExpect(status().isOk)
         val row = c.fileRow(file)
         assertEquals("Operaciones", row["department"])
-        c.hr.get("$files/$file").andExpect(jsonPath("$.branchId").value(second.toString()))
+        c.hr
+            .get("$files/$file")
+            .andExpect(jsonPath("$.branchId").value(second.toString()))
+            .andExpect(jsonPath("$.projectId").value(project.toString()))
         assertEquals("Guatemalteca", row["nationality"])
         assertEquals("F", row["gender"])
     }
@@ -1023,7 +1044,7 @@ class FileChangeApiTest : AbstractApiTest() {
         val c = Company()
         val file = c.file("FC-29")
         val moved = c.proposeId(file, "IDENTIDAD", phone.first, phone.second)
-        c.hr.patch("$files/$file", """{"phone":"5555-0077"}""", "\"1\"").andExpect(status().isOk)
+        c.movePhone(file, "5555-0077")
         c.approve(moved).expectError(409, "PRL_REQUEST_STALE").andExpect(jsonPath("$.params.fields[0]").value("phone"))
         assertEquals("PENDIENTE", c.changeRow(moved)["status"])
         val libro = c.libro(c.file("FC-30"))
@@ -1069,6 +1090,113 @@ class FileChangeApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.params.permission").value("payroll_change.approve"))
         c.approve(own, version = 9).expectError(412, "VERSION_CONFLICT")
         c.approve(own, version = null).expectError(428, "VERSION_REQUIRED")
+    }
+
+    // ---- UC-PRL-006 retired (V338 HR-3): what its tests checked, on the request ----------------------------------------------
+
+    @Test
+    fun `TC-PRL-112-12 the shapes the direct change refused are refused on the request`() {
+        val c = Company()
+        val file = c.file("FC-40")
+
+        // A value refused is left out of `after`, so the body's own `after` and `before` come back REQUIRED too: only the fields' errors count.
+        fun refused(vararg fields: Pair<String, String>) =
+            FileChangeFixtures
+                .propose(c.hr, file, *fields)
+                .expectError(400, "VALIDATION_FAILED")
+                .errors()
+                .filter { it.first.startsWith("after.") }
+                .toSet()
+        // The payment method is never cleared and takes no other value.
+        assertEquals(setOf("after.paymentMethod" to "REQUIRED"), refused("paymentMethod" to "null"))
+        assertEquals(setOf("after.paymentMethod" to "NOT_ALLOWED_VALUE"), refused("paymentMethod" to "\"OTRO\""))
+        // The permissions and the ISR method are never cleared.
+        assertEquals(
+            setOf("after.overtimeAllowed" to "REQUIRED", "after.isrMethod" to "REQUIRED"),
+            refused("overtimeAllowed" to "null", "isrMethod" to "null"),
+        )
+        // The names come together.
+        assertEquals(setOf("after.surnames" to "REQUIRED"), refused("givenNames" to "\"Empleado\""))
+        assertEquals(setOf("after.licenceNumber" to "TOO_LONG"), refused("licenceNumber" to FileChangeFixtures.text("L".repeat(31))))
+        // The status NO against a licence number the file holds is refused on the status; then, once NO stands, a number on its field.
+        FileChangeFixtures.change(c.hr, c.approver, file, "licenceNumber" to "\"L-5\"")
+        assertEquals(setOf("after.licenceStatus" to "NOT_ALLOWED_VALUE"), refused("licenceStatus" to "\"NO\""))
+        FileChangeFixtures.change(c.hr, c.approver, file, "licenceStatus" to "\"NO\"", "licenceNumber" to "null")
+        assertEquals(setOf("after.licenceNumber" to "NOT_ALLOWED_VALUE"), refused("licenceNumber" to "\"L-6\""))
+        // A hire date on or before the birth date.
+        FileChangeFixtures.change(c.hr, c.approver, file, "birthDate" to "\"2026-01-15\"")
+        assertEquals(setOf("after.hireDate" to "OUT_OF_RANGE"), refused("hireDate" to "\"2026-01-15\""))
+        assertEquals(0L, c.query("SELECT count(*) FROM payroll_file_change WHERE status <> 'AUTORIZADA'") { it.getLong(1) }.single())
+    }
+
+    @Test
+    fun `TC-PRL-112-13 the frequency MENSUAL_ANTICIPO and the scheme TURNOS`() {
+        val c = Company()
+        val fixed = c.file("AD-1", frequency = "MENSUAL", scheme = "SALARIO_FIJO")
+        val guard = c.file("TU-1")
+        val before = c.fileRow(fixed)["version"] as Long
+        FileChangeFixtures.change(c.hr, c.approver, fixed, "frequency" to "\"MENSUAL_ANTICIPO\"")
+        c.hr
+            .get("$files/$fixed")
+            .andExpect(jsonPath("$.frequency").value("MENSUAL_ANTICIPO"))
+            .andExpect(jsonPath("$.version").value(before + 1))
+        FileChangeFixtures
+            .propose(c.hr, guard, "frequency" to "\"MENSUAL_ANTICIPO\"")
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("after.frequency"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_ALLOWED_VALUE"))
+        FileChangeFixtures.propose(c.hr, fixed, "scheme" to "\"TURNOS\"").expectField("after.scheme", "NOT_ALLOWED_VALUE")
+        assertEquals(1, auditEvents(c.tenant, "payroll_employee.update").count { it.after!!.contains("MENSUAL_ANTICIPO") })
+    }
+
+    @Test
+    fun `TC-PRL-117-10 the method, the flags, the names and the extra fields apply, clear and change nothing twice`() {
+        val c = Company()
+        val file = c.file("FC-41")
+
+        fun change(vararg fields: Pair<String, String>) = FileChangeFixtures.change(c.hr, c.approver, file, *fields)
+        // The payment method: one version, one audit event with before and after; the same again changes nothing.
+        val version = c.fileRow(file)["version"] as Long
+        change("paymentMethod" to "\"CHEQUE\"")
+        c.hr
+            .get("$files/$file")
+            .andExpect(jsonPath("$.paymentMethod").value("CHEQUE"))
+            .andExpect(jsonPath("$.version").value(version + 1))
+        val events = auditEvents(c.tenant, "payroll_employee.update")
+        assertEquals(1, events.size)
+        assertTrue(events[0].before!!.contains("TRANSFERENCIA") && events[0].after!!.contains("CHEQUE"), events[0].toString())
+        FileChangeFixtures.propose(c.hr, file, "paymentMethod" to "\"CHEQUE\"").expectError(422, "PRL_FILE_CHANGE_NO_CHANGE")
+        // The extra fields change and clear.
+        change("address" to "\"Zona 10\"", "birthDate" to "\"2026-01-15\"")
+        c.hr
+            .get("$files/$file")
+            .andExpect(jsonPath("$.address").value("Zona 10"))
+            .andExpect(jsonPath("$.birthDate").value("2026-01-15"))
+        change("address" to "null")
+        c.hr.get("$files/$file").andExpect(jsonPath("$.address").doesNotExist())
+        // The flags and the method, then the names, which clear together.
+        change("overtimeAllowed" to "true", "productivityAllowed" to "true", "isrMethod" to "\"OPERADOR\"")
+        change("givenNames" to "\"Empleado\"", "surnames" to "\"Demo\"")
+        c
+            .hr
+            .get("$files/$file")
+            .andExpect(jsonPath("$.overtimeAllowed").value(true))
+            .andExpect(jsonPath("$.productivityAllowed").value(true))
+            .andExpect(jsonPath("$.isrMethod").value("OPERADOR"))
+            .andExpect(jsonPath("$.givenNames").value("Empleado"))
+            .andExpect(jsonPath("$.surnames").value("Demo"))
+        change("givenNames" to "null", "surnames" to "null")
+        c.hr
+            .get("$files/$file")
+            .andExpect(jsonPath("$.givenNames").doesNotExist())
+            .andExpect(jsonPath("$.surnames").doesNotExist())
+        // The status NO, with the number cleared in the same request.
+        change("licenceNumber" to "\"L-5\"")
+        change("licenceStatus" to "\"NO\"", "licenceNumber" to "null")
+        c.hr
+            .get("$files/$file")
+            .andExpect(jsonPath("$.licenceStatus").value("NO"))
+            .andExpect(jsonPath("$.licenceNumber").doesNotExist())
     }
 
     // ---- UC-PRL-118, UC-PRL-119 ------------------------------------------------------------------------------------------------

@@ -24,7 +24,6 @@ import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -35,7 +34,7 @@ import tools.jackson.databind.JsonNode
 import java.util.UUID
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 
-/** UC-PRL-003..006, UC-PRL-009 (UC-PRL-007 is retired, T-PRL P3): the labour files ("Expedientes"; BR-PRL-019, BR-PRL-020). */
+/** UC-PRL-003..005, UC-PRL-008, UC-PRL-009 (UC-PRL-006 and UC-PRL-007 are retired): the labour files ("Expedientes"; BR-PRL-019, BR-PRL-020). */
 @RestController
 @RequestMapping(LabourFileController.PATH)
 @Tag(name = "PRL")
@@ -137,26 +136,6 @@ internal class LabourFileController(
                     created,
                 )
             }.toResponseEntity()
-    }
-
-    @RequiresPermission(PrlPermissions.EMPLOYEE)
-    @PatchMapping("/{id}")
-    @Operation(operationId = "updateLabourFile", summary = "UC-PRL-006: Change a labour file (not its salary)")
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = LabourFilePatch::class))])
-    fun update(
-        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-        @Parameter(description = IF_MATCH_TEXT, required = true)
-        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
-        @RequestBody(required = false) body: JsonNode?,
-        @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<LabourFileResponse> {
-        val fileId = uuid(id)
-        val version = IfMatch.parse(ifMatch)
-        val fields = JsonBody.of(body, *FileField.entries.map { it.json }.toTypedArray())
-        val extra = mutableListOf<FieldError>()
-        val values = readFields(body!!, fields, extra, create = false)
-        refuse(fields, extra)
-        return answer(files.update(fileId, version, values, session))
     }
 
     @RequiresPermission(PrlPermissions.EMPLOYEE)

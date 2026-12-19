@@ -109,7 +109,7 @@ internal object ChangeValuesReader {
 
     /**
      * The object [key] of [parent] as values of [scope]'s fields: a field the scope does not take is `UNKNOWN_FIELD` (named
-     * `key.field`), and each value is read as UC-PRL-006 and UC-SUP-013 read it. Null with an error when the object is missing.
+     * `key.field`), and each value is read as UC-PRL-003 and UC-SUP-013 read it. Null with an error when the object is missing.
      */
     fun read(
         parent: JsonBody,

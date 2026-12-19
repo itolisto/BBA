@@ -110,7 +110,7 @@ Kept out on purpose (the list's "V231 parity notes"): the three simulated attend
 | UC-PRL-003 | Open an employee's labour file | `POST /api/v1/payroll/employees` | `payroll.employee` | BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-070 |
 | UC-PRL-004 | List labour files | `GET /api/v1/payroll/employees` | `payroll.read` | BR-PRL-019, BR-PRL-070 |
 | UC-PRL-005 | See a labour file | `GET /api/v1/payroll/employees/{id}` | `payroll.read` | BR-PRL-019, BR-PRL-011, BR-PRL-070 |
-| UC-PRL-006 | Change a labour file (not its salary) | `PATCH /api/v1/payroll/employees/{id}` | `payroll.employee` | BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-070 |
+| UC-PRL-006 | Retired 2026-12-19 (V338 HR-3), id never reused (endpoint removed): was "Change a labour file (not its salary)"; replaced by UC-PRL-112 and UC-PRL-117 | `PATCH /api/v1/payroll/employees/{id}` | `payroll.employee` | BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-070 |
 | UC-PRL-007 | Set a salary from a date (retired by T-PRL P3: replaced by UC-PRL-051; the endpoint is removed with the code stage) | `POST /api/v1/payroll/employees/{id}/salaries` | `payroll.employee` | BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023 |
 | UC-PRL-051 | Propose a pay change (or save its draft) | `POST /api/v1/payroll/employees/{id}/pay-changes` | `payroll.employee` | BR-PRL-042, BR-PRL-043, BR-PRL-045, BR-PRL-046, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-PRL-019, BR-APR-001, BR-PRL-078 |
 | UC-PRL-112 | Propose a file change in one scope, with its reason (or save its draft) | `POST /api/v1/payroll/employees/{id}/file-changes` | `payroll.employee` | BR-PRL-077, BR-PRL-078, BR-PRL-070, BR-PRL-019, BR-PRL-020, BR-APR-001 |
@@ -228,7 +228,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 
 - [UC-PRL-005: See a labour file](PRL/UC-PRL-005.md)
 
-- [UC-PRL-006: Change a labour file (not its salary)](PRL/UC-PRL-006.md)
+- [UC-PRL-006: Retired: Change a labour file (not its salary)](PRL/UC-PRL-006.md)
 
 - [UC-PRL-007: Set a salary from a date (retired)](PRL/UC-PRL-007.md)
 
@@ -401,7 +401,7 @@ File-change requests in five scopes, with drafts, return for correction and "No 
 | UC-PRL-003 | Revised, backend built 2026-12-19 (V338 PRL-0: the contract permissions, ISR method, names and licence status; BR-PRL-070; web pending); as built before it: revised, built 2026-12-15 (T-PRL P3: a note, the first salary only; no code beyond the retirement of UC-PRL-007); as built before it: Revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the frequency `MENSUAL_ANTICIPO`); as built before it: built 2026-12-15 (T-PRL P1: `paymentMethod`, backend and web); first built in backend and web, slice 20a, 2026-12-11; revised by T-PRL P4 (built 2026-12-15, backend and web): the extra fields; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
 | UC-PRL-004 | Revised, backend built 2026-12-19 (V338 PRL-0: the list carries the names; web pending); as built before it: implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-005 | Revised, backend built 2026-12-19 (V338 PRL-0: the contract permissions, ISR method, names and licence status; BR-PRL-070; web pending); as built before it: revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage); as built before it: built (backend and web, slice 20a, 2026-12-11); revised by T-PRL P4 (built 2026-12-15, backend and web): the extra fields, the benefits link and the vacation block; V270 slice A3 (built 2026-12-15) removed slice 20f's store deduction from the text, the code and the tests of this use case |
-| UC-PRL-006 | Revised, backend built 2026-12-19 (V338 PRL-0: the contract permissions, ISR method, names and licence status; BR-PRL-070; web pending); as built before it: revised, built 2026-12-14 (backend) and 2026-12-15 (web) (T-PRL P2: the frequency `MENSUAL_ANTICIPO`); as built before it: built 2026-12-15 (T-PRL P1: `paymentMethod`, backend and web); first built in backend and web, slice 20a, 2026-12-11; revised by T-PRL P4 (built 2026-12-15, backend and web): the extra fields; V338 HR-3 stage A (2026-12-19): UC-PRL-112 and UC-PRL-117 replace it, and it stays until the web stage moves the file page to the requests; then it is retired, its id never reused |
+| UC-PRL-006 | Retired 2026-12-19 (V338 HR-3): the endpoint `PATCH /api/v1/payroll/employees/{id}`, its schema `LabourFilePatch` and its test cases TC-PRL-006-01..09 are removed (they moved to TC-PRL-112-12..14 and TC-PRL-117-10 and the existing 112 and 117 cases; the use case file lists where); the use case file keeps the id. Built until then in slice 20a (2026-12-11) |
 | UC-PRL-007 | Retired by T-PRL P3 (built 2026-12-15): replaced by UC-PRL-051 for `SUELDO`, its endpoint and its tests (TC-PRL-007-01 to -03) removed, TC-PRL-007-04 moved to TC-PRL-005-05 and its id never reused; as built before it: built (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-008 | Implemented (backend and web, slice 20b, 2026-12-11) |
 | UC-PRL-009 | Implemented (backend and web, slice 20a, 2026-12-11) |

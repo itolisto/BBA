@@ -404,7 +404,7 @@ internal class FileChangeService(
     // ---- checks -------------------------------------------------------------------------------------------------------------
 
     /**
-     * BR-PRL-077: the request's changed fields, after the checks of the body against the file: each changed value valid as UC-PRL-006
+     * BR-PRL-077: the request's changed fields, after the checks of the body against the file: each changed value valid as UC-PRL-003
      * and UC-SUP-013 take it (E2), the seen values still in force (E5) and something to change (E6). Nothing is written.
      */
     private fun plan(
@@ -438,7 +438,7 @@ internal class FileChangeService(
     }
 
     /**
-     * E2: the errors of [changed] named `after.<field>`: the file's own checks of UC-PRL-006 (shape, dimensions, birth and hire dates,
+     * E2: the errors of [changed] named `after.<field>`: the file's own checks of UC-PRL-003 (shape, dimensions, birth and hire dates,
      * the scheme against a post), the bank details coming together once merged, and the employee's name within its 200 characters.
      */
     private fun validationErrors(

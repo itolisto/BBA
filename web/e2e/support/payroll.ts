@@ -142,16 +142,25 @@ export async function fileByCode(page: Page, code: string): Promise<LabourFileJs
 }
 
 /**
- * Changes how a file's employee is paid, as human resources, through UC-PRL-006's endpoint, which V338 HR-3 retires from the web but
- * keeps for fixtures (the screens propose a file change instead, UC-PRL-112); answers the file before the change.
+ * Changes how a file's employee is paid, as human resources, through the file-change request of the scope `PAGO` (UC-PRL-112) that the
+ * finance manager authorises (UC-PRL-117, `payroll_change.approve`, another person; V338 HR-3 retired the direct change), in a browser
+ * context of its own so [hr]'s session is left alone; answers the file before the change. The method already in force changes nothing.
  */
 export async function setPaymentMethod(hr: Page, fileId: string, paymentMethod: PaymentMethod): Promise<LabourFileJson> {
   const before = await labourFile(hr, fileId);
-  const answer = await hr.request.patch(`/api/v1/payroll/employees/${fileId}`, {
-    headers: await headers(hr, { 'If-Match': `"${before.version}"` }),
-    data: { paymentMethod }
-  });
-  if (answer.status() !== 200) throw new Error(`file change answered ${answer.status()}: ${await answer.text()}`);
+  if (before.paymentMethod === paymentMethod) return before;
+  const request = await proposeFileChange(hr, fileId, 'PAGO', { paymentMethod: before.paymentMethod }, { paymentMethod });
+  const browser = hr.context().browser();
+  if (!browser) throw new Error('no browser to sign the approver in');
+  const finance = await personPage(browser, USERS.finance);
+  try {
+    const answer = await finance.request.post(`/api/v1/payroll/file-changes/${request.id}/approve`, {
+      headers: await headers(finance, { 'If-Match': `"${request.version}"` })
+    });
+    if (answer.status() !== 200) throw new Error(`file change approval answered ${answer.status()}: ${await answer.text()}`);
+  } finally {
+    await finance.context().close();
+  }
   return before;
 }
 

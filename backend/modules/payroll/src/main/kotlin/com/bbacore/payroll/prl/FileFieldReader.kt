@@ -6,7 +6,7 @@ import com.bbacore.platform.api.request.JsonBody
 import tools.jackson.databind.JsonNode
 
 /**
- * The file's fields of a JSON object (UC-PRL-003 E2, UC-PRL-006 E2, and since V338 HR-3 the `after` and `before` of UC-PRL-112): the
+ * The file's fields of a JSON object (UC-PRL-003 E2, and since V338 HR-3 the `after` and `before` of UC-PRL-112): the
  * one place that reads a file field's JSON value into its typed value, so a patch and a request validate alike.
  */
 internal object FileFieldReader {

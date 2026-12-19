@@ -238,22 +238,7 @@ internal class LabourFileService(
         return responseOf(row)
     }
 
-    // ---- UC-PRL-006 ---------------------------------------------------------------------------------------------------------
-
-    @Transactional
-    fun update(
-        id: UUID,
-        expectedVersion: Long,
-        patch: FileValues,
-        session: CurrentSession,
-    ): LabourFileResponse {
-        val row = locked(id, expectedVersion) // E3, E7
-        val changed = patch.filter { (field, value) -> row.values[field] != value }
-        if (changed.isEmpty()) return responseOf(row) // A1
-        checkPatch(row, changed, minimum = true)
-        applyPatch(row, changed, session)
-        return get(id)
-    }
+    // ---- UC-PRL-112, UC-PRL-117: what a file change reuses (UC-PRL-006, the direct change, is retired) ---------------------------
 
     /**
      * UC-PRL-112, UC-PRL-117 (V338 HR-3): the file [id] locked `FOR UPDATE` as the change of a request needs it, or null when it is not a
@@ -262,8 +247,8 @@ internal class LabourFileService(
     internal fun lockedRow(id: UUID): Row? = find(id, lock = true)
 
     /**
-     * UC-PRL-112, UC-PRL-117: [changed] (the fields of [row] that differ, none of them `employeeCode`) checked as UC-PRL-006 checks a
-     * patch: the shape, the dimensions, the hire date against the salaries and the posts, the scheme against an open post; and, when
+     * UC-PRL-112, UC-PRL-117: [changed] (the fields of [row] that differ, none of them `employeeCode`) checked as the retired
+     * UC-PRL-006 checked a patch: the shape, the dimensions, the hire date against the salaries and the posts, the scheme against an open post; and, when
      * [minimum] is true, the minimum wage of a new work centre or activity. `VALIDATION_FAILED` carries the file's own field names.
      */
     internal fun checkPatch(
@@ -287,9 +272,6 @@ internal class LabourFileService(
             errors += FieldError(FileField.SCHEME.json, FieldErrorCode.NOT_ALLOWED_VALUE)
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
-        if (FileField.EMPLOYEE_CODE in changed && exists("employee_code = :value", merged[FileField.EMPLOYEE_CODE]!!, except = row.id)) {
-            throw fileExists(CODE) // E4
-        }
         if (minimum) checkMinimumFor(row, changed)
     }
 
@@ -308,7 +290,7 @@ internal class LabourFileService(
         checkMinimum(row.values + changed, date, salary.monthlySalary)
     }
 
-    /** UC-PRL-006, UC-PRL-117: writes [changed] to the locked [row] and the audit event; the checks are [checkPatch]'s. */
+    /** UC-PRL-117: writes [changed] to the locked [row] and the audit event; the checks are [checkPatch]'s. */
     internal fun applyPatch(
         row: Row,
         changed: FileValues,
