@@ -248,7 +248,7 @@ test.describe('UC-AUTH-001 The entry frame (ADR-0020 amendment 1)', () => {
     // V338's card: the brand panel on the left, the form on the right, side by side.
     expect(b!.x).toBeLessThan(f!.x);
     expect(Math.abs(b!.y - f!.y)).toBeLessThanOrEqual(1);
-    await expect(page.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
     // The company is chosen after the password (BR-AUTH-004): nothing here asks for one.
     await expect(page.getByLabel('Empresa')).toHaveCount(0);
     await expect(page.getByLabel('Correo electrónico')).toBeVisible();

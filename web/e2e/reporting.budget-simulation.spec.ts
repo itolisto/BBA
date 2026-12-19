@@ -146,7 +146,29 @@ function sectionSign(code: string): number {
 
 test('TC-REP-045-15 the effect on the profit before tax: the footer, the period selector and ?mes=', async ({ page, browser }) => {
   await freeYear(browser, NEXT_YEAR);
+  const admin = await personPage(browser, USERS.admin);
+  const finance = await personPage(browser, USERS.finance);
+  let entry: Awaited<ReturnType<typeof postEntry>> | null = null;
   try {
+    // A Real of Q 600.00 on the expense account in an open month of this year (as TC-REP-045-01), so the base is not empty.
+    const month = (await periodsOf(admin, CURRENT_YEAR)).find((period) => period.status === 'OPEN' && period.month <= 11)?.month;
+    if (!month) throw new Error(`no open month of ${CURRENT_YEAR} before December`);
+    const expense = await accountByCode(admin, EXPENSE.code, EXPENSE.family);
+    const cash = await accountByCode(admin, '111010101', 'ASSET');
+    const posted = await admin.request.post('/api/v1/journal-entries', {
+      data: {
+        date: `${CURRENT_YEAR}-${String(month).padStart(2, '0')}-15`,
+        concept: 'e2e: lo real de la utilidad',
+        lines: [
+          { accountId: expense.id, debit: 60_000, credit: 0 },
+          { accountId: cash.id, debit: 0, credit: 60_000 }
+        ]
+      },
+      headers: await headers(admin, { 'Idempotency-Key': crypto.randomUUID() })
+    });
+    if (!posted.ok()) throw new Error(`posting the expense answered ${posted.status()}: ${await posted.text()}`);
+    entry = (await posted.json()) as Awaited<ReturnType<typeof postEntry>>;
+
     await signIn(page, USERS.contador);
     await page.goto(`/reportes/simulacion-presupuestaria?anio=${NEXT_YEAR}`);
     await page.getByTestId('load-base').click();
@@ -182,9 +204,15 @@ test('TC-REP-045-15 the effect on the profit before tax: the footer, the period 
     await page.reload();
     await page.getByTestId('load-base').click();
     await expect(page.getByTestId('base-summary')).toBeVisible();
+    await page.getByTestId('adjustment-percent').getByRole('textbox').fill('5');
+    await page.getByTestId('calculate').click();
+    await expect(page.getByTestId('effect-figure')).toContainText('Efecto de Marzo en utilidad antes de impuestos');
     await expect(page.getByTestId('period')).toContainText('Marzo');
   } finally {
     await freeYear(browser, NEXT_YEAR);
+    if (entry) await voidEntry(finance, entry);
+    await admin.context().close();
+    await finance.context().close();
   }
 });
 
