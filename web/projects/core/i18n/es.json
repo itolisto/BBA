@@ -2,6 +2,18 @@
   "core": {
     "errors": {
       "APR_SEGREGATION_OF_DUTIES": "Segregación de funciones: quien envió, modificó o validó esta solicitud no puede realizar este paso.",
+      "ASO_BANK_ALREADY_VERIFIED": "Los datos bancarios del asociado ya están verificados.",
+      "ASO_BANK_MISSING": "El asociado no tiene datos bancarios que verificar.",
+      "ASO_BANK_VERIFIER_NOT_INDEPENDENT": "Los datos bancarios los verifica otra persona distinta de quien los registró, el administrador incluido.",
+      "ASO_EMPLOYER_CODE_DUPLICATE": "El código del empleador o el código anterior ya pertenece a otro asociado.",
+      "ASO_INSTRUCTION_LIMITS": "La instrucción de descuento incumple un límite: descuento ordinario mínimo, extraordinario máximo, total sobre el salario o descripción de otros.",
+      "ASO_INSTRUCTION_MONTH_BACKWARDS": "El mes de la instrucción no puede ser anterior al de la última instrucción del asociado.",
+      "ASO_MEMBER_DATES_INVALID": "El estado y las fechas del asociado no concuerdan.",
+      "ASO_MEMBER_NOT_ACTIVE": "El asociado no está activo.",
+      "ASO_NOT_ENABLED": "La empresa no es una asociación solidarista.",
+      "ASO_RATE_AGREEMENT_DUPLICATE": "Ya existe un acuerdo de esta banda con ese acta y esa fecha.",
+      "ASO_RATE_LATER_AGREEMENT": "Ya existe un acuerdo posterior de esta banda.",
+      "ASO_RATE_UNCHANGED": "La tasa es la misma que ya está vigente en esa fecha.",
       "AST_ASSET_DEPRECIATED": "El activo ya tiene depreciación contabilizada: anule primero sus depreciaciones.",
       "AST_ASSET_DISPOSED": "El activo {{code}} está dado de baja o vendido: anule primero su baja o su venta.",
       "AST_ASSET_NOT_PENDING": "El activo ya no está por completar.",

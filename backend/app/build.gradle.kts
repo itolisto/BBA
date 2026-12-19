@@ -26,6 +26,7 @@ dependencies {
     implementation(project(":modules:sales"))
     implementation(project(":modules:assets"))
     implementation(project(":modules:integrations"))
+    implementation(project(":modules:association"))
     implementation(project(":modules:reporting"))
 
     testImplementation(project(":modules:test-support"))

@@ -26,6 +26,7 @@ include(
     ":modules:sales",
     ":modules:assets",
     ":modules:integrations",
+    ":modules:association",
     ":modules:reporting",
 )
 

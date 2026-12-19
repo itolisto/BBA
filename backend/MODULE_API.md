@@ -22,3 +22,5 @@ Kotlin on Spring Boot, Gradle multi-module (ADR-0003, ADR-0013). Every module is
 The table notes of "## Modules" before they were trimmed:
 
 The architecture test reads this table (`app`, `ModuleDependencyTest`), so the third column holds only module names and three words: `nothing`, `base` (the line above) and `all` (every module except `test-support`). Notes on the table: `sales` depends on `payroll` for billed hours (`VerifiedHours`, slice 21a, UC-BIL); `reporting` only reads the modules below it, and writes only its own budget tables (`budget_version`, `budget_line`, `budget_warning_threshold`, slice 18c; decision 1 of the 18c list, user 2026-12-08), which feed no posting.
+
+- **`association`** (T-ASOC S1, 2026-12-19; ADR-0030): no `api` package yet. The module is a leaf below `reporting` in `backend/CLAUDE.md`'s table; later slices publish what the books and the reports need (savings and loan balances, the monthly deduction lot). `ExportPart`: `AssociationExportPart` claims the six `association_*` tables and leaves out a member's bank account number.
