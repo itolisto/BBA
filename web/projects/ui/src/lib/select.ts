@@ -10,14 +10,35 @@ let nextId = 0;
 const EXIT_CLASS = 'mat-select-panel-exit';
 
 /**
- * Angular Material closes a select in two steps: `close()` adds `mat-select-panel-exit` (an opacity animation that ends at 0 and
- * keeps its end state) and the overlay detaches when the animation ends. Opening the select again inside those 100 ms cancels the
- * detach but leaves the class on the same panel, so the reopened panel is logically open and invisible, and its options vanish
- * from under the pointer (the user's second click on a parent picker right after choosing one). A panel that is open again must
- * not carry the exit class.
+ * Angular Material closes a select in two steps: `close()` adds `mat-select-panel-exit` (a 100 ms opacity animation) and the overlay,
+ * its transparent backdrop included, detaches when the animation ends. Two things go wrong inside those 100 ms, both on a second
+ * click on the same select right after choosing (a parent picker, a filter changed twice):
+ *
+ * - the click lands on the fading panel's backdrop, which still covers the page, and does nothing (found by TC-COA-005-24);
+ * - a click that does reach the trigger cancels the detach but leaves the exit class on the same panel, so the reopened panel is
+ *   open and invisible.
+ *
+ * So a closed select's backdrop lets clicks through, and a panel that is open again does not carry the exit class.
  */
 export function clearExitAnimation(panel: HTMLElement | null | undefined): void {
   panel?.classList.remove(EXIT_CLASS);
+}
+
+/** The transparent backdrop an overlay put beside or inside its host: the nearest ancestor of the panel that has one. */
+export function backdropOf(panel: HTMLElement | null | undefined): HTMLElement | null {
+  for (let node = panel?.parentElement ?? null; node && !node.classList.contains('cdk-overlay-container'); node = node.parentElement) {
+    const inside = [...node.children].find((child) => child.classList.contains('cdk-overlay-backdrop'));
+    const before = node.previousElementSibling;
+    if (inside) return inside as HTMLElement;
+    if (before?.classList.contains('cdk-overlay-backdrop')) return before as HTMLElement;
+  }
+  return null;
+}
+
+/** Lets clicks through the backdrop of a select that is closing, and restores it when the select opens again. */
+export function passThroughBackdrop(panel: HTMLElement | null | undefined, open: boolean): void {
+  const backdrop = backdropOf(panel);
+  if (backdrop) backdrop.style.pointerEvents = open ? '' : 'none';
 }
 
 /** One choice of a select. */
@@ -72,6 +93,8 @@ export class SelectComponent {
   private readonly select = viewChild.required(MatSelect);
 
   protected onOpenedChange(opened: boolean): void {
-    if (opened) clearExitAnimation(this.select().panel?.nativeElement);
+    const panel = this.select().panel?.nativeElement as HTMLElement | undefined;
+    if (opened) clearExitAnimation(panel);
+    passThroughBackdrop(panel, opened);
   }
 }
