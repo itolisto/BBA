@@ -1,0 +1,64 @@
+### UC-PAY-071: Prepare an extraordinary salary advance
+
+**Goal:** The treasurer records an advance of salary to an employee and prepares its payment in one step, for another person to approve; payroll recovers it at the month's settlement (BR-PAY-054).
+
+**Description:** Designed 2026-12-19 (T-TRE, V338:Q16 a; the payroll seam, stage 1, is built; this use case is built by stage 2). One call writes an advance of kind `SUELDO` (an employee's, with a `discountDate`) and the employee payment that pays it, as UC-PAY-060 does for existing advances. Body `{ employeeId, branchId, bankAccountId, method (CHEQUE, ACH, ELECTRONICO), reference?, advanceDate, discountDate, amount, purpose? }`: `amount` is integer cents, `purpose` defaults to "Anticipo extraordinario de sueldo", `paymentDate` is `advanceDate`, and `reference` is the cheque number (cheque) or the bank reference (optional for a transfer, completed later by UC-PAY-072). The employee must be eligible on `advanceDate` according to `payroll.api.SalaryAdvanceWindow.check` (BR-PAY-053); `advanceDate` is not after today and `discountDate` is on or after it and at most a year later. **Lock order:** the employee (`Employees.lock`); the branch `FOR SHARE`; payroll's window read (no lock); the bank `FOR SHARE`; the cheque check; `BankReferences.claim`; the `ANT` counter; the `PAG` counter; `Approvals.submit`; the inserts. The payment is approved, rejected and voided by UC-PAY-062, UC-PAY-063 and UC-PAY-064, which re-check the window and the dates at approval and cancel the advance on a rejection or a void (stage 2).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer |
+| Trigger | "Anticipo de sueldo" on "Pagos a empleados", or "Emitir cheque" / "Registrar transferencia" on payroll's "Lotes de pago" |
+
+**Preconditions:** Permission `payment.prepare` (no `advance.create` is needed); the user is not the employee paid.
+
+**Postconditions (Success):** An advance `SUELDO` `PENDIENTE_PAGO` (`ANT-YYYY-NNNNNN`) and an employee payment `PENDIENTE_APROBACION` (`PAG-YYYY-NNNNNN`) holding that one line, with its approval round; the cheque or the reference claimed in the registry; `audit_event` `advance.create` (kind `SUELDO`) and `supplier_payment.prepare` in the same transaction.
+
+**Rules:** BR-PAY-053, BR-PAY-044, BR-PAY-042, BR-PAY-020, BR-APR-001, BR-NUM-002, BR-TRE-018
+
+**Prototype:** V338 `salaryAdvance`, `salaryInputs`, `salaryCheck` (ASTRA338 L27738-27789), the note of the form (L27811) and its return to the batches (L28066).
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Picks the employee among those UC-PAY-073 offers, the bank account, the medium, the dates and the amount; confirms |
+| 2 | Web | Sends `POST /api/v1/salary-advances` with `Idempotency-Key` |
+| 3 | System | Checks `payment.prepare`; validates the body (E2); locks the employee (E3) |
+| 4 | System | Asks `SalaryAdvanceWindow.check(employeeId, advanceDate)` (E-ELIG); checks the dates (E2), the payee is not the user (E9) |
+| 5 | System | Checks the bank (E4), the destination (E6), the cheque (E7) and the system account (E8) |
+| 6 | System | Takes the `ANT` and `PAG` numbers, submits the round, writes the advance and the payment with its one line, audits |
+| 7 | System | Answers `201` with the employee payment (UC-PAY-061) |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (`payment.prepare`). **E2: Invalid body** `VALIDATION_FAILED`: `REQUIRED`, `OUT_OF_RANGE` (`advanceDate` after today, `discountDate` before `advanceDate` or more than a year after it, `amount` not positive), `INVALID_FORMAT`, `UNKNOWN_FIELD`. **E3: The employee is not active** `PAY_EMPLOYEE_NOT_ACTIVE` (BR-PAY-044). **E-ELIG: Not eligible** `PAY_SALARY_ADVANCE_NOT_ELIGIBLE` (422), `params.reason` the window's (`NO_FILE`, `FILE_NOT_ACTIVE`, `HIRED_AFTER`, `MONTH_IN_PROCESS`, `PENDING_MOVEMENT`) (BR-PAY-053). **E4: The destination is not verified** `PAY_BANK_NOT_VERIFIED` (BR-PAY-042). **E6: Destination bank** `PAY_DESTINATION_BANK` (BR-PAY-042). **E7: Cheque in use** `PAY_CHEQUE_DUPLICATE` (BR-PAY-020). **E8: No system account** `PAY_SYSTEM_ACCOUNT_MISSING` (the role `ADVANCES`). **E9: The payee prepares** `PAY_SALARY_ADVANCE_OWN` (422) (BR-PAY-053). **E10: Method** `VALIDATION_FAILED` `INVALID_FORMAT` on `method`: BancaSAT, a legacy transfer, an order, an import or a third party are not allowed (BR-PAY-053). **E11: Unknown** [api] `RESOURCE_NOT_FOUND` (another tenant's employee, branch or bank account), `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`.
+
+#### Alternative Flows
+
+**A1: Replay:** the same `Idempotency-Key` and body answer the first response; nothing is written twice.
+
+#### API Endpoint
+
+`POST /api/v1/salary-advances` (`prepareSalaryAdvance`): synchronous; **`Idempotency-Key` required**; no `If-Match`; answers `201` with `Location` of the payment.
+
+**Error codes:** `VALIDATION_FAILED` (400), `PAY_EMPLOYEE_NOT_ACTIVE` (422), `PAY_SALARY_ADVANCE_NOT_ELIGIBLE` (422), `PAY_SALARY_ADVANCE_OWN` (422), `PAY_BANK_NOT_VERIFIED` (422), `PAY_DESTINATION_BANK` (422), `PAY_CHEQUE_DUPLICATE` (409), `PAY_SYSTEM_ACCOUNT_MISSING` (422), `RESOURCE_NOT_FOUND` (404), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401). The two `PAY_SALARY_ADVANCE_*` codes join `backend/ERROR_CODES.md` with their enum in stage 2.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-071-01 | An eligible employee's advance is prepared | An employee with an active file; a verified bank | `POST /api/v1/salary-advances` | `201`, the payment pending approval | the advance `SUELDO` `PENDIENTE_PAGO` with `discountDate`, one line, the numbers, `advance.create` and `supplier_payment.prepare` events with the actor | api |
+| TC-PAY-071-02 | Each reason of the window | An employee with no file; a `BAJA`; hired after the date; the month's closing run past `BORRADOR` | The call on each | `422 PAY_SALARY_ADVANCE_NOT_ELIGIBLE` | `reason` of each; nothing written | api |
+| TC-PAY-071-03 | Dates, validation and isolation | The employee of TC-PAY-071-01; another tenant's employee | A date after today; a discount date before the advance date or over a year after it; a zero amount; an unknown field; another tenant's ids | `400`s; `404` | field errors; nothing written | api |
+| TC-PAY-071-04 | The method | An eligible employee | `BANCASAT`, a legacy transfer, `ACH` and `CHEQUE` with and without a reference | `400` for the three not allowed; `201` for the others | the registry claims the cheque or the reference | api |
+| TC-PAY-071-05 | One line alone | A prepared salary advance | Another employee payment naming its advance (UC-PAY-060) | `422 PAY_ADVANCE_NOT_ALLOWED` `reason` `KIND` | the payment holds the one line | api |
+| TC-PAY-071-06 | Idempotency | The call of TC-PAY-071-01 | The same call twice; the same key with another body | the same `201`; `422 IDEMPOTENCY_KEY_REUSED` | one advance, one payment | api |
+| TC-PAY-071-07 | `decide` through the interface | A paid `SUELDO` advance, confirmed and due, and a draft run inserted by owner SQL | `SalaryAdvances.decide` with `DESCONTAR`, then `DIFERIR` with a reason, then an advance not due | the decisions written; the refusals `NOT_DUE`, `NOT_CONFIRMED` | `open` shows the decision; an advance left out loses its row | api |
+| TC-PAY-071-08 | `release` through the interface | A `DIFERIR` and a `DESCONTAR` decision | `SalaryAdvances.release` | both `LIBERADA` | the advance is offered again | api |
+| TC-PAY-071-09 | `settle` through the interface | A `DESCONTAR` decision and a `DIFERIR` of the same run | `SalaryAdvances.settle` with an entry id | the advance `LIQUIDADO`, the decision `LIQUIDADA`, the deferral released | `salary_advance.settle` event | api |
+| TC-PAY-071-10 | `unsettle` through the interface | The settled advance | `SalaryAdvances.unsettle` with the entry id | the advance `PAGADO` again, the decision `VIGENTE` | `salary_advance.unsettle` event | api |
+| TC-PAY-071-11 | The database refuses a second claim | A `DESCONTAR` decision `VIGENTE` | Owner SQL: a second `DESCONTAR` of another run | refused by `salary_advance_decision_claim_uq` | message | api |
+| TC-PAY-071-12 | On screen: prepare and have it approved | A treasurer, a finance manager, an eligible employee | "Anticipo de sueldo" on "Pagos a empleados"; the finance manager approves | the payment `CONTABILIZADO`, the advance `PAGADO` | the discount date, the entry's link, the panel on the payment's page | e2e |
+| TC-PAY-071-13 | The employee paid is not the preparer or the approver | The user linked to the employee | The call; the approval | `422 PAY_SALARY_ADVANCE_OWN` each | nothing written | api |

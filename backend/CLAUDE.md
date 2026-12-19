@@ -28,7 +28,7 @@ One deployable, about 20 Gradle modules (decision and reasons: ADR-0013). Module
 | `inventory` | INV | base, org, tax, numbering, approval, ledger, partners |
 | `treasury` | TRE | base, org, ledger |
 | `payroll` | PRL | base, org, tax, numbering, approval, ledger, partners, treasury |
-| `purchasing` | PUR, PAY | base, org, tax, numbering, approval, ledger, partners, inventory, treasury |
+| `purchasing` | PUR, PAY | base, org, tax, numbering, approval, ledger, partners, inventory, treasury, payroll |
 | `sales` | SAL, BIL, POS | base, org, tax, numbering, approval, ledger, partners, inventory, treasury, payroll |
 | `assets` | AST | base, org, tax, numbering, approval, ledger, purchasing, sales |
 | `integrations` | INT | base, org, tax, ledger, purchasing, sales |
@@ -46,6 +46,7 @@ The architecture test reads this table (`app`, `ModuleDependencyTest`), so the t
   - A cross-bean method takes no default arguments.
   - Another module moves stock only through `inventory.api.StockEntries`; the accounts and business line an item's line posts to come from the one resolver `inventory` owns, `ItemAccounts` (BR-INV-015).
   - `payroll` never reads `sales`: the edge `sales -> payroll` carries `payroll.api.VerifiedHours` (for read-write callers only; read before locking a customer) and `payroll.api.AttendanceHolds` (declared in `payroll`, implemented by `sales`).
+  - `payroll` never reads `purchasing`: the edge `purchasing -> payroll` (V338:Q16, T-TRE) carries `payroll.api.SalaryAdvanceWindow` (declared and implemented by `payroll`, read by `purchasing`: may an employee receive an extraordinary salary advance on a date) and `payroll.api.SalaryAdvances` (declared in `payroll`, implemented by `purchasing`; with none wired payroll sees no advances). The edge is written in `purchasing`'s `build.gradle.kts` when its first code needs it (T-TRE stage 2).
   - When an upper module's implementation of an `api` interface is not wired (`purchasing.api.FixedAssetIntake`, `sales.api.FixedAssetSales`), the caller refuses the document that needs it, and its own tests wire a stub.
   - Every void of a document or a manual entry calls `ledger.api.refuseVoidByAuthor` (BR-APR-007, `JRN_VOID_BY_AUTHOR`); a record that posts no entry takes a document name of its own.
   - A document type whose lines copy another entry's lines declares it (`copiesDebits`, `copiesCredits`, `copiesAllLines`); only the copied lines are exempt from the active-account and required-dimension checks (BR-JRN-015, BR-JRN-016, BR-JRN-021).
