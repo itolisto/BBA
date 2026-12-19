@@ -310,6 +310,7 @@ T-PRL-HR's draft had `ASOC_CREDIT` {2} and `ASOC_CREDIT_RELEASE` {2}: replaced b
 - All V338 migrations are later than `V20261214590300` (main's latest). PRL-0 is fixed: `V20261219000000`, `V20261219000100`.
 - **Serial slices take `V20261219<row>0000`, by queue row**, so they sort in merge order: F3 `03` (`coa_account_create_settings`), S1 stage 1 `04` (`coa_own_chart`), RUN-1 `05`, HR-1 `06`, HR-2 `07`, RUN-2 `08`, T-TRE stage 2 `09`, RUN-4 `10`, HR-4 `11`, S4 `12` (`aso_loans`, its stage 1 carries the migration), S6 `13` (`aso_posting`). T-TRE stage 1 and RUN-5 stage 3 have no migration of their own.
 - **Parallel slices** (`aso_core`, `aso_savings`, `aso_collections`, `prl_monthly_entries`, `prl_file_changes`, `prl_settlement_draft`, `prl_operator_report`) take no placeholder: each stamps at its final rebase.
+- **Parallel slices that merge before RUN-1 (orchestrator, 2026-12-19):** stamp between main's latest and RUN-1's `050000`, so the serial placeholders keep their stamps: HR-3 takes `V20261219046000` and `046100`; later ones `047000` to `049999`.
 - **Binding rule:** Flyway runs in order (no `outOfOrder`), so at its final rebase every slice, serial or parallel, checks that its unmerged migrations are later than main's latest, and re-stamps them past it if not, keeping their own order; a merged migration is never re-stamped. The stamps never change the queue.
 
 ## 5. The salary advance's account (task 3)
