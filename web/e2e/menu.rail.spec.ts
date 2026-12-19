@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { menuIds, openMenuEntry } from './support/menu';
+import { expectCurrentEntry, menuIds, openMenuEntry } from './support/menu';
 import { USERS, signIn } from './support/session';
 
 /** The side menu as V270's rail and side panel (ADR-0028): group headers, a panel beside them, a search, and entries "Próximamente" that open nothing. */
@@ -357,10 +357,15 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await signIn(page, USERS.admin);
     await head(page, 'payroll').click();
     const payroll = panel(page, 'payroll');
-    await expect(payroll.locator('[data-menu="payroll"]')).toHaveText(/Elaboración de nómina/);
+    // V338's names (V338:Q6): the run is "Grabación de nóminas", inside the second panel; the batches are "Lotes de pago" here.
+    await expect(payroll.locator('[data-menu="payroll"]')).toHaveCount(0);
+    await payroll.locator('[data-submenu="payroll-process"]').click();
+    await expect(page.locator('[data-subpanel="payroll-process"] [data-menu="payroll"]')).toHaveText(/Grabación de nóminas/);
+    await page.keyboard.press('Escape');
     await expect(payroll.locator('[data-menu="labour-files"]')).toHaveText(/Expedientes y sueldos/);
     await expect(payroll.locator('[data-menu="payroll-approvals"]')).toHaveText(/Autorizaciones/);
-    await expect(payroll.locator('[data-menu="payroll-batches"]')).toHaveCount(0);
+    await expect(payroll.locator('[data-menu="payroll-batches"]')).toHaveText(/Lotes de pago/);
+    // Tesorería keeps the area's own label for the same entry.
     await head(page, 'treasury').click();
     await expect(panel(page, 'treasury').locator('[data-menu="payroll-batches"]')).toHaveText(/Lotes de nómina/);
     await openMenuEntry(page, 'payroll-batches');
@@ -381,6 +386,147 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     } finally {
       await treasurer.context().close();
       await manager.context().close();
+    }
+  });
+
+  test("V338 Nóminas holds its ten entries in V338's order, under its labels", async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await head(page, 'payroll').click();
+    await expect(panel(page, 'payroll')).toBeVisible();
+    const ids = await panel(page, 'payroll')
+      .locator('[data-menu],[data-submenu],[data-soon]')
+      .evaluateAll((items) =>
+        items.map((item) => item.getAttribute('data-menu') ?? item.getAttribute('data-submenu') ?? item.getAttribute('data-soon'))
+      );
+    expect(ids.slice(0, 10)).toEqual([
+      'payroll-process',
+      'labour-files',
+      'payroll-changes',
+      'payroll-approvals',
+      'payroll-reports',
+      'payroll-entries',
+      'salary-book',
+      'payroll-settlements',
+      'payroll-batches',
+      'legal-rules'
+    ]);
+    const payroll = panel(page, 'payroll');
+    await expect(payroll.locator('[data-submenu="payroll-process"]')).toHaveText(/Proceso de grabación de nóminas/);
+    await expect(payroll.locator('[data-menu="payroll-reports"]')).toHaveText(/Reportes e impresión/);
+    await expect(payroll.locator('[data-menu="legal-rules"]')).toHaveText(/Rubros y tablas/);
+    await expect(payroll.locator('[data-soon="payroll-changes"]')).toContainText('Próximamente');
+    await expect(payroll.locator('[data-soon="payroll-settlements"]')).toContainText('Próximamente');
+    // ADMIN is not a member of the association: no 17th group.
+    await expect(page.locator('[data-group="associates"]')).toHaveCount(0);
+  });
+
+  test('V338 the second panel opens beside the first, with its keys, and closes before the first', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await head(page, 'payroll').click();
+    const first = panel(page, 'payroll');
+    const trigger = first.locator('[data-submenu="payroll-process"]');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    const second = page.locator('[data-subpanel="payroll-process"]');
+    await expect(second).toBeVisible();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('navigation', { name: 'Procesos de nómina' })).toBeVisible();
+    // Beside the first panel, over the page: the first stays open, the page does not shift, and the focus is on the first openable entry.
+    const [a, b] = [await first.boundingBox(), await second.boundingBox()];
+    expect(Math.abs(b!.x - (a!.x + a!.width))).toBeLessThanOrEqual(1);
+    expect(Math.round(b!.width)).toBe(Math.round(a!.width));
+    await expect(page.locator('[data-group-head][aria-expanded="true"]')).toHaveCount(1);
+    await expect(second.locator('[data-menu="payroll"]')).toBeFocused();
+    const order = await second
+      .locator('[data-menu],[data-soon]')
+      .evaluateAll((items) => items.map((item) => item.getAttribute('data-menu') ?? item.getAttribute('data-soon')));
+    expect(order).toEqual(['payroll-hires', 'payroll-terminations', 'payroll-suspensions', 'payroll-staff-control', 'payroll']);
+    // Arrows wrap among the openable entries; ArrowLeft closes only the second panel and returns to the trigger.
+    await page.keyboard.press('ArrowDown');
+    await expect(second.locator('[data-menu]').first()).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(second).toHaveCount(0);
+    await expect(first).toBeVisible();
+    await expect(trigger).toBeFocused();
+    // ArrowRight on the trigger opens it again; Escape closes only it, a second Escape closes the first panel.
+    await page.keyboard.press('ArrowRight');
+    await expect(second).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(second).toHaveCount(0);
+    await expect(first).toBeVisible();
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(first).toHaveCount(0);
+    await expect(head(page, 'payroll')).toBeFocused();
+    // The back control and a click outside both panels.
+    await head(page, 'payroll').click();
+    await trigger.click();
+    await second.locator('[data-subpanel-back]').click();
+    await expect(second).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await page.locator('main').click({ position: { x: 700, y: 300 } });
+    await expect(second).toHaveCount(0);
+    await expect(first).toHaveCount(0);
+    // Choosing an entry closes both.
+    await openMenuEntry(page, 'payroll');
+    await expect(page).toHaveURL(/\/nomina\/planillas/);
+    await expect(page.locator('[data-panel]')).toHaveCount(0);
+    await expect(page.locator('[data-subpanel]')).toHaveCount(0);
+    await expect(page.locator('[data-submenu]')).toHaveCount(0);
+    await expectCurrentEntry(page, 'payroll');
+  });
+
+  test('V338 below md the second panel is a third drill-in level, and Escape goes back one level at a time', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.getByTestId('open-menu').click();
+    await head(page, 'payroll').click();
+    await panel(page, 'payroll').locator('[data-submenu="payroll-process"]').click();
+    const second = page.locator('[data-subpanel="payroll-process"]');
+    await expect(second).toBeVisible();
+    // The list and the first panel are out of the way; the second fills the rail.
+    await expect(head(page, 'payables')).toBeHidden();
+    await expect(panel(page, 'payroll')).toBeHidden();
+    const rail = await page.locator('bba-sidenav').boundingBox();
+    const box = await second.boundingBox();
+    expect(Math.abs(box!.x - rail!.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box!.width - rail!.width)).toBeLessThanOrEqual(1);
+    await page.keyboard.press('Escape');
+    await expect(second).toHaveCount(0);
+    await expect(panel(page, 'payroll')).toBeVisible();
+    await expect(page.locator('[data-submenu="payroll-process"]')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(panel(page, 'payroll')).toHaveCount(0);
+    await expect(head(page, 'payables')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('bba-sidenav')).toBeHidden();
+    // An entry of the second level closes the overlay.
+    await page.getByTestId('open-menu').click();
+    await head(page, 'payroll').click();
+    await panel(page, 'payroll').locator('[data-submenu="payroll-process"]').click();
+    await second.locator('[data-menu="payroll"]').click();
+    await expect(page).toHaveURL(/\/nomina\/planillas/);
+    await expect(page.locator('bba-sidenav')).toBeHidden();
+  });
+
+  test('V338 the trigger shows to a reader of the payroll and not to a treasurer who only pays the batches', async ({ page, browser }) => {
+    await signIn(page, USERS.auditor);
+    await head(page, 'payroll').click();
+    await expect(panel(page, 'payroll').locator('[data-submenu="payroll-process"]')).toBeVisible();
+    await panel(page, 'payroll').locator('[data-submenu="payroll-process"]').click();
+    await expect(page.locator('[data-subpanel] [data-menu="payroll"]')).toBeVisible();
+    const treasurer = await (await browser.newContext()).newPage();
+    try {
+      await signIn(treasurer, USERS.treasury);
+      expect(await menuIds(treasurer)).not.toContain('payroll');
+      await expect(treasurer.locator('[data-submenu]')).toHaveCount(0);
+      await head(treasurer, 'payroll').click();
+      await expect(treasurer.locator('[data-panel="payroll"] [data-submenu]')).toHaveCount(0);
+      await expect(treasurer.locator('[data-panel="payroll"] [data-menu="payroll-batches"]')).toHaveText(/Lotes de pago/);
+    } finally {
+      await treasurer.context().close();
     }
   });
 
@@ -417,5 +563,17 @@ test.describe('UC-AUTH-004 The side panel in the dark theme', () => {
     expect(await panel.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(5, 11, 22)');
     await expect(panel.locator('[data-menu="chart-of-accounts"]')).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('[data-group-head][data-current]')).toHaveCount(1);
+  });
+  test("V338 the second panel takes the first panel's dark surface, told apart by its border", async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await page.locator('[data-group="payroll"] [data-group-head]').click();
+    await page.locator('[data-panel="payroll"] [data-submenu="payroll-process"]').click();
+    const first = page.locator('[data-panel="payroll"]');
+    const second = page.locator('[data-subpanel="payroll-process"]');
+    await expect(second).toBeVisible();
+    const surface = (locator: typeof first) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(await surface(second)).toBe('rgb(5, 11, 22)');
+    expect(await surface(second)).toBe(await surface(first));
+    expect(await second.evaluate((element) => getComputedStyle(element).borderLeftWidth)).toBe('1px');
   });
 });

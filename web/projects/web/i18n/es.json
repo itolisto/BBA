@@ -3,6 +3,7 @@
     "menu": {
       "group": {
         "assets": "Activos Fijos",
+        "associates": "Atención al asociado",
         "audit": "Auditoría y Control",
         "budgets": "Presupuestos",
         "dashboards": "Dashboards",
@@ -26,7 +27,16 @@
       "executiveHome": "Inicio ejecutivo",
       "fxRates": "Tipo de cambio · Banguat",
       "integrationsCentre": "Centro de integraciones",
+      "label": {
+        "legalRules": "Rubros y tablas",
+        "payrollBatches": "Lotes de pago",
+        "payrollReports": "Reportes e impresión",
+        "payrollRun": "Grabación de nóminas"
+      },
       "myAccount": "Mi cuenta",
+      "payrollProcess": "Proceso de grabación de nóminas",
+      "payrollProcessBack": "Menú de nóminas",
+      "payrollProcessTitle": "Procesos de nómina",
       "pending": "Por atender",
       "soon": {
         "budgetApprovals": "Aprobación",
@@ -39,8 +49,14 @@
         "imports": "Importaciones",
         "payrollApprovals": "Autorizaciones",
         "payrollBatches": "Lotes de nómina",
+        "payrollChanges": "Cambios de sueldo y prestaciones",
         "payrollDeductions": "Descuentos por planilla",
         "payrollEntries": "Partidas contables",
+        "payrollHires": "Altas",
+        "payrollSettlements": "Liquidaciones y finiquitos",
+        "payrollStaffControl": "Control de personal",
+        "payrollSuspensions": "Suspensiones del IGSS",
+        "payrollTerminations": "Bajas",
         "purchaseHistory": "Consultas y reportes",
         "salaryBook": "Libro de salarios"
       }

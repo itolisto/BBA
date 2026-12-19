@@ -645,3 +645,14 @@ U1 stage 1 goes first: it unblocks T-ASOC's `associates` and T-PRL-HR's slot ids
 - The sign-in frame takes V338's layout (ASTRA338 L8532-8611; measured 1020 × 575 px, 52 % / 48 %): a two-column card with the splash's brand panel (tokens `splash-*`, the client's image, the wordmark in Open Sans 800) and a white form panel. It stacks below `sm`.
 - It still names no company, asks for the email and the password before any company (BR-AUTH-004, UC-AUTH-001 A1), shows no demo access and is shared by the five pages before sign-in.
 - The rest of this ADR stands.
+
+---
+
+## Build log (provisional)
+
+- 2026-12-19, U1: the submenu trigger's icon is `work_history` and the six "Próximamente" slots reuse icons already in the subset (`person_add`, `person_off`, `block`, `fact_check`, `swap_horiz`, `request_quote`); only `diversity_3` (the associates group) was added to `icon_names=` and the font refetched. Why: fewest new glyphs.
+- 2026-12-19, U1: the rail's label overrides live under `web.menu.label.*` and the soon labels under `web.menu.soon.*`, all in the `web` namespace; the payroll area's `es.json` is untouched. Why: T-UI edits no file the payroll tracks edit.
+- 2026-12-19, U1: a second click on the open trigger closes the second panel (V338 only opens it). Why: a disclosure toggles.
+- 2026-12-19, U1: in the first panel ArrowUp and ArrowDown walk the submenu trigger as well as the links. Why: the trigger is an entry; skipping it would make it unreachable by the arrows.
+- 2026-12-19, U1: a user with `payroll.pay` and no `payroll.read` (TESORERIA) sees the group Nóminas with only "Lotes de pago" (the entry opens for `payroll.pay`), and no trigger. Why: V338 lists `payroll-batches` in Nóminas; BR-APR-005 gates by code.
+- 2026-12-19, U1: the `loan-disbursements` one-line follow-up in Tesorería is not made; it waits for T-ASOC's declaration, as the list says.

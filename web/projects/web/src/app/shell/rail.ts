@@ -1,7 +1,8 @@
-import type { MenuEntry, MenuGroup, RailGroup, RailGroupId, RailHeading, RailLink, RailSoon } from '@bba/core';
+import type { MenuEntry, MenuGroup, RailGroup, RailGroupId, RailHeading, RailLink, RailSoon, RailSubmenu } from '@bba/core';
 
 /**
- * The rail the side navigation shows (ADR-0028, amending ADR-0024 1g): V270's 16 groups, in V270's order, each with the ids of its
+ * The rail the side navigation shows (ADR-0028, amending ADR-0024 1g): V270's 16 groups, in V270's order, and V338's 17th, "Atención
+ * al asociado" (`associates`, empty here: the entries of the association's areas name it in their own `MenuEntry.group`), each with the ids of its
  * entries. The groups other than the new slots keep their entries and order of ADR-0024 1g; the new slots (Presupuestos, Nóminas, one
  * in Cuentas por cobrar and one in Tesorería) follow `MENU22` L14405, the base menu before the later patches (`docs/prototype-map.md`).
  * Some groups hold headings ("Preparación" and "Después de la aprobación" in Presupuestos). An id is a built screen when an area declares it in
@@ -22,8 +23,42 @@ interface RailGroupDefinition {
   readonly label: string;
   /** Material Symbols name of the group's tile. */
   readonly icon: string;
-  /** Entry ids in order, and headings (a translation key) between them. */
-  readonly entries: readonly (string | { readonly heading: string })[];
+  /**
+   * Entry ids in order, headings (a translation key) between them, a built entry shown under the rail's own label (`{ id, label }`,
+   * where V338 names it differently from its area) and a submenu whose entries open in a second panel (ADR-0028 amendment 1).
+   */
+  readonly entries: readonly (string | { readonly heading: string } | LabelledEntry | SubmenuDefinition)[];
+}
+
+/** An entry shown under a label of the rail's own (the `web` namespace), not its area's (V338's names, V338:Q6). */
+interface LabelledEntry {
+  readonly id: string;
+  readonly label: string;
+}
+
+/** One level only: its entries are ids or `LabelledEntry`, never another submenu. */
+interface SubmenuDefinition {
+  readonly submenu: string;
+  readonly label: string;
+  readonly icon: string;
+  readonly title: string;
+  readonly back: string;
+  readonly entries: readonly (string | LabelledEntry)[];
+}
+
+const isHeading = (item: RailGroupDefinition['entries'][number]): item is { readonly heading: string } =>
+  typeof item === 'object' && 'heading' in item;
+const isSubmenu = (item: RailGroupDefinition['entries'][number]): item is SubmenuDefinition =>
+  typeof item === 'object' && 'submenu' in item;
+const entryId = (item: string | LabelledEntry) => (typeof item === 'string' ? item : item.id);
+
+/** Every entry id a catalogue group lists, the submenus' entries and the labelled ones included. */
+export function listedIds(group: RailGroupDefinition): string[] {
+  return group.entries.flatMap((item) => {
+    if (isHeading(item)) return [];
+    if (isSubmenu(item)) return item.entries.map(entryId);
+    return [entryId(item)];
+  });
 }
 
 /** An entry every signed-in user has, with no permission; `withPermission`: only a user who holds at least one permission. */
@@ -216,20 +251,41 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'payroll',
     label: 'web.menu.group.payroll',
     icon: 'badge',
-    // V270's six slots (ADR-0028), then ours with no slot: the people and the rules they follow (20a-20c) and the contributions (20g).
+    // V338's ten entries in V338's order (ADR-0028 amendment 1, MENU22 ASTRA338 L14549-14553), under V338's labels; the first is a
+    // submenu. Then ours with no V338 slot: the people and the contributions (20a-20c, 20g). `payroll-batches` is also second in Tesorería.
     entries: [
+      {
+        submenu: 'payroll-process',
+        label: 'web.menu.payrollProcess',
+        icon: 'work_history',
+        title: 'web.menu.payrollProcessTitle',
+        back: 'web.menu.payrollProcessBack',
+        // "Control de personal" is ours (HR-2's gate, reconciled 2026-12-19): reachable before "Grabación de nóminas", which it unlocks.
+        entries: [
+          'payroll-hires',
+          'payroll-terminations',
+          'payroll-suspensions',
+          'payroll-staff-control',
+          { id: 'payroll', label: 'web.menu.label.payrollRun' }
+        ]
+      },
       'labour-files',
-      'payroll',
+      'payroll-changes',
       'payroll-approvals',
-      'payroll-reports',
+      { id: 'payroll-reports', label: 'web.menu.label.payrollReports' },
       'payroll-entries',
       'salary-book',
+      'payroll-settlements',
+      { id: 'payroll-batches', label: 'web.menu.label.payrollBatches' },
+      { id: 'legal-rules', label: 'web.menu.label.legalRules' },
       'employees',
-      'legal-rules',
       'attendance',
       'payroll-contributions'
     ]
   },
+  // V338's 17th group, for the association (V338:Q1, ADR-0030): no entry named here, the association's areas declare theirs with
+  // `group: 'associates'`; with none the group is not shown, so a company without those codes never sees it.
+  { id: 'associates', label: 'web.menu.group.associates', icon: 'diversity_3', entries: [] },
   { id: 'integrations', label: 'web.menu.group.integrations', icon: 'link', entries: ['integrations-centre', 'fel-queue'] },
   {
     id: 'reports',
@@ -283,7 +339,14 @@ export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
   'payroll-batches': { label: 'web.menu.soon.payrollBatches', icon: 'list_alt', permissions: ['payroll.pay'] },
   'payroll-approvals': { label: 'web.menu.soon.payrollApprovals', icon: 'how_to_reg', permissions: ['payroll.read'] },
   'payroll-entries': { label: 'web.menu.soon.payrollEntries', icon: 'library_books', permissions: ['payroll.read'] },
-  'salary-book': { label: 'web.menu.soon.salaryBook', icon: 'menu_book', permissions: ['payroll.read'] }
+  'salary-book': { label: 'web.menu.soon.salaryBook', icon: 'menu_book', permissions: ['payroll.read'] },
+  // V338's Nóminas slots T-PRL-HR builds (HR-1, HR-2, HR-3, HR-5): the floor is the module's read code, the real screen brings its own.
+  'payroll-hires': { label: 'web.menu.soon.payrollHires', icon: 'person_add', permissions: ['payroll.read'] },
+  'payroll-terminations': { label: 'web.menu.soon.payrollTerminations', icon: 'person_off', permissions: ['payroll.read'] },
+  'payroll-suspensions': { label: 'web.menu.soon.payrollSuspensions', icon: 'block', permissions: ['payroll.read'] },
+  'payroll-staff-control': { label: 'web.menu.soon.payrollStaffControl', icon: 'fact_check', permissions: ['payroll.read'] },
+  'payroll-changes': { label: 'web.menu.soon.payrollChanges', icon: 'swap_horiz', permissions: ['payroll.read'] },
+  'payroll-settlements': { label: 'web.menu.soon.payrollSettlements', icon: 'request_quote', permissions: ['payroll.read'] }
 };
 
 /**
@@ -297,27 +360,43 @@ export function buildRail(menu: readonly MenuGroup[], can: (permission: string) 
   const opens = (entry: MenuEntry) => [entry.permission, ...(entry.anyOf ?? [])].some(can) && (entry.alsoRequires ?? []).every(can);
   const openable = new Map(declared.filter(opens).map((e) => [e.id, e]));
   const declaredIds = new Set(declared.map((entry) => entry.id));
-  const listed = new Set(RAIL.flatMap((group) => group.entries.filter((item): item is string => typeof item === 'string')));
+  const listed = new Set(RAIL.flatMap(listedIds));
 
   const always = (id: string): RailLink | null => {
     const entry = ALWAYS[id];
     return entry && (!entry.withPermission || showSoon) ? entry.link : null;
   };
-  const link = (id: string): RailLink | null => {
-    if (ALWAYS[id]) return always(id);
+  const link = (item: string | LabelledEntry): RailLink | null => {
+    const id = entryId(item);
     const entry = openable.get(id);
-    return entry ? { kind: 'link', id, label: entry.label, icon: entry.icon, route: entry.route, query: entry.query } : null;
+    const built = ALWAYS[id]
+      ? always(id)
+      : entry
+        ? { kind: 'link' as const, id, label: entry.label, icon: entry.icon, route: entry.route, query: entry.query }
+        : null;
+    // The rail's own label replaces the area's (V338's names), never the area's `es.json`: T-UI edits no file the payroll tracks edit.
+    return built && typeof item !== 'string' ? { ...built, label: item.label } : built;
   };
-  const soon = (id: string): RailSoon | null => {
+  const soon = (item: string | LabelledEntry): RailSoon | null => {
+    const id = entryId(item);
     const entry = COMING_SOON[id];
     if (!showSoon || !entry || declaredIds.has(id) || !(entry.permissions ?? []).every(can)) return null;
-    return { kind: 'soon', id, label: entry.label, icon: entry.icon };
+    return { kind: 'soon', id, label: typeof item === 'string' ? entry.label : item.label, icon: entry.icon };
+  };
+  const submenu = (item: SubmenuDefinition): RailSubmenu | null => {
+    const entries = item.entries.map((child) => link(child) ?? soon(child)).filter((entry) => entry !== null);
+    // V338 shows the trigger only to who may open one of its entries: none visible, no trigger.
+    return entries.length > 0
+      ? { kind: 'submenu', id: item.submenu, label: item.label, icon: item.icon, title: item.title, back: item.back, entries }
+      : null;
   };
 
   return RAIL.map((group) => {
-    const entries = group.entries.map((item): RailLink | RailSoon | RailHeading | null =>
-      typeof item === 'string' ? (link(item) ?? soon(item)) : { kind: 'heading', id: item.heading, label: item.heading }
-    );
+    const entries = group.entries.map((item): RailLink | RailSoon | RailHeading | RailSubmenu | null => {
+      if (isHeading(item)) return { kind: 'heading', id: item.heading, label: item.heading };
+      if (isSubmenu(item)) return submenu(item);
+      return link(item) ?? soon(item);
+    });
     // A built screen the catalogue does not list goes to the end of the group it names.
     const extra = [...openable.values()].filter((entry) => !listed.has(entry.id) && entry.group === group.id).map((e) => link(e.id));
     // An entry every user has that the catalogue does not list ("Mi cuenta") goes after them.

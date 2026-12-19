@@ -18,7 +18,7 @@ How components combine into screens. Components: `components.md`; values: `token
 
 ## Navigation
 
-The side menu (ADR-0028) is the rail's group headers plus one panel beside the rail: pick a group, then an entry; the panel closes on the choice and the page shows its group marked. It sits over the page and never pushes it; a dialog and a toast are above it. No screen asks for it to stay open, and none depends on its width. Below md it takes the rail's place inside the overlay. A group may hold headings (Presupuestos has "Preparación" and "Después de la aprobación"); they are text, never a link or a stop for the keyboard. An entry whose screen is not built shows as "Próximamente" with the codes its screen will need, so it appears only to who may one day open it.
+The side menu (ADR-0028) is the rail's group headers plus one panel beside the rail: pick a group, then an entry; the panel closes on the choice and the page shows its group marked. It sits over the page and never pushes it; a dialog and a toast are above it. No screen asks for it to stay open, and none depends on its width. One entry of a group may open a second panel beside the first (a submenu, Nóminas' "Proceso de grabación de nóminas", ADR-0028 amendment 1); it follows the same rules, and below md it is a third level of the drill-in. Below md it takes the rail's place inside the overlay. A group may hold headings (Presupuestos has "Preparación" and "Después de la aprobación"); they are text, never a link or a stop for the keyboard. An entry whose screen is not built shows as "Próximamente" with the codes its screen will need, so it appears only to who may one day open it.
 
 ## Breadcrumbs and back navigation
 

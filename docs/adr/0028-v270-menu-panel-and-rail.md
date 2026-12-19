@@ -2,6 +2,7 @@
 
 - **Status:** Accepted 2026-12-14 (the user, in chat: "Accept", with Claude's choices as written; the round-1 points are the user's of 2026-12-13, option 6 of 2026-12-14)
 - **Date:** 2026-12-14
+- **Amended by:** amendment 1 below (2026-12-19, Proposed: V338's second-level panel, the company row, the 17th group)
 - **Deciders:** Mauricio Flores
 - **Amends:** ADR-0024 (the look and the shell of V231): its menu (1g: the accordion and V231's 15 groups), the rail's group titles (1b: Open Sans 800 at a fixed 15 px) and the rail's brand card. Everything else in ADR-0024 stands, 1d (only the boards go full screen) included, re-decided by the user for V270 (R-49).
 
@@ -77,3 +78,65 @@ Left to this ADR, since V270 never shows them:
 - **No backend, endpoint or rule changes.** BR-APR-005 holds as written.
 - Harder: a panel layered over the page must not hide a dialog or a toast (its z-order is set below the overlays'), and print hides it (as V270, `@media print`).
 - **For the user's review with this ADR:** the panel over the splash (a departure) and the group mark (ours). Option 6 is answered (Arial 700).
+
+## Amendment 1 (2026-12-19): V338's second-level panel, the company row and the 17th group
+
+**Status of this amendment:** Proposed 2026-12-19 (V338 build, T-UI U1), for the user's review with the T-UI list; the built part is the second panel and the 17th group (U1), the company row is U2's.
+
+**Context:**
+- **The prototype:** V338 (`docs/prototype5/BBA_CORE_V338.html`, the reference since V338:Q3) keeps V270's rail and panel unchanged and adds three things to the shell (measured in Chromium on 2026-12-19; the values are restated here, and the render is recorded with the review `docs/reviews/2026-12-19-prototype-v338.md`):
+  - a second-level panel, `#bbaPayrollSubmenu` (ASTRA338 L22494-22760, CSS L31074-31102), opened from the first entry of Nóminas, "Proceso de grabación de nóminas";
+  - a row "Cambiar empresa" under the brand card;
+  - for the association, a 17th group "Atención al asociado".
+- **V338's behaviour, measured at 1440:**
+  - The trigger is a disclosure (`aria-expanded`, `aria-controls`).
+  - A click, Enter, Space or ArrowRight on it (not during a search) opens the second panel beside the first and moves focus to its first entry.
+  - ArrowUp and ArrowDown wrap.
+  - Escape, ArrowLeft inside it, or "‹ Menú de nóminas" closes only the second panel and returns focus to the trigger; a second Escape closes the first panel and returns focus to the group header.
+  - A pointer or focus outside the rail and both panels closes both, and so does choosing an entry.
+  - The first panel stays operable; V338 makes it `inert` only when the second must cover it (under 238 px of room).
+  - Values: 324 px wide, the same surface, header and entries as the first panel (entries 46 px), z 351 over 350; the trigger's open state is `#215776` with a 3 px inset `#E4AE69` edge.
+  - **The shift:** V338's CSS asks a 648 px content shift on the start page from 1400 px, but a later rule wins, and the page moves 324 px as in V270 (measured: the 648 px rule is dead CSS).
+  - **No dark theme.**
+
+**Decision (Claude's, for the user's review with the T-UI list):**
+1. **A group's panel may hold one disclosure entry**, a submenu, whose entries open in a second panel. Only Nóminas uses one now. A submenu holds no submenu.
+   - It shows when at least one of its entries shows; each entry is filtered by permission codes, never by profile names (BR-APR-005).
+   - Its entries are listed in the group's `data-entries` and found by the search under their group.
+2. **Over the content, beside the first panel (4a holds):**
+   - from md, at `left: rail + panel`, `min(nav-panel-width, 100vw − rail − panel)` wide, full height;
+   - nothing shifts on any page, the splash included;
+   - at md and up the room is always there (276 + 324 + 324 = 924 px < 960 px), so V338's covering mode is not built and the first panel is never inert.
+3. **Below md (5a extended):** a second drill-in level inside the rail's overlay: the group list, then the group's entries, then the submenu's entries under "‹ Menú de nóminas". Escape goes back one level at a time: the submenu, the group, the list, then the overlay closes. Choosing an entry closes the overlay.
+4. **Keys and focus are V338's** (the context above). The trigger and the back control are `button`s; the second panel is a `nav` labelled by its title ("Procesos de nómina"); there is no focus trap.
+   - The trigger carries `data-current` when one of its entries is the active page, as the group header does.
+   - Print hides both panels.
+5. **Values:** the first panel's tokens, unchanged.
+   - Entries `layout.nav-panel-entry-height` (45 px; V338's 46, one value per role).
+   - The trigger's open state `nav-panel-hover-bg` with a 3 px inset edge in `splash-accent`, as the open group header.
+   - A left border `nav-panel-border`; z `z-index.nav-panel`, above the first panel by DOM order.
+   - The title Arial 700 21 px, the back control at `caption` (op. 6 holds).
+   - No new colour token and no new contrast pair.
+6. **Dark theme (ours):** the second panel takes the first panel's dark values; the two are told apart by `nav-panel-border` and the shadow, not by a new surface.
+7. **"Cambiar empresa" (B):**
+   - a full-width row of the rail between the brand card and the search, shown only when the person has more than one active company (the switch, U2), never by user code or profile;
+   - on the footer's tokens (`nav-footer-bg`, `nav-footer-text`, `nav-footer-border` above), `control-height` high, the focus ring `focus-ring-on-dark`;
+   - it opens the switch dialog (UC-AUTH-020).
+8. **The 17th group (C):** "Atención al asociado" (`associates`), after Nóminas. Its entries are T-ASOC's, shown by their codes, so a company without ASOC codes never sees the group.
+
+**Consequences:**
+- **Built by T-UI** (U1, U2): `core` (`RailSubmenu`, `associates`), `rail.ts`, `bba-sidenav`, the helper `web/e2e/support/menu.ts` (it opens the second level when the entry is inside it), `menu.rail.spec.ts` (keys, drill-in, dark).
+- **Design system:** `components.md:31`, `patterns.md`, `accessibility.md`, `prototype-audit.md`; the artifact is republished.
+- **Docs:** `web/CLAUDE.md` "Decided"; `docs/architecture/arquitectura-tecnica.md:33` with its version line.
+- No backend or rule change; BR-APR-005 holds as written.
+- **For the user's review:** the second level below md (three drill-in levels), and the row "Cambiar empresa" on the footer's tokens.
+
+**Measured values** (V338 rendered in Chromium at 1440 × 900, 2026-12-19; recorded with `docs/reviews/2026-12-19-prototype-v338.md`; fonts fell back to the macOS faces, so glyph widths are not V338's on Windows; ASTRA carries a 21 px leftover strip at its top, subtracted here):
+- **Rail:** 316.8 px wide (22 % of the viewport; 308 at 1400, 281.6 at 1280); group headers 40 px, 13.68 px weight 650; open header `#165476` with a 3 px inset `#EAB479` edge.
+- **First panel:** begins at the rail's edge (317), 324 px wide, z 350, `#123C57`, header `#10354F`, entries 44.6 px (14 px weight 550, a hairline `#FFFFFF25`, a "›" at the end), hover and current `#215776`, focus ring 2 px `#EAB479` inset. Nóminas lists ten entries; only the first is a disclosure.
+- **Second panel (`#bbaPayrollSubmenu`):** begins where the first ends (641 at 1440; 632 at 1400; 606 at 1280), 324 px wide (`min(324, remaining)`, side by side while at least 238 px are free), z 351, the same surface, header, title (21 px) and entries as the first, but 46 px high; the back control "‹ Menú de nóminas", the title "Procesos de nómina"; its four entries are Altas, Bajas, Suspensiones del IGSS and Grabación de nóminas. In a container narrower than 275 px the entries drop to 13 px.
+- **Trigger open state:** `#215776` with a 3 px inset `#E4AE69` edge; `aria-expanded` false then true.
+- **Content shift:** the page moves 324 px with either panel open, never 648 (V338's 648 px rule is overridden by the later first-panel rule at every width: dead CSS, measured by deleting the later rule in the live page). It is not built: option 4a holds.
+- **Keys (observed):** click or ArrowRight on the trigger opens the second panel and focuses "Altas"; ArrowUp and ArrowDown wrap; ArrowLeft and Escape close only the second and return focus to the trigger; a second Escape closes the first and returns focus to the group's header; a pointer or focus outside closes both.
+- **Our values for these roles:** entry height `nav-panel-entry-height` 45 px (one value per role, between V338's 44.6 and 46), the edge `splash-accent` (`#E9B073`, one step from V338's `#EAB479` and `#E4AE69`), hover `nav-panel-hover-bg`; no new colour token and no new contrast pair.
+- **Built (U1):** `RailSubmenu` in `web/projects/core/src/lib/access/menu.ts`; the catalogue in `web/projects/web/src/app/shell/rail.ts` (Nóminas' ten entries under V338's labels, the submenu's five children with "Control de personal" ours, the empty `associates` group, six "Próximamente" ids with the floor code `payroll.read`); `bba-sidenav` (the trigger `button[data-submenu]`, the second panel `nav[data-subpanel]` with `[data-subpanel-back]`, the keys above, the drill-in below md); the e2e helper opens the second level when the entry is inside it.
