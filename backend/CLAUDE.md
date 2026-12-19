@@ -1,6 +1,6 @@
 # backend
 
-Kotlin on Spring Boot, Gradle multi-module (ADR-0003, ADR-0013). Every module is registered and every feature module holds code: `kernel`, `platform`, `audit`, `auth`, `org`, `tax`, `numbering`, `approval`, `ledger`, `partners`, `inventory`, `treasury`, `payroll`, `purchasing`, `sales`, `assets`, `integrations` and `reporting`. What each module's use cases cover: `usecase/`; what was built when: `docs/status.md`. Commands: `README.md`. Base package `com.bbacore`, confirmed 2026-11-16 (a module is `com.bbacore.<module>`, `test-support` is `com.bbacore.testsupport`).
+Kotlin on Spring Boot, Gradle multi-module (ADR-0003, ADR-0013). Every module is registered and every feature module holds code: `kernel`, `platform`, `audit`, `auth`, `org`, `tax`, `numbering`, `approval`, `ledger`, `partners`, `inventory`, `treasury`, `payroll`, `purchasing`, `sales`, `assets`, `association`, `integrations` and `reporting`. What each module's use cases cover: `usecase/`; what was built when: `docs/status.md`. Commands: `README.md`. Base package `com.bbacore`, confirmed 2026-11-16 (a module is `com.bbacore.<module>`, `test-support` is `com.bbacore.testsupport`).
 
 Lives here today: `usecase/` (functionality + endpoints, format in its README) and `rules/` (business rules, protocol in its README). Both are the contract for everything built later and travel with this directory if it becomes its own repo.
 
@@ -31,8 +31,9 @@ One deployable, about 20 Gradle modules (decision and reasons: ADR-0013). Module
 | `purchasing` | PUR, PAY | base, org, tax, numbering, approval, ledger, partners, inventory, treasury, payroll |
 | `sales` | SAL, BIL, POS | base, org, tax, numbering, approval, ledger, partners, inventory, treasury, payroll |
 | `assets` | AST | base, org, tax, numbering, approval, ledger, purchasing, sales |
+| `association` | ASO | base, org, numbering, approval, ledger, treasury |
 | `integrations` | INT | base, org, tax, ledger, purchasing, sales |
-| `reporting` | FIN, REP | base, org, tax, numbering, approval, ledger, partners, inventory, treasury, payroll, purchasing, sales, assets, integrations |
+| `reporting` | FIN, REP | base, org, tax, numbering, approval, ledger, partners, inventory, treasury, payroll, purchasing, sales, assets, association, integrations |
 | `app` | `main`, wiring, cross-module tests | all |
 
 base = kernel, platform, audit, auth.
