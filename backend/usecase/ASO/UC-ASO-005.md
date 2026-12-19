@@ -79,5 +79,6 @@ none.
 | TC-ASO-005-02 | Unique codes | A member with an employer code and a legacy code | `POST` with the same employer code; with the same legacy code | `409` | `ASO_EMPLOYER_CODE_DUPLICATE` with `params.field` | api |
 | TC-ASO-005-03 | The status and the dates agree | none | `ACTIVO` with no affiliation; with a hire date after it; with a future one; `INACTIVO` with no leaving date; a leaving date on `POR_CONFIRMAR` | `422` | `ASO_MEMBER_DATES_INVALID` with each `params.rule`; a valid `ACTIVO` is created | api |
 | TC-ASO-005-04 | The body is validated | none | No employer code; empty fields; a reader | `400`; `403` | `VALIDATION_FAILED` | api |
+| TC-ASO-005-05 | Registered on screen | The operator on the master | "Nuevo asociado" without the employer's code; then with it | Screen | The dialog asks for the code; the member opens on its page, numbered `ASO-NNNNNN`, `Por confirmar` (`aso.members.spec.ts`) | e2e |
 
 ---

@@ -58,5 +58,6 @@ none.
 |---|---|---|---|---|---|---|
 | TC-ASO-013-01 | The officers of each seat | Users holding the Presidencia's code and the Gerencia's and the Junta's | `GET` | `200` | One officer for `PRESIDENCIA`, none for `TESORERIA`, one each for `GERENCIA` and `JUNTA`; the routing codes; the limit 0 | api |
 | TC-ASO-013-02 | Permission | none | `GET` as a user without the permission | `403` | `AUTH_FORBIDDEN` | api |
+| TC-ASO-013-03 | The authorisation matrix on screen | The seeded officers and limit | Open "Matriz de autorización" as the manager | Screen | Five seats, each with an officer; the limit and who approves up to it; no "Cambiar límite" (`aso.rates.spec.ts`) | e2e |
 
 ---

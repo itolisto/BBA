@@ -1,5 +1,6 @@
 import type { MenuGroup } from '@bba/core';
 import { ASSETS_MENU } from '@bba/assets/menu';
+import { ASSOCIATION_MENU } from '@bba/association/menu';
 import { AUDIT_MENU } from '@bba/audit/menu';
 import { AUTH_MENU } from '@bba/auth/menu';
 import { INTEGRATIONS_MENU } from '@bba/integrations/menu';
@@ -27,5 +28,6 @@ export const MENU: readonly MenuGroup[] = [
   PAYROLL_MENU,
   ORG_MENU,
   AUTH_MENU,
-  AUDIT_MENU
+  AUDIT_MENU,
+  ASSOCIATION_MENU
 ];

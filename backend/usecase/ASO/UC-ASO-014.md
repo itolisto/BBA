@@ -71,5 +71,6 @@ none.
 |---|---|---|---|---|---|---|
 | TC-ASO-014-01 | The limit changes and is flagged | An association | `PUT` Q50,000.00 with an act | `200`, `ETag` `"2"` | The matrix and the settings show it; the log row is flagged; one audit event | api |
 | TC-ASO-014-02 | Refusals | An association | A negative limit; no act; a stale version; an operator; a limit of 0 | `400`; `400`; `412`; `403`; `200` | `VALIDATION_FAILED`; `VERSION_CONFLICT` | api |
+| TC-ASO-014-03 | The Board changes the limit on screen | The seeded limit | "Cambiar límite" with no act; with an act and Q60,000.00 | Screen | The act is asked for; the matrix shows the new limit and routing (put back afterwards) (`aso.rates.spec.ts`) | e2e |
 
 ---

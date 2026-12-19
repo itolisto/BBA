@@ -347,6 +347,22 @@
         }
       }
     },
+    "association": {
+      "projectType": "library",
+      "root": "projects/areas/association",
+      "sourceRoot": "projects/areas/association/src",
+      "prefix": "bba",
+      "architect": {
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/areas/association/tsconfig.spec.json",
+            "buildTarget": "web:build:development",
+            "runnerConfig": "vitest-base.config.mts"
+          }
+        }
+      }
+    },
     "audit": {
       "projectType": "library",
       "root": "projects/areas/audit",

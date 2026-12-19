@@ -84,5 +84,6 @@ none.
 | TC-ASO-012-01 | An agreement becomes the rate in force | An association | `POST` 1450 for today; 1400 ten days on | `201` | `previousBps` null then 1450; the table shows 1450 today and 1400 at the later date; two audit events | api |
 | TC-ASO-012-02 | Refusals | A band with agreements | The same rate; a date before a later agreement; the same act and date; yesterday; an unknown band; a rate of 0 | `422`; `409`; `409`; `400`; `400`; `400` | `ASO_RATE_UNCHANGED`, `ASO_RATE_LATER_AGREEMENT`, `ASO_RATE_AGREEMENT_DUPLICATE` | api |
 | TC-ASO-012-03 | Only the Board; the database keeps the order | An association | `POST` as an operator; as the owner role an earlier agreement after a later one | `403`; refused | `association_rate_guard`'s message | api |
+| TC-ASO-012-04 | The Board records an agreement on screen | The Board user on the table | A rate that is not a number; a rate with its act and reason; the same rate again | Screen | The format error; the band shows the rate and the history its act; `La tasa es la misma` (`aso.rates.spec.ts`) | e2e |
 
 ---

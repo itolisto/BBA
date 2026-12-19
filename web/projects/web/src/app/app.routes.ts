@@ -80,6 +80,10 @@ export const routes: Routes = [
       },
       { path: 'organizacion', loadChildren: withNamespace('areas/org', () => import('@bba/org').then((area) => area.ORG_ROUTES)) },
       { path: 'usuarios', loadChildren: withNamespace('areas/auth', () => import('@bba/auth').then((area) => area.AUTH_ROUTES)) },
+      {
+        path: 'asociacion',
+        loadChildren: withNamespace('areas/association', () => import('@bba/association').then((area) => area.ASSOCIATION_ROUTES))
+      },
       { path: 'bitacora', loadChildren: withNamespace('areas/audit', () => import('@bba/audit').then((area) => area.AUDIT_ROUTES)) }
     ]
   },

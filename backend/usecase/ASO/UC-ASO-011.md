@@ -64,5 +64,6 @@ none.
 |---|---|---|---|---|---|---|
 | TC-ASO-011-01 | The table at a date | Two initial agreements (one with no rate) | `GET` at 2026-06-01 and at 2025-12-31 | `200` | 1450 for the first band; null and not formalisable for the second; null before the agreements; five bands; two history rows | api |
 | TC-ASO-011-02 | A bad date, no permission | none | `date=01/02/2026`; a user without the permission | `400`; `403` | `QUERY_PARAM_INVALID` | api |
+| TC-ASO-011-03 | The rates table on screen | The seeded rates | Open "Tabla de tasas" as the manager; at 2025-12-31 | Screen | Five bands, "Por definir" for two, the history, no "Registrar acuerdo"; every band "Por definir" before the first agreement (`aso.rates.spec.ts`) | e2e |
 
 ---

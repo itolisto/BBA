@@ -84,5 +84,6 @@
 | TC-ASO-006-01 | A member changes under If-Match | A `POR_CONFIRMAR` member | `PATCH` a position, `area` null, the affiliation date and `ACTIVO`; again the same; with an old version | `200`; `200`; `412` | `ETag` `"2"` then unchanged; one audit event; `VERSION_CONFLICT` | api |
 | TC-ASO-006-02 | Leaving suspends the instruction | An `ACTIVO` member with an instruction from 2026-01 | `PATCH` `INACTIVO` with the leaving date 2026-04-10; then an enabled instruction | `200`; `422` | The member's instruction is `SUSPENDIDA` from 2026-04; two rows; `ASO_MEMBER_NOT_ACTIVE` | api |
 | TC-ASO-006-03 | Refusals | Two members, one with a legacy code | `ACTIVO` with no affiliation; the other's legacy code; `name` null; an unknown id; no `If-Match`; a reader | `422`; `409`; `400`; `404`; `428`; `403` |  | api |
+| TC-ASO-006-05 | Changed on screen, and a stale version asks to review | A member; another person changes it while the dialog is open | Save the dialog; save again | Screen | The first save is refused with the review message; the second goes through with the stored version (`aso.members.spec.ts`) | e2e |
 
 ---

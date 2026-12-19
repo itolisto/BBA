@@ -91,5 +91,6 @@ none.
 | TC-ASO-009-02 | The limits | An `ACTIVO` member | Ordinary 299; extra 2 701 bps; a fixed extra over the cap; other with no label; a total over the base; a base of 0; a fixed mode with no amount | `422`; `400` | `ASO_INSTRUCTION_LIMITS` with each `params.limit`; `VALIDATION_FAILED`; the cap itself is accepted | api |
 | TC-ASO-009-03 | Month, status and affiliation | A member with an instruction in 2026-05 | An earlier month; the same month; a month before the affiliation; an enabled one for a `POR_CONFIRMAR` member; a pending one; `2026-5`; a reader | `422`; `201`; `422`; `422`; `201`; `400`; `403` | `ASO_INSTRUCTION_MONTH_BACKWARDS` with `params.last`; `ASO_MEMBER_DATES_INVALID`; `ASO_MEMBER_NOT_ACTIVE` | api |
 | TC-ASO-009-04 | The database keeps BR-ASO-005 (`association_instruction_guard`) | An `ACTIVO` member | As the owner role: an earlier month; an enabled instruction at 299 bps; one before the affiliation | Each refused | The guard's and the check's messages | api |
+| TC-ASO-009-05 | The instruction and its projection on screen | An `ACTIVO` member | A base of Q10,000.50 at 2 %; at 5 % with an extraordinary 10 % | Screen | The limit is named; the tiles read Q 500.03, Q 1,000.05, Q 300.02 apart and Q 1,500.08; one row of history (`aso.members.spec.ts`) | e2e |
 
 ---

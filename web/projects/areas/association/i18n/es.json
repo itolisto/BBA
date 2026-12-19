@@ -1,0 +1,236 @@
+{
+  "association": {
+    "menu": {
+      "members": "Maestro de socios",
+      "rates": "Tabla de tasas",
+      "matrix": "Matriz de autorización"
+    },
+    "members": {
+      "list": {
+        "title": "Maestro de socios",
+        "subtitle": "Los asociados de la asociación solidarista, sus datos bancarios y su instrucción de descuento",
+        "new": "Nuevo asociado",
+        "search": "Buscar por nombre, código o número",
+        "status": "Estado",
+        "allStatuses": "Todos los estados",
+        "loading": "Cargando los asociados…",
+        "emptyTitle": "Todavía no hay asociados",
+        "emptyBody": "Registre al primero con «Nuevo asociado».",
+        "count": "{{count}} asociados",
+        "countFiltered": "{{count}} asociados con este filtro",
+        "bank": "Datos bancarios",
+        "instruction": "Instrucción"
+      },
+      "fields": {
+        "number": "Número",
+        "employerCode": "Código del empleador",
+        "legacyCode": "Código anterior",
+        "name": "Nombre",
+        "position": "Puesto",
+        "area": "Área",
+        "workEmail": "Correo de trabajo",
+        "phone": "Teléfono",
+        "address": "Dirección",
+        "hiredOn": "Fecha de ingreso",
+        "affiliatedOn": "Fecha de afiliación",
+        "leftOn": "Fecha de retiro",
+        "status": "Estado"
+      },
+      "status": {
+        "POR_CONFIRMAR": "Por confirmar",
+        "ACTIVO": "Activo",
+        "INACTIVO": "Inactivo"
+      },
+      "bankState": {
+        "NONE": "Sin datos",
+        "POR_VERIFICAR": "Por verificar",
+        "VERIFICADA": "Verificados"
+      },
+      "dialog": {
+        "newTitle": "Nuevo asociado",
+        "editTitle": "Editar asociado",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "created": "Asociado registrado.",
+        "saved": "Cambios guardados.",
+        "conflict": "Otra persona cambió al asociado mientras usted lo editaba. Se cargó lo guardado: revise sus cambios y guarde de nuevo.",
+        "codeTaken": "Ese código ya pertenece a otro asociado.",
+        "dates": {
+          "AFFILIATION_REQUIRED": "Un asociado activo necesita fecha de afiliación.",
+          "AFFILIATION_RANGE": "La afiliación no puede ser futura ni anterior al ingreso.",
+          "LEAVING_REQUIRED": "Un asociado inactivo necesita fecha de retiro.",
+          "LEAVING_RANGE": "El retiro no puede ser futuro ni anterior a la afiliación.",
+          "LEAVING_ONLY_INACTIVE": "Solo un asociado inactivo tiene fecha de retiro."
+        }
+      },
+      "page": {
+        "loading": "Cargando al asociado…",
+        "back": "Volver al maestro",
+        "edit": "Editar",
+        "profile": "Datos del asociado",
+        "bank": "Datos bancarios",
+        "editBank": "Datos bancarios",
+        "verify": "Verificar",
+        "barred": "Usted registró estos datos: otra persona debe verificarlos.",
+        "bankDetails": "Datos bancarios",
+        "byYou": "(usted)",
+        "setAt": "Registrados",
+        "verification": "Verificación",
+        "waitsVerification": "Pendiente de otra persona",
+        "confirmVerify": {
+          "title": "¿Verificar los datos bancarios?",
+          "message": "Confirma que la cuenta {{account}} de {{bank}} es de {{name}}.",
+          "confirm": "Verificar"
+        },
+        "verified": "Datos bancarios verificados."
+      },
+      "bank": {
+        "dialogTitle": "Datos bancarios",
+        "note": "Banco, tipo de cuenta y número van juntos. Al cambiarlos, otra persona debe verificarlos.",
+        "bank": "Banco",
+        "noBank": "Elija un banco",
+        "accountType": "Tipo de cuenta",
+        "noAccountType": "Elija el tipo",
+        "accountNumber": "Número de cuenta",
+        "numberHint": "De 6 a 34 caracteres: dígitos, espacios o guiones.",
+        "clearsVerification": "Estos datos están verificados: al cambiarlos deberán verificarse otra vez.",
+        "clear": "Quitar datos",
+        "saved": "Datos bancarios guardados.",
+        "type": {
+          "MONETARIA": "Monetaria",
+          "AHORRO": "Ahorro"
+        }
+      }
+    },
+    "instruction": {
+      "title": "Instrucción de descuento por planilla",
+      "new": "Nueva instrucción",
+      "none": "El asociado todavía no tiene una instrucción de descuento.",
+      "needsActive": "Solo un asociado activo puede tener una instrucción nueva.",
+      "history": "Historial de instrucciones",
+      "since": "Desde {{month}}: {{state}}",
+      "saved": "Instrucción registrada.",
+      "backwards": "El mes no puede ser anterior al de la última instrucción ({{last}}).",
+      "beforeAffiliation": "El mes no puede ser anterior a la afiliación del asociado.",
+      "state": {
+        "PENDIENTE": "Pendiente",
+        "HABILITADA": "Habilitada",
+        "SUSPENDIDA": "Suspendida"
+      },
+      "mode": {
+        "NO_APLICA": "No aplica",
+        "PORCENTAJE": "Porcentaje del salario",
+        "MONTO_FIJO": "Monto fijo"
+      },
+      "fields": {
+        "baseSalary": "Salario base",
+        "ordinaryPercent": "Descuento ordinario (%)",
+        "extraMode": "Descuento extraordinario",
+        "extraPercent": "Extraordinario (%)",
+        "extraAmount": "Extraordinario (monto)",
+        "otherAmount": "Otro descuento fijo",
+        "otherLabel": "Descripción del otro descuento"
+      },
+      "tiles": {
+        "ordinary": "Ordinario",
+        "extraordinary": "Extraordinario",
+        "employer": "Patronal aparte",
+        "employerNote": "3 % del salario, no se descuenta",
+        "deduction": "Descuento fijo del socio",
+        "deductionNote": "Ordinario + extraordinario + otros"
+      },
+      "columns": {
+        "month": "Mes",
+        "state": "Estado"
+      },
+      "dialog": {
+        "title": "Instrucción de descuento",
+        "month": "Desde el mes",
+        "monthHint": "AAAA-MM",
+        "state": "Estado",
+        "ordinaryHint": "Mínimo 3 %.",
+        "extraHint": "Hasta 27 % del salario."
+      },
+      "limit": {
+        "ORDINARY_MIN": "El descuento ordinario no puede ser menor de 3 %.",
+        "EXTRA_CAP": "El descuento extraordinario no puede pasar de 27 % del salario.",
+        "TOTAL_OVER_SALARY": "Los descuentos suman más que el salario base.",
+        "OTHER_LABEL": "Un otro descuento necesita su descripción."
+      }
+    },
+    "rates": {
+      "title": "Tabla de tasas",
+      "subtitle": "La tasa de cada banda y los acuerdos de la Junta que la fijaron",
+      "new": "Registrar acuerdo",
+      "at": "Vigente al",
+      "loading": "Cargando las tasas…",
+      "inForce": "Tasas vigentes al {{date}}",
+      "undefined": "Por definir",
+      "undefinedNote": "Una banda sin tasa no permite formalizar créditos hasta que la Junta fije una.",
+      "history": "Historial de acuerdos",
+      "noHistory": "Todavía no hay acuerdos registrados.",
+      "fields": {
+        "band": "Banda",
+        "rate": "Tasa (%)",
+        "effectiveOn": "Vigente desde",
+        "actReference": "Acta",
+        "previous": "Tasa anterior",
+        "reason": "Motivo",
+        "recordedAt": "Registrado"
+      },
+      "band": {
+        "HASTA_100K": "Hasta Q 100,000",
+        "TRAMO_100K_101K": "Tramo de Q 100,000 a Q 101,000",
+        "MAYOR_101K": "Mayor de Q 101,000",
+        "VEHICULO": "Vehículo",
+        "RENDIMIENTO_AHORRO": "Rendimiento del ahorro"
+      },
+      "dialog": {
+        "title": "Registrar acuerdo de tasa",
+        "note": "Un acuerdo de la Junta: queda con su acta y su motivo y no se borra.",
+        "rateHint": "Entre 0.01 y 100.00",
+        "save": "Registrar acuerdo",
+        "saved": "Acuerdo registrado."
+      }
+    },
+    "matrix": {
+      "title": "Matriz de autorización",
+      "subtitle": "Quién firma y quién aprueba en la asociación",
+      "change": "Cambiar límite",
+      "loading": "Cargando la matriz…",
+      "limitHeading": "Límite de la Gerencia",
+      "routing": "La Gerencia aprueba los créditos hasta {{limit}}, inclusive; los de más de {{limit}} los aprueba la Junta.",
+      "routingZero": "Con el límite en Q 0.00, todos los créditos los aprueba la Junta.",
+      "seats": "Cargos",
+      "officersNote": "Los cargos son los usuarios que tienen el permiso del cargo (Usuarios y perfiles).",
+      "noOfficer": "Sin titular",
+      "columns": {
+        "seat": "Cargo",
+        "permission": "Permiso",
+        "officers": "Titulares"
+      },
+      "seat": {
+        "PRESIDENCIA": "Presidencia",
+        "VICEPRESIDENCIA": "Vicepresidencia",
+        "TESORERIA": "Tesorería",
+        "GERENCIA": "Gerencia administrativa",
+        "JUNTA": "Junta directiva"
+      },
+      "limit": {
+        "amount": "Límite",
+        "act": "Acta",
+        "setAt": "Fijado"
+      },
+      "dialog": {
+        "title": "Cambiar el límite de la Gerencia",
+        "note": "Es una decisión de la Junta: queda registrada con su acta y se avisa en el informe.",
+        "limit": "Nuevo límite",
+        "limitHint": "Q 0.00 envía todos los créditos a la Junta.",
+        "act": "Acta",
+        "save": "Cambiar límite",
+        "saved": "Límite cambiado.",
+        "conflict": "La matriz cambió mientras usted editaba. Cierre y revise el límite actual."
+      }
+    }
+  }
+}

@@ -25,6 +25,8 @@
       "@bba/widgets": ["./projects/widgets/src/public-api.ts"],
       "@bba/ledger": ["./projects/areas/ledger/src/public-api.ts"],
       "@bba/ledger/menu": ["./projects/areas/ledger/src/ledger.menu.ts"],
+      "@bba/association": ["./projects/areas/association/src/public-api.ts"],
+      "@bba/association/menu": ["./projects/areas/association/src/association.menu.ts"],
       "@bba/audit": ["./projects/areas/audit/src/public-api.ts"],
       "@bba/audit/menu": ["./projects/areas/audit/src/audit.menu.ts"],
       "@bba/auth": ["./projects/areas/auth/src/public-api.ts"],
