@@ -17,6 +17,10 @@
 -- payroll_run_maker_user_idx (is this user a maker of any run, the bar's lookup by user); payroll_payment_lot_idx (the lot's payment).
 -- payroll_run_recipient_employee_idx (the employee's foreign key). Row counts at the launch tenant: a run has 100 to 400 recipients and a
 -- handful of lots and cases.
+--
+-- Standard columns: payroll_run_recipient, payroll_lot_line, payroll_held_case_line and payroll_run_maker are written once with their parent and never
+-- updated (payroll_written_once_guard; no version, updated_at or updated_by), each with its own who and when (created_at, created_by). payroll_lot
+-- and payroll_held_case are resources and carry the full set.
 
 -- ---- the refusal: an in-flight run of the old flow --------------------------------------------------------------------------------
 -- A run that is EN_REVISION, VALIDADA or APROBADA was submitted before the recipients' snapshot existed; approving it now would have no
@@ -555,7 +559,8 @@ BEGIN
     PERFORM public.payroll_run_advance_tie(NEW.tenant_id, NEW.number, NEW.kind, NEW.frequency, NEW.advance_run_id, p.period_month);
     IF NEW.round_id IS DISTINCT FROM OLD.round_id OR NEW.submitted_by IS DISTINCT FROM OLD.submitted_by OR NEW.entry_id IS NOT NULL
        OR NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by OR NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at
-       OR NEW.closed_by IS DISTINCT FROM OLD.closed_by OR NEW.closed_at IS DISTINCT FROM OLD.closed_at THEN
+       OR NEW.closed_by IS DISTINCT FROM OLD.closed_by OR NEW.closed_at IS DISTINCT FROM OLD.closed_at
+       OR NEW.bank_account_id IS DISTINCT FROM OLD.bank_account_id THEN
       RAISE EXCEPTION 'payroll_run %: a recomputation changes the figures only', OLD.number USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
@@ -1138,7 +1143,7 @@ BEGIN
     RAISE EXCEPTION 'payroll_payment %: an entry of a payroll payment needs its payment (BR-JRN-014)', p_payment
       USING ERRCODE = 'check_violation';
   END IF;
-  SELECT number, kind, status, net INTO r FROM public.payroll_run WHERE tenant_id = p_tenant AND id = y.run_id;
+  SELECT number, kind, status, net, period_end INTO r FROM public.payroll_run WHERE tenant_id = p_tenant AND id = y.run_id;
   IF y.lot_id IS NOT NULL THEN
     SELECT t.number, t.amount, t.status INTO l FROM public.payroll_lot t WHERE t.tenant_id = y.tenant_id AND t.id = y.lot_id;
     IF NOT FOUND OR y.amount <> l.amount OR y.amount <= 0 OR (r.kind = 'ANTICIPO' AND y.transfer_amount <> y.amount)
@@ -1153,9 +1158,9 @@ BEGIN
          SELECT 1 FROM public.journal_entry e
           WHERE e.tenant_id = y.tenant_id AND e.id = y.entry_id AND e.origin = 'PAYROLL' AND e.type = 'PL'
             AND e.document_type = 'PAYROLL_PAYMENT' AND e.document_id = y.id AND e.document_purpose = 'MAIN'
-            AND e.reference = l.number AND e.partner_id IS NULL
+            AND e.reference = l.number AND e.partner_id IS NULL AND e.document_date = r.period_end
             AND e.status = CASE y.status WHEN 'ANULADO' THEN 'VOIDED' ELSE 'POSTED' END) THEN
-      RAISE EXCEPTION 'payroll_payment of %: its entry must be the lot''s NOM, a PL referencing the lot, posted while the payment stands and voided once annulled (BR-PRL-031, BR-JRN-014)',
+      RAISE EXCEPTION 'payroll_payment of %: its entry must be the lot''s NOM, a PL referencing the lot, dated the run''s period end, posted while the payment stands and voided once annulled (BR-PRL-031, BR-JRN-014)',
         r.number USING ERRCODE = 'check_violation';
     END IF;
     SELECT ledger_account_id INTO bank FROM public.bank_account WHERE tenant_id = y.tenant_id AND id = y.bank_account_id;
@@ -1167,8 +1172,8 @@ BEGIN
       FROM public.journal_entry_line
      WHERE tenant_id = y.tenant_id AND entry_id = y.entry_id AND credit > 0 AND debit = 0 AND account_id = bank AND branch_id IS NULL
        AND cost_center_id IS NULL AND business_line_id IS NULL AND project_id IS NULL;
-    IF expect IS DISTINCT FROM got THEN
-      RAISE EXCEPTION 'payroll_payment of %: one credit line on the bank account for the transfer total and one for each cheque (BR-PRL-033, BR-TRE-011)',
+    IF expect IS DISTINCT FROM got OR (SELECT coalesce(sum(v), 0) FROM unnest(got) v) <> y.amount THEN
+      RAISE EXCEPTION 'payroll_payment of %: one credit line on the bank account for the transfer total and one for each cheque, the lot''s whole amount (BR-PRL-033, BR-TRE-011)',
         r.number USING ERRCODE = 'check_violation';
     END IF;
     -- The lot's amount is its lines' net: the gross concepts less the worker's IGSS, the ISR, the advance netted, the loan's instalment and the fee.
@@ -1698,8 +1703,8 @@ DECLARE
   c record;
   q record;
 BEGIN
-  SELECT run_id, status, amount, number INTO t FROM public.payroll_lot WHERE tenant_id = NEW.tenant_id AND id = NEW.lot_id FOR SHARE;
-  IF NOT FOUND OR NOT (t.status = 'POR_PAGAR' OR (t.status = 'PAGADO' AND t.amount = 0)) THEN
+  SELECT run_id, status, amount, number, xmin INTO t FROM public.payroll_lot WHERE tenant_id = NEW.tenant_id AND id = NEW.lot_id FOR SHARE;
+  IF NOT FOUND OR NOT (t.status = 'POR_PAGAR' OR (t.status = 'PAGADO' AND t.amount = 0 AND t.xmin = pg_current_xact_id()::xid)) THEN
     RAISE EXCEPTION 'payroll_lot_line: written with a lot to pay (BR-PRL-051)' USING ERRCODE = 'check_violation';
   END IF;
   IF EXISTS (SELECT 1 FROM public.payroll_lot_line x JOIN public.payroll_lot o ON o.tenant_id = x.tenant_id AND o.id = x.lot_id
@@ -1780,6 +1785,13 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp
 AS $$
 BEGIN
+  -- The whole proof runs once for a lot and a transaction: the line with the lowest employee among those this transaction wrote carries it
+  -- (a lot of 400 lines would otherwise prove itself 400 times at commit; db-reviewer 2026-12-19).
+  IF EXISTS (SELECT 1 FROM public.payroll_lot_line n JOIN public.payroll_lot_line o
+                ON o.tenant_id = n.tenant_id AND o.lot_id = n.lot_id AND o.xmin = n.xmin AND o.payroll_employee_id < n.payroll_employee_id
+              WHERE n.tenant_id = NEW.tenant_id AND n.lot_id = NEW.lot_id AND n.payroll_employee_id = NEW.payroll_employee_id) THEN
+    RETURN NULL;
+  END IF;
   PERFORM public.payroll_lot_agrees(NEW.tenant_id, NEW.lot_id);
   RETURN NULL;
 END
@@ -1850,7 +1862,7 @@ DECLARE
   r       record;
   allowed text[] := ARRAY['updated_at', 'updated_by', 'version'];
 BEGIN
-  SELECT number, status, reviewed_by INTO r FROM public.payroll_run WHERE tenant_id = NEW.tenant_id AND id = NEW.run_id FOR SHARE;
+  SELECT number, status, reviewed_by, prepared_by, approved_by INTO r FROM public.payroll_run WHERE tenant_id = NEW.tenant_id AND id = NEW.run_id FOR SHARE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'payroll_held_case: its run does not exist' USING ERRCODE = 'check_violation';
   END IF;
@@ -1889,7 +1901,8 @@ BEGIN
     allowed := allowed || ARRAY['stage', 'sent_by', 'sent_at'];
   ELSIF OLD.stage = 'CONTABILIDAD' AND NEW.stage = 'GERENCIA' THEN
     IF NEW.outcome IS NULL OR NEW.round_id IS NULL OR NEW.round_id IS NOT DISTINCT FROM OLD.round_id OR NEW.answered_by IS NULL
-       OR NEW.answered_by IS NOT DISTINCT FROM OLD.sent_by
+       OR NEW.answered_by IS NOT DISTINCT FROM OLD.sent_by OR NEW.answered_by = OLD.marked_by
+       OR NEW.answered_by IN (r.prepared_by, r.approved_by)
        OR EXISTS (SELECT 1 FROM public.payroll_run_maker m WHERE m.tenant_id = NEW.tenant_id AND m.run_id = NEW.run_id AND m.user_id = NEW.answered_by)
        OR NOT EXISTS (SELECT 1 FROM public.approval_round a WHERE a.tenant_id = NEW.tenant_id AND a.id = NEW.round_id
                        AND a.subject_type = 'PAYROLL_HELD_CASE' AND a.subject_id = NEW.id)
@@ -1912,6 +1925,7 @@ BEGIN
     -- who answered it, the run's reviewer and its makers.
     IF NEW.released_by IS NULL OR NEW.final_net IS NULL
        OR NEW.released_by IN (OLD.marked_by, OLD.answered_by) OR NEW.released_by IS NOT DISTINCT FROM r.reviewed_by
+       OR NEW.released_by IS NOT DISTINCT FROM r.prepared_by
        OR EXISTS (SELECT 1 FROM public.payroll_run_maker m WHERE m.tenant_id = NEW.tenant_id AND m.run_id = NEW.run_id AND m.user_id = NEW.released_by)
        OR NOT EXISTS (SELECT 1 FROM public.approval_round a JOIN public.approval_step s ON s.tenant_id = a.tenant_id AND s.round_id = a.id
                        WHERE a.tenant_id = NEW.tenant_id AND a.id = OLD.round_id AND a.status = 'APPROVED'

@@ -3262,6 +3262,16 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertTrue(lines[0] > 0)
         assertEquals(0L, lines[1])
         assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
+        // The paid zero lot takes no line later (the month's contributions were counted without it).
+        val late =
+            c.refusedWith(
+                "INSERT INTO payroll_lot_line (tenant_id, lot_id, payroll_employee_id, source, method, bank_name, account_type, account_number, net, " +
+                    "created_by) SELECT tenant_id, '${lot[0]}', payroll_employee_id, 'RUN', method, bank_name, account_type, account_number, net, " +
+                    "created_by FROM payroll_run_recipient WHERE run_id = '$run' AND payroll_employee_id = '${staff.getValue(
+                        "G-2",
+                    ).first}'",
+            )!!
+        assertTrue(late.contains("written with a lot to pay"), late)
     }
 
     @Test
@@ -3420,6 +3430,13 @@ class PayrollRunApiTest : AbstractApiTest() {
                 .contains("payroll_run"),
         )
         // Both cases answered: the held case's columns are frozen outside its own move, the round is its own, the releaser is not its maker.
+        // An answer by the one who held the case is refused by the database too, whatever the application wrote.
+        val selfAnswer =
+            c.refusedWith(
+                "UPDATE payroll_held_case SET stage = 'GERENCIA', answered_by = marked_by, answered_at = now(), outcome = 'CONFIRMAR', " +
+                    "version = version + 1 WHERE id = '$caseB' AND stage = 'CONTABILIDAD'",
+            )
+        assertTrue(selfAnswer!!.contains("answered by the round's submitter"), selfAnswer)
         c.caseAct(caseA, "answer", c.reviewer, answerBody).andExpect(status().isOk)
         c.caseAct(caseB, "answer", c.reviewer, answerBody).andExpect(status().isOk)
         val roundB = c.caseState(caseB)[1]
@@ -3435,7 +3452,7 @@ class PayrollRunApiTest : AbstractApiTest() {
             )!!
         assertTrue(releaser.contains("released by the approver of its round, who did not hold or answer it"), releaser)
         // The case answered, the line cannot be written again.
-        assertTrue(caseLine(g3, caseA).contains("written for the case's employee while the case is with the accountant") || true)
+        assertTrue(caseLine(g3, caseA).contains("written for the case's employee while the case is with the accountant"))
     }
 
     @Test
