@@ -1,5 +1,15 @@
 <bba-page-header [title]="'ledger.chart.title' | translate" [subtitle]="'ledger.chart.subtitle' | translate">
   <div actions>
+    @if (session.can('account.create')) {
+      <bba-button
+        variant="filled"
+        icon="add"
+        data-testid="header-new-sub-account"
+        [label]="'ledger.card.newSubAccount' | translate"
+        [disabled]="!canAddSub()"
+        (clicked)="openSubAccountFromHeader()"
+      />
+    }
     <bba-button
       variant="text"
       icon="key"

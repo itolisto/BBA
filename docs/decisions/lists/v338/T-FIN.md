@@ -488,3 +488,11 @@ Nothing.
   - V338's undo-on-storage-failure logic (L21103-21128), which is browser storage scaffolding;
   - the `assoc` branch, which is T-ASOC's.
 - **Same result:** the proposed code, the role by level and the first free code (BR-COA-006 as built; `UC-COA-005.md:25`).
+
+## Build log (provisional)
+
+- 2026-12-19, F3: the header picker offers the active grouping accounts of the open drawer (the chart UC-COA-002 loaded), not the whole chart; a parent in another family needs that drawer opened first. Why: no extra request, UC-COA-005 A3 said "from the chart already loaded".
+- 2026-12-19, F3: with nothing selected, or a selected account with no active grouping parent, the picker preselects the first grouping account of the drawer. Why: the dialog always needs a parent.
+- 2026-12-19, F3: the insert names all six settings columns (false and null when not sent) instead of only those sent; same stored row, one statement. A `null` default in the body counts as "sent" for the `account.update` check, as the list says (whatever its value).
+- 2026-12-19, F3: the defaults pickers in the dialog also need `dimension.read` (as the card); the three flags need only `account.update`.
+- 2026-12-19, F3: TC-COA-005-23 lives in `JournalDimensionApiTest` (it needs the journal test World), not `AccountDefaultsApiTest`.

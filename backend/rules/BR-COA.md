@@ -33,12 +33,12 @@
 ### BR-COA-004: Control settings only on posting accounts
 | Field | Value |
 |---|---|
-| Statement | The control settings of an account (the budgetable flag and the flags that require a cost centre, a business line or a project) can be set only on a posting account, never on a grouping account. |
+| Statement | The control settings of an account (the budgetable flag and the flags that require a cost centre, a business line or a project) can be set only on a posting account, never on a grouping account. The three "Exigir" flags may be set when a posting sub-account is created as well as later; both ways need `account.update`. |
 | Source | Prototype `a44SaveAccount` L11622 (alert "Configure presupuesto y dimensiones en una cuenta de movimiento."), `renderDetail41` L11656 (save disabled for groups) |
 | Status | Draft |
-| Enforced by | UC-COA-004 (E1); UC-REP-013 (E4: a new budget line only on a budgetable posting account; slice 18c) |
+| Enforced by | UC-COA-004 (E1); UC-COA-005 (A4, E10: the same settings at creation, a posting account only; any of them needs `account.update` too, E9); UC-REP-013 (E4: a new budget line only on a budgetable posting account; slice 18c) |
 | Related / Conflicts | BR-DIM-002 (the account's default dimensions, set only on a posting account as well), BR-JRN-003. UC-JRN-001 reads the flags: from 2026-11-17 an account that required a dimension was refused (BR-JRN-009); since 2026-11-20 a line on it must carry the dimension (BR-JRN-013). Since slice 18c (designed 2026-12-08) the budgetable flag selects the accounts a budget may carry (BR-REP-014): switching it off leaves the lines of approved versions alone and refuses new lines on the account (`REP_BUDGET_ACCOUNT_NOT_BUDGETABLE`). |
-| Last reviewed | 2026-12-08 (slice 18c: Related) |
+| Last reviewed | 2026-12-19 (V338 F3: Statement, Enforced by); 2026-12-08 (slice 18c: Related) |
 
 ### BR-COA-005: Account family is the first digit
 | Field | Value |
@@ -53,12 +53,12 @@
 ### BR-COA-006: A company's own sub-accounts
 | Field | Value |
 |---|---|
-| Statement | A company may add accounts of its own below an active grouping account of the chart. The new code is the parent's code followed by the digits of the next level (code lengths 1, 2, 3, 5, 7, 9), and it is neither the code of an account nor the beginning of one. An account at level 6 receives postings and one at levels 2 to 5 groups other accounts. It is marked as the company's own; the official accounts themselves are never changed. |
-| Source | Prototype `createAccount41` L11728-11733 (next level L11729-11731; "Sólo se crean cuentas de movimiento en el nivel 6." and the note "Esta cuenta se añadirá como extensión local y no modificará el catálogo recibido del cliente." L11732; mark `fuente: 'ASTRA-USUARIO-V41'` L11732). User decision 2026-11-20 (roadmap increment 0): posting accounts only at level 6, grouping accounts at levels 2 to 5, a mark that tells an official account from the company's own. The active parent and the prefix condition are this design's (UseCase-COA.md, "Prototype parity") |
+| Statement | A company may add accounts of its own below an active grouping account of the chart. The new code is the parent's code followed by the digits of the next level (code lengths 1, 2, 3, 5, 7, 9), and it is neither the code of an account nor the beginning of one. An account at level 6 receives postings and one at levels 2 to 5 groups other accounts. It is marked as the company's own; the official accounts themselves are never changed. A posting sub-account may be created with its control settings (BR-COA-004: the three "Exigir" flags) and its default dimensions (BR-DIM-002), saved with the account in one transaction (V338, C-COA2). |
+| Source | Prototype `createAccount41` L11728-11733; V338 `createAccount41` ASTRA338 L20968-21150 (the header button always enabled, the parent picker L20972-20973, the settings L21031-21037; V338 build list T-FIN F3, 2026-12-19) (next level L11729-11731; "Sólo se crean cuentas de movimiento en el nivel 6." and the note "Esta cuenta se añadirá como extensión local y no modificará el catálogo recibido del cliente." L11732; mark `fuente: 'ASTRA-USUARIO-V41'` L11732). User decision 2026-11-20 (roadmap increment 0): posting accounts only at level 6, grouping accounts at levels 2 to 5, a mark that tells an official account from the company's own. The active parent and the prefix condition are this design's (UseCase-COA.md, "Prototype parity") |
 | Status | Draft |
-| Enforced by | UC-COA-005 (E1 to E4); the database (migration `V20261120130000`: `account_company_role_ck`, trigger `account_company_guard_tg`, and INSERT granted without `origin`) |
+| Enforced by | UC-COA-005 (E1 to E4, from the card and from the chart's header; A4 and E9 to E11 for the settings); the database (migration `V20261120130000`: `account_company_role_ck`, trigger `account_company_guard_tg`, and INSERT granted without `origin`; migration `V20261219030000`: INSERT granted on the six settings columns) |
 | Related / Conflicts | BR-COA-001 (refines it: the chart is the official catalogue plus the company's own accounts), BR-COA-005 (the family follows from the code, so a sub-account is in its parent's family), BR-JRN-003 (postings go to posting accounts) |
-| Last reviewed | 2026-11-20 |
+| Last reviewed | 2026-12-19 (V338 F3: the header path and the settings at creation); 2026-11-20 |
 
 ### BR-COA-007: System accounts
 | Field | Value |

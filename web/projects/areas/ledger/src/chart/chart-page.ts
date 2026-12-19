@@ -94,7 +94,7 @@ export class ChartPage implements OnInit {
 
   private readonly api = inject(CoaApi);
   private readonly fin = inject(FinApi);
-  private readonly session = inject(SessionStore);
+  protected readonly session = inject(SessionStore);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly translate = inject(TranslateService);
@@ -237,18 +237,42 @@ export class ChartPage implements OnInit {
     void this.open(this.drawer(), this.selectedId());
   }
 
+  /** "Nueva subcuenta" in the header needs the drawer and `account.create`. */
+  protected readonly canAddSub = computed(() => this.session.can('account.create') && this.accounts().state === 'ready');
+
   /**
-   * "Nueva subcuenta" on the card of a grouping account (UC-COA-005): the dialog with the code proposed from this drawer's
-   * accounts; when it answers the created account, a notice, the counts and the drawer again, and the new account selected.
+   * "Nueva subcuenta" on the card of a grouping account (UC-COA-005): the dialog with this parent fixed and the code proposed from
+   * this drawer's accounts; when it answers the created account, a notice, the counts and the drawer again, and the new account
+   * selected.
    */
   protected openSubAccount(parent: Account): void {
+    this.openSubAccountDialog(parent, null, null);
+  }
+
+  /**
+   * "Nueva subcuenta" in the chart's header (UC-COA-005 A3): a picker of the active grouping accounts of the open drawer,
+   * preselected to the selected grouping account, or to the parent of the selected posting account.
+   */
+  protected openSubAccountFromHeader(): void {
     const accounts = this.accounts();
-    const length = childLength(parent.code);
-    if (accounts.state !== 'ready' || length === null) return;
+    if (accounts.state !== 'ready') return;
+    const parents = [...accounts.value.byId.values()].filter(
+      (a) => a.role === 'GROUP' && a.status === 'ACTIVE' && childLength(a.code) !== null
+    );
+    const selected = this.selected();
+    const from = selected?.role === 'POSTING' ? (parents.find((a) => a.id === selected.parentId) ?? null) : selected;
+    const parent = parents.find((a) => a.id === from?.id) ?? parents[0];
+    if (!parent) return;
+    this.openSubAccountDialog(parent, parents, from && selected?.role === 'POSTING' ? selected.code : null);
+  }
+
+  private openSubAccountDialog(parent: Account, parents: readonly Account[] | null, sibling: string | null): void {
+    const accounts = this.accounts();
+    if (accounts.state !== 'ready' || childLength(parent.code) === null) return;
     this.dialog
       .open<SubAccountDialogComponent, SubAccountDialogData, Account>(SubAccountDialogComponent, {
         ...dialogSize('md'),
-        data: { parent, proposedCode: proposeCode(parent, accounts.value), length }
+        data: { parent, parents, sibling, proposeFor: (under) => proposeCode(under, accounts.value) }
       })
       .afterClosed()
       .subscribe((created) => {

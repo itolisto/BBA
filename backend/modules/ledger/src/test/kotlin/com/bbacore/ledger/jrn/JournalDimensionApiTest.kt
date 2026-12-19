@@ -96,6 +96,32 @@ class JournalDimensionApiTest : JournalApiTest() {
     }
 
     @Test
+    fun `TC-COA-005-23 an entry on an account created with a required cost centre`() {
+        val w = World("journal.post", "journal.read", "account.read", "account.create", "account.update")
+        val v = Values(w)
+        val parent = w.accounts.getValue("1110101")
+        val account: String =
+            w.client
+                .post(
+                    "/api/v1/accounts",
+                    """{"parentId":"$parent","code":"111010103","name":"Caja Sucursal Norte","requireCostCenter":true,""" +
+                        """"defaultCostCenterId":"${v.costCenter}"}""",
+                    key(),
+                ).andExpect(status().isCreated)
+                .read("$.id")
+
+        w
+            .post(entry("2026-03-10", null, line(UUID.fromString(account), 5, 0), line(w.cash, 0, 5)))
+            .expectError(422, "JRN_LINE_DIMENSION_REQUIRED")
+            .andExpect(jsonPath("$.params.account").value("111010103"))
+            .andExpect(jsonPath("$.params.dimension").value("COST_CENTER"))
+        assertEquals(0, w.entries().size)
+        w
+            .post(entry("2026-03-10", null, dimLine(UUID.fromString(account), 5, 0, "costCenterId" to v.costCenter), line(w.cash, 0, 5)))
+            .andExpect(status().isCreated)
+    }
+
+    @Test
     fun `TC-JRN-001-36 unknown dimension values`() {
         val w = World()
         val v = Values(w)

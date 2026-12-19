@@ -390,6 +390,62 @@ test.describe('UC-COA-005 Create a sub-account', () => {
     await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText(`${before + 1} cuentas`);
   });
 
+  test('TC-COA-005-24 the header\'s "Nueva subcuenta" with a parent picker and its settings', async ({ page }) => {
+    // An account cannot be deleted, so this spec creates in the second demo company, whose counts no spec asserts.
+    await signIn(page, USERS.admin2);
+    await openMenuEntry(page, 'chart-of-accounts');
+    await expect(card(page)).toBeVisible();
+    // A posting account is selected: the picker proposes its parent and says the new account sits at its level.
+    await row(page, '111010101').click();
+    await expect(card(page).getByRole('heading', { name: 'Caja Tienda' })).toBeVisible();
+    await page.getByTestId('header-new-sub-account').click();
+    const dialog = page.locator('mat-dialog-container');
+    await expect(dialog.getByRole('heading', { name: 'Nueva subcuenta' })).toBeVisible();
+    await expect(dialog.getByTestId('sub-account-parent')).toContainText('1110101 · CAJA GENERAL');
+    await expect(dialog).toContainText('La nueva subcuenta quedará al mismo nivel que 111010101.');
+    await expect(dialog.getByTestId('sub-account-role')).toContainText('Nivel 6');
+    const code = dialog.getByLabel(/^Código/);
+    expect(await code.inputValue()).toMatch(/^1110101\d{2}$/);
+
+    // Another parent re-proposes the code and the level; going back proposes the first parent's again.
+    await dialog.getByTestId('sub-account-parent').click();
+    await page.getByRole('option', { name: /^11101 ·/ }).click();
+    await expect(dialog.getByTestId('sub-account-role')).toContainText('Nivel 5');
+    await expect(dialog.getByTestId('sub-account-role')).toContainText('cuenta de agrupación');
+    expect(await code.inputValue()).toMatch(/^11101\d{2}$/);
+    await expect(dialog.getByTestId('sub-account-settings')).toHaveCount(0);
+    await dialog.getByTestId('sub-account-parent').click();
+    await page.getByRole('option', { name: /^1110101 ·/ }).click();
+    await expect(dialog.getByTestId('sub-account-role')).toContainText('Nivel 6');
+    const proposed = await code.inputValue();
+    test.skip(!/^1110101\d{2}$/.test(proposed), 'no code is left under 1110101 on this stack (accounts cannot be deleted)');
+
+    // The settings of a posting account: a required cost centre and its default.
+    const name = `Caja e2e ${Date.now()}`;
+    await dialog.getByLabel('Nombre de la cuenta').fill(name);
+    await expect(dialog.getByTestId('sub-account-settings')).toBeVisible();
+    await dialog.getByRole('switch', { name: 'Exigir centro de costo' }).click();
+    await dialog.getByTestId('sub-account-defaultCostCenterId').click();
+    await page.getByRole('option', { name: '02 · Ventas' }).click();
+    await dialog.getByRole('button', { name: 'Crear' }).click();
+
+    await expect(page.getByText(`Se creó la cuenta ${proposed}.`)).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(card(page).getByRole('heading', { name })).toBeVisible();
+    await expect(card(page).getByRole('switch', { name: 'Exigir centro de costo' })).toBeChecked();
+    await expect(card(page).getByLabel('Centro de costo predeterminado')).toContainText('02 · Ventas');
+
+    // A new line on the account starts with its default cost centre.
+    await openMenuEntry(page, 'new-entry');
+    await expect(page.getByRole('heading', { name: 'Nueva partida' })).toBeVisible();
+    const box = page.locator('tr[data-line="1"]').getByRole('combobox');
+    await box.fill(name);
+    await page.getByRole('option').filter({ hasText: proposed }).click();
+    const dims = page.locator('tr[data-dims="1"]').locator('[data-dimension="costCenterId"]');
+    await expect(dims).toContainText('Centro de costo *');
+    await expect(dims.getByRole('combobox')).toHaveValue(/02/);
+  });
+
   test('TC-COA-005-17 no button where it does not apply', async ({ page, browser }) => {
     await openChart(page);
     // A posting account takes no sub-account.
@@ -413,6 +469,7 @@ test.describe('UC-COA-005 Create a sub-account', () => {
     await row(auditor, '1110101').click();
     await expect(card(auditor).getByRole('heading', { name: 'CAJA GENERAL' })).toBeVisible();
     await expect(card(auditor).getByRole('button', { name: 'Nueva subcuenta' })).toHaveCount(0);
+    await expect(auditor.getByTestId('header-new-sub-account')).toHaveCount(0);
     await context.close();
   });
 });

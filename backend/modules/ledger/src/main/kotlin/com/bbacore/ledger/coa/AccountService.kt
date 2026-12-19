@@ -53,6 +53,9 @@ internal data class CreateAccountCommand(
     val parentId: UUID,
     val code: String,
     val name: String,
+    val settings: CreationSettings = CreationSettings(),
+    /** True when the body named any of the six settings, whatever its value: it needs `account.update` (E9). */
+    val settingsSent: Boolean = false,
 )
 
 /** UC-COA-001..005. Each method is one transaction, bound to the session's tenant. */
@@ -168,19 +171,34 @@ internal class AccountService(
 
         // Step 8: the account and its audit event in one transaction. Two creations of one code at once: the unique index decides.
         val role = if (length == POSTING_LENGTH) AccountRole.POSTING else AccountRole.GROUP
+        // A4: the settings of a posting account (E10), each default an active value of its kind (E5, E11; BR-DIM-002).
+        if (command.settingsSent && role != AccountRole.POSTING) throw ApiException(CoaErrorCode.COA_ACCOUNT_NOT_POSTING)
+        val settings = command.settings
+        val asSettings = settings.asSettings()
+        checkDefaults(CreationSettings().asSettings(), asSettings)
         val id =
             try {
-                accounts.insert(parent.id, command.code, command.name, role, clock.instant(), session.userId)
+                accounts.insert(parent.id, command.code, command.name, role, settings, clock.instant(), session.userId)
             } catch (_: DuplicateKeyException) {
                 throw codeInUse(command.code)
+            } catch (refused: DataIntegrityViolationException) {
+                // A default deleted between the check and the insert (UC-DIM-004 ran first): its foreign key refuses it.
+                val field = DEFAULTS.firstOrNull { (_, read, _) -> read(asSettings) != null }?.third ?: throw refused
+                throw ApiException(
+                    GenericErrorCode.VALIDATION_FAILED,
+                    fieldErrors = listOf(FieldError(field, FieldErrorCode.REFERENCE_NOT_FOUND)),
+                )
             }
+        // The settings sent go into the event as UC-COA-004 records them: a default by the value's code.
+        val sent = if (command.settingsSent) audited(asSettings).filterKeys { it in AUDITED_ON_CREATE } else emptyMap()
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
                 action = "account.create",
                 entityType = "account",
                 entityId = id,
-                after = mapOf("code" to command.code, "name" to command.name, "parentId" to parent.id.toString(), "role" to role.name),
+                after =
+                    mapOf("code" to command.code, "name" to command.name, "parentId" to parent.id.toString(), "role" to role.name) + sent,
             ),
         )
         return response(find(id))
@@ -334,6 +352,16 @@ internal class AccountService(
             )
 
         /** The code length of the level below a parent's (BR-COA-001: lengths 1, 2, 3, 5, 7, 9). A posting account has none. */
+        val AUDITED_ON_CREATE =
+            setOf(
+                "requireCostCenter",
+                "requireBusinessLine",
+                "requireProject",
+                "defaultCostCenter",
+                "defaultBusinessLine",
+                "defaultProject",
+            )
+
         val BALANCE_SHEET = setOf(AccountFamily.ASSET, AccountFamily.LIABILITY, AccountFamily.EQUITY)
 
         val NEXT_LENGTH = mapOf(1 to 2, 2 to 3, 3 to 5, 5 to 7, 7 to 9)

@@ -119,6 +119,32 @@ internal data class AccountSettings(
         )
 }
 
+/**
+ * What a creation may set besides the code and the name (UC-COA-005 A4): the three "Exigir" flags and the three defaults.
+ * `budgetable` and `partnerKind` stay UC-COA-004's.
+ */
+internal data class CreationSettings(
+    val requireCostCenter: Boolean = false,
+    val requireBusinessLine: Boolean = false,
+    val requireProject: Boolean = false,
+    val defaultCostCenterId: UUID? = null,
+    val defaultBusinessLineId: UUID? = null,
+    val defaultProjectId: UUID? = null,
+) {
+    /** As UC-COA-004's [AccountSettings], with `budgetable` and `partnerKind` at their creation values. */
+    fun asSettings() =
+        AccountSettings(
+            false,
+            requireCostCenter,
+            requireBusinessLine,
+            requireProject,
+            defaultCostCenterId,
+            defaultBusinessLineId,
+            defaultProjectId,
+            null,
+        )
+}
+
 internal fun Account.settings() =
     AccountSettings(
         budgetable,
