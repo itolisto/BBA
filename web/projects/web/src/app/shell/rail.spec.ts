@@ -1,7 +1,7 @@
-import type { MenuGroup } from '@bba/core';
+import type { MenuGroup, RailGroup } from '@bba/core';
 import { RAIL_GROUP_IDS } from '@bba/core';
 import { MENU } from './menu';
-import { ALWAYS, COMING_SOON, RAIL, buildRail } from './rail';
+import { ALWAYS, COMING_SOON, RAIL, buildRail, listedIds } from './rail';
 
 const menu: MenuGroup[] = [
   {
@@ -27,6 +27,16 @@ const menu: MenuGroup[] = [
 ];
 
 const ids = (groups: ReturnType<typeof buildRail>, group: string) => groups.find((g) => g.id === group)?.entries.map((e) => e.id) ?? [];
+/** The entries of a group's submenu (V338's "Proceso de grabación de nóminas"), by id. */
+const subIds = (groups: ReturnType<typeof buildRail>, group: string, submenu: string) => {
+  const entry = groups.find((g) => g.id === group)?.entries.find((e) => e.id === submenu);
+  return entry?.kind === 'submenu' ? entry.entries.map((e) => e.id) : [];
+};
+const label = (groups: ReturnType<typeof buildRail>, group: string, id: string) => {
+  const entries = groups.find((g) => g.id === group)?.entries ?? [];
+  const found = entries.flatMap<RailGroup['entries'][number]>((e) => (e.kind === 'submenu' ? e.entries : [e])).find((e) => e.id === id);
+  return found && 'label' in found ? found.label : undefined;
+};
 const only =
   (...codes: string[]) =>
   (code: string) =>
@@ -102,9 +112,9 @@ describe('buildRail', () => {
 
 describe('the rail catalogue against the real menu', () => {
   const declared = MENU.flatMap((area) => area.entries);
-  const listed = new Set(RAIL.flatMap((group) => group.entries).filter((item): item is string => typeof item === 'string'));
+  const listed = new Set(RAIL.flatMap(listedIds));
 
-  it('has the 16 groups of V270, once each, in its order (ADR-0028)', () => {
+  it("has the 17 groups, V270's 16 in V270's order and V338's \"Atención al asociado\" after Nóminas, once each (ADR-0028)", () => {
     expect(RAIL.map((group) => group.id)).toEqual([...RAIL_GROUP_IDS]);
     expect([...RAIL_GROUP_IDS]).toEqual([
       'dashboards',
@@ -119,6 +129,7 @@ describe('the rail catalogue against the real menu', () => {
       'pricing',
       'assets',
       'payroll',
+      'associates',
       'integrations',
       'reports',
       'audit',
@@ -215,24 +226,93 @@ describe('the rail catalogue against the real menu', () => {
     for (const [, id] of slots) expect(COMING_SOON[id]?.permissions?.length, id).toBeGreaterThan(0);
   });
 
-  it('orders Nóminas by the six slots of V270, then ours with no slot (ADR-0028)', () => {
-    expect(
-      ids(
-        buildRail(MENU, () => true, true),
-        'payroll'
-      )
-    ).toEqual([
+  it("orders Nóminas by V338's ten entries, then ours with no slot (ADR-0028 amendment 1)", () => {
+    const rail = buildRail(MENU, () => true, true);
+    expect(ids(rail, 'payroll')).toEqual([
+      'payroll-process',
       'labour-files',
-      'payroll',
+      'payroll-changes',
       'payroll-approvals',
       'payroll-reports',
       'payroll-entries',
       'salary-book',
-      'employees',
+      'payroll-settlements',
+      'payroll-batches',
       'legal-rules',
+      'employees',
       'attendance',
       'payroll-contributions'
     ]);
+  });
+
+  it('holds five entries in the "Proceso" submenu: the four of HR, then the run, under V338\'s labels', () => {
+    const rail = buildRail(MENU, () => true, true);
+    expect(subIds(rail, 'payroll', 'payroll-process')).toEqual([
+      'payroll-hires',
+      'payroll-terminations',
+      'payroll-suspensions',
+      'payroll-staff-control',
+      'payroll'
+    ]);
+    expect(label(rail, 'payroll', 'payroll')).toBe('web.menu.label.payrollRun');
+    // The four of HR are "Próximamente" until T-PRL-HR declares them.
+    const entries = rail.find((g) => g.id === 'payroll')?.entries.find((e) => e.kind === 'submenu');
+    expect(entries?.kind === 'submenu' && entries.entries.filter((e) => e.kind === 'soon').map((e) => e.id)).toEqual([
+      'payroll-hires',
+      'payroll-terminations',
+      'payroll-suspensions',
+      'payroll-staff-control'
+    ]);
+  });
+
+  it("shows V338's labels in Nóminas through the rail's overrides, and the area's own in Tesorería", () => {
+    const rail = buildRail(MENU, () => true, true);
+    expect(label(rail, 'payroll', 'payroll-reports')).toBe('web.menu.label.payrollReports');
+    expect(label(rail, 'payroll', 'payroll-batches')).toBe('web.menu.label.payrollBatches');
+    expect(label(rail, 'payroll', 'legal-rules')).toBe('web.menu.label.legalRules');
+    // One id in two groups (the entry is the same, its label is not): Tesorería keeps "Lotes de nómina", the area's.
+    expect(label(rail, 'treasury', 'payroll-batches')).not.toBe('web.menu.label.payrollBatches');
+  });
+
+  it("shows a soon entry of Nóminas by its code, the module's read code", () => {
+    // A reader of the payroll sees the six "Próximamente" slots greyed; a user with only another code sees none of them.
+    const reader = buildRail(MENU, only('payroll.read'), true);
+    expect(subIds(reader, 'payroll', 'payroll-process')).toContain('payroll-hires');
+    expect(ids(reader, 'payroll')).toEqual(expect.arrayContaining(['payroll-changes', 'payroll-settlements']));
+    const other = buildRail(MENU, only('account.read'), true);
+    expect(ids(other, 'payroll')).not.toContain('payroll-changes');
+    expect(ids(other, 'payroll')).not.toContain('payroll-process');
+  });
+
+  it("drops the submenu when none of its entries shows, and keeps the group's other entries", () => {
+    // Treasury pays the batches (`payroll.pay`) and reads no payroll: no trigger, but "Lotes de pago" is still an entry of Nóminas.
+    const treasurer = buildRail(MENU, only('payroll.pay'), true);
+    expect(ids(treasurer, 'payroll')).not.toContain('payroll-process');
+    expect(ids(treasurer, 'payroll')).toContain('payroll-batches');
+    // Nobody with no permission at all has the group.
+    expect(buildRail(MENU, () => false, false).some((g) => g.id === 'payroll')).toBe(false);
+  });
+
+  it('keeps a submenu one level deep: no entry of a submenu is a submenu', () => {
+    const rail = buildRail(MENU, () => true, true);
+    const nested = rail.flatMap((g) => g.entries).flatMap((e) => (e.kind === 'submenu' ? e.entries : []));
+    expect(nested.some((e) => (e.kind as string) === 'submenu')).toBe(false);
+  });
+
+  it('shows the 17th group "Atención al asociado" only with entries that name it, after Nóminas', () => {
+    expect(buildRail(MENU, () => true, true).some((g) => g.id === 'associates')).toBe(false);
+    const withAssociate: MenuGroup[] = [
+      {
+        id: 'a',
+        namespace: 'a',
+        entries: [{ id: 'members', label: 'm', icon: 'diversity_3', route: '/m', permission: 'member.read', group: 'associates' }]
+      }
+    ];
+    const rail = buildRail(withAssociate, only('member.read'), true);
+    expect(rail.map((g) => g.id)).toContain('associates');
+    expect(ids(rail, 'associates')).toEqual(['members']);
+    const order = buildRail([...MENU, ...withAssociate], () => true, true).map((g) => g.id);
+    expect(order.indexOf('associates')).toBe(order.indexOf('payroll') + 1);
   });
 
   it('puts "Lotes de nómina" second in Tesorería and leaves the batch billing last in Ventas', () => {
@@ -270,7 +350,13 @@ describe('the rail catalogue against the real menu', () => {
   });
 
   it('shows every screen an area declares to a user who may open them all', () => {
-    const shown = new Set(buildRail(MENU, () => true, true).flatMap((group) => group.entries.map((entry) => entry.id)));
+    const shown = new Set(
+      buildRail(MENU, () => true, true).flatMap((group) =>
+        group.entries
+          .flatMap<RailGroup['entries'][number]>((entry) => (entry.kind === 'submenu' ? entry.entries : [entry]))
+          .map((entry) => entry.id)
+      )
+    );
     expect(declared.filter((entry) => !shown.has(entry.id)).map((entry) => entry.id)).toEqual([]);
   });
 

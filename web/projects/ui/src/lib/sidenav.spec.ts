@@ -1,5 +1,5 @@
 import type { RailGroup, RailGroupId } from '@bba/core';
-import { activeEntry } from './sidenav';
+import { activeEntry, flatEntries } from './sidenav';
 
 const link = (id: string, route: string, query?: Record<string, string>) => ({
   kind: 'link' as const,
@@ -58,5 +58,27 @@ describe('activeEntry', () => {
     ];
     expect(activeEntry('/reportes/presupuestos', budgets)).toEqual({ group: 'reports', id: 'budgets' });
     expect(activeEntry('/preparacion', budgets)).toBeNull();
+  });
+});
+
+describe('a submenu (ADR-0028 amendment 1)', () => {
+  const submenu = {
+    kind: 'submenu' as const,
+    id: 'process',
+    label: 'Proceso',
+    icon: 'badge',
+    title: 'Procesos',
+    back: 'Menú',
+    entries: [{ kind: 'soon' as const, id: 'hires', label: 'hires', icon: 'sell' }, link('run', '/nomina/planillas')]
+  };
+  const payroll: RailGroup[] = [group('payroll', [submenu, link('files', '/nomina/expedientes')])];
+
+  it('lights an entry inside it, in its group, and never the trigger', () => {
+    expect(activeEntry('/nomina/planillas/7', payroll)).toEqual({ group: 'payroll', id: 'run' });
+    expect(activeEntry('/proceso', payroll)).toBeNull();
+  });
+
+  it('lists its entries flat in place of the trigger', () => {
+    expect(flatEntries(payroll[0]).map((entry) => entry.id)).toEqual(['hires', 'run', 'files']);
   });
 });

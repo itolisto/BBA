@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRend
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatIcon } from '@angular/material/icon';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
-import type { RailGroup, RailGroupId, RailLink, RailSoon } from '@bba/core';
+import type { RailGroup, RailGroupId, RailHeading, RailLink, RailSoon, RailSubmenu } from '@bba/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { filter, map } from 'rxjs';
 
@@ -31,6 +31,11 @@ type Panel =
  * The header of the group holding the active entry carries `data-current`. A search shows its matches in the same panel. Below md
  * the panel replaces the group list inside the rail's overlay (a drill-in). An entry of a screen not built yet is greyed out with
  * "Próximamente", is no link and cannot be focused. The panel is a non-modal disclosure: no focus trap.
+ *
+ * A group's panel may hold one disclosure entry, a submenu (ADR-0028 amendment 1, V338's "Proceso de grabación de nóminas"): its
+ * entries open in a second panel beside the first. A click, Enter, Space or ArrowRight on the trigger opens it and moves focus to its
+ * first entry; ArrowUp and ArrowDown wrap; Escape, ArrowLeft inside it or its back control close only the second panel and return
+ * focus to the trigger. Below md it is a third drill-in level.
  */
 @Component({
   selector: 'bba-sidenav',
@@ -97,6 +102,7 @@ type Panel =
     @if (panel(); as open) {
       <nav
         class="panel"
+        [class.covered]="narrow() && sub() !== null"
         [id]="'panel-' + open.id"
         [attr.data-panel]="open.id"
         [attr.aria-labelledby]="'panel-title-' + open.id"
@@ -134,9 +140,52 @@ type Panel =
         </div>
       </nav>
     }
+    @if (subpanel(); as second) {
+      <nav
+        class="subpanel"
+        [id]="'subpanel-' + second.submenu.id"
+        [attr.data-subpanel]="second.submenu.id"
+        [attr.aria-labelledby]="'subpanel-title-' + second.submenu.id"
+        (keydown)="subKey($event)"
+      >
+        <div class="panel-head">
+          <button type="button" class="back" data-subpanel-back (click)="closeSub()">
+            <span aria-hidden="true">‹</span> {{ second.submenu.back | translate }}
+          </button>
+          <h2 class="panel-title" [id]="'subpanel-title-' + second.submenu.id">{{ second.submenu.title | translate }}</h2>
+        </div>
+        <div class="panel-body">
+          <ul class="entries">
+            @for (entry of second.submenu.entries; track entry.id) {
+              <li><ng-container *ngTemplateOutlet="row; context: { entry: entry, group: second.group }" /></li>
+            }
+          </ul>
+        </div>
+      </nav>
+    }
     <ng-template #row let-entry="entry" let-group="group">
       @if (entry.kind === 'heading') {
         <span class="heading" data-heading>{{ entry.label | translate }}</span>
+      } @else if (entry.kind === 'submenu') {
+        <button
+          type="button"
+          class="item submenu"
+          [class.open]="sub() === entry.id"
+          [attr.data-submenu]="entry.id"
+          [attr.data-entries]="submenuLinks(entry)"
+          [attr.data-current]="submenuCurrent(group, entry) ? '' : null"
+          [attr.aria-expanded]="sub() === entry.id"
+          [attr.aria-controls]="'subpanel-' + entry.id"
+          (click)="toggleSub(entry)"
+        >
+          <mat-icon aria-hidden="true">{{ entry.icon }}</mat-icon>
+          <span class="label">{{ entry.label | translate }}</span>
+          @if (submenuCurrent(group, entry)) {
+            <span class="mark" aria-hidden="true"></span>
+            <span class="sr-only">{{ 'ui.sidenav.currentGroup' | translate }}</span>
+          }
+          <mat-icon class="chevron" aria-hidden="true">chevron_right</mat-icon>
+        </button>
       } @else if (entry.kind === 'link') {
         <a
           class="item"
@@ -319,7 +368,8 @@ type Panel =
       color: var(--nav-text-muted);
     }
     // The panel (ADR-0028): beside the rail, over the page, full height, V270's width and its shadow.
-    .panel {
+    .panel,
+    .subpanel {
       position: fixed;
       top: 0;
       bottom: 0;
@@ -334,12 +384,26 @@ type Panel =
       box-shadow: var(--shadow-lg);
       color: var(--nav-active-text);
     }
-    :host(.narrow) .panel {
+    // The second panel (ADR-0028 amendment 1): over the page beside the first, the first panel's width and surface, nothing shifts.
+    // From md the room is always there (rail + 2 panels < 960 px), so V338's covering mode is not built.
+    .subpanel {
+      left: calc(var(--sidenav-width) + var(--nav-panel-width));
+      width: min(var(--nav-panel-width), calc(100vw - var(--sidenav-width) - var(--nav-panel-width)));
+      border-right: 0;
+      border-left: 1px solid var(--nav-panel-border);
+    }
+    // Below md a third drill-in level: the first panel is hidden (it stays in the page so focus can return to its trigger).
+    .panel.covered {
+      display: none;
+    }
+    :host(.narrow) .panel,
+    :host(.narrow) .subpanel {
       position: static;
       flex: 1;
       width: auto;
       min-height: 0;
       border-right: 0;
+      border-left: 0;
       box-shadow: none;
     }
     .panel-head {
@@ -400,8 +464,30 @@ type Panel =
       text-decoration: none;
     }
     a.item:not(.soon):hover,
-    .item.active {
+    button.item:hover,
+    .item.active,
+    .item.open {
       background: var(--nav-panel-hover-bg);
+    }
+    // The disclosure entry: a button dressed as an entry; its open state takes the open group header's edge.
+    button.item {
+      width: 100%;
+      background: transparent;
+      border: 0;
+      font: inherit;
+      font-size: var(--font-size-nav-panel-entry);
+      text-align: left;
+      cursor: pointer;
+    }
+    button.item:hover,
+    button.item.open {
+      background: var(--nav-panel-hover-bg);
+    }
+    button.item.open {
+      box-shadow: inset 3px 0 0 var(--splash-accent);
+    }
+    .item .chevron {
+      color: var(--nav-text-muted);
     }
     .item.active {
       font-weight: var(--font-weight-bold);
@@ -510,6 +596,8 @@ export class SidenavComponent {
   protected readonly query = signal('');
   /** The group whose panel is open. */
   protected readonly opened = signal<RailGroupId | null>(null);
+  /** The submenu whose second panel is open (one at a time, only inside an open group panel). */
+  protected readonly sub = signal<string | null>(null);
   /** The search's results are showing (a search with text; closed by Escape, an outside click and choosing an entry). */
   private readonly searchOpen = signal(false);
   /** The group the last entry was chosen from, for an id listed in two groups (the books in Finanzas and Reportería). */
@@ -527,7 +615,8 @@ export class SidenavComponent {
       const has = (key: string) => fold(this.translate.instant(key)).includes(text);
       const results = this.groups()
         .map((group) => {
-          const entries = group.entries.filter((entry): entry is RailLink | RailSoon => entry.kind !== 'heading');
+          // A submenu's entries are listed flat under their group; the trigger itself is no result.
+          const entries = flatEntries(group).filter((entry): entry is RailLink | RailSoon => entry.kind !== 'heading');
           return { group, entries: has(group.label) ? entries : entries.filter((entry) => has(entry.label)) };
         })
         .filter((result) => result.entries.length > 0);
@@ -535,6 +624,15 @@ export class SidenavComponent {
     }
     const group = this.groups().find((candidate) => candidate.id === this.opened());
     return group ? { kind: 'group', id: group.id, label: group.label, group } : null;
+  });
+
+  /** The second panel on show: the open submenu of the open group's panel. */
+  protected readonly subpanel = computed(() => {
+    const open = this.panel();
+    const id = this.sub();
+    if (id === null || open?.kind !== 'group') return null;
+    const submenu = open.group.entries.find((entry): entry is RailSubmenu => entry.kind === 'submenu' && entry.id === id);
+    return submenu ? { submenu, group: open.group } : null;
   });
 
   constructor() {
@@ -549,8 +647,9 @@ export class SidenavComponent {
     }
     this.query.set('');
     this.searchOpen.set(false);
+    this.sub.set(null);
     this.opened.set(group.id);
-    this.focusLater(() => this.host.nativeElement.querySelector<HTMLElement>('.panel a[data-menu]'));
+    this.focusLater(() => this.host.nativeElement.querySelector<HTMLElement>(FIRST_ENTRY));
   }
 
   protected choose(group: RailGroup): void {
@@ -560,6 +659,7 @@ export class SidenavComponent {
 
   protected search(value: string): void {
     this.query.set(value);
+    this.sub.set(null);
     this.opened.set(null);
     this.searchOpen.set(value.trim() !== '');
   }
@@ -577,8 +677,42 @@ export class SidenavComponent {
   /** Close the panel; `andSearch` also clears the search text (an entry was chosen). */
   private close(andSearch = false): void {
     this.opened.set(null);
+    this.sub.set(null);
     this.searchOpen.set(false);
     if (andSearch) this.query.set('');
+  }
+
+  /** The trigger: opens the second panel with focus on its first entry, or closes it when it is open. */
+  protected toggleSub(entry: RailSubmenu): void {
+    if (this.sub() === entry.id) this.closeSub();
+    else this.openSub(entry.id);
+  }
+
+  private openSub(id: string): void {
+    this.sub.set(id);
+    this.focusLater(
+      () =>
+        this.host.nativeElement.querySelector<HTMLElement>('.subpanel a[data-menu]') ??
+        this.host.nativeElement.querySelector<HTMLElement>('[data-subpanel-back]')
+    );
+  }
+
+  /** "‹ Menú de nóminas", Escape or ArrowLeft in the second panel: only it closes, focus returns to its trigger. */
+  protected closeSub(): void {
+    const id = this.sub();
+    if (id === null) return;
+    this.sub.set(null);
+    this.focusLater(() => this.host.nativeElement.querySelector<HTMLElement>(`[data-submenu="${id}"]`));
+  }
+
+  /** ArrowUp and ArrowDown walk the second panel's entries and wrap; ArrowLeft closes it. */
+  protected subKey(event: KeyboardEvent): void {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.closeSub();
+      return;
+    }
+    this.walk(event, '.subpanel a[data-menu]');
   }
 
   /** "‹ Menú principal": back to the group list, focus on the header the panel opened from (the search field after a search). */
@@ -594,23 +728,42 @@ export class SidenavComponent {
     );
   }
 
-  /** Escape anywhere in the rail or the panel closes the panel (below md the second Escape reaches the overlay and closes it). */
+  /**
+   * Escape anywhere in the rail or the panels closes the second panel first, then the first panel (below md the next Escape reaches
+   * the overlay and closes it).
+   */
   protected escape(event: Event): void {
+    if (this.sub() !== null) {
+      event.stopPropagation();
+      event.preventDefault();
+      this.closeSub();
+      return;
+    }
     if (!this.panel()) return;
     event.stopPropagation();
     event.preventDefault();
     this.back();
   }
 
-  /** ArrowUp and ArrowDown walk the panel's entries and wrap; ArrowLeft closes the panel. */
+  /** ArrowUp and ArrowDown walk the panel's entries and wrap; ArrowLeft closes the panel; ArrowRight on the trigger opens its panel. */
   protected panelKey(event: KeyboardEvent): void {
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
       this.back();
       return;
     }
+    const trigger = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-submenu]') : null;
+    if (event.key === 'ArrowRight' && trigger) {
+      event.preventDefault();
+      this.openSub(trigger.dataset['submenu'] ?? '');
+      return;
+    }
+    this.walk(event, '.panel a[data-menu], .panel button[data-submenu]');
+  }
+
+  private walk(event: KeyboardEvent, selector: string): void {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    const items = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('.panel a[data-menu]'));
+    const items = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>(selector));
     if (items.length === 0) return;
     event.preventDefault();
     const at = items.indexOf(document.activeElement as HTMLElement);
@@ -634,13 +787,36 @@ export class SidenavComponent {
     return active !== null && active.group === group.id && active.id === entry.id;
   }
 
-  /** The ids of a group's built entries, for the e2e helper that opens the group holding an entry. */
+  /** The ids of a group's built entries (a submenu's included), for the e2e helper that opens the group holding an entry. */
   protected links(group: RailGroup): string {
-    return group.entries
-      .filter((entry): entry is RailLink => entry.kind === 'link')
-      .map((entry) => entry.id)
-      .join(' ');
+    return linkIds(flatEntries(group));
   }
+
+  /** The ids of a submenu's built entries, for the e2e helper that opens the second panel holding an entry. */
+  protected submenuLinks(entry: RailSubmenu): string {
+    return linkIds(entry.entries);
+  }
+
+  /** The active entry is one of the submenu's: its trigger carries the current-page mark, as the group's header does. */
+  protected submenuCurrent(group: RailGroup, entry: RailSubmenu): boolean {
+    const active = this.active();
+    return active !== null && active.group === group.id && entry.entries.some((child) => child.id === active.id);
+  }
+}
+
+/** The first thing the keyboard reaches in a group's panel: a built entry or the submenu's trigger. */
+const FIRST_ENTRY = '.panel a[data-menu], .panel button[data-submenu]';
+
+/** A group's entries with its submenus' entries in place of the trigger (they are listed, searched and lit as the group's own). */
+export function flatEntries(group: RailGroup): readonly (RailLink | RailSoon | RailHeading)[] {
+  return group.entries.flatMap<RailLink | RailSoon | RailHeading>((entry) => (entry.kind === 'submenu' ? entry.entries : [entry]));
+}
+
+function linkIds(entries: readonly { readonly kind: string; readonly id: string }[]): string {
+  return entries
+    .filter((entry) => entry.kind === 'link')
+    .map((entry) => entry.id)
+    .join(' ');
 }
 
 /** Lower case without accents, so "balanza" finds "Balanza" and "poliza" finds "Póliza". */
@@ -660,7 +836,7 @@ export function activeEntry(url: string, groups: readonly RailGroup[], prefer: R
   const query = new URLSearchParams(rest);
   let best: { group: RailGroupId; entry: RailLink; matches: boolean } | null = null;
   for (const group of groups) {
-    for (const entry of group.entries) {
+    for (const entry of flatEntries(group)) {
       if (entry.kind !== 'link') continue;
       if (path !== entry.route && !path.startsWith(`${entry.route}/`)) continue;
       const matches = Object.entries(entry.query ?? {}).every(([key, value]) => query.get(key) === value);

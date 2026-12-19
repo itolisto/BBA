@@ -33,7 +33,7 @@ export interface MenuEntry {
   readonly anyOf?: readonly string[];
 }
 
-/** The ids of the rail's 16 groups (V270's menu in V270's order, ADR-0028): the one list `MenuEntry.group` and the shell's catalogue are typed with. */
+/** The ids of the rail's 17 groups (V270's menu in V270's order, ADR-0028, and V338's "Atención al asociado" after Nóminas, amendment 1): the one list `MenuEntry.group` and the shell's catalogue are typed with. */
 export const RAIL_GROUP_IDS = [
   'dashboards',
   'finance',
@@ -47,6 +47,7 @@ export const RAIL_GROUP_IDS = [
   'pricing',
   'assets',
   'payroll',
+  'associates',
   'integrations',
   'reports',
   'audit',
@@ -87,10 +88,27 @@ export interface RailHeading {
   readonly label: string;
 }
 
+/**
+ * A disclosure entry of a group's panel (ADR-0028 amendment 1, V338's "Proceso de grabación de nóminas"): it has no screen of its
+ * own, and its entries open in a second panel beside the first. One level only: a submenu never holds a submenu.
+ */
+export interface RailSubmenu {
+  readonly kind: 'submenu';
+  readonly id: string;
+  /** Translation key of the trigger's text. */
+  readonly label: string;
+  readonly icon: string;
+  /** Translation key of the second panel's title. */
+  readonly title: string;
+  /** Translation key of the second panel's back control (without the "‹"). */
+  readonly back: string;
+  readonly entries: readonly (RailLink | RailSoon)[];
+}
+
 /** One group of the rail (ADR-0028): its header in the rail and its entries in the side panel the header opens. */
 export interface RailGroup {
   readonly id: RailGroupId;
   readonly label: string;
   readonly icon: string;
-  readonly entries: readonly (RailLink | RailSoon | RailHeading)[];
+  readonly entries: readonly (RailLink | RailSoon | RailHeading | RailSubmenu)[];
 }
