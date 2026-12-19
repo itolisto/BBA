@@ -127,6 +127,11 @@
           },
           "requireProject" : {
             "type" : [ "boolean", "null" ]
+          },
+          "role" : {
+            "description" : "GROUP or POSTING: named only in a company with its own chart (scheme OWN); an unknown field otherwise",
+            "enum" : [ "GROUP", "POSTING" ],
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "code", "name", "parentId" ],

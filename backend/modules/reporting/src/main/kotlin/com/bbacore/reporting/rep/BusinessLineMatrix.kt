@@ -8,6 +8,8 @@ import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.reporting.fin.ChartClassification
+import com.bbacore.reporting.fin.IncomeSection
 import com.bbacore.reporting.fin.RepPermissions
 import com.bbacore.reporting.fin.StatementService
 import io.swagger.v3.oas.annotations.Hidden
@@ -51,7 +53,22 @@ internal enum class MatrixRow {
          * BR-REP-023's row of an account of families 4 to 6 by its code, with the income statement's prefixes; null for what lies
          * below the operating result (other income, family 4 outside 41, and the financial accounts of family 6).
          */
-        fun of(code: String): MatrixRow? =
+        fun of(code: String): MatrixRow? = ChartClassification.section(code)?.let(::ofSection) ?: byCode(code)
+
+        /**
+         * The row of an account that names its own section (an own chart, V338:Q14): its sales are other sales (it has no goods or
+         * services split), its cost of sales other costs, its operating expenses themselves; the rest lies below the operating result.
+         */
+        private fun ofSection(section: IncomeSection): MatrixRow? =
+            when (section) {
+                IncomeSection.GROSS_SALES -> OTHER_SALES
+                IncomeSection.SALES_DISCOUNTS -> RETURNS_AND_DISCOUNTS
+                IncomeSection.COST_OF_SALES -> OTHER_COSTS
+                IncomeSection.OPERATING_EXPENSES -> OPERATING_EXPENSES
+                IncomeSection.OTHER_INCOME, IncomeSection.FINANCIAL_INCOME, IncomeSection.FINANCIAL_EXPENSES -> null
+            }
+
+        private fun byCode(code: String): MatrixRow? =
             when {
                 StatementService.SALES_DISCOUNTS.any(code::startsWith) -> RETURNS_AND_DISCOUNTS
                 code.startsWith(GOODS) -> GOODS_SALES

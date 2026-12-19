@@ -1,6 +1,6 @@
 # T-ASOC use-case lists (draft for approval, 2026-12-19)
 
-T-ASOC (`track/asoc-v338`) builds the solidarity association's member services from V338's second payload (`core-asoc`, the live layer ASOC338 L40502-42795) in the demo tenant `…0003`, in a new module `association` (ADR-0030, Proposed with this list). It covers all of "Atención al asociado" (ASOC338 L40499) except "Casos de referencia", and Treasury's "Desembolso de préstamos" (ASOC338 L14496, L28417).
+T-ASOC (`track/asoc-v338`) builds the solidarity association's member services from V338's second payload (`core-asoc`, the live layer ASOC338 L40502-42795) in the demo tenant `…0003`, in a new module `association` (ADR-0030, written with this list and Accepted with S1). It covers all of "Atención al asociado" (ASOC338 L40499) except "Casos de referencia", and Treasury's "Desembolso de préstamos" (ASOC338 L14496, L28417).
 
 **Driving answers:**
 - V338:Q1 (full ASOC; tenancy unchanged);

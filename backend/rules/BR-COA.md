@@ -3,12 +3,12 @@
 ### BR-COA-001: Official V41 catalogue is the chart
 | Field | Value |
 |---|---|
-| Statement | The chart of accounts is the official 9-digit nomenclature (about 364 accounts); level is derived from code length 1/2/3/5/7/9, with fields codigo, nombre, tipoFuente, rol S/M, centro, moneda, estatus A/B, padre. |
+| Statement | The chart of accounts of a company in the `V41` scheme is the official 9-digit nomenclature (about 364 accounts); level is derived from code length 1/2/3/5/7/9, with fields codigo, nombre, tipoFuente, rol S/M, centro, moneda, estatus A/B, padre. A company in the `OWN` scheme (`ledger_chart_setting`, V338:Q8, V338:Q14, ADR-0030: the solidarity association) has its own chart, seeded once with the same code lengths (1, 2, 3, 5, 7 and 9); its postings accounts may sit at levels 2 to 5. A company with no setting is `V41`. |
 | Source | Prototype `astraNomenclaturaOficialV41` L11235, level logic L11375; system roles via `MAP41` |
 | Status | Draft |
 | Enforced by | UC-COA-002 (steps 3 and 4: codes, levels, parents), UC-COA-003, UC-COA-005 (a sub-account's code and level follow the catalogue's scheme). The fields tipoFuente, centro and pagina are stored but not exposed until their meaning is confirmed (UC-COA "Entities") |
-| Related / Conflicts | BR-COA-002 (open conflict #1), BR-JRN-003, BR-COA-005, BR-COA-006 (a company may add accounts of its own below the catalogue's) |
-| Last reviewed | 2026-11-20 |
+| Related / Conflicts | BR-COA-002 (open conflict #1), BR-JRN-003, BR-COA-005, BR-COA-006 (a company may add accounts of its own below the catalogue's), BR-COA-005 (an `OWN` company's own family). Revised 2026-12-19 (V338:Q8, T-ASOC S1): the scheme |
+| Last reviewed | 2026-12-19 (T-ASOC S1: the `OWN` scheme); 2026-11-20 |
 
 ### BR-COA-002: Legacy 4-digit accounts
 | Field | Value |
@@ -43,22 +43,22 @@
 ### BR-COA-005: Account family is the first digit
 | Field | Value |
 |---|---|
-| Statement | An account belongs to the family given by the first digit of its code (1 ASSET, 2 LIABILITY, 3 EQUITY, 4 INCOME, 5 COST, 6 EXPENSE), so a sub-account is always in its parent's family. |
+| Statement | An account belongs to the family given by the first digit of its code (1 ASSET, 2 LIABILITY, 3 EQUITY, 4 INCOME, 5 COST, 6 EXPENSE), so a sub-account is always in its parent's family, unless the account carries its own `chart_family` (an `OWN` company's chart, ADR-0030: in the association 5 is EXPENSE and only 511 and its children are COST, ASOC338 L20617); then that is its family, and a sub-account inherits its parent's. An account with no `chart_family` is as before: the first digit decides, and no `V41` account has one. |
 | Source | Prototype drawers and tree: `ROOT_PREFIX42` L11476, `inDrawer42` L11478, `TYPES41` L11374 |
 | Status | Draft |
 | Enforced by | UC-COA-001 (step 3), UC-COA-002 (step 3), UC-COA-005 (the family of a sub-account follows from its code) |
-| Related / Conflicts | BR-COA-001. The family is the drawer, not the statement classification: the prototype's `normalType41` L11386 treats seven accounts under `6130102` as income while they sit in family 6, and the catalogue's own `tipoFuente` gives a third split. The statements classify by code prefix (BR-FIN-004..006): `6130102` is financial income there, as in the prototype's `finance()` L12109 |
-| Last reviewed | 2026-11-20 |
+| Related / Conflicts | BR-COA-001. The family is the drawer, not the statement classification: the prototype's `normalType41` L11386 treats seven accounts under `6130102` as income while they sit in family 6, and the catalogue's own `tipoFuente` gives a third split. The statements classify by code prefix (BR-FIN-004..006): `6130102` is financial income there, as in the prototype's `finance()` L12109. Revised 2026-12-19 (V338:Q8, V338:Q14): `chart_family` |
+| Last reviewed | 2026-12-19 (T-ASOC S1: `chart_family`); 2026-11-20 |
 
 ### BR-COA-006: A company's own sub-accounts
 | Field | Value |
 |---|---|
-| Statement | A company may add accounts of its own below an active grouping account of the chart. The new code is the parent's code followed by the digits of the next level (code lengths 1, 2, 3, 5, 7, 9), and it is neither the code of an account nor the beginning of one. An account at level 6 receives postings and one at levels 2 to 5 groups other accounts. It is marked as the company's own; the official accounts themselves are never changed. A posting sub-account may be created with its control settings (BR-COA-004: the three "Exigir" flags) and its default dimensions (BR-DIM-002), saved with the account in one transaction (V338, C-COA2). |
+| Statement | A company may add accounts of its own below an active grouping account of the chart. The new code is the parent's code followed by the digits of the next level (code lengths 1, 2, 3, 5, 7, 9), and it is neither the code of an account nor the beginning of one. An account at level 6 receives postings and one at levels 2 to 5 groups other accounts. It is marked as the company's own; the official accounts themselves are never changed. A posting sub-account may be created with its control settings (BR-COA-004: the three "Exigir" flags) and its default dimensions (BR-DIM-002), saved with the account in one transaction (V338, C-COA2). In an `OWN` company (BR-COA-001) the next level is the same, but the parent is a grouping account of up to 7 digits and the new account may be GROUPING or POSTING at any level 2 to 6 below it (ASOC338 L20911); it inherits its parent's `chart_family` and `result_section`. A `V41` company is unchanged. |
 | Source | Prototype `createAccount41` L11728-11733; V338 `createAccount41` ASTRA338 L20968-21150 (the header button always enabled, the parent picker L20972-20973, the settings L21031-21037; V338 build list T-FIN F3, 2026-12-19) (next level L11729-11731; "Sólo se crean cuentas de movimiento en el nivel 6." and the note "Esta cuenta se añadirá como extensión local y no modificará el catálogo recibido del cliente." L11732; mark `fuente: 'ASTRA-USUARIO-V41'` L11732). User decision 2026-11-20 (roadmap increment 0): posting accounts only at level 6, grouping accounts at levels 2 to 5, a mark that tells an official account from the company's own. The active parent and the prefix condition are this design's (UseCase-COA.md, "Prototype parity") |
 | Status | Draft |
-| Enforced by | UC-COA-005 (E1 to E4, from the card and from the chart's header; A4 and E9 to E11 for the settings); the database (migration `V20261120130000`: `account_company_role_ck`, trigger `account_company_guard_tg`, and INSERT granted without `origin`; migration `V20261219030000`: INSERT granted on the six settings columns) |
-| Related / Conflicts | BR-COA-001 (refines it: the chart is the official catalogue plus the company's own accounts), BR-COA-005 (the family follows from the code, so a sub-account is in its parent's family), BR-JRN-003 (postings go to posting accounts) |
-| Last reviewed | 2026-12-19 (V338 F3: the header path and the settings at creation); 2026-11-20 |
+| Enforced by | UC-COA-005 (E1 to E4, from the card and from the chart's header; A4 and E9 to E11 for the settings); the database (migration `V20261120130000`: `account_company_role_ck`, trigger `account_company_guard_tg`, and INSERT granted without `origin`; migration `V20261219030000`: INSERT granted on the six settings columns; migration `V20261219040000__coa_own_chart`: the guard restated, `account_chart_family_result_ck`, the role at any level 2 to 6 of an `OWN` company) |
+| Related / Conflicts | BR-COA-001 (refines it: the chart is the official catalogue plus the company's own accounts), BR-COA-005 (the family follows from the code, so a sub-account is in its parent's family), BR-JRN-003 (postings go to posting accounts). Revised 2026-12-19 (V338:Q8, T-ASOC S1, on top of T-FIN F3's revision when it merges): the `OWN` scheme |
+| Last reviewed | 2026-12-19 (T-ASOC S1: the `OWN` scheme; V338 F3: the header path and the settings at creation); 2026-11-20 |
 
 ### BR-COA-007: System accounts
 | Field | Value |

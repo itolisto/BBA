@@ -67,9 +67,9 @@ class AccountDatabaseTest : AbstractApiTest() {
 
         // The role follows the level.
         val groupAtSix = attempt("111010109", "1110101", "GROUP")
-        assertTrue(groupAtSix?.contains("account_company_role_ck") == true, groupAtSix)
+        assertTrue(groupAtSix?.contains("posts at level 6 only") == true, groupAtSix)
         val postingAtFive = attempt("1110109", "11101", "POSTING")
-        assertTrue(postingAtFive?.contains("account_company_role_ck") == true, postingAtFive)
+        assertTrue(postingAtFive?.contains("posts at level 6 only") == true, postingAtFive)
         // The parent is an active grouping account whose code the new one extends by exactly one level.
         listOf(
             attempt("111020109", "1110101", "POSTING"),

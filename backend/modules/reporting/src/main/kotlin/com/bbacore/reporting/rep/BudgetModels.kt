@@ -1,5 +1,6 @@
 package com.bbacore.reporting.rep
 
+import com.bbacore.reporting.fin.ChartClassification
 import com.bbacore.reporting.fin.IncomeSection
 import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Schema
@@ -61,7 +62,7 @@ internal fun budgetCreditSide(code: String): Boolean =
 
 /** The family of an account by its code (BR-COA-005): `ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `COST` or `EXPENSE`. */
 internal fun budgetFamily(code: String): String =
-    when (code.first()) {
+    ChartClassification.family(code) ?: when (code.first()) {
         '1' -> "ASSET"
         '2' -> "LIABILITY"
         '3' -> "EQUITY"

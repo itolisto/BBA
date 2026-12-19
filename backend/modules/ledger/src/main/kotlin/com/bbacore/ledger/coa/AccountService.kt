@@ -53,6 +53,8 @@ internal data class CreateAccountCommand(
     val parentId: UUID,
     val code: String,
     val name: String,
+    /** Named only in an `OWN` company (BR-COA-006, V338:Q8): null otherwise, when the level decides. */
+    val role: AccountRole? = null,
     val settings: CreationSettings = CreationSettings(),
     /** True when the body named any of the six settings, whatever its value: it needs `account.update` (E9). */
     val settingsSent: Boolean = false,
@@ -67,6 +69,10 @@ internal class AccountService(
     private val clock: Clock,
     private val inactivationHolds: ObjectProvider<AccountInactivationHolds>,
 ) {
+    /** BR-COA-001: whether the company's chart is its own (`OWN`), which lets UC-COA-005 name the new account's role. */
+    @Transactional(readOnly = true)
+    fun ownChart(): Boolean = accounts.ownChart()
+
     /** UC-COA-001: always the six families, in digit order unless reversed; a family with no accounts counts zero. */
     @Transactional(readOnly = true)
     fun families(request: ListRequest): ListResponse<AccountFamilyResponse> {
@@ -170,7 +176,23 @@ internal class AccountService(
         accounts.firstCodeFrom(command.code)?.let { throw codeInUse(it) }
 
         // Step 8: the account and its audit event in one transaction. Two creations of one code at once: the unique index decides.
-        val role = if (length == POSTING_LENGTH) AccountRole.POSTING else AccountRole.GROUP
+        val own = accounts.ownChart()
+        val role =
+            if (own) {
+                // BR-COA-006, an `OWN` company: the role is the caller's choice; a grouping account at the last level has no next one.
+                val chosen = checkNotNull(command.role) { "an own chart's creation names its role" }
+                if (chosen == AccountRole.GROUP && length == POSTING_LENGTH) {
+                    throw ApiException(
+                        GenericErrorCode.VALIDATION_FAILED,
+                        fieldErrors = listOf(FieldError("role", FieldErrorCode.INVALID_FORMAT)),
+                    )
+                }
+                chosen
+            } else if (length == POSTING_LENGTH) {
+                AccountRole.POSTING
+            } else {
+                AccountRole.GROUP
+            }
         // A4: the settings of a posting account (E10), each default an active value of its kind (E5, E11; BR-DIM-002).
         if (command.settingsSent && role != AccountRole.POSTING) throw ApiException(CoaErrorCode.COA_ACCOUNT_NOT_POSTING)
         val settings = command.settings

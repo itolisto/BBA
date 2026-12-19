@@ -194,6 +194,14 @@ internal class AccountRepository(
             .query(UUID::class.java)
             .single()
 
+    /** Whether the company's chart scheme is `OWN` (BR-COA-001, `ledger_chart_setting`); no row means `V41`. */
+    fun ownChart(): Boolean =
+        jdbc
+            .sql("SELECT EXISTS (SELECT 1 FROM ledger_chart_setting WHERE tenant_id = :tenantId AND chart_scheme = 'OWN')")
+            .param("tenantId", TenantContext.require())
+            .query(Boolean::class.java)
+            .single()
+
     /**
      * UC-COA-008, UC-COA-009: the account locked `FOR NO KEY UPDATE`, which conflicts with the `FOR SHARE` every posting takes on the
      * accounts of its lines. False when no account of the tenant has [id].

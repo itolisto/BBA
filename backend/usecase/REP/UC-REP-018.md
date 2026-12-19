@@ -84,5 +84,6 @@ Beyond the common error flows of `UseCase-FIN.md`:
 | TC-REP-018-06 | Which columns | An active line without lines; an inactive line with lines in the range; an inactive one without | `GET` | `200` | The active one at zero, the inactive with lines (`active` false), not the inactive without; "Sin línea asignada" last | api |
 | TC-REP-018-07 | CSV | Lines this year | `Accept: text/csv`, with and without `accounts=true` | The header, the 13 rows and the accounts | Byte order mark; one `report.export` with the period | api |
 | TC-REP-018-08 | Parameters, permission and tenant isolation | Tenants A and B; a user without `report.read` | `accounts=yes`; `month=13`; as a reader of B; as the user | `400 QUERY_PARAM_INVALID` (`accounts`, `month`); B's lines only; `403 AUTH_FORBIDDEN` | A's business lines never appear | api |
+| TC-REP-018-30 | An own chart (T-ASOC S1, V338:Q14, BR-REP-020) | A company with scheme `OWN`; lines on its sales, cost and expense accounts | `GET`, with `accounts=true` | `200` | Each account is put in the row its own section maps to (gross sales to "other sales", cost of sales to "other costs"); the total equals the income statement's | api (`OwnChartStatementsApiTest`) |
 
 ---

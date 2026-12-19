@@ -7,6 +7,8 @@ import com.bbacore.platform.api.export.Csv
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.reporting.fin.ChartClassification
+import com.bbacore.reporting.fin.IncomeSection
 import com.bbacore.reporting.fin.RepPermissions
 import com.bbacore.reporting.fin.StatementService
 import io.swagger.v3.oas.annotations.Hidden
@@ -220,6 +222,26 @@ internal class ResultsByDimensionService(
              * financial prefixes, whose credit less debit is FINANCIAL_INCOME - FINANCIAL_EXPENSES.
              */
             fun of(
+                code: String,
+                debit: Long,
+                credit: Long,
+            ): Sections = ChartClassification.section(code)?.let { bySection(it, debit, credit) } ?: byCode(code, debit, credit)
+
+            /** The sections of an account that names its own (an own chart, V338:Q14); the same cut as the income statement's. */
+            private fun bySection(
+                section: IncomeSection,
+                debit: Long,
+                credit: Long,
+            ): Sections =
+                when (section) {
+                    IncomeSection.GROSS_SALES, IncomeSection.SALES_DISCOUNTS -> Sections(netSales = credit - debit, income = credit - debit)
+                    IncomeSection.OTHER_INCOME -> Sections(income = credit - debit)
+                    IncomeSection.COST_OF_SALES -> Sections(cost = debit - credit)
+                    IncomeSection.FINANCIAL_INCOME, IncomeSection.FINANCIAL_EXPENSES -> Sections(financial = credit - debit)
+                    IncomeSection.OPERATING_EXPENSES -> Sections(expenses = debit - credit)
+                }
+
+            private fun byCode(
                 code: String,
                 debit: Long,
                 credit: Long,

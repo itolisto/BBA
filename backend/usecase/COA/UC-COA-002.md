@@ -15,6 +15,8 @@
 
 **Rules:** BR-COA-001, BR-COA-005, BR-APR-005
 
+**Revised 2026-12-19 (V338:Q8, V338:Q14, T-ASOC S1; ADR-0030):** the `family` filter and the `family` of each item read the account's own `chart_family` when it names one (BR-COA-005); the codes, levels and order are as before. In an `OWN` company the tree has posting accounts at levels 2 to 5.
+
 **Prototype:** `renderList41` L11534, `inDrawer42` L11478, level map `LV41` L11375, initial state `ST41` L11383. Deliberate differences: the balance on a row is on its family's side, as the prototype's (`sumAccount41` L11467), and only for a user with `report.read`; the search also ignores accents (the prototype only lower-cases); the "Auto" tag depends on the three "exigir" settings only, because per-account default dimensions are not in this slice.
 
 #### Main Success Scenario (Basic Flow)

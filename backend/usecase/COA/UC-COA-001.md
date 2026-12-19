@@ -15,6 +15,8 @@
 
 **Rules:** BR-COA-005, BR-APR-005
 
+**Revised 2026-12-19 (V338:Q8, V338:Q14, T-ASOC S1; ADR-0030):** the family counted is the account's `family`, which is its own `chart_family` when it names one (a company in the `OWN` chart scheme, BR-COA-005) and the first digit's otherwise; the counts of a `V41` company do not move.
+
 **Prototype:** `renderSide41` L11520 ("N cuentas · M movimiento(s)"), `ROOT_PREFIX42` L11476. Deliberate differences: the counts are shown (V52 hides them with CSS, L12544); the header figures are computed (the prototype hard-codes "364 / 113 / 251"); the chart needs a permission (the prototype checks none).
 
 #### Main Success Scenario (Basic Flow)
