@@ -187,6 +187,25 @@ internal class SessionStore(
             .optional()
             .orElse(null)
 
+    /**
+     * The companies of the person behind [userId], as the chooser lists them (BR-AUTH-014): the platform function of ADR-0004's
+     * exception, for the session's own person only.
+     */
+    fun listCompanies(userId: UUID): List<TenantView> =
+        jdbc
+            .sql(
+                """
+                SELECT m.tenant_id, m.tenant_name
+                FROM app_user u
+                CROSS JOIN LATERAL auth_list_memberships(u.identity_id) m
+                WHERE u.tenant_id = :tenantId AND u.id = :id
+                ORDER BY m.tenant_name, m.tenant_id
+                """.trimIndent(),
+            ).param("tenantId", TenantContext.require())
+            .param("id", userId)
+            .query { row, _ -> TenantView(row.getObject("tenant_id", UUID::class.java), row.getString("tenant_name")) }
+            .list()
+
     /** The user with the company and the profile, or null when the user is not active. */
     fun findActiveUser(userId: UUID): UserRow? =
         jdbc

@@ -20992,6 +20992,12 @@
       },
       "MeResponse" : {
         "properties" : {
+          "companies" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TenantView"
+            },
+            "type" : "array"
+          },
           "permissions" : {
             "items" : {
               "type" : "string"
@@ -21015,7 +21021,7 @@
             "$ref" : "#/components/schemas/UserView"
           }
         },
-        "required" : [ "permissions", "session", "tenant", "user" ],
+        "required" : [ "companies", "permissions", "session", "tenant", "user" ],
         "type" : "object"
       },
       "MemberListResponse" : {
@@ -36844,6 +36850,19 @@
         "required" : [ "charges", "credits" ],
         "type" : "object"
       },
+      "SwitchRequest" : {
+        "properties" : {
+          "password" : {
+            "type" : "string"
+          },
+          "tenantId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "password", "tenantId" ],
+        "type" : "object"
+      },
       "SystemAccountRef" : {
         "properties" : {
           "code" : {
@@ -39669,6 +39688,35 @@
           }
         },
         "summary" : "UC-AUTH-003: Sign out",
+        "tags" : [ "AUTH" ]
+      }
+    },
+    "/api/v1/auth/switch" : {
+      "post" : {
+        "operationId" : "switchCompany",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SwitchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SignInResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AUTH-020: Switch to another company of mine",
         "tags" : [ "AUTH" ]
       }
     },

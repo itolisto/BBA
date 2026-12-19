@@ -47,6 +47,7 @@ FROM (VALUES
   ('tesoreria3@example.test'),
   ('contador3@example.test'),
   ('auditor3@example.test'),
+  ('direccion@example.test'),
   ('cajero4@example.test'),
   ('supervisor4@example.test'),
   ('precios4@example.test'),
@@ -67,6 +68,8 @@ ON CONFLICT (email) DO NOTHING;
 --   cajero and cajero2 (one per company, increment 7d) sell and collect cash at the counter through their own cash sessions
 --   (UC-POS, profile CAJERO).
 --   inactivo@example.test is inactive: sign-in refuses it like a wrong password (BR-AUTH-004).
+--   direccion@example.test is ADMIN in the first company and in the Asociación Solidarista (V338's `bba` moving between ASTRA and the
+--   Asociación, T-UI U2, UC-AUTH-020): the person who shows "Cambiar empresa"; sign-in asks which company, then the switch asks the password again.
 --   admin3, contador3 and auditor3 are the Asociación Solidarista's (slice 23a): its own people, so no demo user of the
 --   first two companies is asked to choose a company at sign-in.
 --   operaciones3, gerencia3, junta3, presidencia3, vicepresidencia3, tesoreriajd3 and tesoreria3 are the association's member-services
@@ -117,6 +120,8 @@ INSERT INTO seed_user (tenant_id, email, name, profile_code, active) VALUES
   ('0193a5c2-7d10-7001-8a00-000000000003', 'vicepresidencia3@example.test', 'Vicepresidencia Asociación', 'ASO_VICEPRESIDENCIA', true),
   ('0193a5c2-7d10-7001-8a00-000000000003', 'tesoreriajd3@example.test', 'Tesorería de Junta Asociación', 'ASO_TESORERIA_JD', true),
   ('0193a5c2-7d10-7001-8a00-000000000003', 'tesoreria3@example.test', 'Tesorería Asociación', 'TESORERIA', true),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'direccion@example.test', 'Dirección Demo',      'ADMIN',    true),
+  ('0193a5c2-7d10-7001-8a00-000000000003', 'direccion@example.test', 'Dirección Demo',      'ADMIN',    true),
   ('0193a5c2-7d10-7001-8a00-000000000004', 'cajero4@example.test',   'Cajera Práctica',     'CAJERO',   true),
   ('0193a5c2-7d10-7001-8a00-000000000004', 'supervisor4@example.test', 'Supervisor Práctica', 'SUPERVISOR_TIENDA', true),
   ('0193a5c2-7d10-7001-8a00-000000000004', 'precios4@example.test',  'Precios Práctica',    'FIN_GER',  true),

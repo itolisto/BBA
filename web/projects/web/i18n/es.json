@@ -84,6 +84,7 @@
       "noProfile": "Sin perfil",
       "openMenu": "Abrir el menú",
       "changePassword": "Cambiar contraseña",
+      "changeCompany": "Cambiar empresa",
       "signOut": "Cerrar sesión",
       "version": "Versión {{version}}",
       "signOutConfirm": {
@@ -150,6 +151,14 @@
       "password": "Nueva contraseña",
       "submit": "Guardar contraseña",
       "title": "Elija una nueva contraseña"
+    },
+    "changeCompany": {
+      "title": "Cambiar empresa",
+      "session": "Sesión de {{name}}",
+      "intro": "Escriba su contraseña otra vez y elija la empresa a la que quiere pasar. Su sesión actual se cerrará.",
+      "password": "Contraseña",
+      "cancel": "Cancelar",
+      "unavailable": "Ya no tiene acceso a esa empresa. La lista se actualizó."
     },
     "changePassword": {
       "cancel": "Cancelar",

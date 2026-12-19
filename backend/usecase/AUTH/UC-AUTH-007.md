@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** The user exists with status `PENDING`, the chosen profile, `version` 1 and `createdBy` the caller. A link of kind `INVITE` exists for the person and this company, valid 72 hours (BR-AUTH-007); only its hash is stored. One email is queued for the address, in the same transaction. An `audit_event` `user.invite` holds the name, the email and the profile, never the link.
 
-**Rules:** BR-AUTH-001, BR-AUTH-004, BR-AUTH-005, BR-AUTH-006, BR-AUTH-007, BR-APR-005
+**Rules:** BR-AUTH-001, BR-AUTH-004, BR-AUTH-014, BR-AUTH-006, BR-AUTH-007, BR-APR-005
 
 **Revised with slice 23b (BR-AUTH-012):** the profile must be active; an inactive one is refused with `AUTH_PROFILE_INACTIVE` (`422`, `params.profileId`) after the profile is found, read `FOR SHARE` so a deactivation in flight waits (TC-AUTH-019-01).
 
@@ -73,7 +73,7 @@ The email belongs to nobody yet.
 
 #### Alternative Flows
 
-**A1: The email belongs to a person already** (at Step 6) (BR-AUTH-004, BR-AUTH-005)
+**A1: The email belongs to a person already** (at Step 6) (BR-AUTH-004, BR-AUTH-014)
 
 | Step | Actor/System | Action |
 |---|---|---|

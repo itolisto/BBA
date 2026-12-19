@@ -77,6 +77,7 @@ internal class SessionService(
             profile = user.profile,
             permissions = store.effectivePermissions(userId),
             session = SessionView(limits.idleExpiresAt, limits.absoluteExpiresAt),
+            companies = store.listCompanies(userId),
         )
     }
 
@@ -145,20 +146,40 @@ internal class SessionService(
         val now = clock.instant()
         val previous =
             previousAccessToken?.takeIf { it.isNotBlank() }?.let { tokens.verifyAccess(it, now, allowExpired = true) } ?: return
-        if (previous.sessionId == newSessionId) return
-        tenantTransaction.execute(previous.tenantId) {
-            if (store.revoke(previous.sessionId, RevocationReason.REPLACED, now)) {
-                audit.write(
-                    AuditEvent(
-                        AuditActor.User(previous.userId),
-                        "auth.session_revoked",
-                        SESSION_ENTITY,
-                        previous.sessionId,
-                        after = mapOf("reason" to RevocationReason.REPLACED.name),
-                    ),
-                )
-            }
-        }
+        replaceSession(previous.tenantId, previous.userId, previous.sessionId, newSessionId)
+    }
+
+    /** The revocation of [replace], for a caller that already knows the session (UC-AUTH-020, step 8). */
+    fun replaceSession(
+        tenantId: UUID,
+        userId: UUID,
+        sessionId: UUID,
+        newSessionId: UUID,
+    ) {
+        if (sessionId == newSessionId) return
+        tenantTransaction.execute(tenantId) { replaced(userId, sessionId) }
+    }
+
+    /**
+     * Revokes [sessionId] (reason `REPLACED`) and writes `auth.session_revoked`, in the transaction the caller holds, bound to the
+     * session's company. False when the session was not live any more (revoked meanwhile): nothing was changed. The event holds the
+     * reason and nothing of the session that replaces it, so the company left learns nothing of the one entered (BR-AUTH-014).
+     */
+    fun replaced(
+        userId: UUID,
+        sessionId: UUID,
+    ): Boolean {
+        if (!store.revoke(sessionId, RevocationReason.REPLACED, clock.instant())) return false
+        audit.write(
+            AuditEvent(
+                AuditActor.User(userId),
+                "auth.session_revoked",
+                SESSION_ENTITY,
+                sessionId,
+                after = mapOf("reason" to RevocationReason.REPLACED.name),
+            ),
+        )
+        return true
     }
 
     private fun revokeForReuse(

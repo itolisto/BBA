@@ -564,7 +564,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Renta imponible | `taxableIncome` | Base on which ISR is computed |
 | Remedición de saldos en moneda extranjera | `fxRemeasurement` | Restating foreign-currency balances at the reference rate |
 | Persona (identidad de acceso) | `identity` | Whoever holds an email and a password; one per email across the platform (BR-AUTH-001); table `auth_identity` |
-| Usuario | `user` | A person inside one company: profile and active flag; a person can be a user of several companies (BR-AUTH-005); table `app_user` |
+| Usuario | `user` | A person inside one company: profile and active flag; a person can be a user of several companies (BR-AUTH-014); table `app_user` |
 | Invitación | `invitation` | How a person becomes a user of a company: an email with a link (BR-AUTH-007). Accepting it is `accept`; the user is "Pendiente" (`PENDING`) until then (UC-AUTH-007, UC-AUTH-010) |
 | Enlace (de invitación o de restablecimiento) | `link`; table `auth_link_token`, kinds `INVITE`, `RESET` | Carries a one-time token; only its hash is stored (ADR-0014, BR-AUTH-007) |
 | Restablecer la contraseña | `passwordReset` | By a link the person asks for (UC-AUTH-011, UC-AUTH-012); "cambiar la contraseña" while signed in is `passwordChange` (UC-AUTH-013) |

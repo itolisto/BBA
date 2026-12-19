@@ -104,7 +104,7 @@ The codes of the fixed assets (slice 19a, the user's approved 19 list, 2026-12-0
 | `AUTH_LAST_USER_ADMIN` | 422 | The change would leave the company with no active, accepted user whose profile grants `user.update` | none | BR-AUTH-009 | UC-AUTH-008 |
 | `AUTH_LINK_INVALID` | 400 | The link of an invitation or a reset does not work: unknown, of the other kind, used, replaced, expired, or its user deactivated or already accepted; never says which | none | BR-AUTH-007 | UC-AUTH-010, UC-AUTH-012 |
 | `AUTH_OWN_USER_CHANGE` | 422 | A user tried to change their own profile or active flag | `field` | BR-AUTH-009 | UC-AUTH-008 |
-| `AUTH_PASSWORD_INCORRECT` | 422 | The current password typed outside sign-in is wrong (counted against the address's password-check limit) | none | BR-AUTH-008 | UC-AUTH-010, UC-AUTH-013 |
+| `AUTH_PASSWORD_INCORRECT` | 422 | The current password typed outside sign-in is wrong (counted against the address's password-check limit) | none | BR-AUTH-008 | UC-AUTH-010, UC-AUTH-013, UC-AUTH-020 |
 | `AUTH_PASSWORD_REUSED` | 422 | The new password is one of the person's last passwords | `history` (how many are kept) | BR-AUTH-002 | UC-AUTH-012, UC-AUTH-013 |
 | `AUTH_PERMISSION_NEEDS` | 422 | A code the profile would hold lacks the code it needs, or a code another still needs would be removed | `code`, `needs` | BR-AUTH-012 | UC-AUTH-017 |
 | `AUTH_PERMISSION_NOT_HELD` | 403 | The editor grants a code they do not hold (a copy copies it, an edit adds it) | `code` | BR-AUTH-013 | UC-AUTH-016, UC-AUTH-017 |

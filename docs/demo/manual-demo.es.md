@@ -41,7 +41,8 @@ Use **`admin@example.test`** para cualquier recorrido de un solo usuario: tiene 
 | Supervisora de tienda | `supervisor@` | `SUPERVISOR_TIENDA` | Cofirma un precio o un descuento en la pantalla del vendedor; revisa el cierre de un cajero; anula o corrige el depósito de otra persona (slice 15b) |
 | Cajero | `cajero@` | `CAJERO` | Abre sesiones de caja, hace depósitos desde ellas y las cierra; vende en mostrador; cobra en efectivo |
 | Auditor | `auditor@` | `AUDITOR` | Solo lectura en todo, más la bitácora de auditoría (sin exportar), los planes de aprobación y los cambios de precio |
-| Una persona, dos empresas | `externo@` | `AUDITOR` en Empresa Demo, `ADMIN` en Otra Empresa Demo | Muestra el selector de empresa al ingresar |
+| Una persona, dos empresas | `externo@` | `AUDITOR` en Empresa Demo, `ADMIN` en Otra Empresa Demo | Muestra el selector de empresa al ingresar y «Cambiar empresa» en el menú (pide la contraseña otra vez) |
+| Una persona, Empresa Demo y la Asociación | `direccion@` | `ADMIN` en las dos | El cambio de empresa de la demostración (UC-AUTH-020) |
 | Nadie | `sinperfil@` | ninguno | Muestra lo que ve un usuario sin perfil (menú vacío) |
 
 Empresa: **Empresa Demo, S.A.** (todos los anteriores excepto `admin2@` y los usuarios `…2`, que pertenecen a **Otra Empresa Demo, S.A.** y demuestran que una empresa nunca ve los datos de la otra).

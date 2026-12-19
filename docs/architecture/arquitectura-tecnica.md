@@ -2,7 +2,7 @@
 
 **Destinatario:** Dirección de Tecnología (CTO) y equipos de Arquitectura, Seguridad e Infraestructura
 **Objeto:** Descripción de la tecnología, arquitectura, hospedaje, seguridad, escalabilidad y tolerancia a fallos de la plataforma BBA CORE
-**Versión:** 1.46 · **Fecha:** 15 de diciembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
+**Versión:** 1.47 · **Fecha:** 19 de diciembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
 
 ---
 
@@ -187,7 +187,7 @@ Cada cliente de la plataforma es un **inquilino**, con una única entidad legal 
 
 - **Identificador de inquilino en cada fila:** toda tabla con datos de un cliente incluye `tenant_id` obligatorio; las restricciones de unicidad y las claves foráneas entre filas lo incluyen.
 - **Seguridad a nivel de fila (RLS) en PostgreSQL:** activada y forzada en cada tabla con datos de un cliente. La política compara el inquilino de la fila con el de la transacción en curso, que Spring Boot fija al iniciarla. La aplicación se conecta con un rol que no es propietario de las tablas ni puede omitir RLS; las migraciones usan un rol distinto.
-- **Inquilino derivado del token:** nunca de cuerpo, ruta o cabecera controlados por el cliente. Única excepción: al iniciar sesión, una persona con usuarios en varias empresas indica a cuál entra, y el valor solo se acepta si es usuario activo de esa empresa.
+- **Inquilino derivado del token:** nunca de cuerpo, ruta o cabecera controlados por el cliente. Dos excepciones: al iniciar sesión, y al cambiar de empresa dentro de la sesión (desde T-UI U2, volviendo a escribir la contraseña), una persona con usuarios en varias empresas indica a cuál entra, y el valor solo se acepta si es usuario activo de esa empresa; la lista de sus empresas se lee, solo para la persona de la sesión, de los datos de plataforma, y el inquilino de cada petición posterior sigue saliendo únicamente del token nuevo.
 - **Datos de identificación a nivel de plataforma:** lo que se necesita antes de conocer el inquilino (el correo y el *hash* de la contraseña de cada persona, sus contraseñas anteriores, los enlaces de invitación y de restablecimiento, la lista de empresas a las que pertenece y el contador de intentos fallidos de cada dirección) queda, por diseño, fuera de RLS. La aplicación no tiene permisos sobre esas tablas: las consulta únicamente mediante funciones de base de datos acotadas a un correo, a una persona o a un enlace.
 - **Cambios de una persona en todas sus empresas:** fijar una contraseña termina las sesiones de la persona en cada una de sus empresas. Esa operación es la única que recorre varios inquilinos en una sola transacción: fija cada inquilino por turno, de modo que RLS sigue verificando cada fila, y las empresas recorridas son las de la persona, nunca un valor de la petición.
 - **Claves con inquilino:** las claves de caché (Redis), de objetos (S3), los mensajes de cola y la bitácora de auditoría incluyen el inquilino.

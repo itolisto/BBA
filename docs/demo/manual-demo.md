@@ -39,7 +39,8 @@ Use **`admin@example.test`** for any single-user tour: it holds every permission
 | Store supervisor | `supervisor@` | `SUPERVISOR_TIENDA` | Co-signs a price or a discount at the seller's screen; reviews a cashier's close; voids or corrects another person's deposit (slice 15b) |
 | Cashier | `cajero@` | `CAJERO` | Opens, deposits from and closes cash sessions; sells at the counter; collects cash |
 | Auditor | `auditor@` | `AUDITOR` | Read-only everywhere, plus the audit log (no export), the approval plans and the price changes |
-| One person, two companies | `externo@` | `AUDITOR` in Empresa Demo, `ADMIN` in Otra Empresa Demo | Shows the company picker at sign-in |
+| One person, two companies | `externo@` | `AUDITOR` in Empresa Demo, `ADMIN` in Otra Empresa Demo | Shows the company picker at sign-in and "Cambiar empresa" in the menu (asks for the password again) |
+| One person, Empresa Demo and the Asociación | `direccion@` | `ADMIN` in both | The demo's company switch (UC-AUTH-020) |
 | Nobody | `sinperfil@` | none | Shows what a user without a profile sees (empty menu) |
 
 Company: **Empresa Demo, S.A.** (all of the above except `admin2@` and the `…2` users, who belong to **Otra Empresa Demo, S.A.** and prove that one company never sees the other's data).

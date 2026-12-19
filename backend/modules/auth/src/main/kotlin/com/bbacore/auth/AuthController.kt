@@ -35,6 +35,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 @Tag(name = "AUTH")
 internal class AuthController(
     private val signIn: SignInService,
+    private val switch: SwitchService,
     private val sessions: SessionService,
     private val cookies: CookiePolicy,
 ) {
@@ -60,6 +61,25 @@ internal class AuthController(
             }
             is SignInResult.TenantSelectionRequired -> SignInResponse(SignInStatus.TENANT_SELECTION_REQUIRED, null, result.tenants)
         }
+    }
+
+    @AuthenticatedOnly
+    @PostMapping("/auth/switch")
+    @Operation(operationId = "switchCompany", summary = "UC-AUTH-020: Switch to another company of mine")
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = SwitchRequest::class))])
+    fun switchCompany(
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+        response: HttpServletResponse,
+    ): SignInResponse {
+        val fields = JsonBody.of(body, "tenantId", "password")
+        val tenantId = fields.uuid("tenantId")
+        val password = fields.string("password", required = true, maxLength = AuthPolicy.PASSWORD_MAX_LENGTH)
+        fields.validate()
+
+        val result = switch.switchCompany(session, tenantId!!, password!!)
+        setSessionCookies(response, result.tokens)
+        return SignInResponse(SignInStatus.SIGNED_IN, result.me, null)
     }
 
     @PublicEndpoint

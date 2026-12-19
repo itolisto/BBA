@@ -2,7 +2,7 @@
 
 **Goal:** The administrator renames a user, changes their profile, or deactivates or reactivates them.
 
-**Description:** Changes the name, the profile or the active flag of one user of the company. A deactivated user cannot sign in to this company and their sessions in it end at once; their other companies are untouched (BR-AUTH-005). Nobody changes their own profile or deactivates themselves, and no change may leave the company without a user who can manage users (BR-AUTH-009). The email is not editable: it identifies the person (BR-AUTH-001).
+**Description:** Changes the name, the profile or the active flag of one user of the company. A deactivated user cannot sign in to this company and their sessions in it end at once; their other companies are untouched (BR-AUTH-014). Nobody changes their own profile or deactivates themselves, and no change may leave the company without a user who can manage users (BR-AUTH-009). The email is not editable: it identifies the person (BR-AUTH-001).
 
 | Field | Value |
 |---|---|

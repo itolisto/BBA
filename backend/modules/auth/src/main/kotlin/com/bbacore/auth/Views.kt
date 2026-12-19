@@ -12,6 +12,8 @@ internal data class MeResponse(
     /** Effective permission codes, sorted. They only drive what the web shows; every endpoint decides for itself. */
     val permissions: List<String>,
     val session: SessionView,
+    /** The companies where the person is an active user, the current one included, by name then id (BR-AUTH-014). */
+    val companies: List<TenantView>,
 )
 
 internal data class UserView(
@@ -51,4 +53,12 @@ internal data class SignInRequest(
     val password: String,
     /** Only for a person with several companies: the one to enter (BR-AUTH-005). */
     val tenantId: UUID?,
+)
+
+/** The body of `POST /auth/switch`, for the OpenAPI document (UC-AUTH-020). The controller reads the JSON itself (`JsonBody`). */
+internal data class SwitchRequest(
+    /** Another company where the person is an active user (BR-AUTH-014). */
+    val tenantId: UUID,
+    /** The person's password, typed again (V338:Q12; BR-AUTH-008). */
+    val password: String,
 )
