@@ -88,6 +88,7 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 | `#testlogin` and the cashier's demo button sign in with no password (L5474, L10997) | none | deliberate: never ported |
 | A missing or unknown profile falls back to `ADMIN` (L6800); `ADMIN` holds `*` | UC-AUTH-004 | deliberate: no profile means no permission (BR-APR-006); `ADMIN` lists its codes |
 | The menu shows every link to every profile (`buildMenu22` L6383); V270 (L14424) gates the payroll and pricing entries by profile name | UC-AUTH-004 | deliberate: only what the user's permission codes may open, never by profile name (BR-APR-005; ADR-0028) |
+| V338's `buildMenu22` (ASTRA338 L14561) gates by profile through `NominaGT.allow` and `visibleRoles` (ASTRA338 L36149, L36505); its Nóminas has ten entries, the first opening a second panel, and the association's company a 17th group | UC-AUTH-004 | same menu, gated by permission codes, never by profile name (BR-APR-005; ADR-0028 amendment 1) |
 | The rail shows the user's and the profile's names and "Cerrar sesión" (L546-549) | the shell | same; deliberate: sign-out asks first |
 | No session limit; a reload signs out | UC-AUTH-002 | deliberate: cookies, a 15-minute token renewed, 4 h idle and 8 h absolute limits (ADR-0006) |
 | The eight profiles and their permissions (L6769-6776) | `PERMISSIONS.md`, seeds | same, with the codes renamed |

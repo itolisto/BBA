@@ -63,6 +63,7 @@ The original base block: palette (navy ink, warm paper, gold, debit/credit blues
 | `.a43-node`, `.coa22-row` tree | Replaced | `bba-tree-table` |
 | Per-screen filter rows | Replaced | `bba-filters-bar` |
 | Three sidebar generations | Replaced | `bba-sidenav` |
+| `#bbaPayrollSubmenu` (V338's second-level panel, ASTRA338 L22494-22760, CSS L31074-31102) | Adopted (ADR-0028 amendment 1) | `bba-sidenav`'s second panel for a submenu entry: V338's width, surface, entries and keys; ours: the 648 px content shift (dead CSS in V338) and the covering mode (under 238 px, never reached from md) are not built, a drill-in level below md, 45 px entries, `splash-accent` edge, dark values of the first panel |
 | `#bbaSubmenu` (V270's side panel, `astra-v63-menu-script`, `bba-menu-columnas`) | Adopted (ADR-0028) | `bba-sidenav`'s panel: V270's width, header, entry height, hover and keys; ours: over the page on every screen (no shift, no work mode), a drill-in below md, the current-group mark, dark values, Arial 700 titles, `focus-ring-on-dark` |
 | `.rail-pie` | Replaced | `bba-topbar` |
 | 9 tab implementations | Replaced | `bba-tabs` |
