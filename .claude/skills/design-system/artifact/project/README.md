@@ -47,7 +47,8 @@ Status: since ADR-0020 (2026-12-07) the light values are measured on the rendere
 | `success`, `danger`, `warning`, `info` (+ `-bg` tint) | Status text/icons/borders, and their tinted backgrounds. `on-solid` is the text on a filled status colour |
 | `focus-ring`, `focus-ring-on-dark` | The one focus indicator (light surfaces; navigation) |
 | `nav-bg`, `nav-bg-end` | The rail's background: a vertical gradient from `nav-bg` to `nav-bg-end` |
-| `nav-text`, `nav-text-muted`, `nav-hover-bg` | Rail links, group labels and chevrons, the hovered or open group |
+| `nav-text`, `nav-text-muted`, `nav-hover-bg`, `nav-head-open-bg` | Rail links, group labels and chevrons, the hovered group, the open group (ADR-0028) |
+| `nav-panel-bg`, `nav-panel-head-bg`, `nav-panel-hover-bg`, `nav-panel-heading`, `nav-panel-border`, `nav-panel-divider` | The side panel (ADR-0028): its surface, its header band, an entry on hover and the current one, the search and budget headings, and its decorative edge and hairline. Darker than the rail in dark mode so the panel reads as a layer |
 | `nav-active-bg`, `nav-active-bg-end`, `nav-active-text` | The active link: a horizontal gradient and its text |
 | `table-head-bg`, `table-head-text` | The header row of a data table (navy, white text) |
 | `hero-start`, `hero-mid`, `hero-end`, `on-hero` | The home page's hero gradient (the three stops) and the text on it; the only hero |
@@ -104,7 +105,7 @@ Their distance from the colours that keep another meaning (normal-vision ΔE, th
 ### Typography
 
 - One body family, Arial, a system font (user decision 2026-12-07, ADR-0020; Inter, self-hosted, before): `font-family.body`. Monospace (`font-family.mono`) only for account codes, NIT, document numbers and similar identifiers.
-- **Display** (ADR-0024): Open Sans 800, self-hosted as one Latin-subset woff2 (`web/projects/ui/fonts/`, its licence beside it), `font-family.display` with `font-weight.extrabold` and `letter-spacing.display`, **only** for the rail's group titles (`font-size.rail-title`, a fixed 15 px) and the splash's signature (`font-size.splash-signature`, `letter-spacing.splash`). Nothing else uses it; the face has no other weight.
+- **Display** (ADR-0024, amended by ADR-0028): Open Sans 800, self-hosted as one Latin-subset woff2 (`web/projects/ui/fonts/`, its licence beside it), `font-family.display` with `font-weight.extrabold` and `letter-spacing.display`, **only** for the splash's signature (`font-size.splash-signature`, `letter-spacing.splash`). The rail's group titles are Arial 700 at `font-size.rail-title` (a fixed 13 px, ADR-0028 option 6); the side panel uses `font-size.nav-panel-title` (21), `nav-panel-entry` (14) and `nav-heading` (11, uppercase with `letter-spacing.nav-heading`), all Arial. Nothing else uses the display face; the face has no other weight.
 - Eight sizes, no others: caption, small, table (a data table's cells), body (the default, 15 px), subheading, heading, title (the page's `h1`, 27 px), display. Arial has regular and bold only: the weights `medium` (400) and `semibold` (700) exist so features name an intent, and nothing relies on a weight the face lacks; 700 for emphasis. Line heights 1.5 body, 1.3 headings, 1.2 tight (display, KPI values).
 - Use the `bba-text` component (`variant`) or the matching class; features never set font sizes or families.
 - Overline (field group labels, table group headers): caption size, 600, uppercase, `letter-spacing.overline`.
@@ -206,6 +207,9 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --font-size-caption
 --font-size-display
 --font-size-heading
+--font-size-nav-heading
+--font-size-nav-panel-entry
+--font-size-nav-panel-title
 --font-size-rail-title
 --font-size-small
 --font-size-splash-signature
@@ -229,6 +233,7 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --info
 --info-bg
 --letter-spacing-display
+--letter-spacing-nav-heading
 --letter-spacing-overline
 --letter-spacing-splash
 --letter-spacing-title
@@ -249,7 +254,17 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --nav-footer-control
 --nav-footer-hover
 --nav-footer-text
+--nav-head-open-bg
 --nav-hover-bg
+--nav-panel-bg
+--nav-panel-border
+--nav-panel-divider
+--nav-panel-entry-height
+--nav-panel-head-bg
+--nav-panel-head-height
+--nav-panel-heading
+--nav-panel-hover-bg
+--nav-panel-width
 --nav-text
 --nav-text-muted
 --on-accent
@@ -268,9 +283,11 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --radius-lg
 --radius-md
 --radius-nav
+--radius-rail-brand
 --radius-sm
 --radius-ws
 --radius-ws-control
+--rail-brand-height
 --row-height
 --row-height-comfortable
 --shadow-button
@@ -326,6 +343,7 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --z-drawer
 --z-dropdown
 --z-header
+--z-nav-panel
 --z-overlay
 --z-sticky
 --z-toast
@@ -403,14 +421,28 @@ Every pair the system relies on, in both themes. A pair below its minimum fails 
 | `nav-text-muted` | `nav-bg-end` | 4.5 | 7.14 | 8.11 |  |
 | `nav-active-text` | `nav-active-bg` | 4.5 | 10.97 | 10.97 |  |
 | `nav-active-text` | `nav-active-bg-end` | 4.5 | 13.27 | 13.27 |  |
-| `nav-text` | `nav-hover-bg` | 4.5 | 8.36 | 8.36 | sidenav item on hover |
+| `nav-text` | `nav-hover-bg` | 4.5 | 7.31 | 8.36 | sidenav item on hover |
 | `nav-text` | `nav-active-bg` | 4.5 | 6.95 | 6.95 |  |
 | `nav-active-text` | `nav-bg` | 4.5 | 14.55 | 19.18 | company and user name in the sidenav |
 | `accent-light` | `nav-active-bg` | 3.0 | 7.02 | 7.02 | the dot of the active rail link (non-text) |
 | `accent-light` | `nav-bg` | 3.0 | 9.32 | 12.28 | the icon of a rail group's tile (non-text); the tile's own 8% tint was measured at 7.8 to 11.1 |
 | `accent-light` | `nav-bg-end` | 3.0 | 11.11 | 12.63 | the same, at the foot of the rail |
-| `accent-light` | `nav-hover-bg` | 3.0 | 8.44 | 8.44 | the tile's icon on the open group's heading |
-| `nav-text-muted` | `nav-hover-bg` | 4.5 | 5.43 | 5.43 | the chevron and the Próximamente tag if hovered; the company band (8% tint of nav-text) and the search field (10%) were measured at 4.75 to 7.1 |
+| `accent-light` | `nav-hover-bg` | 3.0 | 7.38 | 8.44 | the tile's icon on the open group's heading |
+| `nav-active-text` | `nav-hover-bg` | 4.5 | 11.52 | 13.19 | a rail group's title on hover (ADR-0028) |
+| `nav-active-text` | `nav-head-open-bg` | 4.5 | 8.19 | 10.97 | the open group's title |
+| `nav-active-text` | `nav-panel-bg` | 4.5 | 11.60 | 19.70 | a panel entry |
+| `nav-active-text` | `nav-panel-head-bg` | 4.5 | 12.77 | 20.17 | the panel's title |
+| `nav-active-text` | `nav-panel-hover-bg` | 4.5 | 7.81 | 13.19 | a panel entry on hover and the current one |
+| `nav-text` | `nav-panel-head-bg` | 4.5 | 8.10 | 12.79 | "Menú principal" back button |
+| `nav-text-muted` | `nav-panel-bg` | 4.5 | 4.77 | 8.11 | a Próximamente entry and its tag |
+| `nav-panel-heading` | `nav-panel-bg` | 4.5 | 8.34 | 14.16 | the budget group's headings and the search results' group names |
+| `focus-ring-on-dark` | `nav-head-open-bg` | 3.0 | 5.25 | 5.44 | ring on the open group's header |
+| `focus-ring-on-dark` | `nav-panel-bg` | 3.0 | 7.43 | 9.78 | ring on a panel entry |
+| `focus-ring-on-dark` | `nav-panel-head-bg` | 3.0 | 8.18 | 10.01 | ring on the back button |
+| `focus-ring-on-dark` | `nav-panel-hover-bg` | 3.0 | 5.00 | 6.55 | ring on a hovered or current panel entry |
+| `accent-light` | `nav-head-open-bg` | 3.0 | 5.25 | 7.02 | the open group's icon and the current-group dot (non-text) |
+| `accent-light` | `nav-panel-bg` | 3.0 | 7.43 | 12.62 | a panel entry's icon (non-text) |
+| `nav-text-muted` | `nav-hover-bg` | 4.5 | 4.74 | 5.43 | the chevron and the Próximamente tag if hovered; the company band (8% tint of nav-text) and the search field (10%) were measured at 4.75 to 7.1 |
 | `table-head-text` | `table-head-bg` | 4.5 | 11.53 | 12.70 |  |
 | `on-hero` | `hero-start` | 4.5 | 14.11 | 14.11 |  |
 | `on-hero` | `hero-mid` | 4.5 | 7.43 | 7.43 |  |
@@ -474,6 +506,10 @@ How components combine into screens. Components: `components.md`; values: `token
 - The shell's `<main>` carries the content padding (`layout.content-padding`, `space.4` at xs); a page adds no second gutter.
 - One `title` per page (the `h1`), in the white card `bba-page-header` draws (V136's `.cabecera`, ADR-0020; a flat navy band in the navy workspace, ADR-0024); the splash, the landing, has its own ("BBA CORE"), and no page uses the blue hero since ADR-0024. Sections inside the page use `bba-text variant="section"`.
 - Header actions: at most one `filled`, plus `outlined` secondaries; three or more go into a `more_vert` menu. On phones they stack full width.
+
+### Navigation
+
+The side menu (ADR-0028) is the rail's group headers plus one panel beside the rail: pick a group, then an entry; the panel closes on the choice and the page shows its group marked. It sits over the page and never pushes it; a dialog and a toast are above it. No screen asks for it to stay open, and none depends on its width. Below md it takes the rail's place inside the overlay. A group may hold headings (Presupuestos has "Preparación" and "Después de la aprobación"); they are text, never a link or a stop for the keyboard. An entry whose screen is not built shows as "Próximamente" with the codes its screen will need, so it appears only to who may one day open it.
 
 ### Breadcrumbs and back navigation
 

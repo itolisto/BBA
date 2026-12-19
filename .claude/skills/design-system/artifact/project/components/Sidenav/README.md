@@ -1,6 +1,6 @@
 # Sidenav
 
-Grouped accordion menu with search, permission-filtered, one active item (gradient and dot, `aria-current`), overlay below md; the tenant's company name in the brand card.
+The rail's group headers and the side panel they open (ADR-0028: a non-modal disclosure, drill-in below md), with search, permission-filtered, one active entry (`aria-current`), the group of the page marked (`data-current`); the tenant's company name in the brand card.
 
 **Wraps:** `MatSidenav`
 

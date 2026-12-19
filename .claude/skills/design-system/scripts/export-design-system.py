@@ -68,14 +68,16 @@ SAMPLES = {
     "heading": "Plan de cuentas", "title": "Libro diario", "display": "Q 1,284,350.00",
     "overline": "DATOS GENERALES", "code": "110101001 · 1234567-8",
     "rail-title": "Finanzas y Contabilidad", "splash-signature": "BBA CORE", "splash-title": "Bienvenido",
+    "nav-panel-title": "Nóminas", "nav-panel-entry": "Reportes de nómina", "nav-heading": "PRESUPUESTOS",
 }
 STYLE_WEIGHT = {"heading": 600, "title": 700, "display": 700, "overline": 600, "subheading": 600, "splash-title": 700,
-                "rail-title": 800, "splash-signature": 800}
+                "rail-title": 700, "nav-panel-title": 700, "nav-heading": 700, "splash-signature": 800}
 STYLE_LINE = {"heading": "heading", "title": "heading", "display": "tight", "subheading": "heading", "splash-title": "tight",
-              "rail-title": "heading", "splash-signature": "tight"}
-# ADR-0024: the sizes set in the display face (Open Sans 800), a group of their own; the rest are the body face's.
-DISPLAY_FACE = ("rail-title", "splash-signature")
-STYLE_SPACING = {"title": "title", "display": "title", "splash-title": "splash", "rail-title": "display", "splash-signature": "splash"}
+              "rail-title": "heading", "nav-panel-title": "heading", "splash-signature": "tight"}
+# ADR-0024, amended by ADR-0028: the sizes set in the display face (Open Sans 800), a group of their own; the rest are the body
+# face's (the rail's titles are Arial 700 since ADR-0028 option 6).
+DISPLAY_FACE = ("splash-signature",)
+STYLE_SPACING = {"title": "title", "display": "title", "splash-title": "splash", "nav-heading": "nav-heading", "splash-signature": "splash"}
 STYLE_USAGE = {
     "caption": "Metadata, table group headers, tag text, tooltips. The floor: nothing is smaller.",
     "small": "Side navigation items, secondary cells, hints.",
@@ -88,7 +90,10 @@ STYLE_USAGE = {
     "overline": "Field-group labels, uppercase with letter spacing.",
     "code": "Account codes, NIT, document numbers: the only use of the mono family.",
     "splash-title": "The splash's welcome only (ADR-0024), bold with the splash's letter spacing.",
-    "rail-title": "The rail's group titles only (ADR-0024): Open Sans 800, a fixed 15 px.",
+    "rail-title": "The rail's group titles only (ADR-0028 option 6): Arial 700, a fixed 13 px.",
+    "nav-panel-title": "The side panel's group title only (ADR-0028), Arial 700.",
+    "nav-panel-entry": "The side panel's entries only (ADR-0028).",
+    "nav-heading": "The side panel's section headings only (ADR-0028): uppercase, Arial 700 with letter spacing.",
     "splash-signature": "The splash's signature only (ADR-0024): Open Sans 800 with the splash's letter spacing.",
 }
 
@@ -175,7 +180,7 @@ def build_tokens(tokens, foundations):
                   "nav": "Side navigation items and their icon tiles.", "control": "Inputs, selects, the search field.", "button": "Buttons.",
                   "card": "Cards, KPI tiles, the page header, the tables' wrapper.", "dialog": "Dialogs.", "hero": "The home page's hero.",
                   "ws": "The navy workspace's cards and tables (ADR-0024, 1i).", "ws-control": "The navy workspace's inputs and buttons (ADR-0024, 1i).",
-                  "full": "Pills, switches, avatars."}
+                  "rail-brand": "The rail's brand tile (ADR-0028).", "full": "Pills, switches, avatars."}
     radius = {"note": "V136's roles (ADR-0020): soft corners, 10 on controls, 18 on cards, 20 on dialogs, 30 on the hero.", "tokens": [{"name": f"radius-{k}", "value": v, "usage": radius_use[k]} for k, v in scale["radius"].items()]}
     shadow_use = {"sm": "Table surface.", "md": "Drawers.", "lg": "Menus and popovers.", "xl": "Heavy overlays.",
                   "card": "Cards, KPI tiles and the page header at rest (V136's soft shadow).", "button": "The primary button.",
@@ -195,12 +200,17 @@ def build_tokens(tokens, foundations):
         {"name": "sidenav-width", "value": scale["layout"]["sidenav-width"], "usage": "Expanded side navigation."},
         {"name": "sidenav-collapsed", "value": scale["layout"]["sidenav-collapsed"], "usage": "Collapsed side navigation (icons only)."},
         {"name": "content-padding", "value": scale["layout"]["content-padding"], "usage": "The shell's content gutter (space-4 on phones)."},
+        {"name": "nav-panel-width", "value": scale["layout"]["nav-panel-width"], "usage": "The side panel beside the rail (ADR-0028)."},
+        {"name": "nav-panel-entry-height", "value": scale["layout"]["nav-panel-entry-height"], "usage": "One entry of the side panel (ADR-0028)."},
+        {"name": "nav-panel-head-height", "value": scale["layout"]["nav-panel-head-height"], "usage": "The side panel's header band (ADR-0028)."},
+        {"name": "rail-brand-height", "value": scale["layout"]["rail-brand-height"], "usage": "The rail's brand tile (ADR-0028)."},
+        {"name": "ws-control-height", "value": scale["layout"]["ws-control-height"], "usage": "The navy workspace's inputs and buttons (ADR-0024, 1i)."},
         {"name": "focus-ring-width", "value": scale["focus"]["ring-width"], "usage": "The one focus indicator, with focus-ring / focus-ring-on-dark."},
         {"name": "focus-ring-offset", "value": scale["focus"]["ring-offset"], "usage": "Outside controls; negative inside rows and cards."},
     ]}
     zindex = {"note": "Material/CDK overlays manage their own stacking.", "tokens": [{"name": f"z-{k}", "value": str(v), "usage": ""} for k, v in scale["z-index"].items()]}
     for t in zindex["tokens"]:
-        t["usage"] = {"z-base": "Content.", "z-sticky": "Sticky table headers, action bars.", "z-header": "Topbar.", "z-drawer": "Drawers.",
+        t["usage"] = {"z-base": "Content.", "z-sticky": "Sticky table headers, action bars.", "z-header": "Topbar.", "z-nav-panel": "The side panel beside the rail (ADR-0028).", "z-drawer": "Drawers.",
                       "z-dropdown": "Menus, comboboxes.", "z-overlay": "Dialog backdrop.", "z-toast": "Toasts."}[t["name"]]
     return {"name": "BBA CORE", "version": 1, "color": colour, "type": type_, "spacing": spacing, "radius": radius,
             "shadow": shadow, "icon": icon, "density": density, "layout": layout, "zIndex": zindex}
