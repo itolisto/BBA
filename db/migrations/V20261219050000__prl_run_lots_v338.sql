@@ -1862,7 +1862,7 @@ $$;
 CREATE TRIGGER payroll_lot_line_guard_tg BEFORE INSERT ON payroll_lot_line FOR EACH ROW EXECUTE FUNCTION payroll_lot_line_guard();
 
 -- The lot's amount is its lines' sum, and its payment and its run agree with it (deferred, at commit).
-CREATE FUNCTION payroll_lot_agrees(p_tenant uuid, p_lot uuid) RETURNS void
+CREATE FUNCTION payroll_lot_agrees(p_tenant uuid, p_lot uuid, p_entries boolean DEFAULT true) RETURNS void
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp
 AS $$
@@ -1899,11 +1899,14 @@ BEGIN
     RAISE EXCEPTION 'payroll_lot %: PAGADO exactly while its live payment stands (a zero lot has none) (BR-PRL-033)', t.number
       USING ERRCODE = 'check_violation';
   END IF;
-  PERFORM public.payroll_lot_entry_agrees(t.tenant_id, t.id);
+  -- The line trigger fires once per line: the lot-row and journal triggers prove the entries, so it skips them (a zero lot has many lines).
+  IF p_entries THEN
+    PERFORM public.payroll_lot_entry_agrees(t.tenant_id, t.id);
+  END IF;
   PERFORM public.payroll_run_payment_agrees(t.tenant_id, t.run_id);
 END
 $$;
-GRANT EXECUTE ON FUNCTION payroll_lot_agrees(uuid, uuid) TO bba_app;
+GRANT EXECUTE ON FUNCTION payroll_lot_agrees(uuid, uuid, boolean) TO bba_app;
 
 -- payroll_lot_entry_agrees: the proof of what a lot posts on its own document PAYROLL_LOT (BR-PRL-031). A PAGADO lot with a payment posts its PROV,
 -- the four provisions, once: exactly one live PL, dated the run's period end, referencing the lot, with the lines payroll_lot_entry_lines gives
@@ -1950,7 +1953,7 @@ BEGIN
       INTO ok
       FROM public.journal_entry e
      WHERE e.tenant_id = p_tenant AND e.document_type = 'PAYROLL_LOT' AND e.document_id = p_lot AND e.status = 'POSTED';
-    IF NOT ok THEN
+    IF ok IS NOT TRUE THEN
       RAISE EXCEPTION 'payroll_lot %: its entry must be a PL referencing the lot, dated the run''s period end, with the lines of the lot''s own lines (BR-PRL-031, BR-PRL-041)',
         t.number USING ERRCODE = 'check_violation';
     END IF;
@@ -1982,7 +1985,7 @@ SET search_path = pg_catalog, public, pg_temp
 AS $$
 BEGIN
   -- Every line proves its lot at commit (no row stands in for another: a proof skipped for a sibling would fail open when a check ran early).
-  PERFORM public.payroll_lot_agrees(NEW.tenant_id, NEW.lot_id);
+  PERFORM public.payroll_lot_agrees(NEW.tenant_id, NEW.lot_id, false);
   RETURN NULL;
 END
 $$;

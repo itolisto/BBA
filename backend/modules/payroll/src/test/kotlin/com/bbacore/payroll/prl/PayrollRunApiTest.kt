@@ -3841,6 +3841,17 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-026-31 the database refuses a PROV that references no lot`() {
+        val c = Company()
+        val g = c.guarded()
+        c.payLot(g.run)
+        val prov = c.provEntry(g.lot)
+        val refusal = c.tamper(prov, "UPDATE journal_entry SET reference = NULL WHERE id = '$prov'")
+        assertNotNull(refusal)
+        assertTrue(refusal!!.contains("its entry must be a PL referencing the lot"), refusal)
+    }
+
+    @Test
     fun `TC-PRL-029-11 the void of a lot's payment leaves no live entry of the lot`() {
         val c = Company()
         val g = c.guarded()
