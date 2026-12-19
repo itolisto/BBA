@@ -45,6 +45,8 @@ class FileChangeApiTest : AbstractApiTest() {
         val approver = signedIn(tenant, PrlPermissions.CHANGE_APPROVE, PrlPermissions.READ)
         val boss = signedIn(tenant, PrlPermissions.READ, PrlPermissions.EMPLOYEE, PrlPermissions.CHANGE_APPROVE)
         val reader = signedIn(tenant, PrlPermissions.READ)
+        val verifier = signedIn(tenant, PrlPermissions.CHANGE_APPROVE, PrlPermissions.READ, "employee.verify")
+        val employeeAdmin = signedIn(tenant, PrlPermissions.READ, "employee.read", "employee.update")
         val nobody = signedIn(tenant, "employee.read")
         val linkedPerson = TestUsers.createUser(tenant, PrlPermissions.CHANGE_APPROVE, PrlPermissions.READ)
         val linked = client().also { it.signIn(linkedPerson.email) }
@@ -725,7 +727,37 @@ class FileChangeApiTest : AbstractApiTest() {
             """"bankName":"Banco Demo","bankAccountType":"MONETARIA","bankAccountNumber":"001234567890"""",
         )
         c.reader.get(changes).andExpect(jsonPath("$.items[0].after.bankAccountNumber").value("****7890"))
-        c.hr.get(changes).andExpect(jsonPath("$.items[0].after.bankAccountNumber").value("001234567890"))
+        // Whole only to who the employee API shows it to (employee.update, employee.verify): not the proposer, not the file's readers.
+        c.hr.get(changes).andExpect(jsonPath("$.items[0].after.bankAccountNumber").value("****7890"))
+        c.employeeAdmin.get(changes).andExpect(jsonPath("$.items[0].after.bankAccountNumber").value("001234567890"))
+    }
+
+    @Test
+    fun `TC-PRL-115-03 the approver sees the new number of a pending request only, never the number in force`() {
+        val c = Company()
+        val file = c.file("FC-40")
+        val first =
+            c.proposeId(
+                file,
+                "PAGO",
+                """"bankName":null,"bankAccountType":null,"bankAccountNumber":null""",
+                """"bankName":"Banco Demo","bankAccountType":"AHORRO","bankAccountNumber":"001234567890"""",
+            )
+        c.approve(first, client = c.verifier).andExpect(status().isOk)
+        val second =
+            c.proposeId(file, "PAGO", """"bankAccountNumber":"001234567890"""", """"bankAccountNumber":"009876543210"""")
+        // The approver of the pending request sees what he authorises; the number in force stays masked.
+        c.approver
+            .get("$changes/$second")
+            .andExpect(jsonPath("$.after.bankAccountNumber").value("009876543210"))
+            .andExpect(jsonPath("$.before.bankAccountNumber").value("****7890"))
+        c.hr.get("$changes/$second").andExpect(jsonPath("$.after.bankAccountNumber").value("****3210"))
+        c.employeeAdmin.get("$changes/$second").andExpect(jsonPath("$.before.bankAccountNumber").value("001234567890"))
+        // Once decided, the approver no longer sees it whole.
+        c.approve(second, client = c.verifier).andExpect(status().isOk)
+        c.approver.get("$changes/$second").andExpect(jsonPath("$.after.bankAccountNumber").value("****3210"))
+        // The audit trail masks it for everyone.
+        assertTrue(auditEvents(c.tenant, "payroll_file_change.approve").none { it.after!!.contains("009876543210") })
     }
 
     @Test
@@ -848,7 +880,7 @@ class FileChangeApiTest : AbstractApiTest() {
                 """"paymentMethod":"TRANSFERENCIA","bankName":null,"bankAccountType":null,"bankAccountNumber":null""",
                 """"paymentMethod":"CHEQUE","bankName":"Banco Demo","bankAccountType":"AHORRO","bankAccountNumber":"009876543210"""",
             )
-        val approved = c.approve(id).andExpect(status().isOk)
+        val approved = c.approve(id, client = c.verifier).andExpect(status().isOk)
         assertEquals(true, approved.read<Boolean>("$.bankVerified"))
         assertEquals("CHEQUE", c.fileRow(file)["paymentMethod"])
         val employee = c.hr.get("/api/v1/employees/$partner")
@@ -882,6 +914,38 @@ class FileChangeApiTest : AbstractApiTest() {
         assertEquals(false, approved.read<Boolean>("$.bankVerified"))
         val employee = c.hr.get("/api/v1/employees/$partner")
         assertEquals("Banco Demo", employee.read<String>("$.bankName"))
+        assertEquals(false, employee.read<Boolean>("$.bankVerified"))
+    }
+
+    @Test
+    fun `TC-PRL-117-09 only a change that carried the account number is verified, and only by an employee verifier`() {
+        val c = Company()
+        val file = c.file("FC-41")
+        val partner = c.employeeOf(file)
+        val set =
+            c.proposeId(
+                file,
+                "PAGO",
+                """"bankName":null,"bankAccountType":null,"bankAccountNumber":null""",
+                """"bankName":"Banco Demo","bankAccountType":"AHORRO","bankAccountNumber":"009876543210"""",
+            )
+        // An approver who does not hold employee.verify authorises it and leaves the details unverified.
+        c.approve(set).andExpect(status().isOk).andExpect(jsonPath("$.bankVerified").value(false))
+        assertEquals(false, c.hr.get("/api/v1/employees/$partner").read<Boolean>("$.bankVerified"))
+        // The same change by a verifier is verified (the approved change carried the number).
+        val again =
+            c.proposeId(
+                file,
+                "PAGO",
+                """"bankName":"Banco Demo","bankAccountNumber":"009876543210"""",
+                """"bankName":"Banco Otro","bankAccountNumber":"001112223334"""",
+            )
+        c.approve(again, client = c.verifier).andExpect(status().isOk).andExpect(jsonPath("$.bankVerified").value(true))
+        // A change of the bank name alone never verifies: the approver saw no account number.
+        val rename = c.proposeId(file, "PAGO", """"bankName":"Banco Otro"""", """"bankName":"Banco Tercero"""")
+        c.approve(rename, client = c.verifier).andExpect(status().isOk).andExpect(jsonPath("$.bankVerified").value(false))
+        val employee = c.hr.get("/api/v1/employees/$partner")
+        assertEquals("Banco Tercero", employee.read<String>("$.bankName"))
         assertEquals(false, employee.read<Boolean>("$.bankVerified"))
     }
 

@@ -569,7 +569,11 @@ internal class FileChangeService(
             val merged = ChangeField.entries.filter { it.bank }.associateWith { if (it in after) after[it] else bankValue(ref, it) }
             val details = ChangeValuesReader.bankOf(merged)
             employees.setBank(ref.id, details, change.proposedBy)
-            if (details != null) employees.verifyBank(ref.id, session.userId)
+            // Verified only when the approved change itself carried the account number (the approver saw the whole new number) and
+            // the approver holds `employee.verify`; BR-SUP-023's bars (the employee's own user, who set the details) still apply.
+            if (details != null && ChangeField.BANK_ACCOUNT_NUMBER in after) {
+                employees.verifyBank(ref.id, session.userId, "employee.verify" in session.permissions)
+            }
         }
         if (ChangeField.EMPLOYER_IGSS_NUMBER in after) {
             settings.setEmployerIgss(after[ChangeField.EMPLOYER_IGSS_NUMBER] as String?, session)
@@ -645,7 +649,7 @@ internal class FileChangeService(
                 .query { rs, _ ->
                     FileChangeRevision(
                         revision = rs.getInt("revision"),
-                        snapshot = masked(mapOf(), parse(rs.getString("snapshot")), canSeeBank(session)),
+                        snapshot = masked(mapOf(), parse(rs.getString("snapshot")), canSeeBank(session), false),
                         note = rs.getString("note"),
                         recordedBy = rs.getObject("recorded_by", UUID::class.java),
                         recordedAt = rs.instant("recorded_at"),
@@ -672,6 +676,9 @@ internal class FileChangeService(
         rounds: List<FileChangeRound>,
     ): FileChangeResponse {
         val see = canSeeBank(session)
+        // The approver of a PENDIENTE request sees the new number he authorises (and verifies); never the values in force, and never
+        // after the decision (security review 2026-12-19).
+        val seeAfter = session.permissions.contains(PrlPermissions.CHANGE_APPROVE) && change.status == FileChangeStatus.PENDIENTE
         val bankWritten = change.status == FileChangeStatus.AUTORIZADA && change.after.keys.any { it == "bankName" }
         return FileChangeResponse(
             id = change.id,
@@ -679,8 +686,8 @@ internal class FileChangeService(
             employeeId = change.employeeId,
             employeeCode = change.employeeCode,
             scope = change.scope,
-            before = masked(change.before, null, see),
-            after = masked(change.after, null, see),
+            before = masked(change.before, null, see, false),
+            after = masked(change.after, null, see, seeAfter),
             support = change.support,
             status = change.status,
             roundId = change.roundId,
@@ -708,25 +715,22 @@ internal class FileChangeService(
         values: Map<String, Any?>,
         snapshot: Map<String, Any?>?,
         see: Boolean,
+        seeAfter: Boolean,
     ): Map<String, Any?> {
         val source = snapshot ?: values
-        if (see) return source
 
         fun mask(map: Map<String, Any?>): Map<String, Any?> =
             map.mapValues { (key, value) ->
-                if (key == "bankAccountNumber" &&
-                    value is String
-                ) {
-                    "****" + value.takeLast(MASK_TAIL)
-                } else {
-                    value
-                }
+                if (key == "bankAccountNumber" && value is String) "****" + value.takeLast(MASK_TAIL) else value
             }
-        return source
-            .mapValues { (key, value) ->
-                @Suppress("UNCHECKED_CAST")
-                if ((key == "before" || key == "after") && value is Map<*, *>) mask(value as Map<String, Any?>) else value
-            }.let { if (snapshot == null) mask(it) else it }
+        if (snapshot == null) {
+            // `values` is one side's own map (the caller says which side through [seeAfter] and [see]).
+            return if (see || seeAfter) source else mask(source)
+        }
+        return source.mapValues { (key, value) ->
+            @Suppress("UNCHECKED_CAST")
+            if ((key == "before" || key == "after") && value is Map<*, *> && !see) mask(value as Map<String, Any?>) else value
+        }
     }
 
     /** The audit event's values: the bank account number is always masked (BR-SUP-023). */
@@ -948,8 +952,8 @@ internal class FileChangeService(
         private const val OPEN_UNIQUE = "payroll_file_change_open_uq"
         private const val EMPLOYER_UNIQUE = "payroll_file_change_employer_igss_uq"
 
-        /** BR-SUP-023: who sees a bank account number whole; the approver and the proposer must see what they authorise and propose. */
-        private val SEE_BANK = setOf("employee.update", "employee.verify", PrlPermissions.EMPLOYEE, PrlPermissions.CHANGE_APPROVE)
+        /** BR-SUP-023: who sees a bank account number whole, as the employee API allows; the approver of a pending request also sees its `after`. */
+        private val SEE_BANK = setOf("employee.update", "employee.verify")
 
         private const val SELECT =
             "SELECT c.id, c.number, c.payroll_employee_id, f.employee_code, f.employee_id AS partner_id, c.scope, " +

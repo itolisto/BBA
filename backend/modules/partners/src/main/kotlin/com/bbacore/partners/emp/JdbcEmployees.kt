@@ -77,7 +77,8 @@ internal class JdbcEmployees(
     override fun verifyBank(
         id: UUID,
         actor: UUID,
-    ): Boolean = service.verifyBankFor(id, actor)
+        mayVerify: Boolean,
+    ): Boolean = service.verifyBankFor(id, actor, mayVerify)
 
     private fun one(
         id: UUID,

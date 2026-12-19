@@ -26,7 +26,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `GET /api/v1/payroll/file-changes` with the filters, `page`, `size` and `sort` |
-| 2 | System | Reads the page under the company's tenant; masks the account numbers the reader may not see |
+| 2 | System | Reads the page under the company's tenant; masks the account numbers the reader may not see (whole only to `employee.update` / `employee.verify` holders; the approver of a `PENDIENTE` request also sees its `after` number; a `before` number is masked for everyone else) |
 | 3 | System | `200` with `items` and `page` |
 
 #### Error Flows
@@ -64,4 +64,5 @@ None.
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PRL-115-01 | Filters, sort and the permission | Requests in three scopes and four statuses of two employees; a request of company B; a user with no payroll permission | `GET` with `status`, `scope`, `employeeId`; `sort=number`; a bad status; an unknown sort; the user without permission | `200` per filter; `400`, `400`; `403` | Only the company's rows; the totals match; the default order is newest first; `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`; `params.permission` `payroll.read` | api |
-| TC-PRL-115-02 | The account number is masked | A `PAGO` request with an account number | A reader with `payroll.read` only; a holder of `payroll.employee` | `200` | `****` and the last four characters for the reader; the whole number for the holder | api |
+| TC-PRL-115-02 | The account number is masked | A `PAGO` request with an account number | A reader with `payroll.read` only; the proposer with `payroll.employee`; a holder of `employee.update` | `200` | `****` and the last four characters for the first two; the whole number for the holder of `employee.update` or `employee.verify`, as the employee API shows it | api |
+| TC-PRL-115-03 | The approver sees the new number of a pending request only | A `PENDIENTE` `PAGO` request that changes an account number in force | The approver (`payroll_change.approve`) reads it; then it is authorised and read again | `200` | While `PENDIENTE` the `after` number is whole for the approver and the `before` number (in force) is masked; after the decision both are masked for him; the audit event masks it for everyone | api |

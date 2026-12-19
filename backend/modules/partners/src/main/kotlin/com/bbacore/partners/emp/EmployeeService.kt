@@ -316,11 +316,12 @@ internal class EmployeeService(
     fun verifyBankFor(
         id: UUID,
         actor: UUID,
+        mayVerify: Boolean,
     ): Boolean {
         val row = find(id, lock = true) ?: throw notFound()
         if (row.bankVerified) return true
-        val barred =
-            row.status != EmployeeStatus.ACTIVO || !row.hasBank || row.values[EmployeeField.USER] == actor || row.bankDetailsSetBy == actor
+        val own = row.values[EmployeeField.USER] == actor
+        val barred = !mayVerify || row.status != EmployeeStatus.ACTIVO || !row.hasBank || own || row.bankDetailsSetBy == actor
         if (barred) return false
         write(row, listOf("bank_verified = true"), emptyMap(), actor)
         audit.write(

@@ -108,10 +108,12 @@ interface Employees {
     /**
      * Verifies the employee's bank details as [actor] when UC-SUP-014's bars allow it, and answers whether they are verified now: no
      * details, an `INACTIVO` employee, the employee's own linked user and whoever set the details leave them unverified (false)
-     * instead of an error, so the authorisation that asked still goes through (BR-SUP-023; UC-PRL-117).
+     * instead of an error, so the authorisation that asked still goes through (BR-SUP-023; UC-PRL-117). [mayVerify] is whether the
+     * actor holds `employee.verify`: the caller passes it in, and without it the details stay unverified.
      */
     fun verifyBank(
         id: UUID,
         actor: UUID,
+        mayVerify: Boolean,
     ): Boolean
 }
