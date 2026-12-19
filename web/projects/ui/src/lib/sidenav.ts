@@ -60,6 +60,7 @@ type Panel =
         </div>
       </div>
     </div>
+    <div class="switch"><ng-content select="[company-switch]" /></div>
     <div class="search">
       <mat-icon aria-hidden="true">search</mat-icon>
       <input
@@ -268,6 +269,26 @@ type Panel =
       font-weight: var(--font-weight-bold);
       line-height: var(--line-height-tight);
       overflow-wrap: anywhere;
+    }
+    // "Cambiar empresa" (ADR-0028 amendment 1, item 7): the shell projects the button, only for a person with several companies, and
+    // it takes the footer's tokens like the footer's own button.
+    .switch:empty {
+      display: none;
+    }
+    .switch {
+      margin: 0 var(--space-3) var(--space-2);
+      padding: var(--space-2);
+      border-radius: var(--radius-button);
+      background: var(--nav-footer-bg);
+      border: 1px solid var(--nav-footer-border);
+      color: var(--nav-footer-text);
+      --mat-button-outlined-label-text-color: var(--nav-footer-text);
+      --mat-button-outlined-outline-color: var(--nav-footer-control);
+      --mat-button-outlined-state-layer-color: var(--nav-footer-text);
+      --mat-button-outlined-container-shape: var(--radius-button);
+    }
+    .switch:focus-within {
+      --focus-ring: var(--focus-ring-on-dark);
     }
     .search {
       position: relative;

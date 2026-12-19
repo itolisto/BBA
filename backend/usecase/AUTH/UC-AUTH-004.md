@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-APR-005, BR-APR-006
+**Rules:** BR-AUTH-014, BR-APR-005, BR-APR-006
 
 **Prototype:** `showERP28` L6899 (rail name and profile), `can27` L6805, `profile27` L6801, `can` L7272. Deliberate differences: no profile means no permissions (the prototype falls back to `ADMIN`, and its check passes when the function is missing); `ADMIN` holds an explicit list, not `*`; the menu shows only what the user may open (the prototype shows everything).
 
@@ -27,7 +27,7 @@
 |---|---|---|
 | 1 | Web | On start, sends `GET /api/v1/me` |
 | 2 | System | Runs the checks of "Every authenticated request" |
-| 3 | System | Reads the user, the tenant, the profile and the permission codes the profile grants, sorted by code |
+| 3 | System | Reads the user, the tenant, the profile and the permission codes the profile grants, sorted by code, and the person's active companies (`companies`, by name then id, the current one included: BR-AUTH-014, UC-AUTH-020) |
 | 4 | System | Answers `200` |
 | 5 | Web | Shows the name and the profile name in the rail, builds the menu from the permissions and opens the requested route |
 
@@ -75,4 +75,5 @@
 | TC-AUTH-004-05 | `ADMIN` is explicit | User with `ADMIN` | `GET /me` | `200` | `permissions` equals every code the backend declares, one by one | api |
 | TC-AUTH-004-06 | Unknown stored code is ignored | Profile row with a code outside the registry | `GET /me` | `200` | The code is absent | api |
 | TC-AUTH-004-07 | Tenant isolation | Person in A and B with different profiles, signed in to A | `GET /me` | Tenant, user, profile and permissions of A only | This module has no by-id endpoint, so this replaces "id of another tenant gives 404": with tenant A bound, no row of B's users, profiles or sessions is visible, even for the same person | api |
+| TC-AUTH-004-09 | `companies` | A person with one company; a person with two | `GET /me` | `200` | `companies` lists the one, and both by name then id, the current one included | api |
 | TC-AUTH-004-08 | Menu follows permissions | User without `account.read` | Open the application | The chart of accounts is not in the menu | Opening its route directly shows the no-access page | e2e |

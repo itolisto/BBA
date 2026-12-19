@@ -67,6 +67,7 @@ No CLAUDE.md file records what was built.
 
 Since then (one line per version, Spanish as the document):
 
+- v1.47 (2026-12-19): §aislamiento por inquilino: el cambio de empresa dentro de la sesión (UC-AUTH-020, BR-AUTH-014), con la contraseña otra vez; segunda excepción a «el inquilino sale del token».
 - v1.46 (2026-12-15): §nómina: el descuento del crédito de tienda (tramo 20f) se retira; el crédito del socio se cobra con el lote mensual a Recursos Humanos (tramo A3 de V270, BR-CLI-019, BR-SAL-046 a 049).
 - v1.45 (2026-12-15): §nómina: el flujo de V270 (revisión, autorización, cierre que contabiliza, pago por una cuarta persona con cheques), el anticipo del 15 y la PL que cuadra por línea × centro (tramos P1 y P2 de V270, ADR-0017 enmienda 22).
 - v1.44 (2026-12-14): §libros y estados por dimensión: el balance general, la balanza y el libro diario por dimensión, el desglose 612 y el real por dimensión (tramo F1 de V270, BR-FIN-018); §cierre del ejercicio: bajo filtro se excluyen las líneas de cierre. §2 (Presentación) dice que el menú sigue el prototipo V270, un panel lateral con 16 grupos (ADR-0028, que enmienda ADR-0024). §presupuestos: la línea del presupuesto es una celda (cuenta × centro de costo × línea de negocio) y su real sale de las líneas del diario (tramo B1 de V270, ADR-0029).

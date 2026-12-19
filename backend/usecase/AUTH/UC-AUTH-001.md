@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** A session exists for the person's user in one company (`auth_session` with its first refresh token). The access and refresh cookies are set. The failure count of the address is left as it is (a success does not reset it, BR-AUTH-003). An `audit_event` `auth.sign_in` exists in that company and in no other.
 
-**Rules:** BR-AUTH-001, BR-AUTH-003, BR-AUTH-004, BR-AUTH-005, BR-APR-006
+**Rules:** BR-AUTH-001, BR-AUTH-003, BR-AUTH-004, BR-AUTH-014, BR-APR-006
 
 **Prototype:** sign-in form L518-526, `findUser28` L6897, `installLogin28` L6900, `showERP28` L6899. Deliberate differences: only the email identifies the person (the prototype also accepts code and name); passwords are hashed on the server (the prototype compares plaintext in the browser and prefills the form); lockout exists; sign-in and its failures are audited (the prototype logs neither); a person can have several companies (the prototype has one install); no cashier demo login without a password (`demoLogin38` L10997); no fallback to the first user or to `ADMIN` (L6839, L6899).
 
@@ -32,7 +32,7 @@ The usual case: the person has a user in one company.
 | 5 | System | Claims one attempt of the caller's network address (BR-AUTH-003) with one atomic operation, before anything is checked; the address is not locked. Attempts sent at the same moment cannot all be told "not locked": only the claims the limit allows go on. The address is the connection's; a forwarded header counts only from a configured proxy, and an IPv6 address counts by its /64 network |
 | 6 | System | Looks the email up in `auth_identity` and gets the person and the password hash (BR-AUTH-001) |
 | 7 | System | Checks that the password matches the hash |
-| 8 | System | Reads the companies where the person is an active user (BR-AUTH-005). There is exactly one, so that user is the one to sign in |
+| 8 | System | Reads the companies where the person is an active user (BR-AUTH-014). There is exactly one, so that user is the one to sign in |
 | 9 | System | Binds that tenant (ADR-0004) and, in one transaction: creates the session and its first refresh token, inserts the `audit_event` `auth.sign_in` (actor: the user; entity: the session; with `ip` and `user_agent`) |
 | 10 | System | Sets the access cookie (15 min) and the refresh cookie, both httpOnly (ADR-0006), and answers `200` with `status` `SIGNED_IN` and the current user in `me` (same object as UC-AUTH-004) |
 | 11 | Web | Keeps the user and permissions in memory, builds the menu from the permissions, and opens the route the visitor asked for, or home |
@@ -87,7 +87,7 @@ The usual case: the person has a user in one company.
 
 #### Alternative Flows
 
-**A1: The person has several companies** (at Step 8) (BR-AUTH-005)
+**A1: The person has several companies** (at Step 8) (BR-AUTH-014)
 
 | Step | Actor/System | Action |
 |---|---|---|
@@ -139,7 +139,8 @@ The usual case: the person has a user in one company.
     "tenant": { "id": "0193a5c2-7d10-7001-8a00-000000000001", "name": "Empresa Demo, S.A." },
     "profile": { "id": "0193a5c2-7d10-7455-b2c0-5e1f3a7d9c22", "code": "CONTADOR", "name": "Contador" },
     "permissions": ["journal.create", "journal.post", "journal.read", "report.read"],
-    "session": { "idleExpiresAt": "2026-11-12T19:30:00Z", "absoluteExpiresAt": "2026-11-12T23:30:00Z" }
+    "session": { "idleExpiresAt": "2026-11-12T19:30:00Z", "absoluteExpiresAt": "2026-11-12T23:30:00Z" },
+    "companies": [ { "id": "0193a5c2-7d10-7001-8a00-000000000001", "name": "Empresa Demo, S.A." } ]
   },
   "tenants": null
 }

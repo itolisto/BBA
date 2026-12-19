@@ -77,6 +77,7 @@ internal class SessionService(
             profile = user.profile,
             permissions = store.effectivePermissions(userId),
             session = SessionView(limits.idleExpiresAt, limits.absoluteExpiresAt),
+            companies = store.listCompanies(userId),
         )
     }
 
@@ -145,15 +146,26 @@ internal class SessionService(
         val now = clock.instant()
         val previous =
             previousAccessToken?.takeIf { it.isNotBlank() }?.let { tokens.verifyAccess(it, now, allowExpired = true) } ?: return
-        if (previous.sessionId == newSessionId) return
-        tenantTransaction.execute(previous.tenantId) {
-            if (store.revoke(previous.sessionId, RevocationReason.REPLACED, now)) {
+        replaceSession(previous.tenantId, previous.userId, previous.sessionId, newSessionId)
+    }
+
+    /** The revocation of [replace], for a caller that already knows the session (UC-AUTH-020, step 8). */
+    fun replaceSession(
+        tenantId: UUID,
+        userId: UUID,
+        sessionId: UUID,
+        newSessionId: UUID,
+    ) {
+        if (sessionId == newSessionId) return
+        val now = clock.instant()
+        tenantTransaction.execute(tenantId) {
+            if (store.revoke(sessionId, RevocationReason.REPLACED, now)) {
                 audit.write(
                     AuditEvent(
-                        AuditActor.User(previous.userId),
+                        AuditActor.User(userId),
                         "auth.session_revoked",
                         SESSION_ENTITY,
-                        previous.sessionId,
+                        sessionId,
                         after = mapOf("reason" to RevocationReason.REPLACED.name),
                     ),
                 )

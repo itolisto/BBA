@@ -10,7 +10,7 @@ Status: accepted with ADR-0009 (ids and the OpenAPI approach on 2026-11-04, ever
 - A single resource is returned bare, with no envelope. A collection uses the list shape in section 5.
 - Every field is always present: `null` when empty, never omitted.
 - Clients ignore unknown fields. An unknown enum value is shown as its raw code and never crashes the screen.
-- The tenant comes from the session cookie only (ADR-0004, ADR-0006). No endpoint takes a tenant id, with one exception: sign-in, where a person with several companies names the one to enter (UC-AUTH-001, BR-AUTH-005).
+- The tenant comes from the session cookie only (ADR-0004, ADR-0006). No endpoint takes a tenant id, with two exceptions: sign-in, where a person with several companies names the one to enter (UC-AUTH-001, BR-AUTH-014), and the switch of company (UC-AUTH-020), which accepts only one of the signed-in person's own active companies and asks for the password again.
 
 ## 2. Types
 

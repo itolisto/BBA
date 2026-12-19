@@ -10,10 +10,10 @@ Not adopted yet, from ADR-0006's list of candidates: TOTP MFA for sensitive prof
 | Field | Value |
 |---|---|
 | Statement | A person signs in with an email address that is unique across the whole platform, compared after trimming and lower-casing; the email and its password identify the person, not a company. |
-| Source | User decision (Mauricio, 2026-11-11), revised by the user on 2026-11-12: the first answer also took the company from the email, which BR-AUTH-005 replaces. The prototype differs: `findUser28` L6897 matches the typed value against the user's code, name or email |
+| Source | User decision (Mauricio, 2026-11-11), revised by the user on 2026-11-12: the first answer also took the company from the email, which BR-AUTH-014 (BR-AUTH-014's successor) replaces. The prototype differs: `findUser28` L6897 matches the typed value against the user's code, name or email |
 | Status | Confirmed |
 | Enforced by | UC-AUTH-001 (steps 4 and 6; E1), UC-AUTH-007 (step 6: an invited email that is already a person's is that person, never a second one) |
-| Related / Conflicts | BR-AUTH-005, BR-AUTH-004. ADR-0004 (amended 2026-11-12: the person and the password live outside tenant RLS) |
+| Related / Conflicts | BR-AUTH-014, BR-AUTH-004. ADR-0004 (amended 2026-11-12: the person and the password live outside tenant RLS) |
 | Last reviewed | 2026-11-20 |
 
 ### BR-AUTH-002: Password policy
@@ -23,7 +23,7 @@ Not adopted yet, from ADR-0006's list of candidates: TOTP MFA for sensitive prof
 | Source | User decision (Mauricio, 2026-11-11), from ADR-0006's candidates. The prototype asks 4 characters for a temporary password (`bba29SaveUser` L7012); not ported |
 | Status | Confirmed |
 | Enforced by | UC-AUTH-010 (E2), UC-AUTH-012 (E2), UC-AUTH-013 (E3). The last 5 include the current password |
-| Related / Conflicts | BR-AUTH-006 (who may change it), BR-AUTH-005. UC-AUTH-001 bounds the password input at 128 characters; the policy must not allow more |
+| Related / Conflicts | BR-AUTH-006 (who may change it), BR-AUTH-014. UC-AUTH-001 bounds the password input at 128 characters; the policy must not allow more |
 | Last reviewed | 2026-11-20 |
 
 ### BR-AUTH-003: Lockout after failed sign-ins
@@ -40,10 +40,10 @@ Not adopted yet, from ADR-0006's list of candidates: TOTP MFA for sensitive prof
 | Field | Value |
 |---|---|
 | Statement | Sign-in is refused for an unknown email, a wrong password, a person with no active user in any company and a company the person has no active user in, and these refusals are indistinguishable to the caller. |
-| Source | Prototype: one message for all failures (L6900); `findUser28` L6897 skips inactive users. The message also names an "inactive profile", which no prototype code checks; not ported. The company case follows from BR-AUTH-005 |
+| Source | Prototype: one message for all failures (L6900); `findUser28` L6897 skips inactive users. The message also names an "inactive profile", which no prototype code checks; not ported. The company case follows from BR-AUTH-014 |
 | Status | Draft |
 | Enforced by | UC-AUTH-001 (E1; a person invited who never set a password is refused like the others), UC-AUTH-005 (a pending user looks the same either way), UC-AUTH-007 (A1), UC-AUTH-011 (A1), UC-AUTH-015 (E4, E5: a co-signature refused gives one answer, and an unknown email is counted on its limit like a known one) |
-| Related / Conflicts | BR-AUTH-001, BR-AUTH-003, BR-AUTH-005. The same idea outside sign-in: asking for a reset link answers the same whether or not the email is registered (UC-AUTH-011), and inviting an email answers an administrator the same whether or not it belongs to a person already (UC-AUTH-007, A1; ADR-0014) |
+| Related / Conflicts | BR-AUTH-001, BR-AUTH-003, BR-AUTH-014. The same idea outside sign-in: asking for a reset link answers the same whether or not the email is registered (UC-AUTH-011), and inviting an email answers an administrator the same whether or not it belongs to a person already (UC-AUTH-007, A1; ADR-0014) |
 | Last reviewed | 2026-11-20 |
 
 ### BR-AUTH-005: One person, several companies
@@ -51,19 +51,19 @@ Not adopted yet, from ADR-0006's list of candidates: TOTP MFA for sensitive prof
 |---|---|
 | Statement | A person can be a user of more than one company, with a separate profile and active flag in each; a session belongs to exactly one company, which the person chooses at sign-in among the companies where they are an active user. |
 | Source | User decision (Mauricio, 2026-11-12): "it won't be the standard but it can happen" (for example an outside accountant serving two tenants) |
-| Status | Confirmed |
-| Enforced by | UC-AUTH-001 (step 8, A1, E1), UC-AUTH-007 (A1: a person who exists is invited to a second company), UC-AUTH-010 (A2). Switching company inside a session has no use case yet |
+| Status | Superseded by BR-AUTH-014 (conflict #60, V338:Q6, 2026-12-19) |
+| Enforced by | UC-AUTH-001 (step 8, A1, E1), UC-AUTH-007 (A1: a person who exists is invited to a second company), UC-AUTH-010 (A2). Switching company inside a session is UC-AUTH-020 (BR-AUTH-014) |
 | Related / Conflicts | BR-AUTH-001, BR-APR-005 (the profile is per company). ADR-0004: the company of every request still comes only from the token; the choice at sign-in is checked against the person's active users (amended 2026-11-12) |
-| Last reviewed | 2026-11-20 |
+| Last reviewed | 2026-12-19 (superseded, T-UI U2) |
 
 ### BR-AUTH-006: Only the person changes their password
 | Field | Value |
 |---|---|
 | Statement | A password is set or changed only by the person it belongs to, in one of three ways: through a reset link that person requests, by changing it while signed in, or, for a person who has never had one, through the link of an invitation to a company; no company administrator and no other user can set or reset it. |
-| Source | User decision (Mauricio, 2026-11-13): "only the user can reset his password now by requesting a link or changing it once inside the app". Amended by the user's approval of the roadmap (2026-11-20): the invitation link is the third way, so an invited person does not have to know to ask for a reset before the first sign-in. It follows from BR-AUTH-005: the password belongs to the person, not to a company, so an administrator of one company who could reset it would get into that person's user in another company. The prototype differs: an administrator types a temporary password for the user (`bba29SaveUser` L7012); not ported |
+| Source | User decision (Mauricio, 2026-11-13): "only the user can reset his password now by requesting a link or changing it once inside the app". Amended by the user's approval of the roadmap (2026-11-20): the invitation link is the third way, so an invited person does not have to know to ask for a reset before the first sign-in. It follows from BR-AUTH-014: the password belongs to the person, not to a company, so an administrator of one company who could reset it would get into that person's user in another company. The prototype differs: an administrator types a temporary password for the user (`bba29SaveUser` L7012); not ported |
 | Status | Confirmed |
 | Enforced by | UC-AUTH-007 (the invitation sets no password), UC-AUTH-010 (A1, A2: an invitation never touches a password that exists), UC-AUTH-012, UC-AUTH-013 |
-| Related / Conflicts | BR-AUTH-002 (the policy the new password must meet), BR-AUTH-005, BR-AUTH-004 (asking for a link must not reveal whether an email is registered), BR-AUTH-007 (how long a link works) |
+| Related / Conflicts | BR-AUTH-002 (the policy the new password must meet), BR-AUTH-014, BR-AUTH-004 (asking for a link must not reveal whether an email is registered), BR-AUTH-007 (how long a link works) |
 | Last reviewed | 2026-11-20 |
 
 ### BR-AUTH-007: A link works once, and not for long
@@ -79,10 +79,10 @@ Not adopted yet, from ADR-0006's list of candidates: TOTP MFA for sensitive prof
 ### BR-AUTH-008: Limits on reset requests and password checks
 | Field | Value |
 |---|---|
-| Statement | A network address may ask for at most 5 reset links in 15 minutes; past that, its requests are refused for 15 minutes. A person is sent at most 3 reset links in 60 minutes; further requests answer as usual and send nothing. A password typed outside sign-in (to accept an invitation with an existing password, or as the current password when changing it) counts against a limit of the network address of its own, 5 failures in 15 minutes, separate from the sign-in lock. |
+| Statement | A network address may ask for at most 5 reset links in 15 minutes; past that, its requests are refused for 15 minutes. A person is sent at most 3 reset links in 60 minutes; further requests answer as usual and send nothing. A password typed outside sign-in (to accept an invitation with an existing password, as the current password when changing it, or again to switch company, V338:Q12) counts against a limit of the network address of its own, 5 failures in 15 minutes, separate from the sign-in lock. |
 | Source | Proposed with increment 1 of the roadmap and approved by the user (2026-11-20). ADR-0014: a public endpoint that sends email can flood an inbox and spend the sender's reputation. Kept apart from BR-AUTH-003 (Confirmed, sign-in only) so a signed-in user mistyping a password cannot lock everyone behind the same address out of sign-in |
 | Status | Draft |
-| Enforced by | UC-AUTH-010 (E3, E4), UC-AUTH-011 (E1, A2), UC-AUTH-013 (E2) |
+| Enforced by | UC-AUTH-010 (E3, E4), UC-AUTH-011 (E1, A2), UC-AUTH-013 (E2), UC-AUTH-020 (E1b), designed 2026-12-19 (V338 build, T-UI U2) |
 | Related / Conflicts | BR-AUTH-003 (the same counting by address, a separate count), BR-AUTH-004 (the per-person limit answers like every other request, so it reveals nothing). The figures are constants in the backend (`AuthPolicy`) |
 | Last reviewed | 2026-11-20 |
 
@@ -136,3 +136,12 @@ Not adopted yet, from ADR-0006's list of candidates: TOTP MFA for sensitive prof
 | Related / Conflicts | BR-AUTH-012, BR-APR-002, BR-APR-005, BR-APR-007 |
 | Last reviewed | 2026-12-11 (slice 23b) |
 
+### BR-AUTH-014: One person, several companies, and the switch
+| Field | Value |
+|---|---|
+| Statement | A person can be a user of more than one company, with a separate profile and active flag in each; a session belongs to exactly one company. The person chooses that company at sign-in among the companies where they are an active user, or later by a switch: a signed-in person may move their session to another company where they are an active user by typing their password again. The switch starts a session in the chosen company and revokes the current one; the new session's limits start as a sign-in's. The company is taken only from the person's own active users, and every later request's tenant only from the new token (ADR-0004). A company that is not one of them is refused with one answer. Each company's log records only its own side. Whether the switch is offered depends on the person's memberships, never on a profile or a user code. |
+| Source | BR-AUTH-005's part: user decision (Mauricio, 2026-11-12): "it won't be the standard but it can happen". The switch: V338 switches company inside a session (ASTRA338 L40187-40235; V338:Q6, V338 wins except invariants); its password again: user decision V338:Q12 (2026-12-19), for a session left open on a shared computer |
+| Status | Confirmed: BR-AUTH-005's part by the user on 2026-11-12, the switch under V338:Q6 and its password under V338:Q12 (user, 2026-12-19) |
+| Enforced by | UC-AUTH-001, UC-AUTH-004 (`companies`), UC-AUTH-007 (A1), UC-AUTH-010 (A2), UC-AUTH-020, designed 2026-12-19 (V338 build, T-UI U2) |
+| Related / Conflicts | Supersedes BR-AUTH-005 (conflict #60). BR-AUTH-001, BR-AUTH-004 (the company is chosen after the password), BR-AUTH-008 (the switch's password counts against the address's password-check limit), BR-APR-005 (the profile is per company). ADR-0004: the platform read of memberships is also made inside a session, for the session's own person only |
+| Last reviewed | 2026-12-19 (T-UI U2, designed and built) |

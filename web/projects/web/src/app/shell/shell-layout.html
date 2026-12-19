@@ -3,6 +3,18 @@
   <mat-sidenav [mode]="narrow() ? 'over' : 'side'" [opened]="!narrow()" [fixedInViewport]="narrow()" [disableClose]="!narrow()">
     @if (me(); as me) {
       <bba-sidenav [company]="me.tenant.name" [groups]="menu()" [narrow]="narrow()">
+        <!-- "Cambiar empresa" (ADR-0028 amendment 1, item 7; UC-AUTH-020): only for a person with several companies, never by code or profile. -->
+        @if (hasSeveralCompanies()) {
+          <bba-button
+            company-switch
+            variant="outlined"
+            icon="swap_horiz"
+            data-testid="change-company"
+            [fullWidth]="true"
+            [label]="'web.shell.changeCompany' | translate"
+            (clicked)="changeCompany()"
+          />
+        }
         <!-- V231's footer (ADR-0024, 1c): the name, the profile and "Cerrar sesión"; the rest is on "Mi cuenta". -->
         <div footer class="user">
           <span class="name" data-testid="user-name">{{ me.user.name }}</span>

@@ -203,6 +203,21 @@ internal class CredentialService(
     }
 
     /**
+     * UC-AUTH-020, step 6: the session's person types the password again to switch company. The same check as a password change
+     * (BR-AUTH-008); a wrong one is recorded in the company the session is in, like UC-AUTH-013's.
+     */
+    fun confirmOwnPassword(
+        session: CurrentSession,
+        identityId: UUID,
+        password: String,
+    ) {
+        val current = people.passwordHashes(identityId).firstOrNull { it.current }?.hash
+        verifyCurrent(password, current) { reason ->
+            tenantTransaction.execute(session.tenantId) { checkFailed(AuditActor.User(session.userId), session.userId, reason, "SWITCH") }
+        }
+    }
+
+    /**
      * Checks a password typed outside sign-in, under the address's own limit (BR-AUTH-008): an attempt is claimed first; a
      * right password gives it back; a wrong one stays counted, is recorded through [recordFailure], and answers
      * `AUTH_PASSWORD_INCORRECT`, or `RATE_LIMITED` when it was the one that reached the limit.
@@ -240,8 +255,8 @@ internal class CredentialService(
         actor: AuditActor,
         userId: UUID,
         reason: String,
+        kind: String = if (actor is AuditActor.System) "INVITATION" else "CHANGE",
     ) {
-        val kind = if (actor is AuditActor.System) "INVITATION" else "CHANGE"
         audit.write(
             AuditEvent(
                 actor,

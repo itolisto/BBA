@@ -15,7 +15,7 @@
 
 **Postconditions (Success):** The user is accepted (`ACTIVE`), so the person can sign in to the company; the link is used. For a new person: the password is set, the first of the history (BR-AUTH-002). For a person who had a password: the password is unchanged. An `audit_event` `user.accept` in the company, the user as actor.
 
-**Rules:** BR-AUTH-002, BR-AUTH-005, BR-AUTH-006, BR-AUTH-007, BR-AUTH-008
+**Rules:** BR-AUTH-002, BR-AUTH-014, BR-AUTH-006, BR-AUTH-007, BR-AUTH-008
 
 **Prototype:** none (the prototype has no invitation; the administrator typed a temporary password, L7011).
 
@@ -74,7 +74,7 @@ The person has no password yet.
 
 #### Alternative Flows
 
-**A1: The person already has a password** (at Step 4) (BR-AUTH-005, BR-AUTH-006)
+**A1: The person already has a password** (at Step 4) (BR-AUTH-014, BR-AUTH-006)
 
 | Step | Actor/System | Action |
 |---|---|---|

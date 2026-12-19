@@ -4,11 +4,10 @@
 
 Authentication and the session: sign-in with email and password, the session cookies and their renewal (ADR-0006), sign-out, and the current user with their effective permissions (BR-APR-005). Backend module `auth`; on the web, the shell (sign-in screen, company chooser, session bootstrap, rail).
 
-Two words are kept apart in this file (BR-AUTH-005). A **person** holds an email and a password, once for the whole platform. A **user** is that person inside one company (tenant), with a profile and an active flag. Most people have one user; a few, such as an outside accountant, have one in several companies. A session always belongs to one user, so to one company.
+Two words are kept apart in this file (BR-AUTH-014). A **person** holds an email and a password, once for the whole platform. A **user** is that person inside one company (tenant), with a profile and an active flag. Most people have one user; a few, such as an outside accountant, have one in several companies. A session always belongs to one user, so to one company.
 
 Written: UC-AUTH-001..004 (first slice: sign-in and the session) and UC-AUTH-005..014 (increment 1, 2026-11-20: the company's users, invitations by email, password reset and change, the profiles). Not written yet:
 
-- Switching company inside a session. Until then the person signs out and signs in again.
 - Editing a profile's permissions. Decided 2026-11-20: a company assigns the seeded profiles and does not edit them; editing can come later as its own use case.
 - MFA, and platform staff access (ADR-0004).
 
@@ -53,7 +52,7 @@ The actor of every `audit_event` is the user of the session's company, never the
 | `auth_membership` | **platform, outside RLS** | Which person is a user of which company: person, tenant, tenant name, user id, active flag. A copy kept in step with `app_user` and `tenant` by database triggers; never written by the application |
 | `auth_sign_in_throttle` | **platform, outside RLS** | One row per network address (a hash of it), failures, last failure, locked until (BR-AUTH-003). Expired rows are purged by a job. The other limits keep their counts here under keys of their own (a hash of the limit's name and its subject): the password checks of BR-AUTH-008 by address, and since slice 12d the co-signatures of BR-AUTH-010 by requester and by typed email, each with the company |
 | `tenant` | RLS on its own id | Id and name. Written only by seeds until tenant provisioning is designed |
-| `app_user` | tenant, RLS | A person's user in one company: the person, name, email (a copy for the company's own lists), profile (nullable), active flag, when the last invitation was sent and when the person accepted it (set once), permission version, standard columns. One row per tenant and person (BR-AUTH-005). Written by UC-AUTH-007..010 |
+| `app_user` | tenant, RLS | A person's user in one company: the person, name, email (a copy for the company's own lists), profile (nullable), active flag, when the last invitation was sent and when the person accepted it (set once), permission version, standard columns. One row per tenant and person (BR-AUTH-014). Written by UC-AUTH-007..010 |
 | `profile` | tenant, RLS | Code and name, `origin` (`SEEDED`: seeded per tenant from `PERMISSIONS.md`, "Seeded profiles", never changed by the application; `CUSTOM`: a copy the company made, since slice 23b, BR-AUTH-012), `based_on_id` (the profile a custom one was copied from), `active`, standard columns. The application inserts custom profiles and changes their name and `active`; never a seeded one, never deletes (`profile_guard`) |
 | `profile_permission` | tenant, RLS | One row per permission code a profile grants. The application inserts and deletes the rows of custom profiles only (`profile_permission_guard`) |
 | `co_signature` | tenant, RLS | One row per co-signature that succeeded (UC-AUTH-015, BR-AUTH-011): the proof (a random UUID v4), the purpose, the requester and the co-signer (users of the company, never the same), the bound values (`jsonb`), the reason, creation and expiry (5 minutes), and the one document that used it (type, id, line), set once. No delete; the database refuses any other change. No secret: the password reaches no row |
@@ -119,8 +118,8 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-AUTH-001 | Sign in | `POST /api/v1/auth/sign-in` | none (public) | BR-AUTH-001, BR-AUTH-003, BR-AUTH-004, BR-AUTH-005, BR-APR-006 |
-| UC-AUTH-010 | Accept an invitation | `POST /api/v1/auth/invitations/accept` | none (public, the link) | BR-AUTH-002, BR-AUTH-005, BR-AUTH-006, BR-AUTH-007, BR-AUTH-008 |
+| UC-AUTH-001 | Sign in | `POST /api/v1/auth/sign-in` | none (public) | BR-AUTH-001, BR-AUTH-003, BR-AUTH-004, BR-AUTH-014, BR-APR-006 |
+| UC-AUTH-010 | Accept an invitation | `POST /api/v1/auth/invitations/accept` | none (public, the link) | BR-AUTH-002, BR-AUTH-014, BR-AUTH-006, BR-AUTH-007, BR-AUTH-008 |
 | UC-AUTH-011 | Ask for a reset link | `POST /api/v1/auth/password-reset` | none (public) | BR-AUTH-004, BR-AUTH-007, BR-AUTH-008 |
 | UC-AUTH-012 | Set a new password with the link | `POST /api/v1/auth/password-reset/confirm` | none (public, the link) | BR-AUTH-002, BR-AUTH-006, BR-AUTH-007 |
 
@@ -129,7 +128,8 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-AUTH-003 | Sign out | `POST /api/v1/auth/sign-out` | none (session) | none (ADR-0006, ADR-0010) |
-| UC-AUTH-004 | Get the current user and permissions | `GET /api/v1/me` | none (session) | BR-APR-005, BR-APR-006 |
+| UC-AUTH-004 | Get the current user and permissions | `GET /api/v1/me` | none (session) | BR-AUTH-014, BR-APR-005, BR-APR-006 |
+| UC-AUTH-020 | Switch to another company of mine, typing my password again | `POST /api/v1/auth/switch` | none (session) | BR-AUTH-014, BR-AUTH-008 |
 | UC-AUTH-013 | Change my password | `POST /api/v1/me/password` | none (session) | BR-AUTH-002, BR-AUTH-006, BR-AUTH-007, BR-AUTH-008 |
 | UC-AUTH-015 | A supervisor co-signs an operation on another user's screen | `POST /api/v1/auth/co-signatures` | none (session); the purpose names the requester's and the co-signer's codes | BR-AUTH-010, BR-AUTH-011, BR-AUTH-004 |
 
@@ -139,7 +139,7 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 |---|---|---|---|---|
 | UC-AUTH-005 | List the company's users | `GET /api/v1/users` | `user.read` | BR-AUTH-004, BR-APR-005 |
 | UC-AUTH-006 | Get a user | `GET /api/v1/users/{id}` | `user.read` | BR-APR-005 |
-| UC-AUTH-007 | Invite a user | `POST /api/v1/users` | `user.create` | BR-AUTH-001, BR-AUTH-004, BR-AUTH-005, BR-AUTH-006, BR-AUTH-007, BR-APR-005 |
+| UC-AUTH-007 | Invite a user | `POST /api/v1/users` | `user.create` | BR-AUTH-001, BR-AUTH-004, BR-AUTH-014, BR-AUTH-006, BR-AUTH-007, BR-APR-005 |
 | UC-AUTH-008 | Change a user | `PATCH /api/v1/users/{id}` | `user.update` | BR-AUTH-007, BR-AUTH-009, BR-APR-005 |
 | UC-AUTH-009 | Send the invitation again | `POST /api/v1/users/{id}/invitation` | `user.create` | BR-AUTH-007, BR-APR-005 |
 | UC-AUTH-014 | List the profiles and what they grant | `GET /api/v1/profiles` | `profile.read` | BR-APR-005, BR-APR-006 |
@@ -196,6 +196,8 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 
 - [UC-AUTH-019: Reactivate a custom profile](AUTH/UC-AUTH-019.md)
 
+- [UC-AUTH-020: Switch to another company of mine, typing my password again](AUTH/UC-AUTH-020.md)
+
 ## Implementation Status
 
 | UC | Status |
@@ -219,6 +221,7 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 | UC-AUTH-017 | Implemented (backend and web, 2026-12-11, slice 23b) |
 | UC-AUTH-018 | Implemented (backend and web, 2026-12-11, slice 23b) |
 | UC-AUTH-019 | Implemented (backend and web, 2026-12-11, slice 23b) |
+| UC-AUTH-020 | Backend implemented 2026-12-19 (V338 build, T-UI U2: `SwitchService`, `POST /auth/switch`, `me.companies`; `auth.SwitchApiTest`, TC-AUTH-020-01..08 and TC-AUTH-004-09); web: the rail's "Cambiar empresa" row (`bba-sidenav` `[company-switch]`), `ChangeCompanyDialog`, `SessionService.switchCompany`, the reload and the `BroadcastChannel`; e2e `auth.switch.spec.ts`, TC-AUTH-020-09, -10) |
 
 Backend built on 2026-11-13 in `backend/modules/auth`, with the request checks in `backend/modules/platform`; every `api` test case above is a test named by its `TC` id. Not built yet:
 
@@ -251,7 +254,7 @@ Web built on 2026-11-14 (`web/projects/web` for the sign-in screen, the company 
 | `AUTH_LAST_USER_ADMIN` | 422 | UC-AUTH-008, UC-AUTH-017 |
 | `AUTH_LINK_INVALID` | 400 | UC-AUTH-010, UC-AUTH-012 |
 | `AUTH_OWN_USER_CHANGE` | 422 | UC-AUTH-008 |
-| `AUTH_PASSWORD_INCORRECT` | 422 | UC-AUTH-010, UC-AUTH-013 |
+| `AUTH_PASSWORD_INCORRECT` | 422 | UC-AUTH-010, UC-AUTH-013, UC-AUTH-020 |
 | `AUTH_PASSWORD_REUSED` | 422 | UC-AUTH-012, UC-AUTH-013 |
 | `AUTH_PERMISSION_NEEDS` | 422 | UC-AUTH-017 |
 | `AUTH_PERMISSION_NOT_HELD` | 403 | UC-AUTH-016, UC-AUTH-017 |
@@ -261,14 +264,14 @@ Web built on 2026-11-14 (`web/projects/web` for the sign-in screen, the company 
 | `AUTH_PROFILE_IN_USE` | 409 | UC-AUTH-018 |
 | `AUTH_PROFILE_SEEDED` | 409 | UC-AUTH-017..019 |
 | `AUTH_SESSION_EXPIRED` | 401 | UC-AUTH-002 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-AUTH-002, UC-AUTH-004, UC-AUTH-013, UC-AUTH-015, "Every authenticated request" |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-AUTH-002, UC-AUTH-004, UC-AUTH-013, UC-AUTH-015, UC-AUTH-020, "Every authenticated request" |
 | `AUTH_USER_NOT_PENDING` | 409 | UC-AUTH-009 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-AUTH-001, UC-AUTH-002, UC-AUTH-003, UC-AUTH-007..013, UC-AUTH-015 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-AUTH-007, UC-AUTH-016 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-AUTH-007, UC-AUTH-016 |
 | `PAGE_SIZE_INVALID` | 400 | UC-AUTH-005 |
 | `QUERY_PARAM_INVALID` | 400 | UC-AUTH-005, UC-AUTH-014 |
-| `RATE_LIMITED` | 429 | UC-AUTH-001, UC-AUTH-010, UC-AUTH-011, UC-AUTH-013 |
+| `RATE_LIMITED` | 429 | UC-AUTH-001, UC-AUTH-010, UC-AUTH-011, UC-AUTH-013, UC-AUTH-020 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-AUTH-006, UC-AUTH-008, UC-AUTH-009, UC-AUTH-017..019 |
 | `SORT_FIELD_INVALID` | 400 | UC-AUTH-005 |
 | `VALIDATION_FAILED` | 400 | UC-AUTH-001, UC-AUTH-007, UC-AUTH-008, UC-AUTH-010..013, UC-AUTH-015..017 |

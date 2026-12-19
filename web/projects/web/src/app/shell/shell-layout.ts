@@ -44,6 +44,7 @@ export class ShellLayout {
     }
   );
   protected readonly signingOut = signal(false);
+  protected readonly hasSeveralCompanies = computed(() => (this.me()?.companies.length ?? 0) > 1);
   /** The sign-out confirmation is loading or open: a second click while its chunk loads opens no second dialog. */
   private dialogOpen = false;
   private readonly drawer = viewChild.required(MatSidenav);
@@ -70,6 +71,31 @@ export class ShellLayout {
 
   protected toggleMenu(): void {
     void this.drawer().toggle();
+  }
+
+  /** UC-AUTH-020: the dialog switches the session; the app then reloads at `/`, so nothing of the old company survives. */
+  protected async changeCompany(): Promise<void> {
+    if (this.dialogOpen) return;
+    this.dialogOpen = true;
+    try {
+      const [{ MatDialog }, { dialogSize }, { ChangeCompanyDialog }] = await Promise.all([
+        import('@angular/material/dialog'),
+        import('@bba/ui/dialog'),
+        import('../company-switch/change-company-dialog')
+      ]);
+      const switched = await firstValueFrom(
+        this.injector
+          .get(MatDialog)
+          .open<InstanceType<typeof ChangeCompanyDialog>, void, boolean>(ChangeCompanyDialog, {
+            ...dialogSize('sm'),
+            autoFocus: 'first-tabbable'
+          })
+          .afterClosed()
+      );
+      if (switched) location.assign('/');
+    } finally {
+      this.dialogOpen = false;
+    }
   }
 
   /** UC-AUTH-003 step 1: the user is asked first; cancelling keeps the session. */
