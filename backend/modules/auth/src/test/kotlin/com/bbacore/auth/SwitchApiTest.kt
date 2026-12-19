@@ -1,13 +1,18 @@
 package com.bbacore.auth
 
+import com.bbacore.platform.api.error.AccessErrorCode
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestTenants
 import com.bbacore.testsupport.TestUsers
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -19,6 +24,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** UC-AUTH-020: switch to another company of mine, typing the password again. UC-AUTH-004's `companies` is TC-AUTH-004-09. */
 class SwitchApiTest : AuthApiTest() {
+    @Autowired
+    private lateinit var switchService: SwitchService
+
     private fun switch(
         browser: TestClient,
         tenantId: UUID,
@@ -299,5 +307,53 @@ class SwitchApiTest : AuthApiTest() {
         (sessionRows + eventRows).forEach { row -> leaked.forEach { id -> assertFalse(row.contains(id), "company A's row names $id: $row") } }
         assertTrue(auditEvents(p.tenantA, "auth.session_revoked").single().after!!.contains("REPLACED"))
         assertTrue(newAccess.isNotBlank())
+    }
+
+    @Test
+    fun `TC-AUTH-020-16 the service refuses a session revoked before the replacement, and leaves nothing in the target company`() {
+        val p = Pair2()
+        val sessionA = UUID.fromString(sessions(p.tenantA).single()["id"].toString())
+        // Revoked by a sign-out before the service runs: no HTTP filter in between to answer 401 for it.
+        p.browser.post("/api/v1/auth/sign-out").andExpect(status().isNoContent)
+        val before = auditEvents(p.tenantA, "auth.session_revoked").size
+
+        val refused =
+            assertThrows(ApiException::class.java) {
+                switchService.enter(CurrentSession(p.tenantA, p.userA, sessionA, emptySet()), Membership(p.tenantB, "Beta", p.userB), clock.instant())
+            }
+
+        assertEquals(AccessErrorCode.AUTH_UNAUTHENTICATED, refused.errorCode)
+        assertEquals(0, sessions(p.tenantB).size, "no session in the company entered")
+        assertEquals(0, auditEvents(p.tenantB, "auth.sign_in").size)
+        assertEquals(before, auditEvents(p.tenantA, "auth.session_revoked").size, "no second revocation event in the company left")
+        assertEquals(listOf("SIGNED_OUT"), sessions(p.tenantA).map { it["revoked_reason"] })
+    }
+
+    @Test
+    fun `TC-AUTH-020-17 a deactivation in the target company that commits while the switch waits leaves the old session and nothing new`() {
+        val p = Pair2()
+        val outcome = AtomicInteger()
+        var worker: Thread? = null
+        // The owner locks the user row as UC-AUTH-008 does and deactivates it, uncommitted: the new session's insert waits for the
+        // foreign key's share lock; after the commit the switch reads the user inactive and refuses, which rolls both companies back.
+        TestTenants.asOwner(p.tenantB) { connection ->
+            connection.prepareStatement("SELECT id FROM app_user WHERE id = ? FOR UPDATE").use {
+                it.setObject(1, p.userB)
+                it.executeQuery().close()
+            }
+            connection.prepareStatement("UPDATE app_user SET active = false WHERE id = ?").use {
+                it.setObject(1, p.userB)
+                it.executeUpdate()
+            }
+            worker = Thread { outcome.set(switch(p.browser, p.tenantB).andReturn().response.status) }.also { it.start() }
+            Thread.sleep(1_500)
+        }
+        worker!!.join(60_000)
+
+        assertEquals(400, outcome.get())
+        assertEquals(0, sessions(p.tenantB).size)
+        assertEquals(0, auditEvents(p.tenantB, "auth.sign_in").size)
+        assertTrue(sessions(p.tenantA).single()["revoked_reason"] == null, "the old session stays: the whole switch rolled back")
+        p.browser.get("/api/v1/me").andExpect(status().isOk)
     }
 }

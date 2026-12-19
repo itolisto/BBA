@@ -70,7 +70,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | As E1; nothing is kept. The dialog reloads `me`, whose `companies` no longer lists it |
+| 1 | System | As E1; nothing is kept. The dialog reloads `me`, whose `companies` no longer lists it. A deactivation (UC-AUTH-008) takes the user's row `FOR UPDATE` before it ends the sessions, and the new session's foreign key waits for that lock: either the switch commits first and the deactivation then ends its session, or the deactivation commits first and Step 8 finds the user inactive and rolls everything back (TC-AUTH-020-17). A password reset or change takes no user lock, in sign-in as in the switch: a window the switch shares with sign-in and does not close |
 
 **A2: Two switches in a row** (A to B to A)
 
@@ -82,7 +82,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | As UC-AUTH-001 A3: the other session stays live (sessions are not unique per person and company); only the one the request carries is replaced |
+| 1 | System | As UC-AUTH-001, which only starts its session and never touches the person's other live sessions in the company (its A3 replaces only the one the request's cookies carry): the other session stays live; only the one the request carries is replaced |
 
 **Parity with UC-AUTH-001.** Everything sign-in decides after the password and this model has, the switch decides alike: the person must be an active user who accepted in the target company (E1, A1, TC-AUTH-020-04, -07, -13); the password is checked against the person's current hash with the address's limit (E1b; the held address answers `429` even to the right password, TC-AUTH-020-03); a session already live in the target company is left alone (A3, TC-AUTH-020-14). The model has no "must change the password", "password expired" or per-person lock state: the only lock is the address's (BR-AUTH-003 for sign-in, BR-AUTH-008 here), so there is nothing more to mirror.
 
@@ -121,5 +121,7 @@
 | TC-AUTH-020-13 | A company where the person has not accepted | A pending user in a third company | The switch to it | `400` `REFERENCE_NOT_FOUND` | No session there; the session stays in A | api |
 | TC-AUTH-020-14 | A live session in the target company stays | The person is also signed in to B in another browser | The switch to B | `200` | Two live sessions in B; A's `REPLACED`; the other browser works | api |
 | TC-AUTH-020-15 | The company left keeps nothing of the one entered | The switch to B | | `200` | No row of `auth_session` or `audit_event` in A holds B's tenant id, B's user id or B's session id; the revocation event holds only `reason` `REPLACED` | api |
+| TC-AUTH-020-16 | The service refuses a session revoked before the replacement | A session ended by sign-out | `SwitchService.enter` called directly with that session (no HTTP filter) | `AUTH_UNAUTHENTICATED` | No session and no `auth.sign_in` in B; no second `auth.session_revoked` in A | api |
+| TC-AUTH-020-17 | A deactivation in the target company commits while the switch waits | The owner locks B's user row and deactivates it, uncommitted | The switch to B, then the commit | `400` `REFERENCE_NOT_FOUND` | No session in B; A's session stays live | api |
 | TC-AUTH-020-10 | No row for one company | `admin@example.test` | Sign in | No "Cambiar empresa" in the rail | | e2e |
 | TC-AUTH-020-09 | Switch on screen | `externo@example.test`, a user of both demo companies | "Cambiar empresa", the other company, the password | The rail shows the new company and profile | No password in browser storage; the old session's token is refused | e2e |

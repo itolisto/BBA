@@ -44,35 +44,41 @@ internal class SwitchService(
                 ?: throw notFound()
         credentials.confirmOwnPassword(session, identityId, password) // step 6, E1b
 
-        val now = clock.instant()
-        // Steps 7 and 8, one transaction across both companies (each step with its own tenant bound): the old session is replaced
-        // only if it is still live (the UPDATE counts its rows), and only then does the new one exist. Two switches at the same moment
-        // from one session cannot both succeed (the second waits for the row and finds it revoked), and a session revoked meanwhile
-        // (sign-out, a deactivation) never leaves a new one behind: the whole transaction rolls back, E2. Its limits start as a
-        // sign-in's: the password was typed.
-        val signedIn =
-            tenantTransaction.executeAcross { steps ->
-                if (!steps.within(session.tenantId) { sessions.replaced(session.userId, session.sessionId) }) {
-                    throw ApiException(AccessErrorCode.AUTH_UNAUTHENTICATED)
-                }
-                steps.within(target.tenantId) {
-                    val (sessionId, tokens) = sessions.start(target.tenantId, target.userId, now)
-                    audit.write(
-                        AuditEvent(
-                            AuditActor.User(target.userId),
-                            "auth.sign_in",
-                            SessionService.SESSION_ENTITY,
-                            sessionId,
-                            after = mapOf("method" to "SWITCH"),
-                        ),
-                    )
-                    // The user was active a moment ago; if that changed in between, nothing is kept (A1).
-                    val me = sessions.describe(target.userId, sessionId, now) ?: throw notFound()
-                    SignInResult.SignedIn(tokens, me)
-                }
-            }
-        return signedIn
+        return enter(session, target, clock.instant())
     }
+
+    /**
+     * Steps 7 and 8, one transaction across both companies (each step with its own tenant bound): the old session is replaced
+     * only if it is still live (the UPDATE counts its rows), and only then does the new one exist. Two switches at the same moment
+     * from one session cannot both succeed (the second waits for the row and finds it revoked), and a session revoked meanwhile
+     * (sign-out, a deactivation) never leaves a new one behind: the whole transaction rolls back, E2. Apart from the password
+     * check, which is the caller's, this is the whole switch, so a test can call it with a session already revoked.
+     */
+    internal fun enter(
+        session: CurrentSession,
+        target: Membership,
+        now: java.time.Instant,
+    ): SignInResult.SignedIn =
+        tenantTransaction.executeAcross { steps ->
+            if (!steps.within(session.tenantId) { sessions.replaced(session.userId, session.sessionId) }) {
+                throw ApiException(AccessErrorCode.AUTH_UNAUTHENTICATED)
+            }
+            steps.within(target.tenantId) {
+                val (sessionId, tokens) = sessions.start(target.tenantId, target.userId, now)
+                audit.write(
+                    AuditEvent(
+                        AuditActor.User(target.userId),
+                        "auth.sign_in",
+                        SessionService.SESSION_ENTITY,
+                        sessionId,
+                        after = mapOf("method" to "SWITCH"),
+                    ),
+                )
+                // The user was active a moment ago; if that changed in between, nothing is kept (A1).
+                val me = sessions.describe(target.userId, sessionId, now) ?: throw notFound()
+                SignInResult.SignedIn(tokens, me)
+            }
+        }
 
     private fun notFound() =
         ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError("tenantId", FieldErrorCode.REFERENCE_NOT_FOUND)))
