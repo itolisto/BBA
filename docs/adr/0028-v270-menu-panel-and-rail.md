@@ -119,7 +119,7 @@ Left to this ADR, since V270 never shows them:
    - No new colour token and no new contrast pair.
 6. **Dark theme (ours):** the second panel takes the first panel's dark values; the two are told apart by `nav-panel-border` and the shadow, not by a new surface.
 7. **"Cambiar empresa" (B):**
-   - a full-width row of the rail between the brand card and the search, shown only when the person has more than one active company (BR-AUTH-014), never by user code or profile;
+   - a full-width row of the rail between the brand card and the search, shown only when the person has more than one active company (the switch, U2), never by user code or profile;
    - on the footer's tokens (`nav-footer-bg`, `nav-footer-text`, `nav-footer-border` above), `control-height` high, the focus ring `focus-ring-on-dark`;
    - it opens the switch dialog (UC-AUTH-020).
 8. **The 17th group (C):** "Atención al asociado" (`associates`), after Nóminas. Its entries are T-ASOC's, shown by their codes, so a company without ASOC codes never sees the group.
