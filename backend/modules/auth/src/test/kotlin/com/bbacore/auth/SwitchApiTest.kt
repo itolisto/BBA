@@ -64,7 +64,10 @@ class SwitchApiTest : AuthApiTest() {
 
         assertEquals(1, sessions(p.tenantB).size)
         assertNull(sessions(p.tenantB).single()["revoked_reason"])
-        p.browser.get("/api/v1/me").andExpect(status().isOk).andExpect(jsonPath("$.tenant.id").value(p.tenantB.toString()))
+        p.browser
+            .get("/api/v1/me")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.tenant.id").value(p.tenantB.toString()))
     }
 
     @Test
@@ -93,7 +96,10 @@ class SwitchApiTest : AuthApiTest() {
         switch(p.browser, p.tenantB, wrongPassword).expectError(429, "RATE_LIMITED")
         switch(p.browser, p.tenantB).expectError(429, "RATE_LIMITED")
 
-        p.browser.get("/api/v1/me").andExpect(status().isOk).andExpect(jsonPath("$.tenant.id").value(p.tenantA.toString()))
+        p.browser
+            .get("/api/v1/me")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.tenant.id").value(p.tenantA.toString()))
         assertEquals(0, sessions(p.tenantB).size)
         assertEquals(5, auditEvents(p.tenantA, "auth.password_check_failed").size)
         assertEquals(0, auditEvents(p.tenantB, "auth.password_check_failed").size)
@@ -143,7 +149,11 @@ class SwitchApiTest : AuthApiTest() {
     @Test
     fun `TC-AUTH-020-06 CSRF, no session and the body`() {
         val p = Pair2()
-        val noXsrf = client().also { it.signIn(p.person.email, tenantId = p.tenantA).andExpect(status().isOk) }.apply { sendXsrfHeader = false }
+        val noXsrf =
+            client().also { it.signIn(p.person.email, tenantId = p.tenantA).andExpect(status().isOk) }.apply {
+                sendXsrfHeader =
+                    false
+            }
 
         switch(noXsrf, p.tenantB).expectError(403, "CSRF_TOKEN_INVALID")
         switch(client(), p.tenantB).expectError(401, "AUTH_UNAUTHENTICATED")
@@ -166,9 +176,15 @@ class SwitchApiTest : AuthApiTest() {
             }
         }
 
-        switch(p.browser, p.tenantB).expectError(400, "VALIDATION_FAILED").andExpect(jsonPath("$.fieldErrors[0].code").value("REFERENCE_NOT_FOUND"))
+        switch(
+            p.browser,
+            p.tenantB,
+        ).expectError(400, "VALIDATION_FAILED").andExpect(jsonPath("$.fieldErrors[0].code").value("REFERENCE_NOT_FOUND"))
 
-        p.browser.get("/api/v1/me").andExpect(status().isOk).andExpect(jsonPath("$.companies.length()").value(1))
+        p.browser
+            .get("/api/v1/me")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.companies.length()").value(1))
         assertEquals(0, sessions(p.tenantB).size)
     }
 
@@ -276,7 +292,10 @@ class SwitchApiTest : AuthApiTest() {
             .andExpect(jsonPath("$.fieldErrors[0].field").value("tenantId"))
             .andExpect(jsonPath("$.fieldErrors[0].code").value("REFERENCE_NOT_FOUND"))
         assertEquals(0, sessions(pending).size)
-        p.browser.get("/api/v1/me").andExpect(status().isOk).andExpect(jsonPath("$.tenant.id").value(p.tenantA.toString()))
+        p.browser
+            .get("/api/v1/me")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.tenant.id").value(p.tenantA.toString()))
     }
 
     @Test
@@ -304,7 +323,9 @@ class SwitchApiTest : AuthApiTest() {
         val leaked = listOf(p.tenantB.toString(), sessionB, p.userB.toString())
         val sessionRows = TestTenants.query(p.tenantA, "SELECT * FROM auth_session").map { it.toString() }
         val eventRows = TestTenants.query(p.tenantA, "SELECT * FROM audit_event").map { it.toString() }
-        (sessionRows + eventRows).forEach { row -> leaked.forEach { id -> assertFalse(row.contains(id), "company A's row names $id: $row") } }
+        (sessionRows + eventRows).forEach { row ->
+            leaked.forEach { id -> assertFalse(row.contains(id), "company A's row names $id: $row") }
+        }
         assertTrue(auditEvents(p.tenantA, "auth.session_revoked").single().after!!.contains("REPLACED"))
         assertTrue(newAccess.isNotBlank())
     }
@@ -319,7 +340,11 @@ class SwitchApiTest : AuthApiTest() {
 
         val refused =
             assertThrows(ApiException::class.java) {
-                switchService.enter(CurrentSession(p.tenantA, p.userA, sessionA, emptySet()), Membership(p.tenantB, "Beta", p.userB), clock.instant())
+                switchService.enter(
+                    CurrentSession(p.tenantA, p.userA, sessionA, emptySet()),
+                    Membership(p.tenantB, "Beta", p.userB),
+                    clock.instant(),
+                )
             }
 
         assertEquals(AccessErrorCode.AUTH_UNAUTHENTICATED, refused.errorCode)
