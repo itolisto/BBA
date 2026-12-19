@@ -77,7 +77,7 @@ Off switch: `/advisor off` for one session, `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`
 - **The last definition in a file wins.** Never read a prototype whole; use the `prototype-scout` agent.
 - **Real personal data, committed as is** (user, 2026-12-08 and V338:Q3): V231/V270/V338 name the 183 associates with SAP codes and three payroll samples (EM-D01..03); V338's ASOC payload holds another company's 369 staff with emails and phones, 368 encrypted bank accounts, two members' statements and a real trial balance; all hold demo passwords, V270 a budget "approval key", V338 seat passwords. Never copy any of it into another file, seed, demo, test or card: counts, structure and EM-D codes only.
 - The client's item master (2,641 items) may seed the demo without costs or stock (V231 round 6, N-2), only through `db/seeds/140_demo_astra_items.sql`, written by `scripts/catalogue-seed.py` (`db/seeds/README.md`).
-- Port only the official V41 chart (9-digit) for ASTRA; the 4-digit legacy codes are dead. The ASOC tenant uses its own chart, codes and names only (V338:Q8, ADR-0030).
+- Port only the official V41 chart (9-digit) for ASTRA; the 4-digit legacy codes are dead. The ASOC tenant uses its own chart, codes and names only (V338:Q8, ADR-0030), written by `scripts/asoc-chart-seed.py` into `db/seeds/data/asoc_chart.csv`: never a balance, the entity or a person's or another company's name.
 
 ## Docs that drift
 

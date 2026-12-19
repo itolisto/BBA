@@ -1,0 +1,193 @@
+code,name,role,parent_code,chart_family,result_section,use_code,bank
+1,ACTIVO,GROUP,,,,,false
+11,ACTIVO CIRCULANTE,GROUP,1,,,,false
+111,Caja y Bancos,GROUP,11,,,,false
+11101,Caja,GROUP,111,,,,false
+1110101,Caja General,POSTING,11101,,,111010102,false
+1110102,Caja Chica,POSTING,11101,,,111010205,false
+11102,Bancos,GROUP,111,,,,false
+1110201,Banco A,POSTING,11102,,,111020101,true
+1110202,Banco B,POSTING,11102,,,,true
+1110203,Depositos en transito,POSTING,11102,,,111020115,false
+1110204,Cheques rechazados,POSTING,11102,,,,false
+1110205,Banco C,POSTING,11102,,,111020104,true
+1110206,Banco A cuenta 2,POSTING,11102,,,,true
+1110207,Banco D,POSTING,11102,,,111020105,true
+112,Cuentas por Cobrar,GROUP,11,,,,false
+11201,Cuentas por Cobrar,GROUP,112,,,,false
+1120101,Clientes,POSTING,11201,,,,false
+1120102,Cuenta por cobrar asociado A,POSTING,11201,,,,false
+11202,Cuenta por Cobrar Empleador,GROUP,112,,,,false
+1120201,Empleador,POSTING,11202,,,112010106,false
+11203,Cuenta por Cobrar Empresa relacionada,GROUP,112,,,,false
+1120301,Empresa relacionada préstamos,POSTING,11203,,,,false
+1120302,Empresa relacionada cuotas,POSTING,11203,,,,false
+1120303,Reintegros Empresa relacionada,POSTING,11203,,,,false
+1120304,Cuenta por cobrar Empresa relacionada,POSTING,11203,,,,false
+11204,Impuestos por Cobrar,GROUP,112,,,,false
+1120401,IVA por Cobrar,POSTING,11204,,,112020101,false
+1120402,Impuestos Sobre la Renta,POSTING,11204,,,,false
+1120403,Impuesto a Empresas Mercantiles y,POSTING,11204,,,,false
+1120404,Pagos a Cuenta ISR,POSTING,11204,,,112020103,false
+1120405,Retenciones de ISR,POSTING,11204,,,112020104,false
+1120406,Iva por aplicar,POSTING,11204,,,112020105,false
+11205,Anticipos sobre aportaciones,GROUP,112,,,,false
+1120501,Anticipos sobre aportaciones,POSTING,11205,,,,false
+1120502,Anticipos por aplicar,POSTING,11205,,,,false
+1120503,cheques sin documentos,POSTING,11205,,,,false
+1120504,Provision para cuentas incobrables,POSTING,11205,,,,false
+11206,Socio Medicina,GROUP,112,,,,false
+1120601,Socio Medicina,POSTING,11206,,,,false
+11207,Reserva Temporal,GROUP,112,,,,false
+1120701,Reserva Temporal,POSTING,11207,,,,false
+11208,Empleador descuento en Nómina,GROUP,112,,,,false
+1120801,Empleador descuento en Nóminas,POSTING,11208,,,112040106,false
+11209,Otras Cuentas por Cobrar,GROUP,112,,,,false
+1120901,Cuentas por Cobrar (RIFAS),POSTING,11209,,,,false
+1120902,Ingresos por Liquidar,POSTING,11209,,,,false
+11210,Cuenta por Cobrar Especial Empresa relacionada,GROUP,112,,,,false
+1121001,Cuentas por Cobrar Especial Empresa relacionada,POSTING,11210,,,,false
+11211,Cuenta por cobrar asociado B,GROUP,112,,,,false
+1121101,Cuenta por cobrar asociado B,POSTING,11211,,,,false
+11212,Cuenta por cobrar asociado C,POSTING,112,,,,false
+11213,Cuenta por cobrar asociado D,POSTING,112,,,,false
+12,ACTIVO FIJO,GROUP,1,,,,false
+121,Inmuebles,GROUP,12,,,,false
+12101,Inmuebles Valor Original,POSTING,121,,,,false
+12102,Inmuebles Depreciacion Acumulada,POSTING,121,,,,false
+122,Mobiliario y Equipo,GROUP,12,,,,false
+12201,Mobiliario y Equipo Valor Origina,POSTING,122,,,,false
+12202,Mobiliario y Equipo Depreciacion Acumulada,POSTING,122,,,,false
+123,Equipos de Computacion,GROUP,12,,,,false
+12301,Equipo de Computacion Valor Origi,POSTING,123,,,,false
+12302,Equipo de Computacion Depreciacion Acumulada,POSTING,123,,,,false
+124,Vehiculos,GROUP,12,,,,false
+12401,Vehiculos Valor Original,POSTING,124,,,,false
+12402,Vehiculos Depreciacion Acumulada,POSTING,124,,,,false
+125,Herramientas,GROUP,12,,,,false
+12501,Herramientas Valor Original,POSTING,125,,,,false
+12502,Herramientas Depreciacion Acumulada,POSTING,125,,,,false
+13,OTROS ACTIVOS,GROUP,1,,,,false
+131,Inversiones,GROUP,13,,,,false
+13101,Inversión en empresa A,POSTING,131,,,,false
+13102,Inversiones en Empresa relacionada,POSTING,131,,,,false
+13103,Gastos Anticipados,POSTING,131,,,,false
+13104,Otras Inversiones Empresa relacionada,POSTING,131,,,,false
+13105,Inversiones Banco E,POSTING,131,,,,false
+13106,Inversión Banco D,POSTING,131,,,,false
+132,Otros Activos,POSTING,13,,,,false
+14,CARGOS DIFERIDOS,GROUP,1,,,,false
+141,Gastos de Instalacion,GROUP,14,,,,false
+14101,Gastos de Instalacion Valor Origi,POSTING,141,,,,false
+14102,Gastos de Instalacion Amortizacio,POSTING,141,,,,false
+2,PASIVO,GROUP,,,,,false
+21,PASIVO CIRCULANTE,GROUP,2,,,,false
+211,Cuenta por Pagar Empleador,GROUP,21,,,,false
+21101,Cuentas por Pagar Empleador,POSTING,211,,,,false
+21102,Devoluciones al empleador,POSTING,211,,,,false
+212,CUENTAS POR PAGAR EMPRESA RELACIONADA,GROUP,21,,,,false
+21201,Cuentas por pagar Empresa relacionada,POSTING,212,,,,false
+21202,Auxilio Postume,POSTING,212,,,,false
+21203,Empresa relacionada desc planilla,POSTING,212,,,,false
+21204,Eventos para socios,POSTING,212,,,,false
+213,Impuestos por Pagar,GROUP,21,,,,false
+21301,IVA por Pagar,POSTING,213,,,211020201,false
+21302,ISR por Pagar,POSTING,213,,,211020202,false
+21303,Impuesto a Empresas Mercantiles p,POSTING,213,,,,false
+21304,Retenciones por Pagar,POSTING,213,,,211020204,false
+214,CUENTAS POR PAGAR VARIAS,GROUP,21,,,,false
+21410,Cuentas Por Pagar Varias,POSTING,214,,,,false
+21411,Consultores y Administradores,GROUP,214,,,,false
+2141101,Consultor externo A,POSTING,21411,,,,false
+21412,Reintegros a socios,POSTING,214,,,,false
+21413,CUENTA POR PAGAR SOCIOS,POSTING,214,,,,false
+21414,CK PEND. ANTICIPOS APORTACIONES,POSTING,214,,,,false
+21415,CK PEND. APORTACIONES SOCIOS,POSTING,214,,,,false
+21416,CK PEND. DE ENTREGAR EMPLEADOR,POSTING,214,,,,false
+21417,Bono escolar,POSTING,214,,,211020109,false
+22,PASIVO A LARGO PLAZO,POSTING,2,,,,false
+23,PASIVO DIFERIDO,GROUP,2,,,,false
+231,Provision de Prestaciones Laboral,GROUP,23,,,,false
+23101,Aguinaldo,POSTING,231,,,231010201,false
+23102,Bono 14,POSTING,231,,,231010202,false
+23103,Indemnizacion,POSTING,231,,,231010203,false
+23104,Vacaciones,POSTING,231,,,231010204,false
+23105,Cuentas X liquidar,POSTING,231,,,,false
+3,PATRIMONIO,GROUP,,,,,false
+31,Capital Autorizado,GROUP,3,,,,false
+311,Aportaciones de Socios,POSTING,31,,,,false
+312,Aporte patronal del empleador,POSTING,31,,,,false
+32,Resultados Acumulados,GROUP,3,,,,false
+321,Resultados Acumulados,POSTING,32,,,,false
+33,Ayuda economica entregada,GROUP,3,,,,false
+331,Bonos por Ahorros,POSTING,33,,,,false
+332,Ayuda económica asociado E,POSTING,33,,,,false
+333,Ayuda económica asociado F,POSTING,33,,,,false
+334,Ayuda Económica,POSTING,33,,,,false
+335,Dividendos no recogidos 2002,POSTING,33,,,,false
+336,Cheques no Recogidos en 2001,POSTING,33,,,,false
+337,Ayuda economica entregado,POSTING,33,,,,false
+34,Excedentes de Periodo,GROUP,3,,,,false
+341,Excedente del Periodo,POSTING,34,,,,false
+35,Reserva sobre excedentes,GROUP,3,,,,false
+352,UTILIDAD PERIODO ANTERIOR,POSTING,35,,,,false
+353,Reserva Sobre Exedente,POSTING,35,,,,false
+4,INGRESOS,GROUP,,INCOME,,,false
+41,VENTAS,GROUP,4,INCOME,GROSS_SALES,,false
+411,Ventas Promocionales,POSTING,41,INCOME,GROSS_SALES,,false
+42,PRODUCTOS FINANCIEROS,GROUP,4,INCOME,FINANCIAL_INCOME,,false
+421,Comisiones y Servicios Bancarios,GROUP,42,INCOME,FINANCIAL_INCOME,,false
+42101,Comisiones,POSTING,421,INCOME,FINANCIAL_INCOME,,false
+42102,Intereses,POSTING,421,INCOME,FINANCIAL_INCOME,,false
+42103,Diferencial Cambiario,POSTING,421,INCOME,FINANCIAL_INCOME,,false
+422,Intereses sobre anticipos,GROUP,42,INCOME,FINANCIAL_INCOME,,false
+42201,Intereses sobre anticipos,POSTING,422,INCOME,FINANCIAL_INCOME,,false
+43,OTROS INGRESOS,GROUP,4,INCOME,OTHER_INCOME,,false
+431,Otros Ingresos,POSTING,43,INCOME,OTHER_INCOME,421010103,false
+432,Penalizacion en Prestamos,POSTING,43,INCOME,OTHER_INCOME,,false
+44,Donaciones,POSTING,4,INCOME,OTHER_INCOME,,false
+5,GASTOS,GROUP,,EXPENSE,,,false
+51,GASTOS DE OPERACION,GROUP,5,EXPENSE,,,false
+511,COSTOS,GROUP,51,COST,COST_OF_SALES,,false
+51101,Costos Promocionales,GROUP,511,COST,COST_OF_SALES,,false
+5110101,Costos Promocionales,POSTING,51101,COST,COST_OF_SALES,,false
+51102,Otros Costos,GROUP,511,COST,COST_OF_SALES,,false
+5110201,Otros Costos,POSTING,51102,COST,COST_OF_SALES,,false
+512,GASTOS DE ADMINISTRACION,GROUP,51,EXPENSE,OPERATING_EXPENSES,,false
+51201,Salarios,POSTING,512,EXPENSE,OPERATING_EXPENSES,612010101,false
+51202,Indemnizaciones,POSTING,512,EXPENSE,OPERATING_EXPENSES,612010103,false
+51203,Vacaciones,POSTING,512,EXPENSE,OPERATING_EXPENSES,612010104,false
+51204,Aguinaldos,POSTING,512,EXPENSE,OPERATING_EXPENSES,612010105,false
+51205,Bono 14,POSTING,512,EXPENSE,OPERATING_EXPENSES,612010106,false
+51206,Bonificacion,POSTING,512,EXPENSE,OPERATING_EXPENSES,612010107,false
+51207,"Cuota IGSS, IRTRA e INTECAP",POSTING,512,EXPENSE,OPERATING_EXPENSES,612010108,false
+51208,Honorarios,POSTING,512,EXPENSE,OPERATING_EXPENSES,612010110,false
+51209,Gastos de Viaje,POSTING,512,EXPENSE,OPERATING_EXPENSES,,false
+51210,Alquileres,POSTING,512,EXPENSE,OPERATING_EXPENSES,612010125,false
+51211,Depreciaciones y Amortizaciones,GROUP,512,EXPENSE,OPERATING_EXPENSES,,false
+5121101,Amortizacion inversión empresa A,POSTING,51211,EXPENSE,OPERATING_EXPENSES,,false
+5121102,Amortizacion Gastos Anticipados A,POSTING,51211,EXPENSE,OPERATING_EXPENSES,,false
+51212,Comision Tarjeta de Credito,POSTING,512,EXPENSE,OPERATING_EXPENSES,,false
+51213,Papelería y útiles de Oficina,POSTING,512,EXPENSE,OPERATING_EXPENSES,612010109,false
+51214,Cafeteria,POSTING,512,EXPENSE,OPERATING_EXPENSES,,false
+51215,Utilidades Pagadas de Mas,POSTING,512,EXPENSE,OPERATING_EXPENSES,,false
+51216,Inventario Anterior,POSTING,512,EXPENSE,OPERATING_EXPENSES,,false
+51217,Cuotas,POSTING,512,EXPENSE,OPERATING_EXPENSES,,false
+51218,Seminarios,POSTING,512,EXPENSE,OPERATING_EXPENSES,,false
+51219,Transferencias,POSTING,512,EXPENSE,OPERATING_EXPENSES,,false
+51220,Otros Gastos,POSTING,512,EXPENSE,OPERATING_EXPENSES,,false
+51221,Cuentas incobrables,POSTING,512,EXPENSE,OPERATING_EXPENSES,612010143,false
+51222,Combustibles y Lubricantes,POSTING,512,EXPENSE,OPERATING_EXPENSES,612010129,false
+51223,Servicios Prestados,POSTING,512,EXPENSE,OPERATING_EXPENSES,,false
+51224,Compras Bazar p/beneficio socios,POSTING,512,EXPENSE,OPERATING_EXPENSES,,false
+51225,Excursiones,POSTING,512,EXPENSE,OPERATING_EXPENSES,,false
+51226,Beneficios,POSTING,512,EXPENSE,OPERATING_EXPENSES,612010113,false
+51227,Refacciones para socios,POSTING,512,EXPENSE,OPERATING_EXPENSES,,false
+51228,Convivio infantil,POSTING,512,EXPENSE,OPERATING_EXPENSES,,false
+513,Gastos no Deducibles,POSTING,51,EXPENSE,OPERATING_EXPENSES,612010142,false
+52,GASTOS FINANCIEROS,GROUP,5,EXPENSE,FINANCIAL_EXPENSES,,false
+521,Comisiones y Servicios Bancarios,GROUP,52,EXPENSE,FINANCIAL_EXPENSES,,false
+52101,Comisiones,POSTING,521,EXPENSE,FINANCIAL_EXPENSES,,false
+52102,Intereses,POSTING,521,EXPENSE,FINANCIAL_EXPENSES,,false
+52103,Timbres fiscales,POSTING,521,EXPENSE,FINANCIAL_EXPENSES,,false
+52104,Multas,POSTING,521,EXPENSE,FINANCIAL_EXPENSES,,false

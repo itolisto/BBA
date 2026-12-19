@@ -38,6 +38,13 @@ FROM (VALUES
   ('cajero@example.test'),
   ('cajero2@example.test'),
   ('admin3@example.test'),
+  ('operaciones3@example.test'),
+  ('gerencia3@example.test'),
+  ('junta3@example.test'),
+  ('presidencia3@example.test'),
+  ('vicepresidencia3@example.test'),
+  ('tesoreriajd3@example.test'),
+  ('tesoreria3@example.test'),
   ('contador3@example.test'),
   ('auditor3@example.test'),
   ('cajero4@example.test'),
@@ -62,6 +69,9 @@ ON CONFLICT (email) DO NOTHING;
 --   inactivo@example.test is inactive: sign-in refuses it like a wrong password (BR-AUTH-004).
 --   admin3, contador3 and auditor3 are the Asociación Solidarista's (slice 23a): its own people, so no demo user of the
 --   first two companies is asked to choose a company at sign-in.
+--   operaciones3, gerencia3, junta3, presidencia3, vicepresidencia3, tesoreriajd3 and tesoreria3 are the association's member-services
+--   people (T-ASOC S1, ADR-0030; profiles in 025_demo_asoc_profiles.sql): presidencia3 and tesoreriajd3 are the two different people
+--   whose signatures a release takes (admin3 signs once and is refused the second).
 --   cajero4, supervisor4 and precios4 are the practice company's (T-PRICE, N-4 b): the cashier sells at the counter, the
 --   supervisor co-signs a price off the list (SUPERVISOR_TIENDA since slice 15b, D8; COM_GER before), the price manager sets
 --   prices (FIN_GER, `sale_price.update`).
@@ -100,6 +110,13 @@ INSERT INTO seed_user (tenant_id, email, name, profile_code, active) VALUES
   ('0193a5c2-7d10-7001-8a00-000000000003', 'admin3@example.test',    'Administradora Asociación', 'ADMIN', true),
   ('0193a5c2-7d10-7001-8a00-000000000003', 'contador3@example.test', 'Contador Asociación', 'CONTADOR', true),
   ('0193a5c2-7d10-7001-8a00-000000000003', 'auditor3@example.test',  'Auditora Asociación', 'AUDITOR',  true),
+  ('0193a5c2-7d10-7001-8a00-000000000003', 'operaciones3@example.test', 'Operaciones Asociación', 'ASO_OPERACIONES', true),
+  ('0193a5c2-7d10-7001-8a00-000000000003', 'gerencia3@example.test', 'Gerencia Asociación', 'ASO_GERENCIA', true),
+  ('0193a5c2-7d10-7001-8a00-000000000003', 'junta3@example.test', 'Junta Directiva Asociación', 'ASO_JUNTA', true),
+  ('0193a5c2-7d10-7001-8a00-000000000003', 'presidencia3@example.test', 'Presidencia Asociación', 'ASO_PRESIDENCIA', true),
+  ('0193a5c2-7d10-7001-8a00-000000000003', 'vicepresidencia3@example.test', 'Vicepresidencia Asociación', 'ASO_VICEPRESIDENCIA', true),
+  ('0193a5c2-7d10-7001-8a00-000000000003', 'tesoreriajd3@example.test', 'Tesorería de Junta Asociación', 'ASO_TESORERIA_JD', true),
+  ('0193a5c2-7d10-7001-8a00-000000000003', 'tesoreria3@example.test', 'Tesorería Asociación', 'TESORERIA', true),
   ('0193a5c2-7d10-7001-8a00-000000000004', 'cajero4@example.test',   'Cajera Práctica',     'CAJERO',   true),
   ('0193a5c2-7d10-7001-8a00-000000000004', 'supervisor4@example.test', 'Supervisor Práctica', 'SUPERVISOR_TIENDA', true),
   ('0193a5c2-7d10-7001-8a00-000000000004', 'precios4@example.test',  'Precios Práctica',    'FIN_GER',  true),

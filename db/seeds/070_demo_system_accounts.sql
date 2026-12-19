@@ -64,6 +64,7 @@
 -- accountant answers; and the three roles of slice P3 name V41's accounts, unclaimed until now: PAYROLL_COMMISSIONS 612010102
 -- "Comisiones", EMPLOYEE_LOANS 112040101 "Cuentas por cobrar varias" and ASSOCIATION_FEES_PAYABLE 211020301 "Asociacion solidarista de
 -- Corporacion Gral de".
+-- The association (tenant ...0003) has its own chart: its roles are 075_demo_asoc_system_accounts.sql's (T-ASOC S1).
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -75,7 +76,6 @@ BEGIN
   FOR t IN SELECT id FROM (VALUES
     ('0193a5c2-7d10-7001-8a00-000000000001'::uuid),
     ('0193a5c2-7d10-7001-8a00-000000000002'::uuid),
-    ('0193a5c2-7d10-7001-8a00-000000000003'::uuid),
     ('0193a5c2-7d10-7001-8a00-000000000004'::uuid)) AS demo (id) ORDER BY id
   LOOP
     PERFORM set_config('app.tenant_id', t::text, true);

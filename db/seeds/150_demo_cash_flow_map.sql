@@ -6,6 +6,8 @@
 -- map is a default for the V41 groups that the accountant reviews with question a-67 (UseCase-FIN.md, "Questions for the accountant
 -- (slice 18e)"). A company that is not seeded has no rubro and no map: every cash movement then falls to "Sin clasificar".
 -- Left unmapped on purpose, so they show in "Sin clasificar": 113 Inventarios, 11202, 11203, 11204, 2110201, 2110203, 21103, 23.
+-- The association (tenant ...0003) is left out: its own chart has no V41 groups to map (T-ASOC S1, ADR-0030); no rubro, so every cash
+-- movement of it falls to "Sin clasificar" until its accountant maps them.
 -- The cash (group 111) is never mapped (the database refuses it). Only adds: a rubro that has the code or the name (whatever the case), an
 -- inactive rubro, or an account that already has a rubro of its own, is left as it is.
 
@@ -18,7 +20,6 @@ BEGIN
   FOR t IN SELECT id FROM (VALUES
     ('0193a5c2-7d10-7001-8a00-000000000001'::uuid),
     ('0193a5c2-7d10-7001-8a00-000000000002'::uuid),
-    ('0193a5c2-7d10-7001-8a00-000000000003'::uuid),
     ('0193a5c2-7d10-7001-8a00-000000000004'::uuid)) AS demo (id) ORDER BY id
   LOOP
     PERFORM set_config('app.tenant_id', t::text, true);

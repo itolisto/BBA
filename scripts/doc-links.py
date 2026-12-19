@@ -37,9 +37,6 @@ ALLOW = {
     ("path", "backend/usecase/UseCase-REP.md", "web/src/app/home/home-page.ts"),
     # A list of the design-system skill's files, written from the skill's folder.
     ("path", "docs/reviews/2026-12-08-prototype-v231.md", "scripts/export-design-system.py"),
-    # ADR-0030 is Proposed: T-ASOC slice S1 writes these two files and removes both entries.
-    ("path", "docs/adr/0030-asoc-member-services.md", "scripts/asoc-chart-seed.py"),
-    ("path", "docs/adr/0030-asoc-member-services.md", "db/seeds/data/asoc_chart.csv"),
 }
 OTHER_SKILLS = ("scripts/validate_palette.js",)  # the dataviz skill's script, not this repo's
 
