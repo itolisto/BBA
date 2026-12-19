@@ -21,6 +21,12 @@ internal enum class WorkActivity { NO_AGRICOLA, AGRICOLA, EXPORTADORA }
 /** BR-PRL-033 (T-PRL P1, R-40): how an employee is paid, read when the run is paid; a transfer by default. */
 internal enum class PaymentMethod { TRANSFERENCIA, CHEQUE }
 
+/** BR-PRL-070 (V338 PRL-0): how the month's ISR is set, projected by the system or typed by the operator each month. */
+internal enum class IsrMethod { AUTOMATICO, OPERADOR }
+
+/** BR-PRL-070 (V338 PRL-0): whether the employee holds a driving licence; `NO` admits no licence number. */
+internal enum class LicenceStatus { SI, NO }
+
 /** BR-PRL-020: the opening's salary, or a later change with its reason. */
 internal enum class SalaryKind { INGRESO, CAMBIO }
 
@@ -57,6 +63,15 @@ internal enum class FileField(
     BIRTH_DATE("birthDate", "birth_date", false),
     GENDER("gender", "gender", false),
     NATIONALITY("nationality", "nationality", false),
+
+    // V338 PRL-0 (BR-PRL-070): the contract permissions and the ISR method default when a create omits them (never null), the
+    // names are both or neither, the licence status is optional.
+    OVERTIME_ALLOWED("overtimeAllowed", "overtime_allowed", true),
+    PRODUCTIVITY_ALLOWED("productivityAllowed", "productivity_allowed", true),
+    ISR_METHOD("isrMethod", "isr_method", true),
+    GIVEN_NAMES("givenNames", "given_names", false),
+    SURNAMES("surnames", "surnames", false),
+    LICENCE_STATUS("licenceStatus", "licence_status", false),
 }
 
 /** A file's values by field: enums as their names, dates as [LocalDate], ids as [UUID], the weekday as [Int]. */
@@ -168,6 +183,18 @@ internal data class LabourFileResponse(
     val gender: String?,
     @field:Schema(description = "T-PRL P4: 1 to 60 characters")
     val nationality: String?,
+    @field:Schema(description = "V338 PRL-0 (BR-PRL-070): the file may be paid overtime; true for every file that existed before")
+    val overtimeAllowed: Boolean,
+    @field:Schema(description = "V338 PRL-0 (BR-PRL-070): the file may be paid productivity; true for every file that existed before")
+    val productivityAllowed: Boolean,
+    @field:Schema(description = "V338 PRL-0 (BR-PRL-070): `AUTOMATICO` (projected by the system) or `OPERADOR` (typed monthly)")
+    val isrMethod: IsrMethod,
+    @field:Schema(description = "V338 PRL-0: 1 to 120 characters; given with `surnames` or not at all; null on a file opened before")
+    val givenNames: String?,
+    @field:Schema(description = "V338 PRL-0: 1 to 120 characters; given with `givenNames` or not at all")
+    val surnames: String?,
+    @field:Schema(description = "V338 PRL-0: `SI` or `NO` (`NO` admits no `licenceNumber`); null while not stated")
+    val licenceStatus: LicenceStatus?,
     val status: FileStatus,
     @field:Schema(description = "Cents a month in force today in Guatemala; null while the first salary starts later")
     val salaryInForce: Long?,
@@ -198,6 +225,9 @@ internal data class LabourFileItem(
     val id: UUID,
     val employee: FileEmployee,
     val employeeCode: String,
+    @field:Schema(description = "V338 PRL-0: the name column prefers `surnames, givenNames` when both are set")
+    val givenNames: String?,
+    val surnames: String?,
     val scheme: PayScheme,
     val frequency: PayFrequency,
     val position: String,
@@ -240,6 +270,17 @@ internal data class LabourFileRequest(
     val birthDate: LocalDate?,
     val gender: String?,
     val nationality: String?,
+    @field:Schema(description = "V338 PRL-0: false when absent")
+    val overtimeAllowed: Boolean?,
+    @field:Schema(description = "V338 PRL-0: false when absent")
+    val productivityAllowed: Boolean?,
+    @field:Schema(description = "V338 PRL-0: `AUTOMATICO` (the default) or `OPERADOR`")
+    val isrMethod: IsrMethod?,
+    val givenNames: String?,
+    @field:Schema(description = "With `givenNames` or not at all")
+    val surnames: String?,
+    @field:Schema(description = "`SI` or `NO`; `NO` admits no `licenceNumber`")
+    val licenceStatus: LicenceStatus?,
     @field:Schema(description = "Cents a month, 1 to 100 000 000")
     val monthlySalary: Long,
     @field:Schema(description = "On or after `hireDate`; `hireDate` when absent")
@@ -271,6 +312,17 @@ internal data class LabourFilePatch(
     val birthDate: LocalDate?,
     val gender: String?,
     val nationality: String?,
+    @field:Schema(description = "V338 PRL-0: never null")
+    val overtimeAllowed: Boolean?,
+    @field:Schema(description = "V338 PRL-0: never null")
+    val productivityAllowed: Boolean?,
+    @field:Schema(description = "V338 PRL-0: `AUTOMATICO` or `OPERADOR`")
+    val isrMethod: IsrMethod?,
+    val givenNames: String?,
+    @field:Schema(description = "With `givenNames` or not at all")
+    val surnames: String?,
+    @field:Schema(description = "`SI` or `NO`; `NO` admits no `licenceNumber`")
+    val licenceStatus: LicenceStatus?,
 )
 
 /** UC-PRL-009's body. */

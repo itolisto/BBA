@@ -400,6 +400,10 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Salario mínimo | `minimumWage` | Set yearly by Acuerdo Gubernativo; varies by activity and circumscription |
 | Jornada diurna / nocturna / mixta | `dayShift` / `nightShift` / `mixedShift` | Legal working-day types (Código de Trabajo arts. 116-117) |
 | Horas extraordinarias | `overtime` | Work beyond the ordinary day; paid at least 50 % more |
+| Nombres / Apellidos | `givenNames` / `surnames` | The employee's given names and surnames on the labour file (BR-PRL-070) |
+| Horas extra y productividad autorizadas | `overtimeAllowed` / `productivityAllowed` | The file's contract permissions to be paid overtime or the productivity bonus (BR-PRL-070) |
+| Método de ISR (Automático / Operador) | `isrMethod` (`AUTOMATICO` / `OPERADOR`) | Whether the month's ISR is projected by the system or typed monthly (BR-PRL-070) |
+| Licencia de conducir (Sí / No) | `licenceStatus` (`SI` / `NO`) | Whether the employee holds a driving licence (BR-PRL-070) |
 | Asueto | `holiday` | Paid public holiday (Código de Trabajo art. 127) |
 | Día de descanso | `restDay` | Weekly paid rest day |
 | Indemnización | `severance` | One month of salary per year of service on dismissal without just cause |

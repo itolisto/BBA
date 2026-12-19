@@ -556,3 +556,13 @@ The binding order is RECONCILE.md's "The merge queue". For this track:
 - **TC:** TC-PAY-073-02 (HR-1 stage 4). The shared payroll use cases' TC numbers: RECONCILE.md, "TC blocks".
 - **Permissions:** none new; `payroll_change.approve` and `payroll.employee` widen (`PERMISSIONS.md:242`, `:250`).
 - **Errors (`PRL_*`):** 17 new, listed per slice (HR-1 six, HR-2 three, HR-3 six, HR-4 one, HR-5 one).
+
+## Build log (provisional)
+
+- 2026-12-19, PRL-0: the HR seams take session user ids as `UUID` (the approvals' own convention) and `PayFrequency` for `frequency`; `heldEmployeeIds` is a `Set<UUID>` of `payroll_employee` ids. `RegisteredMovement` (`id`, `kind` as a text, `payrollEmployeeId`, `recordedBy`) and `PersonnelRoster`, `RosterEntry`, `RosterExclusion` are minimal shapes HR-1 and HR-2 may extend (additive); the list fixed the method names and arguments only.
+- 2026-12-19, PRL-0: `PersonnelControl.roster` of the no-op throws `UnsupportedOperationException` instead of answering an empty roster (an empty roster would pay nobody without a word; nothing calls it before HR-2).
+- 2026-12-19, PRL-0: only ADR-0017 amendment 24 (HR-3's `PAYROLL_FILE_CHANGE`) is written into the ADR by this slice, status Proposed; amendments 23, 25, 26 and 27 are written by RUN-1, ASOC S4 and S5 when they merge (RECONCILE.md, section 3), though the registration migration already admits their subjects.
+- 2026-12-19, PRL-0: the permissions and the ISR method are optional on a create (absent or `null` gives `false`, `false`, `AUTOMATICO`) but never null on a patch (`REQUIRED`); the licence status `NO` with a licence number is `NOT_ALLOWED_VALUE` on the field the request changed (the number when only it changed).
+- 2026-12-19, PRL-0: the web stage (the file page and the open and edit dialogs showing the fields, `payroll.files.spec.ts`) is not built in this run; the backend, the use cases and the rules are.
+- 2026-12-19, PRL-0: `RegV270CodesDatabaseTest` counted exactly 54 roles; it now asserts at least 54, and `RegV338CodesDatabaseTest` holds the exact count (55).
+- 2026-12-19, PRL-0 (db-reviewer): RUN-2's recall of a `PAYROLL` round needs more than the registration: `approval_step_guard` (hardcodes the four withdrawable subjects) and `approval_round_withdrawn_check` (V20261207235500) must be restated by RUN-2's migration from their newest text; the registration header says so. The demo seed `170_demo_payroll.sql` now inserts its files with both contract permissions `true` (existing databases get `true` from the migration), so RUN-3's guards pay the demo's overtime and productivity.

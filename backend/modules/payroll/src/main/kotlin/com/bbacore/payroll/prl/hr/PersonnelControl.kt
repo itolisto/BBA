@@ -1,0 +1,68 @@
+package com.bbacore.payroll.prl.hr
+
+import com.bbacore.payroll.prl.PayFrequency
+import org.springframework.stereotype.Component
+import java.time.LocalDate
+import java.util.UUID
+
+/** A file the fortnight's roster includes: its projected termination (a registered Baja) and the absence adjustment of HR-2's rule in cents. */
+internal data class RosterEntry(
+    val payrollEmployeeId: UUID,
+    val projectedTerminationDate: LocalDate?,
+    val absenceAdjustmentCents: Long,
+)
+
+/** A file the roster leaves out, with the reason's code. */
+internal data class RosterExclusion(
+    val payrollEmployeeId: UUID,
+    val reason: String,
+)
+
+/** The fortnight's roster (HR-2): who a run pays and who it leaves out. */
+internal data class PersonnelRoster(
+    val included: List<RosterEntry>,
+    val excluded: List<RosterExclusion>,
+)
+
+/**
+ * HR-2's "Control de personal" gate (HR-2; `docs/decisions/lists/v338/T-PRL-HR.md`, HR-2 "Design"; RECONCILE.md, contract 1),
+ * used by the run's services. Declared by PRL-0 with a no-op implementation ([NoPersonnelControl]); HR-2 replaces it.
+ */
+internal interface PersonnelControl {
+    /** The roster of the fortnight. Not called until HR-2 merges: the placeholder refuses rather than answer an empty roster. */
+    fun roster(
+        periodId: UUID,
+        frequency: PayFrequency,
+    ): PersonnelRoster
+
+    /** The gate: the fortnight's control is confirmed. The placeholder passes. */
+    fun requireConfirmed(
+        periodId: UUID,
+        frequency: PayFrequency,
+    )
+
+    /** The movement recorders and declarants of the fortnight (user ids), barred from the run's round by the makers bar. */
+    fun makers(
+        periodId: UUID,
+        frequency: PayFrequency,
+    ): Set<UUID>
+}
+
+/** PRL-0's placeholder: the gate passes and nobody is a maker. */
+@Component
+internal class NoPersonnelControl : PersonnelControl {
+    override fun roster(
+        periodId: UUID,
+        frequency: PayFrequency,
+    ): PersonnelRoster = throw UnsupportedOperationException("PersonnelControl.roster is HR-2's: no roster exists before it merges")
+
+    override fun requireConfirmed(
+        periodId: UUID,
+        frequency: PayFrequency,
+    ) = Unit
+
+    override fun makers(
+        periodId: UUID,
+        frequency: PayFrequency,
+    ): Set<UUID> = emptySet()
+}

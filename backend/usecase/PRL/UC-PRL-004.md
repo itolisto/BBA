@@ -4,6 +4,8 @@
 
 **Description:** Slice 20a. Offset-paged list of the company's files with the employee's partner code and name (from `partners.api.Employees.byIds`), the scheme, frequency, position, branch, hire and termination dates, status and the salary in force today. Filters: `q` (the file's code, or the employee's name or `EMP-` code), `status`, `scheme`, `frequency` (each repeatable), `branchId`. Sort `employeeCode` (default), `hireDate`; the tiebreaker is the id.
 
+**Revision, V338 PRL-0 (built 2026-12-19; BR-PRL-070).** Each item also carries `givenNames` and `surnames` (`null` while empty), so the name column shows `surnames, givenNames` when both are set and the partner's name otherwise. No new filter or sort.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Payroll reader (`payroll.read`) |
@@ -13,7 +15,7 @@
 
 **Postconditions (Success):** Nothing changes.
 
-**Rules:** BR-PRL-019
+**Rules:** BR-PRL-019, BR-PRL-070
 
 **Prototype:** "Expedientes" table (parity table).
 
@@ -56,5 +58,6 @@
 | TC-PRL-004-03 | Another tenant | Files in company B | Company A lists | `200` | None of B's | api |
 | TC-PRL-004-04 | On screen | Human resources signed in | "Expedientes" | The demo files with their salary | | e2e |
 | TC-PRL-004-05 | The frequency filter on screen (T-PRL P2) | A file paid in two halves | "Expedientes", the frequency filter "Mensual con anticipo quincenal" | Only the files of that frequency | `?frecuencia=MENSUAL_ANTICIPO`; the demo's A-0002 and the new file, no guard | e2e |
+| TC-PRL-004-06 | The names (V338 PRL-0) | A file with `givenNames` and `surnames`; one with none | `sort=employeeCode` | `200` | The first item answers both names; the second has none | api |
 
 ---

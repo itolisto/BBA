@@ -222,7 +222,7 @@ internal class LabourFileController(
 
     /**
      * The file's fields of [body] (UC-PRL-003 E2, UC-PRL-006 E2). On a create every field is read: a required one missing is
-     * `REQUIRED` (but `frequency`, which defaults to the company's, and `paymentMethod`, a transfer by default), an optional one absent is null. On a patch only the fields
+     * `REQUIRED` (but the [DEFAULTED] fields: `frequency`, which defaults to the company's, `paymentMethod`, a transfer by default, and V338's contract permissions and ISR method), an optional one absent is null. On a patch only the fields
      * sent; `null` clears an optional one and is `REQUIRED` on a required one.
      */
     private fun readFields(
@@ -236,7 +236,7 @@ internal class LabourFileController(
             val node = body.get(field.json)
             if (node == null || (create && node.isNull)) {
                 if (create) {
-                    if (field.required && field != FileField.FREQUENCY && field != FileField.PAYMENT_METHOD) {
+                    if (field.required && field !in DEFAULTED) {
                         extra += FieldError(field.json, FieldErrorCode.REQUIRED)
                     } else {
                         values[field] = null
@@ -281,6 +281,10 @@ internal class LabourFileController(
                     FileField.BIRTH_DATE -> fields.date(field.json)
                     FileField.GENDER -> text(fields, field, MAX_GENDER)
                     FileField.NATIONALITY -> text(fields, field, MAX_NATIONALITY)
+                    FileField.OVERTIME_ALLOWED, FileField.PRODUCTIVITY_ALLOWED -> fields.patchBoolean(field.json)
+                    FileField.ISR_METHOD -> choice(fields, field, IsrMethod.entries.map { it.name }, extra)
+                    FileField.GIVEN_NAMES, FileField.SURNAMES -> text(fields, field, MAX_NAME)
+                    FileField.LICENCE_STATUS -> choice(fields, field, LicenceStatus.entries.map { it.name }, extra)
                 }
             if (value != null) values[field] = value
         }
@@ -361,6 +365,17 @@ internal class LabourFileController(
         private const val MAX_LICENCE = 30
         private const val MAX_GENDER = 20
         private const val MAX_NATIONALITY = 60
+        private const val MAX_NAME = 120
+
+        /** Required on a patch (never cleared), but a create may omit them: the service gives them their default (BR-PRL-070). */
+        private val DEFAULTED =
+            setOf(
+                FileField.FREQUENCY,
+                FileField.PAYMENT_METHOD,
+                FileField.OVERTIME_ALLOWED,
+                FileField.PRODUCTIVITY_ALLOWED,
+                FileField.ISR_METHOD,
+            )
         private const val MAX_REASON = 200
         private const val MAX_SALARY = 100_000_000L
         private const val IF_MATCH_TEXT = "The file's version as the client read it, quoted: `\"3\"`"

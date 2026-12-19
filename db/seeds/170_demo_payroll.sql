@@ -76,9 +76,10 @@ BEGIN
     fid := uuidv7();
     INSERT INTO payroll_employee (id, tenant_id, employee_id, employee_code, scheme, frequency, position, hire_date, work_centre,
       activity, rest_weekday, branch_id, cost_centre_id, business_line_id, payment_method, address, phone, department, section,
-      licence_number, birth_date, gender, nationality, status, created_at, created_by, updated_at, updated_by)
+      licence_number, birth_date, gender, nationality, overtime_allowed, productivity_allowed, status, created_at, created_by, updated_at,
+      updated_by)
     VALUES (fid, t, emp, f.code, f.scheme, f.frequency, f.position, f.hire, 'CE1', 'NO_AGRICOLA', f.rest, branch_id, cc, bl, f.method,
-      f.address, f.phone, f.department, f.section, f.licence, f.birth_date, f.gender, f.nationality,
+      f.address, f.phone, f.department, f.section, f.licence, f.birth_date, f.gender, f.nationality, true, true,
       'ACTIVO', now() - interval '3 days', hr, now() - interval '3 days', hr);
     INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, valid_from, monthly_salary, kind, created_at, created_by)
     VALUES (uuidv7(), t, fid, f.hire, f.salary, 'INGRESO', now() - interval '3 days', hr);
