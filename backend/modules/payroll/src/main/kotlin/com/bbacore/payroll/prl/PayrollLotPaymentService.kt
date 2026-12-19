@@ -37,7 +37,8 @@ import java.util.UUID
 
 /**
  * UC-PRL-026, UC-PRL-029 (BR-PRL-033, BR-PRL-040, BR-PRL-051, V338:Q5): the payment and the void of a payment lot. Locks, in the order of
- * the run's own service (the period, the run), then the lot, the employees of its lines (`Employees.lockAll`), the loans and the
+ * the run's own service (the period, the run), then the run's lots (`PayrollLotService.lockLotsOf`, the one order a case's release and a
+ * return share), the employees of its lines (`Employees.lockAll`), the loans and the
  * applications the lot nets, the bank account (`BankAccounts.markUsed`), the bank references, then the posting; the void locks the period,
  * the run and the lot, voids the entries (`Postings.voidFor`), frees the transfer's reference, then moves the payment, the lot and the run.
  *
@@ -90,6 +91,7 @@ internal class PayrollLotPaymentService(
     ): PayrollRunResponse {
         val (run, period) = runs.lockRun(id)
         if (run.status != RunStatus.APROBADA) throw runs.statusInvalid(run) // E2
+        lots.lockLotsOf(run.id) // the lock order of PayrollLotService.lockLotsOf
         val lot = lots.lot(lotId, lock = true)?.takeIf { it.runId == run.id } ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         if (lot.status != LotStatus.POR_PAGAR) throw ApiException(PrlErrorCode.PRL_LOT_STATUS_INVALID, mapOf("status" to lot.status.name))
         val advance = run.kind == RunKind.ANTICIPO
@@ -171,7 +173,7 @@ internal class PayrollLotPaymentService(
                         accountId = bank.ledgerAccountId,
                         debit = 0,
                         credit = transferTotal,
-                        description = "${bank.name} · $it".take(MAX_CONCEPT),
+                        description = "${bank.name} · $it · ${request.date}".take(MAX_CONCEPT),
                     )
                 },
             ) +
@@ -180,7 +182,7 @@ internal class PayrollLotPaymentService(
                         accountId = bank.ledgerAccountId,
                         debit = 0,
                         credit = it.net,
-                        description = "${bank.name} · cheque ${it.number} · ${it.code}".take(MAX_CONCEPT),
+                        description = "${bank.name} · cheque ${it.number} · ${it.code} · ${request.date}".take(MAX_CONCEPT),
                     )
                 }
         val entry =
@@ -314,7 +316,7 @@ internal class PayrollLotPaymentService(
         run: PayrollRunService.Run,
         lot: PayrollLotService.LotRow,
     ): List<EntryGroup> {
-        val full = PayrollRunEntry.build(lots.sumsOf(lot.id, provisions = false), run.kind)
+        val full = lots.entryGroups(lot.id, provisions = false)
         lots.checkSize(full.size)
         PayrollRunEntry.checkPairs(full)
         check(
@@ -451,6 +453,7 @@ internal class PayrollLotPaymentService(
         session: CurrentSession,
     ): PayrollRunResponse {
         val (run, _) = runs.lockRun(id)
+        lots.lockLotsOf(run.id) // the lock order of PayrollLotService.lockLotsOf
         val lot = lots.lot(lotId, lock = true)?.takeIf { it.runId == run.id } ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         val payment = livePayment(lot.id)
         if (lot.status != LotStatus.PAGADO ||

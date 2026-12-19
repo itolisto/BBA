@@ -21,6 +21,8 @@ internal class EntryGroup(
     val costCentreId: UUID?,
     val businessLineId: UUID?,
     val projectId: UUID?,
+    /** The account the company names for [role], when the lines come from the database (`payroll_lot_entry_lines`); null otherwise. */
+    val accountId: UUID? = null,
 )
 
 /**

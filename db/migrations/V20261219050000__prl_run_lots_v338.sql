@@ -18,6 +18,17 @@
 -- payroll_run_recipient_employee_idx (the employee's foreign key). Row counts at the launch tenant: a run has 100 to 400 recipients and a
 -- handful of lots and cases.
 --
+-- Lock order (one for everything that moves a lot; PayrollLotService.lockLotsOf): the period FOR NO KEY UPDATE, the run FOR NO KEY UPDATE, the run's
+-- held cases one at a time, the run's lots FOR NO KEY UPDATE in id order, the employees of the lines in id order, the loans and applications, the
+-- bank account, the bank references, the posting. A lot's payment, the void of that payment, a case's release and the drop of the lots by a return
+-- all take them so. The guards below read the run and the lot FOR SHARE only as the last reader of rows the application already holds.
+--
+-- What the database proves of the entries a lot posts (BR-PRL-031, BR-PRL-041): payroll_lot_entry_lines is the one home of the expected lines (the
+-- service posts what it answers); the payment's NOM is proved against it in payroll_payment_agrees (every debit and credit line, account and
+-- dimensions, and the bank's credits), the lot's PROV (and a zero lot's one entry) in payroll_lot_entry_agrees, both through
+-- payroll_lot_entry_matches; the run-level entry of a zero-net run keeps payroll_run_entry_agrees. PROV and NOM post once per lot: exactly one
+-- live entry per paid lot, none for a lot not paid.
+--
 -- Standard columns: payroll_run_recipient, payroll_lot_line, payroll_held_case_line and payroll_run_maker are written once with their parent and never
 -- updated (payroll_written_once_guard; no version, updated_at or updated_by), each with its own who and when (created_at, created_by). payroll_lot
 -- and payroll_held_case are resources and carry the full set.
@@ -462,6 +473,110 @@ AS $$
    WHERE x.tenant_id = p_tenant AND x.lot_id = p_lot AND x.source = 'CASE'
 $$;
 GRANT EXECUTE ON FUNCTION payroll_lot_lines(uuid, uuid) TO bba_app;
+
+-- payroll_lot_entry_lines: THE one home of what a lot posts (BR-PRL-031, BR-PRL-041). It answers the lines of the lot's entry from the lot's
+-- own lines (payroll_lot_lines): p_provisions false the NOM's (the net on SALARIES_PAYABLE still there; the payment credits the bank in its
+-- place), true the PROV's (the four provisions), null both (a zero lot's one entry). Each line: the system role and the account the company
+-- names for it now (null while it names none), one side, and the dimensions it carries (a project only on a debit line; the credit lines
+-- carry the employee's branch, cost centre and business line and no project). The lines are summed per role, side and dimensions, never netted
+-- across sides, and a sum of 0 drops. The posting service reads its lines from here and the payment's and the lot's proofs
+-- (payroll_lot_entry_matches) compare the entry with it, so the two cannot drift apart; PayrollRunEntry.build keeps only the run-level
+-- entries (a zero-net run's, a legacy close's), whose proof is payroll_run_entry_agrees. The order is the one PayrollRunEntry wrote.
+CREATE FUNCTION payroll_lot_entry_lines(p_tenant uuid, p_lot uuid, p_provisions boolean)
+RETURNS TABLE (role text, account_id uuid, debit bigint, credit bigint, branch_id uuid, cost_centre_id uuid, business_line_id uuid,
+               project_id uuid)
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+  WITH sums AS (
+    SELECT q.concept, q.branch_id, q.cost_centre_id, q.business_line_id, q.project_id, sum(q.amount) AS amount
+      FROM public.payroll_lot_lines(p_tenant, p_lot) q
+     WHERE p_provisions IS NULL
+        OR (q.concept IN ('PROVISION_AGUINALDO', 'PROVISION_BONO14', 'PROVISION_SEVERANCE', 'PROVISION_VACATION')) = p_provisions
+     GROUP BY q.concept, q.branch_id, q.cost_centre_id, q.business_line_id, q.project_id),
+  debit_role(concept, role) AS (VALUES
+    ('SALARIO', 'PAYROLL_SALARIES'), ('AUSENCIA', 'PAYROLL_SALARIES'), ('RELEVO_ORDINARIO', 'PAYROLL_SALARIES'),
+    ('HORAS_EXTRA', 'PAYROLL_SALARIES'), ('HORAS_DOBLES', 'PAYROLL_SALARIES'), ('AJUSTE', 'PAYROLL_SALARIES'),
+    ('VACACION', 'PROVISION_VACATION'), ('BONIFICACION', 'PAYROLL_INCENTIVE_BONUS'), ('COMISION', 'PAYROLL_COMMISSIONS'),
+    ('BONO_EXTRA', 'PAYROLL_INCENTIVE_BONUS'), ('INCENTIVO_PRODUCTIVIDAD', 'PAYROLL_INCENTIVE_BONUS'),
+    ('AGUINALDO_PAGO', 'PROVISION_AGUINALDO'), ('BONO14_PAGO', 'PROVISION_BONO14'),
+    ('IGSS_PATRONAL', 'PAYROLL_EMPLOYER_CONTRIBUTIONS'), ('INTECAP', 'PAYROLL_EMPLOYER_CONTRIBUTIONS'),
+    ('IRTRA', 'PAYROLL_EMPLOYER_CONTRIBUTIONS'), ('PROVISION_AGUINALDO', 'PAYROLL_AGUINALDO'),
+    ('PROVISION_BONO14', 'PAYROLL_BONO14'), ('PROVISION_SEVERANCE', 'PAYROLL_SEVERANCE'), ('PROVISION_VACATION', 'PAYROLL_VACATION')),
+  credit_role(concept, role) AS (VALUES
+    ('IGSS_LABORAL', 'IGSS_EMPLOYEE_PAYABLE'), ('ISR', 'ISR_SALARIES_WITHHELD'), ('IGSS_PATRONAL', 'IGSS_EMPLOYER_PAYABLE'),
+    ('INTECAP', 'IGSS_EMPLOYER_PAYABLE'), ('IRTRA', 'IRTRA_PAYABLE'), ('PROVISION_AGUINALDO', 'PROVISION_AGUINALDO'),
+    ('PROVISION_BONO14', 'PROVISION_BONO14'), ('PROVISION_SEVERANCE', 'PROVISION_SEVERANCE'),
+    ('PROVISION_VACATION', 'PROVISION_VACATION'), ('ANTICIPO_APLICADO', 'PAYROLL_ADVANCES'), ('PRESTAMO_ABONO', 'EMPLOYEE_LOANS'),
+    ('CUOTA_ASOCIACION', 'ASSOCIATION_FEES_PAYABLE')),
+  parts AS (
+    -- BR-PRL-036: the application netted (-A) takes from the debit of the payment line on the same role and dimensions.
+    SELECT CASE WHEN (SELECT r.kind FROM public.payroll_lot t JOIN public.payroll_run r ON r.tenant_id = t.tenant_id AND r.id = t.run_id
+                       WHERE t.tenant_id = p_tenant AND t.id = p_lot) = 'BONO14' THEN 'PROVISION_BONO14' ELSE 'PROVISION_AGUINALDO' END AS role,
+           false AS is_credit, s.branch_id, s.cost_centre_id, s.business_line_id, s.project_id, s.amount
+      FROM sums s WHERE s.concept = 'APLICACION_NETEADA'
+    UNION ALL
+    SELECT d.role, false, s.branch_id, s.cost_centre_id, s.business_line_id, s.project_id, s.amount
+      FROM sums s JOIN debit_role d ON d.concept = s.concept
+    UNION ALL
+    SELECT c.role, true, s.branch_id, s.cost_centre_id, s.business_line_id, NULL::uuid, s.amount
+      FROM sums s JOIN credit_role c ON c.concept = s.concept
+    UNION ALL
+    SELECT 'SALARIES_PAYABLE', true, s.branch_id, s.cost_centre_id, s.business_line_id, NULL::uuid,
+           CASE WHEN s.concept IN ('SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', 'HORAS_DOBLES', 'VACACION', 'BONIFICACION',
+                                   'COMISION', 'BONO_EXTRA', 'INCENTIVO_PRODUCTIVIDAD', 'AGUINALDO_PAGO', 'BONO14_PAGO',
+                                   'APLICACION_NETEADA', 'AJUSTE', 'ANTICIPO') THEN s.amount
+                WHEN s.concept IN ('IGSS_LABORAL', 'ISR', 'ANTICIPO_APLICADO', 'PRESTAMO_ABONO', 'CUOTA_ASOCIACION') THEN -s.amount
+                ELSE 0 END
+      FROM sums s),
+  total AS (
+    SELECT p.role, p.is_credit, p.branch_id, p.cost_centre_id, p.business_line_id, p.project_id, sum(p.amount) AS amount
+      FROM parts p GROUP BY p.role, p.is_credit, p.branch_id, p.cost_centre_id, p.business_line_id, p.project_id
+    HAVING sum(p.amount) <> 0)
+  SELECT t.role, a.account_id,
+         CASE WHEN t.is_credit THEN 0 ELSE t.amount END, CASE WHEN t.is_credit THEN t.amount ELSE 0 END,
+         t.branch_id, t.cost_centre_id, t.business_line_id, t.project_id
+    FROM total t
+    LEFT JOIN public.system_account a ON a.tenant_id = p_tenant AND a.role = t.role
+   ORDER BY t.is_credit,
+            array_position(ARRAY['PAYROLL_SALARIES', 'PAYROLL_COMMISSIONS', 'PAYROLL_INCENTIVE_BONUS', 'PAYROLL_EMPLOYER_CONTRIBUTIONS',
+                                 'PAYROLL_AGUINALDO', 'PAYROLL_BONO14', 'PAYROLL_SEVERANCE', 'PAYROLL_VACATION', 'PROVISION_AGUINALDO',
+                                 'PROVISION_BONO14', 'PROVISION_VACATION', 'SALARIES_PAYABLE', 'IGSS_EMPLOYEE_PAYABLE',
+                                 'ISR_SALARIES_WITHHELD', 'IGSS_EMPLOYER_PAYABLE', 'IRTRA_PAYABLE', 'PROVISION_SEVERANCE',
+                                 'PAYROLL_ADVANCES', 'EMPLOYEE_LOANS', 'ASSOCIATION_FEES_PAYABLE'], t.role),
+            t.branch_id NULLS FIRST, t.cost_centre_id NULLS FIRST, t.business_line_id NULLS FIRST, t.project_id NULLS FIRST
+$$;
+GRANT EXECUTE ON FUNCTION payroll_lot_entry_lines(uuid, uuid, boolean) TO bba_app;
+
+-- payroll_lot_entry_matches: whether the lines of entry p_entry are exactly what payroll_lot_entry_lines answers for the lot (without the net on
+-- SALARIES_PAYABLE when p_provisions is false: the bank's credits, of p_bank and the amounts p_bank_amounts, stand in its place), account,
+-- side, amount and every dimension, as a multiset in both directions. The accounts are compared while the entry's lines were written in this
+-- transaction (the posting itself); afterwards (a void, a later proof) the company may have named another account for a role and the lines,
+-- which are never updated, keep the one they were posted with, so only side, amount and dimensions are compared.
+CREATE FUNCTION payroll_lot_entry_matches(p_tenant uuid, p_entry uuid, p_lot uuid, p_provisions boolean, p_bank uuid, p_bank_amounts bigint[])
+RETURNS boolean
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+  WITH fresh AS (
+    SELECT EXISTS (SELECT 1 FROM public.journal_entry_line j
+                    WHERE j.tenant_id = p_tenant AND j.entry_id = p_entry AND j.xmin = pg_current_xact_id()::xid) AS yes),
+  want AS (
+    SELECT CASE WHEN (SELECT yes FROM fresh) THEN e.account_id END AS account_id, e.debit, e.credit, e.branch_id, e.cost_centre_id,
+           e.business_line_id, e.project_id
+      FROM public.payroll_lot_entry_lines(p_tenant, p_lot, p_provisions) e
+     WHERE p_provisions IS DISTINCT FROM false OR e.role <> 'SALARIES_PAYABLE'
+    UNION ALL
+    SELECT CASE WHEN (SELECT yes FROM fresh) THEN p_bank END, 0::bigint, v, NULL::uuid, NULL::uuid, NULL::uuid, NULL::uuid
+      FROM unnest(coalesce(p_bank_amounts, '{}'::bigint[])) v),
+  have AS (
+    SELECT CASE WHEN (SELECT yes FROM fresh) THEN j.account_id END AS account_id, j.debit, j.credit, j.branch_id, j.cost_center_id,
+           j.business_line_id, j.project_id
+      FROM public.journal_entry_line j WHERE j.tenant_id = p_tenant AND j.entry_id = p_entry)
+  SELECT NOT EXISTS (SELECT * FROM (SELECT * FROM want EXCEPT ALL SELECT * FROM have) a)
+     AND NOT EXISTS (SELECT * FROM (SELECT * FROM have EXCEPT ALL SELECT * FROM want) b)
+$$;
+GRANT EXECUTE ON FUNCTION payroll_lot_entry_matches(uuid, uuid, uuid, boolean, uuid, bigint[]) TO bba_app;
 -- payroll_run_guard, restated whole from V20261214510200__prl_advance_mode (the newest text). Moves of T-PRL-RUN RUN-1 (BR-PRL-030..033,
 -- BR-PRL-051): the submission needs the recipients' snapshot; APROBADA to CERRADA is the zero-net run's only (its approver the closer);
 -- APROBADA to APROBADA sets the run's bank (the first lot's payment); APROBADA to BORRADOR is the return with the round already APPROVED;
@@ -1176,6 +1291,12 @@ BEGIN
       RAISE EXCEPTION 'payroll_payment of %: one credit line on the bank account for the transfer total and one for each cheque, the lot''s whole amount (BR-PRL-033, BR-TRE-011)',
         r.number USING ERRCODE = 'check_violation';
     END IF;
+    -- Every line of the NOM is what the lot's own lines yield (payroll_lot_entry_lines, the one home): its debits and credits, account and
+    -- every dimension, and nothing else but the bank's credits above.
+    IF NOT public.payroll_lot_entry_matches(y.tenant_id, y.entry_id, y.lot_id, false, bank, expect) THEN
+      RAISE EXCEPTION 'payroll_payment of %: the lines of its entry are the lot''s NOM: the earnings, the employer''s cost and the withholdings of the lot''s lines, with the net credited to the bank (BR-PRL-031, BR-PRL-041)',
+        r.number USING ERRCODE = 'check_violation';
+    END IF;
     -- The lot's amount is its lines' net: the gross concepts less the worker's IGSS, the ISR, the advance netted, the loan's instalment and the fee.
     SELECT coalesce(sum(CASE WHEN q.concept IN ('SALARIO', 'AUSENCIA', 'RELEVO_ORDINARIO', 'HORAS_EXTRA', 'HORAS_DOBLES', 'VACACION',
                                                  'BONIFICACION', 'AGUINALDO_PAGO', 'BONO14_PAGO', 'AJUSTE', 'ANTICIPO',
@@ -1778,10 +1899,82 @@ BEGIN
     RAISE EXCEPTION 'payroll_lot %: PAGADO exactly while its live payment stands (a zero lot has none) (BR-PRL-033)', t.number
       USING ERRCODE = 'check_violation';
   END IF;
+  PERFORM public.payroll_lot_entry_agrees(t.tenant_id, t.id);
   PERFORM public.payroll_run_payment_agrees(t.tenant_id, t.run_id);
 END
 $$;
 GRANT EXECUTE ON FUNCTION payroll_lot_agrees(uuid, uuid) TO bba_app;
+
+-- payroll_lot_entry_agrees: the proof of what a lot posts on its own document PAYROLL_LOT (BR-PRL-031). A PAGADO lot with a payment posts its PROV,
+-- the four provisions, once: exactly one live PL, dated the run's period end, referencing the lot, with the lines payroll_lot_entry_lines gives
+-- (none when the lot has no provision, an advance's lot having none); a zero lot (PAGADO, amount 0, no payment) posts its one entry with both
+-- the NOM's and the PROV's lines (or none when it has no line of either); any other lot has no live entry on its document. An entry
+-- voided with its payment is not live; the lot's NOM is the payment's entry, proved by payroll_payment_agrees.
+CREATE FUNCTION payroll_lot_entry_agrees(p_tenant uuid, p_lot uuid) RETURNS void
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  t       record;
+  r       record;
+  want    boolean;
+  parts   boolean;
+  live    bigint;
+  ok      boolean;
+BEGIN
+  SELECT * INTO t FROM public.payroll_lot WHERE tenant_id = p_tenant AND id = p_lot;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  SELECT number, period_end INTO r FROM public.payroll_run WHERE tenant_id = p_tenant AND id = t.run_id;
+  SELECT count(*) INTO live FROM public.journal_entry e
+   WHERE e.tenant_id = p_tenant AND e.document_type = 'PAYROLL_LOT' AND e.document_id = p_lot AND e.status = 'POSTED';
+  IF t.status <> 'PAGADO' THEN
+    IF live > 0 THEN
+      RAISE EXCEPTION 'payroll_lot %: a lot not paid has no live entry (BR-PRL-031)', t.number USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN;
+  END IF;
+  -- A paid lot's PROV is its provisions; a zero lot's one entry is everything it has.
+  parts := CASE WHEN t.amount = 0 THEN NULL ELSE true END;
+  SELECT EXISTS (SELECT 1 FROM public.payroll_lot_entry_lines(p_tenant, p_lot, parts)) INTO want;
+  IF (live = 1) IS DISTINCT FROM want OR live > 1 THEN
+    RAISE EXCEPTION 'payroll_lot %: a paid lot posts its entry on its own document exactly once, and none when it has no line for it (BR-PRL-031)',
+      t.number USING ERRCODE = 'check_violation';
+  END IF;
+  IF want THEN
+    SELECT public.payroll_lot_entry_matches(p_tenant, e.id, p_lot, parts, NULL::uuid, '{}'::bigint[])
+           AND e.origin = 'PAYROLL' AND e.type = 'PL' AND e.document_purpose = 'MAIN' AND e.reference = t.number AND e.partner_id IS NULL
+           AND e.document_date = r.period_end
+           AND e.total = (SELECT coalesce(sum(j.debit), 0) FROM public.journal_entry_line j WHERE j.tenant_id = e.tenant_id AND j.entry_id = e.id)
+      INTO ok
+      FROM public.journal_entry e
+     WHERE e.tenant_id = p_tenant AND e.document_type = 'PAYROLL_LOT' AND e.document_id = p_lot AND e.status = 'POSTED';
+    IF NOT ok THEN
+      RAISE EXCEPTION 'payroll_lot %: its entry must be a PL referencing the lot, dated the run''s period end, with the lines of the lot''s own lines (BR-PRL-031, BR-PRL-041)',
+        t.number USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+END
+$$;
+GRANT EXECUTE ON FUNCTION payroll_lot_entry_agrees(uuid, uuid) TO bba_app;
+
+-- The journal's side: an entry naming a lot is that lot's, and agrees with it whenever it is inserted or changes state.
+CREATE FUNCTION journal_entry_payroll_lot_check() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.payroll_lot t WHERE t.tenant_id = NEW.tenant_id AND t.id = NEW.document_id) THEN
+    RAISE EXCEPTION 'journal_entry %: an entry of a payroll lot needs its lot (BR-JRN-014)', NEW.number USING ERRCODE = 'check_violation';
+  END IF;
+  PERFORM public.payroll_lot_entry_agrees(NEW.tenant_id, NEW.document_id);
+  RETURN NULL;
+END
+$$;
+CREATE CONSTRAINT TRIGGER journal_entry_payroll_lot_tg
+  AFTER INSERT OR UPDATE OF status ON journal_entry DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN (NEW.document_type = 'PAYROLL_LOT') EXECUTE FUNCTION journal_entry_payroll_lot_check();
 
 CREATE FUNCTION payroll_lot_check() RETURNS trigger
 LANGUAGE plpgsql

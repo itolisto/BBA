@@ -1239,7 +1239,7 @@ internal class PayrollRunService(
     /**
      * UC-PRL-023 (BR-PRL-030, BR-PRL-051): a return from `APROBADA` takes the approval back. Its round stays approved (the engine's
      * rejection is not used), its lots to pay are dropped, nothing was paid and no held case is live; the approver and the reviewer
-     * stamps are cleared. The approver, the reviewer, the preparer, the period's validator and the makers cannot return it.
+     * stamps are cleared. The approver, the reviewer, the preparer, the run's own validator and the makers cannot return it.
      */
     private fun returnApproved(
         run: Run,
@@ -1251,7 +1251,7 @@ internal class PayrollRunService(
             throw ApiException(PrlErrorCode.PRL_MAKER_NOT_INDEPENDENT, mapOf("role" to "RETURNER", "source" to it))
         }
         // Everyone who acted in the run's round is barred, read from the round's own steps (submitter, editors, reviewer, approver); the
-        // run's columns repeat it for the preparer and the stamps, and the period's validator is barred at the top of `reject`.
+        // run's columns repeat it for the preparer and the stamps, and the run's own validator (`validatedBy`, who validated the novelties the run rests on) is barred at the top of `reject`.
         approvals
             .history(Subject(SubjectType.PAYROLL, run.id))
             .firstOrNull { it.id == run.roundId }
@@ -1303,6 +1303,7 @@ internal class PayrollRunService(
         run: Run,
         actor: UUID,
     ) {
+        lots.lockLotsOf(run.id) // the lock order of PayrollLotService.lockLotsOf
         val dropped =
             jdbc
                 .sql(

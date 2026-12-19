@@ -315,6 +315,22 @@ internal class PayrollLotService(
             .query { rs, _ -> lotOf(rs) }
             .list()
 
+    /**
+     * Locks the run's lots in id order, `FOR NO KEY UPDATE`: the one lock order of everything that moves a lot, taken by a lot's payment, the
+     * void of a payment, a case's release and the drop of the lots by a return: the period, the run (`PayrollRunService.lockRun`), the run's
+     * held cases (one at a time, by id), then its lots here, then the employees of the lines (`Employees.lockAll`, id order), the loans and
+     * applications, the bank account, the bank references and the posting. The run's own lock already serialises two writers of one run;
+     * the order keeps a path that reaches a lot first from taking the rows against it (the migration's header says the same).
+     */
+    internal fun lockLotsOf(runId: UUID) {
+        jdbc
+            .sql("SELECT id FROM payroll_lot WHERE tenant_id = :tenant AND run_id = :run ORDER BY id FOR NO KEY UPDATE")
+            .param("tenant", TenantContext.require())
+            .param("run", runId)
+            .query(UUID::class.java)
+            .list()
+    }
+
     internal fun lot(
         id: UUID,
         lock: Boolean,
@@ -492,6 +508,36 @@ internal class PayrollLotService(
                 )
             }.list()
 
+    /**
+     * BR-PRL-031, BR-PRL-041: the lines of the lot's entry, as the database's `payroll_lot_entry_lines` answers them (the one home of what a lot
+     * posts: the payment's and the lot's proofs compare the entry with the same function). [provisions] false the NOM's (with the net on
+     * `SALARIES_PAYABLE`), true the PROV's, null both (a zero lot's).
+     */
+    internal fun entryGroups(
+        lotId: UUID,
+        provisions: Boolean?,
+    ): List<EntryGroup> =
+        jdbc
+            .sql(
+                "SELECT role, account_id, debit, credit, branch_id, cost_centre_id, business_line_id, project_id " +
+                    "FROM payroll_lot_entry_lines(:tenant, :lot, CAST(:provisions AS boolean))",
+            ).param("tenant", TenantContext.require())
+            .param("lot", lotId)
+            .param("provisions", provisions)
+            .query { rs, _ ->
+                EntryGroup(
+                    role = rs.getString("role"),
+                    debit = rs.getLong("debit"),
+                    credit = rs.getLong("credit"),
+                    branchId = rs.getObject("branch_id", UUID::class.java),
+                    costCentreId = rs.getObject("cost_centre_id", UUID::class.java),
+                    businessLineId = rs.getObject("business_line_id", UUID::class.java),
+                    projectId = rs.getObject("project_id", UUID::class.java),
+                    accountId = rs.getObject("account_id", UUID::class.java),
+                )
+            }.list()
+            .onEach { check(it.debit >= 0 && it.credit >= 0) { "a line of the lot's entry would be negative: ${it.role}" } }
+
     /** UC-PRL-026 E9 (BR-PRL-041): the codes of the lot's employees whose lines carry no cost centre or no business line. */
     fun refuseMissingDimensions(lotId: UUID) {
         val codes =
@@ -522,7 +568,7 @@ internal class PayrollLotService(
     ): List<PostingLine> =
         groups.map { group ->
             PostingLine(
-                accountId = accountOf(group.role),
+                accountId = group.accountId ?: accountOf(group.role),
                 debit = group.debit,
                 credit = group.credit,
                 description = "$label · ${group.role}".take(MAX_CONCEPT),
@@ -542,7 +588,7 @@ internal class PayrollLotService(
         lot: LotRow,
         actor: UUID,
     ): PostedEntry? {
-        val groups = PayrollRunEntry.build(sumsOf(lot.id, provisions = true), run.kind)
+        val groups = entryGroups(lot.id, provisions = true)
         if (groups.isEmpty()) return null
         checkSize(groups.size)
         PayrollRunEntry.checkPairs(groups)
@@ -562,14 +608,14 @@ internal class PayrollLotService(
 
     /**
      * BR-PRL-031: a zero lot (every net 0, made `PAGADO` with a case open) posts its one `PL` on `PAYROLL_LOT`, NOM and PROV together,
-     * and pays nothing. Its lines carry no net: [PayrollRunEntry.build] drops the zero `SALARIES_PAYABLE` groups.
+     * and pays nothing. Its lines carry no net: the function drops the zero `SALARIES_PAYABLE` groups.
      */
     fun postZeroLot(
         run: PayrollRunService.Run,
         lot: LotRow,
         actor: UUID,
     ): PostedEntry? {
-        val groups = PayrollRunEntry.build(sumsOf(lot.id, provisions = null), run.kind)
+        val groups = entryGroups(lot.id, provisions = null)
         if (groups.isEmpty()) return null
         checkSize(groups.size)
         PayrollRunEntry.checkPairs(groups)

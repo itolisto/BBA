@@ -372,6 +372,7 @@ internal class PayrollHeldCaseService(
         if (run.status != RunStatus.APROBADA) throw runs.statusInvalid(run)
         versionCheck(case, expectedVersion)
         requireMayDecide(run, case, session.userId, "RELEASER")
+        lots.lockLotsOf(run.id) // the lock order of PayrollLotService.lockLotsOf: the run's lots before the employee's row
         val outcome = checkNotNull(case.outcome)
         // (1) the outcome's lines again, compared with those stored at the answer.
         val stored = storedLines(id)
@@ -496,7 +497,7 @@ internal class PayrollHeldCaseService(
         val spec = PayrollLotService.Spec(line, "CASE", case.id)
         val all = lots.lotsOf(run.id)
         val open = all.firstOrNull { it.status == LotStatus.POR_PAGAR }
-        if (open != null && all.none { it.status == LotStatus.PAGADO }) {
+        if (open != null) {
             jdbc
                 .sql(
                     "UPDATE payroll_lot SET amount = amount + :net, updated_at = :now, updated_by = :user, version = version + 1 " +

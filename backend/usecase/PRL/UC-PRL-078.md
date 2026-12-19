@@ -17,7 +17,7 @@
 
 **Prototype:** V338 `PayrollGT` L35857 (the release), L35445-35466 (the complementary lot).
 
-**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web).
+**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web); a released case joins any open lot of its run, each held employee is paid once (TC-PRL-078-09).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -93,5 +93,6 @@
 | TC-PRL-078-06 | A zero lot | A run whose only payable employee was held and answered to net 0 | Release | `200` | The lot `PAGADO` at creation with one `PL` on `PAYROLL_LOT`, no bank line, no payment | api |
 | TC-PRL-078-07 | Idempotency, stale, another company | The same key twice; a stale version; a case of company B | Release | `200` twice the same; `412`; `404` | One lot only; `VERSION_CONFLICT`; `RESOURCE_NOT_FOUND` | api |
 | TC-PRL-078-08 | On screen | Gerencia opens "Por atender" | "Liberar" | The case is resolved; the lot appears in "Lotes de pago" | | e2e |
+| TC-PRL-078-09 | Each held employee paid once | Two cases released after the first lot was paid | Release both; pay the complementary lot | `200`; `201` | Both join the one lot to pay; every employee of the run is in exactly one paid lot; the live payments add up to the run's net; the run `PAGADA` | api |
 
 ---

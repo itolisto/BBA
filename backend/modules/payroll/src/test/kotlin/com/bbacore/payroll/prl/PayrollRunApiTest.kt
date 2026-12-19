@@ -3062,7 +3062,7 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-023-06 returned from approved with its lot dropped, TC-PRL-023-07 the bars, TC-PRL-023-08 not once a case or a`() {
+    fun `TC-PRL-023-06 TC-PRL-023-11 returned from approved, lot dropped, no entry left, TC-PRL-023-07 bars, TC-PRL-023-08 not once a`() {
         val c = Company()
         val maker = c.proposer()
         val period = c.guardPeriod()
@@ -3075,11 +3075,29 @@ class PayrollRunApiTest : AbstractApiTest() {
         c.act(run, "review", both).andExpect(status().isOk)
         c.act(run, "approve", c.approver).andExpect(status().isOk)
         val body = """{"reason":"Falta un descuento"}"""
-        // The preparer, the reviewer, the approver, the period's validator and the maker are barred, each with its own code.
+        // The preparer, the reviewer (the round's VALIDATE step), the approver, the run's own validator (`validated_by`: who validated the
+        // novelties the run rests on) and the maker are barred, each with its own code.
         c.act(run, "reject", c.hr, body).expectError(422, "APR_SEGREGATION_OF_DUTIES")
-        c.act(run, "reject", both, body).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        c
+            .act(
+                run,
+                "reject",
+                both,
+                body,
+            ).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+            .andExpect(jsonPath("$.params.role").value("VALIDATOR"))
         c.act(run, "reject", c.approver, body).expectError(422, "APR_SEGREGATION_OF_DUTIES")
         c.act(run, "reject", c.validator, body).expectError(403, "PRL_APPROVER_IS_VALIDATOR")
+        // The run's validator is its own column, none of the round's reviewer and approver (the engine bars those on their steps).
+        assertEquals(
+            1L,
+            c
+                .query(
+                    "SELECT count(*) FROM payroll_run WHERE id = '$run' AND validated_by IS NOT NULL AND validated_by <> reviewed_by " +
+                        "AND validated_by <> approved_by",
+                ) { it.getLong(1) }
+                .single(),
+        )
         c
             .act(
                 run,
@@ -3097,6 +3115,16 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals("BORRADOR", returned.read<String>("$.status"))
         assertEquals("Falta un descuento", returned.read<String>("$.returnReason"), "TC-PRL-023-10: the draft shows the reason")
         assertEquals(listOf("ANULADO"), c.query("SELECT status FROM payroll_lot WHERE run_id = '$run'") { it.getString(1) })
+        // TC-PRL-023-11: no entry of the run, of its payment or of its lots stays live.
+        assertEquals(
+            0L,
+            c
+                .query(
+                    "SELECT count(*) FROM journal_entry WHERE status = 'POSTED' AND document_id IN (SELECT '$run'::uuid UNION " +
+                        "SELECT id FROM payroll_lot WHERE run_id = '$run' UNION SELECT id FROM payroll_payment WHERE run_id = '$run')",
+                ) { it.getLong(1) }
+                .single(),
+        )
         assertEquals(null, c.query("SELECT entry_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single())
         val event = auditEvents(c.tenant, "payroll_run.return").single()
         assertEquals("APROBADA", JsonPath.read<String>(checkNotNull(event.after), "$.from"))
@@ -3291,7 +3319,7 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-022-26 a case with no note cannot exist, TC-PRL-022-27 the database refuses`() {
+    fun `TC-PRL-022-26 a case with no note cannot exist`() {
         val c = Company()
         val run = c.mixedRun(approve = false)
         c.reviewed(run)
@@ -3303,42 +3331,548 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertTrue(noNote.contains("payroll_held_case_note_ck"), noNote)
         c.act(run, "approve", c.approver).andExpect(status().isOk)
         assertEquals(0L, c.query("SELECT count(*) FROM payroll_held_case") { it.getLong(1) }.single())
-        // 022-27: a second POR_PAGAR lot, a lot line of an employee already in the lot, APROBADA to CERRADA with a net above 0, CERRADA with
-        // an entry that is not the run's.
-        val lot = c.lotOf(run)!!
+    }
+
+    /** The fixture of the database's guards: [g3] and [g4] held (cases [caseA], [caseB]) by the approver, the run approved: [lot] holds the rest. */
+    private class Guarded(
+        val run: String,
+        val lot: String,
+        val g1: String,
+        val g3: String,
+        val g4: String,
+        val caseA: String,
+        val caseB: String,
+    )
+
+    private fun Company.guarded(): Guarded {
+        val run = mixedRun(methods = mapOf("G-2" to "CHEQUE"), approve = false)
+        val staff = staff(run)
+        reviewed(run)
+        val g3 = staff.getValue("G-3").first
+        val g4 = staff.getValue("G-4").first
+        val caseA = mark(run, g3).andExpect(status().isCreated).read<String>("$.id")
+        val caseB = mark(run, g4).andExpect(status().isCreated).read<String>("$.id")
+        act(run, "approve", approver).andExpect(status().isOk)
+        return Guarded(run, lotOf(run)!!, staff.getValue("G-1").first, g3, g4, caseA, caseB)
+    }
+
+    @Test
+    fun `TC-PRL-022-27 the database refuses a second lot to pay of a run`() {
+        val c = Company()
+        val g = c.guarded()
+        val second =
+            c.refusedWith(
+                "INSERT INTO payroll_lot (id, tenant_id, run_id, number, sequence, status, amount, created_by, updated_by) " +
+                    "SELECT '${UUID.randomUUID()}', tenant_id, run_id, 'LOT-2026-11-Q2-C09', 1, 'POR_PAGAR', 0, created_by, created_by " +
+                    "FROM payroll_lot WHERE id = '${g.lot}'",
+            )!!
+        assertTrue(second.contains("payroll_lot_open_uq"), second)
+    }
+
+    @Test
+    fun `TC-PRL-022-30 the database refuses a lot line of an employee already in a live lot of the run`() {
+        val c = Company()
+        val g = c.guarded()
+        c.payLot(g.run)
+        // The first lot is paid; the complementary lot -C01 takes the released case of G-3.
+        c.caseAct(g.caseA, "answer", c.reviewer, answerBody).andExpect(status().isOk)
+        c.caseAct(g.caseA, "release", c.manager).andExpect(status().isOk)
+        val second = c.lotOf(g.run)!!
+        val line =
+            c.refusedWith(
+                "INSERT INTO payroll_lot_line (tenant_id, lot_id, payroll_employee_id, source, method, bank_name, account_type, " +
+                    "account_number, net, created_by) SELECT tenant_id, '$second', payroll_employee_id, source, method, bank_name, " +
+                    "account_type, account_number, net, created_by FROM payroll_lot_line WHERE lot_id = '${g.lot}' LIMIT 1",
+            )!!
+        assertTrue(line.contains("an employee is paid in one live lot of the run"), line)
+    }
+
+    @Test
+    fun `TC-PRL-022-31 the database refuses an approved run closed with a net above zero`() {
+        val c = Company()
+        val g = c.guarded()
+        val closed =
+            c.refusedWith(
+                "UPDATE payroll_run SET status = 'CERRADA', closed_by = approved_by, closed_at = now(), version = version + 1 " +
+                    "WHERE id = '${g.run}'",
+            )!!
+        assertTrue(closed.contains("payroll_run"), closed)
+        assertEquals("APROBADA", c.hr.get("$runs/${g.run}").read<String>("$.status"))
+    }
+
+    @Test
+    fun `TC-PRL-022-32 the database refuses a run closed with an entry that is not its own`() {
+        val c = Company()
+        val g = c.guarded()
+        c.payLot(g.run)
+        val other = c.nomEntry(g.run)
+        val closed =
+            c.refusedWith(
+                "UPDATE payroll_run SET status = 'CERRADA', closed_by = approved_by, closed_at = now(), entry_id = '$other', " +
+                    "version = version + 1 WHERE id = '${g.run}'",
+            )!!
+        assertTrue(closed.contains("payroll_run"), closed)
+        assertEquals("APROBADA", c.hr.get("$runs/${g.run}").read<String>("$.status"))
+    }
+
+    @Test
+    fun `TC-PRL-022-33 the database refuses a recipient that is not the employee's verified bank details`() {
+        val c = Company()
+        val run = c.mixedRun(methods = mapOf("G-2" to "CHEQUE"), approve = false)
+        val g1 = c.staff(run).getValue("G-1").first
+        c.verifyBanks()
+        val diverted =
+            c.refusedWith(
+                "INSERT INTO payroll_run_recipient (tenant_id, run_id, payroll_employee_id, method, bank_name, account_type, " +
+                    "account_number, net, created_by) SELECT tenant_id, id, '$g1', 'TRANSFERENCIA', 'Banco', 'MONETARIA', '0099887766', " +
+                    "1, " +
+                    "prepared_by FROM payroll_run WHERE id = '$run'",
+            )!!
         assertTrue(
-            c
-                .refusedWith(
-                    "INSERT INTO payroll_lot (id, tenant_id, run_id, number, sequence, status, amount, created_by, updated_by) " +
-                        "SELECT '${UUID.randomUUID()}', tenant_id, run_id, 'LOT-2026-11-Q2-C09', 1, 'POR_PAGAR', 0, " +
-                        "created_by, created_by " +
-                        "FROM payroll_lot WHERE id = '$lot'",
-                )!!
-                .contains("payroll_lot"),
+            diverted.contains("a transfer recipient takes the employee's verified bank details") ||
+                diverted.contains("payroll_run_recipient"),
+            diverted,
         )
+    }
+
+    private fun lotLineFor(
+        g: Guarded,
+        employee: String,
+        account: String,
+    ) = "INSERT INTO payroll_lot_line (tenant_id, lot_id, payroll_employee_id, source, method, bank_name, account_type, " +
+        "account_number, net, created_by) SELECT tenant_id, '${g.lot}', payroll_employee_id, 'RUN', method, bank_name, account_type, " +
+        "$account, net, created_by FROM payroll_run_recipient WHERE run_id = '${g.run}' AND payroll_employee_id = '$employee'"
+
+    @Test
+    fun `TC-PRL-022-34 the database refuses a lot line that pays another account than the snapshot`() {
+        val c = Company()
+        val g = c.guarded()
+        val line = c.refusedWith(lotLineFor(g, g.g3, "'0099887766'"))!!
+        assertTrue(line.contains("a line pays as the run's snapshot says"), line)
+    }
+
+    @Test
+    fun `TC-PRL-022-35 the database refuses a lot line of the run for a held employee`() {
+        val c = Company()
+        val g = c.guarded()
+        val held = c.refusedWith(lotLineFor(g, g.g3, "account_number"))!!
+        assertTrue(held.contains("is not held"), held)
+    }
+
+    @Test
+    fun `TC-PRL-022-36 the database never updates a row written once`() {
+        val c = Company()
+        c.guarded()
+        for (table in listOf("payroll_lot_line", "payroll_run_recipient", "payroll_run_maker")) {
+            val update = c.refusedWith("UPDATE $table SET created_at = created_at WHERE tenant_id = '${c.tenant}'")!!
+            assertTrue(update.contains("a row is written once"), "$table: $update")
+        }
+    }
+
+    private fun Company.caseLine(
+        g: Guarded,
+        case: String,
+        owner: String,
+    ) = refusedWith(
+        "INSERT INTO payroll_held_case_line (tenant_id, held_case_id, line_no, payroll_employee_id, concept, amount, branch_id) " +
+            "SELECT tenant_id, '$case', 1, '$owner', 'SALARIO', 100, branch_id FROM payroll_run_line WHERE run_id = '${g.run}' LIMIT 1",
+    )!!
+
+    @Test
+    fun `TC-PRL-022-37 the database refuses a case line of another employee`() {
+        val c = Company()
+        val g = c.guarded()
         assertTrue(
-            c
-                .refusedWith(
-                    "INSERT INTO payroll_lot_line (tenant_id, lot_id, payroll_employee_id, source, method, net, created_by) " +
-                        "SELECT tenant_id, lot_id, payroll_employee_id, source, 'CHEQUE', net, created_by FROM payroll_lot_line WHERE lot_id = '$lot' LIMIT 1",
-                )!!
-                .isNotBlank(),
+            c.caseLine(g, g.caseA, g.g1).contains("written for the case's employee while the case is with the accountant"),
         )
+    }
+
+    @Test
+    fun `TC-PRL-022-38 the database refuses a case line once the case is answered`() {
+        val c = Company()
+        val g = c.guarded()
+        c.caseAct(g.caseA, "answer", c.reviewer, answerBody).andExpect(status().isOk)
         assertTrue(
-            c
-                .refusedWith(
-                    "UPDATE payroll_run SET status = 'CERRADA', closed_by = approved_by, closed_at = now(), version = version + 1 WHERE id = '$run'",
-                )!!
-                .contains("payroll_run"),
+            c.caseLine(g, g.caseA, g.g3).contains("written for the case's employee while the case is with the accountant"),
         )
-        val other = c.query("SELECT id::text FROM journal_entry WHERE tenant_id = '${c.tenant}' LIMIT 1") { it.getString(1) }.firstOrNull()
-        assertTrue(
-            other == null ||
-                c
-                    .refusedWith(
-                        "UPDATE payroll_run SET status = 'CERRADA', closed_by = approved_by, closed_at = now(), entry_id = '$other', version = version + 1 WHERE id = '$run'",
-                    )!!
-                    .contains("payroll_run"),
+    }
+
+    @Test
+    fun `TC-PRL-022-39 the database refuses a case salary of a case not answered with the previous salary`() {
+        val c = Company()
+        val g = c.guarded()
+        val salary =
+            c.refusedWith(
+                "INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, kind, monthly_salary, valid_from, held_case_id, " +
+                    "created_by) SELECT '${UUID.randomUUID()}', tenant_id, '${g.g3}', 'CASO', 100000, DATE '2026-11-16', " +
+                    "'${g.caseA}', created_by " +
+                    "FROM payroll_salary WHERE payroll_employee_id = '${g.g3}' LIMIT 1",
+            )!!
+        assertTrue(salary.contains("a case salary belongs to the employee's held case answered with the previous salary"), salary)
+    }
+
+    @Test
+    fun `TC-PRL-022-40 the database refuses a bank set on the run outside a lot's payment`() {
+        val c = Company()
+        val g = c.guarded()
+        val bank = c.bank()
+        val runBank = c.refusedWith("UPDATE payroll_run SET bank_account_id = '$bank', version = version + 1 WHERE id = '${g.run}'")!!
+        assertTrue(runBank.contains("an approved run changes only its bank"), runBank)
+    }
+
+    @Test
+    fun `TC-PRL-022-41 the database refuses a move of the run's advance account`() {
+        val c = Company()
+        val g = c.guarded()
+        val moved =
+            c.refusedWith(
+                "UPDATE payroll_run SET advance_account_id = '${c.chart.getValue(
+                    "112040102",
+                )}', version = version + 1 WHERE id = '${g.run}'",
+            )!!
+        assertTrue(moved.contains("payroll_run"), moved)
+    }
+
+    @Test
+    fun `TC-PRL-022-42 the database refuses an answer by the one who held the case`() {
+        val c = Company()
+        val g = c.guarded()
+        val selfAnswer =
+            c.refusedWith(
+                "UPDATE payroll_held_case SET stage = 'GERENCIA', answered_by = marked_by, answered_at = now(), outcome = 'CONFIRMAR', " +
+                    "version = version + 1 WHERE id = '${g.caseB}' AND stage = 'CONTABILIDAD'",
+            )!!
+        assertTrue(selfAnswer.contains("answered by the round's submitter"), selfAnswer)
+    }
+
+    @Test
+    fun `TC-PRL-022-43 the database refuses a change of a held case's note after its answer`() {
+        val c = Company()
+        val g = c.guarded()
+        c.caseAct(g.caseA, "answer", c.reviewer, answerBody).andExpect(status().isOk)
+        val frozen = c.refusedWith("UPDATE payroll_held_case SET note = 'otra nota', version = version + 1 WHERE id = '${g.caseA}'")!!
+        assertTrue(frozen.contains("its run, employee, note and mark never change"), frozen)
+    }
+
+    @Test
+    fun `TC-PRL-022-44 the database refuses a case moved to another case's round`() {
+        val c = Company()
+        val g = c.guarded()
+        c.caseAct(g.caseA, "answer", c.reviewer, answerBody).andExpect(status().isOk)
+        c.caseAct(g.caseB, "answer", c.reviewer, answerBody).andExpect(status().isOk)
+        val roundB = c.caseState(g.caseB)[1]
+        val swapped = c.refusedWith("UPDATE payroll_held_case SET round_id = '$roundB', version = version + 1 WHERE id = '${g.caseA}'")!!
+        assertTrue(swapped.contains("a move changes its own columns only") || swapped.contains("payroll_held_case"), swapped)
+    }
+
+    @Test
+    fun `TC-PRL-022-45 the database refuses a release by the one who held the case`() {
+        val c = Company()
+        val g = c.guarded()
+        c.caseAct(g.caseA, "answer", c.reviewer, answerBody).andExpect(status().isOk)
+        val releaser =
+            c.refusedWith(
+                "UPDATE payroll_held_case SET stage = 'RESUELTA', released_by = marked_by, released_at = now(), final_net = 1, " +
+                    "version = version + 1 WHERE id = '${g.caseA}'",
+            )!!
+        assertTrue(releaser.contains("released by the approver of its round, who did not hold or answer it"), releaser)
+    }
+
+    /** G-4's case answered `SUELDO_ANTERIOR` (a raise took effect in the fortnight) and released: its CASO salary row is written. */
+    private fun Company.caseSalaryRun(): Pair<Guarded, String> {
+        val run = mixedRun(methods = mapOf("G-2" to "CHEQUE"), approve = false)
+        val staff = staff(run)
+        val g4 = staff.getValue("G-4").first
+        owner(
+            "INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, valid_from, monthly_salary, kind, reason) " +
+                "SELECT '${UUID.randomUUID()}', tenant_id, payroll_employee_id, DATE '2026-11-16', monthly_salary + 100000, 'CAMBIO', " +
+                "'Aumento' " +
+                "FROM payroll_salary WHERE payroll_employee_id = '$g4' AND kind = 'INGRESO'",
+        )
+        reviewed(run)
+        val case = mark(run, g4).andExpect(status().isCreated).read<String>("$.id")
+        act(run, "approve", approver).andExpect(status().isOk)
+        caseAct(case, "answer", reviewer, """{"outcome":"SUELDO_ANTERIOR","note":"Con su sueldo anterior"}""").andExpect(status().isOk)
+        caseAct(case, "release", manager).andExpect(status().isOk)
+        return Guarded(run, lotOf(run)!!, staff.getValue("G-1").first, staff.getValue("G-3").first, g4, case, case) to g4
+    }
+
+    @Test
+    fun `TC-PRL-022-46 a case salary stays out of the readers of the employee's salary`() {
+        val c = Company()
+        val (_, g4) = c.caseSalaryRun()
+        val rows = c.query("SELECT kind FROM payroll_salary WHERE payroll_employee_id = '$g4' ORDER BY kind") { it.getString(1) }
+        assertEquals(listOf("CAMBIO", "CASO", "INGRESO"), rows)
+        // The labour file's salary history lists the two real salaries, the one in force is the raise, never the case's row.
+        val file = c.hr.get("/api/v1/payroll/employees/$g4").andExpect(status().isOk)
+        assertEquals(listOf("CAMBIO", "INGRESO"), file.read<List<String>>("$.salaries[*].kind").sorted())
+    }
+
+    @Test
+    fun `TC-PRL-022-47 the database allows one case salary for each case`() {
+        val c = Company()
+        val (g, g4) = c.caseSalaryRun()
+        val insert =
+            "INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, kind, monthly_salary, valid_from, held_case_id, reason, " +
+                "created_at) SELECT '${UUID.randomUUID()}', tenant_id, payroll_employee_id, kind, monthly_salary, valid_from, " +
+                "held_case_id, reason, created_at + interval '1 second' FROM payroll_salary WHERE held_case_id = '${g.caseA}'"
+        // The guard (a case salary of a case awaiting its release) is off for the fixture: the unique index is under test.
+        val second =
+            runCatching {
+                TestTenants.asOwner(c.tenant) { connection ->
+                    connection.createStatement().use { st ->
+                        st.execute("ALTER TABLE payroll_salary DISABLE TRIGGER payroll_salary_guard_tg")
+                        st.execute(insert)
+                    }
+                }
+            }.exceptionOrNull()?.message!!
+        assertTrue(second.contains("payroll_salary_case_uq"), second)
+        assertEquals(
+            1L,
+            c
+                .query(
+                    "SELECT count(*) FROM payroll_salary WHERE payroll_employee_id = '$g4' AND held_case_id IS NOT NULL",
+                ) { it.getLong(1) }
+                .single(),
+        )
+    }
+
+    /** Runs [sql] and touches [entry]'s status in one owner transaction, so the deferred proofs of the entry run at the commit; the refusal's text. */
+    private fun Company.tamper(
+        entry: String,
+        vararg sql: String,
+    ): String? {
+        val restore = {
+            TestTenants.asOwner(tenant) { connection ->
+                connection.createStatement().use { st ->
+                    st.execute("ALTER TABLE journal_entry_line ENABLE TRIGGER journal_entry_line_append_only_tg")
+                    st.execute("ALTER TABLE journal_entry ENABLE TRIGGER journal_entry_void_only_tg")
+                }
+            }
+        }
+        return try {
+            runCatching {
+                TestTenants.asOwner(tenant) { connection ->
+                    connection.createStatement().use { st ->
+                        // The journal's own guards (a posted line never changes, an entry only voids) are off for the fixture, in a
+                        // transaction the refused proof rolls back: the lot's proof is what is under test.
+                        st.execute("ALTER TABLE journal_entry_line DISABLE TRIGGER journal_entry_line_append_only_tg")
+                        st.execute("ALTER TABLE journal_entry DISABLE TRIGGER journal_entry_void_only_tg")
+                        sql.forEach { st.executeUpdate(it) }
+                        st.executeUpdate("UPDATE journal_entry SET status = status WHERE id = '$entry'")
+                    }
+                }
+            }.exceptionOrNull()?.message
+        } finally {
+            restore()
+        }
+    }
+
+    private fun Company.provEntry(lot: String): String =
+        query("SELECT id::text FROM journal_entry WHERE document_type = 'PAYROLL_LOT' AND document_id = '$lot' AND status = 'POSTED'") {
+            it.getString(1)
+        }.single()
+
+    private fun firstLine(
+        entry: String,
+        side: String,
+    ) = "(SELECT id FROM journal_entry_line WHERE entry_id = '$entry' AND $side > 0 ORDER BY line_no LIMIT 1)"
+
+    @Test
+    fun `TC-PRL-026-14 a lot paid after its month closed posts on the recording day with the payment date on its bank lines`() {
+        val c = Company()
+        val g = c.guarded()
+        c.closeNovember()
+        // BR-JRN-018 (provisional, logged): both entries keep the period's end as their document date and post in the open month; the bank
+        // movement's date is the payment's, kept on the payment and on each bank line's description (the reconciliation reads it there).
+        c.payLot(g.run, date = "2026-12-01")
+        val nom = c.nomEntry(g.run)
+        val prov = c.provEntry(g.lot)
+        val dates =
+            c.query("SELECT document_date::text, entry_date::text FROM journal_entry WHERE id IN ('$nom', '$prov') ORDER BY id") {
+                it.getString(1) to it.getString(2)
+            }
+        assertEquals(listOf("2026-11-30" to "2026-12-01", "2026-11-30" to "2026-12-01"), dates)
+        assertEquals(
+            "2026-12-01",
+            c.query("SELECT payment_date::text FROM payroll_payment WHERE lot_id = '${g.lot}'") { it.getString(1) }.single(),
+        )
+        val bankLines =
+            c.query("SELECT description FROM journal_entry_line WHERE entry_id = '$nom' AND credit > 0 AND description NOT LIKE 'LOT-%'") {
+                it.getString(1)
+            }
+        assertTrue(bankLines.isNotEmpty() && bankLines.all { it.contains("2026-12-01") }, bankLines.toString())
+    }
+
+    @Test
+    fun `TC-PRL-078-09 each held employee is paid exactly once across the lots of the run`() {
+        val c = Company()
+        val g = c.guarded()
+        val net =
+            c.hr
+                .get("$runs/${g.run}")
+                .read<Int>("$.net")
+                .toLong()
+        c.payLot(g.run)
+        // Both cases are released after the first lot was paid: the two employees share the complementary lot, then it is paid.
+        for (case in listOf(g.caseA, g.caseB)) {
+            c.caseAct(case, "answer", c.reviewer, answerBody).andExpect(status().isOk)
+            c.caseAct(case, "release", c.manager).andExpect(status().isOk)
+        }
+        c.payLot(g.run)
+        assertEquals("PAGADA", c.hr.get("$runs/${g.run}").read<String>("$.status"))
+        // Every employee of the run is in exactly one live lot, and the live payments add up to the run's net.
+        val perEmployee =
+            c.query(
+                "SELECT l.payroll_employee_id::text, count(*) FROM payroll_lot_line l JOIN payroll_lot t ON t.id = l.lot_id " +
+                    "WHERE t.run_id = '${g.run}' AND t.status = 'PAGADO' GROUP BY 1",
+            ) { it.getString(1) to it.getLong(2) }
+        assertEquals(4, perEmployee.size)
+        assertTrue(perEmployee.all { it.second == 1L }, perEmployee.toString())
+        assertEquals(
+            net,
+            c.query("SELECT sum(amount) FROM payroll_payment WHERE run_id = '${g.run}' AND status = 'PAGADO'") { it.getLong(1) }.single(),
+        )
+        assertEquals(
+            2L,
+            c.query("SELECT count(*) FROM payroll_lot WHERE run_id = '${g.run}' AND status = 'PAGADO'") { it.getLong(1) }.single(),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-026-25 the database refuses a NOM line on another account than the lot's lines give`() {
+        val c = Company()
+        val g = c.guarded()
+        c.payLot(g.run)
+        val nom = c.nomEntry(g.run)
+        val refusal =
+            c.tamper(
+                nom,
+                "UPDATE journal_entry_line SET account_id = '${c.chart.getValue("112040102")}' WHERE id = ${firstLine(nom, "debit")}",
+            )
+        assertNotNull(refusal)
+        assertTrue(refusal!!.contains("the lot's NOM"), refusal)
+        // The NOM stands untouched: the run's lot is paid.
+        assertEquals("PAGADO", c.query("SELECT status FROM payroll_lot WHERE id = '${g.lot}'") { it.getString(1) }.single())
+    }
+
+    @Test
+    fun `TC-PRL-026-26 the database refuses a NOM line with another dimension than the lot's lines give`() {
+        val c = Company()
+        val g = c.guarded()
+        c.payLot(g.run)
+        val nom = c.nomEntry(g.run)
+        val refusal =
+            c.tamper(
+                nom,
+                "UPDATE journal_entry_line SET cost_center_id = NULL WHERE id = ${firstLine(nom, "debit")} AND cost_center_id IS NOT NULL",
+                "UPDATE journal_entry_line SET business_line_id = NULL WHERE id = ${firstLine(
+                    nom,
+                    "debit",
+                )} AND business_line_id IS NOT NULL",
+            )
+        assertNotNull(refusal)
+        assertTrue(refusal!!.contains("the lot's NOM"), refusal)
+    }
+
+    @Test
+    fun `TC-PRL-026-27 the database refuses a PROV line that is not what the lot's lines give`() {
+        val c = Company()
+        val g = c.guarded()
+        c.payLot(g.run)
+        val prov = c.provEntry(g.lot)
+        val refusal =
+            c.tamper(
+                prov,
+                "UPDATE journal_entry_line SET account_id = '${c.chart.getValue("112040102")}' WHERE id = ${firstLine(prov, "credit")}",
+            )
+        assertNotNull(refusal)
+        assertTrue(refusal!!.contains("payroll_lot"), refusal)
+        assertTrue(refusal.contains("its entry must be a PL referencing the lot"), refusal)
+    }
+
+    @Test
+    fun `TC-PRL-026-28 a lot posts its NOM and its PROV exactly once`() {
+        val c = Company()
+        val g = c.guarded()
+        c.payLot(g.run)
+
+        fun live(type: String) =
+            c
+                .query(
+                    "SELECT count(*) FROM journal_entry WHERE document_type = '$type' AND status = 'POSTED' AND " +
+                        "document_id IN (SELECT id FROM payroll_payment WHERE lot_id = '${g.lot}' UNION SELECT '${g.lot}'::uuid)",
+                ) { it.getLong(1) }
+                .single()
+        assertEquals(1L, live("PAYROLL_PAYMENT"))
+        assertEquals(1L, live("PAYROLL_LOT"))
+        // The API refuses a second payment of the paid lot and nothing more is posted.
+        val bank = c.defaultBank
+        c.pay(g.run, bank, lot = g.lot, date = "2026-12-31", reference = "TRF-X").andExpect(status().isConflict)
+        assertEquals(1L, live("PAYROLL_PAYMENT"))
+        assertEquals(1L, live("PAYROLL_LOT"))
+        // The database refuses a second live payment of the lot, whoever writes.
+        val second =
+            c.refusedWith(
+                "INSERT INTO payroll_payment (id, tenant_id, run_id, lot_id, bank_account_id, payment_date, amount, transfer_amount, " +
+                    "status, entry_id, created_by, updated_by) SELECT '${UUID.randomUUID()}', tenant_id, run_id, lot_id, " +
+                    "bank_account_id, " +
+                    "payment_date, amount, transfer_amount, status, entry_id, created_by, updated_by FROM payroll_payment " +
+                    "WHERE lot_id = '${g.lot}'",
+            )!!
+        assertTrue(second.contains("payroll_payment"), second)
+    }
+
+    @Test
+    fun `TC-PRL-026-29 the database refuses a paid lot whose PROV was voided alone`() {
+        val c = Company()
+        val g = c.guarded()
+        c.payLot(g.run)
+        val prov = c.provEntry(g.lot)
+        val refusal =
+            c.tamper(
+                prov,
+                "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'Prueba', reversed_by = '${c.nomEntry(
+                    g.run,
+                )}' WHERE id = '$prov'",
+            )
+        assertNotNull(refusal)
+        assertTrue(refusal!!.contains("a paid lot posts its entry on its own document exactly once"), refusal)
+    }
+
+    @Test
+    fun `TC-PRL-029-11 the void of a lot's payment leaves no live entry of the lot`() {
+        val c = Company()
+        val g = c.guarded()
+        c.payLot(g.run)
+        val nom = c.nomEntry(g.run)
+        val prov = c.provEntry(g.lot)
+        c.act(g.run, "payment/void", c.payerVoider, """{"reason":"Error de monto"}""").andExpect(status().isOk)
+        assertEquals(
+            0L,
+            c
+                .query(
+                    "SELECT count(*) FROM journal_entry WHERE status = 'POSTED' AND id IN ('$nom', '$prov') OR " +
+                        "(status = 'POSTED' AND document_id = '${g.lot}')",
+                ) { it.getLong(1) }
+                .single(),
+        )
+        assertEquals(
+            listOf("VOIDED", "VOIDED"),
+            c.query("SELECT status FROM journal_entry WHERE id IN ('$nom', '$prov')") { it.getString(1) },
+        )
+        assertEquals("POR_PAGAR", c.query("SELECT status FROM payroll_lot WHERE id = '${g.lot}'") { it.getString(1) }.single())
+        // Paid again: one NOM and one PROV live again, the voided ones do not count.
+        c.payLot(g.run, date = "2026-12-31")
+        assertEquals(
+            2L,
+            c
+                .query(
+                    "SELECT count(*) FROM journal_entry WHERE status = 'POSTED' AND document_type IN ('PAYROLL_PAYMENT', 'PAYROLL_LOT') " +
+                        "AND " +
+                        "document_id IN (SELECT id FROM payroll_payment WHERE lot_id = '${g.lot}' UNION SELECT '${g.lot}'::uuid)",
+                ) { it.getLong(1) }
+                .single(),
         )
     }
 
@@ -3396,103 +3930,6 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertNotNull(refused)
         assertTrue(refused!!.message!!.contains("payroll_lot"), refused.message)
         assertEquals(0L, c.query("SELECT count(*) FROM payroll_lot WHERE id = '$newLot'") { it.getLong(1) }.single())
-    }
-
-    @Test
-    fun `TC-PRL-022-27 the database keeps the snapshot, the lot lines, the case, its salary and the run's bank, for every writer`() {
-        val c = Company()
-        val run = c.mixedRun(methods = mapOf("G-2" to "CHEQUE"), approve = false)
-        val staff = c.staff(run)
-        val g1 = staff.getValue("G-1").first
-        // The snapshot of a draft run follows the employee's verified bank details, not another account (payment diversion).
-        c.verifyBanks()
-        val snapshot =
-            "INSERT INTO payroll_run_recipient (tenant_id, run_id, payroll_employee_id, method, bank_name, account_type, " +
-                "account_number, net, " +
-                "created_by) SELECT tenant_id, id, '$g1', 'TRANSFERENCIA', 'Banco', 'MONETARIA', '0099887766', 1, prepared_by FROM payroll_run WHERE id = '$run'"
-        val diverted = c.refusedWith(snapshot)!!
-        assertTrue(
-            diverted.contains("a transfer recipient takes the employee's verified bank details") ||
-                diverted.contains("payroll_run_recipient"),
-            diverted,
-        )
-        c.act(run, "submit", c.hr).andExpect(status().isOk)
-        c.act(run, "review", c.reviewer).andExpect(status().isOk)
-        val g3 = staff.getValue("G-3").first
-        val g4 = staff.getValue("G-4").first
-        val caseA = c.mark(run, g3).andExpect(status().isCreated).read<String>("$.id")
-        val caseB = c.mark(run, g4).andExpect(status().isCreated).read<String>("$.id")
-        c.act(run, "approve", c.approver).andExpect(status().isOk)
-        val lot = c.lotOf(run)!!
-        // A lot line pays as the snapshot says (another account), a held employee has no line of the run, and no written-once row is updated.
-        val diverted3 =
-            "INSERT INTO payroll_lot_line (tenant_id, lot_id, payroll_employee_id, source, method, bank_name, account_type, " +
-                "account_number, net, " +
-                "created_by) SELECT tenant_id, '$lot', payroll_employee_id, 'RUN', method, bank_name, account_type, %s, net, created_by " +
-                "FROM payroll_run_recipient WHERE run_id = '$run' AND payroll_employee_id = '$g3'"
-        val line = c.refusedWith(diverted3.format("'0099887766'"))!!
-        assertTrue(line.contains("a line pays as the run's snapshot says"), line)
-        val held = c.refusedWith(diverted3.format("account_number"))!!
-        assertTrue(held.contains("is not held") || held.contains("snapshot says"), held)
-        for (table in listOf("payroll_lot_line", "payroll_run_recipient", "payroll_run_maker")) {
-            val update = c.refusedWith("UPDATE $table SET created_at = created_at WHERE tenant_id = '${c.tenant}'")!!
-            assertTrue(update.contains("a row is written once"), update)
-        }
-        // The case line is written for the case's employee while the case is with the accountant.
-        val caseLine = { owner: String, case: String ->
-            c.refusedWith(
-                "INSERT INTO payroll_held_case_line (tenant_id, held_case_id, line_no, payroll_employee_id, concept, amount, branch_id) " +
-                    "SELECT tenant_id, '$case', 1, '$owner', 'SALARIO', 100, branch_id FROM payroll_run_line WHERE run_id = '$run' LIMIT 1",
-            )!!
-        }
-        assertTrue(caseLine(g1, caseA).contains("written for the case's employee while the case is with the accountant"))
-        // The CASO salary needs a case answered with the previous salary and awaiting its release.
-        val salary =
-            c.refusedWith(
-                "INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, kind, monthly_salary, valid_from, " +
-                    "held_case_id, created_by) " +
-                    "SELECT '${UUID.randomUUID()}', tenant_id, '$g3', 'CASO', 100000, DATE '2026-11-16', '$caseA', " +
-                    "created_by FROM payroll_salary " +
-                    "WHERE payroll_employee_id = '$g3' LIMIT 1",
-            )!!
-        assertTrue(salary.contains("a case salary belongs to the employee's held case answered with the previous salary"), salary)
-        // The run's bank: not set without a lot payment, and the advance account never moves in a plain move.
-        val bank = c.bank()
-        val runBank = c.refusedWith("UPDATE payroll_run SET bank_account_id = '$bank', version = version + 1 WHERE id = '$run'")!!
-        assertTrue(runBank.contains("an approved run changes only its bank"), runBank)
-        assertTrue(
-            c
-                .refusedWith(
-                    "UPDATE payroll_run SET advance_account_id = '${c.chart.getValue(
-                        "112040102",
-                    )}', version = version + 1 WHERE id = '$run'",
-                )!!
-                .contains("payroll_run"),
-        )
-        // Both cases answered: the held case's columns are frozen outside its own move, the round is its own, the releaser is not its maker.
-        // An answer by the one who held the case is refused by the database too, whatever the application wrote.
-        val selfAnswer =
-            c.refusedWith(
-                "UPDATE payroll_held_case SET stage = 'GERENCIA', answered_by = marked_by, answered_at = now(), outcome = 'CONFIRMAR', " +
-                    "version = version + 1 WHERE id = '$caseB' AND stage = 'CONTABILIDAD'",
-            )
-        assertTrue(selfAnswer!!.contains("answered by the round's submitter"), selfAnswer)
-        c.caseAct(caseA, "answer", c.reviewer, answerBody).andExpect(status().isOk)
-        c.caseAct(caseB, "answer", c.reviewer, answerBody).andExpect(status().isOk)
-        val roundB = c.caseState(caseB)[1]
-        val frozen = c.refusedWith("UPDATE payroll_held_case SET note = 'otra nota', version = version + 1 WHERE id = '$caseA'")!!
-        assertTrue(frozen.contains("its run, employee, note and mark never change"), frozen)
-        val swapped = c.refusedWith("UPDATE payroll_held_case SET round_id = '$roundB', version = version + 1 WHERE id = '$caseA'")!!
-        assertTrue(swapped.contains("a move changes its own columns only") || swapped.contains("payroll_held_case"), swapped)
-        val releaser =
-            c.refusedWith(
-                "UPDATE payroll_held_case SET stage = 'RESUELTA', released_by = marked_by, released_at = now(), final_net = " +
-                    "1, version = version + 1 " +
-                    "WHERE id = '$caseA'",
-            )!!
-        assertTrue(releaser.contains("released by the approver of its round, who did not hold or answer it"), releaser)
-        // The case answered, the line cannot be written again.
-        assertTrue(caseLine(g3, caseA).contains("written for the case's employee while the case is with the accountant"))
     }
 
     @Test

@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-030, BR-APR-001, BR-APR-002, BR-PRL-051, BR-PRL-052, BR-PRL-053, BR-PRL-031
 
-**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the first lot, the held marks sent, the zero-net run; TC-PRL-022-21..29. Before RUN-1: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): approves a `VALIDADA` run to `APROBADA`, posts nothing; the posting is UC-PRL-049's. `PayrollRunService.approve`; TC-PRL-022-02, TC-PRL-022-04, TC-PRL-049-01. Web built (T-PRL P1 stage 3, 2026-12-15): "Autorizar" on a `VALIDADA` run for `payroll.approve`; the run reads "Autorizada" (the status `APROBADA`) with its entry still a preview; TC-PRL-022-03.
+**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the first lot, the held marks sent, the zero-net run; TC-PRL-022-21..47 (the database's guards one test each, TC-PRL-022-27, 30..45; the case salary 46, 47). Before RUN-1: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): approves a `VALIDADA` run to `APROBADA`, posts nothing; the posting is UC-PRL-049's. `PayrollRunService.approve`; TC-PRL-022-02, TC-PRL-022-04, TC-PRL-049-01. Web built (T-PRL P1 stage 3, 2026-12-15): "Autorizar" on a `VALIDADA` run for `payroll.approve`; the run reads "Autorizada" (the status `APROBADA`) with its entry still a preview; TC-PRL-022-03.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -96,7 +96,25 @@ The entry's errors of slice 20d (`PRL_SYSTEM_ACCOUNT_MISSING`, `PRL_ENTRY_TOO_LA
 | TC-PRL-022-24 | A changed recipient is refused | After the submission an employee's method or bank details changed | Approve | `409` | `PRL_RECIPIENT_CHANGED` with `params.employees`; the run `VALIDADA`; no lot | api |
 | TC-PRL-022-25 | The advance's lot, a zero advance | An `ANTICIPO` run; one whose total is 0 | Approve each | `200` | The first has a lot with every employee by transfer; the second is `PAGADA` with no lot and no payment | api |
 | TC-PRL-022-26 | A marked case without a note | A case written with no note by the owner role | Approve | `409` | `PRL_CASE_STATUS_INVALID`; nothing sent | api |
-| TC-PRL-022-27 | The database refuses | The owner role: a second `POR_PAGAR` lot of a run; a lot line of an employee in two live lots; `APROBADA` to `CERRADA` with a net above 0; `CERRADA` with an entry that is not the run's | Write each | Refused with the guard's own text | `payroll_lot`'s checks, `payroll_run_guard` | api |
+| TC-PRL-022-27 | A second lot to pay | The owner role inserts a second `POR_PAGAR` lot of an approved run | Write | Refused with the unique index `payroll_lot_open_uq` | At most one lot to pay per run | api |
+| TC-PRL-022-30 | An employee in two live lots | A lot paid, its complementary lot `-C01` to pay; the owner inserts a line of an employee already in the first | Write | Refused: "an employee is paid in one live lot of the run" | `payroll_lot_line_guard` | api |
+| TC-PRL-022-31 | Closed with a net | An approved run with a net above 0 | The owner role sets `CERRADA` | Refused by `payroll_run_guard` | The run stays `APROBADA` | api |
+| TC-PRL-022-32 | Closed with another entry | An approved run, one lot paid | The owner role sets `CERRADA` with the NOM as its entry | Refused by `payroll_run_guard` | The run stays `APROBADA` | api |
+| TC-PRL-022-33 | A diverted recipient | A draft run; verified bank details | The owner role inserts a recipient with another account | Refused: a transfer recipient takes the employee's verified bank details | `payroll_run_recipient_guard` | api |
+| TC-PRL-022-34 | A diverted lot line | An approved run | The owner role inserts a lot line paying another account than the snapshot | Refused: "a line pays as the run's snapshot says" | `payroll_lot_line_guard` | api |
+| TC-PRL-022-35 | A held employee in the lot | A held case of an approved run | The owner role inserts a `RUN` lot line of the held employee | Refused: the employee is not held | `payroll_lot_line_guard` | api |
+| TC-PRL-022-36 | Written once | The snapshot, the lot lines and the makers of a run | The owner role updates a row of each table | Refused: "a row is written once and never updated" | `payroll_written_once_guard` | api |
+| TC-PRL-022-37 | A case line of another employee | A case with the accountant | The owner role writes a case line for another employee | Refused: written for the case's employee while the case is with the accountant | `payroll_held_case_line_guard` | api |
+| TC-PRL-022-38 | A case line after the answer | A case answered | The owner role writes a case line | Refused as above | `payroll_held_case_line_guard` | api |
+| TC-PRL-022-39 | A case salary of a case not answered with the previous salary | A case with the accountant | The owner role writes a `CASO` salary | Refused: a case salary belongs to the employee's held case answered with the previous salary | `payroll_salary_guard` | api |
+| TC-PRL-022-40 | The run's bank | An approved run | The owner role sets `bank_account_id` | Refused: an approved run changes only its bank with a lot's payment | `payroll_run_guard` | api |
+| TC-PRL-022-41 | The advance account | An approved run | The owner role sets `advance_account_id` | Refused by `payroll_run_guard` | The column moves only with its own transition | api |
+| TC-PRL-022-42 | An answer by whoever held the case | A case with the accountant | The owner role answers as the case's marker | Refused: answered by the round's submitter | `payroll_held_case_guard` | api |
+| TC-PRL-022-43 | A held case's note after the answer | A case answered | The owner role changes its note | Refused: its run, employee, note and mark never change | `payroll_held_case_guard` | api |
+| TC-PRL-022-44 | A case in another case's round | Two cases answered | The owner role gives a case the other's round | Refused: a move changes its own columns only | `payroll_held_case_guard` | api |
+| TC-PRL-022-45 | A release by whoever held the case | A case answered | The owner role releases it as the marker | Refused: released by the approver of its round, who did not hold or answer it | `payroll_held_case_guard` | api |
+| TC-PRL-022-46 | A case salary stays out of the salary readers | A case answered `SUELDO_ANTERIOR` and released | Read the employee's labour file | `200` | The file's salaries list the opening and the raise only; the `CASO` row is kept for the record | api |
+| TC-PRL-022-47 | One case salary for each case | A released `SUELDO_ANTERIOR` case with its `CASO` row | The owner role writes a second one for the case (the guard off) | Refused by the unique index `payroll_salary_case_uq` | One row | api |
 | TC-PRL-022-28 | A role without account on the zero-net post | The roles of the PL name no account | Approve a zero-net run | `422` | `PRL_SYSTEM_ACCOUNT_MISSING` with `params.role`; the run stays `VALIDADA` | api |
 | TC-PRL-022-29 | Held cases on screen | Gerencia marks an employee, approves | The lots tab and the cases tab | The employee is in the cases tab as "En contabilidad"; the lot has the others | | e2e |
 
