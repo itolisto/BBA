@@ -87,7 +87,7 @@ Their distance from the colours that keep another meaning (normal-vision ΔE, th
 ## Typography
 
 - One body family, Arial, a system font (user decision 2026-12-07, ADR-0020; Inter, self-hosted, before): `font-family.body`. Monospace (`font-family.mono`) only for account codes, NIT, document numbers and similar identifiers.
-- **Display** (ADR-0024, amended by ADR-0028): Open Sans 800, self-hosted as one Latin-subset woff2 (`web/projects/ui/fonts/`, its licence beside it), `font-family.display` with `font-weight.extrabold` and `letter-spacing.display`, **only** for the splash's signature (`font-size.splash-signature`, `letter-spacing.splash`). The rail's group titles are Arial 700 at `font-size.rail-title` (a fixed 13 px, ADR-0028 option 6); the side panel uses `font-size.nav-panel-title` (21), `nav-panel-entry` (14) and `nav-heading` (11, uppercase with `letter-spacing.nav-heading`), all Arial. Nothing else uses the display face; the face has no other weight.
+- **Display** (ADR-0024, amended by ADR-0028): Open Sans 800, self-hosted as one Latin-subset woff2 (`web/projects/ui/fonts/`, its licence beside it), `font-family.display` with `font-weight.extrabold` and `letter-spacing.display`, **only** for the splash's signature (`font-size.splash-signature`, `letter-spacing.splash`) and the entry screen's wordmark (ADR-0020 amendment, 2026-12-19). The rail's group titles are Arial 700 at `font-size.rail-title` (a fixed 13 px, ADR-0028 option 6); the side panel uses `font-size.nav-panel-title` (21), `nav-panel-entry` (14) and `nav-heading` (11, uppercase with `letter-spacing.nav-heading`), all Arial. Nothing else uses the display face (the entry's wordmark is set at `font-size.heading`); the face has no other weight.
 - Eight sizes, no others: caption, small, table (a data table's cells), body (the default, 15 px), subheading, heading, title (the page's `h1`, 27 px), display. Arial has regular and bold only: the weights `medium` (400) and `semibold` (700) exist so features name an intent, and nothing relies on a weight the face lacks; 700 for emphasis. Line heights 1.5 body, 1.3 headings, 1.2 tight (display, KPI values).
 - Use the `bba-text` component (`variant`) or the matching class; features never set font sizes or families.
 - Overline (field group labels, table group headers): caption size, 600, uppercase, `letter-spacing.overline`.
@@ -154,6 +154,7 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --accent-light
 --accent-text
 --accent-top
+--auth-card-width
 --bg-page
 --bg-selected
 --bg-sunken
