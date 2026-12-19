@@ -339,3 +339,13 @@
 | Enforced by | UC-REP-021 (main flow; TC-REP-021-01, TC-REP-021-02), T-PRICE stage 3, built 2026-12-08 (`reporting.rep.ProductProfitService`) |
 | Related / Conflicts | BR-REP-025 (the same sales), BR-INV-015 (the business line inherited), BR-SAL-015. The notes' allocation built with 15d stage 6 (in the note's own date, not pro rata to the sale's); to be revised with T-AR's segments (the grouping by segment). No conflict found (registry searched, 2026-12-08). |
 | Last reviewed | 2026-12-08 |
+
+### BR-REP-038: The simulation's effect on the result before tax
+| Field | Value |
+|---|---|
+| Statement | A simulation answers, for its scope (the company, or one cost centre or business line), the result before tax of the base year's actual (BR-REP-036) and the projected one, by month, in cents, cut by BR-FIN-004's sections over the accounts' codes. The projection replaces the simulated cells' months by their results and keeps every other account at its base, so a month's effect is the projected result less the base's, the sum of the rows' changes signed by their account's section (the credit sections add, the debit sections subtract). A rise reads "Aumento", a fall "Disminución", zero "Sin cambio". |
+| Source | User, 2026-12-19 (V338:Q6, V338 wins except invariants; V338's simulation shows the effect on the profit before tax, ASTRA338 L32760-32768, L33009-33016, L33203-33215). Claude's choices in the V338 build list, provisional: it is computed by the server inside UC-REP-045 (no new endpoint); the scope's base is the whole income statement of the base year (BR-REP-036's actual), not V338's plan base; `?mes=` keeps the month in the URL |
+| Status | Draft |
+| Enforced by | UC-REP-045 (`resultBeforeTax`; TC-REP-045-12 to TC-REP-045-15), V338 build, T-UI U4 |
+| Related / Conflicts | BR-FIN-004 (the sections), BR-REP-035 (the simulation stores nothing), BR-REP-036 (the base, December's average), BR-REP-030 (a line manager's lines). No conflict found (registry searched 2026-12-19 for utilidad, resultado antes, efecto, simulación) |
+| Last reviewed | 2026-12-19 (T-UI U4, designed and built) |

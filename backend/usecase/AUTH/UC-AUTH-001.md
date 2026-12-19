@@ -17,6 +17,8 @@
 
 **Prototype:** sign-in form L518-526, `findUser28` L6897, `installLogin28` L6900, `showERP28` L6899. Deliberate differences: only the email identifies the person (the prototype also accepts code and name); passwords are hashed on the server (the prototype compares plaintext in the browser and prefills the form); lockout exists; sign-in and its failures are audited (the prototype logs neither); a person can have several companies (the prototype has one install); no cashier demo login without a password (`demoLogin38` L10997); no fallback to the first user or to `ADMIN` (L6839, L6899).
 
+**Web, ADR-0020 amendment 1 (2026-12-19, V338):** the entry screen takes V338's layout (a two-column card: the splash's brand panel and the form panel; one column below `sm`), shared by sign-in, "Elija la empresa", recovery, reset and the invitation. It asks for the email and the password before any company (BR-AUTH-004), shows no company field and no demo access; V338's pre-authentication "Empresa" select and its "Accesos de ensayo" are not ported.
+
 #### Main Success Scenario (Basic Flow)
 
 The usual case: the person has a user in one company.

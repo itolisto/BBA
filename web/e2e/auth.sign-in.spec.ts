@@ -237,3 +237,28 @@ test('UC-AUTH-001 a signed-in user opening the sign-in screen goes home', async 
   await page.goto('/ingresar');
   await expect(page.getByTestId('splash')).toBeVisible();
 });
+
+test.describe('UC-AUTH-001 The entry frame (ADR-0020 amendment 1)', () => {
+  test('UC-AUTH-001 two columns with the brand panel from sm up, one column below it, never a company field', async ({ page }) => {
+    await page.goto('/ingresar');
+    const brand = page.locator('bba-auth-card .brand-panel');
+    const form = page.locator('bba-auth-card .body');
+    await expect(brand).toBeVisible();
+    const [b, f] = [await brand.boundingBox(), await form.boundingBox()];
+    // V338's card: the brand panel on the left, the form on the right, side by side.
+    expect(b!.x).toBeLessThan(f!.x);
+    expect(Math.abs(b!.y - f!.y)).toBeLessThanOrEqual(1);
+    await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
+    // The company is chosen after the password (BR-AUTH-004): nothing here asks for one.
+    await expect(page.getByLabel('Empresa')).toHaveCount(0);
+    await expect(page.getByLabel('Correo electrónico')).toBeVisible();
+    await expect(page.getByLabel('Contraseña')).toBeVisible();
+
+    await page.setViewportSize({ width: 375, height: 800 });
+    const [nb, nf] = [await brand.boundingBox(), await form.boundingBox()];
+    // Below sm the brand is a band above the form, and the form does not overflow the viewport.
+    expect(nb!.y).toBeLessThan(nf!.y);
+    expect(nf!.x + nf!.width).toBeLessThanOrEqual(375 + 1);
+    await expect(page.getByRole('button', { name: 'Ingresar' })).toBeVisible();
+  });
+});

@@ -136,6 +136,86 @@ test("TC-REP-045-01 simulate +5 % on last year's base and apply it to a draft on
   }
 });
 
+/** BR-FIN-004's sign of an account's change in the result: the credit sections add, the debit sections subtract. */
+function sectionSign(code: string): number {
+  if (code.startsWith('4')) return ['4110105', '4110205'].some((discount) => code.startsWith(discount)) ? -1 : 1;
+  if (code.startsWith('5')) return -1;
+  if (code.startsWith('6130101')) return -1;
+  return code.startsWith('6130102') ? 1 : -1;
+}
+
+test('TC-REP-045-15 the effect on the profit before tax: the footer, the period selector and ?mes=', async ({ page, browser }) => {
+  await freeYear(browser, NEXT_YEAR);
+  const admin = await personPage(browser, USERS.admin);
+  const finance = await personPage(browser, USERS.finance);
+  let entry: Awaited<ReturnType<typeof postEntry>> | null = null;
+  try {
+    // A Real of Q 600.00 on the expense account in an open month of this year (as TC-REP-045-01), so the base is not empty.
+    const month = (await periodsOf(admin, CURRENT_YEAR)).find((period) => period.status === 'OPEN' && period.month <= 11)?.month;
+    if (!month) throw new Error(`no open month of ${CURRENT_YEAR} before December`);
+    const expense = await accountByCode(admin, EXPENSE.code, EXPENSE.family);
+    const cash = await accountByCode(admin, '111010101', 'ASSET');
+    const posted = await admin.request.post('/api/v1/journal-entries', {
+      data: {
+        date: `${CURRENT_YEAR}-${String(month).padStart(2, '0')}-15`,
+        concept: 'e2e: lo real de la utilidad',
+        lines: [
+          { accountId: expense.id, debit: 60_000, credit: 0 },
+          { accountId: cash.id, debit: 0, credit: 60_000 }
+        ]
+      },
+      headers: await headers(admin, { 'Idempotency-Key': crypto.randomUUID() })
+    });
+    if (!posted.ok()) throw new Error(`posting the expense answered ${posted.status()}: ${await posted.text()}`);
+    entry = (await posted.json()) as Awaited<ReturnType<typeof postEntry>>;
+
+    await signIn(page, USERS.contador);
+    await page.goto(`/reportes/simulacion-presupuestaria?anio=${NEXT_YEAR}`);
+    await page.getByTestId('load-base').click();
+    await expect(page.getByTestId('base-summary')).toBeVisible();
+    await page.getByTestId('adjustment-percent').getByRole('textbox').fill('5');
+    await page.getByTestId('calculate').click();
+    const rows = page.getByTestId('simulation-row');
+    await expect(rows.first()).toBeVisible();
+
+    // The footer: "Utilidad antes de impuestos", and its variation is the rows' change, each signed by its account's section.
+    const changes = await rows.evaluateAll((items) =>
+      items.map((item) => ({
+        code: item.getAttribute('data-account') ?? '',
+        change: Number(item.getAttribute('data-change'))
+      }))
+    );
+    const expected = changes.reduce((sum, row) => sum + sectionSign(row.code) * row.change, 0);
+    const footer = page.getByTestId('effect-row');
+    await expect(footer).toContainText('Utilidad antes de impuestos');
+    await expect(footer).toContainText('Utilidad actual');
+    await expect(footer).toContainText('Utilidad proyectada');
+    await expect(page.getByTestId('effect-figure')).toContainText('Efecto anual en utilidad antes de impuestos');
+    const direction = expected > 0 ? 'Aumento' : expected < 0 ? 'Disminución' : 'Sin cambio';
+    await expect(page.getByTestId('effect-variation')).toContainText(direction);
+    const shown = (await page.getByTestId('effect-value').innerText()).replace(/[^0-9-]/g, '');
+    expect(Number(shown)).toBe(expected);
+
+    // One month: the figure's words, the URL and a reload keep it.
+    await page.getByTestId('period').locator('mat-form-field').click();
+    await page.getByRole('option', { name: 'Marzo', exact: true }).click();
+    await expect(page).toHaveURL(/mes=3/);
+    await expect(page.getByTestId('effect-figure')).toContainText('Efecto de Marzo en utilidad antes de impuestos');
+    await page.reload();
+    await page.getByTestId('load-base').click();
+    await expect(page.getByTestId('base-summary')).toBeVisible();
+    await page.getByTestId('adjustment-percent').getByRole('textbox').fill('5');
+    await page.getByTestId('calculate').click();
+    await expect(page.getByTestId('effect-figure')).toContainText('Efecto de Marzo en utilidad antes de impuestos');
+    await expect(page.getByTestId('period')).toContainText('Marzo');
+  } finally {
+    await freeYear(browser, NEXT_YEAR);
+    if (entry) await voidEntry(finance, entry);
+    await admin.context().close();
+    await finance.context().close();
+  }
+});
+
 test('TC-REP-046-01 the budgeted income statement and the goal on screen, from the draft', async ({ page, browser }) => {
   await freeYear(browser, STATEMENT_YEAR);
   try {

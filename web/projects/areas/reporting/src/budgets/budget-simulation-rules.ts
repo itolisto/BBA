@@ -155,7 +155,8 @@ const monthList = (months: readonly number[]): number[] => [...new Set(months)].
 export function simulationRequest(
   year: number,
   rows: readonly Pick<BudgetBaseItem, 'accountId' | 'costCenterId' | 'businessLineId' | 'months'>[],
-  parameters: SimParameters
+  parameters: SimParameters,
+  scope?: { costCenterId?: string | null; businessLineId?: string | null }
 ): BudgetSimulationRequest {
   const dimensions = (cell: Pick<CellRef, 'costCenterId' | 'businessLineId'>) => ({
     costCenterId: cell.costCenterId,
@@ -187,8 +188,30 @@ export function simulationRequest(
       cell: { ...override.cell },
       month: override.month,
       amount: override.amount
-    }))
+    })),
+    // BR-REP-038: the result before tax is read for the dimensions the base was loaded with; none is the whole company.
+    ...(scope && (scope.costCenterId || scope.businessLineId)
+      ? { scope: { costCenterId: scope.costCenterId ?? null, businessLineId: scope.businessLineId ?? null } }
+      : {})
   };
+}
+
+/** The months a period reads: 0 is the whole year, 1 to 12 one month (`?mes=`, anything else is the year). */
+export function periodMonth(text: string | undefined): number {
+  const month = /^\d{1,2}$/.test(text ?? '') ? Number(text) : 0;
+  return month >= 1 && month <= 12 ? month : 0;
+}
+
+/** BR-REP-038: the result before tax of a period, base and projected, the variation and its direction in words. */
+export function resultEffect(
+  result: { readonly base: readonly number[]; readonly projected: readonly number[] },
+  month: number
+): { base: number; projected: number; variation: number; direction: 'increase' | 'decrease' | 'none' } {
+  const pick = (values: readonly number[]) => (month === 0 ? values.reduce((sum, value) => sum + value, 0) : (values[month - 1] ?? 0));
+  const base = pick(result.base);
+  const projected = pick(result.projected);
+  const variation = projected - base;
+  return { base, projected, variation, direction: variation > 0 ? 'increase' : variation < 0 ? 'decrease' : 'none' };
 }
 
 /** What the base was read with, kept in the record with the parameters. */

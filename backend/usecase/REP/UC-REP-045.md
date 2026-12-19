@@ -10,7 +10,9 @@
 4. **The exceptions** (`exceptions`, at most 2 000): each names an account (all its rows, or the distinct `cells` given) and months of its own, with `PERCENT` (of the base, as 2, `EVEN` included), `FIXED` (split as 2 among the named rows only) or `PRICE`: `price` (cents per unit) × `units` (thousandths), `round_half_away_from_zero(price × units ÷ 1 000)` being the target total of the named rows in each of its months, the difference from their base total split as `FIXED`. An exception replaces the result of its cells in its months; no cell and month is under two exceptions.
 5. **The final overrides** (`overrides`): one amount per cell and month, replacing whatever the steps before gave.
 
-Every resulting month is within ±30 000 000 000 cents (±Q300,000,000.00) and every rate within its range; a request that breaks a limit is refused whole (`REP_BUDGET_SIMULATION_INVALID`, `reason`), the first failure in the order of Step 4 below. The rows' own accounts and dimensions must exist in the company, not be saveable: UC-REP-013 and UC-REP-035 refuse at the save what a budget may not carry. A line manager (`budget_segment.prepare` alone) may name only cells of the business lines they manage (BR-REP-030). Nothing is stored, audited or approved; repeating the request gives the same answer.
+Every resulting month is within ±30 000 000 000 cents (±Q300,000,000.00) and every rate within its range; a request that breaks a limit is refused whole (`REP_BUDGET_SIMULATION_INVALID`, `reason`), the first failure in the order of Step 4 below. The rows' own accounts and dimensions must exist in the company, not be saveable: UC-REP-013 and UC-REP-035 refuse at the save what a budget may not carry. A line manager (`budget_segment.prepare` alone) may name only cells of the business lines they manage (BR-REP-030).
+
+**The effect on the result before tax** (*V338, C-REP-1; BR-REP-038*): the answer also gives `resultBeforeTax` `{ base, projected }`, twelve months each in cents, for the request's `scope` (`costCenterId`, `businessLineId`, both optional; absent is the whole company). `base[m]` is the result before tax (BR-FIN-004) of the base year's actual (BR-REP-036: December the average of January to November while its period is not closed) of every income-statement account in the scope, in month m: what an account is credited less what it is debited, whichever section it is in. `projected[m]` is `base[m]` plus, for each row, its resulting month less its sent month, signed by its account's section (BR-FIN-004: the credit sections add, the debit sections subtract; an account outside families 4 to 6 weighs nothing). The footer's variation therefore always equals the rows' change, whatever the scope's other accounts hold. A line manager's base holds only the cells of the lines they manage. Nothing is stored, audited or approved; repeating the request gives the same answer.
 
 | Field | Value |
 |---|---|
@@ -21,11 +23,11 @@ Every resulting month is within ±30 000 000 000 cents (±Q300,000,000.00) and e
 
 **Postconditions (Success):** none; no row, no `audit_event`.
 
-**Rules:** BR-REP-035, BR-REP-014, BR-REP-030, BR-APR-005
+**Rules:** BR-REP-035, BR-REP-038, BR-REP-014, BR-REP-030, BR-APR-005
 
 **Prototype:** V270 `projected` L30244-L30304 (the order above), `simulate` L30305-30324 (the fixed amount's split), `adjust` L30462 (the percentage and its bounds), the manual's trial (Manual técnico de Presupuestos, p. 12: "Excepción reversible"). Left out (the T-BUD list, B4 section 10): named scenarios and the 80-plan cap (a draft plays that role), the sample mode, the projection's per-unit lists in the account picker beyond B1's filters.
 
-**Counts:** none; the accounts and dimensions of the rows are resolved in one lookup each, nothing else is read.
+**Counts:** the accounts and dimensions of the rows are resolved in one lookup each; the result before tax (*V338, C-REP-1*) reads the base year's actual of every income-statement account of the scope in one read (`DimensionActuals`, aggregated by account, cost centre, business line and month: there is no cell cap) and the rows' account codes in one lookup; nothing is written.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -59,9 +61,9 @@ Every resulting month is within ±30 000 000 000 cents (±Q300,000,000.00) and e
 
 **E5: Invalid shape** (at Step 3) [api] `VALIDATION_FAILED`: `400` with the field codes: `rows[n].months` not twelve integers (`INVALID_FORMAT`) or a month beyond ±30 000 000 000 (`OUT_OF_RANGE`); a cell twice in `rows` (`NOT_UNIQUE`); `adjustment.kind`, `spread` or an exception's `kind` outside their values (`NOT_ALLOWED_VALUE`); a missing `value`, `price` or `units`, or one that is not an integer (`REQUIRED`, `INVALID_FORMAT`); `months` with a value outside 1 to 12 or repeated (`OUT_OF_RANGE`, `NOT_UNIQUE`); a group, exception or override cell that is none of the `rows` (`groups[n].cells[m]`, `exceptions[n].cells[m]`, `overrides[n].cell`: `REFERENCE_NOT_FOUND`); more than 20 `groups`, 2 000 `exceptions` or `rows` × 12 `overrides` (`TOO_LONG` with `max`); an unknown field (`UNKNOWN_FIELD`); more than 2 000 `rows`: `422 REP_BUDGET_TOO_MANY_LINES` with `params.max`, a result a draft could not carry.
 
-**E6: Not found** (at Step 3) [api] `VALIDATION_FAILED` (ADR-0004): an account, cost centre or business line of a row that does not exist or belongs to another company: `400` with `rows[n].accountId`, `rows[n].costCenterId` or `rows[n].businessLineId` `REFERENCE_NOT_FOUND`, the same in every case.
+**E6: Not found** (at Step 3) [api] `VALIDATION_FAILED` (ADR-0004): an account, cost centre or business line of a row, or the cost centre or business line of the `scope`, that does not exist or belongs to another company: `400` with `rows[n].accountId`, `rows[n].costCenterId`, `rows[n].businessLineId`, `scope.costCenterId` or `scope.businessLineId` `REFERENCE_NOT_FOUND`, the same in every case; a `scope` field that is not one of the two is `UNKNOWN_FIELD`.
 
-**E7: A business line the caller does not manage** (at Step 3) `REP_BUDGET_LINE_NOT_MANAGED` (BR-REP-030): a caller with `budget_segment.prepare` alone sends a row of a business line they do not manage, or with none: `403` with `params.businessLineId` (absent for none); a holder of `budget.prepare` is never refused.
+**E7: A business line the caller does not manage** (at Step 3) `REP_BUDGET_LINE_NOT_MANAGED` (BR-REP-030): a caller with `budget_segment.prepare` alone sends a row of a business line they do not manage, or with none: `403` with `params.businessLineId` (absent for none); a holder of `budget.prepare` is never refused. The same refusal, with `params.businessLineId`, for a `scope.businessLineId` they do not manage.
 
 **E8: Year out of range, not signed in** (at Step 3) [api] `VALIDATION_FAILED`, `AUTH_UNAUTHENTICATED`: the year is in the body, so `year` outside the current fiscal year −3 to +5 is `400` with `year` `OUT_OF_RANGE`; without a session `401`.
 
@@ -92,11 +94,12 @@ Every resulting month is within ±30 000 000 000 cents (±Q300,000,000.00) and e
   "spread": "MONTHLY",
   "groups": [],
   "exceptions": [],
-  "overrides": [ { "cell": { "accountId": "0193a5c2-8a00-7b10-9c01-0000000000a1", "costCenterId": null, "businessLineId": null }, "month": 8, "amount": 120000 } ]
+  "overrides": [ { "cell": { "accountId": "0193a5c2-8a00-7b10-9c01-0000000000a1", "costCenterId": null, "businessLineId": null }, "month": 8, "amount": 120000 } ],
+  "scope": { "costCenterId": null, "businessLineId": null }
 }
 ```
 
-`adjustment.kind` is `PERCENT` (`value` basis points) or `FIXED` (`value` cents); `spread` `MONTHLY` or `EVEN`; a group is `{ "cells": [{ "accountId", "costCenterId"?, "businessLineId"? }], "rate": 1000 }`; an exception is `{ "accountId", "cells"?: [{ "costCenterId"?, "businessLineId"? }], "kind": "PERCENT" | "FIXED" | "PRICE", "value"? (PERCENT, FIXED), "price"? and "units"? (PRICE, units in thousandths), "months"? }`; an override is `{ "cell", "month", "amount" }`.
+`adjustment.kind` is `PERCENT` (`value` basis points) or `FIXED` (`value` cents); `spread` `MONTHLY` or `EVEN`; a group is `{ "cells": [{ "accountId", "costCenterId"?, "businessLineId"? }], "rate": 1000 }`; an exception is `{ "accountId", "cells"?: [{ "costCenterId"?, "businessLineId"? }], "kind": "PERCENT" | "FIXED" | "PRICE", "value"? (PERCENT, FIXED), "price"? and "units"? (PRICE, units in thousandths), "months"? }`; an override is `{ "cell", "month", "amount" }`; `scope` is `{ "costCenterId"?, "businessLineId"? }`.
 
 **Sample Response** `200`
 
@@ -107,7 +110,8 @@ Every resulting month is within ±30 000 000 000 cents (±Q300,000,000.00) and e
     { "accountId": "0193a5c2-8a00-7b10-9c01-0000000000a1", "costCenterId": null, "businessLineId": null,
       "months": [105000, 105000, 105000, 105000, 105000, 105000, 105000, 120000, 105000, 105000, 105000, 105000], "annual": 1275000, "base": 1200000, "change": 75000 }
   ],
-  "totals": { "base": 1200000, "annual": 1275000, "change": 75000 }
+  "totals": { "base": 1200000, "annual": 1275000, "change": 75000 },
+  "resultBeforeTax": { "base": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "projected": [-5000, -5000, -5000, -5000, -5000, -5000, -5000, -20000, -5000, -5000, -5000, -5000] }
 }
 ```
 
@@ -128,5 +132,9 @@ Every resulting month is within ±30 000 000 000 cents (±Q300,000,000.00) and e
 | TC-REP-045-09 | The monthly limit | A cell with a month of 29 999 999 999 and a zero cell | `PERCENT` 1; `FIXED` 30 000 000 000 on the zero cell; `FIXED` 30 000 000 001; `FIXED` −30 000 000 000; a row with a month of 30 000 000 001 | `422 AMOUNT_RANGE` with `month` and the cell (29 999 999 999 × 1.0001 = 30 002 999 999); 30 000 000 000 accepted; `422 AMOUNT_RANGE` with no cell; −30 000 000 000 accepted; `400 VALIDATION_FAILED` `rows[0].months[n]` `OUT_OF_RANGE` | The first failure in the order of Step 4 wins | api |
 | TC-REP-045-10 | Nothing to simulate | | `rows` empty; 2 001 rows; an exception of an account with no row | `422 REP_BUDGET_SIMULATION_INVALID` `EMPTY`; `422 REP_BUDGET_TOO_MANY_LINES` with `params.max`; `EMPTY` with `index` | | api |
 | TC-REP-045-11 | Permissions, line manager, tenant isolation, nothing stored | A user with neither code; a manager of line 01 only; another company's account and cost centre | `POST` as each; rows of lines 01, 02 and none as the manager; another company's account; a repeated request; a year −4 | `403 AUTH_FORBIDDEN` with `params.permission` `budget.prepare`; line 01 `200`, line 02 and none `403 REP_BUDGET_LINE_NOT_MANAGED`; `400 VALIDATION_FAILED` `rows[0].accountId` `REFERENCE_NOT_FOUND`, the same for a missing id; the same answer both times; `400` `year` `OUT_OF_RANGE` | No `budget_version`, `budget_segment` or `audit_event` row is added by any call | api |
+| TC-REP-045-12 | The effect on the result before tax equals the signed change of the rows (BR-REP-038) | A 2026 sale of 110 000 in January and a cost of 22 000 in February; December of 2026 not closed | `PERCENT` 500 on a sales row of 1 000 a month and a salaries row of 100 a month; then December closed | `base` January 110 000, February −22 000, December 8 000 (each cell's average); `projected` is `base` plus 45 every month (+50 from sales, −5 from salaries); the year's variation 540; with December closed its base is the real 0 | Nothing stored, no `audit_event` | api |
+| TC-REP-045-13 | The financial income adds to the result and the financial expense subtracts from it (BR-FIN-004) | Accounts 613010201 (6130102) and 613010101 (6130101) | `FIXED` 100 on a row of each, alone and together | +100, −100 and 0 a month over the base | The section of the code, not the family, decides the sign | api |
+| TC-REP-045-14 | The scope, and a line manager's lines | A posted sale with no business line; a manager of line 01 | The company's base; `scope.businessLineId` line 01; another company's cost centre; an unknown scope field; the manager with no scope, with line 01 and with line 02 | The company's base has the sale and line 01's does not; `400` `scope.costCenterId` `REFERENCE_NOT_FOUND`; `UNKNOWN_FIELD`; the manager's base is 0 (the sale has no line), line 01 `200`, line 02 `403 REP_BUDGET_LINE_NOT_MANAGED` with `params.businessLineId` | | api |
+| TC-REP-045-15 | The period selector and the footer (BR-REP-038) | `contador@`; the 2026 actual of the demo books | "Simulación": year 2027, families 4 to 6, base from 2026, +5 %, "Calcular"; "Período" "Todo el año", then a month | The figure "Efecto anual en utilidad antes de impuestos" and, under the table, "Utilidad antes de impuestos" with "Utilidad actual", "Utilidad proyectada", "Variación" and "Aumento", "Disminución" or "Sin cambio"; choosing a month changes the figure to "Efecto de {mes} …" and puts `?mes=` in the URL; reloading keeps the month | The sign is in the text; the variation is the sum of the months | e2e |
 
 ---

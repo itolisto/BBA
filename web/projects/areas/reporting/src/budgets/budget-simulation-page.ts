@@ -41,6 +41,8 @@ import {
   type SimParameters,
   changeSign,
   distinctCells,
+  periodMonth,
+  resultEffect,
   simulationRecord,
   simulationRequest
 } from './budget-simulation-rules';
@@ -193,6 +195,23 @@ type Target = 'draft' | 'segment';
                           }
                   }}
                 </p>
+                <bba-select
+                  class="period"
+                  data-testid="period"
+                  [label]="'reporting.simulation.effect.period' | translate"
+                  [control]="periodControl"
+                  [options]="periodOptions"
+                />
+                @if (effect(); as effect) {
+                  <p class="summary" data-testid="effect-figure">
+                    {{
+                      (month() === 0 ? 'reporting.simulation.effect.annual' : 'reporting.simulation.effect.month')
+                        | translate: { month: monthName() }
+                    }}:
+                    <strong data-testid="effect-value" [attr.data-direction]="effect.direction">{{ signed(effect.variation) }}</strong>
+                    ({{ 'reporting.simulation.effect.' + effect.direction | translate }})
+                  </p>
+                }
                 <div class="table-wrap">
                   <table class="data-table grid" data-testid="simulation-result">
                     <caption class="sr-only">
@@ -230,6 +249,28 @@ type Target = 'draft' | 'segment';
                         </tr>
                       }
                     </tbody>
+                    @if (effect(); as effect) {
+                      <tfoot>
+                        <tr data-testid="effect-row" [attr.data-direction]="effect.direction">
+                          <th scope="row" class="col-cell">{{ 'reporting.simulation.effect.row' | translate }}</th>
+                          <td [attr.colspan]="months.length + 3" class="effect">
+                            <span data-testid="effect-current">
+                              {{ 'reporting.simulation.effect.current' | translate }}: {{ money(effect.base) }}
+                            </span>
+                            <span data-testid="effect-projected">
+                              {{ 'reporting.simulation.effect.projected' | translate }}: {{ money(effect.projected) }}
+                            </span>
+                            <span data-testid="effect-variation">
+                              {{ 'reporting.simulation.effect.variation' | translate }}: {{ signed(effect.variation) }} ·
+                              {{ 'reporting.simulation.effect.' + effect.direction | translate }}
+                            </span>
+                            @if (scoped()) {
+                              <span class="legend" data-testid="effect-scope">{{ 'reporting.simulation.effect.scope' | translate }}</span>
+                            }
+                          </td>
+                        </tr>
+                      </tfoot>
+                    }
                   </table>
                 </div>
               </bba-card>
@@ -335,6 +376,20 @@ type Target = 'draft' | 'segment';
     .grid {
       min-width: 76rem;
     }
+    .period {
+      display: block;
+      max-width: 14rem;
+      margin-bottom: var(--space-3);
+    }
+    .effect {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2) var(--space-6);
+    }
+    .effect .legend {
+      flex: 1 1 100%;
+      margin: 0;
+    }
     .grid .col-cell {
       width: 18rem;
       font-weight: var(--font-weight-regular);
@@ -349,6 +404,8 @@ type Target = 'draft' | 'segment';
 })
 export class BudgetSimulationPage implements OnInit {
   readonly anio = input<string | undefined>();
+  /** `?mes=`: the month the effect on the result before tax is read for (BR-REP-038); none is the whole year. */
+  readonly mes = input<string | undefined>();
 
   private readonly api = inject(RepApi);
   private readonly coa = inject(CoaApi);
@@ -373,6 +430,7 @@ export class BudgetSimulationPage implements OnInit {
   private readonly canSegments = this.session.can('budget.read') || this.session.can('budget_segment.prepare');
 
   protected readonly yearControl = new FormControl<string | null>(null);
+  protected readonly periodControl = new FormControl<string | null>('0');
   protected readonly families = signal<readonly string[]>(DEFAULT_FAMILIES);
   protected readonly costCenterControl = new FormControl<string | null>(null);
   protected readonly businessLineControl = new FormControl<string | null>(null);
@@ -398,6 +456,29 @@ export class BudgetSimulationPage implements OnInit {
   protected readonly cells = computed(() => distinctCells(this.base()?.items ?? []));
   protected readonly baseAnnual = computed(() => (this.base()?.items ?? []).reduce((sum, item) => sum + item.annual, 0));
   protected readonly problem = computed(() => this.parameters().problem);
+
+  /** BR-REP-038: "Todo el año" or one of the twelve months. */
+  protected readonly periodOptions: SelectOption[] = [
+    { value: '0', label: this.translate.instant('reporting.simulation.effect.wholeYear') as string },
+    ...Array.from({ length: 12 }, (_, index) => ({
+      value: String(index + 1),
+      label: this.translate.instant(`reporting.month.${index + 1}`) as string
+    }))
+  ];
+  /** The result is read for one cost centre or business line, not the whole company. */
+  protected readonly scoped = computed(() => {
+    const choice = this.calculated()?.choice;
+    return !!(choice?.costCenterId || choice?.businessLineId);
+  });
+  protected readonly month = computed(() => periodMonth(this.mes()));
+  protected readonly monthName = computed(() =>
+    this.month() === 0 ? '' : (this.translate.instant(`reporting.month.${this.month()}`) as string)
+  );
+  /** The result before tax of the period chosen: the base year's actual, the projection, their variation and its direction. */
+  protected readonly effect = computed(() => {
+    const result = this.calculated()?.answer.resultBeforeTax;
+    return result ? resultEffect(result, this.month()) : null;
+  });
 
   protected readonly costCenterOptions = computed(() => this.dimensionOptions(this.lookups().costCenters));
   protected readonly businessLineOptions = computed(() => this.dimensionOptions(this.lookups().businessLines));
@@ -442,6 +523,10 @@ export class BudgetSimulationPage implements OnInit {
       const year = this.year();
       untracked(() => this.yearControl.setValue(String(year), { emitEvent: false }));
     });
+    effect(() => {
+      const month = this.month();
+      untracked(() => this.periodControl.setValue(String(month), { emitEvent: false }));
+    });
   }
 
   ngOnInit(): void {
@@ -450,6 +535,9 @@ export class BudgetSimulationPage implements OnInit {
       this.baseLoad.set({ state: 'idle' });
       this.calculated.set(null);
       void this.router.navigate([], { queryParams: { anio: year }, queryParamsHandling: 'merge' });
+    });
+    this.periodControl.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((month) => {
+      void this.router.navigate([], { queryParams: { mes: month && month !== '0' ? month : null }, queryParamsHandling: 'merge' });
     });
     this.targetControl.setValue(this.targets()[0]?.value ?? null, { emitEvent: false });
     this.targetValue.set(this.targetControl.value);
@@ -549,7 +637,9 @@ export class BudgetSimulationPage implements OnInit {
     this.calculating.set(true);
     this.failure.set(null);
     try {
-      const answer = await firstValueFrom(this.api.simulateBudget(simulationRequest(base.year, base.items, state.parameters)));
+      const answer = await firstValueFrom(
+        this.api.simulateBudget(simulationRequest(base.year, base.items, state.parameters, this.choice(base)))
+      );
       this.calculated.set({ answer, parameters: state.parameters, choice: this.choice(base) });
       if (this.targetControl.value === 'segment') void this.loadSegments();
     } catch (error) {

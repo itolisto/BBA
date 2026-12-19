@@ -48,3 +48,11 @@ Kept from ADR-0008 and not remeasured: the status colours (success, warning, dan
 - ADR-0008 gets a note pointing here; its "Visual direction", typeface and gold decisions are superseded by this ADR, the rest stands.
 - Harder: V136 is not one look. Screens of looks B and C (a compras overlay, the chart of accounts) are not copied; if the user later wants them, that is a decision of its own.
 - Each stage ends with screenshots against V136 for the user's review before it is merged.
+
+## Amendment 1 (2026-12-19, V338:Q6, T-UI U3): the entry frame
+
+**Proposed, for the user's review.**
+- The sign-in frame takes V338's layout (ASTRA338 L8532-8611; measured 1020 × 575 px, 52 % / 48 %): a two-column card with the splash's brand panel (tokens `splash-*`, the client's image, the wordmark in Open Sans 800) and a white form panel. It stacks below `sm`.
+- It still names no company, asks for the email and the password before any company (BR-AUTH-004, UC-AUTH-001 A1), shows no demo access and is shared by the five pages before sign-in.
+- The rest of this ADR stands.
+

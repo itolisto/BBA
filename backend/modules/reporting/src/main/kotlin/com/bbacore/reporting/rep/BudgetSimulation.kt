@@ -9,6 +9,9 @@ import com.bbacore.platform.api.security.AuthenticatedOnly
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.reporting.fin.DimensionActuals
+import com.bbacore.reporting.fin.DimensionFilter
+import com.bbacore.reporting.fin.IncomeSection
 import com.bbacore.reporting.fin.RepPermissions
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -19,6 +22,7 @@ import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -89,6 +93,12 @@ internal data class BudgetSimulationOverrideRequest(
     @field:Schema(description = "Cents, any sign, within ±30 000 000 000") val amount: Long,
 )
 
+@Schema(description = "UC-REP-045: the scope of the result before tax; absent is the whole company")
+internal data class BudgetSimulationScopeRequest(
+    @field:Schema(description = "Only the lines of this cost centre", nullable = true) val costCenterId: UUID?,
+    @field:Schema(description = "Only the lines of this business line", nullable = true) val businessLineId: UUID?,
+)
+
 @Schema(description = "UC-REP-045: the rows and the parameters of a simulation")
 internal data class BudgetSimulationRequest(
     @field:Schema(description = "From the current fiscal year -3 to +5", example = "2027") val year: Int,
@@ -103,6 +113,8 @@ internal data class BudgetSimulationRequest(
     val exceptions: List<BudgetSimulationExceptionRequest>?,
     @field:ArraySchema(arraySchema = Schema(description = "At most rows x 12", nullable = true))
     val overrides: List<BudgetSimulationOverrideRequest>?,
+    @field:Schema(description = "BR-REP-038: the scope of the result before tax; absent is the whole company", nullable = true)
+    val scope: BudgetSimulationScopeRequest?,
 )
 
 @Schema(description = "UC-REP-045: one row's twelve months after the simulation")
@@ -124,17 +136,34 @@ internal data class BudgetSimulationTotals(
     val change: Long,
 )
 
+@Schema(description = "BR-REP-038: the result before tax of the request's scope, by month, base year's actual and projected")
+internal data class BudgetSimulationResult(
+    @field:ArraySchema(schema = Schema(description = "Cents, January to December"), minItems = 12, maxItems = 12)
+    val base: List<Long>,
+    @field:ArraySchema(schema = Schema(description = "Cents, January to December"), minItems = 12, maxItems = 12)
+    val projected: List<Long>,
+)
+
 @Schema(description = "UC-REP-045: the result of a simulation; nothing is stored")
 internal data class BudgetSimulationResponse(
     val year: Int,
     @field:Schema(description = "The rows in the order sent") val items: List<BudgetSimulationItem>,
     val totals: BudgetSimulationTotals,
+    @field:Schema(description = "BR-REP-038: the result before tax of the scope, the base year's actual and the projection")
+    val resultBeforeTax: BudgetSimulationResult,
+)
+
+/** UC-REP-045: the cost centre and the business line the result before tax is read for; null is every one. */
+internal data class SimScope(
+    val costCenterId: UUID?,
+    val businessLineId: UUID?,
 )
 
 /** A body read: the fiscal [year] and the simulation's [input]. */
 internal data class ParsedSimulation(
     val year: Int,
     val input: SimInput,
+    val scope: SimScope? = null,
 )
 
 private const val YEAR = "year"
@@ -144,6 +173,7 @@ private const val SPREAD = "spread"
 private const val GROUPS = "groups"
 private const val EXCEPTIONS = "exceptions"
 private const val OVERRIDES = "overrides"
+private const val SCOPE = "scope"
 private const val ACCOUNT_ID = "accountId"
 private const val COST_CENTER_ID = "costCenterId"
 private const val BUSINESS_LINE_ID = "businessLineId"
@@ -355,7 +385,7 @@ internal object BudgetSimulationParser {
         }
         val errors = mutableListOf<FieldError>()
         val read = SimulationReader(errors)
-        read.unknown(body, "", YEAR, ROWS, ADJUSTMENT, SPREAD, GROUPS, EXCEPTIONS, OVERRIDES)
+        read.unknown(body, "", YEAR, ROWS, ADJUSTMENT, SPREAD, GROUPS, EXCEPTIONS, OVERRIDES, SCOPE)
         val year = read.integer(body.get(YEAR), YEAR, years.first.toLong(), years.last.toLong())
 
         // The rows: each cell once, twelve months within the limit.
@@ -399,6 +429,20 @@ internal object BudgetSimulationParser {
                 readOverride(read, node, path, named)
             }
 
+        val scopeNode = body.get(SCOPE)
+        val scope =
+            if (scopeNode == null || scopeNode.isNull) {
+                null
+            } else {
+                read.obj(scopeNode, SCOPE)?.let { node ->
+                    read.unknown(node, SCOPE, COST_CENTER_ID, BUSINESS_LINE_ID)
+                    SimScope(
+                        read.uuid(node.get(COST_CENTER_ID), "$SCOPE.$COST_CENTER_ID", required = false),
+                        read.uuid(node.get(BUSINESS_LINE_ID), "$SCOPE.$BUSINESS_LINE_ID", required = false),
+                    )
+                }
+            }
+
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         return ParsedSimulation(
             checkNotNull(year).toInt(),
@@ -410,6 +454,7 @@ internal object BudgetSimulationParser {
                 exceptions.filterNotNull(),
                 overrides.filterNotNull(),
             ),
+            scope,
         )
     }
 
@@ -548,8 +593,10 @@ internal object BudgetSimulationParser {
 internal class BudgetSimulationService(
     private val jdbc: JdbcClient,
     private val segments: BudgetSegmentService,
+    private val actuals: DimensionActuals,
+    private val budgets: BudgetService,
 ) {
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun simulate(
         parsed: ParsedSimulation,
         session: CurrentSession,
@@ -559,8 +606,19 @@ internal class BudgetSimulationService(
         val accounts = existing("account", rows.map { it.cell.accountId }.toSet())
         val costCenters = existing("cost_center", rows.mapNotNull { it.cell.costCenterId }.toSet())
         val businessLines = existing("business_line", rows.mapNotNull { it.cell.businessLineId }.toSet())
+        val scope = parsed.scope
+        val scopeMissing =
+            listOfNotNull(
+                scope?.costCenterId?.takeIf { it !in existing("cost_center", setOf(it)) }?.let {
+                    FieldError("scope.costCenterId", FieldErrorCode.REFERENCE_NOT_FOUND)
+                },
+                scope?.businessLineId?.takeIf { it !in existing("business_line", setOf(it)) }?.let {
+                    FieldError("scope.businessLineId", FieldErrorCode.REFERENCE_NOT_FOUND)
+                },
+            )
         val missing =
-            rows.flatMapIndexed { index, row ->
+            scopeMissing +
+                rows.flatMapIndexed { index, row ->
                 listOfNotNull(
                     if (row.cell.accountId !in accounts) FieldError("rows[$index].accountId", FieldErrorCode.REFERENCE_NOT_FOUND) else null,
                     row.cell.costCenterId?.takeIf { it !in costCenters }?.let {
@@ -574,8 +632,12 @@ internal class BudgetSimulationService(
         if (missing.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = missing)
 
         // E7 (BR-REP-030): a holder of budget.prepare is never refused; a line manager names only the lines they manage.
-        if (RepPermissions.BUDGET_PREPARE !in session.permissions) {
-            val managed = segments.managedLines(session.userId)
+        val managed: Set<UUID>? =
+            if (RepPermissions.BUDGET_PREPARE in session.permissions) null else segments.managedLines(session.userId)
+        if (managed != null) {
+            scope?.businessLineId?.takeIf { it !in managed }?.let {
+                throw ApiException(RepErrorCode.REP_BUDGET_LINE_NOT_MANAGED, mapOf("businessLineId" to it.toString()))
+            }
             rows.firstOrNull { it.cell.businessLineId == null || it.cell.businessLineId !in managed }?.let { row ->
                 throw ApiException(
                     RepErrorCode.REP_BUDGET_LINE_NOT_MANAGED,
@@ -607,7 +669,62 @@ internal class BudgetSimulationService(
             parsed.year,
             items,
             BudgetSimulationTotals(items.sumOf { it.base }, items.sumOf { it.annual }, items.sumOf { it.change }),
+            resultBeforeTax(parsed, rows, items, managed),
         )
+    }
+
+    /**
+     * BR-REP-038: the result before tax of the base year's actual in the scope, by month (BR-REP-036's December: the average of the
+     * eleven months while the period is not closed), and the projection: the base plus, for each row, its change in the month signed
+     * by its account's section (BR-FIN-004: the credit sections add, the debit ones subtract). The accounts the rows carry that are
+     * outside families 4 to 6 weigh nothing. A line manager's base holds only the cells of the lines they manage.
+     */
+    private fun resultBeforeTax(
+        parsed: ParsedSimulation,
+        rows: List<SimRow>,
+        items: List<BudgetSimulationItem>,
+        managed: Set<UUID>?,
+    ): BudgetSimulationResult {
+        val baseYear = parsed.year - 1
+        val closed = DECEMBER in budgets.closedMonths(baseYear)
+        val filter = DimensionFilter(costCenterId = parsed.scope?.costCenterId, businessLineId = parsed.scope?.businessLineId)
+        val perCell = LinkedHashMap<Triple<UUID, UUID?, UUID?>, LongArray>()
+        if (managed == null || managed.isNotEmpty()) {
+            actuals.cells(baseYear, 1, BudgetAmounts.MONTHS, RESULT_FAMILIES, filter).forEach { cell ->
+                if (managed != null && cell.businessLineId !in managed) return@forEach
+                // The result gains what an account is credited and loses what it is debited, whichever section it is in.
+                perCell.getOrPut(Triple(cell.accountId, cell.costCenterId, cell.businessLineId)) { LongArray(BudgetAmounts.MONTHS) }[
+                    cell.month - 1,
+                ] += cell.credit - cell.debit
+            }
+        }
+        if (!closed) {
+            perCell.values.forEach { m ->
+                m[DECEMBER - 1] = BudgetSimulator.divideHalfAway((0 until DECEMBER - 1).sumOf { m[it] }, DECEMBER - 1L)
+            }
+        }
+        val base = LongArray(BudgetAmounts.MONTHS)
+        perCell.values.forEach { m -> m.forEachIndexed { month, amount -> base[month] += amount } }
+
+        val codes = codesOf(rows.map { it.cell.accountId }.toSet())
+        val projected = base.copyOf()
+        rows.forEachIndexed { index, row ->
+            val section = codes[row.cell.accountId]?.let { IncomeSection.of(it) } ?: return@forEachIndexed
+            val sign = if (section.creditSide) 1L else -1L
+            for (month in 0 until BudgetAmounts.MONTHS) projected[month] += sign * (items[index].months[month] - row.months[month])
+        }
+        return BudgetSimulationResult(base.toList(), projected.toList())
+    }
+
+    private fun codesOf(ids: Set<UUID>): Map<UUID, String> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql("SELECT id, code FROM account WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id")
+            .param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.sorted().toTypedArray()))
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("code") }
+            .list()
+            .toMap()
     }
 
     /** UC-REP-045 E1, E2, E4: the reason and where it applies, machine values only. */
@@ -637,6 +754,8 @@ internal class BudgetSimulationService(
             .toSet()
     }
 }
+
+private const val DECEMBER = 12
 
 /** UC-REP-045: `POST /api/v1/budget-simulations`, a calculation (`budget.prepare` or `budget_segment.prepare`); stores nothing. */
 @RestController
