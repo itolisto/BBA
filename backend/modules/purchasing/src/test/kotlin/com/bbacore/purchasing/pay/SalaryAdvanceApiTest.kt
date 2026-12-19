@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.LocalDate
 import java.time.YearMonth
@@ -50,7 +51,7 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
         val treasurer: TestClient by lazy { d.person(PAY_READ, PAY_PREPARE, ADV_READ) }
         val approver: TestClient by lazy { d.person(PAY_READ, PAY_APPROVE, PAY_VOID, ADV_READ) }
         val hr: TestClient by lazy { d.person("payroll.read", "payroll.employee") }
-        private val grantor: UUID by lazy { c.idOf(treasurer) }
+        val grantor: UUID by lazy { c.idOf(treasurer) }
         private var codes = 0
         private val periods = mutableMapOf<String, UUID>()
 
@@ -125,6 +126,33 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
             approve(payment).andExpect(status().isOk)
             return advanceOf(payment)
         }
+
+        /** An employee whose bank details (bank code [code]) one person set and another verified, so a transfer may pay them. */
+        fun transferEmployee(code: String = "BAM"): UUID {
+            val id = employee()
+            val verifier = c.idOf(approver)
+            c.owner(
+                "UPDATE employee SET bank_code = '$code', updated_at = now(), updated_by = '$grantor', version = version + 1 WHERE id = '$id'",
+                "UPDATE employee SET bank_verified = true, updated_at = now(), updated_by = '$verifier', version = version + 1 WHERE id = '$id'",
+            )
+            return id
+        }
+
+        /** An ACH salary advance with no reference yet, approved and posted: its payment's id. */
+        fun transferPaid(employee: UUID): String {
+            val payment = prepared(body(employee, method = "ACH", reference = null))
+            approve(payment).andExpect(status().isOk)
+            return payment
+        }
+
+        fun completer(): TestClient = d.person(PAY_READ, "payment_reference.update")
+
+        fun complete(
+            payment: String,
+            reference: String,
+            by: TestClient = completer(),
+            version: Long = version(payment),
+        ): ResultActions = by.patch("$EMPLOYEE_PAYMENTS/$payment/bank-reference", """{"reference":"$reference"}""", "\"$version\"")
 
         fun audit(
             entity: String,
@@ -365,20 +393,10 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
         val employee = a.employee()
         val due = a.paid(employee)
         val notDue = a.paid(employee, discountDate = c.today().plusDays(60))
-        val unconfirmed = a.employee()
-        // A transfer without its reference is not confirmed (BR-PAY-054); the database lets an ACH payment stand without one, so the
-        // fixture clears the cheque's reference as the owner would after a bank answer is awaited.
-        val pendingBank = a.paid(unconfirmed)
-        // Separate transactions (an ALTER TABLE refuses pending trigger events); the guard is put back whatever happens.
-        c.owner("ALTER TABLE supplier_payment DISABLE TRIGGER supplier_payment_guard_tg")
-        try {
-            c.owner(
-                "UPDATE supplier_payment SET method = 'ACH', reference = NULL, version = version + 1 " +
-                    "WHERE id = (SELECT payment_id FROM supplier_payment_line WHERE advance_id = '$pendingBank')",
-            )
-        } finally {
-            c.owner("ALTER TABLE supplier_payment ENABLE TRIGGER supplier_payment_guard_tg")
-        }
+        val unconfirmed = a.transferEmployee()
+        // A transfer with no reference yet is not confirmed (BR-PAY-054); its late reference (UC-PAY-072) confirms it.
+        val transfer = a.transferPaid(unconfirmed)
+        val pendingBank = a.advanceOf(transfer)
         val run = a.draftRun()
         val refusals = a.decide(run, descontar(due), diferir(notDue), descontar(pendingBank), descontar(UUID.randomUUID().toString()))
         // `notDue` is a deferral and is refused too: it falls after the month's end.
@@ -428,6 +446,9 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
                 .claimedByRunNumber,
         )
         assertTrue(a.decide(next, diferir(due)).isEmpty())
+        // Once its reference is recorded the transfer is countable.
+        a.complete(transfer, "ACH-0300").andExpect(status().isOk)
+        assertTrue(a.decide(next, diferir(due), descontar(pendingBank)).isEmpty())
         assertEquals(emptyList<Map<String, Any?>>(), c.drift())
     }
 
@@ -569,6 +590,94 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
         a.approve(payment).expectError(422, "PAY_SALARY_ADVANCE_OWN")
         assertEquals("PENDIENTE_APROBACION", a.treasurer.get("$EMPLOYEE_PAYMENTS/$payment").read<String>("$.status"))
         assertEquals("PENDIENTE_PAGO", a.advanceRow(a.advanceOf(payment))["status"])
+    }
+
+    @Test
+    fun `TC-PAY-072-01 the reference of a posted transfer is completed and changed`() {
+        val a = Desk()
+        val c = a.c
+        val payment = a.transferPaid(a.transferEmployee())
+        assertNull(c.query("SELECT reference FROM supplier_payment WHERE id = ?::uuid", payment).single()["reference"])
+        val completer = a.completer()
+        a.complete(payment, "ACH-0001", completer).andExpect(status().isOk).andExpect(jsonPath("$.reference").value("ACH-0001"))
+        a.complete(payment, "ACH-0002", completer).andExpect(status().isOk)
+        val row = c.query("SELECT reference, reference_set_by FROM supplier_payment WHERE id = ?::uuid", payment).single()
+        assertEquals("ACH-0002", row["reference"])
+        assertEquals(c.idOf(completer).toString(), row["reference_set_by"].toString())
+        // The registry holds the new reference only; each change is one audit event (BR-TRE-018).
+        assertEquals(
+            listOf("ACH-0002"),
+            c.query("SELECT reference_key FROM bank_reference WHERE document_id = ?::uuid AND released_at IS NULL", payment).map {
+                it["reference_key"]
+            },
+        )
+        assertEquals(2, a.audit(payment, "supplier_payment.reference").size)
+        // The advance is offered to payroll once its reference is recorded (BR-PAY-054).
+        assertEquals(true, a.treasurer.get("/api/v1/employee-advances/${a.advanceOf(payment)}").read<Boolean>("$.confirmed"))
+        // A cheque has none, a stale version is refused, the permission and the body are checked first.
+        val cheque = a.prepared(a.body(a.employee()))
+        a.approve(cheque).andExpect(status().isOk)
+        a.complete(cheque, "ACH-0003", completer).expectError(422, "PAY_REFERENCE_METHOD")
+        a.complete(payment, "ACH-0004", completer, version = 1).expectError(412, "VERSION_CONFLICT")
+        completer.patch("$EMPLOYEE_PAYMENTS/$payment/bank-reference", """{"reference":"ACH-0005"}""").expectError(428, "VERSION_REQUIRED")
+        a.complete(payment, "has/\n", completer).andExpect(status().isBadRequest)
+        a.complete(payment, "ACH-0006", a.treasurer).expectError(403, "AUTH_FORBIDDEN")
+        a.complete(payment, "ACH-0007", a.d.person("payment_reference.update")).expectError(403, "AUTH_FORBIDDEN")
+        a.complete(UUID.randomUUID().toString(), "ACH-0008", completer, version = 1).expectError(404, "RESOURCE_NOT_FOUND")
+        // A second payment cannot take the same reference on the same bank account (BR-TRE-018).
+        val other = a.transferPaid(a.transferEmployee())
+        a.complete(other, "ACH-0002", completer).expectError(409, "TRE_REFERENCE_DUPLICATE")
+    }
+
+    @Test
+    fun `TC-PAY-072-02 the reference is frozen once the payment's entry is matched`() {
+        val a = Desk()
+        val c = a.c
+        val payment = a.transferPaid(a.transferEmployee())
+        a.complete(payment, "ACH-0100").andExpect(status().isOk)
+        val entry = c.query("SELECT entry_id FROM supplier_payment WHERE id = ?::uuid", payment).single()["entry_id"]
+        val statement = UUID.randomUUID()
+        val match = UUID.randomUUID()
+        val today = c.today()
+        c.owner(
+            "ALTER TABLE bank_statement DISABLE TRIGGER USER",
+            "INSERT INTO bank_statement (id, tenant_id, bank_account_id, year, month, is_first, opening_balance) " +
+                "VALUES ('$statement', '${c.tenant}', '${c.bank}', ${today.year}, ${today.monthValue}, true, 0)",
+            "ALTER TABLE bank_statement ENABLE TRIGGER USER",
+            "ALTER TABLE bank_match DISABLE TRIGGER USER",
+            "ALTER TABLE bank_match_item DISABLE TRIGGER USER",
+            "INSERT INTO bank_match (id, tenant_id, statement_id, total, line_count, item_count, created_by, updated_by) " +
+                "VALUES ('$match', '${c.tenant}', '$statement', -250000, 1, 1, gen_random_uuid(), gen_random_uuid())",
+            "INSERT INTO bank_match_item (id, tenant_id, match_id, entry_id, line_no, amount, entry_date) " +
+                "VALUES (gen_random_uuid(), '${c.tenant}', '$match', '$entry', 2, -250000, '$today')",
+            "ALTER TABLE bank_match ENABLE TRIGGER USER",
+            "ALTER TABLE bank_match_item ENABLE TRIGGER USER",
+        )
+        val before = a.version(payment)
+        a.complete(payment, "ACH-0101").expectError(409, "PAY_REFERENCE_FROZEN").also {
+            assertEquals("RECONCILED", it.read<String>("$.params.reason"))
+        }
+        assertEquals(before, a.version(payment))
+        assertEquals("ACH-0100", c.query("SELECT reference FROM supplier_payment WHERE id = ?::uuid", payment).single()["reference"])
+    }
+
+    @Test
+    fun `TC-PAY-072-03 the reference is frozen while payroll counts the advance`() {
+        val a = Desk()
+        val c = a.c
+        val payment = a.transferPaid(a.transferEmployee())
+        a.complete(payment, "ACH-0200").andExpect(status().isOk)
+        val advance = a.advanceOf(payment)
+        val run = a.draftRun()
+        a.decide(run, descontar(advance))
+        a.complete(payment, "ACH-0201").expectError(409, "PAY_REFERENCE_FROZEN").also {
+            assertEquals("PAYROLL", it.read<String>("$.params.reason"))
+            assertEquals(run.second, it.read<String>("$.params.document"))
+        }
+        assertEquals("ACH-0200", c.query("SELECT reference FROM supplier_payment WHERE id = ?::uuid", payment).single()["reference"])
+        // Allowed again once the decision is released (BR-PAY-054).
+        a.inTenant { salaryAdvances.release(run.first, a.grantor) }
+        a.complete(payment, "ACH-0202").andExpect(status().isOk)
     }
 
     @Test

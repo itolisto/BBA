@@ -32,9 +32,11 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.treasury.api.BankAccounts
+import com.bbacore.treasury.api.BankReconciliations
 import com.bbacore.treasury.api.BankReferences
 import com.bbacore.treasury.api.PettyCashFundRef
 import com.bbacore.treasury.api.PettyCashFunds
+import com.bbacore.treasury.api.VoucherKind
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
@@ -63,6 +65,7 @@ internal class EmployeePaymentService(
     private val actors: ActorDirectory,
     private val numbers: NumberSequences,
     private val postings: Postings,
+    private val bankReconciliations: BankReconciliations,
     private val systemAccounts: SystemAccounts,
     private val bankReferences: BankReferences,
     private val advances: AdvanceService,
@@ -533,6 +536,63 @@ internal class EmployeePaymentService(
         } else {
             null
         }
+
+    /**
+     * UC-PAY-072, the counterpart of UC-PAY-025: the reference of a posted ACH or electronic payment of a salary advance, set or
+     * changed until the payment's entry is matched or payroll counts the advance. The step and flow numbers are the use case's.
+     */
+    @Transactional
+    fun setReference(
+        id: UUID,
+        expectedVersion: Long,
+        reference: String,
+        session: CurrentSession,
+    ): EmployeePaymentResponse {
+        // Step 3: the payment locked; posted (E3), a transfer (E7), at the version read (E4); then its advance.
+        val row = find(id, lock = true) ?: throw notFound()
+        if (row.status != PaymentStatus.CONTABILIZADO) {
+            throw ApiException(PayErrorCode.PAY_PAYMENT_STATUS_INVALID, mapOf("status" to row.status.name))
+        }
+        val kind = SupplierPaymentService.voucherKindOf(row.method)
+        if (kind == null || kind == VoucherKind.CHEQUE) {
+            throw ApiException(PayErrorCode.PAY_REFERENCE_METHOD, mapOf("method" to row.method.name))
+        }
+        val locked = advances.lockAll(linesOf(id))
+        val advance = locked.values.singleOrNull()
+        if (advance == null || advance.kind != AdvanceKind.SUELDO) {
+            throw ApiException(PayErrorCode.PAY_REFERENCE_METHOD, mapOf("method" to row.method.name))
+        }
+        if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
+        // Step 4: frozen while payroll counts the advance (E5, BR-PAY-054), then, the entry locked, from its first match (BR-PAY-029).
+        salary.claimedBy(advance.id)?.let {
+            throw ApiException(PayErrorCode.PAY_REFERENCE_FROZEN, mapOf("reason" to "PAYROLL", "document" to it))
+        }
+        val entryId = checkNotNull(row.entryId) { "a posted payment has its entry (supplier_payment_entry_ck)" }
+        checkNotNull(postings.lockEntry(entryId)) { "a foreign key" }
+        if (bankReconciliations.matches(listOf(entryId)).isNotEmpty()) {
+            throw ApiException(PayErrorCode.PAY_REFERENCE_FROZEN, mapOf("reason" to "RECONCILED"))
+        }
+        // Step 5: the reference, once per bank account and kind (E6, BR-TRE-018); the old one released.
+        bankReferences.replace(row.bankAccountId, kind, reference, DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), session.userId)
+        val now = clock.instant()
+        setStatus(
+            row,
+            "reference = :reference, reference_set_at = :setAt, reference_set_by = :user",
+            mapOf("reference" to reference, "setAt" to now.toSqlTimestamp()),
+            session,
+        )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "supplier_payment.reference",
+                entityType = "supplier_payment",
+                entityId = id,
+                before = mapOf("number" to row.number, "reference" to row.reference),
+                after = mapOf("number" to row.number, "reference" to reference, "setAt" to now.toString()),
+            ),
+        )
+        return get(id)
+    }
 
     private fun pending(
         id: UUID,

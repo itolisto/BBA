@@ -15985,6 +15985,18 @@
         "required" : [ "amount", "fundId" ],
         "type" : "object"
       },
+      "EmployeePaymentReferenceRequest" : {
+        "description" : "The body of UC-PAY-072",
+        "properties" : {
+          "reference" : {
+            "maxLength" : 40,
+            "pattern" : "^[A-Za-z0-9/ -]+$",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reference" ],
+        "type" : "object"
+      },
       "EmployeePaymentRequest" : {
         "description" : "The body of a payment to an employee",
         "properties" : {
@@ -55638,6 +55650,52 @@
           }
         },
         "summary" : "UC-PAY-062: Approve a payment to an employee, which posts its entry",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/employee-payments/{id}/bank-reference" : {
+      "patch" : {
+        "operationId" : "updateEmployeePaymentBankReference",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EmployeePaymentReferenceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmployeePaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-072: Complete or change the bank reference of a transfer payment of a salary advance after posting",
         "tags" : [ "PAY" ]
       }
     },

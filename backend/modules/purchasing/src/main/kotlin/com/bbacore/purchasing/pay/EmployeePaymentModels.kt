@@ -147,3 +147,8 @@ internal class EmployeePaymentFilter(
     val to: LocalDate?,
     val q: String?,
 )
+
+@Schema(description = "The body of UC-PAY-072")
+internal data class EmployeePaymentReferenceRequest(
+    @field:Schema(maxLength = 40, pattern = "^[A-Za-z0-9/ -]+$") val reference: String,
+)
