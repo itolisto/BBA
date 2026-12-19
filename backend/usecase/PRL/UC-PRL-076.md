@@ -17,7 +17,7 @@
 
 **Prototype:** V338 `PayrollGT` L35707-35790.
 
-**Implementation Status:** Designed (2026-12-19, T-PRL-RUN RUN-1).
+**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web).
 
 #### Main Success Scenario (Basic Flow)
 

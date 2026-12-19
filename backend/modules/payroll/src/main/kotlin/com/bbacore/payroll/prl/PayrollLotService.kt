@@ -439,9 +439,7 @@ internal class PayrollLotService(
      * BR-PRL-051: `LOT-YYYY-MM-<Q1, Q2 or MES>`, and `-Cnn` from the run's second lot; another run of the same period that holds the
      * name already takes the next free `-Cnn` (provisional: the name is unique in the company, the period alone does not make it so).
      */
-    private fun numberFor(
-        run: PayrollRunService.Run,
-    ): String {
+    private fun numberFor(run: PayrollRunService.Run): String {
         val base = "LOT-${run.periodMonth}-${run.periodKind.name}"
         jdbc
             .sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")

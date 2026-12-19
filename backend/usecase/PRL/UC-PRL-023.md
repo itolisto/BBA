@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-030, BR-APR-001, BR-APR-002, BR-PRL-051, BR-PRL-053
 
-**Implementation Status:** Revised by T-PRL-RUN RUN-1: designed 2026-12-19 (the return from `APROBADA`; TC-PRL-023-06..10). As built before: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the path stays `/reject`, the permission is read by status (`payroll.review` from `EN_REVISION`, `payroll.approve` from `VALIDADA`), the audit event is `payroll_run.return` and `reviewed_by` and `reviewed_at` are cleared. `PayrollRunService.reject`; TC-PRL-023-01, TC-PRL-023-03, TC-PRL-023-04. Web built (T-PRL P1 stage 3, 2026-12-15): "Devolver" with a reason (a confirmation dialog), offered to `payroll.review` on an `EN_REVISION` run and to `payroll.approve` on a `VALIDADA` one; the draft shows the reason in a banner; TC-PRL-023-05.
+**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the return from `APROBADA`; TC-PRL-023-06..10. Before RUN-1: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the path stays `/reject`, the permission is read by status (`payroll.review` from `EN_REVISION`, `payroll.approve` from `VALIDADA`), the audit event is `payroll_run.return` and `reviewed_by` and `reviewed_at` are cleared. `PayrollRunService.reject`; TC-PRL-023-01, TC-PRL-023-03, TC-PRL-023-04. Web built (T-PRL P1 stage 3, 2026-12-15): "Devolver" with a reason (a confirmation dialog), offered to `payroll.review` on an `EN_REVISION` run and to `payroll.approve` on a `VALIDADA` one; the draft shows the reason in a banner; TC-PRL-023-05.
 
 #### Main Success Scenario (Basic Flow)
 

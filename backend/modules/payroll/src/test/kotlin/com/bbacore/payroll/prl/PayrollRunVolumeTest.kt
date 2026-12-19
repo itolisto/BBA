@@ -190,7 +190,9 @@ class PayrollRunVolumeTest : AbstractApiTest() {
             payer
                 .post(
                     "/api/v1/payroll/runs/$run/payment",
-                    """{"bankAccountId":"$bank","date":"2026-12-01","lotId":"$lot","transferReference":"TRF-${run.take(8)}","cheques":[]}""",
+                    """{"bankAccountId":"$bank","date":"2026-12-01","lotId":"$lot","transferReference":"TRF-${run.take(
+                        8,
+                    )}","cheques":[]}""",
                     mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
                 ).andExpect(status().isCreated)
         }
@@ -322,7 +324,17 @@ class PayrollRunVolumeTest : AbstractApiTest() {
         payFirstLot(run)
         val payMs = ms(paid)
         val fileStarted = System.nanoTime()
-        val bankFile = payer.getWith("/api/v1/payroll/runs/$run/payment/bank-file?lotId=${JsonPath.read<String>(body(hr.get("/api/v1/payroll/runs/$run")), "$.lots[0].id")}", mapOf("Accept" to "text/csv")).andExpect(status().isOk)
+        val bankFile =
+            payer
+                .getWith(
+                    "/api/v1/payroll/runs/$run/payment/bank-file?lotId=${JsonPath.read<String>(
+                        body(hr.get("/api/v1/payroll/runs/$run")),
+                        "$.lots[0].id",
+                    )}",
+                    mapOf(
+                        "Accept" to "text/csv",
+                    ),
+                ).andExpect(status().isOk)
         val bankFileMs = ms(fileStarted)
         assertEquals(
             employees + 1,

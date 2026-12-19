@@ -328,7 +328,9 @@ class PayrollContributionApiTest : AbstractApiTest() {
             val lotField = lot?.let { ""","lotId":"$it"""" }.orEmpty()
             return client.post(
                 "$runs/$run/payment",
-                """{"bankAccountId":"$defaultBank","date":"2026-12-31"$lotField,"transferReference":"TRF-${UUID.randomUUID().toString().take(8)}","cheques":[]}""",
+                """{"bankAccountId":"$defaultBank","date":"2026-12-31"$lotField,"transferReference":"TRF-${UUID.randomUUID().toString().take(
+                    8,
+                )}","cheques":[]}""",
                 mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
             )
         }
@@ -339,7 +341,9 @@ class PayrollContributionApiTest : AbstractApiTest() {
             hr
                 .post(
                     "$periods/$q1/attendance",
-                    """{"fileName":"asistencia.csv","fileSha256":"${"b".repeat(64)}","rows":[${row("G-1", "2026-11-05", hours = 12_000)}]}""",
+                    """{"fileName":"asistencia.csv","fileSha256":"${"b".repeat(
+                        64,
+                    )}","rows":[${row("G-1", "2026-11-05", hours = 12_000)}]}""",
                     key(),
                 ).andExpect(status().isCreated)
             validate(q1).andExpect(status().isOk)
@@ -649,7 +653,11 @@ class PayrollContributionApiTest : AbstractApiTest() {
         c
             .pay("IGSS", bank)
             .expectError(409, "PRL_CONTRIBUTION_RUNS_PENDING")
-            .andExpect(jsonPath("$.params.runs[0]").value(c.query("SELECT number FROM payroll_run WHERE id = '$second'") { it.getString(1) }.single()))
+            .andExpect(
+                jsonPath(
+                    "$.params.runs[0]",
+                ).value(c.query("SELECT number FROM payroll_run WHERE id = '$second'") { it.getString(1) }.single()),
+            )
         c.pay(second).andExpect(status().isCreated)
         c.pay("IGSS", bank).andExpect(status().isCreated)
     }

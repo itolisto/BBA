@@ -19,7 +19,7 @@
 
 **Rules:** BR-PRL-030, BR-APR-001, BR-PRL-031, BR-JRN-001, BR-PRL-042, BR-PRL-047, BR-PRL-051, BR-PRL-053
 
-**Implementation Status:** Revised by T-PRL-RUN RUN-1: designed 2026-12-19 (the recipients' snapshot, the makers; TC-PRL-021-06..10). As built before: Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: the submit confirmation names the files in `PRL_CHANGES_PENDING`; e2e TC-PRL-021-05 in `payroll.runs.spec.ts`; `PayrollRunService.submit` answers `PRL_CHANGES_PENDING`; TC-PRL-021-03, TC-PRL-021-04 in `PayrollConceptsRunApiTest`). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the round has two steps and the run turns `EN_REVISION`. `PayrollRunService.submit`; TC-PRL-021-01, TC-PRL-017-03. Web built (T-PRL P1 stage 3, 2026-12-15): "Enviar a revisión" for the preparer of a draft; the run shows "En revisión".
+**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the recipients' snapshot, the makers; TC-PRL-021-06..10. Before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: the submit confirmation names the files in `PRL_CHANGES_PENDING`; e2e TC-PRL-021-05 in `payroll.runs.spec.ts`; `PayrollRunService.submit` answers `PRL_CHANGES_PENDING`; TC-PRL-021-03, TC-PRL-021-04 in `PayrollConceptsRunApiTest`). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the round has two steps and the run turns `EN_REVISION`. `PayrollRunService.submit`; TC-PRL-021-01, TC-PRL-017-03. Web built (T-PRL P1 stage 3, 2026-12-15): "Enviar a revisión" for the preparer of a draft; the run shows "En revisión".
 
 #### Main Success Scenario (Basic Flow)
 

@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-030, BR-APR-001, BR-APR-002, BR-PRL-051, BR-PRL-052, BR-PRL-053, BR-PRL-031
 
-**Implementation Status:** Revised by T-PRL-RUN RUN-1: designed 2026-12-19 (the first lot, the held marks sent, the zero-net run; TC-PRL-022-21..29). As built before: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): approves a `VALIDADA` run to `APROBADA`, posts nothing; the posting is UC-PRL-049's. `PayrollRunService.approve`; TC-PRL-022-02, TC-PRL-022-04, TC-PRL-049-01. Web built (T-PRL P1 stage 3, 2026-12-15): "Autorizar" on a `VALIDADA` run for `payroll.approve`; the run reads "Autorizada" (the status `APROBADA`) with its entry still a preview; TC-PRL-022-03.
+**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the first lot, the held marks sent, the zero-net run; TC-PRL-022-21..29. Before RUN-1: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): approves a `VALIDADA` run to `APROBADA`, posts nothing; the posting is UC-PRL-049's. `PayrollRunService.approve`; TC-PRL-022-02, TC-PRL-022-04, TC-PRL-049-01. Web built (T-PRL P1 stage 3, 2026-12-15): "Autorizar" on a `VALIDADA` run for `payroll.approve`; the run reads "Autorizada" (the status `APROBADA`) with its entry still a preview; TC-PRL-022-03.
 
 #### Main Success Scenario (Basic Flow)
 

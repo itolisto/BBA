@@ -46,9 +46,9 @@ the result):
     by a later credit sale whose invoice is for the balance; and a new IVA withholding agent customer, requested by the sales
     assistant with the mark, validated and approved by two other people (BR-CLI-004), whose receipt withholds 15 % of its
     sale's IVA with the certificate (BR-SAL-035): a row of "Retenciones de IVA recibidas" (UC-REP-026).
-  * Slices 20a-20d, 15d, 14c-2 and 14c-3 (release 0.200.53): September's payroll run prepared by `rrhh@`, reviewed by
-    `contador@`, approved by `finanzas@` and closed by `contador@` (seed 180's validated period would otherwise hold September's
-    close, PRL_PERIODS_UNPAID), a Q50.00 credit note
+  * Slices 20a-20d, 15d, 14c-2 and 14c-3 (release 0.200.53; RUN-1: no close step): September's payroll run prepared by `rrhh@`,
+    reviewed by `contador@` and approved by `finanzas@`, its first lot paid by `tesoreria@` (seed 180's validated period would
+    otherwise hold September's close, PRL_PERIODS_UNPAID), a Q50.00 credit note
     requested by `ventas@` and left waiting for `finanzas@`, a petty-cash fund with one voucher by its custodian and an employee
     advance waiting for its payment.
   * V270 build, track T-AR, slices A1 to A3: the store-credit matrix (UC-CLI-026..030), version 1 prepared by `comercial@` and
@@ -855,28 +855,49 @@ def main():
     # ---- 9a. Payroll: September's run (slices 20a to 20d) -----------------------------------------------------------------
     # Seed 180 leaves September's pay period validated for batch billing's demo. A validated period with labour files to pay holds
     # that month's close until an ordinary run of its frequency is approved (PRL_PERIODS_UNPAID, BR-PRL-037), so the story runs it:
-    # human resources prepares the monthly run (the administrator's file, A-0001) and submits it; the accountant reviews it, the
-    # finance manager approves it and the accountant closes it (T-PRL P1: four people, BR-PRL-030, BR-PRL-040), which posts one PL
-    # entry dated 30 September; the payment is left for the presenter (treasury's "Pagar planilla", UC-PRL-026: the payer is none of
-    # the four, so `tesoreria@` pays).
+    # human resources prepares the monthly run (the administrator's file, A-0001) and submits it; the accountant reviews it and the
+    # finance manager approves it (BR-PRL-030, BR-PRL-040), which opens its first lot; treasury pays that lot (UC-PRL-026), posting
+    # the entries NOM and PROV dated 30 September (the payer is none of the three, so `tesoreria@` pays).
     rrhh = Session("rrhh")
+    # V338:Q5 (RUN-1): no run is closed. The approval opens the run's first payment lot; the lot's payment posts the NOM and PROV entries,
+    # and September's close waits for it (PRL_PERIODS_UNPAID). A transfer recipient's bank details are verified when the run is sent
+    # (PRL_BANK_NOT_VERIFIED), so `finanzas@` (employee.verify, not the person who set them) verifies the two files' employees first.
+    for labour_file in items(rrhh.get("/payroll/employees?size=50")):
+        if labour_file["employeeCode"] in ("A-0001", "A-0002"):
+            employee_id = labour_file["employee"]["id"]
+            employee = finanzas.get("/employees/%s" % employee_id)
+            if not employee.get("bankVerified"):
+                finanzas.act("/employees/%s/verify-bank" % employee_id, None, version=employee["version"])
     september = next(p for p in items(rrhh.get("/payroll/periods?size=50")) if p["month"] == "%d-09" % TODAY.year and p["kind"] == "MES")
+
+    def pay_first_lot(run, tag):
+        """Treasury pays the run's first lot from the BI account: a transfer reference, and a cheque number for each cheque line."""
+        lot = tesoreria.get("/payroll/lots/%s" % run["lots"][0]["id"])
+        lines = [line for line in lot["lines"] if line["net"] > 0]
+        cheques = [{"employeeId": line["employeeId"], "number": str(910000 + n)}
+                   for n, line in enumerate(l for l in lines if l["method"] == "CHEQUE")]
+        body = {"bankAccountId": bi, "date": TODAY.isoformat(), "lotId": lot["id"], "cheques": cheques}
+        if any(line["method"] == "TRANSFERENCIA" for line in lines):
+            body["transferReference"] = "TRF-DEMO-%s" % tag
+        tesoreria.post("/payroll/runs/%s/payment" % run["id"], body)
+        return tesoreria.get("/payroll/lots/%s" % lot["id"])
+
     payroll_run = rrhh.post("/payroll/runs", {"periodId": september["id"], "kind": "ORDINARIA", "frequency": "MENSUAL"})
     payroll_run = rrhh.act("/payroll/runs/%s/submit" % payroll_run["id"], {})
     payroll_run = contador.act("/payroll/runs/%s/review" % payroll_run["id"], {})
     payroll_run = finanzas.act("/payroll/runs/%s/approve" % payroll_run["id"], {})
-    payroll_run = contador.act("/payroll/runs/%s/close" % payroll_run["id"], {})
+    paid = pay_first_lot(payroll_run, "SEP-1")
     made["payroll"] = (payroll_run["number"], payroll_run["periodMonth"], q(payroll_run["gross"]), q(payroll_run["net"]),
-                       payroll_run["entryNumber"])
-    # T-PRL P2: seed 170's third file (A-0002) is paid in two halves, and the month holds its close until its settlement is closed
-    # too (BR-PRL-037); the month has no advance, so it settles whole (BR-PRL-021). Left unpaid like the first run.
+                       paid["number"], paid["payment"]["entryNumber"])
+    # T-PRL P2: seed 170's third file (A-0002) is paid in two halves, and the month holds its close until its settlement's first lot
+    # is paid too (BR-PRL-037); the month has no advance, so it settles whole (BR-PRL-021).
     settlement = rrhh.post("/payroll/runs", {"periodId": september["id"], "kind": "ORDINARIA", "frequency": "MENSUAL_ANTICIPO"})
     settlement = rrhh.act("/payroll/runs/%s/submit" % settlement["id"], {})
     settlement = contador.act("/payroll/runs/%s/review" % settlement["id"], {})
     settlement = finanzas.act("/payroll/runs/%s/approve" % settlement["id"], {})
-    settlement = contador.act("/payroll/runs/%s/close" % settlement["id"], {})
-    print("payroll run %s of %s: gross %s, net %s, reviewed by the accountant, approved by the finance manager, closed by the accountant as %s (payment left for the presenter)"
-          % made["payroll"])
+    pay_first_lot(settlement, "SEP-2")
+    print("payroll run %s of %s: gross %s, net %s, reviewed by the accountant, approved by the finance manager (no close step), "
+          "its first lot %s paid by treasury with the entry %s" % made["payroll"])
 
     # ---- 9a-2. Four smaller features, one step each, left for the presenter's live acts -------------------------------------
     new_features(admin, finanzas, tesoreria, contador, ventas, comercial, accounts, branches, cost_centres, lines_of_business,

@@ -112,12 +112,12 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         ): String {
             val partner =
                 hr
-                    .post("/api/v1/employees",
+                    .post(
+                        "/api/v1/employees",
                         """{"name":"Colaborador demo $code","cui":"${cuis++}","bankName":"Banco demo","bankAccountType":"MONETARIA",""" +
                             """"bankAccountNumber":"00$cuis"}""",
                         key(),
-                    )
-                    .andExpect(status().isCreated)
+                    ).andExpect(status().isCreated)
                     .read<String>("$.id")
             return hr
                 .post(
@@ -258,7 +258,9 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             val lotField = lot?.let { ""","lotId":"$it"""" }.orEmpty()
             return client.post(
                 "$runs/$run/payment",
-                """{"bankAccountId":"$bank","date":"2026-12-31"$lotField,"transferReference":"TRF-${UUID.randomUUID().toString().take(8)}","cheques":[]}""",
+                """{"bankAccountId":"$bank","date":"2026-12-31"$lotField,"transferReference":"TRF-${UUID.randomUUID().toString().take(
+                    8,
+                )}","cheques":[]}""",
                 mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
             )
         }
@@ -268,7 +270,6 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             pay(run).andExpect(status().isCreated)
             return hr.get("$runs/$run")
         }
-
 
         fun lines(
             run: String,

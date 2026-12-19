@@ -17,7 +17,7 @@
 
 **Prototype:** V338 `PayrollGT` L35417 (the recipients taken at the send), L35442-35480 (the lot and its lines), L35896 (the approver sees the recipients).
 
-**Implementation Status:** Designed (2026-12-19, T-PRL-RUN RUN-1).
+**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web).
 
 #### Main Success Scenario (Basic Flow)
 

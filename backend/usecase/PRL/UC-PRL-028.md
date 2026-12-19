@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-033, BR-PRL-051
 
-**Implementation Status:** Revised by T-PRL-RUN RUN-1: designed 2026-12-19 (payslips by lot; TC-PRL-028-05). As built before: Built (T-PRL P1, 2026-12-14); web built (T-PRL P1 stage 3, 2026-12-15: each slip shows the method and the cheque's number; the page opens from a `CERRADA` or `PAGADA` run; TC-PRL-028-04): each payslip carries `paymentMethod` (the file's method until the run is paid, then the method its live payment used) and `chequeNumber` (the cheque of the live payment, null for a transfer employee). `PayrollRunService.staff`; TC-PRL-028-01, TC-PRL-028-02 (`PayrollRunApiTest`, TC-PRL-026-04 and TC-PRL-026-09).
+**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): payslips by lot; TC-PRL-028-05. Before RUN-1: Built (T-PRL P1, 2026-12-14); web built (T-PRL P1 stage 3, 2026-12-15: each slip shows the method and the cheque's number; the page opens from a `CERRADA` or `PAGADA` run; TC-PRL-028-04): each payslip carries `paymentMethod` (the file's method until the run is paid, then the method its live payment used) and `chequeNumber` (the cheque of the live payment, null for a transfer employee). `PayrollRunService.staff`; TC-PRL-028-01, TC-PRL-028-02 (`PayrollRunApiTest`, TC-PRL-026-04 and TC-PRL-026-09).
 
 #### Main Success Scenario (Basic Flow)
 

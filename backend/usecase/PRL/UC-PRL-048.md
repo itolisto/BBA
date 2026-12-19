@@ -21,7 +21,7 @@
 
 **Prototype:** V270's accountant review (L33725-33729): the reviewer's "visto" is the `If-Match` on the version read (parity notes of the T-PRL list).
 
-**Implementation Status:** Revised by T-PRL-RUN RUN-1: designed 2026-12-19 (the makers' bar; TC-PRL-048-08). As built before: Built (T-PRL P1, 2026-12-14). `PayrollRunController.review`, `PayrollRunService.review`; TC-PRL-048-01 to TC-PRL-048-06. Web built (T-PRL P1 stage 3, 2026-12-15): "Revisar" on an `EN_REVISION` run for `payroll.review` (a confirmation, the run is the version read), and the run waits in "Autorizaciones", tray "Por revisar"; TC-PRL-048-07.
+**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the makers' bar; TC-PRL-048-08. Before RUN-1: Built (T-PRL P1, 2026-12-14). `PayrollRunController.review`, `PayrollRunService.review`; TC-PRL-048-01 to TC-PRL-048-06. Web built (T-PRL P1 stage 3, 2026-12-15): "Revisar" on an `EN_REVISION` run for `payroll.review` (a confirmation, the run is the version read), and the run waits in "Autorizaciones", tray "Por revisar"; TC-PRL-048-07.
 
 #### Main Success Scenario (Basic Flow)
 

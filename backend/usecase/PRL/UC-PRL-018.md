@@ -17,7 +17,7 @@
 
 **Rules:** BR-PRL-030, BR-PRL-051, BR-PRL-052
 
-**Implementation Status:** Revised by T-PRL-RUN RUN-1: designed 2026-12-19 (the lots and cases on the run). As built before: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the eight statuses and the reviewer, approver and closer. `PayrollRunService.list`; TC-PRL-021-01, TC-PRL-049-01. Web built (T-PRL P1 stage 3, 2026-12-15): the runs page filters on the eight statuses (with "Todos" to clear a filter) and opens from "Por atender" with `?estado=`.
+**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the lots and cases on the run. Before RUN-1: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the eight statuses and the reviewer, approver and closer. `PayrollRunService.list`; TC-PRL-021-01, TC-PRL-049-01. Web built (T-PRL P1 stage 3, 2026-12-15): the runs page filters on the eight statuses (with "Todos" to clear a filter) and opens from "Por atender" with `?estado=`.
 
 #### Main Success Scenario (Basic Flow)
 

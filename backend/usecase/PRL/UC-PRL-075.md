@@ -17,7 +17,7 @@
 
 **Prototype:** V338 `PayrollGT` L35707-35790 (the hold and its note; "no" is not a note).
 
-**Implementation Status:** Designed (2026-12-19, T-PRL-RUN RUN-1).
+**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web).
 
 #### Main Success Scenario (Basic Flow)
 

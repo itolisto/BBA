@@ -341,7 +341,11 @@ internal class PayrollPaymentService(
         // An approved run with a paid lot reads the paid lots' employees (TC-PRL-028-05); with none paid it reads none (E2).
         val paidFiles =
             if (lot == null && run.status == RunStatus.APROBADA) {
-                lots.lotsOf(run.id).filter { it.status == LotStatus.PAGADO }.flatMap { l -> lots.linesOf(l.id).map { it.fileId } }.toSet()
+                lots
+                    .lotsOf(run.id)
+                    .filter { it.status == LotStatus.PAGADO }
+                    .flatMap { l -> lots.linesOf(l.id).map { it.fileId } }
+                    .toSet()
             } else {
                 null
             }

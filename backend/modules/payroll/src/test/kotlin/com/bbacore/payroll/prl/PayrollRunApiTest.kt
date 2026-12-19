@@ -301,7 +301,9 @@ class PayrollRunApiTest : AbstractApiTest() {
 
         /** Every employee's bank details verified by someone other than whoever set them. */
         fun verifyBanks() {
-            query("SELECT id::text FROM employee WHERE tenant_id = '$tenant' AND NOT bank_verified ORDER BY id") { it.getString(1) }.forEach { employee ->
+            query(
+                "SELECT id::text FROM employee WHERE tenant_id = '$tenant' AND NOT bank_verified ORDER BY id",
+            ) { it.getString(1) }.forEach { employee ->
                 val version = verifier.get("/api/v1/employees/$employee").read<Int>("$.version")
                 verifier
                     .post("/api/v1/employees/$employee/verify-bank", null, mapOf("If-Match" to "\"$version\""))
@@ -364,11 +366,15 @@ class PayrollRunApiTest : AbstractApiTest() {
                         "ORDER BY payroll_employee_id",
                 ) { it.getString(1) }.map { id -> id to "${++cuis}" }
             val transfers =
-                query("SELECT count(*) FROM payroll_lot_line WHERE lot_id = '$lot' AND method = 'TRANSFERENCIA' AND net > 0") { it.getLong(1) }
+                query(
+                    "SELECT count(*) FROM payroll_lot_line WHERE lot_id = '$lot' AND method = 'TRANSFERENCIA' AND net > 0",
+                ) { it.getLong(1) }
                     .single()
             val reference = if (transfers > 0) "TRF-${++cuis}" else null
             val answer = pay(run, bank, lot = lot, date = date, cheques = cheques, reference = reference)
-            check(answer.andReturn().response.status == 201) { "payment of $lot refused: ${answer.andReturn().response.contentAsString.take(400)}" }
+            check(
+                answer.andReturn().response.status == 201,
+            ) { "payment of $lot refused: ${answer.andReturn().response.contentAsString.take(400)}" }
         }
 
         /** The id of [run]'s first lot still to pay (null when it has none). */
@@ -398,7 +404,11 @@ class PayrollRunApiTest : AbstractApiTest() {
             val ref = reference?.let { ""","transferReference":"$it"""" }.orEmpty()
             val list = cheques.joinToString(",") { """{"employeeId":"${it.first}","number":"${it.second}"}""" }
             val lotField = lot?.let { ""","lotId":"$it"""" }.orEmpty()
-            return client.post("$runs/$run/payment", """{"bankAccountId":"$bank","date":"$date"$lotField$ref,"cheques":[$list]}""", idempotency)
+            return client.post(
+                "$runs/$run/payment",
+                """{"bankAccountId":"$bank","date":"$date"$lotField$ref,"cheques":[$list]}""",
+                idempotency,
+            )
         }
 
         /** Four guards in the November fortnight, one shift each: G-2 and G-3 paid by cheque, G-1 and G-4 by transfer. */
@@ -424,7 +434,9 @@ class PayrollRunApiTest : AbstractApiTest() {
 
         /** The labour file of [code]. */
         fun staffFile(code: String): String =
-            query("SELECT id::text FROM payroll_employee WHERE tenant_id = '$tenant' AND employee_code = '$code'") { it.getString(1) }.single()
+            query(
+                "SELECT id::text FROM payroll_employee WHERE tenant_id = '$tenant' AND employee_code = '$code'",
+            ) { it.getString(1) }.single()
 
         /** The run's employees by code: the labour file's id and the net. */
         fun staff(run: String): Map<String, Pair<String, Long>> {
@@ -924,12 +936,16 @@ class PayrollRunApiTest : AbstractApiTest() {
         val message =
             c.refusedWith(
                 "INSERT INTO payroll_payment (id, tenant_id, run_id, lot_id, bank_account_id, payment_date, amount, transfer_amount, " +
-                    "transfer_reference, status, entry_id, created_by) SELECT '${UUID.randomUUID()}', l.tenant_id, l.run_id, l.id, '$bank', " +
+                    "transfer_reference, status, entry_id, created_by) SELECT '${UUID.randomUUID()}', l.tenant_id, l.run_id, " +
+                    "l.id, '$bank', " +
                     "'2026-12-01', l.amount, l.amount, 'REF-0001', 'PAGADO', " +
                     "(SELECT id FROM journal_entry WHERE tenant_id = l.tenant_id LIMIT 1), r.approved_by " +
                     "FROM payroll_lot l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id WHERE l.run_id = '$run'",
             )!!
-        assertTrue(message.contains("the payer is none of the run's makers, reviewer, approver and case deciders") || message.contains("entry"), message)
+        assertTrue(
+            message.contains("the payer is none of the run's makers, reviewer, approver and case deciders") || message.contains("entry"),
+            message,
+        )
         c.pay(run, bank, client = c.payer).andExpect(status().isCreated)
     }
 
@@ -989,7 +1005,10 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(1, auditEvents(c.tenant, "payroll_lot.drop").size)
         assertEquals("APROBADA", JsonPath.read<String>(checkNotNull(auditEvents(c.tenant, "payroll_run.void").single().after), "$.from"))
         // The period is prepared again.
-        c.prepare(c.query("SELECT period_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()).andExpect(status().isCreated)
+        c
+            .prepare(
+                c.query("SELECT period_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single(),
+            ).andExpect(status().isCreated)
     }
 
     @Test
@@ -1222,15 +1241,23 @@ class PayrollRunApiTest : AbstractApiTest() {
                 "SELECT account_id::text, debit, credit, project_id::text FROM journal_entry_line WHERE entry_id = '$entry' ORDER BY line_no",
             ) { listOf(it.getString(1), it.getLong(2), it.getLong(3), it.getString(4)) }
         assertEquals(1, lines.count { it[0] == c.chart.getValue("111020101").toString() })
-        assertEquals(listOf(c.chart.getValue("111020101").toString(), 0L, net, null), lines.single { it[0] == c.chart.getValue("111020101").toString() })
+        assertEquals(
+            listOf(c.chart.getValue("111020101").toString(), 0L, net, null),
+            lines.single {
+                it[0] ==
+                    c.chart.getValue("111020101").toString()
+            },
+        )
         assertEquals(0, lines.count { it[0] == c.chart.getValue("211030101").toString() })
         assertEquals(lines.sumOf { it[1] as Long }, lines.sumOf { it[2] as Long })
         // PROV: the four provisions of the lot, on its own document, dated the period's end.
         val provision =
-            c.query(
-                "SELECT type, document_date::text, total, id::text FROM journal_entry WHERE tenant_id = '${c.tenant}' " +
-                    "AND document_type = 'PAYROLL_LOT' AND document_id = '$lot' AND status = 'POSTED'",
-            ) { listOf(it.getString(1), it.getString(2), it.getLong(3), it.getString(4)) }.single()
+            c
+                .query(
+                    "SELECT type, document_date::text, total, id::text FROM journal_entry WHERE tenant_id = '${c.tenant}' " +
+                        "AND document_type = 'PAYROLL_LOT' AND document_id = '$lot' AND status = 'POSTED'",
+                ) { listOf(it.getString(1), it.getString(2), it.getLong(3), it.getString(4)) }
+                .single()
         assertEquals(listOf("PL", "2026-11-30"), provision.take(2))
         assertTrue((provision[2] as Long) > 0)
         assertTrue(c.query("SELECT has_movements FROM bank_account WHERE id = '$bank'") { it.getBoolean(1) }.single())
@@ -1259,7 +1286,12 @@ class PayrollRunApiTest : AbstractApiTest() {
         // The file follows the lot's snapshot: a detail changed after the payment does not change it (TC-PRL-026-17).
         c.owner("UPDATE employee SET bank_account_number = '0099887766', version = version + 1 WHERE tenant_id = '${c.tenant}'")
         val again = c.payer.getWith("$runs/$run/payment/bank-file?lotId=$lot", mapOf("Accept" to "text/csv")).andExpect(status().isOk)
-        assertTrue(again.andReturn().response.contentAsString.contains(rows[1].substringBefore(",")))
+        assertTrue(
+            again
+                .andReturn()
+                .response.contentAsString
+                .contains(rows[1].substringBefore(",")),
+        )
     }
 
     @Test
@@ -1279,7 +1311,9 @@ class PayrollRunApiTest : AbstractApiTest() {
         c.act(run, "submit", c.hr).andExpect(status().isOk)
         assertEquals(
             listOf("TRANSFERENCIA"),
-            c.query("SELECT method FROM payroll_run_recipient WHERE run_id = '$run' AND bank_name IS NOT NULL AND net > 0") { it.getString(1) },
+            c.query(
+                "SELECT method FROM payroll_run_recipient WHERE run_id = '$run' AND bank_name IS NOT NULL AND net > 0",
+            ) { it.getString(1) },
         )
     }
 
@@ -1356,14 +1390,24 @@ class PayrollRunApiTest : AbstractApiTest() {
         val c = Company()
         val mixed = c.mixedRun()
         val staff = c.staff(mixed)
-        val net = c.hr.get("$runs/$mixed").read<Int>("$.net").toLong()
+        val net =
+            c.hr
+                .get("$runs/$mixed")
+                .read<Int>("$.net")
+                .toLong()
         val cheques = staff.getValue("G-2").second + staff.getValue("G-3").second
         // A draft of another period is no batch; once approved its lot waits, after the first run in number order.
         val q1 = c.open("Q1", "2026-11")
         c.import(q1, row("G-1", "2026-11-03", hours = 14_000)).andExpect(status().isCreated)
         c.validate(q1).andExpect(status().isOk)
         val second = c.prepare(q1).andExpect(status().isCreated).read<String>("$.id")
-        assertEquals(listOf(mixed), c.payer.get(batches).andExpect(status().isOk).read<List<String>>("$.items[*].runId"))
+        assertEquals(
+            listOf(mixed),
+            c.payer
+                .get(batches)
+                .andExpect(status().isOk)
+                .read<List<String>>("$.items[*].runId"),
+        )
         c.approved(second)
         val waiting = c.payer.get(batches).andExpect(status().isOk)
         assertEquals(listOf(mixed, second), waiting.read<List<String>>("$.items[*].runId"))
@@ -1378,7 +1422,11 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(2, waiting.read<Int>("$.items[0].transferCount"))
         assertEquals(net - cheques, waiting.read<Int>("$.items[0].transferTotal").toLong())
         // A later change of a file's method does not move the lot (the snapshot is the lot's).
-        c.owner("UPDATE payroll_employee SET payment_method = 'TRANSFERENCIA', version = version + 1 WHERE id = '${staff.getValue("G-2").first}'")
+        c.owner(
+            "UPDATE payroll_employee SET payment_method = 'TRANSFERENCIA', version = version + 1 WHERE id = '${staff.getValue(
+                "G-2",
+            ).first}'",
+        )
         assertEquals(2, c.payer.get(batches).read<Int>("$.items[0].chequeCount"))
         c.owner("UPDATE payroll_employee SET payment_method = 'CHEQUE', version = version + 1 WHERE id = '${staff.getValue("G-2").first}'")
 
@@ -1519,7 +1567,8 @@ class PayrollRunApiTest : AbstractApiTest() {
         )
 
         // TC-PRL-027-01: the bank file holds the employees paid by transfer, its sum the transfer, the reference the transfer's.
-        val rows = csvRows(c.payer.getWith("$runs/$run/payment/bank-file${c.lotQ(run)}", mapOf("Accept" to "text/csv")).andExpect(status().isOk))
+        val rows =
+            csvRows(c.payer.getWith("$runs/$run/payment/bank-file${c.lotQ(run)}", mapOf("Accept" to "text/csv")).andExpect(status().isOk))
         assertEquals(3, rows.size)
         assertTrue(rows.drop(1).all { it.endsWith(",\"TRF-100\"") }, rows.toString())
         assertTrue(rows.none { it.contains("G-2") || it.contains("G-3") }, rows.toString())
@@ -1677,7 +1726,8 @@ class PayrollRunApiTest : AbstractApiTest() {
             },
         )
         // TC-PRL-027-02: a run paid only by cheque gives the header row alone.
-        val rows = csvRows(c.payer.getWith("$runs/$run/payment/bank-file${c.lotQ(run)}", mapOf("Accept" to "text/csv")).andExpect(status().isOk))
+        val rows =
+            csvRows(c.payer.getWith("$runs/$run/payment/bank-file${c.lotQ(run)}", mapOf("Accept" to "text/csv")).andExpect(status().isOk))
         assertEquals(listOf("\"Cuenta\",\"Tipo de cuenta\",\"Nombre\",\"Monto\",\"Referencia\""), rows)
         assertEquals(
             "000123",
@@ -1790,14 +1840,19 @@ class PayrollRunApiTest : AbstractApiTest() {
         val lot = checkNotNull(c.lotOf(run))
         val amount = c.query("SELECT amount FROM payroll_lot WHERE id = '$lot'") { it.getLong(1) }.single()
         // A payment of an approved run with no lot, a part of the lot, before the period's end, from an inactive account, by the approver.
-        assertTrue(c.refusedWith(c.insertLotPayment(run, lot, bank, "2026-12-01", withLot = false))!!.contains("without a lot only on a CERRADA"))
-        assertTrue(c.refusedWith(c.insertLotPayment(run, lot, bank, "2026-12-01", amount = amount - 1))!!.contains("the lot's whole amount"))
+        assertTrue(
+            c.refusedWith(c.insertLotPayment(run, lot, bank, "2026-12-01", withLot = false))!!.contains("without a lot only on a CERRADA"),
+        )
+        assertTrue(
+            c.refusedWith(c.insertLotPayment(run, lot, bank, "2026-12-01", amount = amount - 1))!!.contains("the lot's whole amount"),
+        )
         assertTrue(c.refusedWith(c.insertLotPayment(run, lot, bank, "2026-11-29"))!!.contains("on or after its period's end"))
         assertTrue(
             c
                 .refusedWith(
                     c.insertLotPayment(run, lot, c.bank("111020102", active = false), "2026-12-01", by = "'${UUID.randomUUID()}'"),
-                )!!.contains("an active bank account"),
+                )!!
+                .contains("an active bank account"),
         )
         assertTrue(
             c
@@ -1839,7 +1894,9 @@ class PayrollRunApiTest : AbstractApiTest() {
         // A run paid by a bare lot move: the lot back to POR_PAGAR with its payment standing, or the run APROBADA with no lot to pay.
         assertTrue(
             c
-                .refusedWith("UPDATE payroll_lot SET status = 'POR_PAGAR', bank_account_id = NULL, version = version + 1 WHERE id = '$lot'")!!
+                .refusedWith(
+                    "UPDATE payroll_lot SET status = 'POR_PAGAR', bank_account_id = NULL, version = version + 1 WHERE id = '$lot'",
+                )!!
                 .contains("back to POR_PAGAR with its payment voided"),
         )
         assertTrue(
@@ -2488,7 +2545,12 @@ class PayrollRunApiTest : AbstractApiTest() {
             .voidApplication(application)
             .expectError(409, "PRL_APPLICATION_NETTED")
             .andExpect(jsonPath("$.params.run").value(run))
-        val entry = c.query("SELECT entry_id::text FROM payroll_payment WHERE run_id = '$run' AND status = 'PAGADO'") { it.getString(1) }.single()
+        val entry =
+            c
+                .query(
+                    "SELECT entry_id::text FROM payroll_payment WHERE run_id = '$run' AND status = 'PAGADO'",
+                ) { it.getString(1) }
+                .single()
         assertEquals(
             282_244L,
             c
@@ -2634,7 +2696,9 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     private fun Company.caseState(id: String): List<String?> =
-        query("SELECT stage, round_id::text, (SELECT lot_id::text FROM payroll_lot_line WHERE held_case_id = '$id') FROM payroll_held_case WHERE id = '$id'") {
+        query(
+            "SELECT stage, round_id::text, (SELECT lot_id::text FROM payroll_lot_line WHERE held_case_id = '$id') FROM payroll_held_case WHERE id = '$id'",
+        ) {
             listOf(it.getString(1), it.getString(2), it.getString(3))
         }.single()
 
@@ -2661,19 +2725,33 @@ class PayrollRunApiTest : AbstractApiTest() {
         val again = c.mark(run, held).andExpect(status().isCreated).read<String>("$.id")
         c.act(run, "approve", c.approver).andExpect(status().isOk)
         // The first lot has the three others, from the snapshot; the case goes to the accountant with the approval; nothing posts.
-        val lot = c.query("SELECT id::text, number, status, amount FROM payroll_lot WHERE run_id = '$run'") {
-            listOf(it.getString(1), it.getString(2), it.getString(3), it.getLong(4))
-        }.single()
+        val lot =
+            c
+                .query("SELECT id::text, number, status, amount FROM payroll_lot WHERE run_id = '$run'") {
+                    listOf(it.getString(1), it.getString(2), it.getString(3), it.getLong(4))
+                }.single()
         assertEquals("LOT-2026-11-Q2", lot[1])
         assertEquals("POR_PAGAR", lot[2])
         assertEquals(3, c.query("SELECT count(*) FROM payroll_lot_line WHERE lot_id = '${lot[0]}'") { it.getInt(1) }.single())
         val others = staff.filterKeys { it != "G-4" }.values.sumOf { it.second }
         assertEquals(others, lot[3])
         assertEquals("CONTABILIDAD", c.caseState(again)[0])
-        assertEquals(c.query("SELECT approved_by::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single(), c.query("SELECT sent_by::text FROM payroll_held_case WHERE id = '$again'") { it.getString(1) }.single())
+        assertEquals(
+            c
+                .query("SELECT approved_by::text FROM payroll_run WHERE id = '$run'") {
+                    it.getString(1)
+                }.single(),
+            c.query("SELECT sent_by::text FROM payroll_held_case WHERE id = '$again'") { it.getString(1) }.single(),
+        )
         assertEquals(null, c.query("SELECT entry_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single())
         // Too late to take it back (TC-PRL-076-02), and the removed case is not on the list.
-        c.caseAct(again, "remove", c.approver).expectError(409, "PRL_CASE_STATUS_INVALID").andExpect(jsonPath("$.params.stage").value("CONTABILIDAD"))
+        c
+            .caseAct(
+                again,
+                "remove",
+                c.approver,
+            ).expectError(409, "PRL_CASE_STATUS_INVALID")
+            .andExpect(jsonPath("$.params.stage").value("CONTABILIDAD"))
         assertEquals(listOf(again), c.hr.get("$cases?runId=$run").read<List<String>>("$.items[*].id"))
     }
 
@@ -2691,18 +2769,34 @@ class PayrollRunApiTest : AbstractApiTest() {
         // The preparer, the reviewer's code, the period's validator.
         c.mark(run, g4, client = c.hr).expectError(422, "APR_SEGREGATION_OF_DUTIES")
         c.mark(run, g4, client = c.validator).expectError(403, "PRL_APPROVER_IS_VALIDATOR")
-        c.mark(run, g4, client = c.reviewer).expectError(403, "AUTH_FORBIDDEN").andExpect(jsonPath("$.params.permission").value(PrlPermissions.APPROVE))
+        c
+            .mark(
+                run,
+                g4,
+                client = c.reviewer,
+            ).expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value(PrlPermissions.APPROVE))
         assertEquals(0L, c.query("SELECT count(*) FROM payroll_held_case") { it.getLong(1) }.single())
         // Bad bodies and an employee that is not on the run.
         c.mark(run, g4, note = "no").expectError(400, "VALIDATION_FAILED")
         c.mark(run, g4, note = "x".repeat(401)).expectError(400, "VALIDATION_FAILED")
         c.mark(run, UUID.randomUUID().toString()).expectError(400, "VALIDATION_FAILED")
         // A stale version, no version, another company's run.
-        c.approver.post("$runs/$run/held-cases", """{"employeeId":"$g4","note":"Pendiente de revisar"}""", mapOf("If-Match" to "\"1\""))
+        c.approver
+            .post("$runs/$run/held-cases", """{"employeeId":"$g4","note":"Pendiente de revisar"}""", mapOf("If-Match" to "\"1\""))
             .expectError(412, "VERSION_CONFLICT")
-        c.approver.post("$runs/$run/held-cases", """{"employeeId":"$g4","note":"Pendiente de revisar"}""").expectError(428, "VERSION_REQUIRED")
+        c.approver
+            .post(
+                "$runs/$run/held-cases",
+                """{"employeeId":"$g4","note":"Pendiente de revisar"}""",
+            ).expectError(428, "VERSION_REQUIRED")
         val other = Company()
-        other.approver.post("$runs/$run/held-cases", """{"employeeId":"$g4","note":"Pendiente de revisar"}""", c.version(run)).expectError(404, "RESOURCE_NOT_FOUND")
+        other.approver
+            .post(
+                "$runs/$run/held-cases",
+                """{"employeeId":"$g4","note":"Pendiente de revisar"}""",
+                c.version(run),
+            ).expectError(404, "RESOURCE_NOT_FOUND")
         // A second live case of the employee.
         c.mark(run, g4).andExpect(status().isCreated)
         c.mark(run, g4).expectError(409, "PRL_CASE_STATUS_INVALID")
@@ -2722,13 +2816,27 @@ class PayrollRunApiTest : AbstractApiTest() {
     private val answerBody = """{"outcome":"CONFIRMAR","note":"Confirmado con su documentación"}"""
 
     @Test
-    fun `TC-PRL-077-01 the accountant confirms, TC-PRL-077-03 TC-PRL-077-04 TC-PRL-077-05 the refusals, TC-PRL-079-01 sent back and answered again`() {
+    fun `TC-PRL-077-01 the accountant confirms, TC-PRL-077-03 TC-PRL-077-04 TC-PRL-077-05 the refusals, TC-PRL-079-01 sent back and`() {
         val c = Company()
         val (run, id, staff) = c.caseRun()
         val g4net = staff.getValue("G-4").second
         // The preparer is a maker; the approver who sent it holds no `payroll.review`; an outcome that does not apply stays refused.
-        c.caseAct(id, "answer", c.hr, answerBody).expectError(422, "PRL_MAKER_NOT_INDEPENDENT").andExpect(jsonPath("$.params.role").value("ANSWERER"))
-        c.caseAct(id, "answer", c.approver, answerBody).expectError(403, "AUTH_FORBIDDEN").andExpect(jsonPath("$.params.permission").value(PrlPermissions.REVIEW))
+        c
+            .caseAct(
+                id,
+                "answer",
+                c.hr,
+                answerBody,
+            ).expectError(422, "PRL_MAKER_NOT_INDEPENDENT")
+            .andExpect(jsonPath("$.params.role").value("ANSWERER"))
+        c
+            .caseAct(
+                id,
+                "answer",
+                c.approver,
+                answerBody,
+            ).expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value(PrlPermissions.REVIEW))
         for (outcome in listOf("RETIRAR_BAJA", "SUELDO_ANTERIOR")) {
             c
                 .caseAct(id, "answer", c.reviewer, """{"outcome":"$outcome","note":"Sin movimiento"}""")
@@ -2745,11 +2853,14 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(1, auditEvents(c.tenant, "payroll_held_case.answer").size)
         // Its stored lines are the run's lines of the employee, and its round is open with the answerer as submitter.
         val same =
-            c.query(
-                "SELECT (SELECT sum(amount) FROM payroll_held_case_line WHERE held_case_id = '$id'), " +
-                    "(SELECT sum(l.amount) FROM payroll_run_line l JOIN payroll_held_case h ON h.payroll_employee_id = l.payroll_employee_id " +
-                    "AND h.run_id = l.run_id WHERE h.id = '$id')",
-            ) { listOf(it.getLong(1), it.getLong(2)) }.single()
+            c
+                .query(
+                    "SELECT (SELECT sum(amount) FROM payroll_held_case_line WHERE held_case_id = '$id'), " +
+                        "(SELECT sum(l.amount) FROM payroll_run_line l JOIN payroll_held_case h ON h.payroll_employee_id = " +
+                        "l.payroll_employee_id " +
+                        "AND h.run_id = l.run_id WHERE h.id = '$id')",
+                ) { listOf(it.getLong(1), it.getLong(2)) }
+                .single()
         assertEquals(same[1], same[0])
         assertEquals("OPEN", c.query("SELECT status FROM approval_round WHERE id = '${c.caseState(id)[1]}'") { it.getString(1) }.single())
         // Answered once: a second answer, and the wrong stage for the accountant's tools.
@@ -2766,14 +2877,24 @@ class PayrollRunApiTest : AbstractApiTest() {
         c.caseAct(id, "ask", c.manager, """{"note":"¿Falta algún documento?"}""").expectError(409, "PRL_CASE_STATUS_INVALID")
         c.caseAct(id, "answer", c.reviewer, answerBody).andExpect(status().isOk)
         assertTrue(c.caseState(id)[1] != firstRound)
-        assertEquals(2L, c.query("SELECT count(*) FROM approval_round WHERE subject_type = 'PAYROLL_HELD_CASE' AND subject_id = '$id'") { it.getLong(1) }.single())
+        assertEquals(
+            2L,
+            c
+                .query("SELECT count(*) FROM approval_round WHERE subject_type = 'PAYROLL_HELD_CASE' AND subject_id = '$id'") {
+                    it.getLong(1)
+                }.single(),
+        )
     }
 
     @Test
-    fun `TC-PRL-078-02 a case released before the first lot is paid joins it, TC-PRL-078-04 the bars, TC-PRL-078-07 idempotency, TC-PRL-080-01 the list`() {
+    fun `TC-PRL-078-02 a case released before the first lot is paid joins it, TC-PRL-078-04 the bars, TC-PRL-078-07 TC-PRL-080-01`() {
         val c = Company()
         val (run, id, staff) = c.caseRun()
-        val lotBefore = c.query("SELECT id::text, amount FROM payroll_lot WHERE run_id = '$run'") { listOf(it.getString(1), it.getLong(2)) }.single()
+        val lotBefore =
+            c
+                .query("SELECT id::text, amount FROM payroll_lot WHERE run_id = '$run'") {
+                    listOf(it.getString(1), it.getLong(2))
+                }.single()
         // Nothing to release before the answer.
         c.caseAct(id, "release", c.manager).expectError(409, "PRL_CASE_STATUS_INVALID")
         c.caseAct(id, "answer", c.reviewer, answerBody).andExpect(status().isOk)
@@ -2790,23 +2911,49 @@ class PayrollRunApiTest : AbstractApiTest() {
         val again = c.caseAct(id, "release", c.manager, idempotency = key, version = current).andExpect(status().isOk)
         assertEquals(released.read<String>("$.id"), again.read<String>("$.id"))
         // One lot only: the employee joined the open lot, which grew by the case's net.
-        val lot = c.query("SELECT id::text, amount FROM payroll_lot WHERE run_id = '$run'") { listOf(it.getString(1), it.getLong(2)) }.single()
+        val lot =
+            c
+                .query(
+                    "SELECT id::text, amount FROM payroll_lot WHERE run_id = '$run'",
+                ) { listOf(it.getString(1), it.getLong(2)) }
+                .single()
         assertEquals(lotBefore[0], lot[0])
         assertEquals((lotBefore[1] as Long) + staff.getValue("G-4").second, lot[1])
-        assertEquals(1L, c.query("SELECT count(*) FROM payroll_lot_line WHERE lot_id = '${lot[0]}' AND source = 'CASE'") { it.getLong(1) }.single())
+        assertEquals(
+            1L,
+            c.query("SELECT count(*) FROM payroll_lot_line WHERE lot_id = '${lot[0]}' AND source = 'CASE'") { it.getLong(1) }.single(),
+        )
         assertEquals("APPROVED", c.query("SELECT status FROM approval_round WHERE subject_id = '$id'") { it.getString(1) }.single())
         // The list (UC-PRL-080): its default order and filters.
         val list = c.hr.get("$cases?runId=$run").andExpect(status().isOk)
         assertEquals(listOf(id), list.read<List<String>>("$.items[*].id"))
-        assertEquals(lot[0].let { c.query("SELECT number FROM payroll_lot WHERE id = '$it'") { r -> r.getString(1) }.single() }, list.read<String>("$.items[0].lotNumber"))
-        assertEquals(0, c.hr.get("$cases?stage=GERENCIA").read<List<Any>>("$.items").size)
+        assertEquals(
+            lot[0].let {
+                c.query("SELECT number FROM payroll_lot WHERE id = '$it'") { r -> r.getString(1) }.single()
+            },
+            list.read<String>("$.items[0].lotNumber"),
+        )
+        assertEquals(
+            0,
+            c.hr
+                .get("$cases?stage=GERENCIA")
+                .read<List<Any>>("$.items")
+                .size,
+        )
         c.hr.get("$cases?sort=note").expectError(400, "SORT_FIELD_INVALID")
         signedIn(c.tenant, PrlPermissions.PAY).get(cases).expectError(403, "AUTH_FORBIDDEN")
-        assertEquals(0, Company().hr.get("$cases?runId=$run").read<List<Any>>("$.items").size)
+        assertEquals(
+            0,
+            Company()
+                .hr
+                .get("$cases?runId=$run")
+                .read<List<Any>>("$.items")
+                .size,
+        )
     }
 
     @Test
-    fun `TC-PRL-078-01 a held employee is paid once, through a complementary lot, TC-PRL-027-03 its bank file, TC-PRL-028-05 payslips by lot`() {
+    fun `TC-PRL-078-01 a held employee is paid once, through a complementary lot, TC-PRL-027-03 its bank file, TC-PRL-028-05 payslips`() {
         val c = Company()
         val (run, id, staff) = c.caseRun()
         c.payLot(run)
@@ -2814,7 +2961,10 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
         c.caseAct(id, "answer", c.reviewer, answerBody).andExpect(status().isOk)
         c.caseAct(id, "release", c.manager).andExpect(status().isOk)
-        val lots = c.query("SELECT number, status, id::text FROM payroll_lot WHERE run_id = '$run' ORDER BY sequence") { listOf(it.getString(1), it.getString(2), it.getString(3)) }
+        val lots =
+            c.query("SELECT number, status, id::text FROM payroll_lot WHERE run_id = '$run' ORDER BY sequence") {
+                listOf(it.getString(1), it.getString(2), it.getString(3))
+            }
         assertEquals(listOf("LOT-2026-11-Q2", "LOT-2026-11-Q2-C01"), lots.map { it[0] })
         assertEquals(listOf("PAGADO", "POR_PAGAR"), lots.map { it[1] })
         assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
@@ -2822,22 +2972,52 @@ class PayrollRunApiTest : AbstractApiTest() {
         val slips = c.hr.get("$runs/$run/payslips").andExpect(status().isOk)
         assertEquals(3, slips.read<List<Any>>("$.payslips").size)
         assertEquals(0, slips.read<List<Any>>("$.payslips[?(@.employeeCode == 'G-4')]").size)
-        assertEquals(3, c.hr.get("$runs/$run/payslips?lotId=${lots[0][2]}").read<List<Any>>("$.payslips").size)
+        assertEquals(
+            3,
+            c.hr
+                .get("$runs/$run/payslips?lotId=${lots[0][2]}")
+                .read<List<Any>>("$.payslips")
+                .size,
+        )
         c.hr.get("$runs/$run/payslips?lotId=${lots[1][2]}").expectError(409, "PRL_LOT_STATUS_INVALID")
         // Its bank file (TC-PRL-027-03): the paid lot's transfer lines, not its cheque; the unpaid lot answers 409.
-        val file = c.payer.getWith("$runs/$run/payment/bank-file?lotId=${lots[0][2]}", mapOf("Accept" to "text/csv")).andExpect(status().isOk)
-        val rows = file.andReturn().response.contentAsString.trimStart(Char(0xFEFF)).trim().split("\r\n")
+        val file =
+            c.payer
+                .getWith(
+                    "$runs/$run/payment/bank-file?lotId=${lots[0][2]}",
+                    mapOf("Accept" to "text/csv"),
+                ).andExpect(status().isOk)
+        val rows =
+            file
+                .andReturn()
+                .response.contentAsString
+                .trimStart(Char(0xFEFF))
+                .trim()
+                .split("\r\n")
         assertEquals(1 + 2, rows.size) // G-1 and G-3 by transfer; G-2 is paid by cheque
         c.payer.get("$runs/$run/payment/bank-file?lotId=${lots[1][2]}").expectError(409, "PRL_LOT_STATUS_INVALID")
         // Paying the complementary lot ends the run; the employee is in one lot only.
         c.payLot(run)
         assertEquals("PAGADA", c.hr.get("$runs/$run").read<String>("$.status"))
-        assertEquals(1L, c.query("SELECT count(*) FROM payroll_lot_line WHERE payroll_employee_id = '${staff.getValue("G-4").first}'") { it.getLong(1) }.single())
-        assertEquals(4, c.hr.get("$runs/$run/payslips").read<List<Any>>("$.payslips").size)
+        assertEquals(
+            1L,
+            c
+                .query("SELECT count(*) FROM payroll_lot_line WHERE payroll_employee_id = '${staff.getValue("G-4").first}'") {
+                    it.getLong(1)
+                }.single(),
+        )
+        assertEquals(
+            4,
+            c.hr
+                .get("$runs/$run/payslips")
+                .read<List<Any>>("$.payslips")
+                .size,
+        )
     }
 
     /** A user who proposes pay changes and may review and approve: a maker of every run of the period he changed (UC-PRL-048). */
-    private fun Company.proposer() = signedIn(tenant, PrlPermissions.EMPLOYEE, PrlPermissions.REVIEW, PrlPermissions.APPROVE, PrlPermissions.READ)
+    private fun Company.proposer() =
+        signedIn(tenant, PrlPermissions.EMPLOYEE, PrlPermissions.REVIEW, PrlPermissions.APPROVE, PrlPermissions.READ)
 
     /** [maker] proposes an extra bonus for [file] from the first day of the November Q2 and the decider approves it. */
     private fun Company.changeBy(
@@ -2872,11 +3052,17 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertTrue(approved.read<String>("$.approvedBy").isNotBlank())
         assertEquals("APPROVED", approved.read<String>("$.approval.status"))
         assertEquals(null, c.query("SELECT entry_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single())
-        assertEquals(0L, c.query("SELECT count(*) FROM journal_entry WHERE tenant_id = '${c.tenant}' AND document_id = '$run'") { it.getLong(1) }.single())
+        assertEquals(
+            0L,
+            c
+                .query("SELECT count(*) FROM journal_entry WHERE tenant_id = '${c.tenant}' AND document_id = '$run'") {
+                    it.getLong(1)
+                }.single(),
+        )
     }
 
     @Test
-    fun `TC-PRL-023-06 returned from approved with its lot dropped, TC-PRL-023-07 the bars, TC-PRL-023-08 not once a case or a payment exists`() {
+    fun `TC-PRL-023-06 returned from approved with its lot dropped, TC-PRL-023-07 the bars, TC-PRL-023-08 not once a case or a`() {
         val c = Company()
         val maker = c.proposer()
         val period = c.guardPeriod()
@@ -2894,10 +3080,19 @@ class PayrollRunApiTest : AbstractApiTest() {
         c.act(run, "reject", both, body).expectError(422, "APR_SEGREGATION_OF_DUTIES")
         c.act(run, "reject", c.approver, body).expectError(422, "APR_SEGREGATION_OF_DUTIES")
         c.act(run, "reject", c.validator, body).expectError(403, "PRL_APPROVER_IS_VALIDATOR")
-        c.act(run, "reject", maker, body).expectError(422, "PRL_MAKER_NOT_INDEPENDENT").andExpect(jsonPath("$.params.role").value("RETURNER"))
+        c
+            .act(
+                run,
+                "reject",
+                maker,
+                body,
+            ).expectError(422, "PRL_MAKER_NOT_INDEPENDENT")
+            .andExpect(jsonPath("$.params.role").value("RETURNER"))
         assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
         // TC-PRL-023-09: the database refuses the return with a live lot, whoever writes.
-        assertTrue(c.refusedWith("UPDATE payroll_run SET status = 'BORRADOR', version = version + 1 WHERE id = '$run'")!!.contains("payroll_run"))
+        assertTrue(
+            c.refusedWith("UPDATE payroll_run SET status = 'BORRADOR', version = version + 1 WHERE id = '$run'")!!.contains("payroll_run"),
+        )
         val returned = c.act(run, "reject", c.manager, body).andExpect(status().isOk)
         assertEquals("BORRADOR", returned.read<String>("$.status"))
         assertEquals(listOf("ANULADO"), c.query("SELECT status FROM payroll_lot WHERE run_id = '$run'") { it.getString(1) })
@@ -2910,7 +3105,10 @@ class PayrollRunApiTest : AbstractApiTest() {
         c.act(run, "submit", c.hr).andExpect(status().isOk)
         c.act(run, "review", both).andExpect(status().isOk)
         c.act(run, "approve", c.approver).andExpect(status().isOk)
-        assertEquals(1L, c.query("SELECT count(*) FROM payroll_lot WHERE run_id = '$run' AND status = 'POR_PAGAR'") { it.getLong(1) }.single())
+        assertEquals(
+            1L,
+            c.query("SELECT count(*) FROM payroll_lot WHERE run_id = '$run' AND status = 'POR_PAGAR'") { it.getLong(1) }.single(),
+        )
         // A case with the accountant: refused with the case's code; once a lot is paid, with the lot's.
         val d = Company()
         val (other, _, _) = d.caseRun()
@@ -2961,7 +3159,13 @@ class PayrollRunApiTest : AbstractApiTest() {
         // TC-PRL-074-02: a detail changed afterwards is not re-read, the snapshot stands.
         val snapshot = before.read<List<String>>("$.lines[?(@.employeeCode == 'G-1')].accountNumberMasked").single()
         c.owner("UPDATE employee SET bank_account_number = '0099887766', version = version + 1 WHERE tenant_id = '${c.tenant}'")
-        assertEquals(snapshot, c.payer.get("/api/v1/payroll/lots/$lot").read<List<String>>("$.lines[?(@.employeeCode == 'G-1')].accountNumberMasked").single())
+        assertEquals(
+            snapshot,
+            c.payer
+                .get("/api/v1/payroll/lots/$lot")
+                .read<List<String>>("$.lines[?(@.employeeCode == 'G-1')].accountNumberMasked")
+                .single(),
+        )
         // No permission, another company, an unknown id.
         signedIn(c.tenant, PrlPermissions.EMPLOYEE).get("/api/v1/payroll/lots/$lot").expectError(403, "AUTH_FORBIDDEN")
         Company().payer.get("/api/v1/payroll/lots/$lot").expectError(404, "RESOURCE_NOT_FOUND")
@@ -2997,7 +3201,15 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(approved.read<String>("$.approvedBy"), approved.read<String>("$.closedBy"))
         assertEquals(0L, c.query("SELECT count(*) FROM payroll_lot WHERE run_id = '$run'") { it.getLong(1) }.single())
         assertEquals(0L, c.query("SELECT count(*) FROM payroll_payment WHERE run_id = '$run'") { it.getLong(1) }.single())
-        assertEquals(1L, c.query("SELECT count(*) FROM journal_entry WHERE document_type = 'PAYROLL_RUN' AND document_id = '$run' AND type = 'PL'") { it.getLong(1) }.single())
+        assertEquals(
+            1L,
+            c
+                .query(
+                    "SELECT count(*) FROM journal_entry WHERE document_type = 'PAYROLL_RUN' AND document_id = '$run' AND type = 'PL'",
+                ) {
+                    it.getLong(1)
+                }.single(),
+        )
         c.act(run, "approve", c.approver).expectError(409, "PRL_RUN_STATUS_INVALID")
     }
 
@@ -3030,16 +3242,23 @@ class PayrollRunApiTest : AbstractApiTest() {
         val staff = c.staff(run)
         for (code in listOf("G-2", "G-3", "G-4")) c.mark(run, staff.getValue(code).first).andExpect(status().isCreated)
         c.act(run, "approve", c.approver).andExpect(status().isOk)
-        val lot = c.query("SELECT id::text, status, amount FROM payroll_lot WHERE run_id = '$run'") { listOf(it.getString(1), it.getString(2), it.getLong(3)) }.single()
+        val lot =
+            c
+                .query("SELECT id::text, status, amount FROM payroll_lot WHERE run_id = '$run'") {
+                    listOf(it.getString(1), it.getString(2), it.getLong(3))
+                }.single()
         assertEquals("PAGADO", lot[1])
         assertEquals(0L, lot[2])
         assertEquals(0L, c.query("SELECT count(*) FROM payroll_payment WHERE run_id = '$run'") { it.getLong(1) }.single())
         // One PL on the lot, no bank line; the run stays approved while the cases are open.
         val lines =
-            c.query(
-                "SELECT count(*), count(*) FILTER (WHERE a.code = '111020101') FROM journal_entry e JOIN journal_entry_line l ON l.entry_id = e.id " +
-                    "JOIN account a ON a.id = l.account_id WHERE e.document_type = 'PAYROLL_LOT' AND e.document_id = '${lot[0]}' AND e.type = 'PL'",
-            ) { listOf(it.getLong(1), it.getLong(2)) }.single()
+            c
+                .query(
+                    "SELECT count(*), count(*) FILTER (WHERE a.code = '111020101') FROM journal_entry e JOIN " +
+                        "journal_entry_line l ON l.entry_id = e.id " +
+                        "JOIN account a ON a.id = l.account_id WHERE e.document_type = 'PAYROLL_LOT' AND e.document_id = '${lot[0]}' AND e.type = 'PL'",
+                ) { listOf(it.getLong(1), it.getLong(2)) }
+                .single()
         assertTrue(lines[0] > 0)
         assertEquals(0L, lines[1])
         assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
@@ -3051,7 +3270,9 @@ class PayrollRunApiTest : AbstractApiTest() {
         val run = c.mixedRun(approve = false)
         c.reviewed(run)
         // After the submission one employee's bank details move.
-        c.owner("UPDATE employee SET bank_account_number = '0099887766', version = version + 1 WHERE tenant_id = '${c.tenant}' AND name LIKE '%G-1'")
+        c.owner(
+            "UPDATE employee SET bank_account_number = '0099887766', version = version + 1 WHERE tenant_id = '${c.tenant}' AND name LIKE '%G-1'",
+        )
         val refused = c.act(run, "approve", c.approver)
         refused.andExpect(status().is4xxClientError).andExpect(jsonPath("$.code").value("PRL_RECIPIENT_CHANGED"))
         assertTrue(refused.read<List<String>>("$.params.employees").contains("G-1"))
@@ -3079,25 +3300,36 @@ class PayrollRunApiTest : AbstractApiTest() {
             c
                 .refusedWith(
                     "INSERT INTO payroll_lot (id, tenant_id, run_id, number, sequence, status, amount, created_by, updated_by) " +
-                        "SELECT '${UUID.randomUUID()}', tenant_id, run_id, 'LOT-2026-11-Q2-C09', 1, 'POR_PAGAR', 0, created_by, created_by " +
+                        "SELECT '${UUID.randomUUID()}', tenant_id, run_id, 'LOT-2026-11-Q2-C09', 1, 'POR_PAGAR', 0, " +
+                        "created_by, created_by " +
                         "FROM payroll_lot WHERE id = '$lot'",
-                )!!.contains("payroll_lot"),
+                )!!
+                .contains("payroll_lot"),
         )
         assertTrue(
             c
                 .refusedWith(
                     "INSERT INTO payroll_lot_line (tenant_id, lot_id, payroll_employee_id, source, method, net, created_by) " +
                         "SELECT tenant_id, lot_id, payroll_employee_id, source, 'CHEQUE', net, created_by FROM payroll_lot_line WHERE lot_id = '$lot' LIMIT 1",
-                )!!.isNotBlank(),
+                )!!
+                .isNotBlank(),
         )
         assertTrue(
             c
                 .refusedWith(
                     "UPDATE payroll_run SET status = 'CERRADA', closed_by = approved_by, closed_at = now(), version = version + 1 WHERE id = '$run'",
-                )!!.contains("payroll_run"),
+                )!!
+                .contains("payroll_run"),
         )
         val other = c.query("SELECT id::text FROM journal_entry WHERE tenant_id = '${c.tenant}' LIMIT 1") { it.getString(1) }.firstOrNull()
-        assertTrue(other == null || c.refusedWith("UPDATE payroll_run SET status = 'CERRADA', closed_by = approved_by, closed_at = now(), entry_id = '$other', version = version + 1 WHERE id = '$run'")!!.contains("payroll_run"))
+        assertTrue(
+            other == null ||
+                c
+                    .refusedWith(
+                        "UPDATE payroll_run SET status = 'CERRADA', closed_by = approved_by, closed_at = now(), entry_id = '$other', version = version + 1 WHERE id = '$run'",
+                    )!!
+                    .contains("payroll_run"),
+        )
     }
 
     @Test
@@ -3106,7 +3338,13 @@ class PayrollRunApiTest : AbstractApiTest() {
         val run = c.zeroNetRun()
         c.owner("DELETE FROM system_account WHERE tenant_id = '${c.tenant}' AND role = 'PROVISION_AGUINALDO'")
         c.reviewed(run)
-        c.act(run, "approve", c.approver).expectError(422, "PRL_SYSTEM_ACCOUNT_MISSING").andExpect(jsonPath("$.params.role").value("PROVISION_AGUINALDO"))
+        c
+            .act(
+                run,
+                "approve",
+                c.approver,
+            ).expectError(422, "PRL_SYSTEM_ACCOUNT_MISSING")
+            .andExpect(jsonPath("$.params.role").value("PROVISION_AGUINALDO"))
         assertEquals("VALIDADA", c.hr.get("$runs/$run").read<String>("$.status"))
     }
 
@@ -3119,10 +3357,15 @@ class PayrollRunApiTest : AbstractApiTest() {
         // The snapshot of a draft run follows the employee's verified bank details, not another account (payment diversion).
         c.verifyBanks()
         val snapshot =
-            "INSERT INTO payroll_run_recipient (tenant_id, run_id, payroll_employee_id, method, bank_name, account_type, account_number, net, " +
+            "INSERT INTO payroll_run_recipient (tenant_id, run_id, payroll_employee_id, method, bank_name, account_type, " +
+                "account_number, net, " +
                 "created_by) SELECT tenant_id, id, '$g1', 'TRANSFERENCIA', 'Banco', 'MONETARIA', '0099887766', 1, prepared_by FROM payroll_run WHERE id = '$run'"
         val diverted = c.refusedWith(snapshot)!!
-        assertTrue(diverted.contains("a transfer recipient takes the employee's verified bank details") || diverted.contains("payroll_run_recipient"), diverted)
+        assertTrue(
+            diverted.contains("a transfer recipient takes the employee's verified bank details") ||
+                diverted.contains("payroll_run_recipient"),
+            diverted,
+        )
         c.act(run, "submit", c.hr).andExpect(status().isOk)
         c.act(run, "review", c.reviewer).andExpect(status().isOk)
         val g3 = staff.getValue("G-3").first
@@ -3133,7 +3376,8 @@ class PayrollRunApiTest : AbstractApiTest() {
         val lot = c.lotOf(run)!!
         // A lot line pays as the snapshot says (another account), a held employee has no line of the run, and no written-once row is updated.
         val diverted3 =
-            "INSERT INTO payroll_lot_line (tenant_id, lot_id, payroll_employee_id, source, method, bank_name, account_type, account_number, net, " +
+            "INSERT INTO payroll_lot_line (tenant_id, lot_id, payroll_employee_id, source, method, bank_name, account_type, " +
+                "account_number, net, " +
                 "created_by) SELECT tenant_id, '$lot', payroll_employee_id, 'RUN', method, bank_name, account_type, %s, net, created_by " +
                 "FROM payroll_run_recipient WHERE run_id = '$run' AND payroll_employee_id = '$g3'"
         val line = c.refusedWith(diverted3.format("'0099887766'"))!!
@@ -3155,8 +3399,10 @@ class PayrollRunApiTest : AbstractApiTest() {
         // The CASO salary needs a case answered with the previous salary and awaiting its release.
         val salary =
             c.refusedWith(
-                "INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, kind, monthly_salary, valid_from, held_case_id, created_by) " +
-                    "SELECT '${UUID.randomUUID()}', tenant_id, '$g3', 'CASO', 100000, DATE '2026-11-16', '$caseA', created_by FROM payroll_salary " +
+                "INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, kind, monthly_salary, valid_from, " +
+                    "held_case_id, created_by) " +
+                    "SELECT '${UUID.randomUUID()}', tenant_id, '$g3', 'CASO', 100000, DATE '2026-11-16', '$caseA', " +
+                    "created_by FROM payroll_salary " +
                     "WHERE payroll_employee_id = '$g3' LIMIT 1",
             )!!
         assertTrue(salary.contains("a case salary belongs to the employee's held case answered with the previous salary"), salary)
@@ -3164,7 +3410,15 @@ class PayrollRunApiTest : AbstractApiTest() {
         val bank = c.bank()
         val runBank = c.refusedWith("UPDATE payroll_run SET bank_account_id = '$bank', version = version + 1 WHERE id = '$run'")!!
         assertTrue(runBank.contains("an approved run changes only its bank"), runBank)
-        assertTrue(c.refusedWith("UPDATE payroll_run SET advance_account_id = '${c.chart.getValue("112040102")}', version = version + 1 WHERE id = '$run'")!!.contains("payroll_run"))
+        assertTrue(
+            c
+                .refusedWith(
+                    "UPDATE payroll_run SET advance_account_id = '${c.chart.getValue(
+                        "112040102",
+                    )}', version = version + 1 WHERE id = '$run'",
+                )!!
+                .contains("payroll_run"),
+        )
         // Both cases answered: the held case's columns are frozen outside its own move, the round is its own, the releaser is not its maker.
         c.caseAct(caseA, "answer", c.reviewer, answerBody).andExpect(status().isOk)
         c.caseAct(caseB, "answer", c.reviewer, answerBody).andExpect(status().isOk)
@@ -3175,7 +3429,8 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertTrue(swapped.contains("a move changes its own columns only") || swapped.contains("payroll_held_case"), swapped)
         val releaser =
             c.refusedWith(
-                "UPDATE payroll_held_case SET stage = 'RESUELTA', released_by = marked_by, released_at = now(), final_net = 1, version = version + 1 " +
+                "UPDATE payroll_held_case SET stage = 'RESUELTA', released_by = marked_by, released_at = now(), final_net = " +
+                    "1, version = version + 1 " +
                     "WHERE id = '$caseA'",
             )!!
         assertTrue(releaser.contains("released by the approver of its round, who did not hold or answer it"), releaser)
@@ -3187,9 +3442,21 @@ class PayrollRunApiTest : AbstractApiTest() {
     fun `TC-PER-006-08 the preview counts the lots and the cases, TC-PER-003-27 an open case or unpaid complementary lot is a warning`() {
         val c = Company()
         val (run, id, _) = c.caseRun()
-        val november = c.query("SELECT id::text FROM accounting_period WHERE tenant_id = '${c.tenant}' AND month = 11") { it.getString(1) }.single()
+        val november =
+            c
+                .query(
+                    "SELECT id::text FROM accounting_period WHERE tenant_id = '${c.tenant}' AND month = 11",
+                ) { it.getString(1) }
+                .single()
         val reader = signedIn(c.tenant, "period.read", PrlPermissions.READ)
-        fun count(code: String) = reader.get("/api/v1/periods/$november/checks").andExpect(status().isOk).read<List<Int>>("$.items[?(@.code == '$code')].count").single()
+
+        fun count(code: String) =
+            reader
+                .get(
+                    "/api/v1/periods/$november/checks",
+                ).andExpect(status().isOk)
+                .read<List<Int>>("$.items[?(@.code == '$code')].count")
+                .single()
         // The first lot waits: the month is held.
         assertEquals(1, count("PRL_PERIODS_UNPAID"))
         c.payLot(run)
@@ -3215,8 +3482,13 @@ class PayrollRunApiTest : AbstractApiTest() {
         val preparer = c.userOf("prepared_by", run)
         val reviewer = c.userOf("reviewed_by", run)
         val approver = c.userOf("approved_by", run)
-        val makerId = c.query("SELECT user_id::text FROM payroll_run_maker WHERE run_id = '$run' AND source = 'PAY_CHANGE'") { UUID.fromString(it.getString(1)) }.single()
+        val makerId =
+            c
+                .query("SELECT user_id::text FROM payroll_run_maker WHERE run_id = '$run' AND source = 'PAY_CHANGE'") {
+                    UUID.fromString(it.getString(1))
+                }.single()
         val seventh = UUID.randomUUID()
+
         fun lots(user: UUID) = tenantTx.execute(c.tenant) { lotsToPay.count(user) }!!
         listOf(preparer, reviewer, approver, makerId).forEach { assertEquals(0L, lots(it).count) }
         assertEquals(1L, lots(seventh).count)
@@ -3237,7 +3509,14 @@ class PayrollRunApiTest : AbstractApiTest() {
         val reviewer = c.userOf("reviewed_by", run)
         val preparer = c.userOf("prepared_by", run)
         val accountant = UUID.randomUUID()
-        fun cases(user: UUID, answer: Boolean = true, release: Boolean = true) = tenantTx.execute(c.tenant) { casesToDecide.count(user, answer, release) }!!
+
+        fun cases(
+            user: UUID,
+            answer: Boolean = true,
+            release: Boolean = true,
+        ) = tenantTx.execute(c.tenant) {
+            casesToDecide.count(user, answer, release)
+        }!!
         // A case with the accountant: counted for the accountants who are neither the sender nor a maker.
         assertEquals(1L, cases(reviewer).count)
         assertEquals(1L, cases(accountant).count)

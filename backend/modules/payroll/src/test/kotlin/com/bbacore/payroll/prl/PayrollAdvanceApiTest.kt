@@ -197,7 +197,9 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         }
 
         fun verifyBanks() {
-            query("SELECT id::text FROM employee WHERE tenant_id = '$tenant' AND NOT bank_verified ORDER BY id") { it.getString(1) }.forEach { employee ->
+            query(
+                "SELECT id::text FROM employee WHERE tenant_id = '$tenant' AND NOT bank_verified ORDER BY id",
+            ) { it.getString(1) }.forEach { employee ->
                 val version = verifier.get("/api/v1/employees/$employee").read<Int>("$.version")
                 verifier
                     .post("/api/v1/employees/$employee/verify-bank", null, mapOf("If-Match" to "\"$version\""))
@@ -275,7 +277,11 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         ): ResultActions {
             val ref = reference?.let { ""","transferReference":"$it"""" }.orEmpty()
             val lotField = lot?.let { ""","lotId":"$it"""" }.orEmpty()
-            return client.post("$runs/$run/payment", """{"bankAccountId":"$bank","date":"2026-12-31"$lotField$ref,"cheques":[$cheques]}""", key())
+            return client.post(
+                "$runs/$run/payment",
+                """{"bankAccountId":"$bank","date":"2026-12-31"$lotField$ref,"cheques":[$cheques]}""",
+                key(),
+            )
         }
 
         /** An advance of the `Q1` of November for [codes] (made as `AD-n` files), approved and paid: its run's id. */
@@ -797,7 +803,13 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         val run = c.advance(c.open("Q1")).andExpect(status().isCreated).read<String>("$.id")
         c.approve(run)
         val lot = c.query("SELECT id::text FROM payroll_lot WHERE run_id = '$run'") { it.getString(1) }.single()
-        assertEquals(2L, c.query("SELECT count(*) FROM payroll_lot_line WHERE lot_id = '$lot' AND method = 'TRANSFERENCIA'") { it.getLong(1) }.single())
+        assertEquals(
+            2L,
+            c
+                .query("SELECT count(*) FROM payroll_lot_line WHERE lot_id = '$lot' AND method = 'TRANSFERENCIA'") {
+                    it.getLong(1)
+                }.single(),
+        )
         assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
     }
 
@@ -849,7 +861,8 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
                 "UPDATE payroll_payment SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = " +
                     "'${UUID.randomUUID()}', " +
                     "version = version + 1 WHERE run_id = '$advance'; " +
-                    "UPDATE payroll_lot SET status = 'POR_PAGAR', bank_account_id = NULL, version = version + 1 WHERE run_id = '$advance'; " +
+                    "UPDATE payroll_lot SET status = 'POR_PAGAR', bank_account_id = NULL, version = version + 1 WHERE run_id " +
+                    "= '$advance'; " +
                     "UPDATE payroll_run SET status = 'APROBADA', version = version + 1 WHERE id = '$advance'",
             )
         assertTrue(refused.contains("a live settlement nets the advance"), refused)
@@ -882,7 +895,13 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         assertEquals(setOf(waiting, ordinary), list.read<List<String>>("$.items[*].runId").toSet())
         assertEquals(listOf("POR_PAGAR", "POR_PAGAR"), list.read<List<String>>("$.items[*].status"))
         assertEquals(listOf<String?>(null, null), list.read<List<String?>>("$.items[*].paymentDate"))
-        assertEquals(setOf(waiting, ordinary), c.payer.get("$batches?status=POR_PAGAR").read<List<String>>("$.items[*].runId").toSet())
+        assertEquals(
+            setOf(waiting, ordinary),
+            c.payer
+                .get("$batches?status=POR_PAGAR")
+                .read<List<String>>("$.items[*].runId")
+                .toSet(),
+        )
         c.pay(waiting, c.bank(), client = c.payerVoider).andExpect(status().isCreated)
         val paid = c.payer.get(batches).andExpect(status().isOk)
         assertEquals("PAGADO", paid.read<List<String>>("$.items[?(@.runId == '$waiting')].status").single())
@@ -891,7 +910,10 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         c.act(waiting, "payment/void", c.voider, """{"reason":"Cuenta equivocada"}""").andExpect(status().isOk)
         assertEquals(
             setOf(waiting, ordinary),
-            c.payer.get("$batches?status=POR_PAGAR").read<List<String>>("$.items[*].runId").toSet(),
+            c.payer
+                .get("$batches?status=POR_PAGAR")
+                .read<List<String>>("$.items[*].runId")
+                .toSet(),
         )
     }
 
