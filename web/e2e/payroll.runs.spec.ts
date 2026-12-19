@@ -213,6 +213,7 @@ test.describe('UC-PRL-023 Return a run', () => {
       fileId = (await openFile(page, employeeId, freshEmployeeCode())).id;
       await validatedPeriod({ hr: page, operations }, DISCARD_MONTH);
       const run = await prepareOnScreen(page, DISCARD_MONTH);
+      await verifyEveryBank(page.context().browser()!);
       await page.getByTestId('submit-run').click();
       await confirmDialog(page, 'Enviar');
       await expect(page.getByTestId('run-status')).toContainText('En revisión');
@@ -280,6 +281,7 @@ test.describe('UC-PRL-021 Submit a run (T-PRL P3)', () => {
       await expect(
         page.locator('[data-testid="run-line"][data-concept="PRESTAMO_ABONO"]').getByTestId('run-line-loan-balance')
       ).toContainText('12,000.00');
+      await verifyEveryBank(page.context().browser()!);
       await page.getByTestId('submit-run').click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: 'Enviar', exact: true }).click();
@@ -292,6 +294,7 @@ test.describe('UC-PRL-021 Submit a run (T-PRL P3)', () => {
       await approveChange(finance, change);
       await page.reload();
       await expect(page.getByTestId('run-pending-employees')).toHaveCount(0);
+      await verifyEveryBank(page.context().browser()!);
       await page.getByTestId('submit-run').click();
       await confirmDialog(page, 'Enviar');
       await expect(page.getByTestId('run-status')).toContainText('En revisión');
@@ -358,6 +361,7 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
 
     runId = await prepareOnScreen(hr, APPROVAL_MONTH);
     runNumber = (await hr.getByRole('heading', { level: 1 }).first().textContent())?.trim() ?? '';
+    await verifyEveryBank(hr.context().browser()!);
     await hr.getByTestId('submit-run').click();
     await confirmDialog(hr, 'Enviar');
     await expect(hr.getByTestId('run-status')).toContainText('En revisión');
@@ -411,6 +415,7 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
     // The preparer sends it again and it takes the whole flow once more: its first lot opens anew.
     await hr.goto(`/nomina/planillas/${runId}`);
     await expect(hr.getByTestId('run-returned')).toContainText('Falta un descuento del mes');
+    await verifyEveryBank(hr.context().browser()!);
     await hr.getByTestId('submit-run').click();
     await confirmDialog(hr, 'Enviar');
     await expect(hr.getByTestId('run-status')).toContainText('En revisión');
