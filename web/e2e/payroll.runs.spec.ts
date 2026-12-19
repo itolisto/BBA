@@ -5,7 +5,6 @@ import {
   approveApplication,
   approveChange,
   approveOpening,
-  createEmployee,
   createVerifiedEmployee,
   fileByCode,
   freshEmployeeCode,
@@ -91,7 +90,7 @@ async function prepareOnScreen(page: Page, month: string): Promise<string> {
 test.describe('UC-PRL-017 Prepare a run', () => {
   test('TC-PRL-017-03 HR prepares a run on screen and discards it', async ({ page, browser }) => {
     await signIn(page, USERS.hr);
-    const employeeId = await createEmployee(page, `Administrador planilla e2e ${Date.now()}`);
+    const employeeId = await createVerifiedEmployee(browser, `Administrador planilla e2e ${Date.now()}`);
     let fileId: string | null = null;
     const operations = await personPage(browser, USERS.operations);
     try {
@@ -119,7 +118,7 @@ test.describe('UC-PRL-017 Prepare a run', () => {
 test.describe('UC-PRL-017 Prepare an aguinaldo or Bono 14 run (slice 20h, BR-PRL-036)', () => {
   test('TC-PRL-017-10 HR prepares an aguinaldo for the November period and discards it', async ({ page, browser }) => {
     await signIn(page, USERS.hr);
-    const employeeId = await createEmployee(page, `Administrador aguinaldo e2e ${Date.now()}`);
+    const employeeId = await createVerifiedEmployee(browser, `Administrador aguinaldo e2e ${Date.now()}`);
     let fileId: string | null = null;
     const operations = await personPage(browser, USERS.operations);
     try {
@@ -154,7 +153,7 @@ test.describe('UC-PRL-017 Prepare an aguinaldo or Bono 14 run (slice 20h, BR-PRL
     browser
   }) => {
     await signIn(page, USERS.hr);
-    const employeeId = await createEmployee(page, `Administrador aguinaldo e2e ${Date.now()}`);
+    const employeeId = await createVerifiedEmployee(browser, `Administrador aguinaldo e2e ${Date.now()}`);
     let fileId: string | null = null;
     const operations = await personPage(browser, USERS.operations);
     const finance = await personPage(browser, USERS.finance);
