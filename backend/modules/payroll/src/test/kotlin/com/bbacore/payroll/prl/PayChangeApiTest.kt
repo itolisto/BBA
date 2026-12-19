@@ -615,7 +615,7 @@ class PayChangeApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-055-04 the database keeps the loan's balance`() {
+    fun `TC-PRL-055-05 the database keeps the loan's balance`() {
         val c = Company()
         val file = c.file("PC-23")
         c.applied(file, "PRESTAMO", "2026-12-01", """"principal":1200000,"amount":50000""")

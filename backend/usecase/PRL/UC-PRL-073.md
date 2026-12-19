@@ -17,7 +17,7 @@
 
 **Prototype:** None: V270 keeps no opening balances; they are a decision of this design (N-41).
 
-**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)).
+**Implementation Status:** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)); TC-PRL-073-04 in `payroll.files.spec.ts`, 2026-12-18).
 
 #### Main Success Scenario (Basic Flow)
 

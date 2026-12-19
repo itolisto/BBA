@@ -2565,6 +2565,49 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-060-03 a netted application counts once in the account`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val bank = c.bank()
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.opening(file, 1_000_000)
+        val application = c.paidApplication(file, 50_000, bank)
+
+        fun aguinaldo(): Map<String, Any> =
+            JsonPath
+                .read<List<Map<String, Any>>>(
+                    c.decider
+                        .get("$benefits/employees/$file/benefits")
+                        .andExpect(status().isOk)
+                        .andReturn()
+                        .response.contentAsString,
+                    "$.accounts[?(@.benefit == 'AGUINALDO' && @.cycleStart == '2025-12-01')]",
+                ).single()
+        // Before the run: the application is a payment of the account, and nothing else is.
+        val before = aguinaldo()
+        assertEquals(50_000, (before["applied"] as Number).toInt())
+        assertEquals(0, (before["paid"] as Number).toInt())
+        // The run's close nets it: the run's line is the payment, the application is no longer counted a second time.
+        val run = c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id")
+        c.close(run)
+        assertEquals(run, c.netted(application), "the close sets the netting")
+        val after = aguinaldo()
+        assertEquals(332_244, (after["paid"] as Number).toInt(), "the run's line")
+        assertEquals(0, (after["applied"] as Number).toInt(), "the netted application is not applied twice")
+
+        fun figure(
+            account: Map<String, Any>,
+            name: String,
+        ) = (account[name] as Number).toLong()
+        assertEquals(
+            figure(after, "opening") + figure(after, "accrued") - 332_244,
+            figure(after, "balance"),
+            "the balance is what the statutory payment leaves: the 50 000 is not taken off again",
+        )
+    }
+
+    @Test
     fun `TC-PRL-017-27 the opening counts in the provision held, a pending one does not`() {
         val c = Company()
         val covered = c.file("A-1", admin = true)

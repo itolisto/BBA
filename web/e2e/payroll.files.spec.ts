@@ -15,6 +15,7 @@ import {
   proposeChange,
   recordDocument,
   recordOpening,
+  requestApplication,
   retire
 } from './support/payroll';
 import { confirmDialog, pick } from './support/purchase-orders';
@@ -411,6 +412,119 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       await expect(page.getByTestId('opening-row').filter({ hasText: 'Aguinaldo' })).toHaveAttribute('data-status', 'APROBADO');
       const account = page.locator('[data-testid="account-row"][data-benefit="AGUINALDO"]');
       await expect(account.getByTestId('account-balance')).toHaveText('5,000.00');
+    } finally {
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('TC-PRL-060-07 The tab "Prestaciones" shows the four accounts, the openings and the applications', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    let fileId: string | null = null;
+    try {
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
+      fileId = file.id;
+      // An opening for each of the four benefits gives it an account (the vacation's holds days, the severance's cycle starts on the hire date).
+      const openings = [
+        { benefit: 'AGUINALDO', cycleStart: '2026-12-01', amount: 500000 },
+        { benefit: 'BONO14', cycleStart: '2026-07-01', amount: 200000 },
+        { benefit: 'VACACION', cycleStart: '2026-06-01', amount: 0, days: 10000 },
+        { benefit: 'INDEMNIZACION', cycleStart: '2025-06-01', amount: 300000 }
+      ];
+      for (const opening of openings) await approveOpening(finance, await recordOpening(page, file.id, opening));
+      await requestApplication(page, file.id, { benefit: 'AGUINALDO', amount: 100000, date: '2026-12-01' });
+
+      await page.goto(`/nomina/expedientes/${file.id}`);
+      await page.getByRole('tab', { name: /^Prestaciones/ }).click();
+      await expect(page).toHaveURL(/vista=prestaciones/);
+      // The four benefits have an account, the opening and the application are listed under theirs.
+      for (const benefit of ['AGUINALDO', 'BONO14', 'VACACION', 'INDEMNIZACION'])
+        await expect(page.locator(`[data-testid="account-row"][data-benefit="${benefit}"]`).first()).toBeVisible();
+      await expect(page.getByTestId('opening-row')).toHaveCount(4);
+      const opening = page.getByTestId('opening-row').filter({ hasText: 'Aguinaldo' });
+      await expect(opening).toHaveAttribute('data-status', 'APROBADO');
+      await expect(opening).toContainText('5,000.00');
+      const application = page.getByTestId('application-row').filter({ hasText: 'Aguinaldo' });
+      await expect(application).toHaveAttribute('data-status', 'PENDIENTE');
+      await expect(application.getByTestId('application-amount')).toHaveText('1,000.00');
+    } finally {
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('TC-PRL-063-04 A pending opening is rejected with a reason', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    let fileId: string | null = null;
+    try {
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
+      fileId = file.id;
+      await recordOpening(page, file.id, { benefit: 'BONO14', cycleStart: '2026-07-01', amount: 120000 });
+
+      await finance.goto(`/nomina/expedientes/${file.id}?vista=prestaciones`);
+      const row = finance.getByTestId('opening-row').filter({ hasText: 'Bono 14' });
+      await expect(row).toHaveAttribute('data-status', 'PENDIENTE');
+      await row.getByTestId('reject-opening').click();
+      await confirmDialog(finance, 'Rechazar', 'Saldo sin soporte e2e');
+      await expect(row).toHaveAttribute('data-status', 'RECHAZADO');
+      await expect(row.getByTestId('opening-reason')).toContainText('Saldo sin soporte e2e');
+      const stored = (await openingsOf(finance, file.id))[0];
+      expect(stored.status).toBe('RECHAZADO');
+    } finally {
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('TC-PRL-070-04 A pending application is rejected with a reason', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    let fileId: string | null = null;
+    try {
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
+      fileId = file.id;
+      await approveOpening(finance, await recordOpening(page, file.id, { benefit: 'AGUINALDO', cycleStart: '2026-12-01', amount: 500000 }));
+      await requestApplication(page, file.id, { benefit: 'AGUINALDO', amount: 100000, date: '2026-12-01' });
+
+      await finance.goto(`/nomina/expedientes/${file.id}?vista=prestaciones`);
+      const row = finance.getByTestId('application-row').filter({ hasText: 'Aguinaldo' });
+      await expect(row).toHaveAttribute('data-status', 'PENDIENTE');
+      await row.getByTestId('reject-application').click();
+      await confirmDialog(finance, 'Rechazar', 'Sin solicitud escrita e2e');
+      await expect(row).toHaveAttribute('data-status', 'RECHAZADA');
+      await expect(row.getByTestId('application-detail')).toHaveText('Sin solicitud escrita e2e');
+      expect((await applicationsOf(finance, file.id))[0].status).toBe('RECHAZADA');
+    } finally {
+      await finance.context().close();
+      await retire(browser, page, fileId, employeeId);
+    }
+  });
+
+  test('TC-PRL-073-04 A pending opening waits in the queue "Autorizaciones" for the finance manager', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
+    const finance = await personPage(browser, USERS.finance);
+    let fileId: string | null = null;
+    try {
+      const file = await openFile(page, employeeId, freshEmployeeCode(), '2025-06-01', 'MENSUAL', 450000, '2026-01-01');
+      fileId = file.id;
+      await recordOpening(page, file.id, { benefit: 'AGUINALDO', cycleStart: '2026-12-01', amount: 500000 });
+
+      await finance.goto('/');
+      await openMenuEntry(finance, 'payroll-approvals');
+      await expect(finance.getByRole('heading', { name: 'Autorizaciones', level: 1 })).toBeVisible();
+      const tray = finance.getByTestId('tray-openings');
+      const row = tray.getByTestId('opening-row').filter({ hasText: file.employeeCode });
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText('Aguinaldo');
+      await expect(row).toContainText('5,000.00');
+      await expect(row.getByTestId('approve-opening')).toBeEnabled();
+      await expect(row.getByTestId('reject-opening')).toBeEnabled();
     } finally {
       await finance.context().close();
       await retire(browser, page, fileId, employeeId);

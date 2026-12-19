@@ -272,6 +272,32 @@ class LabourFileApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-003-11 the database keeps the extra fields`() {
+        val c = Company()
+        val file = c.file("G-1", hire = "2026-02-01")
+
+        fun refused(set: String): String =
+            (
+                runCatching {
+                    TestTenants.asOwner(c.tenant) {
+                        it.createStatement().executeUpdate("UPDATE payroll_employee SET $set, version = version + 1 WHERE id = '$file'")
+                    }
+                }.exceptionOrNull() as java.sql.SQLException?
+            )?.message ?: error("not refused: $set")
+        assertTrue(refused("birth_date = DATE '2026-03-02'").contains("payroll_employee_birth_hire_ck"), "born after the hire date")
+        assertTrue(refused("birth_date = DATE '2026-02-01'").contains("payroll_employee_birth_hire_ck"), "born on the hire date")
+        assertTrue(refused("department = ''").contains("payroll_employee_department_ck"), "an empty department")
+        assertTrue(refused("nationality = repeat('x', 61)").contains("payroll_employee_nationality_ck"), "61 characters")
+        // The same columns accept what the guards allow.
+        TestTenants.asOwner(c.tenant) {
+            it.createStatement().executeUpdate(
+                "UPDATE payroll_employee SET birth_date = DATE '2000-01-01', department = 'Operaciones', nationality = repeat('x', 60), " +
+                    "version = version + 1 WHERE id = '$file'",
+            )
+        }
+    }
+
+    @Test
     fun `TC-PRL-005-07 the vacation accrual counts full months`() {
         val c = Company()
         // Today is 2026-07-01: hired on 2026-01-01 the sixth month is full (7 500); hired on 2026-01-02 it is not (5 full months, 6 250).
