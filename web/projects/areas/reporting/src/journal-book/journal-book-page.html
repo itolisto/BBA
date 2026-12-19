@@ -4,7 +4,18 @@
   [range]="rangeText()"
   [csv]="csv()"
   [prepare]="prepare"
-/>
+>
+  @if (session.can('journal.read')) {
+    <bba-button
+      actions
+      variant="outlined"
+      icon="search"
+      data-testid="search-entries"
+      [label]="'reporting.journalBook.search' | translate"
+      (clicked)="searchEntries()"
+    />
+  }
+</bba-report-header>
 
 <div class="filters no-print" role="search">
   <bba-date-input class="date" [label]="'reporting.common.from' | translate" [control]="fromControl" name="desde" />
@@ -60,7 +71,13 @@
               <tr class="entry">
                 <th colspan="5" scope="rowgroup">
                   <span class="head">
-                    <span class="mono cell-nowrap">{{ entry.number }}</span>
+                    @if (session.can('journal.read')) {
+                      <a class="row-link mono cell-nowrap" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
+                        entry.number
+                      }}</a>
+                    } @else {
+                      <span class="mono cell-nowrap">{{ entry.number }}</span>
+                    }
                     <span class="cell-nowrap">{{ formatDate(entry.date) }}</span>
                     <span class="concept">{{ entry.concept || '—' }}</span>
                     @if (entry.status === 'VOIDED') {

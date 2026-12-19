@@ -204,6 +204,49 @@ class JournalReadApiTest : JournalApiTest() {
         denied.get("/api/v1/journal-entries/${UUID.randomUUID()}").expectError(403, "AUTH_FORBIDDEN")
         assertTrue(TestTenants.query(a.tenant, "SELECT 1 FROM journal_entry").size == 1)
     }
+
+    @Test
+    fun `TC-JRN-003-11 the recorder's name`() {
+        val w = World()
+        val me: String = w.client.get("/api/v1/me").read("$.user.id")
+        w.owner("UPDATE app_user SET name = 'Ángela Pérez' WHERE id = '$me'")
+        val mine = w.posted("2026-03-10")
+        // The recorder's current name, in the detail and in the answer of the posting; the register's items do not carry it.
+        w.client
+            .get("/api/v1/journal-entries/$mine")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.createdByName").value("Ángela Pérez"))
+        w.client
+            .get("/api/v1/journal-entries")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.items[0].createdByName").doesNotExist())
+
+        // A user gone from the company leaves the name null, and the entry still reads.
+        val gone = w.other("journal.post", "journal.read")
+        val goneId: String = gone.get("/api/v1/me").read("$.user.id")
+        val theirs =
+            UUID.fromString(
+                w
+                    .post(w.body("2026-03-11"), client = gone)
+                    .andExpect(status().isCreated)
+                    .read<String>("$.id"),
+            )
+        w.owner("DELETE FROM auth_refresh_token WHERE session_id IN (SELECT id FROM auth_session WHERE user_id = '$goneId')")
+        w.owner("DELETE FROM auth_session WHERE user_id = '$goneId'")
+        w.owner("DELETE FROM app_user WHERE id = '$goneId'")
+        w.client
+            .get("/api/v1/journal-entries/$theirs")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.createdByName").value(null as Any?))
+
+        // Another company's user is never named: the entry of tenant B is not found by A, and B's own reads name B's user.
+        val b = World()
+        val bMe: String = b.client.get("/api/v1/me").read("$.user.id")
+        b.owner("UPDATE app_user SET name = 'Fulano Forastero' WHERE id = '$bMe'")
+        val other = b.posted("2026-03-10")
+        b.client.get("/api/v1/journal-entries/$other").andExpect(jsonPath("$.createdByName").value("Fulano Forastero"))
+        w.client.get("/api/v1/journal-entries/$other").expectError(404, "RESOURCE_NOT_FOUND")
+    }
 }
 
 /** Opens a year as the owner role for the read tests. */

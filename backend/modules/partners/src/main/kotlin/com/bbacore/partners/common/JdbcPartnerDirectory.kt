@@ -1,5 +1,6 @@
 package com.bbacore.partners.common
 
+import com.bbacore.kernel.TextFold
 import com.bbacore.ledger.api.PartnerDirectory
 import com.bbacore.ledger.api.PartnerKind
 import com.bbacore.ledger.api.PartnerName
@@ -54,6 +55,28 @@ internal class JdbcPartnerDirectory(
                             PartnerName(rs.getString("code"), rs.getString("name"))
                     }.list()
             }.toMap()
+
+    override fun matching(
+        text: String,
+        permissions: Set<String>,
+        limit: Int,
+    ): Set<PartnerRef> =
+        PartnerKind.entries
+            .filter { READ.getValue(it) in permissions }
+            .flatMap { kind ->
+                jdbc
+                    .sql(
+                        "SELECT id FROM ${table(kind)} WHERE tenant_id = :tenant AND " +
+                            "(${TextFold.sql(
+                                "code",
+                            )} LIKE :pattern ESCAPE '\\' OR ${TextFold.sql(name(kind))} LIKE :pattern ESCAPE '\\') " +
+                            "ORDER BY code, id LIMIT :limit",
+                    ).param("tenant", TenantContext.require())
+                    .param("pattern", TextFold.contains(text))
+                    .param("limit", limit)
+                    .query { rs, _ -> PartnerRef(kind, rs.getObject("id", UUID::class.java)) }
+                    .list()
+            }.toSet()
 
     private fun table(kind: PartnerKind): String =
         when (kind) {

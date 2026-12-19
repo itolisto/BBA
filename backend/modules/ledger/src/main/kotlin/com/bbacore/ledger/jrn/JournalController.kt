@@ -142,7 +142,10 @@ internal class JournalController(
     @Parameter(
         name = Q,
         `in` = ParameterIn.QUERY,
-        description = "Number or concept, at most 100 characters",
+        description =
+            "Words to find (at most 100 characters and 8 words, every one must match): the number, reference, concept, a line's " +
+                "description, account, dimension value, the recorder, a partner the caller may read, an amount or a DD/MM/YYYY date; " +
+                "needs a range of at most 366 days",
         schema = Schema(type = "string"),
     )
     @Parameter(
@@ -288,6 +291,8 @@ internal class JournalController(
             single(list, Q)
                 ?.also { if (it.length > TEXT_QUERY_LENGTH || JsonBody.hasControlCharacter(it)) throw invalid(Q) }
                 ?.takeIf { it.isNotBlank() }
+        // Each token is a condition on every entry of the range (BR-JRN-024).
+        if (text != null && JournalSearch.tokens(text).size > JournalSearch.MAX_TOKENS) throw invalid(Q)
         // No index can serve a contains-search under RLS, so a search reads at most one year (UC-JRN-002, E2).
         if (text != null && start.plusDays(MAX_SEARCH_DAYS).isBefore(end)) throw invalid(Q)
         val partnerKind =

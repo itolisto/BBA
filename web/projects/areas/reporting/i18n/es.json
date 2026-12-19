@@ -131,7 +131,8 @@
       "reversalOf": "Reversión de {{number}}",
       "reference": "Referencia {{reference}}",
       "sums": "Sumas iguales",
-      "entries": "{{count}} partidas en pantalla"
+      "entries": "{{count}} partidas en pantalla",
+      "search": "Consultar partidas"
     },
     "generalLedger": {
       "title": "Libro mayor",

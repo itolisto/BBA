@@ -23,3 +23,11 @@
   color: var(--text-secondary);
   border-top: 1px solid var(--border);
 }
+.row-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}

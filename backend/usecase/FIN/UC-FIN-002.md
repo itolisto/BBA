@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-FIN-001, BR-FIN-002, BR-FIN-016, BR-APR-005
+**Rules:** BR-FIN-001, BR-FIN-002, BR-FIN-016, BR-JRN-024, BR-APR-005
 
 **Prototype:** `renderDI` L12239 with `journalRecords` L12238 (columns Fecha, Cuenta, Descripción, Concepto/Referencia, Débitos, Créditos; totals per folio and cumulative). Deliberate differences: pages by cursor instead of folios; the range is at most 366 days. V270's filtered book (`journalRecords` L20995, `filteredRows` L20802-20812) lists the entries with a matching line and only those lines, as here; its reversals take their original's dimensions at read time (L20808-20810), ours store them when the reversal posts (BR-JRN-013); the practice journal merged in is left out.
 
@@ -56,6 +56,12 @@
 | 1 | Web | The filter bar adds `regionId`, `branchId`, `costCenterId` and `businessLineId`, any together |
 | 2 | System | Reads the matching lines by keyset on `(entry_date, posting_seq)`, one row per entry, then those entries with their matching lines only; an entry and its reversal both appear, the reversal carrying its original's dimensions. `totals` are the matching lines' debit and credit, which need not be equal; each entry's `total` stays its own. The answer says `filtered: true`; the cursor is bound to the filter, so one made under another is `400 CURSOR_INVALID`. The CSV has only the matching lines and counts them against `FIN_EXPORT_TOO_LARGE` |
 | 3 | Web | Shows the banner of the filtered figures, and for each entry no "Sumas iguales" mismatch: the lines shown are only the matching ones |
+
+**A3: Links to the entry** (web only) (V338, C-FIN1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Each entry number is a link to the entry's page for a holder of `journal.read`, plain text for one without (a holder of `report.read` alone, such as `TESORERIA`); the general ledgers' number links follow the same gate. The book's header adds "Consultar partidas" (UC-JRN-002 A2) for the same holders |
 
 #### API Endpoint
 
@@ -100,3 +106,4 @@
 | TC-FIN-002-12 | By dimension on screen (slice F1-3, BR-FIN-016) | The demo company; an entry with no dimensions | Open the journal book; choose a branch; reload; choose "Todas" | The banner of the filtered figures and `sucursal=` in the URL; the entry with no branch is gone, no entry shows its "Sumas iguales"; after "Todas" the book starts again from its first page with the entry back | | e2e |
 
 ---
+| TC-FIN-002-13 | Entry numbers link to the entry (V338, A3) | An entry posted today; users `contador` and `tesoreria` | Open the journal book as each | `contador` follows the number to the entry's page; `tesoreria` sees plain numbers and no "Consultar partidas" | The same for the general ledger's numbers | e2e |

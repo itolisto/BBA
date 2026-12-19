@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { BookEntry, JournalBookResponse } from '@bba/api';
 import { FinApi } from '@bba/api/fin';
 import {
@@ -13,7 +14,7 @@ import {
   formatDate,
   formatMoney
 } from '@bba/ui';
-import { errorKey, toApiError } from '@bba/core';
+import { SessionStore, errorKey, toApiError } from '@bba/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { amountOrDash } from '../shared/amounts';
@@ -53,6 +54,7 @@ const SIZE = 50;
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
+    RouterLink,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,6 +69,8 @@ export class JournalBookPage extends DateRangePage {
   readonly linea = input<string | undefined>();
 
   private readonly api = inject(FinApi);
+  /** BR-FIN-001, BR-APR-005: the entry's page and the register's search need `journal.read`, which `report.read` alone does not give. */
+  protected readonly session = inject(SessionStore);
 
   protected readonly oneYear = false;
   protected readonly loader = new Loader<Book>();
@@ -153,5 +157,10 @@ export class JournalBookPage extends DateRangePage {
       if (!(await this.loadMore())) return false;
     }
     return this.book() !== null;
+  }
+
+  /** "Consultar partidas" (UC-JRN-002 A2): the register, with its search box ready. */
+  protected searchEntries(): void {
+    void this.router.navigate(['/contabilidad/partidas'], { queryParams: { buscar: 1 } });
   }
 }

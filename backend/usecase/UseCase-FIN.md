@@ -115,7 +115,7 @@ One prototype screen holds the books and two statements: the IIFE of V136 L12660
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-FIN-001 | Trial balance for any dates of one fiscal year | `GET /api/v1/reports/trial-balance` | `report.read` | BR-FIN-001, BR-FIN-002, BR-FIN-003, BR-FIN-007, BR-FIN-015, BR-FIN-016, BR-APR-005 |
-| UC-FIN-002 | Journal book | `GET /api/v1/reports/journal-book` | `report.read` | BR-FIN-001, BR-FIN-002, BR-FIN-016, BR-APR-005 |
+| UC-FIN-002 | Journal book | `GET /api/v1/reports/journal-book` | `report.read` (+ `journal.read` for the links) | BR-FIN-001, BR-FIN-002, BR-FIN-016, BR-JRN-024, BR-APR-005 |
 | UC-FIN-003 | General ledger of an account | `GET /api/v1/reports/general-ledger` | `report.read` | BR-FIN-001, BR-FIN-002, BR-FIN-007, BR-APR-005 |
 | UC-FIN-004 | Income statement with a comparative | `GET /api/v1/reports/income-statement` | `report.read` | BR-FIN-004, BR-FIN-007, BR-FIN-010, BR-FIN-016, BR-FIN-017, BR-FIN-019, BR-APR-005 |
 | UC-FIN-005 | Balance sheet with a comparative | `GET /api/v1/reports/balance-sheet` | `report.read` | BR-FIN-005, BR-FIN-007, BR-FIN-010, BR-FIN-015, BR-FIN-016, BR-APR-005 |
@@ -166,7 +166,7 @@ One prototype screen holds the books and two statements: the IIFE of V136 L12660
 | UC | Status |
 |---|---|
 | UC-FIN-001 | Implemented (backend and web); A5 "Todas las cuentas" (`accounts=ALL`, `?detalle=todas`) built 2026-12-19 (V338 F2, C-FIN2; TC-FIN-001-16, TC-FIN-001-17) |
-| UC-FIN-002 | Implemented (backend and web) |
+| UC-FIN-002 | Implemented (backend and web); A3 the entry links (gated on `journal.read`) and "Consultar partidas" built 2026-12-19 (V338 F1, C-FIN1; TC-FIN-002-13) |
 | UC-FIN-003 | Implemented (backend and web) |
 | UC-FIN-004 | Implemented (backend and web) |
 | UC-FIN-005 | Implemented (backend and web) |

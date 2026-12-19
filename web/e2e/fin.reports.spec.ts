@@ -394,6 +394,31 @@ test.describe('UC-FIN Books and financial statements', () => {
     await expect(page).not.toHaveURL(/sucursal=/);
   });
 
+  test('TC-FIN-002-13 an entry number opens the entry, for who may read the journal', async ({ page, browser }) => {
+    await signIn(page, USERS.admin);
+    const entry = await postEntry(page, `e2e libro enlaces ${Date.now()}`);
+    const book = async (who: Page): Promise<Locator> => {
+      await who.goto(`/reportes/libro-diario?desde=${today()}&hasta=${today()}`);
+      await expect(who.getByRole('heading', { name: 'Libro diario' })).toBeVisible();
+      await loadAll(who);
+      return who.locator(`tbody[data-number="${entry.number}"]`);
+    };
+
+    // The accountant follows the number to the entry; the book offers "Consultar partidas".
+    const accountant = await personPage(browser, USERS.contador);
+    const posted = await book(accountant);
+    await expect(accountant.getByTestId('search-entries')).toBeVisible();
+    await posted.getByTestId('entry-link').click();
+    await expect(accountant).toHaveURL(new RegExp(`/contabilidad/partidas/${entry.id}`));
+
+    // The treasurer reads reports and not the journal: plain numbers, and no search.
+    const treasury = await personPage(browser, USERS.treasury);
+    const plain = await book(treasury);
+    await expect(plain.locator('.mono').first()).toHaveText(entry.number);
+    await expect(treasury.getByTestId('entry-link')).toHaveCount(0);
+    await expect(treasury.getByTestId('search-entries')).toHaveCount(0);
+  });
+
   test('TC-FIN-002-12 journal book by dimension, from its first page', async ({ page }) => {
     await signIn(page, USERS.admin);
     const entry = await postEntry(page, `e2e libro por sucursal ${Date.now()}`);

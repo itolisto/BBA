@@ -355,6 +355,16 @@ export class EntryPage implements OnInit {
     void this.router.navigate(['/contabilidad/partidas', id]);
   }
 
+  /** The banner's "Imprimir": the entry's page, which prints its voucher once loaded (UC-JRN-001 A4). */
+  protected print(id: string): void {
+    void this.router.navigate(['/contabilidad/partidas', id], { queryParams: { imprimir: 1 } });
+  }
+
+  /** "Consultar partidas": the register with the search box ready (UC-JRN-002 A2). */
+  protected search(): void {
+    void this.router.navigate(['/contabilidad/partidas'], { queryParams: { buscar: 1 } });
+  }
+
   protected list(): void {
     void this.router.navigate(['/contabilidad/partidas']);
   }

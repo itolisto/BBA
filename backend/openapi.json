@@ -13446,6 +13446,10 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "createdByName" : {
+            "description" : "The recorder's current name; null when createdBy is null or names no user of the company (BR-JRN-023)",
+            "type" : [ "string", "null" ]
+          },
           "currency" : {
             "type" : "string"
           },
@@ -48849,7 +48853,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "Number or concept, at most 100 characters",
+          "description" : "Words to find (at most 100 characters and 8 words, every one must match): the number, reference, concept, a line's description, account, dimension value, the recorder, a partner the caller may read, an amount or a DD/MM/YYYY date; needs a range of at most 366 days",
           "in" : "query",
           "name" : "q",
           "schema" : {

@@ -89,32 +89,35 @@ internal data class EntrySummaryResponse(
     val updatedAt: Instant,
     val updatedBy: UUID?,
 ) {
-    fun withLines(lines: List<EntryLineResponse>) =
-        EntryResponse(
-            id,
-            number,
-            type,
-            origin,
-            date,
-            periodId,
-            concept,
-            status,
-            currency,
-            total,
-            lineCount,
-            reference,
-            reversalOf,
-            reversedBy,
-            voidReason,
-            document,
-            partner,
-            lines,
-            version,
-            createdAt,
-            createdBy,
-            updatedAt,
-            updatedBy,
-        )
+    fun withLines(
+        createdByName: String?,
+        lines: List<EntryLineResponse>,
+    ) = EntryResponse(
+        id,
+        number,
+        type,
+        origin,
+        date,
+        periodId,
+        concept,
+        status,
+        currency,
+        total,
+        lineCount,
+        reference,
+        reversalOf,
+        reversedBy,
+        voidReason,
+        document,
+        partner,
+        lines,
+        version,
+        createdAt,
+        createdBy,
+        createdByName,
+        updatedAt,
+        updatedBy,
+    )
 }
 
 /** One entry with its lines (UC-JRN-001, 003, 004). */
@@ -143,6 +146,8 @@ internal data class EntryResponse(
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID?,
+    @field:Schema(description = "The recorder's current name; null when createdBy is null or names no user of the company (BR-JRN-023)")
+    val createdByName: String?,
     val updatedAt: Instant,
     val updatedBy: UUID?,
 )

@@ -26,6 +26,8 @@ class JournalIndexPlanTest : AbstractApiTest() {
 
     @Autowired private lateinit var tenantTransaction: TenantTransaction
 
+    @Autowired private lateinit var journal: JournalService
+
     private fun load(tenant: UUID): LedgerSeed.VolumeAccounts = LedgerSeed.volume(tenant, YEARS, PER_YEAR, COMMON)
 
     private fun plan(
@@ -146,6 +148,30 @@ class JournalIndexPlanTest : AbstractApiTest() {
                 report,
                 "q" to "%no-such-text%",
             )
+        // TC-JRN-002-22 (V338, BR-JRN-024): the wide search over one year, the conditions built by the service itself.
+
+        fun wide(
+            title: String,
+            text: String,
+        ): String {
+            val parameters = linkedMapOf<String, Any?>()
+            val condition = tenantTransaction.execute(busy) { journal.searchCondition(text, emptySet(), parameters) }
+            return plan(
+                busy,
+                title,
+                "$select AND e.entry_date BETWEEN '2026-01-01' AND '2026-12-31' AND $condition $byDate",
+                report,
+                *parameters.map { (name, value) -> name to value }.toTypedArray(),
+            )
+        }
+        val wideRare = wide("Register, wide search over one year, one rare token", "no-such-text")
+        // The worst case: eight tokens that each name accounts the lines use, so every entry is tested against all eight.
+        val frequentName = TestTenants.query(busy, "SELECT name FROM account WHERE id = ?", accounts.frequent).single()["name"] as String
+        val wideWorst =
+            wide(
+                "Register, wide search over one year, 8 tokens naming the account on every entry",
+                "$frequentName ".repeat(8 / frequentName.split(' ').size),
+            )
         val frequent = plan(busy, "Register by an account on every entry", byAccount(accounts.frequent), report)
         val sometimes = plan(busy, "Register by an account on 1 entry in $COMMON", byAccount(accounts.sometimes), report)
         val rare = plan(busy, "Register by an account on 1 entry in 1 000", byAccount(accounts.rare), report)
@@ -199,6 +225,8 @@ class JournalIndexPlanTest : AbstractApiTest() {
         assertTrue(byNumber.contains("journal_entry_tenant_number_uq") && !byNumber.contains("Sort Key"), byNumber)
         // No index serves it (ILIKE is not leakproof, see the migration); the range bound keeps it to one year of one tenant.
         assertTrue(executionMs(search) < SEARCH_BUDGET_MS, search)
+        assertTrue(executionMs(wideRare) < SEARCH_BUDGET_MS, wideRare)
+        assertTrue(executionMs(wideWorst) < SEARCH_BUDGET_MS, wideWorst)
         for (filter in listOf(frequent, sometimes, rare)) {
             assertTrue(!filter.contains("Seq Scan on journal_entry"), filter)
             assertTrue(executionMs(filter) < BUDGET_MS, filter)

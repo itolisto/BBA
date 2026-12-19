@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, input, model } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  OnInit,
+  afterNextRender,
+  inject,
+  input,
+  model,
+  viewChild
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatIconButton } from '@angular/material/button';
@@ -18,7 +29,7 @@ import { debounceTime, distinctUntilChanged } from 'rxjs';
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ label() }}</mat-label>
       <mat-icon matPrefix aria-hidden="true">search</mat-icon>
-      <input matInput type="search" [formControl]="text" autocomplete="off" />
+      <input #box matInput type="search" [formControl]="text" autocomplete="off" />
       @if (text.value) {
         <button matIconButton matSuffix type="button" [attr.aria-label]="'ui.search.clear' | translate" (click)="clear()">
           <mat-icon aria-hidden="true">close</mat-icon>
@@ -40,8 +51,17 @@ import { debounceTime, distinctUntilChanged } from 'rxjs';
 export class SearchComponent implements OnInit {
   readonly label = input.required<string>();
   readonly value = model('');
+  /** Puts the cursor in the box when the page opens ("Consultar partidas" arrives with the box ready). */
+  readonly focus = input(false);
+  private readonly box = viewChild<ElementRef<HTMLInputElement>>('box');
   protected readonly text = new FormControl('', { nonNullable: true });
   private readonly destroyRef = inject(DestroyRef);
+
+  constructor() {
+    afterNextRender(() => {
+      if (this.focus()) this.box()?.nativeElement.focus();
+    });
+  }
 
   ngOnInit(): void {
     this.text.setValue(this.value(), { emitEvent: false });

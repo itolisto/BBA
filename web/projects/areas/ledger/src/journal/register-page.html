@@ -28,7 +28,13 @@
       [options]="partners()"
     />
   }
-  <bba-search class="search" [label]="'ledger.register.search' | translate" [value]="q() ?? ''" (valueChange)="search($event)" />
+  <bba-search
+    class="search"
+    [label]="'ledger.register.search' | translate"
+    [value]="q() ?? ''"
+    [focus]="buscar() === '1'"
+    (valueChange)="search($event)"
+  />
   <bba-switch class="voided" [label]="'ledger.register.showVoided' | translate" [control]="showVoided" />
 </div>
 
