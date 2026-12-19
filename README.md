@@ -2,7 +2,7 @@
 
 **BBA CORE** is a multi-tenant cloud ERP for Guatemalan companies: double-entry accounting on the official chart of accounts, accounting periods and financial statements; business partners with approval workflows; purchasing (POs, supplier invoices, payables, ISR withholding); sales, FEL invoicing, batch billing and POS; treasury and bank reconciliation; inventory and fixed assets; payroll; SAT/Banguat integrations; and executive reporting and audit.
 
-ASTRA (Administradora de Servicios ASTRA, security-guard services) is the launch tenant. The prototype `docs/prototype4/ASTRA_V270.html` is the frozen functional reference (V231 in `docs/prototype3/`, V136 in `docs/prototype2/` and V52 in `docs/prototype/` are kept for history).
+ASTRA (Administradora de Servicios ASTRA, security-guard services) is the launch tenant. The prototype `docs/prototype5/BBA_CORE_V338.html` is the frozen functional reference (packed: unpack with `scripts/prototype-unpack.py`; V270 in `docs/prototype4/`, V231 in `docs/prototype3/`, V136 in `docs/prototype2/` and V52 in `docs/prototype/` are kept for history).
 
 **Stack:** Angular · Kotlin/Spring Boot · PostgreSQL (RDS) · Redis · S3, on AWS.
 
@@ -16,7 +16,8 @@ ASTRA (Administradora de Servicios ASTRA, security-guard services) is the launch
 | `backend/rules/` | Business rules registry and open conflicts |
 | `docs/adr/` | Architecture decisions |
 | `docs/architecture/` | Client-facing architecture (Spanish) |
-| `docs/prototype4/` | Frozen ASTRA V270 prototype, the functional reference, and its payroll and budget manuals (`docs/prototype-map.md` explains the layering) |
+| `docs/prototype5/` | Frozen BBA CORE V338 prototype (ASTRA and the Asociación Solidarista), the functional reference (`docs/prototype-map.md` explains the layering) |
+| `docs/prototype4/` | ASTRA V270 and its payroll and budget manuals, kept for history |
 | `docs/prototype3/` | ASTRA V231, kept for history |
 | `docs/prototype2/` | ASTRA V136 and the CFO/CPA manuals, kept for history |
 | `docs/prototype/` | ASTRA V52, kept for history |

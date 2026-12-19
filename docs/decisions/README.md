@@ -7,6 +7,7 @@ Where the business decisions live: what was asked, what was answered, by whom, a
 | `register.md` | One row per decision id: question, options, answer, date, who decided, the rule, ADR or use case it produced, and its source. Read by section (`grep -n '^## ' docs/decisions/register.md`). |
 | `pending.md` | Every decision still waiting, grouped by who decides (the user, the accountant, the labour reviewer, the client), with the question, the options, what is built provisionally and what an answer would change. |
 | `lists/v270/` | The per-track use-case lists of the V270 build (since 2026-12-14) and the brief their drafting agents work under (`BRIEF.md`). A list is the user's to approve; once approved, its decisions are copied here, into `register.md`. Editable, unlike `sources/`. |
+| `lists/v338/` | The same for the V338 build (since 2026-12-19), under its own `BRIEF.md`. |
 | `sources/` | The original question pages, answer files, parity plans and per-slice lists, archived verbatim on 2026-12-12 from the planning folder they were written in (`~/.claude/plans/`, not versioned). Frozen: never edited (`.claude/settings.json` denies it). |
 
 ## How a decision is recorded
