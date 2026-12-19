@@ -76,7 +76,7 @@ export async function signIn(page: Page, email: string): Promise<void> {
 export async function signInTo(page: Page, email: string, company: string): Promise<void> {
   await page.goto('/ingresar');
   await fillSignIn(page, email);
-  await page.getByTestId('company-chooser').getByRole('button', { name: company }).click();
+  await page.getByTestId('company-chooser').getByRole('button', { name: company, exact: true }).click();
   await expect(page.getByTestId('company-name')).toHaveText(company);
 }
 
