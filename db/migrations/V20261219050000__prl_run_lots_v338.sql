@@ -13,7 +13,7 @@
 -- Tenant: every new table carries tenant_id, a tenant-bound foreign key to its parent and the isolation policy (ADR-0004). The bank file,
 -- the payslips and the lot page read account numbers; they live only in payroll_run_recipient and payroll_lot_line, which the API masks.
 --
--- Indexes, each for a named query: payroll_lot_run_idx (the run's lots, in order); payroll_lot_status_idx (the payer's tray of lots to pay,
+-- Indexes, each for a named query: payroll_lot_run_sequence_uq (the run's lots, in order); payroll_lot_status_idx (the payer's tray of lots to pay,
 -- UC-REP-004 PAYROLL_LOT_TO_PAY); payroll_lot_line_employee_idx (an employee's lots, the employee's foreign key); payroll_held_case_run_idx
 -- (a run's cases); payroll_held_case_stage_idx (the accountant's and the manager's trays and UC-PRL-080's list, newest first);
 -- payroll_run_maker_user_idx (is this user a maker of any run, the bar's lookup by user); payroll_payment_lot_idx (the lot's payment).
@@ -54,9 +54,13 @@ CREATE INDEX payroll_run_bank_idx ON payroll_run (tenant_id, bank_account_id) WH
 CREATE INDEX payroll_run_advance_account_idx ON payroll_run (tenant_id, advance_account_id) WHERE advance_account_id IS NOT NULL;
 GRANT UPDATE (bank_account_id, advance_account_id) ON payroll_run TO bba_app;
 
--- Backfill, with the guards off for these two columns only: a PAGADA run's bank is its live payment's; an advance that posted names the
--- ledger account its payment debited.
+-- Backfill (db/CLAUDE.md, "A guard reads other tables under RLS": no tenant is bound here, so FORCE is lifted on every table read or
+-- written and restored below, and the run's guard and its deferred agreement are disabled for these statements only, as V20261214510100
+-- does): a PAGADA run's bank is its live payment's; an advance that posted names the ledger account its payment debited.
+ALTER TABLE account NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE journal_entry_line NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE payroll_run DISABLE TRIGGER payroll_run_guard_tg;
+ALTER TABLE payroll_run DISABLE TRIGGER payroll_run_check_tg;
 UPDATE payroll_run r SET bank_account_id = y.bank_account_id
   FROM payroll_payment y
  WHERE y.tenant_id = r.tenant_id AND y.run_id = r.id AND y.status = 'PAGADO';
@@ -68,7 +72,10 @@ UPDATE payroll_run r SET advance_account_id = a.id
                 JOIN public.payroll_payment y ON y.tenant_id = x.tenant_id AND y.entry_id = x.entry_id
                WHERE y.tenant_id = r.tenant_id AND y.run_id = r.id AND y.status = 'PAGADO' AND x.debit > 0
                ORDER BY x.debit DESC, x.line_no LIMIT 1);
+ALTER TABLE payroll_run ENABLE TRIGGER payroll_run_check_tg;
 ALTER TABLE payroll_run ENABLE TRIGGER payroll_run_guard_tg;
+ALTER TABLE account FORCE ROW LEVEL SECURITY;
+ALTER TABLE journal_entry_line FORCE ROW LEVEL SECURITY;
 
 -- ---- the run's checks: a lot-paid run has no entry of its own (its lots post) --------------------------------------------------------
 -- entry_ck: an entry exists on CERRADA (a zero-net run, or a legacy close), and on PAGADA or ANULADA only when the run was closed first
@@ -128,7 +135,7 @@ CREATE TABLE payroll_lot (
   created_by      uuid        NOT NULL,
   updated_at      timestamptz NOT NULL DEFAULT now(),
   updated_by      uuid        NOT NULL,
-  version         integer     NOT NULL DEFAULT 1,
+  version         bigint      NOT NULL DEFAULT 1,
   CONSTRAINT payroll_lot_tenant_id_uq UNIQUE (tenant_id, id),
   CONSTRAINT payroll_lot_number_uq UNIQUE (tenant_id, number),
   CONSTRAINT payroll_lot_run_sequence_uq UNIQUE (tenant_id, run_id, sequence),
@@ -139,7 +146,6 @@ CREATE TABLE payroll_lot (
 );
 -- One POR_PAGAR lot per run (BR-PRL-051).
 CREATE UNIQUE INDEX payroll_lot_open_uq ON payroll_lot (tenant_id, run_id) WHERE status = 'POR_PAGAR';
-CREATE INDEX payroll_lot_run_idx ON payroll_lot (tenant_id, run_id, sequence);
 CREATE INDEX payroll_lot_status_idx ON payroll_lot (tenant_id, status, created_at DESC, id) WHERE status = 'POR_PAGAR';
 CREATE INDEX payroll_lot_bank_idx ON payroll_lot (tenant_id, bank_account_id) WHERE bank_account_id IS NOT NULL;
 
@@ -204,7 +210,7 @@ CREATE TABLE payroll_held_case (
   created_at          timestamptz NOT NULL DEFAULT now(),
   updated_at          timestamptz NOT NULL DEFAULT now(),
   updated_by          uuid        NOT NULL,
-  version             integer     NOT NULL DEFAULT 1,
+  version             bigint      NOT NULL DEFAULT 1,
   CONSTRAINT payroll_held_case_tenant_id_uq UNIQUE (tenant_id, id),
   CONSTRAINT payroll_held_case_run_fk FOREIGN KEY (tenant_id, run_id) REFERENCES payroll_run (tenant_id, id),
   CONSTRAINT payroll_held_case_employee_fk FOREIGN KEY (tenant_id, payroll_employee_id) REFERENCES payroll_employee (tenant_id, id),
@@ -225,6 +231,9 @@ CREATE INDEX payroll_held_case_run_idx ON payroll_held_case (tenant_id, run_id, 
 CREATE INDEX payroll_held_case_stage_idx ON payroll_held_case (tenant_id, stage, marked_at DESC, id) WHERE removed_by IS NULL;
 CREATE INDEX payroll_held_case_employee_idx ON payroll_held_case (tenant_id, payroll_employee_id);
 CREATE INDEX payroll_held_case_round_idx ON payroll_held_case (tenant_id, round_id) WHERE round_id IS NOT NULL;
+
+ALTER TABLE payroll_lot_line ADD CONSTRAINT payroll_lot_line_case_fk FOREIGN KEY (tenant_id, held_case_id) REFERENCES payroll_held_case (tenant_id, id);
+CREATE INDEX payroll_lot_line_case_idx ON payroll_lot_line (tenant_id, held_case_id) WHERE held_case_id IS NOT NULL;
 
 -- The outcome's computed lines, as payroll_run_line's: written by the answer, compared again at the release, immutable once RESUELTA.
 -- The concept set is the service's (the run's own computation produces it); the run line's check is not repeated here so that a track
@@ -302,7 +311,23 @@ CREATE UNIQUE INDEX payroll_salary_file_date_uq ON payroll_salary (tenant_id, pa
 CREATE INDEX payroll_salary_case_idx ON payroll_salary (tenant_id, held_case_id) WHERE held_case_id IS NOT NULL;
 GRANT INSERT (held_case_id) ON payroll_salary TO bba_app;
 
--- ---- append-only (no UPDATE grant, no delete) and tenant isolation ------------------------------------------------------------------------------------------------
+-- ---- append-only (no UPDATE grant; deletes refused except the snapshot's, above) and tenant isolation ------------------------------------------------------------------------------------------------
+CREATE FUNCTION payroll_run_recipient_delete_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  st text;
+BEGIN
+  SELECT status INTO st FROM public.payroll_run WHERE tenant_id = OLD.tenant_id AND id = OLD.run_id FOR SHARE;
+  IF st IS DISTINCT FROM 'BORRADOR' THEN
+    RAISE EXCEPTION 'payroll_run_recipient: the snapshot is replaced only while its run is BORRADOR (BR-PRL-051)' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN OLD;
+END
+$$;
+CREATE TRIGGER payroll_run_recipient_delete_tg BEFORE DELETE ON payroll_run_recipient
+  FOR EACH ROW EXECUTE FUNCTION payroll_run_recipient_delete_guard();
 CREATE TRIGGER payroll_run_recipient_no_truncate_tg BEFORE TRUNCATE ON payroll_run_recipient FOR EACH STATEMENT EXECUTE FUNCTION refuse_truncate();
 CREATE TRIGGER payroll_lot_line_no_delete_tg BEFORE DELETE ON payroll_lot_line FOR EACH ROW EXECUTE FUNCTION refuse_delete();
 CREATE TRIGGER payroll_lot_line_no_truncate_tg BEFORE TRUNCATE ON payroll_lot_line FOR EACH STATEMENT EXECUTE FUNCTION refuse_truncate();
@@ -345,11 +370,11 @@ ALTER TABLE payroll_payment FORCE ROW LEVEL SECURITY;
 ALTER TABLE payroll_salary FORCE ROW LEVEL SECURITY;
 
 -- ---- grants ---------------------------------------------------------------------------------------------------------------------------
-GRANT SELECT ON payroll_run_recipient TO bba_app;
+GRANT SELECT, DELETE ON payroll_run_recipient TO bba_app;
 GRANT INSERT (tenant_id, run_id, payroll_employee_id, method, bank_name, account_type, account_number, net, created_at, created_by)
   ON payroll_run_recipient TO bba_app;
--- The snapshot is written by the submission (a run at BORRADOR has none) and never updated: no UPDATE and no DELETE grant is given, and a
--- row never changes (a return and a new submission write the new run's snapshot after the guard clears the old one: see PART 2).
+-- The snapshot is written by the submission and never updated (no UPDATE grant). A return to BORRADOR and a new submission replace it: the
+-- application deletes the run's rows, which the guard below allows only while the run is BORRADOR (a return clears it first).
 GRANT SELECT ON payroll_lot TO bba_app;
 GRANT INSERT (id, tenant_id, run_id, number, sequence, status, amount, bank_account_id, created_at, created_by, updated_at, updated_by, version)
   ON payroll_lot TO bba_app;
