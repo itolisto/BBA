@@ -2,7 +2,8 @@ import type { StatusTone } from '@bba/ui';
 
 /**
  * A payroll run's kinds (BR-PRL-030, BR-PRL-036) and states; `PAGADA` is slice 20e's payment. An `ANTICIPO` (T-PRL P2, BR-PRL-021) is the
- * fortnight's advance of the files paid in two halves: it ends at `APROBADA`, is paid from there and is never closed.
+ * fortnight's advance of the files paid in two halves: it ends at `APROBADA` and is paid from there. Since RUN-1 (V338:Q5) no run is
+ * closed: the approval opens its payment lots, and `CERRADA` remains only for the runs closed before (and the runs of net 0).
  */
 export const RUN_KINDS = ['ORDINARIA', 'COMPLEMENTARIA', 'AGUINALDO', 'BONO14', 'ANTICIPO'] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
@@ -21,18 +22,23 @@ export const RUN_STATUS_TONE: Readonly<Record<RunStatus, StatusTone>> = {
   DESCARTADA: 'neutral'
 };
 
-/** The step a person takes on a run in each status of its flow (UC-PRL-048, UC-PRL-022, UC-PRL-049, UC-PRL-026). */
-export type RunStep = 'review' | 'approve' | 'close' | 'pay';
+/** The step a person takes on a run in each status of its flow (UC-PRL-048, UC-PRL-022, UC-PRL-026). */
+export type RunStep = 'review' | 'approve' | 'pay';
 
 /** Each step, the status a run waits in for it and the permission it takes. */
 const STEPS: readonly { step: RunStep; status: RunStatus; permission: string }[] = [
   { step: 'review', status: 'EN_REVISION', permission: 'payroll.review' },
   { step: 'approve', status: 'VALIDADA', permission: 'payroll.approve' },
-  { step: 'close', status: 'APROBADA', permission: 'payroll.close' },
-  { step: 'pay', status: 'CERRADA', permission: 'payroll.pay' }
+  { step: 'pay', status: 'APROBADA', permission: 'payroll.pay' }
 ];
 export const RUN_STEPS: readonly RunStep[] = STEPS.map((entry) => entry.step);
 export const STEP_STATUS = Object.fromEntries(STEPS.map((entry) => [entry.step, entry.status])) as Readonly<Record<RunStep, RunStatus>>;
+/** The statuses of the runs a tray lists: the payer's also holds the runs closed before the lots (UC-PRL-050). */
+export const STEP_STATUSES: Readonly<Record<RunStep, readonly RunStatus[]>> = {
+  review: ['EN_REVISION'],
+  approve: ['VALIDADA'],
+  pay: ['APROBADA', 'CERRADA']
+};
 export const STEP_PERMISSION = Object.fromEntries(STEPS.map((entry) => [entry.step, entry.permission])) as Readonly<
   Record<RunStep, string>
 >;
@@ -54,8 +60,8 @@ export interface RunPeople {
 
 /**
  * Whether [userId] is barred from taking [step] by the run's own people: a hint to leave a person's tray free of rows the API would
- * refuse (the preparer reviews nothing, the reviewer does not approve, the closer is neither the preparer nor the approver, the payer
- * is none of the four). The API decides (`APR_SEGREGATION_OF_DUTIES`, `PRL_CLOSER_NOT_INDEPENDENT`, `PRL_PAYER_NOT_INDEPENDENT`).
+ * refuse (the preparer reviews nothing, the reviewer does not approve, the payer is none of the run's people and makers). The API
+ * decides (`APR_SEGREGATION_OF_DUTIES`, `PRL_PAYER_NOT_INDEPENDENT`).
  */
 export function barredFrom(step: RunStep, run: RunPeople, userId: string | null | undefined): boolean {
   if (!userId) return false;
@@ -65,8 +71,6 @@ export function barredFrom(step: RunStep, run: RunPeople, userId: string | null 
       return is(run.preparedBy);
     case 'approve':
       return is(run.preparedBy) || is(run.reviewedBy);
-    case 'close':
-      return is(run.preparedBy) || is(run.approvedBy);
     case 'pay':
       return is(run.preparedBy) || is(run.reviewedBy) || is(run.approvedBy) || is(run.closedBy);
   }
@@ -77,19 +81,42 @@ export function stepsOf(can: (code: string) => boolean): RunStep[] {
   return RUN_STEPS.filter((step) => can(STEP_PERMISSION[step]));
 }
 
-/** Whether the run is the fortnight's advance (T-PRL P2): no entry PL, no close, paid whole by one transfer from `APROBADA`. */
+/** Whether the run is the fortnight's advance (T-PRL P2): no entry PL, paid whole by one transfer from `APROBADA`. */
 export function isAdvance(kind: string | null | undefined): boolean {
   return kind === 'ANTICIPO';
 }
 
-/** Whether a run waits for its payment: a `CERRADA` one, or an `APROBADA` advance (UC-PRL-026, UC-PRL-050). */
-export function isPayable(run: { status: string; kind: string }): boolean {
+/**
+ * Whether a run built before the lots waits for its one payment: a `CERRADA` one, or an `APROBADA` advance with no lot (UC-PRL-026,
+ * UC-PRL-050). A run with lots is paid lot by lot (`isPayableLot`).
+ */
+export function isPayable(run: { status: string; kind: string; lots?: readonly unknown[] }): boolean {
+  if ((run.lots?.length ?? 0) > 0) return false;
   return run.status === 'CERRADA' || (run.status === 'APROBADA' && isAdvance(run.kind));
 }
 
-/** Whether the accountant closes the run: an `APROBADA` one that is not an advance (UC-PRL-049: an advance is never closed). */
-export function isClosable(run: { status: string; kind: string }): boolean {
-  return run.status === 'APROBADA' && !isAdvance(run.kind);
+/** The lot statuses (BR-PRL-051) and their tones. */
+export const LOT_STATUSES = ['POR_PAGAR', 'PAGADO', 'ANULADO'] as const;
+export type LotStatus = (typeof LOT_STATUSES)[number];
+export const LOT_STATUS_TONE: Readonly<Record<LotStatus, StatusTone>> = {
+  POR_PAGAR: 'warning',
+  PAGADO: 'success',
+  ANULADO: 'danger'
+};
+
+/** Whether a lot waits for its payment: an unpaid one of an `APROBADA` run with an amount to pay (UC-PRL-026). */
+export function isPayableLot(lot: { status: string; amount: number }): boolean {
+  return lot.status === 'POR_PAGAR' && lot.amount > 0;
+}
+
+/** Whether a lot is paid, so that it has its bank file, its pay slips and a payment to void (UC-PRL-027, UC-PRL-028, UC-PRL-029). */
+export function isPaidLot(lot: { status: string; amount: number }): boolean {
+  return lot.status === 'PAGADO' && lot.amount > 0;
+}
+
+/** Whether Gerencia may hold an employee out of the run: it is reviewed and waits for the approval (UC-PRL-075). */
+export function canHold(run: { status: string }, can: (code: string) => boolean): boolean {
+  return run.status === 'VALIDADA' && can(STEP_PERMISSION.approve);
 }
 
 /**
@@ -154,12 +181,12 @@ export function groupByPair<T extends { costCenterId?: string | null; businessLi
   return [...groups.values()];
 }
 
-/** Whether an unpaid, closed or approved run can still be voided (UC-PRL-025). */
+/** Whether an approved or closed-before run can still be voided (UC-PRL-025; the API refuses one with a paid lot or a live case). */
 export function isVoidable(status: string): boolean {
   return status === 'APROBADA' || status === 'CERRADA';
 }
 
-/** Whether the run has its entry PL: from its close on (BR-PRL-031). */
+/** Whether the run holds its own entry PL: a run closed before the lots, or of net 0 (BR-PRL-031). */
 export function hasEntry(status: string): boolean {
   return status === 'CERRADA' || status === 'PAGADA';
 }

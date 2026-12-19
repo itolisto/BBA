@@ -25,7 +25,9 @@ import { type RowAction, applicationActions, openingActions } from '../benefits/
 import { BenefitRowActions } from '../benefits/row-actions';
 import { PayChangeActions } from '../changes/change-actions';
 import { changeValueText, ownPaper } from '../changes/changes-rules';
-import { RUN_STATUS_TONE, type RunStatus, type RunStep, STEP_STATUS, barredFrom, stepsOf } from '../runs/runs-rules';
+import { HeldCasesPanel } from '../cases/cases-panel';
+import { stagesFor } from '../cases/cases-rules';
+import { RUN_STATUS_TONE, type RunStatus, type RunStep, STEP_STATUSES, barredFrom, stepsOf } from '../runs/runs-rules';
 
 /** One tray: the step, and the runs waiting for the person to take it. */
 interface Tray {
@@ -46,8 +48,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | ({ stat
 
 /**
  * "Autorizaciones" (T-PRL P1; the register's N-39): the payroll runs waiting for the person, one tray for each step of the run's flow
- * the person's permissions open: to review (`payroll.review`), to authorize (`payroll.approve`), to close (`payroll.close`) and to pay
- * (`payroll.pay`). Each tray reads the runs list filtered on the step's status and leaves out the runs the person's own part in the run
+ * the person's permissions open: to review (`payroll.review`), to authorize (`payroll.approve`) and to pay (`payroll.pay`, the runs
+ * authorized with a lot to pay). Since RUN-1 the held cases waiting for the accountant or for Gerencia sit in their own tray (UC-PRL-080), with "Responder", "Liberar" and "Devolver al contador" (UC-PRL-077..079). Each tray reads the runs list filtered on the step's status and leaves out the runs the person's own part in the run
  * bars them from (a hint: the API decides, BR-PRL-030, BR-PRL-040). A row opens the run's page, where the action is. Later slices add
  * their own trays (P3, P4). Since P4 the same person finds the pending opening balances (UC-PRL-073) and benefit applications (UC-PRL-068) of the accounts, with "Aprobar" and "Rechazar" (UC-PRL-062, UC-PRL-063, UC-PRL-069, UC-PRL-070), the ones the person recorded or requested listed disabled with the reason. Since P3 a person who holds `payroll_change.approve` also finds the pay changes (UC-PRL-052) and the staff
  * documents (UC-PRL-057) waiting, each with "Aprobar" and "Rechazar" (UC-PRL-053, UC-PRL-054, UC-PRL-058, UC-PRL-059): the ones the
@@ -66,6 +68,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | ({ stat
     ErrorStateComponent,
     EmptyStateComponent,
     StatusTagComponent,
+    HeldCasesPanel,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -80,7 +83,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | ({ stat
         <bba-error-state [error]="$any(load()).error" (retry)="fetch()" />
       }
       @default {
-        @if (trays().length === 0 && changes() === null && documents() === null && openings() === null) {
+        @if (trays().length === 0 && caseStages.length === 0 && changes() === null && documents() === null && openings() === null) {
           <bba-empty-state
             icon="inbox"
             data-testid="approvals-none"
@@ -126,6 +129,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | ({ stat
                 </tbody>
               </bba-table>
             }
+          </section>
+        }
+        @if (caseStages.length > 0) {
+          <section class="tray" data-testid="tray-cases">
+            <h2 class="heading">{{ 'payroll.approvals.trays.cases' | translate }}</h2>
+            <bba-held-cases-panel [stages]="caseStages" [compact]="true" />
           </section>
         }
         @if (changes(); as rows) {
@@ -433,6 +442,8 @@ export class PayrollApprovalsPage implements OnInit {
     return load.state === 'ready' ? load.applications : null;
   });
   private readonly userId = computed(() => this.session.me()?.user?.id);
+  /** The stages of held cases that wait for the person: the accountant's and Gerencia's (UC-REP-004). */
+  protected readonly caseStages = stagesFor((code) => this.session.can(code));
 
   ngOnInit(): void {
     void this.fetch();
@@ -445,7 +456,7 @@ export class PayrollApprovalsPage implements OnInit {
       const steps = stepsOf((code) => this.session.can(code));
       const trays = await Promise.all(
         steps.map(async (step): Promise<Tray> => {
-          const answer = await firstValueFrom(this.api.listPayrollRuns({ query: { status: [STEP_STATUS[step]], size: 200 } }));
+          const answer = await firstValueFrom(this.api.listPayrollRuns({ query: { status: [...STEP_STATUSES[step]], size: 200 } }));
           return { step, runs: answer.items.filter((run) => !barredFrom(step, run, userId)) };
         })
       );

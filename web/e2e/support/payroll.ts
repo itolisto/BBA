@@ -203,6 +203,9 @@ export interface RunJson {
   version: number;
   periodMonth: string;
   entryNumber: string | null;
+  /** The payment lots (RUN-1, BR-PRL-051), oldest first; empty before the approval. */
+  lots: { id: string; number: string; status: string; amount: number; sequence: number }[];
+  heldCases: { id: string; employeeCode: string; stage: string }[];
   employees: {
     fileId: string;
     employeeCode: string;
@@ -237,10 +240,9 @@ export async function validatedPeriod(
   return id;
 }
 
-/** One step of a run's flow over the API as [page]'s user: `submit`, `review`, `approve`, `close`, `reject` (a return), `void`. */
+/** One step of a run's flow over the API as [page]'s user: `submit`, `review`, `approve`, `reject` (a return), `void` (nothing is closed since RUN-1). */
 export async function runStep(page: Page, run: RunJson, step: string, data?: Record<string, unknown>): Promise<RunJson> {
   const extra: Record<string, string> = { 'If-Match': `"${run.version}"` };
-  if (step === 'close') extra['Idempotency-Key'] = crypto.randomUUID();
   const answer = await page.request.post(`/api/v1/payroll/runs/${run.id}/${step}`, { headers: await headers(page, extra), data });
   if (answer.status() !== 200) throw new Error(`${step} answered ${answer.status()}: ${await answer.text()}`);
   return (await answer.json()) as RunJson;
@@ -415,8 +417,11 @@ export async function prepareRun(
   return (await answer.json()) as RunJson;
 }
 
-/** The run through its whole flow up to `CERRADA` over the API: submitted by human resources, reviewed and closed by the accountant, authorized by the finance manager. */
-export async function closedRun(
+/**
+ * The run through its whole flow up to `APROBADA` over the API (RUN-1): submitted by human resources, reviewed by the accountant,
+ * authorized by the finance manager, which opens its first lot. Nothing is closed (V338:Q5); the lot is paid by treasury.
+ */
+export async function approvedRun(
   people: { hr: Page; contador: Page; finance: Page },
   periodId: string,
   frequency: 'MENSUAL' | 'QUINCENAL' = 'MENSUAL'
@@ -424,8 +429,26 @@ export async function closedRun(
   let run = await prepareRun(people.hr, periodId, frequency);
   run = await runStep(people.hr, run, 'submit');
   run = await runStep(people.contador, run, 'review');
-  run = await runStep(people.finance, run, 'approve');
-  return runStep(people.contador, run, 'close');
+  return runStep(people.finance, run, 'approve');
+}
+
+/**
+ * Pays [lotId] of [runId] as [treasury]'s user over the API (UC-PRL-026): one transfer reference and a cheque for each employee in
+ * [cheques] (labour-file id, number). The date is today in Guatemala.
+ */
+export async function payLot(
+  treasury: Page,
+  runId: string,
+  lotId: string,
+  bankAccountId: string,
+  options: { reference?: string | null; cheques?: { employeeId: string; number: string }[] } = {}
+): Promise<void> {
+  const date = new Date(Date.now() - 6 * 3_600_000).toISOString().slice(0, 10);
+  const answer = await treasury.request.post(`/api/v1/payroll/runs/${runId}/payment`, {
+    headers: await headers(treasury, { 'Idempotency-Key': crypto.randomUUID() }),
+    data: { bankAccountId, date, lotId, transferReference: options.reference ?? null, cheques: options.cheques ?? [] }
+  });
+  if (answer.status() !== 201) throw new Error(`lot payment answered ${answer.status()}: ${await answer.text()}`);
 }
 
 /** The run as [page]'s user reads it. */
@@ -434,19 +457,22 @@ export async function readRun(page: Page, id: string): Promise<RunJson> {
 }
 
 /**
- * Puts a run back as the specs found the company: a payment is voided by the finance manager (not its recorder), then the run, by
- * the finance manager as well (neither its closer nor its preparer, BR-PRL-032), with a reason; a run still in its flow is returned
- * by who holds its step (UC-PRL-023) and discarded by its preparer.
+ * Puts a run back as the specs found the company: the payment of each paid lot is voided by the finance manager (not its recorder),
+ * the last lot first (UC-PRL-029, `PRL_LOT_LATER_EXISTS`), then the run, by the finance manager as well (not its preparer,
+ * BR-PRL-032), with a reason, which drops its unpaid lots; a run still in its flow is returned by who holds its step (UC-PRL-023)
+ * and discarded by its preparer.
  */
 export async function undoRun(people: { hr: Page; contador: Page; finance: Page }, id: string): Promise<void> {
   let run = await readRun(people.finance, id);
-  if (run.status === 'PAGADA') {
-    const voided = await people.finance.request.post(`/api/v1/payroll/runs/${id}/payment/void`, {
-      headers: await headers(people.finance, { 'If-Match': `"${run.version}"` }),
-      data: { reason: 'Prueba e2e' }
-    });
-    if (voided.status() !== 200) throw new Error(`payment void answered ${voided.status()}: ${await voided.text()}`);
-    run = await readRun(people.finance, id);
+  if (run.status === 'PAGADA' || run.status === 'APROBADA') {
+    for (const lot of [...run.lots].reverse().filter((item) => item.status === 'PAGADO' && item.amount > 0)) {
+      const voided = await people.finance.request.post(`/api/v1/payroll/runs/${id}/payment/void?lotId=${lot.id}`, {
+        headers: await headers(people.finance, { 'If-Match': `"${run.version}"` }),
+        data: { reason: 'Prueba e2e' }
+      });
+      if (voided.status() !== 200) throw new Error(`payment void answered ${voided.status()}: ${await voided.text()}`);
+      run = await readRun(people.finance, id);
+    }
   }
   if (run.status === 'APROBADA' || run.status === 'CERRADA') {
     await runStep(people.finance, run, 'void', { reason: 'Prueba e2e' });

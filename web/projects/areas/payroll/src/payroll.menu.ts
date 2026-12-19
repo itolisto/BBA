@@ -41,7 +41,7 @@ export const PAYROLL_MENU: MenuGroup = {
       icon: 'inbox',
       route: '/nomina/autorizaciones',
       permission: 'payroll.read',
-      anyOf: ['payroll.review', 'payroll.approve', 'payroll.close', 'payroll_change.approve'],
+      anyOf: ['payroll.review', 'payroll.approve', 'payroll_change.approve'],
       group: 'payroll'
     },
     {

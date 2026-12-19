@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batchPage, batchSort, batchYears, isWaiting } from './batches-rules';
+import { BATCH_STATUSES, batchNumber, batchPage, batchRoute, batchSort, batchTone, batchYears, isWaiting } from './batches-rules';
 
 describe('Lotes de nómina on screen (UC-PRL-050)', () => {
   it('sorts by the whitelisted columns only, newest number first by default', () => {
@@ -18,15 +18,16 @@ describe('Lotes de nómina on screen (UC-PRL-050)', () => {
     expect(batchYears(2026)).toEqual([2026, 2025, 2024, 2023]);
   });
 
-  it('calls a closed run the one that waits for its payment', () => {
-    expect([isWaiting('CERRADA'), isWaiting('PAGADA')]).toEqual([true, false]);
+  it('lists the lots by their two states and calls the unpaid one the batch that waits (RUN-1)', () => {
+    expect([...BATCH_STATUSES]).toEqual(['POR_PAGAR', 'PAGADO']);
+    expect([isWaiting('POR_PAGAR'), isWaiting('PAGADO')]).toEqual([true, false]);
+    expect([batchTone('POR_PAGAR'), batchTone('PAGADO')]).toEqual(['warning', 'success']);
   });
 
-  it('calls an approved advance a batch that waits, and an approved ordinary run one that does not', () => {
-    expect([isWaiting('APROBADA', 'ANTICIPO'), isWaiting('APROBADA', 'ORDINARIA'), isWaiting('PAGADA', 'ANTICIPO')]).toEqual([
-      true,
-      false,
-      false
-    ]);
+  it('opens the lot of a row that has one, and the run of a row built before the lots', () => {
+    expect(batchRoute({ lotId: 'l1', runId: 'r1' })).toEqual(['/nomina/lotes', 'l1']);
+    expect(batchRoute({ lotId: null, runId: 'r1' })).toEqual(['/nomina/planillas', 'r1']);
+    expect(batchNumber({ lotNumber: 'LOT-2026-11-Q2', number: 'NOM-1' })).toBe('LOT-2026-11-Q2');
+    expect(batchNumber({ lotNumber: null, number: 'NOM-1' })).toBe('NOM-1');
   });
 });

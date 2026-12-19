@@ -12,7 +12,7 @@ import { sideOf } from './runs-rules';
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; slips: PayslipsResponse };
 
 /**
- * "Boletas de pago" (UC-PRL-028; slice 20e): one pay slip per employee of a closed or paid run, to print and sign, with its
+ * "Boletas de pago" (UC-PRL-028; slice 20e): one pay slip per employee of a paid lot (`?lote=`) or of a run closed before the lots, to print and sign, with its
  * earnings, deductions, net and payment method (the number of the cheque once paid); `?empleado=` limits it to one labour file. Only
  * whoever may read payroll opens it; the employer's contributions and provisions are not shown to the employee.
  */
@@ -147,6 +147,8 @@ export class PayslipsPage {
   readonly id = input.required<string>();
   /** The labour file to print alone (`?empleado=`). */
   readonly empleado = input<string | undefined>();
+  /** The paid lot whose slips are printed (`?lote=`, RUN-1). */
+  readonly lote = input<string | undefined>();
 
   private readonly api = inject(PrlApi);
   private readonly router = inject(Router);
@@ -162,6 +164,7 @@ export class PayslipsPage {
     effect(() => {
       this.id();
       this.empleado();
+      this.lote();
       untracked(() => void this.reload());
     });
   }
@@ -170,7 +173,13 @@ export class PayslipsPage {
     this.load.set({ state: 'loading' });
     try {
       const employeeId = this.empleado();
-      const slips = await firstValueFrom(this.api.getPayrollPayslips({ path: { id: this.id() }, query: employeeId ? { employeeId } : {} }));
+      const lotId = this.lote();
+      const slips = await firstValueFrom(
+        this.api.getPayrollPayslips({
+          path: { id: this.id() },
+          query: { ...(employeeId ? { employeeId } : {}), ...(lotId ? { lotId } : {}) }
+        })
+      );
       this.load.set({ state: 'ready', slips });
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });

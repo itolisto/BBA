@@ -567,7 +567,10 @@
       "employees": "Empleados",
       "entry": "Partida contable",
       "entryPosted": "Partida {{number}} contabilizada, por rol de cuenta.",
-      "entryPreview": "Así se contabilizará al cerrarla, por rol de cuenta.",
+      "entryPreview": "Así se contabilizará, por rol de cuenta: cada lote contabiliza su parte al pagarse.",
+      "entryLots": "Cada lote se contabiliza al pagarse: la partida de nómina (NOM) y la de provisiones (PROV).",
+      "lots": "Lotes de pago",
+      "cases": "Casos retenidos",
       "noAccount": "sin cuenta nombrada",
       "employerCost": "Costo patronal",
       "provisions": "Provisiones",
@@ -717,9 +720,9 @@
         "bankFile": "Archivo del banco",
         "payslips": "Boletas",
         "voidPayment": "Anular pago",
+        "payLot": "Pagar",
         "review": "Revisar",
-        "return": "Devolver",
-        "close": "Cerrar y contabilizar"
+        "return": "Devolver"
       },
       "recompute": {
         "title": "Recalcular la planilla",
@@ -733,7 +736,7 @@
       },
       "approve": {
         "title": "Autorizar la planilla",
-        "message": "Se autoriza la planilla {{number}}. Aún no se contabiliza: la cierra contabilidad.",
+        "message": "Se autoriza la planilla {{number}}: se abre su primer lote de pago y los empleados retenidos pasan a contabilidad. La partida se contabiliza al pagar cada lote.",
         "confirm": "Autorizar"
       },
       "discard": {
@@ -743,7 +746,7 @@
       },
       "void": {
         "title": "Anular la planilla",
-        "message": "Se anula la planilla {{number}} y, si ya se cerró, se revierte su partida. Quien la preparó o la cerró no puede anularla.",
+        "message": "Se anula la planilla {{number}} y sus lotes sin pagar. No se anula con un lote pagado ni con casos retenidos abiertos. Quien la preparó no puede anularla.",
         "reason": "Motivo de la anulación",
         "confirm": "Anular"
       },
@@ -754,8 +757,9 @@
       "voidedToast": "Planilla anulada.",
       "payments": "Pagos de la planilla",
       "pay": {
-        "title": "Pagar planilla",
-        "intro": "Se paga la planilla {{number}} por su neto de {{net}} desde una cuenta bancaria, en una sola partida. Quien la preparó, revisó, autorizó o cerró no puede pagarla.",
+        "title": "Pagar",
+        "intro": "Se paga {{number}} por {{net}} desde una cuenta bancaria. Quien preparó, revisó o autorizó la planilla, intervino en ella o resolvió uno de sus casos retenidos no puede pagarla.",
+        "lot": "Lote",
         "bank": "Cuenta bancaria",
         "date": "Fecha del pago",
         "confirm": "Pagar",
@@ -776,12 +780,13 @@
       },
       "voidPayment": {
         "title": "Anular el pago",
-        "message": "Se anula el pago de la planilla {{number}} y se revierte su partida; la planilla vuelve a cerrada. Quien registró el pago no puede anularlo.",
+        "message": "Se anula el pago de la planilla {{number}} y se revierte su partida; la planilla vuelve a pagarse. Quien registró el pago no puede anularlo.",
+        "messageLot": "Se anula el pago del lote {{number}} y se revierten sus dos partidas (nómina y provisiones); el lote vuelve a por pagar. Quien registró el pago no puede anularlo.",
         "messageAdvance": "Se anula el pago del anticipo {{number}} y se revierte su partida; el anticipo vuelve a autorizado. No se anula mientras la liquidación del mes lo descuente. Quien registró el pago no puede anularlo.",
         "reason": "Motivo de la anulación",
         "confirm": "Anular pago"
       },
-      "paidToast": "Planilla pagada.",
+      "paidToast": "Pago registrado.",
       "paymentVoidedToast": "Pago anulado.",
       "aguinaldoPart": {
         "FULL": "Completo",
@@ -789,7 +794,7 @@
         "SECOND_HALF": "Segunda mitad (enero)"
       },
       "reviewedBy": "Revisó",
-      "closedBy": "Cerró",
+      "closedBy": "Cerró (antes de los lotes)",
       "returnReason": "Motivo de la devolución",
       "returned": "Planilla devuelta a borrador: {{reason}}",
       "review": {
@@ -803,14 +808,7 @@
         "reason": "Motivo de la devolución",
         "confirm": "Devolver"
       },
-      "close": {
-        "title": "Cerrar y contabilizar la planilla",
-        "message": "Se cierra la planilla {{number}}. Quien la preparó o la autorizó no puede cerrarla.",
-        "warning": "Al cerrar se contabiliza la partida de la planilla y se aplican los descuentos de tienda.",
-        "confirm": "Cerrar y contabilizar"
-      },
       "reviewed": "Planilla revisada.",
-      "closed": "Planilla cerrada y contabilizada.",
       "returnedToast": "Planilla devuelta a borrador.",
       "pairNone": "Sin centro de costo ni línea de negocio",
       "advanceNetted": "Esta liquidación descuenta el anticipo quincenal del mes ya pagado.",
@@ -832,17 +830,23 @@
     },
     "batches": {
       "title": "Lotes de nómina",
-      "subtitle": "Las planillas cerradas que esperan su pago y las ya pagadas, con su división entre transferencia y cheques.",
+      "subtitle": "Los lotes de pago que esperan su pago y los ya pagados, con su división entre transferencia y cheques.",
       "loading": "Cargando lotes…",
       "emptyTitle": "Sin lotes de nómina",
-      "emptyBody": "Aparecen cuando contabilidad cierra una planilla.",
+      "emptyBody": "Aparecen cuando se autoriza una planilla.",
       "emptyFilteredTitle": "Ningún lote coincide",
       "emptyFilteredBody": "Pruebe con otro estado, tipo o año.",
       "pay": "Pagar",
       "filters": {
         "year": "Año"
       },
+      "status": {
+        "POR_PAGAR": "Por pagar",
+        "PAGADO": "Pagado"
+      },
       "columns": {
+        "provision": "Partida de provisiones",
+        "cases": "Casos liberados",
         "net": "Líquido",
         "transfer": "Transferencia",
         "cheques": "Cheques",
@@ -861,12 +865,12 @@
       "subtitle": "Las planillas, los cambios de pago y los documentos que esperan su acción, según los permisos de su perfil.",
       "loading": "Cargando autorizaciones…",
       "noStepsTitle": "Sin pasos de nómina asignados",
-      "noStepsBody": "Su perfil no revisa, autoriza, cierra ni paga planillas, ni aprueba cambios de pago.",
+      "noStepsBody": "Su perfil no revisa, autoriza ni paga planillas, ni decide casos retenidos ni cambios de pago.",
       "trays": {
         "review": "Por revisar",
         "approve": "Por autorizar",
-        "close": "Por cerrar y contabilizar",
         "pay": "Por pagar",
+        "cases": "Casos retenidos",
         "changes": "Cambios de pago por aprobar",
         "documents": "Documentos por aprobar",
         "openings": "Saldos de apertura de prestaciones por aprobar",
@@ -875,7 +879,6 @@
       "empty": {
         "review": "No hay planillas por revisar.",
         "approve": "No hay planillas por autorizar.",
-        "close": "No hay planillas por cerrar.",
         "pay": "No hay planillas por pagar.",
         "changes": "No hay cambios de pago por aprobar.",
         "documents": "No hay documentos por aprobar.",
@@ -1280,6 +1283,116 @@
         "applicationRejected": "Aplicación rechazada.",
         "paid": "Aplicación pagada.",
         "voided": "Pago anulado."
+      }
+    },
+    "lots": {
+      "title": "Lote de pago",
+      "loading": "Cargando el lote…",
+      "summary": "Lote",
+      "payment": "Pago",
+      "unpaid": "El lote aún no se paga.",
+      "run": "Planilla",
+      "kind": "Tipo",
+      "bank": "Cuenta bancaria",
+      "amount": "Monto",
+      "employees": "Empleados",
+      "paymentDate": "Fecha del pago",
+      "reference": "Referencia de la transferencia",
+      "entryNom": "Partida de nómina (NOM)",
+      "entryProvision": "Partida de provisiones (PROV)",
+      "openRun": "Abrir la planilla {{number}}",
+      "lines": "Empleados del lote",
+      "fromCase": "Caso liberado",
+      "columns": {
+        "bank": "Banco",
+        "account": "Cuenta (enmascarada)"
+      },
+      "status": {
+        "POR_PAGAR": "Por pagar",
+        "PAGADO": "Pagado",
+        "ANULADO": "Anulado"
+      },
+      "period": {
+        "Q1": "Primera quincena",
+        "Q2": "Segunda quincena",
+        "MES": "Mes"
+      },
+      "accountType": {
+        "MONETARIA": "Monetaria",
+        "AHORRO": "Ahorro"
+      }
+    },
+    "cases": {
+      "title": "Casos retenidos",
+      "subtitle": "Los empleados que Gerencia retuvo de una planilla: el contador responde y Gerencia libera o devuelve el caso.",
+      "loading": "Cargando casos…",
+      "emptyTitle": "Sin casos retenidos",
+      "emptyBody": "No hay casos retenidos que mostrar.",
+      "held": "Retenido",
+      "heldNote": "Motivo de la retención: {{note}}",
+      "askedNote": "Gerencia pregunta: {{note}}",
+      "noteHint": "De 3 a 400 caracteres; no basta con un \"no\".",
+      "conflict": "El caso cambió: se usará la versión actual. Revise y vuelva a intentarlo.",
+      "stage": {
+        "MARCADA": "Marcado",
+        "CONTABILIDAD": "En contabilidad",
+        "GERENCIA": "En Gerencia",
+        "RESUELTA": "Resuelto"
+      },
+      "outcome": {
+        "CONFIRMAR": "Confirmar el pago",
+        "RETIRAR_ALTA": "Retirar el alta",
+        "RETIRAR_BAJA": "Retirar la baja",
+        "SUELDO_ANTERIOR": "Pagar con el sueldo anterior"
+      },
+      "columns": {
+        "stage": "Etapa",
+        "note": "Nota",
+        "outcome": "Resultado",
+        "net": "Líquido"
+      },
+      "actions": {
+        "answer": "Responder",
+        "release": "Liberar",
+        "ask": "Devolver al contador",
+        "remove": "Quitar la retención"
+      },
+      "mark": {
+        "action": "Retener a esta persona",
+        "title": "Retener a esta persona",
+        "message": "{{code}} se deja fuera del lote de la planilla {{number}} y pasa a contabilidad al autorizarla. Puede quitar la retención antes de autorizar.",
+        "note": "Motivo de la retención",
+        "confirm": "Retener"
+      },
+      "remove": {
+        "title": "Quitar la retención",
+        "message": "{{code}} vuelve a pagarse con el lote de la planilla.",
+        "confirm": "Quitar"
+      },
+      "answer": {
+        "title": "Responder el caso",
+        "intro": "Caso de {{code}} en la planilla {{run}}.",
+        "outcome": "Resultado",
+        "note": "Nota de la respuesta",
+        "confirm": "Responder"
+      },
+      "release": {
+        "title": "Liberar el caso",
+        "message": "Se aplica la respuesta del contador y {{code}} se paga en un lote complementario de la planilla {{run}}.",
+        "confirm": "Liberar"
+      },
+      "ask": {
+        "title": "Devolver al contador",
+        "message": "El caso de {{code}} vuelve a contabilidad con su pregunta; la respuesta anterior queda en la auditoría.",
+        "note": "Pregunta para el contador",
+        "confirm": "Devolver"
+      },
+      "done": {
+        "marked": "Empleado retenido.",
+        "removed": "Retención quitada.",
+        "answered": "Caso respondido.",
+        "released": "Caso liberado.",
+        "asked": "Caso devuelto al contador."
       }
     },
     "requests": {

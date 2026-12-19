@@ -27,11 +27,11 @@ import { confirmDialog } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 
-// Slice 20d, revised by T-PRL P1: the payroll run (UC-PRL-017..029, UC-PRL-048, UC-PRL-049; BR-PRL-030..033, BR-PRL-040). Each spec
+// Slice 20d, revised by T-PRL P1 and RUN-1: the payroll run (UC-PRL-017..029, UC-PRL-048; BR-PRL-030..033, BR-PRL-040, BR-PRL-051). Each spec
 // opens a monthly period of its own month (a month no other spec or seed uses), validates it as the operations head over the API,
-// and puts back what can be put back: a draft is discarded, a closed or paid run is voided by a person who is neither its closer nor
-// its preparer, its employee's file is terminated. The run's people are different users (RRHH prepares, OPE_JEF validates the
-// period's novedades, CONTADOR reviews and closes, FIN_GER authorizes and voids, TESORERIA pays).
+// and puts back what can be put back: a draft is discarded, an approved run and the payments of its lots are voided by a person who is
+// not their preparer or recorder, its employee's file is terminated. The run's people are different users (RRHH prepares, OPE_JEF
+// validates the period's novedades, CONTADOR reviews, FIN_GER authorizes and voids, TESORERIA pays). Nothing is closed (V338:Q5).
 
 interface PeriodJson {
   id: string;
@@ -306,9 +306,9 @@ test.describe('UC-PRL-021 Submit a run (T-PRL P3)', () => {
 });
 
 // One run through its whole flow, with a person for each step: RRHH sends it, the accountant reviews it, the finance manager
-// authorizes it, the accountant closes it (the entry PL) and treasury pays it, a transfer for one employee and a cheque for the
+// authorizes it, which opens its first lot, and treasury pays the lot (the entries NOM and PROV), a transfer for one employee and a cheque for the
 // demo's assistant (switched to cheque for the spec). The state is shared by the tests of the block, which run one after the other.
-test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-049, UC-PRL-026 The run through review, authorization, close and payment', () => {
+test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review, authorization and the payment of its lot', () => {
   const people = {} as { hr: Page; operations: Page; contador: Page; finance: Page; treasury: Page };
   let employeeId = '';
   let fileId = '';
@@ -316,6 +316,7 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-049, UC-PRL-026 The run thr
   let assistantMethod: 'TRANSFERENCIA' | 'CHEQUE' = 'TRANSFERENCIA';
   let runId = '';
   let runNumber = '';
+  let lotNumber = '';
   const chequeNumber = String(Date.now());
   const transferReference = `TR-${Date.now()}`;
 
@@ -371,39 +372,31 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-049, UC-PRL-026 The run thr
     await expect(contador.getByTestId('approve-run')).toHaveCount(0);
     await expect(contador.getByTestId('return-run')).toHaveCount(0);
 
-    // "Autorizar" appears for the finance manager, who does not close.
+    // "Autorizar" appears for the finance manager.
     await finance.goto(`/nomina/planillas/${runId}`);
     await expect(finance.getByTestId('run-status')).toContainText('Validada');
     await expect(finance.getByTestId('return-run')).toBeVisible();
     await finance.getByTestId('approve-run').click();
     await confirmDialog(finance, 'Autorizar');
     await expect(finance.getByTestId('run-status')).toContainText('Autorizada');
+    // Nothing is closed: the approval opens the run's first lot, waiting for its payment (BR-PRL-051).
     await expect(finance.getByTestId('close-run')).toHaveCount(0);
+    const lots = finance.getByTestId('run-lot');
+    await expect(lots).toHaveCount(1);
+    await expect(lots.first()).toHaveAttribute('data-status', 'POR_PAGAR');
+    lotNumber = (await lots.first().getByTestId('lot-link').textContent())?.trim() ?? '';
+    expect(lotNumber).toMatch(/^LOT-2026-05-MES/);
     // Nothing is posted yet: the entry is a preview (BR-PRL-031).
     await expect(finance.getByTestId('run-entry')).toBeVisible();
     await expect(finance.getByTestId('run-approval')).not.toContainText('PL-');
   });
 
-  test('TC-PRL-049-09 the accountant closes the authorized run, which gets its entry', async () => {
-    const { contador } = people;
-    await contador.goto('/nomina/autorizaciones');
-    const row = contador.getByTestId('tray-close').locator(`tr[data-number="${runNumber}"]`);
-    await expect(row).toBeVisible();
-    await row.getByTestId('approval-link').click();
-    await contador.getByTestId('close-run').click();
-    await confirmDialog(contador, 'Cerrar y contabilizar');
-    await expect(contador.getByTestId('run-status')).toContainText('Cerrada');
-    await expect(contador.getByTestId('run-approval')).toContainText('PL-');
-    await expect(contador.getByTestId('close-run')).toHaveCount(0);
-    await expect(contador.getByTestId('void-run')).toHaveCount(0);
-  });
-
-  test('TC-PRL-026-08 TC-PRL-026-05 TC-PRL-050-07 treasury pays the closed run: a transfer and a cheque', async () => {
+  test('TC-PRL-026-08 TC-PRL-026-05 TC-PRL-026-24 TC-PRL-050-07 treasury pays the lot: a transfer and a cheque', async () => {
     const { treasury, hr } = people;
-    // "Lotes de nómina" lists the closed run with its split: one employee by transfer, one by cheque.
+    // "Lotes de nómina" lists the lot with its split: one employee by transfer, one by cheque.
     await treasury.goto('/nomina/lotes');
-    const batch = treasury.getByTestId('batches').locator(`tr[data-number="${runNumber}"]`);
-    await expect(batch).toHaveAttribute('data-status', 'CERRADA');
+    const batch = treasury.getByTestId('batches').locator(`tr[data-number="${lotNumber}"]`);
+    await expect(batch).toHaveAttribute('data-status', 'POR_PAGAR');
     // The run holds every active employee: the count of transfers is read from the run, the cheque is the assistant's alone.
     const before = await readRun(treasury, runId);
     const transfers = before.employees.filter((e) => e.paymentMethod === 'TRANSFERENCIA' && e.net > 0).length;
@@ -412,10 +405,10 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-049, UC-PRL-026 The run thr
     await expect(batch.getByTestId('batch-cheques')).toContainText('(1)');
     await batch.getByTestId('batch-pay').click();
     await expect(treasury).toHaveURL(new RegExp(`/nomina/planillas/${runId}$`));
-    await expect(treasury.getByTestId('run-status')).toContainText('Cerrada');
-    await expect(treasury.getByTestId('bank-file')).toHaveCount(0);
+    await expect(treasury.getByTestId('run-status')).toContainText('Autorizada');
+    await expect(treasury.getByTestId('lot-bank-file')).toHaveCount(0);
 
-    await treasury.getByTestId('pay-run').click();
+    await treasury.getByTestId('pay-lot').click();
     const dialog = treasury.getByRole('dialog');
     await expect(dialog.getByTestId('pay-split')).toContainText(`${transfers} empleado(s) por transferencia`);
     await expect(dialog.getByTestId('pay-cheque')).toHaveCount(1);
@@ -425,38 +418,44 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-049, UC-PRL-026 The run thr
     await dialog.getByTestId('pay-reference').locator('input').fill(transferReference);
     await dialog.getByTestId('pay-cheque').locator('input').fill(chequeNumber);
 
-    // The employee's method changes while the dialog is open: the cheques no longer match what the run needs (UC-PRL-026 E6).
+    // The employee's method changes while the dialog is open: it no longer matches what the run's submission recorded, so the lot is not
+    // paid (UC-PRL-026, `PRL_RECIPIENT_CHANGED`: the recipients are the snapshot of the send).
     await setPaymentMethod(hr, assistantFileId, 'TRANSFERENCIA');
     await dialog.getByTestId('save-pay').click();
-    await expect(dialog.getByTestId('pay-run-error')).toContainText('Los cheques no corresponden');
+    await expect(dialog.getByTestId('pay-run-error')).toContainText('cambió desde que se envió la planilla');
     await setPaymentMethod(hr, assistantFileId, 'CHEQUE');
     await dialog.getByTestId('save-pay').click();
     await expect(treasury.getByRole('dialog')).toHaveCount(0);
 
+    // The only lot is paid, so the run is paid (RUN-1).
     await expect(treasury.getByTestId('run-status')).toContainText('Pagada');
+    await expect(treasury.getByTestId('run-lot').first()).toHaveAttribute('data-status', 'PAGADO');
+    await expect(treasury.getByTestId('run-payment-lot')).toHaveText(lotNumber);
     await expect(treasury.getByTestId('run-payment-split')).toContainText(transferReference);
     await expect(treasury.getByTestId('run-payment-cheque')).toContainText(chequeNumber);
     await expect(treasury.locator('tr[data-code="A-0001"] [data-testid="run-employee-method"]')).toContainText(chequeNumber);
     expect((await readRun(treasury, runId)).status).toBe('PAGADA');
 
     // The bank's file holds the transfer employee only (UC-PRL-027): the cheque employee is not in it.
-    const [download] = await Promise.all([treasury.waitForEvent('download'), treasury.getByTestId('bank-file').click()]);
+    const [download] = await Promise.all([treasury.waitForEvent('download'), treasury.getByTestId('lot-bank-file').click()]);
     const file = await readStream(await download.createReadStream());
     expect(file).not.toContain('A-0001');
     expect(file.trim().split('\n')).toHaveLength(transfers + 1);
 
-    // The batch is now a paid one, with its bank, reference and the payment's entry.
-    await treasury.goto('/nomina/lotes?estado=PAGADA');
-    const paid = treasury.getByTestId('batches').locator(`tr[data-number="${runNumber}"]`);
-    await expect(paid).toHaveAttribute('data-status', 'PAGADA');
+    // The batch is now a paid one, with its bank, reference and the payment's two entries (NOM and PROV).
+    await treasury.goto('/nomina/lotes?estado=PAGADO');
+    const paid = treasury.getByTestId('batches').locator(`tr[data-number="${lotNumber}"]`);
+    await expect(paid).toHaveAttribute('data-status', 'PAGADO');
     await expect(paid).toContainText(transferReference);
-    await expect(paid.getByTestId('batch-entry')).toContainText('EG-');
+    await expect(paid.getByTestId('batch-entry')).toContainText('PL-');
+    await expect(paid.getByTestId('batch-provision')).toContainText('PL-');
     await expect(paid.getByTestId('batch-pay')).toHaveCount(0);
   });
 
   test('TC-PRL-028-04 the pay slip shows the method and, for a cheque, its number', async () => {
     const { finance } = people;
-    await finance.goto(`/nomina/planillas/${runId}/boletas`);
+    const lot = (await readRun(finance, runId)).lots[0];
+    await finance.goto(`/nomina/planillas/${runId}/boletas?lote=${lot.id}`);
     const cheque = finance.locator('article[data-code="A-0001"]');
     await expect(cheque.getByTestId('payslip-method')).toContainText('Cheque');
     await expect(cheque.getByTestId('payslip-method')).toContainText(chequeNumber);
@@ -476,7 +475,7 @@ test.describe.serial('UC-PRL-017, UC-PRL-026, UC-PRL-029, UC-PRL-050 The fortnig
   let fileId = '';
   let fileCode = '';
   let advanceId = '';
-  let advanceNumber = '';
+  let advanceLot = '';
   let settlementId = '';
 
   /** "Preparar planilla" for the month's settlement of the files advanced in its first fortnight. */
@@ -528,7 +527,6 @@ test.describe.serial('UC-PRL-017, UC-PRL-026, UC-PRL-029, UC-PRL-050 The fortnig
     await dialog.getByTestId('save-run').click();
     await expect(hr).toHaveURL(/\/nomina\/planillas\/[0-9a-f-]{36}$/);
     advanceId = hr.url().split('/').pop()!;
-    advanceNumber = (await hr.getByRole('heading', { level: 1 }).first().textContent())?.trim() ?? '';
     await expect(hr.getByTestId('run-status')).toContainText('Borrador');
     await expect(hr.getByTestId('run-is-advance')).toBeVisible();
     // No entry of its own, and nobody validated novedades for it.
@@ -544,10 +542,12 @@ test.describe.serial('UC-PRL-017, UC-PRL-026, UC-PRL-029, UC-PRL-050 The fortnig
     run = await runStep(hr, run, 'submit');
     run = await runStep(contador, run, 'review');
     await runStep(finance, run, 'approve');
-    // An approved advance is never closed (UC-PRL-049): the accountant finds no "Cerrar".
+    // An approved advance opens its lot at the approval (RUN-1); nothing is closed.
     await contador.goto(`/nomina/planillas/${advanceId}`);
     await expect(contador.getByTestId('run-status')).toContainText('Autorizada');
     await expect(contador.getByTestId('close-run')).toHaveCount(0);
+    await expect(contador.getByTestId('run-lot')).toHaveCount(1);
+    advanceLot = (await readRun(contador, advanceId)).lots[0].number;
   });
 
   test('TC-PRL-017-19 the settlement waits until the advance is paid', async () => {
@@ -560,14 +560,14 @@ test.describe.serial('UC-PRL-017, UC-PRL-026, UC-PRL-029, UC-PRL-050 The fortnig
   test('TC-PRL-026-12 TC-PRL-050-10 treasury pays the approved advance from the batches list: one transfer, no cheque', async () => {
     const { treasury } = people;
     await treasury.goto('/nomina/lotes');
-    const batch = treasury.getByTestId('batches').locator(`tr[data-number="${advanceNumber}"]`);
-    await expect(batch).toHaveAttribute('data-status', 'APROBADA');
+    const batch = treasury.getByTestId('batches').locator(`tr[data-number="${advanceLot}"]`);
+    await expect(batch).toHaveAttribute('data-status', 'POR_PAGAR');
     await expect(batch).toContainText('Anticipo quincenal');
     await expect(batch.getByTestId('batch-cheques')).toContainText('(0)');
     await batch.getByTestId('batch-pay').click();
     await expect(treasury).toHaveURL(new RegExp(`/nomina/planillas/${advanceId}$`));
     await expect(treasury.getByTestId('run-status')).toContainText('Autorizada');
-    await treasury.getByTestId('pay-run').click();
+    await treasury.getByTestId('pay-lot').click();
     const dialog = treasury.getByRole('dialog');
     await expect(dialog.getByTestId('pay-advance-note')).toBeVisible();
     await expect(dialog.getByTestId('pay-cheque')).toHaveCount(0);
@@ -577,12 +577,12 @@ test.describe.serial('UC-PRL-017, UC-PRL-026, UC-PRL-029, UC-PRL-050 The fortnig
     await dialog.getByTestId('save-pay').click();
     await expect(treasury.getByRole('dialog')).toHaveCount(0);
     await expect(treasury.getByTestId('run-status')).toContainText('Pagada');
-    await expect(treasury.getByTestId('payslips')).toHaveCount(0);
+    await expect(treasury.getByTestId('lot-payslips')).toHaveCount(0);
     expect((await readRun(treasury, advanceId)).status).toBe('PAGADA');
 
-    await treasury.goto('/nomina/lotes?estado=PAGADA');
-    const paid = treasury.getByTestId('batches').locator(`tr[data-number="${advanceNumber}"]`);
-    await expect(paid).toHaveAttribute('data-status', 'PAGADA');
+    await treasury.goto('/nomina/lotes?estado=PAGADO');
+    const paid = treasury.getByTestId('batches').locator(`tr[data-number="${advanceLot}"]`);
+    await expect(paid).toHaveAttribute('data-status', 'PAGADO');
     await expect(paid.getByTestId('batch-entry')).toContainText('EG-');
   });
 
@@ -626,7 +626,7 @@ test.describe.serial('UC-PRL-017, UC-PRL-026, UC-PRL-029, UC-PRL-050 The fortnig
     const { finance } = people;
     await finance.goto(`/nomina/planillas/${advanceId}`);
     await expect(finance.getByTestId('run-status')).toContainText('Pagada');
-    await finance.getByTestId('void-payment').click();
+    await finance.getByTestId('void-lot-payment').click();
     const dialog = finance.getByRole('dialog');
     await dialog.getByRole('textbox').fill('Prueba e2e');
     await dialog.getByRole('button', { name: 'Anular pago', exact: true }).click();

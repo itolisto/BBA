@@ -5,6 +5,8 @@ import { AttendancePage } from './attendance/attendance-page';
 import { PayrollChangesPage } from './changes/changes-page';
 import { SalaryBookPage } from './benefits/salary-book/salary-book-page';
 import { PayrollBatchesPage } from './batches/batches-page';
+import { PayrollCasesPage } from './cases/cases-page';
+import { PayrollLotPage } from './lots/lot-page';
 import { ContributionsPage } from './contributions/contributions-page';
 import { FilePage } from './files/file-page';
 import { PayrollReportsPage } from './reports/reports-page';
@@ -16,7 +18,7 @@ import { RulesPage } from './rules/rules-page';
 
 const canRead = [requirePermission('payroll.read')];
 // A run's page opens for who reads payroll and for who takes a step of its flow (the API's own rule, UC-PRL-019): treasury pays without reading salaries.
-const canOpenRun = [requireAnyPermission('payroll.read', 'payroll.review', 'payroll.approve', 'payroll.close', 'payroll.pay')];
+const canOpenRun = [requireAnyPermission('payroll.read', 'payroll.review', 'payroll.approve', 'payroll.pay')];
 
 // Slice 20a: "Expedientes" (UC-PRL-003..009) and "Reglas Guatemala" (UC-PRL-001, UC-PRL-002, UC-PRL-041); slice 20c: "Asistencia y
 // novedades" (UC-PRL-010..016, UC-PRL-047) for human resources or the operations head; slice 20d: "Planillas" (UC-PRL-017..025); slice 20e: the payment, the bank file and "Boletas" (UC-PRL-026..029).
@@ -35,12 +37,14 @@ export const PAYROLL_ROUTES: Routes = [
   { path: 'planillas', component: PayrollRunsPage, canActivate: canRead },
   { path: 'planillas/:id', component: PayrollRunPage, canActivate: canOpenRun },
   { path: 'planillas/:id/boletas', component: PayslipsPage, canActivate: canRead },
-  // T-PRL P1: "Autorizaciones" (the runs waiting for the person, UC-PRL-048, UC-PRL-022, UC-PRL-049, UC-PRL-026) and "Lotes de nómina" (UC-PRL-050).
+  // T-PRL P1: "Autorizaciones" (the runs waiting for the person, UC-PRL-048, UC-PRL-022, UC-PRL-026) and "Lotes de nómina" (UC-PRL-050); RUN-1: a lot (UC-PRL-074) and "Casos retenidos" (UC-PRL-080).
   {
     path: 'autorizaciones',
     component: PayrollApprovalsPage,
-    canActivate: [requireAnyPermission('payroll.read', 'payroll.review', 'payroll.approve', 'payroll.close', 'payroll_change.approve')]
+    canActivate: [requireAnyPermission('payroll.read', 'payroll.review', 'payroll.approve', 'payroll_change.approve')]
   },
   { path: 'lotes', component: PayrollBatchesPage, canActivate: [requireAnyPermission('payroll.pay', 'payroll.read')] },
+  { path: 'lotes/:id', component: PayrollLotPage, canActivate: [requireAnyPermission('payroll.pay', 'payroll.read')] },
+  { path: 'casos', component: PayrollCasesPage, canActivate: [requireAnyPermission('payroll.read', 'payroll.review', 'payroll.approve')] },
   { path: 'asistencia', component: AttendancePage, canActivate: [requireAnyPermission('payroll.attendance', 'payroll.validate')] }
 ];

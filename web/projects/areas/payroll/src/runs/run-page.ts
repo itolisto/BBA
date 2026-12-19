@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import type { PayrollRunResponse, RunEmployeeResponse } from '@bba/api';
+import type { PayrollLotResponse, PayrollRunResponse, RunEmployeeResponse, RunLotResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { PrlApi } from '@bba/api/prl';
-import { type ApiError, FileDownload, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -27,17 +27,23 @@ import {
 import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { HeldCaseActions } from '../cases/case-actions';
+import { HeldCasesPanel } from '../cases/cases-panel';
 import { employeesText } from '../changes/changes-rules';
 import { PayRunDialog } from './pay-dialog';
 import {
+  LOT_STATUS_TONE,
+  type LotStatus,
   RUN_STATUS_TONE,
   type RunStatus,
+  canHold,
   groupByPair,
   hasTransfer,
   isAdvance,
-  isClosable,
   isDraft,
+  isPaidLot,
   isPayable,
+  isPayableLot,
   isVoidable,
   payMethods,
   quantityUnit,
@@ -49,13 +55,13 @@ import {
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; run: PayrollRunResponse };
 
 /**
- * A payroll run (UC-PRL-019..029, UC-PRL-048, UC-PRL-049; slices 20d and T-PRL P1): its totals, flags (a stale draft, the legal
- * parameters still pending review), the four people of its flow, the employees with their concepts and payment method, the payments and
- * the entry PL it posts or posted. The preparer recomputes, sends or discards a draft (`payroll.prepare`); the accountant reviews it
- * (`payroll.review`), another person authorizes it (`payroll.approve`), the accountant closes it, which posts its entry
- * (`payroll.close`), and treasury pays it (`payroll.pay`); the reviewer or the approver returns it to its draft with a reason; a closed
- * or approved, unpaid run is voided (`payroll.void`). The buttons follow the status and the codes; the API remains the control
- * (BR-PRL-030, BR-PRL-040).
+ * A payroll run (UC-PRL-019..029, UC-PRL-048, UC-PRL-075..079; slices 20d, T-PRL P1 and RUN-1): its totals, flags (a stale draft, the legal
+ * parameters still pending review), the people of its flow, the employees with their concepts and payment method, its payment lots, the
+ * held cases, the payments and the entry preview. The preparer recomputes, sends or discards a draft (`payroll.prepare`); the accountant
+ * reviews it (`payroll.review`); another person authorizes it (`payroll.approve`), which opens its first lot, and may hold an employee out
+ * of it with a note before (UC-PRL-075); treasury pays each lot (`payroll.pay`), which posts the lot's NOM and PROV entries; the reviewer
+ * or the approver returns it to its draft with a reason; an approved run is voided while no lot is paid (`payroll.void`). Nothing is
+ * closed (V338:Q5). The buttons follow the status and the codes; the API remains the control (BR-PRL-030, BR-PRL-040).
  */
 @Component({
   selector: 'bba-payroll-run-page',
@@ -70,6 +76,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     SpinnerComponent,
     ErrorStateComponent,
     StatusTagComponent,
+    HeldCasesPanel,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -186,15 +193,6 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 (clicked)="giveBack(r)"
               />
             }
-            @if (isClosable(r) && session.can('payroll.close')) {
-              <bba-button
-                variant="filled"
-                icon="lock"
-                data-testid="close-run"
-                [label]="'payroll.runs.actions.close' | translate"
-                (clicked)="close(r)"
-              />
-            }
             @if (isPayable(r) && session.can('payroll.pay')) {
               <bba-button
                 variant="filled"
@@ -204,7 +202,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 (clicked)="pay(r)"
               />
             }
-            @if (r.status === 'PAGADA' && session.can('payroll.pay') && transfers(r)) {
+            @if (r.status === 'PAGADA' && r.lots.length === 0 && session.can('payroll.pay') && transfers(r)) {
               <bba-button
                 variant="outlined"
                 icon="download"
@@ -214,7 +212,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 (clicked)="bankFile(r)"
               />
             }
-            @if ((r.status === 'CERRADA' || (r.status === 'PAGADA' && !isAdvance(r.kind))) && session.can('payroll.read')) {
+            @if (
+              r.lots.length === 0 &&
+              (r.status === 'CERRADA' || (r.status === 'PAGADA' && !isAdvance(r.kind))) &&
+              session.can('payroll.read')
+            ) {
               <bba-button
                 variant="outlined"
                 icon="receipt_long"
@@ -223,7 +225,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 (clicked)="payslips(r)"
               />
             }
-            @if (r.status === 'PAGADA' && session.can('payroll.void')) {
+            @if (r.status === 'PAGADA' && r.lots.length === 0 && session.can('payroll.void')) {
               <bba-button
                 variant="outlined"
                 tone="warn"
@@ -253,6 +255,90 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <bba-key-value data-testid="run-approval" [items]="approval()" />
             </bba-card>
           </div>
+
+          @if (r.lots.length > 0) {
+            <section class="section" data-testid="run-lots-section">
+              <h2 class="heading">{{ 'payroll.runs.lots' | translate }}</h2>
+              <bba-table data-testid="run-lots" [label]="'payroll.runs.lots' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'payroll.runs.columns.number' | translate }}</th>
+                    <th scope="col">{{ 'payroll.runs.columns.status' | translate }}</th>
+                    <th scope="col" class="num hide-sm">{{ 'payroll.runs.columns.employees' | translate }}</th>
+                    <th scope="col" class="num">{{ 'payroll.runs.columns.net' | translate }}</th>
+                    <th scope="col">{{ 'payroll.approvals.columns.actions' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (lot of r.lots; track lot.id) {
+                    <tr data-testid="run-lot" [attr.data-number]="lot.number" [attr.data-status]="lot.status">
+                      <td class="cell-nowrap">
+                        <a class="mono" data-testid="lot-link" [routerLink]="['/nomina/lotes', lot.id]">{{ lot.number }}</a>
+                      </td>
+                      <td>
+                        <bba-status-tag [tone]="lotTone(lot.status)" [label]="'payroll.lots.status.' + lot.status | translate" />
+                      </td>
+                      <td class="num hide-sm">{{ lot.employeeCount }}</td>
+                      <td class="num">{{ money(lot.amount) }}</td>
+                      <td>
+                        <div class="lot-actions">
+                          @if (payable(lot) && session.can('payroll.pay')) {
+                            <bba-button
+                              size="sm"
+                              variant="filled"
+                              icon="payments"
+                              data-testid="pay-lot"
+                              [label]="'payroll.runs.actions.payLot' | translate"
+                              (clicked)="payLot(r, lot)"
+                            />
+                          }
+                          @if (paid(lot) && session.can('payroll.pay')) {
+                            <bba-button
+                              size="sm"
+                              variant="outlined"
+                              icon="download"
+                              data-testid="lot-bank-file"
+                              [loading]="downloading()"
+                              [label]="'payroll.runs.actions.bankFile' | translate"
+                              (clicked)="lotBankFile(r, lot)"
+                            />
+                          }
+                          @if (paid(lot) && !isAdvance(r.kind) && session.can('payroll.read')) {
+                            <bba-button
+                              size="sm"
+                              variant="outlined"
+                              icon="receipt_long"
+                              data-testid="lot-payslips"
+                              [label]="'payroll.runs.actions.payslips' | translate"
+                              (clicked)="lotPayslips(r, lot)"
+                            />
+                          }
+                          @if (paid(lot) && session.can('payroll.void')) {
+                            <bba-button
+                              size="sm"
+                              variant="outlined"
+                              tone="warn"
+                              icon="undo"
+                              data-testid="void-lot-payment"
+                              [label]="'payroll.runs.actions.voidPayment' | translate"
+                              (clicked)="voidLotPayment(r, lot)"
+                            />
+                          }
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </bba-table>
+            </section>
+          }
+
+          @if (r.heldCases.length > 0) {
+            <section class="section" data-testid="run-cases-section">
+              <h2 class="heading">{{ 'payroll.runs.cases' | translate }}</h2>
+              <bba-held-cases-panel [runId]="r.id" [compact]="true" (changed)="reload()" />
+            </section>
+          }
 
           <section class="section">
             <h2 class="heading">{{ 'payroll.runs.employees' | translate }}</h2>
@@ -294,6 +380,22 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       }
                     </td>
                     <td class="cell-nowrap">
+                      @if (heldStage(r, employee.employeeCode); as stage) {
+                        <bba-status-tag
+                          data-testid="employee-held"
+                          tone="warning"
+                          [label]="'payroll.cases.held' | translate"
+                          [attr.data-stage]="stage"
+                        />
+                      } @else if (holdable(r)) {
+                        <bba-button
+                          variant="text"
+                          icon="front_hand"
+                          data-testid="hold-employee"
+                          [label]="'payroll.cases.mark.action' | translate"
+                          (clicked)="hold(r, employee)"
+                        />
+                      }
                       <bba-button
                         variant="text"
                         icon="expand_more"
@@ -343,6 +445,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <thead>
                   <tr>
                     <th scope="col">{{ 'payroll.runs.pay.date' | translate }}</th>
+                    <th scope="col">{{ 'payroll.runs.pay.lot' | translate }}</th>
                     <th scope="col">{{ 'payroll.runs.pay.bank' | translate }}</th>
                     <th scope="col" class="num">{{ 'payroll.runs.columns.net' | translate }}</th>
                     <th scope="col">{{ 'payroll.runs.pay.split' | translate }}</th>
@@ -354,6 +457,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   @for (payment of r.payments; track payment.id) {
                     <tr data-testid="run-payment" [attr.data-status]="payment.status">
                       <td>{{ date(payment.paymentDate) }}</td>
+                      <td class="mono" data-testid="run-payment-lot">{{ payment.lotNumber ?? '—' }}</td>
                       <td>{{ payment.bankAccountName }}</td>
                       <td class="num">{{ money(payment.amount) }}</td>
                       <td data-testid="run-payment-split">
@@ -488,6 +592,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     .split {
       display: block;
     }
+    .lot-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
     .hide-sm {
       @include bp.down(sm) {
         display: none;
@@ -506,7 +615,7 @@ export class PayrollRunPage {
   private readonly dialog = inject(MatDialog);
   private readonly files = inject(FileDownload);
   private readonly dim = inject(DimApi);
-  private readonly closeKey = new IdempotencyKey();
+  private readonly heldCases = inject(HeldCaseActions);
   protected readonly session = inject(SessionStore);
   /** The names of the cost centres and business lines the preview's pairs show; empty when the person may not read them. */
   private readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
@@ -516,7 +625,6 @@ export class PayrollRunPage {
   private readonly opened = signal<ReadonlySet<string>>(new Set());
   protected readonly isDraft = isDraft;
   protected readonly isAdvance = isAdvance;
-  protected readonly isClosable = isClosable;
   protected readonly isPayable = isPayable;
 
   protected readonly run = computed(() => {
@@ -549,9 +657,10 @@ export class PayrollRunPage {
     if (r.validatedAt) items.push({ label: this.t('validatedBy'), value: `${r.validatedByName ?? '—'} · ${formatInstant(r.validatedAt)}` });
     items.push(
       { label: this.t('reviewedBy'), value: `${r.reviewedByName ?? '—'}${at(r.reviewedAt)}` },
-      { label: this.t('approvedBy'), value: `${r.approvedByName ?? '—'}${at(r.approvedAt)}` },
-      { label: this.t('closedBy'), value: `${r.closedByName ?? '—'}${at(r.closedAt)}` }
+      { label: this.t('approvedBy'), value: `${r.approvedByName ?? '—'}${at(r.approvedAt)}` }
     );
+    // Only a run closed before the lots (V338:Q5) has a closer.
+    if (r.closedAt) items.push({ label: this.t('closedBy'), value: `${r.closedByName ?? '—'}${at(r.closedAt)}` });
     if (r.approval) items.push({ label: this.t('round'), value: this.t(`roundStatus.${r.approval.status}`) });
     if (r.returnReason) items.push({ label: this.t('returnReason'), value: r.returnReason });
     if (r.entryNumber) items.push({ label: this.t('entryNumber'), value: r.entryNumber, mono: true });
@@ -649,7 +758,6 @@ export class PayrollRunPage {
   }
 
   private done(message: string): void {
-    this.closeKey.renew();
     this.toast.success(this.translate.instant(message));
     void this.reload();
   }
@@ -703,7 +811,7 @@ export class PayrollRunPage {
       });
   }
 
-  /** UC-PRL-022: the approval posts nothing; the accountant's close does. */
+  /** UC-PRL-022: the approval opens the run's first lot and sends the held marks to the accountant; payments post, not the approval. */
   protected approve(run: PayrollRunResponse): void {
     this.confirm
       .confirm({
@@ -740,27 +848,6 @@ export class PayrollRunPage {
       })
       .subscribe((done) => {
         if (done) this.done('payroll.runs.returnedToast');
-      });
-  }
-
-  /** UC-PRL-049: the close posts the entry PL; one `Idempotency-Key` for the intention. */
-  protected close(run: PayrollRunResponse): void {
-    this.confirm
-      .confirm({
-        title: 'payroll.runs.close.title',
-        message: 'payroll.runs.close.message',
-        params: { number: run.number },
-        warning: 'payroll.runs.close.warning',
-        confirmLabel: 'payroll.runs.close.confirm',
-        icon: 'lock',
-        action: () =>
-          this.api.closePayrollRun({
-            path: { id: run.id },
-            header: { ...this.headers(run), 'Idempotency-Key': this.closeKey.current() }
-          })
-      })
-      .subscribe((done) => {
-        if (done) this.done('payroll.runs.closed');
       });
   }
 
@@ -803,7 +890,91 @@ export class PayrollRunPage {
       });
   }
 
-  /** UC-PRL-026: one entry EG pays the run's net from a bank account: a transfer for some, a cheque for each of the others. */
+  protected lotTone(status: string) {
+    return LOT_STATUS_TONE[status as LotStatus];
+  }
+
+  protected payable(lot: RunLotResponse): boolean {
+    return isPayableLot(lot);
+  }
+
+  protected paid(lot: RunLotResponse): boolean {
+    return isPaidLot(lot);
+  }
+
+  /** The stage of the employee's live case, if any: its code is the run's `heldCases` key. */
+  protected heldStage(run: PayrollRunResponse, code: string): string | null {
+    return run.heldCases.find((held) => held.employeeCode === code)?.stage ?? null;
+  }
+
+  protected holdable(run: PayrollRunResponse): boolean {
+    return canHold(run, (code) => this.session.can(code));
+  }
+
+  /** UC-PRL-075: "Retener a esta persona", with Gerencia's note, while the run waits for its approval. */
+  protected async hold(run: PayrollRunResponse, employee: RunEmployeeResponse): Promise<void> {
+    if (await this.heldCases.mark(run, employee)) await this.reload();
+  }
+
+  /** UC-PRL-026 (RUN-1): the lot's payment posts its NOM and PROV entries; the dialog is given the lot with the recipients' snapshot. */
+  protected async payLot(run: PayrollRunResponse, lot: RunLotResponse): Promise<void> {
+    let detail: PayrollLotResponse;
+    try {
+      detail = await firstValueFrom(this.api.getPayrollLot({ path: { id: lot.id } }));
+    } catch (error) {
+      const failure = toApiError(error);
+      this.toast.error(errorKey(failure.code), failure.params);
+      return;
+    }
+    this.dialog
+      .open(PayRunDialog, { ...dialogSize('md'), data: { run, lot: detail } })
+      .afterClosed()
+      .subscribe((paid?: unknown) => {
+        if (paid) this.done('payroll.runs.paidToast');
+      });
+  }
+
+  /** UC-PRL-027: the bank's file of a paid lot, one row per employee. */
+  protected async lotBankFile(run: PayrollRunResponse, lot: RunLotResponse): Promise<void> {
+    this.downloading.set(true);
+    try {
+      await this.files.get(`/api/v1/payroll/runs/${run.id}/payment/bank-file`, { lotId: lot.id }, 'text/csv', `${lot.number}-banco.csv`);
+    } catch (error) {
+      const failure = toApiError(error);
+      this.toast.error(errorKey(failure.code), failure.params);
+    } finally {
+      this.downloading.set(false);
+    }
+  }
+
+  /** UC-PRL-028: the pay slips of a paid lot. */
+  protected lotPayslips(run: PayrollRunResponse, lot: RunLotResponse): void {
+    void this.router.navigate(['/nomina/planillas', run.id, 'boletas'], { queryParams: { lote: lot.id } });
+  }
+
+  /** UC-PRL-029: another person voids the lot's payment; both entries are reversed and the lot is payable again. */
+  protected voidLotPayment(run: PayrollRunResponse, lot: RunLotResponse): void {
+    this.confirm
+      .confirm({
+        title: 'payroll.runs.voidPayment.title',
+        message: 'payroll.runs.voidPayment.messageLot',
+        params: { number: lot.number },
+        tone: 'warn',
+        confirmLabel: 'payroll.runs.voidPayment.confirm',
+        icon: 'undo',
+        reason: { label: 'payroll.runs.voidPayment.reason', maxLength: 500, singleLine: true },
+        action: (reason) =>
+          this.api.voidPayrollPayment(
+            { path: { id: run.id }, query: { lotId: lot.id }, header: this.headers(run) },
+            { reason: reason.trim() }
+          )
+      })
+      .subscribe((done) => {
+        if (done) this.done('payroll.runs.paymentVoidedToast');
+      });
+  }
+
+  /** UC-PRL-026: a run built before the lots is paid whole: one entry EG from a bank account, a transfer for some and a cheque each for the others. */
   protected pay(run: PayrollRunResponse): void {
     this.dialog
       .open(PayRunDialog, { ...dialogSize('md'), data: { run } })

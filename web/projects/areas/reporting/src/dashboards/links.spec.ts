@@ -40,8 +40,8 @@ describe('pendingLink (UC-REP-004 "The lines")', () => {
     ['PAYROLL_RUN_REVIEW', '/nomina/planillas', { estado: 'EN_REVISION' }],
     ['PAYROLL_RUN_APPROVAL', '/nomina/planillas', { estado: 'VALIDADA' }],
     ['PAYROLL_CHANGE_APPROVAL', '/nomina/cambios', { estado: 'PENDIENTE' }],
-    ['PAYROLL_RUN_TO_CLOSE', '/nomina/planillas', { estado: 'APROBADA' }],
-    ['PAYROLL_RUN_TO_PAY', '/nomina/planillas', { estado: 'CERRADA' }],
+    ['PAYROLL_LOT_TO_PAY', '/nomina/lotes', { estado: 'POR_PAGAR' }],
+    ['PAYROLL_HELD_CASE', '/nomina/casos', {}],
     ['CASH_CLOSE_REVIEW', '/ventas/caja/sesiones', { estado: 'EN_REVISION' }],
     ['BILLING_TO_REVIEW', '/ventas/facturacion-masiva', { vista: 'pre-facturas', estado: 'BORRADOR' }],
     ['PERIOD_CLOSE_DUE', '/contabilidad/periodos', {}],
@@ -120,6 +120,7 @@ describe('the control centre and the tiles', () => {
     expect(approvalLink('STORE_CREDIT_MATRIX')).toEqual({ route: '/ventas/descuentos-por-planilla', query: { vista: 'matriz' } });
     expect(approvalLink('PAYROLL')).toEqual({ route: '/nomina/autorizaciones', query: {} });
     expect(approvalLink('PAYROLL_CHANGE')).toEqual({ route: '/nomina/autorizaciones', query: {} });
+    expect(approvalLink('PAYROLL_HELD_CASE')).toEqual({ route: '/nomina/casos', query: {} });
     expect(approvalLink('PAYROLL_FILE_CHANGE')).toEqual({ route: '/nomina/cambios', query: { estado: 'PENDIENTE' } });
     expect(openStatementsLink()).toEqual({ route: '/tesoreria/conciliacion', query: { estado: 'ABIERTO' } });
     expect(periodsLink(2026)).toEqual({ route: '/contabilidad/periodos', query: { anio: '2026' } });
