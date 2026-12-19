@@ -4,10 +4,10 @@
 -- is kept and checked again), BR-PRL-047 (revised: a staff document is returned for correction instead of rejected), BR-PRL-078 (drafts,
 -- return, corrected request sent as one revision more on a new round, the previous revision kept), BR-PRL-079 (the note), HR-1's rule
 -- (the absence adjustment's column). UC-PRL-051, 053, 054, 059 (revised), UC-PRL-120..123 (new).
--- Source: docs/decisions/lists/v338/T-PRL-HR.md, HR-3, "Entities"; docs/decisions/lists/v338/RECONCILE.md, sections 4 and 7. Provisional
--- stamp: re-stamped past main's latest at the final rebase (RECONCILE section 4, "Migration stamps"), after V20261219500000 (stage A).
+-- Source: docs/decisions/lists/v338/T-PRL-HR.md, HR-3, "Entities"; docs/decisions/lists/v338/RECONCILE.md, sections 4 and 7. Stamp
+-- below RUN-1's queue (RECONCILE section 4, "Migration stamps"), after V20261219046000 (stage A).
 -- Starting texts: `payroll_pay_change_guard`, `payroll_staff_document_guard` and the constraints restated here are those of
--- V20261214580000__prl_pay_changes (no later migration touches them); `payroll_request_revision_guard` is stage A's (V20261219500000).
+-- V20261214580000__prl_pay_changes (no later migration touches them); `payroll_request_revision_guard` is stage A's (V20261219046000).
 -- Nothing of the approval's checks is restated: PAYROLL_CHANGE is a subject of one step already and several rounds of one subject are the
 -- engine's (a request returned and sent again opens round 2, 3...).
 --

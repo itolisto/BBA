@@ -23,7 +23,7 @@
 
 **Postconditions (Success):** A `payroll_file_change` `PENDIENTE` with its `OPEN` round, or `BORRADOR`; the file, the employee record and the settings unchanged; an `audit_event` `payroll_file_change.propose` (or `.draft`) with the scope and the fields (a bank account number masked, the CUI whole as the employee record shows it to a reader).
 
-**Entities:** `payroll_file_change` (new, `V20261219500000__prl_file_changes`): `number`, `payroll_employee_id`, `scope`, `before`, `after` (jsonb, the changed fields only), `support`, `status` (`BORRADOR`, `PENDIENTE`, `DEVUELTA`, `AUTORIZADA`, `NO_AUTORIZADA`, `DESCARTADA`), `round_id`, `revision`, `decision_note`, `proposed_by`, `decided_by`, `decided_at`; one open request per employee and scope; one `PENDIENTE` change of the employer's IGSS number per company; a guard ties each status to its round.
+**Entities:** `payroll_file_change` (new, `V20261219046000__prl_file_changes`): `number`, `payroll_employee_id`, `scope`, `before`, `after` (jsonb, the changed fields only), `support`, `status` (`BORRADOR`, `PENDIENTE`, `DEVUELTA`, `AUTORIZADA`, `NO_AUTORIZADA`, `DESCARTADA`), `round_id`, `revision`, `decision_note`, `proposed_by`, `decided_by`, `decided_at`; one open request per employee and scope; one `PENDIENTE` change of the employer's IGSS number per company; a guard ties each status to its round.
 
 **Rules:** BR-PRL-077, BR-PRL-078, BR-PRL-070, BR-PRL-019, BR-PRL-020, BR-APR-001
 

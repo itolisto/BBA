@@ -38,7 +38,7 @@ import java.util.UUID
  * UC-PRL-112..119 (BR-PRL-077, BR-PRL-078, BR-PRL-079): the file-change requests. A request is proposed by one person and authorised,
  * returned or closed by another in a `PAYROLL_FILE_CHANGE` round of one step; authorising applies the change at once to the file, the
  * employee record (`partners.api.Employees`) and the settings. Plain SQL under locks taken in one order: the request, its round (the
- * engine's step), the file, the employee record, the settings row; the database's guard (`V20261219500000__prl_file_changes`) keeps
+ * engine's step), the file, the employee record, the settings row; the database's guard (`V20261219046000__prl_file_changes`) keeps
  * each status tied to its round again.
  */
 @Service
