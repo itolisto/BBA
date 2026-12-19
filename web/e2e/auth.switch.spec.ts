@@ -49,7 +49,7 @@ test('TC-AUTH-020-09 switch company on screen, with the password again', async (
   await page.getByTestId('change-company').click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Cambiar empresa' })).toHaveCount(0);
-  await expect(page.getByTestId('change-company')).toBeFocused();
+  await expect(page.getByTestId('change-company').getByRole('button')).toBeFocused();
 });
 
 test('TC-AUTH-020-10 a person with one company has no "Cambiar empresa"', async ({ page }) => {
