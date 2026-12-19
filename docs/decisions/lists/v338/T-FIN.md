@@ -496,3 +496,6 @@ Nothing.
 - 2026-12-19, F3: the insert names all six settings columns (false and null when not sent) instead of only those sent; same stored row, one statement. A `null` default in the body counts as "sent" for the `account.update` check, as the list says (whatever its value).
 - 2026-12-19, F3: the defaults pickers in the dialog also need `dimension.read` (as the card); the three flags need only `account.update`.
 - 2026-12-19, F3: TC-COA-005-23 lives in `JournalDimensionApiTest` (it needs the journal test World), not `AccountDefaultsApiTest`.
+- 2026-12-19, F2: the idle account's row is flagged by `idle` on the block (absent when false), not by a new endpoint or a second list; the web hides the block's totals row for it and shows the "Sin movimiento" row.
+- 2026-12-19, F2: the web's "Todas las cuentas" scope has no code range (as the list says); the old `?alcance=todas` URL now means `ALL`, "Con saldo o movimiento" is `?alcance=movimiento`. The two existing e2e specs that picked "Todas las cuentas" (TC-FIN-010-01, TC-FIN-003-12) now pick "Con saldo o movimiento", which is what they meant.
+- 2026-12-19, F2: `accounts=ALL` in the trial balance reads posting accounts by `role = 'POSTING'` (new `FinData.postingAccounts()`), not by level 6, so it holds for T-ASOC's 5- and 7-digit posting codes.

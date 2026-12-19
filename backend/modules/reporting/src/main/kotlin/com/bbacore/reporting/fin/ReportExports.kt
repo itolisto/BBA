@@ -31,8 +31,9 @@ internal class ReportExports(
         level: Int,
         session: CurrentSession,
         filter: DimensionFilter = DimensionFilter.NONE,
+        allAccounts: Boolean = false,
     ): Csv {
-        val report = statements.trialBalance(from, to, level, filter)
+        val report = statements.trialBalance(from, to, level, filter, allAccounts)
         val csv =
             Csv().row(
                 "Código",
@@ -88,7 +89,15 @@ internal class ReportExports(
                 m(it.closingCredit),
             )
         }
-        exported("trial-balance", session, "from" to from.toString(), "to" to to.toString(), "level" to level, *filterParameters(filter))
+        exported(
+            "trial-balance",
+            session,
+            "from" to from.toString(),
+            "to" to to.toString(),
+            "level" to level,
+            "accounts" to if (allAccounts) ALL else null,
+            *filterParameters(filter),
+        )
         return csv
     }
 
@@ -196,10 +205,16 @@ internal class ReportExports(
         accountTo: String?,
         session: CurrentSession,
         filter: DimensionFilter = DimensionFilter.NONE,
+        allAccounts: Boolean = false,
     ): Csv {
         val csv = Csv().row("Código", "Cuenta", "Fecha", "Partida", "Descripción", "Sucursal", "Línea de negocio", "Debe", "Haber", "Saldo")
-        ledgerBook.all(from, to, accountFrom, accountTo, filter).forEach { block ->
+        ledgerBook.all(from, to, accountFrom, accountTo, filter, allAccounts).forEach { block ->
             val account = block.account
+            if (block.idle) {
+                // BR-FIN-011: an account with nothing in the range is one row, its zero opening being its closing.
+                csv.row(account.code, account.name, from.toString(), "", "Sin movimiento", "", "", m(0), m(0), m(block.opening))
+                return@forEach
+            }
             csv.row(account.code, account.name, from.toString(), "", "Saldo anterior", "", "", m(0), m(0), m(block.opening))
             block.lines.forEach {
                 csv.row(
@@ -226,6 +241,7 @@ internal class ReportExports(
             "to" to to.toString(),
             "accountFrom" to accountFrom,
             "accountTo" to accountTo,
+            "accounts" to if (allAccounts) ALL else null,
             *filterParameters(filter),
         )
         return csv
@@ -350,6 +366,8 @@ internal class ReportExports(
     }
 
     private companion object {
+        /** The `accounts` value that lists every posting account (BR-FIN-003, BR-FIN-011). */
+        const val ALL = "ALL"
         const val PRIOR_YEARS = "Resultados de ejercicios anteriores"
         const val UNASSIGNED = "Sin asignar"
         const val OPERATING_ACCOUNTS = "Cuentas de gastos de operación (612)"

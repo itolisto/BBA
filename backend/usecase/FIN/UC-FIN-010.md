@@ -2,7 +2,7 @@
 
 **Goal:** The user follows every account, or the accounts of a range of codes, through a date range: one block per account with its balance brought forward, every movement with the balance after it, and its totals.
 
-**Description:** The accounts are every posting account whose code is in the range, in any status, that has an opening other than zero at `from` (BR-FIN-007) or a line in the range (BR-FIN-011), by code. Each block holds "Saldo anterior", the account's lines in date and posting order (as UC-FIN-003) with the running balance (debit less credit: negative is a creditor balance), then its totals and closing balance. An account that runs past a page goes on in the next page's first block, marked `continued`, with the balance carried ("saldo trasladado"). The range of dates lies within one fiscal year. A range of codes (`accountFrom`, `accountTo`, both optional) takes the codes from `accountFrom` up to `accountTo`; an `accountTo` that is a grouping code takes that group's descendants too (`111` takes every code under 111). UC-FIN-003 stays the ledger of one account. Decided by B4 (user, 2026-12-01) and the §5d default (the range of codes, the print and the CSV, 2026-12-06).
+**Description:** The accounts are every posting account whose code is in the range, in any status, that has an opening other than zero at `from` (BR-FIN-007) or a line in the range (BR-FIN-011), by code ("Con saldo o movimiento"); with `accounts=ALL` (A6) every posting account of the range, whatever it holds. Each block holds "Saldo anterior", the account's lines in date and posting order (as UC-FIN-003) with the running balance (debit less credit: negative is a creditor balance), then its totals and closing balance. An account that runs past a page goes on in the next page's first block, marked `continued`, with the balance carried ("saldo trasladado"). The range of dates lies within one fiscal year. A range of codes (`accountFrom`, `accountTo`, both optional) takes the codes from `accountFrom` up to `accountTo`; an `accountTo` that is a grouping code takes that group's descendants too (`111` takes every code under 111). UC-FIN-003 stays the ledger of one account. Decided by B4 (user, 2026-12-01) and the §5d default (the range of codes, the print and the CSV, 2026-12-06).
 
 | Field | Value |
 |---|---|
@@ -17,7 +17,7 @@
 
 **Revised by slice 18g (BR-FIN-016, V231 `renderMayor41` L20439):** as UC-FIN-003, each line carries `branch` and `businessLine` and the four filters `regionId`, `branchId`, `costCenterId` and `businessLineId` apply to every block: the accounts shown are those with an opening other than zero or a line among the matching lines, each block's opening, running balance, totals and closing are the matching lines', the answer says `filtered: true`, and the cursor is bound to the filter. The stored line counts that size a page stay an upper bound. The CSV gains "Sucursal" and "Línea de negocio" and carries the filter in its `report.export` event.
 
-**Prototype:** V136 `renderMA` L12861-12884 with "Alcance: Todas las cuentas" (L12927): a block "CÓDIGO · NOMBRE" per account with an opening or a movement, "SALDO ANTERIOR", the lines, "TOTALES … · SALDO FINAL", and "(CONTINUACIÓN) · SALDO TRASLADADO" at a page break of 28 units. Deliberate differences: the range of codes; pages by cursor (the legal folios later, BR-REP-001); the year reset (BR-FIN-007); every status.
+**Prototype:** V338 `majorChoice337` ASTRA338 L21791-21794 and `renderMA` L21795-21840: "Todas las cuentas" (every posting account; one without movement is one row "Sin movimiento · Saldo anterior = saldo final", L21818-21823), "Con saldo o movimiento" or one account; here A6, with "Con saldo o movimiento" the default. V136 `renderMA` L12861-12884 with "Alcance: Todas las cuentas" (L12927): a block "CÓDIGO · NOMBRE" per account with an opening or a movement, "SALDO ANTERIOR", the lines, "TOTALES … · SALDO FINAL", and "(CONTINUACIÓN) · SALDO TRASLADADO" at a page break of 28 units. Deliberate differences: the range of codes; pages by cursor (the legal folios later, BR-REP-001); the year reset (BR-FIN-007); every status.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -70,6 +70,14 @@
 |---|---|---|
 | 1 | System | With `Accept: text/csv` answers, account by account, an opening row ("Saldo anterior"), its lines with their balance and a totals row ("Totales"), columns Código, Cuenta, Fecha, Partida, Descripción, Debe, Haber, Saldo, and writes `report.export` with the dates and the codes |
 
+**A6: Every posting account** (at Step 2) (V338, C-FIN3; BR-FIN-011)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Alcance" offers "Una cuenta", "Todas las cuentas" (`accounts=ALL`, `?alcance=todas`), "Con saldo o movimiento" (the default, `?alcance=movimiento`) and "Rango de cuentas" |
+| 2 | System | Lists every posting account whose code is in the range, in any status. One with neither an opening nor a line is a block with `opening` 0, no lines, totals 0 and `idle` true (the web shows "Sin movimiento · Saldo anterior = saldo final"); it counts as one against `size`, as an account with only an opening does, and the cursor crosses it. The totals of the other blocks are those of the default answer. The CSV gives it one row "Sin movimiento" and its event carries `accounts`; the books' limits stay (E2) |
+| 3 | System | An `accounts` value other than `WITH_ACTIVITY` and `ALL` answers `400 QUERY_PARAM_INVALID` with `params.param` `accounts` |
+
 **A5: Print** (at Step 6)
 
 | Step | Actor/System | Action |
@@ -78,7 +86,7 @@
 
 #### API Endpoint
 
-`GET /api/v1/reports/general-ledger-book`: synchronous. Pagination mode **cursor** (`cursor`, `size`; `size` counts lines: default 100, at most 200; an account with an opening and no line counts as one). Parameters: `from`, `to` (dates, required, `from` ≤ `to`, one fiscal year), `accountFrom`, `accountTo` (optional, `^[0-9]{1,9}$`). An account is in the range when `code >= accountFrom` and (`code <= accountTo` or `code` starts with `accountTo`), compared as text in byte order (`COLLATE "C"`; codes are digits). Sort: account code, then date, posting order and line ascending, fixed. No filter beyond the codes; no partner column (slice 12e adds the partner to the books).
+`GET /api/v1/reports/general-ledger-book`: synchronous. Pagination mode **cursor** (`cursor`, `size`; `size` counts lines: default 100, at most 200; an account with an opening and no line, or an idle one, counts as one). Parameters: `from`, `to` (dates, required, `from` ≤ `to`, one fiscal year), `accountFrom`, `accountTo` (optional, `^[0-9]{1,9}$`), `accounts` (`WITH_ACTIVITY`, the default, or `ALL`, A6). An account is in the range when `code >= accountFrom` and (`code <= accountTo` or `code` starts with `accountTo`), compared as text in byte order (`COLLATE "C"`; codes are digits). Sort: account code, then date, posting order and line ascending, fixed. No filter beyond the codes; no partner column (slice 12e adds the partner to the books).
 
 A page takes the accounts by code from the cursor and counts each by the stored line counts of the range's months (an upper bound of its lines in the range), so it holds at most `size` lines, may hold fewer and still have a next page, and always holds at least one line or one finished block. The cursor carries the last block's account code, whether it finished, and for an unfinished block the date, entry number and line of its last line and the balance after it; it is bound to `from`, `to`, `accountFrom` and `accountTo`. An entry posted between two page loads leaves the later pages one posting behind the first page's figures, as UC-FIN-003.
 
@@ -126,3 +134,5 @@ A page takes the accounts by code from the cursor and counts each by the stored 
 | TC-FIN-010-12 | By branch (slice 18g, BR-FIN-016) | Lines on three branches in March and April | The book with and without `branchId`; a cursor of the unfiltered book used with the filter | Only the accounts with lines of the branch, `filtered: true`; the cursor is `CURSOR_INVALID` | Each block's totals are the branch's; each line carries `branch`; the CSV has the two columns | api |
 
 ---
+| TC-FIN-010-13 | Every posting account (V338, C-FIN3, BR-FIN-011) | Entries on one account of `11101`; an idle account and an inactive one in the range | `accounts=ALL` over `11101`; the default; pages of 3; the CSV; `accounts=ACTIVE` | `200`; `400 QUERY_PARAM_INVALID` (`accounts`) | The idle account is a block with `idle` true and zero totals, the inactive one keeps its status, the account with movement has no `idle` and the same totals as the default; pages hold at most 3 units, the cursor crosses the idle blocks and the pages rejoin the whole; the CSV row "Sin movimiento" and the event with `ALL` | api |
+| TC-FIN-010-14 | "Alcance: Todas las cuentas" on screen | The demo company | Choose "Todas las cuentas", then "Con saldo o movimiento" | An account without movement shows "Sin movimiento"; "Con saldo o movimiento" is the former "Todas las cuentas" | The URL carries `alcance` | e2e |

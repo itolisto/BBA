@@ -30,7 +30,7 @@ const CUSTOM = 'custom';
 /**
  * The trial balance (UC-FIN-001): for any dates of one fiscal year (BR-FIN-003), every account's opening balance, movements and
  * closing balance at the chosen level, the totals, and a warning when the books do not balance. The range and the level are in the
- * URL (`?desde=2026-01-01&hasta=2026-11-19&nivel=4`); a link in the month form of before slice 18a (`?anio=2026&de=3&a=4`) reads as
+ * URL (`?desde=2026-01-01&hasta=2026-11-19&nivel=4`, and `&detalle=todas` for every account, V338); a link in the month form of before slice 18a (`?anio=2026&de=3&a=4`) reads as
  * the days of those months. Quick choices: this month, the year to date, or a month of the range's year. The four dimension filters
  * (BR-FIN-016) are in the URL too (`?region=&sucursal=&centro=&linea=`): the answer then says it is `filtered` and, with only the lines
  * that carry the value, the books are not expected to balance, so the warning gives way to a notice.
@@ -55,6 +55,8 @@ const CUSTOM = 'custom';
 })
 export class TrialBalancePage extends DateRangePage implements OnInit {
   readonly nivel = input<string | undefined>();
+  /** "Detalle" (`?detalle=todas`): every account, idle ones with zeros (BR-FIN-003); absent for "Con saldo o movimiento". */
+  readonly detalle = input<string | undefined>();
   /** The month form of the links made before slice 18a. */
   readonly anio = input<string | undefined>();
   readonly de = input<string | undefined>();
@@ -76,6 +78,12 @@ export class TrialBalancePage extends DateRangePage implements OnInit {
   protected readonly level = computed(() => levelOf(this.nivel()));
   protected readonly levelControl = new FormControl<string | null>(String(DEFAULT_LEVEL));
   protected readonly levels = levelOptions(this.translate);
+  protected readonly allAccounts = computed(() => this.detalle() === 'todas');
+  protected readonly detailControl = new FormControl<string | null>('activity');
+  protected readonly details = computed<SelectOption[]>(() => [
+    { value: 'activity', label: this.translate.instant('reporting.trialBalance.detail.activity') as string },
+    { value: 'all', label: this.translate.instant('reporting.trialBalance.detail.all') as string }
+  ]);
   protected readonly quickControl = new FormControl<string | null>(null);
   protected readonly quickChoices = computed<SelectOption[]>(() => {
     const year = this.from().slice(0, 4);
@@ -98,6 +106,7 @@ export class TrialBalancePage extends DateRangePage implements OnInit {
     from: this.from(),
     to: this.to(),
     level: this.level(),
+    ...(this.allAccounts() ? { accounts: 'ALL' as const } : {}),
     ...dimensionQuery(this.dimensions())
   }));
   protected readonly csv = computed<CsvRequest | null>(() => (this.problem() ? null : { path: 'trial-balance', query: this.query() }));
@@ -120,6 +129,7 @@ export class TrialBalancePage extends DateRangePage implements OnInit {
       untracked(() => void this.reload());
     });
     effect(() => this.levelControl.setValue(String(this.level()), { emitEvent: false }));
+    effect(() => this.detailControl.setValue(this.allAccounts() ? 'all' : 'activity', { emitEvent: false }));
     effect(() =>
       this.quickControl.setValue(quickChoiceOf({ from: this.from(), to: this.to() }, this.today) ?? CUSTOM, { emitEvent: false })
     );
@@ -130,6 +140,9 @@ export class TrialBalancePage extends DateRangePage implements OnInit {
     this.levelControl.valueChanges
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe((value) => this.navigate({ nivel: Number(value) === DEFAULT_LEVEL ? null : value }));
+    this.detailControl.valueChanges
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe((value) => this.navigate({ detalle: value === 'all' ? 'todas' : null }));
     this.quickControl.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
       if (!value || value === CUSTOM) return;
       const dates = quickDates(value as QuickChoice, this.today, Number(this.from().slice(0, 4)));

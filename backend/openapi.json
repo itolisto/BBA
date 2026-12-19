@@ -18416,6 +18416,9 @@
           "continued" : {
             "type" : "boolean"
           },
+          "idle" : {
+            "type" : "boolean"
+          },
           "lines" : {
             "items" : {
               "$ref" : "#/components/schemas/LedgerLine"
@@ -18434,7 +18437,7 @@
             } ]
           }
         },
-        "required" : [ "account", "continued", "lines", "opening" ],
+        "required" : [ "account", "continued", "idle", "lines", "opening" ],
         "type" : "object"
       },
       "LedgerBookAccount" : {
@@ -56783,6 +56786,15 @@
             "format" : "uuid",
             "type" : "string"
           }
+        }, {
+          "description" : "WITH_ACTIVITY (default): the accounts with an opening or a line; ALL: every posting account of the range, any status, an idle one as a block with `idle` true (BR-FIN-011)",
+          "in" : "query",
+          "name" : "accounts",
+          "schema" : {
+            "default" : "WITH_ACTIVITY",
+            "enum" : [ "WITH_ACTIVITY", "ALL" ],
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -57428,6 +57440,15 @@
           "name" : "businessLineId",
           "schema" : {
             "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "WITH_ACTIVITY (default): the accounts with a figure; ALL: every account at the level that a posting account reaches, idle and inactive ones with zeros (BR-FIN-003)",
+          "in" : "query",
+          "name" : "accounts",
+          "schema" : {
+            "default" : "WITH_ACTIVITY",
+            "enum" : [ "WITH_ACTIVITY", "ALL" ],
             "type" : "string"
           }
         } ],

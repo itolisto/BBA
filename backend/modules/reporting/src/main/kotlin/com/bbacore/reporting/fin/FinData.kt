@@ -97,6 +97,14 @@ internal class FinData(
             .list()
             .associateBy { it.code }
 
+    /** Every posting account of the tenant, in any status, by code: what `accounts=ALL` adds to the books (UC-FIN-001, UC-FIN-010). */
+    fun postingAccounts(): List<AccountInfo> =
+        jdbc
+            .sql("SELECT id, code, name, family, level, status FROM account WHERE tenant_id = :tenant AND role = 'POSTING' ORDER BY code")
+            .param("tenant", TenantContext.require())
+            .query { row, _ -> row.toAccount().copy(status = row.getString("status")) }
+            .list()
+
     fun account(id: UUID): AccountInfo? =
         jdbc
             .sql("SELECT id, code, name, family, level, status FROM account WHERE tenant_id = :tenant AND id = :id")

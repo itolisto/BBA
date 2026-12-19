@@ -273,6 +273,65 @@ class GeneralLedgerBookApiTest : ReportApiTest() {
         assertTrue(blocks(w.json(book, "from" to "2026-01-01", "to" to "2026-02-28", "accountFrom" to "4")).isEmpty())
     }
 
+    @Test
+    fun `TC-FIN-010-13 accounts ALL lists the accounts with nothing`() {
+        val w = World()
+        w.post("2026-03-05", CASH, SALES, 1_000)
+        w.post("2026-03-06", CASH, SALES, 500)
+        val idle = "111010102"
+        val inactive = "111010201"
+        TestTenants.asOwner(w.tenant) { connection ->
+            connection.prepareStatement("UPDATE account SET status = 'INACTIVE' WHERE code = ?").use {
+                it.setString(1, inactive)
+                it.executeUpdate()
+            }
+        }
+        val range = arrayOf(*year, "accountFrom" to "11101", "accountTo" to "11101")
+
+        val activity = w.json(book, *range)
+        val all = w.json(book, *range, "accounts" to "ALL")
+        assertEquals(listOf(CASH), codes(activity))
+        val allCodes = codes(all)
+        assertTrue(allCodes.size > 2 && allCodes.containsAll(listOf(CASH, idle, inactive)) && allCodes.sorted() == allCodes, all)
+        val block = block(all, idle)
+        assertEquals(true, block["idle"])
+        assertEquals(0L, block.long("opening"))
+        assertTrue(lines(block).isEmpty())
+        assertEquals(listOf(0L, 0L, 0L), totals(block)!!.let { listOf(it.long("debit"), it.long("credit"), it.long("closing")) })
+        assertEquals("INACTIVE", (block(all, inactive)["account"] as Map<*, *>)["status"])
+        // A block with movement is not idle, and the flag is absent from it and from the default answer.
+        assertFalse(block(all, CASH).containsKey("idle"))
+        assertTrue(blocks(activity).none { it.containsKey("idle") })
+        assertEquals(totals(block(activity, CASH)), totals(block(all, CASH)))
+
+        // An idle block counts as one unit against `size`, and the cursor crosses it.
+        val seen = mutableListOf<String>()
+        var cursor: String? = null
+        do {
+            val query = range.toMutableList() + ("accounts" to "ALL") + ("size" to "3")
+            val page = w.json(book, *(cursor?.let { query + ("cursor" to it) } ?: query).toTypedArray())
+            assertTrue(blocks(page).sumOf { maxOf(1, lines(it).size) } <= 3, page)
+            seen += codes(page)
+            cursor = if (read<Boolean>(page, "$.page.hasNext")) read<String>(page, "$.page.nextCursor") else null
+        } while (cursor != null)
+        assertEquals(allCodes, seen)
+
+        // The CSV has the row "Sin movimiento" for an idle account, and the event carries the parameter.
+        val csv = w.csv(book, *range, "accounts" to "ALL")
+        assertTrue(csv.contains("\"$idle\",\"") && csv.contains("\"Sin movimiento\",\"\",\"\",0.00,0.00,0.00"), csv)
+        assertFalse(w.csv(book, *range).contains("Sin movimiento"))
+        assertTrue(w.exports().any { it.contains("ALL") })
+
+        w
+            .get(
+                book,
+                *year,
+                "accounts" to "ACTIVE",
+            ).expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("accounts"))
+        w.get(book, *year, "accounts" to "ALL", "accounts" to "ALL").expectError(400, "QUERY_PARAM_INVALID")
+    }
+
     private companion object {
         const val BANK = "111020101"
         const val CUSTOMERS = "112010101"

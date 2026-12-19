@@ -207,12 +207,21 @@ internal class StatementService(
         to: LocalDate,
         level: Int,
         filter: DimensionFilter = DimensionFilter.NONE,
+        allAccounts: Boolean = false,
     ): TrialBalanceResponse {
         data.requireExists(filter)
         val accounts = data.accountsByCode()
         val balances = data.balancesBetween(from, to, filter).map { if (filter.isEmpty) it.withClosingBefore() else it.operationsOnly() }
+        // `accounts=ALL` (BR-FIN-003): every posting account with no figure joins with zeros, so its row at the level shows.
+        val idle =
+            if (allAccounts) {
+                val seen = balances.mapTo(HashSet()) { it.account.id }
+                data.postingAccounts().filter { it.id !in seen }.map { PostingBalance(it, Sides(), Sides(), Sides()) }
+            } else {
+                emptyList()
+            }
         val rows =
-            balances
+            (balances + idle)
                 .groupBy { rollUp(it.account.code, level) }
                 .mapNotNull { (code, group) ->
                     // The row's account: the ancestor at the level, or the posting account itself when it is above the level.
@@ -221,7 +230,13 @@ internal class StatementService(
                     val movement = group.fold(Sides()) { sum, balance -> sum + balance.range }
                     val entry = group.fold(Sides()) { sum, balance -> sum + balance.rangeClosing }
                     val closing = opening + movement.net + entry.net
-                    if (opening == 0L && movement.debit == 0L && movement.credit == 0L && entry.debit == 0L && entry.credit == 0L) {
+                    if (!allAccounts &&
+                        opening == 0L &&
+                        movement.debit == 0L &&
+                        movement.credit == 0L &&
+                        entry.debit == 0L &&
+                        entry.credit == 0L
+                    ) {
                         null
                     } else {
                         TrialBalanceRow(
