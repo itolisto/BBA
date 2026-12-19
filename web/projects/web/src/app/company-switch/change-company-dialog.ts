@@ -134,6 +134,7 @@ export class ChangeCompanyDialog {
       if (failed.code === 'AUTH_PASSWORD_INCORRECT') {
         this.password.reset('');
         this.password.setErrors({ server: { key: errorKey(failed.code), params: {} } });
+        this.password.markAsTouched();
       } else if (failed.code === 'VALIDATION_FAILED') {
         // A1, E1: the company is no longer one of the person's. Reload `me` so the list is current.
         this.failure.set({ key: 'web.changeCompany.unavailable', params: {} });
