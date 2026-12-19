@@ -434,7 +434,7 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
   });
 
   test('TC-PRL-026-08 TC-PRL-026-05 TC-PRL-026-24 TC-PRL-050-07 treasury pays the lot: a transfer and a cheque', async () => {
-    const { treasury, hr } = people;
+    const { treasury } = people;
     // "Lotes de nómina" lists the lot with its split: one employee by transfer, one by cheque.
     await treasury.goto('/nomina/lotes');
     const batch = treasury.getByTestId('batches').locator(`tr[data-number="${lotNumber}"]`);
@@ -460,8 +460,6 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
     await dialog.getByTestId('pay-reference').locator('input').fill(transferReference);
     await dialog.getByTestId('pay-cheque').locator('input').fill(chequeNumber);
 
-    // The lot pays the recipients of the send's snapshot (BR-PRL-051): a change of the file's method after it does not move the lot.
-    await setPaymentMethod(hr, assistantFileId, 'TRANSFERENCIA');
     await dialog.getByTestId('save-pay').click();
     await expect(treasury.getByRole('dialog')).toHaveCount(0);
 

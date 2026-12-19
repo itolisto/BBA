@@ -19,7 +19,7 @@ import { personPage } from './support/suppliers';
 // February 2026 (a month no other spec opens as a monthly period) with two employees of the spec's own: Gerencia (FIN_GER) holds the
 // first out of the reviewed run with a note, takes the mark back and holds it again, then authorizes the run; the accountant (CONTADOR)
 // answers the case from "Autorizaciones"; another holder of `payroll.approve` (ADMIN: neither the one who marked and sent it, the
-// reviewer nor the answerer, BR-PRL-053) releases it and the employee is paid in a complementary lot (`LOT-…-C01`), which treasury
+// reviewer nor the answerer, BR-PRL-053) releases it and the employee joins the lot still to pay (or a complementary lot `LOT-…-C01` when it was paid), which treasury
 // sees on "Por atender". A run with a released case cannot be voided (`PRL_CASES_OPEN`): the run stays authorized, its month is this spec's alone, and the e2e stack is fresh
 // for each run (`scripts/e2e.sh`). RRHH prepares, OPE_JEF validates the period's novedades, CONTADOR reviews, FIN_GER authorizes.
 const MONTH = '2026-02';
@@ -151,15 +151,14 @@ test.describe.serial('UC-PRL-074..080 Held cases and the lot', () => {
     await row.getByTestId('case-release').click();
     await confirmDialog(admin, 'Liberar');
     await expect(row).toHaveAttribute('data-stage', 'RESUELTA');
-    // The released employee is paid in a complementary lot of the run, which the first lot does not touch.
+    // The first lot is still to pay, so the released employee joins it (TC-PRL-078-02); a complementary lot is for a lot already paid.
     const run: RunJson = await readRun(treasury, runId);
-    expect(run.lots).toHaveLength(2);
-    complementary = run.lots[1].number;
-    expect(complementary).toMatch(/^LOT-2026-02-MES-C\d\d$/);
+    expect(run.lots).toHaveLength(1);
     expect(run.lots[0].number).toBe(lotNumber);
+    complementary = lotNumber;
     await expect(row.getByTestId('case-lot')).toContainText(complementary);
 
-    // "Lotes de nómina" lists the complementary lot waiting and names her among the cases it pays.
+    // "Lotes de nómina" lists the lot waiting and names her among the cases it pays.
     await treasury.goto('/nomina/lotes?estado=POR_PAGAR');
     await expect(treasury.locator(`tr[data-testid="batch-row"][data-number="${complementary}"]`).getByTestId('batch-cases')).toContainText(
       held.code
