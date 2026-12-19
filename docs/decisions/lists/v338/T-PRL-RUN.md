@@ -1,0 +1,945 @@
+# T-PRL-RUN use-case lists (draft for approval, 2026-12-19)
+
+T-PRL-RUN (`track/prl-run-v338`) brings V338's payroll run, calculation and posting (`PayrollGT`, ASTRA338 L34875-36010) into our built payroll (V270's T-PRL P1-P4, `backend/usecase/UseCase-PRL.md` "Implementation Status").
+
+**What each slice delivers:**
+- **RUN-1:** the run without the month-end close. The approval makes a payment lot; Treasury's payment of a lot posts its NOM and PROV, dated at the cut-off, and the NOM credits the bank. A zero-net run is posted and closed at its approval. A return from `APROBADA` drops the lot and posts nothing. Held per-person cases and complementary lots `-C01`, each lot with a snapshot of the bank details. The wider "makers" bar. UC-PRL-049 is retired.
+- **RUN-2:** the fortnight advance's rules per cut, with the earned ceiling, the load confirmation, the preparer's recall, and the asset account and bank chosen per cut. An unabsorbed advance is carried as a balance and reconciled with the books.
+- **RUN-3:** monthly entries per pay period (overtime hours, extra bonus, productivity) behind the contract flags; the mid-month hire's proration.
+- **RUN-4:** the deductions:
+  - the judicial deduction, on its own account role;
+  - the extraordinary salary advance, recorded by T-TRE;
+  - the monthly overrides of the loan and the association fee (3 %);
+  - the ISR typed by the operator.
+- **RUN-5:** the IGSS base with productivity always in; the operator's cards and report before sending; entries balanced by every dimension; the management payment-control report.
+
+**Driving ids:**
+- Register V338:Q5 (no close), V338:Q6 (V338 wins, except the invariants), V338:Q7 (labour items provisional; the judicial deduction's own role).
+- Lane cards V3-C1..C13 (P1), C-L2, C-L3, C-L5, C-L6, C-L7 (P3), and P2-10, P2-11 (P2).
+- Plan card map: `/Users/mauricioflores/.claude/plans/ok-there-s-a-new-peppy-hopper-of-b6288a7f-6ac6-4fdc-95b6-b878260a889e.md` L35-66.
+
+**Provisional points:**
+- Conflict #39 is updated: productivity is always in the base.
+- New conflict #43 (BR-PRL-014, the one-run recoveries).
+- The judicial deduction (labour).
+- The operator's ISR (a-72).
+- The provisions and accounts (a-71).
+- The carried advance's recovery (RUN-D2 a, decided V338:Q13).
+- Every point under "Taken provisionally".
+
+**Out:** singleUserTrial and the master trial user (ASTRA338 L35862-35880; against BR-APR-002 and BR-APR-007), the practice runs and second-fortnight rehearsals (L36156-36300), and V338's sample people. Sample employees are named by EM-D code only.
+
+**Ids taken:**
+- UC-PRL-074..094; 095..099 stay free.
+- BR-PRL-051..063; 064..069 stay free.
+- Open conflict #43; #44..#47 stay free.
+
+**Slice order (RECONCILE.md, "The merge queue"):** PRL-0 (T-PRL-HR's: the file flags, the registration migration, and the no-op seams of HR's internal interfaces) merges first, then T-TRE's stage 1 (the `payroll.api` seam: RUN-1's payment calls `SalaryAdvances.settle`). RUN-1 is the fifth serial merge, alone (posting and void; advisor before its merge). It codes against PRL-0's seams: the `RETIRAR_*` outcomes apply only to a movement of the fortnight, so before HR-1 none applies and they are refused (`PRL_CASE_OUTCOME_INVALID`); their tests land with HR-1, which rebases onto RUN-1 and wires `authoriseWithRun`. Then the payroll lane in order: HR-1, HR-2 (the gate; every run fixture), RUN-2, RUN-3 (parallel, needs PRL-0's flags; rebases onto whichever of RUN-1, HR-2, RUN-2 merged; RUN-4 does not wait for it), RUN-4 (after RUN-2's computation and T-TRE's stage 1; its e2e after T-TRE's stage 2), HR-4, RUN-5 stage 3 (after RUN-1, measured per RUN-D3 a). RUN-5 stages 1-2 run in parallel. The rows of UC-PRL-017/020/021/048/022 that HR edits rebase onto RUN's, which merge first; their TC numbers come from RECONCILE.md's blocks. No RUN test sets the file flags through UC-PRL-006's PATCH (HR-3 retires it): they use a test-support fixture.
+
+**Decided by the user (2026-12-19, register V338:Q13, V338:Q16):** RUN-D1 (a) one bank line per movement; RUN-D2 (a) a carried advance is netted first at the next settlement, provisional under #43; RUN-D3 (a) keep `PRL_ENTRY_TOO_LARGE` and measure. **V338:Q11** binds this track too: guards (`TURNOS`) keep being paid their validated attendance up to the termination or suspension date. **V338:Q10:** a Baja's days worked in the fortnight are paid by its run up to the termination date (T-PRL-HR's BR-PRL-074); #49 is not opened.
+
+**Reconciled 2026-12-19:** the merge queue, the registration migration, the migration stamps and the TC blocks of the shared use cases are in `docs/decisions/lists/v338/RECONCILE.md`, which wins over this list where they differ.
+
+---
+
+## RUN-1: The run without the close, payment lots, held cases, the makers' bar
+
+### Entities
+Owner `payroll`, migration `prl_run_lots_v338`, after PRL-0's registration migration.
+
+**`payroll_run`:**
+- **Status:** `BORRADOR → EN_REVISION → VALIDADA → APROBADA → PAGADA`, plus `ANULADA` and `DESCARTADA`.
+- **What `CERRADA` now means:**
+  - a run whose total net is 0, posted at its approval (ASTRA338 L35968, L36009);
+  - and the legacy runs closed before this slice.
+- **A zero advance** (no disbursement, L35962) ends `PAGADA` with no payment, V338's "Pagada" (L36009); `payroll_run_advance_open_ck` (`V20261214510200` L107) stays, and `payroll_run_payment_agrees` is restated to allow it.
+- **A run stays `APROBADA`** while a lot of it is unpaid or a held case of it is open (L36009). It becomes `PAGADA` when neither is left.
+- **New column `bank_account_id`:**
+  - for an `ANTICIPO`, set at preparation (RUN-2);
+  - for the other kinds, set by the first lot's payment;
+  - every later lot of the run must pay from it (L35917, L35477).
+- **`closed_by/at` stay**, written only by the zero-net approval (= the approver) and by the legacy rows.
+- **Restated whole:**
+  - `payroll_run_guard`, live text `V20261214510200__prl_advance_mode.sql` L199 onwards:
+    - `VALIDADA→APROBADA` may also go to `CERRADA` when the net is 0;
+    - `APROBADA→BORRADOR` (the return, below) clears the round's people;
+    - `APROBADA→PAGADA` happens only when the last lot is paid and no case is open;
+    - the `APROBADA→CERRADA` close transition is removed for new runs.
+  - `payroll_run_entry_ck`: an entry exists only on `CERRADA`, or on `PAGADA` or `ANULADA` reached from `CERRADA`.
+  - `payroll_run_closed_ck`.
+  - `payroll_run_payment_agrees`.
+- **The run's figures stay as submitted.** `payroll_run_line_guard` (`V20261212040000` L308-330) is unchanged: lines change only in `BORRADOR`. A released case's lines live on the case, never on the run.
+
+**`payroll_run_recipient`** (new): per run and employee, the snapshot taken at the submission:
+- `payroll_employee_id`;
+- `method` (`TRANSFERENCIA`, `CHEQUE`);
+- `bank_name`, `account_type`, `account_number`, all null for a cheque;
+- `net`.
+
+It is written by the submission and replaced only by a recomputation in `BORRADOR`. The reviewer and the approver see it (L35417, L35896).
+
+**`payroll_lot`** (new):
+- **Columns:**
+  - `run_id`;
+  - `number`: `LOT-YYYY-MM-<Q1|Q2|MES>` and, from the second lot of a run, `-Cnn` (L35442);
+  - `sequence`: 0 for the first lot, 1.. for complementary lots;
+  - `status`: `POR_PAGAR`, `PAGADO`, `ANULADO` (a lot dropped by a return or a void);
+  - `amount`;
+  - `bank_account_id`;
+  - `created_by/at`.
+- **Checks:**
+  - one `POR_PAGAR` lot per run;
+  - unique `number` per tenant;
+  - `amount` = Σ its lines.
+
+**`payroll_lot_line`** (new):
+- **Columns:**
+  - `lot_id`;
+  - `payroll_employee_id`;
+  - `source`: `RUN`, or `CASE` with its `held_case_id`;
+  - `method`, `bank_name`, `account_type`, `account_number` (copied from the recipient snapshot, or from the case's answer);
+  - `net` (≥ 0).
+- **Uniqueness:** an employee is in at most one non-`ANULADO` lot of a run (L35431).
+- **Inserted only**, never updated.
+
+**`payroll_payment`:**
+- Gains `lot_id`. One live payment per lot; `amount` = the lot's amount.
+- **Restated:** `payroll_payment_guard`, `payroll_payment_agrees` and `payroll_run_payment_agrees`, live text `V20261212076000` as restated by `V20261214510100`.
+- **The payer bar widens** (BR-PRL-040 rev.).
+- A payment of a legacy `CERRADA` run keeps `lot_id` null.
+
+**`payroll_held_case`** (new):
+- **Columns:**
+  - `run_id`, `payroll_employee_id`;
+  - `stage`: `MARCADA`, `CONTABILIDAD`, `GERENCIA`, `RESUELTA` (L35722-35857);
+  - `note` (3-400 characters, not just "no");
+  - `marked_by`;
+  - `sent_by/at` (the approval);
+  - the answer: `outcome` (`CONFIRMAR`, `RETIRAR_ALTA`, `RETIRAR_BAJA`, `SUELDO_ANTERIOR`), `answer_note`, `answered_by/at`;
+  - `round_id`;
+  - `released_by/at`;
+  - `final_net`.
+- **Uniqueness:** one live case per run and employee.
+
+**`payroll_held_case_line`** (new), the outcome's computed lines:
+- same columns as `payroll_run_line`;
+- written by the answer;
+- compared again at the release;
+- immutable once `RESUELTA`.
+
+**`payroll_run_maker`** (new): `run_id`, `user_id`, `source`.
+- **Sources:**
+  - `PREPARER`;
+  - `MONTHLY_ENTRY` (RUN-3);
+  - `DEDUCTION`, `ISR` (RUN-4);
+  - `CARD`, `OPERATOR_REPORT` (RUN-5);
+  - `PAY_CHANGE`: a proposer of a change taking effect in the period;
+  - `MOVEMENT` and `DECLARATION`: HR-1's and HR-2's authors of the fortnight, read through T-PRL-HR's internal service.
+- Written at the submission (L35872), never changed.
+
+**A view `payroll_posted_line`:**
+- **What it holds:**
+  - the run lines of a `CERRADA` run, or of a `PAGADA` run reached from it (legacy and zero-net);
+  - plus, for every `PAGADO` lot, the lines of its employees taken from their source (the run or the case).
+- **One predicate for "posted"**, read by every reader that today reads `status IN ('CERRADA','PAGADA')`:
+  - UC-PRL-033, 034, 035, 043, 044, 055, 060, 064, 065;
+  - `BenefitRunReads`;
+  - `PayrollContributionService`.
+
+**Lock orders (they replace the close's order):**
+- **A lot's payment:**
+  1. the period `FOR SHARE`;
+  2. the run;
+  3. the lot `FOR NO KEY UPDATE`;
+  4. the lot's employees' loans, in id order;
+  5. a 20h run's applications;
+  6. the bank account (`markUsed`);
+  7. `BankReferences.claim`: the transfer, then the cheques by employee id;
+  8. `Postings.post` (NOM, then PROV);
+  9. `payroll.api.SalaryAdvances.settle(runId, the lot's employees, NOM's entry id, actor)`, T-TRE's implementation, which locks the advances;
+  10. the payment.
+- **Its void:** the period, the run, the lot, the entries (`Postings.voidFor`), `SalaryAdvances.unsettle(NOM's entry id, actor)`, the payment, the loans, the applications.
+- **A case's release:** the run, the case, its round, the HR movement (HR-1's lock), the new lot.
+
+**Audit:**
+- `payroll_lot.create` and `.drop`;
+- `payroll_held_case.mark`, `.unmark`, `.answer`, `.ask`, `.release`;
+- `payroll_run.return` gains `from: APROBADA`;
+- `payroll_run.close` is written only by the zero-net approval.
+
+### Use cases
+| UC | Title | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-PRL-074 (new) | See a payment lot with its lines (method and the bank details' snapshot) | `GET /api/v1/payroll/lots/{id}` | `payroll.pay` or `payroll.read` | BR-PRL-051 |
+| UC-PRL-075 (new) | Hold an employee out of a run under review (Gerencia's note) | `POST /api/v1/payroll/runs/{id}/held-cases` (`If-Match` on the run) | `payroll.approve` | BR-PRL-052, BR-PRL-053 |
+| UC-PRL-076 (new) | Take a hold back before the approval | `POST /api/v1/payroll/held-cases/{id}/remove` (`If-Match`) | `payroll.approve` | BR-PRL-052 |
+| UC-PRL-077 (new) | Answer a held case with an outcome (the accountant), opening its round | `POST /api/v1/payroll/held-cases/{id}/answer` (`If-Match`) | `payroll.review` | BR-PRL-052, BR-APR-002 |
+| UC-PRL-078 (new) | Release a held case: the outcome is applied and the employee joins a lot | `POST /api/v1/payroll/held-cases/{id}/release` (`If-Match`, `Idempotency-Key`) | `payroll.approve` | BR-PRL-052, BR-PRL-051, BR-APR-002 |
+| UC-PRL-079 (new) | Send a held case back to the accountant with a note | `POST /api/v1/payroll/held-cases/{id}/ask` (`If-Match`) | `payroll.approve` | BR-PRL-052 |
+| UC-PRL-080 (new) | List held cases (the ones to answer or release) | `GET /api/v1/payroll/held-cases` | `payroll.read` | BR-PRL-052 |
+| UC-PRL-049 (**retired**) | The close: its endpoint and `payroll.close` are removed; its id is never reused | — | — | BR-PRL-030 |
+| UC-PRL-021 (rev.) | Submit: the recipients' snapshot (unverified transfer details refused here), the makers recorded and noted as editors of the round | existing | existing | BR-PRL-030, BR-PRL-053, BR-SUP-023 |
+| UC-PRL-048 (rev.) | Review: a maker is barred (by the engine, as an editor) | existing | existing | BR-PRL-053 |
+| UC-PRL-022 (rev.) | Approve: no posting; the held employees are left out; the first lot is made from the snapshot, with recipients changed since the submission refused; a zero-net run posts its one PL and is `CERRADA` | existing | existing | BR-PRL-030, BR-PRL-031, BR-PRL-051, BR-PRL-052 |
+| UC-PRL-023 (rev.) | Return to draft with a reason, also from `APROBADA` (by `payroll.approve`, not a maker): only while the lot is unpaid and no case or earlier lot exists; the lot is dropped and nothing is posted | existing | `payroll.review` or `payroll.approve`, by status | BR-PRL-030 |
+| UC-PRL-025 (rev.) | Void an `APROBADA` run with no paid lot and no released case (its lots dropped, no entry), or a `CERRADA` one (its entry reversed) | existing | existing | BR-PRL-032 |
+| UC-PRL-026 (rev.) | Pay a lot: `{lotId, bankAccountId, date, transferReference, cheques}`; `date` is the bank movement's date, kept on the payment and its references, while the entries are dated at the cut-off (BR-TRE-011 matches book items dated on or before a statement's month end, so a December statement line still matches a 30 November item). It posts NOM (crediting the bank) and PROV dated at the period's end, lowers the loans, nets the applications and applies the salary advances. An advance's lot posts its EG as built; a legacy `CERRADA` run is paid as built | existing (`POST /api/v1/payroll/runs/{id}/payment`) | existing | BR-PRL-031, BR-PRL-033, BR-PRL-040, BR-PRL-046, BR-PRL-051 |
+| UC-PRL-027, 028 (rev.) | Bank file per lot, from the snapshot; payslips for the employees whose lot is paid | existing (`?lotId=`) | existing | BR-PRL-033, BR-PRL-051 |
+| UC-PRL-029 (rev.) | Void a lot's payment: NOM and PROV reversed, the lot `POR_PAGAR` again, the run back to `APROBADA`; refused while a later lot of the run exists | existing (`?lotId=`) | existing | BR-PRL-033, BR-APR-007 |
+| UC-PRL-050 (rev.) | Lotes de pago: lots, not runs (`POR_PAGAR` and `PAGADO`), with number, cut, amount, method split, bank, reference and entries | existing | existing | BR-PRL-051 |
+| UC-PRL-018, 019 (rev.) | The statuses, the lots, the held cases, the makers, the recipients | existing | existing | BR-PRL-030, BR-PRL-051..053 |
+| UC-PRL-043, 033, 034, 035, 044, 055, 060, 064, 065 (rev.) | Read `payroll_posted_line` instead of "closed runs" | existing | existing | BR-PRL-035, BR-PRL-048 |
+| UC-PRL-030 (rev.) | A month's contributions are refused while a run of the month has an unpaid lot or an open case | existing | existing | BR-PRL-035 |
+| UC-REP-004, UC-PER-003, 006 (rev.) | "Por atender": `PAYROLL_RUN_TO_CLOSE` leaves; `PAYROLL_LOT_TO_PAY` and `PAYROLL_HELD_CASE` (answer, release) come in; the close check per BR-PRL-037 rev. | existing | existing | BR-REP-009, BR-PRL-037 |
+
+### Rules
+- **BR-PRL-030 (rev., V338:Q5, R-39/R-48 reversed).** The `PAYROLL` round of two steps stays. The close is gone: an approved run is paid by its lots (L35921, L35963-35967).
+  - The approver of a `VALIDADA` run may return it to `BORRADOR` with a reason.
+  - A holder of `payroll.approve` who is not a maker may return an `APROBADA` run while its first lot is unpaid, no case is open or released and no earlier lot exists (L35859, L35911-35913).
+  - Every run kind takes the flow (`ORDINARIA`, `COMPLEMENTARIA`, `AGUINALDO`, `BONO14`, `ANTICIPO`).
+- **BR-PRL-031 (rev., V338:Q5).** Each lot's payment posts two entries, both type `PL` and dated on the period's end (BR-JRN-018 moves them to the recording day when that month is closed):
+  - **NOM:** the salary, bonus, employer and withholding lines as built, and the net credited to the bank instead of `SALARIES_PAYABLE` (L35368);
+  - **PROV:** the four provisions (L35349-35353), on its own document `PAYROLL_LOT`.
+  - Both cover only the lot's employees.
+  - A run whose total net is 0 posts its one `PL` at its approval (document `PAYROLL_RUN`, as built) and is `CERRADA` (L35968).
+  - A lot whose total is 0 (every remaining net 0 while a case is open) is `PAGADO` at its creation with its NOM and PROV and no bank line, recorded by whoever made it (the approver, or the releaser for a `-Cnn`).
+  - An `ANTICIPO` posts its EG at payment as built.
+  - `SALARIES_PAYABLE` is no longer credited by new runs.
+- **BR-PRL-032 (rev.).** A run is voided while `APROBADA` with no paid lot and no released case (no entry exists; its lots are dropped), or while `CERRADA` (its entry reversed). The voider is not its preparer, nor the zero-net approver (BR-APR-007).
+- **BR-PRL-033 (rev., c-124 b and R-40 reversed under V338:Q6).** A run is paid in one or more lots.
+  - Each lot is paid once, for its whole amount, from the run's bank (an active GTQ account):
+    - one transfer for its `TRANSFERENCIA` lines and one cheque per `CHEQUE` line;
+    - to the bank details of the snapshot, never re-read at the payment (L35468-35480);
+    - each movement one bank line of the NOM (RUN-D1).
+  - A transfer reference is not reused by another lot of the run (L35941).
+  - A payment's void reverses NOM and PROV and is refused while a later lot of the run exists.
+- **BR-PRL-035 (rev.).** A month's contribution payment counts `payroll_posted_line`. It is refused while a run of the month has an unpaid lot or an open case, and a lot is not paid while its month's contribution payment is live (`PRL_RUN_CONTRIBUTIONS_PAID`, as built for the close).
+- **BR-PRL-036, BR-PRL-046, BR-PRL-048, BR-PRL-050 (rev.).** "The close" reads "the lot's payment", for the lot's employees: the loans lowered, a 20h run's applications netted, the provisions counted. The payment's void restores them.
+- **BR-PRL-037 (rev.).**
+  - A month with an `ORDINARIA` run neither `CERRADA` nor with its first lot `PAGADO`: BLOCKING (`PRL_PERIODS_UNPAID`).
+  - An open held case or an unpaid complementary lot of the month: WARNING (`PRL_RUNS_UNPAID`).
+- **BR-PRL-040 (rev., C-L7, P2-11).**
+  - **Payer:** none of the run's makers (BR-PRL-053), its reviewer, its approver, or anyone who answered or released a held case of it (L35860, L35875). Checked by the service and proved by `payroll_payment_guard`.
+  - The closer's clause leaves.
+- **BR-PRL-051 (new, C-L2, C-L3).** The approval of a run with a net above 0 makes its first lot from the recipients' snapshot, leaving out the held employees. A recipient whose method or bank details changed since the submission refuses the approval.
+  - A released case adds its employee to a new complementary lot (`-Cnn`), or to the open one when the run has no paid lot yet (L35445-35466).
+  - The lot's lines are what Treasury pays.
+- **BR-PRL-052 (new, P2-10, C-L2).** Held cases (L35707-35857):
+  - **Marking:** while a run is `VALIDADA`, a holder of `payroll.approve` who may approve it marks an employee with a note (3-400 characters).
+  - **The approval** sends every mark to the accountant and leaves those employees out of the lot.
+  - **The answer:** an accountant (`payroll.review`; not the approver who sent it, not a maker) answers with an outcome among those that apply:
+    - `CONFIRMAR`;
+    - `RETIRAR_ALTA` (a hire recorded for the fortnight);
+    - `RETIRAR_BAJA` (a termination or suspension of the fortnight);
+    - `SUELDO_ANTERIOR` (a salary change effective in the period).
+  - **The outcome's lines** are computed and stored.
+  - **The release:** a holder of `payroll.approve`, who is neither the run's reviewer nor the answering accountant, releases the case (the lines are compared again) or sends it back with a note.
+  - **What the release does:**
+    - `RETIRAR_*` withdraws the HR-1 movement;
+    - `SUELDO_ANTERIOR` writes the previous salary (BR-PRL-020 rev.);
+    - an employee with lines joins a lot.
+- **BR-PRL-053 (new, P2-11, C-L7).** The makers of a run are its preparer and everyone who recorded an input of it in its period: monthly entries, deductions, the ISR, cards, the operator report, pay changes effective in the period, HR-1's movements and HR-2's declarations (L35872).
+  - They are recorded at the submission and noted as editors of the round, so the engine bars them from reviewing and approving.
+  - Payroll bars them from returning an `APROBADA` run, from deciding cases and from paying.
+- **BR-PRL-020 and BR-PRL-042 (rev.).** A salary row is also written by a released case with `SUELDO_ANTERIOR`. Its round is the authority (amendment below).
+- **BR-APR-001 (rev.).** `PAYROLL_HELD_CASE` has 1 step; `PAYROLL` rounds may be withdrawn (RUN-2).
+
+### Design
+**The entry's owner (serial core).**
+- **Two documents per lot, purpose `MAIN` each**, so `Postings`' one live entry per document and purpose holds with no new purpose:
+  - **NOM:** document `PAYROLL_PAYMENT` (the lot's payment), type `PL`;
+  - **PROV:** document `PAYROLL_LOT` (the lot itself), type `PL`; only the four provisions' expense and liability, as V338's `provision` branch (ASTRA338 L35349-35353; the employer's contributions stay in NOM, L35362-35366).
+  - The payment's void calls `Postings.voidFor` on both documents.
+- **The zero-net run** posts its one `PL` under `PAYROLL_RUN` as built today (the close's entry, holding the provisions too), at its approval.
+- **`journal_entry_document_ck`** (live text `V20261214000000` L138-143) is restated in PRL-0's registration migration:
+  - `PAYROLL_PAYMENT`: `EG` `MAIN` (an advance, a legacy run) or `PL` `MAIN` (a lot's NOM);
+  - `PAYROLL_LOT` (new): `PL` `MAIN`;
+  - the others unchanged. `ledger.api.PostingPurpose` does not change.
+- **The 500-line cap (BR-JRN-001)** applies to each entry. A lot's NOM holds today's PL lines less the provisions', plus one bank line per movement (the transfer, each cheque); with RUN-5's split of every guard concept by project it grows to about one line per concept and project. RUN-D3 (a), V338:Q16: `PRL_ENTRY_TOO_LARGE` stays, measured before RUN-5 stage 3.
+- **The roles a lot's entries resolve** (`PayrollRunEntry.kt:80-100` lists every payroll role up front): the NOM no longer credits `SALARIES_PAYABLE`, so it leaves the list for a lot's NOM and PROV; only a legacy `CERRADA` run's payment still resolves it. This lets the association's tenant `…0003`, where `SALARIES_PAYABLE` is unset, post payroll once its other roles are named (T-ASOC S1, "Taken provisionally").
+
+**The bank line and the dimensions.**
+- The NOM is built as today's PL: the net is a per-group credit, BR-PRL-041's check runs on it (`PayrollRunEntry.kt` L120-135), and then the net is moved to the bank's movement lines with no dimension:
+  - one line for the transfer total;
+  - one per cheque.
+- V338 credits the bank per dimension instead (L35368, L35338-35341). RUN-D1 (a), V338:Q16: ours stays one line per movement.
+
+**The approval (UC-PRL-022), in order:**
+1. `PayrollRunService.approve` (`PayrollRunService.kt` L917-946) keeps its checks.
+2. It refuses while a marked case has no note.
+3. It moves the marks to `CONTABILIDAD` (`sent_by` = approver).
+4. It re-reads the recipients from `partners.api.Employees.lockAll`. A changed method or bank details answers `PRL_RECIPIENT_CHANGED`.
+5. It inserts lot 0 with every non-held employee, the zero nets included (L35448).
+6. A run whose non-held total is 0 and has no case posts its one PL (as built) and ends `CERRADA`; a lot whose total is 0 while a case is open is `PAGADO` at once with its NOM and PROV.
+
+**The payment (UC-PRL-026)** moves everything `close()` did (`PayrollRunService.kt` L951-1013) to the lot:
+- `loans.lowerForClose` scoped to the lot's employees;
+- `benefitReads.lockForClose` and `markNetted`;
+- `SalaryAdvances.settle` for the lot's employees (T-TRE; a complementary lot settles the released employees);
+- `refuseOverCeiling`;
+- `refuseMissingDimensions`;
+- `contributionHolds.refuse`.
+
+Then the bank and reference logic of `PayrollPaymentService.pay` (L79-262), with the bank fixed to the run's and the lot's snapshot used instead of `lockMethods`. The run's `entry_id` stays null.
+
+**Held cases and the round:**
+- **The subject.** The accountant's answer submits a `PAYROLL_HELD_CASE` round. Gerencia's release approves it; "ask again" rejects it, and the next answer opens a new round.
+- **Why this satisfies BR-APR-002:** the submitter (the accountant) never releases, and the marker is not the round's submitter, so the manager who marked may release (as V338, L35762).
+- **The run's reviewer is barred** by payroll's own check (L35762).
+- **The outcomes `RETIRAR_ALTA` and `RETIRAR_BAJA`** call T-PRL-HR's `prl.hr.PersonnelMovements.withdrawForCase(movementId, reason, actor)`; `CONFIRMAR` calls `authoriseForCase(movementId, runId, actor)` (`T-PRL-HR.md`, HR-1 "Design"). The approval calls `authoriseWithRun(runId, periodId, frequency, approver, heldEmployeeIds)` (HR-1's revision of UC-PRL-022). The makers bar reads `prl.hr.PersonnelControl.makers(periodId, frequency)` (HR-2: each movement's recorder, source `MOVEMENT`, and each declarant, source `DECLARATION`); `PersonnelMovements.registered(periodId, frequency)` serves the approval and HR-4's annex. Until HR-1 and HR-2 merge, PRL-0's no-op seams answer nothing and authorise nothing.
+- **`SUELDO_ANTERIOR`** inserts a `payroll_salary` row of kind `CASO` with `held_case_id`, dated the change's effective date. `payroll_salary`'s unique key becomes `(tenant_id, payroll_employee_id, valid_from, created_at)`, and readers take the latest row of a date. Append-only holds; db-reviewer. The readers that change with the key (grep of `payroll_salary` in `backend/modules`): `LabourFileService`, `PayChangeService`, `PayrollRunComputation`, `PayrollExportPart`, and the tests `LabourFileApiTest`, `PayChangeApiTest`, `PayrollAdvanceApiTest`; the index `payroll_salary_first_uq` (`kind = 'INGRESO'`) is unaffected.
+
+**ADR-0017 amendment 23: `PAYROLL_HELD_CASE` {1}** (numbered by RECONCILE.md).
+- **Steps:** `SUBMIT` (the accountant's answer, `payroll.review`), then `APPROVE` (release) or `REJECT` (ask again) by a holder of `payroll.approve` other than the submitter.
+- **Guard (RUN-1's migration):** a case in `GERENCIA` ties to an `OPEN` round of its own; `RESUELTA` ties to that round `APPROVED`.
+- **No withdrawal.** The plan is `PayrollHeldCaseApprovalPlans`. "Por atender" gains `PAYROLL_HELD_CASE`.
+- **The registration migration** adds the subject to the three approval checks.
+- **The same amendment** admits `PAYROLL` in `approval_round_withdrawn_ck`, for RUN-2's recall.
+
+**Existing data at the migration** (as V270's P1 did for `EN_APROBACION`):
+- **A `CERRADA` unpaid run** (the demo story leaves one, `scripts/demo-data.py` §9a) is paid as built: an EG debiting `SALARIES_PAYABLE`, with no lot. V338 also pays a "Cerrada" cut (L35921).
+- **A non-advance run `EN_REVISION`, `VALIDADA` or `APROBADA`** (no recipients, no makers, no lot): the migration refuses to run while one exists; it is closed or returned with the old build first.
+- **An advance `APROBADA` or `PAGADA`:** backfilled, `advance_account_id` = the `PAYROLL_ADVANCES` account (what it posted to), `bank_account_id` = its payment's bank when paid, else null and chosen at payment as built; RUN-2's preparation checks apply only to runs submitted after the migration.
+
+**Screens:**
+- **The run page:**
+  - the close button leaves;
+  - "Retener a esta persona" appears in `VALIDADA` (payroll.approve);
+  - the lots and cases are tabs.
+- **`payroll-approvals`** lists the cases to answer and release.
+- **`payroll-batches`** ("Lotes de pago") lists lots. Its label and group are T-UI's (V338 L14553: under Nóminas, and L14546 under Tesorería).
+
+**Permissions:**
+- `payroll.close` is retired: removed from `PrlPermissions`, from `PERMISSIONS.md` (row kept, struck, "retired V338") and from the `CONTADOR` and `ADMIN` seeds in `020_demo_profiles.sql`.
+- No new code.
+
+**Errors:**
+- **New:**
+  - `PRL_LOT_STATUS_INVALID` (409);
+  - `PRL_LOT_BANK_MISMATCH` (422);
+  - `PRL_LOT_LATER_EXISTS` (409);
+  - `PRL_RECIPIENT_CHANGED` (409, `params.employees`);
+  - `PRL_CASE_STATUS_INVALID` (409);
+  - `PRL_CASE_OUTCOME_INVALID` (422);
+  - `PRL_CASE_CHANGED` (409);
+  - `PRL_CASES_OPEN` (409);
+  - `PRL_MAKER_NOT_INDEPENDENT` (422, `params.role`, `params.source`);
+  - `PRL_CONTRIBUTION_RUNS_PENDING` (409).
+- **Retired with UC-PRL-049:** `PRL_CLOSER_NOT_INDEPENDENT` (never reused).
+- **Kept:** `PRL_BANK_NOT_VERIFIED`, which moves to the submission.
+
+### Stages
+1. **Registration (PRL-0) and the migration** (db-reviewer): the lots, the recipients, the makers, the view and the restated guards; then UC-PRL-021, 022, 023, 025, 026, 029, the retirement of UC-PRL-049, and the readers moved to `payroll_posted_line`.
+   - **Tests:**
+     - **TC-PRL-026-\*:**
+       - a lot posts NOM and PROV once, NOM credits the bank, both dated at the period's end;
+       - a lot paid in a closed month posts on the recording day;
+       - the payer bar for each maker source.
+     - **TC-PRL-022-\*:**
+       - the zero-net run is `CERRADA` with its one entry;
+       - a zero lot is `PAGADO` at creation;
+       - a changed recipient is refused.
+     - **TC-PRL-023-\*:** a return from `APROBADA` leaves no entry and drops the lot.
+     - **TC-PRL-029-\*:** the void of a lot's payment restores the loans.
+   - **Advisor before the merge.**
+2. **UC-PRL-074..080** with the subject, then UC-PRL-050, UC-PRL-027 and 028.
+   - **Tests:** a held employee is paid once, through `-C01`, after the first lot was paid; `CONFIRMAR` and `SUELDO_ANTERIOR` now. `RETIRAR_ALTA` and `RETIRAR_BAJA` wait for HR-1, with their tests.
+3. **"Por atender", the close check, the contribution refusal.**
+4. **Web.**
+
+**Specs:**
+- `web/e2e/payroll.runs.spec.ts` (no close button);
+- `payroll.batches.spec.ts` (lots);
+- new `payroll.held-cases.spec.ts` (the approvals page's cases);
+- `payroll.contributions.spec.ts`;
+- `payroll.reports.spec.ts` (the readers moved to `payroll_posted_line`);
+- `periods.spec.ts`;
+- `apr.plans.spec.ts`;
+- `reporting.home.spec.ts` (the pending kinds);
+- `menu.rail.spec.ts`.
+
+**Seeds and demo:**
+- `020_demo_profiles.sql` (`payroll.close` leaves);
+- `170_demo_payroll.sql` unchanged;
+- `scripts/demo-data.py` §9a: `contador` reviews, `finanzas` approves (the lot is made), `tesoreria` pays the lot; one held case is answered and released, so one `-C01` lot.
+
+### Touches the serial core and other tracks
+- **Posting and void (the serial core):**
+  - `journal_entry_document_ck` restated (`PAYROLL_PAYMENT` `PL`, the new `PAYROLL_LOT`);
+  - entries move from the close to the lot's payment;
+  - the run's void and the payment's void are reshaped.
+- **Run alone:** this is the only posting rewrite of the build. T-TRE and T-ASOC S4 rebase onto it. Advisor before the merge.
+- **The approval engine:** `PAYROLL_HELD_CASE`, and `PAYROLL` in `approval_round_withdrawn_ck` (PRL-0's registration migration).
+- **`reporting`** (`Pending.kt`): the pending kinds. Coordinate with T-UI/T-FIN.
+- **The period close:** BR-PRL-037's checks (`PayrollPeriodChecks.kt` L29-60).
+- **T-PRL-HR:**
+  - HR-1's `PersonnelMovements` (`T-PRL-HR.md`, HR-1 "Design"), for the approval and the cases; HR-2's `PersonnelControl.makers`, for the makers' read (both declared with no-op implementations by PRL-0);
+  - HR-2's declarations, for the makers' read, and its gate `PRL_PERSONNEL_NOT_CONFIRMED` on UC-PRL-017, 020, 021, 048 and 022 (BR-PRL-076, V338's `verifyRoster` at send, L35925): T-PRL-HR's revision of the same use cases; whichever merges second rebases its rows onto the other's.
+  - RUN-1 stage 2's `RETIRAR_*` outcomes wait for HR-1.
+- **T-UI:** the menu labels of `payroll-batches` and `payroll-approvals`.
+
+### Conflicts
+- **New #44 (reconciled 2026-12-19): BR-NUM-002 (Confirmed) against BR-PRL-051.** The lot's number `LOT-YYYY-MM-<Q1|Q2|MES>`, `-Cnn` from the second lot (ASTRA338 L35442), is derived from its cut, not taken from a `TIPO-YYYY-NNNNNN` counter. Decided by V338:Q6 (V338 wins outside the invariants), provisional; BR-NUM-002's statement is widened through `add-business-rule`, its text otherwise unchanged.
+
+Otherwise none with a Confirmed rule:
+- BR-PRL-030..037, 040 and 046 are Draft.
+- BR-APR-002 (Confirmed) holds through the round's shape.
+- BR-APR-007 holds: the zero-net approver and the payer are the recorders of their entries.
+
+### Reversed answers
+- **R-39 and R-48** (register L536): the close step and the closer. Reversed by V338:Q5.
+- **The built V270 posting "one `PL` per run holds the net and the provisions"** (BR-PRL-031): a lot posts NOM and PROV apart (V338:Q5); only the zero-net run keeps the one `PL`.
+- **c-124 b** (L297, "one bank movement for the total") and **R-40** (L537), already reversed in part: a run is now paid in several lots. Reversed under V338:Q6.
+- **The V270 T-PRL list, P1, "Taken provisionally":**
+  - "the reviewer may close" and "the payer is not the closer either" lapse with the close;
+  - "the payment method is read at payment" is reversed: method and bank details are taken at the submission (V338:Q6, L35417).
+
+### Taken provisionally
+- NOM and PROV are two `PL` entries per lot on two documents (the payment, the lot), no new purpose; each lot posts its own employees' provisions.
+- Unpaid legacy `CERRADA` runs are paid as built.
+- A held case's lines live on the case; the run's figures stay as submitted.
+- The recipients' snapshot is taken at the submission and checked again at the approval.
+- `SUELDO_ANTERIOR` writes a `CASO` salary row, with the unique key widened and the four readers above changed (money: the advisor reviews the merge).
+- A month's contributions wait for its lots and cases.
+- "Ask again" is the round's rejection, and a new answer opens a new round.
+- A payment's void is refused while a later lot exists.
+- The run is `PAGADA` only when no lot and no case is pending.
+
+### Decided (V338:Q16)
+- **RUN-D1 (a):** one bank line per movement (the transfer total, each cheque), as built; the per-dimension check holds on the net before it moves to the bank.
+- **RUN-D3 (a):** `PRL_ENTRY_TOO_LARGE` stays and refuses the lot; the line count is measured on the client's real project count before RUN-5 stage 3, and (c) comes back to the user only if it falls short.
+
+### V338 parity notes
+- **Left out:**
+  - singleUserTrial (L35862-35870, L36111);
+  - V338's "visto" ticks (L35884-35888; ours is `If-Match` on the version read);
+  - the trial journals' `ENSAYO` numbering;
+  - V338's `close` action, kept in its table but never reachable for a new cut (L35889, L35963-35964).
+- **Kept from ours:**
+  - the run's void and the payment's void (V338 has neither);
+  - the reviewer bar through the engine.
+
+---
+
+## RUN-2: The fortnight advance per cut, its account and bank, the recall, the carried balance
+
+### Entities
+Owner `payroll`, migration `prl_advance_rules_v338`, after RUN-1's.
+
+**`payroll_run`** (on an `ANTICIPO` run):
+- **New columns:**
+  - `general_rate_bp` (0-10 000; default 5 000, ASTRA338 L39258);
+  - `advance_account_id`;
+  - `bank_account_id` (RUN-1's column, set here at preparation);
+  - `excess_confirmed`;
+  - `zero_confirmed`;
+  - `month_confirmed` (V338's "periodicidad y salario devengado", L35950);
+  - `load_confirmed_by/at` and `load_stamp` (a hash of the rules, the files' salaries and dimensions and the ceilings, L35016-35036).
+- **The guard:**
+  - the submission of an `ANTICIPO` needs `load_confirmed_by` = the submitter, with a current stamp;
+  - with a net above 0 it needs both accounts set and different;
+  - with a net of 0 it needs `zero_confirmed`.
+
+**`payroll_advance_rule`** (new), one row per `ANTICIPO` run and labour file:
+- `mode`: `GENERAL`, `PORCENTAJE`, `MONTO`, `OMITIR`;
+- `rate_bp` (`PORCENTAJE`);
+- `amount` (`MONTO`);
+- `note`: 3-160 characters, required for `OMITIR` (L35028);
+- written only while the run is `BORRADOR`.
+
+**`payroll_run_revision`** (new): the recall's history (L35072-35092).
+- **Columns:** `run_id`, `revision`, `prepared_by`, `reviewed_by`, `snapshot` (jsonb of the lines and the rules), `recalled_by/at`.
+- **Append-only.**
+
+**The carried balance has no table of its own.**
+- **The advance ledger is a read**, like the benefit account: per employee and month, what the `PAGADO` advance lots paid, less the `ANTICIPO_APLICADO` lines in `payroll_posted_line`.
+- **The settlement records what it carries** in a memo line `ANTICIPO_ARRASTRE` (amount ≥ 0, outside `gross` and `deductions`).
+- **Restated:** `payroll_run_line_concept_ck` and `payroll_run_net_agrees_ck`, with the memo concept left out.
+
+**Lock orders:**
+- **A settlement's preparation:** the period, the month's `ANTICIPO` `FOR SHARE`, then the earlier months' carried balances (read).
+- **The recall:** the run, then its round (withdrawn).
+
+**Audit:**
+- `payroll_run.advance_rules`;
+- `payroll_run.load_confirm`;
+- `payroll_run.recall`.
+
+### Use cases
+| UC | Title | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-PRL-081 (new) | Set a cut's advance: the general rate, each file's mode, rate, amount or omission with a reason, the asset account, the bank and the confirmations (excess, zero, month) | `PUT /api/v1/payroll/runs/{id}/advance-rules` (`If-Match`) | `payroll.prepare` | BR-PRL-054, BR-PRL-055 |
+| UC-PRL-082 (new) | Confirm the advance's load (the operator's seal before the report and the submission) | `POST /api/v1/payroll/runs/{id}/load-confirmation` (`If-Match`) | `payroll.prepare` | BR-PRL-054 |
+| UC-PRL-083 (new) | Recall a submitted advance to edit it (its preparer, before the approval) | `POST /api/v1/payroll/runs/{id}/recall` (`If-Match`) | `payroll.prepare` | BR-PRL-054, BR-PRL-030 |
+| UC-PRL-084 (new) | The advance ledger: per employee and month, advanced, applied, carried, and its reconciliation with the books | `GET /api/v1/payroll/advances?month=` | `payroll.read` | BR-PRL-056 |
+| UC-PRL-017, 020 (rev.) | The `ANTICIPO` takes each file's amount from its rule (above the ceiling refused); the settlement nets the advance up to what is available and carries the rest | existing | existing | BR-PRL-021, BR-PRL-026, BR-PRL-054, BR-PRL-056 |
+| UC-PRL-021, 022 (rev.) | Submit needs the load confirmed by the submitter, the accounts and the confirmations; the approval re-checks the ceilings and the accounts (L35957-35960); a zero advance ends `PAGADA` with no lot and no payment | existing | existing | BR-PRL-054, BR-PRL-055 |
+| UC-PRL-026, 029 (rev.) | An advance's lot is paid from the cut's bank only, and its EG debits the cut's account; the void as built | existing | existing | BR-PRL-055, BR-PRL-033 |
+| UC-PRL-019 (rev.) | The rules, the ceilings, the account and bank, the carried balance per employee | existing | existing | BR-PRL-054..056 |
+
+### Rules
+- **BR-PRL-021 (rev., V3-C1).**
+  - The `ANTICIPO` line of each `MENSUAL_ANTICIPO` file comes from its rule (BR-PRL-054), not from ⌊salary ÷ 2⌋ (`PayrollCalculator.kt` L296).
+  - A file hired after the 15th, or ended before it, still gets none (L35602).
+  - The settlement nets the advance (BR-PRL-056) instead of refusing a negative net.
+  - "The settlement waits until the advance is `PAGADA`" is unchanged: a zero advance is `PAGADA` with no payment (V338's "Pagada", L36009).
+- **BR-PRL-026 (rev., V3-C3).**
+  - The advance netted is min(the advance paid, its earned cap, the net available after IGSS, ISR, the loan and the fee) (L35257). The rest is carried (BR-PRL-056).
+  - Only RUN-4's judicial and extraordinary deductions can still make the net negative, which is refused (`PRL_NET_NEGATIVE`, L35259).
+  - With a loan or fee override, the net available must still cover the advance (L35258).
+- **BR-PRL-054 (new, V3-C1, V3-C2).** A cut's advance per file:
+  - **Modes:**
+    - `GENERAL`: the cut's rate;
+    - `PORCENTAJE`: the file's own rate (0-10 000 bp);
+    - `MONTO`: a fixed amount;
+    - `OMITIR`: nothing, with a reason.
+  - **Rounding:** rate × salary ÷ 10 000, rounded half up to the cent (L35001-35006).
+  - **The earned amount** = ⌊salary × days in service in the month up to a day ÷ 30⌋, less the absence losses of approved documents (L34975-34982).
+  - **The ceiling:** the amount never exceeds what is earned to the month's end (`PRL_ADVANCE_OVER_CEILING`).
+  - **The excess:** an amount above what is earned to the 15th needs `excess_confirmed` (L35700-35706).
+  - **The hold:** a file held back at the cut must be `OMITIR` (L35700-35703: `advanceHold(s,p)` is `rosterReason(s,p,0)`). Reconciled with V338:Q10 and V338:Q11 (2026-12-19): held are a `SALARIO_FIJO` file whose suspension is in force at the cut (HR-2's `SUSPENSION_VIGENTE`) and a file with a Baja dated on or before the cut (registered or authorised; HR-1's movements). A guard is never held for a suspension (V338:Q11). A held Baja gets no advance, and the month-end run pays its days up to the termination date (BR-PRL-074, V338:Q10), so no worked day is dropped. The hold reads `PersonnelControl.roster(periodId, frequency)`: its `SUSPENSION_VIGENTE` exclusions and the included files whose projected termination is on or before the cut.
+  - **The confirmations:** a cut that pays nothing needs `zero_confirmed`, and every cut needs `month_confirmed`.
+  - **The load:** the preparer confirms the load (its stamp). A change of the rules, salaries or dimensions after that needs a new confirmation (L35030-35036).
+  - **The recall:** the preparer may recall the submitted advance while it is `EN_REVISION` or `VALIDADA` with no lot and no entry. The recall withdraws its round and keeps a revision (L35072-35092).
+- **BR-PRL-055 (new; reverses T-PRL D-1).** The cut's asset account and bank:
+  - **The account:** an active posting asset account under 11204 "Otras cuentas por cobrar" (V41; both roles' accounts, 112040113 and 112040105, sit under 1120401) that is not a bank's or a petty-cash fund's ledger account. It holds no system role, or holds `PAYROLL_ADVANCES` or `ADVANCES` (V338's choice, L37647-37661, made structural). The default is `PAYROLL_ADVANCES`'s account.
+  - **The bank:** an active GTQ account, different from the asset account (L35933-35934). The payment must use it (`PRL_LOT_BANK_MISMATCH`).
+  - **The settlement** credits the account the advance's EG debited (L34987-34990).
+- **BR-PRL-056 (new, V3-C3; RUN-D2).** An advance not absorbed by its settlement stays on the asset account as the employee's carried balance.
+  - **The check before a settlement lot posts** (L35985-35988), per employee: advance paid = netted earlier + netted now + carried.
+  - **The book side:** the posted lines on the account of the run's own documents must equal those sums (`Postings.lines`, `Postings.kt` L425). A difference refuses the payment (`PRL_ADVANCE_UNRECONCILED`).
+  - **The next month's settlement** nets the carried balances first, oldest first, under the same cap (RUN-D2 a, V338:Q13, provisional on #43).
+  - **Two advances on one account.** The cut's account may be `ADVANCES`'s (112040105), which T-TRE's extraordinary salary advances also debit (their own `advance.account_id`, fixed at their payment's approval). The book check therefore compares, per account, the run's own documents' lines on it (the `ANTICIPO` lot's EG debits; each settlement NOM's credits) with payroll's own posted lines of **both** concepts on that account: `ANTICIPO_APLICADO` (the cut's advance) and `ANTICIPO_EXTRAORDINARIO` (each line carries its `salary_advance_account_id`, RUN-4). PAY's own EG that paid an extraordinary advance is not a document of the run and is never read. So either account choice reconciles, and an extraordinary advance clears on the account its payment debited.
+
+### Design
+- **The computation:**
+  - `PayrollRunComputation.advance` (L437-457) reads the rules.
+  - The settlement's netting (L223) becomes BR-PRL-026's min and writes `ANTICIPO_ARRASTRE` for the rest.
+- **The book check** reads the advance's EG and the settlements' NOM lines through `ledger.api.Postings.lines(entryId)` (it exists, `Postings.kt` L425). Payroll's lines carry no employee, so the books are compared per run in total; per employee, the source is payroll's own lines.
+- **The advance lot's EG** debits the cut's account per branch × cost centre × business line, as built (`PayrollPaymentService.kt` L136-199), and credits the bank in one line.
+- **The recall** uses `Approvals.withdraw` (`Approvals.kt` L258-262; `PAYROLL` is admitted by RUN-1's amendment). RUN-2's migration restates `payroll_run_guard` (RUN-1's text) so `EN_REVISION` or `VALIDADA` → `BORRADOR` is also allowed with the run's latest round `WITHDRAWN`, for an `ANTICIPO` only; today the return needs it `REJECTED`.
+- **Screens:** the advance's run page gets a rules grid (mode, rate, amount, reason, earned to the 15th, ceiling), the account and bank selects, the three confirmations and "Confirmar carga". "Retirar para editar" is shown to the preparer.
+- **New errors:**
+  - `PRL_ADVANCE_RULE_INVALID` (422);
+  - `PRL_ADVANCE_OVER_CEILING` (422, `params.employees`);
+  - `PRL_ADVANCE_EXCESS_UNCONFIRMED` (422, `params.employees`);
+  - `PRL_ADVANCE_ZERO_UNCONFIRMED` (422);
+  - `PRL_ADVANCE_LOAD_UNCONFIRMED` (409);
+  - `PRL_ADVANCE_ACCOUNT_INVALID` (422);
+  - `PRL_ADVANCE_UNRECONCILED` (409);
+  - `PRL_RECALL_NOT_PREPARER` (422).
+
+### Stages
+1. **The migration, UC-PRL-081..083 and UC-PRL-017, 021, 022.**
+   - **Tests:** the four modes, the half-up rounding, the ceiling, the excess confirmation, the hold, a zero cut `PAGADA` with no payment, the recall withdrawing the round.
+2. **The settlement's netting and carry, UC-PRL-084.**
+   - **Tests:** absences after the 15th leave a carried balance; the next month nets it; the book check catches a manual entry's difference.
+3. **Web.**
+
+**Specs:**
+- `payroll.runs.spec.ts`;
+- `payroll.batches.spec.ts`;
+- `payroll.reports.spec.ts` (the advance ledger).
+
+**Seeds and demo:** `170_demo_payroll.sql` is unchanged. `scripts/demo-data.py` sets the general rate to 50 %, V338's sample (L39258).
+
+### Touches the serial core and other tracks
+- **Posting:** the advance's EG account is chosen per cut, and the settlement's credit follows it. Advisor before the merge, after RUN-1.
+- **T-TRE:** its `SUELDO` advance posts to `ADVANCES` (T-TRE list), one of the selectable accounts. The book check reads per document, so the two never mix in it.
+
+### Conflicts
+- None with a Confirmed rule: BR-PRL-021 and BR-PRL-026 are Draft.
+- The carried balance's recovery joins conflict #43 (RUN-4).
+
+### Reversed answers
+- **T-PRL D-1** (register L567): the advance's account is chosen per cut, with `PAYROLL_ADVANCES` as the default (V338:Q6, L35040-35044).
+- **The V270 T-PRL list, P1 parity note** (`UseCase-PRL.md` L89, "the bank chosen at payment"): for an advance, the bank is chosen at preparation (L35031, L35917).
+- **The V270 T-PRL list, P2 "Taken provisionally", "The advance is ⌊salary ÷ 2⌋":** now set by the cut's rules (V338:Q6).
+
+### Taken provisionally
+- The default account is `PAYROLL_ADVANCES`; V338's default is our `ADVANCES`.
+- The eligible accounts are defined structurally.
+- The recall applies to `ANTICIPO` runs only, as V338's `reopenAdvance`.
+- A zero advance ends `PAGADA` with no payment.
+- The earned amount counts 30-day months.
+- The carried balance is a read plus a memo line.
+- The book check is made per run, in total.
+
+### Decided (V338:Q13)
+**RUN-D2 (a):** the next settlement nets a carried advance first, whole, under the same cap, provisional under conflict #43 with the labour reviewer. The finiquito (T-PRL-HR's HR-5) shows any balance left.
+
+### V338 parity notes
+- **Left out:**
+  - The account picker's name matching (L37653-37661): replaced by a structural set.
+  - The advance's debit collapsed to one line (L35379-35386): ours keeps one debit per branch × cost centre × business line, because the account may require dimensions (BR-JRN-013). The bank side is one line, as in V338.
+- **Not modelled by V338:** the next month. Its `period` is fixed (L34876).
+
+---
+
+## RUN-3: Monthly entries per period, contract flags, the mid-month hire
+
+### Entities
+Owner `payroll`, migration `prl_monthly_entries`.
+
+**Read from PRL-0 (T-PRL-HR's list), never created here.** PRL-0 creates the file's contract flags and `isr_method`; this slice reads them under the names PRL-0 gives:
+- `overtime_allowed` and `productivity_allowed` (ASTRA338 L34892-34898);
+- `isr_method` (`AUTOMATICO`, `OPERADOR`).
+
+**`payroll_monthly_entry`** (new):
+- **Columns:**
+  - `period_id`: the month's `Q2` or `MES` period;
+  - `payroll_employee_id`;
+  - `overtime_hours`: thousandths, 0-100 000, at most two decimals (L34925);
+  - `extra_bonus` and `productivity`: cents, 0-100 000 000;
+  - `support`: 3-160 characters when anything changes;
+  - `agreement` and `indicator`: 3-160 each, when productivity changes (L34929-34932);
+  - `status`: `BORRADOR`, `EN_PLANILLA` (frozen by a submission), `INTEGRADA` (approved with the run), `DESCARTADA`;
+  - `run_id`;
+  - `saved_by/at`.
+- **Uniqueness:** one live entry per period and file.
+- **Guard:** written only while the period's `ORDINARIA` run of the file's frequency is `BORRADOR` or does not exist (L34913).
+
+**Concepts:** `BONO_EXTRA` and `INCENTIVO_PRODUCTIVIDAD` (P3) stay. `HORAS_EXTRA` is now also produced from an entry.
+
+### Use cases
+| UC | Title | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-PRL-085 (new) | Save an employee's monthly entries of a period (a draft) | `PUT /api/v1/payroll/periods/{id}/monthly-entries/{employeeId}` (`If-Match` when it exists) | `payroll.prepare` | BR-PRL-057 |
+| UC-PRL-086 (new) | List a period's monthly entries | `GET /api/v1/payroll/periods/{id}/monthly-entries` | `payroll.read` | BR-PRL-057 |
+| UC-PRL-087 (new) | Discard a draft entry | `POST /api/v1/payroll/monthly-entries/{id}/discard` (`If-Match`) | `payroll.prepare` | BR-PRL-057 |
+| UC-PRL-017, 020 (rev.) | The month's closing run reads the entry (else the file's standing concept); a `SALARIO_FIJO` file's overtime comes from it; the contract flags enforced; the mid-month hire's proration tested | existing | existing | BR-PRL-057, BR-PRL-043, BR-PRL-025, BR-PRL-026 |
+| UC-PRL-021, 022 (rev.) | Submit freezes the entries (`EN_PLANILLA`) and refuses a flag off or a missing support; the approval integrates them (L35963) | existing | existing | BR-PRL-057 |
+| UC-PRL-014 (rev.) | `HORAS_EXTRA` is refused for a `SALARIO_FIJO` file; guards keep it | existing | existing | BR-PRL-057, BR-PRL-023 |
+| UC-PRL-051 (rev.) | A `BONO_EXTRA` or `INCENTIVO_PRODUCTIVIDAD` change is refused when the file's flag is off | existing | existing | BR-PRL-043 |
+
+### Rules
+- **BR-PRL-057 (new, V3-C4).** A `SALARIO_FIJO` file's overtime hours, extra bonus and productivity incentive for a month are a monthly entry of the month's closing period:
+  - saved as a draft by a holder of `payroll.prepare`, frozen into the run by its submission, and integrated by its approval (L34912-34974, L35963);
+  - it replaces the file's standing value of the concept for that month (`variablesFor`, L34900-34907);
+  - an amount of hours or productivity is refused when the file's flag is off, at the save, the submission and the approval (L34892-34898, L35898);
+  - a change needs its support, and a productivity change its agreement and indicator;
+  - overtime is valued as BR-PRL-025 says (salary ÷ 240 × 1.5).
+- **BR-PRL-043 (rev.).** The standing monthly amount stays (P3's pay change), but a month's entry overrides it for that month. A productivity change is refused when the flag is off.
+- **BR-PRL-025 (rev.).** A `SALARIO_FIJO` file's overtime comes from its monthly entry. The `HORAS_EXTRA` and `HORAS_DOBLES` novelties stay for guards (BR-PRL-023 unchanged for them).
+- **BR-PRL-026 (V3-C13): no change.** Salary and bonus prorated by days in service (L35120-35123, L35230-35233) are already built (`PayrollCalculator.kt` L189-199 and L206-208); tests only.
+
+### Design
+- **What the run reads:** a period's entry that is `INTEGRADA` or `EN_PLANILLA`; at the preparation, its `BORRADOR` entry; otherwise the standing concept.
+- **The makers:** an entry's saver is a maker (BR-PRL-053, `MONTHLY_ENTRY`).
+- **Screens:** a "Novedades del mes" grid on the run page of a `MES` or `Q2` run, one row per employee: hours, extra bonus, productivity, support, agreement and indicator, with the flag shown. A draft can be saved and discarded.
+- **New errors:** `PRL_CONCEPT_NOT_ALLOWED` (422, `params.employees`, `params.concept`), `PRL_MONTHLY_ENTRY_FROZEN` (409).
+
+### Stages
+1. **The migration (it waits for PRL-0's flags), UC-PRL-085..087, and UC-PRL-017, 021, 022, 014.**
+   - **Tests:** the override; a flag off at each step; TC-PRL-017 for a hire on the 16th and on the 1st of a 31-day month.
+2. **Web.**
+
+**Specs:**
+- `payroll.runs.spec.ts`;
+- `payroll.attendance.spec.ts` (`HORAS_EXTRA` for a fixed-salary file);
+- `payroll.files.spec.ts` (the flags, read only).
+
+**Seeds:** `170_demo_payroll.sql` sets the flags on the demo's `SALARIO_FIJO` files, with one file having both off, as V338's EM-D02 (L34884).
+
+### Touches the serial core and other tracks
+- **The serial core:** none.
+- **PRL-0 and T-PRL-HR:** the flags' columns, and their edit through HR-3's file-change requests.
+
+### Conflicts
+None: BR-PRL-023, BR-PRL-025 and BR-PRL-043 are Draft.
+
+### Reversed answers
+- **The V270 T-PRL list, P3 "Taken provisionally":**
+  - "V270's overtime hours as a pay change stay novedades (UC-PRL-014)": reversed for `SALARIO_FIJO` files.
+  - "Concepts recur monthly": reversed in part. The standing value recurs unless a month's entry replaces it (V338:Q6).
+
+### Taken provisionally
+- The entry sits on the month's closing period.
+- Guards keep their novelties.
+- A `SALARIO_FIJO` file has no double-time hours; V338 has none (L35115-35117).
+- Hours carry two decimals.
+
+### What the user decides
+None.
+
+### V338 parity notes
+- **Left out:** V338's Q1 entries, "autorizadas para el día 15" (L34901-34907). An advance reads no novelty (BR-PRL-021), and V338's own Q1 hours code is dead (lane P1, notes).
+- **Left out:** the cut-off fixed on the 30th (L34888).
+
+---
+
+## RUN-4: Deductions: judicial, extraordinary salary advance, loan and fee overrides, the operator's ISR
+
+### Entities
+Owner `payroll`, migration `prl_run_deductions`.
+
+**`payroll_run_deduction`** (new): one per settlement run (the month's closing run) and file. Written only while the run is `BORRADOR`.
+- `judicial_amount` (0-100 000 000 cents) and `court_order` (3-120 characters when the amount is above 0, L35152);
+- `loan_amount` (0 up to the loan's balance) and `loan_reference` (3-120, L35204-35208);
+- `fee_mode` (`TASA`, `MONTO`, `NINGUNA`), `fee_amount` and `fee_reference` (3-120, L35212-35219);
+- `recorded_by/at`.
+
+**No decisions table for salary advances.** The decisions live in T-TRE's table, written through `SalaryAdvances.decide` (T-TRE list, "Design").
+
+**`payroll_run_line`** gains three columns, set only on `ANTICIPO_EXTRAORDINARIO` lines, with no foreign key (it would point up):
+- `salary_advance_id`;
+- `salary_advance_number`;
+- `salary_advance_account_id`.
+
+**`payroll_run_isr_entry`** (new): one per settlement run and file.
+- `mode` (`AUTOMATICO`, `OPERADOR`);
+- `amount` (0-100 000 000) and `reference` (3-160, L35125-35139);
+- `estimated`: the rule's figure, kept as evidence;
+- `recorded_by/at`.
+
+**`payroll_run_line.concept`** gains two deductions, inside `deductions`: `RETENCION_JUDICIAL` and `ANTICIPO_EXTRAORDINARIO`. The concept check is restated.
+
+**`system_account_role_ck`** gains `JUDICIAL_WITHHOLDINGS_PAYABLE` (V338:Q7). In the demo the role names a new provisional account, 211020113 "Retenciones judiciales por pagar (provisional)", under 2110201. V41 has 211020101..110; 111 and 112 are ours (`070_demo_system_accounts.sql` L134, L148).
+
+**Lock orders:**
+- **A settlement's recording:** the run, then `SalaryAdvances.decide`, which takes the advances' locks in T-TRE.
+- **A lot's payment:** RUN-1's order, where `settle` comes after the NOM is posted.
+
+**Audit:** `payroll_run.deductions` and `payroll_run.isr_entry`. The advances' own events are T-TRE's.
+
+### Use cases
+| UC | Title | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-PRL-088 (new) | Record an employee's deductions in a settlement: the judicial amount and order, the loan and fee overrides, and each salary advance discounted or deferred with a reason (through `SalaryAdvances.decide`) | `PUT /api/v1/payroll/runs/{id}/deductions/{employeeId}` (`If-Match` on the run) | `payroll.prepare` | BR-PRL-058, BR-PRL-059, BR-PRL-060 |
+| UC-PRL-089 (new) | Record an employee's ISR for the month: the rule's figure, or the operator's amount with its reference | `PUT /api/v1/payroll/runs/{id}/isr/{employeeId}` (`If-Match` on the run) | `payroll.prepare` | BR-PRL-061 |
+| UC-PRL-090 (new) | The salary advances open for a settlement (`SalaryAdvances.open`), with their decision | `GET /api/v1/payroll/runs/{id}/salary-advances` | `payroll.read` | BR-PRL-059 |
+| UC-PRL-017, 020 (rev.) | The deductions in order: IGSS, ISR, the loan and the fee, then the advance (BR-PRL-026), then the judicial and extraordinary deductions; a negative net is refused | existing | existing | BR-PRL-026, BR-PRL-058..061 |
+| UC-PRL-021, 022 (rev.) | Submit refuses an employee with a due advance and no decision (T-TRE), an `OPERADOR` file without its ISR, and a deduction changed since the preparation (L35898, L35958) | existing | existing | BR-PRL-059, BR-PRL-061 |
+| UC-PRL-024, 025 (rev.) | A discard or a void calls `SalaryAdvances.release` | existing | existing | BR-PRL-059 |
+| UC-PRL-026, 029 (rev.) | The NOM credits `JUDICIAL_WITHHOLDINGS_PAYABLE` and each advance's stored account; the payment calls `settle`, its void `unsettle` | existing | existing | BR-PRL-031, BR-PRL-059 |
+| UC-PRL-055, 033, 028, 035, 044 (rev.) | The loan override in the loan report; "other deductions" in the salary book (L39441) and the payslip; the typed ISR in the ISR total and the certificate | existing | existing | BR-PRL-015, BR-PRL-060, BR-PRL-061 |
+
+### Rules
+- **BR-PRL-058 (new, V3-C6; V338:Q7 safety fix).** A judicial deduction, per employee in the month's settlement:
+  - an amount with its court-order reference;
+  - deducted after the advance (L35255-35259);
+  - credited to the role `JUDICIAL_WITHHOLDINGS_PAYABLE`, not to IRTRA and INTECAP's account (V338 L34877 and L35362 put it on 211020204, our `ISR_WITHHELD`).
+  - Provisional: for the labour reviewer, whether the legal limits of a wage garnishment (Código de Trabajo arts. 96-97) should apply; they are not applied.
+- **BR-PRL-059 (new, V3-C7, C-L4; provisional, conflict #43).** A `SUELDO` advance of T-TRE that is confirmed and due by the month's end (T-TRE's BR-PAY-053; L35155-35158) is either discounted whole in the month's settlement or deferred with a reason.
+  - An employee with a due advance and no decision refuses the submission.
+  - A discounted advance becomes an `ANTICIPO_EXTRAORDINARIO` line that copies its id, number and account, and the NOM credits that stored account (L35361).
+  - The payment of the lot that pays the employee settles it; the payment's void unsettles it; a run's discard or void releases the decisions.
+- **BR-PRL-060 (new, V3-C8; provisional, conflict #43 for the loan).** The month's overrides:
+  - **The loan's instalment** may be set from 0 up to the loan's whole balance, with a document reference (L35198-35208).
+  - **The association fee** is the standing amount, or one of:
+    - `TASA`: 3 % of the month's salary after absences, 300 bp rounded half up (L35213);
+    - `MONTO`: an amount;
+    - `NINGUNA`: no fee.
+    An override carries an authorisation reference of 3-120 characters.
+  - Both stay deductions of BR-PRL-026.
+- **BR-PRL-061 (new, V3-C5; provisional on a-72).**
+  - A file whose `isr_method` is `OPERADOR` needs, in each settlement, the operator's amount (0 allowed) with a reference of 3-160 characters. An `AUTOMATICO` file may take one too (L35124-35139).
+  - The run withholds the typed amount, and the rule's figure is kept beside it. BR-PRL-028 still computes the projection.
+- **BR-PRL-026 (rev.).** "No other deduction exists" now names the judicial and extraordinary deductions too.
+- **BR-PRL-046 (rev.).** The ÷ 24..÷ 5 range binds the instalment, while a month's override may go from 0 to the balance (BR-PRL-060).
+- **BR-PRL-028 (rev.).** The operator's typed amount (BR-PRL-061) replaces the rule's figure for that employee and month.
+- **BR-PRL-031 (rev.).** The NOM's credits to `JUDICIAL_WITHHOLDINGS_PAYABLE` and to the advances' accounts.
+- **BR-COA-007 (rev.).** The role `JUDICIAL_WITHHOLDINGS_PAYABLE`.
+
+### Design
+- **The seam is T-TRE's** (`docs/decisions/lists/v338/T-TRE.md`, "Design").
+  - `payroll.api.SalaryAdvances` is declared in payroll and implemented by `purchasing`, with the new edge `purchasing -> payroll` (the `AttendanceHolds` pattern). It offers `open`, `decide`, `release`, `settle` and `unsettle`. T-TRE also declares and implements, in payroll, `payroll.api.SalaryAdvanceWindow` (eligibility).
+  - T-TRE's stage 1 merges the declarations first, and RUN-4 waits only for that stage.
+  - With no implementation wired, payroll sees no advances. Payroll's tests wire `StubSalaryAdvances`.
+- **`decide` replaces the run's whole set** (an advance left out loses its row, `T-TRE.md`, "Design", `SalaryAdvances.decide`). The signatures are T-TRE's: `open(employeeIds, runId)`, `decide(runId, runNumber, monthEnd, decisions, actor)`, `release(runId, actor)`, `settle(runId, employeeIds, entryId, actor)`, `unsettle(entryId, actor)`. UC-PRL-088 is per employee, so it locks the run `FOR NO KEY UPDATE`, reads the run's current decisions through `open(the run's employees, runId)`, replaces this employee's, and sends the whole set; two employees' saves wait on the run's lock.
+- **`decide`'s refusals** (`NOT_OPEN`, `NOT_CONFIRMED`, `NOT_DUE`, `CLAIMED`) are mapped to one payroll code, `PRL_SALARY_ADVANCE_REFUSED` (422, `params.advances`, `params.reason`), so no `PAY_` code reaches a payroll endpoint.
+- **An advance changed or voided since the preparation** answers `PRL_DEDUCTION_CHANGED` (it exists) at the submission, the approval and the payment.
+- **The NOM line's dimensions** are the employee's, as for the other deductions (BR-PRL-041). It credits the stored `accountId`, never the role read again.
+- **The account clears (reconciled 2026-12-19).** `accountId` is the advance's `account_id` (`V20261211160200__pay_advance.sql:77`), which T-TRE's approval sets from the role `ADVANCES` (112040105 in the demo) when it debits it; the NOM's `ANTICIPO_EXTRAORDINARIO` credit goes to that same account, copied into `payroll_run_line.salary_advance_account_id`, so each advance's debit and credit meet on one account. V338 does the same with one fixed account: the treasury's `salaryAccount` is payroll's `accounts.bridge` 112040105 (ASTRA338 L27748, L36410, L34877), checked at L28036 and credited at L35361. This is **not** the Q1 advance's per-cut account (RUN-2, BR-PRL-055, default `PAYROLL_ADVANCES`, V338's `advanceCode`, L34985-34988); RUN-2's book check counts both concepts per account, so a cut that chooses `ADVANCES` still reconciles.
+- **Screens:** the run page's employee card gains "Descuentos" (the judicial amount with its order, the loan and fee overrides, each advance to discount or defer) and "ISR del mes" (the rule or the operator).
+- **New errors:**
+  - `PRL_SALARY_ADVANCE_UNDECIDED` (422, `params.employees`);
+  - `PRL_SALARY_ADVANCE_REFUSED` (422);
+  - `PRL_ISR_ENTRY_MISSING` (422, `params.employees`);
+  - `PRL_LOAN_OVERRIDE_INVALID` (422).
+
+### Stages
+1. **The migration (db-reviewer; the role in PRL-0's registration), UC-PRL-088 without advances, UC-PRL-089, and the order of the computation.**
+   - **Tests:** the judicial line on its own role; the fee at 3 %; a loan override of the whole balance; an operator's ISR of 0 with its reference.
+2. **After T-TRE's stage 1:** UC-PRL-090, the advances in UC-PRL-088 and UC-PRL-021, `release` from UC-PRL-024 and 025, and `settle` and `unsettle` from UC-PRL-026 and 029, on the stub.
+   - **Tests:** discounted; deferred; voided in T-TRE before the payment (`PRL_DEDUCTION_CHANGED`); a held employee settled by `-C01`.
+3. **Web.**
+
+**Specs:**
+- `payroll.runs.spec.ts`;
+- `payroll.reports.spec.ts` (the salary book's other deductions);
+- `coa.chart.spec.ts` (the role count).
+
+**Seeds:** `070_demo_system_accounts.sql` (211020113 and its role).
+
+### Touches the serial core and other tracks
+- **`system_account_role_ck`:** a new role, in PRL-0's registration.
+- **Posting:** new NOM credits. The advisor reviews before the merge.
+- **T-TRE:** the seam and the edge `purchasing -> payroll`, which T-TRE adds to the module table in `backend/CLAUDE.md`.
+
+### Conflicts
+- **New #43: BR-PRL-014 (Draft) against BR-PRL-059, BR-PRL-060 and BR-PRL-056.** V338:Q7 asks for the row although BR-PRL-014 is Draft.
+  - BR-PRL-014 recovers employer-worker debts in at least five pay periods (Código de Trabajo art. 99).
+  - V338 recovers an extraordinary advance whole in one run (L35155-35163), and lets one month's loan instalment take the whole balance (L35204). RUN-D2 recovers a carried advance in the next settlement.
+  - This is built provisionally, as V338 does: the use cases are marked provisional, the question goes to `pending.md` for the labour reviewer, and BR-PRL-014's text is not edited.
+- **The judicial deduction** contradicts no rule. Its legal limits go to `pending.md` as a question, with no row.
+
+### Reversed answers
+- **R-43 and N-39** (register L540), in part: the instalment's ÷ 24..÷ 5 range no longer binds the month's override (V338:Q6; provisional by V338:Q7).
+- **a-72** (provisional a) is not reversed. Each file chooses the rule or the operator, V338 is evidence for both, and a-72 stays open.
+
+### Taken provisionally
+- Deductions are recorded on the settlement run, not on the file.
+- The judicial deduction comes after the advance, in V338's order.
+- A court order has 3-120 characters.
+- The fee's 3 % is of the month's salary after absences.
+- `payroll.prepare` records deductions and the ISR.
+- The new account 211020113.
+- `decide`'s refusals map to one payroll code.
+
+### What the user decides
+None. Where the advance lives is decided: a PAY `SUELDO` advance (V338:Q16 a).
+
+### V338 parity notes
+- **Left out:** the judicial deduction on 211020204 (V338:Q7).
+- **Left out:** V338's estimated ISR at the month's cut (L35243-35249). Ours keeps BR-PRL-028's projection, since R-42 stands.
+
+---
+
+## RUN-5: IGSS base, the operator's cards and report, every-dimension balance, the payment-control report
+
+### Entities
+Owner `payroll`, migration `prl_operator_report`.
+
+**`payroll_run_card`** (new):
+- **Columns:** `run_id`, `payroll_employee_id`, `stamp`, `saved_by/at`.
+- **The stamp:** a hash of the employee's computed lines, entries, deductions, ISR and advances, like V338's `stamp` (L35318-35319).
+- **Life:** one row per run and employee, replaced by a new save. A card is stale when its stamp no longer matches.
+
+**`payroll_operator_report`** (new):
+- **Columns:**
+  - `run_id`, `revision`;
+  - `number`: `<run number>-OPn` (L35297);
+  - `stamp`: a hash of the run's lines, the excluded employees and the annex;
+  - `generated_by/at`;
+  - `checked_by/at`, set by the submission.
+- **Append-only:** the checked columns are set once.
+
+### Use cases
+| UC | Title | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-PRL-091 (new) | Save an employee's card (the operator's check of one computed employee) | `POST /api/v1/payroll/runs/{id}/cards/{employeeId}` (`If-Match` on the run) | `payroll.prepare` | BR-PRL-062 |
+| UC-PRL-092 (new) | Generate the operator report of a draft run | `POST /api/v1/payroll/runs/{id}/operator-reports` | `payroll.prepare` | BR-PRL-062 |
+| UC-PRL-093 (new) | See an operator report (what the reviewer reads) | `GET /api/v1/payroll/operator-reports/{id}` | `payroll.read` | BR-PRL-062 |
+| UC-PRL-094 (new) | Management payment-control report: per employee, authorised, batched, posted and the difference, with the lots and the held cases | `GET /api/v1/payroll/reports/payment-control?runId=` | `payroll.payment_control` | BR-PRL-063 |
+| UC-PRL-021 (rev.) | Submit takes `{operatorReportId, checked: true}`: the current report, generated by the submitter, and every live employee's card saved and current (L35303-35310, L35929) | existing | existing | BR-PRL-062 |
+| UC-PRL-017 (rev.) | The IGSS base: productivity always in it; the opt-in adds only the bonus | existing | existing | BR-PRL-044, BR-PRL-045 |
+| UC-PRL-019, 026 (rev.) | The preview, the NOM and the PROV balanced per branch × cost centre × business line × project | existing | existing | BR-PRL-041 |
+| UC-PRL-048 (rev.) | The reviewer reads the checked report; the run's version is the `If-Match` | existing | existing | BR-PRL-062 |
+
+### Rules
+- **BR-PRL-044 (rev., V3-C9; provisional, conflict #39 updated).** The productivity incentive is always in the base of the worker's IGSS and the employer's IGSS, INTECAP and IRTRA, with the commission and the extra bonus (L35240).
+- **BR-PRL-045 (rev.).** The opt-in adds only the incentive bonus (the Q250) to that base (L35240); `PayrollCalculator.kt` L258 changes accordingly.
+- **BR-PRL-041 (rev., V3-C11).** The NOM and the PROV each net to 0 for every branch × cost centre × business line × project (L35373-35377).
+  - For that to hold, every line of a guard whose salary is split by project (BR-PRL-031) is split in the same proportions, largest remainder per concept.
+  - Region and agency follow from the branch (ADR-0015).
+- **BR-PRL-062 (new, V3-C12, C-L6).** Before a run is submitted:
+  - each employee it pays has a card saved on the current figures (a `MES` or `Q2` run; an advance has none, L35927-35929);
+  - the submitter has generated the operator report on the current figures, and marks it checked at the submission.
+  - Card savers and the report's author are makers (BR-PRL-053).
+- **BR-PRL-063 (new, C-L5).** The management payment-control report:
+  - **Per run and employee:** the net authorised (at submission), the net in lots, the net posted to the bank (per lot, from `payroll_posted_line`) and the difference.
+  - **Also:** the held cases, and the lots with their references.
+  - **Access:** read with `payroll.payment_control`. V338 L39133 gives it to ADMIN, FIN_GER, CONTADOR and AUDITOR.
+
+### Design
+- **Stamps** are SHA-256 over a canonical JSON of the figures. After a recomputation, the run page shows which cards are stale.
+- **The proportional split** changes `PayrollRunEntry.build` (`PayrollRunEntry.kt` L135 on) and the computation's line dimensions. A unit test proves every tuple nets, as BR-PRL-041's defect clause asks.
+- **New permission `payroll.payment_control`:**
+  - granted to `FIN_GER`, `CONTADOR`, `AUDITOR` and `ADMIN` (`020_demo_profiles.sql`);
+  - gated by the code, never by a profile name (BR-APR-005).
+- **Screens:**
+  - on the run page, "Fichas" and "Reporte del operador" (generate, read, check at the submission);
+  - "Control de pagos de Gerencia" under `payroll-reports`.
+- **New errors:**
+  - `PRL_CARDS_UNSAVED` (409, `params.employees`);
+  - `PRL_OPERATOR_REPORT_STALE` (409);
+  - `PRL_OPERATOR_REPORT_NOT_CHECKED` (422).
+
+### Stages
+1. **The IGSS base (UC-PRL-017).**
+   - **Tests:** productivity is in the base without the opt-in; the bonus only with it.
+2. **The migration, UC-PRL-091..093 and the submission's check.**
+3. **The four-dimension split and check.** It is posting: the advisor reviews it, after RUN-1, with the line count measured first (RUN-D3 a, V338:Q16).
+4. **UC-PRL-094, then web.**
+
+**Specs:**
+- `payroll.runs.spec.ts` (the cards and the report before Enviar);
+- `payroll.reports.spec.ts`.
+
+**Seeds and demo:**
+- `020_demo_profiles.sql` (`payroll.payment_control`);
+- `scripts/demo-data.py` §9a saves the cards and checks the report before sending.
+
+### Touches the serial core and other tracks
+- **Posting:** a guard's NOM and PROV lines are split by project. The advisor reviews before the merge.
+- **T-UI:** where the report sits in "Reportes e impresión".
+
+### Conflicts
+- **#39 (BR-PRL-002, Confirmed) is updated; it is not a new conflict.** Its row gains this text: "V338 (2026-12-19, V338:Q7): the productivity incentive is always in the base, and the opt-in covers only the incentive bonus (ASTRA338 L35240). BR-PRL-044 and BR-PRL-045 revised, provisional."
+- BR-PRL-002's text is not edited, and the labour question goes to `pending.md`.
+
+### Reversed answers
+- **R-38** (register, 2026-12-13), in part: the opt-in no longer covers the productivity incentive, which is now always in the base (V338:Q7, provisional).
+
+### Taken provisionally
+- The stamp's hash.
+- Cards only for the month's closing runs.
+- The report is checked by its generator, at the submission.
+- A guard's every concept is split by project in proportion.
+- `payroll.payment_control` is a new permission.
+
+### What the user decides
+None.
+
+### V338 parity notes
+- **Left out:** V338's profit-centre dimension (L35338). Ours has no such dimension (ADR-0015).
+- **Left out:** the report's personnel-annex columns, which are T-PRL-HR's (HR-4).
+
+---
+
+## Menu entries
+The ids are T-UI's. The new screens are pages or tabs of existing entries.
+
+| Id | Label | Group | Slice | Permission (`anyOf`) |
+|---|---|---|---|---|
+| `payroll-approvals` | Autorizaciones (+ held cases) | `payroll` | RUN-1 | `payroll.read` (`payroll.review`, `payroll.approve`) |
+| `payroll-batches` | Lotes de pago (lots) | `payroll`, as V338 L14553 (T-UI decides with the Tesorería copy, L14546) | RUN-1 | `payroll.pay` (`payroll.read`) |
+| `payroll-reports` | Reportes e impresión (+ the advance ledger, the payment control) | `payroll` | RUN-2, RUN-5 | `payroll.read` (`payroll.payment_control`) |
+
+## Shared closed lists for PRL-0's registration migration
+Collected with the other lists' needs into one migration, `V20261219000000__reg_v338_codes`, written whole in `RECONCILE.md`, "The registration migration" (ADR-0017 amendment 23 covers `PAYROLL_HELD_CASE` and the `PAYROLL` withdrawal).
+- `journal_entry_document_ck`:
+  - `PAYROLL_PAYMENT`: `EG` `MAIN`, or `PL` `MAIN` (a lot's NOM);
+  - `PAYROLL_LOT` (new): `PL` `MAIN` (a lot's PROV).
+- No change to `ledger.api.PostingPurpose`.
+- Approval objects (the three checks and `approval_subject_steps()`): `PAYROLL_HELD_CASE` {1}.
+- `approval_round_withdrawn_ck`: `PAYROLL`.
+- `system_account_role_ck`: `JUDICIAL_WITHHOLDINGS_PAYABLE`.
+- `payroll_run_line_concept_ck` is payroll's own, restated by RUN-2's and RUN-4's migrations: `ANTICIPO_ARRASTRE` (a memo line), `RETENCION_JUDICIAL`, `ANTICIPO_EXTRAORDINARIO`.
+- `bank_reference_document_kind_ck`: unchanged (`PAYROLL_PAYMENT` with `TRANSFERENCIA` and `CHEQUE` is already in it).
+
+## Questions for the labour reviewer (added to `pending.md` at the build)
+1. **#39:** productivity always in the IGSS, IRTRA and INTECAP base.
+2. **#43:** recovering in one run an extraordinary advance, a loan's balance or a carried advance, against art. 99's five periods.
+3. **The judicial deduction:** its legal ceiling (arts. 96-97), and its priority over the advance.
+4. **The advance's earned ceiling,** and a suspension forcing the advance's omission.
+
+## Ids
+- **UC-PRL:** 074..094 taken; 095..099 free. UC-PRL-049 is retired. UC-PRL-036..040 are untouched (HR-5's).
+- **BR-PRL:** 051..063 taken; 064..069 free.
+- **Open conflicts:** #43 taken; #44..#47 free. #39 is updated.
+- **Permissions:** `payroll.payment_control` is new; `payroll.close` is retired.
+- **Open conflict #44** (reconciled 2026-12-19): BR-NUM-002 (Confirmed) against BR-PRL-051, the lot number `LOT-YYYY-MM-<Q1|Q2|MES>[-Cnn]` derived from the cut (ASTRA338 L35442), not a `TIPO-YYYY-NNNNNN` counter. Decided by V338:Q6 (V338 wins outside the invariants), provisional; BR-NUM-002 is widened through `add-business-rule` as conflicts #28, #29, #31 did. #45..#47 free.
+- **TC numbers of the shared payroll use cases** (UC-PRL-017, 020, 021, 022, 023, 026, 029, 048): the blocks in RECONCILE.md, "TC blocks"; a `-*` above means this slice's block.
+- **ADR-0017:** amendment 23 (`PAYROLL_HELD_CASE` {1}, and `PAYROLL` withdrawable for RUN-2's recall).
