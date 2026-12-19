@@ -827,10 +827,12 @@ export class PayrollRunPage {
       });
   }
 
-  /** Whether the person may return the run: the reviewer from `EN_REVISION`, the approver from `VALIDADA` (UC-PRL-023). */
+  /** Whether the person may return the run: the reviewer from `EN_REVISION`, the approver from `VALIDADA` or `APROBADA` (UC-PRL-023). */
   protected canReturn(run: PayrollRunResponse): boolean {
     const step = returnStep(run.status);
-    return step !== null && this.session.can(STEP_PERMISSION[step]);
+    // An approved run with a lot paid is not returned: its payment is voided first (BR-PRL-051).
+    const paid = run.status === 'APROBADA' && run.lots.some((lot) => lot.status === 'PAGADO');
+    return step !== null && !paid && this.session.can(STEP_PERMISSION[step]);
   }
 
   /** UC-PRL-023: back to the draft with a reason. */

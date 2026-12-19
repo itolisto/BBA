@@ -65,7 +65,7 @@ test.describe.serial('UC-PRL-074..080 Held cases and the lot', () => {
     }
   });
 
-  test('TC-PRL-075-05 TC-PRL-076-05 Gerencia holds an employee of the reviewed run with a note, takes it back and holds it again', async () => {
+  test('TC-PRL-075-05 Gerencia holds an employee of the reviewed run with a note, takes it back and holds it again', async () => {
     const { finance } = people;
     await finance.goto(`/nomina/planillas/${runId}`);
     await expect(finance.getByTestId('run-status')).toContainText('Validada');

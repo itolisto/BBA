@@ -43,10 +43,13 @@ export const STEP_PERMISSION = Object.fromEntries(STEPS.map((entry) => [entry.st
   Record<RunStep, string>
 >;
 
-/** The step whose holder returns a run to its draft: the reviewer from `EN_REVISION`, the approver from `VALIDADA` (UC-PRL-023). */
+/**
+ * The step whose holder returns a run to its draft: the reviewer from `EN_REVISION`, the approver from `VALIDADA` and from `APROBADA`
+ * (a return of an approved run drops its lots to pay; the server bars whoever acted in the run and refuses once a lot is paid, UC-PRL-023).
+ */
 export function returnStep(status: string): RunStep | null {
   if (status === STEP_STATUS.review) return 'review';
-  if (status === STEP_STATUS.approve) return 'approve';
+  if (status === STEP_STATUS.approve || status === 'APROBADA') return 'approve';
   return null;
 }
 

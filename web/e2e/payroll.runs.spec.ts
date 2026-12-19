@@ -309,7 +309,7 @@ test.describe('UC-PRL-021 Submit a run (T-PRL P3)', () => {
 // authorizes it, which opens its first lot, and treasury pays the lot (the entries NOM and PROV), a transfer for one employee and a cheque for the
 // demo's assistant (switched to cheque for the spec). The state is shared by the tests of the block, which run one after the other.
 test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review, authorization and the payment of its lot', () => {
-  const people = {} as { hr: Page; operations: Page; contador: Page; finance: Page; treasury: Page };
+  const people = {} as { hr: Page; operations: Page; contador: Page; finance: Page; treasury: Page; admin: Page };
   let employeeId = '';
   let fileId = '';
   let assistantFileId = '';
@@ -327,6 +327,7 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
     people.contador = await personPage(browser, USERS.contador);
     people.finance = await personPage(browser, USERS.finance);
     people.treasury = await personPage(browser, USERS.treasury);
+    people.admin = await personPage(browser, USERS.admin);
     // An employee paid by transfer, with verified bank details; the demo's assistant (A-0001, details not verified) paid by cheque.
     employeeId = await createVerifiedEmployee(browser, `Administrador planilla pagada e2e ${Date.now()}`);
     fileId = (await openFile(people.hr, employeeId, freshEmployeeCode(), '2026-01-15')).id;
@@ -389,6 +390,40 @@ test.describe.serial('UC-PRL-048, UC-PRL-022, UC-PRL-026 The run through review,
     // Nothing is posted yet: the entry is a preview (BR-PRL-031).
     await expect(finance.getByTestId('run-entry')).toBeVisible();
     await expect(finance.getByTestId('run-approval')).not.toContainText('PL-');
+  });
+
+  test('TC-PRL-023-10 Gerencia returns the approved run with a reason: the draft shows it, no lot is listed, and the run is sent and approved again', async () => {
+    const { hr, contador, finance, admin } = people;
+    // The approver of the round cannot return what she approved; another holder of the approval does.
+    await finance.goto(`/nomina/planillas/${runId}`);
+    await expect(finance.getByTestId('run-lot')).toHaveCount(1);
+    await admin.goto(`/nomina/planillas/${runId}`);
+    await expect(admin.getByTestId('run-status')).toContainText('Autorizada');
+    await admin.getByTestId('return-run').click();
+    await confirmDialog(admin, 'Devolver', 'Falta un descuento del mes');
+    await expect(admin.getByTestId('run-status')).toContainText('Borrador');
+    await expect(admin.getByTestId('run-returned')).toContainText('Falta un descuento del mes');
+    await expect(admin.getByTestId('run-lot')).toHaveCount(0);
+
+    // The preparer sends it again and it takes the whole flow once more: its first lot opens anew.
+    await hr.goto(`/nomina/planillas/${runId}`);
+    await expect(hr.getByTestId('run-returned')).toContainText('Falta un descuento del mes');
+    await hr.getByTestId('submit-run').click();
+    await confirmDialog(hr, 'Enviar');
+    await expect(hr.getByTestId('run-status')).toContainText('En revisión');
+    await contador.goto(`/nomina/planillas/${runId}`);
+    await contador.getByTestId('review-run').click();
+    await confirmDialog(contador, 'Revisar');
+    await expect(contador.getByTestId('run-status')).toContainText('Validada');
+    await finance.goto(`/nomina/planillas/${runId}`);
+    await finance.getByTestId('approve-run').click();
+    await confirmDialog(finance, 'Autorizar');
+    await expect(finance.getByTestId('run-status')).toContainText('Autorizada');
+    const lots = finance.getByTestId('run-lot');
+    await expect(lots).toHaveCount(1);
+    await expect(lots.first()).toHaveAttribute('data-status', 'POR_PAGAR');
+    lotNumber = (await lots.first().getByTestId('lot-link').textContent())?.trim() ?? '';
+    expect(lotNumber).toMatch(/^LOT-2026-05-MES/);
   });
 
   test('TC-PRL-026-08 TC-PRL-026-05 TC-PRL-026-24 TC-PRL-050-07 treasury pays the lot: a transfer and a cheque', async () => {

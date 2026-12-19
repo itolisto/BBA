@@ -95,7 +95,8 @@ describe('the payroll run on screen (UC-PRL-017..025)', () => {
   it('returns a run with the reviewer from the review and with the approver from the validated state', () => {
     expect(returnStep('EN_REVISION')).toBe('review');
     expect(returnStep('VALIDADA')).toBe('approve');
-    expect(['BORRADOR', 'APROBADA', 'CERRADA', 'PAGADA'].map(returnStep)).toEqual([null, null, null, null]);
+    expect(returnStep('APROBADA')).toBe('approve');
+    expect(['BORRADOR', 'CERRADA', 'PAGADA'].map(returnStep)).toEqual([null, null, null]);
   });
 
   it('bars a person from the steps their own part in the run forbids (a hint: the API decides)', () => {
