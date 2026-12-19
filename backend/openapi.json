@@ -18250,7 +18250,7 @@
             "type" : "array"
           },
           "productivityAllowed" : {
-            "description" : "V338 PRL-0 (BR-PRL-070): the file may be paid the productivity bonus; true for every file that existed before",
+            "description" : "V338 PRL-0 (BR-PRL-070): the file may be paid productivity; true for every file that existed before",
             "type" : "boolean"
           },
           "projectId" : {
