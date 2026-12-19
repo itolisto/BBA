@@ -4,6 +4,8 @@
 
 **Description:** T-PRL P4 (N-43; built 2026-12-15). `month` (`YYYY-MM`) required: for each employee, the four provisions of the `ORDINARIA` and `COMPLEMENTARIA` runs in `CERRADA` or `PAGADA` whose period ends in the month (BR-PRL-029: the `PROVISION_AGUINALDO`, `PROVISION_BONO14`, `PROVISION_VACATION` and `PROVISION_SEVERANCE` lines, in cents); voided, unclosed and `ANTICIPO` runs have none and are left out. A benefit run's shortfall line (BR-PRL-036) is a true-up of the expense, not the month's provision, and is left out: it is in the account (UC-PRL-060). Each row carries the employee's branch, cost centre and business line as the run's lines carry them. `groupBy` (`BRANCH`, `COST_CENTRE`, `BUSINESS_LINE`, optional) adds `groups`, the same four figures summed per value of the dimension (a file with none falls in the group `null`). The `Accept: text/csv` form gives the rows as a file, audited `report.export` (as UC-PRL-033).
 
+**T-PRL-RUN RUN-1 (2026-12-19; V338:Q5).** A reader of posted payroll: the provisions report reads `payroll_posted_line` (a lot's PROV is posted by its payment). `payroll_posted_line` is the view of the run lines of a `CERRADA` run (a zero-net one, or one closed before RUN-1) or of a `PAGADA` run reached from it, plus, for every `PAGADO` lot, the lines of its employees taken from their source (the run or the held case); one predicate for what is "posted" (BR-PRL-051). No other behaviour changes.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Payroll reader (`payroll.read`) |

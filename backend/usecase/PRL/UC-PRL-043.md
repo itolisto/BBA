@@ -4,6 +4,8 @@
 
 **Description:** Slice 20g (split from the list's UC-PRL-031). `month` required: per kind, what the month's closed runs (`CERRADA` or `PAGADA`: their entry is posted, BR-PRL-035) owe, what live payments cover and the rest, with the due date. T-PRL P1 (R-39; built 2026-12-14): slice 20g read the approved runs; an approved run not yet closed owes nothing.
 
+**T-PRL-RUN RUN-1 (2026-12-19; V338:Q5).** A reader of posted payroll: what a month owes is read from `payroll_posted_line`, and the page also lists the runs of the month with an unpaid lot or an open held case (`pendingRuns`), which UC-PRL-030 refuses. `payroll_posted_line` is the view of the run lines of a `CERRADA` run (a zero-net one, or one closed before RUN-1) or of a `PAGADA` run reached from it, plus, for every `PAGADO` lot, the lines of its employees taken from their source (the run or the held case); one predicate for what is "posted" (BR-PRL-051). No other behaviour changes.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Treasury (`payroll.pay`) |

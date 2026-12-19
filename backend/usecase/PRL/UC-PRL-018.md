@@ -4,6 +4,8 @@
 
 **Description:** Slice 20d. Offset-paged list: number, period, kind, frequency, status (`BORRADOR`, `EN_REVISION`, `VALIDADA`, `APROBADA`, `CERRADA`, `PAGADA`, `ANULADA`, `DESCARTADA`; `EN_APROBACION` is dropped), totals, and the people who acted: preparer, reviewer, approver and closer (T-PRL P1, R-39; built 2026-12-14; slice 20d listed the preparer only). Filters `status`, `kind`, `periodId`, `year`; default sort `-number`, then id.
 
+**T-PRL-RUN RUN-1 (2026-12-19).** The run's response gains its `lots` (number, status, amount), its `heldCases` (stage, employee), the recipients' snapshot count and the makers; the status `CERRADA` now also means a zero-net run, and a run is `APROBADA` while a lot is unpaid or a case open (BR-PRL-030, BR-PRL-051, BR-PRL-052). The close's fields stay for a legacy run.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Finance manager (`payroll.read`) |
@@ -13,9 +15,9 @@
 
 **Postconditions (Success):** Nothing changes.
 
-**Rules:** BR-PRL-030
+**Rules:** BR-PRL-030, BR-PRL-051, BR-PRL-052
 
-**Implementation Status:** Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the eight statuses and the reviewer, approver and closer. `PayrollRunService.list`; TC-PRL-021-01, TC-PRL-049-01. Web built (T-PRL P1 stage 3, 2026-12-15): the runs page filters on the eight statuses (with "Todos" to clear a filter) and opens from "Por atender" with `?estado=`.
+**Implementation Status:** Revised by T-PRL-RUN RUN-1: designed 2026-12-19 (the lots and cases on the run). As built before: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the eight statuses and the reviewer, approver and closer. `PayrollRunService.list`; TC-PRL-021-01, TC-PRL-049-01. Web built (T-PRL P1 stage 3, 2026-12-15): the runs page filters on the eight statuses (with "Todos" to clear a filter) and opens from "Por atender" with `?estado=`.
 
 #### Main Success Scenario (Basic Flow)
 

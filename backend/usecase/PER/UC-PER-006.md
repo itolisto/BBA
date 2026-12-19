@@ -19,6 +19,8 @@
 
 **Revised by T-PRL P1 (built 2026-12-14, backend):** the two checks read the run's new statuses: the blocking one counts a month whose `ORDINARIA` run is not `CERRADA` or `PAGADA`, the warning a `CERRADA` run unpaid (BR-PRL-037, UC-PER-003).
 
+**Revised by T-PRL-RUN RUN-1 (designed 2026-12-19; V338:Q5, BR-PRL-037 as revised):** there is no close of a run: the blocking check reads an `ORDINARIA` run neither `CERRADA` (a zero-net run, or one closed before RUN-1) nor with its first payment lot `PAGADO`; the warning reads a held case still open or a complementary lot (`-Cnn`) unpaid at the month's end.
+
 **Revised by T-PRL P2 (built 2026-12-14, backend):** the blocking check counts, for the frequency `MENSUAL_ANTICIPO`, the month's settlement and leaves out a `Q1` with no `QUINCENAL` file active; the warning also counts an approved `ANTICIPO` run unpaid at the month's end (BR-PRL-037, UC-PER-003).
 
 **Prototype:** none (no checks, `cerrarPeriodo` L2337). Deliberate: c-22 c, c-72 b, c-87 c, c-118 b.
@@ -99,3 +101,4 @@ A `FUTURE` or `CLOSED` month answers its checks as they stand now, whatever its 
 | TC-PER-006-05 | Unknown id, parameters, no permission | | A random id; `?x=1`; without `period.read` | `404`; `400 QUERY_PARAM_INVALID`; `403 AUTH_FORBIDDEN` | | api |
 | TC-PER-006-06 | Tenant isolation | A balance check with differences in tenant A | `GET` A's period as a user of B; `GET` B's own month | `404`; B's checks all pass | No count of A reaches B | api |
 | TC-PER-006-07 | Deposits in transit (slice 14e) | Two deposits in transit of 26/11 and 28/11 | `GET` for November with `cash.read`; without it | `200` | `POS_DEPOSITS_IN_TRANSIT` `WARNING`, count 2, `oldestDays` 4; without `cash.read` `count` and `oldestDays` `null` (tested as TC-POS-021-07) | api |
+| TC-PER-006-08 | The preview shows the lots (RUN-1, BR-PRL-037) | The same months | Read the close's checks | `200` | The same check ids, counted over lots and cases | api |

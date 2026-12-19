@@ -4,6 +4,8 @@
 
 **Description:** Slice 20e, revised by T-PRL P1 (R-40; built 2026-12-14). For a `CERRADA` or `PAGADA` run (the run has its entry and its figures are final): one page per employee (V231's "Imprimir / PDF"), filtered by `employeeId`. Each payslip shows the employee's payment method (`TRANSFERENCIA` or `CHEQUE`) and, once the run is paid, the cheque's number.
 
+**T-PRL-RUN RUN-1 (2026-12-19).** The payslips are read for the employees whose lot is `PAGADO` (and those of a `CERRADA` or `PAGADA` legacy or zero-net run): `GET /api/v1/payroll/runs/{id}/payslips?lotId=&employeeId=`; a run with several lots may be read lot by lot. The method and the cheque number are the lot's.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Payroll reader (`payroll.read`) |
@@ -13,9 +15,9 @@
 
 **Postconditions (Success):** Nothing changes.
 
-**Rules:** BR-PRL-033
+**Rules:** BR-PRL-033, BR-PRL-051
 
-**Implementation Status:** Built (T-PRL P1, 2026-12-14); web built (T-PRL P1 stage 3, 2026-12-15: each slip shows the method and the cheque's number; the page opens from a `CERRADA` or `PAGADA` run; TC-PRL-028-04): each payslip carries `paymentMethod` (the file's method until the run is paid, then the method its live payment used) and `chequeNumber` (the cheque of the live payment, null for a transfer employee). `PayrollRunService.staff`; TC-PRL-028-01, TC-PRL-028-02 (`PayrollRunApiTest`, TC-PRL-026-04 and TC-PRL-026-09).
+**Implementation Status:** Revised by T-PRL-RUN RUN-1: designed 2026-12-19 (payslips by lot; TC-PRL-028-05). As built before: Built (T-PRL P1, 2026-12-14); web built (T-PRL P1 stage 3, 2026-12-15: each slip shows the method and the cheque's number; the page opens from a `CERRADA` or `PAGADA` run; TC-PRL-028-04): each payslip carries `paymentMethod` (the file's method until the run is paid, then the method its live payment used) and `chequeNumber` (the cheque of the live payment, null for a transfer employee). `PayrollRunService.staff`; TC-PRL-028-01, TC-PRL-028-02 (`PayrollRunApiTest`, TC-PRL-026-04 and TC-PRL-026-09).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -51,5 +53,6 @@
 | TC-PRL-028-01 | The payslips | A closed run | GET | `200` | One per employee, its net the run's; the method of each | api |
 | TC-PRL-028-02 | A cheque employee, a run not closed | A paid run with a cheque employee; a run `APROBADA` | GET each | `200`; `409` | The cheque's number on that payslip only; `PRL_RUN_STATUS_INVALID` | api |
 | TC-PRL-028-04 | On screen | A paid run with a cheque employee and a transfer employee | The pay slips page | The cheque employee's slip shows "Cheque" and its number, the other "Transferencia" | | e2e |
+| TC-PRL-028-05 | Payslips by lot (RUN-1) | A run with a paid first lot and an unpaid `-C01` | Read the payslips; with `lotId` of each | `200`; `409` for the unpaid | Only the paid lot's employees; `PRL_LOT_STATUS_INVALID` for the unpaid lot | api |
 
 ---
