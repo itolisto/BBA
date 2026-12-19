@@ -391,7 +391,7 @@ GRANT INSERT (tenant_id, run_id, payroll_employee_id, method, bank_name, account
 GRANT SELECT ON payroll_lot TO bba_app;
 GRANT INSERT (id, tenant_id, run_id, number, sequence, status, amount, bank_account_id, created_at, created_by, updated_at, updated_by, version)
   ON payroll_lot TO bba_app;
-GRANT UPDATE (status, bank_account_id, updated_at, updated_by, version) ON payroll_lot TO bba_app;
+GRANT UPDATE (status, amount, bank_account_id, updated_at, updated_by, version) ON payroll_lot TO bba_app;
 GRANT SELECT ON payroll_lot_line TO bba_app;
 GRANT INSERT (tenant_id, lot_id, payroll_employee_id, source, held_case_id, method, bank_name, account_type, account_number, net,
               created_at, created_by) ON payroll_lot_line TO bba_app;
@@ -1649,8 +1649,10 @@ BEGIN
     RETURN NEW;
   END IF;
   IF NEW.id <> OLD.id OR NEW.tenant_id <> OLD.tenant_id OR NEW.run_id <> OLD.run_id OR NEW.number <> OLD.number OR NEW.sequence <> OLD.sequence
-     OR NEW.amount <> OLD.amount OR NEW.created_at IS DISTINCT FROM OLD.created_at OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
-    RAISE EXCEPTION 'payroll_lot %: its run, number, sequence, amount and creation never change', OLD.number USING ERRCODE = 'check_violation';
+     OR (NEW.amount <> OLD.amount AND NOT (OLD.status = 'POR_PAGAR' AND NEW.status = 'POR_PAGAR'))
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
+    -- A lot still to pay takes the line of a released case, its amount following (UC-PRL-078); the lot's agreement proves the sum at commit.
+    RAISE EXCEPTION 'payroll_lot %: its run, number, sequence and creation never change, nor its amount once paid', OLD.number USING ERRCODE = 'check_violation';
   END IF;
   IF NEW.version <> OLD.version + 1 THEN
     RAISE EXCEPTION 'payroll_lot %: version goes up by one', OLD.number USING ERRCODE = 'check_violation';

@@ -107,7 +107,6 @@ internal class PayrollProvisionReport(
             mutableListOf(
                 "l.tenant_id = :tenant",
                 "r.kind IN ('ORDINARIA', 'COMPLEMENTARIA')",
-                "r.status IN ('CERRADA', 'PAGADA')",
                 "p.end_date >= :from",
                 "p.end_date <= :to",
                 "l.concept IN ('PROVISION_AGUINALDO', 'PROVISION_BONO14', 'PROVISION_VACATION', 'PROVISION_SEVERANCE')",

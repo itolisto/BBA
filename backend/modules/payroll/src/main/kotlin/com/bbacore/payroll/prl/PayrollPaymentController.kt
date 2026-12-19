@@ -47,7 +47,7 @@ internal class PayrollPaymentController(
     @PostMapping("/{id}/payment")
     @Operation(
         operationId = "payPayrollRun",
-        summary = "UC-PRL-026: Pay a closed payroll run: one transfer and a cheque per employee paid by cheque",
+        summary = "UC-PRL-026: Pay a payment lot of an approved payroll run: one transfer and a cheque per employee paid by cheque",
         responses = [
             ApiResponse(
                 responseCode = "201",
@@ -69,8 +69,9 @@ internal class PayrollPaymentController(
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<JsonNode> {
         val runId = uuid(id)
-        val fields = JsonBody.of(body, BANK_ACCOUNT_ID, DATE, TRANSFER_REFERENCE, CHEQUES)
+        val fields = JsonBody.of(body, BANK_ACCOUNT_ID, DATE, TRANSFER_REFERENCE, CHEQUES, LOT_ID)
         val bankAccountId = fields.uuid(BANK_ACCOUNT_ID)
+        val lotId = fields.optionalUuid(LOT_ID)
         val date = fields.date(DATE)
         val reference =
             fields.string(
@@ -107,7 +108,7 @@ internal class PayrollPaymentController(
                 val run =
                     payments.pay(
                         runId,
-                        PayrollPaymentRequest(checkNotNull(bankAccountId), checkNotNull(date), reference, cheques),
+                        PayrollPaymentRequest(checkNotNull(bankAccountId), checkNotNull(date), reference, cheques, lotId),
                         session,
                     )
                 Created(
@@ -133,12 +134,19 @@ internal class PayrollPaymentController(
             ),
         ],
     )
+    @Parameter(
+        name = LOT_ID,
+        `in` = ParameterIn.QUERY,
+        description = "The payment lot whose file this is; required for a run with lots",
+        schema = Schema(type = "string", format = "uuid"),
+    )
     fun bankFile(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(hidden = true) @RequestParam(name = LOT_ID, required = false) lotId: String?,
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<ByteArray> {
         val runId = uuid(id)
-        return payments.bankFile(runId, session).toResponse("planilla-$runId-banco.csv")
+        return payments.bankFile(runId, lotParam(lotId), session).toResponse("planilla-$runId-banco.csv")
     }
 
     // ---- UC-PRL-028 ---------------------------------------------------------------------------------------------------------
@@ -152,15 +160,22 @@ internal class PayrollPaymentController(
         description = "A labour file's id: only that employee's payslip",
         schema = Schema(type = "string", format = "uuid"),
     )
+    @Parameter(
+        name = LOT_ID,
+        `in` = ParameterIn.QUERY,
+        description = "A payment lot's id: only the payslips of its employees, once it is paid",
+        schema = Schema(type = "string", format = "uuid"),
+    )
     fun payslips(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(hidden = true) @RequestParam(name = EMPLOYEE_ID, required = false) employeeId: String?,
+        @Parameter(hidden = true) @RequestParam(name = LOT_ID, required = false) lotId: String?,
     ): PayslipsResponse {
         val file =
             employeeId?.let {
                 JsonBody.parseUuid(it) ?: throw ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to EMPLOYEE_ID))
             }
-        return payments.payslips(uuid(id), file)
+        return payments.payslips(uuid(id), file, lotParam(lotId))
     }
 
     // ---- UC-PRL-029 ---------------------------------------------------------------------------------------------------------
@@ -169,8 +184,15 @@ internal class PayrollPaymentController(
     @PostMapping("/{id}/payment/void")
     @Operation(operationId = "voidPayrollPayment", summary = "UC-PRL-029: Void a payroll run's payment")
     @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = PayrollRunReasonRequest::class))])
+    @Parameter(
+        name = LOT_ID,
+        `in` = ParameterIn.QUERY,
+        description = "The payment lot whose payment is voided; required for a run with lots",
+        schema = Schema(type = "string", format = "uuid"),
+    )
     fun void(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(hidden = true) @RequestParam(name = LOT_ID, required = false) lotId: String?,
         @Parameter(description = "The run's version as the client read it, quoted: `\"3\"`", required = true)
         @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
         @RequestBody(required = false) body: JsonNode?,
@@ -181,15 +203,19 @@ internal class PayrollPaymentController(
         val fields = JsonBody.of(body, REASON)
         val reason = fields.string(REASON, required = true, maxLength = MAX_VOID_REASON, trim = true, singleLine = true)
         fields.validate()
-        val run = payments.void(runId, version, checkNotNull(reason), session)
+        val run = payments.void(runId, lotParam(lotId), version, checkNotNull(reason), session)
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(run.version)).body(run)
     }
+
+    private fun lotParam(text: String?): UUID? =
+        text?.let { JsonBody.parseUuid(it) ?: throw ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to LOT_ID)) }
 
     /** A path id that is not a UUID names nothing of the company. */
     private fun uuid(text: String): UUID = JsonBody.parseUuid(text) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
 
     private companion object {
         const val BANK_ACCOUNT_ID = "bankAccountId"
+        const val LOT_ID = "lotId"
         const val DATE = "date"
         const val TRANSFER_REFERENCE = "transferReference"
         const val CHEQUES = "cheques"

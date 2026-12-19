@@ -73,15 +73,13 @@ internal class VacationDays(
     ): Long =
         jdbc
             .sql(
-                "SELECT ((SELECT coalesce(sum(l.quantity), 0) FROM payroll_run_line l " +
-                    "JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
-                    "WHERE l.tenant_id = :tenant AND l.payroll_employee_id = :file AND l.concept = 'VACACION' " +
-                    "AND r.status IN ('CERRADA', 'PAGADA')) + " +
+                "SELECT ((SELECT coalesce(sum(l.quantity), 0) FROM payroll_posted_line l " +
+                    "WHERE l.tenant_id = :tenant AND l.payroll_employee_id = :file AND l.concept = 'VACACION') + " +
                     "(SELECT coalesce(sum(n.quantity), 0) FROM payroll_novelty n " +
                     "WHERE n.tenant_id = :tenant AND n.payroll_employee_id = :file AND n.kind = 'VACACION_DIAS' " +
                     "AND n.period_id IS DISTINCT FROM CAST(:except AS uuid) AND NOT EXISTS (" +
-                    "SELECT 1 FROM payroll_run r2 JOIN payroll_run_line l2 ON l2.tenant_id = r2.tenant_id AND l2.run_id = r2.id " +
-                    "WHERE r2.tenant_id = n.tenant_id AND r2.period_id = n.period_id AND r2.status IN ('CERRADA', 'PAGADA') " +
+                    "SELECT 1 FROM payroll_run r2 JOIN payroll_posted_line l2 ON l2.tenant_id = r2.tenant_id AND l2.run_id = r2.id " +
+                    "WHERE r2.tenant_id = n.tenant_id AND r2.period_id = n.period_id " +
                     "AND l2.payroll_employee_id = n.payroll_employee_id)))::bigint",
             ).param("tenant", TenantContext.require())
             .param("file", fileId)

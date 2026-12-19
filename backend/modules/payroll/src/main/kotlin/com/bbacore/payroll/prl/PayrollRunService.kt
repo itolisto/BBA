@@ -24,6 +24,8 @@ import com.bbacore.ledger.api.SystemAccounts
 import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.partners.api.Employees
+import com.bbacore.payroll.api.SalaryAdvances
+import com.bbacore.payroll.prl.hr.PersonnelMovements
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -36,6 +38,7 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.treasury.api.BankAccounts
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
@@ -72,6 +75,10 @@ internal class PayrollRunService(
     private val loans: PayLoanService,
     private val documents: StaffDocumentService,
     private val benefitReads: BenefitRunReads,
+    private val lots: PayrollLotService,
+    private val heldCases: PayrollHeldCaseStore,
+    private val movements: PersonnelMovements,
+    private val advances: ObjectProvider<SalaryAdvances>,
 ) {
     internal class Run(
         val id: UUID,
@@ -116,6 +123,7 @@ internal class PayrollRunService(
         val periodValidatedBy: UUID?,
         val periodValidatedAt: Instant?,
         val entryNumber: String?,
+        val bankAccountId: UUID?,
     ) {
         /** A draft whose period was reopened or validated again since it was computed (BR-PRL-030). */
         val stale: Boolean
@@ -592,6 +600,9 @@ internal class PayrollRunService(
                     emptyList()
                 },
             payments = paymentsOf(run.id),
+            bankAccountId = run.bankAccountId,
+            lots = lotsOf(run.id),
+            heldCases = casesOf(run.id),
             // An advance has no run entry: its EG is its payment's (BR-PRL-031).
             entryPreview =
                 (if (run.kind == RunKind.ANTICIPO) emptyList() else PayrollRunEntry.build(entrySums(run.id), run.kind)).map { group ->
@@ -610,6 +621,29 @@ internal class PayrollRunService(
         )
     }
 
+    private fun lotsOf(runId: UUID): List<RunLotResponse> =
+        jdbc
+            .sql(
+                "SELECT t.id, t.number, t.sequence, t.status, t.amount, t.bank_account_id, " +
+                    "(SELECT count(*) FROM payroll_lot_line x WHERE x.tenant_id = t.tenant_id AND x.lot_id = t.id) AS lines " +
+                    "FROM payroll_lot t WHERE t.tenant_id = :tenant AND t.run_id = :run ORDER BY t.sequence, t.id",
+            ).param("tenant", TenantContext.require())
+            .param("run", runId)
+            .query { rs, _ ->
+                RunLotResponse(
+                    id = rs.getObject("id", UUID::class.java),
+                    number = rs.getString("number"),
+                    sequence = rs.getInt("sequence"),
+                    status = LotStatus.valueOf(rs.getString("status")),
+                    amount = rs.getLong("amount"),
+                    employeeCount = rs.getInt("lines"),
+                    bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
+                )
+            }.list()
+
+    private fun casesOf(runId: UUID): List<RunCaseResponse> =
+        heldCases.liveOf(runId).map { RunCaseResponse(it.id, it.fileId, it.code, it.stage, it.note) }
+
     /** A run's payments, oldest first: the live one and the voided ones (UC-PRL-019, UC-PRL-026, UC-PRL-029). */
     private fun paymentsOf(runId: UUID): List<RunPaymentResponse> {
         class Row(
@@ -621,8 +655,10 @@ internal class PayrollRunService(
                 .sql(
                     "SELECT y.id, y.status, y.bank_account_id, y.payment_date, y.amount, y.transfer_amount, y.transfer_reference, " +
                         "y.entry_id, e.number AS entry_number, " +
-                        "y.created_by, y.created_at, y.void_reason, y.voided_by, y.voided_at FROM payroll_payment y " +
+                        "y.created_by, y.created_at, y.void_reason, y.voided_by, y.voided_at, y.lot_id, t.number AS lot_number " +
+                        "FROM payroll_payment y " +
                         "JOIN journal_entry e ON e.tenant_id = y.tenant_id AND e.id = y.entry_id " +
+                        "LEFT JOIN payroll_lot t ON t.tenant_id = y.tenant_id AND t.id = y.lot_id " +
                         "WHERE y.tenant_id = :tenant AND y.run_id = :run ORDER BY y.created_at, y.id",
                 ).param("tenant", TenantContext.require())
                 .param("run", runId)
@@ -647,6 +683,8 @@ internal class PayrollRunService(
                             voidedBy = rs.getObject("voided_by", UUID::class.java),
                             voidedByName = null,
                             voidedAt = rs.instantOrNull("voided_at"),
+                            lotId = rs.getObject("lot_id", UUID::class.java),
+                            lotNumber = rs.getString("lot_number"),
                         ),
                         rs.getObject("bank_account_id", UUID::class.java),
                     )
@@ -790,7 +828,7 @@ internal class PayrollRunService(
      * preparation's own computation on the run's employees, run after [BenefitRunReads.lockForClose] has locked the applications: a file
      * whose applications now exceed `owed - payment` is refused as `PRL_DEDUCTION_CHANGED` (the preparation answers it `PRL_NET_NEGATIVE`).
      */
-    private fun refuseOverCeiling(
+    internal fun refuseOverCeiling(
         run: Run,
         period: PayrollPeriodService.Stored,
     ) {
@@ -855,9 +893,13 @@ internal class PayrollRunService(
             if (pending.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_CHANGES_PENDING, mapOf("employees" to pending))
         }
         val round = approvals.submit(Subject(SubjectType.PAYROLL, id), session.userId)
-        // The preparer and the period's validator are barred from the two steps of the round (BR-PRL-030): the sender is barred by
-        // the engine already, the others are noted as editors of the round, so "Por atender" counts only who may take the step.
-        (setOfNotNull(run.preparedBy, run.validatedBy) - session.userId).forEach { approvals.recordEdit(round.id, it) }
+        // BR-PRL-051 (UC-PRL-021 E7): the recipients' snapshot, taken while the run is still BORRADOR; BR-PRL-053: the run's makers.
+        lots.takeSnapshot(run, session.userId)
+        val makers = lots.recordMakers(run)
+        // The preparer, the period's validator and the makers are barred from the two steps of the round (BR-PRL-030, BR-PRL-053): the
+        // sender is barred by the engine already, the others are noted as editors of the round, so "Por atender" counts only who may take
+        // the step.
+        (makers + setOfNotNull(run.validatedBy) - session.userId).forEach { approvals.recordEdit(round.id, it) }
         update(
             run,
             "status = 'EN_REVISION', submitted_by = :user, round_id = :round",
@@ -924,14 +966,38 @@ internal class PayrollRunService(
         versionCheck(run, expectedVersion)
         if (session.userId == run.validatedBy) throw ApiException(PrlErrorCode.PRL_APPROVER_IS_VALIDATOR) // E4
         requireStamp(run, period)
-        // E3: the engine bars the one who sent it, the editors and the reviewer. The approval posts nothing: the close does.
+        // E3: the engine bars the one who sent it, the editors (the preparer and the makers) and the reviewer.
         approvals.approve(checkNotNull(run.roundId), session.userId)
+        // BR-PRL-051 (E8): a recipient whose method or bank details moved since the submission is refused, the employees locked in id order.
+        val changed = lots.changedRecipients(run)
+        if (changed.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_RECIPIENT_CHANGED, mapOf("employees" to changed.take(MAX_LISTED)))
         update(
             run,
             "status = 'APROBADA', approved_by = :user, approved_at = :at",
             mapOf("user" to session.userId, "at" to clock.instant().toSqlTimestamp()),
             session,
         )
+        val approved = fresh(run.id)
+        // BR-PRL-052: every case marked while the run was VALIDADA goes to the accountant with the approval.
+        val held = heldCases.sendMarked(run.id, session.userId).toSet()
+        val recipients = lots.recipients(run.id)
+        val specs = recipients.filter { it.fileId !in held }.map { PayrollLotService.Spec(it, "RUN", null) }
+        var lotNumber: String? = null
+        if (run.net == 0L && held.isEmpty()) {
+            if (run.kind == RunKind.ANTICIPO) {
+                // A zero advance has nothing to pay: it is paid at its approval, with no payment and no lot.
+                update(approved, "status = 'PAGADA'", emptyMap(), session)
+            } else {
+                closeZeroNet(approved, period, session)
+            }
+        } else if (specs.isNotEmpty()) {
+            // BR-PRL-051: the first lot pays every employee but the held ones; a lot of total 0 is paid at once (BR-PRL-031).
+            val lot = lots.createLot(approved, 0, specs, session.userId)
+            lotNumber = lot.number
+            if (lot.amount == 0L && run.kind != RunKind.ANTICIPO) lots.postZeroLot(approved, lot, session.userId)
+            settleIfDone(run.id, session)
+        }
+        movements.authoriseWithRun(run.id, run.periodId, run.frequency, session.userId, held)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -939,41 +1005,41 @@ internal class PayrollRunService(
                 entityType = ENTITY,
                 entityId = id,
                 before = mapOf("number" to run.number, "status" to run.status.name),
-                after = mapOf("number" to run.number, "status" to RunStatus.APROBADA.name),
+                after =
+                    mapOf(
+                        "number" to run.number,
+                        "status" to checkNotNull(read(id, false)).status.name,
+                        "lot" to lotNumber,
+                        "heldCases" to held.size,
+                    ),
             ),
         )
         return get(id, session)
     }
 
-    // ---- UC-PRL-049 ---------------------------------------------------------------------------------------------------------
+    /** The run after the updates of this transaction (each bumps the version by one). */
+    private fun fresh(id: UUID): Run = checkNotNull(read(id, false)) { "the run is locked, so it exists" }
 
-    @Transactional
-    fun close(
-        id: UUID,
-        expectedVersion: Long,
+    /**
+     * UC-PRL-022 (BR-PRL-031, V338:Q5): the one run that still ends `CERRADA` is a run whose total net is 0 and that holds no case: it
+     * posts its one `PL` (the NOM and the PROV together, on `PAYROLL_RUN`) at its approval, its approver the closer. The deductions,
+     * the loans' balances and the netted applications follow the entry as they did at the old month-end close.
+     */
+    private fun closeZeroNet(
+        run: Run,
+        period: PayrollPeriodService.Stored,
         session: CurrentSession,
-    ): PayrollRunResponse {
-        val (run, period) = lockRun(id)
-        // E2: an advance is never closed: it has no run entry and is paid from APROBADA (T-PRL P2, UC-PRL-026).
-        if (run.status != RunStatus.APROBADA || run.kind == RunKind.ANTICIPO) throw statusInvalid(run)
-        versionCheck(run, expectedVersion)
-        requireStamp(run, period)
-        refuseMissingDimensions(run.id) // E9, BR-PRL-041
-        contributionHolds.refuse(run.id) // E4, BR-PRL-035: a month whose contributions are paid takes no run with them
-        // E3, BR-PRL-040: the closer is neither the preparer nor the approver, an administrator included (the database proves it too).
-        if (session.userId == run.preparedBy) throw closerNotIndependent("PREPARER")
-        if (session.userId == run.approvedBy) throw closerNotIndependent("APPROVER")
-        // BR-PRL-046 (T-PRL P3): the loans' balances go down first, locked in id order after the run.
-        val changed = loans.lowerForClose(run.id, session.userId)
+    ) {
+        refuseMissingDimensions(run.id) // BR-PRL-041
+        contributionHolds.refuse(run.id) // BR-PRL-035: a month whose contributions are paid takes no run with them
+        val changed = loans.lowerForClose(run.id, session.userId) // BR-PRL-046
         if (changed.isNotEmpty()) throw ApiException(PrlErrorCode.PRL_DEDUCTION_CHANGED, mapOf("employees" to changed))
-        // BR-PRL-036, BR-PRL-050 (T-PRL P4): a 20h run's netted applications are locked and compared with its lines, after the loans and
-        // before the posting; they are marked once the run is CERRADA (the database allows `netted_run_id` only then).
-        val netted = benefitReads.lockForClose(run)
+        val netted = benefitReads.lockForClose(run) // BR-PRL-036, BR-PRL-050
         refuseOverCeiling(run, period)
         val entry =
             postings.post(
                 PostingCommand(
-                    document = DocumentRef(DocumentType.PAYROLL_RUN, id),
+                    document = DocumentRef(DocumentType.PAYROLL_RUN, run.id),
                     purpose = PostingPurpose.MAIN,
                     type = ENTRY_TYPE,
                     date = run.periodEnd,
@@ -990,29 +1056,22 @@ internal class PayrollRunService(
             session,
         )
         benefitReads.markNetted(run, netted, session.userId)
-        audit.write(
-            AuditEvent(
-                actor = AuditActor.User(session.userId),
-                action = "payroll_run.close",
-                entityType = ENTITY,
-                entityId = id,
-                before = mapOf("number" to run.number, "status" to run.status.name),
-                after =
-                    mapOf(
-                        "number" to run.number,
-                        "status" to RunStatus.CERRADA.name,
-                        "gross" to run.gross,
-                        "net" to run.net,
-                        "employerCost" to run.employerCost,
-                        "provisions" to run.provisions,
-                        "entry" to entry.number,
-                    ),
-            ),
-        )
-        return get(id, session)
     }
 
-    private fun closerNotIndependent(role: String) = ApiException(PrlErrorCode.PRL_CLOSER_NOT_INDEPENDENT, mapOf("role" to role))
+    /**
+     * BR-PRL-033, BR-PRL-051: an approved run is `PAGADA` once a lot is paid, none is left to pay and no held case is open. Called by the
+     * approval, a payment and a case's release, in the transaction that holds the run.
+     */
+    internal fun settleIfDone(
+        runId: UUID,
+        session: CurrentSession,
+    ) {
+        val run = fresh(runId)
+        if (run.status != RunStatus.APROBADA) return
+        val all = lots.lotsOf(runId)
+        if (all.none { it.status == LotStatus.PAGADO } || all.any { it.status == LotStatus.POR_PAGAR } || heldCases.openCount(runId) > 0) return
+        update(run, "status = 'PAGADA'", emptyMap(), session)
+    }
 
     /** A journal entry holds at most 500 lines: a run over many projects answers a code, at its submission and again at its approval. */
     private fun checkEntrySize(groups: List<EntryGroup>) {
@@ -1101,7 +1160,9 @@ internal class PayrollRunService(
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PrlPermissions.REVIEW))
         }
         val (run, _) = lockRun(id)
-        if (run.status != RunStatus.EN_REVISION && run.status != RunStatus.VALIDADA) throw statusInvalid(run) // E2
+        if (run.status != RunStatus.EN_REVISION && run.status != RunStatus.VALIDADA && run.status != RunStatus.APROBADA) {
+            throw statusInvalid(run) // E2
+        }
         val needed = if (run.status == RunStatus.EN_REVISION) PrlPermissions.REVIEW else PrlPermissions.APPROVE
         if (needed !in session.permissions) throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to needed))
         versionCheck(run, expectedVersion)
@@ -1109,8 +1170,14 @@ internal class PayrollRunService(
         if (run.status == RunStatus.VALIDADA && session.userId == run.reviewedBy) {
             throw segregationOfDuties(StepKind.APPROVE, RoundRole.VALIDATOR)
         }
-        approvals.reject(checkNotNull(run.roundId), session.userId, reason)
-        update(run, "status = 'BORRADOR', reviewed_by = NULL, reviewed_at = NULL", emptyMap(), session)
+        if (run.status == RunStatus.APROBADA) {
+            returnApproved(run, session)
+        } else {
+            approvals.reject(checkNotNull(run.roundId), session.userId, reason)
+            // BR-PRL-052: the marks not yet sent are taken back with the return.
+            heldCases.removeMarked(run.id, session.userId)
+            update(run, "status = 'BORRADOR', reviewed_by = NULL, reviewed_at = NULL", emptyMap(), session)
+        }
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -1122,6 +1189,48 @@ internal class PayrollRunService(
             ),
         )
         return get(id, session)
+    }
+
+    /**
+     * UC-PRL-023 (BR-PRL-030, BR-PRL-051): a return from `APROBADA` takes the approval back. Its round stays approved (the engine's
+     * rejection is not used), its lots to pay are dropped, nothing was paid and no held case is live; the approver and the reviewer
+     * stamps are cleared. The approver, the reviewer, the preparer, the period's validator and the makers cannot return it.
+     */
+    private fun returnApproved(
+        run: Run,
+        session: CurrentSession,
+    ) {
+        val user = session.userId
+        if (user == run.approvedBy) throw segregationOfDuties(StepKind.APPROVE, RoundRole.SUBMITTER)
+        if (user == run.reviewedBy) throw segregationOfDuties(StepKind.APPROVE, RoundRole.VALIDATOR)
+        if (user == run.preparedBy || user == run.submittedBy) throw segregationOfDuties(StepKind.APPROVE, RoundRole.EDITOR)
+        lots.makersOf(run.id)[user]?.let { throw ApiException(PrlErrorCode.PRL_MAKER_NOT_INDEPENDENT, mapOf("role" to "RETURNER", "source" to it)) }
+        val all = lots.lotsOf(run.id)
+        if (all.any { it.status == LotStatus.PAGADO }) throw ApiException(PrlErrorCode.PRL_LOT_STATUS_INVALID, mapOf("status" to LotStatus.PAGADO.name))
+        if (heldCases.liveOf(run.id).isNotEmpty()) throw ApiException(PrlErrorCode.PRL_CASES_OPEN)
+        dropLots(run, user)
+        update(
+            run,
+            "status = 'BORRADOR', reviewed_by = NULL, reviewed_at = NULL, approved_by = NULL, approved_at = NULL",
+            emptyMap(),
+            session,
+        )
+    }
+
+    /** The run's lots still to pay become `ANULADO`, so that a return or a void follows (BR-PRL-051). */
+    private fun dropLots(
+        run: Run,
+        actor: UUID,
+    ) {
+        jdbc
+            .sql(
+                "UPDATE payroll_lot SET status = 'ANULADO', updated_at = :now, updated_by = :user, version = version + 1 " +
+                    "WHERE tenant_id = :tenant AND run_id = :run AND status = 'POR_PAGAR'",
+            ).param("now", clock.instant().toSqlTimestamp())
+            .param("user", actor)
+            .param("tenant", TenantContext.require())
+            .param("run", run.id)
+            .update()
     }
 
     // ---- UC-PRL-024 ---------------------------------------------------------------------------------------------------------
@@ -1136,6 +1245,7 @@ internal class PayrollRunService(
         if (run.status != RunStatus.BORRADOR) throw statusInvalid(run) // E2
         versionCheck(run, expectedVersion)
         update(run, "status = 'DESCARTADA'", emptyMap(), session)
+        advances.getIfAvailable()?.release(run.id, session.userId) // BR-PAY-054: the salary advances it decided are offered again
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -1165,6 +1275,14 @@ internal class PayrollRunService(
         if (run.status == RunStatus.PAGADA) throw ApiException(PrlErrorCode.PRL_RUN_PAID) // E3
         if (run.status != RunStatus.APROBADA && run.status != RunStatus.CERRADA) throw statusInvalid(run)
         versionCheck(run, expectedVersion)
+        if (run.status == RunStatus.APROBADA) {
+            // BR-PRL-032, BR-PRL-051: a paid lot's payment is voided first; the lots still to pay are dropped; no held case stays open.
+            if (lots.lotsOf(run.id).any { it.status == LotStatus.PAGADO }) {
+                throw ApiException(PrlErrorCode.PRL_LOT_STATUS_INVALID, mapOf("status" to LotStatus.PAGADO.name))
+            }
+            if (heldCases.liveOf(run.id).isNotEmpty()) throw ApiException(PrlErrorCode.PRL_CASES_OPEN)
+            dropLots(run, session.userId)
+        }
         if (run.aguinaldoPart == AguinaldoPart.FIRST_HALF) refuseWhileSecondHalfLive(run) // E4, BR-PRL-036
         var netted = emptyList<BenefitRunReads.Application>()
         if (run.status == RunStatus.CERRADA) {
@@ -1182,6 +1300,7 @@ internal class PayrollRunService(
             mapOf("reason" to reason, "at" to clock.instant().toSqlTimestamp(), "user" to session.userId),
             session,
         )
+        advances.getIfAvailable()?.release(run.id, session.userId) // BR-PAY-054
         // The run is ANULADA first, then its applications are freed (BR-PRL-036): the database allows a netted run only while live.
         benefitReads.release(run, netted, session.userId)
         audit.write(
@@ -1225,6 +1344,19 @@ internal class PayrollRunService(
     }
 
     // ---- shared -------------------------------------------------------------------------------------------------------------
+
+    /** The live settlement that nets the advance [advanceId] (BR-PRL-021), held `FOR SHARE`; null when none. */
+    internal fun liveSettlementOf(advanceId: UUID): UUID? =
+        jdbc
+            .sql(
+                "SELECT id FROM payroll_run WHERE tenant_id = :tenant AND advance_run_id = :advance " +
+                    "AND status IN ('BORRADOR', 'EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA') ORDER BY id LIMIT 1 FOR SHARE",
+            ).param("tenant", TenantContext.require())
+            .param("advance", advanceId)
+            .query(UUID::class.java)
+            .optional()
+            .orElse(null)
+
 
     /** The period `FOR NO KEY UPDATE`, then the run (the lock order, the migration's header); 404 when the run is not the company's. */
     internal fun lockRun(id: UUID): Pair<Run, PayrollPeriodService.Stored> {
@@ -1412,7 +1544,6 @@ internal class PayrollRunService(
                 PrlPermissions.PREPARE,
                 PrlPermissions.REVIEW,
                 PrlPermissions.APPROVE,
-                PrlPermissions.CLOSE,
                 PrlPermissions.PAY,
                 PrlPermissions.VOID,
             )
@@ -1470,6 +1601,7 @@ internal class PayrollRunService(
             periodValidatedBy = rs.getObject("period_validated_by", UUID::class.java),
             periodValidatedAt = rs.instantOrNull("period_validated_at"),
             entryNumber = rs.getString("entry_number"),
+            bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
         )
 
     companion object {
@@ -1484,6 +1616,7 @@ internal class PayrollRunService(
         private const val NUMBER_SERIES = "NOM"
         private const val ENTRY_TYPE = "PL"
         private const val MAX_CONCEPT = 200
+        private const val MAX_LISTED = 100
         private const val SELECT =
             "SELECT r.id, r.number, r.period_id, r.period_end, r.kind, r.aguinaldo_part, r.frequency, r.status, r.prepared_by, " +
                 "r.validated_by, r.validated_at, r.advance_run_id, r.submitted_by, r.round_id, r.reviewed_by, " +
@@ -1493,7 +1626,7 @@ internal class PayrollRunService(
                 "r.voided_by, r.gross, r.deductions, r.net, r.employer_cost, r.provisions, r.employee_count, r.line_count, " +
                 "r.pending_keys, r.version, p.kind AS period_kind, p.period_month, p.start_date AS period_start, " +
                 "p.novelty_status AS period_status, p.validated_by AS period_validated_by, p.validated_at AS period_validated_at, " +
-                "e.number AS entry_number FROM payroll_run r " +
+                "e.number AS entry_number, r.bank_account_id FROM payroll_run r " +
                 "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
                 "LEFT JOIN journal_entry e ON e.tenant_id = r.tenant_id AND e.id = r.entry_id"
     }

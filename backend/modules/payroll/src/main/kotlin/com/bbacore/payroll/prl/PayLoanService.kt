@@ -140,8 +140,26 @@ internal class PayLoanService(
     fun lowerForClose(
         runId: UUID,
         userId: UUID,
+    ): List<String> = lowerForLines(runLines(runId), runId, userId)
+
+    /** What a lot's `PRESTAMO_ABONO` lines say each of its employees owes now (T-PRL-RUN RUN-1: a lot's payment lowers its own loans). */
+    fun lotLines(lotId: UUID): Map<UUID, Long> =
+        jdbc
+            .sql(
+                "SELECT payroll_employee_id, sum(amount) AS amount FROM payroll_lot_lines(:tenant, :lot) " +
+                    "WHERE concept = 'PRESTAMO_ABONO' GROUP BY payroll_employee_id ORDER BY payroll_employee_id",
+            ).param("tenant", TenantContext.require())
+            .param("lot", lotId)
+            .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to rs.getLong("amount") }
+            .list()
+            .toMap()
+
+    /** [lowerForClose] over the given lines (a run's, or a lot's). */
+    fun lowerForLines(
+        lines: Map<UUID, Long>,
+        runId: UUID,
+        userId: UUID,
     ): List<String> {
-        val lines = runLines(runId)
         if (lines.isEmpty()) return emptyList()
         val active = lockActive(lines.keys)
         val differing = sortedSetOf<String>()
@@ -166,8 +184,15 @@ internal class PayLoanService(
         runId: UUID,
         closedAt: Instant,
         userId: UUID,
+    ) = restoreForLines(runLines(runId), runId, closedAt, userId)
+
+    /** [restoreForVoid] over the given lines (a run's, or a voided lot payment's). */
+    fun restoreForLines(
+        lines: Map<UUID, Long>,
+        runId: UUID,
+        closedAt: Instant,
+        userId: UUID,
     ) {
-        val lines = runLines(runId)
         if (lines.isEmpty()) return
         for (loan in lockLoansOf(lines.keys, closedAt)) move(loan, lines.getValue(loan.fileId), runId, "void", userId)
     }

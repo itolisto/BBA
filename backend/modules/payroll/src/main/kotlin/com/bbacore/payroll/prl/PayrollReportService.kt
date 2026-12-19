@@ -59,11 +59,11 @@ internal class PayrollReportService(
                 .sql(
                     "SELECT f.id AS file_id, f.employee_id, f.employee_code, f.position, f.igss_number, r.id " +
                         "AS run_id, r.number, r.kind, " +
-                        "p.start_date, p.end_date, $FIGURES FROM payroll_run_line l " +
+                        "p.start_date, p.end_date, $FIGURES FROM payroll_posted_line l " +
                         "JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                         "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
                         "JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id " +
-                        "WHERE l.tenant_id = :tenant AND r.status IN ('CERRADA', 'PAGADA') " +
+                        "WHERE l.tenant_id = :tenant " +
                         "AND p.end_date >= :from AND p.end_date <= :to " +
                         "AND (CAST(:file AS uuid) IS NULL OR f.id = CAST(:file AS uuid)) " +
                         "GROUP BY f.id, f.employee_id, f.employee_code, f.position, f.igss_number, r.id, " +
@@ -230,10 +230,10 @@ internal class PayrollReportService(
                         "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'IGSS_PATRONAL'), 0) AS employer, " +
                         "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'INTECAP'), 0) AS intecap, " +
                         "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'IRTRA'), 0) AS irtra " +
-                        "FROM payroll_run_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
+                        "FROM payroll_posted_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                         "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
                         "JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id " +
-                        "WHERE l.tenant_id = :tenant AND r.status IN ('CERRADA', 'PAGADA') AND p.period_month = :month " +
+                        "WHERE l.tenant_id = :tenant AND p.period_month = :month " +
                         "GROUP BY f.id, f.employee_id, f.employee_code, f.igss_number " +
                         "HAVING sum(l.amount) FILTER (WHERE l.concept IN ('IGSS_LABORAL', 'IGSS_PATRONAL', 'INTECAP', 'IRTRA')) <> 0 " +
                         "ORDER BY f.employee_code, f.id",
@@ -316,12 +316,11 @@ internal class PayrollReportService(
         val read =
             jdbc
                 .sql(
-                    "SELECT f.id AS file_id, f.employee_id, f.employee_code, sum(l.amount) AS isr FROM payroll_run_line l " +
+                    "SELECT f.id AS file_id, f.employee_id, f.employee_code, sum(l.amount) AS isr FROM payroll_posted_line l " +
                         "JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                         "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
                         "JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id " +
-                        "WHERE l.tenant_id = :tenant AND l.concept = 'ISR' AND r.status IN ('CERRADA', " +
-                        "'PAGADA') AND p.period_month = :month " +
+                        "WHERE l.tenant_id = :tenant AND l.concept = 'ISR' AND p.period_month = :month " +
                         "GROUP BY f.id, f.employee_id, f.employee_code HAVING sum(l.amount) <> 0 ORDER BY f.employee_code, f.id",
                 ).param("tenant", TenantContext.require())
                 .param("month", month.atDay(1))
@@ -378,9 +377,9 @@ internal class PayrollReportService(
                         "coalesce(sum(l.amount) FILTER (WHERE l.concept IN ('AGUINALDO_PAGO', 'BONO14_PAGO')), 0) AS aguinaldo, " +
                         "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'IGSS_LABORAL'), 0) AS igss, " +
                         "coalesce(sum(l.amount) FILTER (WHERE l.concept = 'ISR'), 0) AS isr " +
-                        "FROM payroll_run_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
+                        "FROM payroll_posted_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                         "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
-                        "WHERE l.tenant_id = :tenant AND l.payroll_employee_id = :file AND r.status IN ('CERRADA', 'PAGADA') " +
+                        "WHERE l.tenant_id = :tenant AND l.payroll_employee_id = :file " +
                         "AND p.period_month >= :from AND p.period_month <= :to GROUP BY p.period_month ORDER BY p.period_month",
                 ).param("tenant", TenantContext.require())
                 .param("file", fileId)
@@ -512,9 +511,9 @@ internal class PayrollReportService(
                     lines("isr", "ISR") + ", " +
                     lines("deductions", "PRESTAMO_ABONO", "CUOTA_ASOCIACION") + ", " +
                     lines("advance", "ANTICIPO") + " " +
-                    "FROM payroll_run_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
+                    "FROM payroll_posted_line l JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
                     "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
-                    "WHERE l.tenant_id = :tenant AND r.status IN ('CERRADA', 'PAGADA') AND p.end_date >= :from AND p.end_date <= :to " +
+                    "WHERE l.tenant_id = :tenant AND p.end_date >= :from AND p.end_date <= :to " +
                     "AND (CAST(:file AS uuid) IS NULL OR l.payroll_employee_id = CAST(:file AS uuid)) " +
                     "GROUP BY l.payroll_employee_id, extract(month FROM p.end_date) ORDER BY 1, 2",
             ).param("tenant", TenantContext.require())

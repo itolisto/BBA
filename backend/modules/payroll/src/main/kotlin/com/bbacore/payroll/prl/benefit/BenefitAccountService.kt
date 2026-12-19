@@ -369,9 +369,9 @@ internal class BenefitAccountService(
     ): List<LineRow> =
         jdbc
             .sql(
-                "SELECT l.payroll_employee_id, l.concept, l.amount, l.quantity, r.period_end FROM payroll_run_line l " +
+                "SELECT l.payroll_employee_id, l.concept, l.amount, l.quantity, r.period_end FROM payroll_posted_line l " +
                     "JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
-                    "WHERE l.tenant_id = :tenant AND l.payroll_employee_id = ANY(:files) AND r.status IN ('CERRADA', 'PAGADA') " +
+                    "WHERE l.tenant_id = :tenant AND l.payroll_employee_id = ANY(:files) " +
                     "AND r.period_end <= :date AND l.concept = ANY(:concepts) " +
                     "ORDER BY l.payroll_employee_id, r.period_end, l.run_id, l.line_no",
             ).param("tenant", TenantContext.require())
@@ -421,9 +421,9 @@ internal class BenefitAccountService(
                     "JOIN payroll_period p ON p.tenant_id = n.tenant_id AND p.id = n.period_id " +
                     "WHERE n.tenant_id = :tenant AND n.payroll_employee_id = ANY(:files) AND n.kind = 'VACACION_DIAS' " +
                     "AND p.start_date <= :date " +
-                    "AND NOT EXISTS (SELECT 1 FROM payroll_run r JOIN payroll_run_line l " +
+                    "AND NOT EXISTS (SELECT 1 FROM payroll_run r JOIN payroll_posted_line l " +
                     "ON l.tenant_id = r.tenant_id AND l.run_id = r.id " +
-                    "WHERE r.tenant_id = n.tenant_id AND r.period_id = n.period_id AND r.status IN ('CERRADA', 'PAGADA') " +
+                    "WHERE r.tenant_id = n.tenant_id AND r.period_id = n.period_id " +
                     "AND l.payroll_employee_id = n.payroll_employee_id) " +
                     "GROUP BY n.payroll_employee_id",
             ).param("tenant", TenantContext.require())

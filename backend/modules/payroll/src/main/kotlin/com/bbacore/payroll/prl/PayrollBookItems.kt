@@ -30,7 +30,9 @@ internal class PayrollBookItems(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT y.id, r.number FROM payroll_payment y JOIN payroll_run r ON r.tenant_id = y.tenant_id AND r.id = y.run_id " +
+                "SELECT y.id, coalesce(t.number, r.number) AS number FROM payroll_payment y " +
+                    "JOIN payroll_run r ON r.tenant_id = y.tenant_id AND r.id = y.run_id " +
+                    "LEFT JOIN payroll_lot t ON t.tenant_id = y.tenant_id AND t.id = y.lot_id " +
                     "WHERE y.tenant_id = :tenant AND y.id = ANY(:ids) ORDER BY y.id",
             ).param("tenant", TenantContext.require())
             .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))

@@ -622,7 +622,7 @@ internal class LabourFileService(
                     "(SELECT c.id FROM payroll_pay_change c WHERE c.tenant_id = s.tenant_id AND " +
                     "c.payroll_employee_id = s.payroll_employee_id " +
                     "AND c.kind = 'SUELDO' AND c.status = 'APROBADO' AND c.effective_from = s.valid_from) AS change_id " +
-                    "FROM payroll_salary s WHERE s.tenant_id = :tenant AND s.payroll_employee_id = :file ORDER BY s.valid_from DESC",
+                    "FROM payroll_salary s WHERE s.tenant_id = :tenant AND s.payroll_employee_id = :file AND s.kind <> 'CASO' ORDER BY s.valid_from DESC",
             ).param("tenant", TenantContext.require())
             .param("file", fileId)
             .query { rs, _ ->
@@ -646,7 +646,7 @@ internal class LabourFileService(
         return jdbc
             .sql(
                 "SELECT DISTINCT ON (payroll_employee_id) payroll_employee_id, monthly_salary FROM payroll_salary " +
-                    "WHERE tenant_id = :tenant AND payroll_employee_id = ANY(:ids) AND valid_from <= :date " +
+                    "WHERE tenant_id = :tenant AND payroll_employee_id = ANY(:ids) AND valid_from <= :date AND kind <> 'CASO' " +
                     "ORDER BY payroll_employee_id, valid_from DESC",
             ).param("tenant", TenantContext.require())
             .param("ids", SqlArrayValue("uuid", *fileIds.toTypedArray()))

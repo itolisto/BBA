@@ -32,39 +32,44 @@ internal class PayrollBatchService(
         if (PrlPermissions.PAY !in session.permissions && PrlPermissions.READ !in session.permissions) {
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PrlPermissions.PAY))
         }
-        // An `APROBADA` run waits for its payment only when it is an advance, which is paid from its approval and never closes (T-PRL P2).
-        val conditions =
-            mutableListOf("r.tenant_id = :tenant", "r.status = ANY(:status)", "(r.status <> 'APROBADA' OR r.kind = 'ANTICIPO')")
+        val conditions = mutableListOf("b.status = ANY(:status)")
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
-        val statuses = request.filter(STATUS).ifEmpty { listOf(RunStatus.APROBADA.name) + BATCH_STATUSES }
+        val statuses = request.filter(STATUS).ifEmpty { FILTER_STATUSES }
         params["status"] = SqlArrayValue("text", *statuses.toTypedArray())
         request.filter(KIND).takeIf { it.isNotEmpty() }?.let {
-            conditions += "r.kind = ANY(:kind)"
+            conditions += "b.kind = ANY(:kind)"
             params["kind"] = SqlArrayValue("text", *it.toTypedArray())
         }
         request.filter(YEAR).singleOrNull()?.let {
-            conditions += "r.period_end >= :yearStart AND r.period_end <= :yearEnd"
+            conditions += "b.period_end >= :yearStart AND b.period_end <= :yearEnd"
             params["yearStart"] = LocalDate.of(it.toInt(), 1, 1)
             params["yearEnd"] = LocalDate.of(it.toInt(), 12, 31)
         }
+        request.filter(RUN_ID).singleOrNull()?.let {
+            conditions += "b.run_id = :runId"
+            params["runId"] = UUID.fromString(it)
+        }
         val where = conditions.joinToString(" AND ")
-        val order = (request.sort.map { orderOf(it) } + listOf("r.id")).joinToString()
+        val order = (request.sort.map { orderOf(it) } + listOf("b.sort_id")).joinToString()
         val total =
             jdbc
-                .sql("SELECT count(*) FROM payroll_run r WHERE $where")
+                .sql("$BATCHES SELECT count(*) FROM b WHERE $where")
                 .params(params)
                 .query(Long::class.java)
                 .single()
         val rows =
             jdbc
-                .sql("$SELECT WHERE $where ORDER BY $order LIMIT :limit OFFSET :offset")
+                .sql("$BATCHES $SELECT WHERE $where ORDER BY $order LIMIT :limit OFFSET :offset")
                 .params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ ->
                     Row(
-                        id = rs.getObject("id", UUID::class.java),
-                        number = rs.getString("number"),
+                        id = rs.getObject("run_id", UUID::class.java),
+                        sortId = rs.getObject("sort_id", UUID::class.java),
+                        lotId = rs.getObject("lot_id", UUID::class.java),
+                        lotNumber = rs.getString("lot_number"),
+                        number = rs.getString("run_number"),
                         kind = RunKind.valueOf(rs.getString("kind")),
-                        status = RunStatus.valueOf(rs.getString("status")),
+                        status = BatchStatus.valueOf(rs.getString("status")),
                         start = rs.getObject("start_date", LocalDate::class.java),
                         end = rs.getObject("period_end", LocalDate::class.java),
                         net = rs.getLong("net"),
@@ -76,16 +81,34 @@ internal class PayrollBatchService(
                         transferAmount = rs.getObject("transfer_amount", java.lang.Long::class.java)?.toLong(),
                         transferReference = rs.getString("transfer_reference"),
                         entryNumber = rs.getString("payment_entry_number"),
+                        provisionEntryNumber = rs.getString("provision_number"),
+                        caseCodes = rs.getString("case_codes"),
                     )
                 }.list()
         val page = rows.take(request.size)
-        val employees = employeesOf(page.map { it.id })
+        val employees =
+            employeesOfLots(page.mapNotNull { it.lotId }) + employeesOf(page.filter { it.lotId == null }.map { it.id })
         val cheques = chequesOf(page.mapNotNull { it.paymentId })
         val banks = bankAccounts.find(page.mapNotNull { it.bankAccountId }.toSet())
         return PayrollBatchListResponse(
-            items = page.map { itemOf(it, employees[it.id].orEmpty(), cheques[it.paymentId], banks) },
+            items = page.map { itemOf(it, employees[it.lotId ?: it.id].orEmpty(), cheques[it.paymentId], banks) },
             page = PageInfo(size = request.size, hasNext = rows.size > request.size, total = total),
         )
+    }
+
+    /** Per lot and method: the lot's lines with a positive net and what they net, by the method the snapshot holds. */
+    private fun employeesOfLots(lotIds: Collection<UUID>): Map<UUID, List<MethodTotal>> {
+        if (lotIds.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT lot_id, method, count(*) AS n, sum(net) AS total FROM payroll_lot_line " +
+                    "WHERE tenant_id = :tenant AND lot_id = ANY(:lots) AND net > 0 GROUP BY lot_id, method",
+            ).param("tenant", TenantContext.require())
+            .param("lots", SqlArrayValue("uuid", *lotIds.toTypedArray()))
+            .query { rs, _ ->
+                rs.getObject("lot_id", UUID::class.java) to MethodTotal(rs.getString("method"), rs.getInt("n"), rs.getLong("total"))
+            }.list()
+            .groupBy({ it.first }, { it.second })
     }
 
     private fun itemOf(
@@ -99,7 +122,7 @@ internal class PayrollBatchService(
         val chequeTotal: Long
         val transferTotal: Long
         val transferCount: Int
-        if (row.paymentId != null) {
+        if (row.status == BatchStatus.PAGADO && row.paymentId != null) {
             // Paid: what the live payment kept, never today's method (a later change of a file does not rewrite it).
             chequeCount = cheques?.count ?: 0
             chequeTotal = cheques?.total ?: 0
@@ -116,6 +139,8 @@ internal class PayrollBatchService(
         return PayrollBatchItem(
             runId = row.id,
             number = row.number,
+            lotId = row.lotId,
+            lotNumber = row.lotNumber,
             kind = row.kind,
             period = BatchPeriod(row.start, row.end),
             status = row.status,
@@ -129,6 +154,8 @@ internal class PayrollBatchService(
             paymentDate = row.paymentDate,
             entryNumber = row.entryNumber,
             plEntryNumber = row.plEntryNumber,
+            provisionEntryNumber = row.provisionEntryNumber,
+            heldCases = row.caseCodes?.split(',')?.filter { it.isNotEmpty() }.orEmpty(),
         )
     }
 
@@ -170,8 +197,8 @@ internal class PayrollBatchService(
     private fun orderOf(key: SortKey): String {
         val column =
             when (key.field) {
-                "number" -> "r.number"
-                "periodStart" -> "p.start_date"
+                "number" -> "coalesce(b.lot_number, b.run_number)"
+                "periodStart" -> "b.start_date"
                 else -> error("whitelisted by the list's spec")
             }
         return if (key.descending) "$column DESC" else column
@@ -179,9 +206,12 @@ internal class PayrollBatchService(
 
     private class Row(
         val id: UUID,
+        val sortId: UUID,
+        val lotId: UUID?,
+        val lotNumber: String?,
         val number: String,
         val kind: RunKind,
-        val status: RunStatus,
+        val status: BatchStatus,
         val start: LocalDate,
         val end: LocalDate,
         val net: Long,
@@ -193,6 +223,8 @@ internal class PayrollBatchService(
         val transferAmount: Long?,
         val transferReference: String?,
         val entryNumber: String?,
+        val provisionEntryNumber: String?,
+        val caseCodes: String?,
     )
 
     private class MethodTotal(
@@ -205,18 +237,39 @@ internal class PayrollBatchService(
         const val STATUS = "status"
         const val KIND = "kind"
         const val YEAR = "year"
-        val BATCH_STATUSES = listOf(RunStatus.CERRADA.name, RunStatus.PAGADA.name)
+        const val RUN_ID = "runId"
 
-        /** What the filter `status` accepts: the two of a closed run and `APROBADA`, which answers the advances only. */
-        val FILTER_STATUSES = listOf(RunStatus.APROBADA.name) + BATCH_STATUSES
+        /** What the filter `status` accepts: a lot (or a run built before lots) waiting for its payment, or paid. */
+        val FILTER_STATUSES = BatchStatus.entries.map { it.name }
         private const val CHEQUE = "CHEQUE"
-        private const val SELECT =
-            "SELECT r.id, r.number, r.kind, r.status, r.period_end, r.net, p.start_date, e.number AS pl_number, " +
-                "y.id AS payment_id, y.bank_account_id, y.payment_date, coalesce(y.amount, 0) AS payment_amount, y.transfer_amount, " +
-                "y.transfer_reference, ye.number AS payment_entry_number FROM payroll_run r " +
+        /**
+         * The rows: every lot to pay or paid with an amount above 0 (a dropped lot and a zero lot are not listed), and a run built before
+         * lots (no lot at all) that is closed with a net, paid, or an approved advance (BR-PRL-051, UC-PRL-050).
+         */
+        private const val BATCHES =
+            "WITH b AS (SELECT r.id AS run_id, t.id AS lot_id, t.number AS lot_number, t.status AS status, r.number AS run_number, " +
+                "r.kind, r.period_end, p.start_date, t.amount AS net, CAST(NULL AS text) AS pl_number, t.id AS sort_id, " +
+                "(SELECT string_agg(f.employee_code, ',' ORDER BY f.employee_code) FROM payroll_lot_line x " +
+                "JOIN payroll_employee f ON f.tenant_id = x.tenant_id AND f.id = x.payroll_employee_id " +
+                "WHERE x.tenant_id = t.tenant_id AND x.lot_id = t.id AND x.source = 'CASE') AS case_codes " +
+                "FROM payroll_lot t JOIN payroll_run r ON r.tenant_id = t.tenant_id AND r.id = t.run_id " +
+                "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
+                "WHERE t.tenant_id = :tenant AND t.status IN ('POR_PAGAR', 'PAGADO') AND t.amount > 0 " +
+                "UNION ALL " +
+                "SELECT r.id, CAST(NULL AS uuid), CAST(NULL AS text), CASE WHEN r.status = 'PAGADA' THEN 'PAGADO' ELSE 'POR_PAGAR' END, " +
+                "r.number, r.kind, r.period_end, p.start_date, r.net, e.number, r.id, CAST(NULL AS text) FROM payroll_run r " +
                 "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
                 "LEFT JOIN journal_entry e ON e.tenant_id = r.tenant_id AND e.id = r.entry_id " +
-                "LEFT JOIN payroll_payment y ON y.tenant_id = r.tenant_id AND y.run_id = r.id AND y.status = 'PAGADO' " +
-                "LEFT JOIN journal_entry ye ON ye.tenant_id = y.tenant_id AND ye.id = y.entry_id"
+                "WHERE r.tenant_id = :tenant AND r.net > 0 AND NOT EXISTS (SELECT 1 FROM payroll_lot t WHERE t.tenant_id = r.tenant_id " +
+                "AND t.run_id = r.id) AND (r.status IN ('CERRADA', 'PAGADA') OR (r.status = 'APROBADA' AND r.kind = 'ANTICIPO'))) "
+        private const val SELECT =
+            "SELECT b.run_id, b.lot_id, b.lot_number, b.status, b.run_number, b.kind, b.period_end, b.start_date, b.net, b.pl_number, " +
+                "b.sort_id, b.case_codes, y.id AS payment_id, y.bank_account_id, y.payment_date, coalesce(y.amount, 0) AS payment_amount, " +
+                "y.transfer_amount, y.transfer_reference, ye.number AS payment_entry_number, " +
+                "(SELECT pe.number FROM journal_entry pe WHERE pe.tenant_id = :tenant AND pe.document_type = 'PAYROLL_LOT' " +
+                "AND pe.document_id = b.lot_id AND pe.status = 'POSTED' ORDER BY pe.id LIMIT 1) AS provision_number FROM b " +
+                "LEFT JOIN payroll_payment y ON y.tenant_id = :tenant AND y.status = 'PAGADO' AND ((b.lot_id IS NOT NULL AND y.lot_id = b.lot_id) " +
+                "OR (b.lot_id IS NULL AND y.run_id = b.run_id AND y.lot_id IS NULL)) " +
+                "LEFT JOIN journal_entry ye ON ye.tenant_id = :tenant AND ye.id = y.entry_id"
     }
 }

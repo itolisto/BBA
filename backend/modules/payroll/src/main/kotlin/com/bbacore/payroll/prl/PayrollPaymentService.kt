@@ -58,6 +58,8 @@ internal class PayrollPaymentService(
     private val employees: Employees,
     private val bankAccounts: BankAccounts,
     private val bankReferences: BankReferences,
+    private val lots: PayrollLotService,
+    private val lotPayments: PayrollLotPaymentService,
 ) {
     private class Payment(
         val id: UUID,
@@ -81,7 +83,12 @@ internal class PayrollPaymentService(
         request: PayrollPaymentRequest,
         session: CurrentSession,
     ): PayrollRunResponse {
+        // BR-PRL-051 (V338:Q5): an approved run is paid by its lots; the payment of the run whole stays for the runs built before them.
+        request.lotId?.let { return lotPayments.pay(id, it, request, session) }
         val (run, _) = runs.lockRun(id)
+        if (lots.lotsOf(run.id).isNotEmpty()) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError("lotId", FieldErrorCode.REQUIRED)))
+        }
         // E2: a run is paid once closed; an advance (`ANTICIPO`, T-PRL P2) is paid from its approval and never closes (BR-PRL-021).
         val advance = run.kind == RunKind.ANTICIPO
         if (run.status != (if (advance) RunStatus.APROBADA else RunStatus.CERRADA)) throw runs.statusInvalid(run)
@@ -272,8 +279,10 @@ internal class PayrollPaymentService(
     @Transactional
     fun bankFile(
         id: UUID,
+        lotId: UUID?,
         session: CurrentSession,
     ): Csv {
+        lotId?.let { return lotPayments.bankFile(id, it, session) }
         val run = runs.read(id, lock = false) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         if (run.status != RunStatus.PAGADA) throw runs.statusInvalid(run) // E2
         val payment = checkNotNull(livePayment(run.id)) { "a paid run has its live payment" }
@@ -309,15 +318,26 @@ internal class PayrollPaymentService(
     fun payslips(
         id: UUID,
         employeeId: UUID?,
+        lotId: UUID?,
     ): PayslipsResponse {
         val run = runs.read(id, lock = false) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
-        if (run.status != RunStatus.CERRADA && run.status != RunStatus.PAGADA) throw runs.statusInvalid(run) // E2
-        val staff = runs.staff(run.id).filter { employeeId == null || it.fileId == employeeId }
+        // BR-PRL-051: the payslips of a lot are the lot's employees', once it is paid; those of a whole run, once it is closed or paid.
+        val lot = lotId?.let { lots.lot(it, lock = false)?.takeIf { l -> l.runId == run.id } ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND) }
+        if (lot != null) {
+            if (lot.status != LotStatus.PAGADO) throw ApiException(PrlErrorCode.PRL_LOT_STATUS_INVALID, mapOf("status" to lot.status.name)) // E2
+        } else if (run.status != RunStatus.CERRADA && run.status != RunStatus.PAGADA) {
+            throw runs.statusInvalid(run) // E2
+        }
+        val inLot = lot?.let { l -> lots.linesOf(l.id).map { it.fileId }.toSet() }
+        val staff = runs.staff(run.id).filter { (employeeId == null || it.fileId == employeeId) && (inLot == null || it.fileId in inLot) }
         val paidOn =
             jdbc
-                .sql("SELECT payment_date FROM payroll_payment WHERE tenant_id = :tenant AND run_id = :run AND status = 'PAGADO'")
-                .param("tenant", TenantContext.require())
+                .sql(
+                    "SELECT payment_date FROM payroll_payment WHERE tenant_id = :tenant AND run_id = :run AND status = 'PAGADO' " +
+                        "AND (CAST(:lot AS uuid) IS NULL OR lot_id = CAST(:lot AS uuid)) ORDER BY payment_date DESC, id LIMIT 1",
+                ).param("tenant", TenantContext.require())
                 .param("run", run.id)
+                .param("lot", lotId)
                 .query(LocalDate::class.java)
                 .optional()
                 .orElse(null)
@@ -340,10 +360,12 @@ internal class PayrollPaymentService(
     @Transactional
     fun void(
         id: UUID,
+        lotId: UUID?,
         expectedVersion: Long,
         reason: String,
         session: CurrentSession,
     ): PayrollRunResponse {
+        lotId?.let { return lotPayments.void(id, it, expectedVersion, reason, session) }
         val (run, _) = runs.lockRun(id)
         val payment = livePayment(run.id)
         if (run.status != RunStatus.PAGADA || payment == null) throw runs.statusInvalid(run)
@@ -372,7 +394,7 @@ internal class PayrollPaymentService(
         // settlement `FOR SHARE`, after the lock order of P1 (period, run, entry, payment): a settlement takes the period, then this advance, then
         // its own rows, never the reverse. The database's guard on the run refuses it too, but its text would reach the client as an internal error.
         val back = if (advance) RunStatus.APROBADA else RunStatus.CERRADA
-        if (advance) liveSettlementOf(run.id)?.let { throw ApiException(PrlErrorCode.PRL_ADVANCE_SETTLED, mapOf("run" to it.toString())) }
+        if (advance) runs.liveSettlementOf(run.id)?.let { throw ApiException(PrlErrorCode.PRL_ADVANCE_SETTLED, mapOf("run" to it.toString())) }
         runs.update(run, "status = '${back.name}'", emptyMap(), session)
         audit.write(
             AuditEvent(
@@ -402,18 +424,6 @@ internal class PayrollPaymentService(
             run.closedBy -> "CLOSER"
             else -> null
         }
-
-    /** The live settlement that nets the advance [advanceId] (BR-PRL-021), held `FOR SHARE`; null when none. */
-    private fun liveSettlementOf(advanceId: UUID): UUID? =
-        jdbc
-            .sql(
-                "SELECT id FROM payroll_run WHERE tenant_id = :tenant AND advance_run_id = :advance " +
-                    "AND status IN ('BORRADOR', 'EN_REVISION', 'VALIDADA', 'APROBADA', 'CERRADA', 'PAGADA') ORDER BY id LIMIT 1 FOR SHARE",
-            ).param("tenant", TenantContext.require())
-            .param("advance", advanceId)
-            .query(UUID::class.java)
-            .optional()
-            .orElse(null)
 
     private fun livePayment(runId: UUID): Payment? =
         jdbc
