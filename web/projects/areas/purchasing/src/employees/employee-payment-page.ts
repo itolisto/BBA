@@ -31,7 +31,7 @@ const FUND_MONEY = ['total', 'amount', 'balance', 'open', 'available'];
 import { PAYMENT_REASON_LENGTH, PAYMENT_TONE } from '../payment-rules';
 import { employeePaymentActionsOf } from './expense-rules';
 import { SalaryAdvanceReferenceDialog, type SalaryAdvanceReferenceDialogData } from './salary-advance-reference-dialog';
-import { canCompleteReference, payrollStateOf } from './salary-advance-rules';
+import { canCompleteReference, confirmMessageKey, payrollStateOf } from './salary-advance-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; payment: EmployeePaymentResponse };
 
@@ -385,7 +385,7 @@ export class EmployeePaymentPage {
     return this.run(
       {
         title: 'purchasing.employeePaymentPage.confirm.reject.title',
-        message: 'purchasing.employeePaymentPage.confirm.reject.message',
+        message: confirmMessageKey('reject', p),
         params: this.params(p),
         tone: 'warn',
         confirmLabel: 'purchasing.employeePaymentPage.confirm.reject.confirm',
@@ -405,7 +405,7 @@ export class EmployeePaymentPage {
     return this.run(
       {
         title: 'purchasing.employeePaymentPage.confirm.void.title',
-        message: 'purchasing.employeePaymentPage.confirm.void.message',
+        message: confirmMessageKey('void', p),
         warning: 'purchasing.employeePaymentPage.confirm.void.warning',
         params: { ...this.params(p), entry: p.entry?.number ?? '' },
         tone: 'warn',

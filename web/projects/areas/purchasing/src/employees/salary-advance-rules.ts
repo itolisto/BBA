@@ -109,3 +109,15 @@ export function canCompleteReference(
     can('payment_reference.update')
   );
 }
+
+/**
+ * The message of the reject and void confirmations (UC-PAY-063, UC-PAY-064): an ordinary advance goes back to waiting for its payment,
+ * a salary advance is cancelled (BR-PAY-053).
+ */
+export function confirmMessageKey(
+  action: 'reject' | 'void',
+  payment: { readonly advances: readonly { readonly kind?: string | null }[] }
+): string {
+  const salary = payment.advances.some((advance) => advance.kind === 'SUELDO');
+  return `purchasing.employeePaymentPage.confirm.${action}.${salary ? 'messageSalary' : 'message'}`;
+}

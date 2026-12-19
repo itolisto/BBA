@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canCompleteReference,
+  confirmMessageKey,
   fromBatches,
   latestDiscount,
   methodOfMedium,
@@ -75,5 +76,14 @@ describe('salary advance rules (UC-PAY-071, UC-PAY-072)', () => {
     expect(canCompleteReference({ ...base, status: 'PENDIENTE_APROBACION' }, can)).toBe(false);
     expect(canCompleteReference({ ...base, advances: [{ kind: 'EMPLEADO' }] }, can)).toBe(false);
     expect(canCompleteReference(base, () => false)).toBe(false);
+  });
+
+  it('says a salary advance is cancelled, not left waiting, when its payment is rejected or voided', () => {
+    const salary = { advances: [{ kind: 'SUELDO' }] };
+    const ordinary = { advances: [{ kind: 'EMPLEADO' }] };
+    expect(confirmMessageKey('reject', salary)).toBe('purchasing.employeePaymentPage.confirm.reject.messageSalary');
+    expect(confirmMessageKey('void', salary)).toBe('purchasing.employeePaymentPage.confirm.void.messageSalary');
+    expect(confirmMessageKey('reject', ordinary)).toBe('purchasing.employeePaymentPage.confirm.reject.message');
+    expect(confirmMessageKey('void', { advances: [] })).toBe('purchasing.employeePaymentPage.confirm.void.message');
   });
 });

@@ -1915,14 +1915,16 @@
           "title": "¿Rechazar el pago {{number}}?",
           "message": "No se contabiliza nada y el anticipo vuelve a esperar su pago.",
           "reason": "Motivo del rechazo",
-          "confirm": "Rechazar"
+          "confirm": "Rechazar",
+          "messageSalary": "No se contabiliza nada y el anticipo de sueldo se cancela."
         },
         "void": {
           "title": "¿Anular el pago {{number}}?",
           "message": "Se reversará su partida {{entry}} y el anticipo volverá a esperar su pago.",
           "warning": "La anulación no se puede deshacer. Quien preparó el pago no puede anularlo.",
           "reason": "Motivo de la anulación",
-          "confirm": "Anular"
+          "confirm": "Anular",
+          "messageSalary": "Se reversará su partida {{entry}} y el anticipo de sueldo se cancelará; si la nómina ya lo cuenta, no se puede anular."
         }
       },
       "done": {
