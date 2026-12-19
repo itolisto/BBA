@@ -74,6 +74,7 @@
       "subtitle": "Partida contable",
       "loading": "Cargando partida…",
       "back": "Volver a las partidas",
+      "backToVoucher": "Regresar al comprobante",
       "date": "Fecha",
       "concept": "Concepto",
       "reference": "Referencia",

@@ -328,6 +328,25 @@ test.describe('UC-JRN-003 Get one journal entry', () => {
     await expect(page.getByRole('button', { name: 'Anular partida' })).toHaveCount(0);
   });
 
+  test('TC-JRN-003-13 the way back follows ?volver= only inside the app', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    const entry = await postEntry(page, unique('volver'));
+
+    // A path inside the app: the button reads "Regresar al comprobante" and goes there.
+    await page.goto(`/contabilidad/partidas/${entry.id}?volver=${encodeURIComponent('/contabilidad/plan-de-cuentas')}`);
+    await expect(page.getByTestId('back-entry')).toContainText('Regresar al comprobante');
+    await page.getByTestId('back-entry').getByRole('button').click();
+    await expect(page).toHaveURL(/\/contabilidad\/plan-de-cuentas$/);
+
+    // Outside the app (another site, a protocol-relative address): ignored, the register as ever.
+    for (const outside of ['https://evil.example/', '//evil.example/']) {
+      await page.goto(`/contabilidad/partidas/${entry.id}?volver=${encodeURIComponent(outside)}`);
+      await expect(page.getByTestId('back-entry')).toContainText('Volver a las partidas');
+      await page.getByTestId('back-entry').getByRole('button').click();
+      await expect(page).toHaveURL(/\/contabilidad\/partidas$/);
+    }
+  });
+
   test('TC-JRN-003-12 the voucher of a voided entry', async ({ page, browser }) => {
     await stubPrint(page);
     await signIn(page, USERS.admin);

@@ -196,3 +196,5 @@ The web (2026-11-18, completed 2026-11-19): the register (`/contabilidad/partida
 The entry screen's account picker reads the chart, so a profile that posts also needs `account.read` (`CONTADOR` has it since 2026-11-18).
 
 Audit actions written by this module (ADR-0010): `journal_entry.post`, `journal_entry.void`.
+
+**V338, C-BIL-1 (T-UI U5, web only, 2026-12-19).** The entry's page takes `?volver=` (a path inside the app) for its back button, "Regresar al comprobante" (UC-JRN-003 A2, TC-JRN-003-13).

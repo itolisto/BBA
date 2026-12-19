@@ -1128,3 +1128,5 @@ Since slice 12d, `sale.issue` carries `discountKind`, `associateRate` and `cosig
 From 7b-2, entity type `receipt`: `receipt.record` and `receipt.void` (INFO, as the supplier payment's `supplier_payment.void`; BR-AUD-002 names no receipt event); since 10a-2 (built 2026-11-27), `receipt.return` and `receipt.return_void` (INFO, entity type `receipt`, the return's id in `after`), and treasury's `bank_match.create` for a return recorded from a line; and `report.export` (entity type `report`) for the aging's CSV (UC-SAL-006 A4).
 
 The lines are summarised (the totals and the number of lines), never copied whole. The worker writes with actor type `system`. The ledger writes `journal_entry.post` and `journal_entry.void` for the entries (UC-JRN).
+
+**V338, C-BIL-1 (T-UI U5, web only, 2026-12-19).** The sale's page returns to the list or cash session it was opened from, links its entries with a way back that returns the focus to the link, and gives the focus back to "Imprimir ticket" after the print dialog (UC-SAL-002 A4, TC-SAL-002-08).
