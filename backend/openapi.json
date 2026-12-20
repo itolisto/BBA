@@ -39761,6 +39761,45 @@
         "tags" : [ "ASO" ]
       }
     },
+    "/api/v1/association/loan-simulations/export" : {
+      "post" : {
+        "operationId" : "exportAssociationLoanSimulation",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "format",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "xlsx" ],
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoanSimulationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The plan as a workbook, sheet SIMULACION"
+          }
+        },
+        "summary" : "UC-ASO-031: Export a simulated plan as XLSX (no PDF on the server; nothing is stored)",
+        "tags" : [ "ASO" ]
+      }
+    },
     "/api/v1/association/matrix" : {
       "get" : {
         "operationId" : "getAssociationMatrix",

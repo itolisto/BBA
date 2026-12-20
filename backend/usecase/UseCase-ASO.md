@@ -41,7 +41,7 @@ Written 2026-12-19 for slice T-ASOC S1 under the user's V338 build gates. **Prov
 | UC-ASO-023 | Simulate the year's yield distribution | `POST /api/v1/association/members/{id}/savings/yield-simulation` | `association_member.read` | BR-ASO-009 |
 | UC-ASO-026 | The month's savings records ("Ahorro por planilla"; flagged first) | `GET /api/v1/association/savings` | `association_member.read` | BR-ASO-007 |
 | UC-ASO-030 | Simulate a loan: product, amount, date, term, method, policy (`TARIFARIO`, `VEHICULO`, `LIBRE`), custom instalments | `POST /api/v1/association/loan-simulations` | `association_member.read` | BR-ASO-010, BR-ASO-011, BR-ASO-012, BR-ASO-013, BR-ASO-014 |
-| UC-ASO-031 | Export a simulated plan as PDF or XLSX | `POST /api/v1/association/loan-simulations/export` | `association_member.read` | BR-ASO-013 |
+| UC-ASO-031 | Export a simulated plan as XLSX (its PDF is the simulator's print view) | `POST /api/v1/association/loan-simulations/export` | `association_member.read` | BR-ASO-013 |
 | UC-ASO-032 | The loan products, with their terms, seasons and bases | `GET /api/v1/association/loan-products` | `association_member.read` | BR-ASO-011 |
 
 ### Accountant Use Cases
@@ -124,7 +124,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 - [UC-ASO-030: Simulate a loan](ASO/UC-ASO-030.md)
 
-- [UC-ASO-031: Export a simulated plan as PDF or XLSX](ASO/UC-ASO-031.md)
+- [UC-ASO-031: Export a simulated plan as XLSX (its PDF is the simulator's print view)](ASO/UC-ASO-031.md)
 
 - [UC-ASO-032: The loan products, with their terms, seasons and bases](ASO/UC-ASO-032.md)
 
@@ -154,7 +154,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-025 | Implemented (backend and web, slice T-ASOC S2, 2026-12-19) |
 | UC-ASO-026 | Implemented (backend and web, slice T-ASOC S2, 2026-12-19) |
 | UC-ASO-030 | Backend implemented 2026-12-19 (T-ASOC S3 stage 2: `AssociationLoanSimulationService`/`AssociationLoanController`, `LoanProducts`, `AssociationLoanApiTest`; the engine `association.loan.Amortisation`, commit 4a040aaa, tests TC-ASO-030-01..08); web pending (stage 3) |
-| UC-ASO-031 | Designed (endpoint built in S3 stage 2); narrowed 2026-12-19 to the simulation's export, the loan plan's export is a new use case written with S4 |
+| UC-ASO-031 | Backend implemented 2026-12-19 (T-ASOC S3 stage 2: `AssociationLoanExportService`/`AssociationLoanController`, `XlsxWriter` from `platform.api.xlsx`, `AssociationLoanExportApiTest`, tests TC-ASO-031-01 and -03); web pending (stage 3: TC-ASO-031-02 and -04, the print view); narrowed 2026-12-19 to the simulation's export, the loan plan's export is a new use case written with S4 |
 | UC-ASO-032 | Backend implemented 2026-12-19 (T-ASOC S3 stage 2: `AssociationLoanProductsService`/`AssociationLoanController`, `LoanProducts`, `AssociationLoanApiTest`); web pending (stage 3) |
 
 Built 2026-12-19: backend module `association` (package `com.bbacore.association.aso`), migration `aso_core`, the demo association's seeds `db/seeds/025_demo_asoc_profiles.sql`, `045_demo_asoc_chart.sql`, `075_demo_asoc_system_accounts.sql`, `105_demo_asoc_bank_accounts.sql` and `200_demo_association.sql`. Member numbering is one more than the highest, with no year (Open conflict #55 against BR-NUM-002). The member card's savings and loan totals join with their slices. Slice S2 stage 1 (2026-12-19, backend): migration `aso_savings` (`V20261219048500`), the savings records `AH-NNNNNN` (UC-ASO-020..026), the codes `association_saving.create` (`ASO_OPERACIONES`) and `association_saving.void` (`ASO_GERENCIA`), the demo's savings in `200_demo_association.sql`; savings numbers follow the same yearless exception as the members' (#55). Slice S2 stage 2 (2026-12-19, web): the screens "Ahorro por planilla" (`/asociacion/ahorro`, with the record dialog, HR's file and the void) and "Otros aportes y retiros" (`/asociacion/movimientos`), the member page's "Ahorros" card with the yield simulation, `web/e2e/aso.savings.spec.ts`.
