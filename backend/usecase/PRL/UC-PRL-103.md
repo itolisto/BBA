@@ -33,7 +33,7 @@ The open fortnight is UC-PRL-100's (`MovementWindow`): the movement belongs to t
 
 **Prototype:** V338's suspension form with its dates, reference, proof and backed adjustment (ASTRA338 L37257-37440, L37360, L37365-37373, L38577-38582). The drop from the fortnight (L35604-35605) and the prorated deduction (L34866-34871) are the run's (BR-PRL-073, Open conflict #48).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 2); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController.suspension`, `SuspensionService`, `SuspensionProof`, `MovementWindow.resolve` (the overlap form), `LabourFileService.salaryInForce`; `SuspensionApiTest` TC-PRL-103-01 to -06. What the run does with a registered suspension (the drop of a `SALARIO_FIJO` person, a guard paid to the start, the prorated adjustment) is not built here: it waits for HR-2's roster and T-PRL-RUN (BR-PRL-073).
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 2); web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController.suspension`, `SuspensionService`, `SuspensionProof`, `MovementWindow.resolve` (the overlap form), `LabourFileService.salaryInForce`; `SuspensionApiTest` TC-PRL-103-01 to -06. **OPEN ITEM: a registered suspension does not yet affect pay.** What the run does with a registered suspension (the drop of a `SALARIO_FIJO` person, a guard paid to the start, the prorated adjustment) is not built here: it waits for HR-2's roster and T-PRL-RUN (BR-PRL-073).
 
 #### Main Success Scenario (Basic Flow)
 
