@@ -117,7 +117,7 @@ class PersonnelControlApiTest : AbstractApiTest() {
             period: UUID,
             frequency: String,
             status: String,
-        ) {
+        ): UUID {
             val preparer = UUID.randomUUID()
             val round = UUID.randomUUID()
             val run = UUID.randomUUID()
@@ -143,6 +143,25 @@ class PersonnelControlApiTest : AbstractApiTest() {
                         "WHERE id = '$run'",
                     "ALTER TABLE payroll_run ENABLE TRIGGER payroll_run_check_tg",
                 )
+            }
+            return run
+        }
+
+        /** A suspension an earlier approval authorised, by [run]: a file holds one registered movement, so it is registered, then authorised. */
+        fun authorise(
+            movement: UUID,
+            run: UUID,
+        ) {
+            val guard = "ALTER TABLE payroll_personnel_movement %s TRIGGER payroll_personnel_movement_guard_tg"
+            owner(guard.format("DISABLE"))
+            try {
+                owner(
+                    "UPDATE payroll_personnel_movement SET status = 'AUTORIZADA', run_id = '$run', " +
+                        "authorised_by = '${UUID.randomUUID()}', " +
+                        "authorised_at = now(), version = version + 1 WHERE id = '$movement'",
+                )
+            } finally {
+                owner(guard.format("ENABLE"))
             }
         }
 
@@ -404,6 +423,48 @@ class PersonnelControlApiTest : AbstractApiTest() {
         val seam = tenantTx.execute(c.tenant) { control.roster(q1, PayFrequency.QUINCENAL) }
         assertEquals(view.read<String>("$.rosterFingerprint"), seam.fingerprint)
         assertEquals(setOf("PC-S", "PC-LATE"), seam.excluded.map { it.employeeCode }.toSet())
+    }
+
+    @Test
+    fun `TC-PRL-109-13 a leaver with a suspension in force on the cut-off stays, paid to the day before the suspension begins`() {
+        val c = Company()
+        val month = c.period("MES")
+        val run = c.run(month, "MENSUAL", "BORRADOR")
+
+        fun leaver(
+            code: String,
+            from: String,
+            to: String,
+        ) {
+            val file = c.file(code, frequency = "MENSUAL")
+            c.authorise(c.suspension(file, month, from, to, "MENSUAL"), run)
+            c.baja(file, "2026-07-20").andExpect(status().isCreated)
+        }
+        // July, a monthly file leaving on the 20th: suspended from the 10th (paid 1st to 9th), from the 25th (after the Baja: paid to the 20th),
+        // from before the period or from its first day (no day to pay: excluded), and a file not leaving (excluded as always).
+        leaver("PC-L1", "2026-07-10", "2026-07-31")
+        leaver("PC-L2", "2026-07-25", "2026-07-31")
+        leaver("PC-L3", "2026-06-25", "2026-07-31")
+        leaver("PC-L4", "2026-07-01", "2026-07-31")
+        val stays = c.file("PC-N", frequency = "MENSUAL")
+        c.suspension(stays, month, "2026-07-10", "2026-07-31", "MENSUAL")
+        val view = c.control(month, "MENSUAL").andExpect(status().isOk)
+        assertEquals(setOf("PC-L1", "PC-L2"), c.codes(view, "$.roster.included[*].employeeCode").filter { !it.startsWith("EM-") }.toSet())
+        assertEquals(setOf("PC-L3", "PC-L4", "PC-N"), c.codes(view, "$.roster.excluded[*].employeeCode"))
+        assertEquals(
+            setOf("SUSPENSION_VIGENTE"),
+            view.read<List<String>>("$.roster.excluded[*].reason").toSet(),
+        )
+        assertEquals(
+            "2026-07-09",
+            view.read<List<String>>("$.roster.included[?(@.employeeCode=='PC-L1')].projectedTerminationDate").single(),
+        )
+        assertEquals(
+            "2026-07-20",
+            view.read<List<String>>("$.roster.included[?(@.employeeCode=='PC-L2')].projectedTerminationDate").single(),
+        )
+        // The suspension of a day the file is not paid deducts nothing.
+        assertEquals(setOf(0), view.read<List<Int>>("$.roster.included[*].absenceAdjustmentCents").toSet())
     }
 
     @Test
