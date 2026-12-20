@@ -42,6 +42,12 @@ describe('pendingLink (UC-REP-004 "The lines")', () => {
     ['PAYROLL_CHANGE_APPROVAL', '/nomina/cambios', { estado: 'PENDIENTE' }],
     ['PAYROLL_LOT_TO_PAY', '/nomina/lotes', { estado: 'POR_PAGAR' }],
     ['PAYROLL_HELD_CASE', '/nomina/casos', {}],
+    ['ASOC_CREDIT_APPROVAL', '/asociacion/autorizaciones', { tipo: 'CREDIT', decidir: 'si' }],
+    ['ASOC_RELEASE_SIGNATURE', '/asociacion/autorizaciones', { tipo: 'RELEASE', decidir: 'si' }],
+    ['ASOC_DISBURSEMENT_TO_RECORD', '/asociacion/desembolsos', {}],
+    ['ASOC_LOT_TO_APPLY', '/asociacion/descuentos', { estado: 'ENVIADO' }],
+    ['ASOC_LOT_CANCEL_APPROVAL', '/asociacion/descuentos', { cancelacion: 'si' }],
+    ['ASOC_EXCEPTION_APPROVAL', '/asociacion/excepciones', { estado: 'PENDIENTE' }],
     ['CASH_CLOSE_REVIEW', '/ventas/caja/sesiones', { estado: 'EN_REVISION' }],
     ['BILLING_TO_REVIEW', '/ventas/facturacion-masiva', { vista: 'pre-facturas', estado: 'BORRADOR' }],
     ['PERIOD_CLOSE_DUE', '/contabilidad/periodos', {}],
@@ -122,9 +128,9 @@ describe('the control centre and the tiles', () => {
     expect(approvalLink('PAYROLL_CHANGE')).toEqual({ route: '/nomina/autorizaciones', query: {} });
     expect(approvalLink('PAYROLL_HELD_CASE')).toEqual({ route: '/nomina/casos', query: {} });
     expect(approvalLink('PAYROLL_FILE_CHANGE')).toEqual({ route: '/nomina/cambios', query: { estado: 'PENDIENTE' } });
-    expect(approvalLink('ASOC_CREDIT')).toEqual({ route: '/asociacion', query: {} });
-    expect(approvalLink('ASOC_RELEASE')).toEqual({ route: '/asociacion', query: {} });
-    expect(approvalLink('ASOC_LOT_CANCEL')).toEqual({ route: '/asociacion', query: {} });
+    expect(approvalLink('ASOC_CREDIT')).toEqual({ route: '/asociacion/autorizaciones', query: { tipo: 'CREDIT' } });
+    expect(approvalLink('ASOC_RELEASE')).toEqual({ route: '/asociacion/autorizaciones', query: { tipo: 'RELEASE' } });
+    expect(approvalLink('ASOC_LOT_CANCEL')).toEqual({ route: '/asociacion/descuentos', query: { cancelacion: 'si' } });
     expect(openStatementsLink()).toEqual({ route: '/tesoreria/conciliacion', query: { estado: 'ABIERTO' } });
     expect(periodsLink(2026)).toEqual({ route: '/contabilidad/periodos', query: { anio: '2026' } });
   });

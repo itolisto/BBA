@@ -1785,6 +1785,11 @@
             "enum" : [ "REGISTRADO", "ANULADO" ],
             "type" : "string"
           },
+          "version" : {
+            "description" : "The payment's version: the `If-Match` of its void (UC-ASO-070)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "voidedAt" : {
             "format" : "date-time",
             "type" : [ "string", "null" ]
@@ -1794,7 +1799,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "amount", "capital", "createdAt", "createdBy", "id", "interest", "kind", "number", "paidOn", "planned", "reference", "requested", "status" ],
+        "required" : [ "amount", "capital", "createdAt", "createdBy", "id", "interest", "kind", "number", "paidOn", "planned", "reference", "requested", "status", "version" ],
         "type" : "object"
       },
       "AssociationLoanResponse" : {
@@ -23724,9 +23729,14 @@
           "status" : {
             "enum" : [ "REGISTRADO" ],
             "type" : "string"
+          },
+          "version" : {
+            "description" : "The disbursement's version: the `If-Match` of its void (UC-ASO-054)",
+            "format" : "int64",
+            "type" : "integer"
           }
         },
-        "required" : [ "amount", "bankAccountId", "createdAt", "createdBy", "disbursedOn", "entryId", "id", "method", "number", "paymentsApplied", "receivableAccountId", "reference", "status" ],
+        "required" : [ "amount", "bankAccountId", "createdAt", "createdBy", "disbursedOn", "entryId", "id", "method", "number", "paymentsApplied", "receivableAccountId", "reference", "status", "version" ],
         "type" : "object"
       },
       "LoanDocumentResponse" : {
@@ -29425,7 +29435,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "EXPENSE_REPORT_APPROVAL", "BUDGET_APPROVAL", "BUDGET_SEGMENT_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_REVIEW", "PAYROLL_RUN_APPROVAL", "PAYROLL_CHANGE_APPROVAL", "PAYROLL_LOT_TO_PAY", "PAYROLL_HELD_CASE", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
+            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "IMPORT_CLOSE_APPROVAL", "SUPPLIER_REGULARISATION_APPROVAL", "EXPENSE_REPORT_APPROVAL", "BUDGET_APPROVAL", "BUDGET_SEGMENT_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "PAYROLL_NOVELTIES_TO_VALIDATE", "PAYROLL_RUN_REVIEW", "PAYROLL_RUN_APPROVAL", "PAYROLL_CHANGE_APPROVAL", "PAYROLL_LOT_TO_PAY", "PAYROLL_HELD_CASE", "ASOC_CREDIT_APPROVAL", "ASOC_RELEASE_SIGNATURE", "ASOC_DISBURSEMENT_TO_RECORD", "ASOC_LOT_TO_APPLY", "ASOC_LOT_CANCEL_APPROVAL", "ASOC_EXCEPTION_APPROVAL", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
             "type" : "string"
           },
           "since" : {
@@ -29434,7 +29444,7 @@
             "type" : [ "string", "null" ]
           },
           "waiting" : {
-            "description" : "Every item at the step, the approval lines, CASH_CLOSE_REVIEW and BILLING_TO_REVIEW only; else null",
+            "description" : "Every item at the step, the approval lines, CASH_CLOSE_REVIEW, BILLING_TO_REVIEW and the association's lines except ASOC_LOT_TO_APPLY; else null",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           }

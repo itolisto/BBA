@@ -1059,10 +1059,27 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
         assertEquals(0, answer.read<Int>("$.disbursement.interestDue"))
         assertEquals(0, answer.read<Int>("$.disbursement.arrears"))
         assertEquals(0, answer.read<Int>("$.disbursement.paymentsApplied"))
+        assertEquals(org.version(id), answer.read<Long>("$.disbursement.version"))
         assertFalse(answer.body().contains("0001234567"))
         // After the void the loan shows none.
         org.void(id, org.accountant).ok()
         assertNull(detail().read<Any?>("$.disbursement"))
+    }
+
+    @Test
+    fun `TC-ASO-054-17 the version in the loan's detail is the void's If-Match`() {
+        val org = Org()
+        val loan = org.loan()
+        val id = org.record(loan)
+        val version =
+            org.loanReader.client
+                .get("$base/loans/${loan.id}")
+                .ok()
+                .read<Long>("$.disbursement.version")
+        org.void(id, org.accountant, version = version + 1).code(412, "VERSION_CONFLICT")
+        assertEquals("VIGENTE", org.status(loan))
+        org.void(id, org.accountant, version = version).ok()
+        assertEquals("AUTORIZADO", org.status(loan))
     }
 
     @Test

@@ -19,7 +19,7 @@
 
 **Counts:** none (an action on one lot).
 
-**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-065-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). The upload's first bytes are sniffed at the attach (`platform` `FileSignatures` knows the ZIP header of an XLSX since this stage): a file that is no ZIP is `FILE_TYPE_NOT_ALLOWED`, and `NOT_XLSX` is a ZIP that is no workbook. The database's return guard also holds a reason's shape (one line, trimmed) for a deduction below the request. Web pending.
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-065-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). The upload's first bytes are sniffed at the attach (`platform` `FileSignatures` knows the ZIP header of an XLSX since this stage): a file that is no ZIP is `FILE_TYPE_NOT_ALLOWED`, and `NOT_XLSX` is a ZIP that is no workbook. The database's return guard also holds a reason's shape (one line, trimmed) for a deduction below the request. Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
 
 #### Main Success Scenario (Basic Flow)
 

@@ -7,7 +7,11 @@
       "savings": "Ahorro por planilla",
       "movements": "Otros aportes y retiros",
       "simulator": "Simulador de préstamos",
-      "loans": "Solicitudes y cobros"
+      "loans": "Solicitudes y cobros",
+      "approvals": "Autorizaciones de crédito",
+      "disbursements": "Desembolso de préstamos",
+      "lots": "Descuentos para RR. HH.",
+      "exceptions": "Excepciones"
     },
     "members": {
       "list": {
@@ -860,6 +864,524 @@
       "footer": "Ensayo interno · Pendiente de revisión legal",
       "hash": "Huella de las condiciones aprobadas (SHA-256)",
       "documentDate": "Fecha del documento"
+    },
+    "approvals": {
+      "title": "Autorizaciones de crédito",
+      "subtitle": "Los créditos por decidir y las liberaciones por firmar, según los permisos de quien entra.",
+      "kind": "Tipo",
+      "allKinds": "Todos los tipos",
+      "decide": "Mostrar",
+      "allRows": "Todas",
+      "mine": "Solo las que puedo decidir",
+      "loading": "Cargando las autorizaciones…",
+      "emptyTitle": "No hay nada por autorizar",
+      "emptyBody": "Los créditos y las liberaciones que esperan una decisión aparecen aquí.",
+      "kinds": {
+        "CREDIT": "Crédito",
+        "RELEASE": "Liberación"
+      },
+      "fields": {
+        "kind": "Tipo",
+        "stage": "Instancia",
+        "openedAt": "Desde",
+        "actions": "Acciones"
+      },
+      "route": {
+        "GERENCIA": "Gerencia",
+        "JUNTA": "Junta"
+      },
+      "step": {
+        "VALIDATE": "Primera firma",
+        "APPROVE": "Segunda firma"
+      },
+      "why": {
+        "SUBMITTER": "Usted analizó la solicitud o adjuntó el pagaré firmado: la decide otra persona.",
+        "EDITOR": "Usted creó, cambió o aprobó este crédito: lo decide otra persona.",
+        "VALIDATOR": "Usted dio la primera firma: la segunda es de otra persona.",
+        "AUTHORITY": "Pasa del límite de la Gerencia: la decide la Junta.",
+        "SEAT": "No tiene un puesto libre con el que firmar."
+      },
+      "reject": "Rechazar",
+      "reason": "Motivo del rechazo",
+      "approve": {
+        "open": "Aprobar",
+        "title": "Aprobar el crédito {{folio}}",
+        "note": "Se aprueba el crédito de {{member}} por {{amount}}: el plan queda fijo y el contrato se numera. Confirme la fecha de desembolso.",
+        "date": "Fecha de desembolso",
+        "dateHint": "Debe ser la fecha planeada del préstamo y no haber pasado.",
+        "issuePlace": "Lugar de emisión del pagaré",
+        "paymentPlace": "Lugar de pago del pagaré",
+        "placesHint": "Opcional: con los dos lugares el pagaré se emite al aprobar; con ninguno, se emite después.",
+        "loading": "Cargando el préstamo…",
+        "save": "Aprobar crédito",
+        "done": "Crédito aprobado."
+      },
+      "rejectCredit": {
+        "title": "¿Rechazar el crédito {{folio}}?",
+        "message": "La solicitud termina rechazada y el motivo queda en su historial. Una necesidad que cambió es una solicitud nueva.",
+        "done": "Crédito rechazado."
+      },
+      "rejectRelease": {
+        "title": "¿Rechazar la liberación de {{folio}}?",
+        "message": "La liberación se cierra con el motivo que escriba.",
+        "warning": "El préstamo termina rechazado: no se desembolsa.",
+        "done": "Liberación rechazada."
+      },
+      "sign": {
+        "open": "Firmar",
+        "title": "Firmar la liberación de {{folio}}",
+        "note": "Firma por un solo puesto. La segunda firma, de otra persona, autoriza el préstamo y emite su orden de desembolso.",
+        "seat": "Puesto con el que firma",
+        "act": "Acta o acuerdo del puesto",
+        "actHint": "Opcional: el acta que le da el puesto.",
+        "save": "Firmar liberación",
+        "done": "Firma registrada.",
+        "authorised": "Liberación autorizada: la orden de desembolso espera en Tesorería."
+      }
+    },
+    "disbursements": {
+      "title": "Desembolso de préstamos",
+      "subtitle": "Las órdenes de los préstamos autorizados que esperan su pago en Tesorería.",
+      "views": "Vistas del desembolso",
+      "tabs": {
+        "ordenes": "Por desembolsar",
+        "desembolsados": "Desembolsados"
+      },
+      "loading": "Cargando los desembolsos…",
+      "emptyTitle": "No hay órdenes por desembolsar",
+      "emptyBody": "Los préstamos autorizados aparecen aquí hasta que se registre su pago.",
+      "disbursedEmptyTitle": "Todavía no hay préstamos desembolsados",
+      "disbursedEmptyBody": "Los préstamos con su desembolso registrado aparecen aquí.",
+      "disbursedTitle": "Préstamos desembolsados",
+      "inactive": "Asociado inactivo",
+      "order": "Orden",
+      "fields": {
+        "order": "Orden",
+        "member": "Asociado",
+        "amount": "Monto",
+        "disbursedOn": "Fecha de desembolso",
+        "payee": "Beneficiario",
+        "actions": "Acciones",
+        "loan": "Préstamo",
+        "method": "Método de pago",
+        "account": "Cuenta que paga",
+        "receivable": "Cuenta por cobrar",
+        "reference": "Referencia",
+        "number": "Desembolso",
+        "association": "Asociación",
+        "releasedAt": "Liberada el"
+      },
+      "payee": {
+        "NONE": "Sin datos bancarios",
+        "UNVERIFIED": "Sin verificar",
+        "CHANGED": "Cambiaron",
+        "READY": "Verificados"
+      },
+      "record": {
+        "open": "Registrar desembolso",
+        "title": "Registrar desembolso",
+        "receiptTitle": "Desembolso registrado",
+        "method": "Método de pago",
+        "account": "Cuenta bancaria que paga",
+        "accountsFailed": "No se pudieron cargar las cuentas bancarias.",
+        "receivable": "Cuenta por cobrar que se debita",
+        "receivableDefault": "La predeterminada del producto",
+        "receivableHint": "Del grupo 112. Si no elige una, se usa la predeterminada del producto.",
+        "receivableFailed": "No se pudieron cargar las cuentas por cobrar.",
+        "reference": "Referencia",
+        "referenceHint": {
+          "CHEQUE": "Número del cheque: de 1 a 20 dígitos.",
+          "TRANSFER": "Referencia de la transferencia: de 3 a 40 caracteres."
+        },
+        "referenceError": {
+          "CHEQUE_FORMAT": "El número del cheque lleva de 1 a 20 dígitos.",
+          "TRANSFER_LENGTH": "La referencia lleva de 3 a 40 caracteres."
+        },
+        "refused": {
+          "NONE": "{{method}} no está disponible: el asociado no tiene datos bancarios. Pague con cheque.",
+          "UNVERIFIED": "{{method}} no está disponible: otra persona debe verificar los datos bancarios del asociado. Pague con cheque.",
+          "CHANGED": "{{method}} no está disponible: los datos bancarios cambiaron desde la liberación y se necesita una nueva. Pague con cheque."
+        },
+        "review": "Revisar",
+        "reviewNote": "Revise el documento, el monto y el beneficiario antes de registrar.",
+        "confirm": "Confirmo el documento, el monto y el beneficiario",
+        "back": "Volver",
+        "save": "Registrar desembolso",
+        "done": "El desembolso quedó registrado y su partida contabilizada.",
+        "print": "Imprimir orden",
+        "close": "Cerrar",
+        "toast": "Desembolso {{number}} registrado."
+      }
+    },
+    "order": {
+      "title": "Orden de desembolso",
+      "subtitle": "Se imprime desde el navegador con los datos autorizados.",
+      "print": "Imprimir / PDF",
+      "back": "Volver a Tesorería",
+      "loading": "Cargando la orden…",
+      "mismatch": "La orden no concuerda con las condiciones aprobadas del préstamo: no se imprime. Recargue la página; si persiste, avise a quien administra el sistema.",
+      "notice": {
+        "TEST_MODEL_PENDING_LEGAL_REVIEW": "Modelo de prueba · pendiente de revisión legal"
+      },
+      "payee": {
+        "title": "Beneficiario",
+        "none": "El asociado no tiene datos bancarios: la orden se paga con cheque.",
+        "bank": "Banco",
+        "type": "Tipo de cuenta",
+        "number": "Número de cuenta"
+      },
+      "methods": "Métodos permitidos",
+      "signatures": "Firmas de la liberación",
+      "disbursement": {
+        "title": "Desembolso registrado"
+      },
+      "line": {
+        "treasurer": "Firma de Tesorería",
+        "date": "Fecha"
+      },
+      "footer": "Orden emitida a partir de la liberación autorizada del préstamo.",
+      "void": {
+        "open": "Anular desembolso",
+        "title": "¿Anular el desembolso {{number}}?",
+        "message": "Se reversa la partida del desembolso y la orden vuelve a esperar en Tesorería. Solo se anula mientras el préstamo no tenga pagos aplicados.",
+        "warning": "Lo anula una persona distinta de quien lo registró. El número de un cheque anulado no se vuelve a usar.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular",
+        "done": "Desembolso {{number}} anulado.",
+        "blocked": "El préstamo ya tiene pagos aplicados: el desembolso no se anula."
+      }
+    },
+    "lots": {
+      "title": "Descuentos para RR. HH.",
+      "subtitle": "Las cuotas del mes que Recursos Humanos descuenta por planilla: se emiten, se envían, se aplica su retorno.",
+      "months": {
+        "1": "enero",
+        "2": "febrero",
+        "3": "marzo",
+        "4": "abril",
+        "5": "mayo",
+        "6": "junio",
+        "7": "julio",
+        "8": "agosto",
+        "9": "septiembre",
+        "10": "octubre",
+        "11": "noviembre",
+        "12": "diciembre"
+      },
+      "status": {
+        "EMITIDO": "Emitido",
+        "ENVIADO": "Enviado",
+        "APLICADO": "Aplicado",
+        "ANULADO": "Anulado"
+      },
+      "cancelPending": "Anulación pendiente",
+      "warning": {
+        "ARREARS": "Con atraso",
+        "EXCEPTION_AUTHORISED": "Excepción autorizada"
+      },
+      "skip": {
+        "EARLIER_MONTH": "Tiene una cuota de un mes anterior sin cobrar ({{date}}).",
+        "IN_OPEN_LOT": "Está en otro lote abierto.",
+        "MEMBER_NOT_ACTIVE": "El asociado no está activo."
+      },
+      "month": {
+        "title": "Cuotas del mes",
+        "previous": "Mes anterior",
+        "next": "Mes siguiente",
+        "loading": "Calculando las cuotas del mes",
+        "openLot": "El mes ya tiene el lote {{number}} ({{status}}).",
+        "openLotLink": "Abrir el lote",
+        "pendingExceptions": "Hay {{count}} excepción(es) pendiente(s) con cuota en el mes: se deciden antes de emitir.",
+        "pendingExceptionsLink": "Ver las excepciones",
+        "emptyTitle": "Sin cuotas por descontar",
+        "emptyBody": "Ningún préstamo vigente tiene cuota que venza este mes.",
+        "summary": "{{count}} cuota(s) por Q {{total}}",
+        "rowsLabel": "Cuotas del mes",
+        "skipped": "{{count}} préstamo(s) quedan fuera del lote"
+      },
+      "issue": {
+        "open": "Emitir lote",
+        "blocked": "No se puede emitir: hay un lote abierto o excepciones por decidir.",
+        "title": "¿Emitir el lote de {{month}}?",
+        "message": "Se emite un lote con {{count}} cuota(s) por Q {{total}} y su archivo XLSX para Recursos Humanos.",
+        "warning": "Las condiciones de cada préstamo quedan congeladas en el lote. Solo se puede anular con la aprobación de otra persona.",
+        "confirm": "Emitir",
+        "done": "Lote {{number}} emitido."
+      },
+      "list": {
+        "title": "Lotes",
+        "status": "Estado",
+        "allStatuses": "Todos los estados",
+        "loading": "Cargando los lotes",
+        "emptyTitle": "Sin lotes",
+        "emptyBody": "Cuando se emita el primer lote aparecerá aquí.",
+        "onlyCancellations": "Solo los lotes con una anulación esperando decisión."
+      },
+      "fields": {
+        "number": "Lote",
+        "month": "Mes",
+        "status": "Estado",
+        "rows": "Cuotas",
+        "expected": "Solicitado",
+        "sentReference": "Referencia de envío",
+        "sentAt": "Enviado el",
+        "appliedAt": "Aplicado el",
+        "entryReference": "Póliza del retorno",
+        "entryDate": "Fecha de la póliza",
+        "member": "Asociado",
+        "loan": "Préstamo",
+        "instalment": "Cuota",
+        "dueOn": "Vence",
+        "planned": "Cuota planificada",
+        "notes": "Notas",
+        "payment": "Cobro",
+        "amount": "Monto",
+        "interest": "Interés",
+        "capital": "Capital",
+        "reason": "Motivo"
+      },
+      "detail": {
+        "loading": "Cargando el lote",
+        "subtitle": "Lote de descuentos de {{month}}",
+        "back": "Volver a los lotes",
+        "download": "Descargar XLSX",
+        "conflict": "El lote cambió mientras usted lo veía: se volvió a leer, revise y repita.",
+        "cancelWaiting": "Una anulación espera la decisión de otra persona. Motivo: {{reason}}",
+        "returns": "Retornos de Recursos Humanos",
+        "lastReturn": "Último",
+        "clean": "Sin errores",
+        "withErrors": "{{count}} error(es)",
+        "errors": "Errores del retorno",
+        "cell": "Celda",
+        "problem": "Problema",
+        "moreErrors": "Se muestran {{shown}} de {{count}} errores.",
+        "rows": "Cuotas del lote",
+        "payments": "Cobros aplicados",
+        "history": "Historial"
+      },
+      "cell": {
+        "NOT_XLSX": "El archivo no es un XLSX válido.",
+        "NO_SHEET": "Falta la hoja «Descuentos».",
+        "HEADERS_CHANGED": "Los encabezados cambiaron.",
+        "EXTRA_COLUMN": "Hay una columna de más.",
+        "TOO_MANY_ROWS": "Hay más filas de las del lote.",
+        "ROW_CHANGED": "Los datos del lote no deben cambiarse (columnas A a H).",
+        "LOAN_UNKNOWN": "El préstamo no es de este lote.",
+        "LOAN_MISSING": "Falta una cuota del lote.",
+        "LOAN_DUPLICATE": "El préstamo aparece dos veces.",
+        "DEDUCTED_MISSING": "Falta el monto descontado (0 si no se descontó).",
+        "NOT_A_NUMBER": "El monto descontado no es un número.",
+        "NEGATIVE": "El monto descontado no puede ser negativo.",
+        "OVER_REQUESTED": "Se descontó más de lo solicitado.",
+        "FORMULA": "No se admiten fórmulas: solo valores.",
+        "CELL_ERROR": "La celda tiene un error.",
+        "REASON_REQUIRED": "Si se descontó menos, falta el motivo.",
+        "REASON_TOO_LONG": "El motivo pasa de 300 caracteres.",
+        "FILE_CHANGED": "El archivo guardado cambió."
+      },
+      "event": {
+        "association_lot.issue": "Lote emitido",
+        "association_lot.send": "Envío registrado",
+        "association_lot.return": "Retorno subido",
+        "association_lot.apply": "Retorno aplicado",
+        "association_lot.cancel_request": "Anulación pedida",
+        "association_lot.cancel_approve": "Anulación aprobada",
+        "association_lot.cancel_reject": "Anulación rechazada"
+      },
+      "send": {
+        "open": "Registrar envío",
+        "title": "Registrar el envío de {{number}}",
+        "note": "Anote con qué referencia recibió el archivo Recursos Humanos. Sin el envío no se acepta ningún retorno.",
+        "reference": "Referencia del envío",
+        "referenceHint": "Hasta 80 caracteres.",
+        "save": "Registrar envío",
+        "done": "Envío de {{number}} registrado."
+      },
+      "return": {
+        "open": "Subir retorno",
+        "title": "Subir el retorno de {{number}}",
+        "note": "El XLSX que devolvió Recursos Humanos, con la póliza de planilla en que se descontó.",
+        "file": "Archivo del retorno",
+        "fileHint": "XLSX de hasta 12 MB.",
+        "reference": "Referencia de la póliza",
+        "referenceHint": "Hasta 80 caracteres.",
+        "date": "Fecha de la póliza",
+        "total": "Total de la póliza",
+        "save": "Subir retorno",
+        "noFile": "Elija el archivo del retorno.",
+        "sendFailed": "No se pudo enviar el archivo. Intente de nuevo."
+      },
+      "apply": {
+        "open": "Aplicar retorno",
+        "title": "Aplicar el retorno de {{number}}",
+        "warning": "Se registra un cobro por cada préstamo del lote y no se puede repetir.",
+        "confirm": "Confirmo el total de la póliza",
+        "confirmHint": "Escriba el total de la póliza del retorno.",
+        "save": "Aplicar",
+        "done": "Retorno de {{number}} aplicado."
+      },
+      "cancel": {
+        "open": "Anular lote",
+        "title": "¿Pedir la anulación de {{number}}?",
+        "message": "La anulación la decide otra persona. Mientras tanto el lote no se envía ni se aplica.",
+        "warning": "Si se aprueba, las cuotas del lote quedan libres para uno nuevo.",
+        "confirm": "Pedir anulación",
+        "reason": "Motivo de la anulación (mínimo 5 caracteres)",
+        "asked": "Anulación de {{number}} pedida.",
+        "approve": "Aprobar anulación",
+        "approveTitle": "¿Aprobar la anulación de {{number}}?",
+        "approveMessage": "El lote queda anulado y sus cuotas libres.",
+        "approveWarning": "No se puede deshacer.",
+        "approved": "Lote {{number}} anulado.",
+        "reject": "Rechazar anulación",
+        "rejectTitle": "¿Rechazar la anulación de {{number}}?",
+        "rejectMessage": "El lote sigue su curso.",
+        "rejectReason": "Motivo del rechazo",
+        "rejected": "Anulación de {{number}} rechazada."
+      }
+    },
+    "exceptions": {
+      "title": "Excepciones",
+      "subtitle": "Cuotas que un asociado paga por menos de lo planificado, con la autorización de la Gerencia o la Junta.",
+      "loading": "Cargando las excepciones",
+      "emptyTitle": "Sin excepciones",
+      "emptyBody": "Las excepciones solicitadas desde un préstamo aparecen aquí.",
+      "conflict": "La excepción cambió mientras usted la veía: se volvió a leer, revise y repita.",
+      "route": {
+        "GERENCIA": "La decide la Gerencia",
+        "JUNTA": "La decide la Junta",
+        "APPROVE": "La decide la Gerencia",
+        "APPROVE_UNLIMITED": "La decide la Junta"
+      }
+    },
+    "collections": {
+      "title": "Cobros",
+      "payments": "Pagos",
+      "exceptions": "Excepciones",
+      "livePlan": "Plan vigente",
+      "openLot": "El préstamo está en el lote {{number}}: sus cuotas se cobran por el lote.",
+      "openLotLink": "Abrir el lote",
+      "blocked": {
+        "STATUS": "Solo un préstamo vigente recibe pagos o excepciones.",
+        "OPEN_LOT": "El préstamo está en un lote abierto: se cobra por el lote.",
+        "OPEN_EXCEPTION": "Hay una excepción abierta sobre su próxima cuota."
+      },
+      "standing": {
+        "balance": "Saldo",
+        "interestDue": "Interés por pagar",
+        "arrears": "Atraso",
+        "taken": "Cuotas cubiertas",
+        "payments": "Pagos aplicados"
+      },
+      "paymentStatus": {
+        "REGISTRADO": "Registrado",
+        "ANULADO": "Anulado"
+      },
+      "exceptionStatus": {
+        "PENDIENTE": "Pendiente",
+        "AUTORIZADA": "Autorizada",
+        "RECHAZADA": "Rechazada",
+        "REVOCADA": "Revocada"
+      },
+      "planSource": {
+        "ORIGINAL": "El plan original: no hubo pagos que lo cambien.",
+        "REVISED": "El plan revisado por los pagos registrados."
+      },
+      "instalment": {
+        "TAKEN": "Cubierta",
+        "OWED": "Con saldo",
+        "PENDING": "Por vencer"
+      },
+      "payment": {
+        "open": "Registrar pago",
+        "title": "Registrar pago de {{number}}",
+        "kind": "Tipo de pago",
+        "kinds": {
+          "CUOTA": "Cuota",
+          "RECUPERACION": "Recuperación de atraso",
+          "ABONO_CAPITAL": "Abono a capital",
+          "LOTE": "Descuento por lote"
+        },
+        "amount": "Monto",
+        "paidOn": "Fecha del pago",
+        "reference": "Referencia",
+        "referenceHint": "El recibo o el depósito: hasta 80 caracteres, única entre los pagos del préstamo.",
+        "reason": "Motivo de pagar menos",
+        "reasonHint": "La cuota se paga por menos de lo planificado: explique por qué.",
+        "plannedHint": "Cuota {{amount}} el {{date}}.",
+        "arrearsHint": "Atraso: {{amount}}.",
+        "capitalHint": "Saldo: {{amount}}. Después del interés por pagar.",
+        "save": "Registrar",
+        "close": "Cerrar",
+        "done": "Pago {{number}} registrado."
+      },
+      "result": {
+        "amount": "Monto",
+        "interest": "A interés",
+        "capital": "A capital",
+        "balance": "Saldo",
+        "interestDue": "Interés por pagar",
+        "arrears": "Atraso",
+        "status": "Estado del préstamo"
+      },
+      "void": {
+        "open": "Anular",
+        "title": "¿Anular el pago {{number}}?",
+        "message": "El préstamo vuelve a su situación anterior al pago.",
+        "warning": "Solo se anula el último pago, y no lo anula quien lo registró.",
+        "confirm": "Anular",
+        "reason": "Motivo de la anulación",
+        "done": "Pago {{number}} anulado.",
+        "blocked": {
+          "RECORDER": "Quien registró el pago no lo anula.",
+          "LOAN_PAID": "El préstamo está saldado."
+        }
+      },
+      "exception": {
+        "open": "Solicitar excepción",
+        "title": "Solicitar excepción de {{number}}",
+        "next": "Se pide para la cuota {{number}}, del {{date}}, de Q {{amount}}.",
+        "noNext": "El préstamo no tiene cuotas por cobrar.",
+        "amount": "Monto que pagará",
+        "amountHint": "Menor que la cuota; 0 suspende la cuota.",
+        "amountShort": "Pagará / cuota",
+        "reason": "Motivo",
+        "reasons": {
+          "EMERGENCIA_FAMILIAR": "Emergencia familiar",
+          "SUSPENSION_O_ACCIDENTE": "Suspensión o accidente",
+          "FALLECIMIENTO_FAMILIAR": "Fallecimiento familiar",
+          "OTRA": "Otra"
+        },
+        "reference": "Solicitud del asociado",
+        "referenceHint": "La referencia de su solicitud escrita: única en la empresa, hasta 90 caracteres.",
+        "number": "Excepción",
+        "save": "Solicitar",
+        "asked": "Excepción solicitada."
+      },
+      "decide": {
+        "open": "Decidir",
+        "title": "Decidir la excepción {{number}}",
+        "note": "La cuota es de Q {{planned}}; se pide pagar Q {{amount}}.",
+        "reference": "Acta o nota",
+        "referenceHint": "La referencia que respalda la decisión: hasta 120 caracteres.",
+        "authorise": "Autorizar",
+        "reject": "Rechazar",
+        "done": {
+          "AUTORIZADA": "Excepción {{number}} autorizada.",
+          "RECHAZADA": "Excepción {{number}} rechazada.",
+          "PENDIENTE": "Excepción {{number}} decidida.",
+          "REVOCADA": "Excepción {{number}} decidida."
+        }
+      },
+      "revoke": {
+        "open": "Revocar",
+        "title": "¿Revocar la excepción {{number}}?",
+        "message": "La cuota vuelve a su monto planificado.",
+        "warning": "Se revoca con los mismos permisos con que se autorizó.",
+        "confirm": "Revocar",
+        "reason": "Motivo de la revocación",
+        "done": "Excepción {{number}} revocada."
+      }
     }
   }
 }

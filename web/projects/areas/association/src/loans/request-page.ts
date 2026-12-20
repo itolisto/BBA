@@ -26,6 +26,8 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { LoanCollections } from '../collections/loan-collections';
+import { LoanDecisions } from '../approvals/loan-decisions';
 import { bpsToPercent } from '../members/member-rules';
 import { PromissoryDialog, type PromissoryDialogData } from './promissory-dialog';
 import { ReceiveDialog, type ReceiveDialogData } from './receive-dialog';
@@ -36,6 +38,7 @@ import {
   type LoanAction,
   detailText,
   documentSlug,
+  freeSeats,
   loanActions,
   progressOf,
   routeOf,
@@ -50,9 +53,11 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
  * A loan request's page (UC-ASO-043): V338's stage layout adapted to our states. A header with the folio, the member and the
  * status; the next step and the actions of the stage (edit or discard a quote, receive it with the analysis, issue the pagaré, file
  * the signed one); the documents with their numbers and "Imprimir" (UC-ASO-048); the terms; the plan (computed until the approval,
- * stored after); the credit's round and the release's signatures; the disbursement; the history. The decision and the signatures
- * are made on the approvals page and the disbursement in Treasury: here they are read. Every write sends the version on screen as
- * `If-Match`, and a `412` reloads the loan and asks to review. The server decides; the buttons only follow the permission.
+ * stored after); the credit's round and the release's signatures; the disbursement; the history. The credit's decision and the
+ * release's signatures are offered here too (the same dialogs as "Autorizaciones de crédito"), to who holds the route's code or a
+ * seat not signed yet; the disbursement is Treasury's, and here it is read. Every write sends the version on screen as `If-Match`,
+ * and a `412` reloads the loan and asks to review. The server decides (the creator, the analyst and the first signer are refused
+ * and the refusal is shown); the buttons only follow the permission.
  */
 @Component({
   selector: 'bba-request-page',
@@ -62,6 +67,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     CardComponent,
     ErrorStateComponent,
     KeyValueComponent,
+    LoanCollections,
     PageHeaderComponent,
     SpinnerComponent,
     StatusTagComponent,
@@ -146,6 +152,44 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                     data-testid="receive"
                     [label]="'association.requests.page.receive' | translate"
                     (clicked)="receive()"
+                  />
+                }
+                @if (has('APPROVE_CREDIT')) {
+                  <bba-button
+                    variant="filled"
+                    icon="check"
+                    data-testid="approve-credit"
+                    [label]="'association.approvals.approve.open' | translate"
+                    (clicked)="approveCredit()"
+                  />
+                }
+                @if (has('REJECT_CREDIT')) {
+                  <bba-button
+                    variant="outlined"
+                    tone="warn"
+                    icon="block"
+                    data-testid="reject-credit"
+                    [label]="'association.approvals.reject' | translate"
+                    (clicked)="rejectCredit()"
+                  />
+                }
+                @if (has('SIGN_RELEASE')) {
+                  <bba-button
+                    variant="filled"
+                    icon="how_to_reg"
+                    data-testid="sign-release"
+                    [label]="'association.approvals.sign.open' | translate"
+                    (clicked)="signRelease()"
+                  />
+                }
+                @if (has('REJECT_RELEASE')) {
+                  <bba-button
+                    variant="outlined"
+                    tone="warn"
+                    icon="block"
+                    data-testid="reject-release"
+                    [label]="'association.approvals.reject' | translate"
+                    (clicked)="rejectRelease()"
                   />
                 }
                 @if (has('DISCARD')) {
@@ -305,6 +349,8 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
               }
             </bba-card>
 
+            <bba-loan-collections [loan]="l" (changed)="reload()" />
+
             <bba-card class="wide" [heading]="'association.requests.page.history' | translate">
               <bba-table data-testid="history" [label]="'association.requests.page.history' | translate">
                 <thead>
@@ -390,6 +436,7 @@ export class RequestPage {
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
+  private readonly decisions = inject(LoanDecisions);
   private readonly files = inject(FileDownload);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
@@ -662,6 +709,52 @@ export class RequestPage {
         .afterClosed()
     );
     await this.done(result, 'association.requests.signed.saved');
+  }
+
+  /** UC-ASO-045: the credit's approval, with the confirmation of the planned date (BR-ASO-017). */
+  protected async approveCredit(): Promise<void> {
+    const loan = this.loan();
+    if (!loan) return;
+    const result = await this.decisions.approve({
+      loanId: loan.id,
+      version: loan.version,
+      folio: loan.folio,
+      memberName: loan.memberName,
+      amount: loan.amount
+    });
+    await this.done(result, 'association.approvals.approve.done');
+  }
+
+  /** UC-ASO-046: the credit's rejection with its reason. */
+  protected async rejectCredit(): Promise<void> {
+    const loan = this.loan();
+    if (!loan) return;
+    const done = await this.decisions.rejectCredit({ id: loan.id, version: loan.version, folio: loan.folio });
+    if (done) this.toast.success('association.approvals.rejectCredit.done');
+    await this.reload();
+  }
+
+  /** UC-ASO-050: a signature for one of the seats the person holds that have not signed (the second authorises the loan). */
+  protected async signRelease(): Promise<void> {
+    const loan = this.loan();
+    if (!loan) return;
+    const seats = freeSeats(loan.signatures, (code) => this.session.can(code));
+    const result = await this.decisions.sign({ loanId: loan.id, version: loan.version, folio: loan.folio, seats });
+    await this.done(
+      result,
+      result && result !== 'conflict' && result.status === 'AUTORIZADO'
+        ? 'association.approvals.sign.authorised'
+        : 'association.approvals.sign.done'
+    );
+  }
+
+  /** UC-ASO-051: the release's rejection with its reason; it ends the loan. */
+  protected async rejectRelease(): Promise<void> {
+    const loan = this.loan();
+    if (!loan) return;
+    const done = await this.decisions.rejectRelease({ id: loan.id, version: loan.version, folio: loan.folio });
+    if (done) this.toast.success('association.approvals.rejectRelease.done');
+    await this.reload();
   }
 
   /** UC-ASO-058: a quote leaves the work queue and keeps its folio as history. */

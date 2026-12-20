@@ -20,11 +20,20 @@ export interface LoanJson {
   promissory: { number: string } | null;
   plan: {
     source: string;
-    instalments: { number: number; payment: number }[];
+    instalments: { number: number; payment: number; dueOn: string }[];
     totals: { payments: number; interest: number; capital: number };
   } | null;
   signedPromissory: { url: string; sha256: string } | null;
   signatures: { seat: string }[] | null;
+  rejectionReason?: string | null;
+  approvalRoute?: string | null;
+  disbursement?: { id: string; number: string; status: string; paymentsApplied: number; version: number } | null;
+  standing?: { balance: number; interestDue: number; arrears: number; instalmentsTaken: number; paymentsApplied: number } | null;
+  payments?:
+    | { id: string; number: string; kind: string; status: string; amount: number; interest: number; capital: number; version?: number }[]
+    | null;
+  exceptions?: { id: string; number: string; status: string; version: number }[] | null;
+  openLot?: { id: string; number: string } | null;
 }
 
 /** Today's date in Guatemala as ISO (the server's own clock for dates: UC-ASO-049's signing date, UC-ASO-044's planned date). */
@@ -60,7 +69,7 @@ export async function loanById(page: Page, id: string): Promise<LoanJson> {
 }
 
 /** A write on the loan with the version it has now (`If-Match`); answers the loan. */
-async function act(page: Page, loan: LoanJson, path: string, data?: Record<string, unknown>): Promise<LoanJson> {
+export async function act(page: Page, loan: LoanJson, path: string, data?: Record<string, unknown>): Promise<LoanJson> {
   const current = await loanById(page, loan.id);
   const answer = await page.request.post(`/api/v1/association/loans/${loan.id}/${path}`, {
     headers: await headers(page, { 'If-Match': `"${current.version}"` }),

@@ -19,7 +19,7 @@
 
 **Counts:** none.
 
-**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-068-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). The requester's bar is in the service and in the database. Web pending.
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-068-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). The requester's bar is in the service and in the database. Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
 
 #### Main Success Scenario (Basic Flow)
 

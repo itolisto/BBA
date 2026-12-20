@@ -19,7 +19,7 @@
 
 **Counts:** none (one loan; its instalments are read whole).
 
-**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-078-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Web pending.
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-078-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -89,6 +89,6 @@
 | TC-ASO-078-03 | What is owed | A loan with an instalment paid in part and the next taken by a lot | `GET` | `200` | `OWED` on the instalments with something unpaid, `owed` lists their interest and capital oldest first, `standing.arrears` equals the sum; the next instalment is the plan's, not higher | api |
 | TC-ASO-078-04 | A loan with no live plan | A loan `AUTORIZADO`; a loan `COTIZACION` | `GET` | `409` | `ASO_LOAN_STATUS_INVALID` with `params.action` `REMAINING_PLAN` | api |
 | TC-ASO-078-05 | Permission, gate and tenant | Another company's loan; a user without `association_loan.read`; a company without settings | `GET` as each | `404`; `403`; `409` | `RESOURCE_NOT_FOUND`; `AUTH_FORBIDDEN` with `params.permission` `association_loan.read`; `ASO_NOT_ENABLED` | api |
-| TC-ASO-078-20 | The live plan on screen | A loan after an extra payment | Open the loan's "Plan vigente" | Screen | The shortened plan with its owed instalments marked, beside the original (`aso.loans.spec.ts`) | e2e |
+| TC-ASO-078-20 | The live plan on screen | A loan after an extra payment | Open the loan's "Plan vigente" | Screen | The shortened plan with its owed instalments marked, beside the original (`aso.payments.spec.ts`) | e2e |
 
 ---

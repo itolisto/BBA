@@ -19,7 +19,7 @@
 
 **Counts:** none (an action on a month; the lot's rows are one jsonb value, the `row_count` and `expected_total` are written with it, not counters).
 
-**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-061-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). The XLSX is stored by `FileStorage.put`, which runs in no transaction, so the issue is three steps (the rows and the number, the file, the insert under the loans' `FOR SHARE` and the advisory lock). Web pending.
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-061-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). The XLSX is stored by `FileStorage.put`, which runs in no transaction, so the issue is three steps (the rows and the number, the file, the insert under the loans' `FOR SHARE` and the advisory lock). Web screen built (T-ASOC S5, 2026-12-20); its e2e cases are written and not yet run (web pending until the gate).
 
 #### Main Success Scenario (Basic Flow)
 

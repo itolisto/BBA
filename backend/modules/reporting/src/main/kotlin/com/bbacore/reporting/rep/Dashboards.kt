@@ -77,6 +77,19 @@ internal object RepCodes {
     const val PAYROLL_PAY = "payroll.pay"
     const val PAYROLL_REVIEW = "payroll.review"
     const val PAYROLL_CHANGE_APPROVE = "payroll_change.approve"
+    const val ASSOCIATION_CREDIT_APPROVE = "association_credit.approve"
+    const val ASSOCIATION_CREDIT_APPROVE_UNLIMITED = "association_credit.approve_unlimited"
+    const val ASSOCIATION_RELEASE_SIGN_PRESIDENCY = "association_release.sign_presidency"
+    const val ASSOCIATION_RELEASE_SIGN_VICE_PRESIDENCY = "association_release.sign_vice_presidency"
+    const val ASSOCIATION_RELEASE_SIGN_TREASURY = "association_release.sign_treasury"
+    const val ASSOCIATION_DISBURSEMENT_CREATE = "association_disbursement.create"
+    const val ASSOCIATION_DISBURSEMENT_READ = "association_disbursement.read"
+    const val ASSOCIATION_LOT_CREATE = "association_lot.create"
+    const val ASSOCIATION_LOT_READ = "association_lot.read"
+    const val ASSOCIATION_LOT_APPROVE = "association_lot.approve"
+    const val ASSOCIATION_EXCEPTION_APPROVE = "association_exception.approve"
+    const val ASSOCIATION_EXCEPTION_APPROVE_UNLIMITED = "association_exception.approve_unlimited"
+    const val ASSOCIATION_LOAN_READ = "association_loan.read"
     const val STOCK_ADJUSTMENT_READ = "stock_adjustment.read"
     const val STOCK_ADJUSTMENT_APPROVE = "stock_adjustment.approve"
     const val JOURNAL_READ = "journal.read"
@@ -176,6 +189,41 @@ internal enum class Part(
 
     /** T-PRL-RUN RUN-1 (BR-PRL-052, BR-PRL-053): the held cases the accountant answers and Gerencia releases. */
     PAYROLL_HELD_CASE(setOf(RepCodes.PAYROLL_READ), anyOf = setOf(RepCodes.PAYROLL_REVIEW, RepCodes.PAYROLL_APPROVE)),
+
+    /**
+     * T-ASOC S5 (BR-ASO-016, BR-ASO-017): the credits another holder of a credit code decides by the Gerencia's route. The credit list
+     * (UC-ASO-055) is open to the holders of these codes alone, so they open the line.
+     */
+    ASOC_CREDIT_APPROVAL(
+        emptySet(),
+        anyOf = setOf(RepCodes.ASSOCIATION_CREDIT_APPROVE, RepCodes.ASSOCIATION_CREDIT_APPROVE_UNLIMITED),
+    ),
+
+    /** T-ASOC S5 (BR-ASO-020): the releases awaiting a signature of a seat the person holds (UC-ASO-055's list opens with the seat codes). */
+    ASOC_RELEASE_SIGNATURE(
+        emptySet(),
+        anyOf =
+            setOf(
+                RepCodes.ASSOCIATION_RELEASE_SIGN_PRESIDENCY,
+                RepCodes.ASSOCIATION_RELEASE_SIGN_VICE_PRESIDENCY,
+                RepCodes.ASSOCIATION_RELEASE_SIGN_TREASURY,
+            ),
+    ),
+
+    /** T-ASOC S5 (UC-ASO-052, UC-ASO-053): the disbursement orders Treasury records, with the code that lists them. */
+    ASOC_DISBURSEMENT_TO_RECORD(setOf(RepCodes.ASSOCIATION_DISBURSEMENT_CREATE, RepCodes.ASSOCIATION_DISBURSEMENT_READ)),
+
+    /** T-ASOC S5 (UC-ASO-066): the lots of discounts for HR whose clean return waits to be applied. */
+    ASOC_LOT_TO_APPLY(setOf(RepCodes.ASSOCIATION_LOT_CREATE, RepCodes.ASSOCIATION_LOT_READ)),
+
+    /** T-ASOC S5 (UC-ASO-068, BR-ASO-027): the cancellations another holder of `association_lot.approve` than their requester decides. */
+    ASOC_LOT_CANCEL_APPROVAL(setOf(RepCodes.ASSOCIATION_LOT_APPROVE, RepCodes.ASSOCIATION_LOT_READ)),
+
+    /** T-ASOC S5 (UC-ASO-072, UC-ASO-073): the instalment exceptions another holder of an exception code decides, with the queue's code. */
+    ASOC_EXCEPTION_APPROVAL(
+        setOf(RepCodes.ASSOCIATION_LOAN_READ),
+        anyOf = setOf(RepCodes.ASSOCIATION_EXCEPTION_APPROVE, RepCodes.ASSOCIATION_EXCEPTION_APPROVE_UNLIMITED),
+    ),
     CASH_CLOSE_REVIEW(setOf(RepCodes.CASH_READ, RepCodes.CASH_OPERATE)),
 
     /** Slice 21a (BR-BIL-009): the pre-invoices in draft that another person than their generator and correctors reviews. */

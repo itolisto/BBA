@@ -302,7 +302,25 @@ describe('the rail catalogue against the real menu', () => {
         buildRail(MENU, () => true, true),
         'associates'
       )
-    ).toEqual(['asoc-members', 'asoc-rates', 'asoc-matrix', 'asoc-savings', 'asoc-movements', 'asoc-simulator', 'asoc-loans']);
+    ).toEqual([
+      'asoc-members',
+      'asoc-rates',
+      'asoc-matrix',
+      'asoc-savings',
+      'asoc-movements',
+      'asoc-simulator',
+      'asoc-loans',
+      'asoc-approvals',
+      'asoc-lots',
+      'asoc-exceptions'
+    ]);
+    // T-ASOC S4: Treasury's "Desembolso de préstamos" names its group in its own entry, so it closes Tesorería (V338 lists it second).
+    expect(
+      ids(
+        buildRail(MENU, () => true, true),
+        'treasury'
+      )
+    ).toContain('asoc-disbursements');
     const withAssociate: MenuGroup[] = [
       {
         id: 'a',

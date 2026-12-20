@@ -5,6 +5,8 @@ import com.bbacore.approval.api.PendingCount
 import com.bbacore.approval.api.StepKind
 import com.bbacore.approval.api.SubjectType
 import com.bbacore.approval.api.pending
+import com.bbacore.association.api.AssociationPendingCount
+import com.bbacore.association.api.AssociationPendingWork
 import com.bbacore.integrations.api.ReceivedDteAlerts
 import com.bbacore.payroll.api.HeldCasesToDecide
 import com.bbacore.payroll.api.PayrollLotsToPay
@@ -59,6 +61,12 @@ internal enum class PendingKind {
     PAYROLL_CHANGE_APPROVAL,
     PAYROLL_LOT_TO_PAY,
     PAYROLL_HELD_CASE,
+    ASOC_CREDIT_APPROVAL,
+    ASOC_RELEASE_SIGNATURE,
+    ASOC_DISBURSEMENT_TO_RECORD,
+    ASOC_LOT_TO_APPLY,
+    ASOC_LOT_CANCEL_APPROVAL,
+    ASOC_EXCEPTION_APPROVAL,
     CASH_CLOSE_REVIEW,
     BILLING_TO_REVIEW,
     PERIOD_CLOSE_DUE,
@@ -86,7 +94,11 @@ internal data class PendingBatch(
 internal data class PendingLine(
     val kind: PendingKind,
     @field:Schema(description = "What the person may act on now") val count: Long,
-    @field:Schema(description = "Every item at the step, the approval lines, CASH_CLOSE_REVIEW and BILLING_TO_REVIEW only; else null")
+    @field:Schema(
+        description =
+            "Every item at the step, the approval lines, CASH_CLOSE_REVIEW, BILLING_TO_REVIEW and the association's lines except " +
+                "ASOC_LOT_TO_APPLY; else null",
+    )
     val waiting: Long?,
     @field:Schema(
         description =
@@ -114,6 +126,7 @@ internal class PendingService(
     private val staffDocuments: StaffDocumentsToDecide,
     private val lotsToPay: PayrollLotsToPay,
     private val heldCases: HeldCasesToDecide,
+    private val association: AssociationPendingWork,
     private val jdbc: JdbcClient,
     private val clock: Clock,
 ) {
@@ -200,6 +213,11 @@ internal class PendingService(
                             )
                         PendingLine(kind, counted.count, counted.waiting, null, null)
                     }
+                    PendingKind.ASOC_CREDIT_APPROVAL -> association.creditsToDecide(session.userId, session.permissions).line(kind)
+                    PendingKind.ASOC_RELEASE_SIGNATURE -> association.releasesToSign(session.userId, session.permissions).line(kind)
+                    PendingKind.ASOC_DISBURSEMENT_TO_RECORD -> association.disbursementsToRecord(session.userId).line(kind)
+                    PendingKind.ASOC_LOT_TO_APPLY -> association.lotsToApply().line(kind)
+                    PendingKind.ASOC_EXCEPTION_APPROVAL -> association.exceptionsToDecide(session.userId, session.permissions).line(kind)
                     PendingKind.BILLING_TO_REVIEW -> {
                         // BR-BIL-009: the drafts the person neither generated nor changed, from `sales.api` (no lock).
                         val counted = billsToReview.count(session.userId)
@@ -230,6 +248,8 @@ internal class PendingService(
             }
         return PendingResponse(lines)
     }
+
+    private fun AssociationPendingCount.line(kind: PendingKind) = PendingLine(kind, count, waiting, null, null)
 
     /** The sales waiting on the certifier, and those it rejected on or after [today] less 30 days (BR-SAL-013). */
     internal class SaleCounts(
@@ -332,6 +352,8 @@ internal class PendingService(
                 PendingKind.PAYROLL_RUN_APPROVAL to (SubjectType.PAYROLL to StepKind.APPROVE),
                 // T-PRL P3 (BR-PRL-042): the pay changes' rounds; the staff documents pending are added to it below (BR-PRL-047).
                 PendingKind.PAYROLL_CHANGE_APPROVAL to (SubjectType.PAYROLL_CHANGE to StepKind.APPROVE),
+                // T-ASOC S5 (BR-ASO-027): a lot's cancellation, one step; the engine bars its requester (the submitter).
+                PendingKind.ASOC_LOT_CANCEL_APPROVAL to (SubjectType.ASOC_LOT_CANCEL to StepKind.APPROVE),
                 PendingKind.PERIOD_REOPEN_APPROVAL to (SubjectType.PERIOD_REOPEN to StepKind.APPROVE),
                 PendingKind.BUDGET_APPROVAL to (SubjectType.BUDGET to StepKind.APPROVE),
                 PendingKind.BUDGET_SEGMENT_APPROVAL to (SubjectType.BUDGET_SEGMENT to StepKind.APPROVE),

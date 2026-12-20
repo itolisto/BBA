@@ -614,6 +614,71 @@ class PendingApiTest : AbstractApiTest() {
         assertNull(v.line("PERIOD_CLOSE_DUE")["since"])
     }
 
+    /**
+     * T-ASOC S5: each association line is shown to the holders of its codes alone (a holder of one code of an `anyOf` set, or of all of
+     * an `all` set, and no one with less), and a lot's cancellation counts what the engine counts: not for its requester. The counts
+     * of the loans' lines against the real flow are `AssociationPendingWorkApiTest`'s (TC-REP-004-26..31).
+     */
+    @Test
+    fun `TC-REP-004-25 the association lines show to the holders of their codes`() {
+        val c = company()
+        val codes =
+            mapOf(
+                "ASOC_CREDIT_APPROVAL" to listOf("association_credit.approve"),
+                "ASOC_RELEASE_SIGNATURE" to listOf("association_release.sign_treasury"),
+                "ASOC_DISBURSEMENT_TO_RECORD" to listOf("association_disbursement.create", "association_disbursement.read"),
+                "ASOC_LOT_TO_APPLY" to listOf("association_lot.create", "association_lot.read"),
+                "ASOC_LOT_CANCEL_APPROVAL" to listOf("association_lot.approve", "association_lot.read"),
+                "ASOC_EXCEPTION_APPROVAL" to listOf("association_exception.approve_unlimited", "association_loan.read"),
+            )
+        for ((kind, held) in codes) {
+            val holder = c.client(*held.toTypedArray())
+            assertEquals(0L, holder.count(kind).first, "$kind: shown to its holder")
+            assertEquals(listOf(kind), holder.kinds().filter { it.startsWith("ASOC_") }, "$kind: the only association line")
+            // One code short of the set: nothing (an `anyOf` set is the exception: its one code is all it needs).
+            if (held.size > 1) {
+                val short = c.client(held.first())
+                assertEquals(emptyList<String>(), short.kinds().filter { it.startsWith("ASOC_") }, "$kind: one code short")
+            }
+        }
+        assertEquals(emptyList<String>(), c.client("payment.read").kinds().filter { it.startsWith("ASOC_") })
+        val requester = c.client("association_lot.approve", "association_lot.read")
+        val decider = c.client("association_lot.approve", "association_lot.read")
+        c.openRound("ASOC_LOT_CANCEL", c.userId(requester))
+        assertEquals(0L to 1L, requester.count("ASOC_LOT_CANCEL_APPROVAL"), "the requester of the cancellation")
+        assertEquals(1L to 1L, decider.count("ASOC_LOT_CANCEL_APPROVAL"))
+        assertEquals(emptyList<Any>(), c.client("association_lot.read").lines(), "the reader alone sees no line")
+    }
+
+    /**
+     * T-ASOC S5: with association work waiting (credit, release and lot-cancellation rounds open in the company), a person with no
+     * association code gets no association line, and one with only read codes gets none of the six lines that ask to act. The gate is
+     * `Part`'s, applied on the server; the loan-based counts against the real flow are `AssociationPendingWorkApiTest`'s.
+     */
+    @Test
+    fun `TC-REP-004-32 no association line for no code or for read codes alone`() {
+        val c = company()
+        val worker = c.client("association_lot.approve", "association_lot.read")
+        c.openRound("ASOC_CREDIT", c.userId(worker))
+        c.openRound("ASOC_RELEASE", c.userId(worker))
+        c.openRound("ASOC_LOT_CANCEL", c.userId(worker))
+        val other = c.client("association_lot.approve", "association_lot.read")
+        assertEquals(1L to 1L, other.count("ASOC_LOT_CANCEL_APPROVAL"), "the work exists for a holder of the code")
+        val association = { client: TestClient -> client.kinds().filter { it.startsWith("ASOC_") } }
+        assertEquals(emptyList<String>(), association(c.client()), "no code at all")
+        assertEquals(emptyList<String>(), association(c.client("payment.read", "supplier.read")), "codes of other modules")
+        val reads =
+            c.client(
+                "association_loan.read",
+                "association_lot.read",
+                "association_disbursement.read",
+                "association_member.read",
+                "association_member.bank_read",
+            )
+        assertEquals(emptyList<String>(), association(reads), "read codes alone")
+        assertEquals(listOf("ASOC_LOT_CANCEL_APPROVAL"), association(worker), "the one line its codes open")
+    }
+
     @Test
     fun `TC-REP-004-08 tenant isolation and parameters`() {
         val a = company()
@@ -638,7 +703,9 @@ class PendingApiTest : AbstractApiTest() {
 
     private companion object {
         const val PATH = "/api/v1/reports/pending"
-        val ALL_LINES = PendingKind.entries.map { it.name }
+
+        /** The company's `ADMIN` holds no association code (those profiles are the association's, TC-REP-004-25). */
+        val ALL_LINES = PendingKind.entries.map { it.name }.filterNot { it.startsWith("ASOC_") }
     }
 }
 
