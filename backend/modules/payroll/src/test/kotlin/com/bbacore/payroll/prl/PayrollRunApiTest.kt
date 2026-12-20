@@ -5345,17 +5345,26 @@ class PayrollRunApiTest : AbstractApiTest() {
         val suspended = c.file("A-2", admin = true, frequency = "QUINCENAL")
         c.file("A-3", admin = true, frequency = "QUINCENAL", hire = "2026-12-15")
         val back = c.file("A-4", admin = true, frequency = "QUINCENAL")
+        val before = c.file("A-5", admin = true, frequency = "QUINCENAL")
         val period = c.open("Q2", "2026-11")
         c.validate(period).andExpect(status().isOk)
-        // A suspension in force on the 30th takes the file out; one that ended on the 20th does not (and its adjustment is 0).
+        // A suspension in force on the 30th keeps the file, paid to the day before it begins (V338:Q7-SUSP); one that began before the period
+        // leaves no day to pay, outside the fortnight; one that ended on the 20th does not matter here (and its adjustment is 0).
         c.suspend(suspended, "MOV-2026-900101", period, from = "2026-11-25", to = "2026-12-05")
         c.suspend(back, "MOV-2026-900102", period, from = "2026-11-18", to = "2026-11-20")
+        c.suspend(before, "MOV-2026-900103", period, from = "2026-11-10", to = "2026-12-05")
         ControlFixtures.confirm(c.hr, period, "QUINCENAL")
         val created = c.prepare(period).andExpect(status().isCreated)
         val codes = created.read<List<String>>("$.employees[*].employeeCode").sorted()
-        assertEquals(listOf("A-1", "A-4"), codes)
+        assertEquals(listOf("A-1", "A-2", "A-4"), codes)
         assertEquals(200_114, created.concepts("A-1")["SALARIO"])
         assertEquals(200_114, created.concepts("A-4")["SALARIO"])
+        // The 16th to the 24th, 9 days: 400 228 x 9 / 30 = 120 068.4, 120 068; the file is not terminated, only paid to the day before.
+        assertEquals(120_068, created.concepts("A-2")["SALARIO"])
+        assertEquals(
+            listOf<String?>(null),
+            c.query("SELECT termination_date::text FROM payroll_employee WHERE id = '$suspended'") { it.getString(1) },
+        )
         assertEquals(paid, c.staffFile("A-1"))
     }
 
@@ -5469,7 +5478,7 @@ class PayrollRunApiTest : AbstractApiTest() {
     @Test
     fun `TC-PRL-017-44 a guard who leaves suspended is paid to the day before the suspension, and no later run takes him`() {
         val c = Company()
-        val codes = listOf("G-1", "G-2", "G-3").associateWith { c.file(it) }
+        val codes = listOf("G-1", "G-2", "G-3", "G-4").associateWith { c.file(it) }
         val period = c.open("Q2", "2026-11")
         // Each guard is absent on the 18th, the 24th and the 28th (the validated attendance the pay is read from).
         c
@@ -5488,18 +5497,26 @@ class PayrollRunApiTest : AbstractApiTest() {
             number: String,
             from: String,
             baja: String,
+            to: String = "2026-11-30",
         ) {
-            val suspension = c.suspend(codes.getValue(code), number, period, from = from, to = "2026-11-30", adjustment = 0)
+            val suspension = c.suspend(codes.getValue(code), number, period, from = from, to = to, adjustment = 0)
             c.authorised(suspension, run)
             c.recordBaja(codes.getValue(code), baja, "Carta $code").andExpect(status().isCreated)
         }
-        // November Q2 (16th to 30th), salary 400 228, a guard leaving on the 27th. G-1: suspended from the 22nd: paid the 16th to the 21st, 6 days,
-        // 400 228 x 6 / 30 = 80 045.6 -> 80 046; of his three absences only the 18th is before the suspension: 400 228 / 30 = 13 340.93 -> 13 341.
-        // G-2: suspended from the 29th, after the Baja: paid to the 27th, 12 days = 160 091; the absences of the 18th and the 24th count (26 682),
-        // the 28th is past the Baja. G-3: leaves on the 20th, suspended from the 10th: no day of the fortnight left to pay, outside it.
+        // November Q2 (16th to 30th), monthly salary 400 228 cents, so 400 228 / 30 = 13 340.93 a day, one rounding per amount (half up).
+        // G-1: Baja on the 27th, suspension from the 22nd to the 30th, in force on the cut-off: the pay end is the 21st, 6 paid days (16th to
+        // 21st): SALARIO 400 228 x 6 / 30 = 80 045.6 -> 80 046. His three absences are the 18th, the 24th and the 28th; the 24th and the 28th
+        // are past the pay end (and inside the suspension), so only the 18th counts: 1 day, 400 228 x 1 / 30 -> 13 341.
+        // G-2: the same Baja, a suspension from the 29th (after it): the pay end is the 27th, 12 paid days: 400 228 x 12 / 30 = 160 091.2 ->
+        // 160 091; the 18th and the 24th count, the 28th is past the Baja: 2 days, 400 228 x 2 / 30 = 26 681.87 -> 26 682.
+        // G-3: leaves on the 20th, suspended from the 10th: no day of the fortnight left to pay, outside it.
+        // G-4: the same Baja, the suspension of the 22nd to the 25th is over by the cut-off, so not in force on it: the pay end is the Baja, the
+        // 27th, 12 paid days = 160 091; the 18th counts (1 day), the 24th is dropped (inside the suspension), the 28th is past the Baja, and the
+        // 4 suspended days (22nd to 25th) are not paid: 5 absence days, 400 228 x 5 / 30 = 66 704.67 -> 66 705.
         leaver("G-1", "MOV-2026-900601", "2026-11-22", "2026-11-27")
         leaver("G-2", "MOV-2026-900602", "2026-11-29", "2026-11-27")
         leaver("G-3", "MOV-2026-900603", "2026-11-10", "2026-11-20")
+        leaver("G-4", "MOV-2026-900604", "2026-11-22", "2026-11-27", to = "2026-11-25")
         c.act(run, "recompute", c.hr).andExpect(status().isOk)
         val lines = c.hr.get("$runs/$run")
         assertEquals(80_046, lines.concepts("G-1")["SALARIO"])
@@ -5507,11 +5524,58 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(160_091, lines.concepts("G-2")["SALARIO"])
         assertEquals(-26_682, lines.concepts("G-2")["AUSENCIA"])
         assertEquals(emptyMap<String, Long>(), lines.concepts("G-3"))
-        // Approved, each Baja writes the file's termination date: the next fortnight's roster has none of the three.
+        assertEquals(160_091, lines.concepts("G-4")["SALARIO"])
+        assertEquals(-66_705, lines.concepts("G-4")["AUSENCIA"])
+        // Approved, each Baja writes the file's termination date: the next fortnight's roster has none of the four.
         c.approved(run)
         val december = c.open("Q1", "2026-12")
         c.validate(december).andExpect(status().isOk)
         c.prepare(december).expectError(422, "PRL_RUN_EMPTY")
+    }
+
+    @Test
+    fun `TC-PRL-017-45 a person suspended at the cut-off is not terminated, paid to the day before and paid again after`() {
+        val c = Company()
+        val guards = listOf("G-1", "G-2").associateWith { c.file(it) }
+        val admin = c.file("A-1", admin = true, frequency = "QUINCENAL")
+        val period = c.open("Q2", "2026-11")
+        c
+            .import(
+                period,
+                *guards.keys
+                    .flatMap { code ->
+                        listOf("18", "24", "28").map { row(code, "2026-11-$it", status = "AUSENCIA", hours = 0) }
+                    }.toTypedArray(),
+            ).andExpect(status().isCreated)
+        c.validate(period).andExpect(status().isOk)
+        // November Q2 (16th to 30th), salary 400 228 / 30 = 13 340.93 a day. G-1, not leaving: suspended from the 26th, in force on the
+        // cut-off: the pay end is the 25th, 10 paid days: SALARIO 400 228 x 10 / 30 = 133 409.33 -> 133 409; of the absences (18th, 24th, 28th)
+        // the 18th and the 24th count, the 28th is past the pay end: 2 days, 400 228 x 2 / 30 -> 26 682. G-2, not leaving: suspended from the
+        // 20th to the 22nd, over by the cut-off: the whole 15 days are the base, SALARIO 200 114; the absences of the 18th, 24th and 28th are 3
+        // days and the 3 suspended days are not paid: 6 days, 400 228 x 6 / 30 = 80 045.6 -> 80 046 (before V338:Q7-SUSP the guard kept his base for
+        // the suspension's days). A-1, fixed salary, suspended from the 26th: the pay end is the 25th, 400 228 x 10 / 30 -> 133 409.
+        c.suspend(guards.getValue("G-1"), "MOV-2026-900701", period, from = "2026-11-26", to = "2026-12-20", adjustment = 0)
+        c.suspend(guards.getValue("G-2"), "MOV-2026-900702", period, from = "2026-11-20", to = "2026-11-22", adjustment = 0)
+        c.suspend(admin, "MOV-2026-900703", period, from = "2026-11-26", to = "2026-12-20", adjustment = 0)
+        val run = c.prepare(period).andExpect(status().isCreated)
+        assertEquals(133_409, run.concepts("G-1")["SALARIO"])
+        assertEquals(-26_682, run.concepts("G-1")["AUSENCIA"])
+        assertEquals(200_114, run.concepts("G-2")["SALARIO"])
+        assertEquals(-80_046, run.concepts("G-2")["AUSENCIA"])
+        assertEquals(133_409, run.concepts("A-1")["SALARIO"])
+        // Nobody is terminated: the pay end is the run's computation end only.
+        assertEquals(
+            listOf<String?>(null, null, null),
+            c.query(
+                "SELECT termination_date::text FROM payroll_employee WHERE tenant_id = '${c.tenant}' ORDER BY employee_code",
+            ) { it.getString(1) },
+        )
+        // The December `Q1` (1st to 15th), the suspension still in force on the 15th (to the 20th of December): A-1 and G-1 have no day to pay
+        // (it began before the period): outside the fortnight; G-2 is paid whole again.
+        val december = c.open("Q1", "2026-12")
+        c.validate(december).andExpect(status().isOk)
+        val next = c.prepare(december).andExpect(status().isCreated)
+        assertEquals(listOf("G-2"), next.read<List<String>>("$.employees[*].employeeCode"))
     }
 
     @Test
@@ -5557,7 +5621,7 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-017-39 a guard stays in the fortnight and is paid no attendance inside a suspension`() {
+    fun `TC-PRL-017-39 a guard stays in the fortnight and is paid nothing for the days inside a suspension`() {
         val c = Company()
         val period = c.guardPeriod()
         val file = c.staffFile("G-1")
@@ -5569,7 +5633,9 @@ class PayrollRunApiTest : AbstractApiTest() {
         // A suspension of the 17th and the 18th (an overtime shift and an absence): the guard keeps the rest of his attendance.
         c.suspend(file, "MOV-2026-900131", period, from = "2026-11-17", to = "2026-11-18")
         val cut = c.act(run, "recompute", c.hr).andExpect(status().isOk).concepts("G-1")
-        assertEquals(null, cut["AUSENCIA"])
+        // V338:Q7-SUSP: the two suspended days are not paid. They are two absence days at salary / 30 (400 228 x 2 / 30 = 26 681.87, 26 682):
+        // the absence of the 18th is one of them (its attendance row is dropped, so no day counts twice), the overtime of the 17th is gone.
+        assertEquals(-26_682, cut["AUSENCIA"])
         assertEquals(null, cut["HORAS_EXTRA"])
         assertEquals(baseline["SALARIO"], cut["SALARIO"])
         assertEquals(baseline["RELEVO_ORDINARIO"], cut["RELEVO_ORDINARIO"])

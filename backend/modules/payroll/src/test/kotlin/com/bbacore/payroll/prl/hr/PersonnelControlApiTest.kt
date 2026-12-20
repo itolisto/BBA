@@ -393,15 +393,23 @@ class PersonnelControlApiTest : AbstractApiTest() {
         val alta = c.alta("2026-07-05")
         val view = c.control(q1).andExpect(status().isOk)
         assertEquals(
-            setOf("PC-G", "PC-B", "PC-OK"),
+            setOf("PC-S", "PC-G", "PC-B", "PC-OK"),
             c.codes(view, "$.roster.included[*].employeeCode").filter { !it.startsWith("EM-") }.toSet(),
         )
-        assertEquals(4, view.read<List<String>>("$.roster.included[*].employeeCode").size, "the registered Alta is included too")
-        assertEquals(setOf("PC-S", "PC-LATE"), c.codes(view, "$.roster.excluded[*].employeeCode"))
-        assertEquals(
-            "SUSPENSION_VIGENTE",
-            view.read<List<String>>("$.roster.excluded[?(@.employeeCode=='PC-S')].reason").single(),
-        )
+        assertEquals(5, view.read<List<String>>("$.roster.included[*].employeeCode").size, "the registered Alta is included too")
+        assertEquals(setOf("PC-LATE"), c.codes(view, "$.roster.excluded[*].employeeCode"))
+        // A suspension in force on the 15th keeps the file, paid to the day before it begins (the user's decision of 2026-12-20, V338:Q7-SUSP):
+        // a pay end, no termination; a guard the same.
+        for (code in listOf("PC-S", "PC-G")) {
+            assertEquals(
+                "2026-07-09",
+                view.read<List<String>>("$.roster.included[?(@.employeeCode=='$code')].payEndDate").single(),
+            )
+            assertEquals(
+                emptyList<String>(),
+                view.read<List<String>>("$.roster.included[?(@.employeeCode=='$code')].projectedTerminationDate").filterNotNull(),
+            )
+        }
         assertEquals(
             "ALTA_POSTERIOR",
             view.read<List<String>>("$.roster.excluded[?(@.employeeCode=='PC-LATE')].reason").single(),
@@ -410,6 +418,7 @@ class PersonnelControlApiTest : AbstractApiTest() {
             "2026-07-10",
             view.read<List<String>>("$.roster.included[?(@.employeeCode=='PC-B')].projectedTerminationDate").single(),
         )
+        assertEquals("2026-07-10", view.read<List<String>>("$.roster.included[?(@.employeeCode=='PC-B')].payEndDate").single())
         assertEquals(0, view.read<List<Int>>("$.roster.included[?(@.employeeCode=='PC-B')].absenceAdjustmentCents").single())
         assertEquals(
             "TURNOS",
@@ -422,11 +431,11 @@ class PersonnelControlApiTest : AbstractApiTest() {
         // The seam answers the same roster.
         val seam = tenantTx.execute(c.tenant) { control.roster(q1, PayFrequency.QUINCENAL) }
         assertEquals(view.read<String>("$.rosterFingerprint"), seam.fingerprint)
-        assertEquals(setOf("PC-S", "PC-LATE"), seam.excluded.map { it.employeeCode }.toSet())
+        assertEquals(setOf("PC-LATE"), seam.excluded.map { it.employeeCode }.toSet())
     }
 
     @Test
-    fun `TC-PRL-109-13 a leaver with a suspension in force on the cut-off stays, paid to the day before the suspension begins`() {
+    fun `TC-PRL-109-13 a suspension in force on the cut-off keeps the file, paid to the day before it begins`() {
         val c = Company()
         val month = c.period("MES")
         val run = c.run(month, "MENSUAL", "BORRADOR")
@@ -449,20 +458,24 @@ class PersonnelControlApiTest : AbstractApiTest() {
         val stays = c.file("PC-N", frequency = "MENSUAL")
         c.suspension(stays, month, "2026-07-10", "2026-07-31", "MENSUAL")
         val view = c.control(month, "MENSUAL").andExpect(status().isOk)
-        assertEquals(setOf("PC-L1", "PC-L2"), c.codes(view, "$.roster.included[*].employeeCode").filter { !it.startsWith("EM-") }.toSet())
-        assertEquals(setOf("PC-L3", "PC-L4", "PC-N"), c.codes(view, "$.roster.excluded[*].employeeCode"))
         assertEquals(
-            setOf("SUSPENSION_VIGENTE"),
-            view.read<List<String>>("$.roster.excluded[*].reason").toSet(),
+            setOf("PC-L1", "PC-L2", "PC-N"),
+            c.codes(view, "$.roster.included[*].employeeCode").filter { !it.startsWith("EM-") }.toSet(),
         )
-        assertEquals(
-            "2026-07-09",
-            view.read<List<String>>("$.roster.included[?(@.employeeCode=='PC-L1')].projectedTerminationDate").single(),
-        )
-        assertEquals(
-            "2026-07-20",
-            view.read<List<String>>("$.roster.included[?(@.employeeCode=='PC-L2')].projectedTerminationDate").single(),
-        )
+        assertEquals(setOf("PC-L3", "PC-L4"), c.codes(view, "$.roster.excluded[*].employeeCode"))
+        assertEquals(setOf("SUSPENSION_VIGENTE"), view.read<List<String>>("$.roster.excluded[*].reason").toSet())
+
+        fun field(
+            code: String,
+            name: String,
+        ) = view.read<List<String?>>("$.roster.included[?(@.employeeCode=='$code')].$name").single()
+        // The leaver of the 20th suspended from the 10th: paid to the 9th, the Baja kept as his termination; from the 25th: paid to the 20th.
+        assertEquals("2026-07-09", field("PC-L1", "payEndDate"))
+        assertEquals("2026-07-20", field("PC-L1", "projectedTerminationDate"))
+        assertEquals("2026-07-20", field("PC-L2", "payEndDate"))
+        // The file not leaving, suspended from the 10th: paid to the 9th, no termination.
+        assertEquals("2026-07-09", field("PC-N", "payEndDate"))
+        assertEquals(null, field("PC-N", "projectedTerminationDate"))
         // The suspension of a day the file is not paid deducts nothing.
         assertEquals(setOf(0), view.read<List<Int>>("$.roster.included[*].absenceAdjustmentCents").toSet())
     }

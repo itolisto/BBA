@@ -136,6 +136,8 @@ internal class PayrollRunComputation(
         val guard: Boolean,
         val hireDate: LocalDate,
         val terminationDate: LocalDate?,
+        /** The last day the run pays (BR-PRL-075): the termination, or the day before a suspension in force on the cut-off begins. */
+        val payEnd: LocalDate?,
         val branchId: UUID,
         val costCentreId: UUID?,
         val businessLineId: UUID?,
@@ -147,6 +149,22 @@ internal class PayrollRunComputation(
         /** BR-PRL-073: the spans of a guard's live IGSS suspensions; no attendance counts inside them. */
         val suspensionSpans: List<DateSpan> = emptyList(),
     )
+
+    /**
+     * BR-PRL-073, V338:Q7-SUSP: the days (thousandths) of a guard's live suspensions inside the days he is paid (from the period's start or his
+     * hire to his pay end): not paid, so each is an absence day at salary / 30. His attendance in them is already dropped, so no day counts twice.
+     */
+    private fun suspendedDays(
+        file: FileRow,
+        start: LocalDate,
+        end: LocalDate,
+    ): Long {
+        val from = maxOf(start, file.hireDate)
+        val to = file.payEnd?.let { minOf(end, it) } ?: end
+        return file.suspensionSpans.sumOf { span ->
+            maxOf(0L, minOf(span.to, to).toEpochDay() - maxOf(span.from, from).toEpochDay() + 1)
+        } * 1_000
+    }
 
     /**
      * What an `ORDINARIA` run holds for [period] and [frequency]: BR-PRL-024..029 over every active labour file of the frequency. For a
@@ -209,7 +227,7 @@ internal class PayrollRunComputation(
             // A guard's days inside an IGSS suspension are no day worked either: he is paid his attendance up to its start (V338:Q11).
             val days =
                 attendance[file.id].orEmpty().filter { d ->
-                    (file.terminationDate?.let { !d.fact.date.isAfter(it) } ?: true) &&
+                    (file.payEnd?.let { !d.fact.date.isAfter(it) } ?: true) &&
                         file.suspensionSpans.none { !d.fact.date.isBefore(it.from) && !d.fact.date.isAfter(it.to) }
                 }
             val novelty = novelties[file.id].orEmpty()
@@ -222,9 +240,11 @@ internal class PayrollRunComputation(
                         guard = file.guard,
                         monthlySalary = salary,
                         hireDate = file.hireDate,
-                        terminationDate = file.terminationDate,
+                        terminationDate = file.payEnd,
                         attendance = days.map { it.fact },
-                        absenceDays = (novelty[NoveltyKind.AUSENCIA_DIAS.name] ?: 0) + (documentDays[file.id] ?: 0),
+                        absenceDays =
+                            (novelty[NoveltyKind.AUSENCIA_DIAS.name] ?: 0) + (documentDays[file.id] ?: 0) +
+                                suspendedDays(file, period.startDate, period.endDate),
                         vacationDays = novelty[NoveltyKind.VACACION_DIAS.name] ?: 0,
                         extraHours = novelty[NoveltyKind.HORAS_EXTRA.name] ?: 0,
                         doubleHours = novelty[NoveltyKind.HORAS_DOBLES.name] ?: 0,
@@ -251,7 +271,7 @@ internal class PayrollRunComputation(
                         .sumOf { it.amount }
             if (available < 0) negative += file.code
             val earned =
-                PayrollCalculator.earnedTo(salary, file.hireDate, file.terminationDate, monthStart, monthEnd, documentDays[file.id] ?: 0)
+                PayrollCalculator.earnedTo(salary, file.hireDate, file.payEnd, monthStart, monthEnd, documentDays[file.id] ?: 0)
             val advance = minOf(due, maxOf(available, 0), earned)
             val netted = if (advance > 0) listOf(ComputedLine(PayrollCalculator.ANTICIPO_APLICADO, null, advance)) else emptyList()
             (result.lines + netted)
@@ -545,7 +565,7 @@ internal class PayrollRunComputation(
                     PayrollCalculator.earnedTo(
                         salary,
                         file.hireDate,
-                        file.terminationDate,
+                        file.payEnd,
                         monthStart,
                         period.endDate,
                         to15[file.id] ?: 0,
@@ -554,7 +574,7 @@ internal class PayrollRunComputation(
                     PayrollCalculator.earnedTo(
                         salary,
                         file.hireDate,
-                        file.terminationDate,
+                        file.payEnd,
                         monthStart,
                         monthEnd,
                         toEnd[file.id] ?: 0,
@@ -809,6 +829,7 @@ internal class PayrollRunComputation(
                     hireDate = rs.getObject("hire_date", LocalDate::class.java),
                     terminationDate =
                         if (entry != null) entry.projectedTerminationDate else rs.getObject("termination_date", LocalDate::class.java),
+                    payEnd = if (entry != null) entry.payEndDate else rs.getObject("termination_date", LocalDate::class.java),
                     branchId = rs.getObject("branch_id", UUID::class.java),
                     costCentreId = rs.getObject("cost_centre_id", UUID::class.java),
                     businessLineId = rs.getObject("business_line_id", UUID::class.java),
