@@ -1975,7 +1975,7 @@
         }
       },
       "staleHint": "Los movimientos cambiaron: declare de nuevo.",
-      "openKind": "Ver los movimientos de {{kind}}",
+      "openKind": "{{n}}: ver los movimientos de {{kind}}",
       "drafts": "{{n}} en borrador",
       "answerFor": "Respuesta para {{kind}}",
       "declare": "Declarar",

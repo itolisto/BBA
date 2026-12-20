@@ -211,7 +211,7 @@ const MAX_FILE_PAGES = 25;
                         <a
                           [routerLink]="['/nomina/personal', slug(row.kind)]"
                           [queryParams]="movementsQuery()"
-                          [attr.aria-label]="'payroll.control.openKind' | translate: { kind: kindLabel(row.kind) }"
+                          [attr.aria-label]="'payroll.control.openKind' | translate: { kind: kindLabel(row.kind), n: row.count }"
                           >{{ row.count }}</a
                         >
                         @if (row.drafts > 0) {
@@ -690,7 +690,7 @@ export class ControlPage {
       const next = await firstValueFrom(
         this.api.declarePersonnelControl({ path: { id: period, kind } }, { frequency, answer, seen: declaration.seen })
       );
-      this.show(next);
+      this.show(next, kind);
       this.toast.success('payroll.control.declared', { kind: this.kindLabel(kind) });
     } catch (error) {
       await this.refuse(toApiError(error));
@@ -724,7 +724,8 @@ export class ControlPage {
   private async refuse(error: ApiError): Promise<void> {
     const failure = controlFailure(error.code, error.params);
     const kinds = knownKinds(error.params['kinds']);
-    const params = { ...failure.params, kind: this.kindLabel(String(error.params['kind'] ?? '')) };
+    const [named] = knownKinds(error.params['kind']);
+    const params = named ? { ...failure.params, kind: this.kindLabel(named) } : { ...failure.params };
     await this.load(true);
     this.notice.set({
       key: failure.key,
@@ -740,15 +741,18 @@ export class ControlPage {
     void (this.periods().state === 'ready' ? this.load(false) : this.loadPeriods());
   }
 
-  private show(control: PersonnelControlResponse): void {
+  /** Shows [control]; a kind named in [only] is the one a declaration changed, so the picks on the other rows stay as the person made them. */
+  private show(control: PersonnelControlResponse, only?: ControlKind): void {
     this.view.set({ state: 'ready', control });
-    this.choices.set(
-      Object.fromEntries(
-        CONTROL_KINDS.map((kind) => {
-          const declaration = declarationOf(control, kind);
-          return [kind, declaration ? choiceOfDeclaration(declaration) : null];
-        })
-      ) as Record<ControlKind, Choice>
+    const declaration = (kind: ControlKind) => declarationOf(control, kind);
+    this.choices.update(
+      (current) =>
+        Object.fromEntries(
+          CONTROL_KINDS.map((kind) => {
+            const next = declaration(kind);
+            return [kind, only && kind !== only ? current[kind] : next ? choiceOfDeclaration(next) : null];
+          })
+        ) as Record<ControlKind, Choice>
     );
     void this.loadFiles(control);
     void this.loadAuthors(control);

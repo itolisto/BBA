@@ -8,7 +8,9 @@ import { personPage } from './support/suppliers';
 
 // "Control de personal" (V338 HR-2 stage 3, UC-PRL-109..111): the three declarations, the roster and the confirmation of a fortnight.
 // The control is one row per period and frequency and its declarations are never deleted, so each test works in a month of its own
-// that no other spec opens (June to August and October 2026, a `MES` period of `MENSUAL` files made over the API, hired on 2026-06-01).
+// (June, July, August and October 2026, a `MES` period of `MENSUAL` files made over the API, hired on 2026-06-01). `payroll.attendance.spec.ts`
+// opens the `MES` periods of June to August too, but only for novedades: no spec prepares a run, confirms a control or records a movement
+// in them, so these controls start undeclared. The Baja dates are inside their period (UC-PRL-100: the open fortnight of the date).
 // What a test records is withdrawn and its drafts discarded in `finally` (a leftover draft would stop every later control from being
 // confirmed, `HR_PENDING`); the employee partners are deactivated by `retire`.
 
@@ -64,7 +66,11 @@ test.describe('UC-PRL-109..111 Control de personal', () => {
       await expect(page.getByTestId('control-current')).toContainText('0 de 3');
 
       // The staff: code, names (read from the file), cost centre and monthly salary, by cents.
+      // The table shows 25 files by code and the files other specs left active come first: page forward to this one.
+      await expect(page.getByTestId('included-row').first()).toBeVisible();
       const row = page.locator(`[data-testid="included-row"][data-code="${included.code}"]`);
+      const next = page.getByTestId('control-included').getByRole('button', { name: 'Siguiente' });
+      for (let turned = 0; turned < 40 && (await row.count()) === 0 && (await next.isEnabled()); turned++) await next.click();
       await expect(row).toContainText(`Control e2e ${stamp}`);
       await expect(row).toContainText('Administración');
       await expect(row).toContainText('4,500.00');

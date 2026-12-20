@@ -1,4 +1,4 @@
-import type { ControlDeclaration, ControlGate, ControlMovement, PersonnelControlResponse } from '@bba/api';
+import type { ControlDeclaration, ControlMovement, PersonnelControlResponse } from '@bba/api';
 import { errorKey } from '@bba/core';
 import type { StatusTone } from '@bba/ui';
 import { type Failure, MOVEMENT_KINDS, type MovementKind } from '../movements/movements-rules';
@@ -113,11 +113,6 @@ export const READINESS_TONE: Readonly<Record<Readiness, 'success' | 'warning' | 
   OPEN: 'warning'
 };
 
-/** What the gate says in one word for a screen reader (the table of the three rows). */
-export function gateKinds(gate: Pick<ControlGate, 'kinds'>): readonly string[] {
-  return gate.kinds;
-}
-
 /**
  * The text of an API refusal on this screen (UC-PRL-110, UC-PRL-111): `PRL_DECLARATION_INVALID` and `PRL_PERSONNEL_NOT_CONFIRMED` name
  * their reason (`params.reason`), `PRL_CONTROL_CHANGED` says the page was out of date and `PRL_MOVEMENT_PERIOD_CLOSED` the run left
@@ -155,8 +150,5 @@ export function knownKinds(value: unknown): ControlKind[] {
   const list = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
   return CONTROL_KINDS.filter((kind) => list.includes(kind));
 }
-
-/** The roster's exclusion reasons the API answers (BR-PRL-075); any other value shows its raw code. */
-export const EXCLUSION_REASONS = ['ALTA_POSTERIOR', 'SUSPENSION_VIGENTE'] as const;
 
 export const INCLUDED_PAGE_SIZE = 25;
