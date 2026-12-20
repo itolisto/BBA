@@ -34,7 +34,7 @@ The body (JSON names; cents unless stated; days in thousandths):
 
 **Postconditions (Success):** The company's one `payroll_settlement_draft` of the file inserted at `version` 1 or replaced and raised by one, with `saved_by` and `saved_at`; an `audit_event` `payroll_settlement_draft.save` with the typed figures before (an update) and after, and the total; no journal entry, no payment, no change to the file, the applications or the provisions.
 
-**Entities:** `payroll_settlement_draft` (new, `V20261219047000__prl_settlement_draft`): `payroll_employee_id` (unique), `last_day`, `cause`, `severance_decision`, `basis`, the typed figures above, `saved_by`, `saved_at`, standard columns; the database's checks bound every figure and its guard keeps the file, the tenant and the creation fixed, the version rising by one, and `last_day` on or after the hire.
+**Entities:** `payroll_settlement_draft` (new, `V20261219050100__prl_settlement_draft`): `payroll_employee_id` (unique), `last_day`, `cause`, `severance_decision`, `basis`, the typed figures above, `saved_by`, `saved_at`, standard columns; the database's checks bound every figure and its guard keeps the file, the tenant and the creation fixed, the version rising by one, and `last_day` on or after the hire.
 
 **Rules:** BR-PRL-082, BR-PRL-013, BR-PRL-011, BR-PRL-050
 
