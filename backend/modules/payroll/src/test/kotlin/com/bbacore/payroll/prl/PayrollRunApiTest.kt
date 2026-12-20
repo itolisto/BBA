@@ -5424,6 +5424,49 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-017-43 a leaver suspended on the cut-off is paid to the day before it begins and no later run takes him`() {
+        val c = Company()
+        val codes = listOf("E-1", "E-2", "E-3", "E-4").associateWith { c.file(it, admin = true, frequency = "MENSUAL") }
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+
+        fun leaver(
+            code: String,
+            number: String,
+            from: String,
+            adjustment: Long,
+        ) {
+            c.authorised(
+                c.suspend(codes.getValue(code), number, period, "MENSUAL", from = from, to = "2026-11-30", adjustment = adjustment),
+                run,
+            )
+            c.recordBaja(codes.getValue(code), "2026-11-20", "Carta $code").andExpect(status().isCreated)
+        }
+        // November, a monthly file, 400 228, leaving on the 20th. E-1: suspended from the 10th with a typed 300 000: paid the 1st to the 9th,
+        // 400 228 x 9 / 30 = 120 068.4 -> 120 068, and nothing deducted (the suspension's days are not paid days). E-2: suspended from the 25th,
+        // after the Baja: paid to the 20th, 400 228 x 20 / 30 = 266 818.67 -> 266 819, nothing deducted. E-3 and E-4: the suspension began
+        // before the period, or on its first day: no day to pay, outside the fortnight (SUSPENSION_VIGENTE).
+        leaver("E-1", "MOV-2026-900401", "2026-11-10", 300_000)
+        leaver("E-2", "MOV-2026-900402", "2026-11-25", 100_000)
+        leaver("E-3", "MOV-2026-900403", "2026-10-25", 100_000)
+        leaver("E-4", "MOV-2026-900404", "2026-11-01", 100_000)
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        val lines = c.hr.get("$runs/$run")
+        assertEquals(120_068, lines.concepts("E-1")["SALARIO"])
+        assertEquals(null, lines.concepts("E-1")["AUSENCIA"])
+        assertEquals(266_819, lines.concepts("E-2")["SALARIO"])
+        assertEquals(null, lines.concepts("E-2")["AUSENCIA"])
+        assertEquals(emptyMap<String, Long>(), lines.concepts("E-3"))
+        assertEquals(emptyMap<String, Long>(), lines.concepts("E-4"))
+        // Approved, the Baja writes the file's termination date: the next month's roster has none of the four, so its run has no staff.
+        c.approved(run)
+        val december = c.open("MES", "2026-12")
+        c.validate(december).andExpect(status().isOk)
+        c.prepare(december, "MENSUAL").expectError(422, "PRL_RUN_EMPTY")
+    }
+
+    @Test
     fun `TC-PRL-017-37 the adjustment rounds half up, sums its contributions and is capped at the base pay`() {
         val c = Company()
         val codes = listOf("B-1", "B-2", "B-3", "B-4", "B-5").associateWith { c.file(it, admin = true, frequency = "QUINCENAL") }

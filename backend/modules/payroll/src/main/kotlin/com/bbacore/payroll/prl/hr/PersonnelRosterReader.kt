@@ -68,7 +68,7 @@ internal class PersonnelRosterReader(
         val hire: LocalDate,
         val projected: LocalDate?,
         val salary: Long?,
-        val suspended: Boolean,
+        val suspendedFrom: LocalDate?,
     )
 
     /** The roster of [period] and [frequency]; [live] are the control's movements that take effect (they are part of the fingerprint). */
@@ -78,7 +78,7 @@ internal class PersonnelRosterReader(
         live: List<ListedMovement>,
     ): PersonnelRoster {
         val cutoff = period.end
-        val candidates = candidates(period, frequency)
+        val candidates = candidates(period, frequency).map { leaverOf(it, period) }
         val adjustments = adjustments(period, frequency, candidates)
         val spans = suspensionSpans(period, frequency)
         val included = mutableListOf<RosterEntry>()
@@ -88,7 +88,7 @@ internal class PersonnelRosterReader(
             val reason =
                 when {
                     file.hire > cutoff -> ALTA_POSTERIOR
-                    file.scheme == SALARIO_FIJO && file.suspended -> SUSPENSION_VIGENTE
+                    file.scheme == SALARIO_FIJO && file.suspendedFrom != null -> SUSPENSION_VIGENTE
                     else -> null
                 }
             if (reason == null) {
@@ -105,6 +105,27 @@ internal class PersonnelRosterReader(
         return PersonnelRoster(included, excluded, ControlFingerprints.sha256(lines))
     }
 
+    /**
+     * BR-PRL-075: a `SALARIO_FIJO` file with a suspension in force on the cut-off that is also leaving by a Baja of the fortnight stays on the
+     * roster as a leaver, paid up to the earlier of the Baja's date and the day before the suspension begins (its effective end, carried as the
+     * projected termination), so the days it worked before the suspension are paid by this run, the last that takes it. With no day to pay (the
+     * suspension began before the period or the hire, or on its first day) it keeps `SUSPENSION_VIGENTE`; a file not leaving keeps it too.
+     */
+    private fun leaverOf(
+        file: Candidate,
+        period: PersonnelControlPeriod,
+    ): Candidate {
+        val from = file.suspendedFrom
+        val baja = file.projected
+        if (file.scheme != SALARIO_FIJO || from == null || baja == null) return file
+        val end = minOf(baja, from.minusDays(1))
+        return if (end >= maxOf(period.start, file.hire)) {
+            Candidate(file.id, file.code, file.scheme, file.hire, end, file.salary, null)
+        } else {
+            file
+        }
+    }
+
     private fun candidates(
         period: PersonnelControlPeriod,
         frequency: PayFrequency,
@@ -114,10 +135,10 @@ internal class PersonnelRosterReader(
                 "SELECT f.id, f.employee_code, f.scheme, f.hire_date, LEAST(f.termination_date, b.on_date) AS projected, " +
                     "(SELECT s.monthly_salary FROM payroll_salary s WHERE s.tenant_id = f.tenant_id AND s.payroll_employee_id = f.id " +
                     "AND s.kind <> 'CASO' AND s.valid_from <= :end ORDER BY s.valid_from DESC LIMIT 1) AS salary, " +
-                    "EXISTS (SELECT 1 FROM payroll_personnel_movement m WHERE m.tenant_id = f.tenant_id " +
+                    "(SELECT min(m.effective_from) FROM payroll_personnel_movement m WHERE m.tenant_id = f.tenant_id " +
                     "AND m.payroll_employee_id = f.id " +
                     "AND m.kind = 'SUSPENSION' AND m.status IN ('REGISTRADA', 'AUTORIZADA') AND m.effective_from <= :end " +
-                    "AND m.effective_to >= :end) AS suspended " +
+                    "AND m.effective_to >= :end) AS suspended_from " +
                     "FROM payroll_employee f LEFT JOIN LATERAL (SELECT min(m.effective_from) AS on_date " +
                     "FROM payroll_personnel_movement m " +
                     "WHERE m.tenant_id = f.tenant_id AND m.payroll_employee_id = f.id AND m.kind = 'BAJA' " +
@@ -137,7 +158,7 @@ internal class PersonnelRosterReader(
                     rs.getObject("hire_date", LocalDate::class.java),
                     rs.getObject("projected", LocalDate::class.java),
                     rs.getLong("salary").takeUnless { rs.wasNull() },
-                    rs.getBoolean("suspended"),
+                    rs.getObject("suspended_from", LocalDate::class.java),
                 )
             }.list()
 
