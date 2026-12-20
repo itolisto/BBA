@@ -68,7 +68,7 @@ internal class AnnexFileEvent(
 )
 
 /**
- * The plain SQL of `payroll_run_annex` (`V20261219061600__prl_run_annex`) and the reads the annex is made of. Every method runs in the
+ * The plain SQL of `payroll_run_annex` (`V20261219061800__prl_run_annex`) and the reads the annex is made of. Every method runs in the
  * caller's transaction with the tenant bound; the run's services hold the run's lock when they freeze or compare.
  */
 @Component
