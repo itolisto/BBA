@@ -23,7 +23,7 @@ Each row carries `type`, `id`, `version` (what UC-PRL-125 names to decide it), t
 
 **Prototype:** V338 `managementRows` and `managementBoard` (ASTRA338 L38798-38889): one row per request with "Rubro y folio", "Empleado", "Datos para revisar" and the choice; the proposer's own requests read "Pendiente de Gerencia" with no choice.
 
-**Implementation Status:** Backend built 2026-12-20 (V338 HR-4 stage 2): `PayrollDecisionController.list` and `PayrollDecisionBoard.list` (package `payroll.prl.decisions`), tested by `DecisionBoardApiTest` (TC-PRL-124-01..07). Each kind is read through its own service's `list` (every page of `PENDIENTE`), merged, sorted and paged in memory: `page.total` is exact and no index was added by this slice. To build: its web board (TC-PRL-124-11, 124-12).
+**Implementation Status:** Backend built 2026-12-20 (V338 HR-4 stage 2): `PayrollDecisionController.list` and `PayrollDecisionBoard.list` (package `payroll.prl.decisions`), tested by `DecisionBoardApiTest` (TC-PRL-124-01..07). Each kind is read through its own service's `list` (every page of `PENDIENTE`), merged, sorted and paged in memory: `page.total` is exact and no index was added by this slice. Web built 2026-12-20 (V338 HR-4 stage 3): `bba-decision-board` (`web/projects/areas/payroll/src/approvals/`) in "Autorizaciones" for a holder of `payroll_change.approve`, with the type and employee filters, the sort and the paging of the API, `decisions-rules.ts` and `decisions-review.ts`; TC-PRL-124-11 and 124-12 in `web/e2e/payroll.decisions.spec.ts`. The board shows who proposed as "Usted" or "Otra persona" (the API sends only the user's id), and the older trays of pay changes and documents stay beside it.
 
 #### Main Success Scenario (Basic Flow)
 
