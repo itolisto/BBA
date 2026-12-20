@@ -140,7 +140,7 @@ class PersonnelMovementsMigrationTest {
     }
 
     private companion object {
-        /** The migration before this one: the association's release (T-ASOC S4). */
-        const val BEFORE = "20261219060100"
+        /** The migration before this one: the association's disbursement (T-ASOC S4 stage 3). */
+        const val BEFORE = "20261219060200"
     }
 }
