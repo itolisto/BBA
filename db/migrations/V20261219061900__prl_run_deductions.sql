@@ -322,7 +322,9 @@ BEGIN
        SELECT 1 FROM public.payroll_run_line l
         WHERE l.tenant_id = r.tenant_id AND l.run_id = r.id AND l.concept = 'ANTICIPO_EXTRAORDINARIO'
           AND NOT EXISTS (SELECT 1 FROM public.advance a JOIN public.salary_advance_decision d ON d.tenant_id = a.tenant_id AND d.advance_id = a.id
+                                                         JOIN public.payroll_employee pe ON pe.tenant_id = a.tenant_id AND pe.employee_id = a.employee_id
                            WHERE a.tenant_id = l.tenant_id AND a.id = l.salary_advance_id AND a.kind = 'SUELDO'
+                             AND pe.id = l.payroll_employee_id
                              AND a.amount = l.amount AND a.number = l.salary_advance_number AND a.account_id = l.salary_advance_account_id
                              AND d.payroll_run_id = r.id AND d.decision = 'DESCONTAR' AND d.status <> 'LIBERADA')) THEN
     RAISE EXCEPTION 'payroll_run %: a salary advance''s line is the whole advance, with its number and account, under a live DESCONTAR decision of the run (BR-PRL-059)',
@@ -755,10 +757,12 @@ BEGIN
   -- RUN-4 (BR-PRL-059): a recovered salary advance, in the run's own line or in a released case's, is the advance of purchasing's row (kind SUELDO,
   -- its amount, number and account) and the run holds a decision to discount it that stands. The case lines are written by the accountant and
   -- nothing else proves their account, which the lot's entry credits.
-  IF EXISTS (
+  -- A dropped lot (a voided run's) keeps its lines but no decision: the void releases them in the same transaction.
+  IF t.status <> 'ANULADO' AND EXISTS (
        SELECT 1 FROM public.payroll_lot_lines(p_tenant, p_lot) q
         WHERE q.concept = 'ANTICIPO_EXTRAORDINARIO'
-          AND (NOT EXISTS (SELECT 1 FROM public.advance v
+          AND (NOT EXISTS (SELECT 1 FROM public.advance v JOIN public.payroll_employee pe ON pe.tenant_id = v.tenant_id
+                                                            AND pe.id = q.payroll_employee_id AND pe.employee_id = v.employee_id
                             WHERE v.tenant_id = p_tenant AND v.id = q.salary_advance_id AND v.kind = 'SUELDO' AND v.amount = q.amount
                               AND v.number = q.salary_advance_number AND v.account_id = q.salary_advance_account_id)
                OR NOT EXISTS (SELECT 1 FROM public.salary_advance_decision d
