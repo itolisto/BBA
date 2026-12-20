@@ -181,9 +181,9 @@ internal class AssociationLotStore(
             )
         }
 
-    fun errors(record: ReturnRecord): List<LotReturnError> =
+    fun errors(record: ReturnRecord): List<AssociationLotReturnError> =
         json.readTree(record.errorsText).map {
-            LotReturnError(
+            AssociationLotReturnError(
                 it
                     .get("cell")
                     ?.takeIf { c ->
@@ -197,7 +197,7 @@ internal class AssociationLotStore(
 
     /** A lot's summary (UC-ASO-062). */
     fun summary(lot: LotRecord) =
-        LotSummaryResponse(
+        AssociationLotSummaryResponse(
             lot.id,
             lot.number,
             lot.month,
@@ -214,7 +214,7 @@ internal class AssociationLotStore(
         )
 
     /** The lot whole (UC-ASO-075), read in the caller's transaction. */
-    fun response(id: UUID): LotResponse {
+    fun response(id: UUID): AssociationLotResponse {
         val lot = require(id)
         val rows = json.readTree(lot.rowsText).map { row(it) }
         val returns = returns(id)
@@ -222,7 +222,7 @@ internal class AssociationLotStore(
         val returnResponses =
             returns.map {
                 val errors = json.readTree(it.errorsText)
-                LotReturnResponse(
+                AssociationLotReturnResponse(
                     it.id,
                     it.lotId,
                     it.sha256,
@@ -232,7 +232,7 @@ internal class AssociationLotStore(
                     it.actualTotal,
                     errors.size(),
                     errors.take(MAX_LISTED_ERRORS).map { e ->
-                        LotReturnError(e.get("cell")?.takeIf { c -> !c.isNull }?.asString(), e.get("code").asString())
+                        AssociationLotReturnError(e.get("cell")?.takeIf { c -> !c.isNull }?.asString(), e.get("code").asString())
                     },
                     errors.size() == 0,
                     it.id == last,
@@ -240,7 +240,7 @@ internal class AssociationLotStore(
                     it.createdBy,
                 )
             }
-        return LotResponse(
+        return AssociationLotResponse(
             lot.id,
             lot.number,
             lot.month,
@@ -264,22 +264,22 @@ internal class AssociationLotStore(
         )
     }
 
-    private fun cancel(lot: LotRecord): LotCancelResponse? {
+    private fun cancel(lot: LotRecord): AssociationLotCancelResponse? {
         val roundId = lot.cancelRoundId ?: return null
         val round = approvals.history(Subject(SubjectType.ASOC_LOT_CANCEL, lot.id)).firstOrNull { it.id == roundId } ?: return null
-        return LotCancelResponse(
+        return AssociationLotCancelResponse(
             roundId,
             checkNotNull(lot.cancelReason),
             checkNotNull(lot.cancelRequestedBy),
             checkNotNull(lot.cancelRequestedAt),
             round.status.name,
-            round.steps.map { LotCancelStepResponse(it.kind.name, it.actorId, it.occurredAt) },
+            round.steps.map { AssociationLotCancelStepResponse(it.kind.name, it.actorId, it.occurredAt) },
             lot.cancelledBy,
             lot.cancelledAt,
         )
     }
 
-    private fun payments(lotId: UUID): List<LotPaymentResponse> =
+    private fun payments(lotId: UUID): List<AssociationLotPaymentResponse> =
         jdbc
             .sql(
                 "SELECT p.id, p.number, p.loan_id, l.loan_number, p.amount, p.interest, p.capital, p.reason, p.status " +
@@ -288,7 +288,7 @@ internal class AssociationLotStore(
             ).param("tenant", TenantContext.require())
             .param("lot", lotId)
             .query { rs, _ ->
-                LotPaymentResponse(
+                AssociationLotPaymentResponse(
                     rs.getObject("id", UUID::class.java),
                     rs.getString("number"),
                     rs.getObject("loan_id", UUID::class.java),
@@ -301,7 +301,7 @@ internal class AssociationLotStore(
                 )
             }.list()
 
-    private fun history(lotId: UUID): List<LotEventResponse> =
+    private fun history(lotId: UUID): List<AssociationLotEventResponse> =
         jdbc
             .sql(
                 "SELECT event, at, actor, flag, detail::text AS detail FROM association_log WHERE tenant_id = :tenant AND subject_type = " +
@@ -309,7 +309,7 @@ internal class AssociationLotStore(
             ).param("tenant", TenantContext.require())
             .param("lot", lotId)
             .query { rs, _ ->
-                LotEventResponse(
+                AssociationLotEventResponse(
                     rs.getString("event"),
                     checkNotNull(rs.instantOrNull("at")),
                     rs.getObject("actor", UUID::class.java),
@@ -319,8 +319,8 @@ internal class AssociationLotStore(
             }.list()
 
     /** A frozen row of the table's jsonb as the response. */
-    fun row(node: JsonNode): LotRowResponse =
-        LotRowResponse(
+    fun row(node: JsonNode): AssociationLotRowResponse =
+        AssociationLotRowResponse(
             UUID.fromString(node.get("loanId").asString()),
             node.get("loanNumber").asString(),
             node.get("loanVersion").asLong(),

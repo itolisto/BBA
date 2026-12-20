@@ -26,7 +26,7 @@ internal class AsoLoanLiveReader(
         val standing = collections.standing(row.id)
         return detail.copy(
             standing =
-                LoanStandingResponse(
+                AssociationLoanStandingResponse(
                     standing.standing.balance,
                     standing.standing.interestDue,
                     standing.standing.arrears,
@@ -40,7 +40,7 @@ internal class AsoLoanLiveReader(
         )
     }
 
-    private fun holding(lot: HoldingLot): LotOpenResponse {
+    private fun holding(lot: HoldingLot): AssociationLotOpenResponse {
         val status =
             jdbc
                 .sql("SELECT status FROM association_lot WHERE tenant_id = :tenant AND id = :id")
@@ -48,10 +48,10 @@ internal class AsoLoanLiveReader(
                 .param("id", lot.id)
                 .query(String::class.java)
                 .single()
-        return LotOpenResponse(lot.id, lot.number, status)
+        return AssociationLotOpenResponse(lot.id, lot.number, status)
     }
 
-    private fun payments(loanId: UUID): List<LoanPaymentRow> =
+    private fun payments(loanId: UUID): List<AssociationLoanPaymentRow> =
         jdbc
             .sql(
                 "SELECT id, number, kind, lot_id, exception_id, paid_on, reference, instalment, planned, requested, amount, interest, " +
@@ -60,7 +60,7 @@ internal class AsoLoanLiveReader(
             ).param("tenant", TenantContext.require())
             .param("loan", loanId)
             .query { rs, _ ->
-                LoanPaymentRow(
+                AssociationLoanPaymentRow(
                     rs.getObject("id", UUID::class.java),
                     rs.getString("number"),
                     rs.getString("kind"),
@@ -105,7 +105,7 @@ internal class AsoRemainingPlan(
     private val collections: AsoCollectionsStore,
     private val live: AsoLoanLiveReader,
 ) {
-    fun of(row: LoanRow): RemainingPlanResponse {
+    fun of(row: LoanRow): AssociationRemainingPlanResponse {
         if (row.status != "VIGENTE" && row.status != "PAGADO") throw loanStatusInvalid(row, "REMAINING_PLAN")
         val standing = collections.standing(row.id)
         val revisedBy = live.revisedBy(row.id)
@@ -143,15 +143,24 @@ internal class AsoRemainingPlan(
                         it.number in owedNumbers -> "OWED"
                         else -> "TAKEN"
                     }
-                RemainingInstalmentResponse(it.number, it.dueOn, it.opening, it.interest, it.capital, it.payment, it.closing, status)
+                AssociationRemainingInstalmentResponse(
+                    it.number,
+                    it.dueOn,
+                    it.opening,
+                    it.interest,
+                    it.capital,
+                    it.payment,
+                    it.closing,
+                    status,
+                )
             }
         val pending = instalments.filter { it.status == "PENDING" }
-        return RemainingPlanResponse(
+        return AssociationRemainingPlanResponse(
             row.id,
             checkNotNull(row.loanNumber),
             if (revisedBy != null) "REVISED" else "ORIGINAL",
             revisedBy,
-            LoanStandingResponse(
+            AssociationLoanStandingResponse(
                 standing.standing.balance,
                 standing.standing.interestDue,
                 standing.standing.arrears,
@@ -159,8 +168,8 @@ internal class AsoRemainingPlan(
                 taken,
             ),
             instalments,
-            owed.map { RemainingOwedResponse(it.instalment, it.dueOn, it.interest, it.capital) },
-            RemainingTotalsResponse(pending.sumOf { it.interest }, pending.sumOf { it.capital }, pending.sumOf { it.payment }),
+            owed.map { AssociationRemainingOwedResponse(it.instalment, it.dueOn, it.interest, it.capital) },
+            AssociationRemainingTotalsResponse(pending.sumOf { it.interest }, pending.sumOf { it.capital }, pending.sumOf { it.payment }),
         )
     }
 }

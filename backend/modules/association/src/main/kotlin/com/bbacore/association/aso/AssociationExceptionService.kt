@@ -61,7 +61,7 @@ internal class AssociationExceptionService(
         loanId: UUID,
         request: ExceptionCommand,
         session: CurrentSession,
-    ): ExceptionResponse {
+    ): AssociationExceptionResponse {
         gate.require()
         val row = store.require(loanId, lock = true)
         // E4, E5, E6.
@@ -165,7 +165,7 @@ internal class AssociationExceptionService(
         authorise: Boolean,
         reference: String,
         session: CurrentSession,
-    ): ExceptionResponse {
+    ): AssociationExceptionResponse {
         gate.require()
         // The loan first (its lock is the one every move of the loan holds), so the exception's loan is read unlocked.
         val loanId =
@@ -256,7 +256,7 @@ internal class AssociationExceptionService(
         expectedVersion: Long,
         reason: String,
         session: CurrentSession,
-    ): ExceptionResponse {
+    ): AssociationExceptionResponse {
         gate.require()
         val loanId =
             jdbc
@@ -316,7 +316,7 @@ internal class AssociationExceptionService(
     }
 
     /** The loan's exceptions, newest first, for UC-ASO-043's detail; the caller has passed the gate and the read permission. */
-    fun forLoan(loanId: UUID): List<ExceptionResponse> {
+    fun forLoan(loanId: UUID): List<AssociationExceptionResponse> {
         val limit = store.approvalLimit()
         return jdbc
             .sql("SELECT $COLUMNS $FROM WHERE e.tenant_id = :tenant AND e.loan_id = :loan ORDER BY e.created_at DESC, e.id DESC")
@@ -331,7 +331,7 @@ internal class AssociationExceptionService(
     fun list(
         request: ListRequest,
         filter: ExceptionFilter,
-    ): ExceptionListResponse {
+    ): AssociationExceptionListResponse {
         gate.require()
         val conditions = mutableListOf("e.tenant_id = :tenant")
         val params = mutableMapOf<String, Any>("tenant" to TenantContext.require())
@@ -380,7 +380,7 @@ internal class AssociationExceptionService(
                 .params(params)
                 .query(Long::class.java)
                 .single()
-        return ExceptionListResponse(
+        return AssociationExceptionListResponse(
             rows.take(request.size),
             PageInfo(size = request.size, hasNext = rows.size > request.size, total = total),
         )
@@ -446,7 +446,7 @@ internal class AssociationExceptionService(
             .optional()
             .orElse(null)
 
-    private fun get(id: UUID): ExceptionResponse {
+    private fun get(id: UUID): AssociationExceptionResponse {
         val limit = store.approvalLimit()
         return jdbc
             .sql("SELECT $COLUMNS $FROM WHERE e.tenant_id = :tenant AND e.id = :id")
@@ -459,9 +459,9 @@ internal class AssociationExceptionService(
     private fun map(
         rs: java.sql.ResultSet,
         limit: Long,
-    ): ExceptionResponse {
+    ): AssociationExceptionResponse {
         val status = rs.getString("status")
-        return ExceptionResponse(
+        return AssociationExceptionResponse(
             id = rs.getObject("id", UUID::class.java),
             number = rs.getString("number"),
             loanId = rs.getObject("loan_id", UUID::class.java),

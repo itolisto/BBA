@@ -55,12 +55,12 @@ internal class AssociationLotReturnService(
         contentType: String,
         size: Long,
         session: CurrentSession,
-    ): LotUploadResponse {
+    ): AssociationLotUploadResponse {
         gate.require()
         checkTakesReturn(store.require(id))
         val upload = files.prepare(RETURN_PURPOSE, id, session.userId, listOf(DeclaredPart(RETURN_PART, contentType, size, POLICY)))
         val target = checkNotNull(upload.parts[RETURN_PART])
-        return LotUploadResponse(upload.uploadId, upload.expiresAt, LotUploadLink(target.url, target.headers))
+        return AssociationLotUploadResponse(upload.uploadId, upload.expiresAt, AssociationLotUploadLink(target.url, target.headers))
     }
 
     /**
@@ -70,9 +70,9 @@ internal class AssociationLotReturnService(
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun confirm(
         id: UUID,
-        request: LotReturnRequest,
+        request: AssociationLotReturnRequest,
         session: CurrentSession,
-    ): LotReturnResponse {
+    ): AssociationLotReturnResponse {
         val tenant = TenantContext.require()
         val upload = tenants.execute(tenant) { attachUpload(id, request, session) }
         var copy: StoredFile? = null
@@ -100,11 +100,11 @@ internal class AssociationLotReturnService(
     private fun read(
         tenant: UUID,
         id: UUID,
-        request: LotReturnRequest,
+        request: AssociationLotReturnRequest,
         upload: StoredFile,
         session: CurrentSession,
         copied: (StoredFile) -> Unit,
-    ): LotReturnResponse {
+    ): AssociationLotReturnResponse {
         val temporary = Files.createTempFile("retorno-", ".xlsx")
         try {
             val link =
@@ -124,7 +124,7 @@ internal class AssociationLotReturnService(
 
     private fun attachUpload(
         id: UUID,
-        request: LotReturnRequest,
+        request: AssociationLotReturnRequest,
         session: CurrentSession,
     ): StoredFile {
         gate.require()
@@ -166,13 +166,13 @@ internal class AssociationLotReturnService(
 
     private fun write(
         id: UUID,
-        request: LotReturnRequest,
+        request: AssociationLotReturnRequest,
         upload: StoredFile,
         copy: StoredFile,
         hash: String,
         bytes: ByteArray,
         session: CurrentSession,
-    ): LotReturnResponse {
+    ): AssociationLotReturnResponse {
         gate.require()
         val lot = store.require(id, share = true)
         checkTakesReturn(lot)
@@ -246,9 +246,9 @@ internal class AssociationLotReturnService(
     internal fun response(
         record: ReturnRecord,
         last: Boolean,
-    ): LotReturnResponse {
+    ): AssociationLotReturnResponse {
         val errors = store.errors(record)
-        return LotReturnResponse(
+        return AssociationLotReturnResponse(
             record.id,
             record.lotId,
             record.sha256,

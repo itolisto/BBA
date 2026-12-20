@@ -59,7 +59,7 @@ internal class AssociationPaymentService(
         loanId: UUID,
         request: PaymentCommand,
         session: CurrentSession,
-    ): PaymentResponse {
+    ): AssociationPaymentResponse {
         gate.require()
         val row = store.require(loanId, lock = true)
         // E4, E5, E6: a loan that takes no payment, one held by an open lot or by an open exception on its next instalment.
@@ -271,7 +271,7 @@ internal class AssociationPaymentService(
         expectedVersion: Long,
         reason: String,
         session: CurrentSession,
-    ): PaymentResponse {
+    ): AssociationPaymentResponse {
         gate.require()
         // The loan first (its lock is the one every move of the loan holds), so the payment's loan is read unlocked.
         val loanId =
@@ -431,7 +431,7 @@ internal class AssociationPaymentService(
             .optional()
             .orElse(null)
 
-    private fun response(id: UUID): PaymentResponse {
+    private fun response(id: UUID): AssociationPaymentResponse {
         val revision =
             jdbc
                 .sql(
@@ -440,7 +440,7 @@ internal class AssociationPaymentService(
                 ).param("tenant", TenantContext.require())
                 .param("id", id)
                 .query { rs, _ ->
-                    RevisionInstalmentResponse(
+                    AssociationRevisionInstalmentResponse(
                         rs.getInt("number"),
                         rs.getObject("due_on", LocalDate::class.java),
                         rs.getLong("opening"),
@@ -462,7 +462,7 @@ internal class AssociationPaymentService(
             ).param("tenant", TenantContext.require())
             .param("id", id)
             .query { rs, _ ->
-                PaymentResponse(
+                AssociationPaymentResponse(
                     id = rs.getObject("id", UUID::class.java),
                     number = rs.getString("number"),
                     loanId = rs.getObject("loan_id", UUID::class.java),
@@ -482,14 +482,14 @@ internal class AssociationPaymentService(
                     reason = rs.getString("reason"),
                     lines =
                         json.readTree(rs.getString("lines")).map {
-                            PaymentLineResponse(
+                            AssociationPaymentLineResponse(
                                 it.get("instalment")?.takeUnless { n -> n.isNull }?.asInt(),
                                 it.get("interest").asLong(),
                                 it.get("capital").asLong(),
                             )
                         },
                     standing =
-                        PaymentStandingResponse(
+                        AssociationPaymentStandingResponse(
                             rs.getLong("balance_before"),
                             rs.getLong("balance_after"),
                             rs.getLong("interest_due_before"),
@@ -505,7 +505,7 @@ internal class AssociationPaymentService(
                     createdBy = rs.getObject("created_by", UUID::class.java),
                     version = rs.getLong("version"),
                     loan =
-                        PaymentLoanResponse(
+                        AssociationPaymentLoanResponse(
                             rs.getString("loan_status"),
                             rs.getLong("balance"),
                             rs.getLong("interest_due"),
@@ -514,7 +514,7 @@ internal class AssociationPaymentService(
                             rs.getInt("instalments_taken"),
                             rs.getLong("loan_version"),
                         ),
-                    revision = if (revision.isEmpty()) null else PaymentRevisionResponse(revision),
+                    revision = if (revision.isEmpty()) null else AssociationPaymentRevisionResponse(revision),
                 )
             }.single()
     }

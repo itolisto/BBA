@@ -66,7 +66,7 @@ internal class AssociationLotController(
         request: HttpServletRequest,
         @Parameter(description = "`YYYY-MM`, from 2000-01 to 2100-12", required = true)
         @RequestParam(name = MONTH, required = false) month: String?,
-    ): LotPreviewResponse {
+    ): AssociationLotPreviewResponse {
         request.parameterMap.keys
             .sorted()
             .firstOrNull { it != MONTH }
@@ -90,11 +90,11 @@ internal class AssociationLotController(
                     Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
                     Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),
                 ],
-                content = [Content(schema = Schema(implementation = LotResponse::class))],
+                content = [Content(schema = Schema(implementation = AssociationLotResponse::class))],
             ),
         ],
     )
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = LotIssueRequest::class))])
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = AssociationLotIssueRequest::class))])
     fun issue(
         @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
         @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
@@ -115,14 +115,14 @@ internal class AssociationLotController(
                 if (id == null || version == null || instalment == null || expected == null) {
                     null
                 } else {
-                    LotIssueLoan(id, version, instalment.toInt(), expected)
+                    AssociationLotIssueLoan(id, version, instalment.toInt(), expected)
                 }
             } ?: emptyList()
         loans.groupBy { it.loanId }.filter { it.value.size > 1 }.keys.forEach { dup ->
             extra += FieldError("$LOANS[${loans.indexOfLast { it.loanId == dup }}].$LOAN_ID", FieldErrorCode.NOT_UNIQUE)
         }
         AsoHttp.refuse(fields, extra)
-        val command = LotIssueRequest(checkNotNull(month), loans)
+        val command = AssociationLotIssueRequest(checkNotNull(month), loans)
         return idempotency
             .run(key, "POST", BASE, body, session.userId) {
                 val lot = lots.issue(command, session)
@@ -163,7 +163,7 @@ internal class AssociationLotController(
                 "`-` for descending; default `-month,-number`, then the id",
         schema = Schema(type = "string"),
     )
-    fun list(request: HttpServletRequest): LotListResponse {
+    fun list(request: HttpServletRequest): AssociationLotListResponse {
         val list = listSpec.parse(request.parameterMap)
         val months = list.filter(MONTH)
         if (months.size > 1) throw AsoHttp.invalid(MONTH)
@@ -185,26 +185,26 @@ internal class AssociationLotController(
     @Operation(operationId = "getAssociationLot", summary = "UC-ASO-075: One HR lot: its rows, returns, cancellation, payments and history")
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-    ): ResponseEntity<LotResponse> = etag(lots.get(AsoHttp.uuid(id)))
+    ): ResponseEntity<AssociationLotResponse> = etag(lots.get(AsoHttp.uuid(id)))
 
     @RequiresPermission(AsoPermissions.LOT_READ)
     @GetMapping("/{id}/file")
     @Operation(operationId = "getAssociationLotFile", summary = "UC-ASO-063: A fresh link to the lot's XLSX")
     fun file(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-    ): LotFileResponse = lots.file(AsoHttp.uuid(id))
+    ): AssociationLotFileResponse = lots.file(AsoHttp.uuid(id))
 
     @RequiresPermission(AsoPermissions.LOT_CREATE)
     @PostMapping("/{id}/send")
     @Operation(operationId = "sendAssociationLot", summary = "UC-ASO-064: Record that the lot's file was sent to HR")
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = LotSendRequest::class))])
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = AssociationLotSendRequest::class))])
     fun send(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(description = AsoHttp.IF_MATCH_TEXT, required = true)
         @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<LotResponse> {
+    ): ResponseEntity<AssociationLotResponse> {
         val lotId = AsoHttp.uuid(id)
         val version = IfMatch.parse(ifMatch)
         val fields = JsonBody.of(body, REFERENCE)
@@ -216,12 +216,12 @@ internal class AssociationLotController(
     @RequiresPermission(AsoPermissions.LOT_CREATE)
     @PostMapping("/{id}/returns/upload")
     @Operation(operationId = "askAssociationLotReturnUpload", summary = "UC-ASO-074: Ask to upload HR's return")
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = LotUploadRequest::class))])
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = AssociationLotUploadRequest::class))])
     fun askUpload(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<LotUploadResponse> {
+    ): ResponseEntity<AssociationLotUploadResponse> {
         val lotId = AsoHttp.uuid(id)
         val fields = JsonBody.of(body, CONTENT_TYPE, SIZE)
         val type = fields.string(CONTENT_TYPE, required = true, maxLength = MAX_CONTENT_TYPE, singleLine = true)
@@ -233,7 +233,7 @@ internal class AssociationLotController(
     @RequiresPermission(AsoPermissions.LOT_CREATE)
     @PostMapping("/{id}/returns")
     @Operation(operationId = "confirmAssociationLotReturn", summary = "UC-ASO-065: Confirm HR's return: the file is read, kept and checked")
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = LotReturnRequest::class))])
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = AssociationLotReturnRequest::class))])
     fun confirmReturn(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
@@ -250,7 +250,7 @@ internal class AssociationLotController(
         val extra = mutableListOf<FieldError>()
         if (date != null && date.isAfter(clock.today())) extra += FieldError(ENTRY_DATE, FieldErrorCode.OUT_OF_RANGE)
         AsoHttp.refuse(fields, extra)
-        val command = LotReturnRequest(checkNotNull(upload), checkNotNull(reference), checkNotNull(date), checkNotNull(total))
+        val command = AssociationLotReturnRequest(checkNotNull(upload), checkNotNull(reference), checkNotNull(date), checkNotNull(total))
         return idempotency
             .run(key, "POST", "$BASE/$lotId/returns", body, session.userId) {
                 val answer = returns.confirm(lotId, command, session)
@@ -261,7 +261,7 @@ internal class AssociationLotController(
     @RequiresPermission(AsoPermissions.LOT_CREATE)
     @PostMapping("/{id}/apply")
     @Operation(operationId = "applyAssociationLot", summary = "UC-ASO-066: Apply the lot's last clean return: one payment per loan")
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = LotApplyRequest::class))])
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = AssociationLotApplyRequest::class))])
     fun apply(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(description = AsoHttp.IF_MATCH_TEXT, required = true)
@@ -286,14 +286,14 @@ internal class AssociationLotController(
     @RequiresPermission(AsoPermissions.LOT_CANCEL)
     @PostMapping("/{id}/cancel")
     @Operation(operationId = "requestAssociationLotCancel", summary = "UC-ASO-067: Ask to cancel a lot that is not applied")
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = LotCancelRequest::class))])
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = AssociationLotCancelRequest::class))])
     fun requestCancel(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(description = AsoHttp.IF_MATCH_TEXT, required = true)
         @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<LotResponse> {
+    ): ResponseEntity<AssociationLotResponse> {
         val lotId = AsoHttp.uuid(id)
         val version = IfMatch.parse(ifMatch)
         val fields = JsonBody.of(body, REASON)
@@ -322,7 +322,7 @@ internal class AssociationLotController(
         @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<LotResponse> {
+    ): ResponseEntity<AssociationLotResponse> {
         val lotId = AsoHttp.uuid(id)
         val version = IfMatch.parse(ifMatch)
         // The body is empty: no body is an empty one; a field is refused.
@@ -336,14 +336,14 @@ internal class AssociationLotController(
         operationId = "rejectAssociationLotCancel",
         summary = "UC-ASO-076: Reject a lot's cancellation (another person than the requester)",
     )
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = LotRejectCancelRequest::class))])
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = AssociationLotRejectCancelRequest::class))])
     fun rejectCancel(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(description = AsoHttp.IF_MATCH_TEXT, required = true)
         @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<LotResponse> {
+    ): ResponseEntity<AssociationLotResponse> {
         val lotId = AsoHttp.uuid(id)
         val version = IfMatch.parse(ifMatch)
         val fields = JsonBody.of(body, REASON)
@@ -352,7 +352,7 @@ internal class AssociationLotController(
         return etag(lots.rejectCancel(lotId, version, checkNotNull(reason), session))
     }
 
-    private fun etag(lot: LotResponse): ResponseEntity<LotResponse> =
+    private fun etag(lot: AssociationLotResponse): ResponseEntity<AssociationLotResponse> =
         ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(lot.version)).body(lot)
 
     /** A month `YYYY-MM` from 2000-01 to 2100-12: a malformed text is `INVALID_FORMAT`, a year outside the range `OUT_OF_RANGE`. */

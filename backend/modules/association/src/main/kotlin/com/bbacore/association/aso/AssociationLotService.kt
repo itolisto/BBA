@@ -63,7 +63,7 @@ internal class AssociationLotService(
 
     /** The month's lot as it would be frozen now: nothing is written and nothing is locked. */
     @Transactional(readOnly = true)
-    fun preview(month: String): LotPreviewResponse {
+    fun preview(month: String): AssociationLotPreviewResponse {
         gate.require()
         return compute(month)
     }
@@ -86,7 +86,7 @@ internal class AssociationLotService(
         val exceptionAmount: Long?,
     )
 
-    private fun compute(month: String): LotPreviewResponse {
+    private fun compute(month: String): AssociationLotPreviewResponse {
         val tenant = TenantContext.require()
         val candidates =
             jdbc
@@ -122,8 +122,8 @@ internal class AssociationLotService(
                     )
                 }.list()
         val held = heldLoans()
-        val rows = mutableListOf<LotRowResponse>()
-        val skipped = mutableListOf<LotSkippedResponse>()
+        val rows = mutableListOf<AssociationLotRowResponse>()
+        val skipped = mutableListOf<AssociationLotSkippedResponse>()
         for (c in candidates) {
             val dueMonth = c.dueOn.toString().take(MONTH_LENGTH)
             val reason =
@@ -135,12 +135,12 @@ internal class AssociationLotService(
                     else -> ""
                 } ?: continue
             if (reason.isNotEmpty()) {
-                skipped += LotSkippedResponse(c.id, c.number, c.memberName, reason, c.dueOn)
+                skipped += AssociationLotSkippedResponse(c.id, c.number, c.memberName, reason, c.dueOn)
                 continue
             }
             val expected = c.exceptionAmount ?: c.planned
             rows +=
-                LotRowResponse(
+                AssociationLotRowResponse(
                     c.id,
                     c.number,
                     c.version,
@@ -165,11 +165,15 @@ internal class AssociationLotService(
                         "AND status IN ('EMITIDO', 'ENVIADO') ORDER BY number, id LIMIT 1",
                 ).param("tenant", tenant)
                 .param("month", month)
-                .query { rs, _ -> LotOpenResponse(rs.getObject("id", UUID::class.java), rs.getString("number"), rs.getString("status")) }
-                .optional()
+                .query {
+                    rs,
+                    _,
+                    ->
+                    AssociationLotOpenResponse(rs.getObject("id", UUID::class.java), rs.getString("number"), rs.getString("status"))
+                }.optional()
                 .orElse(null)
         val pending = pendingExceptions(month)
-        return LotPreviewResponse(
+        return AssociationLotPreviewResponse(
             month,
             rows,
             skipped,
@@ -193,7 +197,7 @@ internal class AssociationLotService(
             .filterNotNull()
             .toSet()
 
-    private fun pendingExceptions(month: String): List<LotPendingExceptionResponse> =
+    private fun pendingExceptions(month: String): List<AssociationLotPendingExceptionResponse> =
         jdbc
             .sql(
                 "SELECT x.id, x.number, x.loan_id, l.loan_number, x.amount FROM association_instalment_exception x " +
@@ -202,7 +206,7 @@ internal class AssociationLotService(
             ).param("tenant", TenantContext.require())
             .param("month", month)
             .query { rs, _ ->
-                LotPendingExceptionResponse(
+                AssociationLotPendingExceptionResponse(
                     rs.getObject("id", UUID::class.java),
                     rs.getString("number"),
                     rs.getObject("loan_id", UUID::class.java),
@@ -217,7 +221,7 @@ internal class AssociationLotService(
     private class Prepared(
         val id: UUID,
         val number: String,
-        val rows: List<LotRowResponse>,
+        val rows: List<AssociationLotRowResponse>,
     )
 
     /**
@@ -230,9 +234,9 @@ internal class AssociationLotService(
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun issue(
-        request: LotIssueRequest,
+        request: AssociationLotIssueRequest,
         session: CurrentSession,
-    ): LotResponse {
+    ): AssociationLotResponse {
         val tenant = TenantContext.require()
         val prepared = tenants.execute(tenant) { prepare(request, session) }
         val temporary = Files.createTempFile("lote-", ".xlsx")
@@ -251,7 +255,7 @@ internal class AssociationLotService(
     }
 
     private fun prepare(
-        request: LotIssueRequest,
+        request: AssociationLotIssueRequest,
         session: CurrentSession,
     ): Prepared {
         gate.require()
@@ -260,7 +264,7 @@ internal class AssociationLotService(
     }
 
     /** E4, E5, E6 of UC-ASO-061 against the month as it is now: the rows the lot would freeze. */
-    private fun checked(request: LotIssueRequest): List<LotRowResponse> {
+    private fun checked(request: AssociationLotIssueRequest): List<AssociationLotRowResponse> {
         val preview = compute(request.month)
         preview.openLot?.let {
             throw ApiException(AsoErrorCode.ASO_LOT_OPEN_FOR_MONTH, mapOf("lotId" to it.id, "number" to it.number, "status" to it.status))
@@ -293,11 +297,11 @@ internal class AssociationLotService(
     }
 
     private fun insert(
-        request: LotIssueRequest,
+        request: AssociationLotIssueRequest,
         prepared: Prepared,
         fileId: UUID,
         session: CurrentSession,
-    ): LotResponse {
+    ): AssociationLotResponse {
         gate.require()
         val tenant = TenantContext.require()
         // The loans of the preview in id order FOR SHARE, then the company's advisory lock (the number), then the checks again.
@@ -356,7 +360,7 @@ internal class AssociationLotService(
         }
     }
 
-    private fun frozen(row: LotRowResponse): Map<String, Any?> =
+    private fun frozen(row: AssociationLotRowResponse): Map<String, Any?> =
         linkedMapOf(
             "loanId" to row.loanId.toString(),
             "loanNumber" to row.loanNumber,
@@ -381,7 +385,7 @@ internal class AssociationLotService(
     fun list(
         request: ListRequest,
         filter: LotFilter,
-    ): LotListResponse {
+    ): AssociationLotListResponse {
         gate.require()
         val conditions = mutableListOf("l.tenant_id = :tenant")
         val params = mutableMapOf<String, Any>("tenant" to TenantContext.require())
@@ -422,11 +426,11 @@ internal class AssociationLotService(
                 .query(Long::class.java)
                 .single()
         val items = ids.take(request.size).map { store.summary(store.require(it)) }
-        return LotListResponse(items, PageInfo(size = request.size, hasNext = ids.size > request.size, total = total))
+        return AssociationLotListResponse(items, PageInfo(size = request.size, hasNext = ids.size > request.size, total = total))
     }
 
     @Transactional(readOnly = true)
-    fun get(id: UUID): LotResponse {
+    fun get(id: UUID): AssociationLotResponse {
         gate.require()
         store.require(id)
         return store.response(id)
@@ -434,13 +438,13 @@ internal class AssociationLotService(
 
     /** UC-ASO-063: a fresh link to the lot's own XLSX, any status. */
     @Transactional(readOnly = true)
-    fun file(id: UUID): LotFileResponse {
+    fun file(id: UUID): AssociationLotFileResponse {
         gate.require()
         val lot = store.require(id)
         val link =
             files.downloadLinks(listOf(lot.fileId))[lot.fileId]
                 ?: throw ApiException(GenericErrorCode.SERVICE_UNAVAILABLE, headers = mapOf("Retry-After" to "5"))
-        return LotFileResponse(link.url, link.expiresAt, lot.number + ".xlsx")
+        return AssociationLotFileResponse(link.url, link.expiresAt, lot.number + ".xlsx")
     }
 
     // ---- UC-ASO-064 --------------------------------------------------------------------------------------------------------
@@ -451,7 +455,7 @@ internal class AssociationLotService(
         expectedVersion: Long,
         reference: String,
         session: CurrentSession,
-    ): LotResponse {
+    ): AssociationLotResponse {
         gate.require()
         val lot = store.require(id, lock = true)
         checkVersion(lot, expectedVersion)
@@ -486,7 +490,7 @@ internal class AssociationLotService(
         expectedVersion: Long,
         reason: String,
         session: CurrentSession,
-    ): LotResponse {
+    ): AssociationLotResponse {
         gate.require()
         val lot = store.require(id, lock = true)
         checkVersion(lot, expectedVersion)
@@ -523,7 +527,7 @@ internal class AssociationLotService(
         id: UUID,
         expectedVersion: Long,
         session: CurrentSession,
-    ): LotResponse {
+    ): AssociationLotResponse {
         gate.require()
         val lot = store.require(id, lock = true)
         checkVersion(lot, expectedVersion)
@@ -558,7 +562,7 @@ internal class AssociationLotService(
         expectedVersion: Long,
         reason: String,
         session: CurrentSession,
-    ): LotResponse {
+    ): AssociationLotResponse {
         gate.require()
         val lot = store.require(id, lock = true)
         checkVersion(lot, expectedVersion)

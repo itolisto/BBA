@@ -10,7 +10,7 @@ import java.util.UUID
 
 /** What reading HR's file gave: the errors by cell (empty when clean) and, for a clean file, one deduction per loan in the lot's order. */
 internal class LotReturnReading(
-    val errors: List<LotReturnError>,
+    val errors: List<AssociationLotReturnError>,
     val deductions: List<Deduction>,
 )
 
@@ -34,7 +34,7 @@ internal object AsoLotReturnReader {
     fun read(
         bytes: ByteArray,
         number: String,
-        rows: List<LotRowResponse>,
+        rows: List<AssociationLotRowResponse>,
     ): LotReturnReading {
         val workbook =
             try {
@@ -65,7 +65,7 @@ internal object AsoLotReturnReader {
         }
         if (body.size > rows.size) return whole("TOO_MANY_ROWS")
 
-        val errors = mutableListOf<LotReturnError>()
+        val errors = mutableListOf<AssociationLotReturnError>()
         val byNumber = rows.associateBy { it.loanNumber }
         val seen = HashMap<UUID, Deduction?>()
         for (index in body) {
@@ -76,23 +76,23 @@ internal object AsoLotReturnReader {
             val flagged = flagged(cells, line, errors)
             val lot = byNumber[text(cells.getOrNull(3))]
             if (lot == null) {
-                if (3 !in flagged) errors += LotReturnError(cell(3), "LOAN_UNKNOWN")
+                if (3 !in flagged) errors += AssociationLotReturnError(cell(3), "LOAN_UNKNOWN")
                 continue
             }
             if (lot.loanId in seen) {
-                errors += LotReturnError(cell(3), "LOAN_DUPLICATE")
+                errors += AssociationLotReturnError(cell(3), "LOAN_DUPLICATE")
                 continue
             }
-            changed(number, lot, cells, flagged).forEach { errors += LotReturnError(cell(it), "ROW_CHANGED") }
+            changed(number, lot, cells, flagged).forEach { errors += AssociationLotReturnError(cell(it), "ROW_CHANGED") }
             val deduction = deduction(lot, cells, flagged, ::cell, errors)
             seen[lot.loanId] = deduction
         }
-        rows.filter { it.loanId !in seen }.forEach { errors += LotReturnError(null, "LOAN_MISSING") }
+        rows.filter { it.loanId !in seen }.forEach { errors += AssociationLotReturnError(null, "LOAN_MISSING") }
         if (errors.isNotEmpty()) return LotReturnReading(errors, emptyList())
         return LotReturnReading(emptyList(), rows.map { checkNotNull(seen[it.loanId]) })
     }
 
-    private fun whole(code: String) = LotReturnReading(listOf(LotReturnError(null, code)), emptyList())
+    private fun whole(code: String) = LotReturnReading(listOf(AssociationLotReturnError(null, code)), emptyList())
 
     private fun XlsxCellValue.isFilled(): Boolean =
         when (this) {
@@ -112,7 +112,7 @@ internal object AsoLotReturnReader {
     private fun flagged(
         cells: List<XlsxCellValue>,
         line: Int,
-        errors: MutableList<LotReturnError>,
+        errors: MutableList<AssociationLotReturnError>,
     ): Set<Int> {
         val flagged = mutableSetOf<Int>()
         for (column in 0 until LAST_COLUMN) {
@@ -123,7 +123,7 @@ internal object AsoLotReturnReader {
                     else -> continue
                 }
             flagged += column
-            errors += LotReturnError(XlsxSheet.letters(column + 1) + line, code)
+            errors += AssociationLotReturnError(XlsxSheet.letters(column + 1) + line, code)
         }
         return flagged
     }
@@ -131,7 +131,7 @@ internal object AsoLotReturnReader {
     /** The columns A to H whose value is not what the lot sent. */
     private fun changed(
         number: String,
-        lot: LotRowResponse,
+        lot: AssociationLotRowResponse,
         cells: List<XlsxCellValue>,
         flagged: Set<Int>,
     ): List<Int> {
@@ -154,7 +154,7 @@ internal object AsoLotReturnReader {
     /** Column G is the due date as the lot wrote it (text), or a date cell when the spreadsheet turned it into one. */
     private fun dateIs(
         cell: XlsxCellValue?,
-        lot: LotRowResponse,
+        lot: AssociationLotRowResponse,
     ): Boolean =
         when (cell) {
             is XlsxCellValue.Text -> cell.value.trim() == AsoLotSheet.dueText(lot.dueOn)
@@ -163,44 +163,50 @@ internal object AsoLotReturnReader {
         }
 
     private fun deduction(
-        lot: LotRowResponse,
+        lot: AssociationLotRowResponse,
         cells: List<XlsxCellValue>,
         flagged: Set<Int>,
         cell: (Int) -> String,
-        errors: MutableList<LotReturnError>,
+        errors: MutableList<AssociationLotReturnError>,
     ): Deduction? {
         var cents: Long? = null
         if (DEDUCTED !in flagged) {
             when (val value = cells.getOrNull(DEDUCTED)) {
-                null, XlsxCellValue.Empty -> errors += LotReturnError(cell(DEDUCTED), "DEDUCTED_MISSING")
+                null, XlsxCellValue.Empty -> errors += AssociationLotReturnError(cell(DEDUCTED), "DEDUCTED_MISSING")
                 is XlsxCellValue.Text ->
-                    errors += LotReturnError(cell(DEDUCTED), if (value.value.isBlank()) "DEDUCTED_MISSING" else "NOT_A_NUMBER")
+                    errors += AssociationLotReturnError(cell(DEDUCTED), if (value.value.isBlank()) "DEDUCTED_MISSING" else "NOT_A_NUMBER")
                 is XlsxCellValue.Number -> {
                     val stripped = value.value.stripTrailingZeros()
                     when {
                         stripped.scale() > 2 || stripped.precision() - stripped.scale() > MAX_DIGITS ->
                             errors +=
-                                LotReturnError(cell(DEDUCTED), "NOT_A_NUMBER")
-                        value.value.signum() < 0 -> errors += LotReturnError(cell(DEDUCTED), "NEGATIVE")
+                                AssociationLotReturnError(cell(DEDUCTED), "NOT_A_NUMBER")
+                        value.value.signum() < 0 -> errors += AssociationLotReturnError(cell(DEDUCTED), "NEGATIVE")
                         else -> {
                             val asked =
                                 value.value
                                     .movePointRight(2)
                                     .setScale(0, java.math.RoundingMode.UNNECESSARY)
                                     .longValueExact()
-                            if (asked > lot.expected) errors += LotReturnError(cell(DEDUCTED), "OVER_REQUESTED") else cents = asked
+                            if (asked >
+                                lot.expected
+                            ) {
+                                errors += AssociationLotReturnError(cell(DEDUCTED), "OVER_REQUESTED")
+                            } else {
+                                cents = asked
+                            }
                         }
                     }
                 }
-                else -> errors += LotReturnError(cell(DEDUCTED), "NOT_A_NUMBER")
+                else -> errors += AssociationLotReturnError(cell(DEDUCTED), "NOT_A_NUMBER")
             }
         }
         var reason: String? = null
         if (cents != null && cents < lot.expected && REASON !in flagged) {
             val given = reason(text(cells.getOrNull(REASON)))
             when {
-                given.length < MIN_REASON -> errors += LotReturnError(cell(REASON), "REASON_REQUIRED")
-                given.length > MAX_REASON -> errors += LotReturnError(cell(REASON), "REASON_TOO_LONG")
+                given.length < MIN_REASON -> errors += AssociationLotReturnError(cell(REASON), "REASON_REQUIRED")
+                given.length > MAX_REASON -> errors += AssociationLotReturnError(cell(REASON), "REASON_TOO_LONG")
                 else -> reason = given
             }
         }

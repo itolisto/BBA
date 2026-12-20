@@ -86,7 +86,7 @@ internal class AssociationExceptionController(
     fun list(
         request: HttpServletRequest,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ExceptionListResponse {
+    ): AssociationExceptionListResponse {
         val list = listSpec.parse(request.parameterMap)
         val statuses = list.filter(STATUS)
         if (statuses.any { it !in STATUSES }) throw AsoHttp.invalid(STATUS)
@@ -112,11 +112,11 @@ internal class AssociationExceptionController(
                     Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
                     Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),
                 ],
-                content = [Content(schema = Schema(implementation = ExceptionResponse::class))],
+                content = [Content(schema = Schema(implementation = AssociationExceptionResponse::class))],
             ),
         ],
     )
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = ExceptionRequest::class))])
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = AssociationExceptionRequest::class))])
     fun create(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
@@ -153,14 +153,14 @@ internal class AssociationExceptionController(
         operationId = "decideAssociationException",
         summary = "UC-ASO-072: Decide an exception: authorise or reject it, by the credit's route",
     )
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = ExceptionDecisionRequest::class))])
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = AssociationExceptionDecisionRequest::class))])
     fun decide(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(description = AsoHttp.IF_MATCH_TEXT, required = true)
         @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<ExceptionResponse> {
+    ): ResponseEntity<AssociationExceptionResponse> {
         exceptions.requireDecider(session)
         val exceptionId = AsoHttp.uuid(id)
         val version = IfMatch.parse(ifMatch)
@@ -184,14 +184,14 @@ internal class AssociationExceptionController(
         operationId = "revokeAssociationException",
         summary = "UC-ASO-077: Revoke an authorised exception whose instalment is not taken (another person than its requester)",
     )
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = ExceptionRevokeRequest::class))])
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = AssociationExceptionRevokeRequest::class))])
     fun revoke(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(description = AsoHttp.IF_MATCH_TEXT, required = true)
         @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<ExceptionResponse> {
+    ): ResponseEntity<AssociationExceptionResponse> {
         exceptions.requireDecider(session)
         val exceptionId = AsoHttp.uuid(id)
         val version = IfMatch.parse(ifMatch)

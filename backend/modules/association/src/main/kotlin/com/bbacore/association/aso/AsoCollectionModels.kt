@@ -7,7 +7,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 /** The body of UC-ASO-069 as the OpenAPI document shows it. */
-internal data class PaymentRequest(
+internal data class AssociationPaymentRequest(
     @field:Schema(allowableValues = ["CUOTA", "RECUPERACION", "ABONO_CAPITAL"])
     val kind: String,
     @field:Schema(description = "Cents, at least 1")
@@ -21,20 +21,20 @@ internal data class PaymentRequest(
 )
 
 /** The body of UC-ASO-070. */
-internal data class PaymentVoidRequest(
+internal data class AssociationPaymentVoidRequest(
     @field:Schema(description = "1 to 200 characters, one line")
     val reason: String,
 )
 
 /** One line of a payment's split: [instalment] is null for the part of an extra payment that reduces the plan. */
-internal data class PaymentLineResponse(
+internal data class AssociationPaymentLineResponse(
     val instalment: Int?,
     val interest: Long,
     val capital: Long,
 )
 
 /** The loan's standing before and after a payment (BR-ASO-023). */
-internal data class PaymentStandingResponse(
+internal data class AssociationPaymentStandingResponse(
     val balanceBefore: Long,
     val balanceAfter: Long,
     val interestDueBefore: Long,
@@ -44,7 +44,7 @@ internal data class PaymentStandingResponse(
 )
 
 /** The loan as a payment or its void left it. */
-internal data class PaymentLoanResponse(
+internal data class AssociationPaymentLoanResponse(
     @field:Schema(allowableValues = ["VIGENTE", "PAGADO"])
     val status: String,
     val balance: Long,
@@ -57,7 +57,7 @@ internal data class PaymentLoanResponse(
 )
 
 /** One instalment of the revised plan an extra payment wrote. */
-internal data class RevisionInstalmentResponse(
+internal data class AssociationRevisionInstalmentResponse(
     val number: Int,
     val dueOn: LocalDate,
     val opening: Long,
@@ -68,12 +68,12 @@ internal data class RevisionInstalmentResponse(
 )
 
 /** The instalments still to come after an extra payment shortened the plan; the original instalments are never changed. */
-internal data class PaymentRevisionResponse(
-    val instalments: List<RevisionInstalmentResponse>,
+internal data class AssociationPaymentRevisionResponse(
+    val instalments: List<AssociationRevisionInstalmentResponse>,
 )
 
 /** UC-ASO-069, UC-ASO-070: a payment. `entryId` is S6's and is not in it. */
-internal data class PaymentResponse(
+internal data class AssociationPaymentResponse(
     val id: UUID,
     @field:Schema(description = "`CB-NNNNNN`")
     val number: String,
@@ -101,8 +101,8 @@ internal data class PaymentResponse(
             "The operator's text of an instalment below the planned amount; null for a recovery, an extra payment and an exact instalment",
     )
     val reason: String?,
-    val lines: List<PaymentLineResponse>,
-    val standing: PaymentStandingResponse,
+    val lines: List<AssociationPaymentLineResponse>,
+    val standing: AssociationPaymentStandingResponse,
     @field:Schema(allowableValues = ["REGISTRADO", "ANULADO"])
     val status: String,
     val voidReason: String?,
@@ -112,13 +112,13 @@ internal data class PaymentResponse(
     val createdBy: UUID,
     @field:Schema(description = "The payment's version: the `If-Match` of its void")
     val version: Long,
-    val loan: PaymentLoanResponse,
+    val loan: AssociationPaymentLoanResponse,
     @field:Schema(description = "Only an extra payment that paid the plan down")
-    val revision: PaymentRevisionResponse?,
+    val revision: AssociationPaymentRevisionResponse?,
 )
 
 /** The body of UC-ASO-071. */
-internal data class ExceptionRequest(
+internal data class AssociationExceptionRequest(
     @field:Schema(description = "Cents, 0 up to less than the planned instalment: 0 is a suspension")
     val amount: Long,
     @field:Schema(allowableValues = ["EMERGENCIA_FAMILIAR", "SUSPENSION_O_ACCIDENTE", "FALLECIMIENTO_FAMILIAR", "OTRA"])
@@ -128,7 +128,7 @@ internal data class ExceptionRequest(
 )
 
 /** The body of UC-ASO-072. */
-internal data class ExceptionDecisionRequest(
+internal data class AssociationExceptionDecisionRequest(
     @field:Schema(allowableValues = ["AUTORIZAR", "RECHAZAR"])
     val decision: String,
     @field:Schema(description = "1 to 120 characters, one line: the minute or note that decides it")
@@ -136,7 +136,7 @@ internal data class ExceptionDecisionRequest(
 )
 
 /** UC-ASO-071, UC-ASO-072, UC-ASO-073: an exception to a loan's next instalment. */
-internal data class ExceptionResponse(
+internal data class AssociationExceptionResponse(
     val id: UUID,
     @field:Schema(description = "`EX-NNNNNN`")
     val number: String,
@@ -171,19 +171,19 @@ internal data class ExceptionResponse(
 )
 
 /** UC-ASO-077's body. */
-internal data class ExceptionRevokeRequest(
+internal data class AssociationExceptionRevokeRequest(
     @field:Schema(description = "1 to 300 characters, one line")
     val reason: String,
 )
 
 /** UC-ASO-073's answer: the page of exceptions and its total. */
-internal data class ExceptionListResponse(
-    val items: List<ExceptionResponse>,
+internal data class AssociationExceptionListResponse(
+    val items: List<AssociationExceptionResponse>,
     val page: PageInfo,
 )
 
 /** UC-ASO-043: the loan's counters, which its live payments imply (BR-ASO-023). */
-internal data class LoanStandingResponse(
+internal data class AssociationLoanStandingResponse(
     val balance: Long,
     val interestDue: Long,
     val arrears: Long,
@@ -192,7 +192,7 @@ internal data class LoanStandingResponse(
 )
 
 /** UC-ASO-043: one payment of the loan as its detail lists it, newest first, voided ones included. */
-internal data class LoanPaymentRow(
+internal data class AssociationLoanPaymentRow(
     val id: UUID,
     @field:Schema(description = "`CB-NNNNNN`")
     val number: String,
@@ -218,7 +218,7 @@ internal data class LoanPaymentRow(
 )
 
 /** UC-ASO-078: one instalment of the live plan. */
-internal data class RemainingInstalmentResponse(
+internal data class AssociationRemainingInstalmentResponse(
     val number: Int,
     val dueOn: LocalDate,
     val opening: Long,
@@ -231,29 +231,29 @@ internal data class RemainingInstalmentResponse(
 )
 
 /** What is unpaid of one taken instalment (the arrears' parts). */
-internal data class RemainingOwedResponse(
+internal data class AssociationRemainingOwedResponse(
     val instalment: Int,
     val dueOn: LocalDate,
     val interest: Long,
     val capital: Long,
 )
 
-internal data class RemainingTotalsResponse(
+internal data class AssociationRemainingTotalsResponse(
     val interest: Long,
     val capital: Long,
     val payment: Long,
 )
 
 /** UC-ASO-078: the loan's live plan. */
-internal data class RemainingPlanResponse(
+internal data class AssociationRemainingPlanResponse(
     val loanId: UUID,
     @field:Schema(description = "`PR-NNNNNN`")
     val loanNumber: String,
     @field:Schema(allowableValues = ["ORIGINAL", "REVISED"])
     val source: String,
     val revisedByPaymentId: UUID?,
-    val standing: LoanStandingResponse,
-    val instalments: List<RemainingInstalmentResponse>,
-    val owed: List<RemainingOwedResponse>,
-    val totals: RemainingTotalsResponse,
+    val standing: AssociationLoanStandingResponse,
+    val instalments: List<AssociationRemainingInstalmentResponse>,
+    val owed: List<AssociationRemainingOwedResponse>,
+    val totals: AssociationRemainingTotalsResponse,
 )

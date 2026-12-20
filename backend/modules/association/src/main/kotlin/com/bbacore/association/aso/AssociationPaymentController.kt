@@ -51,11 +51,11 @@ internal class AssociationPaymentController(
                     Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
                     Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),
                 ],
-                content = [Content(schema = Schema(implementation = PaymentResponse::class))],
+                content = [Content(schema = Schema(implementation = AssociationPaymentResponse::class))],
             ),
         ],
     )
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = PaymentRequest::class))])
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = AssociationPaymentRequest::class))])
     fun create(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
@@ -99,14 +99,14 @@ internal class AssociationPaymentController(
         operationId = "voidAssociationPayment",
         summary = "UC-ASO-070: Void a manual payment (another person than its recorder): the loan's standing returns to before it",
     )
-    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = PaymentVoidRequest::class))])
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = AssociationPaymentVoidRequest::class))])
     fun void(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(description = AsoHttp.IF_MATCH_TEXT, required = true)
         @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<PaymentResponse> {
+    ): ResponseEntity<AssociationPaymentResponse> {
         val paymentId = AsoHttp.uuid(id)
         val version = IfMatch.parse(ifMatch)
         val fields = JsonBody.of(body, REASON)

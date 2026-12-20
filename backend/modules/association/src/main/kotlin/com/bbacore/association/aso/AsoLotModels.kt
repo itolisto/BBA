@@ -7,7 +7,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 /** One row of a month's lot: what the preview showed and the issue froze (BR-ASO-024). */
-internal data class LotRowResponse(
+internal data class AssociationLotRowResponse(
     val loanId: UUID,
     val loanNumber: String,
     val loanVersion: Long,
@@ -32,7 +32,7 @@ internal data class LotRowResponse(
 )
 
 /** A loan the month's lot sets aside, with why. */
-internal data class LotSkippedResponse(
+internal data class AssociationLotSkippedResponse(
     val loanId: UUID,
     val loanNumber: String,
     val memberName: String,
@@ -41,13 +41,13 @@ internal data class LotSkippedResponse(
     val dueOn: LocalDate,
 )
 
-internal data class LotOpenResponse(
+internal data class AssociationLotOpenResponse(
     val id: UUID,
     val number: String,
     val status: String,
 )
 
-internal data class LotPendingExceptionResponse(
+internal data class AssociationLotPendingExceptionResponse(
     val id: UUID,
     val number: String,
     val loanId: UUID,
@@ -56,71 +56,71 @@ internal data class LotPendingExceptionResponse(
 )
 
 /** UC-ASO-060: what the issue would freeze now. */
-internal data class LotPreviewResponse(
+internal data class AssociationLotPreviewResponse(
     val month: String,
-    val rows: List<LotRowResponse>,
-    val skipped: List<LotSkippedResponse>,
-    val pendingExceptions: List<LotPendingExceptionResponse>,
-    val openLot: LotOpenResponse?,
+    val rows: List<AssociationLotRowResponse>,
+    val skipped: List<AssociationLotSkippedResponse>,
+    val pendingExceptions: List<AssociationLotPendingExceptionResponse>,
+    val openLot: AssociationLotOpenResponse?,
     val rowCount: Int,
     val expectedTotal: Long,
     val canIssue: Boolean,
 )
 
 /** One loan of the issue's body: what the preview showed. */
-internal data class LotIssueLoan(
+internal data class AssociationLotIssueLoan(
     val loanId: UUID,
     val version: Long,
     val instalment: Int,
     val expected: Long,
 )
 
-internal data class LotIssueRequest(
+internal data class AssociationLotIssueRequest(
     @field:Schema(description = "`YYYY-MM`, from 2000-01 to 2100-12")
     val month: String,
     @field:Schema(description = "1 to 2 000 entries of what the preview showed")
-    val loans: List<LotIssueLoan>,
+    val loans: List<AssociationLotIssueLoan>,
 )
 
-internal data class LotSendRequest(
+internal data class AssociationLotSendRequest(
     @field:Schema(description = "1 to 80 characters, one line: the reference under which HR received the file")
     val reference: String,
 )
 
-internal data class LotApplyRequest(
+internal data class AssociationLotApplyRequest(
     @field:Schema(description = "The payroll entry's total in cents, retyped; must equal the last return's")
     val confirmTotal: Long,
 )
 
-internal data class LotCancelRequest(
+internal data class AssociationLotCancelRequest(
     @field:Schema(description = "5 to 300 characters, one line")
     val reason: String,
 )
 
-internal data class LotRejectCancelRequest(
+internal data class AssociationLotRejectCancelRequest(
     @field:Schema(description = "1 to 300 characters, one line")
     val reason: String,
 )
 
-internal data class LotUploadRequest(
+internal data class AssociationLotUploadRequest(
     @field:Schema(description = "`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`")
     val contentType: String,
     @field:Schema(description = "Bytes, at most 12 000 000")
     val size: Long,
 )
 
-internal data class LotUploadLink(
+internal data class AssociationLotUploadLink(
     val url: String,
     val headers: Map<String, String>,
 )
 
-internal data class LotUploadResponse(
+internal data class AssociationLotUploadResponse(
     val uploadId: UUID,
     val expiresAt: Instant,
-    val retorno: LotUploadLink,
+    val retorno: AssociationLotUploadLink,
 )
 
-internal data class LotReturnRequest(
+internal data class AssociationLotReturnRequest(
     val uploadId: UUID,
     @field:Schema(description = "1 to 80 characters, one line")
     val payrollEntryReference: String,
@@ -131,12 +131,12 @@ internal data class LotReturnRequest(
 )
 
 /** `cell` is `I12`, or null for a whole-file code. */
-internal data class LotReturnError(
+internal data class AssociationLotReturnError(
     val cell: String?,
     val code: String,
 )
 
-internal data class LotReturnResponse(
+internal data class AssociationLotReturnResponse(
     val id: UUID,
     val lotId: UUID,
     val sha256: String,
@@ -146,7 +146,7 @@ internal data class LotReturnResponse(
     val actualTotal: Long?,
     val errorCount: Int,
     @field:Schema(description = "The first 50")
-    val errors: List<LotReturnError>,
+    val errors: List<AssociationLotReturnError>,
     val clean: Boolean,
     @field:Schema(description = "The lot's last return in time: the one an apply uses")
     val last: Boolean,
@@ -154,24 +154,24 @@ internal data class LotReturnResponse(
     val createdBy: UUID,
 )
 
-internal data class LotCancelStepResponse(
+internal data class AssociationLotCancelStepResponse(
     val kind: String,
     val actorId: UUID,
     val occurredAt: Instant,
 )
 
-internal data class LotCancelResponse(
+internal data class AssociationLotCancelResponse(
     val roundId: UUID,
     val reason: String,
     val requestedBy: UUID,
     val requestedAt: Instant,
     val status: String,
-    val steps: List<LotCancelStepResponse>,
+    val steps: List<AssociationLotCancelStepResponse>,
     val cancelledBy: UUID?,
     val cancelledAt: Instant?,
 )
 
-internal data class LotPaymentResponse(
+internal data class AssociationLotPaymentResponse(
     val id: UUID,
     val number: String,
     val loanId: UUID,
@@ -183,7 +183,7 @@ internal data class LotPaymentResponse(
     val status: String,
 )
 
-internal data class LotEventResponse(
+internal data class AssociationLotEventResponse(
     val action: String,
     val at: Instant,
     val actorId: UUID,
@@ -192,7 +192,7 @@ internal data class LotEventResponse(
 )
 
 /** A lot as a list shows it (UC-ASO-062). */
-internal data class LotSummaryResponse(
+internal data class AssociationLotSummaryResponse(
     val id: UUID,
     val number: String,
     val month: String,
@@ -210,13 +210,13 @@ internal data class LotSummaryResponse(
     val version: Long,
 )
 
-internal data class LotListResponse(
-    val items: List<LotSummaryResponse>,
+internal data class AssociationLotListResponse(
+    val items: List<AssociationLotSummaryResponse>,
     val page: PageInfo,
 )
 
 /** A lot whole (UC-ASO-075). */
-internal data class LotResponse(
+internal data class AssociationLotResponse(
     val id: UUID,
     val number: String,
     val month: String,
@@ -230,16 +230,16 @@ internal data class LotResponse(
     val createdAt: Instant,
     val createdBy: UUID,
     val version: Long,
-    val rows: List<LotRowResponse>,
-    val returns: List<LotReturnResponse>,
-    val cancel: LotCancelResponse?,
+    val rows: List<AssociationLotRowResponse>,
+    val returns: List<AssociationLotReturnResponse>,
+    val cancel: AssociationLotCancelResponse?,
     val appliedReturnId: UUID?,
     val appliedBy: UUID?,
-    val payments: List<LotPaymentResponse>,
-    val history: List<LotEventResponse>,
+    val payments: List<AssociationLotPaymentResponse>,
+    val history: List<AssociationLotEventResponse>,
 )
 
-internal data class LotFileResponse(
+internal data class AssociationLotFileResponse(
     val url: String,
     val expiresAt: Instant,
     val fileName: String,

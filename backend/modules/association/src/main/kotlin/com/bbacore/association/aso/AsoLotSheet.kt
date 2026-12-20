@@ -22,7 +22,7 @@ internal object AsoLotSheet {
     /** Columns A to E of a row, as text. */
     fun texts(
         number: String,
-        row: LotRowResponse,
+        row: AssociationLotRowResponse,
     ): List<String> = listOf(number, row.memberCode, row.memberName, row.loanNumber, row.product)
 
     fun dueText(date: LocalDate): String = date.format(DATE)
@@ -31,7 +31,7 @@ internal object AsoLotSheet {
         number: String,
         month: String,
         total: Long,
-        rows: List<LotRowResponse>,
+        rows: List<AssociationLotRowResponse>,
     ): ByteArray {
         val sheet = XlsxSheet(SHEET)
         sheet.set("A1", "Descuentos para RR. HH.")

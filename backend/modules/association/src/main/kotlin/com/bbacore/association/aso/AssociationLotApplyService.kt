@@ -67,7 +67,7 @@ internal class AssociationLotApplyService(
         expectedVersion: Long,
         confirmTotal: Long,
         session: CurrentSession,
-    ): LotResponse {
+    ): AssociationLotResponse {
         val tenant = TenantContext.require()
         val seen = tenants.execute(tenant) { readable(id, expectedVersion, confirmTotal) }
         val hashed = seen?.let { (last, link) -> Hashed(last.id, link?.let { hasher.hash(it.url, AssociationLotReturnService.MAX_SIZE) }) }
@@ -109,7 +109,7 @@ internal class AssociationLotApplyService(
         confirmTotal: Long,
         session: CurrentSession,
         hashed: Hashed?,
-    ): LotResponse {
+    ): AssociationLotResponse {
         gate.require()
         val lot = store.require(id, lock = true)
         if (lot.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to lot.version))
@@ -305,7 +305,7 @@ internal class AssociationLotApplyService(
         lot: LotRecord,
         paidOn: LocalDate,
         reference: String,
-        row: LotRowResponse,
+        row: AssociationLotRowResponse,
         state: LoanState,
         deduction: Deduction,
         number: String,

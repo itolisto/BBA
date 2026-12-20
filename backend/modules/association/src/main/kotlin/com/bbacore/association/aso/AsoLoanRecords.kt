@@ -194,13 +194,13 @@ internal data class AssociationLoanResponse(
     @field:Schema(description = "Only in UC-ASO-043: the live disbursement; null until one is recorded and after its void")
     val disbursement: LoanDisbursementResponse? = null,
     @field:Schema(description = "Only in UC-ASO-043, for a loan `VIGENTE` or `PAGADO`: the loan's own counters")
-    val standing: LoanStandingResponse? = null,
+    val standing: AssociationLoanStandingResponse? = null,
     @field:Schema(description = "Only in UC-ASO-043, for a loan `VIGENTE` or `PAGADO`; newest first, voided ones marked `ANULADO`")
-    val payments: List<LoanPaymentRow>? = null,
+    val payments: List<AssociationLoanPaymentRow>? = null,
     @field:Schema(description = "Only in UC-ASO-043, for a loan `VIGENTE` or `PAGADO`; newest first")
-    val exceptions: List<ExceptionResponse>? = null,
+    val exceptions: List<AssociationExceptionResponse>? = null,
     @field:Schema(description = "Only in UC-ASO-043: the open lot (`EMITIDO` or `ENVIADO`) that holds the loan; null when none")
-    val openLot: LotOpenResponse? = null,
+    val openLot: AssociationLotOpenResponse? = null,
     @field:Schema(allowableValues = ["ORIGINAL", "REVISED"], description = "Only in UC-ASO-043, for a loan `VIGENTE` or `PAGADO`")
     val planSource: String? = null,
 )

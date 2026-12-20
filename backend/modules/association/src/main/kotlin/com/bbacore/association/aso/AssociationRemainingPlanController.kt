@@ -20,7 +20,7 @@ internal class AssociationRemainingPlanService(
     private val plan: AsoRemainingPlan,
 ) {
     @Transactional(readOnly = true)
-    fun get(id: java.util.UUID): RemainingPlanResponse {
+    fun get(id: java.util.UUID): AssociationRemainingPlanResponse {
         gate.require()
         return plan.of(store.require(id))
     }
@@ -37,5 +37,5 @@ internal class AssociationRemainingPlanController(
     @Operation(operationId = "getAssociationLoanRemainingPlan", summary = "UC-ASO-078: The loan's live plan and what is owed")
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-    ): RemainingPlanResponse = plans.get(AsoHttp.uuid(id))
+    ): AssociationRemainingPlanResponse = plans.get(AsoHttp.uuid(id))
 }
