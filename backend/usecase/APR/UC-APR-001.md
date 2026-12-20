@@ -23,6 +23,8 @@
 
 **Revision, V338 HR-3 stage A (built 2026-12-19; ADR-0017 amendment 24):** `payroll` also declares the plan of `PAYROLL_FILE_CHANGE` (`PayrollFileChangeApprovalPlans`): a request to change an employee's labour file (UC-PRL-112..119), one step, `SUBMIT` by a holder of `payroll.employee` and `APPROVE` or `REJECT` by a holder of `payroll_change.approve`, the submitter barred (`SUBMITTER`, an administrator included), no withdrawal; a request returned for correction is sent again on a new round of the same subject (several rounds per subject, as `BUDGET_SEGMENT`). The rules it rests on are BR-APR-001, BR-APR-002, BR-PRL-077 and BR-PRL-078. The plans screen shows one plan more (the web label and the e2e count of `apr.plans.spec.ts` move with HR-3's web stage).
 
+**Revision, T-ASOC S4 stage 1 (built 2026-12-19; ADR-0017 amendment 25):** `association` declares the plan of `ASOC_CREDIT` (`AssociationCreditApprovalPlans`): the credit of an association member's loan request, one step, `SUBMIT` by a holder of `association_loan.analyze` (the analyst, at the reception of the signed request) and `APPROVE` or `REJECT` by a holder of `association_credit.approve` (a holder of `association_credit.approve_unlimited` for an amount above the Gerencia's limit: the route is the module's own check, not a tier), the submitter and every editor barred (`SUBMITTER`, `EDITOR`: the request's creator and each person who changed the quote are noted on the round; an administrator included), no withdrawal. The rules it rests on are BR-APR-001, BR-APR-002, BR-ASO-016 and BR-ASO-017. The plans screen shows one plan more (the web label is in; the e2e count of `apr.plans.spec.ts` moves with it).
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |

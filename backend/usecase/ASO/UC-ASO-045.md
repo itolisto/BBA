@@ -29,7 +29,7 @@
 | 4 | System | System computes the route from the limit in force and checks the caller's permission for it (BR-ASO-016, BR-ASO-017) |
 | 5 | System | System checks the date confirmation and that the date is not before today (BR-ASO-017) |
 | 6 | System | System locks the member `FOR SHARE` and checks that their identity is unchanged (BR-ASO-017) |
-| 7 | System | System calls `Approvals.approve`: the engine bars the analyst and the creator (BR-APR-002) |
+| 7 | System | System calls `Approvals.approve`: the engine bars the analyst, the creator and whoever changed the quote (BR-APR-002) |
 | 8 | System | System computes and stores the plan, takes the contract number under the advisory lock (after the instalments: the loan, the round, the instalments, then the lock), sets `APROBADO` with the approver, the time and the route, and, when the places were given, issues the pagaré (BR-ASO-018) |
 | 9 | System | System writes the log and the audit events and answers `200` with the loan and its new `ETag` |
 
@@ -87,7 +87,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `422` with `params.step` `APPROVE` and `params.role` `SUBMITTER` (the analyst) or `EDITOR` (the request's creator); an `ADMIN` that holds every code is refused alike; nothing changes |
+| 1 | System | `422` with `params.step` `APPROVE` and `params.role` `SUBMITTER` (the analyst) or `EDITOR` (the request's creator, or a person who changed the quote); an `ADMIN` that holds every code is refused alike; nothing changes |
 
 #### Alternative Flows
 
@@ -136,5 +136,6 @@
 | TC-ASO-045-14 | Permission, gate and tenant | A user holding neither credit code; a company without settings; another company's loan | Approve as each | `403`; `409`; `404` | `AUTH_FORBIDDEN` with `params.permission` `association_credit.approve`; `ASO_NOT_ENABLED`; `RESOURCE_NOT_FOUND` | api |
 | TC-ASO-045-15 | The audit events and the log carry no free text | An approval with places | Read the audit events and the log rows | Rows | The folio, the contract number, the route, the amount, the dates and the actor are there; no purpose, analysis text nor place text; the places are in the pagaré row only | api |
 | TC-ASO-045-16 | The database keeps the approval | A loan `EN_APROBACION` | As the owner role: set `APROBADO` with the round `OPEN`; with no contract number; with no approver or route; change the plan's instalments; change an approved loan's terms; set `APROBADO` and then back | Each refused | The guard's messages (`APROBADO` names an `APPROVED` round of the loan; the status checks need the contract, the approver, the time and the route; the terms are immutable from `EN_APROBACION`) | api |
+| TC-ASO-045-17 | Whoever changed the quote is barred from the decision | A quote created by A and changed (UC-ASO-041) by B, who holds `association_loan.create` and `association_credit.approve`; analysed by D; a third approver C | B approves; B rejects (UC-ASO-046); C approves | `422`; `422`; `200` | `APR_SEGREGATION_OF_DUTIES` with `params.step` `APPROVE` and `REJECT` and `params.role` `EDITOR`; the round stays `OPEN` after the two refusals; then C approves | api |
 
 ---

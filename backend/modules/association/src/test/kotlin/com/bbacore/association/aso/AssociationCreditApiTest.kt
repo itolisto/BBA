@@ -186,6 +186,20 @@ class AssociationCreditApiTest : AbstractApiTest() {
             version: Long = version(id),
         ): ResultActions = by.client.post("$base/$id/reject", """{"reason":"$reason"}""", mapOf("If-Match" to "\"$version\""))
 
+        /** A quote created by [by] and changed by [editor] (UC-ASO-041), twice when [twice]; answers its id. */
+        fun changed(
+            editor: Person,
+            by: Person = creator,
+            twice: Boolean = false,
+        ): String =
+            quote(by = by).also { id ->
+                repeat(if (twice) 2 else 1) {
+                    editor.client
+                        .patch("$base/$id", """{"purpose":"Otro destino $it"}""", "\"${version(id)}\"")
+                        .ok()
+                }
+            }
+
         fun steps(id: String): List<Pair<String, String>> =
             query(
                 "SELECT s.kind, s.actor_id::text AS actor FROM approval_step s JOIN association_loan l ON l.credit_round_id = s.round_id " +
@@ -511,6 +525,28 @@ class AssociationCreditApiTest : AbstractApiTest() {
         )
         listOf("EN_LIBERACION", "AUTORIZADO", "VIGENTE", "PAGADO").forEach { assertNotNull(org.refused(move(it)), it) }
         assertEquals("COTIZACION", org.statusOf(id))
+    }
+
+    @Test
+    fun `TC-ASO-044-12 whoever changed the quote is noted on the round as an editor`() {
+        val org = Org()
+        val id = org.changed(org.creatorApprover, twice = true)
+        org.receive(id, org.analyst).ok()
+        assertEquals(
+            listOf("SUBMIT" to org.analyst.id, "EDIT" to org.creator.id, "EDIT" to org.creatorApprover.id),
+            org.steps(id),
+        )
+        // A quote nobody else changed has the creator's EDIT only.
+        val plain = org.review()
+        assertEquals(listOf("SUBMIT" to org.analyst.id, "EDIT" to org.creator.id), org.steps(plain))
+        // The creator who also changed it is noted once.
+        val own = org.quote()
+        org.creator.client
+            .patch("$base/$own", """{"purpose":"Otro destino"}""", "\"1\"")
+            .ok()
+        org.receive(own, org.analyst).ok()
+        assertEquals(listOf("SUBMIT" to org.analyst.id, "EDIT" to org.creator.id), org.steps(own))
+        assertFalse(auditEvents(org.tenant, "association_loan.receive").first().after!!.contains(org.creatorApprover.id))
     }
 
     // UC-ASO-045
@@ -844,6 +880,18 @@ class AssociationCreditApiTest : AbstractApiTest() {
         assertNotNull(org.refused("UPDATE association_loan SET amount = amount + 1, $touch WHERE id = '$id'"))
         assertNotNull(org.refused("UPDATE association_loan SET status = 'EN_APROBACION', $touch WHERE id = '$id'"))
         assertEquals("APROBADO", org.statusOf(id))
+    }
+
+    @Test
+    fun `TC-ASO-045-17 whoever changed the quote is barred from the decision`() {
+        val org = Org()
+        val id = org.changed(org.creatorApprover)
+        org.receive(id, org.analyst).ok()
+        barred(org.approve(id, org.creatorApprover), "APPROVE", "EDITOR")
+        barred(org.reject(id, org.creatorApprover), "REJECT", "EDITOR")
+        assertEquals("OPEN", org.roundStatus(id))
+        assertEquals("EN_APROBACION", org.statusOf(id))
+        assertEquals("APROBADO", org.approve(id, org.gerencia).ok().read<String>("$.status"))
     }
 
     // UC-ASO-046

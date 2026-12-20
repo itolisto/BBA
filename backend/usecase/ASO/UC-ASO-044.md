@@ -2,7 +2,7 @@
 
 **Goal:** Record that the member's signed request arrived and what the analyst concluded; a favourable analysis sends the credit to its approval.
 
-**Description:** Body: `requestReference` (1-40 characters, the reference of the signed request, unique among the company's loans), `analysisResult` (`FAVORABLE` or `DESFAVORABLE`) and `analysisText` (1-1000 characters). The caller is the analyst (`analyst_id`). `If-Match` required. Checks, in this order: the loan is `COTIZACION` (`ASO_LOAN_STATUS_INVALID`); the planned `disbursedOn` is not before today (`ASO_DATE_PASSED`); the season of a single-payment product still holds (`ASO_SEASON_INVALID`); the rate is still the one the table gives at that date (`ASO_TERMS_CHANGED`, `params.reason` `RATE`, `params.rateBps` the rate now, when a Board agreement changed it since the quote); the member is still `ACTIVO` (`ASO_MEMBER_NOT_ACTIVE`); the reference is not another loan's (`ASO_REQUEST_REFERENCE_DUPLICATE`). **A `DESFAVORABLE` analysis** records the analysis and ends the loan `RECHAZADO` with no round, flagged in the log; the date, season, rate and member checks do not apply to it (a request being refused is not held to terms it will never use; provisional). **A `FAVORABLE` one** moves the loan to `EN_APROBACION`, submits the `ASOC_CREDIT` round (`Approvals.submit`, the analyst the submitter), notes the loan's creator on it with `Approvals.recordEdit` (the editor), and stores a SHA-256 of the member's identity (name and employer code) as `member_fingerprint`, a hash and never the data. From then on the terms are immutable (BR-ASO-015). The creator may be the analyst; the engine then holds two people instead of three. Provisional: who holds `association_loan.analyze` (`ASO_GERENCIA`, and `ADMIN`).
+**Description:** Body: `requestReference` (1-40 characters, the reference of the signed request, unique among the company's loans), `analysisResult` (`FAVORABLE` or `DESFAVORABLE`) and `analysisText` (1-1000 characters). The caller is the analyst (`analyst_id`). `If-Match` required. Checks, in this order: the loan is `COTIZACION` (`ASO_LOAN_STATUS_INVALID`); the planned `disbursedOn` is not before today (`ASO_DATE_PASSED`); the season of a single-payment product still holds (`ASO_SEASON_INVALID`); the rate is still the one the table gives at that date (`ASO_TERMS_CHANGED`, `params.reason` `RATE`, `params.rateBps` the rate now, when a Board agreement changed it since the quote); the member is still `ACTIVO` (`ASO_MEMBER_NOT_ACTIVE`); the reference is not another loan's (`ASO_REQUEST_REFERENCE_DUPLICATE`). **A `DESFAVORABLE` analysis** records the analysis and ends the loan `RECHAZADO` with no round, flagged in the log; the date, season, rate and member checks do not apply to it (a request being refused is not held to terms it will never use; provisional). **A `FAVORABLE` one** moves the loan to `EN_APROBACION`, submits the `ASOC_CREDIT` round (`Approvals.submit`, the analyst the submitter), notes on it, with `Approvals.recordEdit` (the editor), the loan's creator and every other person who changed the quote (UC-ASO-041; the actors of the log's `association_loan.update` events), and stores a SHA-256 of the member's identity (name and employer code) as `member_fingerprint`, a hash and never the data. From then on the terms are immutable (BR-ASO-015). The creator may be the analyst; the engine then holds two people instead of three. Provisional: who holds `association_loan.analyze` (`ASO_GERENCIA`, and `ADMIN`).
 
 | Field | Value |
 |---|---|
@@ -28,7 +28,7 @@
 | 3 | System | System locks the loan `FOR NO KEY UPDATE`, checks the version and that it is `COTIZACION` |
 | 4 | System | For a favourable analysis System checks the planned date, the season, the rate at the date and that the member is still `ACTIVO` (BR-ASO-015, locking the member `FOR SHARE`) |
 | 5 | System | System checks that the request reference is no other loan's of the company |
-| 6 | System | System records the analysis; a favourable one sets `EN_APROBACION`, stores the member's fingerprint, submits the `ASOC_CREDIT` round with the caller and notes the creator on it; an unfavourable one sets `RECHAZADO` |
+| 6 | System | System records the analysis; a favourable one sets `EN_APROBACION`, stores the member's fingerprint, submits the `ASOC_CREDIT` round with the caller and notes on it the creator and every person who changed the quote; an unfavourable one sets `RECHAZADO` |
 | 7 | System | System writes the log (flagged when unfavourable) and the audit event |
 | 8 | System | System answers `200` with the loan and its new `ETag` |
 
@@ -108,6 +108,12 @@
 |---|---|---|
 | 1 | System | The round's submitter is also the loan's creator: the engine bars one person instead of two; the decider must still be someone else (BR-APR-002) |
 
+**A3: Someone else changed the quote** (at Step 6) (BR-ASO-017)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A person who changed the quote (UC-ASO-041) without creating it is noted on the round as an editor too: the engine bars them from approving and from rejecting it as it bars the creator (BR-APR-002); each distinct person is noted once |
+
 
 #### API Endpoint
 
@@ -130,5 +136,6 @@
 | TC-ASO-044-09 | The analyst may be the creator; the engine then bars one person | One user holding `association_loan.create` and `.analyze` (`ADMIN`) | The user creates and receives a favourable analysis | `200` | The round's `SUBMIT` and `EDIT` steps are by the same user; the decider (UC-ASO-045) is refused for that person with `role` `SUBMITTER` and accepted for another | api |
 | TC-ASO-044-10 | The audit event and the log carry no free text | A reception with an analysis text and a reference | Read the audit event and the log row of `association_loan.receive` | Rows | The folio, the result, the reference, the route and the actor are there; the analysis text is in neither; the unfavourable row is flagged | api |
 | TC-ASO-044-11 | The database keeps the status | A `COTIZACION` loan | As the owner role: set `EN_APROBACION` with no round; with no analyst; with no fingerprint; set `EN_LIBERACION`, `AUTORIZADO`, `VIGENTE` and `PAGADO` | Each refused | The guard's messages (this stage's guard fails closed on the later statuses; the status checks need the analyst, the analysis and the request reference from `EN_APROBACION`) | api |
+| TC-ASO-044-12 | Whoever changed the quote is noted on the round as an editor | A quote created by A and changed (UC-ASO-041) by B, who holds `association_loan.create` and `association_credit.approve`; user C holds `association_loan.analyze` | C receives it with `FAVORABLE` | `200` | The round's steps are the `SUBMIT` by C and one `EDIT` each by A and B; a quote nobody else changed has the creator's `EDIT` only; the log and the audit event carry no new field | api |
 
 ---

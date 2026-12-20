@@ -27,7 +27,7 @@
 | 2 | System | System runs the checks of "Every authenticated request"; the caller holds one of the two credit codes |
 | 3 | System | System validates the body, locks the loan `FOR NO KEY UPDATE`, checks the version and that it is `EN_APROBACION` |
 | 4 | System | System computes the route from the limit in force and checks the caller's permission for it (BR-ASO-016, BR-ASO-017) |
-| 5 | System | System calls `Approvals.reject`: the engine bars the analyst and the creator (BR-APR-002) |
+| 5 | System | System calls `Approvals.reject`: the engine bars the analyst, the creator and whoever changed the quote (BR-APR-002) |
 | 6 | System | System sets `RECHAZADO`, writes the log (flagged) and the audit event |
 | 7 | System | System answers `200` with the loan and its new `ETag` |
 
@@ -67,7 +67,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `422` with `params.step` `REJECT` and `params.role` `SUBMITTER` or `EDITOR`; an `ADMIN` that holds every code is refused alike; nothing changes |
+| 1 | System | `422` with `params.step` `REJECT` and `params.role` `SUBMITTER` or `EDITOR` (the creator, or a person who changed the quote; TC-ASO-045-17); an `ADMIN` that holds every code is refused alike; nothing changes |
 
 #### Alternative Flows
 

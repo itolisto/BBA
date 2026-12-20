@@ -272,22 +272,31 @@ BEGIN
       RAISE EXCEPTION 'association_loan %: EN_APROBACION names the loan''s own OPEN ASOC_CREDIT round (BR-ASO-017)', OLD.folio
         USING ERRCODE = 'check_violation';
     END IF;
-    -- One submission, by the analyst; the only other step the engine records now is the creator's edit (the creator is not the approver).
+    -- One submission, by the analyst; the only other steps the engine records now are the edits of the quote's authors: its creator and
+    -- every person who changed it (the association_log's `association_loan.update` actors), so the engine bars each of them from the
+    -- decision (three people at least, BR-ASO-017).
     IF (SELECT count(*) FROM public.approval_step
          WHERE tenant_id = NEW.tenant_id AND round_id = NEW.credit_round_id AND kind = 'SUBMIT' AND actor_id = NEW.analyst_id) <> 1
-       OR EXISTS (SELECT 1 FROM public.approval_step
-                   WHERE tenant_id = NEW.tenant_id AND round_id = NEW.credit_round_id AND kind <> 'SUBMIT'
-                     AND NOT (kind = 'EDIT' AND actor_id = OLD.created_by)) THEN
-      RAISE EXCEPTION 'association_loan %: the round has one step, the analyst''s submission (BR-ASO-017)', OLD.folio
+       OR EXISTS (SELECT 1 FROM public.approval_step s
+                   WHERE s.tenant_id = NEW.tenant_id AND s.round_id = NEW.credit_round_id AND s.kind <> 'SUBMIT'
+                     AND NOT (s.kind = 'EDIT' AND (s.actor_id = OLD.created_by
+                              OR EXISTS (SELECT 1 FROM public.association_log g
+                                          WHERE g.tenant_id = NEW.tenant_id AND g.subject_type = 'ASSOCIATION_LOAN' AND g.subject_id = OLD.id
+                                            AND g.event = 'association_loan.update' AND g.actor = s.actor_id)))) THEN
+      RAISE EXCEPTION 'association_loan %: the round has the analyst''s submission and the quote authors'' edits only (BR-ASO-017)', OLD.folio
         USING ERRCODE = 'check_violation';
     END IF;
-    -- The creator is noted on the round, so the engine bars them from the decision (three people, BR-ASO-017); when the creator is the
-    -- analyst the submission bars them already.
-    IF OLD.created_by <> NEW.analyst_id
-       AND NOT EXISTS (SELECT 1 FROM public.approval_step
-                        WHERE tenant_id = NEW.tenant_id AND round_id = NEW.credit_round_id AND kind = 'EDIT' AND actor_id = OLD.created_by) THEN
-      RAISE EXCEPTION 'association_loan %: the creator is noted on the round, so the engine bars them from the decision (BR-ASO-017)', OLD.folio
-        USING ERRCODE = 'check_violation';
+    IF EXISTS (SELECT 1 FROM (SELECT OLD.created_by AS actor
+                              UNION
+                              SELECT g.actor FROM public.association_log g
+                               WHERE g.tenant_id = NEW.tenant_id AND g.subject_type = 'ASSOCIATION_LOAN' AND g.subject_id = OLD.id
+                                 AND g.event = 'association_loan.update') a
+                WHERE a.actor <> NEW.analyst_id
+                  AND NOT EXISTS (SELECT 1 FROM public.approval_step s
+                                   WHERE s.tenant_id = NEW.tenant_id AND s.round_id = NEW.credit_round_id AND s.kind = 'EDIT'
+                                     AND s.actor_id = a.actor)) THEN
+      RAISE EXCEPTION 'association_loan %: every author of the quote is noted on the round, so the engine bars them from the decision (BR-ASO-017)',
+        OLD.folio USING ERRCODE = 'check_violation';
     END IF;
 
   ELSIF OLD.status = 'EN_APROBACION' AND NEW.status = 'APROBADO' THEN

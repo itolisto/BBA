@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test
 import java.util.UUID
 
 /**
- * The loans' tables (`V20261219048600__aso_loans`, T-ASOC S4 stage 1) broken at the database, as the owner role, where the application's own
+ * The loans' tables (`V20261219060000__aso_loans`, T-ASOC S4 stage 1) broken at the database, as the owner role, where the application's own
  * checks do not reach: the shape of the terms, what each status needs, the moves of `association_loan_guard`, the plan's triggers, isolation
  * and the grants. These are not rows of a use case, so none carries a TC id. Every member and person here is invented.
  */
@@ -466,19 +466,19 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
             ),
             "names the loan's own OPEN ASOC_CREDIT round",
         )
-        // The analyst submitted it: nobody else, once, with no step but the creator's edit.
-        refused(arrayOf(org.round(round, loan), review), "the round has one step")
-        refused(arrayOf(org.round(round, loan), org.step(round, "SUBMIT", org.other), review), "the round has one step")
+        // The analyst submitted it: nobody else, once, with no step but the edits of the quote's authors.
+        refused(arrayOf(org.round(round, loan), review), "the quote authors' edits only")
+        refused(arrayOf(org.round(round, loan), org.step(round, "SUBMIT", org.other), review), "the quote authors' edits only")
         refused(
             arrayOf(org.round(round, loan), org.step(round, "SUBMIT", org.analyst), org.step(round, "EDIT", org.other), review),
-            "the round has one step",
+            "the quote authors' edits only",
         )
         assertNull(
             org.refused(org.round(round, loan), org.step(round, "SUBMIT", org.analyst), org.step(round, "EDIT", org.creator), review),
         )
         // The creator is noted on the round as its editor, so the engine bars them from the decision; the analyst's own submission bars
         // them already when they are the same person.
-        refused(arrayOf(org.round(round, loan), org.step(round, "SUBMIT", org.analyst), review), "the creator is noted on the round")
+        refused(arrayOf(org.round(round, loan), org.step(round, "SUBMIT", org.analyst), review), "every author of the quote is noted on the round")
         val own = UUID.randomUUID().toString()
         val ownRound = UUID.randomUUID().toString()
         org.exec(org.insertLoan(id = own, createdBy = org.analyst))
