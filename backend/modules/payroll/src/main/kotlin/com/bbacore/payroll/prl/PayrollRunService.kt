@@ -1421,6 +1421,7 @@ internal class PayrollRunService(
         if (run.status != RunStatus.BORRADOR) throw statusInvalid(run) // E2
         versionCheck(run, expectedVersion)
         update(run, "status = 'DESCARTADA'", emptyMap(), session)
+        monthlyEntries.thaw(run.id) // RUN-3 (BR-PRL-057): no entry stays frozen into a discarded run (none should: a draft holds none)
         advances.getIfAvailable()?.release(run.id, session.userId) // BR-PAY-054: the salary advances it decided are offered again
         audit.write(
             AuditEvent(

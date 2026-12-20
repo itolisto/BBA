@@ -150,6 +150,12 @@ BEGIN
     IF OLD.status = 'BORRADOR' AND r.status NOT IN ('BORRADOR', 'EN_REVISION') THEN
       RAISE EXCEPTION 'payroll_monthly_entry: an entry is frozen only into a run being submitted (BR-PRL-057)' USING ERRCODE = 'check_violation';
     END IF;
+    -- ... and only for a file the run pays: an entry of one the roster leaves out is never marked paid (BR-PRL-057).
+    IF OLD.status = 'BORRADOR' AND NOT EXISTS (SELECT 1 FROM public.payroll_run_line
+         WHERE tenant_id = NEW.tenant_id AND run_id = NEW.run_id AND payroll_employee_id = NEW.payroll_employee_id) THEN
+      RAISE EXCEPTION 'payroll_monthly_entry: an entry is frozen only into a run that has a line of its file (BR-PRL-057)'
+        USING ERRCODE = 'check_violation';
+    END IF;
   END IF;
   IF TG_OP = 'UPDATE' AND NEW.status = 'INTEGRADA' THEN
     -- The integration is the approval's: the same run, now approved.

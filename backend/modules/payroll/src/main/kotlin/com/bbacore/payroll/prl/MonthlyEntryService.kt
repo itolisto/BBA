@@ -241,8 +241,8 @@ internal class MonthlyEntryService(
     // ---- the run's hooks ----------------------------------------------------------------------------------------------------
 
     /**
-     * UC-PRL-021: the submission freezes the entries of the run's period for the files of its frequency (`BORRADOR` to `EN_PLANILLA`, with the
-     * run). Their savers are makers of the run (BR-PRL-053): `PayrollLotService.recordMakers` reads them by the run.
+     * UC-PRL-021: the submission freezes the entries of the run's period for the files of its frequency that the run pays (`BORRADOR` to
+     * `EN_PLANILLA`, with the run; an entry of a file the roster leaves out stays a draft). Their savers are makers of the run (BR-PRL-053): `PayrollLotService.recordMakers` reads them by the run.
      */
     fun freeze(run: PayrollRunService.Run) {
         if (!closes(run)) return
@@ -250,7 +250,10 @@ internal class MonthlyEntryService(
             .sql(
                 "UPDATE payroll_monthly_entry e SET status = 'EN_PLANILLA', run_id = :run, updated_at = :now, version = e.version + 1 " +
                     "FROM payroll_employee f WHERE e.tenant_id = :tenant AND e.period_id = :period AND e.status = 'BORRADOR' " +
-                    "AND f.tenant_id = e.tenant_id AND f.id = e.payroll_employee_id AND f.frequency = :frequency",
+                    "AND f.tenant_id = e.tenant_id AND f.id = e.payroll_employee_id AND f.frequency = :frequency " +
+                    // Only a file the run pays: an entry of one the roster leaves out stays a draft, never marked paid while unpaid.
+                    "AND EXISTS (SELECT 1 FROM payroll_run_line l WHERE l.tenant_id = e.tenant_id AND l.run_id = :run " +
+                    "AND l.payroll_employee_id = e.payroll_employee_id)",
             ).param("tenant", TenantContext.require())
             .param("run", run.id)
             .param("period", run.periodId)

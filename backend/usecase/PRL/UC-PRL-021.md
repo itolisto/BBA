@@ -98,7 +98,7 @@
 |---|---|---|
 | 1 | System | Only for an `ORDINARIA` run: a run line `HORAS_EXTRA` of a `SALARIO_FIJO` file with the overtime permission off, or `INCENTIVO_PRODUCTIVIDAD` of a file with the productivity permission off (the permission was withdrawn after the entry or the standing concept): `422`, `params.concept`, `params.employees`. Nothing is written |
 
-**A-entries: The submission freezes the entries** (at Step 5): the monthly entries of the run's period and frequency that are `BORRADOR` become `EN_PLANILLA` with the run's id; their savers are makers of the run (`payroll_run_maker.source` `MONTHLY_ENTRY`, BR-PRL-053).
+**A-entries: The submission freezes the entries** (at Step 5): the monthly entries of the run's period and frequency that are `BORRADOR` and whose file the run pays (it has a line) become `EN_PLANILLA` with the run's id; an entry of a file the roster leaves out stays a draft, and the database refuses to freeze one into a run with no line of its file; their savers are makers of the run (`payroll_run_maker.source` `MONTHLY_ENTRY`, BR-PRL-053).
 
 #### API Endpoint
 
@@ -136,5 +136,7 @@
 | TC-PRL-021-24 | A monthly entry saved or discarded after the computation trips the check, and a recomputation clears it | A prepared monthly draft | Save an entry; submit; recompute; discard it; submit; recompute; submit | `409` `PRL_RUN_ENTRIES_CHANGED` with the code; `200`; `409`; `200` | Nothing written by the refused calls; the entries read are the ones at the recomputation | api |
 | TC-PRL-021-25 | The submission freezes the entries and makes their savers makers | A draft with an entry saved by another user | Submit; then a save; then the saver reviews | `200` and the entry `EN_PLANILLA`; `409` `PRL_MONTHLY_ENTRY_FROZEN`; `422` `APR_SEGREGATION_OF_DUTIES` (`EDITOR`) | A `payroll_run_maker` row of source `MONTHLY_ENTRY` | api |
 | TC-PRL-021-26 | A permission withdrawn after the entry refuses the submission | An entry with hours; the file's overtime permission set off by the owner | Submit | `422` `PRL_CONCEPT_NOT_ALLOWED` | `params.concept` `HORAS_EXTRA` | api |
+| TC-PRL-021-27 | The saver of an entry is barred, an administrator too, and a return keeps the bar | A quincenal month with guards and a fixed-salary file whose entry is saved by a person holding every payroll permission; a held case of a guard | Submit and review; the saver approves; a return and a new submission; the saver approves again; the approver approves; the saver releases the case | `422` `APR_SEGREGATION_OF_DUTIES` (`EDITOR`) twice; `422` `PRL_MAKER_NOT_INDEPENDENT` (`RELEASER`, source `MONTHLY_ENTRY`) | The entry is `BORRADOR` after the return and `EN_PLANILLA` after the second submission; another person releases the case (BR-PRL-053, BR-PRL-057) | api |
+| TC-PRL-021-28 | An entry of a file the roster leaves out is not frozen or integrated while unpaid | Two fortnightly fixed-salary files with an entry each, saved by two people; the second file's hire moved after the cut-off (the owner's correction) | Prepare; submit and approve; the owner freezes the second entry into the run | The run has one employee; `23514` for the owner's freeze | The paid file's entry is `INTEGRADA`, the other's stays `BORRADOR` with no run; the second saver is no maker; the paid total is 10 000 and 0 (BR-PRL-057) | api |
 
 ---

@@ -50,5 +50,6 @@
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PRL-024-01 | Discarded, prepared again | A draft run | Discard; prepare the period | `200`, `201` | | api |
+| TC-PRL-024-02 | A discarded run leaves its entries drafts; a discarded entry is marked and stales the run | A draft run with an entry; a second company's draft with an entry discarded after the computation | Discard the run and prepare again; discard the entry, then submit; recompute | The next run pays the bonus once (10 000); `409` `PRL_RUN_ENTRIES_CHANGED`; `200` | The first entry stays `BORRADOR` with no run; the discarded one is `DESCARTADA` (marked, not deleted) and the recomputed run has no bonus line | api |
 
 ---

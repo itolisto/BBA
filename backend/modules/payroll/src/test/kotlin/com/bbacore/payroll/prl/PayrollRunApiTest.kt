@@ -6333,8 +6333,10 @@ class PayrollRunApiTest : AbstractApiTest() {
         c.act(run, "submit", c.hr).andExpect(status().isOk)
         assertEquals(listOf("EN_PLANILLA"), c.entryStatus(period, file))
         val makers =
-            c.query("SELECT source FROM payroll_run_maker WHERE run_id = '$run' AND source <> 'DECLARATION' " +
-                "ORDER BY source") { it.getString(1) }
+            c.query(
+                "SELECT source FROM payroll_run_maker WHERE run_id = '$run' AND source <> 'DECLARATION' " +
+                    "ORDER BY source",
+            ) { it.getString(1) }
         assertEquals(listOf("MONTHLY_ENTRY", "PREPARER"), makers)
         c.saveEntry(period, file, bonus = 20_000, version = 2).expectError(409, "PRL_MONTHLY_ENTRY_FROZEN")
         c.act(run, "review", saver).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
@@ -6433,9 +6435,218 @@ class PayrollRunApiTest : AbstractApiTest() {
         c.act(next, "submit", c.hr).andExpect(status().isOk)
         assertEquals(listOf("EN_PLANILLA"), c.entryStatus(period, file))
         val makers =
-            c.query("SELECT source FROM payroll_run_maker WHERE run_id = '$next' AND source <> 'DECLARATION' " +
-                "ORDER BY source") { it.getString(1) }
+            c.query(
+                "SELECT source FROM payroll_run_maker WHERE run_id = '$next' AND source <> 'DECLARATION' " +
+                    "ORDER BY source",
+            ) { it.getString(1) }
         assertEquals(listOf("MONTHLY_ENTRY", "PREPARER"), makers)
+    }
+
+    /** The total of [concept] [code]'s lines hold in the runs of [period] that are not voided or discarded (what is actually paid). */
+    private fun Company.paid(
+        period: String,
+        code: String,
+        concept: String = "BONO_EXTRA",
+    ): Long =
+        query(
+            "SELECT coalesce(sum(l.amount), 0) FROM payroll_run_line l " +
+                "JOIN payroll_run r ON r.tenant_id = l.tenant_id AND r.id = l.run_id " +
+                "JOIN payroll_employee f ON f.tenant_id = l.tenant_id AND f.id = l.payroll_employee_id " +
+                "WHERE r.period_id = '$period' AND f.employee_code = '$code' AND l.concept = '$concept' " +
+                "AND r.status NOT IN ('ANULADA', 'DESCARTADA')",
+        ) { it.getLong(1) }.single()
+
+    @Test
+    fun `TC-PRL-025-11 an entry is paid once whatever the runs, a void and a new run pay it again once, and only once`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        c.saveEntry(period, file, bonus = 10_000).andExpect(status().isCreated)
+        val first = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(10_000L, c.paid(period, "A-1"))
+        c.approve(first)
+        assertEquals(listOf("INTEGRADA"), c.entryStatus(period, file))
+        // The month already has its run: a second one is refused, so the integrated entry is never read again.
+        c.confirmControl = false // the control of a month with a run past its draft is shut: the refusal under test is the run's
+        c.prepare(period, "MENSUAL").expectError(409, "PRL_RUN_EXISTS")
+        c.confirmControl = true
+        assertEquals(10_000L, c.paid(period, "A-1"))
+        // Void and a new run: the entry is a draft again and the new run pays it once; the voided run's lines stay as history.
+        for (round in 1..2) {
+            val live =
+                c
+                    .query(
+                        "SELECT id::text FROM payroll_run WHERE period_id = '$period' AND status = 'APROBADA'",
+                    ) { it.getString(1) }
+                    .single()
+            c.act(live, "void", c.voider, """{"reason":"Error de monto $round"}""").andExpect(status().isOk)
+            assertEquals(listOf("BORRADOR"), c.entryStatus(period, file))
+            assertEquals(0L, c.paid(period, "A-1"))
+            val next = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+            assertEquals(10_000, c.hr.get("$runs/$next").concepts("A-1")["BONO_EXTRA"])
+            c.approve(next)
+            assertEquals(listOf("INTEGRADA"), c.entryStatus(period, file))
+            assertEquals(10_000L, c.paid(period, "A-1"))
+        }
+        // One live entry the whole way, and it names the last run.
+        assertEquals(1, c.query("SELECT count(*) FROM payroll_monthly_entry WHERE period_id = '$period'") { it.getInt(1) }.single())
+    }
+
+    @Test
+    fun `TC-PRL-023-13 a return thaws the entries and the recomputed run pays them once`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        c.saveEntry(period, file, bonus = 10_000).andExpect(status().isCreated)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        assertEquals(listOf("EN_PLANILLA"), c.entryStatus(period, file))
+        c.act(run, "reject", c.reviewer, """{"reason":"Revisar el bono"}""").andExpect(status().isOk)
+        assertEquals(listOf("BORRADOR"), c.entryStatus(period, file))
+        // A frozen entry on a draft could not be corrected: the saver changes it now, the run is stale until recomputed, then pays it once.
+        val version = c.query("SELECT version FROM payroll_monthly_entry WHERE period_id = '$period'") { it.getInt(1) }.single()
+        c.saveEntry(period, file, bonus = 25_000, version = version).andExpect(status().isOk)
+        c.act(run, "submit", c.hr).expectError(409, "PRL_RUN_ENTRIES_CHANGED")
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        assertEquals(25_000, c.hr.get("$runs/$run").concepts("A-1")["BONO_EXTRA"])
+        c.approve(run)
+        assertEquals(listOf("INTEGRADA"), c.entryStatus(period, file))
+        assertEquals(25_000L, c.paid(period, "A-1"))
+    }
+
+    @Test
+    fun `TC-PRL-024-02 a discarded run leaves its entries drafts and the next run pays them once`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        c.saveEntry(period, file, bonus = 10_000).andExpect(status().isCreated)
+        val first = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        c.act(first, "discard", c.hr).andExpect(status().isOk)
+        assertEquals(listOf("BORRADOR"), c.entryStatus(period, file))
+        assertEquals(0L, c.paid(period, "A-1"))
+        val next = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(10_000, c.hr.get("$runs/$next").concepts("A-1")["BONO_EXTRA"])
+        c.approve(next)
+        assertEquals(listOf("INTEGRADA"), c.entryStatus(period, file))
+        assertEquals(10_000L, c.paid(period, "A-1"))
+        // A discarded entry is marked, not deleted, and moves the staleness mark: a discard after the computation refuses the submission.
+        val other = Company()
+        val code = other.file("A-9", admin = true)
+        val month = other.monthPeriod()
+        other.saveEntry(month, code, bonus = 5_000).andExpect(status().isCreated)
+        val run = other.prepare(month, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        val entry = other.query("SELECT id::text FROM payroll_monthly_entry WHERE period_id = '$month'") { it.getString(1) }.single()
+        other.hr.post("$monthlyEntries/$entry/discard", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isOk)
+        assertEquals(listOf("DESCARTADA"), other.entryStatus(month, code))
+        other.act(run, "submit", other.hr).expectError(409, "PRL_RUN_ENTRIES_CHANGED")
+        other.act(run, "recompute", other.hr).andExpect(status().isOk)
+        assertNull(other.hr.get("$runs/$run").concepts("A-9")["BONO_EXTRA"])
+    }
+
+    @Test
+    fun `TC-PRL-021-27 the saver of an entry is barred from the approval and a held case, an administrator too, after a return too`() {
+        val c = Company()
+        listOf("G-1", "G-2", "G-3", "G-4").forEach { c.file(it, method = if (it == "G-2" || it == "G-3") "CHEQUE" else null) }
+        val admin = c.file("A-1", admin = true, frequency = "QUINCENAL")
+        val period = c.open("Q2", "2026-11")
+        c
+            .import(
+                period,
+                row("G-1", "2026-11-17", hours = 14_000),
+                row("G-2", "2026-11-18", hours = 12_000),
+                row("G-3", "2026-11-19", hours = 10_000),
+                row("G-4", "2026-11-20", hours = 9_000),
+            ).andExpect(status().isCreated)
+        c.validate(period).andExpect(status().isOk)
+        // The saver holds every payroll permission, an administrator's: the bar is the person's, whatever the profile.
+        val saver =
+            signedIn(
+                c.tenant,
+                PrlPermissions.PREPARE,
+                PrlPermissions.REVIEW,
+                PrlPermissions.APPROVE,
+                PrlPermissions.VALIDATE,
+                PrlPermissions.VOID,
+                PrlPermissions.PAY,
+                PrlPermissions.READ,
+            )
+        c.saveEntry(period, admin, bonus = 10_000, client = saver).andExpect(status().isCreated)
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+        val g4 = c.staff(run).getValue("G-4").first
+        c.verifyBanks()
+        c.verifyOnSubmit = false
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.mark(run, g4).andExpect(status().isCreated)
+        c.act(run, "approve", saver).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        // A return and a new submission: the entry is frozen again, the saver is still a maker, the approval is still refused.
+        c.act(run, "reject", c.manager, """{"reason":"Revisar"}""").andExpect(status().isOk)
+        assertEquals(listOf("BORRADOR"), c.entryStatus(period, admin))
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        assertEquals(listOf("EN_PLANILLA"), c.entryStatus(period, admin))
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        val case = c.mark(run, g4).andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "approve", saver).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        c.caseAct(case, "answer", c.reviewer, answerBody).andExpect(status().isOk)
+        c
+            .caseAct(case, "release", saver)
+            .expectError(422, "PRL_MAKER_NOT_INDEPENDENT")
+            .andExpect(jsonPath("$.params.role").value("RELEASER"))
+            .andExpect(jsonPath("$.params.source").value("MONTHLY_ENTRY"))
+        c.caseAct(case, "release", c.manager).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-021-28 an entry of a file the roster leaves out is not frozen or integrated while it is unpaid`() {
+        val c = Company()
+        c.confirmControl = false
+        val paid = c.file("A-1", admin = true, frequency = "QUINCENAL")
+        val left = c.file("A-2", admin = true, frequency = "QUINCENAL")
+        val period = c.open("Q2", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.saveEntry(period, paid, bonus = 10_000).andExpect(status().isCreated)
+        val ghost = signedIn(c.tenant, PrlPermissions.PREPARE, PrlPermissions.READ)
+        c.saveEntry(period, left, bonus = 20_000, client = ghost).andExpect(status().isCreated)
+        // A hire dated after the cut-off takes the second file off the roster (ALTA_POSTERIOR), as the owner's correction of its hire date.
+        c.owner("ALTER TABLE payroll_salary DISABLE TRIGGER payroll_salary_guard_tg")
+        try {
+            c.owner("UPDATE payroll_salary SET valid_from = DATE '2026-12-15' WHERE payroll_employee_id = '$left' AND kind = 'INGRESO'")
+        } finally {
+            c.owner("ALTER TABLE payroll_salary ENABLE TRIGGER payroll_salary_guard_tg")
+        }
+        c.owner("UPDATE payroll_employee SET hire_date = DATE '2026-12-15', version = version + 1 WHERE id = '$left'")
+        ControlFixtures.confirm(c.hr, period, "QUINCENAL")
+        val run = c.prepare(period).andExpect(status().isCreated)
+        assertEquals(listOf("A-1"), run.read<List<String>>("$.employees[*].employeeCode"))
+        val id = run.read<String>("$.id")
+        val leftEntry =
+            c
+                .query(
+                    "SELECT id::text FROM payroll_monthly_entry WHERE payroll_employee_id = '$left'",
+                ) { it.getString(1) }
+                .single()
+        // The database refuses to freeze an entry into a run that has no line of its file, the owner's write included.
+        assertEquals(
+            "23514",
+            c.refused(
+                "UPDATE payroll_monthly_entry SET status = 'EN_PLANILLA', run_id = '$id', version = version + 1 WHERE id = '$leftEntry'",
+            ),
+        )
+        c.approve(id)
+        assertEquals(listOf("INTEGRADA"), c.entryStatus(period, paid))
+        assertEquals(listOf("BORRADOR"), c.entryStatus(period, left))
+        assertEquals(10_000L, c.paid(period, "A-1"))
+        assertEquals(0L, c.paid(period, "A-2"))
+        // The saver of the unpaid entry is no maker of the run.
+        val makers =
+            c
+                .query(
+                    "SELECT count(*) FROM payroll_run_maker WHERE run_id = '$id' AND user_id = " +
+                        "(SELECT saved_by FROM payroll_monthly_entry WHERE payroll_employee_id = '$left')",
+                ) { it.getInt(1) }
+                .single()
+        assertEquals(0, makers)
     }
 
     private companion object {

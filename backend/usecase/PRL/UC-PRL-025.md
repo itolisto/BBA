@@ -93,5 +93,6 @@
 | TC-PRL-025-08 | A zero-net run | A `CERRADA` zero-net run | Void by its approver; by another person | `422`, `200` | `JRN_VOID_BY_AUTHOR`; then `ANULADA` and its PL reversed | api |
 | TC-PRL-025-09 | A legacy closed run | A run closed before RUN-1 (the owner role writes it as the old close did) | Void | `200` | As TC-PRL-025-01 and -04: the entry reversed, the loans restored | api |
 | TC-PRL-025-10 | The void thaws the month's entries | An approved run holding an entry of a fixed-salary file | Void the run | `200`; the entry `BORRADOR` with no run | A new run's submission freezes it | api |
+| TC-PRL-025-11 | An entry is paid once whatever the runs | A paid-for entry of Q100.00 in an approved run | A second run of the month; void and a new run, twice | `409` `PRL_RUN_EXISTS`; each new run pays 10 000 | The total of the lines of the month's live runs is 10 000 after each step and 0 between a void and the next run; one entry row, `INTEGRADA` at the end | api |
 
 ---
