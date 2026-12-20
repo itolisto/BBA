@@ -590,6 +590,37 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-ASO-044-18 the database keeps the analyst none of the authors when the authors hold a missing value`() {
+        val org = Org()
+
+        // The guard owns `authors` and never writes a missing value into it; with the guard off the array is made to hold one.
+        fun withMissing(quote: String) =
+            arrayOf(
+                "ALTER TABLE association_loan DISABLE TRIGGER association_loan_guard_tg",
+                "UPDATE association_loan SET authors = ARRAY['${org.creator}'::uuid, NULL]::uuid[] WHERE id = '$quote'",
+                "ALTER TABLE association_loan ENABLE TRIGGER association_loan_guard_tg",
+            )
+        val quote = org.quote()
+        val round = UUID.randomUUID().toString()
+        // A missing value is not a way past the bar: the analyst is not shown to be a stranger to the quote.
+        assertTrue(
+            org
+                .refused(
+                    *withMissing(quote),
+                    org.round(round, quote),
+                    org.step(round, "SUBMIT", org.analyst),
+                    org.update(quote, org.review(round), 2),
+                )!!
+                .contains("the analyst is not an author of the quote"),
+        )
+        // Whoever changes the quote joins its authors even then.
+        val edited = org.quote()
+        org.exec(*withMissing(edited))
+        org.exec(org.update(edited, "purpose = 'Otro destino'", 2, by = org.other))
+        assertTrue(org.query("SELECT authors::text AS a FROM association_loan WHERE id = '$edited'").contains(org.other))
+    }
+
+    @Test
     fun `the database keeps the member active at the reception and a name on every change`() {
         val org = Org()
         val lapsed = org.quote()

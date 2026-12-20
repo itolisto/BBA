@@ -189,6 +189,7 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
     // T-ASOC S4 (BR-ASO-017): a credit's round. Its screen comes with the web stage; until then the association's home opens.
     case 'ASOC_CREDIT':
     case 'ASOC_RELEASE':
+    case 'ASOC_LOT_CANCEL':
       return link('/asociacion');
   }
 }

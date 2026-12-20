@@ -78,5 +78,6 @@ none.
 | TC-ASO-042-02 | Filters | Loans of members A and B, products and statuses mixed | `?memberId=A`; `?status=COTIZACION&status=APROBADO`; `?product=BONO14`; the three together | `200` | Only matching loans; repeated values are OR, different parameters AND; `total` follows the filters | api |
 | TC-ASO-042-03 | Sort, ties, invalid values | Two loans of one status | `?sort=status`; `?sort=-amount`; `?sort=name`; `?status=OTRO`; `?memberId=x`; `?foo=1`; `?size=201`; `?page=2&size=2` | `200`; `200`; `400`; `400`; `400`; `400`; `400`; `200` | Ties break by id; `SORT_FIELD_INVALID` with `params.field`; `QUERY_PARAM_INVALID` with `params.param`; `PAGE_SIZE_INVALID`; `hasNext` true on page 1 of 2 | api |
 | TC-ASO-042-04 | Permission, gate and tenant | Two companies; a user without `association_loan.read`; a company without settings | `GET` as each | `403`; `409`; no foreign rows | `AUTH_FORBIDDEN` with `params.permission` `association_loan.read`; `ASO_NOT_ENABLED`; the list holds only the caller's loans | api |
+| TC-ASO-042-05 | The list, its order and filters on screen | Two members with a quote each, one discarded | Open "Solicitudes y cobros"; filter by member, status and product; open a row | Screen | Newest folio first; each filter narrows with the API's count; a row opens the loan (`aso.loans.spec.ts`) | e2e |
 
 ---

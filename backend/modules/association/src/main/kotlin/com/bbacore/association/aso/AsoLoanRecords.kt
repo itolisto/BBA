@@ -193,6 +193,16 @@ internal data class AssociationLoanResponse(
     val signatures: List<ReleaseSignatureResponse>?,
     @field:Schema(description = "Only in UC-ASO-043: the live disbursement; null until one is recorded and after its void")
     val disbursement: LoanDisbursementResponse? = null,
+    @field:Schema(description = "Only in UC-ASO-043, for a loan `VIGENTE` or `PAGADO`: the loan's own counters")
+    val standing: AssociationLoanStandingResponse? = null,
+    @field:Schema(description = "Only in UC-ASO-043, for a loan `VIGENTE` or `PAGADO`; newest first, voided ones marked `ANULADO`")
+    val payments: List<AssociationLoanPaymentRow>? = null,
+    @field:Schema(description = "Only in UC-ASO-043, for a loan `VIGENTE` or `PAGADO`; newest first")
+    val exceptions: List<AssociationExceptionResponse>? = null,
+    @field:Schema(description = "Only in UC-ASO-043: the open lot (`EMITIDO` or `ENVIADO`) that holds the loan; null when none")
+    val openLot: AssociationLotOpenResponse? = null,
+    @field:Schema(allowableValues = ["ORIGINAL", "REVISED"], description = "Only in UC-ASO-043, for a loan `VIGENTE` or `PAGADO`")
+    val planSource: String? = null,
 )
 
 /** UC-ASO-043: the loan's live disbursement and its standing. The member's account number is never in it. */
@@ -419,10 +429,16 @@ internal enum class LoanSeries(
 
     /** From the disbursement (BR-ASO-021): `DS-NNNNNN`, a voided one's number is never reused. */
     DISBURSEMENT("DS", "number", "association_disbursement"),
+
+    /** A payment, manual or a lot's row (BR-ASO-022): `CB-NNNNNN`, a voided one's number is never reused. */
+    PAYMENT("CB", "number", "association_loan_payment"),
+
+    /** An instalment exception (BR-ASO-028): `EX-NNNNNN`. */
+    EXCEPTION("EX", "number", "association_instalment_exception"),
 }
 
 /**
- * The numbers `SC-`, `CT-`, `PG-`, `PR-`, `SD-` and `DS-` `NNNNNN` (BR-ASO-015, BR-ASO-018, BR-ASO-020, BR-ASO-021): one more than the company's highest, no year, under
+ * The numbers `SC-`, `CT-`, `PG-`, `PR-`, `SD-`, `DS-`, `CB-` and `EX-` `NNNNNN` (BR-ASO-015, BR-ASO-018, BR-ASO-020, BR-ASO-021): one more than the company's highest, no year, under
  * the advisory lock `association.loan:<tenant>` that every series shares (BR-NUM-002's exception, conflict #55). Lock order: the
  * caller's row locks first (the member, then the loan), this one after.
  */
@@ -431,11 +447,7 @@ internal class LoanNumbers(
     private val jdbc: JdbcClient,
 ) {
     fun next(series: LoanSeries): String {
-        jdbc
-            .sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
-            .param("key", "association.loan:" + TenantContext.require())
-            .query()
-            .singleRow()
+        lock()
         return jdbc
             .sql(
                 "SELECT '${series.prefix}-' || lpad((coalesce(max(substring(${series.column} FROM 4)::bigint), 0) + 1)::text, 6, '0') " +
@@ -443,6 +455,37 @@ internal class LoanNumbers(
             ).param("tenant", TenantContext.require())
             .query(String::class.java)
             .single()
+    }
+
+    /**
+     * The number of an HR lot of [month] (`YYYY-MM`), `RH-YYYYMM-NNN` (BR-ASO-024): one more than the month's highest, three digits at
+     * least, a cancelled lot's number never reused. The same advisory lock as [next]; the caller's row locks come first.
+     */
+    fun nextLot(month: String): String {
+        lock()
+        return peekLot(month)
+    }
+
+    /** The number [nextLot] would give now, with no lock: step 1 of an issue, which `nextLot` confirms under the lock. */
+    fun peekLot(month: String): String {
+        val prefix = "RH-" + month.replace("-", "") + "-"
+        return jdbc
+            .sql(
+                "SELECT CAST(:prefix AS text) || lpad((coalesce(max(substring(number FROM 11)::bigint), 0) + 1)::text, 3, '0') " +
+                    "FROM association_lot WHERE tenant_id = :tenant AND month = :month",
+            ).param("prefix", prefix)
+            .param("tenant", TenantContext.require())
+            .param("month", month)
+            .query(String::class.java)
+            .single()
+    }
+
+    private fun lock() {
+        jdbc
+            .sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
+            .param("key", "association.loan:" + TenantContext.require())
+            .query()
+            .singleRow()
     }
 }
 

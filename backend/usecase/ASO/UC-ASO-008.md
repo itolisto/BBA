@@ -92,5 +92,6 @@ none.
 | TC-ASO-008-03 | Refused in its states | A member without details, one verified | Verify each; a user without `verify`; an old version | `422`; `409`; `403`; `412` | `ASO_BANK_MISSING`; `ASO_BANK_ALREADY_VERIFIED` | api |
 | TC-ASO-008-04 | The database keeps BR-ASO-004 (`association_member_guard`) | A member with details set by A | As the owner role: verify as A; verify as B; change the number and verify together; `INACTIVO` without a leaving date; a leaving date on an `ACTIVO` member; one bank column alone | Each refused but B's verification | The guard's and the check's messages | api |
 | TC-ASO-008-05 | Verified on screen by another person | A member whose details the operator set | Open it as the operator and as the manager; "Verificar" and confirm | Screen | The operator has no "Verificar"; the manager's page reads `Verificados` and "(usted)" (`aso.members.spec.ts`) | e2e |
+| TC-ASO-008-06 | The database does not take a verifier for another person when nobody set the details | A member whose details carry no `bank_set_by` (the guard switched off to write them) | As the owner role: verify as any person | Refused | The guard's "another person than whoever set them": an unknown setter is never another person (`AssociationApiTest`) | db |
 
 ---

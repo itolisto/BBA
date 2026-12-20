@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
+import { Router } from '@angular/router';
 import type { LoanInstalmentResponse, LoanProductResponse, LoanSimulationRequest, LoanSimulationResponse, RatesResponse } from '@bba/api';
 import { AsoApi } from '@bba/api/aso';
-import { type ApiError, FileDownload, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -21,6 +23,8 @@ import {
   SelectComponent,
   SpinnerComponent,
   TableComponent,
+  ToastService,
+  dialogSize,
   formatDate,
   formatMoney,
   todayInGuatemala
@@ -48,6 +52,7 @@ import {
   seasonOf,
   termRange
 } from './loan-rules';
+import { QuoteDialog, type QuoteDialogData } from './quote-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready' };
 interface Shown {
@@ -107,6 +112,17 @@ const CONTROL_OF: Record<string, string> = { termMonths: 'term', freeRateBps: 'f
         [disabled]="!shown() || running()"
         (clicked)="download()"
       />
+      @if (session.can('association_loan.create')) {
+        <bba-button
+          actions
+          variant="filled"
+          icon="request_quote"
+          data-testid="save-as-request"
+          [label]="'association.simulator.saveRequest' | translate"
+          [disabled]="!shown() || running()"
+          (clicked)="saveAsRequest()"
+        />
+      }
     </bba-print-header>
 
     @switch (load().state) {
@@ -450,6 +466,10 @@ export class SimulatorPage {
   private readonly files = inject(FileDownload);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
+  private readonly dialog = inject(MatDialog);
+  private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
+  protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly products = signal<readonly LoanProductResponse[]>([]);
@@ -742,6 +762,28 @@ export class SimulatorPage {
     } finally {
       this.exporting.set(false);
     }
+  }
+
+  /**
+   * "Guardar como solicitud" (UC-ASO-040): the terms the plan on screen was computed for, with the member and the purpose, become a
+   * quote with its folio; the server computes the plan again from them. The loan's page opens after it.
+   */
+  protected async saveAsRequest(): Promise<void> {
+    const current = this.shown();
+    if (!current) return;
+    const saved = await firstValueFrom(
+      this.dialog
+        .open<QuoteDialog, QuoteDialogData, { id: string }>(QuoteDialog, {
+          ...dialogSize('md'),
+          data: { request: current.request },
+          // The member picker would open its list on focus and cover the actions.
+          autoFocus: 'dialog'
+        })
+        .afterClosed()
+    );
+    if (!saved) return;
+    this.toast.success('association.requests.quote.saved');
+    void this.router.navigate(['/asociacion/solicitudes', saved.id]);
   }
 
   private showFieldErrors(errors: RequestErrors): void {

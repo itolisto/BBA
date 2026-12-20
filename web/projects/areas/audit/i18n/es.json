@@ -475,15 +475,50 @@
         "approve": "Documento de personal aprobado",
         "reject": "Documento de personal rechazado"
       },
+      "association_disbursement": {
+        "create": "Desembolso de préstamo registrado",
+        "void": "Desembolso de préstamo anulado"
+      },
+      "association_exception": {
+        "request": "Excepción de cuota solicitada",
+        "decide": "Excepción de cuota resuelta",
+        "revoke": "Excepción de cuota revocada"
+      },
+      "association_lot": {
+        "issue": "Lote de descuentos emitido",
+        "send": "Lote de descuentos enviado a RR. HH.",
+        "return": "Retorno de RR. HH. cargado",
+        "apply": "Retorno de RR. HH. aplicado: pagos del lote registrados",
+        "cancel_request": "Anulación del lote solicitada",
+        "cancel_approve": "Anulación del lote aprobada",
+        "cancel_reject": "Anulación del lote rechazada"
+      },
       "association_instruction": {
         "create": "Instrucción de descuento del asociado registrada",
         "export": "Archivo de descuentos de la planilla descargado"
+      },
+      "association_loan": {
+        "quote": "Cotización de préstamo guardada",
+        "update": "Cotización de préstamo modificada",
+        "discard": "Cotización de préstamo descartada",
+        "receive": "Solicitud de préstamo recibida y analizada",
+        "approve": "Crédito aprobado",
+        "reject": "Crédito rechazado",
+        "promissory_issue": "Pagaré emitido",
+        "promissory_upload": "Pagaré firmado adjuntado",
+        "sign": "Firma de la liberación del préstamo",
+        "release_reject": "Liberación del préstamo rechazada",
+        "export": "Plan de préstamo descargado"
       },
       "association_member": {
         "create": "Asociado registrado",
         "update": "Asociado modificado",
         "bank_set": "Datos bancarios del asociado registrados",
         "bank_verify": "Datos bancarios del asociado verificados"
+      },
+      "association_payment": {
+        "create": "Pago de préstamo registrado",
+        "void": "Pago de préstamo anulado"
       },
       "association_rate": {
         "create": "Acuerdo de tasa registrado"
@@ -586,7 +621,10 @@
       "payroll_staff_document": "Documento de personal",
       "sale_store_credit": "Plan de crédito de tienda de una factura",
       "store_credit_batch": "Planilla de crédito de tienda",
+      "association_disbursement": "Desembolso de préstamo",
       "association_instruction": "Instrucción de descuento",
+      "association_loan": "Préstamo del asociado",
+      "association_lot": "Lote de descuentos",
       "association_member": "Asociado",
       "association_rate": "Acuerdo de tasa",
       "association_saving": "Ahorro del asociado",

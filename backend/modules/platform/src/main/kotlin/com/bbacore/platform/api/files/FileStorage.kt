@@ -101,6 +101,12 @@ interface FileStorage {
 
         /** A zip the server built (the company export); served as an attachment, like a PDF. */
         const val ZIP = "application/zip"
+
+        /**
+         * A spreadsheet (T-ASOC S5, the lot's return): its first bytes are a zip's local header (`PK\u0003\u0004`), which does not tell an
+         * XLSX from any other zip; the owner's reader (`api.xlsx.XlsxReader`) decides what the bytes are and answers its own code (`NOT_XLSX`).
+         */
+        const val XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     }
 }
 

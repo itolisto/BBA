@@ -6,7 +6,8 @@
       "matrix": "Matriz de autorización",
       "savings": "Ahorro por planilla",
       "movements": "Otros aportes y retiros",
-      "simulator": "Simulador de préstamos"
+      "simulator": "Simulador de préstamos",
+      "loans": "Solicitudes y cobros"
     },
     "members": {
       "list": {
@@ -556,7 +557,309 @@
           "term": "Pago único",
           "meaning": "Se devuelve el capital junto con el interés en la fecha pactada."
         }
+      },
+      "saveRequest": "Guardar como solicitud"
+    },
+    "requests": {
+      "list": {
+        "title": "Solicitudes y cobros",
+        "subtitle": "Solicitudes de préstamo de los asociados, de la cotización al desembolso.",
+        "new": "Nueva solicitud",
+        "member": "Asociado",
+        "status": "Estado",
+        "allStatuses": "Todos los estados",
+        "product": "Producto",
+        "allProducts": "Todos los productos",
+        "loading": "Cargando solicitudes…",
+        "emptyTitle": "Aún no hay solicitudes",
+        "emptyBody": "Una solicitud nace de una simulación: use «Nueva solicitud» y guarde la simulación como solicitud.",
+        "count": "Solicitudes: {{count}}",
+        "countFiltered": "Solicitudes con estos filtros: {{count}}"
+      },
+      "fields": {
+        "folio": "Folio",
+        "member": "Asociado",
+        "product": "Producto",
+        "amount": "Monto",
+        "disbursedOn": "Fecha de desembolso",
+        "status": "Estado",
+        "rate": "Tasa anual",
+        "band": "Tramo",
+        "method": "Método",
+        "policy": "Tasa",
+        "term": "Plazo (meses)",
+        "maturity": "Vencimiento",
+        "dayBase": "Base de días",
+        "fee": "Cuota del plan",
+        "vehicleNote": "Nota del vehículo",
+        "purpose": "Destino del crédito",
+        "rejectionReason": "Motivo",
+        "analysis": "Dictamen",
+        "analysisText": "Análisis",
+        "approvedAt": "Aprobado el"
+      },
+      "status": {
+        "COTIZACION": "Cotización",
+        "EN_APROBACION": "En aprobación",
+        "APROBADO": "Aprobado",
+        "EN_LIBERACION": "En liberación",
+        "AUTORIZADO": "Autorizado",
+        "VIGENTE": "Vigente",
+        "RECHAZADO": "Rechazado",
+        "DESCARTADO": "Descartado"
+      },
+      "dialog": {
+        "cancel": "Cancelar"
+      },
+      "quote": {
+        "title": "Guardar como solicitud",
+        "note": "Se guardan las condiciones simuladas como una cotización con su folio; el plan se calcula de nuevo con ellas.",
+        "member": "Asociado",
+        "save": "Guardar solicitud",
+        "saved": "Solicitud guardada como cotización."
+      },
+      "terms": {
+        "title": "Cambiar condiciones",
+        "note": "Solo una cotización cambia. El asociado y el producto no cambian: para otro producto, descarte la cotización y haga una nueva.",
+        "save": "Guardar cambios",
+        "saved": "Condiciones guardadas.",
+        "overrides": "Las cuotas que se cambiaron a mano se conservan."
+      },
+      "receive": {
+        "title": "Recibir solicitud firmada y registrar dictamen",
+        "note": "Registre la referencia de la solicitud firmada que entregó el asociado y el dictamen del análisis. Un dictamen favorable envía el crédito a aprobación; uno no favorable cierra la solicitud.",
+        "reference": "Referencia de la solicitud firmada",
+        "referenceHint": "Única entre las solicitudes de la asociación.",
+        "result": "Resultado",
+        "text": "Dictamen y referencia del análisis",
+        "textHint": "Capacidad de pago, descuentos vigentes y respaldo de la solicitud.",
+        "save": "Registrar dictamen",
+        "saved": "Dictamen registrado."
+      },
+      "analysis": {
+        "FAVORABLE": "Favorable",
+        "DESFAVORABLE": "No favorable · cerrar"
+      },
+      "issue": {
+        "title": "Emitir pagaré",
+        "note": "El pagaré se numera al emitirse y se emite una sola vez, con las condiciones aprobadas.",
+        "issuePlace": "Lugar de emisión",
+        "paymentPlace": "Lugar de pago",
+        "save": "Emitir pagaré",
+        "saved": "Pagaré emitido. Imprímalo y obtenga la firma del asociado."
+      },
+      "signed": {
+        "title": "Adjuntar pagaré firmado",
+        "note": "El pagaré firmado se adjunta una sola vez. Al adjuntarlo la solicitud pasa a liberación, donde dos personas firman.",
+        "file": "Pagaré firmado",
+        "fileHint": "PDF, JPG o PNG de hasta 8 MB",
+        "signedOn": "Fecha de firma",
+        "reference": "Referencia del contrato firmado",
+        "referenceHint": "Única entre las solicitudes y distinta de la referencia de la solicitud.",
+        "save": "Adjuntar pagaré",
+        "saved": "Pagaré firmado adjuntado: la solicitud pasa a liberación.",
+        "wrongType": "El archivo debe ser un PDF, un JPG o un PNG.",
+        "noFile": "Elija el archivo del pagaré firmado.",
+        "sendFailed": "No se pudo enviar el archivo. Intente de nuevo.",
+        "uploadedAt": "Adjuntado el",
+        "sha256": "Huella SHA-256 del archivo"
+      },
+      "discard": {
+        "title": "¿Descartar la cotización {{folio}}?",
+        "message": "La cotización sale de la cola de trabajo y queda como historial con su folio; ya no se puede cambiar.",
+        "confirm": "Descartar",
+        "done": "Cotización descartada."
+      },
+      "page": {
+        "loading": "Cargando solicitud…",
+        "back": "Solicitudes",
+        "xlsx": "Descargar plan (XLSX)",
+        "conflict": "Otra persona cambió la solicitud mientras usted la editaba. Se cargó lo guardado: revíselo y repita su cambio.",
+        "next": "Siguiente paso",
+        "progress": "Avance de la solicitud",
+        "edit": "Cambiar condiciones",
+        "receive": "Recibir solicitud firmada y registrar dictamen",
+        "discard": "Descartar",
+        "issue": "Emitir pagaré",
+        "fileSigned": "Adjuntar pagaré firmado",
+        "documents": "Documentos",
+        "printRequest": "Imprimir solicitud",
+        "printContract": "Imprimir contrato",
+        "printPromissory": "Imprimir pagaré",
+        "signedLink": "Ver el pagaré firmado",
+        "terms": "Condiciones",
+        "credit": "Dictamen y aprobación",
+        "release": "Liberación",
+        "disbursement": "Desembolso",
+        "disbursementPending": "La orden de desembolso espera su registro en Tesorería.",
+        "plan": "Plan de pagos",
+        "history": "Historial"
+      },
+      "stage": {
+        "COTIZACION": "Cotización guardada. Reciba la solicitud firmada por el asociado y registre el dictamen del análisis; mientras tanto puede cambiar las condiciones o descartarla.",
+        "EN_APROBACION": "El dictamen fue favorable. El crédito espera su decisión en «Autorizaciones de crédito»; las condiciones ya no cambian.",
+        "APROBADO": "Crédito aprobado. Emita el pagaré y adjunte el pagaré firmado por el asociado para pasar a la liberación.",
+        "EN_LIBERACION": "El pagaré firmado está adjunto. Esperan las dos firmas de la liberación, de dos personas y dos puestos distintos, en «Autorizaciones de crédito».",
+        "AUTORIZADO": "Liberación autorizada. La orden de desembolso espera su registro en Tesorería.",
+        "VIGENTE": "Préstamo desembolsado y vigente.",
+        "RECHAZADO": "La solicitud fue rechazada y queda como historial.",
+        "DESCARTADO": "La cotización fue descartada y conserva su folio como historial."
+      },
+      "route": {
+        "pending": {
+          "GERENCIA": "Decide la Gerencia: el monto está dentro de su límite.",
+          "JUNTA": "Decide la Junta: el monto pasa del límite de la Gerencia."
+        },
+        "decided": {
+          "GERENCIA": "Decidió la Gerencia.",
+          "JUNTA": "Decidió la Junta."
+        }
+      },
+      "progress": {
+        "REQUEST": "Solicitud y análisis",
+        "APPROVAL": "Aprobación",
+        "DOCUMENTS": "Documentos y firmas",
+        "DISBURSEMENT": "Desembolso en Caja"
+      },
+      "numbers": {
+        "folio": "Folio",
+        "request": "Solicitud firmada",
+        "contract": "Contrato",
+        "promissory": "Pagaré",
+        "loan": "Préstamo",
+        "order": "Orden de desembolso"
+      },
+      "credit": {
+        "step": {
+          "SUBMIT": "Dictamen enviado a aprobación",
+          "EDIT": "Preparó la solicitud",
+          "VALIDATE": "Revisión",
+          "APPROVE": "Aprobación del crédito",
+          "REJECT": "Rechazo del crédito"
+        }
+      },
+      "release": {
+        "step": {
+          "SUBMIT": "Pagaré firmado adjuntado",
+          "EDIT": "Anotado en la liberación",
+          "VALIDATE": "Primera firma",
+          "APPROVE": "Segunda firma",
+          "REJECT": "Rechazo de la liberación"
+        },
+        "first": "Primera firma",
+        "second": "Segunda firma"
+      },
+      "seat": {
+        "PRESIDENCIA": "Presidencia",
+        "VICEPRESIDENCIA": "Vicepresidencia",
+        "TESORERIA": "Tesorería de la Junta"
+      },
+      "round": {
+        "OPEN": "Esperando las firmas",
+        "APPROVED": "Liberación autorizada",
+        "REJECTED": "Liberación rechazada",
+        "SUPERSEDED": "Reemplazada",
+        "WITHDRAWN": "Retirada"
+      },
+      "disbursement": {
+        "number": "Desembolso",
+        "method": "Método",
+        "reference": "Referencia",
+        "date": "Fecha",
+        "amount": "Monto",
+        "balance": "Saldo",
+        "interestDue": "Interés devengado",
+        "arrears": "Mora",
+        "payments": "Pagos aplicados",
+        "methods": {
+          "CHEQUE": "Cheque",
+          "ACH": "Transferencia ACH",
+          "ELECTRONICO": "Transferencia electrónica"
+        }
+      },
+      "plan": {
+        "STORED": "Plan guardado al aprobar el crédito: no cambia.",
+        "COMPUTED": "Plan calculado con las condiciones de la cotización."
+      },
+      "history": {
+        "at": "Fecha",
+        "event": "Evento",
+        "detail": "Detalle",
+        "flagged": "Con alerta"
+      },
+      "event": {
+        "association_loan": {
+          "quote": "Cotización guardada",
+          "update": "Condiciones cambiadas",
+          "discard": "Cotización descartada",
+          "receive": "Solicitud recibida y analizada",
+          "approve": "Crédito aprobado",
+          "reject": "Crédito rechazado",
+          "promissory_issue": "Pagaré emitido",
+          "promissory_upload": "Pagaré firmado adjuntado",
+          "sign": "Firma de la liberación",
+          "release_reject": "Liberación rechazada",
+          "export": "Plan descargado"
+        },
+        "association_disbursement": {
+          "create": "Desembolso registrado",
+          "void": "Desembolso anulado"
+        }
       }
+    },
+    "documents": {
+      "subtitle": "Se imprime desde el navegador con los datos aprobados.",
+      "print": "Imprimir / PDF",
+      "back": "Volver a la solicitud",
+      "loading": "Cargando documento…",
+      "mismatch": "El documento no concuerda con las condiciones aprobadas de la solicitud: no se imprime. Recargue la página; si persiste, avise a quien administra el sistema.",
+      "notice": {
+        "TEST_MODEL_PENDING_LEGAL_REVIEW": "Modelo de prueba · pendiente de revisión legal"
+      },
+      "SOLICITUD": {
+        "title": "Solicitud de préstamo",
+        "body": "Yo, {{member}} (asociado {{number}}), solicito a la {{association}} un préstamo de {{product}} por {{amount}}, a una tasa nominal anual de {{rate}} y bajo el método {{method}}, con entrega prevista el {{date}}.",
+        "schedule": {
+          "SINGLE": "El préstamo se paga en un solo pago el {{maturity}}.",
+          "INSTALMENTS": "El préstamo se paga en {{count}} cuotas mensuales, según el plan de pagos adjunto."
+        },
+        "purpose": "Destino del crédito: {{purpose}}.",
+        "declaration": "Declaro que los datos de esta solicitud son ciertos y que conozco el plan de pagos adjunto."
+      },
+      "CONTRATO": {
+        "title": "Contrato de préstamo",
+        "first": "Primera. La {{association}} concede a {{member}} (asociado {{number}}) un préstamo de {{product}} por {{amount}}, que se entrega el {{date}}.",
+        "second": "Segunda. El asociado pagará el capital más los intereses a una tasa nominal anual de {{rate}}.",
+        "schedule": {
+          "SINGLE": "El pago es único y se hace el {{maturity}}.",
+          "INSTALMENTS": "El pago es en {{count}} cuotas mensuales, según el método {{method}}."
+        },
+        "third": "Tercera. El plan de pagos adjunto forma parte de este contrato: sus cifras son las aprobadas y no cambian.",
+        "fourth": {
+          "ISSUED": "Cuarta. El préstamo se respalda con el pagaré {{promissory}} a favor de la Asociación.",
+          "PENDING": "Cuarta. El préstamo se respalda con un pagaré a favor de la Asociación, que el asociado firmará."
+        }
+      },
+      "PAGARE": {
+        "title": "Pagaré",
+        "clause": "Yo, {{member}}, prometo pagar incondicionalmente a la orden de la {{association}} el capital de {{amount}} más los intereses pactados a una tasa nominal anual de {{rate}}. El lugar de pago es {{paymentPlace}}.",
+        "place": "Lugar y fecha de emisión: {{issuePlace}} · {{issueDate}}.",
+        "singleTitle": "Un solo pago de {{total}} el {{maturity}}.",
+        "singleBody": "El pago único incluye capital e interés simple por {{days}} días sobre base {{dayBase}}.",
+        "annexTitle": "Calendario de amortización adjunto.",
+        "annexBody": "Cada pago incluye los intereses sobre el saldo de capital y el abono correspondiente. El anexo detalla cada vencimiento.",
+        "stats": {
+          "capital": "Capital",
+          "interest": "Intereses del plan",
+          "total": "Total del plan"
+        }
+      },
+      "signature": "Firma del asociado · {{member}}",
+      "signedDate": "Fecha de firma",
+      "annex": "Plan de pagos",
+      "footer": "Ensayo interno · Pendiente de revisión legal",
+      "hash": "Huella de las condiciones aprobadas (SHA-256)",
+      "documentDate": "Fecha del documento"
     }
   }
 }

@@ -1,5 +1,7 @@
 package com.bbacore.platform.files
 
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.files.DeclaredPart
 import com.bbacore.platform.api.files.FilePolicy
 import com.bbacore.platform.api.files.FileStorage
@@ -8,6 +10,7 @@ import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.TestTenants
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -183,6 +186,67 @@ class FileStorageTest : AbstractApiTest() {
         assertNull(FileSignatures.typeOf("%PDF".toByteArray(Charsets.US_ASCII)))
         assertNull(FileSignatures.typeOf("<html><body>".toByteArray()))
         assertNull(FileSignatures.typeOf(ByteArray(0)))
+    }
+
+    private val zip = byteArrayOf(0x50, 0x4B, 0x03, 0x04) + ByteArray(60)
+
+    private fun putBytes(
+        upload: PreparedUpload,
+        bytes: ByteArray,
+    ) {
+        val target = checkNotNull(upload.parts["photo"])
+        val request =
+            HttpRequest
+                .newBuilder(URI.create(target.url))
+                .apply { target.headers.forEach { (name, value) -> header(name, value) } }
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes))
+                .build()
+        assertEquals(200, http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode())
+    }
+
+    /**
+     * The ZIP signature types a file as an XLSX for every caller (the association's HR return needs it), so a ZIP passes only where the
+     * policy allows XLSX: every other caller's policy (pagaré, supplier documents, invoice supports, photos, suspensions) lists images and
+     * PDFs only, and a ZIP sent under any of those declarations is refused and its object deleted.
+     */
+    @Test
+    fun `a ZIP is an XLSX only where the policy allows it`() {
+        assertEquals(FileStorage.XLSX, FileSignatures.typeOf(zip))
+        for (declared in listOf(FileStorage.JPEG, FileStorage.PNG, FileStorage.WEBP, FileStorage.PDF)) {
+            val tenant = TestTenants.create()
+            val only = FilePolicy(setOf(declared), 1_000)
+            val upload =
+                tenantTransaction.execute(tenant) {
+                    storage.prepare("test-file", OWNER, ASKER, listOf(DeclaredPart("photo", declared, zip.size.toLong(), only)))
+                }
+            putBytes(upload, zip)
+            val key = keyOf(tenant, upload)
+            val refused =
+                runCatching {
+                    tenantTransaction.execute(tenant) { storage.attach(upload.uploadId, "test-file", OWNER, ASKER, mapOf("photo" to only)) }
+                }.exceptionOrNull()
+            assertTrue(refused is ApiException && refused.errorCode == GenericErrorCode.FILE_TYPE_NOT_ALLOWED, "$declared: $refused")
+            assertFalse(stored(key), "the refused object is deleted")
+        }
+        // A declaration of XLSX under a policy that does not list it is refused before any byte is sent.
+        val tenant = TestTenants.create()
+        val refused =
+            runCatching {
+                tenantTransaction.execute(tenant) {
+                    storage.prepare("test-file", OWNER, ASKER, listOf(DeclaredPart("photo", FileStorage.XLSX, 64, policy)))
+                }
+            }.exceptionOrNull()
+        assertTrue(refused is ApiException && refused.errorCode == GenericErrorCode.FILE_TYPE_NOT_ALLOWED, "$refused")
+        // Where the policy allows XLSX, a ZIP attaches.
+        val both = FilePolicy(setOf(FileStorage.XLSX), 1_000)
+        val upload =
+            tenantTransaction.execute(tenant) {
+                storage.prepare("test-file", OWNER, ASKER, listOf(DeclaredPart("photo", FileStorage.XLSX, zip.size.toLong(), both)))
+            }
+        putBytes(upload, zip)
+        val attached =
+            tenantTransaction.execute(tenant) { storage.attach(upload.uploadId, "test-file", OWNER, ASKER, mapOf("photo" to both)) }
+        assertEquals(FileStorage.XLSX, checkNotNull(attached["photo"]).contentType)
     }
 
     @Test

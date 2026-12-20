@@ -93,6 +93,28 @@ internal class AssociationJournal(
         flag: Boolean = false,
         severity: AuditSeverity = AuditSeverity.INFO,
     ) {
+        log(actor, event, subjectType, subjectId, detail, flag)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(actor),
+                action = event,
+                entityType = subjectType.lowercase(),
+                entityId = subjectId,
+                after = detail,
+                severity = severity,
+            ),
+        )
+    }
+
+    /** A row of the log with no audit event of its own: what one audited change did to each of the loans it touched (UC-ASO-066). */
+    fun log(
+        actor: UUID,
+        event: String,
+        subjectType: String,
+        subjectId: UUID?,
+        detail: Map<String, Any?>,
+        flag: Boolean = false,
+    ) {
         jdbc
             .sql(
                 "INSERT INTO association_log (tenant_id, at, actor, event, subject_type, subject_id, detail, flag) " +
@@ -106,16 +128,6 @@ internal class AssociationJournal(
             .param("detail", Json.write(detail))
             .param("flag", flag)
             .update()
-        audit.write(
-            AuditEvent(
-                actor = AuditActor.User(actor),
-                action = event,
-                entityType = subjectType.lowercase(),
-                entityId = subjectId,
-                after = detail,
-                severity = severity,
-            ),
-        )
     }
 }
 

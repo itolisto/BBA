@@ -676,7 +676,9 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
         val paid =
             arrayOf(
                 "ALTER TABLE association_loan DISABLE TRIGGER association_loan_guard_tg",
+                "ALTER TABLE association_loan DISABLE TRIGGER association_loan_standing_check_tg",
                 "UPDATE association_loan SET payments_applied = 1 WHERE id = '$loan'",
+                "ALTER TABLE association_loan ENABLE TRIGGER association_loan_standing_check_tg",
                 "ALTER TABLE association_loan ENABLE TRIGGER association_loan_guard_tg",
             )
         org.bad(
@@ -835,8 +837,8 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
             assertTrue(privilege("association_loan", column, "UPDATE"), "UPDATE $column")
             assertFalse(privilege("association_loan", column, "INSERT"), "INSERT $column")
         }
-        // The payments' counter is S5's: no privilege on it yet.
-        assertFalse(privilege("association_loan", "payments_applied", "UPDATE"))
+        // The payments' counter is S5's (`V20261219061000__aso_collections` grants its update); the quote never writes it.
+        assertTrue(privilege("association_loan", "payments_applied", "UPDATE"))
         assertFalse(privilege("association_loan", "payments_applied", "INSERT"))
         val tables =
             TestTenants

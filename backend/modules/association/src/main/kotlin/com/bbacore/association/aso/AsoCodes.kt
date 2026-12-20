@@ -140,6 +140,66 @@ internal enum class AsoErrorCode(
 
     /** BR-ASO-021: a payment is applied to the loan, so its disbursement is not voided. UC-ASO-054. */
     ASO_DISBURSEMENT_HAS_PAYMENTS(409),
+
+    /** BR-ASO-028, BR-APR-002, BR-APR-007: whoever requested an exception neither decides nor revokes it, the administrator included; `params.action` `DECIDE` or `REVOKE`. UC-ASO-072, UC-ASO-077. */
+    ASO_EXCEPTION_DECIDER_NOT_INDEPENDENT(422),
+
+    /** BR-ASO-022, BR-ASO-028: the loan's next instalment has an exception `PENDIENTE` or `AUTORIZADA`; `params.exceptionId`, `params.number`, `params.status`. UC-ASO-069, UC-ASO-071. */
+    ASO_EXCEPTION_OPEN(409),
+
+    /** BR-ASO-028: another exception of the company holds the reference (case, accents and repeated spaces ignored); `params.number`. UC-ASO-071. */
+    ASO_EXCEPTION_REFERENCE_DUPLICATE(409),
+
+    /** BR-ASO-028: the exception's status does not allow the action; `params.status`, `params.action` `DECIDE` or `REVOKE`. UC-ASO-072, UC-ASO-077. */
+    ASO_EXCEPTION_STATUS_INVALID(409),
+
+    /** BR-ASO-022, BR-ASO-023: an extra capital payment of the whole balance while interest is due; `params.interestDue` (cents). UC-ASO-069. */
+    ASO_INTEREST_DUE_FIRST(422),
+
+    /** BR-ASO-022, BR-ASO-024, BR-ASO-028: an open lot (`EMITIDO` or `ENVIADO`) holds the loan; `params.lotId`, `params.number`. UC-ASO-054, 069, 070, 071, 072, 077. */
+    ASO_LOAN_IN_OPEN_LOT(409),
+
+    /** BR-ASO-025, BR-ASO-026: the file's SHA-256 is another lot's applied return; `params.lot`. UC-ASO-065, UC-ASO-066. */
+    ASO_LOT_FILE_ALREADY_APPLIED(409),
+
+    /** BR-ASO-024, BR-ASO-026: the loans are not the ones previewed, or not as the lot froze them; `params.count`, `params.loanIds`. UC-ASO-061, UC-ASO-066. */
+    ASO_LOT_LOANS_CHANGED(409),
+
+    /** BR-ASO-024, BR-ASO-025: the lot's sending is not recorded; `params.status`. UC-ASO-065, 066, 074. */
+    ASO_LOT_NOT_SENT(409),
+
+    /** BR-ASO-024: the month has a lot `EMITIDO` or `ENVIADO`; `params.lotId`, `params.number`, `params.status`. UC-ASO-061. */
+    ASO_LOT_OPEN_FOR_MONTH(409),
+
+    /** BR-ASO-024, BR-ASO-028: an exception due in the month is still `PENDIENTE`; `params.count`, `params.exceptionIds`. UC-ASO-061. */
+    ASO_LOT_PENDING_EXCEPTIONS(409),
+
+    /** BR-ASO-025: HR's return has errors or cannot be read; `params.returnId`, `params.cells`, `params.count`. UC-ASO-065, UC-ASO-066. */
+    ASO_LOT_RETURN_INVALID(422),
+
+    /** BR-ASO-024..027: the lot's status does not allow the action; `params.status`, `params.action`, `params.reason`. UC-ASO-064..068, 074, 076. */
+    ASO_LOT_STATUS_INVALID(409),
+
+    /** BR-ASO-025, BR-ASO-026: the rows' deducted amounts do not add up to the payroll entry's total; `params.expected`, `params.actual` (cents). UC-ASO-065, UC-ASO-066. */
+    ASO_LOT_TOTAL_MISMATCH(422),
+
+    /** BR-ASO-022, BR-ASO-025: the payment's date is before the loan's last movement; `params.lastOn`, `params.paidOn`. UC-ASO-065, 066, 069. */
+    ASO_PAYMENT_DATE_BACKWARDS(422),
+
+    /** BR-ASO-022: an instalment payment below the planned amount gives no reason; `params.planned` (cents). UC-ASO-069. */
+    ASO_PAYMENT_DIFFERENCE_REASON(422),
+
+    /** BR-ASO-022: the kind does not apply (no instalment left to take, no arrears); `params.kind`, `params.reason` `NO_INSTALMENT` or `NO_ARREARS`. UC-ASO-069. */
+    ASO_PAYMENT_KIND_INVALID(422),
+
+    /** BR-ASO-022: the payment is over the planned instalment, the arrears or the balance; `params.max` (cents). UC-ASO-069. */
+    ASO_PAYMENT_OVER_PLANNED(422),
+
+    /** BR-ASO-022, BR-ASO-025: the reference is a live payment's of the loan or its disbursement's; `params.number`. UC-ASO-065, 066, 069. */
+    ASO_PAYMENT_REFERENCE_DUPLICATE(409),
+
+    /** BR-ASO-022, BR-ASO-023: the payment is not voided; `params.reason` `ALREADY_VOIDED`, `FROM_LOT`, `POSTED`, `NOT_LAST` or `LOAN_PAID`. UC-ASO-070. */
+    ASO_PAYMENT_VOID_REFUSED(409),
     ;
 
     override val code: String get() = name
@@ -154,14 +214,23 @@ internal enum class AsoPermission(
     DISBURSEMENT_CREATE(AsoPermissions.DISBURSEMENT_CREATE),
     DISBURSEMENT_READ(AsoPermissions.DISBURSEMENT_READ),
     DISBURSEMENT_VOID(AsoPermissions.DISBURSEMENT_VOID),
+    EXCEPTION_APPROVE(AsoPermissions.EXCEPTION_APPROVE),
+    EXCEPTION_APPROVE_UNLIMITED(AsoPermissions.EXCEPTION_APPROVE_UNLIMITED),
+    EXCEPTION_CREATE(AsoPermissions.EXCEPTION_CREATE),
     LOAN_ANALYZE(AsoPermissions.LOAN_ANALYZE),
     LOAN_CREATE(AsoPermissions.LOAN_CREATE),
     LOAN_READ(AsoPermissions.LOAN_READ),
+    LOT_APPROVE(AsoPermissions.LOT_APPROVE),
+    LOT_CANCEL(AsoPermissions.LOT_CANCEL),
+    LOT_CREATE(AsoPermissions.LOT_CREATE),
+    LOT_READ(AsoPermissions.LOT_READ),
     MEMBER_BANK_READ(AsoPermissions.MEMBER_BANK_READ),
     MEMBER_CREATE(AsoPermissions.MEMBER_CREATE),
     MEMBER_READ(AsoPermissions.MEMBER_READ),
     MEMBER_UPDATE(AsoPermissions.MEMBER_UPDATE),
     MEMBER_VERIFY(AsoPermissions.MEMBER_VERIFY),
+    PAYMENT_CREATE(AsoPermissions.PAYMENT_CREATE),
+    PAYMENT_VOID(AsoPermissions.PAYMENT_VOID),
     POLICY_UPDATE(AsoPermissions.POLICY_UPDATE),
     RELEASE_SIGN_PRESIDENCY(AsoPermissions.RELEASE_SIGN_PRESIDENCY),
     RELEASE_SIGN_TREASURY(AsoPermissions.RELEASE_SIGN_TREASURY),
@@ -177,14 +246,23 @@ internal object AsoPermissions {
     const val DISBURSEMENT_CREATE = "association_disbursement.create"
     const val DISBURSEMENT_READ = "association_disbursement.read"
     const val DISBURSEMENT_VOID = "association_disbursement.void"
+    const val EXCEPTION_APPROVE = "association_exception.approve"
+    const val EXCEPTION_APPROVE_UNLIMITED = "association_exception.approve_unlimited"
+    const val EXCEPTION_CREATE = "association_exception.create"
     const val LOAN_ANALYZE = "association_loan.analyze"
     const val LOAN_CREATE = "association_loan.create"
     const val LOAN_READ = "association_loan.read"
+    const val LOT_APPROVE = "association_lot.approve"
+    const val LOT_CANCEL = "association_lot.cancel"
+    const val LOT_CREATE = "association_lot.create"
+    const val LOT_READ = "association_lot.read"
     const val MEMBER_BANK_READ = "association_member.bank_read"
     const val MEMBER_CREATE = "association_member.create"
     const val MEMBER_READ = "association_member.read"
     const val MEMBER_UPDATE = "association_member.update"
     const val MEMBER_VERIFY = "association_member.verify"
+    const val PAYMENT_CREATE = "association_payment.create"
+    const val PAYMENT_VOID = "association_payment.void"
     const val POLICY_UPDATE = "association_policy.update"
     const val RELEASE_SIGN_PRESIDENCY = "association_release.sign_presidency"
     const val RELEASE_SIGN_TREASURY = "association_release.sign_treasury"
