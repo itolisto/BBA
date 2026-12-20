@@ -85,77 +85,79 @@ export interface FileChangeDialogData {
         [selected]="[scope()]"
         (selectedChange)="pick($event)"
       />
-      <div class="form-stack fields">
-        @for (spec of specs(); track spec.name) {
-          @switch (spec.kind) {
-            @case ('date') {
-              <bba-date-input
-                [attr.data-testid]="'fc-' + spec.name"
-                [name]="spec.name"
-                [label]="'payroll.fileChange.fields.' + spec.name | translate"
-                [control]="$any(controls[spec.name])"
-              />
-            }
-            @case ('enum') {
-              <bba-select
-                [attr.data-testid]="'fc-' + spec.name"
-                [label]="'payroll.fileChange.fields.' + spec.name | translate"
-                [control]="$any(controls[spec.name])"
-                [options]="options[spec.name]"
-                [emptyLabel]="spec.required ? null : ('payroll.fileChange.none' | translate)"
-              />
-            }
-            @case ('flag') {
-              <bba-select
-                [attr.data-testid]="'fc-' + spec.name"
-                [label]="'payroll.fileChange.fields.' + spec.name | translate"
-                [control]="$any(controls[spec.name])"
-                [options]="options[spec.name]"
-              />
-            }
-            @case ('weekday') {
-              <bba-select
-                [attr.data-testid]="'fc-' + spec.name"
-                [label]="'payroll.fileChange.fields.' + spec.name | translate"
-                [control]="$any(controls[spec.name])"
-                [options]="options[spec.name]"
-                [emptyLabel]="'payroll.dialog.noRest' | translate"
-              />
-            }
-            @case ('dimension') {
-              <bba-combobox
-                [attr.data-testid]="'fc-' + spec.name"
-                [label]="'payroll.fileChange.fields.' + spec.name | translate"
-                [control]="$any(controls[spec.name])"
-                [options]="dimensions()[spec.dimension!]"
-              />
-            }
-            @default {
-              <bba-field
-                [attr.data-testid]="'fc-' + spec.name"
-                [name]="spec.name"
-                [label]="'payroll.fileChange.fields.' + spec.name | translate"
-                [control]="$any(controls[spec.name])"
-                [maxLength]="spec.max ?? null"
-                [inputMode]="spec.kind === 'digits' ? 'numeric' : null"
-                [hint]="hint(spec)"
-              />
+      @if (ready()) {
+        <div class="form-stack fields">
+          @for (spec of specs(); track spec.name) {
+            @switch (spec.kind) {
+              @case ('date') {
+                <bba-date-input
+                  [attr.data-testid]="'fc-' + spec.name"
+                  [name]="spec.name"
+                  [label]="'payroll.fileChange.fields.' + spec.name | translate"
+                  [control]="$any(controls[spec.name])"
+                />
+              }
+              @case ('enum') {
+                <bba-select
+                  [attr.data-testid]="'fc-' + spec.name"
+                  [label]="'payroll.fileChange.fields.' + spec.name | translate"
+                  [control]="$any(controls[spec.name])"
+                  [options]="options[spec.name]"
+                  [emptyLabel]="spec.required ? null : ('payroll.fileChange.none' | translate)"
+                />
+              }
+              @case ('flag') {
+                <bba-select
+                  [attr.data-testid]="'fc-' + spec.name"
+                  [label]="'payroll.fileChange.fields.' + spec.name | translate"
+                  [control]="$any(controls[spec.name])"
+                  [options]="options[spec.name]"
+                />
+              }
+              @case ('weekday') {
+                <bba-select
+                  [attr.data-testid]="'fc-' + spec.name"
+                  [label]="'payroll.fileChange.fields.' + spec.name | translate"
+                  [control]="$any(controls[spec.name])"
+                  [options]="options[spec.name]"
+                  [emptyLabel]="'payroll.dialog.noRest' | translate"
+                />
+              }
+              @case ('dimension') {
+                <bba-combobox
+                  [attr.data-testid]="'fc-' + spec.name"
+                  [label]="'payroll.fileChange.fields.' + spec.name | translate"
+                  [control]="$any(controls[spec.name])"
+                  [options]="dimensions()[spec.dimension!]"
+                />
+              }
+              @default {
+                <bba-field
+                  [attr.data-testid]="'fc-' + spec.name"
+                  [name]="spec.name"
+                  [label]="'payroll.fileChange.fields.' + spec.name | translate"
+                  [control]="$any(controls[spec.name])"
+                  [maxLength]="spec.max ?? null"
+                  [inputMode]="spec.kind === 'digits' ? 'numeric' : null"
+                  [hint]="hint(spec)"
+                />
+              }
             }
           }
-        }
-        @if (unreadable().length > 0) {
-          <bba-banner tone="info" data-testid="fc-unreadable">{{ 'payroll.fileChange.unreadable' | translate }}</bba-banner>
-        }
-        <bba-field
-          name="support"
-          data-testid="fc-support"
-          [multiline]="true"
-          [label]="'payroll.fileChange.support' | translate"
-          [hint]="(supportNeeded() ? 'payroll.fileChange.supportHint' : 'payroll.fileChange.supportOptional') | translate"
-          [control]="support"
-          [maxLength]="160"
-        />
-      </div>
+          @if (unreadable().length > 0) {
+            <bba-banner tone="info" data-testid="fc-unreadable">{{ 'payroll.fileChange.unreadable' | translate }}</bba-banner>
+          }
+          <bba-field
+            name="support"
+            data-testid="fc-support"
+            [multiline]="true"
+            [label]="'payroll.fileChange.support' | translate"
+            [hint]="(supportNeeded() ? 'payroll.fileChange.supportHint' : 'payroll.fileChange.supportOptional') | translate"
+            [control]="support"
+            [maxLength]="160"
+          />
+        </div>
+      }
       @if (failure(); as failure) {
         <div class="form-error" role="alert" data-testid="fc-error">
           <mat-icon aria-hidden="true">error</mat-icon>
