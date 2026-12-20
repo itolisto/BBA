@@ -8,7 +8,7 @@ export interface LabourFileJson {
   id: string;
   employee: { id: string; code: string; name: string; status: string };
   employeeCode: string;
-  status: 'ACTIVO' | 'BAJA';
+  status: 'ACTIVO' | 'BAJA' | 'ALTA_REGISTRADA' | 'ALTA_RETIRADA';
   paymentMethod: 'TRANSFERENCIA' | 'CHEQUE';
   salaryInForce: number | null;
   hireDate?: string;
@@ -96,8 +96,8 @@ export async function labourFile(page: Page, id: string): Promise<LabourFileJson
 }
 
 /**
- * Puts the first company back as a spec found it: a file the spec opened is terminated (files are never deleted, BR-PRL-019) and
- * the employee partner it registered deactivated by the finance manager (`employee.block`; employees are never deleted either).
+ * Puts the first company back as a spec found it: what a spec left pending on a file it opened is closed (files are never deleted,
+ * BR-PRL-019; since V338 HR-1 none is ended here) and the employee partner it registered deactivated by the finance manager (`employee.block`; employees are never deleted either).
  */
 export async function retire(browser: Browser, hr: Page, fileId: string | null, employeeId: string | null): Promise<void> {
   if (!fileId && !employeeId) return;
@@ -106,14 +106,9 @@ export async function retire(browser: Browser, hr: Page, fileId: string | null, 
     if (fileId) {
       // T-PRL P3: a change or a document left pending is rejected by the finance manager, who holds `payroll_change.approve`.
       await resolvePending(finance, fileId);
-      const file = await labourFile(hr, fileId);
-      if (file.status === 'ACTIVO')
-        await hr.request.post(`/api/v1/payroll/employees/${fileId}/termination`, {
-          headers: await headers(hr, { 'If-Match': `"${file.version}"` }),
-          // A file hired before the other specs' employees (2026-06-01) leaves in February, before every month a spec runs a payroll
-          // for (March to November); the others leave on 1 December.
-          data: { terminationDate: (file.hireDate ?? '9999') < '2026-06-01' ? '2026-02-01' : '2026-12-01', reason: 'Prueba e2e' }
-        });
+      // V338 HR-1: UC-PRL-009 is retired, so a file can no longer be ended here (a Baja is a movement a run's approval authorises).
+      // The file stays active; it is the employee partner that is deactivated below. A spec that needs the file
+      // out of the later payrolls records and authorises a Baja through `payroll.movements` (HR-1 stage 5: none does yet).
     }
     if (!employeeId) return;
     const employee = (await (await finance.request.get(`/api/v1/employees/${employeeId}`)).json()) as { version: number; status: string };

@@ -19,6 +19,8 @@
 
 **Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web); a released case joins any open lot of its run, each held employee is paid once (TC-PRL-078-09).
 
+**Implementation Status (V338 HR-1 stage 3):** Built 2026-12-19: the release now acts on the held person's registered movement of the fortnight (`PersonnelMovements.withdrawForCase` for `RETIRAR_ALTA` on an Alta and `RETIRAR_BAJA` on a Baja: the movement `RETIRADA` with the case's note, an Alta's file `ALTA_RETIRADA`; `authoriseForCase` for `CONFIRMAR`: the movement `AUTORIZADA` with the run, the Baja's file `BAJA`). An outcome whose movement does not exist or is of the other kind is refused when answered (`PRL_CASE_OUTCOME_INVALID`, `reason` `NO_MOVEMENT`, UC-PRL-077). TC-PRL-022-56 and -59 in `PayrollRunApiTest`.
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |

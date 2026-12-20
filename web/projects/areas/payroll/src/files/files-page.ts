@@ -277,8 +277,9 @@ export class FilesPage implements OnInit {
       .subscribe((value) => this.navigate({ frecuencia: value, pagina: null }));
   }
 
-  protected tone(status: FileStatus) {
-    return FILE_STATUS_TONE[status];
+  /** A file's status tag; an unknown status is neutral. */
+  protected tone(status: string) {
+    return FILE_STATUS_TONE[status as FileStatus] ?? 'neutral';
   }
 
   protected date(iso: string): string {

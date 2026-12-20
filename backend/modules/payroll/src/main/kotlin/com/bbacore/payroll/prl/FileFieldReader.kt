@@ -14,7 +14,8 @@ internal object FileFieldReader {
      * The fields of [body] read by [fields], named with [prefix] in an error. On a create ([create]) every field is read: a required
      * one missing is `REQUIRED` (but the [DEFAULTED] fields: `frequency`, which defaults to the company's, `paymentMethod`, a transfer
      * by default, and V338's contract permissions and ISR method), an optional one absent is null. On a patch only the fields sent;
-     * `null` clears an optional one and is `REQUIRED` on a required one.
+     * `null` clears an optional one and is `REQUIRED` on a required one. The [exclude]d fields are not read (an Alta's `employeeCode`,
+     * which the system gives).
      */
     fun read(
         body: JsonNode,
@@ -22,9 +23,11 @@ internal object FileFieldReader {
         extra: MutableList<FieldError>,
         create: Boolean,
         prefix: String = "",
+        exclude: Set<FileField> = emptySet(),
     ): FileValues {
         val values = mutableMapOf<FileField, Any?>()
         for (field in FileField.entries) {
+            if (field in exclude) continue
             val node = body.get(field.json)
             if (node == null || (create && node.isNull)) {
                 if (create) {

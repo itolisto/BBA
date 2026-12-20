@@ -306,6 +306,15 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Payroll run | `PAGADA` | success | Pagada (UC-PRL-026) |
 | Payroll run | `ANULADA` | danger | Anulada (UC-PRL-025) |
 | Payroll run | `DESCARTADA` | neutral | Descartada (UC-PRL-024) |
+| Personnel movement (V338 HR-1, `MOVEMENT_TONE`) | `BORRADOR` (typed values, no effect) | neutral | Borrador (UC-PRL-100, UC-PRL-101, UC-PRL-103) |
+| Personnel movement | `REGISTRADA` (in the fortnight's run, waits for its approval) | warning | Registrada (UC-PRL-100) |
+| Personnel movement | `AUTORIZADA` (Gerencia approved the run) | success | Autorizada (UC-PRL-022) |
+| Personnel movement | `RETIRADA` (withdrawn with a reason) | danger | Retirada (UC-PRL-105) |
+| Personnel movement | `DESCARTADA` (a discarded draft) | neutral | Descartada (UC-PRL-105) |
+| Labour file (V338 HR-1, `FILE_STATUS_TONE`) | `ACTIVO` | success | Activo (UC-PRL-004) |
+| Labour file | `BAJA` | neutral | Baja (UC-PRL-004) |
+| Labour file | `ALTA_REGISTRADA` (an Alta waiting for the run's approval) | warning | Alta registrada (UC-PRL-100) |
+| Labour file | `ALTA_RETIRADA` | neutral | Alta retirada (UC-PRL-105) |
 | Benefit opening balance (T-PRL P4, `OPENING_TONE`) | `PENDIENTE` (recorded, waits for another person's approval, BR-PRL-048) | warning | Pendiente (UC-PRL-061, UC-PRL-073) |
 | Benefit opening balance | `APROBADO` (the account opens with it) | success | Aprobado (UC-PRL-062) |
 | Benefit opening balance | `RECHAZADO` (terminal, its reason kept) | danger | Rechazado (UC-PRL-063) |

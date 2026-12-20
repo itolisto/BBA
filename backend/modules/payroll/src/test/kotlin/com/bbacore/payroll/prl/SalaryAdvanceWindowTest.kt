@@ -85,14 +85,7 @@ class SalaryAdvanceWindowTest : AbstractApiTest() {
             partner: UUID,
             date: String,
         ) {
-            val file = files.getValue(partner)
-            val version = hr.get("/api/v1/payroll/employees/$file").read<Int>("$.version")
-            hr
-                .post(
-                    "/api/v1/payroll/employees/$file/termination",
-                    """{"terminationDate":"$date","reason":"Renuncia"}""",
-                    mapOf("If-Match" to "\"$version\""),
-                ).andExpect(status().isOk)
+            TerminationFixtures.terminate(tenant, files.getValue(partner), date)
         }
 
         /** A period of [kind] in [month] (`YYYY-MM`) and one run on it, written as the owner: no guard of the run flow is exercised. */

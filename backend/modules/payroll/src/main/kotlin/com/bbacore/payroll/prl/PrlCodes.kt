@@ -69,6 +69,12 @@ internal enum class PrlErrorCode(
     /** BR-PRL-035 (slice 20g): a live payment of a month's IGSS or IRTRA covers the run; its approval and void wait for that payment's void. */
     PRL_RUN_CONTRIBUTIONS_PAID(409),
 
+    /**
+     * BR-PRL-071 (V338 HR-1 stopgap, retired by HR-2's "Control de personal"): a movement of the run's fortnight was recorded, corrected or
+     * withdrawn after the run was last computed, so the run is recomputed before it is submitted or approved; `params.movements` (their numbers).
+     */
+    PRL_RUN_MOVEMENTS_CHANGED(409),
+
     /** BR-PRL-032 (slice 20d): the run is paid; its payment is voided first. */
     PRL_RUN_PAID(409),
 
@@ -211,6 +217,24 @@ internal enum class PrlErrorCode(
      * `MONTHS_INVALID`, `BASE_MISSING`), and `params.concept` (`AGUINALDO`, `BONO14`) with `APPLIED_EXCEEDS_EARNED`.
      */
     PRL_SETTLEMENT_INVALID(422),
+
+    /** BR-PRL-071 (V338 HR-1): no open fortnight takes the movement; `params.reason` (`NO_PERIOD`, `RUN_PAST_DRAFT`). */
+    PRL_MOVEMENT_PERIOD_CLOSED(409),
+
+    /** BR-PRL-071, BR-PRL-074 (V338 HR-1): the movement's date is outside the open fortnight, or before the hire; `params.min`, `params.max`. */
+    PRL_MOVEMENT_DATE_INVALID(422),
+
+    /** BR-PRL-071 (V338 HR-1): the employee already has a live movement (a draft or a registered one); `params.movement` (its id). */
+    PRL_MOVEMENT_PENDING(409),
+
+    /** BR-PRL-071 (V338 HR-1): the movement is not in the status the action needs; `params.status`. */
+    PRL_MOVEMENT_STATUS_INVALID(409),
+
+    /** BR-PRL-072 (V338 HR-1): another file (terminated ones and pending hires included) has the CUI or the IGSS affiliation; `params.field` (`cui`, `igssNumber`). */
+    PRL_HIRE_IDENTITY_TAKEN(409),
+
+    /** BR-PRL-072 (V338 HR-1): the employer IGSS number the Alta carries is not the company's, or not the one the pending Altas propose; `params.expected`. */
+    PRL_EMPLOYER_IGSS_MISMATCH(422),
     ;
 
     override val code: String get() = name

@@ -1312,13 +1312,7 @@ class PayrollContributionApiTest : AbstractApiTest() {
         approvedRun()
         val second = TestDimensions.branch(tenant, TestDimensions.region(tenant, "02"), "0201")
         val files = listOf("B-1", "B-2", "B-3").map { file(it, admin = true, branchId = second) }
-        val version = hr.get("/api/v1/payroll/employees/${files[2]}").read<Int>("$.version")
-        hr
-            .post(
-                "/api/v1/payroll/employees/${files[2]}/termination",
-                """{"terminationDate":"2026-10-31","reason":"Renuncia"}""",
-                mapOf("If-Match" to "\"$version\""),
-            ).andExpect(status().isOk)
+        TerminationFixtures.terminate(tenant, files[2], "2026-10-31")
         val guard = query("SELECT id::text FROM payroll_employee WHERE employee_code = 'G-1'") { it.getString(1) }.single()
         return Triple(files, second, guard)
     }

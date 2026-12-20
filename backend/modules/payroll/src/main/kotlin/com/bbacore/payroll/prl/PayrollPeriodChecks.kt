@@ -40,7 +40,7 @@ internal class PayrollPeriodChecks(
                     "SELECT count(*) FROM payroll_period p WHERE p.tenant_id = :tenant AND p.period_month = :month " +
                         "AND EXISTS (SELECT 1 FROM unnest(CASE p.kind WHEN 'MES' THEN ARRAY['MENSUAL', 'MENSUAL_ANTICIPO'] " +
                         "ELSE ARRAY['QUINCENAL'] END) AS fr(frequency) WHERE EXISTS (SELECT 1 FROM payroll_employee f " +
-                        "WHERE f.tenant_id = p.tenant_id AND f.frequency = fr.frequency " +
+                        "WHERE f.tenant_id = p.tenant_id AND f.frequency = fr.frequency AND f.status <> 'ALTA_RETIRADA' " +
                         "AND f.hire_date <= p.end_date AND (f.termination_date IS NULL OR f.termination_date >= p.start_date)) " +
                         "AND (p.novelty_status <> 'VALIDADO' OR NOT EXISTS (SELECT 1 FROM payroll_run r WHERE r.tenant_id = p.tenant_id " +
                         "AND r.period_id = p.id AND r.kind = 'ORDINARIA' AND r.frequency = fr.frequency " +

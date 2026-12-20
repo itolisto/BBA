@@ -15,6 +15,8 @@
 
 **Rules:** BR-PRL-022, BR-PRL-008
 
+**Implementation Status (V338 HR-1 stage 3):** Revised 2026-12-19: attendance rows are accepted for an `ALTA_REGISTRADA` guard from its hire date; a withdrawn Alta's file (`ALTA_RETIRADA`) is `UNKNOWN_EMPLOYEE` (`AttendanceService.FileRow.takesAttendance`). TC-PRL-011-05 in `PayrollRunApiTest`.
+
 **Prototype:** "Validar integración" over three simulated apps (`btAttendancePanel` L12671): not ported (d-06 a).
 
 #### Main Success Scenario (Basic Flow)
@@ -86,5 +88,6 @@
 | TC-PRL-011-02 | Every row issue at once | As above; a second import | Rows: an unknown code, an unknown post, a `TURNO` at another post, 2026-11-20, 25 000 hours, a duplicate of an imported row | `422 PRL_ATTENDANCE_ROW_INVALID` | Six issues by row; nothing written | api |
 | TC-PRL-011-03 | A relief anywhere, a frozen period | A guard assigned elsewhere; a `VALIDADO` period | A `RELEVO` at another post; any row | `201`, `409` | The relief taken; `PRL_PERIOD_STATUS_INVALID` | api |
 | TC-PRL-011-04 | Imported on screen | Human resources; a guard of the spec's own on the hotel's first post; its own `Q1` of 2026-10 | "Importar asistencia", a CSV file of three rows | The marks in the matrix, the totals | | e2e |
+| TC-PRL-011-05 | A registered hire's attendance is taken, a withdrawn one's is not | The same Alta in an open period | An attendance row of the hire before and after the withdrawal | Taken; `UNKNOWN_EMPLOYEE` | | api |
 
 ---

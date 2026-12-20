@@ -83,9 +83,15 @@ internal class AttendanceService(
         val hireDate: LocalDate,
         val terminationDate: LocalDate?,
     ) {
-        /** BR-PRL-022 as built: a guard's file, hired on or before [date] and active, or ended on or after [date]. */
+        /**
+         * BR-PRL-022 as built: a guard's file, hired on or before [date] and active (a registered hire's too, V338 HR-1; a withdrawn
+         * Alta's never), or ended on or after [date].
+         */
         fun takesAttendance(date: LocalDate): Boolean =
-            scheme == PayScheme.TURNOS.name && !date.isBefore(hireDate) && (terminationDate == null || !date.isAfter(terminationDate))
+            scheme == PayScheme.TURNOS.name &&
+                status != "ALTA_RETIRADA" &&
+                !date.isBefore(hireDate) &&
+                (terminationDate == null || !date.isAfter(terminationDate))
     }
 
     private class Assignment(

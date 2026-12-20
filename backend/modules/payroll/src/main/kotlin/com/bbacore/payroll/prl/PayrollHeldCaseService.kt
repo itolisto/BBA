@@ -13,7 +13,9 @@ import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
 import com.bbacore.partners.api.Employees
+import com.bbacore.payroll.prl.hr.MovementViews
 import com.bbacore.payroll.prl.hr.PersonnelMovements
+import com.bbacore.payroll.prl.hr.RegisteredMovement
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -385,11 +387,14 @@ internal class PayrollHeldCaseService(
         // (2) the engine's APPROVE closes the round.
         approvals.approve(checkNotNull(case.roundId), session.userId)
         // (3) the outcome's effect: the movement of the fortnight, or the previous salary.
-        val movement = movements.registered(run.periodId, run.frequency).firstOrNull { it.payrollEmployeeId == case.fileId }
+        val movement = movementOf(run, case.fileId, outcome)
         when (outcome) {
             CaseOutcome.RETIRAR_ALTA, CaseOutcome.RETIRAR_BAJA ->
                 movement?.let { movements.withdrawForCase(it.id, case.answerNote.orEmpty(), session.userId) }
-            CaseOutcome.CONFIRMAR -> movement?.let { movements.authoriseForCase(it.id, run.id, session.userId) }
+            CaseOutcome.CONFIRMAR ->
+                movement?.let {
+                    movements.authoriseForCase(it.id, run.id, session.userId, MovementViews.EMPLOYEE_VERIFY in session.permissions)
+                }
             CaseOutcome.SUELDO_ANTERIOR -> writeCaseSalary(case, period, session)
         }
         // (4) the case is RESUELTA with its final net.
@@ -617,8 +622,7 @@ internal class PayrollHeldCaseService(
     /**
      * The lines an outcome gives the employee (BR-PRL-052): `CONFIRMAR` and `RETIRAR_BAJA` the run's own, `RETIRAR_ALTA` none,
      * `SUELDO_ANTERIOR` the run's computation of the one employee at the salary before the period's change. An outcome that does not
-     * apply answers `PRL_CASE_OUTCOME_INVALID`: a `RETIRAR_*` one when the fortnight registers no movement of the employee (always,
-     * until T-PRL-HR HR-1), `SUELDO_ANTERIOR` when no salary change took effect in the period.
+     * apply answers `PRL_CASE_OUTCOME_INVALID`: a `RETIRAR_*` one when the fortnight registers no movement of its kind for the employee, `SUELDO_ANTERIOR` when no salary change took effect in the period.
      */
     private fun outcomeLines(
         run: PayrollRunService.Run,
@@ -629,7 +633,7 @@ internal class PayrollHeldCaseService(
         when (outcome) {
             CaseOutcome.CONFIRMAR -> runLinesOf(run.id, case.fileId)
             CaseOutcome.RETIRAR_ALTA, CaseOutcome.RETIRAR_BAJA -> {
-                if (movements.registered(run.periodId, run.frequency).none { it.payrollEmployeeId == case.fileId }) {
+                if (movementOf(run, case.fileId, outcome) == null) {
                     throw ApiException(PrlErrorCode.PRL_CASE_OUTCOME_INVALID, mapOf("outcome" to outcome.name, "reason" to "NO_MOVEMENT"))
                 }
                 if (outcome == CaseOutcome.RETIRAR_ALTA) emptyList() else runLinesOf(run.id, case.fileId)
@@ -647,6 +651,27 @@ internal class PayrollHeldCaseService(
                 computation.ordinary(period, run.frequency, run.id, run.advanceRunId, case.fileId, change.previous).lines
             }
         }
+
+    /**
+     * The fortnight's registered movement the outcome acts on (BR-PRL-071): `RETIRAR_ALTA` an Alta, `RETIRAR_BAJA` a Baja,
+     * `CONFIRMAR` whichever the employee has (an IGSS suspension too); null when there is none, or for `SUELDO_ANTERIOR`.
+     */
+    private fun movementOf(
+        run: PayrollRunService.Run,
+        fileId: UUID,
+        outcome: CaseOutcome,
+    ): RegisteredMovement? {
+        val kind =
+            when (outcome) {
+                CaseOutcome.RETIRAR_ALTA -> "ALTA"
+                CaseOutcome.RETIRAR_BAJA -> "BAJA"
+                CaseOutcome.CONFIRMAR -> null
+                CaseOutcome.SUELDO_ANTERIOR -> return null
+            }
+        return movements
+            .registered(run.periodId, run.frequency)
+            .firstOrNull { it.payrollEmployeeId == fileId && (kind == null || it.kind == kind) }
+    }
 
     private fun runLinesOf(
         runId: UUID,

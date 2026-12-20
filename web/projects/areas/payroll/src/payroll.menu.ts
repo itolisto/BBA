@@ -43,6 +43,32 @@ export const PAYROLL_MENU: MenuGroup = {
       permission: 'payroll.read',
       group: 'payroll'
     },
+    // V338 HR-1: "Altas", "Bajas" and "Suspensiones del IGSS", in place of their "Próximamente"; T-UI's
+    // "Proceso" panel lists them (ADR-0028 amendment 1).
+    {
+      id: 'payroll-hires',
+      label: 'payroll.menu.hires',
+      icon: 'person_add',
+      route: '/nomina/personal/altas',
+      permission: 'payroll.read',
+      group: 'payroll'
+    },
+    {
+      id: 'payroll-terminations',
+      label: 'payroll.menu.terminations',
+      icon: 'person_off',
+      route: '/nomina/personal/bajas',
+      permission: 'payroll.read',
+      group: 'payroll'
+    },
+    {
+      id: 'payroll-suspensions',
+      label: 'payroll.menu.suspensions',
+      icon: 'block',
+      route: '/nomina/personal/suspensiones',
+      permission: 'payroll.read',
+      group: 'payroll'
+    },
     // T-PRL P1: the runs waiting for the person (T-UI's id; the run's review needs it), and treasury's batches (group "Tesorería").
     {
       id: 'payroll-approvals',

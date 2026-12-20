@@ -1,74 +1,36 @@
-### UC-PRL-009: End an employment
+### UC-PRL-009: Retired: End an employment
 
-**Goal:** Human resources end a file with its date and reason, so no later run takes the employee.
+**Status: Retired** (2026-12-19, V338 HR-1 stage 3). The id is never reused. This use case was the direct termination of a labour file, `POST /api/v1/payroll/employees/{id}/termination` (operation `terminateLabourFile`): anyone holding `payroll.employee` ended an `ACTIVO` file on a date with a reason, with no authorisation. V338 ends a file only with a Baja movement that a run's approval authorises (V338:Q6), so the endpoint, its request schema `TerminationRequest` and `LabourFileService.terminate` are removed. The contract line below is the endpoint as it was, kept only so the use case table and the older documents that cite it stay readable.
 
-**Description:** Slice 20a. For an `ACTIVO` file: `terminationDate` on or after the hire date and on or after the last salary's `validFrom`, `reason` 1 to 200 characters. The file turns `BAJA` for good (BR-PRL-019; a re-hire is not designed). From 20b the open post assignment ends on the termination date. A run of a period that ends on or after the termination date still takes the employee up to that date; a run of a later period does not (20d). The settlement (finiquito) waits for its own slice: until then a manual entry consumes the severance and vacation provisions (the list's decision 9). The employee partner keeps its status (`partners`' own, UC-SUP-015).
+**Replaced by:** UC-PRL-101 (record a Baja: the date and reason, checked against the file's latest salary and post), UC-PRL-022 (the run's approval authorises the fortnight's movements; the Baja then ends the file on its date, ends its open post the same day and writes `payroll_employee.terminate`, WARNING), UC-PRL-102 and UC-PRL-105 (correct or withdraw it while it is registered).
 
-| Field | Value |
+**Rules:** BR-PRL-019 (as revised: `BAJA` is for good and reached only through an authorised Baja).
+
+#### API Endpoint (as it was)
+
+`POST /api/v1/payroll/employees/{id}/termination`: synchronous, `If-Match` required, body `{ "terminationDate": "2026-11-30", "reason": "Renuncia voluntaria" }`. Today the path answers `404` or `405`.
+
+#### Implementation Status
+
+Retired 2026-12-19 (V338 HR-1 stage 3): the endpoint, `TerminationRequest` and `LabourFileService.terminate` are removed; the web page of a file has no "Dar de baja" button; `backend/openapi.json` is regenerated. The write of a `BAJA` file and its audit event moved into `LabourFileService.endByBaja`, called only by the authorisation (`prl.hr.MovementAuthorisation`). The database no longer lets an `ACTIVO` file become `BAJA` without an authorised Baja of the file on that date (migration `V20261219060500__prl_baja_by_movement.sql`; `payroll_employee_guard`). The tests moved as follows.
+
+| Removed | Now covered by |
 |---|---|
-| Primary Actor | Human resources (`payroll.employee`) |
-| Trigger | "Dar de baja" on the file's page |
+| The ended file (date, reason, audit event, later changes refused) | TC-PRL-022-55 (the approval ends the file with its reason and audit event), TC-PRL-022-58 (the open post ends on the date), TC-PRL-009-02 (an ended file refuses the file changes) |
+| The date refused | TC-PRL-101-09 (a Baja before the file's latest salary, post or hire: `PRL_MOVEMENT_DATE_INVALID`, `params.min`), TC-PRL-101-10 (one overtaken between recording and approval) |
+| Ended twice | TC-PRL-101-05 (a Baja for a `BAJA` file is refused) |
+| The database keeps `BAJA` | TC-PRL-009-03 (`BAJA` back to `ACTIVO` refused), TC-PRL-101-08 (a file ends only with an authorised Baja on its date; the authorised Baja alone is refused at commit) |
+| On screen | TC-PRL-009-04 (the file's page offers no termination); the Baja on screen is stage 5 of HR-1 (`payroll.movements.spec.ts`) |
 
-**Preconditions:** Permission `payroll.employee`.
-
-**Postconditions (Success):** The file `BAJA` with its date and reason, one version up; an `audit_event` `payroll_employee.terminate` (WARNING).
-
-**Rules:** BR-PRL-019
-
-**Prototype:** None.
-
-#### Main Success Scenario (Basic Flow)
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | Web | `POST /api/v1/payroll/employees/{id}/termination` with `If-Match` and `{terminationDate, reason}` |
-| 2 | System | Locks the file; compares its version; checks it `ACTIVO` |
-| 3 | System | Checks the date; updates the file `BAJA`; writes the audit event |
-| 4 | System | `200` with the file and its `ETag` |
-
-#### Error Flows
-
-**E1: No permission** (at Step 1) `AUTH_FORBIDDEN`
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | System | `403`, `params.permission` `payroll.employee` |
-
-**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-PRL-019)
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | System | A field missing; `terminationDate` before the hire date or the last salary's date, or (20b) before the open post assignment's start (`OUT_OF_RANGE`); `reason` too long. `400` |
-
-**E3: Already ended** (at Step 2) `PRL_EMPLOYEE_NOT_ACTIVE` (BR-PRL-019)
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | System | `409`, `params.status` `BAJA` |
-
-**E4: Not found, stale** (at Step 2) `RESOURCE_NOT_FOUND`, `VERSION_CONFLICT`, `VERSION_REQUIRED`
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | System | `404`; `412`; `428` |
-
-#### API Endpoint
-
-`POST /api/v1/payroll/employees/{id}/termination`: synchronous. **`If-Match` required.**
-
-```json
-{ "terminationDate": "2026-11-30", "reason": "Renuncia voluntaria" }
-```
-
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `PRL_EMPLOYEE_NOT_ACTIVE` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+The tests that only need an ended file (settlement, advances, contributions, period, attendance) write it as the owner with the guard disabled (`TerminationFixtures`, test sources); the real flow is the movement's.
 
 #### Test Cases
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PRL-009-01 | Ended | An active file | A date and reason | `200` | `BAJA` with them; `audit_event` `payroll_employee.terminate` WARNING; a later salary or change answers `PRL_EMPLOYEE_NOT_ACTIVE` | api |
-| TC-PRL-009-02 | Date refused, ended twice | A file hired 2026-02-01; a `BAJA` file | 2026-01-31; end it again | `400`, `409` | `OUT_OF_RANGE`; `PRL_EMPLOYEE_NOT_ACTIVE` | api |
+| TC-PRL-009-01 | The direct termination is gone | An active file | `POST .../termination` | `404` or `405` | The file stays `ACTIVO` | api |
+| TC-PRL-009-02 | An ended file refuses the file changes | A `BAJA` file | A salary, a post, a change request | `409` | `PRL_EMPLOYEE_NOT_ACTIVE` | api |
 | TC-PRL-009-03 | The database keeps `BAJA` | A `BAJA` file | `UPDATE` its status back to `ACTIVO` as the application role | Refused by the guard | | api |
-| TC-PRL-009-04 | On screen | Human resources; a demo file | "Dar de baja", date and reason, "Confirmar" | The file "Baja" | | e2e |
+| TC-PRL-009-04 | The page has no termination | Human resources; an active file | Open the file's page | No "Dar de baja" button | `terminate` absent | e2e |
 
 ---

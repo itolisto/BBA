@@ -47,6 +47,17 @@ data class EmployeeBankDetails(
 }
 
 /**
+ * A new employee as payroll's Alta registers it (V338 HR-1, UC-PRL-100): the [name] (1 to 200 characters), the [cui] (13 digits) and
+ * the optional [bank] details, set by [actor], who is also the employee's creator. The caller has checked `employee.create`.
+ */
+data class RegisterEmployee(
+    val name: String,
+    val cui: String,
+    val bank: EmployeeBankDetails?,
+    val actor: UUID,
+)
+
+/**
  * The employees of the request's tenant, for the modules that store references to them (payroll's labour file, 20a; a payment to an
  * employee, 14c-2). It joins the caller's transaction. An id that is not an employee of the tenant answers null or is missing.
  */
@@ -116,4 +127,17 @@ interface Employees {
         actor: UUID,
         mayVerify: Boolean,
     ): Boolean
+
+    /**
+     * Registers a new `ACTIVO` employee as UC-SUP-012 does (V338 HR-1, UC-PRL-100): its `EMP-` number from the numbering module, the bank
+     * details (unverified, set by the actor, BR-SUP-023) and the partner's own `employee.create` audit event. A CUI another employee has
+     * is `VALIDATION_FAILED` with `NOT_UNIQUE` on `cui`. Needs the caller's transaction; the permission is the caller's to check.
+     */
+    fun register(command: RegisterEmployee): EmployeeRef
+
+    /**
+     * The employee with the CUI [cui] (13 digits), its row locked `FOR NO KEY UPDATE` until the end of the caller's transaction, or null
+     * when the company has none (V338 HR-1: an Alta for a known person reuses the employee).
+     */
+    fun findByCui(cui: String): EmployeeRef?
 }

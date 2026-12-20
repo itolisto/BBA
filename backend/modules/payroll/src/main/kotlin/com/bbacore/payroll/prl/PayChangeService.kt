@@ -538,7 +538,7 @@ internal class PayChangeService(
     ): List<ConceptInForce> =
         jdbc
             .sql(
-                "SELECT DISTINCT ON (kind) kind, amount, opt_in, valid_from, change_id FROM payroll_pay_concept " +
+                "SELECT DISTINCT ON (kind) kind, amount, opt_in, valid_from, change_id, movement_id FROM payroll_pay_concept " +
                     "WHERE tenant_id = :tenant AND payroll_employee_id = :file AND valid_from <= :date ORDER BY kind, valid_from DESC",
             ).param("tenant", TenantContext.require())
             .param("file", fileId)
@@ -550,9 +550,65 @@ internal class PayChangeService(
                     optIn = rs.getBoolean("opt_in").takeUnless { rs.wasNull() },
                     validFrom = rs.getObject("valid_from", LocalDate::class.java),
                     changeId = rs.getObject("change_id", UUID::class.java),
+                    movementId = rs.getObject("movement_id", UUID::class.java),
                 )
             }.list()
             .filter { it.kind == PayChangeKind.COTIZACION_INCENTIVO || it.amount > 0 }
+
+    // ---- V338 HR-1: an Alta's extra bonus (BR-PRL-072) -----------------------------------------------------------------------
+
+    /**
+     * UC-PRL-100: the `BONO_EXTRA` concept of the Alta [movementId] for the file [fileId], from the hire date [validFrom], with no
+     * approved change behind it; the database's guard ties it to its own registered Alta and the file `ALTA_REGISTRADA`.
+     */
+    internal fun insertMovementBonus(
+        fileId: UUID,
+        movementId: UUID,
+        amount: Long,
+        validFrom: LocalDate,
+        session: CurrentSession,
+    ) {
+        val now = clock.instant()
+        jdbc
+            .sql(
+                "INSERT INTO payroll_pay_concept (id, tenant_id, payroll_employee_id, kind, valid_from, amount, movement_id, created_at, " +
+                    "created_by) VALUES (:id, :tenant, :file, 'BONO_EXTRA', :from, :amount, :movement, :now, :user)",
+            ).param("id", UuidV7.generate(now))
+            .param("tenant", TenantContext.require())
+            .param("file", fileId)
+            .param("from", validFrom)
+            .param("amount", amount)
+            .param("movement", movementId)
+            .param("now", now.toSqlTimestamp())
+            .param("user", session.userId)
+            .update()
+    }
+
+    /** UC-PRL-104: the Alta's bonus moved to [validFrom] with [amount] (0 ends it); false when the Alta has none. */
+    internal fun updateMovementBonus(
+        movementId: UUID,
+        amount: Long,
+        validFrom: LocalDate,
+    ): Boolean =
+        jdbc
+            .sql(
+                "UPDATE payroll_pay_concept SET amount = :amount, valid_from = :from WHERE tenant_id = :tenant AND movement_id = :movement",
+            ).param("amount", amount)
+            .param("from", validFrom)
+            .param("tenant", TenantContext.require())
+            .param("movement", movementId)
+            .update() == 1
+
+    /** UC-PRL-107: the amount of the Alta [movementId]'s extra bonus, or null when it has none (or it was dropped). */
+    internal fun movementBonus(movementId: UUID): Long? =
+        jdbc
+            .sql("SELECT amount FROM payroll_pay_concept WHERE tenant_id = :tenant AND movement_id = :movement")
+            .param("tenant", TenantContext.require())
+            .param("movement", movementId)
+            .query(Long::class.java)
+            .optional()
+            .orElse(null)
+            ?.takeIf { it > 0 }
 
     private fun read(id: UUID): PayChangeResponse? =
         jdbc

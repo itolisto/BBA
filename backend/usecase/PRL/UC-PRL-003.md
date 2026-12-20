@@ -27,6 +27,8 @@
 
 **Implementation Status (V338 PRL-0):** Built 2026-12-19 (backend; web follows with the file page and dialog): the six fields (`FileField`, `LabourFileController.readFields`, `LabourFileService.shapeErrors`; the columns of `V20261219000100__prl_v338_file_columns`); TC-PRL-003-12 and TC-PRL-003-13 in `LabourFileApiTest`, TC-PRL-003-14 in `PayrollV338FileColumnsMigrationTest`, run green 2026-12-19.
 
+**Implementation Status (V338 HR-1 stage 3):** Revised 2026-12-19: a file now also starts `ALTA_REGISTRADA` (an Alta's, UC-PRL-100) and is made `ACTIVO` by the run's approval (UC-PRL-022); this use case still opens a file `ACTIVO` for an existing employee partner.
+
 **Prototype:** "Nuevo empleado" (`btNewEmployeeDemo` L12724), a demo that saves nothing (parity table).
 
 #### Main Success Scenario (Basic Flow)

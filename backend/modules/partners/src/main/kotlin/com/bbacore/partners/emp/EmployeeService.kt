@@ -174,7 +174,36 @@ internal class EmployeeService(
     fun create(
         values: EmployeeValues,
         session: CurrentSession,
-    ): EmployeeResponse {
+    ): EmployeeResponse = get(insert(values, session.userId), session)
+
+    /**
+     * `Employees.register` (V338 HR-1, UC-PRL-100): UC-SUP-012's create for payroll's Alta, written by [actor], with the bank details
+     * as the three texts (or none) and no NIT or linked user.
+     */
+    @Transactional
+    fun registerFor(
+        name: String,
+        cui: String,
+        bank: Triple<String, String, String>?,
+        actor: UUID,
+    ): UUID =
+        insert(
+            EmployeeField.entries.associateWith { null as Any? } +
+                mapOf(
+                    EmployeeField.NAME to name,
+                    EmployeeField.CUI to cui,
+                    EmployeeField.BANK_NAME to bank?.first,
+                    EmployeeField.BANK_ACCOUNT_TYPE to bank?.second,
+                    EmployeeField.BANK_ACCOUNT_NUMBER to bank?.third,
+                ),
+            actor,
+        )
+
+    /** The insert of UC-SUP-012 and `register`: the checks (E2, E3), the row, the number and the audit event; the new employee's id. */
+    private fun insert(
+        values: EmployeeValues,
+        actor: UUID,
+    ): UUID {
         val errors = bankIncomplete(values) + references(values, except = null)
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2, E3
 
@@ -192,9 +221,9 @@ internal class EmployeeService(
                 "code" to code,
                 "status" to EmployeeStatus.ACTIVO.name,
                 "created_at" to now.toSqlTimestamp(),
-                "created_by" to session.userId,
+                "created_by" to actor,
                 "updated_at" to now.toSqlTimestamp(),
-                "updated_by" to session.userId,
+                "updated_by" to actor,
             )
         fields.forEach { params[it.column] = values[it] }
         try {
@@ -208,14 +237,14 @@ internal class EmployeeService(
         }
         audit.write(
             AuditEvent(
-                actor = AuditActor.User(session.userId),
+                actor = AuditActor.User(actor),
                 action = "employee.create",
                 entityType = ENTITY,
                 entityId = id,
                 after = mapOf("code" to code) + fields.associate { it.json to display(it, values[it]) },
             ),
         )
-        return get(id, session)
+        return id
     }
 
     /** UC-SUP-013. [values] holds the fields the body sent. */

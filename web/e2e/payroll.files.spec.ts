@@ -65,6 +65,9 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       await dialog.getByLabel('Puesto').fill('Agente e2e');
       await dialog.getByLabel('Fecha de ingreso').fill('01/06/2026');
       await pick(page, dialog, 'Sucursal', '0101');
+      // V338 HR-1: no spec ends a file any more, so what a spec leaves open carries the pair a later run needs (BR-PRL-041).
+      await pick(page, dialog, 'Línea de negocio', 'Corporativo');
+      await pick(page, dialog, 'Centro de costo', 'Administración');
       await dialog.getByLabel('Salario mensual').fill('4100.00');
       // T-PRL P1 (UC-PRL-003): the file says how the employee is paid; the default is the transfer, here a cheque is chosen.
       await expect(dialog.getByTestId('file-payment-method')).toContainText('Transferencia');
@@ -101,6 +104,9 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       await dialog.getByLabel('Puesto').fill('Analista e2e');
       await dialog.getByLabel('Fecha de ingreso').fill('01/06/2026');
       await pick(page, dialog, 'Sucursal', '0101');
+      // V338 HR-1: no spec ends a file any more, so what a spec leaves open carries the pair a later run needs (BR-PRL-041).
+      await pick(page, dialog, 'Línea de negocio', 'Corporativo');
+      await pick(page, dialog, 'Centro de costo', 'Administración');
       await dialog.getByLabel('Salario mensual').fill('6000.00');
       // A guard's file (the form opens on "Turnos") is never offered the advance mode.
       await dialog.getByTestId('file-frequency').locator('mat-form-field').click();
@@ -736,7 +742,9 @@ test.describe('UC-PRL-003..009 Labour files', () => {
     }
   });
 
-  test('TC-PRL-009-04 Terminated on screen', async ({ page, browser }) => {
+  // UC-PRL-009 is retired (V338 HR-1): a file ends with a Baja authorised by a run's approval. Stage 5 covers the Baja on screen in
+  // payroll.movements.spec.ts; here the file's page offers no "Dar de baja" button any more.
+  test('TC-PRL-009-04 The file page has no termination button', async ({ page, browser }) => {
     await signIn(page, USERS.hr);
     const employeeId = await createEmployee(page, `Colaborador e2e ${Date.now()}`);
     let fileId: string | null = null;
@@ -744,16 +752,9 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       const file = await openFile(page, employeeId, freshEmployeeCode());
       fileId = file.id;
       await page.goto(`/nomina/expedientes/${file.id}`);
-      await page.getByTestId('terminate').click();
-      const dialog = page.getByRole('dialog');
-      await dialog.getByLabel('Fecha de baja').fill('30/11/2026');
-      await dialog.getByLabel('Motivo').fill('Renuncia voluntaria');
-      await dialog.getByRole('button', { name: 'Confirmar' }).click();
-
-      await expect(page.getByTestId('file-status')).toHaveText('Baja');
-      await expect(page.getByTestId('terminated')).toContainText('30/11/2026');
-      await expect(page.getByTestId('file-actions')).toHaveCount(0);
-      expect((await labourFile(page, file.id)).status).toBe('BAJA');
+      await expect(page.getByTestId('file-status')).toHaveText('Activo');
+      await expect(page.getByTestId('terminate')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Dar de baja' })).toHaveCount(0);
     } finally {
       await retire(browser, page, fileId, employeeId);
     }

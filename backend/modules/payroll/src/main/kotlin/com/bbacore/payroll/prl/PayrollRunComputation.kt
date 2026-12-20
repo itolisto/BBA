@@ -164,7 +164,7 @@ internal class PayrollRunComputation(
         val advances = advanceRunId?.let { advancePaid(it) }.orEmpty()
         // T-PRL-RUN RUN-1 (UC-PRL-077): a held case's lines are one employee's, at the previous salary when the outcome says so.
         val files =
-            files(period, frequency, selfRun, period.startDate, advances.keys)
+            files(period, frequency, selfRun, period.startDate, advances.keys, cutByBaja = true)
                 .filter { onlyFile == null || it.id == onlyFile }
                 .onEach { if (salaryOverride != null) it.salary = salaryOverride }
         requireDimensions(files.filter { it.salary != null })
@@ -188,7 +188,8 @@ internal class PayrollRunComputation(
         for (file in files) {
             val salary = file.salary ?: continue
             val advance = advances[file.id] ?: 0
-            val days = attendance[file.id].orEmpty()
+            // A day past the person's end (a registered Baja's date, V338:Q10) is no day worked: the hours and absences stop there.
+            val days = attendance[file.id].orEmpty().filter { d -> file.terminationDate?.let { !d.fact.date.isAfter(it) } ?: true }
             val novelty = novelties[file.id].orEmpty()
             val result =
                 PayrollCalculator.ordinary(
@@ -444,7 +445,7 @@ internal class PayrollRunComputation(
         period: PayrollPeriodService.Stored,
         selfRun: UUID?,
     ): Computation {
-        val files = files(period, PayFrequency.MENSUAL_ANTICIPO, selfRun, activeFrom = period.endDate)
+        val files = files(period, PayFrequency.MENSUAL_ANTICIPO, selfRun, activeFrom = period.endDate, cutByBaja = true)
         val paid = files.filter { (it.salary ?: 0) > 0 && PayrollCalculator.advance(checkNotNull(it.salary)) > 0 }
         requireDimensions(paid)
         val rows =
@@ -605,7 +606,8 @@ internal class PayrollRunComputation(
 
     /**
      * The active labour files of [frequency] (and the files [also] names) employed from [activeFrom] to the period's end, by code, each with the salary in force at the period's end and
-     * whether the salary or the file changed since the last approved run (BR-PRL-020), in one statement.
+     * whether the salary or the file changed since the last approved run (BR-PRL-020), in one statement. With [cutByBaja] (the ordinary run and
+     * the advance, never a benefit run) a file's termination date is the earlier of its own and a registered or authorised Baja's of the period.
      */
     private fun files(
         period: PayrollPeriodService.Stored,
@@ -613,10 +615,12 @@ internal class PayrollRunComputation(
         selfRun: UUID?,
         activeFrom: LocalDate = period.startDate,
         also: Collection<UUID> = emptyList(),
+        cutByBaja: Boolean = false,
     ): List<FileRow> =
         jdbc
             .sql(
-                "SELECT f.id, f.employee_code, f.scheme, f.hire_date, f.termination_date, f.branch_id, f.cost_centre_id, " +
+                "SELECT f.id, f.employee_code, f.scheme, f.hire_date, LEAST(f.termination_date, b.on_date) AS termination_date, " +
+                    "f.branch_id, f.cost_centre_id, " +
                     "f.business_line_id, f.project_id, " +
                     "(SELECT s.monthly_salary FROM payroll_salary s WHERE s.tenant_id = f.tenant_id AND s.payroll_employee_id = f.id " +
                     "AND s.kind <> 'CASO' AND s.valid_from <= :end ORDER BY s.valid_from DESC LIMIT 1) AS salary, " +
@@ -624,12 +628,21 @@ internal class PayrollRunComputation(
                     "s.tenant_id = f.tenant_id AND s.kind <> 'CASO' " +
                     "AND s.payroll_employee_id = f.id AND s.created_at > l.at))) AS changed " +
                     "FROM payroll_employee f " +
+                    // V338:Q10 (BR-PRL-074): a registered Baja dated in this period (or an authorised one, whose file already ends that
+                    // day) cuts the person at its date, so the run pays the days worked to it before the approval ends the file. Read by
+                    // the date, not the movement's period: a `MENSUAL_ANTICIPO` Baja of the first half sits on the `Q1` period.
+                    "LEFT JOIN LATERAL (SELECT min(m.effective_from) AS on_date FROM payroll_personnel_movement m " +
+                    "WHERE :cut AND m.tenant_id = f.tenant_id AND m.payroll_employee_id = f.id AND m.kind = 'BAJA' " +
+                    "AND m.effective_from BETWEEN :periodStart AND :end AND m.status IN ('REGISTRADA', 'AUTORIZADA')) b ON true " +
                     "CROSS JOIN (SELECT max(r.approved_at) AS at FROM payroll_run r WHERE r.tenant_id = :tenant " +
                     "AND r.status IN ('APROBADA', 'CERRADA', 'PAGADA') AND r.kind = 'ORDINARIA' " +
                     "AND r.id IS DISTINCT FROM CAST(:self AS uuid)) l " +
-                    "WHERE f.tenant_id = :tenant AND (f.frequency = :frequency OR f.id = ANY(:also)) AND f.hire_date <= :end " +
-                    "AND (f.termination_date IS NULL OR f.termination_date >= :start) ORDER BY f.employee_code, f.id",
+                    "WHERE f.tenant_id = :tenant AND f.status <> 'ALTA_RETIRADA' AND (f.frequency = :frequency OR f.id = ANY(:also)) " +
+                    "AND f.hire_date <= :end AND (LEAST(f.termination_date, b.on_date) IS NULL " +
+                    "OR LEAST(f.termination_date, b.on_date) >= :start) ORDER BY f.employee_code, f.id",
             ).param("tenant", TenantContext.require())
+            .param("cut", cutByBaja)
+            .param("periodStart", period.startDate)
             .param("frequency", frequency.name)
             .param("also", SqlArrayValue("uuid", *also.toTypedArray()))
             .param("start", activeFrom)

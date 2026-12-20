@@ -8,6 +8,15 @@ import org.springframework.stereotype.Component
 internal class PayrollExportPart : ExportPart {
     override val module = "payroll"
 
+    // The export engine reads every column named "proof" as a secret: a suspension's proof file (UC-PRL-103) is left out of the CSV.
+    // A draft's typed values (`draft_data`) can hold the new employee's whole bank account number and other personal fields, as the
+    // partner's own account number is left out of the export (BR-SUP-023): the draft is never exported; a registered movement keeps
+    // its values in the file and the partner, and its revisions hold the account number masked.
+    override val excludedColumns =
+        mapOf(
+            "payroll_personnel_movement" to setOf("draft_data", "proof_key", "proof_name", "proof_mime", "proof_size"),
+        )
+
     override val tables =
         setOf(
             "attendance_import",
@@ -28,6 +37,7 @@ internal class PayrollExportPart : ExportPart {
             "payroll_payment",
             "payroll_payment_cheque",
             "payroll_period",
+            "payroll_personnel_movement",
             "payroll_post_assignment",
             "payroll_request_revision",
             "payroll_run",

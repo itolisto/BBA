@@ -4,6 +4,7 @@ import {
   type LabourFileJson,
   branch0101,
   createEmployee,
+  filePair,
   freshEmployeeCode,
   labourFile,
   openFile,
@@ -56,6 +57,7 @@ test('TC-PRL-011-04 Attendance imported from a file on screen', async ({ page, b
         workCentre: 'CE1',
         activity: 'NO_AGRICOLA',
         branchId: await branch0101(page),
+        ...(await filePair(page)),
         monthlySalary: 400228
       }
     });

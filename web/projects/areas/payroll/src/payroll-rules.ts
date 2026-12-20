@@ -1,11 +1,16 @@
 import type { StatusTone } from '@bba/ui';
 import { formatMoney, formatQuantity } from '@bba/ui';
 
-/** A labour file's states (UC-PRL-004). */
-export const FILE_STATUSES = ['ACTIVO', 'BAJA'] as const;
+/** A labour file's states (UC-PRL-004; V338 HR-1: an Alta not yet authorised and a withdrawn one, BR-PRL-019). */
+export const FILE_STATUSES = ['ACTIVO', 'BAJA', 'ALTA_REGISTRADA', 'ALTA_RETIRADA'] as const;
 export type FileStatus = (typeof FILE_STATUSES)[number];
 
-export const FILE_STATUS_TONE: Readonly<Record<FileStatus, StatusTone>> = { ACTIVO: 'success', BAJA: 'neutral' };
+export const FILE_STATUS_TONE: Readonly<Record<FileStatus, StatusTone>> = {
+  ACTIVO: 'success',
+  BAJA: 'neutral',
+  ALTA_REGISTRADA: 'warning',
+  ALTA_RETIRADA: 'neutral'
+};
 
 export const SCHEMES = ['TURNOS', 'SALARIO_FIJO'] as const;
 export type Scheme = (typeof SCHEMES)[number];

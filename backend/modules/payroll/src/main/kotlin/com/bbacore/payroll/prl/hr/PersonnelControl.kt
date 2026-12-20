@@ -32,7 +32,7 @@ internal data class PersonnelMaker(
 
 /**
  * HR-2's "Control de personal" gate (HR-2; `docs/decisions/lists/v338/T-PRL-HR.md`, HR-2 "Design"; RECONCILE.md, contract 1),
- * used by the run's services. Declared by PRL-0 with a no-op implementation ([NoPersonnelControl]); HR-2 replaces it.
+ * used by the run's services. Declared by PRL-0 with a no-op implementation; HR-1 answers the makers from the movements ([MovementPersonnelControl]); HR-2 owns the rest.
  */
 internal interface PersonnelControl {
     /** The roster of the fortnight. Not called until HR-2 merges: the placeholder refuses rather than answer an empty roster. */
@@ -54,9 +54,16 @@ internal interface PersonnelControl {
     ): List<PersonnelMaker>
 }
 
-/** PRL-0's placeholder: the gate passes and nobody is a maker. */
+/**
+ * The control until HR-2 replaces it (HR-2 extends this class: its roster and its declarations): the gate passes, the roster is
+ * HR-2's, and the makers are the recorders of the fortnight's movements (HR-1, BR-PRL-053): a movement that takes effect
+ * (`REGISTRADA` or `AUTORIZADA`; a withdrawn one takes none) makes its recorder a maker of the run, so the bars of the round and of the
+ * held cases reach him.
+ */
 @Component
-internal class NoPersonnelControl : PersonnelControl {
+internal class MovementPersonnelControl(
+    private val store: MovementStore,
+) : PersonnelControl {
     override fun roster(
         periodId: UUID,
         frequency: PayFrequency,
@@ -70,5 +77,5 @@ internal class NoPersonnelControl : PersonnelControl {
     override fun makers(
         periodId: UUID,
         frequency: PayFrequency,
-    ): List<PersonnelMaker> = emptyList()
+    ): List<PersonnelMaker> = store.recorders(periodId, frequency).map { PersonnelMaker(it, "MOVEMENT") }
 }

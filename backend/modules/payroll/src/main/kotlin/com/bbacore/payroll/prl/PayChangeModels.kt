@@ -166,7 +166,10 @@ internal data class ConceptInForce(
     @field:Schema(description = "The opt-in's answer; null for every other kind")
     val optIn: Boolean?,
     val validFrom: LocalDate,
-    val changeId: UUID,
+    @field:Schema(description = "The approved change that wrote the row; null for an Alta's extra bonus (V338 HR-1)")
+    val changeId: UUID?,
+    @field:Schema(description = "The Alta that wrote the row (V338 HR-1, BR-PRL-072); null for a concept of an approved change")
+    val movementId: UUID? = null,
 )
 
 /** BR-PRL-047: what a staff document is. */

@@ -24,7 +24,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/recompute` with `If-Match` |
-| 2 | System | Locks the period, then the run; checks; computes as UC-PRL-017; replaces the lines |
+| 2 | System | Locks the period, then the run; checks; computes as UC-PRL-017; replaces the lines and stamps `payroll_run.computed_at` with the instant read before the movements (the instant UC-PRL-021 E7 and UC-PRL-022 E11 compare a movement's last change with) |
 | 3 | System | `200` with the run |
 
 #### Error Flows
@@ -60,5 +60,6 @@
 | TC-PRL-020-01 | Recomputed after a correction | A draft run; the period reopened, corrected and validated | Recompute | `200` | The new figures; the same number | api |
 | TC-PRL-020-02 | Refused | An approved run; a reopened period's draft | Recompute each | `409` twice | | api |
 | TC-PRL-020-03 | A recompute re-reads the applications (T-PRL P4) | A draft aguinaldo run prepared before an application was paid | Pay the application (UC-PRL-071); recompute | `200` | The employee's `APLICACION_NETEADA` line and net follow the payment; the number stays | api |
+| TC-PRL-020-04 | A recomputation and a movement write exclude each other | A prepared draft; a session holding the period `FOR SHARE` as a movement write does | Recompute | The recomputation waits until the holder commits, then `200` | The period lock is shared by every movement write and by the run's preparation and recomputation, and `computed_at` and a movement's `updated_at` are read after it, so the stale-run check (UC-PRL-021 E7) misses no write | api |
 
 ---

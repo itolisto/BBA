@@ -476,9 +476,7 @@ class FileChangeApiTest : AbstractApiTest() {
     fun `TC-PRL-112-09 ended file, no permission, another tenant, replay`() {
         val c = Company()
         val gone = c.file("FC-9A")
-        c.hr
-            .post("$files/$gone/termination", """{"terminationDate":"2026-12-05","reason":"Renuncia"}""", mapOf("If-Match" to "\"1\""))
-            .andExpect(status().isOk)
+        TerminationFixtures.terminate(c.tenant, gone, "2026-12-05")
         c
             .propose(gone, "LIBRO", """"gender":null""", """"gender":"F"""", null)
             .expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE")
@@ -1073,12 +1071,7 @@ class FileChangeApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.params.status").value("AUTORIZADA"))
         val gone = c.file("FC-34")
         val request = c.libro(gone)
-        c.hr
-            .post(
-                "$files/$gone/termination",
-                """{"terminationDate":"2026-12-05","reason":"Renuncia"}""",
-                mapOf("If-Match" to "\"1\""),
-            ).andExpect(status().isOk)
+        TerminationFixtures.terminate(c.tenant, gone, "2026-12-05")
         c.approve(request).expectError(409, "PRL_EMPLOYEE_NOT_ACTIVE")
         val foreign = Company()
         val foreignId = foreign.libro(foreign.file("FC-35"))

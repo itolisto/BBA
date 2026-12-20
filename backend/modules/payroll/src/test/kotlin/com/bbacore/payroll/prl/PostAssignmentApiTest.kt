@@ -182,23 +182,7 @@ class PostAssignmentApiTest : AbstractApiTest() {
         assertEquals("2026-03-31", moved.read<String>("$.postAssignments[1].validTo"))
         assertEquals(null, moved.read<String?>("$.postAssignments[0].validTo"))
         assertEquals(2, auditEvents(c.tenant, "payroll_employee.assign_post").size)
-        // The termination ends the open one on its date, and is not dated before its start.
-        val bad =
-            c.hr.post(
-                "$path/$file/termination",
-                """{"terminationDate":"2026-03-15","reason":"Renuncia"}""",
-                mapOf("If-Match" to "\"${c.version(file)}\""),
-            )
-        assertEquals(setOf("terminationDate" to "OUT_OF_RANGE"), bad.expectError(400, "VALIDATION_FAILED").errors())
-        c.hr
-            .post(
-                "$path/$file/termination",
-                """{"terminationDate":"2026-06-30","reason":"Renuncia"}""",
-                mapOf(
-                    "If-Match" to "\"${c.version(file)}\"",
-                ),
-            ).andExpect(status().isOk)
-            .andExpect(jsonPath("$.postAssignments[0].validTo").value("2026-06-30"))
+        // The Baja authorised by a run ends the open one on its date, and is not dated before its start: TC-PRL-022-58 and TC-PRL-101-10.
     }
 
     @Test

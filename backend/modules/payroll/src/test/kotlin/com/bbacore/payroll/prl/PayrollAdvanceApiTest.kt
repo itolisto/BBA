@@ -154,12 +154,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         fun terminate(
             file: String,
             date: String,
-        ) = hr
-            .post(
-                "$files/$file/termination",
-                """{"terminationDate":"$date","reason":"Renuncia"}""",
-                ifMatch(file),
-            ).andExpect(status().isOk)
+        ) = TerminationFixtures.terminate(tenant, file, date)
 
         fun raise(
             file: String,
@@ -373,6 +368,29 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         assertEquals("APROBADA", approved.read<String>("$.status"))
         assertEquals(0L, c.query("SELECT count(*) FROM journal_entry WHERE document_id = '$run'") { it.getLong(1) }.single())
         assertEquals("APROBADA", c.hr.get("$runs/$run").read<String>("$.status"))
+    }
+
+    @Test
+    fun `TC-PRL-017-32 a registered Baja of the first half keeps its person out of the advance and cuts the settlement at its date`() {
+        val c = Company()
+        c.file("AD-1", salary = 500_001)
+        val leaver = c.file("AD-2", salary = 400_228)
+        val q1 = c.open("Q1")
+        // The Baja of the 10th is recorded on the first half's period (the advance is not yet prepared).
+        c.hr
+            .post(
+                "/api/v1/payroll/movements/terminations",
+                """{"employeeId":"$leaver","terminationDate":"2026-11-10","reference":"Carta 32"}""",
+                key(),
+            ).andExpect(status().isCreated)
+        val advance = c.advance(q1).andExpect(status().isCreated)
+        assertEquals(listOf("AD-1"), advance.read<List<String>>("$.employees[*].employeeCode"))
+        // With no live advance the settlement pays the whole month (A3); the leaver's file is `ACTIVO` and the run pays him 10 days:
+        // 400 228 x 10 / 30 = 133 409.3 -> 133 409.
+        c.act(advance.read("$.id"), "discard", c.hr).andExpect(status().isOk)
+        val settlement = c.prepare(c.month()).andExpect(status().isCreated)
+        assertEquals(133_409L, c.concepts(settlement.read("$.id"), "AD-2")["SALARIO"])
+        assertEquals(500_001L, c.concepts(settlement.read("$.id"), "AD-1")["SALARIO"])
     }
 
     @Test

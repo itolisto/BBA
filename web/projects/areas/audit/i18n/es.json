@@ -455,6 +455,13 @@
         "approve": "Matriz de cuotas aprobada",
         "reject": "Matriz de cuotas rechazada"
       },
+      "payroll_movement": {
+        "create": "Movimiento de personal registrado",
+        "authorise": "Movimiento de personal autorizado con la corrida",
+        "update": "Movimiento de personal corregido",
+        "withdraw": "Movimiento de personal retirado",
+        "discard": "Borrador de movimiento descartado"
+      },
       "payroll_pay_change": {
         "propose": "Cambio de pago propuesto",
         "approve": "Cambio de pago aprobado",
@@ -571,6 +578,7 @@
       "payroll_payment": "Pago de planilla",
       "company_export": "Respaldo de datos",
       "store_credit_matrix": "Matriz de cuotas de crédito de tienda",
+      "payroll_movement": "Movimiento de personal",
       "payroll_pay_change": "Cambio de pago",
       "payroll_staff_document": "Documento de personal",
       "sale_store_credit": "Plan de crédito de tienda de una factura",

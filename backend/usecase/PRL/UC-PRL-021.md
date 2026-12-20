@@ -17,9 +17,9 @@
 
 **Postconditions (Success):** The run `EN_REVISION` with its round of two steps; an `audit_event` `payroll_run.submit`.
 
-**Rules:** BR-PRL-030, BR-APR-001, BR-PRL-031, BR-JRN-001, BR-PRL-042, BR-PRL-047, BR-PRL-051, BR-PRL-053
+**Rules:** BR-PRL-030, BR-APR-001, BR-PRL-031, BR-JRN-001, BR-PRL-042, BR-PRL-047, BR-PRL-051, BR-PRL-053, BR-PRL-071
 
-**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the recipients' snapshot, the makers; TC-PRL-021-06..10. Before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: the submit confirmation names the files in `PRL_CHANGES_PENDING`; e2e TC-PRL-021-05 in `payroll.runs.spec.ts`; `PayrollRunService.submit` answers `PRL_CHANGES_PENDING`; TC-PRL-021-03, TC-PRL-021-04 in `PayrollConceptsRunApiTest`). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the round has two steps and the run turns `EN_REVISION`. `PayrollRunService.submit`; TC-PRL-021-01, TC-PRL-017-03. Web built (T-PRL P1 stage 3, 2026-12-15): "Enviar a revisión" for the preparer of a draft; the run shows "En revisión".
+**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the recipients' snapshot, the makers; TC-PRL-021-06..10. **V338 HR-1 review (2026-12-20):** E7, `PRL_RUN_MOVEMENTS_CHANGED`, a stopgap retired by HR-2's "Control de personal" gate (`PayrollRunService.requireMovementsUnchanged`, `payroll_run.computed_at`, `V20261219060600__prl_run_computed_at`; TC-PRL-021-11..15). Before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: the submit confirmation names the files in `PRL_CHANGES_PENDING`; e2e TC-PRL-021-05 in `payroll.runs.spec.ts`; `PayrollRunService.submit` answers `PRL_CHANGES_PENDING`; TC-PRL-021-03, TC-PRL-021-04 in `PayrollConceptsRunApiTest`). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the round has two steps and the run turns `EN_REVISION`. `PayrollRunService.submit`; TC-PRL-021-01, TC-PRL-017-03. Web built (T-PRL P1 stage 3, 2026-12-15): "Enviar a revisión" for the preparer of a draft; the run shows "En revisión".
 
 #### Main Success Scenario (Basic Flow)
 
@@ -68,11 +68,17 @@
 | 1 | System | An employee paid by transfer (every employee of an `ANTICIPO` run) has no verified bank details: `422`, `params.employees` (their codes, at most 100); nothing written, the run stays `BORRADOR` |
 
 
+**E7: A movement of the fortnight changed after the run was computed** (at Step 2) `PRL_RUN_MOVEMENTS_CHANGED` (BR-PRL-071, BR-PRL-030)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Only for an `ORDINARIA` run or an `ANTICIPO` (a benefit or a complementary run reads no movement): a personnel movement of the run's period and frequency, `REGISTRADA` or `RETIRADA`, was recorded, corrected or withdrawn after the run's last computation (`payroll_run.computed_at`, set by the preparation and each recomputation; the movement's `updated_at`), or was corrected out of the fortnight after it (moved to another fortnight or frequency: the kept revision's snapshot holds the run's period and frequency and its `recorded_at` is later): `409`, `params.movements` (their numbers, at most 10); nothing written, the run stays `BORRADOR`. A draft (`BORRADOR`) takes no effect and an `AUTORIZADA` movement was settled by an approval, so neither counts. The preparer recomputes (UC-PRL-020) and submits again. **Stopgap:** HR-2's "Control de personal" gate retires this check |
+
 #### API Endpoint
 
 `POST /api/v1/payroll/runs/{id}/submit`: synchronous, no body. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_ENTRY_TOO_LARGE` (422), `PRL_CHANGES_PENDING` (409), `PRL_BANK_NOT_VERIFIED` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_ENTRY_TOO_LARGE` (422), `PRL_CHANGES_PENDING` (409), `PRL_BANK_NOT_VERIFIED` (422), `PRL_RUN_MOVEMENTS_CHANGED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
 #### Test Cases
 
@@ -88,5 +94,10 @@
 | TC-PRL-021-08 | The makers are recorded and barred | A draft run with a pay change taking effect in its period proposed by user X | Submit; X reviews; the reviewer approves | `200`, `422`, `200` | `payroll_run_maker` rows `PREPARER` and `PAY_CHANGE`; X is barred from the review by the engine (`APR_SEGREGATION_OF_DUTIES`, `params.role` `EDITOR`) | api |
 | TC-PRL-021-09 | A recomputation replaces the snapshot and the makers | A draft with a snapshot; the employee's bank details change; recompute and submit again | Recompute, submit | `200` | The new snapshot has the new details | api |
 | TC-PRL-021-10 | The database proves the snapshot | The owner role inserts a recipient with a cheque and bank details, a transfer with none, or two rows for one employee; updates a row | Write each | Refused with the constraint's own text | `payroll_run_recipient`'s checks and its append-only guard | api |
+| TC-PRL-021-11 | A movement recorded after the run was computed refuses the submission | A prepared draft of a monthly file; a Baja then recorded for it | Submit; recompute; submit | `409` `PRL_RUN_MOVEMENTS_CHANGED` with `params.movements` the Baja's number; after the recomputation `200` and the leaver's lines pay to the Baja's date | The draft stays `BORRADOR` after the refusal; the recomputation moves `computed_at` past the movement's `updated_at` | api |
+| TC-PRL-021-12 | A withdrawal after the computation trips it; a draft does not | A prepared draft read a registered Baja; the Baja then withdrawn and a draft Baja saved for another file | Submit, recompute, submit | `409` `PRL_RUN_MOVEMENTS_CHANGED` with `params.movements` the withdrawn movement's number alone (the draft is not listed); after the recomputation `200` and the file is paid the whole month | A movement that did not change never refuses | api |
+| TC-PRL-021-13 | A benefit run ignores the check | A prepared aguinaldo run; a registered movement of the period changed after it (written by the owner: the API shuts the period once the ordinary run leaves its draft) | Submit | `200` | Only `ORDINARIA` and `ANTICIPO` runs read the movements | api |
+| TC-PRL-021-14 | A Baja corrected out of the fortnight after the computation trips the check | A prepared monthly draft read a registered Baja; the Baja then corrected to a date of the next fortnight (another period of the same frequency) | Submit; recompute; submit | `409` `PRL_RUN_MOVEMENTS_CHANGED` with `params.movements` the Baja's number (once); after the recomputation `200` and the file is paid the whole fortnight | The movement now sits in another period and is found by its kept revision | api |
+| TC-PRL-021-15 | An Alta corrected to another frequency trips the check | A prepared draft of a fortnightly frequency read a registered Alta; the Alta then corrected so that its file takes the monthly frequency | Submit; recompute; submit | `409` `PRL_RUN_MOVEMENTS_CHANGED` with the Alta's number; `200` after the recomputation | The kept revision's snapshot holds the old frequency | api |
 
 ---

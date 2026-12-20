@@ -1,6 +1,7 @@
 package com.bbacore.payroll.prl.settlement
 
 import com.bbacore.payroll.prl.PrlPermissions
+import com.bbacore.payroll.prl.TerminationFixtures
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestClient
@@ -453,15 +454,7 @@ class SettlementApiTest : AbstractApiTest() {
     fun `TC-PRL-036-08 a file that is already BAJA`() {
         val c = Company()
         val file = c.file("FQ-8")
-        val etag =
-            c.hr
-                .get("$files/$file")
-                .andReturn()
-                .response
-                .getHeader("ETag")!!
-        c.hr
-            .post("$files/$file/termination", """{"terminationDate":"2026-12-15","reason":"Renuncia"}""", mapOf("If-Match" to etag))
-            .andExpect(status().isOk)
+        TerminationFixtures.terminate(c.tenant, file, "2026-12-15")
         c.save(file).andExpect(status().isOk).andExpect(jsonPath("$.fileStatus").value("BAJA"))
         c.reader.get("$files/$file/settlement-draft").andExpect(jsonPath("$.fileStatus").value("BAJA"))
     }
@@ -649,15 +642,7 @@ class SettlementApiTest : AbstractApiTest() {
         c.save(first).andExpect(status().isOk)
         c.save(second, body("severanceDecision" to "PENDIENTE")).andExpect(status().isOk)
         c.save(third, body("severanceDecision" to "NO", "cause" to "RENUNCIA")).andExpect(status().isOk)
-        val etag =
-            c.hr
-                .get("$files/$third")
-                .andReturn()
-                .response
-                .getHeader("ETag")!!
-        c.hr
-            .post("$files/$third/termination", """{"terminationDate":"2026-12-15","reason":"Renuncia"}""", mapOf("If-Match" to etag))
-            .andExpect(status().isOk)
+        TerminationFixtures.terminate(c.tenant, third, "2026-12-15")
         other.save(other.file("FL-9")).andExpect(status().isOk)
 
         val all =

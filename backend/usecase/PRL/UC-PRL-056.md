@@ -17,11 +17,13 @@
 
 **Rules:** BR-PRL-047, BR-PRL-005, BR-PRL-019
 
-**Revision (V338 HR-3 stage B, 2026-12-19):** a `SUSPENSION` is no longer recorded here: V338 registers it with the run (BR-PRL-047, revised), so the body's `kind` `SUSPENSION` answers `400 VALIDATION_FAILED` with `NOT_ALLOWED_VALUE` (the allowed kinds listed in `params.allowed`) and the database guard refuses an insert of that kind. Rows that already hold it stay readable. HR-1 builds the suspension's own recording (UC-PRL-056 as revised there).
+**Revision (V338 HR-3 stage B, 2026-12-19):** a `SUSPENSION` is no longer recorded here: V338 registers it with the run (BR-PRL-047, revised), so the body's `kind` `SUSPENSION` answers `400 VALIDATION_FAILED` with `NOT_ALLOWED_VALUE` (the allowed kinds listed in `params.allowed`) and the database guard refuses an insert of that kind. Rows that already hold it stay readable and decidable. The refusal is the whole behaviour of the route: the application answers it (`400`, not `422`, the generic field error) and the database guard refuses the insert too (`V20261219046100`), so HR-1 stage 2 changed neither. The suspension is recorded by UC-PRL-103.
+
+**Revision (V338 HR-1 stage 2, 2026-12-19; BR-PRL-073):** the body of an `AUSENCIA_SIN_GOCE` takes `salaryAdjustment` (the backed adjustment, integer cents, 0 to the monthly salary in force on the day of recording, `OUT_OF_RANGE` with `params.max` above it; any other kind answers `UNKNOWN_FIELD`), kept in `payroll_staff_document.salary_adjustment` and in the audit event; UC-PRL-123 applies the same bound when a returned document is corrected. The run's prorated deduction of it is the run's (BR-PRL-073).
 
 **Prototype:** V270's staff documents (the register's N-40): ours keeps the days and drops the typed cut (R-37).
 
-**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/document-dialog.ts`; e2e TC-PRL-056-06). `StaffDocumentController.record`, `StaffDocumentService.record`; `PayChangeApiTest` TC-PRL-056-01 to -05. A `CONTRATO` with no `dateTo` is stored with `date_to` = `date_from` and `days` 1 000 (the table needs both). The database also refuses an overlapping live absence of the same file (guard added to the migration).
+**Implementation Status:** Backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: `changes/document-dialog.ts`; e2e TC-PRL-056-06). `StaffDocumentController.record`, `StaffDocumentService.record`; `PayChangeApiTest` TC-PRL-056-01 to -05; V338 HR-1 stage 2: TC-PRL-056-06 (the refusal of `SUSPENSION`, HR-3) and TC-PRL-056-07 (the adjustment and its bound), migration `V20261219060400` (the INSERT grant on `salary_adjustment`). A `CONTRATO` with no `dateTo` is stored with `date_to` = `date_from` and `days` 1 000 (the table needs both). The database also refuses an overlapping live absence of the same file (guard added to the migration).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -91,5 +93,6 @@
 | TC-PRL-056-04 | No permission, another tenant | A user with `payroll.read` only; a file of company B | Record each | `403`, `404` | `params.permission` `payroll.employee` | api |
 | TC-PRL-056-05 | The database's shape | The owner role | A document resolved by its recorder; a `days` that disagrees with its span; a second overlapping live suspension | Refused with the guard's own text | The checks of `payroll_staff_document` | api |
 | TC-PRL-056-06 | On screen | Human resources signed in; a demo file | "Documentos", "Registrar documento", an absence, "Guardar" | The document "Pendiente" in the tab | | e2e |
+| TC-PRL-056-07 | The backed adjustment | An active file | An `AUSENCIA_SIN_GOCE` with an adjustment equal to the salary, one above it, -1 and 1.5; a permit with an adjustment; a returned document corrected above the salary | `201`; `400` four times; `400` | the adjustment stored and answered; `OUT_OF_RANGE` with `params.max`, `INVALID_FORMAT`, `UNKNOWN_FIELD`; the correction refused too | api |
 
 ---

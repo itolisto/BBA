@@ -538,7 +538,7 @@ internal class FileChangeService(
         change: Change,
         session: CurrentSession,
     ) {
-        if (fileValues.isNotEmpty()) files.applyPatch(row, fileValues, session)
+        if (fileValues.isNotEmpty()) files.applyPatch(row, fileValues, false, session)
         if (ChangeField.GIVEN_NAMES in after || ChangeField.SURNAMES in after || ChangeField.CUI in after) {
             val name = nameOf(row.values + fileValues, ref)
             val cui = after[ChangeField.CUI] as String? ?: ref.cui
