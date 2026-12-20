@@ -344,7 +344,6 @@ export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
   'payroll-hires': { label: 'web.menu.soon.payrollHires', icon: 'person_add', permissions: ['payroll.read'] },
   'payroll-terminations': { label: 'web.menu.soon.payrollTerminations', icon: 'person_off', permissions: ['payroll.read'] },
   'payroll-suspensions': { label: 'web.menu.soon.payrollSuspensions', icon: 'block', permissions: ['payroll.read'] },
-  'payroll-staff-control': { label: 'web.menu.soon.payrollStaffControl', icon: 'fact_check', permissions: ['payroll.read'] },
   'payroll-changes': { label: 'web.menu.soon.payrollChanges', icon: 'swap_horiz', permissions: ['payroll.read'] },
   'payroll-settlements': { label: 'web.menu.soon.payrollSettlements', icon: 'request_quote', permissions: ['payroll.read'] }
 };

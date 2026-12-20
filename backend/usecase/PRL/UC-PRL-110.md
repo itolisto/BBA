@@ -21,7 +21,7 @@
 
 **Prototype:** V338's `recordAnswer` (ASTRA338 L35660-35690).
 
-**Implementation Status:** Backend implemented 2026-12-20 (V338 HR-2 stage 1). `com.bbacore.payroll.prl.hr`: `PersonnelControlController`, `PersonnelControlService`; `PersonnelControlApiTest` TC-PRL-110-01 to -06. The web is stage 3.
+**Implementation Status:** Backend implemented 2026-12-20 (V338 HR-2 stage 1). `com.bbacore.payroll.prl.hr`: `PersonnelControlController`, `PersonnelControlService`; `PersonnelControlApiTest` TC-PRL-110-01 to -06. The web is stage 3, built 2026-12-20: `payroll/src/control` (`ControlPage`: a "Sí"/"No" choice and "Declarar" on each row for a holder of `payroll.employee`, the PUT carrying the kind's `seen`; `PRL_CONTROL_CHANGED` reloads and says so, `PRL_DECLARATION_INVALID` shows its `params.reason`), e2e TC-PRL-110-11 and -12 in `payroll.control.spec.ts`.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -94,3 +94,5 @@
 | TC-PRL-110-04 | The control changed under the client | A control; a movement recorded after the client read it | The declaration with the old `seen` | `409` | `PRL_CONTROL_CHANGED` with `params.kind`; no row; a declaration with the new `seen` is accepted | api |
 | TC-PRL-110-05 | Refusals | A reader; the run `EN_REVISION`; a period of company B | As the reader; with the run past `BORRADOR`; no body; `answer` `"si"`; `seen` short; `frequency` `MENSUAL` on a `Q1`; kind `CAMBIO`; the foreign period | `403`; `409`; `400`; `400`; `400`; `400`; `404`; `404` | `AUTH_FORBIDDEN`; `PRL_MOVEMENT_PERIOD_CLOSED` `RUN_PAST_DRAFT`; `VALIDATION_FAILED` with `REQUIRED`, `INVALID_FORMAT`, `NOT_ALLOWED_VALUE` and an unknown field; nothing written | api |
 | TC-PRL-110-06 | The same answer again | A current "No" | The same body | `200` | No second row, no second event, the same `declaredAt` | api |
+| TC-PRL-110-11 | Declare on screen | A `MES` period of July 2026 with a registered Baja | "No" for `ALTA`; "No" then "Sí" for `BAJA`; "No" for `SUSPENSION` | Each row | The first and the last are `Declarado: No` with author and time; "No" for `BAJA` is refused with its reason in words and the row stays `Sin declarar`; "Sí" is `Declarado: Sí`; `3 de 3` current; the confirmation offered | e2e |
+| TC-PRL-110-12 | A stale page and a stale answer | The three declared "No", the page open; a Baja recorded over the API | "Sí" for `BAJA` on the open page; then again | The row | The first is refused (`PRL_CONTROL_CHANGED`) and the page says the control changed and reloads: `BAJA` is `Desactualizado (era No)`, the confirmation off saying why; the second is `Declarado: Sí` | e2e |

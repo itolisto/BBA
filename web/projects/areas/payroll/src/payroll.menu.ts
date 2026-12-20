@@ -69,6 +69,16 @@ export const PAYROLL_MENU: MenuGroup = {
       permission: 'payroll.read',
       group: 'payroll'
     },
+    // V338 HR-2: "Control de personal", the fifth entry of the "Proceso" panel, in place of its "Próximamente"; `payroll.employee` declares and confirms.
+    {
+      id: 'payroll-staff-control',
+      label: 'payroll.menu.staffControl',
+      icon: 'fact_check',
+      route: '/nomina/personal/control',
+      permission: 'payroll.read',
+      anyOf: ['payroll.employee'],
+      group: 'payroll'
+    },
     // T-PRL P1: the runs waiting for the person (T-UI's id; the run's review needs it), and treasury's batches (group "Tesorería").
     {
       id: 'payroll-approvals',
