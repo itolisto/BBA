@@ -24,7 +24,7 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/recompute` with `If-Match` |
-| 2 | System | Locks the period, then the run; checks; computes as UC-PRL-017; replaces the lines |
+| 2 | System | Locks the period, then the run; checks; computes as UC-PRL-017; replaces the lines and stamps `payroll_run.computed_at` with the instant read before the movements (the instant UC-PRL-021 E7 and UC-PRL-022 E11 compare a movement's last change with) |
 | 3 | System | `200` with the run |
 
 #### Error Flows

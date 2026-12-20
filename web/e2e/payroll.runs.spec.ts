@@ -30,8 +30,10 @@ import { personPage } from './support/suppliers';
 // Slice 20d, revised by T-PRL P1 and RUN-1: the payroll run (UC-PRL-017..029, UC-PRL-048; BR-PRL-030..033, BR-PRL-040, BR-PRL-051). Each spec
 // opens a monthly period of its own month (a month no other spec or seed uses), validates it as the operations head over the API,
 // and puts back what can be put back: a draft is discarded, an approved run and the payments of its lots are voided by a person who is
-// not their preparer or recorder, its employee's file is terminated. The run's people are different users (RRHH prepares, OPE_JEF
-// validates the period's novedades, CONTADOR reviews, FIN_GER authorizes and voids, TESORERIA pays). Nothing is closed (V338:Q5).
+// not their preparer or recorder. A spec cannot end a file since V338 HR-1 (UC-PRL-009 is retired: a Baja is a movement that a run's
+// approval authorises, covered in payroll.movements.spec.ts), so `retire` leaves each file active and deactivates its employee partner.
+// The run's people are different users (RRHH prepares, OPE_JEF validates the period's novedades, CONTADOR reviews, FIN_GER authorizes
+// and voids, TESORERIA pays). Nothing is closed (V338:Q5).
 
 interface PeriodJson {
   id: string;

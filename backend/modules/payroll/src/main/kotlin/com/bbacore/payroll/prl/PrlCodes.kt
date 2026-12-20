@@ -69,6 +69,12 @@ internal enum class PrlErrorCode(
     /** BR-PRL-035 (slice 20g): a live payment of a month's IGSS or IRTRA covers the run; its approval and void wait for that payment's void. */
     PRL_RUN_CONTRIBUTIONS_PAID(409),
 
+    /**
+     * BR-PRL-071 (V338 HR-1 stopgap, retired by HR-2's "Control de personal"): a movement of the run's fortnight was recorded, corrected or
+     * withdrawn after the run was last computed, so the run is recomputed before it is submitted or approved; `params.movements` (their numbers).
+     */
+    PRL_RUN_MOVEMENTS_CHANGED(409),
+
     /** BR-PRL-032 (slice 20d): the run is paid; its payment is voided first. */
     PRL_RUN_PAID(409),
 

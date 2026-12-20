@@ -270,6 +270,25 @@ internal class MovementStore(
             .query { rs, _ -> rowOf(rs) }
             .list()
 
+    /** `PersonnelMovements.changedSince`: the numbers of the fortnight's `REGISTRADA` and `RETIRADA` movements last changed after [since]. */
+    fun changedSince(
+        periodId: UUID,
+        frequency: PayFrequency,
+        since: Instant,
+    ): List<String> =
+        jdbc
+            .sql(
+                "SELECT m.number FROM payroll_personnel_movement m WHERE m.tenant_id = :tenant AND m.period_id = :period " +
+                    "AND m.frequency = :frequency AND m.status IN ('REGISTRADA', 'RETIRADA') AND m.updated_at > :since " +
+                    "ORDER BY m.number, m.id",
+            ).param("tenant", TenantContext.require())
+            .param("period", periodId)
+            .param("frequency", frequency.name)
+            .param("since", since.toSqlTimestamp())
+            .query(String::class.java)
+            .list()
+            .filterNotNull()
+
     /**
      * The recorders of the fortnight's movements that take effect: `REGISTRADA` and `AUTORIZADA`, never a withdrawn (`RETIRADA`) or a
      * discarded draft (BR-PRL-053). A movement's recorder is the first author, whoever corrected it later.

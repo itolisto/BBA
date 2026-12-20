@@ -532,6 +532,7 @@
       "PRL_REQUEST_STALE": "Los datos vigentes cambiaron desde que se vieron ({{fields}}): ábralos de nuevo, o devuelva la solicitud para que se revise.",
       "PRL_RUN_EMPTY": "El periodo no tiene expedientes por pagar.",
       "PRL_RUN_EXISTS": "Ya existe una planilla de ese tipo para el periodo.",
+      "PRL_RUN_MOVEMENTS_CHANGED": "Se registró, corrigió o retiró un movimiento de personal ({{movements}}) después de calcular la planilla. Recalcúlela (devuélvala a borrador si ya se envió) y vuelva a enviarla.",
       "PRL_RUN_CONTRIBUTIONS_PAID": "Las cuotas del mes de la planilla están pagadas ({{payment}}): anule ese pago para cerrar o anular la planilla.",
       "PRL_RUN_PAID": "La planilla ya tiene pagos.",
       "PRL_RUN_STATUS_INVALID": "La acción no está permitida en el estado actual de la planilla.",

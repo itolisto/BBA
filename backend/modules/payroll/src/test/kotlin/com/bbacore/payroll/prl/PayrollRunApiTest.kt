@@ -4311,8 +4311,12 @@ class PayrollRunApiTest : AbstractApiTest() {
 
     private val movementsPath = "/api/v1/payroll/movements"
 
-    /** [run] sent and reviewed (the caller verified the bank details of its recipients before), so a hire registered meanwhile is left alone. */
+    /**
+     * [run] recomputed (a movement recorded since its preparation is read, and the submission's `PRL_RUN_MOVEMENTS_CHANGED` check passes),
+     * sent and reviewed (the caller verified the bank details of its recipients before), so a hire registered meanwhile is left alone.
+     */
     private fun Company.sentAndReviewed(run: String) {
+        act(run, "recompute", hr).andExpect(status().isOk)
         verifyOnSubmit = false
         act(run, "submit", hr).andExpect(status().isOk)
         act(run, "review", reviewer).andExpect(status().isOk)
@@ -4368,15 +4372,19 @@ class PayrollRunApiTest : AbstractApiTest() {
     private fun Company.suspend(
         file: String,
         number: String,
+        period: String? = null,
+        frequency: String = "QUINCENAL",
+        updatedAt: Instant = clock.instant(),
     ): String {
         val id = UUID.randomUUID().toString()
-        val period = query("SELECT id::text FROM payroll_period WHERE tenant_id = '$tenant' AND kind = 'Q2'") { it.getString(1) }.single()
+        val period =
+            period ?: query("SELECT id::text FROM payroll_period WHERE tenant_id = '$tenant' AND kind = 'Q2'") { it.getString(1) }.single()
         owner(
             "INSERT INTO payroll_personnel_movement (id, tenant_id, number, kind, status, period_id, frequency, payroll_employee_id, " +
                 "effective_from, effective_to, reference, salary_adjustment, proof_key, proof_name, proof_mime, proof_size, " +
-                "recorded_by, created_by) VALUES ('$id', '$tenant', '$number', 'SUSPENSION', 'REGISTRADA', '$period', 'QUINCENAL', " +
+                "recorded_by, created_by, updated_at) VALUES ('$id', '$tenant', '$number', 'SUSPENSION', 'REGISTRADA', '$period', '$frequency', " +
                 "'$file', '2026-11-18', '2026-11-19', 'Constancia 1', 0, 'k/$id', 'c.pdf', 'application/pdf', 10, " +
-                "'${UUID.randomUUID()}', '${UUID.randomUUID()}')",
+                "'${UUID.randomUUID()}', '${UUID.randomUUID()}', '$updatedAt')",
         )
         return id
     }
@@ -4628,6 +4636,12 @@ class PayrollRunApiTest : AbstractApiTest() {
             c.verifyOnSubmit = false
             val account = "00" + (cuis++).toString().takeLast(8)
             val alta = c.recordHire(c.hireBody(bank = account)).andExpect(status().isCreated).read<String>("$.id")
+            // A recomputation would put the hire into the run's snapshot, and a transfer recipient's details must be verified before the
+            // submission (BR-PRL-051), which is not what this test is about: the run is marked computed after the hire (the owner role),
+            // as the stopgap check (UC-PRL-021 E7) would otherwise ask for that recomputation.
+            c.owner(
+                "UPDATE payroll_run SET computed_at = '${clock.instant()}', updated_by = prepared_by, version = version + 1 WHERE id = '$run'",
+            )
             c.act(run, "submit", c.hr).andExpect(status().isOk)
             c.act(run, "review", c.reviewer).andExpect(status().isOk)
             val approver =
@@ -4926,6 +4940,117 @@ class PayrollRunApiTest : AbstractApiTest() {
         val back = c.act(run, "recompute", c.hr).andExpect(status().isOk).concepts("G-1")
         assertEquals(200_114, back["SALARIO"])
         assertEquals(10_006, back["RELEVO_ORDINARIO"])
+    }
+
+    // ---- HR-1 review stopgap: a run computed before a movement changed is refused (UC-PRL-021 E7, UC-PRL-022 E11) -----------------------
+
+    private fun Company.movementNumber(id: String): String =
+        query("SELECT number FROM payroll_personnel_movement WHERE id = '$id'") { it.getString(1) }.single()
+
+    @Test
+    fun `TC-PRL-021-11 a Baja recorded after the run was computed refuses the submission until the run is recomputed`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(400_228, c.hr.get("$runs/$run").concepts("A-1")["SALARIO"])
+        // The Baja is recorded after the preparation: the leaver would be paid the whole month, so the submission is refused.
+        val baja = c.recordBaja(file, "2026-11-12", "Carta 70").andExpect(status().isCreated).read<String>("$.id")
+        c
+            .act(run, "submit", c.hr)
+            .expectError(409, "PRL_RUN_MOVEMENTS_CHANGED")
+            .andExpect(jsonPath("$.params.movements.length()").value(1))
+            .andExpect(jsonPath("$.params.movements[0]").value(c.movementNumber(baja)))
+        assertEquals("BORRADOR", c.query("SELECT status FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single())
+        // The recomputation reads the Baja and clears the condition: the leaver is paid to the Baja's date (400 228 x 12 / 30).
+        val cut = c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        assertEquals(160_091, cut.concepts("A-1")["SALARIO"])
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        assertEquals("AUTORIZADA", c.movementStatus(baja))
+        assertEquals(160_091, c.hr.get("$runs/$run").concepts("A-1")["SALARIO"])
+    }
+
+    @Test
+    fun `TC-PRL-021-12 a withdrawal after the computation trips the check, a draft and an unchanged movement do not`() {
+        val c = Company()
+        val first = c.file("A-1", admin = true)
+        val second = c.file("A-2", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        // A Baja registered before the preparation is read by it; one moved after is not.
+        val baja = c.recordBaja(first, "2026-11-12", "Carta 71").andExpect(status().isCreated).read<String>("$.id")
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(160_091, c.hr.get("$runs/$run").concepts("A-1")["SALARIO"])
+        // A draft saved after the computation takes no effect: it never refuses.
+        c
+            .hr
+            .post("$movementsPath/terminations", """{"draft":true,"employeeId":"$second"}""", key())
+            .andExpect(status().isCreated)
+        c.hr
+            .post("$movementsPath/$baja/withdraw", """{"reason":"Fecha equivocada"}""", mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+        c
+            .act(run, "submit", c.hr)
+            .expectError(409, "PRL_RUN_MOVEMENTS_CHANGED")
+            .andExpect(jsonPath("$.params.movements.length()").value(1))
+            .andExpect(jsonPath("$.params.movements[0]").value(c.movementNumber(baja)))
+        // A recomputation clears it: the withdrawn Baja changes nothing, the whole month is paid.
+        val whole = c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        assertEquals(400_228, whole.concepts("A-1")["SALARIO"])
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-021-13 an aguinaldo run reads no movement and ignores the check`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        c.approveOrdinary(period)
+        val run = c.benefit(period, "AGUINALDO").andExpect(status().isCreated).read<String>("$.id")
+        // A registered movement of the fortnight changed after the benefit run was computed (written by the owner: the window shuts the
+        // API once the ordinary run is past its draft): the benefit run is not refused.
+        c.suspend(file, "MOV-2026-900002", period = period, frequency = "MENSUAL", updatedAt = clock.instant().plusSeconds(60))
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-022-64 a movement changed after the submission refuses the approval, and a recomputation clears it`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val baja = c.recordBaja(file, "2026-11-12", "Carta 72").andExpect(status().isCreated).read<String>("$.id")
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        // The API shuts movements once the run leaves its draft, so the change is written by the owner role, the guard off for that one
+        // statement (each owner call is its own transaction, so no deferred check is pending when the guard is switched back on). The check
+        // is the approval's own defence and it stands before the authorisation.
+        val guard = "ALTER TABLE payroll_personnel_movement %s TRIGGER payroll_personnel_movement_guard_tg"
+        c.owner(guard.format("DISABLE"))
+        try {
+            c.owner("UPDATE payroll_personnel_movement SET updated_at = '${clock.instant()}', version = version + 1 WHERE id = '$baja'")
+        } finally {
+            c.owner(guard.format("ENABLE"))
+        }
+        c
+            .act(run, "approve", c.approver)
+            .expectError(409, "PRL_RUN_MOVEMENTS_CHANGED")
+            .andExpect(jsonPath("$.params.movements[0]").value(c.movementNumber(baja)))
+        assertEquals("VALIDADA", c.query("SELECT status FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single())
+        assertEquals("REGISTRADA", c.movementStatus(baja))
+        // Returned, recomputed and sent again: the approval passes, and this approval's own authorisation never trips the check.
+        c.act(run, "reject", c.manager, """{"reason":"Un movimiento cambió"}""").andExpect(status().isOk)
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+        assertEquals("AUTORIZADA", c.movementStatus(baja))
+        assertEquals(160_091, c.hr.get("$runs/$run").concepts("A-1")["SALARIO"])
     }
 
     private companion object {

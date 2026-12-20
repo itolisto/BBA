@@ -125,6 +125,8 @@ internal class PayrollRunService(
         val periodValidatedAt: Instant?,
         val entryNumber: String?,
         val bankAccountId: UUID?,
+        /** When the lines were last computed (the preparation or the last recomputation; a run older than the column: its creation). */
+        val computedAt: Instant,
     ) {
         /** A draft whose period was reopened or validated again since it was computed (BR-PRL-030). */
         val stale: Boolean
@@ -158,6 +160,7 @@ internal class PayrollRunService(
         // UC-PRL-017's lock order of a settlement: the period (held), then the month's advance FOR SHARE, then its own rows.
         val settles = request.kind == RunKind.ORDINARIA && request.frequency == PayFrequency.MENSUAL_ANTICIPO
         val netted = if (settles) advanceToNet(period) else null // E12, A3
+        val computedAt = clock.instant().toSqlTimestamp() // taken with the period held, before the movements are read (UC-PRL-021 E7)
         val computed =
             when (request.kind) {
                 RunKind.ORDINARIA -> computation.ordinary(period, request.frequency, null, netted)
@@ -182,9 +185,10 @@ internal class PayrollRunService(
             .sql(
                 "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, aguinaldo_part, frequency, status, " +
                     "prepared_by, validated_by, validated_at, advance_run_id, gross, deductions, net, employer_cost, provisions, " +
-                    "employee_count, line_count, pending_keys, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, " +
+                    "employee_count, line_count, pending_keys, created_at, created_by, updated_at, updated_by, computed_at) VALUES (:id, :tenant, " +
                     ":number, :period, :end, :kind, :part, :frequency, 'BORRADOR', :user, :validatedBy, :validatedAt, :advance, " +
-                    ":gross, :deductions, :net, :employer, :provisions, :employees, :lines, :pending, :now, :user, :now, :user)",
+                    ":gross, :deductions, :net, :employer, :provisions, :employees, :lines, :pending, :now, :user, :now, :user, " +
+                    ":computedAt)",
             ).param("id", id)
             .param("tenant", TenantContext.require())
             .param("number", number)
@@ -200,6 +204,7 @@ internal class PayrollRunService(
             .params(figures(computed))
             .param("pending", SqlArrayValue("text", *computed.pendingKeys.toTypedArray()))
             .param("now", now)
+            .param("computedAt", computedAt)
             .update()
         insertLines(id, computed.lines)
         audit.write(
@@ -804,6 +809,7 @@ internal class PayrollRunService(
         ) {
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PrlPermissions.PREPARE))
         }
+        val computedAt = clock.instant().toSqlTimestamp() // with the period and the run locked, before the movements are read
         val computed =
             when (run.kind) {
                 // A settlement keeps the advance it named at its preparation (the guard never lets it change, BR-PRL-021).
@@ -837,9 +843,10 @@ internal class PayrollRunService(
             run,
             "validated_by = :validatedBy, validated_at = :validatedAt, gross = :gross, deductions = :deductions, net = :net, " +
                 "employer_cost = :employer, provisions = :provisions, employee_count = :employees, line_count = :lines, " +
-                "pending_keys = :pending",
+                "pending_keys = :pending, computed_at = :computedAt",
             figures(computed) +
                 mapOf(
+                    "computedAt" to computedAt,
                     "validatedBy" to if (advance) null else period.validatedBy,
                     "validatedAt" to if (advance) null else checkNotNull(period.validatedAt).toSqlTimestamp(),
                     "pending" to SqlArrayValue("text", *computed.pendingKeys.toTypedArray()),
@@ -925,6 +932,7 @@ internal class PayrollRunService(
         if (run.status != RunStatus.BORRADOR) throw statusInvalid(run) // E2
         versionCheck(run, expectedVersion)
         requireStamp(run, period)
+        requireMovementsUnchanged(run) // E7
         // E4: an advance has no entry to size.
         if (run.kind != RunKind.ANTICIPO) checkEntrySize(PayrollRunEntry.build(entrySums(id), run.kind))
         // E5, BR-PRL-042, BR-PRL-047 (T-PRL P3): an ordinary run or an advance is not sent while a change or a document of its employees is pending.
@@ -1006,6 +1014,7 @@ internal class PayrollRunService(
         versionCheck(run, expectedVersion)
         if (session.userId == run.validatedBy) throw ApiException(PrlErrorCode.PRL_APPROVER_IS_VALIDATOR) // E4
         requireStamp(run, period)
+        requireMovementsUnchanged(run) // E11: before the authorisation below, so this approval's own movements never trip it
         contributionHolds.refuse(run.id) // BR-PRL-035 (TC-PRL-032-03): a month whose contributions are paid takes no run with them
         // E3: the engine bars the one who sent it, the editors (the preparer and the makers) and the reviewer.
         approvals.approve(checkNotNull(run.roundId), session.userId)
@@ -1512,6 +1521,24 @@ internal class PayrollRunService(
         }
     }
 
+    /**
+     * STOPGAP (HR-1, decided 2026-12-20; retired by HR-2's "Control de personal" gate, which will block a run while a movement of its
+     * fortnight is unresolved): the ordinary run and the advance read the fortnight's registered movements when they are computed (a Baja
+     * cuts the leaver's pay at its date, a suspension its days), so a movement recorded, corrected or withdrawn after the last
+     * (re)computation leaves the figures stale: the run is refused at its submission and its approval until it is recomputed
+     * (`PRL_RUN_MOVEMENTS_CHANGED`, UC-PRL-021 E7, UC-PRL-022 E11). A draft takes no effect and an authorised movement was settled by a
+     * run's approval, so neither counts. The comparison is each movement's `updated_at` (every change of one goes through
+     * `MovementStore.update`, which sets it from the clock) against `payroll_run.computed_at` (set by the preparation and every
+     * recomputation; the run's own `updated_at` moves with each review and approval step, so it cannot serve).
+     */
+    private fun requireMovementsUnchanged(run: Run) {
+        if (run.kind != RunKind.ORDINARIA && run.kind != RunKind.ANTICIPO) return
+        val changed = movements.changedSince(run.periodId, run.frequency, run.computedAt)
+        if (changed.isNotEmpty()) {
+            throw ApiException(PrlErrorCode.PRL_RUN_MOVEMENTS_CHANGED, mapOf("movements" to changed.take(MAX_MOVEMENTS_LISTED)))
+        }
+    }
+
     internal fun versionCheck(
         run: Run,
         expected: Long,
@@ -1706,6 +1733,7 @@ internal class PayrollRunService(
             periodValidatedAt = rs.instantOrNull("period_validated_at"),
             entryNumber = rs.getString("entry_number"),
             bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
+            computedAt = checkNotNull(rs.instantOrNull("computed_at")),
         )
 
     companion object {
@@ -1723,6 +1751,7 @@ internal class PayrollRunService(
         private const val ENTRY_TYPE = "PL"
         private const val MAX_CONCEPT = 200
         private const val MAX_LISTED = 100
+        private const val MAX_MOVEMENTS_LISTED = 10
         private const val SELECT =
             "SELECT r.id, r.number, r.period_id, r.period_end, r.kind, r.aguinaldo_part, r.frequency, r.status, r.prepared_by, " +
                 "r.validated_by, r.validated_at, r.advance_run_id, r.submitted_by, r.round_id, r.reviewed_by, " +
@@ -1732,7 +1761,7 @@ internal class PayrollRunService(
                 "r.voided_by, r.gross, r.deductions, r.net, r.employer_cost, r.provisions, r.employee_count, r.line_count, " +
                 "r.pending_keys, r.version, p.kind AS period_kind, p.period_month, p.start_date AS period_start, " +
                 "p.novelty_status AS period_status, p.validated_by AS period_validated_by, p.validated_at AS period_validated_at, " +
-                "e.number AS entry_number, r.bank_account_id FROM payroll_run r " +
+                "e.number AS entry_number, r.bank_account_id, COALESCE(r.computed_at, r.created_at) AS computed_at FROM payroll_run r " +
                 "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
                 "LEFT JOIN journal_entry e ON e.tenant_id = r.tenant_id AND e.id = r.entry_id"
     }
