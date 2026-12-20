@@ -9,7 +9,7 @@ import java.security.MessageDigest
 import java.time.LocalDate
 import java.util.UUID
 
-/** The texts the control's fingerprints are made of (UC-PRL-109; `db/SCHEMA_NOTES.md`, V20261219060800): canonical, order-stable, no times. */
+/** The texts the control's fingerprints are made of (UC-PRL-109; `db/SCHEMA_NOTES.md`, V20261219061100): canonical, order-stable, no times. */
 internal object ControlFingerprints {
     private const val NONE = "-"
 

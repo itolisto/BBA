@@ -69,7 +69,7 @@ internal class ListedMovement(
 )
 
 /**
- * The plain SQL of `payroll_hr_control` and `payroll_hr_declaration` (`V20261219060800__prl_personnel_control`) and the reads of the
+ * The plain SQL of `payroll_hr_control` and `payroll_hr_declaration` (`V20261219061100__prl_personnel_control`) and the reads of the
  * movements and file changes the control looks at. Every method runs in the caller's transaction with the tenant bound.
  */
 @Component
