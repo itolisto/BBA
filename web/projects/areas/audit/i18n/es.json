@@ -476,6 +476,10 @@
         "create": "Desembolso de préstamo registrado",
         "void": "Desembolso de préstamo anulado"
       },
+      "association_exception": {
+        "request": "Excepción de cuota solicitada",
+        "decide": "Excepción de cuota resuelta"
+      },
       "association_instruction": {
         "create": "Instrucción de descuento del asociado registrada",
         "export": "Archivo de descuentos de la planilla descargado"
@@ -498,6 +502,10 @@
         "update": "Asociado modificado",
         "bank_set": "Datos bancarios del asociado registrados",
         "bank_verify": "Datos bancarios del asociado verificados"
+      },
+      "association_payment": {
+        "create": "Pago de préstamo registrado",
+        "void": "Pago de préstamo anulado"
       },
       "association_rate": {
         "create": "Acuerdo de tasa registrado"

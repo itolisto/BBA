@@ -198,6 +198,63 @@ internal object Amortisation {
         return target.atDay(day)
     }
 
+    /**
+     * BR-ASO-023: the plan after an extra capital payment shortened it. [original] is the loan's stored plan (never changed), [from] the
+     * number of the first instalment not yet taken and [opening] the capital not yet due then (the balance less the owed capital). Each
+     * row keeps the original's number and date, takes the interest of its period half-up on its opening balance (a single payment's is
+     * simple interest over the days, an anticipated plan's first instalment has none), keeps the instalment (the level or given payment;
+     * the equal capital plus the interest for [LoanMethod.CAPITAL_UNIFORME] unless the instalment was overridden) but never more than the
+     * balance and its interest, and the last row, or the one that runs the balance out, closes at zero. The database's guard
+     * (`association_plan_revision_guard`) re-proves every row with its own formulas.
+     */
+    fun remaining(
+        spec: PlanSpec,
+        original: List<Instalment>,
+        from: Int,
+        opening: Long,
+    ): List<Instalment> {
+        require(opening > 0 && from in 1..original.size)
+        val last = original.size
+        val rows = ArrayList<Instalment>()
+        var balance = opening
+        for (number in from..last) {
+            val source = original[number - 1]
+            val interest =
+                when {
+                    spec.method == LoanMethod.UNICO -> {
+                        val maturity = checkNotNull(spec.maturity)
+                        val days = maturity.toEpochDay() - spec.disbursedOn.toEpochDay()
+                        halfUp(
+                            BigInteger.valueOf(balance) * BigInteger.valueOf(spec.rateBps.toLong()) * BigInteger.valueOf(days),
+                            BigInteger.valueOf(spec.dayBase.toLong()) * BigInteger.valueOf(YEAR_BASIS),
+                        )
+                    }
+                    spec.method == LoanMethod.ANTICIPADA && number == 1 -> 0L
+                    else -> halfUp(BigInteger.valueOf(balance) * BigInteger.valueOf(spec.rateBps.toLong()), BigInteger.valueOf(BASIS))
+                }
+            val payment =
+                if (spec.method == LoanMethod.UNICO || number == last) {
+                    balance + interest
+                } else {
+                    val target =
+                        if (spec.method == LoanMethod.CAPITAL_UNIFORME &&
+                            number !in spec.overrides
+                        ) {
+                            source.capital + interest
+                        } else {
+                            source.payment
+                        }
+                    minOf(balance + interest, target)
+                }
+            val capital = payment - interest
+            rows += Instalment(number, source.dueOn, balance, interest, capital, payment, balance - capital)
+            balance -= capital
+            if (balance == 0L) break
+        }
+        check(balance == 0L) { "the revised plan runs the balance out at the last instalment" }
+        return rows
+    }
+
     /** `numerator / denominator` rounded half-up, both positive: floor((2n + d) / 2d). */
     internal fun halfUp(
         numerator: BigInteger,

@@ -19,7 +19,7 @@
 
 **Counts:** COUNT (justified: filtered by status and due date on `association_instalment_exception` through its tenant-first queue index; a company has a few hundred exceptions a year; `page.total`).
 
-**Implementation Status:** Specified (S5 stage 1, 2026-12-20); backend pending (S5 stage 2); web pending.
+**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-073-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage); web pending.
 
 #### Main Success Scenario (Basic Flow)
 

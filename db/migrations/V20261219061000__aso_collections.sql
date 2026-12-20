@@ -308,10 +308,11 @@ CREATE TABLE association_loan_payment (
        AND planned = arrears_before AND requested = planned AND amount BETWEEN 1 AND planned)
     OR (kind = 'ABONO_CAPITAL' AND lot_id IS NULL AND exception_id IS NULL AND instalment IS NULL AND taken_interest = 0 AND taken_capital = 0
        AND planned = 0 AND requested = 0 AND interest = 0 AND amount >= 1)),
-  -- A difference from what was asked needs its reason, and an exact payment has none (an extra payment is never "different").
+  -- A difference from what was asked needs its reason, and an exact payment has none. An extra payment is never "different" and a recovery
+  -- takes none (a partial recovery is simply less than the arrears; UC-ASO-069 E3).
   CONSTRAINT association_payment_reason_shape_ck CHECK (
-    (kind = 'ABONO_CAPITAL' AND reason IS NULL)
-    OR (kind <> 'ABONO_CAPITAL' AND ((amount = requested AND reason IS NULL) OR (amount <> requested AND reason IS NOT NULL)))),
+    (kind IN ('ABONO_CAPITAL', 'RECUPERACION') AND reason IS NULL)
+    OR (kind IN ('CUOTA', 'LOTE') AND ((amount = requested AND reason IS NULL) OR (amount <> requested AND reason IS NOT NULL)))),
   -- BR-ASO-023: the standing moves by what was paid; capital is paid only once every owed interest is (interest first).
   CONSTRAINT association_payment_chain_ck CHECK (
     balance_after = balance_before - capital

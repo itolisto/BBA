@@ -626,4 +626,20 @@ class AmortisationTest {
                 ),
             )
     }
+
+    @Test
+    fun `the remaining plan keeps the instalment and runs the balance out`() {
+        val spec = PlanSpec(1_200_000, 1200, LocalDate.of(2027, 1, 1), LoanMethod.CAPITAL_UNIFORME, 12)
+        val original = Amortisation.plan(spec)
+        // Three instalments taken, then 300,000 extra: 600,000 left over instalments 4 to 9.
+        val rest = Amortisation.remaining(spec, original, 4, 600_000)
+        assertEquals((4..9).toList(), rest.map { it.number })
+        assertEquals(original[3].dueOn, rest.first().dueOn)
+        assertEquals(600_000, rest.first().opening)
+        assertEquals(6_000, rest.first().interest)
+        assertEquals(100_000, rest.first().capital)
+        assertEquals(0, rest.last().closing)
+        assertEquals(600_000, rest.sumOf { it.capital })
+        for (row in rest) assertEquals(row.opening - row.capital, row.closing)
+    }
 }

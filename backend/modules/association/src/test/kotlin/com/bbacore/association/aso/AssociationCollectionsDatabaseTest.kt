@@ -761,7 +761,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
                 amount = 51_000,
                 interest = 1_000,
                 capital = 50_000,
-                reason = "Pago parcial de la mora",
+                reason = null,
                 lines = """[{"instalment":1,"interest":1000,"capital":50000}]""",
                 bb = 300_000,
                 idb = 1_000,
@@ -773,6 +773,8 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
                 ta = 1,
                 carry = """[{"instalment":1,"dueOn":"2027-01-20","interest":0,"capital":50000}]""",
             )
+        // A partial recovery takes no reason (UC-ASO-069 E3): one that carries a reason is refused, an exact one too.
+        org2.bad("association_payment_reason_shape_ck", org2.payRow(l2, recovery.copy(reason = "Pago parcial de la mora")))
         assertNull(org2.committed(*org2.whole(l2, recovery, 2).toTypedArray()))
     }
 
