@@ -1,5 +1,9 @@
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
 import type { RailGroup, RailGroupId } from '@bba/core';
-import { activeEntry, flatEntries } from './sidenav';
+import { provideTranslateService } from '@ngx-translate/core';
+import { SidenavComponent, activeEntry, flatEntries } from './sidenav';
 
 const link = (id: string, route: string, query?: Record<string, string>) => ({
   kind: 'link' as const,
@@ -80,5 +84,52 @@ describe('a submenu (ADR-0028 amendment 1)', () => {
 
   it('lists its entries flat in place of the trigger', () => {
     expect(flatEntries(payroll[0]).map((entry) => entry.id)).toEqual(['hires', 'run', 'files']);
+  });
+});
+
+@Component({ template: '' })
+class BlankPage {}
+
+describe('bba-sidenav: when a navigation closes the open panel', () => {
+  const setup = async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([{ path: '**', component: BlankPage }]), provideTranslateService()]
+    });
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/ventas');
+    const fixture = TestBed.createComponent(SidenavComponent);
+    fixture.componentRef.setInput('company', 'Empresa');
+    fixture.componentRef.setInput('groups', groups);
+    fixture.detectChanges();
+    const head = (): HTMLElement => fixture.nativeElement.querySelector('[data-group="finance"] [data-group-head]');
+    const open = async (): Promise<void> => {
+      head().click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    return { router, fixture, head, open };
+  };
+
+  it('keeps the panel open when the page only changes its query string (a screen syncing its filters, replaceUrl)', async () => {
+    const { router, fixture, head, open } = await setup();
+    await open();
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+
+    await router.navigateByUrl('/ventas?familia=ASSET&cuenta=1', { replaceUrl: true });
+    fixture.detectChanges();
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    await router.navigateByUrl('/ventas?familia=ASSET#top', { replaceUrl: true });
+    fixture.detectChanges();
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('closes the panel when the navigation reaches another page', async () => {
+    const { router, fixture, head, open } = await setup();
+    await open();
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+
+    await router.navigateByUrl('/ventas/cobros');
+    fixture.detectChanges();
+    expect(head().getAttribute('aria-expanded')).toBe('false');
   });
 });
