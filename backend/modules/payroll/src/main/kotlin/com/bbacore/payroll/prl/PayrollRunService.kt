@@ -1841,7 +1841,8 @@ internal class PayrollRunService(
                 "r.voided_by, r.gross, r.deductions, r.net, r.employer_cost, r.provisions, r.employee_count, r.line_count, " +
                 "r.pending_keys, r.version, p.kind AS period_kind, p.period_month, p.start_date AS period_start, " +
                 "p.novelty_status AS period_status, p.validated_by AS period_validated_by, p.validated_at AS period_validated_at, " +
-                "e.number AS entry_number, r.bank_account_id, COALESCE(r.computed_at, r.created_at) AS computed_at, r.roster_fingerprint, " +
+                "e.number AS entry_number, r.bank_account_id, COALESCE(r.computed_at, r.created_at) AS computed_at, " +
+                "r.roster_fingerprint, " +
                 "r.general_rate_bp, r.advance_account_id, r.excess_confirmed, " +
                 "r.zero_confirmed, r.month_confirmed, r.load_confirmed_by, r.load_confirmed_at, r.load_stamp FROM payroll_run r " +
                 "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +
