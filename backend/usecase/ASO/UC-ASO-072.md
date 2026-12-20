@@ -39,7 +39,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `403` with `params.permission` = `association_exception.approve` (the loan is up to the limit) or `association_exception.approve_unlimited` (above it) |
+| 1 | System | `403` with `params.permission` = `association_exception.approve` for a caller holding neither permission (refused before anything is read, as the credit's decisions are) or `association_exception.approve_unlimited` for a caller holding only the first when the loan is above the limit |
 
 **E2: Not an association** (at Step 2) `ASO_NOT_ENABLED` (BR-ASO-001)
 

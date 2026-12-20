@@ -159,6 +159,7 @@
         "PAYROLL_FILE_CHANGE": "Cambio del expediente laboral de un empleado: identidad, libro, organización, contrato o pago",
         "ASOC_CREDIT": "Crédito de un asociado: su aprobación por la Gerencia o la Junta según el límite",
         "ASOC_RELEASE": "Liberación de un crédito aprobado: dos firmas de dos personas distintas, cada una con uno de los puestos de Presidencia, Vicepresidencia o Tesorería, sobre el pagaré firmado",
+        "ASOC_LOT_CANCEL": "Anulación de un lote de descuentos para RR. HH.: la pide quien tiene el permiso de anular lotes y la decide otra persona con el permiso de aprobar la anulación; quien la pidió no la decide",
         "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja",
         "BUDGET": "Versión del presupuesto anual",
         "BUDGET_SEGMENT": "Segmento del presupuesto anual",

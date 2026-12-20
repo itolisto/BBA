@@ -183,7 +183,7 @@ internal class AsoCollectionsStore(
             row.dayBase,
         )
 
-    private fun owed(text: String): List<Owed> =
+    fun owed(text: String): List<Owed> =
         json.readTree(text).map {
             Owed(
                 it.get("instalment").asInt(),

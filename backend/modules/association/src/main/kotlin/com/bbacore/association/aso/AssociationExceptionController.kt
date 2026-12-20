@@ -178,6 +178,30 @@ internal class AssociationExceptionController(
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(decided.version)).body(decided)
     }
 
+    @AuthenticatedOnly
+    @PostMapping("/exceptions/{id}/revoke")
+    @Operation(
+        operationId = "revokeAssociationException",
+        summary = "UC-ASO-077: Revoke an authorised exception whose instalment is not taken (another person than its requester)",
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = ExceptionRevokeRequest::class))])
+    fun revoke(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = AsoHttp.IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<ExceptionResponse> {
+        exceptions.requireDecider(session)
+        val exceptionId = AsoHttp.uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        val fields = JsonBody.of(body, REASON)
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REVOKE_REASON, trim = true, singleLine = true)
+        AsoHttp.refuse(fields, emptyList())
+        val revoked = exceptions.revoke(exceptionId, version, checkNotNull(reason), session)
+        return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(revoked.version)).body(revoked)
+    }
+
     private fun date(
         values: List<String>,
         param: String,
@@ -208,5 +232,6 @@ internal class AssociationExceptionController(
         const val MAX_REFERENCE = 90
         const val MAX_DECISION = 20
         const val MAX_DECISION_REFERENCE = 120
+        const val MAX_REVOKE_REASON = 300
     }
 }

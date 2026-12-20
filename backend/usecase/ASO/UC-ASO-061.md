@@ -19,7 +19,7 @@
 
 **Counts:** none (an action on a month; the lot's rows are one jsonb value, the `row_count` and `expected_total` are written with it, not counters).
 
-**Implementation Status:** Specified (S5 stage 1, 2026-12-20); backend pending (S5 stage 2); web pending.
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-061-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). The XLSX is stored by `FileStorage.put`, which runs in no transaction, so the issue is three steps (the rows and the number, the file, the insert under the loans' `FOR SHARE` and the advisory lock). Web pending.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -51,7 +51,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `400` with `fieldErrors` (`month` missing or malformed, `loans` missing (`REQUIRED`) or empty or over 2 000 (`TOO_SHORT`, `TOO_LONG`), a loan listed twice (`DUPLICATE`), an entry without `loanId`, `version`, `instalment` or `expected` (`REQUIRED`), `expected` negative (`OUT_OF_RANGE`), an unknown field (`UNKNOWN_FIELD`)); no `Idempotency-Key`: `400`; the same key with another body: `422 IDEMPOTENCY_KEY_REUSED` |
+| 1 | System | `400` with `fieldErrors` (`month` missing or malformed, `loans` missing (`REQUIRED`) or empty or over 2 000 (`TOO_SHORT`, `TOO_LONG`), a loan listed twice (`NOT_UNIQUE`), an entry without `loanId`, `version`, `instalment` or `expected` (`REQUIRED`), `expected` negative (`OUT_OF_RANGE`), an unknown field (`UNKNOWN_FIELD`)); no `Idempotency-Key`: `400`; the same key with another body: `422 IDEMPOTENCY_KEY_REUSED` |
 
 **E4: The month has an open lot** (at Step 4) `ASO_LOT_OPEN_FOR_MONTH` (BR-ASO-024)
 
@@ -131,7 +131,7 @@
 | TC-ASO-061-03 | One live lot per month | An `EMITIDO` lot of the month; a lot `ANULADO` of another month; an `APLICADO` lot of the month | `POST` for the month | `409`; `201` | `ASO_LOT_OPEN_FOR_MONTH` with the lot's number and status; after the lot is cancelled (UC-ASO-068) the new lot is `RH-202612-002`; two concurrent issues leave one lot and one `409` | api |
 | TC-ASO-061-04 | Pending exceptions | A `PENDIENTE` exception on a loan due in the month | `POST` | `409` | `ASO_LOT_PENDING_EXCEPTIONS` with `params.count` 1 and the exception's id; after it is decided the issue succeeds and asks the authorised amount | api |
 | TC-ASO-061-05 | The loans changed since the preview | A preview; then a loan's exception is authorised; then a loan's version moves; a loan sent that is not due | `POST` each | `409` | `ASO_LOT_LOANS_CHANGED` with `params.loanIds` naming the loan; nothing written, no file left stored | api |
-| TC-ASO-061-06 | Body, key and idempotency | No body; an empty `loans`; a loan twice; an unknown field; no key; the same key and body; the same key with another body | `POST` each | `400`; `400`; `400`; `400`; `400`; `201`; `422` | `VALIDATION_FAILED` with `REQUIRED`, `TOO_SHORT`, `DUPLICATE`, `UNKNOWN_FIELD`; the repeat answers the first lot and issues no second; `IDEMPOTENCY_KEY_REUSED` | api |
+| TC-ASO-061-06 | Body, key and idempotency | No body (`MALFORMED_REQUEST`); an empty `loans`; a loan twice; an unknown field; no key; the same key and body; the same key with another body | `POST` each | `400`; `400`; `400`; `400`; `400`; `201`; `422` | `MALFORMED_REQUEST` for no body; `VALIDATION_FAILED` with `TOO_SHORT`, `NOT_UNIQUE`, `UNKNOWN_FIELD`; the repeat answers the first lot and issues no second; `IDEMPOTENCY_KEY_REUSED` | api |
 | TC-ASO-061-07 | Permission, gate and tenant | A user with `association_lot.read` only; a company without settings; another company's loan id in the body | `POST` as each | `403`; `409`; `409` | `AUTH_FORBIDDEN` with `params.permission` `association_lot.create`; `ASO_NOT_ENABLED`; `ASO_LOT_LOANS_CHANGED` (another company's loan is not a row, never a `404` that confirms it exists) | api |
 | TC-ASO-061-10 | The database issues a lot only for due loans | Lots written in several shapes | A row whose loan is not `VIGENTE`, not due in the month, at another instalment, of a member not active; a second live lot of the month; a total that is not the sum; a lot with no file; a row changed after the insert; a loan held by another open lot | Each refused; the whole lot accepted | The guard's messages; one live lot per month by the unique index; the rows never change (`AssociationCollectionsDatabaseTest`) | db |
 | TC-ASO-061-20 | Issue on screen | A month with due loans | "Emitir lote", confirm | Screen | The lot appears as `Emitido` with its number and the file's download link; the month's issue button is disabled with the reason (`aso.lots.spec.ts`) | e2e |

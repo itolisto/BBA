@@ -263,7 +263,7 @@ CREATE TABLE association_loan_payment (
   -- exception's amount for a LOTE row, else planned); amount: what was received, interest first.
   planned               bigint      NOT NULL CONSTRAINT association_payment_planned_ck CHECK (planned >= 0),
   requested             bigint      NOT NULL CONSTRAINT association_payment_requested_ck CHECK (requested >= 0),
-  amount                bigint      NOT NULL CONSTRAINT association_payment_amount_ck CHECK (amount >= 0),
+  amount                bigint      NOT NULL CONSTRAINT association_payment_amount_ck CHECK (amount >= 0 AND (amount > 0 OR kind = 'LOTE')),
   interest              bigint      NOT NULL CONSTRAINT association_payment_interest_ck CHECK (interest >= 0),
   capital               bigint      NOT NULL CONSTRAINT association_payment_capital_ck CHECK (capital >= 0),
   reason                text        CONSTRAINT association_payment_reason_ck
@@ -746,7 +746,8 @@ BEGIN
                    WHERE NOT EXISTS (SELECT 1 FROM jsonb_to_recordset(NEW.deductions) AS d("loanId" uuid, deducted bigint, reason text)
                                       WHERE d."loanId" = t."loanId" AND d.deducted BETWEEN 0 AND t.expected
                                         AND ((d.deducted = t.expected AND d.reason IS NULL)
-                                             OR (d.deducted < t.expected AND char_length(d.reason) BETWEEN 3 AND 300)))) THEN
+                                             OR (d.deducted < t.expected AND char_length(d.reason) BETWEEN 3 AND 300
+                                                AND btrim(d.reason) = d.reason AND d.reason !~ '[\x01-\x1f\x7f-\x9f]')))) THEN
       RAISE EXCEPTION 'association_lot_return: a clean return has one deduction per loan of the lot, at most what was asked, a reason when lower, adding up to its total (BR-ASO-025)'
         USING ERRCODE = 'check_violation';
     END IF;

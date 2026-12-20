@@ -170,8 +170,90 @@ internal data class ExceptionResponse(
     val version: Long,
 )
 
+/** UC-ASO-077's body. */
+internal data class ExceptionRevokeRequest(
+    @field:Schema(description = "1 to 300 characters, one line")
+    val reason: String,
+)
+
 /** UC-ASO-073's answer: the page of exceptions and its total. */
 internal data class ExceptionListResponse(
     val items: List<ExceptionResponse>,
     val page: PageInfo,
+)
+
+/** UC-ASO-043: the loan's counters, which its live payments imply (BR-ASO-023). */
+internal data class LoanStandingResponse(
+    val balance: Long,
+    val interestDue: Long,
+    val arrears: Long,
+    val paymentsApplied: Int,
+    val instalmentsTaken: Int,
+)
+
+/** UC-ASO-043: one payment of the loan as its detail lists it, newest first, voided ones included. */
+internal data class LoanPaymentRow(
+    val id: UUID,
+    @field:Schema(description = "`CB-NNNNNN`")
+    val number: String,
+    @field:Schema(allowableValues = ["CUOTA", "RECUPERACION", "ABONO_CAPITAL", "LOTE"])
+    val kind: String,
+    val lotId: UUID?,
+    val exceptionId: UUID?,
+    val paidOn: LocalDate,
+    val reference: String,
+    val instalment: Int?,
+    val planned: Long,
+    val requested: Long,
+    val amount: Long,
+    val interest: Long,
+    val capital: Long,
+    val reason: String?,
+    @field:Schema(allowableValues = ["REGISTRADO", "ANULADO"])
+    val status: String,
+    val voidedAt: Instant?,
+    val voidedBy: UUID?,
+    val createdBy: UUID,
+    val createdAt: Instant,
+)
+
+/** UC-ASO-078: one instalment of the live plan. */
+internal data class RemainingInstalmentResponse(
+    val number: Int,
+    val dueOn: LocalDate,
+    val opening: Long,
+    val interest: Long,
+    val capital: Long,
+    val payment: Long,
+    val closing: Long,
+    @field:Schema(allowableValues = ["TAKEN", "OWED", "PENDING"], description = "`OWED` is taken with something unpaid")
+    val status: String,
+)
+
+/** What is unpaid of one taken instalment (the arrears' parts). */
+internal data class RemainingOwedResponse(
+    val instalment: Int,
+    val dueOn: LocalDate,
+    val interest: Long,
+    val capital: Long,
+)
+
+internal data class RemainingTotalsResponse(
+    val interest: Long,
+    val capital: Long,
+    val payment: Long,
+)
+
+/** UC-ASO-078: the loan's live plan. */
+internal data class RemainingPlanResponse(
+    val loanId: UUID,
+    @field:Schema(description = "`PR-NNNNNN`")
+    val loanNumber: String,
+    @field:Schema(allowableValues = ["ORIGINAL", "REVISED"])
+    val source: String,
+    val revisedByPaymentId: UUID?,
+    val standing: LoanStandingResponse,
+    val instalments: List<RemainingInstalmentResponse>,
+    val owed: List<RemainingOwedResponse>,
+    val totals: RemainingTotalsResponse,
 )

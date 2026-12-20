@@ -601,6 +601,17 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
         org.bad("association_payment_kind_shape_ck", org.payRow(loan, p1.copy(amount = 103_001)))
         org.bad("association_payment_kind_shape_ck", org.payRow(loan, p1.copy(lot = UUID.randomUUID().toString())))
         org.bad("it takes the loan's next instalment", org.payRow(loan, p1.copy(instalment = null)))
+        // A payment of zero is a lot's alone (BR-ASO-026): the table's check refuses it for every other kind, whatever else the guard says.
+        org.exec("ALTER TABLE association_loan_payment DISABLE TRIGGER association_loan_payment_guard_tg")
+        try {
+            for (kind in listOf("CUOTA", "RECUPERACION", "ABONO_CAPITAL")) {
+                val zero = p1.copy(kind = kind, amount = 0, interest = 0, capital = 0, lines = "[]")
+                val message = org.refused(org.payRow(loan, zero))
+                assertTrue(message != null && message.contains("association_payment_amount_ck"), "$kind: $message")
+            }
+        } finally {
+            org.exec("ALTER TABLE association_loan_payment ENABLE TRIGGER association_loan_payment_guard_tg")
+        }
         org.bad("association_payment_reason_shape_ck", org.payRow(loan, p1.copy(reason = "Sin motivo real")))
         org.bad("association_payment_reason_shape_ck", org.payRow(loan, partialFirst.copy(reason = null)))
         org.bad("association_payment_reason_ck", org.payRow(loan, partialFirst.copy(reason = "no")))
@@ -1491,10 +1502,23 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
         ) = org.bad(text, *ret.flatMap { it.second }.toTypedArray())
         bad("a clean return has one deduction per loan of the lot", org.returnRow(lot, loan, deductions = "[]"))
         bad("a clean return has one deduction per loan of the lot", org.returnRow(lot, loan, deducted = 103_001, total = 103_001))
-        bad("a clean return has one deduction per loan of the lot", org.returnRow(lot, loan, deducted = 100_000, total = 100_000))
+        // A deduction below the request with no reason (NULL) is refused, never passed by a comparison with NULL.
+        bad(
+            "a clean return has one deduction per loan of the lot",
+            org.returnRow(lot, loan, deducted = 100_000, total = 100_000, reason = null),
+        )
         bad(
             "a clean return has one deduction per loan of the lot",
             org.returnRow(lot, loan, deducted = 100_000, total = 100_000, reason = "no"),
+        )
+        // The reason's shape is the payment's own: trimmed and with no control character (an apply never meets a reason it refuses).
+        bad(
+            "a clean return has one deduction per loan of the lot",
+            org.returnRow(lot, loan, deducted = 100_000, total = 100_000, reason = " Descuento parcial"),
+        )
+        bad(
+            "a clean return has one deduction per loan of the lot",
+            org.returnRow(lot, loan, deducted = 100_000, total = 100_000, reason = "Descuento\\u0007parcial"),
         )
         assertNull(
             org.refused(*org.returnRow(lot, loan, deducted = 100_000, total = 100_000, reason = "Descuento parcial").second.toTypedArray()),

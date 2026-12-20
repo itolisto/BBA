@@ -19,7 +19,7 @@
 
 **Counts:** none (one lot; its rows, returns and payments are read whole).
 
-**Implementation Status:** Specified (S5 stage 1, 2026-12-20); backend pending (S5 stage 2); web pending.
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-075-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Web pending.
 
 #### Main Success Scenario (Basic Flow)
 

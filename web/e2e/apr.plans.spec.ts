@@ -18,8 +18,8 @@ test('TC-APR-001-01 plans on screen', async ({ page }) => {
   // credit note (15d), an import file's close (16d) and a supplier's SAT payment (14a).
   // Then the three of V270: the store-credit matrix's version (A1), a budget segment (T-BUD B2, one step by a holder of `budget.approve`
   // who is none of its editors) and a pay change (T-PRL P3, one step by another holder of `payroll_change.approve`, BR-PRL-042).
-  // Twenty-six since RUN-1's held case (`PAYROLL_HELD_CASE`), T-ASOC S4's credit (`ASOC_CREDIT`, one step by a holder of `association_credit.approve`) and its release (`ASOC_RELEASE`, two signatures of two people holding a seat code).
-  await expect(plans.locator('[data-subject]')).toHaveCount(26);
+  // Twenty-seven since RUN-1's held case (`PAYROLL_HELD_CASE`), T-ASOC S4's credit (`ASOC_CREDIT`, one step by a holder of `association_credit.approve`), its release (`ASOC_RELEASE`, two signatures of two people holding a seat code) and T-ASOC S5's lot cancellation (`ASOC_LOT_CANCEL`, one step by a holder of `association_lot.approve` who is not the requester).
+  await expect(plans.locator('[data-subject]')).toHaveCount(27);
   await expect(plans.locator('[data-subject="PAYROLL"]')).toContainText('Planilla de nómina');
   // T-PRL P1 (BR-APR-001): the run's round has two steps after the submission, as the supplier's: the accountant validates it
   // (`payroll.review`) and another person approves it (`payroll.approve`); closing and paying are payroll's own checks, not steps.

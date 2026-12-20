@@ -19,7 +19,7 @@
 
 **Counts:** none.
 
-**Implementation Status:** Specified (S5 stage 1, 2026-12-20); backend pending (S5 stage 2); web pending.
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-077-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). `ASO_EXCEPTION_STATUS_INVALID` carries `action` `REVOKE`; a caller with neither permission is refused `association_exception.approve` before anything is read. Web pending.
 
 #### Main Success Scenario (Basic Flow)
 

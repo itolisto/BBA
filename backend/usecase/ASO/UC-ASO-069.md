@@ -19,7 +19,7 @@
 
 **Counts:** none (the standing is stored on the loan, moved in the payment's transaction; the loan's payments are read by their loan index).
 
-**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-069-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage); web pending. TC-ASO-069-05's UC-ASO-078 assertion waits for stage B.
+**Implementation Status:** Backend built (S5 stage A, 2026-12-20): controller, service, api tests `TC-ASO-069-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage); web pending. TC-ASO-069-05's UC-ASO-078 assertion is TC-ASO-078-02 (stage B).
 
 #### Main Success Scenario (Basic Flow)
 

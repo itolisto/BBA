@@ -105,6 +105,27 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
         val junta by lazy { person(AsoPermissions.EXCEPTION_APPROVE, AsoPermissions.EXCEPTION_APPROVE_UNLIMITED, AsoPermissions.LOAN_READ) }
         val reader by lazy { person(AsoPermissions.LOAN_READ) }
 
+        /** The lots' people (the `ASO_OPERACIONES`, `ASO_GERENCIA` and `ADMIN` of the demo, provisional): issue and apply; request; decide. */
+        val lotOp by lazy { person(AsoPermissions.LOT_CREATE, AsoPermissions.LOT_READ, AsoPermissions.LOAN_READ) }
+        val lotOp2 by lazy { person(AsoPermissions.LOT_CREATE, AsoPermissions.LOT_READ, AsoPermissions.LOAN_READ) }
+        val lotReader by lazy { person(AsoPermissions.LOT_READ) }
+        val canceller by lazy { person(AsoPermissions.LOT_CANCEL, AsoPermissions.LOT_READ) }
+        val approver by lazy { person(AsoPermissions.LOT_APPROVE, AsoPermissions.LOT_READ) }
+        val approver2 by lazy { person(AsoPermissions.LOT_APPROVE, AsoPermissions.LOT_READ) }
+
+        /** Every lot code at once: the administrator, who is barred from deciding what they requested. */
+        val adminLot by lazy {
+            person(
+                AsoPermissions.LOT_CREATE,
+                AsoPermissions.LOT_READ,
+                AsoPermissions.LOT_CANCEL,
+                AsoPermissions.LOT_APPROVE,
+                AsoPermissions.LOAN_READ,
+                AsoPermissions.PAYMENT_CREATE,
+                AsoPermissions.PAYMENT_VOID,
+            )
+        }
+
         init {
             LedgerSeed.openYear(tenant, today.year)
             LedgerSeed.openYear(tenant, today.year - 1)

@@ -450,6 +450,7 @@ internal class S3FileStorage(
 internal object FileSignatures {
     private const val PDF = "%PDF-"
     private val PNG = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+    private val ZIP_HEADER = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
 
     fun typeOf(head: ByteArray): String? =
         when {
@@ -457,6 +458,8 @@ internal object FileSignatures {
             head.size >= PNG.size && head.copyOfRange(0, PNG.size).contentEquals(PNG) -> FileStorage.PNG
             head.size >= 12 && head.ascii(0, 4) == "RIFF" && head.ascii(8, 12) == "WEBP" -> FileStorage.WEBP
             head.size >= PDF.length && head.ascii(0, PDF.length) == PDF -> FileStorage.PDF
+            // A zip's local header: an XLSX is one, and the owner's reader (`api.xlsx`) tells a spreadsheet from any other zip.
+            head.size >= ZIP_HEADER.size && head.copyOfRange(0, ZIP_HEADER.size).contentEquals(ZIP_HEADER) -> FileStorage.XLSX
             else -> null
         }
 

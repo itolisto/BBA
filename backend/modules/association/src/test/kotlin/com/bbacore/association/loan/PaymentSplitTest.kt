@@ -62,7 +62,20 @@ class PaymentSplitTest {
     @Test
     fun `a payment above what is owed is a caller's bug`() {
         assertThrows<IllegalArgumentException> { PaymentSplit.apply(false, 5, start, emptyList(), owed(1, 1, 1)) }
-        assertThrows<IllegalArgumentException> { PaymentSplit.apply(false, 0, start, emptyList(), owed(1, 1, 1)) }
+        assertThrows<IllegalArgumentException> { PaymentSplit.apply(false, -1, start, emptyList(), owed(1, 1, 1)) }
+    }
+
+    @Test
+    fun `a lot's zero deduction is a payment of zero that takes its instalment`() {
+        val taking = owed(1, 12_000, 100_000)
+        val r = PaymentSplit.apply(false, 0, start, emptyList(), taking)
+        assertEquals(0, r.interest)
+        assertEquals(0, r.capital)
+        assertEquals(emptyList<SplitLine>(), r.lines)
+        assertEquals(1, r.after.taken)
+        assertEquals(1_200_000, r.after.balance)
+        assertEquals(112_000, r.after.arrears)
+        assertEquals(12_000, r.after.interestDue)
     }
 
     @Test

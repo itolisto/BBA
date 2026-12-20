@@ -42,6 +42,12 @@ sealed interface XlsxCellValue {
 
     /** No cell, or a cell with no value. */
     data object Empty : XlsxCellValue
+
+    /** A formula cell, only when [XlsxLimits.flagSpecial]: its cached value is not read. */
+    data object Formula : XlsxCellValue
+
+    /** A cell holding an error such as `#DIV/0!`, only when [XlsxLimits.flagSpecial]. */
+    data object ErrorCell : XlsxCellValue
 }
 
 /** The first sheet (or the one asked for) of a workbook: [rows] by row then column, a missing row or cell as [XlsxCellValue.Empty]. */
@@ -113,6 +119,11 @@ data class XlsxLimits(
     val maxCells: Int = 500_000,
     val maxElements: Int = 2_000_000,
     val valuesOnly: Boolean = true,
+    /**
+     * With [valuesOnly] off, a formula cell and an error cell read as [XlsxCellValue.Formula] and [XlsxCellValue.ErrorCell] instead of
+     * their cached value, so a caller that lists the errors cell by cell (the association's return, UC-ASO-065) can name them.
+     */
+    val flagSpecial: Boolean = false,
 ) {
     companion object {
         val DEFAULT = XlsxLimits()
@@ -388,7 +399,22 @@ object XlsxReader {
                     if (cellDepth != 0 && depth == cellDepth) {
                         if (limits.valuesOnly && hasFormula) throw XlsxRefused(XlsxRefused.Reason.FORMULA)
                         val cell =
-                            cellValue(type, value?.toString() ?: "", inline?.toString(), style, shared, dates, date1904, limits.valuesOnly)
+                            if (limits.flagSpecial && hasFormula) {
+                                XlsxCellValue.Formula
+                            } else if (limits.flagSpecial && type == "e") {
+                                XlsxCellValue.ErrorCell
+                            } else {
+                                cellValue(
+                                    type,
+                                    value?.toString() ?: "",
+                                    inline?.toString(),
+                                    style,
+                                    shared,
+                                    dates,
+                                    date1904,
+                                    limits.valuesOnly,
+                                )
+                            }
                         val current = cells!!
                         if (column < current.size) current[column] = cell else current.add(cell)
                         cellDepth = 0

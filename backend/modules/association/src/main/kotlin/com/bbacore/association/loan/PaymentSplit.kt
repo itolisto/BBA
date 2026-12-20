@@ -52,7 +52,7 @@ internal object PaymentSplit {
         owedBefore: List<Owed>,
         taking: Owed?,
     ): SplitResult {
-        require(amount > 0)
+        require(amount >= 0) { "a lot's zero deduction is a payment of zero (BR-ASO-026); never a negative one" }
         val owed = (owedBefore + listOfNotNull(taking)).sortedBy { it.instalment }
         val interestPaid = LongArray(owed.size)
         val capitalPaid = LongArray(owed.size)

@@ -478,7 +478,17 @@
       },
       "association_exception": {
         "request": "Excepción de cuota solicitada",
-        "decide": "Excepción de cuota resuelta"
+        "decide": "Excepción de cuota resuelta",
+        "revoke": "Excepción de cuota revocada"
+      },
+      "association_lot": {
+        "issue": "Lote de descuentos emitido",
+        "send": "Lote de descuentos enviado a RR. HH.",
+        "return": "Retorno de RR. HH. cargado",
+        "apply": "Retorno de RR. HH. aplicado: pagos del lote registrados",
+        "cancel_request": "Anulación del lote solicitada",
+        "cancel_approve": "Anulación del lote aprobada",
+        "cancel_reject": "Anulación del lote rechazada"
       },
       "association_instruction": {
         "create": "Instrucción de descuento del asociado registrada",
@@ -611,6 +621,7 @@
       "association_disbursement": "Desembolso de préstamo",
       "association_instruction": "Instrucción de descuento",
       "association_loan": "Préstamo del asociado",
+      "association_lot": "Lote de descuentos",
       "association_member": "Asociado",
       "association_rate": "Acuerdo de tasa",
       "association_saving": "Ahorro del asociado",

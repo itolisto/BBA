@@ -34,6 +34,7 @@ internal class AssociationLoanReadService(
     private val journal: AssociationJournal,
     private val store: LoanStore,
     private val companyProfile: CompanyProfile,
+    private val live: AsoLoanLiveReader,
 ) {
     /** UC-ASO-042: newest folio first by default, then the id. */
     @Transactional(readOnly = true)
@@ -115,7 +116,8 @@ internal class AssociationLoanReadService(
     @Transactional(readOnly = true)
     fun get(id: UUID): AssociationLoanResponse {
         gate.require()
-        return store.response(store.require(id), detailed = true, links = true)
+        val row = store.require(id)
+        return live.add(row, store.response(row, detailed = true, links = true))
     }
 
     /** UC-ASO-048 (BR-ASO-018): the data of the request, the contract or the pagaré; nothing is written. */

@@ -19,7 +19,7 @@
 
 **Counts:** none (an action on one lot).
 
-**Implementation Status:** Specified (S5 stage 1, 2026-12-20); backend pending (S5 stage 2); web pending.
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-074-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Web pending.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -106,7 +106,7 @@
 | TC-ASO-074-01 | The link | A lot `ENVIADO` | `POST` with the XLSX type and 48 210 bytes | `201` | One row `PENDING`, purpose `association-lot-return`, owned by the lot, asked by the caller, expiring 15 minutes after the clock; the key starts `t/<tenant>/association-lot-return/<lot>/`; the `url` signs `content-type` and `content-length`; a `PUT` of the declared bytes is accepted; no audit event and no log row; the lot's version is unchanged | api |
 | TC-ASO-074-02 | Types and sizes refused | The same lot | `text/csv`; `application/pdf`; `application/zip`; 12 000 001 bytes; 0 bytes | `422`, `422`, `422`, `422`, `400` | `FILE_TYPE_NOT_ALLOWED` with `params.part` `retorno` and `params.allowed`; `FILE_TOO_LARGE` with `params.max` 12 000 000; `VALIDATION_FAILED` `OUT_OF_RANGE` on `size`; no row written; exactly 12 000 000 bytes is accepted | api |
 | TC-ASO-074-03 | A lot that cannot take it | Lots `EMITIDO`, `APLICADO`, `ANULADO`; an `ENVIADO` lot with a cancellation request waiting | `POST` on each | `409` each | `ASO_LOT_NOT_SENT` for the first; `ASO_LOT_STATUS_INVALID` with `params.status` and `params.action` `RETURN` for the others (`params.reason` `CANCEL_PENDING` for the last); no row written | api |
-| TC-ASO-074-04 | The body | No body; no `size`; a text `size`; an unknown field | `POST` | `400` | `VALIDATION_FAILED` with `REQUIRED` (or `MALFORMED_REQUEST` for no body), `REQUIRED`, `INVALID_FORMAT`, `UNKNOWN_FIELD`; no row written | api |
+| TC-ASO-074-04 | The body | No body; no `size`; a text `size`; an unknown field | `POST` | `400` | `MALFORMED_REQUEST` for no body; `VALIDATION_FAILED` with `REQUIRED`, `INVALID_FORMAT`, `UNKNOWN_FIELD`; no row written | api |
 | TC-ASO-074-05 | Permission, gate and tenant | A user holding `association_lot.read` only; a company without settings; another company's lot | `POST` as each | `403`; `409`; `404` | `AUTH_FORBIDDEN` with `params.permission` `association_lot.create`; `ASO_NOT_ENABLED`; `RESOURCE_NOT_FOUND`; no row written | api |
 
 ---

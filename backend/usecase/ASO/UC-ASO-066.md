@@ -19,7 +19,7 @@
 
 **Counts:** none (an action on one lot; the loans' standing is stored on each loan, not counted).
 
-**Implementation Status:** Specified (S5 stage 1, 2026-12-20); backend pending (S5 stage 2); web pending.
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-066-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Lock order: the lot, the loans in id order, the lot's update, one `PAYMENT` advisory lock, the payments (`CB-` numbered from it). A lot of 400 loans applied in 1.2 s on the shared test database (TC-ASO-066-11). A lot's zero deduction is a payment of zero (`PaymentSplit`). Web pending.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -27,8 +27,8 @@
 |---|---|---|
 | 1 | Web | Sends `POST /api/v1/association/deduction-lots/{id}/apply` with `If-Match`, `Idempotency-Key` and `{confirmTotal}` |
 | 2 | System | System runs the checks of "Every authenticated request" and validates the body |
-| 3 | System | Locks the lot `FOR NO KEY UPDATE`, checks the version, that it is `ENVIADO`, that no cancellation waits and that its last return is clean |
-| 4 | System | Rechecks the stored copy's hash, the entry's date, reference and total, and `confirmTotal` |
+| 3 | System | First transaction, **no lock**: reads the lot's last clean return and its copy's link; outside any transaction the copy is hashed (no network read under a lock) |
+| 4 | System | Second transaction: locks the lot `FOR NO KEY UPDATE`, checks the version, that it is `ENVIADO`, that no cancellation waits, that its last return is the one hashed (else `VERSION_CONFLICT`) and clean, that the hash is the one recorded (`FILE_CHANGED`), the entry's date, reference and total, and `confirmTotal` |
 | 5 | System | Updates the lot to `APLICADO`, then locks the loans in id order |
 | 6 | System | For each loan, in the lot's row order: splits the deduction (BR-ASO-023), numbers and inserts the `LOTE` payment, and updates the loan's standing (and `PAGADO` at zero) |
 | 7 | System | Writes the log rows and the audit event; the database proves at commit that the payments add up to the entry's total and that each loan's standing is what its live payments imply |

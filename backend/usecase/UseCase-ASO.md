@@ -137,7 +137,7 @@ Slice T-ASOC S5, stage 1 (specified 2026-12-20, UC-ASO-060..078, UC-ASO-043 and 
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-ASO-060 | The month's due instalments for HR: a preview, exceptions applied, blockers shown | `GET /api/v1/association/deduction-lots/preview?month=` | `association_lot.read` | BR-ASO-024, BR-ASO-028 |
+| UC-ASO-060 | The month's due instalments for HR: a preview, exceptions applied, blockers shown | `GET /api/v1/association/deduction-lots/preview` | `association_lot.read` | BR-ASO-024, BR-ASO-028 |
 | UC-ASO-062 | List the lots of discounts for HR | `GET /api/v1/association/deduction-lots` | `association_lot.read` | BR-ASO-024, BR-ASO-025, BR-ASO-026, BR-ASO-027 |
 | UC-ASO-075 | Get a lot: its frozen rows, returns, cancellation and events | `GET /api/v1/association/deduction-lots/{id}` | `association_lot.read` | BR-ASO-024, BR-ASO-025, BR-ASO-026, BR-ASO-027 |
 | UC-ASO-063 | Download the lot's XLSX | `GET /api/v1/association/deduction-lots/{id}/file` | `association_lot.read` | BR-ASO-024 |

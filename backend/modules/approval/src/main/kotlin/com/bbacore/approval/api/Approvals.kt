@@ -162,6 +162,13 @@ enum class SubjectType(
      * stage 2; registered by `reg_v338_codes`). One round per loan, never withdrawn.
      */
     ASOC_RELEASE(setOf(2)),
+
+    /**
+     * The cancellation of a lot of discounts for HR of the solidarity association: requested by a holder of `association_lot.cancel`
+     * (the submitter) and approved or rejected in one step by another holder of `association_lot.approve`, who is never the requester
+     * (BR-ASO-027, ADR-0017 amendment 27, T-ASOC S5; registered by `reg_v338_codes`). One round per request, never withdrawn.
+     */
+    ASOC_LOT_CANCEL(setOf(1)),
 }
 
 /** One object under approval. */

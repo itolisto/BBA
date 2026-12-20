@@ -13,6 +13,8 @@
 
 **Postconditions (Success):** Nothing is written.
 
+**Implementation Status:** The live reads (`standing`, `payments`, `exceptions`, `openLot`, `planSource`) built (S5 stage B, 2026-12-20): api tests TC-ASO-043-12 and 043-13 in `AssociationLiveLoanApiTest`; web pending.
+
 **Rules:** BR-ASO-013, BR-ASO-015, BR-ASO-018, BR-ASO-019, BR-ASO-020, BR-ASO-021, BR-ASO-022, BR-ASO-023, BR-ASO-026, BR-ASO-028
 
 **Prototype:** V338's association layer (`ASOC338` L42359-42410, the loan's stages and its header; the list `docs/decisions/lists/v338/T-ASOC.md`, "S4: The credit workflow and the disbursement"): ported with the deliberate changes of the list's notes.

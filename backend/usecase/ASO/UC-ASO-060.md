@@ -2,7 +2,7 @@
 
 **Goal:** Show what the month's lot of discounts for HR would hold before it is issued: the loans whose next instalment falls due in the month, the amount each is asked for, and what would stop the issue.
 
-**Description:** `GET /api/v1/association/deduction-lots/preview?month=YYYY-MM`. The query parameter `month` is required. Nothing is written and nothing is locked: the answer is what UC-ASO-061 would freeze at this instant, and the issue recomputes it (BR-ASO-024). **The rows** are the `VIGENTE` loans whose next instalment (the one after the instalments taken, from the live plan: the original rows, or the revision of the last extra payment, BR-ASO-023) is due in the month, one row per loan, ordered by the member's name, then the loan's number, then its id: `loanId`, `loanNumber`, `loanVersion`, `memberCode` (the member's employer code), `memberName`, `product`, `instalment`, `dueOn`, `planned` (the plan's instalment), `expected` (the planned amount, or the authorised exception's amount, BR-ASO-028), `exceptionId` (the authorised exception that lowered it, or null), `opening` (the balance), `interest` (the interest due) and `arrears`. A row of a loan with arrears carries the warning `ARREARS` in `warnings`; one with an authorised exception, `EXCEPTION_AUTHORISED`. **Not rows:** a loan whose next instalment is due in an **earlier** month (it is collected first) is listed in `skipped` with `reason` `EARLIER_MONTH`; a loan already in another open lot is listed with `reason` `IN_OPEN_LOT`; a loan whose member is not `ACTIVO`, or not yet affiliated at the due date, is listed with `reason` `MEMBER_NOT_ACTIVE`. **What blocks the issue** is answered, not refused: `openLot` (the month's live lot, `id`, `number`, `status`, or null) and `pendingExceptions` (the exceptions of the month still `PENDIENTE`: `id`, `number`, `loanId`, `loanNumber`, `amount`), and `canIssue` is true only when there is no open lot, no pending exception and at least one row. The totals are `rowCount` and `expectedTotal` (cents). `month` is a month from 2000-01 to 2100-12.
+**Description:** `GET /api/v1/association/deduction-lots/preview?month=YYYY-MM`. The query parameter `month` is required. Nothing is written and nothing is locked: the answer is what UC-ASO-061 would freeze at this instant, and the issue recomputes it (BR-ASO-024). **The rows** are the `VIGENTE` loans whose next instalment (the one after the instalments taken, from the live plan: the original rows, or the revision of the last extra payment, BR-ASO-023) is due in the month, one row per loan, ordered by the member's name, then the loan's number, then its id: `loanId`, `loanNumber`, `loanVersion`, `memberCode` (the member's employer code), `memberName`, `product`, `instalment`, `dueOn`, `planned` (the plan's instalment), `expected` (the planned amount, or the authorised exception's amount, BR-ASO-028), `exceptionId` (the authorised exception that lowered it, or null), `opening` (the balance), `interest` (the instalment's interest in the live plan, `int_amt`: what the database's guard compares, not the interest still owed) and `arrears`. A row of a loan with arrears carries the warning `ARREARS` in `warnings`; one with an authorised exception, `EXCEPTION_AUTHORISED`. **Not rows:** a loan whose next instalment is due in an **earlier** month (it is collected first) is listed in `skipped` with `reason` `EARLIER_MONTH`; a loan already in another open lot is listed with `reason` `IN_OPEN_LOT`; a loan whose member is not `ACTIVO`, or not yet affiliated at the due date, is listed with `reason` `MEMBER_NOT_ACTIVE`. **What blocks the issue** is answered, not refused: `openLot` (the month's live lot, `id`, `number`, `status`, or null) and `pendingExceptions` (the exceptions of the month still `PENDIENTE`: `id`, `number`, `loanId`, `loanNumber`, `amount`), and `canIssue` is true only when there is no open lot, no pending exception and at least one row. The totals are `rowCount` and `expectedTotal` (cents). `month` is a month from 2000-01 to 2100-12.
 
 | Field | Value |
 |---|---|
@@ -19,7 +19,7 @@
 
 **Counts:** none (the month's rows are read whole, a few hundred at most; the loans `VIGENTE` of the company through the tenant-first status index of `association_loan`, the live plan's next row through the instalment table's loan index; no counter).
 
-**Implementation Status:** Specified (S5 stage 1, 2026-12-20); backend pending (S5 stage 2); web pending.
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-060-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). Web pending.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -69,7 +69,7 @@
 
 #### API Endpoint
 
-`GET /api/v1/association/deduction-lots/preview?month=`: synchronous. Query `month` (`YYYY-MM`, required). No `Idempotency-Key`, no `If-Match`, no list (the month's rows come whole). Answers `200` with `{month, rows, skipped, pendingExceptions, openLot, rowCount, expectedTotal, canIssue}`.
+`GET /api/v1/association/deduction-lots/preview`: synchronous. Query `month` (`YYYY-MM`, required). No `Idempotency-Key`, no `If-Match`, no list (the month's rows come whole). Answers `200` with `{month, rows, skipped, pendingExceptions, openLot, rowCount, expectedTotal, canIssue}`.
 
 **Sample Response** `200`
 

@@ -1,5 +1,6 @@
 package com.bbacore.association.aso
 
+import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.kernel.TextFold
 import com.bbacore.kernel.UuidV7
 import com.bbacore.platform.api.error.AccessErrorCode
@@ -243,6 +244,86 @@ internal class AssociationExceptionService(
             flag = authorise,
         )
         return get(id)
+    }
+
+    /**
+     * UC-ASO-077: revokes an authorised exception whose instalment is not taken, by another person than its requester (BR-ASO-028). The
+     * loan's lock first, as the decision: the exception's loan is read unlocked.
+     */
+    @Transactional
+    fun revoke(
+        id: UUID,
+        expectedVersion: Long,
+        reason: String,
+        session: CurrentSession,
+    ): ExceptionResponse {
+        gate.require()
+        val loanId =
+            jdbc
+                .sql("SELECT loan_id FROM association_instalment_exception WHERE tenant_id = :tenant AND id = :id")
+                .param("tenant", TenantContext.require())
+                .param("id", id)
+                .query(UUID::class.java)
+                .optional()
+                .orElseThrow { ApiException(GenericErrorCode.RESOURCE_NOT_FOUND) }
+        routePermission(store.route(store.require(loanId).amount), session)
+        val loan = store.require(loanId, lock = true)
+        val exception = lockedException(id)
+        if (exception.version !=
+            expectedVersion
+        ) {
+            throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to exception.version))
+        }
+        val standing = collections.standing(loan.id)
+        // E5: authorised, and not spent (its instalment is taken once the loan's counter has passed it).
+        if (exception.status != "AUTORIZADA" || standing.standing.taken >= exception.instalment) {
+            throw ApiException(AsoErrorCode.ASO_EXCEPTION_STATUS_INVALID, mapOf("status" to exception.status, "action" to "REVOKE"))
+        }
+        if (loan.status != VIGENTE) throw loanStatusInvalid(loan, "EXCEPTION_REVOKE")
+        collections.holdingLot(loan.id)?.let {
+            throw ApiException(AsoErrorCode.ASO_LOAN_IN_OPEN_LOT, mapOf("lotId" to it.id, "number" to it.number))
+        }
+        routePermission(store.route(loan.amount), session)
+        // E4, BR-APR-002, BR-APR-007: whoever requested it does not revoke it, the administrator holding the route's permission included.
+        if (exception.createdBy == session.userId) {
+            throw ApiException(AsoErrorCode.ASO_EXCEPTION_DECIDER_NOT_INDEPENDENT, mapOf("action" to "REVOKE"))
+        }
+        val now = clock.instant().toSqlTimestamp()
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE association_instalment_exception SET status = 'REVOCADA', revoked_by = :by, revoked_at = :at, " +
+                        "revoke_reason = :reason, updated_at = :at, updated_by = :by, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'AUTORIZADA'",
+                ).param("by", session.userId)
+                .param("at", now)
+                .param("reason", reason)
+                .param("tenant", TenantContext.require())
+                .param("id", id)
+                .param("version", expectedVersion)
+                .update()
+        check(updated == 1) { "the exception was locked, so the conditional update must find it" }
+        journal.record(
+            session.userId,
+            "association_exception.revoke",
+            SUBJECT,
+            loan.id,
+            mapOf("exceptionId" to id, "number" to exception.number, "loanNumber" to loan.loanNumber, "instalment" to exception.instalment),
+            flag = true,
+            severity = AuditSeverity.WARNING,
+        )
+        return get(id)
+    }
+
+    /** The loan's exceptions, newest first, for UC-ASO-043's detail; the caller has passed the gate and the read permission. */
+    fun forLoan(loanId: UUID): List<ExceptionResponse> {
+        val limit = store.approvalLimit()
+        return jdbc
+            .sql("SELECT $COLUMNS $FROM WHERE e.tenant_id = :tenant AND e.loan_id = :loan ORDER BY e.created_at DESC, e.id DESC")
+            .param("tenant", TenantContext.require())
+            .param("loan", loanId)
+            .query { rs, _ -> map(rs, limit) }
+            .list()
     }
 
     /** UC-ASO-073: the queue, pending first. */

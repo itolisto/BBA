@@ -19,7 +19,7 @@
 
 **Counts:** none (an action on one lot).
 
-**Implementation Status:** Specified (S5 stage 1, 2026-12-20); backend pending (S5 stage 2); web pending.
+**Implementation Status:** Backend built (S5 stage B, 2026-12-20): controller, service, api tests `TC-ASO-067-*` (the db and e2e rows are `AssociationCollectionsDatabaseTest` and the web stage). `ASOC_LOT_CANCEL` is a subject type of the approval engine; the requester's bar is in the service and in the database (TC-ASO-067-10). Web pending.
 
 #### Main Success Scenario (Basic Flow)
 
