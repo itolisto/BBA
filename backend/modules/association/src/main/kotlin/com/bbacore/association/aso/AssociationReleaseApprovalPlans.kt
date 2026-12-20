@@ -13,8 +13,9 @@ import org.springframework.stereotype.Component
  * UC-APR-001: a loan's release plan, as `AssociationReleaseService` runs it (ADR-0017 amendment 26, BR-ASO-020): filing the signed
  * pagaré opens a round of two steps, submitted by a holder of `association_loan.create` with the credit's people noted as editors;
  * two different people then sign it, the first as the `VALIDATE` step and the second as the `APPROVE` step, for any amount.
- * `PlanStep.permissions` means all-of and the engine never reads it, so each step names one seat's code (the plans screen's text)
- * while the module's own any-of check of the three seat codes (`ASO_SEAT_AMBIGUOUS`, `ASO_SEAT_ALREADY_SIGNED`) is the seat control.
+ * `PlanStep.permissions` means all-of (the plans screen joins the codes with "+") and the engine never reads it, while what the
+ * module enforces is any one of the three seat codes (`ASO_SEAT_AMBIGUOUS`, `ASO_SEAT_ALREADY_SIGNED`, BR-ASO-020): neither one code
+ * per step nor the three together would say so, so the steps carry none and the subject's text on the plans screen names the seats.
  */
 @Component
 internal class AssociationReleaseApprovalPlans : ApprovalPlans {
@@ -30,8 +31,8 @@ internal class AssociationReleaseApprovalPlans : ApprovalPlans {
                             upTo = null,
                             steps =
                                 listOf(
-                                    PlanStep(PlanStepKind.VALIDATE, listOf(AsoPermissions.RELEASE_SIGN_PRESIDENCY)),
-                                    PlanStep(PlanStepKind.APPROVE, listOf(AsoPermissions.RELEASE_SIGN_TREASURY)),
+                                    PlanStep(PlanStepKind.VALIDATE, emptyList()),
+                                    PlanStep(PlanStepKind.APPROVE, emptyList()),
                                 ),
                         ),
                     ),

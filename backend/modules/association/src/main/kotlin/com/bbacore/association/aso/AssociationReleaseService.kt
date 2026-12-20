@@ -148,9 +148,9 @@ internal class AssociationReleaseService(
         checkContractReference(row, reference, id)
         otherLoanHolding(hash, id)?.let { throw ApiException(AsoErrorCode.ASO_PROMISSORY_DUPLICATE, mapOf("folio" to it)) }
         val round = approvals.submit(Subject(SubjectType.ASOC_RELEASE, id), session.userId)
-        // The people who made the credit are the round's editors, so the engine bars each of them from signing and rejecting; the
-        // submitter is barred as such and needs no edit of their own. The database's guard requires every one of them noted.
-        (store.authors(id) + listOfNotNull(row.analystId, row.approvedBy))
+        // The people who made the credit and whoever issued the pagaré are the round's editors, so the engine bars each of them from signing
+        // and rejecting; the submitter is barred as such and needs no edit of their own. The database's guard requires every one of them noted.
+        (store.authors(id) + listOfNotNull(row.analystId, row.approvedBy, row.promissoryIssuedBy))
             .distinct()
             .filter { it != session.userId }
             .forEach { approvals.recordEdit(round.id, it) }
@@ -283,6 +283,12 @@ internal class AssociationReleaseService(
             approvals.open(setOf(SubjectType.ASOC_RELEASE), session.userId).first { it.roundId == roundId }
         turn.barredAs?.let { throw segregationOfDuties(turn.next, it) }
         val second = turn.next == StepKind.APPROVE
+        // The second signature authorises the loan, and money leaves at its disbursement: the member must still be active (the credit
+        // limit is not read again). The member is locked `FOR SHARE` already; the first signature needs no such check.
+        if (second) {
+            val member = store.memberShared(row.memberId) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+            if (member.status != "ACTIVO") throw ApiException(AsoErrorCode.ASO_MEMBER_NOT_ACTIVE, mapOf("status" to member.status))
+        }
         val now = clock.instant().toSqlTimestamp()
         jdbc
             .sql(

@@ -92,6 +92,9 @@ class AssociationReleaseApiTest : AbstractApiTest() {
         val approver by lazy { person(READ, APPROVE, PRES) }
         val filer by lazy { person(READ, CREATE, VICE) }
         val filer2 by lazy { person(READ, CREATE) }
+
+        /** Issues the pagaré when it is not the approver who does, and holds a seat code too. */
+        val issuer by lazy { person(READ, CREATE, TREAS) }
         val adminCreator by lazy { person(READ, CREATE, MEMBER_READ, PRES, VICE, TREAS) }
 
         // Pure seat holders.
@@ -205,11 +208,19 @@ class AssociationReleaseApiTest : AbstractApiTest() {
             approver: Person = this.approver,
             reference: String = "REF-${UUID.randomUUID().toString().take(8)}",
             issued: Boolean = true,
+            issuer: Person? = null,
         ): String {
             val id = quote(amount, by = creator)
             editor?.client?.patch("$base/$id", """{"purpose":"Otro destino"}""", "\"${version(id)}\"")?.ok()
             receive(id, analyst, reference).ok()
-            approve(id, approver, issued).ok()
+            approve(id, approver, issued && issuer == null).ok()
+            issuer
+                ?.client
+                ?.post(
+                    "$base/$id/promissory-note",
+                    """{"issuePlace":"Guatemala","paymentPlace":"Guatemala"}""",
+                    etag(version(id)),
+                )?.ok()
             return id
         }
 
@@ -256,8 +267,9 @@ class AssociationReleaseApiTest : AbstractApiTest() {
             filer: Person = this.filer,
             bytes: ByteArray = pdf(),
             reference: String = "FIRMA-${UUID.randomUUID().toString().take(8)}",
+            issuer: Person? = null,
         ): String {
-            val id = approvedLoan(creator = creator, editor = editor, analyst = analyst, approver = approver)
+            val id = approvedLoan(creator = creator, editor = editor, analyst = analyst, approver = approver, issuer = issuer)
             confirm(id, sent(id, filer, bytes).id, filer, reference = reference).ok()
             return id
         }
@@ -914,6 +926,13 @@ class AssociationReleaseApiTest : AbstractApiTest() {
         listOf(org.creator, org.creator2, org.analyst, org.approver).forEach { barred(org.sign(id, it), "VALIDATE", "EDITOR") }
         barred(org.sign(id, org.filer), "VALIDATE", "SUBMITTER")
         assertEquals(0, org.signatures(id).size, "no signature row stays")
+        // Whoever issued the pagaré (when it is not the approver) is noted on the round as an editor too, and barred from both signatures.
+        val issued = org.releasing(issuer = org.issuer)
+        assertEquals(5, org.steps(issued).size, "the filer's submission and one edit for each of the four people of the loan")
+        barred(org.sign(issued, org.issuer), "VALIDATE", "EDITOR")
+        org.sign(issued, org.both, seat = "PRESIDENCIA").ok()
+        barred(org.sign(issued, org.issuer), "APPROVE", "EDITOR")
+        assertEquals(1, org.signatures(issued).size)
         // An administrator who made the credit is no exception.
         val byAdmin = org.releasing(creator = org.adminCreator)
         barred(org.sign(byAdmin, org.adminCreator, seat = "TESORERIA"), "VALIDATE", "EDITOR")
@@ -922,6 +941,25 @@ class AssociationReleaseApiTest : AbstractApiTest() {
         org.sign(id, org.both, seat = "PRESIDENCIA").ok()
         barred(org.sign(id, org.analyst), "APPROVE", "EDITOR")
         barred(org.sign(id, org.both, seat = "VICEPRESIDENCIA"), "APPROVE", "VALIDATOR")
+    }
+
+    @Test
+    fun `TC-ASO-050-12 the second signature needs the member still active`() {
+        val org = Org()
+        val id = org.releasing()
+        val member = org.query("SELECT member_id::text AS m FROM association_loan WHERE id = ?::uuid", id).single()["m"] as String
+        org.exec("UPDATE association_member SET status = 'INACTIVO', left_on = '2026-01-01', version = version + 1 WHERE id = '$member'")
+        // The first signature does not look at the member.
+        org.sign(id, org.s1).ok()
+        val version = org.version(id)
+        org.sign(id, org.s2).code(422, "ASO_MEMBER_NOT_ACTIVE").andExpect(jsonPath("$.params.status").value("INACTIVO"))
+        assertEquals("EN_LIBERACION", org.statusOf(id))
+        assertEquals(version, org.version(id))
+        assertEquals(1, org.signatures(id).size, "no second signature row stays")
+        assertEquals("OPEN", org.roundStatus(id))
+        org.exec("UPDATE association_member SET status = 'ACTIVO', left_on = NULL, version = version + 1 WHERE id = '$member'")
+        org.sign(id, org.s2).ok()
+        assertEquals("AUTORIZADO", org.statusOf(id))
     }
 
     @Test
@@ -1113,6 +1151,9 @@ class AssociationReleaseApiTest : AbstractApiTest() {
         val id = org.releasing(editor = org.creator2)
         listOf(org.creator, org.creator2, org.analyst, org.approver).forEach { barred(org.reject(id, it), "REJECT", "EDITOR") }
         barred(org.reject(id, org.filer), "REJECT", "SUBMITTER")
+        val issued = org.releasing(issuer = org.issuer)
+        barred(org.reject(issued, org.issuer), "REJECT", "EDITOR")
+        assertEquals("EN_LIBERACION", org.statusOf(issued))
         val byAdmin = org.releasing(creator = org.adminCreator)
         barred(org.reject(byAdmin, org.adminCreator), "REJECT", "EDITOR")
         assertEquals("EN_LIBERACION", org.statusOf(id))

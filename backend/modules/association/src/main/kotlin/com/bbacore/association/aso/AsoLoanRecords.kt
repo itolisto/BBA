@@ -346,6 +346,7 @@ internal class LoanRow(
     val issuePlace: String?,
     val paymentPlace: String?,
     val promissoryIssuedOn: LocalDate?,
+    val promissoryIssuedBy: UUID?,
     val promissoryFileId: UUID?,
     val promissorySha256: String?,
     val promissoryUploadedBy: UUID?,
@@ -760,6 +761,7 @@ internal class LoanStore(
             issuePlace = rs.getString("promissory_issue_place"),
             paymentPlace = rs.getString("promissory_payment_place"),
             promissoryIssuedOn = rs.getObject("promissory_issued_on", LocalDate::class.java),
+            promissoryIssuedBy = rs.getObject("promissory_issued_by", UUID::class.java),
             promissoryFileId = rs.getObject("promissory_file_id", UUID::class.java),
             promissorySha256 = rs.getString("promissory_sha256"),
             promissoryUploadedBy = rs.getObject("promissory_uploaded_by", UUID::class.java),
@@ -784,7 +786,8 @@ internal class LoanStore(
                 "l.policy, l.vehicle_note, l.method, l.term_months, l.fee, l.overrides::text AS overrides, l.disbursement_date, " +
                 "l.maturity_date, l.day_base, l.purpose, l.request_reference, l.analysis_result, l.analysis_text, l.analyst_id, " +
                 "l.credit_round_id, l.approved_by, l.approved_at, l.approval_route, l.contract_number, l.promissory_number, " +
-                "l.promissory_issue_place, l.promissory_payment_place, l.promissory_issued_on, l.promissory_file_id, " +
+                "l.promissory_issue_place, l.promissory_payment_place, l.promissory_issued_on, l.promissory_issued_by, " +
+                "l.promissory_file_id, " +
                 "l.promissory_sha256, " +
                 "l.promissory_uploaded_by, l.promissory_uploaded_at, l.signed_on, l.contract_signed_reference, l.release_round_id, " +
                 "l.loan_number, l.order_number, l.released_at, l.rejected_by, l.rejected_at, l.rejection_reason, " +

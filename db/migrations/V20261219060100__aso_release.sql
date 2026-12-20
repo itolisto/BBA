@@ -169,8 +169,9 @@ BEGIN
   IF n >= 2 THEN
     RAISE EXCEPTION 'association_release_signature: a release takes two signatures (BR-ASO-020)' USING ERRCODE = 'check_violation';
   END IF;
-  IF NEW.signer = ANY (l.authors) OR NEW.signer = l.analyst_id OR NEW.signer = l.approved_by OR NEW.signer = l.promissory_uploaded_by THEN
-    RAISE EXCEPTION 'association_release_signature: the creator, the quote''s authors, the analyst, the approver and whoever filed the pagaré do not sign the release (BR-ASO-020)'
+  IF NEW.signer = ANY (l.authors) OR NEW.signer = l.analyst_id OR NEW.signer = l.approved_by OR NEW.signer = l.promissory_issued_by
+     OR NEW.signer = l.promissory_uploaded_by THEN
+    RAISE EXCEPTION 'association_release_signature: the creator, the quote''s authors, the analyst, the approver, whoever issued the pagaré and whoever filed it do not sign the release (BR-ASO-020)'
       USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
@@ -423,8 +424,9 @@ BEGIN
         USING ERRCODE = 'check_violation';
     END IF;
     -- The round holds the submission of whoever files the pagaré and the edits of the people who made the credit (the quote's authors, its
-    -- analyst and its approver), so the engine bars each of them from signing; the submitter is barred as such and needs no edit of their own.
-    needed := OLD.authors || OLD.analyst_id || OLD.approved_by;
+    -- analyst, its approver and whoever issued the pagaré), so the engine bars each of them from signing; the submitter is barred as such and
+    -- needs no edit of their own.
+    needed := OLD.authors || OLD.analyst_id || OLD.approved_by || OLD.promissory_issued_by;
     IF (SELECT count(*) FROM public.approval_step
          WHERE tenant_id = NEW.tenant_id AND round_id = NEW.release_round_id AND kind = 'SUBMIT' AND actor_id = NEW.promissory_uploaded_by) <> 1
        OR EXISTS (SELECT 1 FROM public.approval_step s
@@ -438,7 +440,7 @@ BEGIN
                   AND NOT EXISTS (SELECT 1 FROM public.approval_step s
                                    WHERE s.tenant_id = NEW.tenant_id AND s.round_id = NEW.release_round_id AND s.kind = 'EDIT'
                                      AND s.actor_id = a.actor)) THEN
-      RAISE EXCEPTION 'association_loan %: the creator, the quote''s authors, the analyst and the approver are all noted on the release round, so the engine bars them from signing (BR-ASO-020)',
+      RAISE EXCEPTION 'association_loan %: the creator, the quote''s authors, the analyst, the approver and the pagaré''s issuer are all noted on the release round, so the engine bars them from signing (BR-ASO-020)',
         OLD.folio USING ERRCODE = 'check_violation';
     END IF;
 
@@ -447,6 +449,10 @@ BEGIN
     own := own || ARRAY['status'] || release;
     -- The member's row, as the disbursement will read it: the payee fingerprint is frozen from the bank details as they are now.
     SELECT * INTO m FROM public.association_member WHERE tenant_id = NEW.tenant_id AND id = NEW.member_id FOR SHARE;
+    -- Money leaves at the disbursement: the member is still ACTIVO when the loan is authorised (BR-ASO-020; the first signature needs no such check).
+    IF m.status IS DISTINCT FROM 'ACTIVO' THEN
+      RAISE EXCEPTION 'association_loan %: the member is not ACTIVO (BR-ASO-003, BR-ASO-020)', OLD.folio USING ERRCODE = 'check_violation';
+    END IF;
     SELECT subject_type, subject_id, status INTO r FROM public.approval_round
      WHERE tenant_id = NEW.tenant_id AND id = OLD.release_round_id FOR SHARE;
     IF r.subject_type IS DISTINCT FROM 'ASOC_RELEASE' OR r.subject_id IS DISTINCT FROM OLD.id OR r.status IS DISTINCT FROM 'APPROVED' THEN

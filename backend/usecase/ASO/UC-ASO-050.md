@@ -13,7 +13,7 @@
 
 **Postconditions (Success):** A signature row of the caller as one seat, the round's `VALIDATE` (first) or `APPROVE` (second, the round `APPROVED`); after the second: the loan `AUTORIZADO` with `loan_number`, `order_number`, `payee_fingerprint` and `released_at`, version one higher; `association_loan.sign` in the log and the audit (INFO).
 
-**Rules:** BR-ASO-020, BR-ASO-019, BR-ASO-033, BR-APR-002
+**Rules:** BR-ASO-020, BR-ASO-019, BR-ASO-033, BR-ASO-003, BR-APR-002
 
 **Prototype:** V338's association layer (`ASOC338` L42264, L42276-42287 the release's two signatures and who is barred; the list `docs/decisions/lists/v338/T-ASOC.md`, "S4: The credit workflow and the disbursement"): ported with the deliberate changes of the list's notes (V338's officer passwords are replaced by permission codes and the approval engine, V338:Q6; "two people, not two seats", BR-ASO-020).
 
@@ -29,8 +29,8 @@
 | 4 | System | System resolves the seat the caller signs as and checks that nobody signed it (`ASO_SEAT_AMBIGUOUS`, `ASO_SEAT_ALREADY_SIGNED`) |
 | 5 | System | System rechecks the stored pagaré's hash (BR-ASO-020) |
 | 6 | System | System counts the round's signatures: none is the first signature, one is the second (the signature's guard locks the member `FOR SHARE` after the loan) |
-| 7 | System | System writes the signature row, then calls `Approvals.validate` (first) or `Approvals.approve` (second): the engine bars the creator, the authors, the analyst, the approver, the person who filed the pagaré and, for the second, the first signer (BR-APR-002) |
-| 8 | System | For the second signature: System takes the advisory lock `association.loan:<tenant>` (after the engine's round and step), numbers the loan `PR-NNNNNN` and its order `SD-NNNNNN`, freezes the payee fingerprint and updates the loan to `AUTORIZADO` |
+| 7 | System | System writes the signature row, then calls `Approvals.validate` (first) or `Approvals.approve` (second): the engine bars the creator, the authors, the analyst, the approver, the pagaré's issuer, the person who filed the pagaré and, for the second, the first signer (BR-APR-002) |
+| 8 | System | For the second signature: System checks that the member is still `ACTIVO` (E11; the member is locked `FOR SHARE` already and the credit limit is not read again), takes the advisory lock `association.loan:<tenant>` (after the engine's round and step), numbers the loan `PR-NNNNNN` and its order `SD-NNNNNN`, freezes the payee fingerprint and updates the loan to `AUTORIZADO` |
 | 9 | System | System writes the log and the audit event and answers `200` with the loan (UC-ASO-043's shape) and its `ETag` |
 
 #### Error Flows
@@ -87,13 +87,19 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `422` with `params.step` `VALIDATE` or `APPROVE` and `params.role`: `EDITOR` (the creator, another author, the analyst or the approver), `SUBMITTER` (whoever filed the pagaré) or `VALIDATOR` (the first signer asking for the second signature, whatever seat they still hold); the transaction rolls back, so no signature row stays |
+| 1 | System | `422` with `params.step` `VALIDATE` or `APPROVE` and `params.role`: `EDITOR` (the creator, another author, the analyst, the approver or the pagaré's issuer), `SUBMITTER` (whoever filed the pagaré) or `VALIDATOR` (the first signer asking for the second signature, whatever seat they still hold); the transaction rolls back, so no signature row stays |
 
 **E10: The store does not answer** (at Step 5) [api] `SERVICE_UNAVAILABLE` (ADR-0019)
 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | `503` with `Retry-After: 5`; nothing is written |
+
+**E11: The member is no longer active** (at Step 8, second signature only) `ASO_MEMBER_NOT_ACTIVE` (BR-ASO-003, BR-ASO-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` with `params.status`: the member left or is not confirmed since the credit was approved; the second signature is refused, no signature row is written and the loan stays `EN_LIBERACION` (the first signature does not look at the member); the database's guard of the authorisation refuses it as well |
 
 #### Alternative Flows
 
@@ -119,7 +125,7 @@
 
 `POST /api/v1/association/loans/{id}/release/sign`: synchronous. Body (optional): `{seat, actReference}`. `If-Match` required (the loan's version; the first signature does not change it, so the second signer's version stays valid); no `Idempotency-Key` (a replay is `409 ASO_SEAT_ALREADY_SIGNED` or `422 APR_SEGREGATION_OF_DUTIES`). Answers `200` with `ETag` and the loan. It writes an `audit_event` (`association_loan.sign`).
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `ASO_LOAN_STATUS_INVALID` (409), `ASO_SEAT_AMBIGUOUS` (422), `ASO_SEAT_ALREADY_SIGNED` (409), `ASO_PROMISSORY_HASH_MISMATCH` (409), `APR_SEGREGATION_OF_DUTIES` (422), `SERVICE_UNAVAILABLE` (503).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `ASO_LOAN_STATUS_INVALID` (409), `ASO_SEAT_AMBIGUOUS` (422), `ASO_SEAT_ALREADY_SIGNED` (409), `ASO_PROMISSORY_HASH_MISMATCH` (409), `APR_SEGREGATION_OF_DUTIES` (422), `ASO_MEMBER_NOT_ACTIVE` (422), `SERVICE_UNAVAILABLE` (503).
 
 #### Test Cases
 
@@ -129,12 +135,13 @@
 | TC-ASO-050-02 | The second signature authorises the loan | The same loan, S2 holding the Tesorería's code only | `POST` as S2 | `200` | Status `AUTORIZADO`, version one higher; two signature rows of two seats; the round `APPROVED` (`APPROVE` by S2); `loanNumber` `PR-NNNNNN` and `orderNumber` `SD-NNNNNN` (one more than the highest of each series, apart from `SC-`, `CT-`, `PG-`); `payeeFingerprint` a 64-character hexadecimal that does not change when the member's bank details change afterwards; `releasedAt` the second signature's time; the audit event has the position `SECOND` and both numbers | api |
 | TC-ASO-050-03 | A seat signs once; one person signs once | A loan with S1's signature as `PRESIDENCIA`; S3 holding the Presidencia's code too; a second loan `EN_LIBERACION`; `admin3`, holding the three codes in the demo association | S3 signs the first loan naming `PRESIDENCIA`; `admin3` signs the second loan naming `PRESIDENCIA`, then naming `TESORERIA`, then naming `PRESIDENCIA` again | `409`; `200`; `422`; `409` | `ASO_SEAT_ALREADY_SIGNED` with `params.seat` `PRESIDENCIA`; the first signature of `admin3`; then `APR_SEGREGATION_OF_DUTIES` (`params.step` `APPROVE`, `params.role` `VALIDATOR`) with nothing written; then `ASO_SEAT_ALREADY_SIGNED`; another seat holder then completes the release (the demo's `presidencia3@` and `tesoreriajd3@` never need `admin3@` twice) | api |
 | TC-ASO-050-04 | The seat the caller signs as | A user holding two seat codes; another holding one; another holding none | The first signs naming no seat; naming a seat held; naming a seat not held; an unknown seat; the second signs naming none; the third signs | `422`; `200`; `403`; `400`; `200`; `403` | `ASO_SEAT_AMBIGUOUS` with `params.seats`; the signature's seat is the named one; `AUTH_FORBIDDEN` with `params.permission` the named seat's code; `VALIDATION_FAILED` with `NOT_ALLOWED_VALUE` on `seat`; the only held seat is used; `AUTH_FORBIDDEN` with `params.permission` `association_release.sign_presidency` | api |
-| TC-ASO-050-05 | The people who made the credit never sign | A loan `EN_LIBERACION`; its creator, another author of the quote, its analyst, its approver and the person who filed the pagaré each given a seat code (and an `ADMIN` holding all) | Each signs | `422` each | `APR_SEGREGATION_OF_DUTIES` with `params.step` `VALIDATE` and `params.role` `EDITOR` (the creator, the author, the analyst, the approver) or `SUBMITTER` (the filer); no signature row stays | api |
+| TC-ASO-050-05 | The people who made the credit never sign | A loan `EN_LIBERACION`; its creator, another author of the quote, its analyst, its approver, the person who issued the pagaré (when not the approver) and the person who filed it each given a seat code (and an `ADMIN` holding all) | Each signs | `422` each | `APR_SEGREGATION_OF_DUTIES` with `params.step` `VALIDATE` and `params.role` `EDITOR` (the creator, the author, the analyst, the approver, the issuer) or `SUBMITTER` (the filer); no signature row stays | api |
 | TC-ASO-050-06 | The stored pagaré is rechecked before each signature | A loan `EN_LIBERACION` whose copy in the store was replaced after the filing (by the store's own credentials: no client holds a link for it, TC-ASO-049-12) | `POST` as a seat holder; the object restored, the first signature given, the object replaced again, `POST` as the second | `409`; `200`; `409` | `ASO_PROMISSORY_HASH_MISMATCH` each time; no signature row, no step written on a refusal | api |
 | TC-ASO-050-07 | Status, version, body, permission, gate and tenant | Loans `APROBADO`, `AUTORIZADO`, `RECHAZADO`; a user holding `association_loan.read` only; a company without settings; another company's loan | `POST` as a seat holder on each; a stale `If-Match`; none; an unknown field; `actReference` of 101 characters | `409` each; `412`; `428`; `400`; `400`; `403`; `409`; `404` | `ASO_LOAN_STATUS_INVALID` with `params.status` and `params.action` `RELEASE_SIGN`; `VERSION_CONFLICT` with `params.current`; `VERSION_REQUIRED`; `VALIDATION_FAILED`; `AUTH_FORBIDDEN` with `params.permission` `association_release.sign_presidency`; `ASO_NOT_ENABLED`; `RESOURCE_NOT_FOUND` | api |
 | TC-ASO-050-08 | Two signers at once, and numbers under concurrency | One loan `EN_LIBERACION`, two seat holders; two loans, each with one signature | The two sign the one loan at once; the two second signatures are sent at once | `200` and `200` (the first, then the second); `200` each | The loan ends `AUTORIZADO` with two signatures; a second request that finds the loan authorised answers `ASO_LOAN_STATUS_INVALID`; the two authorised loans hold distinct, consecutive `PR-` and `SD-` numbers | api |
 | TC-ASO-050-09 | The database keeps a signature per seat and per person, two per release, while the round is open | A loan `EN_LIBERACION` and its round | Signature rows for another status or round, for the barred people, a wrong seat, a repeated seat or person, a third, after the round closed; updates and deletes | Refused each | The guard's messages and the unique constraints by name; the owner too cannot change or remove a row | db |
 | TC-ASO-050-10 | The database authorises a loan after two signatures of two seats by the round's two deciders | A loan with its round, signatures and steps in several shapes | `AUTORIZADO` with the round open, with one decider, with signatures of other people, in the wrong order, undated, by another updater, with a changed column; after it, any change | Refused each, the whole one accepted | The guard's messages, the `association_loan_released_ck`, the unique numbers; an authorised loan changes no more here | db |
 | TC-ASO-050-11 | The database isolates the signatures and grants the application only its columns | Two companies | Read and write the signatures from the other company; the privileges of `bba_app` | Refused | No row seen; insert-only privilege on the signature's columns, update on the loan's new columns and none on `authors` | db |
+| TC-ASO-050-12 | The second signature needs the member still active | A loan `EN_LIBERACION` whose member left after the filing | The first signature; the second; the member made `ACTIVO` again; the second | `200`; `422`; `200` | `ASO_MEMBER_NOT_ACTIVE` with `params.status`; after the refusal the loan is `EN_LIBERACION` at the same version with one signature row and the round `OPEN`; then `AUTORIZADO`. The database refuses the authorisation of a loan whose member is not `ACTIVO` (TC-ASO-050-10) | api |
 
 ---

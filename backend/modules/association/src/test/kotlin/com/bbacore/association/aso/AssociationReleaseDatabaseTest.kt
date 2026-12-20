@@ -97,6 +97,7 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         fun approved(
             contract: String,
             issued: Boolean = true,
+            issuer: String = approver,
         ): String {
             val loan = UUID.randomUUID().toString()
             val credit = UUID.randomUUID().toString()
@@ -136,9 +137,9 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
                         "promissory_number = 'PG-${contract.takeLast(
                             6,
                         )}', promissory_issue_place = 'Ciudad', promissory_payment_place = 'Ciudad', " +
-                            "promissory_issued_on = '2026-12-15', promissory_issued_by = '$approver'",
+                            "promissory_issued_on = '2026-12-15', promissory_issued_by = '$issuer'",
                         4,
-                        approver,
+                        issuer,
                     ),
                 )
             }
@@ -193,8 +194,9 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
             contract: String,
             submitter: String = uploader,
             editors: List<String> = listOf(creator, analyst, approver),
+            issuer: String = approver,
         ): Triple<String, String, String> {
-            val loan = approved(contract)
+            val loan = approved(contract, issuer = issuer)
             return Triple(loan, file(loan), releaseRound(loan, submitter, editors))
         }
 
@@ -213,10 +215,11 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         fun inRelease(
             seed: Int,
             contract: String = "CT-%06d".format(seed),
+            issuer: String = approver,
         ): Pair<String, String> {
-            val loan = approved(contract)
+            val loan = approved(contract, issuer = issuer)
             val file = file(loan)
-            val round = releaseRound(loan)
+            val round = releaseRound(loan, editors = listOf(creator, analyst, approver, issuer).distinct())
             exec(up(loan, filing(file, round, hash(seed)), 5, uploader))
             return loan to round
         }
@@ -334,6 +337,19 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         shaped("CT-000013", "all noted on the release round", editors = listOf(org.creator, org.approver))
         shaped("CT-000014", "edits of the credit's people only", editors = listOf(org.creator, org.analyst, org.approver, org.first))
         shaped("CT-000015", "submission of whoever files the pagaré", submitter = org.first)
+        // Whoever issued the pagaré, when it is not the approver, is noted too (and is no more than an editor).
+        val (issued, issuedFile, issuedRound) = org.variant("CT-000016", issuer = org.second)
+        org.bad(
+            "pagaré's issuer are all noted on the release round",
+            org.up(issued, org.filing(issuedFile, issuedRound, org.hash(16)), 5, org.uploader),
+        )
+        val (noted, notedFile, notedRound) =
+            org.variant(
+                "CT-000017",
+                editors = listOf(org.creator, org.analyst, org.approver, org.second),
+                issuer = org.second,
+            )
+        assertNull(org.refused(org.up(noted, org.filing(notedFile, notedRound, org.hash(17)), 5, org.uploader)))
         // The move changes nothing but its columns.
         org.bad("touches a column it may not", org.up(loan, "$ok, purpose = 'Otro'", 5, org.uploader))
         org.bad("touches a column it may not", org.up(loan, "$ok, loan_number = 'PR-000001'", 5, org.uploader))
@@ -440,6 +456,10 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         for (person in listOf(org.creator, org.analyst, org.approver, org.uploader)) {
             org.bad("do not sign the release", org.signature(loan, round, "PRESIDENCIA", person))
         }
+        // Nor by whoever issued the pagaré (when it is not the approver).
+        val (issuedLoan, issuedRound) = org.inRelease(7, issuer = org.third)
+        org.bad("do not sign the release", org.signature(issuedLoan, issuedRound, "PRESIDENCIA", org.third))
+        assertNull(org.refused(org.signature(issuedLoan, issuedRound, "PRESIDENCIA", org.first)))
         org.bad("association_release_signature_seat_ck", org.signature(loan, round, "GERENCIA", org.first))
         org.bad("association_release_signature_act_ck", org.signature(loan, round, "PRESIDENCIA", org.first, act = " x"))
         org.bad("association_release_signature_act_ck", org.signature(loan, round, "PRESIDENCIA", org.first, act = "a".repeat(101)))
@@ -531,6 +551,16 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         org.exec(org.step(bareRound, "VALIDATE", org.first), org.step(bareRound, "APPROVE", org.second))
         org.bad("two signatures", org.up(bare, org.authorised(6), 6, org.second, at = at2))
         assertNotNull(one)
+        // Money leaves at the disbursement: the member is still ACTIVO when the loan is authorised (the first signature needs no check).
+        val (idle, idleRound) = org.inRelease(7)
+        org.exec(org.signature(idle, idleRound, "PRESIDENCIA", org.first, at = at1), org.step(idleRound, "VALIDATE", org.first))
+        org.exec(org.signature(idle, idleRound, "TESORERIA", org.second, at = at2), org.step(idleRound, "APPROVE", org.second))
+        org.exec(
+            "UPDATE association_member SET status = 'INACTIVO', left_on = '2026-01-01', version = version + 1 WHERE id = '${org.member}'",
+        )
+        org.bad("the member is not ACTIVO", org.up(idle, org.authorised(7), 6, org.second, at = at2))
+        org.exec("UPDATE association_member SET status = 'ACTIVO', left_on = NULL, version = version + 1 WHERE id = '${org.member}'")
+        assertNull(org.refused(org.up(idle, org.authorised(7), 6, org.second, at = at2)))
     }
 
     @Test
