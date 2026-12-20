@@ -470,6 +470,23 @@ class AssociationApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-ASO-008-06 the database does not take a verifier for another person when nobody is recorded as having set the details`() {
+        val org = Org()
+        val id = org.active()
+        val other = UUID.randomUUID()
+        // With the guard off the details are written with no `bank_set_by`; the guard, back on, refuses the verification all the same.
+        val noSetter =
+            arrayOf(
+                "ALTER TABLE association_member DISABLE TRIGGER association_member_guard_tg",
+                "UPDATE association_member SET bank_code = 'BI', bank_name = 'Banco Industrial', bank_account_type = 'MONETARIA', " +
+                    "bank_account_number = '0001234567' WHERE id = '$id'",
+                "ALTER TABLE association_member ENABLE TRIGGER association_member_guard_tg",
+            )
+        val verify = "UPDATE association_member SET bank_verified_by = '$other', bank_verified_at = now() WHERE id = '$id'"
+        assertTrue(TestTenants.ownerAttempt(org.tenant, *noSetter, verify)!!.contains("another person than whoever set them"))
+    }
+
+    @Test
     fun `TC-ASO-008-04 the database keeps BR-ASO-004 (association_member_guard)`() {
         val org = Org()
         val id = org.active()

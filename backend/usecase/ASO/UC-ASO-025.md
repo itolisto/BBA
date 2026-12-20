@@ -102,5 +102,6 @@ none.
 | TC-ASO-025-05 | The database keeps the void | A record | As the owner role: void it as its author; void an `ANULADO` record again; change an amount; void a record with an entry | Each refused | The guard's messages | api |
 | TC-ASO-025-06 | Permission, body, tenant | An operator without `association_saving.void`; another company | The operator voids; no reason; a reason of 301 characters; another company's record | `403`; `400`; `400`; `404` | `AUTH_FORBIDDEN` with `params.permission`; `VALIDATION_FAILED`; `RESOURCE_NOT_FOUND` | api |
 | TC-ASO-025-07 | A void on the member's ledger | A record recorded by another user | "Anular" with a reason | Screen | The row shows `ANULADO`; the author sees "Anular" disabled with the reason (`aso.savings.spec.ts`) | e2e |
+| TC-ASO-025-08 | The database names the voider and the person who updates | A record | As the owner role: void it with no voider and no updater; with a voider and no updater; with both the same other person | Refused; refused; accepted | The guard's "the voider is the person who updates", ahead of the status check; a missing author never passes the bar (`AssociationSavingApiTest`) | db |
 
 ---

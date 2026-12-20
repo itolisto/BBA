@@ -860,6 +860,26 @@ class AssociationSavingApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-ASO-025-08 the database names the voider and the person who updates, and bars the author, when either is missing`() {
+        val org = Org()
+        val id = org.active()
+        val saving = org.movement(id, "DEPOSITO", day(3), ordinary = 100).created().read<String>("$.id")
+        val manager = org.userId(org.manager)
+
+        fun refused(vararg sql: String) = TestTenants.ownerAttempt(org.tenant, *sql)
+
+        fun voidWith(
+            by: String,
+            updatedBy: String,
+        ) = "UPDATE association_saving SET status = 'ANULADO', voided_by = $by, voided_at = now(), void_reason = 'x', " +
+            "updated_by = $updatedBy, updated_at = now(), version = 2 WHERE id = '$saving'"
+        // No voider and no updater: the guard answers, not only the status check that follows it.
+        assertTrue(refused(voidWith("NULL", "NULL"))!!.contains("the voider is the person who updates"))
+        assertTrue(refused(voidWith("'$manager'", "NULL"))!!.contains("the voider is the person who updates"))
+        assertNull(refused(voidWith("'$manager'", "'$manager'")))
+    }
+
+    @Test
     fun `TC-ASO-025-05 the database keeps the void`() {
         val org = Org()
         val id = org.active()

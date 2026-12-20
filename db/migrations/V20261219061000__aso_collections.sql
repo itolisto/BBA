@@ -1285,7 +1285,7 @@ BEGIN
 
   IF OLD.status = 'COTIZACION' AND NEW.status = 'COTIZACION' THEN
     own := own || terms || ARRAY['purpose', 'authors'];
-    IF NOT (NEW.updated_by = ANY (OLD.authors)) THEN
+    IF NOT COALESCE(NEW.updated_by = ANY (OLD.authors), FALSE) THEN
       NEW.authors := OLD.authors || NEW.updated_by;
     END IF;
     IF NEW.disbursement_date IS DISTINCT FROM OLD.disbursement_date THEN
@@ -1306,7 +1306,7 @@ BEGIN
         USING ERRCODE = 'check_violation';
     END IF;
     -- Three distinct people (BR-ASO-017, BR-APR-007): the analyst is none of the quote's authors, its creator and everyone who changed it.
-    IF NEW.analyst_id = ANY (OLD.authors) THEN
+    IF COALESCE(NEW.analyst_id = ANY (OLD.authors), TRUE) THEN
       RAISE EXCEPTION 'association_loan %: the analyst is not an author of the quote (BR-ASO-017)', OLD.folio USING ERRCODE = 'check_violation';
     END IF;
 
@@ -1317,7 +1317,7 @@ BEGIN
         USING ERRCODE = 'check_violation';
     END IF;
     -- Three distinct people (BR-ASO-017, BR-APR-007): the analyst is none of the quote's authors, its creator and everyone who changed it.
-    IF NEW.analyst_id = ANY (OLD.authors) THEN
+    IF COALESCE(NEW.analyst_id = ANY (OLD.authors), TRUE) THEN
       RAISE EXCEPTION 'association_loan %: the analyst is not an author of the quote (BR-ASO-017)', OLD.folio USING ERRCODE = 'check_violation';
     END IF;
     -- The member's row first (as the quote's insert does): the reception takes the member as it is now (BR-ASO-015).
@@ -1337,7 +1337,7 @@ BEGIN
          WHERE tenant_id = NEW.tenant_id AND round_id = NEW.credit_round_id AND kind = 'SUBMIT' AND actor_id = NEW.analyst_id) <> 1
        OR EXISTS (SELECT 1 FROM public.approval_step s
                    WHERE s.tenant_id = NEW.tenant_id AND s.round_id = NEW.credit_round_id AND s.kind <> 'SUBMIT'
-                     AND NOT (s.kind = 'EDIT' AND s.actor_id = ANY (OLD.authors))) THEN
+                     AND NOT COALESCE(s.kind = 'EDIT' AND s.actor_id = ANY (OLD.authors), FALSE)) THEN
       RAISE EXCEPTION 'association_loan %: the round has the analyst''s submission and the quote authors'' edits only (BR-ASO-017)', OLD.folio
         USING ERRCODE = 'check_violation';
     END IF;
@@ -1441,7 +1441,7 @@ BEGIN
          WHERE tenant_id = NEW.tenant_id AND round_id = NEW.release_round_id AND kind = 'SUBMIT' AND actor_id = NEW.promissory_uploaded_by) <> 1
        OR EXISTS (SELECT 1 FROM public.approval_step s
                    WHERE s.tenant_id = NEW.tenant_id AND s.round_id = NEW.release_round_id AND s.kind <> 'SUBMIT'
-                     AND NOT (s.kind = 'EDIT' AND s.actor_id = ANY (needed))) THEN
+                     AND NOT COALESCE(s.kind = 'EDIT' AND s.actor_id = ANY (needed), FALSE)) THEN
       RAISE EXCEPTION 'association_loan %: the release round has the submission of whoever files the pagaré and the edits of the credit''s people only (BR-ASO-020)',
         OLD.folio USING ERRCODE = 'check_violation';
     END IF;
@@ -1682,6 +1682,161 @@ BEGIN
   IF l.status IS DISTINCT FROM 'VIGENTE' OR l.payments_applied <> 0 OR l.balance IS DISTINCT FROM l.amount OR l.interest_due IS DISTINCT FROM 0
      OR l.arrears IS DISTINCT FROM 0 OR l.instalments_taken <> 0 THEN
     RAISE EXCEPTION 'association_disbursement %: voided while its loan is VIGENTE and no payment is applied, its standing as the disbursement left it (BR-ASO-021)', OLD.number
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+-- Person-bars that fail closed. The functions below are restated whole from their latest text (`V20261219045000__aso_core`, `V20261219048500__aso_savings`,
+-- `V20261219060100__aso_release`); each changes only the spots where a NULL let a bar pass (BR-APR-007, BR-ASO-004, BR-ASO-017, BR-ASO-020). The
+-- loan guard above gets the same treatment on its `= ANY (authors)` tests.
+-- The bank details are verified by someone who is definitely not whoever set them (BR-ASO-004, BR-APR-002).
+CREATE OR REPLACE FUNCTION association_member_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  -- The application's day: updated_at is stamped from its Clock (db/CLAUDE.md, "Times the application decides on"), never SQL now().
+  today date := (NEW.updated_at AT TIME ZONE 'America/Guatemala')::date;
+  bank_changed boolean;
+BEGIN
+  IF NEW.status = 'ACTIVO' AND (NEW.affiliated_on IS NULL OR NEW.affiliated_on > today
+       OR (NEW.hired_on IS NOT NULL AND NEW.hired_on > NEW.affiliated_on)) THEN
+    RAISE EXCEPTION 'association_member %: an ACTIVO member needs an affiliation date from the hire date to today', NEW.member_number
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.status = 'INACTIVO' AND (NEW.left_on IS NULL OR NEW.left_on > today
+       OR (NEW.affiliated_on IS NOT NULL AND NEW.left_on < NEW.affiliated_on)) THEN
+    RAISE EXCEPTION 'association_member %: an INACTIVO member needs a leaving date from the affiliation date to today', NEW.member_number
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.left_on IS NOT NULL AND NEW.status <> 'INACTIVO' THEN
+    RAISE EXCEPTION 'association_member %: a leaving date only on an INACTIVO member', NEW.member_number USING ERRCODE = 'check_violation';
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    bank_changed := NEW.bank_code IS NOT NULL;
+  ELSE
+    bank_changed := (NEW.bank_code, NEW.bank_account_type, NEW.bank_account_number)
+                    IS DISTINCT FROM (OLD.bank_code, OLD.bank_account_type, OLD.bank_account_number);
+  END IF;
+  IF bank_changed THEN
+    -- A change of the details stamps who and when, and clears the verification (BR-ASO-004).
+    NEW.bank_set_by := CASE WHEN NEW.bank_code IS NULL THEN NULL ELSE COALESCE(NEW.updated_by, NEW.created_by) END;
+    NEW.bank_set_at := CASE WHEN NEW.bank_code IS NULL THEN NULL ELSE NEW.updated_at END;
+    IF TG_OP = 'UPDATE' AND NEW.bank_verified_by IS DISTINCT FROM OLD.bank_verified_by AND NEW.bank_verified_by IS NOT NULL THEN
+      RAISE EXCEPTION 'association_member %: the details cannot change and be verified in one update', NEW.member_number
+        USING ERRCODE = 'check_violation';
+    END IF;
+    NEW.bank_verified_by := NULL;
+    NEW.bank_verified_at := NULL;
+  ELSIF TG_OP = 'UPDATE' AND NEW.bank_verified_by IS NOT NULL AND NEW.bank_verified_by IS DISTINCT FROM OLD.bank_verified_by THEN
+    -- The verifier is not whoever last set the details (BR-ASO-004, BR-APR-002).
+    IF COALESCE(NEW.bank_verified_by = NEW.bank_set_by, TRUE) THEN
+      RAISE EXCEPTION 'association_member %: the bank details are verified by another person than whoever set them', NEW.member_number
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+-- A record's date is definitely within the member's affiliation to today; its voider is named, is the person who updates and is definitely
+-- not whoever recorded it (BR-APR-007).
+CREATE OR REPLACE FUNCTION association_saving_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  member public.association_member%ROWTYPE;
+  -- The application's day: created_at is stamped from its Clock (db/CLAUDE.md, "Times the application decides on"), never SQL now().
+  today date := (NEW.created_at AT TIME ZONE 'America/Guatemala')::date;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    -- The member's row first, as the application does: a record and a change of the member's status take turns.
+    SELECT * INTO member FROM public.association_member WHERE tenant_id = NEW.tenant_id AND id = NEW.member_id FOR NO KEY UPDATE;
+    IF member.status IS DISTINCT FROM 'ACTIVO' THEN
+      RAISE EXCEPTION 'association_saving: the member of % is not ACTIVO', NEW.saving_number USING ERRCODE = 'check_violation';
+    END IF;
+    IF (NEW.saving_date >= member.affiliated_on AND NEW.saving_date <= today) IS NOT TRUE THEN
+      RAISE EXCEPTION 'association_saving %: the date is outside the member''s affiliation to today', NEW.saving_number
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.status <> 'REGISTRADO' OR NEW.entry_id IS NOT NULL THEN
+      RAISE EXCEPTION 'association_saving %: a record is written REGISTRADO and unposted', NEW.saving_number USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  -- An update: only the void (and, once, the posting's entry) changes a record.
+  IF (NEW.id, NEW.tenant_id, NEW.saving_number, NEW.member_id, NEW.kind, NEW.channel, NEW.saving_date, NEW.month, NEW.reference,
+      NEW.ordinary, NEW.extraordinary, NEW.employer, NEW.salary, NEW.flagged, NEW.reason, NEW.created_at, NEW.created_by)
+     IS DISTINCT FROM
+     (OLD.id, OLD.tenant_id, OLD.saving_number, OLD.member_id, OLD.kind, OLD.channel, OLD.saving_date, OLD.month, OLD.reference,
+      OLD.ordinary, OLD.extraordinary, OLD.employer, OLD.salary, OLD.flagged, OLD.reason, OLD.created_at, OLD.created_by) THEN
+    RAISE EXCEPTION 'association_saving %: only the void changes a record', OLD.saving_number USING ERRCODE = 'check_violation';
+  END IF;
+  IF OLD.status <> 'REGISTRADO' THEN
+    RAISE EXCEPTION 'association_saving %: a void record does not change', OLD.saving_number USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.version <> OLD.version + 1 THEN
+    RAISE EXCEPTION 'association_saving %: every change raises the version by one', OLD.saving_number USING ERRCODE = 'check_violation';
+  END IF;
+  IF OLD.entry_id IS NOT NULL AND NEW.entry_id IS DISTINCT FROM OLD.entry_id THEN
+    RAISE EXCEPTION 'association_saving %: the posting''s entry is set once', OLD.saving_number USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.status IS DISTINCT FROM OLD.status THEN
+    IF NEW.status <> 'ANULADO' THEN
+      RAISE EXCEPTION 'association_saving %: a record only turns ANULADO', OLD.saving_number USING ERRCODE = 'check_violation';
+    END IF;
+    IF OLD.entry_id IS NOT NULL THEN
+      RAISE EXCEPTION 'association_saving %: a posted record is not voided here', OLD.saving_number USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.updated_by IS NULL OR NEW.voided_by IS DISTINCT FROM NEW.updated_by THEN
+      RAISE EXCEPTION 'association_saving %: the voider is the person who updates', OLD.saving_number USING ERRCODE = 'check_violation';
+    END IF;
+    -- BR-APR-007: whoever recorded it does not void it (the application refuses it first, JRN_VOID_BY_AUTHOR).
+    IF NEW.voided_by IS NOT DISTINCT FROM OLD.created_by THEN
+      RAISE EXCEPTION 'association_saving %: a record is voided by another person than whoever recorded it', OLD.saving_number
+        USING ERRCODE = 'check_violation';
+    END IF;
+  ELSIF (NEW.voided_by, NEW.voided_at, NEW.void_reason) IS DISTINCT FROM (OLD.voided_by, OLD.voided_at, OLD.void_reason) THEN
+    RAISE EXCEPTION 'association_saving %: the void is written once', OLD.saving_number USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+-- A release signer is definitely none of the people who made the credit or filed the pagare (BR-ASO-020).
+CREATE OR REPLACE FUNCTION association_release_signature_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  l public.association_loan%ROWTYPE;
+  r record;
+  n integer;
+BEGIN
+  -- The loan first, in the lock a decision holds, so a signature and a signature or a rejection of the same loan take turns.
+  SELECT * INTO l FROM public.association_loan WHERE tenant_id = NEW.tenant_id AND id = NEW.loan_id FOR NO KEY UPDATE;
+  IF l.status IS DISTINCT FROM 'EN_LIBERACION' OR l.release_round_id IS DISTINCT FROM NEW.round_id THEN
+    RAISE EXCEPTION 'association_release_signature: a signature is written while the loan is EN_LIBERACION, for its own release round (BR-ASO-020)'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  -- The member next, as every loan writer does (the loan, the member, the round): the second signature's loan update reads it too.
+  PERFORM 1 FROM public.association_member WHERE tenant_id = NEW.tenant_id AND id = l.member_id FOR SHARE;
+  SELECT subject_type, subject_id, status INTO r FROM public.approval_round
+   WHERE tenant_id = NEW.tenant_id AND id = NEW.round_id FOR SHARE;
+  IF r.subject_type IS DISTINCT FROM 'ASOC_RELEASE' OR r.subject_id IS DISTINCT FROM l.id OR r.status IS DISTINCT FROM 'OPEN' THEN
+    RAISE EXCEPTION 'association_release_signature: the round is the loan''s OPEN ASOC_RELEASE round (BR-ASO-020)' USING ERRCODE = 'check_violation';
+  END IF;
+  SELECT count(*) INTO n FROM public.association_release_signature WHERE tenant_id = NEW.tenant_id AND round_id = NEW.round_id;
+  IF n >= 2 THEN
+    RAISE EXCEPTION 'association_release_signature: a release takes two signatures (BR-ASO-020)' USING ERRCODE = 'check_violation';
+  END IF;
+  IF COALESCE(NEW.signer = ANY (l.authors), TRUE) OR COALESCE(NEW.signer = l.analyst_id, TRUE) OR COALESCE(NEW.signer = l.approved_by, TRUE)
+     OR COALESCE(NEW.signer = l.promissory_issued_by, TRUE) OR COALESCE(NEW.signer = l.promissory_uploaded_by, TRUE) THEN
+    RAISE EXCEPTION 'association_release_signature: the creator, the quote''s authors, the analyst, the approver, whoever issued the pagaré and whoever filed it do not sign the release (BR-ASO-020)'
       USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;

@@ -485,6 +485,22 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-ASO-050-13 the database does not take a signer for a stranger to the credit while the authors hold a missing value`() {
+        val org = Org()
+        val (loan, round) = org.inRelease(1)
+        val (other, otherRound) = org.inRelease(2)
+        // The guard owns `authors` and never writes a missing value into it; with the guard off the array is made to hold one.
+        val missing =
+            arrayOf(
+                "ALTER TABLE association_loan DISABLE TRIGGER association_loan_guard_tg",
+                "UPDATE association_loan SET authors = authors || NULL::uuid WHERE id = '$loan'",
+                "ALTER TABLE association_loan ENABLE TRIGGER association_loan_guard_tg",
+            )
+        org.bad("do not sign the release", *missing, org.signature(loan, round, "PRESIDENCIA", org.first))
+        assertNull(org.refused(org.signature(other, otherRound, "PRESIDENCIA", org.first)))
+    }
+
+    @Test
     fun `TC-ASO-050-10 the database authorises a loan after two signatures of two seats by the round's two deciders`() {
         val org = Org()
         val (loan, round) = org.inRelease(1)
