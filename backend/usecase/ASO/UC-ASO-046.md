@@ -11,7 +11,7 @@
 
 **Preconditions:** The caller holds `association_credit.approve` or `association_credit.approve_unlimited`; the loan is `EN_APROBACION`.
 
-**Postconditions (Success):** The loan `RECHAZADO`, its round `REJECTED` with the reason, version one higher; `association_loan.reject` in the log (flagged) and the audit (INFO; folio, route and amount, never the reason).
+**Postconditions (Success):** The loan `RECHAZADO`, its round `REJECTED` with the reason (kept on the round's step and on the loan's row, `rejection_reason`, which the database's `association_loan_rejected_ck` requires; the loan's answer shows it through its `round` history), version one higher; `association_loan.reject` in the log (flagged) and the audit (INFO; folio, route and amount, never the reason).
 
 **Rules:** BR-ASO-015, BR-ASO-016, BR-ASO-017, BR-APR-002
 

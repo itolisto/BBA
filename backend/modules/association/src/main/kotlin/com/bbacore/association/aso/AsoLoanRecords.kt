@@ -1,5 +1,8 @@
 package com.bbacore.association.aso
 
+import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.Subject
+import com.bbacore.approval.api.SubjectType
 import com.bbacore.association.loan.LoanMethod
 import com.bbacore.association.loan.LoanProduct
 import com.bbacore.platform.api.error.ApiException
@@ -356,6 +359,7 @@ internal class MemberHead(
     val name: String,
     val status: String,
     val affiliatedOn: LocalDate?,
+    val employerCode: String,
 )
 
 /**
@@ -367,6 +371,7 @@ internal class LoanStore(
     private val jdbc: JdbcClient,
     private val json: JsonMapper,
     private val computer: LoanPlanComputer,
+    private val approvals: Approvals,
 ) {
     /** A loan of the company, or null. [lock] takes the loan `FOR NO KEY UPDATE` (the member's row is read, not locked). */
     fun find(
@@ -390,7 +395,7 @@ internal class LoanStore(
     fun memberShared(id: UUID): MemberHead? =
         jdbc
             .sql(
-                "SELECT id, member_number, name, status, affiliated_on FROM association_member " +
+                "SELECT id, member_number, name, status, affiliated_on, employer_code FROM association_member " +
                     "WHERE tenant_id = :tenant AND id = :id FOR SHARE",
             ).param("tenant", TenantContext.require())
             .param("id", id)
@@ -401,6 +406,7 @@ internal class LoanStore(
                     rs.getString("name"),
                     rs.getString("status"),
                     rs.getObject("affiliated_on", LocalDate::class.java),
+                    rs.getString("employer_code"),
                 )
             }.optional()
             .orElse(null)
@@ -437,47 +443,29 @@ internal class LoanStore(
         )
     }
 
-    /** The route the limit in force now gives a credit of [amount] (BR-ASO-016): up to the limit, inclusive, the Gerencia. */
-    fun route(amount: Long): String {
-        val limit =
-            jdbc
-                .sql("SELECT approval_limit FROM association_settings WHERE tenant_id = :tenant")
-                .param("tenant", TenantContext.require())
-                .query(Long::class.java)
-                .optional()
-                .orElse(0L)
-        return if (amount <= limit) "GERENCIA" else "JUNTA"
-    }
+    /** The Gerencia's limit in force now, in cents (BR-ASO-016); 0 sends every credit to the Junta. */
+    fun approvalLimit(): Long =
+        jdbc
+            .sql("SELECT approval_limit FROM association_settings WHERE tenant_id = :tenant")
+            .param("tenant", TenantContext.require())
+            .query(Long::class.java)
+            .optional()
+            .orElse(0L)
 
-    /** The credit's round with its steps in order, or null. */
-    fun round(roundId: UUID?): LoanRoundResponse? {
+    /** The route the limit in force now gives a credit of [amount] (BR-ASO-016): up to the limit, inclusive, the Gerencia. */
+    fun route(
+        amount: Long,
+        limit: Long = approvalLimit(),
+    ): String = if (amount <= limit) "GERENCIA" else "JUNTA"
+
+    /** The credit's round with its steps in order (read through the engine), or null. */
+    fun round(
+        loanId: UUID,
+        roundId: UUID?,
+    ): LoanRoundResponse? {
         if (roundId == null) return null
-        val status =
-            jdbc
-                .sql("SELECT status FROM approval_round WHERE tenant_id = :tenant AND id = :id")
-                .param("tenant", TenantContext.require())
-                .param("id", roundId)
-                .query(String::class.java)
-                .optional()
-                .orElse(null) ?: return null
-        val steps =
-            jdbc
-                .sql(
-                    "SELECT kind, actor_id, occurred_at FROM approval_step WHERE tenant_id = :tenant AND round_id = :id " +
-                        "ORDER BY occurred_at, id",
-                ).param("tenant", TenantContext.require())
-                .param("id", roundId)
-                .query {
-                    rs,
-                    _,
-                    ->
-                    LoanRoundStep(
-                        rs.getString("kind"),
-                        rs.getObject("actor_id", UUID::class.java),
-                        checkNotNull(rs.instantOrNull("occurred_at")),
-                    )
-                }.list()
-        return LoanRoundResponse(roundId, status, steps)
+        val round = approvals.history(Subject(SubjectType.ASOC_CREDIT, loanId)).firstOrNull { it.id == roundId } ?: return null
+        return LoanRoundResponse(roundId, round.status.name, round.steps.map { LoanRoundStep(it.kind.name, it.actorId, it.occurredAt) })
     }
 
     /** The loan's rows of the association's log, newest first. */
@@ -539,7 +527,7 @@ internal class LoanStore(
             analysisText = row.analysisText,
             route = if (detailed && row.status == "EN_APROBACION") route(row.amount) else null,
             plan = if (detailed) plan(row) else null,
-            round = if (detailed) round(row.creditRoundId) else null,
+            round = if (detailed) round(row.id, row.creditRoundId) else null,
             history = if (detailed) history(row.id) else null,
         )
 
@@ -648,3 +636,17 @@ internal fun LoanPlanComputer.fromRow(row: LoanRow) =
         row.amount,
         row.termMonths,
     )
+
+/** The client's version is the loan's (`If-Match`), or `VERSION_CONFLICT` with the current one. */
+internal fun checkLoanVersion(
+    row: LoanRow,
+    expected: Long,
+) {
+    if (row.version != expected) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
+}
+
+/** BR-ASO-015: the loan's status does not allow [action]. */
+internal fun loanStatusInvalid(
+    row: LoanRow,
+    action: String,
+) = ApiException(AsoErrorCode.ASO_LOAN_STATUS_INVALID, mapOf("status" to row.status, "action" to action))

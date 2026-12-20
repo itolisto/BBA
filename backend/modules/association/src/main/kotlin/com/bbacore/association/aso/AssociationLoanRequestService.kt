@@ -249,9 +249,7 @@ internal class AssociationLoanRequestService(
     private fun checkVersion(
         row: LoanRow,
         expected: Long,
-    ) {
-        if (row.version != expected) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
-    }
+    ) = checkLoanVersion(row, expected)
 
     private fun checkQuote(
         row: LoanRow,
@@ -263,7 +261,7 @@ internal class AssociationLoanRequestService(
     private fun statusInvalid(
         row: LoanRow,
         action: String,
-    ) = ApiException(AsoErrorCode.ASO_LOAN_STATUS_INVALID, mapOf("status" to row.status, "action" to action))
+    ) = loanStatusInvalid(row, action)
 
     /** The frozen terms of a request: the rate and band at the date, and the dates, term and overrides the loan stores (BR-ASO-011..014). */
     private class Terms(

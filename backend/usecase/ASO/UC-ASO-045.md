@@ -30,7 +30,7 @@
 | 5 | System | System checks the date confirmation and that the date is not before today (BR-ASO-017) |
 | 6 | System | System locks the member `FOR SHARE` and checks that their identity is unchanged (BR-ASO-017) |
 | 7 | System | System calls `Approvals.approve`: the engine bars the analyst and the creator (BR-APR-002) |
-| 8 | System | System computes and stores the plan, takes the contract number under the advisory lock, sets `APROBADO` with the approver, the time and the route, and, when the places were given, issues the pagaré (BR-ASO-018) |
+| 8 | System | System computes and stores the plan, takes the contract number under the advisory lock (after the instalments: the loan, the round, the instalments, then the lock), sets `APROBADO` with the approver, the time and the route, and, when the places were given, issues the pagaré (BR-ASO-018) |
 | 9 | System | System writes the log and the audit events and answers `200` with the loan and its new `ETag` |
 
 #### Error Flows
@@ -122,7 +122,7 @@
 |---|---|---|---|---|---|---|
 | TC-ASO-045-01 | Gerencia approves at the limit exactly | The limit Q100,000.00; a loan of exactly Q100,000.00 created by A, analysed by B (`ASO_GERENCIA`), a third person C holding `association_credit.approve` | C approves with the loan's date | `200` | `APROBADO`; `approvalRoute` `GERENCIA`; `approvedBy` C; `contractNumber` `CT-NNNNNN`; the round `APPROVED`; `association_loan.approve` audited | api |
 | TC-ASO-045-02 | One cent over the limit needs the unlimited code | A loan of Q100,000.01 `EN_APROBACION`; C with `approve` only; D (`ASO_JUNTA`) | C approves; D approves | `403`; `200` | `AUTH_FORBIDDEN` with `params.permission` `association_credit.approve_unlimited` and the round still `OPEN` with no step; then `APROBADO` with `approvalRoute` `JUNTA` | api |
-| TC-ASO-045-03 | A limit of 0 sends every credit to the Junta | The limit set to 0 (UC-ASO-014); a loan of Q1.00 | C (`approve` only); D (`approve_unlimited`) | `403`; `200` | `params.permission` `association_credit.approve_unlimited`; the route `JUNTA` | api |
+| TC-ASO-045-03 | A limit of 0 sends every credit to the Junta | The limit set to 0 (UC-ASO-014); a loan of Q500.00 (a 24-month plan refuses less) | C (`approve` only); D (`approve_unlimited`) | `403`; `200` | `params.permission` `association_credit.approve_unlimited`; the route `JUNTA` | api |
 | TC-ASO-045-04 | A lowered limit re-routes an open request | A loan of Q50,000.00 `EN_APROBACION` under a limit of Q100,000.00; then the limit lowered to Q40,000.00 | UC-ASO-055 and UC-ASO-043 before and after; C approves; D approves | `200`; `403`; `200` | The route reads `GERENCIA` then `JUNTA`; C is refused with `approve_unlimited`; D approves with `approvalRoute` `JUNTA` | api |
 | TC-ASO-045-05 | The Junta approves below the limit (provisional) | A loan of Q10,000.00 under a limit of Q100,000.00; D holds `approve_unlimited` only (a custom profile) and also one holding both | D approves | `200` | `APROBADO`; `approvalRoute` `GERENCIA` (the route from the limit); `approvedBy` D | api |
 | TC-ASO-045-06 | The analyst is barred | A loan analysed by B, a holder of `association_credit.approve` | B approves | `422` | `APR_SEGREGATION_OF_DUTIES` with `params.step` `APPROVE` and `params.role` `SUBMITTER`; the round `OPEN`, the loan `EN_APROBACION` | api |

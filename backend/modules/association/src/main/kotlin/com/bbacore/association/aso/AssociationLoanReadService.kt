@@ -216,15 +216,11 @@ internal class AssociationLoanReadService(
 
     /** The date the signed request was received: the day of the credit round's submission (BR-ASO-015). */
     private fun receivedOn(row: LoanRow): LocalDate? =
-        jdbc
-            .sql(
-                "SELECT min(occurred_at) AS at FROM approval_step WHERE tenant_id = :tenant AND round_id = :round AND kind = 'SUBMIT'",
-            ).param("tenant", TenantContext.require())
-            .param("round", row.creditRoundId)
-            .query { rs, _ -> rs.instantOrNull("at") }
-            .optional()
-            .orElse(null)
-            ?.let { store.dayOf(it) }
+        store
+            .round(row.id, row.creditRoundId)
+            ?.steps
+            ?.firstOrNull { it.kind == "SUBMIT" }
+            ?.let { store.dayOf(it.at) }
 
     /** The company's name as the books hold it: its profile's legal name, or the tenant's name while it has no profile. */
     private fun companyName(): String =

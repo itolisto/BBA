@@ -208,12 +208,12 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-041 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-042 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-043 | Backend implemented (S4 stage 1); web pending (stage 4) |
-| UC-ASO-044 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
-| UC-ASO-045 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
-| UC-ASO-046 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-044 | Backend implemented (S4 stage 1); web pending (stage 4) |
+| UC-ASO-045 | Backend implemented (S4 stage 1); web pending (stage 4) |
+| UC-ASO-046 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-047 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-048 | Backend implemented (S4 stage 1); web pending (stage 4) |
-| UC-ASO-055 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-055 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-057 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-058 | Backend implemented (S4 stage 1); web pending (stage 4) |
 
