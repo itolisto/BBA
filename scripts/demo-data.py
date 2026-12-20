@@ -1232,6 +1232,24 @@ def new_features(admin, finanzas, tesoreria, contador, ventas, comercial, accoun
                                                    "amount": money(500), "purpose": "Viáticos de una visita a la sucursal"})
     made["employee_advance"] = (advance["number"], employee["name"], q(money(500)), advance["status"])
     print("employee advance %s for %s of %s: %s" % made["employee_advance"])
+    # An extraordinary salary advance (V338:Q16, UC-PAY-071, BR-PAY-053, BR-PAY-054): the treasurer (`payment.prepare`) prepares Q300.00
+    # by cheque for the first employee the payroll window offers (UC-PAY-073), to be discounted from this month's closing run, and the
+    # finance manager (`payment.approve`, another person) approves it, so it is left PAGADO for the run to count. A month already in
+    # process, or a database with no labour file, offers none: the story goes on without it.
+    offered = tesoreria.get("/salary-advances/eligible-employees?date=%s" % today).get("items", [])
+    if offered:
+        salary_bank = next(b for b in items(tesoreria.get("/bank-accounts?size=50")) if b.get("active"))
+        month_end = (TODAY.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)
+        prepared, _ = tesoreria.call("POST", "/salary-advances", {
+            "employeeId": offered[0]["id"], "branchId": branches["0101"], "bankAccountId": salary_bank["id"], "method": "CHEQUE",
+            "reference": "8%s901" % TODAY.strftime("%y%m%d"), "advanceDate": today, "discountDate": month_end.isoformat(),
+            "amount": money(300), "purpose": "Anticipo extraordinario de sueldo"}, ok=(201, 422))
+        if prepared.get("id"):
+            paid = finanzas.act("/employee-payments/%s/approve" % prepared["id"], {})
+            made["salary_advance"] = (paid["number"], offered[0]["name"], q(money(300)), paid["status"])
+            print("salary advance payment %s for %s of %s: %s (discounted by the month's closing run)" % made["salary_advance"])
+        else:
+            print("salary advance skipped: %s" % prepared.get("code"))
     store_credit_batch(finanzas, comercial, made)
 
 

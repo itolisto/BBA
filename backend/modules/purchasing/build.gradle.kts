@@ -23,6 +23,9 @@ dependencies {
     // The supplier payments read and mark the bank account they pay from (UC-PAY-008, UC-PAY-009; treasury.api.BankAccounts), and
     // the bank accounts' ledger accounts are refused on an invoice line through ledger.api.AccountHolds, which treasury implements.
     implementation(project(":modules:treasury"))
+    // The extraordinary salary advance (T-TRE stage 2, BR-PAY-053/054): purchasing reads payroll.api.SalaryAdvanceWindow and implements
+    // payroll.api.SalaryAdvances (the edge purchasing -> payroll, backend/CLAUDE.md "Modules").
+    implementation(project(":modules:payroll"))
 
     testImplementation(project(":modules:test-support"))
 }

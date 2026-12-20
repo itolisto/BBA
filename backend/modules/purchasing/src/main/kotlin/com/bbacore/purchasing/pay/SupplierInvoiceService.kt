@@ -470,6 +470,8 @@ internal class SupplierInvoiceService(
         // Slice 16f-a: a file's document applies an import advance, and an import advance goes on a file's document only.
         if (onFile != (advance.kind == AdvanceKind.IMPORTACION)) refuse(if (onFile) ADVANCE_IMPORT else ADVANCE_KIND)
         // Slice 14c-2 (BR-PAY-032, BR-PAY-047): an employee's advance is applied by any supplier's invoice, whole (the posting checks it).
+        // T-TRE stage 2 (BR-PAY-054): a salary advance is recovered by payroll alone.
+        if (advance.kind == AdvanceKind.SUELDO) refuse(ADVANCE_KIND)
         if (advance.kind != AdvanceKind.EMPLEADO) {
             if (advance.supplierId != supplierId) refuse(ADVANCE_SUPPLIER)
             if (advance.kind != AdvanceKind.PROVEEDOR && advance.kind != AdvanceKind.IMPORTACION) refuse(ADVANCE_KIND)

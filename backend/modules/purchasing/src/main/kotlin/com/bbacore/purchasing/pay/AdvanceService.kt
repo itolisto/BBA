@@ -54,6 +54,7 @@ internal class AdvanceService(
     private val numbers: NumberSequences,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
+    private val salaryStates: SalaryAdvanceStates,
     private val clock: Clock,
 ) {
     private class Row(
@@ -109,7 +110,8 @@ internal class AdvanceService(
         request: ListRequest,
         filter: AdvanceFilter,
     ): ListResponse<AdvanceResponse> {
-        val conditions = mutableListOf("a.tenant_id = :tenant", "a.kind <> 'EMPLEADO'") // an employee's advance is served apart
+        // An employee's advance is served apart.
+        val conditions = mutableListOf("a.tenant_id = :tenant", "a.kind IN ('PROVEEDOR', 'IMPORTACION')")
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
         filter.supplierId?.let {
             conditions += "a.supplier_id = :supplier"
@@ -410,8 +412,24 @@ internal class AdvanceService(
         request: ListRequest,
         filter: EmployeeAdvanceFilter,
     ): ListResponse<EmployeeAdvanceResponse> {
-        val conditions = mutableListOf("a.tenant_id = :tenant", "a.kind = 'EMPLEADO'")
+        val conditions = mutableListOf("a.tenant_id = :tenant", "a.kind IN ('EMPLEADO', 'SUELDO')")
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
+        if (filter.kinds.isNotEmpty()) {
+            conditions += "a.kind = ANY(:kinds)"
+            params["kinds"] =
+                SqlArrayValue(
+                    "text",
+                    *filter.kinds
+                        .distinct()
+                        .map { it.name }
+                        .toTypedArray(),
+                )
+        }
+        filter.discountMonth?.let {
+            conditions += "a.discount_date >= :discountFrom AND a.discount_date < :discountTo"
+            params["discountFrom"] = it.atDay(1)
+            params["discountTo"] = it.plusMonths(1).atDay(1)
+        }
         filter.employeeId?.let {
             conditions += "a.employee_id = :employee"
             params["employee"] = it
@@ -454,17 +472,25 @@ internal class AdvanceService(
             jdbc
                 .sql(
                     "SELECT a.id, a.number, a.status, a.amount, a.advance_date, a.purpose, a.employee_id, a.branch_id, a.version, " +
-                        "advance_balance(a.tenant_id, a.id) AS balance FROM advance a WHERE ${conditions.joinToString(" AND ")} " +
+                        "a.kind, " +
+                        "a.discount_date, advance_balance(a.tenant_id, a.id) AS balance FROM advance a " +
+                        "WHERE ${conditions.joinToString(" AND ")} " +
                         "ORDER BY $order LIMIT :limit OFFSET :offset",
                 ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ -> employeeAdvanceRow(rs) }
                 .list()
         val page = rows.take(request.size)
         val people = employees.byIds(page.map { it.second }.distinct())
+        val views = salaryStates.of(page.filter { it.first.kind == AdvanceKind.SUELDO }.map { it.first.id })
         val items =
             page.map { (advance, employeeId) ->
                 val employee = checkNotNull(people[employeeId]) { "a foreign key" }
-                advance.copy(employee = EmployeePaymentEmployee(employee.id, employee.code, employee.name))
+                val view = views[advance.id]
+                advance.copy(
+                    employee = EmployeePaymentEmployee(employee.id, employee.code, employee.name),
+                    confirmed = view?.confirmed,
+                    payroll = view?.payroll,
+                )
             }
         return ListResponse(items, PageInfo(size = request.size, hasNext = rows.size > request.size))
     }
@@ -482,6 +508,8 @@ internal class AdvanceService(
             balance = rs.getLong("balance"),
             purpose = rs.getString("purpose"),
             version = rs.getLong("version"),
+            kind = AdvanceKind.valueOf(rs.getString("kind")),
+            discountDate = rs.getObject("discount_date", LocalDate::class.java),
         ) to employeeId
     }
 
@@ -491,12 +519,14 @@ internal class AdvanceService(
         jdbc
             .sql(
                 "SELECT a.id, a.number, a.status, a.amount, a.advance_date, a.purpose, a.employee_id, a.branch_id, a.version, " +
-                    "advance_balance(a.tenant_id, a.id) AS balance FROM advance a WHERE a.tenant_id = :tenant AND a.id = :id " +
-                    "AND a.kind = 'EMPLEADO'",
+                    "a.kind, " +
+                    "a.discount_date, advance_balance(a.tenant_id, a.id) AS balance FROM advance a " +
+                    "WHERE a.tenant_id = :tenant AND a.id = :id AND a.kind IN ('EMPLEADO', 'SUELDO')",
             ).param("tenant", TenantContext.require())
             .param("id", id)
             .query { rs, _ ->
                 val employee = checkNotNull(employees.find(rs.getObject("employee_id", UUID::class.java))) { "a foreign key" }
+                val view = salaryStates.of(listOf(rs.getObject("id", UUID::class.java)))[rs.getObject("id", UUID::class.java)]
                 EmployeeAdvanceResponse(
                     id = rs.getObject("id", UUID::class.java),
                     number = rs.getString("number"),
@@ -508,6 +538,10 @@ internal class AdvanceService(
                     balance = rs.getLong("balance"),
                     purpose = rs.getString("purpose"),
                     version = rs.getLong("version"),
+                    kind = AdvanceKind.valueOf(rs.getString("kind")),
+                    discountDate = rs.getObject("discount_date", LocalDate::class.java),
+                    confirmed = view?.confirmed,
+                    payroll = view?.payroll,
                 )
             }.optional()
             .orElseThrow { ApiException(GenericErrorCode.RESOURCE_NOT_FOUND) }
@@ -692,6 +726,35 @@ internal class AdvanceService(
         session: CurrentSession,
     ) = update(advance.id, advance.version, "status = 'PAGADO'", emptyMap(), session)
 
+    /**
+     * BR-PAY-053: the locked salary [advance], waiting for its payment, cancelled with the rejection's reason. [afterUnpaid] is true
+     * right after [markUnpaid] in the same transaction (a void: `PAGADO` to `PENDIENTE_PAGO` to `CANCELADO`), the version one up.
+     */
+    fun markCancelled(
+        advance: Locked,
+        reason: String,
+        actor: UUID,
+        afterUnpaid: Boolean = false,
+    ) = updateBy(
+        advance.id,
+        advance.version + if (afterUnpaid) 1 else 0,
+        "status = 'CANCELADO', cancel_reason = :reason, cancelled_at = :now, cancelled_by = :user",
+        mapOf("reason" to reason, "now" to clock.instant().toSqlTimestamp(), "user" to actor),
+        actor,
+    )
+
+    /** BR-PAY-054: the locked salary [advance] settled by the entry that pays the net (`PAGADO` to `LIQUIDADO`). */
+    fun markSettledBy(
+        advance: Locked,
+        actor: UUID,
+    ) = updateBy(advance.id, advance.version, "status = 'LIQUIDADO'", emptyMap(), actor)
+
+    /** BR-PAY-054: the locked salary [advance] open again, the payment that settled it voided (`LIQUIDADO` back to `PAGADO`). */
+    fun markReopenedBy(
+        advance: Locked,
+        actor: UUID,
+    ) = updateBy(advance.id, advance.version, "status = 'PAGADO'", emptyMap(), actor)
+
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
 
     private class OrderRow(
@@ -709,6 +772,14 @@ internal class AdvanceService(
         assignments: String,
         params: Map<String, Any?>,
         session: CurrentSession,
+    ) = updateBy(id, version, assignments, params, session.userId)
+
+    private fun updateBy(
+        id: UUID,
+        version: Long,
+        assignments: String,
+        params: Map<String, Any?>,
+        actor: UUID,
     ) {
         val updated =
             jdbc
@@ -719,7 +790,7 @@ internal class AdvanceService(
                     params +
                         mapOf(
                             "updatedAt" to clock.instant().toSqlTimestamp(),
-                            "updatedBy" to session.userId,
+                            "updatedBy" to actor,
                             "tenant" to TenantContext.require(),
                             "id" to id,
                             "version" to version,
@@ -736,7 +807,7 @@ internal class AdvanceService(
     ): Row? =
         jdbc
             .sql(
-                "SELECT $COLUMNS FROM advance a WHERE a.tenant_id = :tenant AND a.id = :id AND a.kind <> 'EMPLEADO'" +
+                "SELECT $COLUMNS FROM advance a WHERE a.tenant_id = :tenant AND a.id = :id AND a.kind IN ('PROVEEDOR', 'IMPORTACION')" +
                     if (lock) " FOR NO KEY UPDATE" else "",
             ).param("tenant", TenantContext.require())
             .param("id", id)

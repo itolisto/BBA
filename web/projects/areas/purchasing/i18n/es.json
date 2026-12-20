@@ -1843,7 +1843,8 @@
       "to": "Hasta",
       "loading": "Cargando los anticipos…",
       "emptyTitle": "No hay anticipos a empleados",
-      "emptyBody": "Un anticipo se registra con «Nuevo anticipo a empleado»."
+      "emptyBody": "Un anticipo se registra con «Nuevo anticipo a empleado».",
+      "salaryKind": "Sueldo"
     },
     "employeeAdvancePage": {
       "loading": "Cargando el anticipo…",
@@ -1914,14 +1915,16 @@
           "title": "¿Rechazar el pago {{number}}?",
           "message": "No se contabiliza nada y el anticipo vuelve a esperar su pago.",
           "reason": "Motivo del rechazo",
-          "confirm": "Rechazar"
+          "confirm": "Rechazar",
+          "messageSalary": "No se contabiliza nada y el anticipo de sueldo se cancela."
         },
         "void": {
           "title": "¿Anular el pago {{number}}?",
           "message": "Se reversará su partida {{entry}} y el anticipo volverá a esperar su pago.",
           "warning": "La anulación no se puede deshacer. Quien preparó el pago no puede anularlo.",
           "reason": "Motivo de la anulación",
-          "confirm": "Anular"
+          "confirm": "Anular",
+          "messageSalary": "Se reversará su partida {{entry}} y el anticipo de sueldo se cancelará; si la nómina ya lo cuenta, no se puede anular."
         }
       },
       "done": {
@@ -2148,7 +2151,8 @@
       "loading": "Cargando los pagos…",
       "emptyTitle": "No hay pagos a empleados",
       "emptyBody": "Un pago se prepara desde la página de un anticipo o de un fondo de caja chica.",
-      "concept": "Concepto"
+      "concept": "Concepto",
+      "salaryAdvance": "Anticipo de sueldo"
     },
     "cell": {
       "unassigned": "Sin asignar"
@@ -2157,6 +2161,47 @@
       "NOT_FOR_INVENTORY": "una línea de inventario no lleva cuenta",
       "EXPENSE_ACCOUNT": "no es una cuenta de gasto que se pueda usar",
       "ASSET_ACCOUNT": "no es la cuenta de activo de una clase de activo fijo"
+    },
+    "salaryAdvanceForm": {
+      "title": "Anticipo extraordinario de sueldo",
+      "subtitle": "Se registra el anticipo y se prepara su pago; otra persona lo aprueba.",
+      "back": "Volver a pagos a empleados",
+      "backToBatches": "Volver a lotes de pago",
+      "loading": "Cargando los datos del anticipo…",
+      "payment": "Pago",
+      "advance": "Anticipo",
+      "noEmployee": "Ningún empleado puede recibir hoy un anticipo de sueldo: necesita un expediente laboral activo y su mes no debe estar en proceso de nómina.",
+      "chequeNumber": "Número de cheque",
+      "chequeHint": "Solo dígitos.",
+      "discountDate": "Fecha de descuento",
+      "discountedBy": "Descuento",
+      "closingRun": "Nómina de fin de mes",
+      "note": "Al emitir el cheque, el anticipo quedará vinculado a la nómina de fin de mes.",
+      "save": "Preparar pago",
+      "done": "Se preparó el pago {{number}}; otra persona debe aprobarlo.",
+      "reference": {
+        "required": "El número de cheque es obligatorio.",
+        "format": "Use solo dígitos para un cheque; letras, números, guiones y diagonales para una transferencia."
+      }
+    },
+    "salaryAdvance": {
+      "heading": "Anticipo de sueldo",
+      "discountDate": "Fecha de descuento",
+      "payroll": "Nómina",
+      "run": "Corrida",
+      "reason": "Motivo del diferimiento",
+      "notPaid": "Aún sin pagar",
+      "state": {
+        "SIN_CONFIRMAR": "Falta referencia bancaria",
+        "PENDIENTE": "Pendiente",
+        "EN_CORRIDA": "En nómina",
+        "DIFERIDO": "Diferido",
+        "DESCONTADO": "Descontado"
+      }
+    },
+    "salaryAdvanceReference": {
+      "subject": "Pago {{number}} a {{employee}} por Q {{total}}.",
+      "frozen": "La referencia se puede cambiar hasta que la partida del pago se concilie con el banco o la nómina cuente el anticipo."
     }
   }
 }

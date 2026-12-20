@@ -32,9 +32,11 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.treasury.api.BankAccounts
+import com.bbacore.treasury.api.BankReconciliations
 import com.bbacore.treasury.api.BankReferences
 import com.bbacore.treasury.api.PettyCashFundRef
 import com.bbacore.treasury.api.PettyCashFunds
+import com.bbacore.treasury.api.VoucherKind
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
@@ -63,11 +65,14 @@ internal class EmployeePaymentService(
     private val actors: ActorDirectory,
     private val numbers: NumberSequences,
     private val postings: Postings,
+    private val bankReconciliations: BankReconciliations,
     private val systemAccounts: SystemAccounts,
     private val bankReferences: BankReferences,
     private val advances: AdvanceService,
     private val funds: PettyCashFunds,
     private val payments: SupplierPaymentService,
+    private val salary: SalaryAdvanceService,
+    private val salaryStates: SalaryAdvanceStates,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -138,7 +143,7 @@ internal class EmployeePaymentService(
         checkNotNull(employee)
         checkNotNull(bank)
         checkEmployee(employee, command.method)
-        checkAdvances(advanceRows.values, employee.id, own = null)
+        checkAdvances(advanceRows.values, employee.id, own = null, salary = false)
         checkFunds(fundRows.values, command.funds.associate { it.fundId to it.amount }, employee, restoring = true)
         val advancesAccount = advancesAccountFor(advanceRows.values)
         payments.checkAdvanceAccounts(advanceRows.values, advancesAccount)
@@ -261,7 +266,9 @@ internal class EmployeePaymentService(
         val advanceRows = advances.lockAll(advanceIds)
         val fundRows = funds.lockAll(fundLines.map { it.first })
         checkEmployee(employee, row.method)
-        checkAdvances(advanceRows.values, employee.id, own = id)
+        checkAdvances(advanceRows.values, employee.id, own = id, salary = true)
+        // BR-PAY-053: a salary advance's approval asks payroll's window and the payee again (T-TRE stage 2).
+        advanceRows.values.filter { it.kind == AdvanceKind.SUELDO }.forEach { salary.checkAtApproval(it, employee, session) }
         checkFunds(fundRows.values, fundLines.toMap(), employee, restoring = true)
         // BR-APR-007, BR-PAY-048: the custodian, the payee of a restoration, never approves it.
         fundRows.values.firstOrNull { it.custodianUserId == session.userId }?.let {
@@ -357,6 +364,13 @@ internal class EmployeePaymentService(
         val row = pending(id, expectedVersion)
         approvals.reject(row.roundId, session.userId, reason)
         setStatus(row, "status = 'RECHAZADO'", emptyMap(), session)
+        // BR-PAY-053: a rejected payment cancels its salary advance (a rejected payment of another advance leaves it waiting).
+        advances
+            .lockAll(linesOf(id))
+            .values
+            .filter { it.kind == AdvanceKind.SUELDO }
+            .sortedBy { it.id }
+            .forEach { salary.cancelOnReject(it, reason, session) }
         bankReferences.release(DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), session.userId)
         audit.write(
             AuditEvent(
@@ -397,6 +411,8 @@ internal class EmployeePaymentService(
             }
         }
         advanceRows.values.sortedBy { it.id }.forEach { advance ->
+            // BR-PAY-054: a run of payroll that counts a salary advance keeps its payment from being voided.
+            if (advance.kind == AdvanceKind.SUELDO) salary.refuseWhileClaimed(advance)
             if (advance.status != AdvanceStatus.PAGADO) {
                 throw ApiException(
                     PayErrorCode.PAY_ADVANCE_STATUS_INVALID,
@@ -410,7 +426,9 @@ internal class EmployeePaymentService(
         }
         val voided = postings.voidFor(DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), reason, session.userId)
         check(voided.size == 1) { "a posted payment has exactly one live entry (the database checks it at commit)" }
-        advanceRows.values.forEach { advances.markUnpaid(it, session) }
+        advanceRows.values.forEach {
+            if (it.kind == AdvanceKind.SUELDO) salary.cancelOnVoid(it, reason, session) else advances.markUnpaid(it, session)
+        }
         if (row.method != PaymentMethod.CHEQUE) bankReferences.release(DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), session.userId)
         setStatus(row, "status = 'ANULADO', void_reason = :reason, voided_at = :now, voided_by = :user", mapOf("reason" to reason), session)
         audit.write(
@@ -445,19 +463,6 @@ internal class EmployeePaymentService(
             .query(String::class.java)
             .optional()
             .orElse(null)
-
-    /** BR-PAY-044: the employee is active and, for an electronic method, has bank details another person verified. */
-    private fun checkEmployee(
-        employee: EmployeeRef,
-        method: PaymentMethod,
-    ) {
-        if (employee.status != EMPLOYEE_ACTIVE) {
-            throw ApiException(PayErrorCode.PAY_EMPLOYEE_NOT_ACTIVE, mapOf("employee" to employee.code, "status" to employee.status))
-        }
-        if (method.electronic && !(employee.bankVerified && employee.bankCode != null)) {
-            throw ApiException(PayErrorCode.PAY_BANK_NOT_VERIFIED, mapOf("method" to method.name))
-        }
-    }
 
     /**
      * BR-PAY-048: each fund is active, kept by the employee's own user (the payee is its custodian) and restored by no more than it
@@ -497,12 +502,15 @@ internal class EmployeePaymentService(
         rows: Collection<AdvanceService.Locked>,
         employeeId: UUID,
         own: UUID?,
+        salary: Boolean,
     ) {
         rows.sortedBy { it.number }.forEach { advance ->
-            if (advance.kind != AdvanceKind.EMPLEADO || advance.employeeId != employeeId) {
+            // A salary advance is paid by its own payment only (UC-PAY-071), never named by a payment of UC-PAY-060.
+            val kindOk = advance.kind == AdvanceKind.EMPLEADO || (salary && advance.kind == AdvanceKind.SUELDO)
+            if (!kindOk || advance.employeeId != employeeId) {
                 throw ApiException(
                     PayErrorCode.PAY_ADVANCE_NOT_ALLOWED,
-                    mapOf("reason" to if (advance.kind != AdvanceKind.EMPLEADO) "KIND" else "EMPLOYEE", "advance" to advance.number),
+                    mapOf("reason" to if (!kindOk) "KIND" else "EMPLOYEE", "advance" to advance.number),
                 )
             }
             if (advance.status != AdvanceStatus.PENDIENTE_PAGO) {
@@ -529,19 +537,62 @@ internal class EmployeePaymentService(
             null
         }
 
-    /** BR-PAY-020: the payee as UC-PAY-007 shows it, the employee's name and bank details. */
-    private fun fingerprintOf(employee: EmployeeRef): String =
-        SupplierPaymentService.fingerprintOf(
-            PaymentPayee(
-                beneficiary = employee.name,
-                bankName = employee.bankName,
-                bankCode = employee.bankCode,
-                bankAccountType = employee.bankAccountType.orEmpty(),
-                bankAccountNumber = employee.bankAccountNumber,
-                bankVerified = employee.bankVerified,
-                paymentMethod = PaymentMethod.CHEQUE,
+    /**
+     * UC-PAY-072, the counterpart of UC-PAY-025: the reference of a posted ACH or electronic payment of a salary advance, set or
+     * changed until the payment's entry is matched or payroll counts the advance. The step and flow numbers are the use case's.
+     */
+    @Transactional
+    fun setReference(
+        id: UUID,
+        expectedVersion: Long,
+        reference: String,
+        session: CurrentSession,
+    ): EmployeePaymentResponse {
+        // Step 3: the payment locked; posted (E3), a transfer (E7), at the version read (E4); then its advance.
+        val row = find(id, lock = true) ?: throw notFound()
+        if (row.status != PaymentStatus.CONTABILIZADO) {
+            throw ApiException(PayErrorCode.PAY_PAYMENT_STATUS_INVALID, mapOf("status" to row.status.name))
+        }
+        val kind = SupplierPaymentService.voucherKindOf(row.method)
+        if (kind == null || kind == VoucherKind.CHEQUE) {
+            throw ApiException(PayErrorCode.PAY_REFERENCE_METHOD, mapOf("method" to row.method.name))
+        }
+        val locked = advances.lockAll(linesOf(id))
+        val advance = locked.values.singleOrNull()
+        if (advance == null || advance.kind != AdvanceKind.SUELDO) {
+            throw ApiException(PayErrorCode.PAY_REFERENCE_METHOD, mapOf("method" to row.method.name))
+        }
+        if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
+        // Step 4: frozen while payroll counts the advance (E5, BR-PAY-054), then, the entry locked, from its first match (BR-PAY-029).
+        salary.claimedBy(advance.id)?.let {
+            throw ApiException(PayErrorCode.PAY_REFERENCE_FROZEN, mapOf("reason" to "PAYROLL", "document" to it))
+        }
+        val entryId = checkNotNull(row.entryId) { "a posted payment has its entry (supplier_payment_entry_ck)" }
+        checkNotNull(postings.lockEntry(entryId)) { "a foreign key" }
+        if (bankReconciliations.matches(listOf(entryId)).isNotEmpty()) {
+            throw ApiException(PayErrorCode.PAY_REFERENCE_FROZEN, mapOf("reason" to "RECONCILED"))
+        }
+        // Step 5: the reference, once per bank account and kind (E6, BR-TRE-018); the old one released.
+        bankReferences.replace(row.bankAccountId, kind, reference, DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), session.userId)
+        val now = clock.instant()
+        setStatus(
+            row,
+            "reference = :reference, reference_set_at = :setAt, reference_set_by = :user",
+            mapOf("reference" to reference, "setAt" to now.toSqlTimestamp()),
+            session,
+        )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "supplier_payment.reference",
+                entityType = "supplier_payment",
+                entityId = id,
+                before = mapOf("number" to row.number, "reference" to row.reference),
+                after = mapOf("number" to row.number, "reference" to reference, "setAt" to now.toString()),
             ),
         )
+        return get(id)
+    }
 
     private fun pending(
         id: UUID,
@@ -724,16 +775,24 @@ internal class EmployeePaymentService(
         decidedAt: Instant?,
     ): EmployeePaymentResponse {
         val ids = linesOf(row.id)
+        val views = salaryStates.of(ids)
         val numbers =
             jdbc
-                .sql("SELECT id, number, amount FROM advance WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY number, id")
+                .sql("SELECT id, number, amount, kind FROM advance WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY number, id")
                 .param("tenant", TenantContext.require())
-                .param(
-                    "ids",
-                    org.springframework.jdbc.support
-                        .SqlArrayValue("uuid", *ids.toTypedArray()),
-                ).query { rs, _ ->
-                    EmployeePaymentAdvance(rs.getObject("id", UUID::class.java), rs.getString("number"), rs.getLong("amount"))
+                .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
+                .query { rs, _ ->
+                    val id = rs.getObject("id", UUID::class.java)
+                    val view = views[id]
+                    EmployeePaymentAdvance(
+                        id,
+                        rs.getString("number"),
+                        rs.getLong("amount"),
+                        AdvanceKind.valueOf(rs.getString("kind")),
+                        view?.discountDate,
+                        view?.confirmed,
+                        view?.payroll,
+                    )
                 }.list()
         val fundLines = fundLinesOf(row.id)
         val fundNames = fundLines.associate { it.first to funds.find(it.first)?.name.orEmpty() }
@@ -771,5 +830,32 @@ internal class EmployeePaymentService(
         private const val MAX_CONCEPT = 200
         private const val MAX_LINE_TEXT = 200
         val ALLOWED_METHODS = listOf(PaymentMethod.CHEQUE, PaymentMethod.ACH, PaymentMethod.ELECTRONICO)
+
+        /** BR-PAY-044: the employee is active and, for an electronic method, has bank details another person verified. */
+        internal fun checkEmployee(
+            employee: EmployeeRef,
+            method: PaymentMethod,
+        ) {
+            if (employee.status != EMPLOYEE_ACTIVE) {
+                throw ApiException(PayErrorCode.PAY_EMPLOYEE_NOT_ACTIVE, mapOf("employee" to employee.code, "status" to employee.status))
+            }
+            if (method.electronic && !(employee.bankVerified && employee.bankCode != null)) {
+                throw ApiException(PayErrorCode.PAY_BANK_NOT_VERIFIED, mapOf("method" to method.name))
+            }
+        }
+
+        /** BR-PAY-020: the payee as UC-PAY-007 shows it, the employee's name and bank details. */
+        internal fun fingerprintOf(employee: EmployeeRef): String =
+            SupplierPaymentService.fingerprintOf(
+                PaymentPayee(
+                    beneficiary = employee.name,
+                    bankName = employee.bankName,
+                    bankCode = employee.bankCode,
+                    bankAccountType = employee.bankAccountType.orEmpty(),
+                    bankAccountNumber = employee.bankAccountNumber,
+                    bankVerified = employee.bankVerified,
+                    paymentMethod = PaymentMethod.CHEQUE,
+                ),
+            )
     }
 }

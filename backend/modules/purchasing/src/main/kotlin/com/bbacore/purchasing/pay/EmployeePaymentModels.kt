@@ -18,6 +18,15 @@ internal data class EmployeePaymentAdvance(
     val id: UUID,
     val number: String,
     val amount: Long,
+    @field:Schema(description = "`EMPLEADO`, or `SUELDO` for an extraordinary salary advance (BR-PAY-053)")
+    val kind: AdvanceKind = AdvanceKind.EMPLEADO,
+    @field:Schema(description = "A salary advance's discount date; null for any other kind") val discountDate: LocalDate? = null,
+    @field:Schema(
+        description = "A salary advance's payment is a cheque, or a transfer whose bank reference is recorded; null for any other kind",
+    )
+    val confirmed: Boolean? = null,
+    @field:Schema(description = "Payroll's side of a salary advance (BR-PAY-054); null for any other kind and while it is not paid")
+    val payroll: SalaryAdvancePayroll? = null,
 )
 
 /** A petty-cash fund a payment to its custodian restores (slice 14c-3, BR-PAY-048). */
@@ -102,6 +111,15 @@ internal data class EmployeeAdvanceResponse(
     val balance: Long,
     val purpose: String,
     val version: Long,
+    @field:Schema(description = "`EMPLEADO`, or `SUELDO` for an extraordinary salary advance (BR-PAY-053)")
+    val kind: AdvanceKind = AdvanceKind.EMPLEADO,
+    @field:Schema(description = "A salary advance's discount date; null for any other kind") val discountDate: LocalDate? = null,
+    @field:Schema(
+        description = "A salary advance's payment is a cheque, or a transfer whose bank reference is recorded; null for any other kind",
+    )
+    val confirmed: Boolean? = null,
+    @field:Schema(description = "Payroll's side of a salary advance (BR-PAY-054); null for any other kind and while it is not paid")
+    val payroll: SalaryAdvancePayroll? = null,
 )
 
 @Schema(description = "The body of an employee advance")
@@ -128,4 +146,9 @@ internal class EmployeePaymentFilter(
     val from: LocalDate?,
     val to: LocalDate?,
     val q: String?,
+)
+
+@Schema(description = "The body of UC-PAY-072")
+internal data class EmployeePaymentReferenceRequest(
+    @field:Schema(maxLength = 40, pattern = "^[A-Za-z0-9/ -]+$") val reference: String,
 )

@@ -178,13 +178,15 @@ export interface EmployeeAdvanceActions {
 }
 
 export function employeeAdvanceActionsOf(
-  advance: Pick<EmployeeAdvanceResponse, 'status'>,
+  advance: Pick<EmployeeAdvanceResponse, 'status'> & { readonly kind?: string | null },
   liveReports: number,
   can: (permission: string) => boolean
 ): EmployeeAdvanceActions {
+  // A salary advance (BR-PAY-053) is paid by the payment UC-PAY-071 prepared with it and settled by payroll: neither action is its.
+  const salary = advance.kind === 'SUELDO';
   return {
-    pay: advance.status === 'PENDIENTE_PAGO' && can('payment.prepare'),
-    report: advance.status === 'PAGADO' && liveReports === 0 && can('expense_report.create')
+    pay: !salary && advance.status === 'PENDIENTE_PAGO' && can('payment.prepare'),
+    report: !salary && advance.status === 'PAGADO' && liveReports === 0 && can('expense_report.create')
   };
 }
 

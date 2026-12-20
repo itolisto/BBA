@@ -967,10 +967,11 @@ internal class SupplierPaymentService(
     ) {
         lines.mapNotNull { it.advanceId }.forEach { advanceId ->
             val advance = advanceRows.getValue(advanceId)
-            if (advance.kind == AdvanceKind.EMPLEADO || advance.supplierId != supplierId) {
+            val employees = advance.kind == AdvanceKind.EMPLEADO || advance.kind == AdvanceKind.SUELDO
+            if (employees || advance.supplierId != supplierId) {
                 throw ApiException(
                     PayErrorCode.PAY_ADVANCE_NOT_ALLOWED,
-                    mapOf("reason" to if (advance.kind == AdvanceKind.EMPLEADO) "KIND" else "SUPPLIER", "advance" to advance.number),
+                    mapOf("reason" to if (employees) "KIND" else "SUPPLIER", "advance" to advance.number),
                 )
             }
             if (advance.status != AdvanceStatus.PENDIENTE_PAGO) {

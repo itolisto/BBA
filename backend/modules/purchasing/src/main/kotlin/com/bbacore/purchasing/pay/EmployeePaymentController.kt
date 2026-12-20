@@ -1,6 +1,7 @@
 package com.bbacore.purchasing.pay
 
 import com.bbacore.kernel.SortKey
+import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -28,6 +29,7 @@ import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -36,6 +38,7 @@ import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.JsonNode
 import java.time.Clock
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.UUID
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 
@@ -65,6 +68,9 @@ private const val STATUS = "status"
 private const val FROM = "from"
 private const val TO = "to"
 private const val Q = "q"
+private const val KIND = "kind"
+private const val DISCOUNT_MONTH = "discountMonth"
+private val MONTH_FORMAT = Regex("^\\d{4}-\\d{2}$")
 
 private fun invalid(param: String) = ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to param))
 
@@ -117,7 +123,7 @@ internal class EmployeeAdvanceController(
         ListSpec(
             sortable = setOf("advanceDate", "number", "amount"),
             defaultSort = listOf(SortKey("advanceDate", descending = true)),
-            filters = setOf(EMPLOYEE_ID, STATUS, FROM, TO, Q),
+            filters = setOf(EMPLOYEE_ID, STATUS, KIND, DISCOUNT_MONTH, FROM, TO, Q),
         )
 
     @RequiresPermission(PayPermissions.ADVANCE_READ)
@@ -125,6 +131,18 @@ internal class EmployeeAdvanceController(
     @Operation(operationId = "listEmployeeAdvances", summary = "UC-PAY-068: List the advances to employees")
     @Parameter(name = EMPLOYEE_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
     @Parameter(name = STATUS, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = AdvanceStatus::class)))
+    @Parameter(
+        name = KIND,
+        `in` = ParameterIn.QUERY,
+        description = "`EMPLEADO` or `SUELDO` (T-TRE stage 2); none means both",
+        array = ArraySchema(schema = Schema(implementation = AdvanceKind::class)),
+    )
+    @Parameter(
+        name = DISCOUNT_MONTH,
+        `in` = ParameterIn.QUERY,
+        description = "`YYYY-MM`: the salary advances whose discount date is in the month",
+        schema = Schema(type = "string", pattern = "^\\d{4}-\\d{2}$"),
+    )
     @Parameter(
         name = FROM,
         `in` = ParameterIn.QUERY,
@@ -158,10 +176,23 @@ internal class EmployeeAdvanceController(
     fun list(request: HttpServletRequest): ListResponse<EmployeeAdvanceResponse> {
         val list = listSpec.parse(request.parameterMap)
         val statuses = list.filter(STATUS).map { value -> AdvanceStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
+        val kinds =
+            list.filter(KIND).map { value ->
+                AdvanceKind.entries.firstOrNull { it.name == value && (it == AdvanceKind.EMPLEADO || it == AdvanceKind.SUELDO) }
+                    ?: throw invalid(KIND)
+            }
+        val month =
+            single(list, DISCOUNT_MONTH)?.let {
+                if (!MONTH_FORMAT.matches(it)) throw invalid(DISCOUNT_MONTH)
+                runCatching { YearMonth.parse(it) }.getOrNull() ?: throw invalid(DISCOUNT_MONTH)
+            }
         val from = dateOf(list, FROM)
         val to = dateOf(list, TO)
         checkRange(from, to)
-        return advances.listEmployees(list, EmployeeAdvanceFilter(uuidParam(list, EMPLOYEE_ID), statuses, from, to, textParam(list)))
+        return advances.listEmployees(
+            list,
+            EmployeeAdvanceFilter(uuidParam(list, EMPLOYEE_ID), kinds, month, statuses, from, to, textParam(list)),
+        )
     }
 
     @RequiresPermission(PayPermissions.ADVANCE_CREATE)
@@ -353,6 +384,39 @@ internal class EmployeePaymentController(
     ): ResponseEntity<EmployeePaymentResponse> {
         val paymentId = uuidOf(id)
         return answer(payments.approve(paymentId, IfMatch.parse(ifMatch), session))
+    }
+
+    @RequiresPermission(PayPermissions.PAYMENT_REFERENCE_UPDATE)
+    @PatchMapping("$EMPLOYEE_PAYMENTS/{id}/bank-reference")
+    @Operation(
+        operationId = "updateEmployeePaymentBankReference",
+        summary = "UC-PAY-072: Complete or change the bank reference of a transfer payment of a salary advance after posting",
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = EmployeePaymentReferenceRequest::class))])
+    fun reference(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"2\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<EmployeePaymentResponse> {
+        // E1 before the body: `payment.read` is the use case's second precondition (the answer is the payment).
+        if (PayPermissions.PAYMENT_READ !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PayPermissions.PAYMENT_READ))
+        }
+        val paymentId = uuidOf(id)
+        val fields = JsonBody.of(body, "reference")
+        val reference =
+            fields.string(
+                "reference",
+                required = true,
+                maxLength = MAX_REFERENCE,
+                trim = true,
+                singleLine = true,
+                pattern = Regex("^[A-Za-z0-9/ -]+$"),
+            )
+        fields.validate()
+        return answer(payments.setReference(paymentId, IfMatch.parse(ifMatch), checkNotNull(reference), session))
     }
 
     @RequiresPermission(PayPermissions.PAYMENT_APPROVE)
