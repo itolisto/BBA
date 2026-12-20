@@ -14,6 +14,8 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /**
  * The server's XLSX reader, on the cases of `web/projects/ui/src/lib/xlsx.spec.ts` (the browser reader whose contract it ports): each
@@ -400,5 +402,149 @@ class XlsxReaderTest {
         val copy = bytes.copyOf()
         read(bytes)
         assertTrue(bytes.contentEquals(copy))
+    }
+
+    // ---- a document within the inflated budget but made of nothing: refused as it streams ---------------------------------------------
+
+    /**
+     * A ZIP of [parts] plus one part, [bigName], of [head], [unit] written [times] times and [tail]: deflated as it is written, so
+     * neither the part nor the ZIP's input is ever held whole (a few KB of compressed bytes stand for tens of MB of XML).
+     */
+    private fun streamedZip(
+        parts: Map<String, String>,
+        bigName: String,
+        head: String,
+        unit: String,
+        times: Long,
+        tail: String,
+    ): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            for ((name, text) in parts) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(text.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            zip.putNextEntry(ZipEntry(bigName))
+            zip.write(head.toByteArray(Charsets.UTF_8))
+            val chunk = unit.repeat(4096).toByteArray(Charsets.UTF_8)
+            val whole = times / 4096
+            for (i in 0 until whole) zip.write(chunk)
+            zip.write(unit.repeat((times % 4096).toInt()).toByteArray(Charsets.UTF_8))
+            zip.write(tail.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        return out.toByteArray()
+    }
+
+    private fun sheetOf(
+        unit: String,
+        times: Long,
+        head: String = "",
+        tail: String = "",
+    ): ByteArray =
+        streamedZip(
+            workbook("").filterKeys { it != "xl/worksheets/hoja.xml" },
+            "xl/worksheets/hoja.xml",
+            """<?xml version="1.0"?><worksheet xmlns="$ns"><sheetData>$head""",
+            unit,
+            times,
+            "$tail</sheetData></worksheet>",
+        )
+
+    /** Spec of the security review: millions of empty `row` elements are refused at `maxRows`, not built into a tree first. */
+    @Test
+    fun `a sheet of millions of empty rows is refused as it streams`() {
+        val bytes = sheetOf("<row/>", 5_000_000)
+        assertTrue(bytes.size < 100 * 1024, "the fixture is a few KB compressed, was ${bytes.size}")
+        assertEquals(Reason.TOO_MANY_ROWS, reasonOf { read(bytes) })
+        assertEquals(Reason.TOO_MANY_ROWS, reasonOf { read(sheetOf("""<row r="1"/>""", 20_000), XlsxLimits(maxRows = 10_000)) })
+    }
+
+    @Test
+    fun `a sheet of millions of empty cells is refused as it streams, by the cell count and then by the element count`() {
+        val bytes = sheetOf("""<c r="A1"/>""", 4_000_000, head = """<row r="1">""", tail = "</row>")
+        assertTrue(bytes.size < 100 * 1024, "the fixture is a few KB compressed, was ${bytes.size}")
+        assertEquals(Reason.TOO_MANY_CELLS, reasonOf { read(bytes) })
+        val counted = XlsxLimits(maxRows = Int.MAX_VALUE, maxCells = Int.MAX_VALUE)
+        assertEquals(Reason.TOO_MANY_ELEMENTS, reasonOf { read(bytes, counted) })
+        assertEquals(Reason.TOO_MANY_ELEMENTS, reasonOf { read(sheetOf("<x/>", 3_000_000)) })
+        assertEquals(Reason.TOO_MANY_ELEMENTS, reasonOf { read(sheetOf("<x/>", 5_000), XlsxLimits(maxElements = 1_000)) })
+        // Right at the cap is read: the elements of this sheet are the worksheet, sheetData, the row and its cell.
+        val tiny = workbook("""<row r="1"><c r="A1"><v>1</v></c></row>""")
+        assertEquals(1, read(zip(tiny), XlsxLimits(maxElements = 5)).rows.size)
+        assertEquals(Reason.TOO_MANY_ELEMENTS, reasonOf { read(zip(tiny), XlsxLimits(maxElements = 4)) })
+    }
+
+    @Test
+    fun `a part nested too deep is refused`() {
+        val deep =
+            workbook(
+                """<row r="1"><c r="A1"><v>1</v></c></row>""",
+                mapOf(
+                    "xl/sharedStrings.xml" to "<sst>" + "<a>".repeat(100) + "</a>".repeat(100) + "</sst>",
+                ),
+            )
+        assertEquals(Reason.TOO_MANY_ELEMENTS, reasonOf { read(zip(deep)) })
+    }
+
+    @Test
+    fun `a sharedStrings part of millions of empty items is refused as it streams`() {
+        val bytes =
+            streamedZip(
+                workbook("""<row r="1"><c r="A1"><v>1</v></c></row>"""),
+                "xl/sharedStrings.xml",
+                """<?xml version="1.0"?><sst xmlns="$ns">""",
+                "<si/>",
+                3_000_000,
+                "</sst>",
+            )
+        assertTrue(bytes.size < 100 * 1024, "the fixture is a few KB compressed, was ${bytes.size}")
+        assertEquals(Reason.TOO_MANY_ELEMENTS, reasonOf { read(bytes) })
+    }
+
+    /**
+     * Memory is bounded by the stream, not by the document: with every count limit off, 10 million `<row/>` (60 MB inflated, a tree of
+     * well over a gigabyte) are read through on the default test heap, in seconds, and a part that lies about its size (it declares
+     * little and inflates past the budget) is cut at the budget wherever the parser is.
+     */
+    @Test
+    fun `a document within no count limit is read as a stream, and cut at the inflated budget`() {
+        val off = XlsxLimits(maxRows = Int.MAX_VALUE, maxColumns = Int.MAX_VALUE, maxCells = Int.MAX_VALUE, maxElements = Int.MAX_VALUE)
+        val started = System.nanoTime()
+        val read = read(sheetOf("<row/>", 10_000_000), off)
+        val seconds = (System.nanoTime() - started) / 1_000_000_000.0
+        assertTrue(read.rows.isEmpty(), "rows with no cell are not kept")
+        assertTrue(seconds < 60, "the streamed read took $seconds s")
+        val lying = sheetOf("<row/>", 12_000_000).also { patchSizes(it, declared = 100) }
+        assertEquals(Reason.TOO_LARGE, reasonOf { read(lying, off) })
+    }
+
+    /** Sets the uncompressed size of every central directory entry of [zip] to [declared], in place. */
+    private fun patchSizes(
+        zip: ByteArray,
+        declared: Int,
+    ) {
+        val buffer =
+            java.nio.ByteBuffer
+                .wrap(zip)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        var at = 0
+        while (at + 46 < zip.size) {
+            if (buffer.getInt(at) == 0x02014b50) {
+                buffer.putInt(at + 24, declared)
+                at += 46 + (buffer.getShort(at + 28).toInt() and 0xffff) + (buffer.getShort(at + 30).toInt() and 0xffff)
+            } else {
+                at++
+            }
+        }
+    }
+
+    @Test
+    fun `a document type past the first bytes of a part is still refused by the parser`() {
+        val padding = "<!--" + "x".repeat(10_000) + "-->"
+        val late = """<?xml version="1.0"?>$padding<!DOCTYPE sst [<!ENTITY a "aaaa">]><sst><si><t>&a;</t></si></sst>"""
+        val parts = workbook("""<row r="1"><c r="A1"><v>1</v></c></row>""", mapOf("xl/sharedStrings.xml" to late))
+        assertEquals(Reason.DOCTYPE, reasonOf { read(zip(parts)) })
     }
 }
