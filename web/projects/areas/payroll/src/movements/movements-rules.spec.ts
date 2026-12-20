@@ -223,4 +223,13 @@ describe('the detail (UC-PRL-107)', () => {
       ['bankAccountNumber', 'text']
     ]);
   });
+
+  it("reads a revision's nested values with the rest of its snapshot", () => {
+    const entries = valueEntries({ status: 'REGISTRADA', values: { position: 'Auxiliar', monthlySalary: 380000 } });
+    expect(entries.map((e) => [e.key, e.kind])).toEqual([
+      ['status', 'text'],
+      ['position', 'text'],
+      ['monthlySalary', 'money']
+    ]);
+  });
 });

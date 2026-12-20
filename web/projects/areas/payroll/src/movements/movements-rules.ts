@@ -455,7 +455,7 @@ const ENUM_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * What a movement's `values` or a revision's `snapshot` show, in the order the API sent them: scalars only, an empty one left out, a
+ * What a movement's `values` or a revision's `snapshot` show, in the order the API sent them: scalars only (a revision's nested `values` read as its own), an empty one left out, a
  * dimension's id left out (a bare id says nothing), each with how it is written (money from cents, an ISO date as DD/MM/YYYY, a flag in
  * words, an enumeration by its label). The account number is whatever the API sent, never masked or unmasked here.
  */
@@ -463,6 +463,11 @@ export function valueEntries(values: Readonly<Record<string, unknown>>): ValueEn
   const entries: ValueEntry[] = [];
   for (const [key, value] of Object.entries(values)) {
     if (value === null || value === undefined || value === '' || key.endsWith('Id') || key === 'proofFileId') continue;
+    // A revision's snapshot keeps the movement's own values under `values`: they read with the rest.
+    if (key === 'values' && typeof value === 'object' && !Array.isArray(value)) {
+      entries.push(...valueEntries(value as Record<string, unknown>));
+      continue;
+    }
     if (typeof value === 'boolean') entries.push({ key, kind: 'flag', value });
     else if (typeof value === 'number')
       entries.push({ key, kind: MONEY_KEYS.has(key) ? 'money' : ENUM_KEYS.has(key) ? 'enum' : 'text', value });

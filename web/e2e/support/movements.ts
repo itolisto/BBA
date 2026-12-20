@@ -70,7 +70,9 @@ export interface HireOnScreen {
 }
 
 /** A form control's input, by the test id its host carries. */
-export const inputOf = (dialog: Locator, testId: string): Locator => dialog.getByTestId(testId).locator('input');
+export const inputOf = (dialog: Locator, testId: string): Locator =>
+  // A date field holds a second, visually hidden input for its calendar: the typed one is the first.
+  dialog.getByTestId(testId).locator('input:not(.sr-only)').first();
 
 /**
  * Fills the Alta's four groups (UC-PRL-100, BR-PRL-072) in the open dialog: the person, the contract, the organisation, the pay and
