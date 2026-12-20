@@ -36,6 +36,7 @@ internal class PayrollExportPart : ExportPart {
             "payroll_run_recipient",
             "payroll_salary",
             "payroll_settings",
+            "payroll_settlement_draft",
             "payroll_staff_document",
         )
 }

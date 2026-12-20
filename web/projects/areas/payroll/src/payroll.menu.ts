@@ -34,6 +34,15 @@ export const PAYROLL_MENU: MenuGroup = {
       permission: 'payroll.read',
       group: 'payroll'
     },
+    // V338 HR-5: the finiquito draft (V338's nomLiquidacionesGT), in place of its "Próximamente".
+    {
+      id: 'payroll-settlements',
+      label: 'payroll.menu.settlements',
+      icon: 'request_quote',
+      route: '/nomina/liquidaciones',
+      permission: 'payroll.read',
+      group: 'payroll'
+    },
     // T-PRL P1: the runs waiting for the person (T-UI's id; the run's review needs it), and treasury's batches (group "Tesorería").
     {
       id: 'payroll-approvals',

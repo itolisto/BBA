@@ -310,6 +310,9 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Benefit opening balance | `APROBADO` (the account opens with it) | success | Aprobado (UC-PRL-062) |
 | Benefit opening balance | `RECHAZADO` (terminal, its reason kept) | danger | Rechazado (UC-PRL-063) |
 | Benefit application (T-PRL P4, `APPLICATION_TONE`) | `PENDIENTE` (requested, waits for another person's approval, BR-PRL-050) | warning | Pendiente (UC-PRL-067, UC-PRL-069) |
+| Finiquito draft (V338 HR-5, `DECISION_TONE`) | `SI` (severance applies, with its documented basis) | success | Sí, con fundamento documentado (UC-PRL-038) |
+| Finiquito draft (`DECISION_TONE`) | `PENDIENTE` (the legal criterion is not decided: the total is a subtotal) | warning | Pendiente de criterio jurídico (UC-PRL-038) |
+| Finiquito draft (`DECISION_TONE`) | `NO` (no severance, with its basis) | neutral | Sin indemnización, con fundamento (UC-PRL-038) |
 | Benefit application | `AUTORIZADA` (approved, waits for Treasury's payment) | info | Autorizada (UC-PRL-069, UC-PRL-071) |
 | Benefit application | `PAGADA` (paid by an entry EG, or netted in a 20h run) | success | Pagada (UC-PRL-071) |
 | Benefit application | `RECHAZADA` (terminal, its reason kept) | danger | Rechazada (UC-PRL-070) |

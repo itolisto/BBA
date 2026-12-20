@@ -39,8 +39,10 @@ export class ResourceVersions {
 
 /**
  * Sends `If-Match` on the requests the generated client tags with a resource id (an operation that declares the header):
- * the version this app last saw for that resource, quoted. A header the caller set itself is left alone. With no version
- * known nothing is sent, and the API answers `428 VERSION_REQUIRED`.
+ * the version this app last saw for that resource, quoted. A header the caller set itself is left alone, except an empty one: it
+ * means "no version" (the first save of a resource that is created by the same `PUT` that replaces it, UC-PRL-036, whose id is the
+ * file's, not the draft's) and is removed, so the version of the parent that the app did see is not sent in its place. With no
+ * version known nothing is sent, and the API answers `428 VERSION_REQUIRED`.
  *
  * Known edge: it is the newest version the app has seen, not necessarily the one on the user's screen. If another view
  * fetched the same resource after a screen opened it, a save from the stale screen carries the newer version and passes
@@ -50,7 +52,9 @@ export const resourceVersionInterceptor: HttpInterceptorFn = (request, next) => 
   const versions = inject(ResourceVersions);
   const id = request.context.get(VERSIONED_BY);
   let outgoing = request;
-  if (id && !request.headers.has('If-Match')) {
+  if (id && request.headers.get('If-Match') === '') {
+    outgoing = request.clone({ headers: request.headers.delete('If-Match') });
+  } else if (id && !request.headers.has('If-Match')) {
     const version = versions.get(id);
     if (version !== undefined) outgoing = request.clone({ setHeaders: { 'If-Match': `"${version}"` } });
   }

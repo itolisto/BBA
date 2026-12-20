@@ -70,6 +70,14 @@ describe('If-Match from the versions the app has seen (backend/API_CONVENTIONS.m
     expect(backend.expectOne('/api/v1/things/a').request.headers.get('If-Match')).toBe('"2"');
   });
 
+  it('sends no header when the caller sets it empty, whatever version the app saw (a first save with no resource yet)', () => {
+    versions.learn({ id: 'a', version: 9 });
+
+    patch('a', { headers: { 'If-Match': '' } }).subscribe();
+
+    expect(backend.expectOne('/api/v1/things/a').request.headers.has('If-Match')).toBe(false);
+  });
+
   it('sends no header on a request that is not tagged', () => {
     versions.learn({ id: 'a', version: 9 });
 

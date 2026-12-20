@@ -416,7 +416,8 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(payroll.locator('[data-menu="legal-rules"]')).toHaveText(/Rubros y tablas/);
     // V338 HR-3: "Cambios de sueldo y prestaciones" is built, in place of its "Próximamente".
     await expect(payroll.locator('[data-menu="payroll-changes"]')).toHaveText(/Cambios de sueldo y prestaciones/);
-    await expect(payroll.locator('[data-soon="payroll-settlements"]')).toContainText('Próximamente');
+    // V338 HR-5: "Liquidaciones y finiquitos" is built, in place of its "Próximamente".
+    await expect(payroll.locator('[data-menu="payroll-settlements"]')).toHaveText(/Liquidaciones y finiquitos/);
     // ADMIN is not a member of the association: no 17th group.
     await expect(page.locator('[data-group="associates"]')).toHaveCount(0);
   });

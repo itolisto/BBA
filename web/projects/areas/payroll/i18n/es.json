@@ -11,7 +11,8 @@
       "batches": "Lotes de nómina",
       "salaryBook": "Libro de salarios",
       "entries": "Partidas contables",
-      "changes": "Cambios de sueldo y prestaciones"
+      "changes": "Cambios de sueldo y prestaciones",
+      "settlements": "Liquidaciones y finiquitos"
     },
     "contributions": {
       "title": "Pagos de cuotas",
@@ -1536,6 +1537,127 @@
         "discarded": "Borrador descartado.",
         "drafted": "Borrador guardado.",
         "sent": "Solicitud enviada: espera su autorización."
+      }
+    },
+    "settlements": {
+      "title": "Liquidaciones y finiquitos",
+      "subtitle": "El proyecto de finiquito de un empleado: las prestaciones que se le deben al terminar la relación laboral, calculadas con los importes que usted revisa. No registra partidas ni paga nada.",
+      "employee": "Empleado",
+      "employeeHint": "Un expediente activo o dado de baja: escriba el código o el nombre.",
+      "choose": "Seleccione",
+      "idleTitle": "Elija un empleado",
+      "idleBody": "Busque un expediente para preparar su proyecto de finiquito, o abra uno de los guardados.",
+      "loading": "Cargando el expediente y su proyecto…",
+      "hired": "Ingreso {{date}}",
+      "noDraft": "Este expediente aún no tiene proyecto de finiquito. Complete el formulario para calcularlo y guardarlo.",
+      "readOnly": "Solo puede consultar el proyecto: guardarlo requiere permiso para modificar expedientes.",
+      "save": "Calcular y guardar proyecto",
+      "saved": "Proyecto de finiquito guardado.",
+      "print": "Imprimir proyecto de finiquito",
+      "conflict": "Otra persona guardó este proyecto mientras usted lo preparaba. Lo que escribió sigue en el formulario; cargue el proyecto vigente para revisarlo y vuelva a guardar.",
+      "reload": "Cargar el proyecto vigente",
+      "sections": {
+        "exit": "Datos de la baja",
+        "aguinaldo": "Aguinaldo y Bono 14",
+        "vacation": "Vacaciones",
+        "severance": "Base mensual de indemnización"
+      },
+      "notes": {
+        "vacation": "Concilie los días con el historial. Para vacaciones use el promedio del último año, contado según el artículo 134.",
+        "severance": "El cálculo divide el aguinaldo y el Bono 14 devengados en el tramo entre los meses del promedio. Si trabajó menos de seis meses, use el tiempo efectivamente trabajado. Ingrese cero en los rubros revisados sin saldo.",
+        "paidOutside": "Lo pagado fuera del sistema; lo pagado con una aplicación de prestación se descuenta solo."
+      },
+      "fields": {
+        "lastDay": "Último día de trabajo",
+        "cause": "Causal",
+        "severanceDecision": "¿Procede indemnización?",
+        "basis": "Referencia del expediente y criterio sobre indemnización",
+        "aguinaldoBase": "Aguinaldo anual según salarios ordinarios del ciclo",
+        "aguinaldoPaid": "Aguinaldo pagado del ciclo",
+        "bono14Base": "Bono 14 anual según promedio ordinario del ciclo",
+        "bono14Paid": "Bono 14 pagado del ciclo",
+        "vacationCarryDays": "Días de vacaciones pendientes de ciclos anteriores",
+        "vacationAnnualDays": "Días hábiles por año",
+        "vacationUsedDays": "Días gozados o aplicados del ciclo actual",
+        "vacationBase": "Promedio mensual ordinario y extraordinario para vacaciones",
+        "severanceBase": "Promedio salarial indemnizable de los últimos seis meses",
+        "averageMonths": "Meses del promedio (hasta 6)",
+        "aguinaldoInAverage": "Total de aguinaldo devengado en esos meses",
+        "bono14InAverage": "Total de Bono 14 devengado en esos meses",
+        "severancePaidOutside": "Indemnización ya pagada fuera del sistema"
+      },
+      "cause": {
+        "DESPIDO_INJUSTIFICADO": "Despido directo sin causa justa",
+        "DESPIDO_JUSTIFICADO": "Despido directo con causa documentada",
+        "DESPIDO_INDIRECTO": "Despido indirecto invocado por el trabajador",
+        "RENUNCIA": "Renuncia",
+        "OTRA": "Otra causal o contrato especial"
+      },
+      "decision": {
+        "PENDIENTE": "Pendiente de criterio jurídico",
+        "SI": "Sí, con fundamento documentado",
+        "NO": "Sin indemnización, con fundamento"
+      },
+      "concepts": {
+        "AGUINALDO": "Aguinaldo",
+        "BONO14": "Bono 14",
+        "VACACION": "Vacaciones pendientes",
+        "INDEMNIZACION": "Indemnización"
+      },
+      "detail": {
+        "AGUINALDO": "Base {{base}} · del {{from}} al {{to}} · {{days}}/{{cycleDays}} días",
+        "BONO14": "Base {{base}} · del {{from}} al {{to}} · {{days}}/{{cycleDays}} días",
+        "VACACION": "{{quantity}} días · promedio mensual {{base}} · año de servicio del {{from}} al {{to}} · {{days}}/{{cycleDays}} días",
+        "INDEMNIZACION": "Base mensual {{base}} × {{years}} años y {{days}}/{{cycleDays}} del año en curso",
+        "INDEMNIZACION_NO": "Sin importe según el criterio documentado",
+        "INDEMNIZACION_PENDIENTE": "Pendiente de criterio jurídico"
+      },
+      "columns": {
+        "concept": "Concepto",
+        "detail": "Base o período",
+        "earned": "Devengado",
+        "paid": "Pagado",
+        "pending": "Pendiente"
+      },
+      "paper": {
+        "title": "Proyecto de finiquito",
+        "draft": "Proyecto para revisión: no registra partidas contables ni paga nada.",
+        "dates": "Ingreso {{hire}} · Baja propuesta {{last}} · {{cause}}",
+        "on": "Fecha {{date}}",
+        "basis": "Respaldo · {{basis}}",
+        "total": "Total bruto de prestaciones pendientes",
+        "subtotal": "Subtotal con indemnización pendiente de determinación",
+        "review": "La indemnización ya pagada supera la que corresponde según el criterio indicado: el resultado es negativo y debe revisarlo el responsable laboral antes de cualquier pago.",
+        "severancePaid": "Indemnización ya pagada: {{cash}} con aplicaciones de prestación del sistema y {{outside}} fuera del sistema.",
+        "benefitsOnly": "Solo prestaciones: el sueldo, la bonificación incentivo y la productividad de los últimos días los paga la planilla hasta la fecha de la baja.",
+        "atPayment": "Al efectuar el pago, complete las retenciones aplicables, el neto recibido, la fecha, el medio de pago y su referencia. La firma acredita únicamente los conceptos e importes efectivamente recibidos.",
+        "blanks": "Retenciones Q __________ · Neto recibido Q __________ · Fecha __________ · Referencia __________",
+        "workerSignature": "Firma o huella del trabajador",
+        "employerSignature": "Firma del representante patronal",
+        "notary": "Intervención notarial, si se solicita · Acta de legalización, firma y sello a cargo del notario ante quien se pongan o reconozcan las firmas."
+      },
+      "drafts": {
+        "title": "Proyectos guardados",
+        "loading": "Cargando los proyectos…",
+        "noneTitle": "Sin proyectos",
+        "noneBody": "Aún no se ha guardado ningún proyecto de finiquito.",
+        "employee": "Empleado",
+        "decision": "Indemnización",
+        "total": "Total",
+        "subtotal": "subtotal",
+        "review": "Revisar",
+        "notComputed": "No se calcula"
+      },
+      "errors": {
+        "days": "Escriba los días con hasta tres decimales, entre 0 y 1 000.",
+        "annualDays": "Escriba entre 15 y 365 días hábiles por año."
+      },
+      "reasons": {
+        "APPLIED_EXCEEDS_EARNED": "Lo pagado de {{concept}} supera lo devengado en el ciclo. Concilie el historial.",
+        "VACATION_NEGATIVE": "Los días gozados superan los días disponibles. Revise los períodos.",
+        "MONTHS_INVALID": "Revise los meses del promedio: use seis meses, o el tiempo trabajado si es menor.",
+        "BASE_MISSING": "Indique la base de indemnización verificada.",
+        "LAST_DAY_BEFORE_HIRE": "El último día de trabajo es anterior a la fecha de ingreso del expediente. Corrija el proyecto."
       }
     }
   }
