@@ -1,0 +1,302 @@
+package com.bbacore.payroll.prl.hr
+
+import com.bbacore.kernel.SortKey
+import com.bbacore.kernel.UuidV7
+import com.bbacore.payroll.prl.PayFrequency
+import com.bbacore.platform.api.list.ListRequest
+import com.bbacore.platform.api.persistence.instant
+import com.bbacore.platform.api.persistence.instantOrNull
+import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.tenant.TenantContext
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
+import org.springframework.stereotype.Component
+import tools.jackson.databind.json.JsonMapper
+import java.sql.ResultSet
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** One `payroll_personnel_movement` row (`V20261219050200__prl_personnel_movements`). */
+internal class MovementRow(
+    val id: UUID,
+    val number: String,
+    val kind: MovementKind,
+    val status: MovementStatus,
+    val periodId: UUID?,
+    val frequency: PayFrequency?,
+    val employeeId: UUID?,
+    val effectiveFrom: LocalDate?,
+    val effectiveTo: LocalDate?,
+    val reference: String?,
+    val reason: String?,
+    val employerIgssNumber: String?,
+    val salaryAdjustment: Long?,
+    val proof: MovementProof?,
+    val proofKey: String?,
+    val draft: Map<String, Any?>?,
+    val revision: Int,
+    val runId: UUID?,
+    val authorisedBy: UUID?,
+    val authorisedAt: Instant?,
+    val withdrawnBy: UUID?,
+    val withdrawnAt: Instant?,
+    val withdrawReason: String?,
+    val recordedBy: UUID,
+    val createdAt: Instant,
+    val version: Long,
+)
+
+/** UC-PRL-106's filters: each list empty when not asked. */
+internal class MovementFilter(
+    val periodId: UUID?,
+    val employeeId: UUID?,
+    val frequencies: List<String>,
+    val kinds: List<String>,
+    val statuses: List<String>,
+)
+
+/**
+ * The plain SQL of `payroll_personnel_movement` and its revisions (`payroll_request_revision`, kind `MOVEMENT`): every method runs in
+ * the caller's transaction, with the tenant bound, and the table's guard keeps what the application writes legal again.
+ */
+@Component
+internal class MovementStore(
+    private val jdbc: JdbcClient,
+    private val mapper: JsonMapper,
+    private val clock: Clock,
+) {
+    fun find(
+        id: UUID,
+        lock: Boolean,
+    ): MovementRow? =
+        jdbc
+            .sql(
+                "SELECT $COLUMNS FROM payroll_personnel_movement m WHERE m.tenant_id = :tenant AND m.id = :id" +
+                    if (lock) " FOR UPDATE" else "",
+            ).param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ -> rowOf(rs) }
+            .optional()
+            .orElse(null)
+
+    /** The id of the employee's live movement (a draft or a registered one), or null. */
+    fun liveOf(employeeId: UUID): UUID? =
+        jdbc
+            .sql(
+                "SELECT id FROM payroll_personnel_movement WHERE tenant_id = :tenant AND payroll_employee_id = :employee " +
+                    "AND status IN ('BORRADOR', 'REGISTRADA') ORDER BY id LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("employee", employeeId)
+            .query(UUID::class.java)
+            .optional()
+            .orElse(null)
+
+    /** The employer IGSS number a registered Alta proposes, other than the movement [except]'s own; null when none does. */
+    fun proposedEmployerIgss(except: UUID?): String? =
+        jdbc
+            .sql(
+                "SELECT employer_igss_number FROM payroll_personnel_movement WHERE tenant_id = :tenant AND kind = 'ALTA' " +
+                    "AND status = 'REGISTRADA' AND employer_igss_number IS NOT NULL AND id IS DISTINCT FROM :except " +
+                    "ORDER BY created_at, id LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("except", except)
+            .query(String::class.java)
+            .optional()
+            .orElse(null)
+
+    /** Inserts a movement; [values] is by column (the id, tenant, number, kind, status, recorder and stamps among them). */
+    fun insert(values: Map<String, Any?>) {
+        val columns = values.keys.toList()
+        jdbc
+            .sql(
+                "INSERT INTO payroll_personnel_movement (${columns.joinToString()}) VALUES " +
+                    columns.joinToString(prefix = "(", postfix = ")") { if (it == DRAFT) "CAST(:$it AS jsonb)" else ":$it" },
+            ).params(values.mapValues { (column, value) -> if (column == DRAFT) value?.let { mapper.writeValueAsString(it) } else value })
+            .update()
+    }
+
+    /** Updates the locked [row] with [values] by column, the version going up by one. */
+    fun update(
+        row: MovementRow,
+        values: Map<String, Any?>,
+        actor: UUID,
+    ) {
+        val sets = values.keys.map { if (it == DRAFT) "$it = CAST(:$it AS jsonb)" else "$it = :$it" }
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE payroll_personnel_movement SET ${sets.joinToString()}, updated_at = :updatedAt, updated_by = :updatedBy, " +
+                        "version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version",
+                ).params(
+                    values.mapValues { (column, value) ->
+                        if (column ==
+                            DRAFT
+                        ) {
+                            value?.let { mapper.writeValueAsString(it) }
+                        } else {
+                            value
+                        }
+                    },
+                ).param("updatedAt", clock.instant().toSqlTimestamp())
+                .param("updatedBy", actor)
+                .param("tenant", TenantContext.require())
+                .param("id", row.id)
+                .param("version", row.version)
+                .update()
+        check(updated == 1) { "the movement was locked, so the conditional update must find it" }
+    }
+
+    /** BR-PRL-078: [snapshot] kept as the revision [row] leaves, before a correction takes the next one. */
+    fun keepRevision(
+        row: MovementRow,
+        snapshot: Map<String, Any?>,
+        actor: UUID,
+    ) {
+        val now = clock.instant()
+        jdbc
+            .sql(
+                "INSERT INTO payroll_request_revision (id, tenant_id, subject_kind, subject_id, revision, snapshot, note, recorded_by, " +
+                    "recorded_at) VALUES (:id, :tenant, 'MOVEMENT', :subject, :revision, CAST(:snapshot AS jsonb), NULL, :user, :now)",
+            ).param("id", UuidV7.generate(now))
+            .param("tenant", TenantContext.require())
+            .param("subject", row.id)
+            .param("revision", row.revision)
+            .param("snapshot", mapper.writeValueAsString(snapshot))
+            .param("user", actor)
+            .param("now", now.toSqlTimestamp())
+            .update()
+    }
+
+    fun revisions(id: UUID): List<MovementRevision> =
+        jdbc
+            .sql(
+                "SELECT revision, snapshot::text AS snapshot, recorded_by, recorded_at FROM payroll_request_revision " +
+                    "WHERE tenant_id = :tenant AND subject_kind = 'MOVEMENT' AND subject_id = :id ORDER BY revision",
+            ).param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ ->
+                MovementRevision(
+                    revision = rs.getInt("revision"),
+                    snapshot = mapper.readValue(rs.getString("snapshot"), MAP),
+                    recordedBy = rs.getObject("recorded_by", UUID::class.java),
+                    recordedAt = rs.instant("recorded_at"),
+                )
+            }.list()
+
+    /** UC-PRL-106: the page and the total of the movements matching [filter], in [request]'s order and then by id. */
+    fun list(
+        request: ListRequest,
+        filter: MovementFilter,
+    ): Pair<List<MovementRow>, Long> {
+        val conditions = mutableListOf("m.tenant_id = :tenant")
+        val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
+        filter.periodId?.let {
+            conditions += "m.period_id = :period"
+            params["period"] = it
+        }
+        filter.employeeId?.let {
+            conditions += "m.payroll_employee_id = :employee"
+            params["employee"] = it
+        }
+        for (
+        (name, column, values) in
+        listOf(
+            Triple("frequency", "m.frequency", filter.frequencies),
+            Triple("kind", "m.kind", filter.kinds),
+            Triple("status", "m.status", filter.statuses),
+        )
+        ) {
+            if (values.isNotEmpty()) {
+                conditions += "$column = ANY(:$name)"
+                params[name] = SqlArrayValue("text", *values.toTypedArray())
+            }
+        }
+        val where = conditions.joinToString(" AND ")
+        val order = (request.sort.map { orderOf(it) } + "m.id DESC").joinToString()
+        val total =
+            jdbc
+                .sql("SELECT count(*) FROM payroll_personnel_movement m WHERE $where")
+                .params(params)
+                .query(Long::class.java)
+                .single()
+        val rows =
+            jdbc
+                .sql("SELECT $COLUMNS FROM payroll_personnel_movement m WHERE $where ORDER BY $order LIMIT :limit OFFSET :offset")
+                .params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
+                .query { rs, _ -> rowOf(rs) }
+                .list()
+        return rows to total
+    }
+
+    /** `PersonnelMovements.registered`: the `REGISTRADA` movements of the fortnight, oldest first. */
+    fun registered(
+        periodId: UUID,
+        frequency: PayFrequency,
+    ): List<MovementRow> =
+        jdbc
+            .sql(
+                "SELECT $COLUMNS FROM payroll_personnel_movement m WHERE m.tenant_id = :tenant AND m.period_id = :period " +
+                    "AND m.frequency = :frequency AND m.status = 'REGISTRADA' ORDER BY m.created_at, m.id",
+            ).param("tenant", TenantContext.require())
+            .param("period", periodId)
+            .param("frequency", frequency.name)
+            .query { rs, _ -> rowOf(rs) }
+            .list()
+
+    private fun orderOf(key: SortKey): String {
+        val column =
+            when (key.field) {
+                "createdAt" -> "m.created_at"
+                "number" -> "m.number"
+                "effectiveFrom" -> "m.effective_from"
+                else -> error("whitelisted by the list's spec")
+            }
+        // A draft has no effective date: its null sorts last in either direction, so the dated rows stay together.
+        return if (key.descending) "$column DESC NULLS LAST" else "$column NULLS LAST"
+    }
+
+    private fun rowOf(rs: ResultSet): MovementRow {
+        val proofName = rs.getString("proof_name")
+        return MovementRow(
+            id = rs.getObject("id", UUID::class.java),
+            number = rs.getString("number"),
+            kind = MovementKind.valueOf(rs.getString("kind")),
+            status = MovementStatus.valueOf(rs.getString("status")),
+            periodId = rs.getObject("period_id", UUID::class.java),
+            frequency = rs.getString("frequency")?.let { PayFrequency.valueOf(it) },
+            employeeId = rs.getObject("payroll_employee_id", UUID::class.java),
+            effectiveFrom = rs.getObject("effective_from", LocalDate::class.java),
+            effectiveTo = rs.getObject("effective_to", LocalDate::class.java),
+            reference = rs.getString("reference"),
+            reason = rs.getString("reason"),
+            employerIgssNumber = rs.getString("employer_igss_number"),
+            salaryAdjustment = rs.getLong("salary_adjustment").takeUnless { rs.wasNull() },
+            proof =
+                proofName?.let { MovementProof(it, rs.getString("proof_mime"), rs.getLong("proof_size")) },
+            proofKey = rs.getString("proof_key"),
+            draft = rs.getString("draft_data")?.let { mapper.readValue(it, MAP) },
+            revision = rs.getInt("revision"),
+            runId = rs.getObject("run_id", UUID::class.java),
+            authorisedBy = rs.getObject("authorised_by", UUID::class.java),
+            authorisedAt = rs.instantOrNull("authorised_at"),
+            withdrawnBy = rs.getObject("withdrawn_by", UUID::class.java),
+            withdrawnAt = rs.instantOrNull("withdrawn_at"),
+            withdrawReason = rs.getString("withdraw_reason"),
+            recordedBy = rs.getObject("recorded_by", UUID::class.java),
+            createdAt = rs.instant("created_at"),
+            version = rs.getLong("version"),
+        )
+    }
+
+    companion object {
+        private const val DRAFT = "draft_data"
+        private val MAP = object : tools.jackson.core.type.TypeReference<Map<String, Any?>>() {}
+        const val COLUMNS =
+            "m.id, m.number, m.kind, m.status, m.period_id, m.frequency, m.payroll_employee_id, m.effective_from, m.effective_to, " +
+                "m.reference, m.reason, m.employer_igss_number, m.salary_adjustment, m.proof_key, m.proof_name, m.proof_mime, " +
+                "m.proof_size, m.draft_data::text AS draft_data, m.revision, m.run_id, m.authorised_by, m.authorised_at, m.withdrawn_by, " +
+                "m.withdrawn_at, m.withdraw_reason, m.recorded_by, m.created_at, m.version"
+    }
+}

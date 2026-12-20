@@ -6,8 +6,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** BR-PRL-019: a labour file is `ACTIVO` until it ends, `BAJA` for good. */
-internal enum class FileStatus { ACTIVO, BAJA }
+/**
+ * BR-PRL-019: a labour file is `ACTIVO` until it ends, `BAJA` for good. V338 HR-1 (BR-PRL-071): an Alta opens it `ALTA_REGISTRADA`, which
+ * the run's approval turns `ACTIVO` and a withdrawal `ALTA_RETIRADA` (final).
+ */
+internal enum class FileStatus { ACTIVO, BAJA, ALTA_REGISTRADA, ALTA_RETIRADA }
 
 /** BR-PRL-019: a guard paid by the attendance file, or an administrator with a fixed salary. */
 internal enum class PayScheme { TURNOS, SALARIO_FIJO }

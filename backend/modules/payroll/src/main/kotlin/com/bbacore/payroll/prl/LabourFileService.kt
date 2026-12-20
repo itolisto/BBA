@@ -80,7 +80,19 @@ internal class LabourFileService(
     fun create(
         opening: FileOpening,
         session: CurrentSession,
-    ): LabourFileResponse {
+    ): LabourFileResponse = get(open(opening, FileStatus.ACTIVO, session))
+
+    /**
+     * UC-PRL-003 (an `ACTIVO` file, the initial load) and UC-PRL-100 (an `ALTA_REGISTRADA` file, [status], BR-PRL-072): the checks, the
+     * file, its opening salary and the audit event; the new file's id. A hire answers `PRL_HIRE_IDENTITY_TAKEN` where UC-PRL-003
+     * answers the file-exists and not-unique errors.
+     */
+    internal fun open(
+        opening: FileOpening,
+        status: FileStatus,
+        session: CurrentSession,
+    ): UUID {
+        val hire = status == FileStatus.ALTA_REGISTRADA
         val values = opening.values.toMutableMap()
         // A2: the company's frequency when the body gives none.
         if (values[FileField.FREQUENCY] == null) values[FileField.FREQUENCY] = settings.get().defaultFrequency.name
@@ -89,8 +101,8 @@ internal class LabourFileService(
         if (values[FileField.OVERTIME_ALLOWED] == null) values[FileField.OVERTIME_ALLOWED] = false
         if (values[FileField.PRODUCTIVITY_ALLOWED] == null) values[FileField.PRODUCTIVITY_ALLOWED] = false
         if (values[FileField.ISR_METHOD] == null) values[FileField.ISR_METHOD] = IsrMethod.AUTOMATICO.name
-        val hire = values[FileField.HIRE_DATE] as LocalDate
-        val salaryFrom = opening.salaryFrom ?: hire // A3
+        val hireDate = values[FileField.HIRE_DATE] as LocalDate
+        val salaryFrom = opening.salaryFrom ?: hireDate // A3
         val errors = mutableListOf<FieldError>()
         // Step 3: the partner shared until the commit, so it is not deactivated under the new file.
         val employee = employees.share(opening.employeeId)
@@ -98,14 +110,19 @@ internal class LabourFileService(
         errors += shapeErrors(values)
         errors += birthErrors(values, null)
         errors += dimensionErrors(values, FileField.entries.filter { it in DIMENSIONS })
-        if (salaryFrom < hire) errors += FieldError(SALARY_FROM, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to hire.toString()))
+        if (salaryFrom < hireDate) errors += FieldError(SALARY_FROM, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to hireDate.toString()))
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
         checkNotNull(employee)
         if (employee.status != "ACTIVO") {
             throw ApiException(PrlErrorCode.PRL_EMPLOYEE_NOT_ACTIVE, mapOf("status" to employee.status)) // E3
         }
-        if (exists("employee_id = :value", employee.id, except = null)) throw fileExists(EMPLOYEE_ID) // E4
+        if (exists("employee_id = :value AND status <> 'ALTA_RETIRADA'", employee.id, except = null)) {
+            throw if (hire) hireTaken(CUI) else fileExists(EMPLOYEE_ID) // E4
+        }
         if (exists("employee_code = :value", values[FileField.EMPLOYEE_CODE]!!, except = null)) throw fileExists(CODE)
+        (values[FileField.IGSS_NUMBER] as String?)?.let {
+            if (exists("igss_number = :value AND status <> 'ALTA_RETIRADA'", it, except = null)) throw igssTaken(hire)
+        }
         checkMinimum(values, salaryFrom, opening.monthlySalary) // E5, E6
 
         val now = clock.instant()
@@ -116,7 +133,7 @@ internal class LabourFileService(
                 "id" to id,
                 "tenant_id" to TenantContext.require(),
                 "employee_id" to employee.id,
-                "status" to FileStatus.ACTIVO.name,
+                "status" to status.name,
                 "created_at" to now.toSqlTimestamp(),
                 "created_by" to session.userId,
                 "updated_at" to now.toSqlTimestamp(),
@@ -129,7 +146,7 @@ internal class LabourFileService(
                 .params(params)
                 .update()
         } catch (duplicate: DuplicateKeyException) {
-            throw duplicateOf(duplicate) // E4: two requests at once, the unique index decides
+            throw duplicateOf(duplicate, hire) // E4: two requests at once, the unique index decides
         }
         insertSalary(id, salaryFrom, opening.monthlySalary, SalaryKind.INGRESO, null, session)
         audit.write(
@@ -141,10 +158,10 @@ internal class LabourFileService(
                 after =
                     mapOf("employeeId" to employee.id, "employeeName" to employee.name) +
                         FileField.entries.associate { it.json to display(values[it]) } +
-                        mapOf("monthlySalary" to opening.monthlySalary, "salaryFrom" to salaryFrom.toString()),
+                        mapOf("monthlySalary" to opening.monthlySalary, "salaryFrom" to salaryFrom.toString(), "status" to status.name),
             ),
         )
-        return get(id)
+        return id
     }
 
     // ---- UC-PRL-004 ---------------------------------------------------------------------------------------------------------
@@ -290,17 +307,18 @@ internal class LabourFileService(
         checkMinimum(row.values + changed, date, salary.monthlySalary)
     }
 
-    /** UC-PRL-117: writes [changed] to the locked [row] and the audit event; the checks are [checkPatch]'s. */
+    /** UC-PRL-117, UC-PRL-104 ([hire]: an Alta's correction): writes [changed] to the locked [row] and the audit event; the checks are [checkPatch]'s. */
     internal fun applyPatch(
         row: Row,
         changed: FileValues,
+        hire: Boolean,
         session: CurrentSession,
     ) {
         val sets = changed.keys.map { "${it.column} = :${it.column}" }
         try {
             write(row, sets, changed.mapKeys { it.key.column }, session)
         } catch (duplicate: DuplicateKeyException) {
-            throw duplicateOf(duplicate)
+            throw duplicateOf(duplicate, hire)
         }
         audit.write(
             AuditEvent(
@@ -446,7 +464,7 @@ internal class LabourFileService(
      * T-PRL P2) is for the scheme `SALARIO_FIJO` only, so the scheme `TURNOS` with it is refused on the field that was asked to change
      * (both when both were, the frequency when only it was).
      */
-    private fun shapeErrors(
+    internal fun shapeErrors(
         values: FileValues,
         changed: Set<FileField>? = null,
     ): List<FieldError> {
@@ -485,7 +503,7 @@ internal class LabourFileService(
      * BR-PRL-019 (T-PRL P4): a birth date from 1900-01-01 and before the hire date, `OUT_OF_RANGE` on the field that was asked to change
      * (the hire date when only it changed, the birth date otherwise); every field on a create ([changed] null).
      */
-    private fun birthErrors(
+    internal fun birthErrors(
         values: FileValues,
         changed: Set<FileField>?,
     ): List<FieldError> {
@@ -512,7 +530,7 @@ internal class LabourFileService(
     }
 
     /** The dimension values among [fields] that are not active values of the company, read shared until the commit (BR-PRL-031). */
-    private fun dimensionErrors(
+    internal fun dimensionErrors(
         values: FileValues,
         fields: List<FileField>,
     ): List<FieldError> {
@@ -531,7 +549,7 @@ internal class LabourFileService(
     }
 
     /** BR-PRL-020, BR-PRL-017, BR-PRL-038: [amount] not below the minimum wage of the file's centre and activity on [date]. */
-    private fun checkMinimum(
+    internal fun checkMinimum(
         values: FileValues,
         date: LocalDate,
         amount: Long,
@@ -545,7 +563,7 @@ internal class LabourFileService(
         }
     }
 
-    private fun insertSalary(
+    internal fun insertSalary(
         fileId: UUID,
         validFrom: LocalDate,
         amount: Long,
@@ -569,6 +587,66 @@ internal class LabourFileService(
             .param("user", session.userId)
             .update()
     }
+
+    /**
+     * UC-PRL-100, UC-PRL-104: the checks of a hire's file fields that need the database: the shape, the birth date and the dimensions
+     * (BR-PRL-019, BR-PRL-031, BR-PRL-070), every field on [changed] null (a whole Alta) or only the ones that changed.
+     */
+    internal fun hireErrors(
+        values: FileValues,
+        changed: Set<FileField>?,
+    ): List<FieldError> =
+        shapeErrors(values, changed) + birthErrors(values, changed) +
+            dimensionErrors(values, (changed ?: FileField.entries.toSet()).filter { it in DIMENSIONS })
+
+    /** BR-PRL-072: whether a file other than [except] (a withdrawn Alta's excepted) holds the IGSS affiliation [igss]. */
+    internal fun igssHeldByAnother(
+        igss: String,
+        except: UUID?,
+    ): Boolean = exists("igss_number = :value AND status <> 'ALTA_RETIRADA'", igss, except)
+
+    /** UC-PRL-104, UC-PRL-107: the file [id] unlocked, or null when it is not the company's. */
+    internal fun rowOf(id: UUID): Row? = find(id, lock = false)
+
+    /** UC-PRL-105: the status of the locked [row] (a withdrawn Alta's file, `ALTA_RETIRADA`), its version going up with it. */
+    internal fun changeStatus(
+        row: Row,
+        status: FileStatus,
+        session: CurrentSession,
+    ) = write(row, listOf("status = :status"), mapOf("status" to status.name), session)
+
+    /**
+     * UC-PRL-104: the opening salary of an `ALTA_REGISTRADA` file corrected to [validFrom] and [amount] (the database's guard allows
+     * nothing else). The file is locked; whoever calls orders it against the hire date's change (a later hire first moves the salary).
+     */
+    internal fun correctOpeningSalary(
+        fileId: UUID,
+        validFrom: LocalDate,
+        amount: Long,
+    ) {
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE payroll_salary SET valid_from = :from, monthly_salary = :amount " +
+                        "WHERE tenant_id = :tenant AND payroll_employee_id = :file AND kind = 'INGRESO'",
+                ).param("from", validFrom)
+                .param("amount", amount)
+                .param("tenant", TenantContext.require())
+                .param("file", fileId)
+                .update()
+        check(updated == 1) { "an Alta's file holds one opening salary" }
+    }
+
+    /** The opening salary of [fileId]: its date and amount. */
+    internal fun openingSalary(fileId: UUID): Pair<LocalDate, Long> =
+        jdbc
+            .sql(
+                "SELECT valid_from, monthly_salary FROM payroll_salary WHERE tenant_id = :tenant AND payroll_employee_id = :file " +
+                    "AND kind = 'INGRESO'",
+            ).param("tenant", TenantContext.require())
+            .param("file", fileId)
+            .query { rs, _ -> rs.getObject("valid_from", LocalDate::class.java) to rs.getLong("monthly_salary") }
+            .single()
 
     private fun write(
         row: Row,
@@ -778,14 +856,31 @@ internal class LabourFileService(
             .query(Boolean::class.java)
             .single()
 
-    private fun duplicateOf(duplicate: DuplicateKeyException): ApiException {
+    internal fun duplicateOf(
+        duplicate: DuplicateKeyException,
+        hire: Boolean,
+    ): ApiException {
         val message = duplicate.mostSpecificCause.message ?: ""
         return when {
-            message.contains("payroll_employee_employee_uq") -> fileExists(EMPLOYEE_ID)
+            message.contains("payroll_employee_employee_uq") -> if (hire) hireTaken(CUI) else fileExists(EMPLOYEE_ID)
             message.contains("payroll_employee_code_uq") -> fileExists(CODE)
+            message.contains("payroll_employee_igss_uq") -> igssTaken(hire)
             else -> throw duplicate
         }
     }
+
+    private fun hireTaken(field: String) = ApiException(PrlErrorCode.PRL_HIRE_IDENTITY_TAKEN, mapOf("field" to field))
+
+    /** BR-PRL-072: the IGSS affiliation is unique among the company's files: a hire answers its own error, the others a field error. */
+    private fun igssTaken(hire: Boolean): ApiException =
+        if (hire) {
+            hireTaken(IGSS_NUMBER)
+        } else {
+            ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = listOf(FieldError(IGSS_NUMBER, FieldErrorCode.NOT_UNIQUE)),
+            )
+        }
 
     private fun fileExists(field: String) = ApiException(PrlErrorCode.PRL_EMPLOYEE_FILE_EXISTS, mapOf("field" to field))
 
@@ -802,6 +897,8 @@ internal class LabourFileService(
         const val ENTITY = "payroll_employee"
         const val EMPLOYEE_ID = "employeeId"
         const val CODE = "employeeCode"
+        const val CUI = "cui"
+        const val IGSS_NUMBER = "igssNumber"
         const val SALARY_FROM = "salaryFrom"
         const val VALID_FROM = "validFrom"
         const val TERMINATION_DATE = "terminationDate"

@@ -9217,12 +9217,18 @@
             "type" : "integer"
           },
           "changeId" : {
+            "description" : "The approved change that wrote the row; null for an Alta's extra bonus (V338 HR-1)",
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "kind" : {
             "enum" : [ "SUELDO", "COMISION", "BONO_EXTRA", "INCENTIVO_PRODUCTIVIDAD", "COTIZACION_INCENTIVO", "PRESTAMO", "CUOTA_ASOCIACION" ],
             "type" : "string"
+          },
+          "movementId" : {
+            "description" : "The Alta that wrote the row (V338 HR-1, BR-PRL-072); null for a concept of an approved change",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           },
           "optIn" : {
             "description" : "The opt-in's answer; null for every other kind",
@@ -9233,7 +9239,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "amount", "changeId", "kind", "validFrom" ],
+        "required" : [ "amount", "kind", "validFrom" ],
         "type" : "object"
       },
       "ConfirmCashDepositRequest" : {
@@ -16823,6 +16829,140 @@
         "required" : [ "employeeCode", "employeeId", "id", "markedAt", "markedBy", "note", "periodKind", "periodMonth", "runId", "runKind", "runNumber", "runStatus", "stage", "version" ],
         "type" : "object"
       },
+      "HireRequest" : {
+        "properties" : {
+          "activity" : {
+            "enum" : [ "NO_AGRICOLA", "AGRICOLA", "EXPORTADORA" ],
+            "type" : [ "string", "null" ]
+          },
+          "address" : {
+            "type" : [ "string", "null" ]
+          },
+          "bankAccountNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "bankAccountType" : {
+            "description" : "`MONETARIA` or `AHORRO`",
+            "type" : [ "string", "null" ]
+          },
+          "bankName" : {
+            "type" : [ "string", "null" ]
+          },
+          "birthDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCentreId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "cui" : {
+            "description" : "13 digits",
+            "type" : [ "string", "null" ]
+          },
+          "department" : {
+            "type" : [ "string", "null" ]
+          },
+          "draft" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "employerIgssNumber" : {
+            "description" : "While the settings hold none: the company's employer number, the same on every pending Alta",
+            "type" : [ "string", "null" ]
+          },
+          "extraBonus" : {
+            "description" : "Cents a month, 1 to 100 000 000; written as a `BONO_EXTRA` concept from the hire date",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "frequency" : {
+            "description" : "The company's default frequency when absent",
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
+            "type" : [ "string", "null" ]
+          },
+          "gender" : {
+            "type" : [ "string", "null" ]
+          },
+          "givenNames" : {
+            "type" : [ "string", "null" ]
+          },
+          "hireDate" : {
+            "description" : "Inside the open fortnight of the frequency",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "igssNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "isrMethod" : {
+            "enum" : [ "AUTOMATICO", "OPERADOR" ],
+            "type" : [ "string", "null" ]
+          },
+          "licenceNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "licenceStatus" : {
+            "enum" : [ "SI", "NO" ],
+            "type" : [ "string", "null" ]
+          },
+          "monthlySalary" : {
+            "description" : "Cents a month, 1 to 100 000 000",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "nationality" : {
+            "type" : [ "string", "null" ]
+          },
+          "overtimeAllowed" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "paymentMethod" : {
+            "description" : "`TRANSFERENCIA` (the default) or `CHEQUE`",
+            "enum" : [ "TRANSFERENCIA", "CHEQUE" ],
+            "type" : [ "string", "null" ]
+          },
+          "phone" : {
+            "type" : [ "string", "null" ]
+          },
+          "position" : {
+            "type" : [ "string", "null" ]
+          },
+          "productivityAllowed" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "restWeekday" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "scheme" : {
+            "enum" : [ "TURNOS", "SALARIO_FIJO" ],
+            "type" : [ "string", "null" ]
+          },
+          "section" : {
+            "type" : [ "string", "null" ]
+          },
+          "surnames" : {
+            "type" : [ "string", "null" ]
+          },
+          "workCentre" : {
+            "enum" : [ "CE1", "CE2" ],
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
       "HistoryInvoice" : {
         "description" : "An invoice as the purchase history names it",
         "properties" : {
@@ -19363,7 +19503,7 @@
             "type" : "string"
           },
           "status" : {
-            "enum" : [ "ACTIVO", "BAJA" ],
+            "enum" : [ "ACTIVO", "BAJA", "ALTA_REGISTRADA", "ALTA_RETIRADA" ],
             "type" : "string"
           },
           "surnames" : {
@@ -19693,7 +19833,7 @@
             "type" : [ "string", "null" ]
           },
           "status" : {
-            "enum" : [ "ACTIVO", "BAJA" ],
+            "enum" : [ "ACTIVO", "BAJA", "ALTA_REGISTRADA", "ALTA_RETIRADA" ],
             "type" : "string"
           },
           "surnames" : {
@@ -23353,6 +23493,131 @@
         "required" : [ "id", "number", "status" ],
         "type" : "object"
       },
+      "MovementItem" : {
+        "properties" : {
+          "authorisedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "authorisedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "effectiveFrom" : {
+            "description" : "The hire date of an Alta, the termination date of a Baja, the first day of a suspension",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "effectiveTo" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "employeeCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "employeeId" : {
+            "description" : "The labour file; null on an Alta draft",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "employerIgssNumber" : {
+            "description" : "The employer IGSS number an Alta proposes while the settings hold none",
+            "type" : [ "string", "null" ]
+          },
+          "frequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "ALTA", "BAJA", "SUSPENSION" ],
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "periodId" : {
+            "description" : "The fortnight's period; null on a draft",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "proof" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MovementProof"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "reason" : {
+            "description" : "A Baja's optional reason",
+            "type" : [ "string", "null" ]
+          },
+          "recordedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "recordedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "revision" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "runId" : {
+            "description" : "The run whose approval authorised it",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "salaryAdjustment" : {
+            "description" : "Cents; a suspension's backed salary adjustment",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "REGISTRADA", "AUTORIZADA", "RETIRADA", "DESCARTADA" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "withdrawReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "withdrawnAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "withdrawnBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id", "kind", "number", "recordedAt", "recordedBy", "revision", "status", "version" ],
+        "type" : "object"
+      },
+      "MovementListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MovementItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "MovementLocation" : {
         "description" : "Where an asset is, or goes: a branch, a cost centre and a custodian (UC-AST-012)",
         "properties" : {
@@ -23388,6 +23653,22 @@
         "required" : [ "id" ],
         "type" : "object"
       },
+      "MovementProof" : {
+        "properties" : {
+          "mime" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "size" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "mime", "name", "size" ],
+        "type" : "object"
+      },
       "MovementRequest" : {
         "properties" : {
           "channel" : {
@@ -23420,67 +23701,118 @@
         "type" : "object"
       },
       "MovementResponse" : {
-        "description" : "One movement of the kardex (UC-INV-003)",
         "properties" : {
-          "balanceQuantity" : {
-            "description" : "Thousandths",
-            "format" : "int64",
-            "type" : "integer"
+          "authorisedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
           },
-          "balanceValue" : {
-            "description" : "Cents; null without `stock_cost.read`",
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "date" : {
-            "format" : "date",
-            "type" : "string"
-          },
-          "documentId" : {
+          "authorisedBy" : {
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
-          "documentNumber" : {
+          "effectiveFrom" : {
+            "format" : "date",
             "type" : [ "string", "null" ]
           },
-          "documentType" : {
+          "effectiveTo" : {
+            "format" : "date",
             "type" : [ "string", "null" ]
           },
-          "kind" : {
-            "enum" : [ "APERTURA", "TRASPASO_SALIDA", "TRASPASO_ENTRADA", "COMPRA", "ANULACION_COMPRA", "VENTA", "ANULACION_VENTA", "ANULACION_APERTURA", "AJUSTE_ENTRADA", "AJUSTE_SALIDA", "DEVOLUCION_COMPRA", "ANULACION_DEVOLUCION_COMPRA", "DEVOLUCION_VENTA", "ANULACION_DEVOLUCION_VENTA", "IMPORTACION", "COSTO_POSTERIOR", "ANULACION_COSTO_POSTERIOR" ],
+          "employeeCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "employerIgssNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "frequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
             "type" : "string"
           },
-          "quantityIn" : {
-            "description" : "Thousandths",
-            "format" : "int64",
+          "kind" : {
+            "enum" : [ "ALTA", "BAJA", "SUSPENSION" ],
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "periodId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "proof" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MovementProof"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "recordedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "recordedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "revision" : {
+            "format" : "int32",
             "type" : "integer"
           },
-          "quantityOut" : {
-            "description" : "Thousandths",
-            "format" : "int64",
-            "type" : "integer"
+          "revisions" : {
+            "description" : "The revisions a correction left, oldest first (UC-PRL-107 only; empty elsewhere)",
+            "items" : {
+              "$ref" : "#/components/schemas/MovementRevision"
+            },
+            "type" : "array"
           },
-          "sequence" : {
-            "format" : "int64",
-            "type" : "integer"
+          "runId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           },
-          "unitCost" : {
-            "description" : "Cents per unit; null without `stock_cost.read`",
+          "salaryAdjustment" : {
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
-          "valueIn" : {
-            "description" : "Cents; null without `stock_cost.read`",
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
+          "status" : {
+            "enum" : [ "BORRADOR", "REGISTRADA", "AUTORIZADA", "RETIRADA", "DESCARTADA" ],
+            "type" : "string"
           },
-          "valueOut" : {
-            "description" : "Cents; null without `stock_cost.read`",
+          "values" : {
+            "additionalProperties" : { },
+            "description" : "The typed values: a draft's as typed; a registered Alta's read from its file, employee record, opening salary and bonus (the bank account number whole only for a holder of `employee.update` or `employee.verify`, else its last four characters); a Baja's `terminationDate`, `reference` and `reason`",
+            "type" : "object"
+          },
+          "version" : {
             "format" : "int64",
-            "type" : [ "integer", "null" ]
+            "type" : "integer"
+          },
+          "withdrawReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "withdrawnAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "withdrawnBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "balanceQuantity", "date", "kind", "quantityIn", "quantityOut", "sequence" ],
+        "required" : [ "id", "kind", "number", "recordedAt", "recordedBy", "revision", "revisions", "status", "values", "version" ],
         "type" : "object"
       },
       "MovementReversalRef" : {
@@ -23495,6 +23827,29 @@
           }
         },
         "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "MovementRevision" : {
+        "properties" : {
+          "recordedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "recordedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "revision" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "snapshot" : {
+            "additionalProperties" : { },
+            "description" : "The movement as that revision held it: its dates and reference and the typed `values`",
+            "type" : "object"
+          }
+        },
+        "required" : [ "recordedAt", "recordedBy", "revision", "snapshot" ],
         "type" : "object"
       },
       "MovementSale" : {
@@ -23551,6 +23906,15 @@
           }
         },
         "required" : [ "price" ],
+        "type" : "object"
+      },
+      "MovementWithdrawRequest" : {
+        "properties" : {
+          "reason" : {
+            "description" : "3 to 300 characters, not a stock phrase; required for a registered movement, none for a draft",
+            "type" : [ "string", "null" ]
+          }
+        },
         "type" : "object"
       },
       "MovementWriteOff" : {
@@ -40000,6 +40364,32 @@
         "required" : [ "id", "name" ],
         "type" : "object"
       },
+      "TerminationMovementRequest" : {
+        "properties" : {
+          "draft" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "employeeId" : {
+            "description" : "The labour file (`ACTIVO`)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "description" : "Up to 200 characters; optional",
+            "type" : [ "string", "null" ]
+          },
+          "reference" : {
+            "description" : "3 to 100 characters: the document that supports it",
+            "type" : [ "string", "null" ]
+          },
+          "terminationDate" : {
+            "description" : "Inside the open fortnight and on or after the hire",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
       "TerminationRequest" : {
         "properties" : {
           "reason" : {
@@ -55773,7 +56163,7 @@
           "name" : "status",
           "schema" : {
             "items" : {
-              "enum" : [ "ACTIVO", "BAJA" ],
+              "enum" : [ "ACTIVO", "BAJA", "ALTA_REGISTRADA", "ALTA_RETIRADA" ],
               "type" : "string"
             },
             "type" : "array"
@@ -57099,6 +57489,307 @@
         "tags" : [ "PRL" ]
       }
     },
+    "/api/v1/payroll/movements" : {
+      "get" : {
+        "operationId" : "listMovements",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "periodId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "frequency",
+          "schema" : {
+            "items" : {
+              "enum" : [ "QUINCENAL", "MENSUAL", "MENSUAL_ANTICIPO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "items" : {
+              "enum" : [ "ALTA", "BAJA", "SUSPENSION" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "BORRADOR", "REGISTRADA", "AUTORIZADA", "RETIRADA", "DESCARTADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "employeeId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`createdAt`, `number` or `effectiveFrom`, `-` for descending; default `-createdAt`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MovementListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-106: List personnel movements",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/movements/hires" : {
+      "post" : {
+        "operationId" : "recordHire",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HireRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MovementResponse"
+                }
+              }
+            },
+            "description" : "The movement, REGISTRADA with its file ALTA_REGISTRADA, or BORRADOR",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-100: Record an Alta in the open fortnight (or save its draft)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/movements/terminations" : {
+      "post" : {
+        "operationId" : "recordTermination",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TerminationMovementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MovementResponse"
+                }
+              }
+            },
+            "description" : "The movement, REGISTRADA, or BORRADOR",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-101: Record a Baja in the open fortnight (or save its draft)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/movements/{id}" : {
+      "get" : {
+        "operationId" : "getMovement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MovementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-107: See a personnel movement, its values and revisions",
+        "tags" : [ "PRL" ]
+      },
+      "put" : {
+        "operationId" : "updateMovement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The movement's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "oneOf" : [ {
+                  "$ref" : "#/components/schemas/HireRequest"
+                }, {
+                  "$ref" : "#/components/schemas/TerminationMovementRequest"
+                } ]
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MovementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-104: Save, complete or correct a draft or registered movement",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/movements/{id}/withdraw" : {
+      "post" : {
+        "operationId" : "withdrawMovement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The movement's version as the client read it, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MovementWithdrawRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MovementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-105: Withdraw a registered movement, or discard a draft",
+        "tags" : [ "PRL" ]
+      }
+    },
     "/api/v1/payroll/pay-changes" : {
       "get" : {
         "operationId" : "listPayChanges",
@@ -57862,7 +58553,7 @@
           "name" : "status",
           "schema" : {
             "items" : {
-              "enum" : [ "ACTIVO", "BAJA" ],
+              "enum" : [ "ACTIVO", "BAJA", "ALTA_REGISTRADA", "ALTA_RETIRADA" ],
               "type" : "string"
             },
             "type" : "array"

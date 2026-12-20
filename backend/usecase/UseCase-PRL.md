@@ -35,7 +35,8 @@ Every rule of slice 20 is Draft with **the labour reviewer: pendiente** (c-15, c
 | `payroll_pay_change` | `payroll` | Tenant, RLS | T-PRL P3 (new, built 2026-12-15; migration `prl_pay_changes`). `payroll_employee_id`, `kind` (`SUELDO`, `COMISION`, `BONO_EXTRA`, `INCENTIVO_PRODUCTIVIDAD`, `COTIZACION_INCENTIVO`, `PRESTAMO`, `CUOTA_ASOCIACION`), `amount` (monthly, or the loan's instalment), `principal` (loans), `opt_in`, `effective_from` (the 1st or the 16th, a check), `support` (3 to 160 characters), `agreement` and `indicator` (productivity), `status` (`PENDIENTE`, `APROBADO`, `RECHAZADO`), `round_id`, `proposed_by`, `resolved_by`, `resolved_at`, `reject_reason`; at most one `PENDIENTE` per employee; a guard ties `PENDIENTE` to an `OPEN` `PAYROLL_CHANGE` round and `APROBADO` to that round `APPROVED` |
 | `payroll_file_change` | `payroll` | Tenant, RLS | V338 HR-3 stage A (new, built 2026-12-19; migration `prl_file_changes`). `number` (`FI-YYYY-NNNNNN`), `payroll_employee_id`, `scope` (`IDENTIDAD`, `CONTRATO`, `PAGO`, `ORGANIZACION`, `LIBRO`), `before`, `after` (jsonb, the changed fields), `support` (3 to 160; optional for `LIBRO` and a draft), `status` (`BORRADOR`, `PENDIENTE`, `DEVUELTA`, `AUTORIZADA`, `NO_AUTORIZADA`, `DESCARTADA`), `round_id` (null while a draft), `revision`, `decision_note` (up to 300), `proposed_by`, `decided_by`, `decided_at`; one open request (`BORRADOR`, `PENDIENTE`, `DEVUELTA`) per employee and scope, one `PENDIENTE` change of the employer's IGSS number per company; the guard `payroll_file_change_guard` ties each status to its `PAYROLL_FILE_CHANGE` round (BR-PRL-077, BR-PRL-078) |
 | `payroll_settlement_draft` | `payroll` | Tenant, RLS | V338 HR-5 stage 1 (new, built 2026-12-19; migration `prl_settlement_draft`). One finiquito draft per labour file (`payroll_employee_id` unique), `ACTIVO` or `BAJA`: `last_day`, `cause`, `severance_decision` (`SI`, `NO`, `PENDIENTE`), `basis`, the typed figures (aguinaldo, Bono 14, vacation, severance; cents, days in thousandths, each bounded by a check), `saved_by`, `saved_at`, standard columns. Nothing computed is stored (BR-PRL-082); the guard keeps the file, tenant and creation fixed, the version rising by one and `last_day` on or after the hire. Written by UC-PRL-036, read by UC-PRL-037 and UC-PRL-038 |
-| `payroll_request_revision` | `payroll` | Tenant, RLS | V338 HR-3 stage A (new, built 2026-12-19; same migration). Append-only, written with the request it records: `subject_kind` (`MOVEMENT`, `FILE_CHANGE`, `PAY_CHANGE`, `STAFF_DOCUMENT`), `subject_id`, `revision`, `snapshot` (jsonb), `note`, `recorded_by`, `recorded_at`; unique per subject and revision. HR-3 creates it because it merges before HR-1; HR-3 stage A writes `FILE_CHANGE` rows only |
+| `payroll_request_revision` | `payroll` | Tenant, RLS | V338 HR-3 stage A (new, built 2026-12-19; same migration). Append-only, written with the request it records: `subject_kind` (`MOVEMENT`, `FILE_CHANGE`, `PAY_CHANGE`, `STAFF_DOCUMENT`), `subject_id`, `revision`, `snapshot` (jsonb), `note`, `recorded_by`, `recorded_at`; unique per subject and revision. HR-3 creates it because it merges before HR-1; HR-3 stage A writes `FILE_CHANGE` rows only; V338 HR-1 stage 1 writes `MOVEMENT` rows (a correction of a registered movement, UC-PRL-104) |
+| `payroll_personnel_movement` | `payroll` | Tenant, RLS | V338 HR-1 stage 1 (new, built 2026-12-19; migration `V20261219050200__prl_personnel_movements`). `number` (`MOV-YYYY-NNNNNN`, taken when first saved, a draft included; a discarded draft keeps it), `kind` (`ALTA`, `BAJA`, `SUSPENSION`), `status` (`BORRADOR`, `REGISTRADA`, `AUTORIZADA`, `RETIRADA`, `DESCARTADA`), `period_id`, `frequency`, `payroll_employee_id` (null only on an Alta draft), `effective_from`, `effective_to` (a suspension), `reference` (3 to 100), `reason` (a Baja, up to 200), `employer_igss_number` (an Alta that proposes the company's number while the settings hold none), `salary_adjustment` (a suspension, cents), `proof_key`, `proof_name`, `proof_mime`, `proof_size` (a suspension), `draft_data` (jsonb, a draft's typed values), `revision`, `run_id`, `authorised_by`/`authorised_at`, `withdrawn_by`/`withdrawn_at`, `withdraw_reason` (3 to 300), `recorded_by`; a draft holds `draft_data` and none of the registered columns, a registered movement holds its employee, period, frequency and `effective_from` and no `draft_data`; one live (`BORRADOR` with an employee, or `REGISTRADA`) movement per employee (partial unique index); `payroll_personnel_movement_guard` moves `BORRADOR` to `REGISTRADA` or `DESCARTADA`, `REGISTRADA` to itself (a correction: revision + 1), `AUTORIZADA` (a run of the same period and frequency with its `PAYROLL` round `APPROVED`; stage 3) or `RETIRADA`, and freezes the final statuses (BR-PRL-071). The same migration: `payroll_employee.status` gains `ALTA_REGISTRADA` and `ALTA_RETIRADA` (its guard: `ALTA_REGISTRADA` to `ACTIVO` only with an `AUTORIZADA` hire, to `ALTA_RETIRADA` only with a `RETIRADA` one; `ACTIVO` to `BAJA` stays until stage 3), `payroll_employee_employee_uq` partial and the new `payroll_employee_igss_uq`; `payroll_salary` accepts the `INGRESO` row of an `ALTA_REGISTRADA` file and its correction; `payroll_pay_concept` gains `movement_id` (an Alta's `BONO_EXTRA`; `change_id` becomes nullable, exactly one of the two) |
 | `payroll_pay_concept` | `payroll` | Tenant, RLS | T-PRL P3 (new, built 2026-12-15). Append-only like `payroll_salary`: `payroll_employee_id`, `kind`, `valid_from`, `amount`, `change_id`; written only by an approved change; an amount of 0 ends the concept |
 | `payroll_loan` | `payroll` | Tenant, RLS | T-PRL P3 (new, built 2026-12-15). `payroll_employee_id`, `principal`, `instalment`, `balance` (lowered by a close, restored by a void), `authorisation`, `change_id`, `status` (`ACTIVO`, `SALDADO`); check ⌈principal ÷ 24⌉ ≤ instalment ≤ ⌈principal ÷ 5⌉ |
 | `payroll_staff_document` | `payroll` | Tenant, RLS | T-PRL P3 (new, built 2026-12-15). `payroll_employee_id`, `kind` (`CONTRATO`, `PERMISO_CON_GOCE`, `AUSENCIA_SIN_GOCE`, `SUSPENSION`), `date_from`, `date_to`, `days` (thousandths), `reference`, `status`, `recorded_by`, `resolved_by`, `resolved_at`, `reject_reason`, with the check that `resolved_by` differs from `recorded_by` (no round) |
@@ -95,6 +96,26 @@ V231's "Nómina y Operación de Guardias" (`btPayrollView` L12709, tabs `btTabs`
 
 **V270 and T-PRL P4** (built 2026-12-15; the list's "V270 parity notes"): taken, the benefit account per employee, benefit and cycle with the cycles of L33780-33786 (UC-PRL-060), the opening (L33843, UC-PRL-061..063: its date is no longer fixed at 2026-10-31, each opening carries its own cycle and posts nothing), the application (L33840-33893, UC-PRL-067..072: not bound to the sample month, the flow of three people of L33873 with payroll's own check and no approval round), cash for severance at any time (L33869; T-PRL D-2, provisional on open conflict #41), the benefit, provisions, loan and event reports (N-42, N-43), the extra file fields and the yearly salary-book page of the Acuerdo Ministerial 124-2019 (N-44, V270 L34748-34840: UC-PRL-033, one folio per employee per year in landscape letter, printed by the web). Left out on purpose: a cash application of vacation (one path: the days taken are paid as salary and charged to the vacation provision by the run, V270's "goce", L33885; BR-PRL-049), V270's status "Aplicada" (ours: `PAGADA`, then netted by the 20h run), the sample employees' folios and the editable "Completar datos del folio" form (the identity data is the file's and the partner's), V270's "Ensayo sin autorización ministerial" footer (the folio number and the authorisation are pending, BR-PRL-015). Deliberate differences: the account is a read of the runs' lines (no movement table), an application's payer is a third person checked by payroll and not a round, and an authorised application that nobody should pay has no way out yet (reported).
 
+**V338 and HR-1** (stage 1 built 2026-12-19, stage 2 designed; the list's "HR-1" and "V338 parity notes"):
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| The "Alta" form in four groups, with its draft ("Guardar borrador") (ASTRA338 L37257-37267, L37353-37357) | UC-PRL-100, UC-PRL-104: one body with the person, the contract, the organisation, the pay and the payment; a draft keeps typed values unvalidated | same |
+| The movement number `MOV-0001` (L37406) | `MOV-YYYY-NNNNNN` (BR-NUM-002, Open conflict #50) | deliberate: every number carries the year |
+| One live movement per employee (L37405) | `PRL_MOVEMENT_PENDING`, a draft counts (UC-PRL-100, UC-PRL-101) | same |
+| The open fortnight (L37377-37381) | `MovementWindow` (BR-PRL-071): the periods of the employee's frequency whose live run is absent or `BORRADOR` | same |
+| The employee's code one more than the highest (L35677-35681) | `EM-NNNNNN` among the files, under an advisory lock (BR-PRL-072) | same, with the lock |
+| The DPI and IGSS check against every file, terminated ones included (L38610-38612, L37409-37414) | `PRL_HIRE_IDENTITY_TAKEN`; a terminated person is not hired again (backlog) | same |
+| The employer's IGSS number carried by every pending hire (L37238-37243, L37423-37426) | `PRL_EMPLOYER_IGSS_MISMATCH` (BR-PRL-072); written to the settings by the first authorised Alta (stage 3) | same |
+| A suspension's proof, PDF or image up to 1 MB (L37365-37373) | UC-PRL-102, UC-PRL-103, UC-PRL-108 (ADR-0019, designed, stage 2) | same |
+| "Ajuste salarial respaldado" (L37360, L38577-38582) | `salaryAdjustment` of a suspension (BR-PRL-073, provisional, Open conflict #48; stage 2) | same, provisional |
+| "Retirar" with a reason of three characters or more (L39751-39762) | UC-PRL-105 (BR-PRL-079's stock phrases refused) | same, plus the stock phrases |
+| The roster projects the hire at once and the run's approval installs it (L36424-36459) | The file is created `ALTA_REGISTRADA` at once, so the run pays it; the run's approval authorises it (stage 3, UC-PRL-022) | deliberate: a file must exist for the run's lines |
+| The one-by-one decision `decidePersonnel` and "Pendiente"/"Devuelta" (L37429-37440, L36413-36421) | none: a movement is authorised with the run | left out (V338:Q6) |
+| "Gerencia cerró el alta de esta persona para este mes" (L37400) | none: no route closes a movement unauthorised (the held case withdraws it, T-PRL-RUN) | left out |
+| The pre-filled sample hire, practice books and the staff-login role switch (L36271-36330, L36695-36705) | none | left out (scaffolding) |
+| A DPI with spaces or dashes | 13 digits (spaces and hyphens removed) | deliberate |
+
 Kept out on purpose (the list's "V231 parity notes"): the three simulated attendance apps and "Validar integración" (d-06 a: a file), the hard-coded overtime per employee, the unexplained "other" deduction (BR-PRL-014), the demo KPIs and hero text.
 
 ---
@@ -117,6 +138,12 @@ Kept out on purpose (the list's "V231 parity notes"): the three simulated attend
 | UC-PRL-112 | Propose a file change in one scope, with its reason (or save its draft) | `POST /api/v1/payroll/employees/{id}/file-changes` | `payroll.employee` | BR-PRL-077, BR-PRL-078, BR-PRL-070, BR-PRL-019, BR-PRL-020, BR-APR-001 |
 | UC-PRL-113 | Change a file-change request: complete a draft or correct a returned one, and send it | `PUT /api/v1/payroll/file-changes/{id}` | `payroll.employee` | BR-PRL-077, BR-PRL-078, BR-PRL-070, BR-PRL-020 |
 | UC-PRL-114 | Discard a draft file change | `POST /api/v1/payroll/file-changes/{id}/discard` | `payroll.employee` | BR-PRL-078 |
+| UC-PRL-100 | Record an Alta (or save its draft) | `POST /api/v1/payroll/movements/hires` | `payroll.employee` | BR-PRL-071, BR-PRL-072, BR-PRL-078, BR-PRL-070, BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-SUP-023, BR-NUM-002 |
+| UC-PRL-101 | Record a Baja (or save its draft) | `POST /api/v1/payroll/movements/terminations` | `payroll.employee` | BR-PRL-071, BR-PRL-074, BR-PRL-078, BR-PRL-019 |
+| UC-PRL-102 | Ask to upload a suspension's proof | `POST /api/v1/payroll/movements/suspension-proofs/uploads` | `payroll.employee` | BR-PRL-073 |
+| UC-PRL-103 | Record an IGSS suspension with its proof (or save its draft) | `POST /api/v1/payroll/movements/suspensions` | `payroll.employee` | BR-PRL-071, BR-PRL-073, BR-PRL-078 |
+| UC-PRL-104 | Change a movement: complete a draft, or correct a registered one (a new revision) | `PUT /api/v1/payroll/movements/{id}` | `payroll.employee` | BR-PRL-071, BR-PRL-072, BR-PRL-073, BR-PRL-074, BR-PRL-078 |
+| UC-PRL-105 | Withdraw a registered movement with a reason ("Retirada"), or discard a draft | `POST /api/v1/payroll/movements/{id}/withdraw` | `payroll.employee` | BR-PRL-071, BR-PRL-078, BR-PRL-079 |
 | UC-PRL-121 | Change a pay change: complete a draft or correct a returned one, and send it | `PUT /api/v1/payroll/pay-changes/{id}` | `payroll.employee` | BR-PRL-042, BR-PRL-078 |
 | UC-PRL-122 | Discard a draft pay change | `POST /api/v1/payroll/pay-changes/{id}/discard` | `payroll.employee` | BR-PRL-078 |
 | UC-PRL-123 | Correct a returned staff document and send it again | `PUT /api/v1/payroll/staff-documents/{id}` | `payroll.employee` | BR-PRL-047, BR-PRL-078 |
@@ -125,7 +152,7 @@ Kept out on purpose (the list's "V231 parity notes"): the three simulated attend
 | UC-PRL-061 | Record an opening balance | `POST /api/v1/payroll/employees/{id}/benefit-openings` | `payroll.employee` | BR-PRL-048 |
 | UC-PRL-067 | Request a cash application against the cycle's balance | `POST /api/v1/payroll/employees/{id}/benefit-applications` | `payroll.employee` | BR-PRL-050, BR-PRL-048 |
 | UC-PRL-008 | Assign a guard to a post from a date | `POST /api/v1/payroll/employees/{id}/post-assignments` | `payroll.employee` | BR-PRL-022 |
-| UC-PRL-009 | End an employment | `POST /api/v1/payroll/employees/{id}/termination` | `payroll.employee` | BR-PRL-019 |
+| UC-PRL-009 | End an employment (retired in stage 3 of V338 HR-1: replaced by UC-PRL-101) | `POST /api/v1/payroll/employees/{id}/termination` | `payroll.employee` | BR-PRL-019 |
 | UC-PRL-047 | Open a pay period | `POST /api/v1/payroll/periods` | `payroll.attendance` | BR-PRL-021 |
 | UC-PRL-011 | Import an attendance file for a period | `POST /api/v1/payroll/periods/{id}/attendance` | `payroll.attendance` | BR-PRL-022, BR-PRL-008 |
 | UC-PRL-013 | Correct an attendance row | `PATCH /api/v1/payroll/periods/{id}/attendance/{rowId}` | `payroll.attendance` | BR-PRL-022, BR-PRL-023 |
@@ -210,6 +237,9 @@ From T-PRL P1 (built 2026-12-14).
 | UC-PRL-052 | List pay changes | `GET /api/v1/payroll/pay-changes` | `payroll.read` | BR-PRL-042 |
 | UC-PRL-115 | List file changes | `GET /api/v1/payroll/file-changes` | `payroll.read` | BR-PRL-077 |
 | UC-PRL-116 | See a file change with its revisions | `GET /api/v1/payroll/file-changes/{id}` | `payroll.read` | BR-PRL-077, BR-PRL-078 |
+| UC-PRL-106 | List movements | `GET /api/v1/payroll/movements` | `payroll.read` | BR-PRL-071 |
+| UC-PRL-107 | See a movement with its revisions | `GET /api/v1/payroll/movements/{id}` | `payroll.read` | BR-PRL-071, BR-PRL-078 |
+| UC-PRL-108 | Download a suspension's proof | `GET /api/v1/payroll/movements/{id}/proof` | `payroll.read` | BR-PRL-073 |
 | UC-PRL-037 | See an employee's finiquito draft and its computation, to print | `GET /api/v1/payroll/employees/{id}/settlement-draft` | `payroll.read` | BR-PRL-082 |
 | UC-PRL-038 | List the finiquito drafts | `GET /api/v1/payroll/settlement-drafts` | `payroll.read` | BR-PRL-082 |
 | UC-PRL-055 | Loans and their deductions (the loan report) | `GET /api/v1/payroll/loans` | `payroll.read` | BR-PRL-046 |
@@ -421,6 +451,28 @@ File-change requests in five scopes, with drafts, return for correction and "No 
 
 - [UC-PRL-123: Correct a returned staff document and send it again](PRL/UC-PRL-123.md)
 
+## Use cases of V338 HR-1 (stage 1 backend built 2026-12-19; stage 2 designed)
+
+Alta, Baja and IGSS suspension as personnel movements authorised with the run (V338:Q6, BR-PRL-071..074; the suspension labour items provisional on V338:Q7, Open conflict #48); the list is `docs/decisions/lists/v338/T-PRL-HR.md`, "HR-1". Stage 1 is the backend of the Alta and the Baja (UC-PRL-100, 101, 104..107); the suspension's proof and its record (UC-PRL-102, 103, 108) are stage 2; the authorisation with the run's approval and the retirement of UC-PRL-009 are stage 3; the web is stage 5.
+
+- [UC-PRL-100: Record an Alta (or save its draft)](PRL/UC-PRL-100.md)
+
+- [UC-PRL-101: Record a Baja (or save its draft)](PRL/UC-PRL-101.md)
+
+- [UC-PRL-102: Ask to upload a suspension's proof](PRL/UC-PRL-102.md)
+
+- [UC-PRL-103: Record an IGSS suspension with its proof (or save its draft)](PRL/UC-PRL-103.md)
+
+- [UC-PRL-104: Change a movement: complete a draft, or correct a registered one (a new revision)](PRL/UC-PRL-104.md)
+
+- [UC-PRL-105: Withdraw a registered movement with a reason ("Retirada"), or discard a draft](PRL/UC-PRL-105.md)
+
+- [UC-PRL-106: List movements](PRL/UC-PRL-106.md)
+
+- [UC-PRL-107: See a movement with its revisions](PRL/UC-PRL-107.md)
+
+- [UC-PRL-108: Download a suspension's proof](PRL/UC-PRL-108.md)
+
 ## Use cases of V338 HR-5 (stage 1, backend built 2026-12-19)
 
 The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, vacation, severance), computed exactly and checked, that posts and pays nothing (V338:Q7, V338:Q10, BR-PRL-082); the list is `docs/decisions/lists/v338/T-PRL-HR.md`, "HR-5". Stage 2, the web and the print, is built (2026-12-19).
@@ -523,3 +575,12 @@ The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, 
 | UC-PRL-036 | Implemented 2026-12-19 (V338 HR-5: backend stage 1, web stage 2, `payroll.settlements.spec.ts`) |
 | UC-PRL-037 | Implemented 2026-12-19 (V338 HR-5: backend stage 1, web stage 2, `payroll.settlements.spec.ts`) |
 | UC-PRL-038 | Implemented 2026-12-19 (V338 HR-5: backend stage 1, web stage 2, `payroll.settlements.spec.ts`) |
+| UC-PRL-100 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
+| UC-PRL-101 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
+| UC-PRL-104 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
+| UC-PRL-105 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
+| UC-PRL-106 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
+| UC-PRL-107 | Backend implemented 2026-12-19 (V338 HR-1 stage 1; web in stage 5) |
+| UC-PRL-102 | Designed 2026-12-19; built in stage 2 |
+| UC-PRL-103 | Designed 2026-12-19; built in stage 2 |
+| UC-PRL-108 | Designed 2026-12-19; built in stage 2 |

@@ -1,6 +1,9 @@
 package com.bbacore.partners.emp
 
+import com.bbacore.partners.api.EmployeeBankDetails
 import com.bbacore.partners.api.Employees
+import com.bbacore.partners.api.RegisterEmployee
+import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.PostgresTestContainer
@@ -247,6 +250,45 @@ class EmployeeApiTest : AbstractApiTest() {
         val stranger = Company()
         assertNull(tenantTransaction.execute(stranger.tenant) { employees.find(employee) })
         assertTrue(tenantTransaction.execute(stranger.tenant) { employees.byIds(listOf(employee)) }.isEmpty())
+    }
+
+    @Test
+    fun `TC-SUP-012-12 register and findByCui for payroll's Alta (V338 HR-1)`() {
+        val c = Company()
+        val actor = UUID.fromString(c.idOf(c.accountant))
+        val cui = nextCui()
+        val bank = EmployeeBankDetails("Banco demo", "AHORRO", "9876543210")
+        val ref = tenantTransaction.execute(c.tenant) { employees.register(RegisterEmployee("Empleado Demo 01", cui, bank, actor)) }
+        assertEquals("EMP-$year-000001", ref.code)
+        assertEquals("ACTIVO", ref.status)
+        assertEquals("Empleado Demo 01", ref.name)
+        assertEquals("9876543210", ref.bankAccountNumber)
+        assertFalse(ref.bankVerified)
+        assertEquals(
+            actor.toString(),
+            c.query("SELECT bank_details_set_by::text AS who FROM employee WHERE id = ?", ref.id).single()["who"],
+            "the actor set the details",
+        )
+        assertEquals(
+            1L,
+            c.query("SELECT count(*) AS n FROM audit_event WHERE action = 'employee.create' AND entity_id = ?", ref.id).single()["n"],
+            "the partner's own audit event",
+        )
+        assertEquals(ref.id, tenantTransaction.execute(c.tenant) { employees.findByCui(cui) }?.id)
+        assertNull(tenantTransaction.execute(c.tenant) { employees.findByCui(nextCui()) })
+        assertNull(tenantTransaction.execute(Company().tenant) { employees.findByCui(cui) }, "another company's employee is not found")
+        val taken =
+            runCatching {
+                tenantTransaction.execute(
+                    c.tenant,
+                ) { employees.register(RegisterEmployee("Empleado Demo 02", cui, null, actor)) }
+            }
+        assertTrue(taken.exceptionOrNull() is ApiException, "a CUI another employee has: VALIDATION_FAILED, NOT_UNIQUE on cui")
+        val without =
+            tenantTransaction.execute(
+                c.tenant,
+            ) { employees.register(RegisterEmployee("Empleado Demo 03", nextCui(), null, actor)) }
+        assertNull(without.bankName)
     }
 
     @Test

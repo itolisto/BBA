@@ -627,8 +627,8 @@ internal class PayrollRunComputation(
                     "CROSS JOIN (SELECT max(r.approved_at) AS at FROM payroll_run r WHERE r.tenant_id = :tenant " +
                     "AND r.status IN ('APROBADA', 'CERRADA', 'PAGADA') AND r.kind = 'ORDINARIA' " +
                     "AND r.id IS DISTINCT FROM CAST(:self AS uuid)) l " +
-                    "WHERE f.tenant_id = :tenant AND (f.frequency = :frequency OR f.id = ANY(:also)) AND f.hire_date <= :end " +
-                    "AND (f.termination_date IS NULL OR f.termination_date >= :start) ORDER BY f.employee_code, f.id",
+                    "WHERE f.tenant_id = :tenant AND f.status <> 'ALTA_RETIRADA' AND (f.frequency = :frequency OR f.id = ANY(:also)) " +
+                    "AND f.hire_date <= :end AND (f.termination_date IS NULL OR f.termination_date >= :start) ORDER BY f.employee_code, f.id",
             ).param("tenant", TenantContext.require())
             .param("frequency", frequency.name)
             .param("also", SqlArrayValue("uuid", *also.toTypedArray()))

@@ -3,6 +3,7 @@ package com.bbacore.partners.emp
 import com.bbacore.partners.api.EmployeeBankDetails
 import com.bbacore.partners.api.EmployeeRef
 import com.bbacore.partners.api.Employees
+import com.bbacore.partners.api.RegisterEmployee
 import com.bbacore.partners.common.PartnerText.fold
 import com.bbacore.partners.common.PartnerText.folded
 import com.bbacore.partners.common.PartnerText.like
@@ -79,6 +80,28 @@ internal class JdbcEmployees(
         actor: UUID,
         mayVerify: Boolean,
     ): Boolean = service.verifyBankFor(id, actor, mayVerify)
+
+    override fun register(command: RegisterEmployee): EmployeeRef {
+        val id =
+            service.registerFor(
+                command.name,
+                command.cui,
+                command.bank?.let {
+                    Triple(it.bankName, it.accountType, it.accountNumber)
+                },
+                command.actor,
+            )
+        return checkNotNull(one(id, ""))
+    }
+
+    override fun findByCui(cui: String): EmployeeRef? =
+        jdbc
+            .sql("SELECT $COLUMNS FROM employee WHERE tenant_id = :tenant AND cui = :cui FOR NO KEY UPDATE")
+            .param("tenant", TenantContext.require())
+            .param("cui", cui)
+            .query { rs, _ -> refOf(rs) }
+            .optional()
+            .orElse(null)
 
     private fun one(
         id: UUID,

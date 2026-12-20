@@ -40,6 +40,7 @@
         "MP": "Modificación de precios",
         "INI": "Carga inicial de inventario",
         "MAF": "Movimiento de activo fijo",
+        "MOV": "Movimiento de personal",
         "NCC": "Nota de crédito de proveedor",
         "NCV": "Nota de crédito de venta",
         "NDV": "Nota de débito de venta",

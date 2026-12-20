@@ -267,11 +267,11 @@ Payroll (slice 20, the 20-21 list taken under the user's standing decision of 20
 |---|---|
 | `payroll.approve` | Approve a run the accountant reviewed, or return it to draft, when it is none of the preparer, reviewer or period's validator (UC-PRL-022, UC-PRL-023; BR-PRL-030; T-PRL P1, built 2026-12-14: slice 20d approved a submitted run and posted it); approve or reject a contribution payment another person recorded (UC-PRL-045, UC-PRL-046; BR-PRL-035, the coordinator's override of 2026-12-11) |
 | `payroll.attendance` | Import attendance files, correct their rows and record novedades of a period not validated (UC-PRL-011..014) |
-| `payroll.employee` | Open, change and end labour files, set salaries and assign guards to posts (UC-PRL-003, UC-PRL-006..009); from V338 HR-3 stage A propose, correct and discard file-change requests (UC-PRL-112..114; BR-PRL-077, BR-PRL-078) |
+| `payroll.employee` | Open, change and end labour files, set salaries and assign guards to posts (UC-PRL-003, UC-PRL-006..009); from V338 HR-3 stage A propose, correct and discard file-change requests (UC-PRL-112..114; BR-PRL-077, BR-PRL-078); from V338 HR-1 record, correct, withdraw and discard personnel movements: an Alta, a Baja and an IGSS suspension, and ask to upload a suspension's proof (UC-PRL-100..105; BR-PRL-071..074) |
 | ~~`payroll.close`~~ | Retired 2026-12-19 (V338:Q5, T-PRL-RUN RUN-1), never reused: it closed an approved run, which posted its entry PL (UC-PRL-049, retired); a run is paid by lots and posted by the payment of each (BR-PRL-030, BR-PRL-031). Removed from the profiles `CONTADOR` and `ADMIN` in `020_demo_profiles.sql` |
 | `payroll.pay` | Pay a closed run, or from T-PRL P2 an approved `ANTICIPO` advance, by transfer and by cheque, when none of its four people (UC-PRL-026, BR-PRL-040), get its bank file (UC-PRL-027) and see the batches (UC-PRL-050); record a month's IGSS or IRTRA payment (UC-PRL-030) and read them (UC-PRL-031, UC-PRL-042, UC-PRL-043) |
 | `payroll.prepare` | Prepare, recompute, submit and discard runs (UC-PRL-017, UC-PRL-020, UC-PRL-021, UC-PRL-024) |
-| `payroll.read` | Read the payroll settings, legal parameters, labour files with their salaries, periods, runs, payslips, contribution payments, the batches and payroll reports (UC-PRL-001, 002, 004, 005, 010, 018, 019, 028, 031, 033..035, 042..044, 050); from V338 HR-3 stage A the file-change requests (UC-PRL-115, 116) |
+| `payroll.read` | Read the payroll settings, legal parameters, labour files with their salaries, periods, runs, payslips, contribution payments, the batches and payroll reports (UC-PRL-001, 002, 004, 005, 010, 018, 019, 028, 031, 033..035, 042..044, 050); from V338 HR-3 stage A the file-change requests (UC-PRL-115, 116); from V338 HR-1 the personnel movements and a suspension's proof (UC-PRL-106..108) |
 | `payroll.review` | Review a submitted run, or return it to draft, when it is neither the preparer nor an editor of its round nor the period's validator (UC-PRL-048, UC-PRL-023; BR-PRL-030; T-PRL P1, built 2026-12-14) |
 | `payroll.settings` | Change the company's payroll settings (UC-PRL-041) |
 | `payroll.validate` | Validate a period's novedades nobody of whose work was theirs, and reopen a validated period (UC-PRL-015, UC-PRL-016; BR-PRL-023); read periods and their attendance (UC-PRL-010, UC-PRL-012) without salaries |
@@ -346,9 +346,9 @@ From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment
 | Code | Meaning |
 |---|---|
 | `employee.block` | Deactivate or reactivate an employee, with a reason (UC-SUP-015; slice 14b stage 4) |
-| `employee.create` | Register an employee (UC-SUP-012; slice 14b stage 4) |
+| `employee.create` | Register an employee (UC-SUP-012; slice 14b stage 4); an Alta for a new CUI registers one (UC-PRL-100, V338 HR-1) |
 | `employee.read` | Read employees with their bank details, the account number masked to its last four characters unless the reader also holds `employee.update` or `employee.verify` (UC-SUP-010, UC-SUP-011, BR-SUP-023), and an employee's code and name on a manual entry that names it (UC-JRN-003); slice 14b stage 4 |
-| `employee.update` | Change an employee, its bank details included (UC-SUP-013; slice 14b stage 4) |
+| `employee.update` | Change an employee, its bank details included (UC-SUP-013; slice 14b stage 4); an Alta for a known employee, and the correction of an Alta's person or bank details, update one (UC-PRL-100, UC-PRL-104, V338 HR-1) |
 | `employee.verify` | Verify an employee's bank details, never by whoever last set them nor by the employee's own user (UC-SUP-014, BR-SUP-023; slice 14b stage 4) |
 | `expense_report.approve` | Approve or reject an employee advance's expense report, which posts its entry and settles the advance; not one the same person submitted (UC-PAY-044, UC-PAY-045, slice 14c-2; BR-APR-002, BR-PAY-047) |
 | `expense_report.create` | Submit the expense report that settles an employee advance, for another person to approve (UC-PAY-043, slice 14c-2; BR-PAY-047) |

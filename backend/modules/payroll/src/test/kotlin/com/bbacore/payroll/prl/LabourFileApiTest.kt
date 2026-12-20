@@ -588,7 +588,13 @@ class LabourFileApiTest : AbstractApiTest() {
                     connection.rollback()
                 }
             }
-        assertTrue(denied.all { it?.contains("permission denied") == true }, denied.toString())
+        // Since V338 HR-1 the application role may update the opening row of a registered Alta's file (UC-PRL-104): the guard refuses
+        // every other salary's update, so it is the guard that answers the update of this one; a delete stays denied.
+        assertTrue(
+            denied[0]?.contains("a salary is never changed") == true || denied[0]?.contains("permission denied") == true,
+            denied.toString(),
+        )
+        assertTrue(denied[1]?.contains("permission denied") == true, denied.toString())
         assertNotNull(TestTenants.ownerAttempt(c.tenant, "UPDATE payroll_salary SET monthly_salary = 500000 WHERE id = '$salary'"))
         assertNotNull(TestTenants.ownerAttempt(c.tenant, "DELETE FROM payroll_salary WHERE id = '$salary'"))
     }
