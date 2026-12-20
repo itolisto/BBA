@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test
 import java.util.UUID
 
 /**
- * The disbursement's table and the loan's two new moves (`V20261219060700__aso_disbursement`, T-ASOC S4 stage 3) broken at the database, as
+ * The disbursement's table and the loan's two new moves (`V20261219060200__aso_disbursement`, T-ASOC S4 stage 3) broken at the database, as
  * the owner role, where the application's own checks do not reach: what the insert needs (an AUTORIZADO loan, the approved amount on the
  * planned date to the frozen payee, a verified account for a transfer, an active member and bank account, a recorder who signed neither side
  * of the release), the agreement of the disbursement with its entry, its bank-reference claim and its loan at commit, the loan's move to
@@ -767,6 +767,10 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
         checked("association_disbursement_payee_fingerprint_ck", "payee_fingerprint = 'ABC'")
         checked("association_disbursement_void_ck", "status = 'ANULADO'")
         checked("association_disbursement_void_ck", "void_reason = 'x'")
+        checked(
+            "association_disbursement_void_reason_ck",
+            "status = 'ANULADO', void_reason = '${"x".repeat(201)}', voided_at = now(), voided_by = '${UUID.randomUUID()}'",
+        )
         checked("association_disbursement_status_ck", "status = 'PENDIENTE'")
         // No row leaves the tenant: the foreign keys are composite.
         assertNotNull(org.refused(off, "UPDATE association_disbursement SET loan_id = '${UUID.randomUUID()}' WHERE id = '$id'"))

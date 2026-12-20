@@ -728,6 +728,13 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
         org.record(done)
         // A second disbursement of the disbursed loan, with a new key: the loan is VIGENTE.
         statusInvalid(org.disburse(org.treasurer, org.body(done)), "VIGENTE", "DISBURSE")
+        assertEquals(1L, org.count("SELECT count(*) FROM association_disbursement WHERE loan_id = '${done.id}'"))
+        assertEquals(
+            1L,
+            org.count(
+                "SELECT count(*) FROM journal_entry e JOIN association_disbursement d ON d.id = e.document_id WHERE d.loan_id = '${done.id}'",
+            ),
+        )
         // Two at once on a fresh loan: one wins, the other finds the loan VIGENTE.
         val race = org.loan()
         val answers =
@@ -914,10 +921,10 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-ASO-054-04 a payment applied stops the void`() {
+    fun `TC-ASO-054-04 a payment applied stops the void and nothing is half done`() {
         val org = Org()
-        val loan = org.loan()
-        val id = org.record(loan)
+        val loan = org.loan(member = org.member("BAC"))
+        val id = org.record(loan, method = "ACH", reference = "ACH-5401")
         org.exec(
             "ALTER TABLE association_loan DISABLE TRIGGER association_loan_guard_tg",
             "UPDATE association_loan SET payments_applied = 1 WHERE id = '${loan.id}'",
@@ -927,6 +934,11 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
         assertEquals("REGISTRADO", org.text("SELECT status FROM association_disbursement WHERE id = '$id'"))
         assertEquals("VIGENTE", org.status(loan))
         assertEquals("POSTED", org.entryOf(id)["status"])
+        // The entry was not reversed, the reference stays claimed and nothing was logged.
+        assertEquals(0L, org.count("SELECT count(*) FROM journal_entry WHERE origin = 'REVERSAL'"))
+        assertEquals(1L, org.count("SELECT count(*) FROM bank_reference WHERE document_id = '$id' AND released_at IS NULL"))
+        assertEquals(0L, org.count("SELECT count(*) FROM association_log WHERE event = 'association_disbursement.void'"))
+        assertEquals(0, auditEvents(org.tenant, "association_disbursement.void").size)
     }
 
     @Test
@@ -1046,6 +1058,32 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
         assertEquals(today, (reversal["entry_date"] as java.sql.Date).toLocalDate())
         assertEquals(last, (org.entryOf(id)["entry_date"] as java.sql.Date).toLocalDate())
         assertEquals("AUTORIZADO", org.status(loan))
+    }
+
+    @Test
+    fun `TC-ASO-054-14 disburse, void and disburse again leaves one live disbursement and one live entry`() {
+        val org = Org()
+        val loan = org.loan()
+        val first = org.record(loan)
+        org.void(first, org.accountant).ok()
+        val second = org.record(loan, by = org.treasurer2)
+        assertNotEquals(first, second)
+        assertEquals("VIGENTE", org.status(loan))
+        assertEquals(1L, org.count("SELECT count(*) FROM association_disbursement WHERE loan_id = '${loan.id}' AND status = 'REGISTRADO'"))
+        assertEquals(1L, org.count("SELECT count(*) FROM association_disbursement WHERE loan_id = '${loan.id}' AND status = 'ANULADO'"))
+        // The first entry is reversed once; the live entries of the loan's disbursements: the second's EG only.
+        assertEquals("VOIDED", org.entryOf(first)["status"])
+        assertEquals("POSTED", org.entryOf(second)["status"])
+        assertEquals(1L, org.count("SELECT count(*) FROM journal_entry WHERE origin = 'REVERSAL'"))
+        assertEquals(
+            1L,
+            org.count(
+                "SELECT count(*) FROM journal_entry WHERE document_type = 'ASSOCIATION_DISBURSEMENT' AND status = 'POSTED' AND origin = 'ASSOCIATION'",
+            ),
+        )
+        // A third request on the loan, the live disbursement standing, is refused with nothing posted.
+        statusInvalid(org.disburse(org.treasurer, org.body(loan)), "VIGENTE", "DISBURSE")
+        assertEquals(3L, org.count("SELECT count(*) FROM journal_entry"))
     }
 
     @Test

@@ -81,7 +81,7 @@ CREATE TABLE association_disbursement (
   entry_id               uuid        NOT NULL,
   status                 text        NOT NULL CONSTRAINT association_disbursement_status_ck CHECK (status IN ('REGISTRADO', 'ANULADO')),
   void_reason            text        CONSTRAINT association_disbursement_void_reason_ck
-                                       CHECK (btrim(void_reason) = void_reason AND char_length(void_reason) BETWEEN 1 AND 500
+                                       CHECK (btrim(void_reason) = void_reason AND char_length(void_reason) BETWEEN 1 AND 200
                                               AND void_reason !~ '[\x01-\x1f\x7f-\x9f]'),
   voided_at              timestamptz,
   voided_by              uuid,

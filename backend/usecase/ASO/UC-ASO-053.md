@@ -19,7 +19,7 @@
 
 **Counts:** none (an action on one loan).
 
-**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementService.create`, `POST /api/v1/association/disbursements`, `AssociationDisbursementApiTest` (TC-ASO-053-01..11); the database side is the migration `V20261219060700__aso_disbursement`; web pending (stage 4).
+**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementService.create`, `POST /api/v1/association/disbursements`, `AssociationDisbursementApiTest` (TC-ASO-053-01..11); the database side is the migration `V20261219060200__aso_disbursement`; web pending (stage 4).
 
 #### Main Success Scenario (Basic Flow)
 

@@ -43,7 +43,7 @@ internal class DisbursementCommand(
  * UC-ASO-053 and UC-ASO-054 (BR-ASO-021; BR-TRE-018, BR-APR-007, BR-JRN-014, BR-PAY-042's check copied): the disbursement of an authorised
  * loan, which posts its EG and moves the loan to `VIGENTE`, and its void. Plain SQL, the posting model of the payroll payment.
  *
- * Lock order (`V20261219060700__aso_disbursement`, the database's guards take the same): the disbursement: the loan `FOR NO KEY UPDATE`,
+ * Lock order (`V20261219060200__aso_disbursement`, the database's guards take the same): the disbursement: the loan `FOR NO KEY UPDATE`,
  * the member `FOR SHARE`, the bank account (`BankAccounts.markUsed`), the bank reference, the number `DS-` (the company's advisory lock
  * `association.loan:<tenant>`, after those row locks), `Postings.post`, the insert, then the loan's update. The void: the loan, the
  * disbursement `FOR NO KEY UPDATE`, `Postings.voidFor`, `BankReferences.release` (a transfer's), the disbursement's update, the loan's.
