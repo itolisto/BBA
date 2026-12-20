@@ -15,7 +15,7 @@ One deployable, about 20 Gradle modules (decision and reasons: ADR-0013). Module
 | Module | Prefixes | May depend on |
 |---|---|---|
 | `kernel` | pure Kotlin: `Money`, `Quantity`, ids, `ErrorCode` interface, page and sort types | nothing |
-| `platform` | RLS tenant binding, security filter chain, permission check, error envelope, lists, `If-Match`, idempotency, jobs, files, the XLSX writer (`api.xlsx`) | kernel |
+| `platform` | RLS tenant binding, security filter chain, permission check, error envelope, lists, `If-Match`, idempotency, jobs, files, the XLSX writer and reader (`api.xlsx`) | kernel |
 | `audit` | AUD | kernel, platform |
 | `auth` | AUTH | kernel, platform, audit |
 | `test-support` | tests only | kernel, platform, auth |
