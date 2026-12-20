@@ -546,8 +546,8 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         // The settlement of the month: the control of the month's second half is its own (the window of the 16th to the end).
         val month = c.month()
         c.prepare(month).expectError(409, "PRL_PERSONNEL_NOT_CONFIRMED").andExpect(jsonPath("$.params.reason").value("DECLARATION_MISSING"))
-        // An IGSS suspension in force on the 30th takes AD-2 out of the month's roster, but the advance it received is netted in full:
-        // the settlement keeps it (taken provisionally, HR-2 stage 2a; its own dates apply, with no adjustment).
+        // An IGSS suspension from the 20th, in force on the 30th, keeps AD-2 in the month's roster paid to the 19th (V338:Q7-SUSP); the advance it
+        // received (200 114) is netted in full, the file having earned 400 228 x 19 / 30 = 253 478.4, 253 478 to the pay end.
         c.owner(
             "INSERT INTO payroll_personnel_movement (id, tenant_id, number, kind, status, period_id, frequency, payroll_employee_id, " +
                 "effective_from, effective_to, reference, salary_adjustment, proof_key, proof_name, proof_mime, proof_size, " +
@@ -559,7 +559,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         val settlement = c.prepare(month).andExpect(status().isCreated)
         val id = settlement.read<String>("$.id")
         assertEquals(200_114L, c.concepts(id, "AD-2")["ANTICIPO_APLICADO"])
-        assertEquals(400_228L, c.concepts(id, "AD-2")["SALARIO"])
+        assertEquals(253_478L, c.concepts(id, "AD-2")["SALARIO"])
         assertEquals(250_000L, c.concepts(id, "AD-1")["ANTICIPO_APLICADO"])
         // Recomputed after a raise: the control (and so the roster) is confirmed again first; the gate then submits.
         c.raise(suspended, "2026-11-20", 450_000)
@@ -1765,6 +1765,7 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         c.cutReadyLoad(run)
         c.approve(run)
         c.close(run)
+        // (HR-2d: unchanged by the pay end rule, since the advance was paid before the suspension was known; TC-PRL-081-15 has it known.)
         // After the advance: a suspension of the 16th to the 30th and a Baja of the 20th. The settlement pays the 1st to the 15th only, the days
         // before the suspension: 400 228 x 15 / 30 = 200 114, with the 12 500 bonus and the 9 666 IGSS, 202 948 available: the advance of 200 114 is
         // netted whole (the file earned 200 114 in the month) and the net is 2 834, not below 0.
@@ -1777,6 +1778,37 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         assertEquals(null, lines["AUSENCIA"])
         assertEquals(200_114, lines["ANTICIPO_APLICADO"])
         assertEquals(2_834, c.hr.get("$runs/$settlement").read<Int>("$.net"))
+    }
+
+    @Test
+    fun `TC-PRL-081-15 a person suspended at the advance's cut-off is advanced on the days before the suspension only`() {
+        val c = Company()
+        val (run, files) = draft(c, "AD-1" to 400_228, "AD-2" to 400_228)
+        // AD-1 is not leaving: a suspension of the 10th to the 30th is in force on the 15th and on the month's end. The cut keeps him (V338:Q7-SUSP)
+        // with the pay end the 9th: he has earned 400 228 x 9 / 30 = 120 068.4, 120 068, to the 15th and to the month's end (not 200 114 and 400 228).
+        c.authorisedSuspension(files.getValue("AD-1"), run, "MOV-2026-900511", "2026-11-10", "2026-11-30", 110_000)
+        c.confirmRunControl(run)
+        // The default half (200 114) is over what he has earned (120 068): the cut is refused until a rule brings it under the ceiling.
+        c.setCut(run).expectError(422, "PRL_ADVANCE_OVER_CEILING")
+        c.setCut(run, rules = rule(files.getValue("AD-1"), "MONTO", ""","amount":100000""")).andExpect(status().isOk)
+        val cut = c.hr.get("$runs/$run")
+        assertEquals(120_068, cut.read<List<Int>>("$.advance.employees[?(@.employeeCode == 'AD-1')].earnedTo15").single())
+        assertEquals(120_068, cut.read<List<Int>>("$.advance.employees[?(@.employeeCode == 'AD-1')].ceiling").single())
+        assertEquals(200_114, cut.read<List<Int>>("$.advance.employees[?(@.employeeCode == 'AD-2')].earnedTo15").single())
+        c.cutReadyLoad(run)
+        c.approve(run)
+        c.close(run)
+        // The settlement pays the same 9 days (the suspension is in force on the 30th), deducts nothing and nets the 100 000; he is not terminated.
+        val settlement = c.prepare(c.month()).andExpect(status().isCreated).read<String>("$.id")
+        val lines = c.concepts(settlement, "AD-1")
+        assertEquals(120_068, lines["SALARIO"])
+        assertEquals(null, lines["AUSENCIA"])
+        assertEquals(100_000, lines["ANTICIPO_APLICADO"])
+        assertTrue(c.hr.get("$runs/$settlement").read<Int>("$.net") > 0)
+        assertEquals(
+            listOf<String?>(null),
+            c.query("SELECT termination_date::text FROM payroll_employee WHERE id = '${files.getValue("AD-1")}'") { it.getString(1) },
+        )
     }
 
     @Test
