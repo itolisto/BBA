@@ -711,6 +711,17 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PAY-071-14 a paid salary advance is outside the run advance book`() {
+        val a = Desk()
+        a.paid(a.employee())
+        val month = YearMonth.from(a.c.today())
+        val ledger = a.hr.get("/api/v1/payroll/advances?month=$month")
+        assertEquals(0, ledger.read<List<Any?>>("$.employees").size)
+        assertEquals(0, ledger.read<List<Any?>>("$.accounts").size)
+        assertEquals(emptyList<Map<String, Any?>>(), a.c.drift())
+    }
+
+    @Test
     fun `TC-PAY-064-02 the void is refused while payroll counts the advance and cancels it afterwards`() {
         val a = Desk()
         val c = a.c
