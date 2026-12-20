@@ -3195,6 +3195,8 @@ class PayrollRunApiTest : AbstractApiTest() {
                 .read<List<String>>("$.lines[?(@.employeeCode == 'G-1')].accountNumberMasked")
                 .single(),
         )
+        // `payroll.pay` alone reads a lot (the treasurer's "Por atender" line opens on it; the seeded TESORERIA holds no `payroll.read`).
+        signedIn(c.tenant, PrlPermissions.PAY).get("/api/v1/payroll/lots/$lot").andExpect(status().isOk)
         // No permission, another company, an unknown id.
         signedIn(c.tenant, PrlPermissions.EMPLOYEE).get("/api/v1/payroll/lots/$lot").expectError(403, "AUTH_FORBIDDEN")
         Company().payer.get("/api/v1/payroll/lots/$lot").expectError(404, "RESOURCE_NOT_FOUND")
@@ -3423,19 +3425,22 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-022-32 the database refuses a run with a paid lot closed, whatever entry it names`() {
+    fun `TC-PRL-022-32 a run closed under the old flow keeps the proof of its entry`() {
         val c = Company()
-        val g = c.guarded()
-        c.payLot(g.run)
-        val other = c.nomEntry(g.run)
-        val closed =
-            c.refusedWith(
-                "UPDATE payroll_run SET status = 'CERRADA', closed_by = approved_by, closed_at = now(), entry_id = '$other', " +
-                    "version = version + 1 WHERE id = '${g.run}'",
-            )!!
-        // The legacy clause "closed with its entry" is unreachable from a lot run: the first clause, a net above 0 or a lot, refuses first.
-        assertTrue(closed.contains("only a run whose net is 0"), closed)
-        assertEquals("APROBADA", c.hr.get("$runs/${g.run}").read<String>("$.status"))
+        val run = c.mixedRun(methods = mapOf("G-2" to "CHEQUE"))
+        c.closedUnderTheOldFlow(run, checkNotNull(c.lotOf(run)))
+        val entry = c.query("SELECT entry_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
+        // The owner voids the run's PL alone (the journal's guards, the entry's own deferred trigger and the run's BEFORE guard off) and keeps
+        // the run CERRADA: the run row's own deferred proof, payroll_run_entry_agrees, refuses it at the commit.
+        val refusal =
+            c.tamperDeferred(
+                listOf("journal_entry" to "journal_entry_payroll_run_tg", "payroll_run" to "payroll_run_guard_tg"),
+                "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'Prueba', reversed_by = '$entry' WHERE id = '$entry'",
+                "UPDATE payroll_run SET version = version WHERE id = '$run'",
+            )
+        assertNotNull(refusal, "a closed run whose PL is voided is refused")
+        assertTrue(refusal!!.contains("its entry must be its own PL"), refusal)
+        assertEquals("CERRADA", c.hr.get("$runs/$run").read<String>("$.status"))
     }
 
     @Test
@@ -3528,6 +3533,125 @@ class PayrollRunApiTest : AbstractApiTest() {
                     "FROM payroll_salary WHERE payroll_employee_id = '${g.g3}' LIMIT 1",
             )!!
         assertTrue(salary.contains("a case salary belongs to the employee's held case answered with the previous salary"), salary)
+    }
+
+    /**
+     * Turns [run], approved with its [lot] still to pay, into a run as the flow before RUN-1 left it: `CERRADA` with its one `PL` on
+     * `PAYROLL_RUN` (the lot's lines, net on the salaries payable), closed by its approver, and no lot. The guards the old flow never met are
+     * off for the fixture only; the deferred proofs of the run and of its entry stay on and run at the commit.
+     */
+    private fun Company.closedUnderTheOldFlow(
+        run: String,
+        lot: String,
+    ) {
+        val switch = { verb: String ->
+            TestTenants.asOwner(tenant) { connection ->
+                connection.createStatement().use { st ->
+                    st.execute("ALTER TABLE payroll_run $verb TRIGGER payroll_run_guard_tg")
+                    st.execute("ALTER TABLE payroll_run $verb TRIGGER payroll_run_contribution_tg")
+                    st.execute("ALTER TABLE payroll_lot $verb TRIGGER USER")
+                    st.execute("ALTER TABLE payroll_lot_line $verb TRIGGER USER")
+                }
+            }
+        }
+        switch("DISABLE")
+        try {
+            TestTenants.asOwner(tenant) { connection -> connection.createStatement().use { oldFlowRows(it, run, lot) } }
+        } finally {
+            switch("ENABLE")
+        }
+    }
+
+    private fun Company.oldFlowRows(
+        st: java.sql.Statement,
+        run: String,
+        lot: String,
+    ) {
+        val entry = UUID.randomUUID()
+        // The entry's number is the one its counter has just given (BR-NUM-001).
+        st.executeUpdate(
+            "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('$tenant', 'PL', 2026, 1) " +
+                "ON CONFLICT (tenant_id, type, year) DO UPDATE SET last_value = number_sequence.last_value + 1",
+        )
+        st.executeUpdate(
+            "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency, " +
+                "total, line_count, reference, created_at, created_by, updated_at, updated_by, document_type, document_id, " +
+                "document_purpose, document_date, posting_seq) " +
+                "SELECT '$entry', r.tenant_id, (SELECT 'PL-2026-' || lpad(n.last_value::text, 6, '0') FROM number_sequence n " +
+                "WHERE n.tenant_id = r.tenant_id AND n.type = 'PL' AND n.year = 2026), 'PL', 'PAYROLL', " +
+                "r.period_end, (SELECT p.id FROM accounting_period p WHERE p.tenant_id = r.tenant_id " +
+                "AND r.period_end BETWEEN p.starts_on AND p.ends_on), 'Planilla', 'POSTED', 'GTQ', " +
+                "(SELECT sum(debit) FROM payroll_lot_entry_lines(r.tenant_id, '$lot', NULL)), " +
+                "(SELECT count(*) FROM payroll_lot_entry_lines(r.tenant_id, '$lot', NULL)), r.number, now(), r.approved_by, now(), " +
+                "r.approved_by, 'PAYROLL_RUN', r.id, 'MAIN', r.period_end, nextval('journal_entry_posting_seq') " +
+                "FROM payroll_run r WHERE r.id = '$run'",
+        )
+        st.executeUpdate(
+            "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, branch_id, cost_center_id, " +
+                "business_line_id, project_id, entry_date, period_id, entry_number, posting_seq) " +
+                "SELECT e.tenant_id, e.id, row_number() OVER (), l.account_id, l.debit, l.credit, l.branch_id, l.cost_centre_id, " +
+                "l.business_line_id, l.project_id, e.entry_date, e.period_id, e.number, e.posting_seq " +
+                "FROM journal_entry e, payroll_lot_entry_lines(e.tenant_id, '$lot', NULL) l WHERE e.id = '$entry'",
+        )
+        st.executeUpdate("DELETE FROM payroll_lot_line WHERE lot_id = '$lot'")
+        st.executeUpdate("DELETE FROM payroll_lot WHERE id = '$lot'")
+        st.executeUpdate(
+            "UPDATE payroll_run SET status = 'CERRADA', closed_by = approved_by, closed_at = now(), entry_id = '$entry', " +
+                "version = version + 1 WHERE id = '$run'",
+        )
+    }
+
+    @Test
+    fun `TC-PRL-029-12 a run closed under the old flow is paid, its payment voided and paid again, no internal error`() {
+        val c = Company()
+        val run = c.mixedRun(methods = mapOf("G-2" to "CHEQUE"))
+        val lot = checkNotNull(c.lotOf(run))
+        val cheques =
+            c
+                .query(
+                    "SELECT payroll_employee_id::text FROM payroll_lot_line WHERE lot_id = '$lot' AND method = 'CHEQUE' AND net > 0 " +
+                        "ORDER BY payroll_employee_id",
+                ) { it.getString(1) }
+                .map { it to "${900000 + (1..99999).random()}" }
+        c.closedUnderTheOldFlow(run, lot)
+        assertEquals("CERRADA", c.hr.get("$runs/$run").read<String>("$.status"))
+        assertEquals(0L, c.query("SELECT count(*) FROM payroll_lot WHERE run_id = '$run'") { it.getLong(1) }.single())
+        // Paid as built: no lot named, one EG of the run's whole net.
+        c
+            .pay(run, c.defaultBank, lot = null, date = "2026-12-31", reference = "TRF-OLD-1", cheques = cheques)
+            .andExpect(status().isCreated)
+        assertEquals("PAGADA", c.hr.get("$runs/$run").read<String>("$.status"))
+        // Voided by another person, no lot in the request: the run goes back to CERRADA, its payment ANULADO, its EG voided.
+        c.act(run, "payment/void", c.payerVoider, """{"reason":"Error de monto"}""").andExpect(status().isOk)
+        assertEquals("CERRADA", c.hr.get("$runs/$run").read<String>("$.status"))
+        assertEquals(
+            listOf("ANULADO"),
+            c.query("SELECT status FROM payroll_payment WHERE run_id = '$run'") { it.getString(1) },
+        )
+        assertEquals(
+            listOf("PL:POSTED", "EG:VOIDED"),
+            c.query(
+                "SELECT type || ':' || status FROM journal_entry WHERE document_id IN ('$run', " +
+                    "(SELECT id FROM payroll_payment WHERE run_id = '$run')) AND origin = 'PAYROLL' ORDER BY type DESC",
+            ) { it.getString(1) },
+        )
+        // A lot request on a run with no lot is refused with a code, never an internal error.
+        c.act(run, "payment/void", c.payerVoider, """{"reason":"Otra vez"}""").expectError(409, "PRL_RUN_STATUS_INVALID")
+        // And it is paid again, as built.
+        c
+            .pay(
+                run,
+                c.defaultBank,
+                lot = null,
+                date = "2026-12-31",
+                reference = "TRF-OLD-2",
+                cheques =
+                    cheques.map {
+                        it.first to
+                            "${it.second}1"
+                    },
+            ).andExpect(status().isCreated)
+        assertEquals("PAGADA", c.hr.get("$runs/$run").read<String>("$.status"))
     }
 
     @Test
@@ -3660,6 +3784,21 @@ class PayrollRunApiTest : AbstractApiTest() {
     private fun Company.tamper(
         entry: String,
         vararg sql: String,
+    ): String? = tamperWith(entry, false, *sql)
+
+    /**
+     * As [tamper], with the statements written under a SAVEPOINT released before the commit (a nested transaction: its rows carry the
+     * subtransaction's xid, not the transaction's).
+     */
+    private fun Company.tamperUnderSavepoint(
+        entry: String,
+        vararg sql: String,
+    ): String? = tamperWith(entry, true, *sql)
+
+    private fun Company.tamperWith(
+        entry: String,
+        savepoint: Boolean,
+        vararg sql: String,
     ): String? {
         val restore = {
             TestTenants.asOwner(tenant) { connection ->
@@ -3677,8 +3816,40 @@ class PayrollRunApiTest : AbstractApiTest() {
                         // transaction the refused proof rolls back: the lot's proof is what is under test.
                         st.execute("ALTER TABLE journal_entry_line DISABLE TRIGGER journal_entry_line_append_only_tg")
                         st.execute("ALTER TABLE journal_entry DISABLE TRIGGER journal_entry_void_only_tg")
+                        val saved = if (savepoint) connection.setSavepoint() else null
                         sql.forEach { st.executeUpdate(it) }
+                        saved?.let { connection.releaseSavepoint(it) }
                         st.executeUpdate("UPDATE journal_entry SET status = status WHERE id = '$entry'")
+                    }
+                }
+            }.exceptionOrNull()?.message
+        } finally {
+            restore()
+        }
+    }
+
+    /** The statements as the owner with the journal's guards off, committed (so every deferred trigger runs); the refusal's message, or null. */
+    private fun Company.tamperDeferred(
+        switchedOff: List<Pair<String, String>>,
+        vararg sql: String,
+    ): String? {
+        val restore = {
+            TestTenants.asOwner(tenant) { connection ->
+                connection.createStatement().use { st ->
+                    st.execute("ALTER TABLE journal_entry_line ENABLE TRIGGER journal_entry_line_append_only_tg")
+                    st.execute("ALTER TABLE journal_entry ENABLE TRIGGER journal_entry_void_only_tg")
+                    switchedOff.forEach { (table, trigger) -> st.execute("ALTER TABLE $table ENABLE TRIGGER $trigger") }
+                }
+            }
+        }
+        return try {
+            runCatching {
+                TestTenants.asOwner(tenant) { connection ->
+                    connection.createStatement().use { st ->
+                        st.execute("ALTER TABLE journal_entry_line DISABLE TRIGGER journal_entry_line_append_only_tg")
+                        st.execute("ALTER TABLE journal_entry DISABLE TRIGGER journal_entry_void_only_tg")
+                        switchedOff.forEach { (table, trigger) -> st.execute("ALTER TABLE $table DISABLE TRIGGER $trigger") }
+                        sql.forEach { st.executeUpdate(it) }
                     }
                 }
             }.exceptionOrNull()?.message
@@ -3880,6 +4051,54 @@ class PayrollRunApiTest : AbstractApiTest() {
             )
         assertNotNull(refusal)
         assertTrue(refusal!!.contains("a paid lot posts its entry on its own document exactly once"), refusal)
+    }
+
+    @Test
+    fun `TC-PRL-026-32 the accounts are proved for lines written under a savepoint too`() {
+        val c = Company()
+        val g = c.guarded()
+        c.payLot(g.run)
+        val nom = c.nomEntry(g.run)
+        val prov = c.provEntry(g.lot)
+        val wrong = c.chart.getValue("112040102")
+        val nomRefusal =
+            c.tamperUnderSavepoint(
+                nom,
+                "UPDATE journal_entry_line SET account_id = '$wrong' WHERE id = ${firstLine(nom, "debit")}",
+            )
+        assertNotNull(nomRefusal, "a NOM line on a wrong account, written under a savepoint, is refused")
+        assertTrue(nomRefusal!!.contains("the lot's NOM"), nomRefusal)
+        val provRefusal =
+            c.tamperUnderSavepoint(prov, "UPDATE journal_entry_line SET account_id = '$wrong' WHERE id = ${firstLine(prov, "credit")}")
+        assertNotNull(provRefusal, "a PROV line on a wrong account, written under a savepoint, is refused")
+        assertTrue(provRefusal!!.contains("its entry must be a PL referencing the lot"), provRefusal)
+    }
+
+    @Test
+    fun `TC-PRL-026-33 the database refuses a lot marked paid at the commit with no entry at all`() {
+        val c = Company()
+        val g = c.guarded()
+        c.payLot(g.run)
+        val nom = c.nomEntry(g.run)
+        val prov = c.provEntry(g.lot)
+        // The owner role voids an entry (the journal's guards, its own deferred trigger and the row's BEFORE guard off) and keeps the lot PAGADO with its
+        // payment row: the deferred triggers of the lot row and of the payment row carry the proof alone.
+        val lotRefusal =
+            c.tamperDeferred(
+                listOf("journal_entry" to "journal_entry_payroll_lot_tg", "payroll_lot" to "payroll_lot_guard_tg"),
+                "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'Prueba', reversed_by = '$nom' WHERE id = '$prov'",
+                "UPDATE payroll_lot SET version = version WHERE id = '${g.lot}'",
+            )
+        assertNotNull(lotRefusal, "the lot row's own trigger refuses a paid lot with no live PROV")
+        assertTrue(lotRefusal!!.contains("a paid lot posts its entry on its own document exactly once"), lotRefusal)
+        val paymentRefusal =
+            c.tamperDeferred(
+                listOf("journal_entry" to "journal_entry_payroll_payment_tg", "payroll_payment" to "payroll_payment_guard_tg"),
+                "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'Prueba', reversed_by = '$prov' WHERE id = '$nom'",
+                "UPDATE payroll_payment SET updated_at = updated_at WHERE entry_id = '$nom'",
+            )
+        assertNotNull(paymentRefusal, "the payment row's own trigger refuses a live payment whose NOM is not posted")
+        assertTrue(paymentRefusal!!.contains("its entry must be the lot's NOM"), paymentRefusal)
     }
 
     @Test

@@ -548,19 +548,33 @@ AS $$
 $$;
 GRANT EXECUTE ON FUNCTION payroll_lot_entry_lines(uuid, uuid, boolean) TO bba_app;
 
+-- payroll_xid_is_ours: whether a row's xmin belongs to the transaction in progress or to one of its subtransactions. A row written under a SAVEPOINT
+-- carries the subtransaction's xid, which is never pg_current_xact_id(); but an xid still in progress that this session can see is its own (a row of
+-- another session's open transaction is invisible), and pg_xact_status answers 'in progress' for the current transaction's subtransactions, released or
+-- not. The 32-bit xmin is widened to the 64-bit xid nearest the current one (a subtransaction's xid is above it, a row of the epoch before is below).
+CREATE FUNCTION payroll_xid_is_ours(p_xmin xid) RETURNS boolean
+LANGUAGE sql VOLATILE
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+  SELECT coalesce(pg_xact_status((c.cur + CASE WHEN d.v >= 2147483648 THEN d.v - 4294967296 ELSE d.v END)::text::xid8) = 'in progress', false)
+    FROM (SELECT pg_current_xact_id()::text::bigint AS cur) c,
+         LATERAL (SELECT ((p_xmin::text::bigint - c.cur % 4294967296) + 4294967296) % 4294967296 AS v) d
+$$;
+GRANT EXECUTE ON FUNCTION payroll_xid_is_ours(xid) TO bba_app;
+
 -- payroll_lot_entry_matches: whether the lines of entry p_entry are exactly what payroll_lot_entry_lines answers for the lot (without the net on
 -- SALARIES_PAYABLE when p_provisions is false: the bank's credits, of p_bank and the amounts p_bank_amounts, stand in its place), account,
--- side, amount and every dimension, as a multiset in both directions. The accounts are compared while the entry's lines were written in this
--- transaction (the posting itself); afterwards (a void, a later proof) the company may have named another account for a role and the lines,
+-- side, amount and every dimension, as a multiset in both directions. The accounts are compared while the entry's lines were written by this
+-- transaction or one of its subtransactions (the posting itself, under a SAVEPOINT too: payroll_xid_is_ours); afterwards (a void, a later proof) the company may have named another account for a role and the lines,
 -- which are never updated, keep the one they were posted with, so only side, amount and dimensions are compared.
 CREATE FUNCTION payroll_lot_entry_matches(p_tenant uuid, p_entry uuid, p_lot uuid, p_provisions boolean, p_bank uuid, p_bank_amounts bigint[])
 RETURNS boolean
-LANGUAGE sql STABLE
+LANGUAGE sql VOLATILE
 SET search_path = pg_catalog, public, pg_temp
 AS $$
   WITH fresh AS (
     SELECT EXISTS (SELECT 1 FROM public.journal_entry_line j
-                    WHERE j.tenant_id = p_tenant AND j.entry_id = p_entry AND j.xmin = pg_current_xact_id()::xid) AS yes),
+                    WHERE j.tenant_id = p_tenant AND j.entry_id = p_entry AND public.payroll_xid_is_ours(j.xmin)) AS yes),
   want AS (
     SELECT CASE WHEN (SELECT yes FROM fresh) THEN e.account_id END AS account_id, e.debit, e.credit, e.branch_id, e.cost_centre_id,
            e.business_line_id, e.project_id
@@ -1825,7 +1839,7 @@ DECLARE
   q record;
 BEGIN
   SELECT run_id, status, amount, number, xmin INTO t FROM public.payroll_lot WHERE tenant_id = NEW.tenant_id AND id = NEW.lot_id FOR SHARE;
-  IF NOT FOUND OR NOT (t.status = 'POR_PAGAR' OR (t.status = 'PAGADO' AND t.amount = 0 AND t.xmin = pg_current_xact_id()::xid)) THEN
+  IF NOT FOUND OR NOT (t.status = 'POR_PAGAR' OR (t.status = 'PAGADO' AND t.amount = 0 AND public.payroll_xid_is_ours(t.xmin))) THEN
     RAISE EXCEPTION 'payroll_lot_line: written with a lot to pay (BR-PRL-051)' USING ERRCODE = 'check_violation';
   END IF;
   IF EXISTS (SELECT 1 FROM public.payroll_lot_line x JOIN public.payroll_lot o ON o.tenant_id = x.tenant_id AND o.id = x.lot_id

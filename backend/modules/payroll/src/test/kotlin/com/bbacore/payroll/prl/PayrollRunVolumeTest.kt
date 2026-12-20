@@ -190,8 +190,8 @@ class PayrollRunVolumeTest : AbstractApiTest() {
             payer
                 .post(
                     "/api/v1/payroll/runs/$run/payment",
-                    """{"bankAccountId":"$bank","date":"2026-12-01","lotId":"$lot","transferReference":"TRF-${run.take(
-                        8,
+                    """{"bankAccountId":"$bank","date":"2026-12-01","lotId":"$lot","transferReference":"TRF-${run.takeLast(
+                        12,
                     )}","cheques":[]}""",
                     mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
                 ).andExpect(status().isCreated)

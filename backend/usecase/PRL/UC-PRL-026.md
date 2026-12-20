@@ -148,5 +148,7 @@
 | TC-PRL-026-28 | NOM and PROV exactly once | A lot paid | Count the live entries; pay the paid lot again; the owner role writes a second live payment | One live NOM and one live PROV; `409`; refused by `payroll_payment_lot_live_uq` | Nothing more posted | api |
 | TC-PRL-026-29 | A PROV voided alone | A lot paid | The owner role voids the PROV only | Refused: a paid lot posts its entry on its own document exactly once | `payroll_lot_entry_agrees` | api |
 | TC-PRL-026-31 | A PROV with no reference | A lot paid | The owner role clears the PROV's `reference` | Refused: its entry must be a PL referencing the lot | `payroll_lot_entry_agrees` (the header proof fails closed on a NULL) | api |
+| TC-PRL-026-32 | Lines written under a savepoint | A lot paid | The owner role changes the account of a NOM debit line and of a PROV credit line inside a `SAVEPOINT` released before the commit | Refused both: the accounts are compared while the lines belong to the transaction in progress or its subtransactions | `payroll_xid_is_ours` | api |
+| TC-PRL-026-33 | A paid lot with no live entry, from the lot's or the payment's own row | A lot paid | The owner role voids the PROV (then the NOM) with the journal's own trigger and the row's BEFORE guard off, and touches the lot's (then the payment's) row | Refused at the commit by the lot row's trigger and by the payment row's trigger, not only by the journal's | `payroll_lot_check_tg`, `payroll_payment_check_tg` | api |
 
 ---

@@ -76,5 +76,6 @@
 | TC-PRL-029-09 | The recorder, reconciled | The payment's recorder; a payment matched in a closed reconciliation | Void each | `422`, `409` | `JRN_VOID_BY_AUTHOR`; `TRE_ENTRY_RECONCILED`; nothing changed | api |
 | TC-PRL-029-10 | On screen | Gerencia opens a paid lot | "Anular pago" | The lot reads "Por pagar" and the run "Autorizada" | | e2e |
 | TC-PRL-029-11 | The void leaves no live entry | A lot paid | Void its payment; pay it again | `200`; `201` | NOM and PROV `VOIDED`, no `POSTED` entry of the lot; the lot `POR_PAGAR`; then one live NOM and one live PROV | api |
+| TC-PRL-029-12 | A run closed under the old flow | A run `CERRADA` with its one PL and no lot (the flow before RUN-1), paid by transfer and cheque | Void its payment with no `lotId`; ask again; pay it again | `200` and the run `CERRADA` with its EG voided; `409` `PRL_RUN_STATUS_INVALID`; `201` | Never an internal error; the legacy path of `PayrollPaymentService` stands | api |
 
 ---

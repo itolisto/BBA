@@ -55,7 +55,7 @@
 |---|---|---|---|---|---|---|
 | TC-PRL-074-01 | A lot with its lines | A run approved with two transfer employees and one cheque employee; the lot unpaid; then paid | Read the lot | `200` | The number `LOT-2026-12-Q1`; three lines with their method and bank snapshot; the account numbers masked to four digits; `bankAccount` null until paid, then set; the payment and both entries' numbers once paid | api |
 | TC-PRL-074-02 | The snapshot is not re-read | An employee's bank details changed after the submission | Read the lot | `200` | The line still shows the snapshot's bank and account | api |
-| TC-PRL-074-03 | No permission, another company, unknown id | A session with neither `payroll.pay` nor `payroll.read`; a lot of company B; an unknown id | Read each | `403`, `404`, `404` | `AUTH_FORBIDDEN` with `params.permission`; `RESOURCE_NOT_FOUND` | api |
+| TC-PRL-074-03 | No permission, another company, unknown id | A session with neither `payroll.pay` nor `payroll.read`; a lot of company B; an unknown id | Read each | `403`, `404`, `404` | `AUTH_FORBIDDEN` with `params.permission`; `RESOURCE_NOT_FOUND`; a session with `payroll.pay` alone reads the lot (`200`: the treasurer's "Por atender" line opens on it, TC-REP-004-23) | api |
 | TC-PRL-074-04 | On screen | Treasury opens a lot | Opens the lot | The lines with their method and masked account; the status | | e2e |
 
 ---
