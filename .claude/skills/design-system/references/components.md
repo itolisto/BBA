@@ -385,6 +385,11 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Association savings record | `ANULADO` (its number stays, UC-ASO-025) | neutral | Anulado (UC-ASO-022, UC-ASO-026) |
 | Association savings record | `flagged` (a payroll record that differs from what the instruction expects), beside its status, with its reason in words | warning | Con diferencia (UC-ASO-020, UC-ASO-026) |
 | Savings yield simulation | `rateSource` `AGREEMENT` / `SCENARIO` (a rate typed for the simulation) | success / warning | Acuerdo / Escenario (UC-ASO-023) |
+| Association loan request (T-ASOC S4 stage 4, `LOAN_STATUS_TONE`) | `COTIZACION` / `DESCARTADO` | neutral | Cotización / Descartado (UC-ASO-042, UC-ASO-043) |
+| Association loan request | `EN_APROBACION` / `EN_LIBERACION` (waiting for a decision or for signatures) | warning | En aprobación / En liberación |
+| Association loan request | `APROBADO` | info | Aprobado |
+| Association loan request | `AUTORIZADO` / `VIGENTE` | success | Autorizado / Vigente |
+| Association loan request | `RECHAZADO` | danger | Rechazado |
 | Job | running | info | En proceso |
 | Job | failed | danger | Falló |
 | Selection | selected | accent | — (the row's own text) |

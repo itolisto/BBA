@@ -64,7 +64,17 @@ export const USERS = {
   asoManager: 'gerencia3@example.test',
   asoBoard: 'junta3@example.test',
   asoAccountant: 'contador3@example.test',
-  asoAdmin: 'admin3@example.test'
+  asoAdmin: 'admin3@example.test',
+  /**
+   * The rest of a credit's people (db/seeds/README.md, "Demo users"): the analyst (`ASO_OPERACIONES` like the operator, another
+   * person: whoever wrote the quote never analyses it), the Board's three seats that sign a release (Presidencia, Vicepresidencia,
+   * Tesorería de la Junta) and the association's treasurer, who records disbursements.
+   */
+  asoAnalyst: 'analista3@example.test',
+  asoPresidency: 'presidencia3@example.test',
+  asoVicePresidency: 'vicepresidencia3@example.test',
+  asoBoardTreasury: 'tesoreriajd3@example.test',
+  asoTreasury: 'tesoreria3@example.test'
 } as const;
 
 export const password = (): string => process.env['BBA_DEMO_PASSWORD'] ?? '';

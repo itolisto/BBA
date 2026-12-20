@@ -137,5 +137,6 @@
 | TC-ASO-041-05 | Version | A quote | A stale `If-Match`; no `If-Match`; the same patch twice with the first answer's `ETag` | `412`; `428`; `200` then `412` | `VERSION_CONFLICT` with `params.current`; `VERSION_REQUIRED`; the second patch with the old version is stale | api |
 | TC-ASO-041-06 | Permission, gate, tenant | A reader; a company without settings; another company's loan | `PATCH` as each | `403`; `409`; `404` | `AUTH_FORBIDDEN` with `params.permission` `association_loan.create`; `ASO_NOT_ENABLED`; `RESOURCE_NOT_FOUND` | api |
 | TC-ASO-041-07 | The audit event carries no free text | A quote whose purpose and note change | Read the audit event and the log row | Rows | The names of the changed fields and the folio; not the values of the purpose nor the note | api |
+| TC-ASO-041-08 | Change the terms and discard on screen | A quote of the operator | "Modificar condiciones" with a new amount; a term of 61; a change by another person in between; "Descartar" | Screen | The amount and plan change with the folio kept and an `association_loan.update` event; the refusal shows in the dialog; the stale save reloads with a notice; the discarded quote is read-only (`aso.loans.spec.ts`) | e2e |
 
 ---

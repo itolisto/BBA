@@ -73,5 +73,6 @@ none.
 | TC-ASO-057-02 | `format` is strict | A loan | No `format`; `pdf`; `csv`; `XLSX`; `xlsx&xlsx`; `xlsx&x=1` | `400` each | `QUERY_PARAM_INVALID` with `params.param`; nothing audited | api |
 | TC-ASO-057-03 | The export is audited and carries no free text in the event | A loan with a purpose | Read `audit_event` and the log row | Rows | `association_loan.export` with the folio, the source and the number of instalments; no purpose, no member name | api |
 | TC-ASO-057-04 | Permission, gate and tenant | A user without `association_loan.read`; a company without settings; another company's loan | `GET` as each | `403`; `409`; `404` | `AUTH_FORBIDDEN` with `params.permission` `association_loan.read`; `ASO_NOT_ENABLED`; `RESOURCE_NOT_FOUND` | api |
+| TC-ASO-057-05 | Download the plan on the loan | A quote | "Descargar plan (XLSX)" | Screen | A `.xlsx` named with the folio whose numbers are the plan's (`aso.loans.spec.ts`) | e2e |
 
 ---
