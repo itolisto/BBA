@@ -3,9 +3,9 @@
 -- fortnight's movements; a Baja and its file move together), BR-PRL-022 (a guard's post is accepted for a registered hire, UC-PRL-008).
 -- Source: docs/decisions/lists/v338/T-PRL-HR.md, HR-1 "Entities" and "Design"; RECONCILE.md contract 1. Stamp from HR-1's range (RECONCILE
 -- section 4), past main's latest at the final rebase.
--- Starting texts, each restated WHOLE from its newest live text: `payroll_employee_guard` is V20261219050200's (the only change: ACTIVO ->
+-- Starting texts, each restated WHOLE from its newest live text: `payroll_employee_guard` is V20261219060300's (the only change: ACTIVO ->
 -- BAJA needs an AUTORIZADA Baja movement of the file whose date is the termination date), `payroll_personnel_movement_agree` is
--- V20261219050200's (the only change: an authorised Baja's file is BAJA by the end of the transaction, as an authorised Alta's is
+-- V20261219060300's (the only change: an authorised Baja's file is BAJA by the end of the transaction, as an authorised Alta's is
 -- active), `payroll_post_assignment_guard` is V20261211170400's, its only definition (the only change: a file `ALTA_REGISTRADA` takes a
 -- post, as an operation and not pay: UC-PRL-008, the list's "Design"). No table, column, index, grant or data changes.
 

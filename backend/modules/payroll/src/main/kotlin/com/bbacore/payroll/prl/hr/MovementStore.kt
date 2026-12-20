@@ -20,7 +20,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** One `payroll_personnel_movement` row (`V20261219050200__prl_personnel_movements`). */
+/** One `payroll_personnel_movement` row (`V20261219060300__prl_personnel_movements`). */
 internal class MovementRow(
     val id: UUID,
     val number: String,

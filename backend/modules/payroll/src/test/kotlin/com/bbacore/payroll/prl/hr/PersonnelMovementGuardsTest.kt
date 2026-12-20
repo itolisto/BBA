@@ -17,7 +17,7 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * `V20261219050200__prl_personnel_movements` (V338 HR-1, BR-PRL-071 to BR-PRL-074, BR-PRL-078): what the database keeps whoever writes,
+ * `V20261219060300__prl_personnel_movements` (V338 HR-1, BR-PRL-071 to BR-PRL-074, BR-PRL-078): what the database keeps whoever writes,
  * the owner role included: the movement's moves, the file's new statuses, the opening salary and the Alta's bonus. A company with one
  * registered Alta, written through the real endpoint; every statement is tried as the owner and must be refused (or, where it is the
  * legal move, pass).
@@ -160,6 +160,18 @@ class PersonnelMovementGuardsTest : AbstractApiTest() {
         assertNull(c.refusal(clone("EM-900001", "'777'")), "a withdrawn Alta's file no longer holds the employee")
         c.owner(clone("EM-900001", "'777'"))
         assertNotNull(c.refusal(clone("EM-900002", "'777'")), "the IGSS number and the employee are held by the new file")
+    }
+
+    @Test
+    fun `a draft's typed values are bounded in size`() {
+        val c = Company()
+
+        fun draft(size: Int) =
+            "INSERT INTO payroll_personnel_movement (id, tenant_id, number, kind, status, draft_data, recorded_by, created_by) " +
+                "VALUES (gen_random_uuid(), '${c.tenant}', 'MOV-2026-000998', 'ALTA', 'BORRADOR', " +
+                "jsonb_build_object('note', repeat('x', $size)), gen_random_uuid(), gen_random_uuid())"
+        assertNull(c.refusal(draft(1_000)))
+        assertTrue(c.refusal(draft(70_000))!!.contains("payroll_movement_draft_size_ck"))
     }
 
     @Test

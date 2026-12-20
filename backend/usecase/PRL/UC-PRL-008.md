@@ -15,7 +15,7 @@
 
 **Rules:** BR-PRL-022
 
-**Implementation Status (V338 HR-1 stage 3):** Revised 2026-12-19: a post is also taken for an `ALTA_REGISTRADA` file (a hired guard's post may start on its first day, before the run authorises the Alta); a file `BAJA` or `ALTA_RETIRADA` refuses it (`PRL_EMPLOYEE_NOT_ACTIVE`). Withdrawing an Alta (UC-PRL-105, a held case) ends the file's open post on its own start date. The database guard `payroll_post_assignment_guard` accepts `ACTIVO` and `ALTA_REGISTRADA` (migration `V20261219050400`). TC-PRL-008-05 in `PayrollRunApiTest`.
+**Implementation Status (V338 HR-1 stage 3):** Revised 2026-12-19: a post is also taken for an `ALTA_REGISTRADA` file (a hired guard's post may start on its first day, before the run authorises the Alta); a file `BAJA` or `ALTA_RETIRADA` refuses it (`PRL_EMPLOYEE_NOT_ACTIVE`). Withdrawing an Alta (UC-PRL-105, a held case) ends the file's open post on its own start date. The database guard `payroll_post_assignment_guard` accepts `ACTIVO` and `ALTA_REGISTRADA` (migration `V20261219060500`). TC-PRL-008-05 in `PayrollRunApiTest`.
 
 **Prototype:** "Cliente base" and "Turno" of `BT_EMPLOYEES` (hard-coded).
 

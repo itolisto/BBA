@@ -7,6 +7,6 @@
 --
 -- Nothing else is missing: `payroll_staff_document_guard` already refuses an INSERT of kind SUSPENSION (HR-3), so the database refuses
 -- it as the application does, and the rows that already hold that kind stay valid, readable and decidable; the movement table
--- (`V20261219050200`) already has the suspension's columns, checks, proof columns, guard arm and INSERT/UPDATE grants.
+-- (`V20261219060300`) already has the suspension's columns, checks, proof columns, guard arm and INSERT/UPDATE grants.
 
 GRANT INSERT (salary_adjustment) ON payroll_staff_document TO bba_app;

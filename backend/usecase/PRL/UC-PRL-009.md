@@ -12,7 +12,7 @@
 
 #### Implementation Status
 
-Retired 2026-12-19 (V338 HR-1 stage 3): the endpoint, `TerminationRequest` and `LabourFileService.terminate` are removed; the web page of a file has no "Dar de baja" button; `backend/openapi.json` is regenerated. The write of a `BAJA` file and its audit event moved into `LabourFileService.endByBaja`, called only by the authorisation (`prl.hr.MovementAuthorisation`). The database no longer lets an `ACTIVO` file become `BAJA` without an authorised Baja of the file on that date (migration `V20261219050400__prl_baja_by_movement.sql`; `payroll_employee_guard`). The tests moved as follows.
+Retired 2026-12-19 (V338 HR-1 stage 3): the endpoint, `TerminationRequest` and `LabourFileService.terminate` are removed; the web page of a file has no "Dar de baja" button; `backend/openapi.json` is regenerated. The write of a `BAJA` file and its audit event moved into `LabourFileService.endByBaja`, called only by the authorisation (`prl.hr.MovementAuthorisation`). The database no longer lets an `ACTIVO` file become `BAJA` without an authorised Baja of the file on that date (migration `V20261219060500__prl_baja_by_movement.sql`; `payroll_employee_guard`). The tests moved as follows.
 
 | Removed | Now covered by |
 |---|---|

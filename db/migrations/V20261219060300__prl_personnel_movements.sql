@@ -50,7 +50,7 @@
 -- stop the whole migration. The migration therefore never fails on it and never rewrites a file: while no two covered files share an IGSS
 -- number the index covers every file not ALTA_RETIRADA; if two do, it covers only the files created from this migration's instant on, and the
 -- application's check (BR-PRL-072, every file) keeps refusing a new Alta or a change to a number an older file holds. The files that
--- share a number are listed in a NOTICE for the company to correct through an IDENTIDAD file change (HR-3).
+-- share a number are counted in a NOTICE (the company finds them) for the company to correct through an IDENTIDAD file change (HR-3).
 --
 -- The salary (`payroll_salary`). The guard takes the INGRESO row of an ALTA_REGISTRADA file (the Alta writes it) and lets that row's
 -- `valid_from` and `monthly_salary` change while the file is ALTA_REGISTRADA (the correction of a registered Alta), nothing else.
@@ -156,6 +156,8 @@ CREATE TABLE payroll_personnel_movement (
   CONSTRAINT payroll_movement_employee_fk FOREIGN KEY (tenant_id, payroll_employee_id) REFERENCES payroll_employee (tenant_id, id),
   CONSTRAINT payroll_movement_run_fk FOREIGN KEY (tenant_id, run_id) REFERENCES payroll_run (tenant_id, id),
   -- A draft holds its typed values and nothing registered; a registered movement holds no draft.
+  -- A draft holds a form's typed values: a bound on its size (the application bounds each field).
+  CONSTRAINT payroll_movement_draft_size_ck CHECK (draft_data IS NULL OR pg_column_size(draft_data) <= 65536),
   CONSTRAINT payroll_movement_draft_ck CHECK (
     (status IN ('BORRADOR', 'DESCARTADA')) = (draft_data IS NOT NULL) AND (draft_data IS NULL OR jsonb_typeof(draft_data) = 'object')),
   CONSTRAINT payroll_movement_draft_shape_ck CHECK (status NOT IN ('BORRADOR', 'DESCARTADA') OR (
@@ -198,7 +200,7 @@ DECLARE
   f        record;
   p        record;
   r        record;
-  frozen   text[] := ARRAY['updated_at', 'updated_by', 'version'];
+  movable   text[] := ARRAY['updated_at', 'updated_by', 'version'];
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF NEW.version <> 1 OR NEW.revision <> 1 OR NEW.status NOT IN ('BORRADOR', 'REGISTRADA') THEN
@@ -213,11 +215,11 @@ BEGIN
       RAISE EXCEPTION 'payroll_personnel_movement %: a % movement never changes (BR-PRL-071)', OLD.number, OLD.status USING ERRCODE = 'check_violation';
     END IF;
     IF OLD.status = 'BORRADOR' AND NEW.status = 'BORRADOR' THEN
-      frozen := frozen || ARRAY['draft_data'];
+      movable := movable || ARRAY['draft_data'];
     ELSIF OLD.status = 'BORRADOR' AND NEW.status = 'DESCARTADA' THEN
-      frozen := frozen || ARRAY['status'];
+      movable := movable || ARRAY['status'];
     ELSIF OLD.status = 'BORRADOR' AND NEW.status = 'REGISTRADA' THEN
-      frozen := frozen || ARRAY['status', 'draft_data', 'payroll_employee_id', 'period_id', 'frequency', 'effective_from', 'effective_to',
+      movable := movable || ARRAY['status', 'draft_data', 'payroll_employee_id', 'period_id', 'frequency', 'effective_from', 'effective_to',
         'reference', 'reason', 'employer_igss_number', 'salary_adjustment', 'proof_key', 'proof_name', 'proof_mime', 'proof_size'];
       IF OLD.payroll_employee_id IS NOT NULL AND NEW.payroll_employee_id IS DISTINCT FROM OLD.payroll_employee_id THEN
         RAISE EXCEPTION 'payroll_personnel_movement %: the draft''s employee does not change', OLD.number USING ERRCODE = 'check_violation';
@@ -226,7 +228,7 @@ BEGIN
         RAISE EXCEPTION 'payroll_personnel_movement %: a draft''s completion keeps its revision', OLD.number USING ERRCODE = 'check_violation';
       END IF;
     ELSIF OLD.status = 'REGISTRADA' AND NEW.status = 'REGISTRADA' THEN
-      frozen := frozen || ARRAY['revision', 'period_id', 'frequency', 'effective_from', 'effective_to', 'reference', 'reason',
+      movable := movable || ARRAY['revision', 'period_id', 'frequency', 'effective_from', 'effective_to', 'reference', 'reason',
         'employer_igss_number', 'salary_adjustment', 'proof_key', 'proof_name', 'proof_mime', 'proof_size'];
       IF NEW.revision <> OLD.revision + 1 THEN
         RAISE EXCEPTION 'payroll_personnel_movement %: a correction is the next revision (BR-PRL-078)', OLD.number USING ERRCODE = 'check_violation';
@@ -237,7 +239,7 @@ BEGIN
           USING ERRCODE = 'check_violation';
       END IF;
     ELSIF OLD.status = 'REGISTRADA' AND NEW.status = 'AUTORIZADA' THEN
-      frozen := frozen || ARRAY['status', 'run_id', 'authorised_by', 'authorised_at'];
+      movable := movable || ARRAY['status', 'run_id', 'authorised_by', 'authorised_at'];
       SELECT run.period_id, run.frequency, run.kind, a.status AS round_status, a.subject_type INTO r
         FROM public.payroll_run run
         LEFT JOIN public.approval_round a ON a.tenant_id = run.tenant_id AND a.id = run.round_id
@@ -248,12 +250,12 @@ BEGIN
           USING ERRCODE = 'check_violation';
       END IF;
     ELSIF OLD.status = 'REGISTRADA' AND NEW.status = 'RETIRADA' THEN
-      frozen := frozen || ARRAY['status', 'withdrawn_by', 'withdrawn_at', 'withdraw_reason'];
+      movable := movable || ARRAY['status', 'withdrawn_by', 'withdrawn_at', 'withdraw_reason'];
     ELSE
       RAISE EXCEPTION 'payroll_personnel_movement %: a % movement does not become %', OLD.number, OLD.status, NEW.status
         USING ERRCODE = 'check_violation';
     END IF;
-    IF (to_jsonb(NEW) - frozen) IS DISTINCT FROM (to_jsonb(OLD) - frozen) THEN
+    IF (to_jsonb(NEW) - movable) IS DISTINCT FROM (to_jsonb(OLD) - movable) THEN
       RAISE EXCEPTION 'payroll_personnel_movement %: only the columns of this move change (BR-PRL-071)', OLD.number USING ERRCODE = 'check_violation';
     END IF;
   END IF;

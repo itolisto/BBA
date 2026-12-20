@@ -11,7 +11,7 @@ import java.sql.SQLException
 import java.util.UUID
 
 /**
- * HR-1 stage 1: `V20261219050200__prl_personnel_movements` creates the unique index on a file's IGSS number without ever failing on a
+ * HR-1 stage 1: `V20261219060300__prl_personnel_movements` creates the unique index on a file's IGSS number without ever failing on a
  * database that already holds a number twice (the screen did not check it before). On a scratch database migrated to the version before.
  */
 class PersonnelMovementsMigrationTest {
@@ -140,7 +140,7 @@ class PersonnelMovementsMigrationTest {
     }
 
     private companion object {
-        /** The migration before this one: HR-5's settlement draft. */
-        const val BEFORE = "20261219050100"
+        /** The migration before this one: the association's release (T-ASOC S4). */
+        const val BEFORE = "20261219060100"
     }
 }

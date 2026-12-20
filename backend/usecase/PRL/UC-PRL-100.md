@@ -33,7 +33,7 @@ The body (BR-PRL-072):
 
 **Postconditions (Success):** A `payroll_personnel_movement` `ALTA`, `REGISTRADA` (or `BORRADOR`), revision 1, `version` 1, with its `MOV` number; for a registered Alta also the partner (new, or reused and updated), the file `ALTA_REGISTRADA` with its code, the `INGRESO` salary row and the `BONO_EXTRA` concept. Audit events in the same transaction: `payroll_movement.create` (with the fields, the bank account number masked), `payroll_employee.create` for the file and the partner's own `employee.create` (or `employee.update`) event; a draft writes `payroll_movement.create` only, flagged as a draft.
 
-**Entities:** `payroll_personnel_movement` (new, `V20261219050200__prl_personnel_movements`; see `UseCase-PRL.md`, "Entities"), `payroll_employee` (the new status `ALTA_REGISTRADA`; `payroll_employee_employee_uq` partial; `payroll_employee_igss_uq`), `payroll_salary` (its guard accepts the `INGRESO` row of an `ALTA_REGISTRADA` file), `payroll_pay_concept` (`movement_id`, `change_id` nullable), the partners' `employee`.
+**Entities:** `payroll_personnel_movement` (new, `V20261219060300__prl_personnel_movements`; see `UseCase-PRL.md`, "Entities"), `payroll_employee` (the new status `ALTA_REGISTRADA`; `payroll_employee_employee_uq` partial; `payroll_employee_igss_uq`), `payroll_salary` (its guard accepts the `INGRESO` row of an `ALTA_REGISTRADA` file), `payroll_pay_concept` (`movement_id`, `change_id` nullable), the partners' `employee`.
 
 **Lock order:** the period `FOR SHARE`; the transaction advisory lock `payroll.employee-code:<tenant>`; the partner (`Employees.findByCui` `FOR NO KEY UPDATE`, or the insert); the file insert; the salary and concept inserts; the movement (`backend/CLAUDE.md`, "Lock orders").
 
