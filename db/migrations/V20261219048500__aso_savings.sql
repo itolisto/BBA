@@ -38,7 +38,7 @@ CREATE TABLE association_saving (
   voided_at      timestamptz,
   void_reason    text        CONSTRAINT association_saving_void_reason_ck CHECK (btrim(void_reason) = void_reason AND char_length(void_reason) BETWEEN 1 AND 300),
   created_at     timestamptz NOT NULL DEFAULT now(),
-  created_by     uuid,
+  created_by     uuid        NOT NULL,
   updated_at     timestamptz NOT NULL DEFAULT now(),
   updated_by     uuid,
   version        bigint      NOT NULL DEFAULT 1,
@@ -122,7 +122,7 @@ BEGIN
       RAISE EXCEPTION 'association_saving %: the voider is the person who updates', OLD.saving_number USING ERRCODE = 'check_violation';
     END IF;
     -- BR-APR-007: whoever recorded it does not void it (the application refuses it first, JRN_VOID_BY_AUTHOR).
-    IF OLD.created_by IS NOT NULL AND NEW.voided_by = OLD.created_by THEN
+    IF NEW.voided_by = OLD.created_by THEN
       RAISE EXCEPTION 'association_saving %: a record is voided by another person than whoever recorded it', OLD.saving_number
         USING ERRCODE = 'check_violation';
     END IF;

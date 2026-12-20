@@ -575,7 +575,6 @@ internal class AssociationSavingService(
                 "ordinary" to ordinary,
                 "extraordinary" to extraordinary,
                 "employer" to employer,
-                "salary" to salary,
                 "flagged" to flagged,
             ),
             flag = flagged,

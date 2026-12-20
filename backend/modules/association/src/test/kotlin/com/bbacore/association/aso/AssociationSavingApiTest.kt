@@ -41,6 +41,9 @@ class AssociationSavingApiTest : AbstractApiTest() {
         val reader = signedIn(tenant, READ)
         private var employer = 1
 
+        /** Who recorded the owner-role rows of `raw`: `created_by` is mandatory. */
+        val operatorId: String by lazy { userId(operator) }
+
         init {
             TestTenants.asOwner(tenant) { c ->
                 c.prepareStatement("INSERT INTO association_settings (tenant_id) VALUES (?)").use {
@@ -140,13 +143,14 @@ class AssociationSavingApiTest : AbstractApiTest() {
             flagged: Boolean = false,
             reason: String? = null,
             number: String = "AH-900001",
+            createdBy: String? = operatorId,
         ) = "INSERT INTO association_saving (tenant_id, saving_number, member_id, kind, channel, saving_date, month, " +
             "reference, ordinary, " +
-            "extraordinary, employer, salary, flagged, reason) VALUES ('$tenant', '$number', '$member', '$kind', " +
+            "extraordinary, employer, salary, flagged, reason, created_by) VALUES ('$tenant', '$number', '$member', '$kind', " +
             "${channel?.let { "'$it'" } ?: "NULL"}, '$date', '${date.take(
                 7,
             )}', 'Ref', $ordinary, $extraordinary, $employer, $salary, " +
-            "$flagged, ${reason?.let { "'$it'" } ?: "NULL"})"
+            "$flagged, ${reason?.let { "'$it'" } ?: "NULL"}, ${createdBy?.let { "'$it'" } ?: "NULL"})"
 
         fun agree(
             bps: Int,
@@ -194,6 +198,10 @@ class AssociationSavingApiTest : AbstractApiTest() {
         assertEquals(1_000_000, answer.read<Int>("$.salary"))
         assertEquals(1, auditEvents(org.tenant, "association_saving.create").size)
         assertEquals(1, org.query("SELECT 1 FROM association_log WHERE event = 'association_saving.create' AND flag = false").size)
+        // The salary is on the record and in its answers (association_member.read, which also reads the instruction's base salary);
+        // no audit event and no log row carries it.
+        assertTrue(auditEvents(org.tenant, "association_saving.create").none { it.after!!.contains("salary") })
+        assertEquals(0, org.query("SELECT 1 FROM association_log WHERE detail::text LIKE '%salary%'").size)
     }
 
     @Test
@@ -378,6 +386,8 @@ class AssociationSavingApiTest : AbstractApiTest() {
         assertTrue(refused(org.raw(id, kind = "DEPOSITO", channel = "CAJA", salary = "NULL"))!!.contains("association_saving_signs_ck"))
         assertTrue(refused(org.raw(id, flagged = true))!!.contains("association_saving_flag_ck"))
         assertTrue(refused(org.raw(id, ordinary = 0, employer = 0))!!.contains("association_saving_nonzero_ck"))
+        // Whoever recorded a row is always named (BR-APR-007 needs it).
+        assertTrue(refused(org.raw(id, createdBy = null))!!.contains("created_by"))
         org.exec(
             "UPDATE association_member SET status = 'INACTIVO', left_on = DATE '2024-01-01', updated_at = now() WHERE id = ?::uuid",
             inactive,
