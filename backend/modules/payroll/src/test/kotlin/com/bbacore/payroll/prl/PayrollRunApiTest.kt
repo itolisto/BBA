@@ -5061,6 +5061,39 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-020-04 a recomputation waits for a movement write holding the period, so the two are ordered`() {
+        val c = Company()
+        c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        val pool =
+            java.util.concurrent.Executors
+                .newSingleThreadExecutor()
+        try {
+            // A movement write holds the period `FOR SHARE` from its window check to its commit (`MovementWindow`): the owner role holds it
+            // the same way, and the recomputation (the period `FOR NO KEY UPDATE`) answers only after the holder commits.
+            val answer =
+                TestTenants.asOwner(c.tenant) { connection ->
+                    connection.createStatement().use { it.execute("SELECT id FROM payroll_period WHERE id = '$period' FOR SHARE") }
+                    val recompute =
+                        pool.submit<Int> {
+                            c
+                                .act(run, "recompute", c.hr)
+                                .andReturn()
+                                .response.status
+                        }
+                    Thread.sleep(1_500)
+                    assertFalse(recompute.isDone, "the recomputation waits for the movement write's period lock")
+                    recompute
+                }
+            assertEquals(200, answer.get(30, java.util.concurrent.TimeUnit.SECONDS))
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
     fun `TC-PRL-022-64 a movement changed after the submission refuses the approval, and a recomputation clears it`() {
         val c = Company()
         val file = c.file("A-1", admin = true)

@@ -160,7 +160,11 @@ internal class PayrollRunService(
         // UC-PRL-017's lock order of a settlement: the period (held), then the month's advance FOR SHARE, then its own rows.
         val settles = request.kind == RunKind.ORDINARIA && request.frequency == PayFrequency.MENSUAL_ANTICIPO
         val netted = if (settles) advanceToNet(period) else null // E12, A3
-        val computedAt = clock.instant().toSqlTimestamp() // taken with the period held, before the movements are read (UC-PRL-021 E7)
+        // `computed_at` is read with the period held `FOR NO KEY UPDATE`, before the movements are read. Every movement write holds the same
+        // period `FOR SHARE` and reads its own `updated_at` after taking it (`MovementWindow.resolve`/`requireOpen`, then the store), so a
+        // movement write and this computation exclude each other: one that committed first is read here and has the earlier instant, one
+        // that waits gets the later one and trips the check (UC-PRL-021 E7). TC-PRL-020-04.
+        val computedAt = clock.instant().toSqlTimestamp()
         val computed =
             when (request.kind) {
                 RunKind.ORDINARIA -> computation.ordinary(period, request.frequency, null, netted)
@@ -809,7 +813,8 @@ internal class PayrollRunService(
         ) {
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PrlPermissions.PREPARE))
         }
-        val computedAt = clock.instant().toSqlTimestamp() // with the period and the run locked, before the movements are read
+        // As in `create`: read with the period held `FOR NO KEY UPDATE` (`lockRun`), before the movements are read.
+        val computedAt = clock.instant().toSqlTimestamp()
         val computed =
             when (run.kind) {
                 // A settlement keeps the advance it named at its preparation (the guard never lets it change, BR-PRL-021).
