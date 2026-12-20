@@ -1,6 +1,7 @@
 package com.bbacore.association.aso
 
 import com.bbacore.testsupport.AbstractApiTest
+import com.bbacore.testsupport.PostgresTestContainer
 import com.bbacore.testsupport.TestTenants
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -478,7 +479,10 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
         )
         // The creator is noted on the round as its editor, so the engine bars them from the decision; the analyst's own submission bars
         // them already when they are the same person.
-        refused(arrayOf(org.round(round, loan), org.step(round, "SUBMIT", org.analyst), review), "every author of the quote is noted on the round")
+        refused(
+            arrayOf(org.round(round, loan), org.step(round, "SUBMIT", org.analyst), review),
+            "every author of the quote is noted on the round",
+        )
         val own = UUID.randomUUID().toString()
         val ownRound = UUID.randomUUID().toString()
         org.exec(org.insertLoan(id = own, createdBy = org.analyst))
@@ -556,6 +560,122 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
             org.step(lapsedRound, "EDIT", org.creator),
             org.update(lapsed, org.review(lapsedRound), 2),
         )
+    }
+
+    @Test
+    fun `the database keeps every author of a quote noted on its round`() {
+        val org = Org()
+        val editor = org.other
+        val stranger = UUID.randomUUID().toString()
+        val sideAuthor = UUID.randomUUID().toString()
+        val loan = org.quote()
+        val sideLoan = org.quote()
+
+        fun authors(id: String) =
+            (org.query("SELECT array_to_string(authors, ',') FROM association_loan WHERE id = '$id'")).split(",").toSet()
+        // The creator is always an author, and nobody can write the column: an insert or an update that tries is overwritten.
+        assertEquals(setOf(org.creator), authors(loan))
+        val forged = UUID.randomUUID().toString()
+        org.exec(org.insertLoan(id = forged, extraColumns = ", authors", extraValues = ", ARRAY['$stranger']::uuid[]"))
+        assertEquals(setOf(org.creator), authors(forged))
+        org.exec(org.update(forged, "authors = ARRAY['$stranger']::uuid[]", 2, by = org.creator))
+        assertEquals(setOf(org.creator), authors(forged))
+        for (kind in listOf("INSERT", "UPDATE")) {
+            val granted =
+                TestTenants
+                    .query(org.tenant, "SELECT has_column_privilege('bba_app', 'association_loan', 'authors', '$kind') AS p")
+                    .single()["p"] as Boolean
+            assertFalse(granted, "$kind authors")
+        }
+        // An update by someone else adds them; a second one by them, or one by the creator, adds nobody; another loan's update adds nobody here.
+        org.exec(org.update(loan, "purpose = 'Otro'", 2, by = editor))
+        assertEquals(setOf(org.creator, editor), authors(loan))
+        org.exec(org.update(loan, "purpose = 'Otro más'", 3, by = editor))
+        org.exec(org.update(loan, "purpose = 'Otro más'", 4, by = org.creator))
+        assertEquals(setOf(org.creator, editor), authors(loan))
+        org.exec(org.update(sideLoan, "purpose = 'Aparte'", 2, by = sideAuthor))
+        assertEquals(setOf(org.creator, editor), authors(loan))
+        assertEquals(setOf(org.creator, sideAuthor), authors(sideLoan))
+        // The change that was only a quote's reception adds nobody: a move other than a quote's change freezes the authors.
+        val round = UUID.randomUUID().toString()
+
+        fun attempt(vararg editors: String): String? =
+            org.refused(
+                org.round(round, loan),
+                org.step(round, "SUBMIT", org.analyst),
+                *editors.map { org.step(round, "EDIT", it) }.toTypedArray(),
+                org.update(loan, org.review(round), 5),
+            )
+        // An author with no EDIT step on the round: refused, with or without the creator's edit.
+        assertTrue(attempt(org.creator)!!.contains("every author of the quote is noted on the round"))
+        assertTrue(attempt(editor)!!.contains("every author of the quote is noted on the round"))
+        assertTrue(attempt()!!.contains("every author of the quote is noted on the round"))
+        // Every author noted: accepted.
+        assertNull(attempt(org.creator, editor))
+        // An edit by a person who is not an author, or who only changed another quote, is refused.
+        assertTrue(attempt(org.creator, editor, stranger)!!.contains("the quote authors' edits only"))
+        assertTrue(attempt(org.creator, editor, sideAuthor)!!.contains("the quote authors' edits only"))
+        // Once under review the authors are frozen.
+        org.exec(
+            org.round(round, loan),
+            org.step(round, "SUBMIT", org.analyst),
+            *arrayOf(org.creator, editor)
+                .map {
+                    org.step(round, "EDIT", it)
+                }.toTypedArray(),
+        )
+        org.exec(org.update(loan, org.review(round), 5))
+        assertTrue(org.refused(org.update(loan, "purpose = 'X'", 6, by = stranger))!!.contains("cannot go EN_APROBACION"))
+        assertEquals(setOf(org.creator, editor), authors(loan))
+    }
+
+    @Test
+    fun `the database keeps the association log append-only for the application`() {
+        val org = Org()
+        for (kind in listOf("UPDATE", "DELETE", "TRUNCATE")) {
+            val granted =
+                TestTenants
+                    .query(org.tenant, "SELECT has_table_privilege('bba_app', 'association_log', '$kind') AS p")
+                    .single()["p"] as Boolean
+            assertFalse(granted, kind)
+        }
+        for (kind in listOf("SELECT", "INSERT")) {
+            val granted =
+                TestTenants
+                    .query(org.tenant, "SELECT has_table_privilege('bba_app', 'association_log', '$kind') AS p")
+                    .single()["p"] as Boolean
+            assertTrue(granted, kind)
+        }
+        org.exec(
+            "INSERT INTO association_log (tenant_id, actor, event, subject_type, subject_id) " +
+                "VALUES ('${org.tenant}', '${org.creator}', 'association_loan.update', 'ASSOCIATION_LOAN', '${UUID.randomUUID()}')",
+        )
+
+        fun asApplication(sql: String): String? =
+            PostgresTestContainer.appConnection().use { connection ->
+                connection.autoCommit = false
+                try {
+                    connection.prepareStatement("SELECT set_config('app.tenant_id', ?, true)").use {
+                        it.setString(1, org.tenant.toString())
+                        it.execute()
+                    }
+                    runCatching { connection.createStatement().use { st -> st.execute(sql) } }.exceptionOrNull()?.message
+                } finally {
+                    connection.rollback()
+                }
+            }
+        assertTrue(asApplication("UPDATE association_log SET flag = true")!!.contains("permission denied"))
+        assertTrue(asApplication("UPDATE association_log SET actor = NULL")!!.contains("permission denied"))
+        assertTrue(asApplication("DELETE FROM association_log")!!.contains("permission denied"))
+        assertTrue(asApplication("TRUNCATE association_log")!!.contains("permission denied"))
+        // The application does append and read.
+        assertNull(
+            asApplication(
+                "INSERT INTO association_log (tenant_id, actor, event, subject_type) " +
+                    "VALUES ('${org.tenant}', '${org.creator}', 'association_loan.quote', 'ASSOCIATION_LOAN')",
+            ),
+        )
+        assertNull(asApplication("SELECT count(*) FROM association_log"))
     }
 
     @Test

@@ -66,8 +66,8 @@ internal class AssociationCreditService(
             if (favourable) {
                 val round = approvals.submit(Subject(SubjectType.ASOC_CREDIT, id), session.userId)
                 // Whoever created the quote and whoever changed it are the round's editors, so the engine bars each of them from the
-                // decision (BR-ASO-017); the analyst may be one of them. The changes are the log's `association_loan.update` events.
-                (listOf(row.createdBy) + quoteEditors(id)).distinct().forEach { approvals.recordEdit(round.id, it) }
+                // decision (BR-ASO-017); the analyst may be one of them. The authors are the loan's `authors`, which its guard keeps.
+                (listOf(row.createdBy) + quoteAuthors(id)).distinct().forEach { approvals.recordEdit(round.id, it) }
                 round.id
             } else {
                 null
@@ -325,13 +325,11 @@ internal class AssociationCreditService(
         return member
     }
 
-    /** Every person who changed the quote before its reception: the log's `association_loan.update` actors, in order. */
-    private fun quoteEditors(loanId: UUID): List<UUID> =
+    /** Everyone who wrote the quote before its reception: the loan's `authors`, which the database's guard keeps (creator first). */
+    private fun quoteAuthors(loanId: UUID): List<UUID> =
         jdbc
-            .sql(
-                "SELECT actor FROM association_log WHERE tenant_id = :tenant AND subject_type = 'ASSOCIATION_LOAN' " +
-                    "AND subject_id = :id AND event = 'association_loan.update' GROUP BY actor ORDER BY min(at), actor",
-            ).param("tenant", TenantContext.require())
+            .sql("SELECT unnest(authors) AS actor FROM association_loan WHERE tenant_id = :tenant AND id = :id")
+            .param("tenant", TenantContext.require())
             .param("id", loanId)
             .query { rs, _ -> rs.getObject("actor", UUID::class.java) }
             .list()

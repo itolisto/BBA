@@ -107,6 +107,9 @@ CREATE TABLE association_loan (
                                           'RECHAZADO', 'DESCARTADO')),
   created_at                timestamptz NOT NULL DEFAULT now(),
   created_by                uuid        NOT NULL,
+  -- Everyone who wrote the quote: its creator and every person who changed it (maintained by the guard alone, never granted to the
+  -- application). The credit round notes each of them as an editor, so none of them decides it (BR-ASO-017).
+  authors                   uuid[]      NOT NULL DEFAULT '{}' CONSTRAINT association_loan_authors_ck CHECK (cardinality(authors) >= 1),
   updated_at                timestamptz NOT NULL DEFAULT now(),
   updated_by                uuid,
   version                   bigint      NOT NULL DEFAULT 1,
@@ -204,6 +207,7 @@ DECLARE
   review  constant text[] := ARRAY['status', 'request_reference', 'analysis_result', 'analysis_text', 'analyst_id'];
 BEGIN
   IF TG_OP = 'INSERT' THEN
+    NEW.authors := ARRAY[NEW.created_by];
     IF NEW.status <> 'COTIZACION' OR NEW.version <> 1 THEN
       RAISE EXCEPTION 'association_loan %: a loan is written as a quote at version 1', NEW.folio USING ERRCODE = 'check_violation';
     END IF;
@@ -234,9 +238,14 @@ BEGIN
   IF NEW.updated_by IS NULL THEN
     RAISE EXCEPTION 'association_loan %: every change names who makes it', OLD.folio USING ERRCODE = 'check_violation';
   END IF;
+  -- The quote's authors are the guard's: they only grow, with whoever changes the quote.
+  NEW.authors := OLD.authors;
 
   IF OLD.status = 'COTIZACION' AND NEW.status = 'COTIZACION' THEN
-    own := own || terms || ARRAY['purpose'];
+    own := own || terms || ARRAY['purpose', 'authors'];
+    IF NOT (NEW.updated_by = ANY (OLD.authors)) THEN
+      NEW.authors := OLD.authors || NEW.updated_by;
+    END IF;
     IF NEW.disbursement_date IS DISTINCT FROM OLD.disbursement_date THEN
       SELECT * INTO m FROM public.association_member WHERE tenant_id = NEW.tenant_id AND id = NEW.member_id FOR SHARE;
       IF (NEW.disbursement_date >= m.affiliated_on) IS NOT TRUE THEN
@@ -272,25 +281,17 @@ BEGIN
       RAISE EXCEPTION 'association_loan %: EN_APROBACION names the loan''s own OPEN ASOC_CREDIT round (BR-ASO-017)', OLD.folio
         USING ERRCODE = 'check_violation';
     END IF;
-    -- One submission, by the analyst; the only other steps the engine records now are the edits of the quote's authors: its creator and
-    -- every person who changed it (the association_log's `association_loan.update` actors), so the engine bars each of them from the
-    -- decision (three people at least, BR-ASO-017).
+    -- One submission, by the analyst; the only other steps the engine records now are the edits of the quote's authors (`authors`: its
+    -- creator and every person who changed it), so the engine bars each of them from the decision (three people at least, BR-ASO-017).
     IF (SELECT count(*) FROM public.approval_step
          WHERE tenant_id = NEW.tenant_id AND round_id = NEW.credit_round_id AND kind = 'SUBMIT' AND actor_id = NEW.analyst_id) <> 1
        OR EXISTS (SELECT 1 FROM public.approval_step s
                    WHERE s.tenant_id = NEW.tenant_id AND s.round_id = NEW.credit_round_id AND s.kind <> 'SUBMIT'
-                     AND NOT (s.kind = 'EDIT' AND (s.actor_id = OLD.created_by
-                              OR EXISTS (SELECT 1 FROM public.association_log g
-                                          WHERE g.tenant_id = NEW.tenant_id AND g.subject_type = 'ASSOCIATION_LOAN' AND g.subject_id = OLD.id
-                                            AND g.event = 'association_loan.update' AND g.actor = s.actor_id)))) THEN
+                     AND NOT (s.kind = 'EDIT' AND s.actor_id = ANY (OLD.authors))) THEN
       RAISE EXCEPTION 'association_loan %: the round has the analyst''s submission and the quote authors'' edits only (BR-ASO-017)', OLD.folio
         USING ERRCODE = 'check_violation';
     END IF;
-    IF EXISTS (SELECT 1 FROM (SELECT OLD.created_by AS actor
-                              UNION
-                              SELECT g.actor FROM public.association_log g
-                               WHERE g.tenant_id = NEW.tenant_id AND g.subject_type = 'ASSOCIATION_LOAN' AND g.subject_id = OLD.id
-                                 AND g.event = 'association_loan.update') a
+    IF EXISTS (SELECT 1 FROM unnest(OLD.authors) AS a(actor)
                 WHERE a.actor <> NEW.analyst_id
                   AND NOT EXISTS (SELECT 1 FROM public.approval_step s
                                    WHERE s.tenant_id = NEW.tenant_id AND s.round_id = NEW.credit_round_id AND s.kind = 'EDIT'
