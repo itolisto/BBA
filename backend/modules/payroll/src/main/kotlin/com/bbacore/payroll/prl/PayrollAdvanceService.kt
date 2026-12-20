@@ -45,6 +45,9 @@ internal class PayrollAdvanceService(
         session: CurrentSession,
     ): PayrollRunResponse {
         val (run, period) = runs.lockRun(id)
+        // As in `create` and `recompute`: read with the period held `FOR NO KEY UPDATE` (`lockRun`), before the movements are read, so a
+        // movement written alongside is either seen by the lines or later than this instant.
+        val computedAt = clock.instant().toSqlTimestamp()
         requireDraftAdvance(run) // E4
         runs.versionCheck(run, expectedVersion)
         // As a recomputation: only the preparer changes the draft (the guard checks it too, BR-PRL-021).
@@ -83,7 +86,7 @@ internal class PayrollAdvanceService(
                 "employee_count = :employees, line_count = :lines, pending_keys = :pending, computed_at = :computedAt",
             runs.figures(computed) +
                 mapOf(
-                    "computedAt" to clock.instant().toSqlTimestamp(), // the lines are computed anew: HR-1's movements bar reads it
+                    "computedAt" to computedAt, // the lines are computed anew: HR-1's movements bar reads it
                     "rate" to request.generalRateBp,
                     "account" to request.advanceAccountId,
                     "bank" to request.bankAccountId,

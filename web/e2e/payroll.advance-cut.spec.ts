@@ -15,6 +15,7 @@ import {
 import { confirmDialog } from './support/purchase-orders';
 import { USERS } from './support/session';
 import { personPage } from './support/suppliers';
+import { type MovementJson, movementOf, recordBaja } from './support/movements';
 
 // RUN-2 (V338:Q13, UC-PRL-081, UC-PRL-083): the advance's cut and its recall, on screen. July 2026 is a month no other spec runs a payroll for
 // (the first fortnight's period stays open: an advance reads no novelty). The spec's four files earn Q10,000.00 each (hired before the
@@ -37,6 +38,7 @@ test.describe.serial("UC-PRL-081, UC-PRL-083 The advance's cut and its recall (R
   const people = {} as { hr: Page };
   const files: { employeeId: string; fileId: string; code: string }[] = [];
   let runId = '';
+  let bajaId = '';
 
   const panel = () => people.hr.getByTestId('advance-cut');
   const row = (code: string): Locator => panel().locator(`tr[data-testid="cut-row"][data-code="${code}"]`);
@@ -68,6 +70,16 @@ test.describe.serial("UC-PRL-081, UC-PRL-083 The advance's cut and its recall (R
         if (run.status === 'BORRADOR') {
           await hr.request.post(`/api/v1/payroll/runs/${runId}/discard`, {
             headers: await headers(hr, { 'If-Match': `"${run.version}"` })
+          });
+        }
+      }
+      // The Baja the movements test registered is withdrawn, the run being a draft or gone.
+      if (bajaId) {
+        const baja: MovementJson = await movementOf(people.hr, bajaId);
+        if (baja.status === 'REGISTRADA') {
+          await people.hr.request.post(`/api/v1/payroll/movements/${bajaId}/withdraw`, {
+            headers: await headers(people.hr, { 'If-Match': `"${baja.version}"` }),
+            data: { reason: 'Prueba e2e' }
           });
         }
       }
@@ -174,5 +186,31 @@ test.describe.serial("UC-PRL-081, UC-PRL-083 The advance's cut and its recall (R
     await expect(row(files[0].code).getByTestId('cut-amount')).toContainText('4,000.00');
     await expect(row(files[1].code).getByTestId('cut-rate').locator('input')).toHaveValue('20');
     expect((await readRun(hr, runId)).advance?.revisions).toBe(1);
+  });
+
+  test('TC-PRL-081-12 a movement registered after the cut refuses the send, and the recompute on the draft clears it', async () => {
+    test.setTimeout(120_000);
+    const { hr } = people;
+    // A Baja of the 15th for the file the cut omits: the advance keeps its line (an omitted one, Q0.00) and its figures are out of date.
+    bajaId = (await recordBaja(hr, files[3].fileId, `${MONTH}-15`, 'Carta e2e anticipo')).id;
+    await hr.goto(`/nomina/planillas/${runId}`);
+    await expect(hr.getByTestId('run-status')).toContainText('Borrador');
+    await panel().getByTestId('cut-confirm-load').click();
+    await expect(panel().getByTestId('cut-seal')).toHaveAttribute('data-state', 'MINE');
+    await hr.getByTestId('submit-run').click();
+    const dialog = hr.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Enviar', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Recalcúlela');
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(hr.getByTestId('run-status')).toContainText('Borrador');
+    // The draft's own "Recalcular" brings the figures up to date and takes the seal off; sealed again, the advance is sent.
+    await hr.getByTestId('recompute-run').click();
+    await confirmDialog(hr, 'Recalcular');
+    await expect(panel().getByTestId('cut-seal')).toHaveAttribute('data-state', 'NONE');
+    await panel().getByTestId('cut-confirm-load').click();
+    await expect(panel().getByTestId('cut-seal')).toHaveAttribute('data-state', 'MINE');
+    await hr.getByTestId('submit-run').click();
+    await confirmDialog(hr, 'Enviar');
+    await expect(hr.getByTestId('run-status')).toContainText('En revisión');
   });
 });

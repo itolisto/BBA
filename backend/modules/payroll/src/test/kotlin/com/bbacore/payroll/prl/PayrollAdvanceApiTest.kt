@@ -1600,6 +1600,62 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-081-11 saving the cut waits for a movement write holding the period, so the two are ordered`() {
+        val c = Company()
+        val (run, _) = draft(c, "AD-1" to 500_001)
+        val period = c.query("SELECT period_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
+        // A movement write holds the period `FOR SHARE` from its window check to its commit: saving the cut moves `computed_at`, so it takes the
+        // period `FOR NO KEY UPDATE` as a recomputation does (TC-PRL-020-04) and answers only after the holder commits.
+        lateinit var saved: Pair<Thread, AtomicReference<String>>
+        holding(c, "SELECT 1 FROM payroll_period WHERE id = '$period' FOR SHARE") {
+            saved = inThread { c.setCut(run).summary() }
+            Thread.sleep(1_500)
+            assertTrue(saved.first.isAlive, "saving the cut waits for the movement write's period lock")
+        }
+        saved.first.join(30_000)
+        assertTrue(saved.second.get().startsWith("200 "), saved.second.get())
+    }
+
+    @Test
+    fun `TC-PRL-083-05 a movement's recorder stays a maker of the resubmitted round after a recall and cannot approve it`() {
+        val c = Company()
+        val (run, files) = draft(c, "AD-1" to 500_001)
+        val recorder = signedIn(c.tenant, PrlPermissions.EMPLOYEE, PrlPermissions.REVIEW, PrlPermissions.APPROVE, PrlPermissions.READ)
+        // A Baja of the 15th keeps the person in the advance; its recorder is a maker of the run (BR-PRL-053), the cut saved after it.
+        recorder
+            .post(
+                "/api/v1/payroll/movements/terminations",
+                """{"employeeId":"${files.getValue("AD-1")}","terminationDate":"2026-11-15","reference":"Carta 83"}""",
+                key(),
+            ).andExpect(status().isCreated)
+        val recorderId =
+            c.query("SELECT recorded_by::text FROM payroll_personnel_movement WHERE reference = 'Carta 83'") { it.getString(1) }.single()
+
+        fun roundOf() = c.query("SELECT round_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
+
+        fun editors(round: String) =
+            c.query("SELECT actor_id::text FROM approval_step WHERE round_id = '$round' AND kind = 'EDIT' ORDER BY 1") { it.getString(1) }
+        c.setCut(run, rate = 4_000).andExpect(status().isOk)
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        val first = roundOf()
+        assertEquals(listOf(recorderId), editors(first))
+        c.hr
+            .post("$runs/$run/recall", null, c.version(run))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("BORRADOR"))
+        c.cutReadyLoad(run)
+        c.rawSubmit(run).andExpect(status().isOk)
+        val second = roundOf()
+        assertTrue(first != second)
+        assertEquals(listOf(recorderId), editors(second))
+        val reviewer = signedIn(c.tenant, PrlPermissions.REVIEW, PrlPermissions.READ)
+        c.act(run, "review", reviewer).andExpect(status().isOk)
+        c.act(run, "approve", recorder).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        c.act(run, "approve", c.approver).andExpect(status().isOk)
+    }
+
+    @Test
     fun `TC-PRL-081-09 a file whose absences leave it less than the default advance still gets a draft that a rule mends`() {
         val c = Company()
         val file = c.file("AD-1", salary = 400_228)
