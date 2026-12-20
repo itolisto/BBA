@@ -453,7 +453,7 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
         assertEquals(1, answer.read<Int>("$.version"))
         assertEquals(loan.planned.toString(), answer.read<String>("$.disbursedOn"))
         assertEquals(org.account("112").toString(), answer.read<String>("$.receivableAccountId"))
-        answer.andExpect(header().string("ETag", "\"1\"")).andExpect(header().string("Location", "$base/disbursements/$id"))
+        answer.andExpect(header().string("ETag", "\"1\"")).andExpect(header().string("Location", "$base/loans/${loan.id}"))
         assertEquals("VIGENTE", org.status(loan))
         val standing =
             org

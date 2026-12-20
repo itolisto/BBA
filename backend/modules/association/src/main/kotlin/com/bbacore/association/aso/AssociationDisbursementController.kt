@@ -163,7 +163,7 @@ internal class AssociationDisbursementController(
                 Created(
                     201,
                     mapOf(
-                        HttpHeaders.LOCATION to "$BASE/disbursements/${disbursement.id}",
+                        HttpHeaders.LOCATION to "$BASE/loans/${disbursement.loanId}",
                         HttpHeaders.ETAG to IfMatch.etag(disbursement.version),
                     ),
                     disbursement,
