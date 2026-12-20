@@ -15,6 +15,7 @@ import { PayrollRunPage } from './runs/run-page';
 import { PayslipsPage } from './runs/payslips-page';
 import { PayrollRunsPage } from './runs/runs-page';
 import { RulesPage } from './rules/rules-page';
+import { SettlementsPage } from './settlements/settlements-page';
 
 const canRead = [requirePermission('payroll.read')];
 // A run's page opens for who reads payroll and for who takes a step of its flow (the API's own rule, UC-PRL-019): treasury pays without reading salaries.
@@ -28,6 +29,8 @@ export const PAYROLL_ROUTES: Routes = [
   { path: 'expedientes/:id', component: FilePage, canActivate: canRead },
   // V338 HR-3: "Cambios de sueldo y prestaciones" (UC-PRL-115, UC-PRL-052, UC-PRL-057: the pay changes, file changes and documents together).
   { path: 'cambios', component: PayrollChangesPage, canActivate: canRead },
+  // V338 HR-5: "Liquidaciones y finiquitos" (UC-PRL-036..038: the finiquito draft, computed and printed; saving needs `payroll.employee`, the server decides).
+  { path: 'liquidaciones', component: SettlementsPage, canActivate: canRead },
   { path: 'reglas', component: RulesPage, canActivate: canRead },
   // Slice 20g: "Pagos de cuotas" (UC-PRL-030..032, UC-PRL-043) and "Reportes de nómina" (UC-PRL-033..035, UC-PRL-044).
   { path: 'cuotas', component: ContributionsPage, canActivate: [requireAnyPermission('payroll.read', 'payroll.pay')] },

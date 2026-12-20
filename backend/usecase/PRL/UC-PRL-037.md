@@ -36,7 +36,7 @@ The computation:
 
 **Prototype:** V338's "Proyecto de finiquito laboral" paper (ASTRA338 L39008-39014), without the three pending-pay lines (V338:Q10).
 
-**Implementation Status:** Backend built 2026-12-19 (V338 HR-5 stage 1): `SettlementController.get`, `SettlementService.get`; `SettlementApiTest` TC-PRL-037-01 to -03. The web is stage 2.
+**Implementation Status:** Backend built 2026-12-19 (V338 HR-5 stage 1): `SettlementController.get`, `SettlementService.get`; `SettlementApiTest` TC-PRL-037-01 to -03. Web built 2026-12-19 (V338 HR-5 stage 2): the paper (`settlement-paper.ts`) and "Imprimir proyecto de finiquito", printed by the browser from the print layout (ADR-0024); `e2e/payroll.settlements.spec.ts` (TC-PRL-037-04, -05).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -90,3 +90,5 @@ The computation:
 | TC-PRL-037-01 | The draft and its table | A saved draft with `SI` | GET as a reader (`payroll.read`) | `200` | The typed figures; four lines in order; each `pending` = `earned` - `paid`; `total` the sum of the `pending`; `ETag` the version | api |
 | TC-PRL-037-02 | No draft, another company's file, no permission | A file with no draft; a file of company B; a user with no payroll permission | GET each | `404`, `404`, `403` | `RESOURCE_NOT_FOUND`; `AUTH_FORBIDDEN` | api |
 | TC-PRL-037-03 | A draft that no longer computes | A draft saved, then the file's hire date moved past the last day by the database owner role | GET | `200` | `computation` null, `computationError.reason` set; no `500` | api |
+| TC-PRL-037-04 | Screen: the printed sheet | A draft, opened by a reader | "Imprimir proyecto de finiquito" (the browser's print stubbed), then the print layout | One print; the sheet | The form, the list and the button are hidden on paper; the title "Proyecto de finiquito", the draft notice (posts and pays nothing), the employee, the table, the total (a subtotal when pending), the two signature lines show | e2e |
+| TC-PRL-037-05 | Screen: a file with no draft | A file with no draft | Pick it | `404` read as the empty form | "Este expediente aún no tiene proyecto", no paper, the defaults in the form | e2e |

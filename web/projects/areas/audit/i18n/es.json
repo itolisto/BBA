@@ -485,6 +485,9 @@
       "association_settings": {
         "accounts": "Cuenta predeterminada de la asociación cambiada",
         "limit": "Límite de aprobación de la Gerencia cambiado"
+      },
+      "payroll_settlement_draft": {
+        "save": "Proyecto de finiquito guardado"
       }
     },
     "entity": {
@@ -576,7 +579,8 @@
       "association_member": "Asociado",
       "association_rate": "Acuerdo de tasa",
       "association_saving": "Ahorro del asociado",
-      "association_settings": "Configuración de la asociación"
+      "association_settings": "Configuración de la asociación",
+      "payroll_settlement_draft": "Proyecto de finiquito"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",

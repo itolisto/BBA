@@ -19,7 +19,7 @@
 
 **Prototype:** None (V338 keeps one draft per employee and opens it from the employee picker, ASTRA338 L39016-39022).
 
-**Implementation Status:** Backend built 2026-12-19 (V338 HR-5 stage 1): `SettlementController.list`, `SettlementService.list`; `SettlementApiTest` TC-PRL-038-01. The web is stage 2.
+**Implementation Status:** Backend built 2026-12-19 (V338 HR-5 stage 1): `SettlementController.list`, `SettlementService.list`; `SettlementApiTest` TC-PRL-038-01. Web built 2026-12-19 (V338 HR-5 stage 2): the list of saved drafts beside the form (`settlements-page.ts`, 25 a page, newest first, each row opens the employee through `?empleado=`); `e2e/payroll.settlements.spec.ts` (TC-PRL-038-02).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -66,3 +66,4 @@ None.
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PRL-038-01 | Filters, sort, totals and the permission | Drafts of three files (one `BAJA`, one with `PENDIENTE`, one with paid severance) and one of company B; a user with no payroll permission | GET with `severanceDecision`, `fileStatus`; `sort=employeeCode`; a bad decision; an unknown sort; the user without permission | `200` per filter; `400`, `400`; `403` | Only the company's rows; each `total` equals UC-PRL-037's for that draft; `subtotal` and `needsReview` as there; the default order is newest first; `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`; `params.permission` `payroll.read` | api |
+| TC-PRL-038-02 | Screen: the list of drafts | A draft saved from the screen | Open the screen; open the row | The row with the total; the file opens | The row of the file shows its total (and "Revisar" when flagged); its link fills the picker and the form | e2e |

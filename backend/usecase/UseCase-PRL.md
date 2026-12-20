@@ -423,7 +423,7 @@ File-change requests in five scopes, with drafts, return for correction and "No 
 
 ## Use cases of V338 HR-5 (stage 1, backend built 2026-12-19)
 
-The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, vacation, severance), computed exactly and checked, that posts and pays nothing (V338:Q7, V338:Q10, BR-PRL-082); the list is `docs/decisions/lists/v338/T-PRL-HR.md`, "HR-5". Stage 2 is the web.
+The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, vacation, severance), computed exactly and checked, that posts and pays nothing (V338:Q7, V338:Q10, BR-PRL-082); the list is `docs/decisions/lists/v338/T-PRL-HR.md`, "HR-5". Stage 2, the web and the print, is built (2026-12-19).
 
 - [UC-PRL-036: Save an employee's finiquito draft (computed and checked)](PRL/UC-PRL-036.md)
 
@@ -520,6 +520,6 @@ The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, 
 | UC-PRL-121 | Backend implemented 2026-12-19 (V338 HR-3 stage B; web pending) |
 | UC-PRL-122 | Backend implemented 2026-12-19 (V338 HR-3 stage B; web pending) |
 | UC-PRL-123 | Backend implemented 2026-12-19 (V338 HR-3 stage B; web pending) |
-| UC-PRL-036 | Backend implemented 2026-12-19 (V338 HR-5 stage 1; web pending) |
-| UC-PRL-037 | Backend implemented 2026-12-19 (V338 HR-5 stage 1; web pending) |
-| UC-PRL-038 | Backend implemented 2026-12-19 (V338 HR-5 stage 1; web pending) |
+| UC-PRL-036 | Implemented 2026-12-19 (V338 HR-5: backend stage 1, web stage 2, `payroll.settlements.spec.ts`) |
+| UC-PRL-037 | Implemented 2026-12-19 (V338 HR-5: backend stage 1, web stage 2, `payroll.settlements.spec.ts`) |
+| UC-PRL-038 | Implemented 2026-12-19 (V338 HR-5: backend stage 1, web stage 2, `payroll.settlements.spec.ts`) |
