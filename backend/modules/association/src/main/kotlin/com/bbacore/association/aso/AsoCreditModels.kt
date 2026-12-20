@@ -31,9 +31,9 @@ internal data class LoanRejectRequest(
     val reason: String,
 )
 
-/** One credit waiting for a decision (UC-ASO-055), as the caller sees it. */
+/** One credit or one release waiting for a decision (UC-ASO-055), as the caller sees it. */
 internal data class CreditApprovalItem(
-    @field:Schema(allowableValues = ["CREDIT"], description = "Stages S5 and later add `RELEASE` and `EXCEPTION` rows")
+    @field:Schema(allowableValues = ["CREDIT", "RELEASE"], description = "Stage S5 adds `EXCEPTION` rows")
     val kind: String,
     val loanId: UUID,
     val folio: String,
@@ -43,21 +43,35 @@ internal data class CreditApprovalItem(
     val product: String,
     @field:Schema(description = "Cents")
     val amount: Long,
-    @field:Schema(allowableValues = ["GERENCIA", "JUNTA"], description = "From the limit in force now (BR-ASO-016)")
-    val route: String,
+    @field:Schema(allowableValues = ["GERENCIA", "JUNTA"], description = "From the limit in force now (BR-ASO-016); null for a release")
+    val route: String?,
     val analystId: UUID?,
     val analystName: String?,
-    @field:Schema(description = "The day the signed request was received, in the company's time zone")
+    @field:Schema(
+        description = "The day the signed request was received (a credit) or the signed pagaré was filed (a release)",
+    )
     val openedAt: LocalDate,
     @field:Schema(description = "The loan's version, for `If-Match`")
     val version: Long,
     @field:Schema(
-        allowableValues = ["SUBMITTER", "EDITOR"],
-        description = "Why the engine would refuse the caller (the analyst, the request's creator); null when it would not",
+        allowableValues = ["SUBMITTER", "EDITOR", "VALIDATOR"],
+        description =
+            "Why the engine would refuse the caller at the next step (the analyst, the request's creator, the credit's people, " +
+                "whoever filed the pagaré, or, on a release, its first signer asking for the second signature); null when it would not",
     )
     val barredAs: String?,
-    @field:Schema(description = "True when the caller holds the route's permission and the engine does not bar them")
+    @field:Schema(
+        description =
+            "A credit: true when the caller holds the route's permission and the engine does not bar them. " +
+                "A release: true when the engine does not bar them and they hold a seat that has not signed",
+    )
     val mayDecide: Boolean,
+    @field:Schema(allowableValues = ["VALIDATE", "APPROVE"], description = "A release's next signature: first or second; null for a credit")
+    val nextStep: String?,
+    @field:Schema(description = "A release's seats already signed, in order; empty for a credit")
+    val signedSeats: List<String>,
+    @field:Schema(description = "A release: the seats the caller holds that have not signed; empty for a credit")
+    val seats: List<String>,
 )
 
 /** UC-ASO-055's answer. */

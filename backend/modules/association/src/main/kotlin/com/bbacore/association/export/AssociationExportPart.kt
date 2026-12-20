@@ -17,6 +17,7 @@ internal class AssociationExportPart : ExportPart {
             "association_member",
             "association_payroll_instruction",
             "association_rate_agreement",
+            "association_release_signature",
             "association_saving",
             "association_settings",
         )

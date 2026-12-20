@@ -228,19 +228,19 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-040 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-041 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-042 | Backend implemented (S4 stage 1); web pending (stage 4) |
-| UC-ASO-043 | Backend implemented (S4 stage 1); the release's fields (TC-ASO-043-06, 07) specified in S4 stage 2, backend pending; web pending (stage 4) |
+| UC-ASO-043 | Backend implemented (S4 stages 1 and 2, the release's fields included); web pending (stage 4) |
 | UC-ASO-044 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-045 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-046 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-047 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-048 | Backend implemented (S4 stage 1); web pending (stage 4) |
-| UC-ASO-049 | Specified (S4 stage 2); backend pending |
-| UC-ASO-050 | Specified (S4 stage 2); backend pending |
-| UC-ASO-051 | Specified (S4 stage 2); backend pending |
-| UC-ASO-055 | Backend implemented (S4 stage 1); the releases' rows (TC-ASO-055-07..10) specified in S4 stage 2, backend pending; web pending (stage 4) |
+| UC-ASO-049 | Backend implemented (S4 stage 2); web pending (stage 4) |
+| UC-ASO-050 | Backend implemented (S4 stage 2); web pending (stage 4) |
+| UC-ASO-051 | Backend implemented (S4 stage 2); web pending (stage 4) |
+| UC-ASO-055 | Backend implemented (S4 stages 1 and 2, the releases' rows included); web pending (stage 4) |
 | UC-ASO-057 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-058 | Backend implemented (S4 stage 1); web pending (stage 4) |
-| UC-ASO-059 | Specified (S4 stage 2); backend pending |
+| UC-ASO-059 | Backend implemented (S4 stage 2); web pending (stage 4) |
 
 Designed 2026-12-19 (slice T-ASOC S4, stage 1; the migration `aso_loans`, ADR-0017 amendment 25 and the code follow): the use cases above. Nothing is built yet.
 

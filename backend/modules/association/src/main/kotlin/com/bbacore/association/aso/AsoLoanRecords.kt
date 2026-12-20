@@ -7,6 +7,7 @@ import com.bbacore.association.loan.LoanMethod
 import com.bbacore.association.loan.LoanProduct
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.files.FileStorage
 import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.tenant.TenantContext
 import io.swagger.v3.oas.annotations.media.Schema
@@ -77,6 +78,31 @@ internal data class LoanRoundResponse(
     val steps: List<LoanRoundStep>,
 )
 
+/** The signed pagaré of a loan from `EN_LIBERACION` on (BR-ASO-019); `url` and `expiresAt` only for a caller holding `association_loan.read`. */
+internal data class SignedPromissoryResponse(
+    @field:Schema(description = "A presigned `GET` link, fresh at each read; null when the caller lacks `association_loan.read`")
+    val url: String?,
+    val expiresAt: Instant?,
+    val contentType: String,
+    @field:Schema(description = "Bytes")
+    val size: Long,
+    @field:Schema(description = "Lowercase hexadecimal SHA-256 of the file, computed by the service at the filing")
+    val sha256: String,
+    val signedOn: LocalDate,
+    val contractSignedReference: String,
+    val uploadedBy: UUID,
+    val uploadedAt: Instant,
+)
+
+/** One signature of a loan's release (BR-ASO-020), in the order given. */
+internal data class ReleaseSignatureResponse(
+    @field:Schema(allowableValues = ["PRESIDENCIA", "VICEPRESIDENCIA", "TESORERIA"])
+    val seat: String,
+    val signerId: UUID,
+    val signedAt: Instant,
+    val actReference: String?,
+)
+
 /** One row of the association's log about the loan: codes, numbers, dates and amounts only. */
 internal data class LoanHistoryRow(
     val action: String,
@@ -91,7 +117,7 @@ internal data class AssociationLoanResponse(
     val id: UUID,
     @field:Schema(description = "`SC-NNNNNN`")
     val folio: String,
-    @field:Schema(allowableValues = ["COTIZACION", "EN_APROBACION", "APROBADO", "RECHAZADO", "DESCARTADO"])
+    @field:Schema(allowableValues = ["COTIZACION", "EN_APROBACION", "APROBADO", "EN_LIBERACION", "AUTORIZADO", "RECHAZADO", "DESCARTADO"])
     val status: String,
     val memberId: UUID,
     val memberNumber: String,
@@ -148,6 +174,23 @@ internal data class AssociationLoanResponse(
     val round: LoanRoundResponse?,
     @field:Schema(description = "Only in UC-ASO-043; newest first")
     val history: List<LoanHistoryRow>?,
+    @field:Schema(description = "For a loan `RECHAZADO`, at the credit or at the release")
+    val rejectedBy: UUID?,
+    val rejectedAt: Instant?,
+    @field:Schema(description = "The reason of the rejection; a loan `RECHAZADO` only")
+    val rejectionReason: String?,
+    @field:Schema(description = "`PR-NNNNNN`; from the release's second signature")
+    val loanNumber: String?,
+    @field:Schema(description = "`SD-NNNNNN`, the disbursement order; from the release's second signature")
+    val orderNumber: String?,
+    @field:Schema(description = "The second signature's time; the loan's authorisation")
+    val releasedAt: Instant?,
+    @field:Schema(description = "Only in UC-ASO-043 and the release's answers; null until the signed pagaré is filed")
+    val signedPromissory: SignedPromissoryResponse?,
+    @field:Schema(description = "The `ASOC_RELEASE` round; only in UC-ASO-043 and the release's answers; null before the filing")
+    val releaseRound: LoanRoundResponse?,
+    @field:Schema(description = "The release's signatures in order; only in UC-ASO-043 and the release's answers")
+    val signatures: List<ReleaseSignatureResponse>?,
 )
 
 /** One row of UC-ASO-042: the loan without its plan, history and texts. */
@@ -303,6 +346,19 @@ internal class LoanRow(
     val issuePlace: String?,
     val paymentPlace: String?,
     val promissoryIssuedOn: LocalDate?,
+    val promissoryFileId: UUID?,
+    val promissorySha256: String?,
+    val promissoryUploadedBy: UUID?,
+    val promissoryUploadedAt: Instant?,
+    val signedOn: LocalDate?,
+    val contractSignedReference: String?,
+    val releaseRoundId: UUID?,
+    val loanNumber: String?,
+    val orderNumber: String?,
+    val releasedAt: Instant?,
+    val rejectedBy: UUID?,
+    val rejectedAt: Instant?,
+    val rejectionReason: String?,
     val createdBy: UUID,
     val createdAt: Instant,
     val version: Long,
@@ -317,7 +373,7 @@ internal class LoanRow(
         }
 }
 
-/** The three numbered series of a company's loans (BR-ASO-015, BR-ASO-018): the prefix and the column that holds the number. */
+/** The numbered series of a company's loans (BR-ASO-015, BR-ASO-018, BR-ASO-020): the prefix and the column that holds the number. */
 internal enum class LoanSeries(
     val prefix: String,
     val column: String,
@@ -325,10 +381,14 @@ internal enum class LoanSeries(
     FOLIO("SC", "folio"),
     CONTRACT("CT", "contract_number"),
     PROMISSORY("PG", "promissory_number"),
+
+    /** From the release's second signature (BR-ASO-020): the loan's number and its disbursement order's. */
+    LOAN_NUMBER("PR", "loan_number"),
+    ORDER("SD", "order_number"),
 }
 
 /**
- * The numbers `SC-NNNNNN`, `CT-NNNNNN` and `PG-NNNNNN` (BR-ASO-015, BR-ASO-018): one more than the company's highest, no year, under
+ * The numbers `SC-`, `CT-`, `PG-`, `PR-` and `SD-` `NNNNNN` (BR-ASO-015, BR-ASO-018, BR-ASO-020): one more than the company's highest, no year, under
  * the advisory lock `association.loan:<tenant>` that every series shares (BR-NUM-002's exception, conflict #55). Lock order: the
  * caller's row locks first (the member, then the loan), this one after.
  */
@@ -372,6 +432,7 @@ internal class LoanStore(
     private val json: JsonMapper,
     private val computer: LoanPlanComputer,
     private val approvals: Approvals,
+    private val files: FileStorage,
 ) {
     /** A loan of the company, or null. [lock] takes the loan `FOR NO KEY UPDATE` (the member's row is read, not locked). */
     fun find(
@@ -413,7 +474,8 @@ internal class LoanStore(
 
     /** The stored instalments in order, or the plan computed from the stored terms and rate (BR-ASO-013, BR-ASO-018). */
     fun plan(row: LoanRow): LoanPlanResponse {
-        val stored = row.status in STORED_PLAN_STATUSES
+        // A loan rejected at the release was approved: its plan stays stored as history (BR-ASO-018, UC-ASO-051).
+        val stored = row.status in STORED_PLAN_STATUSES || (row.status == "RECHAZADO" && row.approvedBy != null)
         val instalments =
             if (stored) {
                 jdbc
@@ -458,13 +520,14 @@ internal class LoanStore(
         limit: Long = approvalLimit(),
     ): String = if (amount <= limit) "GERENCIA" else "JUNTA"
 
-    /** The credit's round with its steps in order (read through the engine), or null. */
+    /** A round of the loan, the credit's by default, with its steps in order (read through the engine), or null. */
     fun round(
         loanId: UUID,
         roundId: UUID?,
+        type: SubjectType = SubjectType.ASOC_CREDIT,
     ): LoanRoundResponse? {
         if (roundId == null) return null
-        val round = approvals.history(Subject(SubjectType.ASOC_CREDIT, loanId)).firstOrNull { it.id == roundId } ?: return null
+        val round = approvals.history(Subject(type, loanId)).firstOrNull { it.id == roundId } ?: return null
         return LoanRoundResponse(roundId, round.status.name, round.steps.map { LoanRoundStep(it.kind.name, it.actorId, it.occurredAt) })
     }
 
@@ -486,10 +549,90 @@ internal class LoanStore(
                 )
             }.list()
 
-    /** The loan as the API answers it; [detailed] adds the plan, the round and the history (UC-ASO-043). */
+    /** The loan's file as the API shows it (BR-ASO-019), with its presigned link when [link] (the caller holds `association_loan.read`). */
+    fun signedPromissory(
+        row: LoanRow,
+        link: Boolean,
+    ): SignedPromissoryResponse? {
+        val fileId = row.promissoryFileId ?: return null
+        val file =
+            jdbc
+                .sql("SELECT content_type, size FROM stored_file WHERE tenant_id = :tenant AND id = :id")
+                .param("tenant", TenantContext.require())
+                .param("id", fileId)
+                .query { rs, _ -> rs.getString("content_type") to rs.getLong("size") }
+                .single()
+        val download = if (link) files.downloadLinks(listOf(fileId))[fileId] else null
+        return SignedPromissoryResponse(
+            url = download?.url,
+            expiresAt = download?.expiresAt,
+            contentType = file.first,
+            size = file.second,
+            sha256 = checkNotNull(row.promissorySha256),
+            signedOn = checkNotNull(row.signedOn),
+            contractSignedReference = checkNotNull(row.contractSignedReference),
+            uploadedBy = checkNotNull(row.promissoryUploadedBy),
+            uploadedAt = checkNotNull(row.promissoryUploadedAt),
+        )
+    }
+
+    /** The release's signatures, in the order they were given (UC-ASO-043). */
+    fun signatures(loanId: UUID): List<ReleaseSignatureResponse> =
+        jdbc
+            .sql(
+                "SELECT seat, signer, signed_at, act_reference FROM association_release_signature " +
+                    "WHERE tenant_id = :tenant AND loan_id = :loan ORDER BY signed_at, id",
+            ).param("tenant", TenantContext.require())
+            .param("loan", loanId)
+            .query { rs, _ ->
+                ReleaseSignatureResponse(
+                    rs.getString("seat"),
+                    rs.getObject("signer", UUID::class.java),
+                    checkNotNull(rs.instantOrNull("signed_at")),
+                    rs.getString("act_reference"),
+                )
+            }.list()
+
+    /** The member's bank details as they are now, whose SHA-256 the second signature freezes (UC-ASO-050; BR-PAY-041's idea). */
+    fun payeeFingerprint(memberId: UUID): String {
+        val bank =
+            jdbc
+                .sql(
+                    "SELECT bank_code, bank_account_type, bank_account_number FROM association_member " +
+                        "WHERE tenant_id = :tenant AND id = :id",
+                ).param("tenant", TenantContext.require())
+                .param("id", memberId)
+                .query {
+                    rs,
+                    _,
+                    ->
+                    Triple(rs.getString("bank_code"), rs.getString("bank_account_type"), rs.getString("bank_account_number"))
+                }.single()
+        // The canonical compact JSON, keys in alphabetical order, an unset field being `null`.
+        val text = Json.write(linkedMapOf("accountNumber" to bank.third, "accountType" to bank.second, "bankCode" to bank.first))
+        return MessageDigest
+            .getInstance("SHA-256")
+            .digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    /** Everyone who wrote the quote: the loan's `authors`, which the database's guard keeps (the creator first). */
+    fun authors(loanId: UUID): List<UUID> =
+        jdbc
+            .sql("SELECT unnest(authors) AS actor FROM association_loan WHERE tenant_id = :tenant AND id = :id")
+            .param("tenant", TenantContext.require())
+            .param("id", loanId)
+            .query { rs, _ -> rs.getObject("actor", UUID::class.java) }
+            .list()
+
+    /**
+     * The loan as the API answers it; [detailed] adds the plan, the rounds, the signatures, the signed pagaré and the history
+     * (UC-ASO-043). [links] gives the signed pagaré's presigned link: the caller holds `association_loan.read`.
+     */
     fun response(
         row: LoanRow,
         detailed: Boolean = false,
+        links: Boolean = false,
     ): AssociationLoanResponse =
         AssociationLoanResponse(
             id = row.id,
@@ -529,6 +672,22 @@ internal class LoanStore(
             plan = if (detailed) plan(row) else null,
             round = if (detailed) round(row.id, row.creditRoundId) else null,
             history = if (detailed) history(row.id) else null,
+            rejectedBy = row.rejectedBy,
+            rejectedAt = row.rejectedAt,
+            rejectionReason = row.rejectionReason,
+            loanNumber = row.loanNumber,
+            orderNumber = row.orderNumber,
+            releasedAt = row.releasedAt,
+            signedPromissory = if (detailed) signedPromissory(row, links) else null,
+            releaseRound = if (detailed) round(row.id, row.releaseRoundId, SubjectType.ASOC_RELEASE) else null,
+            signatures =
+                if (detailed && row.releaseRoundId != null) {
+                    signatures(row.id)
+                } else if (detailed) {
+                    emptyList()
+                } else {
+                    null
+                },
         )
 
     /** BR-ASO-018: the lowercase hexadecimal SHA-256 of the canonical approved terms (the free texts and the numbers are not in it). */
@@ -601,6 +760,19 @@ internal class LoanStore(
             issuePlace = rs.getString("promissory_issue_place"),
             paymentPlace = rs.getString("promissory_payment_place"),
             promissoryIssuedOn = rs.getObject("promissory_issued_on", LocalDate::class.java),
+            promissoryFileId = rs.getObject("promissory_file_id", UUID::class.java),
+            promissorySha256 = rs.getString("promissory_sha256"),
+            promissoryUploadedBy = rs.getObject("promissory_uploaded_by", UUID::class.java),
+            promissoryUploadedAt = rs.instantOrNull("promissory_uploaded_at"),
+            signedOn = rs.getObject("signed_on", LocalDate::class.java),
+            contractSignedReference = rs.getString("contract_signed_reference"),
+            releaseRoundId = rs.getObject("release_round_id", UUID::class.java),
+            loanNumber = rs.getString("loan_number"),
+            orderNumber = rs.getString("order_number"),
+            releasedAt = rs.instantOrNull("released_at"),
+            rejectedBy = rs.getObject("rejected_by", UUID::class.java),
+            rejectedAt = rs.instantOrNull("rejected_at"),
+            rejectionReason = rs.getString("rejection_reason"),
             createdBy = rs.getObject("created_by", UUID::class.java),
             createdAt = checkNotNull(rs.instantOrNull("created_at")),
             version = rs.getLong("version"),
@@ -612,7 +784,11 @@ internal class LoanStore(
                 "l.policy, l.vehicle_note, l.method, l.term_months, l.fee, l.overrides::text AS overrides, l.disbursement_date, " +
                 "l.maturity_date, l.day_base, l.purpose, l.request_reference, l.analysis_result, l.analysis_text, l.analyst_id, " +
                 "l.credit_round_id, l.approved_by, l.approved_at, l.approval_route, l.contract_number, l.promissory_number, " +
-                "l.promissory_issue_place, l.promissory_payment_place, l.promissory_issued_on, l.created_by, l.created_at, l.version"
+                "l.promissory_issue_place, l.promissory_payment_place, l.promissory_issued_on, l.promissory_file_id, " +
+                "l.promissory_sha256, " +
+                "l.promissory_uploaded_by, l.promissory_uploaded_at, l.signed_on, l.contract_signed_reference, l.release_round_id, " +
+                "l.loan_number, l.order_number, l.released_at, l.rejected_by, l.rejected_at, l.rejection_reason, " +
+                "l.created_by, l.created_at, l.version"
         const val FROM =
             "FROM association_loan l JOIN association_member m ON m.tenant_id = l.tenant_id AND m.id = l.member_id"
     }

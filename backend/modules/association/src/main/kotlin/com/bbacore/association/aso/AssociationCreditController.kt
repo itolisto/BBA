@@ -30,8 +30,9 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 
 /**
  * UC-ASO-044 (the reception and its analysis), UC-ASO-045 (the approval), UC-ASO-046 (the rejection) and UC-ASO-055 (the credits a
- * caller may decide). The two decisions and the list are `@AuthenticatedOnly`: the route's permission depends on the loan's amount
- * against the limit in force, so the service decides it, after the controller has refused a caller holding neither credit code.
+ * caller may decide and the releases to sign). The two decisions and the list are `@AuthenticatedOnly`: the route's permission depends
+ * on the loan's amount against the limit in force, so the service decides it, after the controller has refused a caller holding neither
+ * credit code (the list: none of the five deciding codes).
  */
 @RestController
 @RequestMapping("/api/v1/association")
@@ -124,9 +125,9 @@ internal class AssociationCreditController(
     @GetMapping("/approvals")
     @Operation(
         operationId = "listAssociationCreditApprovals",
-        summary = "UC-ASO-055: \"Autorizaciones de crédito\": the credits the caller may decide",
+        summary = "UC-ASO-055: \"Autorizaciones de crédito\": the credits the caller may decide and the releases to sign",
     )
-    @Parameter(name = KIND, `in` = ParameterIn.QUERY, schema = Schema(type = "string", allowableValues = ["CREDIT"]))
+    @Parameter(name = KIND, `in` = ParameterIn.QUERY, schema = Schema(type = "string", allowableValues = ["CREDIT", "RELEASE"]))
     @Parameter(name = MAY_DECIDE, `in` = ParameterIn.QUERY, schema = Schema(type = "boolean"))
     @Parameter(
         name = "page",
@@ -149,13 +150,13 @@ internal class AssociationCreditController(
         request: HttpServletRequest,
         @Parameter(hidden = true) session: CurrentSession,
     ): CreditApprovalListResponse {
-        credits.requireDecider(session)
+        credits.requireViewer(session)
         val list = listSpec.parse(request.parameterMap)
         val kinds = list.filter(KIND)
-        if (kinds.size > 1 || kinds.any { it != CREDIT }) throw AsoHttp.invalid(KIND)
+        if (kinds.size > 1 || kinds.any { it !in KINDS }) throw AsoHttp.invalid(KIND)
         val flags = list.filter(MAY_DECIDE)
         if (flags.size > 1 || flags.any { it != "true" && it != "false" }) throw AsoHttp.invalid(MAY_DECIDE)
-        return credits.openCredits(list, flags.singleOrNull()?.toBoolean(), session)
+        return credits.openCredits(list, kinds.singleOrNull(), flags.singleOrNull()?.toBoolean(), session)
     }
 
     /** A place: 1 to 100 characters when sent (an empty one is `REQUIRED`), null when absent or `null`. */
@@ -175,7 +176,7 @@ internal class AssociationCreditController(
 
     private companion object {
         const val KIND = "kind"
-        const val CREDIT = "CREDIT"
+        val KINDS = setOf("CREDIT", "RELEASE")
         const val MAY_DECIDE = "mayDecide"
         const val MAX_REFERENCE = 40
         const val MAX_ANALYSIS = 1000

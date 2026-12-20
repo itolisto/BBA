@@ -1163,7 +1163,7 @@ class AssociationCreditApiTest : AbstractApiTest() {
             org.list(org.junta, "sort" to "amount").ok().read<List<String>>("$.items[*].folio"),
         )
         org.list(org.junta, "sort" to "name").code(400, "SORT_FIELD_INVALID").andExpect(jsonPath("$.params.field").value("name"))
-        org.list(org.junta, "kind" to "RELEASE").code(400, "QUERY_PARAM_INVALID").andExpect(jsonPath("$.params.param").value("kind"))
+        org.list(org.junta, "kind" to "EXCEPTION").code(400, "QUERY_PARAM_INVALID").andExpect(jsonPath("$.params.param").value("kind"))
         org.list(org.junta, "mayDecide" to "yes").code(400, "QUERY_PARAM_INVALID").andExpect(jsonPath("$.params.param").value("mayDecide"))
         org.list(org.junta, "size" to "201").code(400, "PAGE_SIZE_INVALID")
         org.list(org.junta, "foo" to "1").code(400, "QUERY_PARAM_INVALID").andExpect(jsonPath("$.params.param").value("foo"))

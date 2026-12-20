@@ -154,6 +154,14 @@ enum class SubjectType(
      * BR-ASO-017, ADR-0017 amendment 25, T-ASOC S4; registered by `reg_v338_codes`). Never withdrawn.
      */
     ASOC_CREDIT(setOf(1)),
+
+    /**
+     * The release of an approved credit of the solidarity association: submitted by whoever files the signed pagaré, with the credit's
+     * people (the quote's authors, its analyst and its approver) noted as editors; the first signature of a seat holder is the
+     * `VALIDATE` step, the second signature of another person the `APPROVE` step (BR-ASO-020, ADR-0017 amendment 26, T-ASOC S4
+     * stage 2; registered by `reg_v338_codes`). One round per loan, never withdrawn.
+     */
+    ASOC_RELEASE(setOf(2)),
 }
 
 /** One object under approval. */

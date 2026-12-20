@@ -1052,7 +1052,7 @@
             "type" : "array"
           },
           "subjectType" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE", "PAYROLL_FILE_CHANGE", "PAYROLL_HELD_CASE", "ASOC_CREDIT" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE", "PAYROLL_FILE_CHANGE", "PAYROLL_HELD_CASE", "ASOC_CREDIT", "ASOC_RELEASE" ],
             "type" : "string"
           },
           "submitPermissions" : {
@@ -1083,7 +1083,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE", "PAYROLL_FILE_CHANGE", "PAYROLL_HELD_CASE", "ASOC_CREDIT" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STORE_CREDIT_MATRIX", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE", "PAYROLL", "SUPPLIER_REGULARISATION", "EXPENSE_REPORT", "CUSTOMER_NOTE", "SALE_NOTE", "IMPORT_CLOSE", "BUDGET_SEGMENT", "PAYROLL_CHANGE", "PAYROLL_FILE_CHANGE", "PAYROLL_HELD_CASE", "ASOC_CREDIT", "ASOC_RELEASE" ],
             "type" : "string"
           }
         },
@@ -1304,6 +1304,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "loanNumber" : {
+            "description" : "`PR-NNNNNN`; from the release's second signature",
+            "type" : [ "string", "null" ]
+          },
           "maturityOn" : {
             "description" : "A single payment's maturity; null for an instalment product (its last instalment's date is in the plan)",
             "format" : "date",
@@ -1322,6 +1326,10 @@
           "method" : {
             "enum" : [ "ANTICIPADA", "VENCIDA", "CAPITAL_UNIFORME", "PLAN_VARIABLE", "UNICO" ],
             "type" : "string"
+          },
+          "orderNumber" : {
+            "description" : "`SD-NNNNNN`, the disbursement order; from the release's second signature",
+            "type" : [ "string", "null" ]
           },
           "plan" : {
             "oneOf" : [ {
@@ -1353,6 +1361,31 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "rejectedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "rejectedBy" : {
+            "description" : "For a loan `RECHAZADO`, at the credit or at the release",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "rejectionReason" : {
+            "description" : "The reason of the rejection; a loan `RECHAZADO` only",
+            "type" : [ "string", "null" ]
+          },
+          "releaseRound" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LoanRoundResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "releasedAt" : {
+            "description" : "The second signature's time; the loan's authorisation",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
           "requestReference" : {
             "type" : [ "string", "null" ]
           },
@@ -1368,8 +1401,22 @@
             "enum" : [ "GERENCIA", "JUNTA" ],
             "type" : [ "string", "null" ]
           },
+          "signatures" : {
+            "description" : "The release's signatures in order; only in UC-ASO-043 and the release's answers",
+            "items" : {
+              "$ref" : "#/components/schemas/ReleaseSignatureResponse"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "signedPromissory" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SignedPromissoryResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "status" : {
-            "enum" : [ "COTIZACION", "EN_APROBACION", "APROBADO", "RECHAZADO", "DESCARTADO" ],
+            "enum" : [ "COTIZACION", "EN_APROBACION", "APROBADO", "EN_LIBERACION", "AUTORIZADO", "RECHAZADO", "DESCARTADO" ],
             "type" : "string"
           },
           "termMonths" : {
@@ -10286,16 +10333,16 @@
             "type" : [ "string", "null" ]
           },
           "barredAs" : {
-            "description" : "Why the engine would refuse the caller (the analyst, the request's creator); null when it would not",
-            "enum" : [ "SUBMITTER", "EDITOR" ],
+            "description" : "Why the engine would refuse the caller at the next step (the analyst, the request's creator, the credit's people, whoever filed the pagaré, or, on a release, its first signer asking for the second signature); null when it would not",
+            "enum" : [ "SUBMITTER", "EDITOR", "VALIDATOR" ],
             "type" : [ "string", "null" ]
           },
           "folio" : {
             "type" : "string"
           },
           "kind" : {
-            "description" : "Stages S5 and later add `RELEASE` and `EXCEPTION` rows",
-            "enum" : [ "CREDIT" ],
+            "description" : "Stage S5 adds `EXCEPTION` rows",
+            "enum" : [ "CREDIT", "RELEASE" ],
             "type" : "string"
           },
           "loanId" : {
@@ -10303,7 +10350,7 @@
             "type" : "string"
           },
           "mayDecide" : {
-            "description" : "True when the caller holds the route's permission and the engine does not bar them",
+            "description" : "A credit: true when the caller holds the route's permission and the engine does not bar them. A release: true when the engine does not bar them and they hold a seat that has not signed",
             "type" : "boolean"
           },
           "memberName" : {
@@ -10312,8 +10359,13 @@
           "memberNumber" : {
             "type" : "string"
           },
+          "nextStep" : {
+            "description" : "A release's next signature: first or second; null for a credit",
+            "enum" : [ "VALIDATE", "APPROVE" ],
+            "type" : [ "string", "null" ]
+          },
           "openedAt" : {
-            "description" : "The day the signed request was received, in the company's time zone",
+            "description" : "The day the signed request was received (a credit) or the signed pagaré was filed (a release)",
             "format" : "date",
             "type" : "string"
           },
@@ -10322,9 +10374,23 @@
             "type" : "string"
           },
           "route" : {
-            "description" : "From the limit in force now (BR-ASO-016)",
+            "description" : "From the limit in force now (BR-ASO-016); null for a release",
             "enum" : [ "GERENCIA", "JUNTA" ],
-            "type" : "string"
+            "type" : [ "string", "null" ]
+          },
+          "seats" : {
+            "description" : "A release: the seats the caller holds that have not signed; empty for a credit",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "signedSeats" : {
+            "description" : "A release's seats already signed, in order; empty for a credit",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "version" : {
             "description" : "The loan's version, for `If-Match`",
@@ -10332,7 +10398,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "folio", "kind", "loanId", "mayDecide", "memberName", "memberNumber", "openedAt", "product", "route", "version" ],
+        "required" : [ "amount", "folio", "kind", "loanId", "mayDecide", "memberName", "memberNumber", "openedAt", "product", "seats", "signedSeats", "version" ],
         "type" : "object"
       },
       "CreditApprovalListResponse" : {
@@ -28477,6 +28543,25 @@
         "required" : [ "inflows", "outflows" ],
         "type" : "object"
       },
+      "PromissoryConfirmRequest" : {
+        "properties" : {
+          "contractSignedReference" : {
+            "description" : "1 to 40 characters, unique among the company's loans and not the request's own reference; never in the audit event",
+            "type" : "string"
+          },
+          "signedOn" : {
+            "description" : "`YYYY-MM-DD`: the day the pagaré was signed; from its issue date to the planned disbursement date, not after today",
+            "format" : "date",
+            "type" : "string"
+          },
+          "uploadId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "contractSignedReference", "signedOn", "uploadId" ],
+        "type" : "object"
+      },
       "PromissoryRequest" : {
         "properties" : {
           "issuePlace" : {
@@ -28489,6 +28574,55 @@
           }
         },
         "required" : [ "issuePlace", "paymentPlace" ],
+        "type" : "object"
+      },
+      "PromissoryUploadLink" : {
+        "properties" : {
+          "headers" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "headers", "url" ],
+        "type" : "object"
+      },
+      "PromissoryUploadRequest" : {
+        "properties" : {
+          "contentType" : {
+            "enum" : [ "application/pdf", "image/jpeg", "image/png" ],
+            "example" : "application/pdf",
+            "type" : "string"
+          },
+          "size" : {
+            "description" : "Bytes, 1 to 8 000 000 (BR-ASO-019)",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "contentType", "size" ],
+        "type" : "object"
+      },
+      "PromissoryUploadResponse" : {
+        "properties" : {
+          "expiresAt" : {
+            "description" : "After this the link and the upload id no longer work",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "pagare" : {
+            "$ref" : "#/components/schemas/PromissoryUploadLink"
+          },
+          "uploadId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "expiresAt", "pagare", "uploadId" ],
         "type" : "object"
       },
       "ProspectRequest" : {
@@ -30906,6 +31040,51 @@
           }
         },
         "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "ReleaseRejectRequest" : {
+        "properties" : {
+          "reason" : {
+            "description" : "1 to 500 characters; kept in the round's step and the loan's row only",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "ReleaseSignRequest" : {
+        "properties" : {
+          "actReference" : {
+            "description" : "1 to 100 characters: the act that gives the signer the seat; never in the audit event nor the log",
+            "type" : [ "string", "null" ]
+          },
+          "seat" : {
+            "description" : "The seat the caller signs as; they must hold its code. Required when they hold several seats",
+            "enum" : [ "PRESIDENCIA", "VICEPRESIDENCIA", "TESORERIA" ],
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "ReleaseSignatureResponse" : {
+        "properties" : {
+          "actReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "seat" : {
+            "enum" : [ "PRESIDENCIA", "VICEPRESIDENCIA", "TESORERIA" ],
+            "type" : "string"
+          },
+          "signedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "signerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "seat", "signedAt", "signerId" ],
         "type" : "object"
       },
       "ReopenRequestResponse" : {
@@ -34932,6 +35111,47 @@
           }
         },
         "required" : [ "status" ],
+        "type" : "object"
+      },
+      "SignedPromissoryResponse" : {
+        "properties" : {
+          "contentType" : {
+            "type" : "string"
+          },
+          "contractSignedReference" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "sha256" : {
+            "description" : "Lowercase hexadecimal SHA-256 of the file, computed by the service at the filing",
+            "type" : "string"
+          },
+          "signedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "size" : {
+            "description" : "Bytes",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "uploadedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "uploadedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "url" : {
+            "description" : "A presigned `GET` link, fresh at each read; null when the caller lacks `association_loan.read`",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "contentType", "contractSignedReference", "sha256", "signedOn", "size", "uploadedAt", "uploadedBy" ],
         "type" : "object"
       },
       "SkippedContract" : {
@@ -41281,7 +41501,7 @@
           "in" : "query",
           "name" : "kind",
           "schema" : {
-            "enum" : [ "CREDIT" ],
+            "enum" : [ "CREDIT", "RELEASE" ],
             "type" : "string"
           }
         }, {
@@ -41328,7 +41548,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-ASO-055: \"Autorizaciones de crédito\": the credits the caller may decide",
+        "summary" : "UC-ASO-055: \"Autorizaciones de crédito\": the credits the caller may decide and the releases to sign",
         "tags" : [ "ASO" ]
       }
     },
@@ -41810,6 +42030,90 @@
         "tags" : [ "ASO" ]
       }
     },
+    "/api/v1/association/loans/{id}/promissory-note/confirm" : {
+      "post" : {
+        "operationId" : "confirmAssociationLoanPromissoryNote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PromissoryConfirmRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssociationLoanResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-049: File the signed pagaré; the release opens",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/loans/{id}/promissory-note/upload" : {
+      "post" : {
+        "operationId" : "askAssociationLoanPromissoryUpload",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PromissoryUploadRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PromissoryUploadResponse"
+                }
+              }
+            },
+            "description" : "The upload id and a presigned PUT for the part `pagare`"
+          }
+        },
+        "summary" : "UC-ASO-059: Ask to upload the signed pagaré",
+        "tags" : [ "ASO" ]
+      }
+    },
     "/api/v1/association/loans/{id}/receive" : {
       "post" : {
         "operationId" : "receiveAssociationLoanRequest",
@@ -41899,6 +42203,97 @@
           }
         },
         "summary" : "UC-ASO-046: Reject the credit",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/loans/{id}/release/reject" : {
+      "post" : {
+        "operationId" : "rejectAssociationLoanRelease",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReleaseRejectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssociationLoanResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-051: Reject the release, with a reason",
+        "tags" : [ "ASO" ]
+      }
+    },
+    "/api/v1/association/loans/{id}/release/sign" : {
+      "post" : {
+        "operationId" : "signAssociationLoanRelease",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReleaseSignRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssociationLoanResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ASO-050: Sign the release for one's seat",
         "tags" : [ "ASO" ]
       }
     },

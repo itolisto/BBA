@@ -36,7 +36,8 @@ export const SUBJECT_TYPES = [
   'SALE_NOTE',
   'IMPORT_CLOSE',
   'STORE_CREDIT_MATRIX',
-  'ASOC_CREDIT'
+  'ASOC_CREDIT',
+  'ASOC_RELEASE'
 ] as const;
 
 /** The bars of segregation the API names (`approval.api.SegregationBar`); one not listed shows its raw code. */

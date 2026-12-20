@@ -101,6 +101,27 @@ internal enum class AsoErrorCode(
 
     /** BR-ASO-015, BR-ASO-017: the terms are no longer the ones quoted; `params.reason` `RATE` or `DATE`. Raised by S4 stage 1c-B (UC-ASO-044, UC-ASO-045). */
     ASO_TERMS_CHANGED(409),
+
+    /** BR-ASO-019: the contract's signed reference is the loan's own request reference or another loan's; `params.reason` `REQUEST` or `LOAN`, `params.folio` with `LOAN`. UC-ASO-049. */
+    ASO_CONTRACT_REFERENCE_DUPLICATE(409),
+
+    /** BR-ASO-019: the loan holds its signed pagaré already (it is filed once). UC-ASO-049, UC-ASO-059. */
+    ASO_PROMISSORY_ALREADY_FILED(409),
+
+    /** BR-ASO-019: the signed pagaré's SHA-256 is another live loan's; `params.folio`. UC-ASO-049. */
+    ASO_PROMISSORY_DUPLICATE(409),
+
+    /** BR-ASO-020: the stored signed pagaré's SHA-256 is no longer the one filed. UC-ASO-050. */
+    ASO_PROMISSORY_HASH_MISMATCH(409),
+
+    /** BR-ASO-020: the seat signed this release already; `params.seat`. UC-ASO-050. */
+    ASO_SEAT_ALREADY_SIGNED(409),
+
+    /** BR-ASO-020: the caller holds several seat codes and named none; `params.seats`. UC-ASO-050. */
+    ASO_SEAT_AMBIGUOUS(422),
+
+    /** BR-ASO-019: the signing date is before the pagaré's issue, after the planned disbursement or after today; `params.reason`, `params.min` or `params.max`. UC-ASO-049. */
+    ASO_SIGNING_DATE_INVALID(422),
     ;
 
     override val code: String get() = name

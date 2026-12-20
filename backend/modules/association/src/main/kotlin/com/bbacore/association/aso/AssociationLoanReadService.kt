@@ -115,7 +115,7 @@ internal class AssociationLoanReadService(
     @Transactional(readOnly = true)
     fun get(id: UUID): AssociationLoanResponse {
         gate.require()
-        return store.response(store.require(id), detailed = true)
+        return store.response(store.require(id), detailed = true, links = true)
     }
 
     /** UC-ASO-048 (BR-ASO-018): the data of the request, the contract or the pagaré; nothing is written. */

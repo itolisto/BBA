@@ -14,6 +14,7 @@ import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.list.ListRequest
 import com.bbacore.platform.api.list.PageInfo
+import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
@@ -270,21 +271,94 @@ internal class AssociationCreditService(
     @Transactional(readOnly = true)
     fun openCredits(
         request: ListRequest,
+        kind: String?,
         mayDecideFilter: Boolean?,
         session: CurrentSession,
     ): CreditApprovalListResponse {
-        requireDecider(session)
+        requireViewer(session)
         gate.require()
-        val open = approvals.open(setOf(SubjectType.ASOC_CREDIT), session.userId).associateBy { it.roundId }
-        val limit = store.approvalLimit()
-        val items = if (open.isEmpty()) emptyList() else rows(open).map { item(it, open.getValue(it.roundId), limit, session) }
+        // The kinds follow the caller's codes (UC-ASO-055): a credit code shows the credits, a seat code shows the releases.
+        val credits = (kind == null || kind == CREDIT) && holdsCreditCode(session)
+        val releases = (kind == null || kind == RELEASE) && AssociationReleaseService.RELEASE_SEATS.any { it.second in session.permissions }
+        val items = (if (credits) creditItems(session) else emptyList()) + (if (releases) releaseItems(session) else emptyList())
         val filtered = items.filter { mayDecideFilter == null || it.mayDecide == mayDecideFilter }
         val sorted = filtered.sortedWith(comparator(request))
         val page = sorted.drop(request.offset).take(request.size + 1)
         return CreditApprovalListResponse(page.take(request.size), PageInfo(size = request.size, hasNext = page.size > request.size))
     }
 
+    private fun creditItems(session: CurrentSession): List<CreditApprovalItem> {
+        val open = approvals.open(setOf(SubjectType.ASOC_CREDIT), session.userId).associateBy { it.roundId }
+        val limit = store.approvalLimit()
+        return if (open.isEmpty()) emptyList() else rows(open).map { item(it, open.getValue(it.roundId), limit, session) }
+    }
+
+    /** The open releases: each loan `EN_LIBERACION` with its round's next step, the seats signed and the seats the caller may sign as. */
+    private fun releaseItems(session: CurrentSession): List<CreditApprovalItem> {
+        val open = approvals.open(setOf(SubjectType.ASOC_RELEASE), session.userId).associateBy { it.roundId }
+        if (open.isEmpty()) return emptyList()
+        val signed =
+            jdbc
+                .sql(
+                    "SELECT round_id, seat FROM association_release_signature WHERE tenant_id = :tenant AND round_id IN (:rounds) " +
+                        "ORDER BY signed_at, id",
+                ).param("tenant", TenantContext.require())
+                .param("rounds", open.keys)
+                .query { rs, _ -> rs.getObject("round_id", UUID::class.java) to rs.getString("seat") }
+                .list()
+                .groupBy({ it.first }, { it.second })
+        return jdbc
+            .sql(
+                "SELECT l.id, l.release_round_id, l.folio, m.member_number, m.name AS member_name, l.product, l.amount, l.analyst_id, " +
+                    "u.name AS analyst_name, l.version, l.promissory_uploaded_at FROM association_loan l " +
+                    "JOIN association_member m ON m.tenant_id = l.tenant_id AND m.id = l.member_id " +
+                    "LEFT JOIN app_user u ON u.tenant_id = l.tenant_id AND u.id = l.analyst_id " +
+                    "WHERE l.tenant_id = :tenant AND l.status = 'EN_LIBERACION' AND l.release_round_id IN (:rounds) ORDER BY l.id",
+            ).param("tenant", TenantContext.require())
+            .param("rounds", open.keys)
+            .query { rs, _ ->
+                val round = open.getValue(rs.getObject("release_round_id", UUID::class.java))
+                val done = signed[round.roundId].orEmpty()
+                val mine =
+                    AssociationReleaseService.RELEASE_SEATS
+                        .filter { it.second in session.permissions && it.first !in done }
+                        .map { it.first }
+                CreditApprovalItem(
+                    kind = RELEASE,
+                    loanId = rs.getObject("id", UUID::class.java),
+                    folio = rs.getString("folio"),
+                    memberNumber = rs.getString("member_number"),
+                    memberName = rs.getString("member_name"),
+                    product = rs.getString("product"),
+                    amount = rs.getLong("amount"),
+                    route = null,
+                    analystId = rs.getObject("analyst_id", UUID::class.java),
+                    analystName = rs.getString("analyst_name"),
+                    openedAt = store.dayOf(checkNotNull(rs.instantOrNull("promissory_uploaded_at"))),
+                    version = rs.getLong("version"),
+                    barredAs = round.barredAs?.name,
+                    mayDecide = round.barredAs == null && mine.isNotEmpty(),
+                    nextStep = round.next.name,
+                    signedSeats = done,
+                    seats = mine,
+                )
+            }.list()
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
+
+    private fun holdsCreditCode(session: CurrentSession) =
+        AsoPermissions.CREDIT_APPROVE in session.permissions || AsoPermissions.CREDIT_APPROVE_UNLIMITED in session.permissions
+
+    /**
+     * UC-ASO-055 E1: the caller holds one of the five deciding codes, the two credit codes or the three seat codes. A separate check
+     * from [requireDecider], which the credit's own decisions use: a seat holder must not pass a credit's route check.
+     */
+    fun requireViewer(session: CurrentSession) {
+        if (!holdsCreditCode(session) && AssociationReleaseService.RELEASE_SEATS.none { it.second in session.permissions }) {
+            throw forbidden(AsoPermissions.CREDIT_APPROVE)
+        }
+    }
 
     /** The caller holds one of the two credit codes (UC-ASO-045 E1, UC-ASO-046 E1, UC-ASO-055 E1); the controller asks before reading. */
     fun requireDecider(session: CurrentSession) {
@@ -334,13 +408,7 @@ internal class AssociationCreditService(
     }
 
     /** Everyone who wrote the quote before its reception: the loan's `authors`, which the database's guard keeps (creator first). */
-    private fun quoteAuthors(loanId: UUID): List<UUID> =
-        jdbc
-            .sql("SELECT unnest(authors) AS actor FROM association_loan WHERE tenant_id = :tenant AND id = :id")
-            .param("tenant", TenantContext.require())
-            .param("id", loanId)
-            .query { rs, _ -> rs.getObject("actor", UUID::class.java) }
-            .list()
+    private fun quoteAuthors(loanId: UUID): List<UUID> = store.authors(loanId)
 
     private fun referenceTaken(
         reference: String,
@@ -411,7 +479,7 @@ internal class AssociationCreditService(
     ): CreditApprovalItem {
         val route = store.route(credit.amount, limit)
         return CreditApprovalItem(
-            kind = "CREDIT",
+            kind = CREDIT,
             loanId = credit.loanId,
             folio = credit.folio,
             memberNumber = credit.memberNumber,
@@ -425,6 +493,9 @@ internal class AssociationCreditService(
             version = credit.version,
             barredAs = round.barredAs?.name,
             mayDecide = round.barredAs == null && mayTakeRoute(session, route),
+            nextStep = null,
+            signedSeats = emptyList(),
+            seats = emptyList(),
         )
     }
 
@@ -447,6 +518,8 @@ internal class AssociationCreditService(
         const val SUBJECT = "ASSOCIATION_LOAN"
         const val FAVORABLE = "FAVORABLE"
         const val GERENCIA = "GERENCIA"
+        const val CREDIT = "CREDIT"
+        const val RELEASE = "RELEASE"
     }
 }
 

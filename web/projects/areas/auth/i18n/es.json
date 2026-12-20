@@ -158,6 +158,7 @@
         "PAYROLL_HELD_CASE": "Caso retenido de una planilla: la respuesta del contador antes de su liberación",
         "PAYROLL_FILE_CHANGE": "Cambio del expediente laboral de un empleado: identidad, libro, organización, contrato o pago",
         "ASOC_CREDIT": "Crédito de un asociado: su aprobación por la Gerencia o la Junta según el límite",
+        "ASOC_RELEASE": "Liberación de un crédito aprobado: dos firmas de dos personas con puesto de la Junta sobre el pagaré firmado",
         "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja",
         "BUDGET": "Versión del presupuesto anual",
         "BUDGET_SEGMENT": "Segmento del presupuesto anual",
