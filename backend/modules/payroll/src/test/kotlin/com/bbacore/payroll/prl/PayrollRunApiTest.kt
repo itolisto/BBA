@@ -5437,6 +5437,96 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(listOf("G-1"), c.hr.get("$runs/$run").read<List<String>>("$.employees[*].employeeCode"))
     }
 
+    // ---- HR-2 advisor review: what the roster's fingerprint covers (BR-PRL-075, BR-PRL-076) -------------------------------------------------
+
+    /**
+     * A change made after the compute: the submission is refused by the gate (the control's own reason first), then, on a control
+     * confirmed again, by the run's own fingerprint (`ROSTER_CHANGED`); a recomputation brings the run up to date and it is sent.
+     */
+    private fun Company.refusedUntilRecomputed(run: String): ResultActions {
+        act(run, "submit", hr).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("PRL_PERSONNEL_NOT_CONFIRMED"))
+        confirmRunControl(run)
+        act(run, "submit", hr).notConfirmed("ROSTER_CHANGED")
+        act(run, "recompute", hr).andExpect(status().isOk)
+        val recomputed = hr.get("$runs/$run")
+        act(run, "submit", hr).andExpect(status().isOk)
+        return recomputed
+    }
+
+    /** A column of a registered movement written by the owner, as a correction by another channel would: no revision step. */
+    private fun Company.rewriteMovement(
+        id: String,
+        set: String,
+    ) {
+        val guard = "ALTER TABLE payroll_personnel_movement %s TRIGGER payroll_personnel_movement_guard_tg"
+        owner(guard.format("DISABLE"))
+        try {
+            owner("UPDATE payroll_personnel_movement SET $set WHERE id = '$id'")
+        } finally {
+            owner(guard.format("ENABLE"))
+        }
+    }
+
+    @Test
+    fun `TC-PRL-021-20 a Baja corrected inside the fortnight, the person still in it, is a changed roster`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val baja = c.recordBaja(file, "2026-11-12", "Carta 74").andExpect(status().isCreated).read<String>("$.id")
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(160_091, c.hr.get("$runs/$run").concepts("A-1")["SALARIO"]) // 400 228 x 12 / 30
+        c.hr
+            .put("$movementsPath/$baja", """{"terminationDate":"2026-11-20","reference":"Carta 74"}""", "\"1\"")
+            .andExpect(status().isOk)
+        // The run still holds the 12 days: 400 228 x 20 / 30 = 266 818.67 -> 266 819 after the recomputation.
+        assertEquals(266_819, c.refusedUntilRecomputed(run).concepts("A-1")["SALARIO"])
+    }
+
+    @Test
+    fun `TC-PRL-021-21 a suspension's span changed without its revision is a changed roster`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val suspension = c.suspend(file, "MOV-2026-900201", period, "MENSUAL", from = "2026-11-10", to = "2026-11-20", adjustment = 110_000)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        // 11 days, all inside the month: the whole 110 000 is deducted.
+        assertEquals(-110_000, c.hr.get("$runs/$run").concepts("A-1")["AUSENCIA"])
+        // The span is moved to the 10th to the 25th (16 days) with the same adjustment, by the owner: nothing but the dates changes.
+        c.rewriteMovement(suspension, "effective_to = DATE '2026-11-25'")
+        // The whole adjustment is still deducted (every day of the span is inside the month), but the roster's lines moved.
+        assertEquals(-110_000, c.refusedUntilRecomputed(run).concepts("A-1")["AUSENCIA"])
+    }
+
+    @Test
+    fun `TC-PRL-021-22 a suspension's salary adjustment changed without its revision is a changed roster`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val suspension = c.suspend(file, "MOV-2026-900202", period, "MENSUAL", from = "2026-11-10", to = "2026-11-20", adjustment = 110_000)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(-110_000, c.hr.get("$runs/$run").concepts("A-1")["AUSENCIA"])
+        c.rewriteMovement(suspension, "salary_adjustment = 55000")
+        assertEquals(-55_000, c.refusedUntilRecomputed(run).concepts("A-1")["AUSENCIA"])
+    }
+
+    @Test
+    fun `TC-PRL-020-06 the preparation and each recomputation write computed_at, read with the period held (RUN-3's check)`() {
+        val c = Company()
+        c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+
+        fun stamp() = c.query("SELECT computed_at::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
+        val first = stamp() // written by the preparation (not null), read before the lines are computed
+        clock.setTo(clock.instant().plusSeconds(120))
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        assertTrue(stamp() > first, "a recomputation moves computed_at")
+    }
+
     private companion object {
         const val CUSTOMER = "CLI-2026-000001"
     }

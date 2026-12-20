@@ -49,6 +49,7 @@ internal class PayrollAdvanceService(
         val (run, period) = runs.lockRun(id)
         // As in `create` and `recompute`: the roster is read with the period held `FOR NO KEY UPDATE` (`lockRun`), so a movement written
         // alongside is either in the roster the lines and the run's fingerprint are computed on, or comes after (BR-PRL-076).
+        val computedAt = clock.instant().toSqlTimestamp() // read with the period held: RUN-3's `PRL_RUN_ENTRIES_CHANGED` compares with it
         requireDraftAdvance(run) // E4
         runs.versionCheck(run, expectedVersion)
         // As a recomputation: only the preparer changes the draft (the guard checks it too, BR-PRL-021).
@@ -86,10 +87,11 @@ internal class PayrollAdvanceService(
                 "zero_confirmed = :zero, month_confirmed = :month, load_confirmed_by = NULL, load_confirmed_at = NULL, " +
                 "load_stamp = NULL, " +
                 "gross = :gross, deductions = :deductions, net = :net, employer_cost = :employer, provisions = :provisions, " +
-                "employee_count = :employees, line_count = :lines, pending_keys = :pending, roster_fingerprint = :roster",
+                "employee_count = :employees, line_count = :lines, pending_keys = :pending, roster_fingerprint = :roster, computed_at = :computedAt",
             runs.figures(computed) +
                 mapOf(
                     "roster" to computed.rosterFingerprint, // the lines are computed anew on this roster (BR-PRL-076)
+                    "computedAt" to computedAt,
                     "rate" to request.generalRateBp,
                     "account" to request.advanceAccountId,
                     "bank" to request.bankAccountId,

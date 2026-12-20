@@ -132,6 +132,8 @@ internal class PayrollRunService(
         val periodValidatedAt: Instant?,
         val entryNumber: String?,
         val bankAccountId: UUID?,
+        /** When the lines were last computed (the preparation or the last recomputation; a run older than the column: its creation). */
+        val computedAt: Instant,
         /** The fingerprint of the roster the lines were computed on (BR-PRL-076); null for a benefit or complementary run and for a run older than the gate. */
         val rosterFingerprint: String?,
         /** BR-PRL-054, BR-PRL-055 (RUN-2): an `ANTICIPO` run's cut; the defaults and no account on every other run. */
@@ -179,6 +181,9 @@ internal class PayrollRunService(
         // BR-PRL-076 (E13): an ordinary run or an advance is prepared on a confirmed control. The period is held `FOR NO KEY UPDATE`; every
         // movement and declaration write holds it `FOR SHARE`, so the roster the computation reads is the one it fingerprints (TC-PRL-020-04).
         if (gated(request.kind)) control.requireConfirmed(period.id, request.frequency)
+        // `computed_at` is read with the period held, before the lines are computed (RUN-3's `PRL_RUN_ENTRIES_CHANGED` compares with it; no HR-2
+        // check reads it, the roster's fingerprint does).
+        val computedAt = clock.instant().toSqlTimestamp()
         val computed =
             when (request.kind) {
                 RunKind.ORDINARIA -> computation.ordinary(period, request.frequency, null, netted)
@@ -206,11 +211,11 @@ internal class PayrollRunService(
                 "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, aguinaldo_part, frequency, status, " +
                     "prepared_by, validated_by, validated_at, advance_run_id, gross, deductions, net, employer_cost, provisions, " +
                     "employee_count, line_count, pending_keys, advance_account_id, created_at, created_by, updated_at, updated_by, " +
-                    "roster_fingerprint) " +
+                    "roster_fingerprint, computed_at) " +
                     "VALUES (:id, :tenant, " +
                     ":number, :period, :end, :kind, :part, :frequency, 'BORRADOR', :user, :validatedBy, :validatedAt, :advance, " +
                     ":gross, :deductions, :net, :employer, :provisions, :employees, :lines, :pending, :account, :now, :user, :now, " +
-                    ":user, :roster)",
+                    ":user, :roster, :computedAt)",
             ).param("id", id)
             .param("tenant", TenantContext.require())
             .param("number", number)
@@ -228,6 +233,7 @@ internal class PayrollRunService(
             .param("account", if (advance) advanceCut.defaultAccount() else null) // BR-PRL-055: the default of a cut
             .param("now", now)
             .param("roster", computed.rosterFingerprint)
+            .param("computedAt", computedAt)
             .update()
         if (computed.lines.isNotEmpty()) insertLines(id, computed.lines)
         audit.write(
@@ -842,6 +848,7 @@ internal class PayrollRunService(
         }
         // As in `create` (BR-PRL-076): the control is confirmed, and the roster read is the one stored (the period is held, `lockRun`).
         if (gated(run.kind)) control.requireConfirmed(run.periodId, run.frequency)
+        val computedAt = clock.instant().toSqlTimestamp() // as in `create`: read with the period held
         val computed =
             when (run.kind) {
                 // A settlement keeps the advance it named at its preparation (the guard never lets it change, BR-PRL-021).
@@ -875,10 +882,11 @@ internal class PayrollRunService(
             run,
             "validated_by = :validatedBy, validated_at = :validatedAt, gross = :gross, deductions = :deductions, net = :net, " +
                 "employer_cost = :employer, provisions = :provisions, employee_count = :employees, line_count = :lines, " +
-                "pending_keys = :pending, roster_fingerprint = :roster$CLEAR_LOAD",
+                "pending_keys = :pending, roster_fingerprint = :roster, computed_at = :computedAt$CLEAR_LOAD",
             figures(computed) +
                 mapOf(
                     "roster" to computed.rosterFingerprint,
+                    "computedAt" to computedAt,
                     "validatedBy" to if (advance) null else period.validatedBy,
                     "validatedAt" to if (advance) null else checkNotNull(period.validatedAt).toSqlTimestamp(),
                     "pending" to SqlArrayValue("text", *computed.pendingKeys.toTypedArray()),
@@ -1803,6 +1811,7 @@ internal class PayrollRunService(
             loadConfirmedBy = rs.getObject("load_confirmed_by", UUID::class.java),
             loadConfirmedAt = rs.instantOrNull("load_confirmed_at"),
             loadStamp = rs.getString("load_stamp"),
+            computedAt = checkNotNull(rs.instantOrNull("computed_at")),
             rosterFingerprint = rs.getString("roster_fingerprint"),
         )
 
@@ -1832,7 +1841,7 @@ internal class PayrollRunService(
                 "r.voided_by, r.gross, r.deductions, r.net, r.employer_cost, r.provisions, r.employee_count, r.line_count, " +
                 "r.pending_keys, r.version, p.kind AS period_kind, p.period_month, p.start_date AS period_start, " +
                 "p.novelty_status AS period_status, p.validated_by AS period_validated_by, p.validated_at AS period_validated_at, " +
-                "e.number AS entry_number, r.bank_account_id, r.roster_fingerprint, " +
+                "e.number AS entry_number, r.bank_account_id, COALESCE(r.computed_at, r.created_at) AS computed_at, r.roster_fingerprint, " +
                 "r.general_rate_bp, r.advance_account_id, r.excess_confirmed, " +
                 "r.zero_confirmed, r.month_confirmed, r.load_confirmed_by, r.load_confirmed_at, r.load_stamp FROM payroll_run r " +
                 "JOIN payroll_period p ON p.tenant_id = r.tenant_id AND p.id = r.period_id " +

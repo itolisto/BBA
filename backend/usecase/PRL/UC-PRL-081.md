@@ -17,7 +17,7 @@
 
 **Prototype:** V338 `PayrollGT` L35001-35036, L35933-35960.
 
-**Implementation Status:** Built (T-PRL-RUN RUN-2, 2026-12-19, backend and web): `PayrollAdvanceService.setRules`, `PayrollAdvanceController`; TC-PRL-081-01..07. **V338 HR-2 stage 2a (2026-12-20):** saving the cut is gated as a recomputation (E6: `PersonnelControl.requireConfirmed`) and stores the new roster's fingerprint (`payroll_run.roster_fingerprint`); HR-1's `computed_at` and its movements bar are retired; TC-PRL-081-10, 081-11 rewritten.
+**Implementation Status:** Built (T-PRL-RUN RUN-2, 2026-12-19, backend and web): `PayrollAdvanceService.setRules`, `PayrollAdvanceController`; TC-PRL-081-01..07. **V338 HR-2 stage 2a (2026-12-20):** saving the cut is gated as a recomputation (E6: `PersonnelControl.requireConfirmed`) and stores the new roster's fingerprint (`payroll_run.roster_fingerprint`); HR-1's movements bar is retired (`computed_at` is still written with the cut, for RUN-3); TC-PRL-081-10, 081-11 rewritten.
 
 #### Main Success Scenario (Basic Flow)
 
