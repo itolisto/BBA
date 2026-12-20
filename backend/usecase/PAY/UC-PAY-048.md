@@ -35,3 +35,7 @@
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-048-01 | The call answers as the use case says | A paid or waiting employee advance as the call needs | The call | its success | status, entry | api |
+
+#### Revision of T-TRE stage 2 (2026-12-19)
+
+`kind` (`EMPLEADO` or `SUELDO`), `discountDate`, `confirmed` (a salary advance's payment is a cheque, or a transfer whose reference is recorded) and `payroll` `{ status (SIN_CONFIRMAR, PENDIENTE, EN_CORRIDA, DESCONTADO), runNumber, decision, reason, entryNumber }` are answered for a `SUELDO` advance, null/absent otherwise (BR-PAY-054). A settled one answers balance 0. Built by `SalaryAdvanceStates`, TC-PAY-071-01, TC-PAY-071-09.

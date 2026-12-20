@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { EmployeePaymentResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
@@ -10,6 +11,7 @@ import {
   ConfirmDialogService,
   ErrorStateComponent,
   type KeyValueItem,
+  dialogSize,
   KeyValueComponent,
   PageHeaderComponent,
   SpinnerComponent,
@@ -28,6 +30,8 @@ import { ADVISED_REFUSALS, type ActionOptions, confirmAndRun, shapedParams } fro
 const FUND_MONEY = ['total', 'amount', 'balance', 'open', 'available'];
 import { PAYMENT_REASON_LENGTH, PAYMENT_TONE } from '../payment-rules';
 import { employeePaymentActionsOf } from './expense-rules';
+import { SalaryAdvanceReferenceDialog, type SalaryAdvanceReferenceDialogData } from './salary-advance-reference-dialog';
+import { canCompleteReference, confirmMessageKey, payrollStateOf } from './salary-advance-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; payment: EmployeePaymentResponse };
 
@@ -127,6 +131,55 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-card [heading]="'purchasing.employeePaymentPage.data' | translate">
               <bba-key-value data-testid="employee-payment-data" [items]="data()" />
             </bba-card>
+            @if (salary(); as advance) {
+              <bba-card [heading]="'purchasing.salaryAdvance.heading' | translate" data-testid="salary-advance-panel">
+                <dl class="facts">
+                  <div>
+                    <dt class="text-caption">{{ 'purchasing.salaryAdvance.discountDate' | translate }}</dt>
+                    <dd data-testid="salary-advance-discount-date">{{ date(advance.discountDate) }}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-caption">{{ 'purchasing.salaryAdvance.payroll' | translate }}</dt>
+                    <dd>
+                      @if (payrollState(); as state) {
+                        <bba-status-tag data-testid="salary-advance-state" [tone]="state.tone" [label]="state.key | translate" />
+                      } @else {
+                        <span class="text-secondary" data-testid="salary-advance-state">{{
+                          'purchasing.salaryAdvance.notPaid' | translate
+                        }}</span>
+                      }
+                    </dd>
+                  </div>
+                  @if (advance.payroll; as payroll) {
+                    @if (payroll.runNumber) {
+                      <div>
+                        <dt class="text-caption">{{ 'purchasing.salaryAdvance.run' | translate }}</dt>
+                        <dd class="mono" data-testid="salary-advance-run">{{ payroll.runNumber }}</dd>
+                      </div>
+                    }
+                    @if (payroll.reason) {
+                      <div>
+                        <dt class="text-caption">{{ 'purchasing.salaryAdvance.reason' | translate }}</dt>
+                        <dd>{{ payroll.reason }}</dd>
+                      </div>
+                    }
+                  }
+                </dl>
+                @if (canReference()) {
+                  <div class="actions">
+                    <bba-button
+                      variant="outlined"
+                      icon="edit"
+                      data-testid="complete-reference"
+                      [label]="
+                        (p.reference ? 'purchasing.paymentPage.changeReference' : 'purchasing.paymentPage.completeReference') | translate
+                      "
+                      (clicked)="completeReference(p)"
+                    />
+                  </div>
+                }
+              </bba-card>
+            }
             <bba-card [heading]="'purchasing.employeePaymentPage.accounting' | translate">
               <dl class="facts">
                 <div>
@@ -200,6 +253,7 @@ export class EmployeePaymentPage {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -207,6 +261,16 @@ export class EmployeePaymentPage {
   protected readonly payment = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.payment : null;
+  });
+  /** UC-PAY-061: the salary advance this payment pays (BR-PAY-053), whose discount date and payroll state the panel shows. */
+  protected readonly salary = computed(() => {
+    const advance = this.payment()?.advances.find((candidate) => candidate.kind === 'SUELDO');
+    return advance && advance.discountDate ? { ...advance, discountDate: advance.discountDate } : null;
+  });
+  protected readonly payrollState = computed(() => payrollStateOf(this.salary()?.payroll));
+  protected readonly canReference = computed(() => {
+    const p = this.payment();
+    return !!p && canCompleteReference(p, (code) => this.session.can(code));
   });
   protected readonly tone = computed<StatusTone>(() => {
     const p = this.payment();
@@ -260,6 +324,25 @@ export class EmployeePaymentPage {
     return text === full ? status : text;
   }
 
+  protected date(iso: string): string {
+    return formatDate(iso);
+  }
+
+  /** UC-PAY-072: the bank's reference in a dialog; the page then shows the payment as stored. */
+  protected async completeReference(p: EmployeePaymentResponse): Promise<void> {
+    const ref = this.dialog.open<SalaryAdvanceReferenceDialog, SalaryAdvanceReferenceDialogData, EmployeePaymentResponse | 'reload'>(
+      SalaryAdvanceReferenceDialog,
+      { ...dialogSize('md'), data: { payment: p } }
+    );
+    const result = await firstValueFrom(ref.afterClosed());
+    if (result && result !== 'reload') {
+      this.toast.success('purchasing.bankReference.done', { reference: result.reference ?? '' });
+      this.load.set({ state: 'ready', payment: result });
+    } else if (result === 'reload') {
+      await this.reload();
+    }
+  }
+
   protected money(cents: number): string {
     return formatMoney(cents);
   }
@@ -302,7 +385,7 @@ export class EmployeePaymentPage {
     return this.run(
       {
         title: 'purchasing.employeePaymentPage.confirm.reject.title',
-        message: 'purchasing.employeePaymentPage.confirm.reject.message',
+        message: confirmMessageKey('reject', p),
         params: this.params(p),
         tone: 'warn',
         confirmLabel: 'purchasing.employeePaymentPage.confirm.reject.confirm',
@@ -322,7 +405,7 @@ export class EmployeePaymentPage {
     return this.run(
       {
         title: 'purchasing.employeePaymentPage.confirm.void.title',
-        message: 'purchasing.employeePaymentPage.confirm.void.message',
+        message: confirmMessageKey('void', p),
         warning: 'purchasing.employeePaymentPage.confirm.void.warning',
         params: { ...this.params(p), entry: p.entry?.number ?? '' },
         tone: 'warn',

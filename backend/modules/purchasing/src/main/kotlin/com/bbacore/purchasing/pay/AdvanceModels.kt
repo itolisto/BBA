@@ -3,13 +3,15 @@ package com.bbacore.purchasing.pay
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.UUID
 
 /**
  * BR-PAY-045 (glossary "anticipo"): what an advance is for. `PROVEEDOR` and `IMPORTACION` are of a supplier (slice 14c-1; an
- * import's is applied by its import file, slice 16); `EMPLEADO` is of an employee (slice 14c-2, refused until then).
+ * import's is applied by its import file, slice 16); `EMPLEADO` is of an employee (slice 14c-2); `SUELDO` is an employee's extraordinary
+ * salary advance (BR-PAY-053, T-TRE stage 2), paid by its own employee payment and recovered by payroll (BR-PAY-054).
  */
-internal enum class AdvanceKind { PROVEEDOR, IMPORTACION, EMPLEADO }
+internal enum class AdvanceKind { PROVEEDOR, IMPORTACION, EMPLEADO, SUELDO }
 
 /**
  * BR-PAY-045: an advance waits `PENDIENTE_PAGO` until a supplier payment's `ANTICIPO` line posts (`PAGADO`; back to `PENDIENTE_PAGO`
@@ -144,6 +146,8 @@ internal class AdvanceCommand(
 /** The filters of UC-PAY-068, already checked by the controller. */
 internal class EmployeeAdvanceFilter(
     val employeeId: UUID?,
+    val kinds: List<AdvanceKind>,
+    val discountMonth: YearMonth?,
     val statuses: List<AdvanceStatus>,
     val from: LocalDate?,
     val to: LocalDate?,

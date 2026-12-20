@@ -27,6 +27,7 @@ import { EmployeeAdvancePage } from './employees/employee-advance-page';
 import { EmployeeAdvancesPage } from './employees/employee-advances-page';
 import { EmployeePaymentFormPage } from './employees/employee-payment-form-page';
 import { EmployeePaymentPage } from './employees/employee-payment-page';
+import { SalaryAdvanceFormPage } from './employees/salary-advance-form-page';
 import { EmployeePaymentsPage } from './employees/employee-payments-page';
 import { FundReportFormPage } from './petty-cash/fund-report-form-page';
 import { FundRestoreFormPage } from './petty-cash/fund-restore-form-page';
@@ -96,6 +97,7 @@ export const PURCHASING_ROUTES: Routes = [
   { path: 'anticipos-empleados/:id', component: EmployeeAdvancePage, canActivate: [requirePermission('advance.read')] },
   { path: 'pagos-empleados', component: EmployeePaymentsPage, canActivate: [requirePermission('payment.read')] },
   { path: 'pagos-empleados/nuevo', component: EmployeePaymentFormPage, canActivate: [requirePermission('payment.prepare')] },
+  { path: 'pagos-empleados/anticipo-sueldo', component: SalaryAdvanceFormPage, canActivate: [requirePermission('payment.prepare')] },
   // Slice 14c-3 (UC-PAY-060 with a `FONDO` line): the payment to a fund's custodian that restores it.
   { path: 'pagos-empleados/restituir', component: FundRestoreFormPage, canActivate: [requirePermission('payment.prepare')] },
   { path: 'pagos-empleados/:id', component: EmployeePaymentPage, canActivate: [requirePermission('payment.read')] },

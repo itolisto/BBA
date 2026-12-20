@@ -28,12 +28,13 @@ BEGIN
   END IF;
 
   FOR e IN SELECT * FROM (VALUES
-    -- name, cui, nit, bank name, account type, account number, final state
-    ('Colaborador demo 1', '1000000000101', '9000011', 'Banco Demo', 'MONETARIA', '0001000101', 'VERIFICADO', 1),
-    ('Colaborador demo 2', '1000000000202', NULL, 'Banco Demo', 'AHORRO', '0002000202', 'POR_VERIFICAR', 2),
-    ('Colaborador demo 3', '1000000000303', NULL, NULL, NULL, NULL, 'INACTIVO', 3),
-    ('Colaborador demo 4', '1000000000404', NULL, 'Banco Demo', 'MONETARIA', '0004000404', 'VERIFICADO', 4)
-  ) AS v (name, cui, nit, bank_name, account_type, account_number, final_state, ord) ORDER BY ord
+    -- name, cui, nit, bank name, account type, account number, final state, order, bank code (T-TRE: the verified ones can be paid by an
+    -- ACH transfer, BR-PAY-042; the code is the institution's, not the paying account's)
+    ('Colaborador demo 1', '1000000000101', '9000011', 'Banco Demo', 'MONETARIA', '0001000101', 'VERIFICADO', 1, 'BAM'),
+    ('Colaborador demo 2', '1000000000202', NULL, 'Banco Demo', 'AHORRO', '0002000202', 'POR_VERIFICAR', 2, NULL),
+    ('Colaborador demo 3', '1000000000303', NULL, NULL, NULL, NULL, 'INACTIVO', 3, NULL),
+    ('Colaborador demo 4', '1000000000404', NULL, 'Banco Demo', 'MONETARIA', '0004000404', 'VERIFICADO', 4, 'BAM')
+  ) AS v (name, cui, nit, bank_name, account_type, account_number, final_state, ord, bank_code) ORDER BY ord
   LOOP
     CONTINUE WHEN EXISTS (SELECT 1 FROM employee WHERE tenant_id = t AND cui = e.cui);
 
@@ -42,10 +43,10 @@ BEGIN
     RETURNING last_value INTO num;
 
     eid := uuidv7();
-    INSERT INTO employee (id, tenant_id, code, name, cui, nit, status, bank_name, bank_account_type, bank_account_number,
+    INSERT INTO employee (id, tenant_id, code, name, cui, nit, status, bank_name, bank_account_type, bank_account_number, bank_code,
       created_at, created_by, updated_at, updated_by)
     VALUES (eid, t, format('EMP-%s-%s', yr, lpad(num::text, 6, '0')), e.name, e.cui, e.nit, 'ACTIVO', e.bank_name,
-      e.account_type, e.account_number, now() - interval '5 days', accountant, now() - interval '5 days', accountant);
+      e.account_type, e.account_number, e.bank_code, now() - interval '5 days', accountant, now() - interval '5 days', accountant);
 
     IF e.final_state = 'VERIFICADO' THEN
       UPDATE employee SET bank_verified = true, updated_at = now() - interval '4 days', updated_by = manager, version = version + 1

@@ -2,7 +2,7 @@
 
 **Goal:** The treasurer preparing a salary advance (UC-PAY-071) picks the employee among those payroll lets receive one on the advance date.
 
-**Description:** Designed 2026-12-19 (T-TRE, V338:Q16 a; the window it reads, `payroll.api.SalaryAdvanceWindow.eligible`, is built by stage 1; the endpoint by stage 2). Answers, for the query `date` (default today, not after today), the employees with an active labour file hired on or before the date whose month's closing run is not past `BORRADOR`, and with no pending personnel movement once T-PRL-HR HR-1 lands (BR-PAY-053): `{ id, code, name }`, in the order of the company codes. A read without a lock: UC-PAY-071 asks the window again.
+**Description:** Designed 2026-12-19 (T-TRE, V338:Q16 a; the window it reads, `payroll.api.SalaryAdvanceWindow.eligible`, is built by stage 1; the endpoint, built 2026-12-19 by stage 2). Answers, for the query `date` (default today, not after today), the employees with an active labour file hired on or before the date whose month's closing run is not past `BORRADOR`, and with no pending personnel movement once T-PRL-HR HR-1 lands (BR-PAY-053): `{ id, code, name }`, in the order of the company codes. A read without a lock: UC-PAY-071 asks the window again.
 
 | Field | Value |
 |---|---|
@@ -47,3 +47,4 @@
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-073-01 | The window answers each reason in order and lists the eligible employees | Files of each frequency, a `BAJA`, a hire after the date, an employee with no file; runs of the month's closing period in each state | `SalaryAdvanceWindow.check` and `eligible` | `NO_FILE`, `FILE_NOT_ACTIVE`, `HIRED_AFTER`, `MONTH_IN_PROCESS` or eligible | the reason of each, the hire date and the month's bounds, the list in code order; a `BORRADOR`, `DESCARTADA` or another frequency's run holds nothing back | api |
+| TC-PAY-073-02 | The endpoint lists the eligible employees in the order of their codes | Two employees with a file, one without | `GET /api/v1/salary-advances/eligible-employees`; a date after today; a non-date; a reader | the two ids in order; `400 QUERY_PARAM_INVALID`; `403` | the order | api |

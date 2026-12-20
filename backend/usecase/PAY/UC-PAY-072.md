@@ -2,7 +2,7 @@
 
 **Goal:** The treasurer or the accountant gives, once a transfer payment to an employee is posted, the reference the bank answered, or corrects it until it is frozen.
 
-**Description:** Designed 2026-12-19 (T-TRE, C-TRE-1; built by stage 3). The employee payment's counterpart of UC-PAY-025: sets or changes the bank reference (1 to 40 letters, digits, dashes, slashes and spaces) of a `CONTABILIZADO` employee payment by `ACH` or `ELECTRONICO` that pays a `SUELDO` advance, claimed in the registry (`treasury.api.BankReferences`, BR-TRE-018). It is **frozen** (`PAY_REFERENCE_FROZEN`) for the two causes of BR-PAY-029 and BR-PAY-054: the payment's entry was matched in a bank reconciliation, or the advance has a `DESCONTAR` decision that is `VIGENTE` or `LIQUIDADA` (`reason` `PAYROLL`). A transfer advance is offered to payroll only once its reference is recorded (BR-PAY-054). Any other employee payment keeps UC-PAY-025's order. **Lock order:** the payment `FOR NO KEY UPDATE`; then its advance `FOR NO KEY UPDATE`; then the claim read under it; then the entry (`Postings.lockEntry`); then the registry. Locking the advance means a `decide` that has not committed cannot slip past.
+**Description:** Designed 2026-12-19 (T-TRE, C-TRE-1); built 2026-12-19 by stage 3. The employee payment's counterpart of UC-PAY-025: sets or changes the bank reference (1 to 40 letters, digits, dashes, slashes and spaces) of a `CONTABILIZADO` employee payment by `ACH` or `ELECTRONICO` that pays a `SUELDO` advance, claimed in the registry (`treasury.api.BankReferences`, BR-TRE-018). It is **frozen** (`PAY_REFERENCE_FROZEN`) for the two causes of BR-PAY-029 and BR-PAY-054: the payment's entry was matched in a bank reconciliation, or the advance has a `DESCONTAR` decision that is `VIGENTE` or `LIQUIDADA` (`reason` `PAYROLL`). A transfer advance is offered to payroll only once its reference is recorded (BR-PAY-054). Any other employee payment keeps UC-PAY-025's order. **Lock order:** the payment `FOR NO KEY UPDATE`; then its advance `FOR NO KEY UPDATE`; then the claim read under it; then the entry (`Postings.lockEntry`); then the registry. Locking the advance means a `decide` that has not committed cannot slip past.
 
 | Field | Value |
 |---|---|
@@ -38,7 +38,7 @@
 
 `PATCH /api/v1/employee-payments/{id}/bank-reference` (`updateEmployeePaymentBankReference`): synchronous. **`If-Match` required.** Body `{ "reference": "ACH-20270112-0041" }`.
 
-**Error codes:** `VALIDATION_FAILED` (400), `PAY_PAYMENT_STATUS_INVALID` (409), `PAY_REFERENCE_FROZEN` (409), `TRE_REFERENCE_DUPLICATE` (409), `PAY_REFERENCE_METHOD` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401). `PAY_REFERENCE_FROZEN` gains `reason` `PAYROLL` in stage 3.
+**Error codes:** `VALIDATION_FAILED` (400), `PAY_PAYMENT_STATUS_INVALID` (409), `PAY_REFERENCE_FROZEN` (409), `TRE_REFERENCE_DUPLICATE` (409), `PAY_REFERENCE_METHOD` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401). `PAY_REFERENCE_FROZEN` carries `reason` `RECONCILED` or `PAYROLL` (with `document`, the run's number, for `PAYROLL`).
 
 #### Test Cases
 
@@ -48,3 +48,7 @@
 | TC-PAY-072-02 | Frozen by the reconciliation | The payment's entry matched | Change the reference | `409 PAY_REFERENCE_FROZEN` `reason` `RECONCILED` | unchanged | api |
 | TC-PAY-072-03 | Frozen by payroll | A `DESCONTAR` decision `VIGENTE` on the advance | Change the reference | `409 PAY_REFERENCE_FROZEN` `reason` `PAYROLL` | unchanged; allowed again once the decision is released | api |
 | TC-PAY-072-04 | On screen: complete the reference | A posted transfer salary advance | "Completar referencia bancaria" on the payment's page | the page shows it; the advance is offered to payroll | the panel's state | e2e |
+
+#### Implementation Status
+
+Built 2026-12-19 by T-TRE stage 3: `EmployeePaymentController.reference`, `EmployeePaymentService.setReference` (the payment, its advance `FOR NO KEY UPDATE`, the claim read, the entry, the registry; audit `supplier_payment.reference`) and the migration's `supplier_payment_guard` (stage 2) that freezes the reference while a `DESCONTAR` decision is live; tests TC-PAY-072-01..03 in `SalaryAdvanceApiTest`. Web built 2026-12-19 by stage 4 (`SalaryAdvanceReferenceDialog`, opened from the payment's panel; e2e TC-PAY-072-04 in `web/e2e/pay.salary-advances.spec.ts`). The transfer needs an employee whose bank code is known (`employee.bank_code`, which no endpoint sets yet): seed 160 gives it to the two verified demo employees. Deviation from UC-PAY-025: no `lot` field (a salary advance's payment has none).

@@ -36,3 +36,8 @@
 |---|---|---|---|---|---|---|
 | TC-PAY-063-01 | The call answers as the use case says | A paid or waiting employee advance as the call needs | The call | its success | status, entry | api |
 | TC-PAY-063-02 | On screen: reject a pending payment (slice W1) | A pending payment | The finance manager rejects with a reason | `RECHAZADO` | The status, no actions left | e2e |
+| TC-PAY-063-03 | A rejected payment cancels its salary advance | A pending salary advance payment | Reject it with a reason | `200`; the advance `CANCELADO` with the reason | status, audit `advance.cancel` | api |
+
+#### Revision of T-TRE stage 2 (2026-12-19)
+
+The rejection of a payment of a `SUELDO` advance cancels the advance (`PENDIENTE_PAGO` to `CANCELADO`, the rejection's reason as the cancellation's; audit `advance.cancel`) (BR-PAY-053, TC-PAY-063-03). A rejected payment of any other advance leaves it waiting.

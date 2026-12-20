@@ -120,6 +120,9 @@ describe('employee advance (UC-PAY-047, UC-PAY-060, UC-PAY-043)', () => {
     expect(employeeAdvanceActionsOf({ status: 'PAGADO' }, 1, all).report).toBe(false);
     expect(employeeAdvanceActionsOf({ status: 'PAGADO' }, 0, only('payment.prepare')).report).toBe(false);
     expect(employeeAdvanceActionsOf({ status: 'LIQUIDADO' }, 0, all)).toEqual({ pay: false, report: false });
+    // A salary advance is paid by its own payment and settled by payroll (BR-PAY-053).
+    expect(employeeAdvanceActionsOf({ status: 'PENDIENTE_PAGO', kind: 'SUELDO' }, 0, all)).toEqual({ pay: false, report: false });
+    expect(employeeAdvanceActionsOf({ status: 'PAGADO', kind: 'SUELDO' }, 0, all)).toEqual({ pay: false, report: false });
   });
 
   it('counts the reports that still stand', () => {

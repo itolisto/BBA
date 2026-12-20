@@ -234,7 +234,7 @@ internal class AdvanceRefundService(
         }
         // Step 4: the advance FOR NO KEY UPDATE (E3), a supplier's or an import's (E4), PAGADO (E5).
         val advance = advances.lockAll(listOf(command.advanceId))[command.advanceId] ?: throw field(ADVANCE_ID)
-        if (advance.kind == AdvanceKind.EMPLEADO) {
+        if (advance.kind == AdvanceKind.EMPLEADO || advance.kind == AdvanceKind.SUELDO) {
             throw ApiException(PayErrorCode.PAY_ADVANCE_NOT_ALLOWED, mapOf("reason" to "KIND", "advance" to advance.number))
         }
         if (advance.status != AdvanceStatus.PAGADO) {

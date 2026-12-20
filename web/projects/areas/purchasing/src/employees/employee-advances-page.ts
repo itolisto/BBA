@@ -159,7 +159,16 @@ const SIZE = 50;
                     }}</a>
                   </th>
                   <td>{{ advance.employee.name }}</td>
-                  <td class="hide-xs">{{ advance.purpose }}</td>
+                  <td class="hide-xs">
+                    {{ advance.purpose }}
+                    @if (advance.kind === 'SUELDO') {
+                      <bba-status-tag
+                        data-testid="employee-advance-kind"
+                        tone="accent"
+                        [label]="'purchasing.employeeAdvances.salaryKind' | translate"
+                      />
+                    }
+                  </td>
                   <td class="num cell-nowrap" data-testid="employee-advance-amount">{{ money(advance.amount) }}</td>
                   <td class="num cell-nowrap hide-xs">{{ money(advance.balance) }}</td>
                   <td>

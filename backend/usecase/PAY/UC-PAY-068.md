@@ -37,3 +37,7 @@
 |---|---|---|---|---|---|---|
 | TC-PAY-068-01 | The list by status, employee and text; an invalid sort and a reader without the permission | Three advances, one paid | `GET` | `200`, `400`, `403` | counts, the default order, `SORT_FIELD_INVALID` | api |
 | TC-PAY-068-02 | On screen: the employee advances' list (slice W2) | The administrator | "Anticipos a empleados"; a search that matches nothing | The list with its status chips; the filtered empty state | The chips, the message | e2e |
+
+#### Revision of T-TRE stage 2 (2026-12-19)
+
+The list gains the filters `kind` (`EMPLEADO`, `SUELDO`; none means both) and `discountMonth` (`YYYY-MM`, the month of the salary advances' discount date) and each row the fields of UC-PAY-048 (`kind`, `discountDate`, `confirmed`, `payroll`) (BR-PAY-054, TC-PAY-071-01). A bad value answers `400 QUERY_PARAM_INVALID`.
