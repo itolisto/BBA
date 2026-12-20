@@ -26,12 +26,14 @@ import {
 } from '@bba/ui';
 import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom } from 'rxjs';
+import { type Observable, firstValueFrom, tap } from 'rxjs';
 import { HeldCaseActions } from '../cases/case-actions';
 import { HeldCasesPanel } from '../cases/cases-panel';
 import { employeesText } from '../changes/changes-rules';
 import { AdvanceCutPanel } from './advance-cut';
 import { MonthlyEntriesPanel } from './monthly-entries';
+import { type AnnexRefusal, annexRefusalDetail, annexRefusalOf, showsAnnex } from './annex-rules';
+import { PersonnelAnnex } from './personnel-annex';
 import { PayRunDialog } from './pay-dialog';
 import {
   LOT_STATUS_TONE,
@@ -83,6 +85,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     HeldCasesPanel,
     AdvanceCutPanel,
     MonthlyEntriesPanel,
+    PersonnelAnnex,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -101,6 +104,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       }
       @default {
         @if (run(); as r) {
+          <div class="run-body no-print">
           <bba-page-header [title]="r.number" [subtitle]="subtitle(r)">
             <div meta>
               <bba-status-tag data-testid="run-status" [tone]="tone(r.status)" [label]="'payroll.runs.status.' + r.status | translate" />
@@ -138,6 +142,23 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           }
           @if (isAdvance(r.kind)) {
             <bba-banner tone="info" data-testid="run-is-advance">{{ 'payroll.runs.advanceNote' | translate }}</bba-banner>
+          }
+          @if (annexRefusal(); as refusal) {
+            <bba-banner tone="warning" data-testid="run-annex-changed" [attr.data-reason]="refusal.reason">
+              {{ 'payroll.annex.changed.' + refusal.key | translate: { employees: refusal.employees } }}
+              @if (canReturn(r)) {
+                <div action>
+                  <bba-button
+                    variant="outlined"
+                    tone="warn"
+                    icon="undo"
+                    data-testid="annex-return"
+                    [label]="'payroll.annex.returnToDraft' | translate"
+                    (clicked)="giveBack(r)"
+                  />
+                </div>
+              }
+            </bba-banner>
           }
           @if (r.status === 'ANULADA') {
             <bba-banner tone="info" data-testid="run-voided">{{
@@ -559,6 +580,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               </bba-table>
             }
           </section>
+          </div>
+          @if (showsAnnex(r) && session.can('payroll.read')) {
+            <bba-personnel-annex [runId]="r.id" [runNet]="r.net" [refreshOn]="r.version" />
+          }
         }
       }
     }
@@ -569,6 +594,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       display: flex;
       flex-direction: column;
       gap: var(--space-4);
+    }
+    .run-body {
+      display: contents;
     }
     .actions {
       display: flex;
@@ -652,6 +680,9 @@ export class PayrollRunPage {
   protected readonly canRecall = canRecall;
   private readonly opened = signal<ReadonlySet<string>>(new Set());
   protected readonly isDraft = isDraft;
+  protected readonly showsAnnex = showsAnnex;
+  /** `PRL_ANNEX_CHANGED` from the review or the approval (UC-PRL-126): the notice that offers the return stays after the dialog closes. */
+  protected readonly annexRefusal = signal<AnnexRefusal | null>(null);
   protected readonly isAdvance = isAdvance;
   protected readonly isPayable = isPayable;
 
@@ -786,6 +817,7 @@ export class PayrollRunPage {
   }
 
   private done(message: string): void {
+    this.annexRefusal.set(null);
     this.toast.success(this.translate.instant(message));
     void this.reload();
   }
@@ -860,7 +892,8 @@ export class PayrollRunPage {
         params: { number: run.number },
         confirmLabel: 'payroll.runs.review.confirm',
         icon: 'fact_check',
-        action: () => this.api.reviewPayrollRun({ path: { id: run.id }, header: this.headers(run) })
+        errorParams: (error) => this.annexDetail(error.params),
+        action: () => this.watchAnnex(this.api.reviewPayrollRun({ path: { id: run.id }, header: this.headers(run) }))
       })
       .subscribe((done) => {
         if (done) this.done('payroll.runs.reviewed');
@@ -877,8 +910,8 @@ export class PayrollRunPage {
         confirmLabel: 'payroll.runs.approve.confirm',
         icon: 'task_alt',
         // PRL_ADVANCE_OVER_CEILING (UC-PRL-022 E10) names the files over their ceiling (a list of codes).
-        errorParams: (error) => ({ ...error.params, employees: employeesText(error.params['employees']) }),
-        action: () => this.api.approvePayrollRun({ path: { id: run.id }, header: this.headers(run) })
+        errorParams: (error) => ({ ...this.annexDetail(error.params), employees: employeesText(error.params['employees']) }),
+        action: () => this.watchAnnex(this.api.approvePayrollRun({ path: { id: run.id }, header: this.headers(run) }))
       })
       .subscribe((done) => {
         if (done) this.done('payroll.runs.approved');
@@ -1083,6 +1116,26 @@ export class PayrollRunPage {
       .subscribe((done) => {
         if (done) this.done('payroll.runs.paymentVoidedToast');
       });
+  }
+
+  /** Keeps a `PRL_ANNEX_CHANGED` refusal of a step, to offer the way out (the return, then a new submission); the dialog shows it too. */
+  private watchAnnex<T>(request: Observable<T>): Observable<T> {
+    return request.pipe(
+      tap({
+        error: (error) => {
+          const failure = toApiError(error);
+          this.annexRefusal.set(annexRefusalOf(failure.code, failure.params));
+        }
+      })
+    );
+  }
+
+  /** The text `PRL_ANNEX_CHANGED` adds to its message: the employees that differ, or that the run has none. */
+  private annexDetail(params: Readonly<Record<string, unknown>>): Record<string, unknown> {
+    return {
+      ...params,
+      detail: annexRefusalDetail(params, (key, values) => this.translate.instant(key, values) as string)
+    };
   }
 
   private t(key: string): string {
