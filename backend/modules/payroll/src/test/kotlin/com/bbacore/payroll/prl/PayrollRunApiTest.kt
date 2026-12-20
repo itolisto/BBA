@@ -5467,6 +5467,54 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PRL-017-44 a guard who leaves suspended is paid to the day before the suspension, and no later run takes him`() {
+        val c = Company()
+        val codes = listOf("G-1", "G-2", "G-3").associateWith { c.file(it) }
+        val period = c.open("Q2", "2026-11")
+        // Each guard is absent on the 18th, the 24th and the 28th (the validated attendance the pay is read from).
+        c
+            .import(
+                period,
+                *codes.keys
+                    .flatMap { code ->
+                        listOf("18", "24", "28").map { row(code, "2026-11-$it", status = "AUSENCIA", hours = 0) }
+                    }.toTypedArray(),
+            ).andExpect(status().isCreated)
+        c.validate(period).andExpect(status().isOk)
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+
+        fun leaver(
+            code: String,
+            number: String,
+            from: String,
+            baja: String,
+        ) {
+            val suspension = c.suspend(codes.getValue(code), number, period, from = from, to = "2026-11-30", adjustment = 0)
+            c.authorised(suspension, run)
+            c.recordBaja(codes.getValue(code), baja, "Carta $code").andExpect(status().isCreated)
+        }
+        // November Q2 (16th to 30th), salary 400 228, a guard leaving on the 27th. G-1: suspended from the 22nd: paid the 16th to the 21st, 6 days,
+        // 400 228 x 6 / 30 = 80 045.6 -> 80 046; of his three absences only the 18th is before the suspension: 400 228 / 30 = 13 340.93 -> 13 341.
+        // G-2: suspended from the 29th, after the Baja: paid to the 27th, 12 days = 160 091; the absences of the 18th and the 24th count (26 682),
+        // the 28th is past the Baja. G-3: leaves on the 20th, suspended from the 10th: no day of the fortnight left to pay, outside it.
+        leaver("G-1", "MOV-2026-900601", "2026-11-22", "2026-11-27")
+        leaver("G-2", "MOV-2026-900602", "2026-11-29", "2026-11-27")
+        leaver("G-3", "MOV-2026-900603", "2026-11-10", "2026-11-20")
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        val lines = c.hr.get("$runs/$run")
+        assertEquals(80_046, lines.concepts("G-1")["SALARIO"])
+        assertEquals(-13_341, lines.concepts("G-1")["AUSENCIA"])
+        assertEquals(160_091, lines.concepts("G-2")["SALARIO"])
+        assertEquals(-26_682, lines.concepts("G-2")["AUSENCIA"])
+        assertEquals(emptyMap<String, Long>(), lines.concepts("G-3"))
+        // Approved, each Baja writes the file's termination date: the next fortnight's roster has none of the three.
+        c.approved(run)
+        val december = c.open("Q1", "2026-12")
+        c.validate(december).andExpect(status().isOk)
+        c.prepare(december).expectError(422, "PRL_RUN_EMPTY")
+    }
+
+    @Test
     fun `TC-PRL-017-37 the adjustment rounds half up, sums its contributions and is capped at the base pay`() {
         val c = Company()
         val codes = listOf("B-1", "B-2", "B-3", "B-4", "B-5").associateWith { c.file(it, admin = true, frequency = "QUINCENAL") }
@@ -5611,6 +5659,24 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(-110_000, c.hr.get("$runs/$run").concepts("A-1")["AUSENCIA"])
         c.rewriteMovement(suspension, "salary_adjustment = 55000")
         assertEquals(-55_000, c.refusedUntilRecomputed(run).concepts("A-1")["AUSENCIA"])
+    }
+
+    @Test
+    fun `TC-PRL-021-23 a suspension's start corrected moves the leaver's pay end, so the run must be computed again`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.validate(period).andExpect(status().isOk)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        val suspension = c.suspend(file, "MOV-2026-900203", period, "MENSUAL", from = "2026-11-10", to = "2026-11-30", adjustment = 110_000)
+        c.authorised(suspension, run)
+        c.recordBaja(file, "2026-11-20", "Carta 85").andExpect(status().isCreated)
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        // Suspended from the 10th and leaving on the 20th: paid the 1st to the 9th, 400 228 x 9 / 30 = 120 068.
+        assertEquals(120_068, c.hr.get("$runs/$run").concepts("A-1")["SALARIO"])
+        // The start is corrected to the 12th (by the owner, the revision unchanged): the pay end is the 11th, 11 days = 146 750.27 -> 146 750.
+        c.rewriteMovement(suspension, "effective_from = DATE '2026-11-12'")
+        assertEquals(146_750, c.refusedUntilRecomputed(run).concepts("A-1")["SALARIO"])
     }
 
     @Test
