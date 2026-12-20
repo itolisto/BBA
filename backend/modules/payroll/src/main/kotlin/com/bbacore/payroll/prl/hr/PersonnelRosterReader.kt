@@ -1,6 +1,7 @@
 package com.bbacore.payroll.prl.hr
 
 import com.bbacore.payroll.prl.PayFrequency
+import com.bbacore.payroll.prl.PayrollMath
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
@@ -53,8 +54,8 @@ internal object ControlFingerprints {
 
 /**
  * BR-PRL-075: the roster of a fortnight's control, read from the labour files, the movements and the staff documents as they stand.
- * It keeps the run's own selection (`PayrollRunComputation.files`): every file of the frequency but a withdrawn Alta's, hired by the
- * cut-off, not ended before the period's start, with a registered or authorised Baja of the period cutting its termination.
+ * Every file of the frequency but a withdrawn Alta's, hired by the cut-off, not ended before the period's start, with a registered or
+ * authorised Baja of the period cutting its termination. The run reads its staff from here (`PayrollRunComputation.files`).
  */
 @Component
 internal class PersonnelRosterReader(
@@ -78,6 +79,8 @@ internal class PersonnelRosterReader(
     ): PersonnelRoster {
         val cutoff = period.end
         val candidates = candidates(period, frequency)
+        val adjustments = adjustments(period, frequency)
+        val spans = suspensionSpans(period, frequency)
         val included = mutableListOf<RosterEntry>()
         val excluded = mutableListOf<RosterExclusion>()
         val lines = mutableListOf("ROSTER1|${period.id}|${frequency.name}")
@@ -89,7 +92,8 @@ internal class PersonnelRosterReader(
                     else -> null
                 }
             if (reason == null) {
-                included += RosterEntry(file.id, file.code, file.scheme, file.projected, 0L)
+                included +=
+                    RosterEntry(file.id, file.code, file.scheme, file.projected, adjustments[file.id] ?: 0L, spans[file.id].orEmpty())
             } else {
                 excluded += RosterExclusion(file.id, file.code, reason)
             }
@@ -136,6 +140,65 @@ internal class PersonnelRosterReader(
                     rs.getBoolean("suspended"),
                 )
             }.list()
+
+    /**
+     * BR-PRL-073: what each `SALARIO_FIJO` file's backed adjustments deduct from the period's pay, in cents. Every live suspension (`REGISTRADA`
+     * or `AUTORIZADA`) and every approved `AUSENCIA_SIN_GOCE` that carries a `salary_adjustment` and overlaps the period gives
+     * `round_half_up(adjustment x days of its span inside the period / days of its span)`; a file's amounts are summed. A document with no
+     * adjustment gives nothing here (its days are the novedades' path, BR-PRL-005).
+     */
+    private fun adjustments(
+        period: ControlPeriod,
+        frequency: PayFrequency,
+    ): Map<UUID, Long> =
+        jdbc
+            .sql(
+                "SELECT m.payroll_employee_id AS file_id, m.effective_from AS span_from, m.effective_to AS span_to, " +
+                    "m.salary_adjustment AS adjustment FROM payroll_personnel_movement m JOIN payroll_employee f " +
+                    "ON f.tenant_id = m.tenant_id AND f.id = m.payroll_employee_id WHERE m.tenant_id = :tenant " +
+                    "AND f.frequency = :frequency AND f.scheme = 'SALARIO_FIJO' AND m.kind = 'SUSPENSION' " +
+                    "AND m.status IN ('REGISTRADA', 'AUTORIZADA') AND m.salary_adjustment IS NOT NULL " +
+                    "AND m.effective_from <= :end AND m.effective_to >= :start " +
+                    "UNION ALL SELECT d.payroll_employee_id, d.date_from, d.date_to, d.salary_adjustment " +
+                    "FROM payroll_staff_document d JOIN payroll_employee f ON f.tenant_id = d.tenant_id AND f.id = d.payroll_employee_id " +
+                    "WHERE d.tenant_id = :tenant AND f.frequency = :frequency AND f.scheme = 'SALARIO_FIJO' " +
+                    "AND d.kind = 'AUSENCIA_SIN_GOCE' AND d.status = 'APROBADO' AND d.salary_adjustment IS NOT NULL " +
+                    "AND d.date_from <= :end AND d.date_to >= :start",
+            ).param("tenant", TenantContext.require())
+            .param("frequency", frequency.name)
+            .param("start", period.start)
+            .param("end", period.end)
+            .query { rs, _ ->
+                val from = rs.getObject("span_from", LocalDate::class.java)
+                val to = rs.getObject("span_to", LocalDate::class.java)
+                val inside = minOf(to, period.end).toEpochDay() - maxOf(from, period.start).toEpochDay() + 1
+                val total = to.toEpochDay() - from.toEpochDay() + 1
+                rs.getObject("file_id", UUID::class.java) to PayrollMath.mulDiv(rs.getLong("adjustment"), inside, total)
+            }.list()
+            .groupBy({ it.first }, { it.second })
+            .mapValues { it.value.sum() }
+
+    /** A guard's live suspensions that touch the period, by file: the days inside them are paid no attendance (BR-PRL-073, V338:Q11). */
+    private fun suspensionSpans(
+        period: ControlPeriod,
+        frequency: PayFrequency,
+    ): Map<UUID, List<DateSpan>> =
+        jdbc
+            .sql(
+                "SELECT m.payroll_employee_id, m.effective_from, m.effective_to FROM payroll_personnel_movement m " +
+                    "JOIN payroll_employee f ON f.tenant_id = m.tenant_id AND f.id = m.payroll_employee_id " +
+                    "WHERE m.tenant_id = :tenant AND f.frequency = :frequency AND f.scheme = 'TURNOS' AND m.kind = 'SUSPENSION' " +
+                    "AND m.status IN ('REGISTRADA', 'AUTORIZADA') AND m.effective_from <= :end AND m.effective_to >= :start " +
+                    "ORDER BY m.effective_from, m.id",
+            ).param("tenant", TenantContext.require())
+            .param("frequency", frequency.name)
+            .param("start", period.start)
+            .param("end", period.end)
+            .query { rs, _ ->
+                rs.getObject("payroll_employee_id", UUID::class.java) to
+                    DateSpan(rs.getObject("effective_from", LocalDate::class.java), rs.getObject("effective_to", LocalDate::class.java))
+            }.list()
+            .groupBy({ it.first }, { it.second })
 
     /** The staff documents (not the contract) of the frequency's files that overlap the control's window, by id. */
     private fun documents(

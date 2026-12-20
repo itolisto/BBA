@@ -281,7 +281,10 @@ internal class PayrollLotService(
         return found.map { it.first }.toSet()
     }
 
-    /** The run's makers with the source each was recorded for; the first source in alphabetical order when several. */
+    /**
+     * The run's makers with the source each was recorded for: `PREPARER` when the person is the preparer (who often declares the control
+     * and records movements too: the preparer's own refusal is the one he has always had), else the first source in alphabetical order.
+     */
     fun makersOf(runId: UUID): Map<UUID, String> =
         jdbc
             .sql("SELECT user_id, source FROM payroll_run_maker WHERE tenant_id = :tenant AND run_id = :run ORDER BY user_id, source")
@@ -290,7 +293,7 @@ internal class PayrollLotService(
             .query { rs, _ -> rs.getObject("user_id", UUID::class.java) to rs.getString("source") }
             .list()
             .groupBy({ it.first }, { it.second })
-            .mapValues { it.value.first() }
+            .mapValues { (_, sources) -> sources.firstOrNull { it == "PREPARER" } ?: sources.first() }
 
     /** The people who answered or released a held case of the run (BR-PRL-040: barred from paying). */
     fun caseDeciders(runId: UUID): Set<UUID> =

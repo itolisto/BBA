@@ -1,5 +1,8 @@
 package com.bbacore.payroll.prl
 
+import com.bbacore.payroll.prl.hr.DateSpan
+import com.bbacore.payroll.prl.hr.PersonnelControl
+import com.bbacore.payroll.prl.hr.PersonnelRoster
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -33,6 +36,8 @@ internal class RunLineRow(
 internal class Computation(
     val lines: List<RunLineRow>,
     val pendingKeys: List<String>,
+    /** The fingerprint of the roster the lines were computed on (BR-PRL-076): set by an `ORDINARIA` run and an `ANTICIPO`, null for the rest. */
+    val rosterFingerprint: String? = null,
 ) {
     val gross: Long = lines.filter { it.concept in GROSS }.sumOf { it.amount }
     val deductions: Long = lines.filter { it.concept in DEDUCTIONS }.sumOf { it.amount }
@@ -123,6 +128,7 @@ internal class PayrollRunComputation(
     private val settings: PayrollSettingsService,
     private val documents: StaffDocumentService,
     private val benefitReads: BenefitRunReads,
+    private val control: PersonnelControl,
 ) {
     private class FileRow(
         val id: UUID,
@@ -136,6 +142,10 @@ internal class PayrollRunComputation(
         val projectId: UUID?,
         var salary: Long?,
         val changed: Boolean,
+        /** BR-PRL-073: the backed absence adjustment of the period (`SALARIO_FIJO`), in cents. */
+        val absenceAdjustment: Long = 0,
+        /** BR-PRL-073: the spans of a guard's live IGSS suspensions; no attendance counts inside them. */
+        val suspensionSpans: List<DateSpan> = emptyList(),
     )
 
     /**
@@ -163,8 +173,10 @@ internal class PayrollRunComputation(
         val parameters = parameters(period, facts.closesMonth, used)
         val advances = advanceRunId?.let { advancePaid(it) }.orEmpty()
         // T-PRL-RUN RUN-1 (UC-PRL-077): a held case's lines are one employee's, at the previous salary when the outcome says so.
+        // BR-PRL-075: the staff are the roster's, read once; its fingerprint is the one the run stores (BR-PRL-076).
+        val roster = control.roster(period.id, frequency)
         val files =
-            files(period, frequency, selfRun, period.startDate, advances.keys, cutByBaja = true)
+            files(period, frequency, selfRun, period.startDate, advances.keys, roster)
                 .filter { onlyFile == null || it.id == onlyFile }
                 .onEach { if (salaryOverride != null) it.salary = salaryOverride }
         requireDimensions(files.filter { it.salary != null })
@@ -181,6 +193,7 @@ internal class PayrollRunComputation(
                 .approvedDays(
                     period.startDate,
                     period.endDate,
+                    leaveAdjusted = true,
                 ).groupBy({ it.fileId }, { it.days })
                 .mapValues { it.value.sum() }
         // BR-PRL-056: the balance each file carries from the earlier months is netted first, with the month's own advance, under the same cap.
@@ -193,7 +206,12 @@ internal class PayrollRunComputation(
             val salary = file.salary ?: continue
             val due = (advances[file.id] ?: 0) + (carried[file.id] ?: 0)
             // A day past the person's end (a registered Baja's date, V338:Q10) is no day worked: the hours and absences stop there.
-            val days = attendance[file.id].orEmpty().filter { d -> file.terminationDate?.let { !d.fact.date.isAfter(it) } ?: true }
+            // A guard's days inside an IGSS suspension are no day worked either: he is paid his attendance up to its start (V338:Q11).
+            val days =
+                attendance[file.id].orEmpty().filter { d ->
+                    (file.terminationDate?.let { !d.fact.date.isAfter(it) } ?: true) &&
+                        file.suspensionSpans.none { !d.fact.date.isBefore(it.from) && !d.fact.date.isAfter(it.to) }
+                }
             val novelty = novelties[file.id].orEmpty()
             val result =
                 PayrollCalculator.ordinary(
@@ -217,6 +235,7 @@ internal class PayrollRunComputation(
                         optIn = closing[file.id]?.optIn ?: false,
                         loanInstalment = loans[file.id] ?: 0,
                         fee = closing[file.id]?.fee ?: 0,
+                        absenceAdjustmentCents = file.absenceAdjustment,
                     ),
                     parameters,
                 )
@@ -264,6 +283,7 @@ internal class PayrollRunComputation(
                 .map { it.key }
                 .distinct()
                 .sorted(),
+            roster.fingerprint,
         )
     }
 
@@ -456,7 +476,9 @@ internal class PayrollRunComputation(
         cut: AdvanceCut,
         enforceCeiling: Boolean = true,
     ): Computation {
-        val lines = advanceLines(period, selfRun, cut)
+        // BR-PRL-075: the staff are the roster's, read once; its fingerprint is the one the run stores (BR-PRL-076).
+        val roster = control.roster(period.id, PayFrequency.MENSUAL_ANTICIPO)
+        val lines = advanceLines(period, selfRun, cut, roster)
         val over = lines.filter { it.overCeiling }.map { it.code }
         if (enforceCeiling &&
             over.isNotEmpty()
@@ -465,7 +487,7 @@ internal class PayrollRunComputation(
         }
         val paid = lines.filter { it.amount > 0 }
         requireDimensions(
-            files(period, PayFrequency.MENSUAL_ANTICIPO, selfRun, activeFrom = period.endDate, cutByBaja = true).filter { f ->
+            files(period, PayFrequency.MENSUAL_ANTICIPO, selfRun, activeFrom = period.endDate, roster = roster).filter { f ->
                 paid.any { it.fileId == f.id }
             },
         )
@@ -483,7 +505,7 @@ internal class PayrollRunComputation(
                     salaryChanged = line.salaryChanged,
                 )
             }
-        return Computation(rows, emptyList())
+        return Computation(rows, emptyList(), roster.fingerprint)
     }
 
     /**
@@ -494,9 +516,17 @@ internal class PayrollRunComputation(
         period: PayrollPeriodService.Stored,
         selfRun: UUID?,
         cut: AdvanceCut,
+    ): List<AdvanceLine> = advanceLines(period, selfRun, cut, control.roster(period.id, PayFrequency.MENSUAL_ANTICIPO))
+
+    /** [advanceLines] on a roster already read: one source for the lines and the run's fingerprint (BR-PRL-075, BR-PRL-076). */
+    private fun advanceLines(
+        period: PayrollPeriodService.Stored,
+        selfRun: UUID?,
+        cut: AdvanceCut,
+        roster: PersonnelRoster,
     ): List<AdvanceLine> {
         val files =
-            files(period, PayFrequency.MENSUAL_ANTICIPO, selfRun, activeFrom = period.endDate, cutByBaja = true)
+            files(period, PayFrequency.MENSUAL_ANTICIPO, selfRun, activeFrom = period.endDate, roster = roster)
                 .filter { (it.salary ?: 0) > 0 }
         val monthStart = period.month.atDay(1)
         val monthEnd = period.month.atEndOfMonth()
@@ -728,9 +758,13 @@ internal class PayrollRunComputation(
     }
 
     /**
-     * The active labour files of [frequency] (and the files [also] names) employed from [activeFrom] to the period's end, by code, each with the salary in force at the period's end and
-     * whether the salary or the file changed since the last approved run (BR-PRL-020), in one statement. With [cutByBaja] (the ordinary run and
-     * the advance, never a benefit run) a file's termination date is the earlier of its own and a registered or authorised Baja's of the period.
+     * The labour files a run reads, by code, each with the salary in force at the period's end and whether the salary or the file
+     * changed since the last approved run (BR-PRL-020), in one statement. With a [roster] (an `ORDINARIA` run or an `ANTICIPO`, BR-PRL-075)
+     * the staff are the roster's included files, each with the roster's projected termination date (a registered Baja's date: V338:Q10,
+     * BR-PRL-074), its absence adjustment and, for a guard, his suspensions' spans; a file the roster leaves out has no lines, unless it
+     * is in [also] (the advance the settlement nets is netted whatever happened to the file: then its own dates apply and it has no
+     * adjustment). Without a roster (a benefit run) the files are those of [frequency] and [also], with their own dates. Either way a file
+     * is employed from [activeFrom] to the period's end.
      */
     private fun files(
         period: PayrollPeriodService.Stored,
@@ -738,12 +772,15 @@ internal class PayrollRunComputation(
         selfRun: UUID?,
         activeFrom: LocalDate = period.startDate,
         also: Collection<UUID> = emptyList(),
-        cutByBaja: Boolean = false,
-    ): List<FileRow> =
-        jdbc
+        roster: PersonnelRoster? = null,
+    ): List<FileRow> {
+        val entries = roster?.included?.associateBy { it.payrollEmployeeId }.orEmpty()
+        val ids = if (roster == null) emptyList() else (entries.keys + also).toList()
+        val selection =
+            if (roster == null) "(f.frequency = :frequency OR f.id = ANY(:also))" else "f.id = ANY(:ids)"
+        return jdbc
             .sql(
-                "SELECT f.id, f.employee_code, f.scheme, f.hire_date, LEAST(f.termination_date, b.on_date) AS termination_date, " +
-                    "f.branch_id, f.cost_centre_id, " +
+                "SELECT f.id, f.employee_code, f.scheme, f.hire_date, f.termination_date, f.branch_id, f.cost_centre_id, " +
                     "f.business_line_id, f.project_id, " +
                     "(SELECT s.monthly_salary FROM payroll_salary s WHERE s.tenant_id = f.tenant_id AND s.payroll_employee_id = f.id " +
                     "AND s.kind <> 'CASO' AND s.valid_from <= :end ORDER BY s.valid_from DESC LIMIT 1) AS salary, " +
@@ -751,41 +788,39 @@ internal class PayrollRunComputation(
                     "s.tenant_id = f.tenant_id AND s.kind <> 'CASO' " +
                     "AND s.payroll_employee_id = f.id AND s.created_at > l.at))) AS changed " +
                     "FROM payroll_employee f " +
-                    // V338:Q10 (BR-PRL-074): a registered Baja dated in this period (or an authorised one, whose file already ends that
-                    // day) cuts the person at its date, so the run pays the days worked to it before the approval ends the file. Read by
-                    // the date, not the movement's period: a `MENSUAL_ANTICIPO` Baja of the first half sits on the `Q1` period.
-                    "LEFT JOIN LATERAL (SELECT min(m.effective_from) AS on_date FROM payroll_personnel_movement m " +
-                    "WHERE :cut AND m.tenant_id = f.tenant_id AND m.payroll_employee_id = f.id AND m.kind = 'BAJA' " +
-                    "AND m.effective_from BETWEEN :periodStart AND :end AND m.status IN ('REGISTRADA', 'AUTORIZADA')) b ON true " +
                     "CROSS JOIN (SELECT max(r.approved_at) AS at FROM payroll_run r WHERE r.tenant_id = :tenant " +
                     "AND r.status IN ('APROBADA', 'CERRADA', 'PAGADA') AND r.kind = 'ORDINARIA' " +
                     "AND r.id IS DISTINCT FROM CAST(:self AS uuid)) l " +
-                    "WHERE f.tenant_id = :tenant AND f.status <> 'ALTA_RETIRADA' AND (f.frequency = :frequency OR f.id = ANY(:also)) " +
-                    "AND f.hire_date <= :end AND (LEAST(f.termination_date, b.on_date) IS NULL " +
-                    "OR LEAST(f.termination_date, b.on_date) >= :start) ORDER BY f.employee_code, f.id",
+                    "WHERE f.tenant_id = :tenant AND f.status <> 'ALTA_RETIRADA' AND $selection AND f.hire_date <= :end " +
+                    "ORDER BY f.employee_code, f.id",
             ).param("tenant", TenantContext.require())
-            .param("cut", cutByBaja)
-            .param("periodStart", period.startDate)
             .param("frequency", frequency.name)
             .param("also", SqlArrayValue("uuid", *also.toTypedArray()))
-            .param("start", activeFrom)
+            .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
             .param("end", period.endDate)
             .param("self", selfRun)
             .query { rs, _ ->
+                val id = rs.getObject("id", UUID::class.java)
+                val entry = entries[id]
                 FileRow(
-                    id = rs.getObject("id", UUID::class.java),
+                    id = id,
                     code = rs.getString("employee_code"),
                     guard = rs.getString("scheme") == "TURNOS",
                     hireDate = rs.getObject("hire_date", LocalDate::class.java),
-                    terminationDate = rs.getObject("termination_date", LocalDate::class.java),
+                    terminationDate =
+                        if (entry != null) entry.projectedTerminationDate else rs.getObject("termination_date", LocalDate::class.java),
                     branchId = rs.getObject("branch_id", UUID::class.java),
                     costCentreId = rs.getObject("cost_centre_id", UUID::class.java),
                     businessLineId = rs.getObject("business_line_id", UUID::class.java),
                     projectId = rs.getObject("project_id", UUID::class.java),
                     salary = rs.getLong("salary").takeUnless { rs.wasNull() },
                     changed = rs.getBoolean("changed"),
+                    absenceAdjustment = entry?.absenceAdjustmentCents ?: 0,
+                    suspensionSpans = entry?.suspensionSpans.orEmpty(),
                 )
             }.list()
+            .filter { file -> file.terminationDate?.let { !it.isBefore(activeFrom) } ?: true }
+    }
 
     private class Day(
         val fact: AttendanceFact,

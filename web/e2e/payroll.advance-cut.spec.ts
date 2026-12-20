@@ -3,6 +3,7 @@ import { headers } from './support/api';
 import { choose } from './support/inventory';
 import {
   type RunJson,
+  confirmControl,
   createVerifiedEmployee,
   freshEmployeeCode,
   openFile,
@@ -38,6 +39,7 @@ test.describe.serial("UC-PRL-081, UC-PRL-083 The advance's cut and its recall (R
   const people = {} as { hr: Page };
   const files: { employeeId: string; fileId: string; code: string }[] = [];
   let runId = '';
+  let periodId = '';
   let bajaId = '';
 
   const panel = () => people.hr.getByTestId('advance-cut');
@@ -53,6 +55,7 @@ test.describe.serial("UC-PRL-081, UC-PRL-083 The advance's cut and its recall (R
       files.push({ employeeId, fileId: file.id, code });
     }
     const period = await openedPeriod(people.hr, MONTH, 'Q1');
+    periodId = period;
     runId = (await prepareRun(people.hr, period, 'MENSUAL_ANTICIPO', 'ANTICIPO')).id;
   });
 
@@ -188,7 +191,7 @@ test.describe.serial("UC-PRL-081, UC-PRL-083 The advance's cut and its recall (R
     expect((await readRun(hr, runId)).advance?.revisions).toBe(1);
   });
 
-  test('TC-PRL-081-12 a movement registered after the cut refuses the send, and the recompute on the draft clears it', async () => {
+  test('TC-PRL-081-12 a movement registered after the cut refuses the send, and confirming the control again and the recompute on the draft clear it', async () => {
     test.setTimeout(120_000);
     const { hr } = people;
     // A Baja of the 15th for the file the cut omits: the advance keeps its line (an omitted one, Q0.00) and its figures are out of date.
@@ -200,10 +203,13 @@ test.describe.serial("UC-PRL-081, UC-PRL-083 The advance's cut and its recall (R
     await hr.getByTestId('submit-run').click();
     const dialog = hr.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Enviar', exact: true }).click();
-    await expect(dialog.getByRole('alert')).toContainText('Recalcúlela');
+    // V338 HR-2: the Control de personal gate replaced HR-1's `PRL_RUN_MOVEMENTS_CHANGED`: the Baja changed the fortnight's personnel.
+    await expect(dialog.getByRole('alert')).toContainText('no está confirmado o cambió');
     await dialog.getByRole('button', { name: 'Cancelar' }).click();
     await expect(hr.getByTestId('run-status')).toContainText('Borrador');
-    // The draft's own "Recalcular" brings the figures up to date and takes the seal off; sealed again, the advance is sent.
+    // The control is confirmed again (over the API, as the "Control de personal" screen does), then the draft's own "Recalcular" brings the
+    // figures up to date and takes the seal off; sealed again, the advance is sent.
+    await confirmControl(hr, periodId, 'MENSUAL_ANTICIPO');
     await hr.getByTestId('recompute-run').click();
     await confirmDialog(hr, 'Recalcular');
     await expect(panel().getByTestId('cut-seal')).toHaveAttribute('data-state', 'NONE');

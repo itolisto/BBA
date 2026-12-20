@@ -1,5 +1,6 @@
 package com.bbacore.payroll.prl.hr
 
+import com.bbacore.payroll.prl.ControlFixtures
 import com.bbacore.payroll.prl.PrlPermissions
 import com.bbacore.payroll.prl.TerminationFixtures
 import com.bbacore.testsupport.AbstractApiTest
@@ -664,6 +665,7 @@ class MovementApiTest : AbstractApiTest() {
                 "validated_at = TIMESTAMPTZ '2026-12-01T00:00:00Z', version = version + 1 WHERE id = '$q2'",
         )
         val preparer = signedIn(c.tenant, PrlPermissions.READ, PrlPermissions.PREPARE)
+        ControlFixtures.confirm(c.hr, q2.toString(), "QUINCENAL")
         val run =
             preparer
                 .post("/api/v1/payroll/runs", """{"periodId":"$q2","kind":"ORDINARIA","frequency":"QUINCENAL"}""", key())

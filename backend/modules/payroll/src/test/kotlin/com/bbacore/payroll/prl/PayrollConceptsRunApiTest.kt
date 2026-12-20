@@ -170,10 +170,25 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             return period
         }
 
+        /** BR-PRL-076: the fortnight's control is confirmed before a preparation, unless a test is about the gate. */
+        var confirmControl = true
+
         fun prepare(
             period: String,
             frequency: String = "MENSUAL",
-        ): ResultActions = hr.post(runs, """{"periodId":"$period","kind":"ORDINARIA","frequency":"$frequency"}""", key())
+        ): ResultActions {
+            if (confirmControl) ControlFixtures.confirm(hr, period, frequency)
+            return hr.post(runs, """{"periodId":"$period","kind":"ORDINARIA","frequency":"$frequency"}""", key())
+        }
+
+        /** The control of the run's fortnight confirmed again (a recomputation needs it, BR-PRL-076). */
+        fun confirmRunControl(run: String) {
+            val (period, frequency) =
+                query("SELECT period_id::text, frequency FROM payroll_run WHERE id = '$run' AND status = 'BORRADOR'") {
+                    it.getString(1) to it.getString(2)
+                }.firstOrNull() ?: return // a run past its draft is refused by its own status, not by the control
+            ControlFixtures.confirm(hr, period, frequency)
+        }
 
         fun version(run: String): Map<String, String> = mapOf("If-Match" to "\"${hr.get("$runs/$run").read<Int>("$.version")}\"")
 
@@ -183,6 +198,7 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
             client: TestClient,
             body: String? = null,
         ): ResultActions {
+            if (action == "recompute" && confirmControl) confirmRunControl(run)
             val lot =
                 if (action == "payment/void") {
                     query("SELECT id::text FROM payroll_lot WHERE run_id = '$run' AND status = 'PAGADO' ORDER BY sequence LIMIT 1") {
@@ -501,6 +517,10 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
         val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
         c.submit(run).expectError(409, "PRL_CHANGES_PENDING").andExpect(jsonPath("$.params.employees[0]").value("CR-16"))
         c.decideDocument(pending, "reject").andExpect(status().isOk)
+        // V338 HR-2: a decided document changes the roster's fingerprint (its status is part of it), so the control is confirmed again
+        // and the run recomputed before it is sent.
+        c.submit(run).expectError(409, "PRL_PERSONNEL_NOT_CONFIRMED")
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
         c.submit(run).andExpect(status().isOk)
     }
 
@@ -791,8 +811,18 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
     fun `TC-PRL-053-07 the date moves at approval`() {
         val c = Company()
         c.file("CR-20")
-        val run = c.prepare(c.validated("MES")).andExpect(status().isCreated).read<String>("$.id")
-        val late = c.file("CR-21") // hired after the run was prepared: not one of its employees
+        // Not one of the run's employees: a file the roster leaves out (an IGSS suspension in force on the period's end, BR-PRL-075), so
+        // that the roster, which any new file of the frequency would change, stays the one the run was computed on (V338 HR-2).
+        val late = c.file("CR-21")
+        val period = c.validated("MES")
+        c.owner(
+            "INSERT INTO payroll_personnel_movement (id, tenant_id, number, kind, status, period_id, frequency, payroll_employee_id, " +
+                "effective_from, effective_to, reference, salary_adjustment, proof_key, proof_name, proof_mime, proof_size, " +
+                "recorded_by, created_by) VALUES ('${UUID.randomUUID()}', '${c.tenant}', 'MOV-2026-900053', 'SUSPENSION', 'REGISTRADA', " +
+                "'$period', 'MENSUAL', '$late', '2026-11-20', '2026-11-30', 'Constancia 53', 0, 'k/53', 'c.pdf', 'application/pdf', 10, " +
+                "'${UUID.randomUUID()}', '${UUID.randomUUID()}')",
+        )
+        val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
         val id =
             c
                 .propose(late, "COMISION", "2026-11-01", commission)

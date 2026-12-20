@@ -26,7 +26,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.JsonNode
 import java.time.Clock
-import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -361,12 +360,6 @@ internal class MovementService(
         store.registered(periodId, frequency).map {
             RegisteredMovement(it.id, it.kind.name, it.employeeId, it.recordedBy)
         }
-
-    override fun changedSince(
-        periodId: UUID,
-        frequency: PayFrequency,
-        since: Instant,
-    ): List<String> = store.changedSince(periodId, frequency, since)
 
     /** UC-PRL-022: the run's approval authorises the fortnight's movements but those of the held files ([MovementAuthorisation]). */
     override fun authoriseWithRun(

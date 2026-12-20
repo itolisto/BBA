@@ -73,8 +73,8 @@ internal enum class PrlErrorCode(
     PRL_RUN_CONTRIBUTIONS_PAID(409),
 
     /**
-     * BR-PRL-071 (V338 HR-1 stopgap, retired by HR-2's "Control de personal"): a movement of the run's fortnight was recorded, corrected or
-     * withdrawn after the run was last computed, so the run is recomputed before it is submitted or approved; `params.movements` (their numbers).
+     * RETIRED (V338 HR-2 stage 2a, 2026-12-20; never raised, never reused): HR-1's stopgap for a movement recorded, corrected or withdrawn after
+     * the run was computed, replaced by the "Control de personal" gate ([PRL_PERSONNEL_NOT_CONFIRMED], BR-PRL-076).
      */
     PRL_RUN_MOVEMENTS_CHANGED(409),
 

@@ -4,6 +4,7 @@ import com.bbacore.approval.api.Approvals
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.payroll.prl.hr.PersonnelControl
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -34,6 +35,7 @@ internal class PayrollAdvanceService(
     private val cut: PayrollAdvanceCut,
     private val approvals: Approvals,
     private val heldCases: PayrollHeldCaseStore,
+    private val control: PersonnelControl,
 ) {
     // ---- UC-PRL-081 ---------------------------------------------------------------------------------------------------------
 
@@ -45,9 +47,8 @@ internal class PayrollAdvanceService(
         session: CurrentSession,
     ): PayrollRunResponse {
         val (run, period) = runs.lockRun(id)
-        // As in `create` and `recompute`: read with the period held `FOR NO KEY UPDATE` (`lockRun`), before the movements are read, so a
-        // movement written alongside is either seen by the lines or later than this instant.
-        val computedAt = clock.instant().toSqlTimestamp()
+        // As in `create` and `recompute`: the roster is read with the period held `FOR NO KEY UPDATE` (`lockRun`), so a movement written
+        // alongside is either in the roster the lines and the run's fingerprint are computed on, or comes after (BR-PRL-076).
         requireDraftAdvance(run) // E4
         runs.versionCheck(run, expectedVersion)
         // As a recomputation: only the preparer changes the draft (the guard checks it too, BR-PRL-021).
@@ -62,6 +63,8 @@ internal class PayrollAdvanceService(
                 fieldErrors = listOf(FieldError(GENERAL_RATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0, "max" to MAX_BP))),
             )
         }
+        // Saving the cut computes the lines anew, so it is gated as a recomputation is: the control confirmed (BR-PRL-076).
+        control.requireConfirmed(period.id, PayFrequency.MENSUAL_ANTICIPO)
         val rules = rulesOf(request)
         val eligible = computation.advanceLines(period, run.id, AdvanceCut(request.generalRateBp, rules)).associateBy { it.fileId }
         rules.keys.firstOrNull { it !in eligible }?.let {
@@ -83,10 +86,10 @@ internal class PayrollAdvanceService(
                 "zero_confirmed = :zero, month_confirmed = :month, load_confirmed_by = NULL, load_confirmed_at = NULL, " +
                 "load_stamp = NULL, " +
                 "gross = :gross, deductions = :deductions, net = :net, employer_cost = :employer, provisions = :provisions, " +
-                "employee_count = :employees, line_count = :lines, pending_keys = :pending, computed_at = :computedAt",
+                "employee_count = :employees, line_count = :lines, pending_keys = :pending, roster_fingerprint = :roster",
             runs.figures(computed) +
                 mapOf(
-                    "computedAt" to computedAt, // the lines are computed anew: HR-1's movements bar reads it
+                    "roster" to computed.rosterFingerprint, // the lines are computed anew on this roster (BR-PRL-076)
                     "rate" to request.generalRateBp,
                     "account" to request.advanceAccountId,
                     "bank" to request.bankAccountId,

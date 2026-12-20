@@ -213,6 +213,7 @@ class PayrollRunVolumeTest : AbstractApiTest() {
                 validator
                     .post("/api/v1/payroll/periods/$earlier/validate", null, mapOf("If-Match" to "\"$periodVersion\""))
                     .andExpect(status().isOk)
+                ControlFixtures.confirm(hr, earlier, "QUINCENAL")
                 val earlierRun =
                     JsonPath.read<String>(
                         body(
@@ -282,6 +283,7 @@ class PayrollRunVolumeTest : AbstractApiTest() {
             .post("/api/v1/payroll/periods/$period/validate", null, mapOf("If-Match" to "\"$version\""))
             .andExpect(status().isOk)
 
+        ControlFixtures.confirm(hr, period, "QUINCENAL")
         val started = System.nanoTime()
         val created =
             hr
@@ -294,6 +296,7 @@ class PayrollRunVolumeTest : AbstractApiTest() {
         assertEquals(employees, JsonPath.read<Int>(created, "$.employeeCount"))
 
         val runVersion = JsonPath.read<Int>(created, "$.version")
+        ControlFixtures.confirm(hr, period, "QUINCENAL")
         val again = System.nanoTime()
         hr
             .post("/api/v1/payroll/runs/$run/recompute", null, mapOf("If-Match" to "\"$runVersion\""))

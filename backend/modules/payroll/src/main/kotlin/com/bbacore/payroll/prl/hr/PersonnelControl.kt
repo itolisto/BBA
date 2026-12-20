@@ -4,13 +4,25 @@ import com.bbacore.payroll.prl.PayFrequency
 import java.time.LocalDate
 import java.util.UUID
 
-/** A file the fortnight's roster includes: its projected termination (a registered Baja) and the absence adjustment of HR-2's rule in cents. */
+/** A closed span of days, both ends included. */
+internal data class DateSpan(
+    val from: LocalDate,
+    val to: LocalDate,
+)
+
+/**
+ * A file the fortnight's roster includes: its projected termination (a registered Baja), the absence adjustment of BR-PRL-073 in cents
+ * (a `SALARIO_FIJO` file only: the IGSS suspensions' and the adjusted `AUSENCIA_SIN_GOCE` documents' backed adjustment, each prorated to the
+ * days inside the period), and, for a guard (`TURNOS`) only, the spans of his live IGSS suspensions that touch the period, whose days are
+ * no day worked.
+ */
 internal data class RosterEntry(
     val payrollEmployeeId: UUID,
     val employeeCode: String,
     val scheme: String,
     val projectedTerminationDate: LocalDate?,
     val absenceAdjustmentCents: Long,
+    val suspensionSpans: List<DateSpan> = emptyList(),
 )
 
 /** A file the roster leaves out, with the reason's code (`ALTA_POSTERIOR`, `SUSPENSION_VIGENTE`). */
