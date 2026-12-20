@@ -277,9 +277,9 @@ export class FilesPage implements OnInit {
       .subscribe((value) => this.navigate({ frecuencia: value, pagina: null }));
   }
 
-  /** A file's status tag: V338 HR-1 added `ALTA_REGISTRADA` and `ALTA_RETIRADA` to the two the page knew (the movement screens are stage 5). */
+  /** A file's status tag; an unknown status is neutral. */
   protected tone(status: string) {
-    return FILE_STATUS_TONE[status as FileStatus] ?? (status === 'ALTA_REGISTRADA' ? 'info' : 'neutral');
+    return FILE_STATUS_TONE[status as FileStatus] ?? 'neutral';
   }
 
   protected date(iso: string): string {

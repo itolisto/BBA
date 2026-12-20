@@ -8,7 +8,7 @@ export interface LabourFileJson {
   id: string;
   employee: { id: string; code: string; name: string; status: string };
   employeeCode: string;
-  status: 'ACTIVO' | 'BAJA';
+  status: 'ACTIVO' | 'BAJA' | 'ALTA_REGISTRADA' | 'ALTA_RETIRADA';
   paymentMethod: 'TRANSFERENCIA' | 'CHEQUE';
   salaryInForce: number | null;
   hireDate?: string;
@@ -107,8 +107,8 @@ export async function retire(browser: Browser, hr: Page, fileId: string | null, 
       // T-PRL P3: a change or a document left pending is rejected by the finance manager, who holds `payroll_change.approve`.
       await resolvePending(finance, fileId);
       // V338 HR-1: UC-PRL-009 is retired, so a file can no longer be ended here (a Baja is a movement a run's approval authorises).
-      // The file stays active; it is the employee partner that is deactivated below. TODO(HR-1 stage 5): a spec that needs the file
-      // out of the later payrolls records and authorises a Baja through `payroll.movements`.
+      // The file stays active; it is the employee partner that is deactivated below. A spec that needs the file
+      // out of the later payrolls records and authorises a Baja through `payroll.movements` (HR-1 stage 5: none does yet).
     }
     if (!employeeId) return;
     const employee = (await (await finance.request.get(`/api/v1/employees/${employeeId}`)).json()) as { version: number; status: string };

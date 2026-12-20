@@ -23,7 +23,7 @@
 
 **Counts:** none.
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 2); the authorisation with the run (UC-PRL-022) and the finality of an authorised movement in stage 3; web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController.askProofUpload`, `SuspensionService.askUpload`; `SuspensionApiTest` TC-PRL-102-01, -02. The part is `file` of the purpose `payroll-suspension-proof` (ADR-0019, `FileStorage.prepare`); the store signs the file's length into the link, so a file that differs from the declared size is refused by the store itself (403 on the `PUT`).
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 2); the authorisation with the run (UC-PRL-022) and the finality of an authorised movement in stage 3; web built 2026-12-20 (stage 5): `SuspensionDialog` asks the upload, `PUT`s the file to the link and sends its `uploadId`, keeping the same one across retries (type and 1 MB checked first). `com.bbacore.payroll.prl.hr`: `MovementController.askProofUpload`, `SuspensionService.askUpload`; `SuspensionApiTest` TC-PRL-102-01, -02. The part is `file` of the purpose `payroll-suspension-proof` (ADR-0019, `FileStorage.prepare`); the store signs the file's length into the link, so a file that differs from the declared size is refused by the store itself (403 on the `PUT`).
 
 #### Main Success Scenario (Basic Flow)
 

@@ -19,7 +19,7 @@
 
 **Prototype:** V338's lists of the fortnight's hires, terminations and suspensions (ASTRA338 L37257-37440).
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); the authorisation with the run (UC-PRL-022) and the finality of an authorised movement in stage 3; web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController`, `MovementService`; `MovementApiTest` TC-PRL-106-01 to -04. Stage 2: the `SUSPENSION` kind shows `effectiveTo`, `salaryAdjustment` and `proof` (name, mime, size; never the key); `SuspensionApiTest` TC-PRL-106-10.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 1); the authorisation with the run (UC-PRL-022) and the finality of an authorised movement in stage 3; web built 2026-12-20 (stage 5): the list of each screen by fortnight and frequency (`?periodo=&frecuencia=`), the drafts first (a second query with no period), the employee's name read from his file (the list item carries only the code); a user without `payroll.employee` sees no action; e2e TC-PRL-106-11. `com.bbacore.payroll.prl.hr`: `MovementController`, `MovementService`; `MovementApiTest` TC-PRL-106-01 to -04. Stage 2: the `SUSPENSION` kind shows `effectiveTo`, `salaryAdjustment` and `proof` (name, mime, size; never the key); `SuspensionApiTest` TC-PRL-106-10.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -73,3 +73,4 @@ None.
 | TC-PRL-106-03 | An invalid sort or filter | None | `sort=version`; `kind=HIRE`; `status=` unknown; `employeeId=x`; `periodId=x`; an unknown parameter | `400` each | `SORT_FIELD_INVALID`; `QUERY_PARAM_INVALID` | api |
 | TC-PRL-106-04 | Permission and tenant isolation | A movement of company B; a user with no payroll permission | `GET` as a reader of company A; `GET` as the user without permission | `200`; `403` | Only company A's rows; `params.permission` `payroll.read` | api |
 | TC-PRL-106-10 | The suspension in the list | A suspension and a Baja | `GET ?kind=SUSPENSION` as a reader; as a user with no payroll permission | `200`; `403` | one row with `effectiveTo` and `proof` (name, mime, size); no key anywhere | api |
+| TC-PRL-106-11 | A reader sees no action | A registered Baja; a user with `payroll.read` and no `payroll.employee` | Open "Bajas" as the reader, then as the recorder | The page | The reader sees the row and the note "read only", no "Registrar baja", "Corregir" nor "Retirar"; the recorder has them | e2e |

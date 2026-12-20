@@ -12,7 +12,10 @@
       "salaryBook": "Libro de salarios",
       "entries": "Partidas contables",
       "changes": "Cambios de sueldo y prestaciones",
-      "settlements": "Liquidaciones y finiquitos"
+      "settlements": "Liquidaciones y finiquitos",
+      "hires": "Altas",
+      "terminations": "Bajas",
+      "suspensions": "Suspensiones del IGSS"
     },
     "contributions": {
       "title": "Pagos de cuotas",
@@ -1651,6 +1654,206 @@
         "MONTHS_INVALID": "Revise los meses del promedio: use seis meses, o el tiempo trabajado si es menor.",
         "BASE_MISSING": "Indique la base de indemnización verificada.",
         "LAST_DAY_BEFORE_HIRE": "El último día de trabajo es anterior a la fecha de ingreso del expediente. Corrija el proyecto."
+      }
+    },
+    "movements": {
+      "period": "Quincena",
+      "noPeriod": "Sin periodo",
+      "periodLabel": "{{kind}} de {{month}} {{year}}",
+      "allFrequencies": "Todas las frecuencias",
+      "loading": "Cargando los movimientos…",
+      "readOnly": "Solo el personal de recursos humanos registra movimientos; usted puede consultarlos.",
+      "draftMark": "Borrador, sin quincena",
+      "noEmployee": "Sin empleado todavía",
+      "notFoundTitle": "Esta pantalla no existe",
+      "notFoundBody": "Las pantallas de personal son Altas, Bajas y Suspensiones del IGSS.",
+      "notFoundBack": "Ir a Expedientes y sueldos",
+      "conflict": "Otra persona cambió el movimiento. Revise los datos actuales y vuelva a intentarlo.",
+      "saveDraft": "Guardar borrador",
+      "saveCorrection": "Guardar corrección",
+      "yes": "Sí",
+      "no": "No",
+      "ALTA": {
+        "title": "Altas",
+        "subtitle": "Las personas que ingresan en la quincena: se registran ahora y Gerencia las autoriza al aprobar la planilla.",
+        "record": "Registrar alta",
+        "emptyTitle": "Aún no hay altas",
+        "emptyBody": "No hay altas en esta quincena. Registre la primera con \"Registrar alta\"."
+      },
+      "BAJA": {
+        "title": "Bajas",
+        "subtitle": "Las personas que dejan la empresa en la quincena: la planilla paga los días trabajados y Gerencia autoriza la baja al aprobarla.",
+        "record": "Registrar baja",
+        "emptyTitle": "Aún no hay bajas",
+        "emptyBody": "No hay bajas en esta quincena. Registre la primera con \"Registrar baja\"."
+      },
+      "SUSPENSION": {
+        "title": "Suspensiones del IGSS",
+        "subtitle": "Las suspensiones del IGSS que alcanzan la quincena, con su constancia: pueden empezar antes y durar meses.",
+        "record": "Registrar suspensión",
+        "emptyTitle": "Aún no hay suspensiones",
+        "emptyBody": "No hay suspensiones en esta quincena. Registre la primera con \"Registrar suspensión\"."
+      },
+      "kind": {
+        "ALTA": "Alta",
+        "BAJA": "Baja",
+        "SUSPENSION": "Suspensión del IGSS"
+      },
+      "status": {
+        "BORRADOR": "Borrador",
+        "REGISTRADA": "Registrada",
+        "AUTORIZADA": "Autorizada",
+        "RETIRADA": "Retirada",
+        "DESCARTADA": "Descartada"
+      },
+      "columns": {
+        "number": "Número",
+        "employee": "Empleado",
+        "dates": "Fechas",
+        "reference": "Documento",
+        "status": "Estado",
+        "actions": "Acciones",
+        "kind": "Tipo"
+      },
+      "actions": {
+        "complete": "Completar",
+        "discard": "Descartar",
+        "correct": "Corregir",
+        "withdraw": "Retirar"
+      },
+      "withdraw": {
+        "title": "¿Retirar el movimiento {{number}}?",
+        "message": "El movimiento deja de tener efecto en la planilla. Un alta deja su expediente como \"Alta retirada\". Quedará escrito el motivo.",
+        "confirm": "Retirar",
+        "reason": "Motivo del retiro"
+      },
+      "discard": {
+        "title": "¿Descartar el borrador {{number}}?",
+        "message": "El borrador se descarta y no se puede retomar.",
+        "confirm": "Descartar"
+      },
+      "discardChanges": {
+        "title": "¿Descartar los cambios?",
+        "message": "Lo que escribió no se ha guardado.",
+        "confirm": "Descartar cambios"
+      },
+      "done": {
+        "withdrawn": "Movimiento {{number}} retirado.",
+        "discarded": "Borrador {{number}} descartado.",
+        "draftSaved": "Borrador {{number}} guardado.",
+        "registered": "Movimiento {{number}} registrado.",
+        "corrected": "Movimiento {{number}} corregido."
+      },
+      "groups": {
+        "person": "Identificación y contacto",
+        "contract": "Ingreso y contrato",
+        "organisation": "Asignación contable",
+        "pay": "Remuneración y acreditación"
+      },
+      "fields": {
+        "givenNames": "Nombres",
+        "surnames": "Apellidos",
+        "cui": "DPI (CUI)",
+        "cuiHint": "13 dígitos; se aceptan espacios y guiones.",
+        "licenceStatus": "Licencia de conducir",
+        "none": "Sin dato",
+        "hireDateHint": "Dentro de la quincena abierta.",
+        "extraBonus": "Bonificación extra mensual",
+        "extraBonusHint": "Opcional; se anota como concepto desde la fecha de ingreso.",
+        "overtimeAllowed": "Puede trabajar horas extra",
+        "productivityAllowed": "Recibe incentivo de productividad",
+        "isrMethod": "Método del ISR",
+        "isrMethodHint": "Automático lo calcula la planilla; el operador lo escribe.",
+        "bankName": "Banco",
+        "bankAccountType": "Tipo de cuenta",
+        "bankAccountNumber": "Número de cuenta",
+        "accountMasked": "El expediente guarda la cuenta {{masked}}: escríbala completa para confirmarla.",
+        "employerIgssNumber": "Número patronal del IGSS",
+        "employerIgssNumberHint": "La empresa aún no lo tiene registrado: todas las altas pendientes llevan el mismo.",
+        "employerKnown": "Número patronal del IGSS de la empresa: {{number}}.",
+        "reference": "Documento de respaldo",
+        "reason": "Motivo",
+        "dateFrom": "Primer día",
+        "dateTo": "Último día",
+        "salaryAdjustment": "Ajuste salarial respaldado",
+        "effectiveFrom": "Desde",
+        "effectiveTo": "Hasta",
+        "proofName": "Archivo de respaldo"
+      },
+      "licence": {
+        "SI": "Sí tiene",
+        "NO": "No tiene"
+      },
+      "isr": {
+        "AUTOMATICO": "Automático",
+        "OPERADOR": "Lo escribe el operador"
+      },
+      "accountType": {
+        "MONETARIA": "Monetaria",
+        "AHORRO": "Ahorro"
+      },
+      "hire": {
+        "createTitle": "Registrar alta",
+        "completeTitle": "Completar el borrador del alta",
+        "correctTitle": "Corregir el alta",
+        "intro": "Registre a la persona en cuatro partes. Al registrar queda su expediente como \"Alta registrada\" y entra en la planilla de la quincena; Gerencia la autoriza al aprobar la planilla.",
+        "revisionNote": "Está corrigiendo un movimiento en su revisión {{revision}}; la revisión anterior queda guardada.",
+        "register": "Registrar alta"
+      },
+      "termination": {
+        "createTitle": "Registrar baja",
+        "completeTitle": "Completar el borrador de la baja",
+        "correctTitle": "Corregir la baja",
+        "intro": "La baja se registra con la fecha, el documento que la respalda y, si quiere, el motivo. La planilla de la quincena paga los días trabajados.",
+        "employeeHint": "Un empleado con expediente activo.",
+        "dateHint": "Dentro de la quincena abierta y no antes del ingreso.",
+        "referenceHint": "De 3 a 100 caracteres: carta de renuncia, acta u otro documento.",
+        "reasonHint": "Opcional, hasta 200 caracteres.",
+        "register": "Registrar baja"
+      },
+      "suspension": {
+        "createTitle": "Registrar suspensión del IGSS",
+        "completeTitle": "Completar el borrador de la suspensión",
+        "correctTitle": "Corregir la suspensión",
+        "intro": "La suspensión puede empezar antes de la quincena y durar meses. Lleva el documento del IGSS, el ajuste salarial respaldado y su constancia.",
+        "dateToHint": "El último día, desde el primero en adelante.",
+        "referenceHint": "De 3 a 100 caracteres: la constancia del IGSS.",
+        "adjustmentHint": "En quetzales, de 0 hasta el sueldo vigente; se descuenta en proporción a los días de la quincena.",
+        "currentProof": "Constancia actual: {{name}}",
+        "proof": "Constancia",
+        "proofHint": "PDF, JPEG o PNG de hasta 1 MB.",
+        "proofReplaceHint": "Opcional: otra constancia reemplaza a la actual. PDF, JPEG o PNG de hasta 1 MB.",
+        "draftNoProof": "El borrador no guarda la constancia: se adjunta al completarlo.",
+        "proofRequired": "Adjunte la constancia del IGSS.",
+        "sendFailed": "No se pudo enviar el archivo. Revise la conexión e inténtelo de nuevo.",
+        "register": "Registrar suspensión"
+      },
+      "detail": {
+        "title": "Movimiento de personal",
+        "loading": "Cargando el movimiento…",
+        "close": "Cerrar",
+        "downloadProof": "Descargar constancia",
+        "values": "Datos",
+        "revisions": "Revisiones anteriores",
+        "revision": "Revisión {{revision}} · {{at}}",
+        "revisionNumber": "Revisión",
+        "recordedAt": "Registrado",
+        "authorisedAt": "Autorizado",
+        "withdrawnAt": "Retirado",
+        "withdrawReason": "Motivo del retiro"
+      },
+      "errors": {
+        "dateRange": "La fecha debe estar entre el {{min}} y el {{max}}, la quincena abierta.",
+        "periodClosed": {
+          "NO_PERIOD": "No hay una quincena abierta para este movimiento: abra el periodo en Asistencia y novedades.",
+          "RUN_PAST_DRAFT": "La planilla de esa quincena ya salió de borrador: no se pueden registrar ni corregir movimientos."
+        },
+        "identityTaken": {
+          "cui": "Ya hay un expediente con ese DPI (terminados y altas pendientes incluidos).",
+          "igssNumber": "Ya hay un expediente con ese número de afiliación del IGSS (terminados y altas pendientes incluidos)."
+        },
+        "employerMismatch": "El número patronal del IGSS debe ser {{expected}}.",
+        "notRecorder": "Solo quien registró el movimiento lo corrige o lo retira."
       }
     }
   }

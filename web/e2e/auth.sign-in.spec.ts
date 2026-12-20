@@ -74,6 +74,10 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'payroll-changes',
       // V338 HR-5: "Liquidaciones y finiquitos", in place of its "Próximamente".
       'payroll-settlements',
+      // V338 HR-1: "Altas", "Bajas" and "Suspensiones del IGSS", in place of their "Próximamente".
+      'payroll-hires',
+      'payroll-terminations',
+      'payroll-suspensions',
       'legal-rules',
       // 20g (UC-PRL-030, UC-PRL-033): "Pagos de cuotas" and "Reportes de nómina", after them.
       'payroll-contributions',

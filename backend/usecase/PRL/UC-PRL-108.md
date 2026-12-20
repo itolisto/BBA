@@ -21,7 +21,7 @@
 
 **Counts:** none.
 
-**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 2); the authorisation with the run (UC-PRL-022) and the finality of an authorised movement in stage 3; web in stage 5. `com.bbacore.payroll.prl.hr`: `MovementController.proof`, `SuspensionService.proof`; `SuspensionApiTest` TC-PRL-108-01, -02. The file's id is read from the stored key's last segment; the answer carries `mime`, not `contentType`.
+**Implementation Status:** Backend implemented 2026-12-19 (V338 HR-1 stage 2); the authorisation with the run (UC-PRL-022) and the finality of an authorised movement in stage 3; web built 2026-12-20 (stage 5): "Descargar constancia" in the detail opens the short-lived link in a new tab (e2e TC-PRL-103-07). `com.bbacore.payroll.prl.hr`: `MovementController.proof`, `SuspensionService.proof`; `SuspensionApiTest` TC-PRL-108-01, -02. The file's id is read from the stored key's last segment; the answer carries `mime`, not `contentType`.
 
 #### Main Success Scenario (Basic Flow)
 

@@ -434,6 +434,12 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(payroll.locator('[data-menu="payroll-changes"]')).toHaveText(/Cambios de sueldo y prestaciones/);
     // V338 HR-5: "Liquidaciones y finiquitos" is built, in place of its "Próximamente".
     await expect(payroll.locator('[data-menu="payroll-settlements"]')).toHaveText(/Liquidaciones y finiquitos/);
+    // V338 HR-1: "Altas", "Bajas" and "Suspensiones del IGSS" are built (the second panel lists them).
+    await panel(page, 'payroll').locator('[data-submenu="payroll-process"]').click();
+    const process = page.locator('[data-subpanel="payroll-process"]');
+    await expect(process.locator('[data-menu="payroll-hires"]')).toHaveText(/Altas/);
+    await expect(process.locator('[data-menu="payroll-terminations"]')).toHaveText(/Bajas/);
+    await expect(process.locator('[data-menu="payroll-suspensions"]')).toHaveText(/Suspensiones del IGSS/);
     // ADMIN is not a member of the association: no 17th group.
     await expect(page.locator('[data-group="associates"]')).toHaveCount(0);
   });
@@ -455,14 +461,18 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     expect(Math.abs(b!.x - (a!.x + a!.width))).toBeLessThanOrEqual(1);
     expect(Math.round(b!.width)).toBe(Math.round(a!.width));
     await expect(page.locator('[data-group-head][aria-expanded="true"]')).toHaveCount(1);
-    await expect(second.locator('[data-menu="payroll"]')).toBeFocused();
+    // V338 HR-1 built the first three entries: the focus lands on "Altas", the first openable one.
+    await expect(second.locator('[data-menu="payroll-hires"]')).toBeFocused();
     const order = await second
       .locator('[data-menu],[data-soon]')
       .evaluateAll((items) => items.map((item) => item.getAttribute('data-menu') ?? item.getAttribute('data-soon')));
     expect(order).toEqual(['payroll-hires', 'payroll-terminations', 'payroll-suspensions', 'payroll-staff-control', 'payroll']);
     // Arrows wrap among the openable entries; ArrowLeft closes only the second panel and returns to the trigger.
     await page.keyboard.press('ArrowDown');
-    await expect(second.locator('[data-menu]').first()).toBeFocused();
+    await expect(second.locator('[data-menu="payroll-terminations"]')).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    await expect(second.locator('[data-menu="payroll"]')).toBeFocused();
     await page.keyboard.press('ArrowLeft');
     await expect(second).toHaveCount(0);
     await expect(first).toBeVisible();

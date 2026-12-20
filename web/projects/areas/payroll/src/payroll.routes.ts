@@ -13,6 +13,7 @@ import { PayrollReportsPage } from './reports/reports-page';
 import { FilesPage } from './files/files-page';
 import { PayrollRunPage } from './runs/run-page';
 import { PayslipsPage } from './runs/payslips-page';
+import { MovementsPage } from './movements/movements-page';
 import { PayrollRunsPage } from './runs/runs-page';
 import { RulesPage } from './rules/rules-page';
 import { SettlementsPage } from './settlements/settlements-page';
@@ -31,6 +32,9 @@ export const PAYROLL_ROUTES: Routes = [
   { path: 'cambios', component: PayrollChangesPage, canActivate: canRead },
   // V338 HR-5: "Liquidaciones y finiquitos" (UC-PRL-036..038: the finiquito draft, computed and printed; saving needs `payroll.employee`, the server decides).
   { path: 'liquidaciones', component: SettlementsPage, canActivate: canRead },
+  // V338 HR-1: "Altas", "Bajas" and "Suspensiones del IGSS" (UC-PRL-100..108): `:kind` is `altas`, `bajas` or `suspensiones`, any other value is the page's own
+  // not-found. HR-2 declares the literal `personal/control` ("Control de personal") BEFORE this route, so `:kind` never swallows it.
+  { path: 'personal/:kind', component: MovementsPage, canActivate: canRead },
   { path: 'reglas', component: RulesPage, canActivate: canRead },
   // Slice 20g: "Pagos de cuotas" (UC-PRL-030..032, UC-PRL-043) and "Reportes de nómina" (UC-PRL-033..035, UC-PRL-044).
   { path: 'cuotas', component: ContributionsPage, canActivate: [requireAnyPermission('payroll.read', 'payroll.pay')] },

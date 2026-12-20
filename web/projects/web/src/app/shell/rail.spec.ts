@@ -255,12 +255,9 @@ describe('the rail catalogue against the real menu', () => {
       'payroll'
     ]);
     expect(label(rail, 'payroll', 'payroll')).toBe('web.menu.label.payrollRun');
-    // The four of HR are "Próximamente" until T-PRL-HR declares them.
+    // V338 HR-1 declared the first three (the area's menu); "Control de personal" stays "Próximamente" until HR-2 declares it.
     const entries = rail.find((g) => g.id === 'payroll')?.entries.find((e) => e.kind === 'submenu');
     expect(entries?.kind === 'submenu' && entries.entries.filter((e) => e.kind === 'soon').map((e) => e.id)).toEqual([
-      'payroll-hires',
-      'payroll-terminations',
-      'payroll-suspensions',
       'payroll-staff-control'
     ]);
   });
@@ -275,7 +272,7 @@ describe('the rail catalogue against the real menu', () => {
   });
 
   it("shows a soon entry of Nóminas by its code, the module's read code", () => {
-    // A reader of the payroll sees the six "Próximamente" slots greyed; a user with only another code sees none of them.
+    // A reader of the payroll sees the "Próximamente" slots greyed; a user with only another code sees none of them.
     const reader = buildRail(MENU, only('payroll.read'), true);
     expect(subIds(reader, 'payroll', 'payroll-process')).toContain('payroll-hires');
     expect(ids(reader, 'payroll')).toEqual(expect.arrayContaining(['payroll-changes', 'payroll-settlements']));
