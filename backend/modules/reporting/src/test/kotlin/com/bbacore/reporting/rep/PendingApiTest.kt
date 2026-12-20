@@ -650,6 +650,35 @@ class PendingApiTest : AbstractApiTest() {
         assertEquals(emptyList<Any>(), c.client("association_lot.read").lines(), "the reader alone sees no line")
     }
 
+    /**
+     * T-ASOC S5: with association work waiting (credit, release and lot-cancellation rounds open in the company), a person with no
+     * association code gets no association line, and one with only read codes gets none of the six lines that ask to act. The gate is
+     * `Part`'s, applied on the server; the loan-based counts against the real flow are `AssociationPendingWorkApiTest`'s.
+     */
+    @Test
+    fun `TC-REP-004-32 no association line for no code or for read codes alone`() {
+        val c = company()
+        val worker = c.client("association_lot.approve", "association_lot.read")
+        c.openRound("ASOC_CREDIT", c.userId(worker))
+        c.openRound("ASOC_RELEASE", c.userId(worker))
+        c.openRound("ASOC_LOT_CANCEL", c.userId(worker))
+        val other = c.client("association_lot.approve", "association_lot.read")
+        assertEquals(1L to 1L, other.count("ASOC_LOT_CANCEL_APPROVAL"), "the work exists for a holder of the code")
+        val association = { client: TestClient -> client.kinds().filter { it.startsWith("ASOC_") } }
+        assertEquals(emptyList<String>(), association(c.client()), "no code at all")
+        assertEquals(emptyList<String>(), association(c.client("payment.read", "supplier.read")), "codes of other modules")
+        val reads =
+            c.client(
+                "association_loan.read",
+                "association_lot.read",
+                "association_disbursement.read",
+                "association_member.read",
+                "association_member.bank_read",
+            )
+        assertEquals(emptyList<String>(), association(reads), "read codes alone")
+        assertEquals(listOf("ASOC_LOT_CANCEL_APPROVAL"), association(worker), "the one line its codes open")
+    }
+
     @Test
     fun `TC-REP-004-08 tenant isolation and parameters`() {
         val a = company()
