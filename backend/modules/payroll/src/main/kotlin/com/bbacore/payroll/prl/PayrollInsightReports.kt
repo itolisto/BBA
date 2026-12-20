@@ -632,6 +632,7 @@ internal class PayrollEventLog(
                 "payroll_contribution_payment",
                 "payroll_pay_change",
                 "payroll_file_change",
+                "payroll_monthly_entry",
                 "payroll_movement",
                 "payroll_hr_control",
                 "payroll_hr_declaration",

@@ -6332,11 +6332,10 @@ class PayrollRunApiTest : AbstractApiTest() {
         val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
         c.act(run, "submit", c.hr).andExpect(status().isOk)
         assertEquals(listOf("EN_PLANILLA"), c.entryStatus(period, file))
-        assertEquals(
-            listOf("MONTHLY_ENTRY", "PREPARER"),
+        val makers =
             c.query("SELECT source FROM payroll_run_maker WHERE run_id = '$run' AND source <> 'DECLARATION' " +
-                "ORDER BY source") { it.getString(1) },
-        )
+                "ORDER BY source") { it.getString(1) }
+        assertEquals(listOf("MONTHLY_ENTRY", "PREPARER"), makers)
         c.saveEntry(period, file, bonus = 20_000, version = 2).expectError(409, "PRL_MONTHLY_ENTRY_FROZEN")
         c.act(run, "review", saver).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
         c.act(run, "review", c.reviewer).andExpect(status().isOk)
@@ -6433,11 +6432,10 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertEquals(10_000, c.hr.get("$runs/$next").concepts("A-1")["BONO_EXTRA"])
         c.act(next, "submit", c.hr).andExpect(status().isOk)
         assertEquals(listOf("EN_PLANILLA"), c.entryStatus(period, file))
-        assertEquals(
-            listOf("MONTHLY_ENTRY", "PREPARER"),
+        val makers =
             c.query("SELECT source FROM payroll_run_maker WHERE run_id = '$next' AND source <> 'DECLARATION' " +
-                "ORDER BY source") { it.getString(1) },
-        )
+                "ORDER BY source") { it.getString(1) }
+        assertEquals(listOf("MONTHLY_ENTRY", "PREPARER"), makers)
     }
 
     private companion object {

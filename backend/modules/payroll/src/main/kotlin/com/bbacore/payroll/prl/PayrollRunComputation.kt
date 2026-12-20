@@ -1010,7 +1010,8 @@ internal class PayrollRunComputation(
         } else {
             jdbc
                 .sql(
-                    "SELECT payroll_employee_id, overtime_hours, extra_bonus, productivity FROM payroll_monthly_entry WHERE tenant_id = :tenant " +
+                    "SELECT payroll_employee_id, overtime_hours, extra_bonus, productivity FROM payroll_monthly_entry " +
+                        "WHERE tenant_id = :tenant " +
                         "AND period_id = :period AND status <> 'DESCARTADA' AND payroll_employee_id = ANY(:ids) ORDER BY payroll_employee_id",
                 ).param("tenant", TenantContext.require())
                 .param("period", periodId)

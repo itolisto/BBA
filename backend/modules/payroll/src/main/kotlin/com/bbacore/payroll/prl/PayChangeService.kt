@@ -678,7 +678,8 @@ internal class PayChangeService(
     private fun lockFile(id: UUID): FileRow? =
         jdbc
             .sql(
-                "SELECT id, employee_code, status, hire_date, frequency, work_centre, activity, productivity_allowed, version FROM payroll_employee " +
+                "SELECT id, employee_code, status, hire_date, frequency, work_centre, activity, productivity_allowed, version " +
+                    "FROM payroll_employee " +
                     "WHERE tenant_id = :tenant AND id = :id FOR UPDATE",
             ).param("tenant", TenantContext.require())
             .param("id", id)
