@@ -17,16 +17,18 @@
 
 **Postconditions (Success):** The run's lines replaced, one version up; an `audit_event` `payroll_run.recompute` with the totals before and after.
 
-**Rules:** BR-PRL-030, BR-PRL-036, BR-PRL-050, BR-PRL-026, BR-PRL-056, BR-PRL-054
+**Rules:** BR-PRL-030, BR-PRL-036, BR-PRL-050, BR-PRL-026, BR-PRL-056, BR-PRL-054, BR-PRL-075, BR-PRL-076
 
 **Implementation Status (T-PRL P4):** Built 2026-12-15 (T-PRL P4 stage 2, backend; web built the same day against hand-written models until the snapshot is regenerated, e2e specs written, run green with the whole suite on 2026-12-18 (releases 0.231.9 and 0.231.10)): the recompute reads the paid applications again (`PayrollRunComputation`; TC-PRL-020-03 in `PayrollRunApiTest`, tests written, run green by `scripts/verify.sh` on 2026-12-18 (releases 0.231.9 and 0.231.10)).
+
+**Implementation Status (V338 HR-2 stage 2a):** Built 2026-12-20 (backend): the gate at the recomputation (E4), `PayrollRunService.requireRoster` and `PersonnelControl.requireConfirmed`; TC-PRL-020-05.
 
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/recompute` with `If-Match` |
-| 2 | System | Locks the period, then the run; checks; computes as UC-PRL-017; replaces the lines and stamps `payroll_run.computed_at` with the instant read before the movements (the instant UC-PRL-021 E7 and UC-PRL-022 E11 compare a movement's last change with) |
+| 2 | System | Locks the period, then the run; checks; checks, for an `ORDINARIA` run or an `ANTICIPO`, that the control of the run's fortnight is confirmed (BR-PRL-076, E4); computes as UC-PRL-017, the staff being the roster's; replaces the lines and stores the fingerprint of the roster it computed on (`payroll_run.roster_fingerprint`, which the submission, the review and the approval compare, UC-PRL-021 E8) |
 | 3 | System | `200` with the run |
 
 #### Error Flows
@@ -49,11 +51,17 @@
 |---|---|---|
 | 1 | System | `404`; `412`; `428` |
 
+**E4: The personnel control is not confirmed** (at Step 2) `PRL_PERSONNEL_NOT_CONFIRMED` (BR-PRL-076)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An `ORDINARIA` run or an `ANTICIPO` whose fortnight's control is not confirmed on the roster as it stands (a movement, a file, a document or a suspension changed since): `409`, `params.reason` and `params.kinds` as UC-PRL-017 E13. HR confirms the control again (UC-PRL-110, UC-PRL-111) and recomputes; a benefit or complementary run is outside the gate |
+
 #### API Endpoint
 
 `POST /api/v1/payroll/runs/{id}/recompute`: synchronous, no body. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_NOVELTIES_NOT_VALIDATED` (409), `PRL_PREPARER_IS_VALIDATOR` (403), `PRL_LEGAL_PARAMETER_MISSING` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_NOVELTIES_NOT_VALIDATED` (409), `PRL_PREPARER_IS_VALIDATOR` (403), `PRL_LEGAL_PARAMETER_MISSING` (422), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
 #### Test Cases
 
@@ -62,6 +70,7 @@
 | TC-PRL-020-01 | Recomputed after a correction | A draft run; the period reopened, corrected and validated | Recompute | `200` | The new figures; the same number | api |
 | TC-PRL-020-02 | Refused | An approved run; a reopened period's draft | Recompute each | `409` twice | | api |
 | TC-PRL-020-03 | A recompute re-reads the applications (T-PRL P4) | A draft aguinaldo run prepared before an application was paid | Pay the application (UC-PRL-071); recompute | `200` | The employee's `APLICACION_NETEADA` line and net follow the payment; the number stays | api |
-| TC-PRL-020-04 | A recomputation and a movement write exclude each other | A prepared draft; a session holding the period `FOR SHARE` as a movement write does | Recompute | The recomputation waits until the holder commits, then `200` | The period lock is shared by every movement write and by the run's preparation and recomputation, and `computed_at` and a movement's `updated_at` are read after it, so the stale-run check (UC-PRL-021 E7) misses no write | api |
+| TC-PRL-020-04 | A recomputation and a movement write exclude each other | A prepared draft; a session holding the period `FOR SHARE` as a movement write does | Recompute | The recomputation waits until the holder commits, then `200` | The period lock is shared by every movement write and by the run's preparation and recomputation, and the roster the recomputation reads is the one it fingerprints, so the submission's comparison (UC-PRL-021 E8) misses no write | api |
+| TC-PRL-020-05 | The gate at the recomputation, each reason (V338 HR-2 stage 2a) | A prepared draft on a confirmed control; then a raise, a pending file change and a corrected movement, each in its turn | Recompute | `409` `PRL_PERSONNEL_NOT_CONFIRMED` with `ROSTER_CHANGED`, `HR_PENDING`, `DECLARATION_STALE` (kind `BAJA`); the draft unchanged | The control is confirmed again and the recomputation passes (TC-PRL-021-11); a benefit run recomputes with no control | api |
 
 ---

@@ -17,18 +17,20 @@
 
 **Entities:** `payroll_run` (`reviewed_by`, `reviewed_at`, the status) and the engine's `approval_step`; `payroll_run_guard` ties `VALIDADA` to a round that holds its `VALIDATE` step.
 
-**Rules:** BR-PRL-030, BR-APR-001, BR-APR-002, BR-APR-005, BR-PRL-053
+**Rules:** BR-PRL-030, BR-APR-001, BR-APR-002, BR-APR-005, BR-PRL-053, BR-PRL-075, BR-PRL-076
 
 **Prototype:** V270's accountant review (L33725-33729): the reviewer's "visto" is the `If-Match` on the version read (parity notes of the T-PRL list).
 
 **Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the makers' bar; TC-PRL-048-08. Before RUN-1: Built (T-PRL P1, 2026-12-14). `PayrollRunController.review`, `PayrollRunService.review`; TC-PRL-048-01 to TC-PRL-048-06. Web built (T-PRL P1 stage 3, 2026-12-15): "Revisar" on an `EN_REVISION` run for `payroll.review` (a confirmation, the run is the version read), and the run waits in "Autorizaciones", tray "Por revisar"; TC-PRL-048-07.
+
+**Implementation Status (V338 HR-2 stage 2a):** Built 2026-12-20 (backend): the gate at the review (E6), `PayrollRunService.requireRoster` and `PersonnelControl.requireConfirmed`; TC-PRL-048-09.
 
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/review` with `If-Match` |
-| 2 | System | Locks the period, then the run; checks it `EN_REVISION` |
+| 2 | System | Locks the period, then the run; checks it `EN_REVISION`; for an `ORDINARIA` run or an `ANTICIPO` checks the personnel control is confirmed and the run's roster current (BR-PRL-076) |
 | 3 | System | Refuses the period's validator; the engine's `VALIDATE` step refuses the preparer and the round's editors |
 | 4 | System | Sets `VALIDADA`, `reviewed_by`, `reviewed_at`; writes the audit event |
 | 5 | System | `200` with the run and its `ETag` |
@@ -59,6 +61,12 @@
 |---|---|---|
 | 1 | System | `403`. The period's validator is barred from both steps of the round (ADR-0017, amendment 12 kept) |
 
+**E6: The personnel control is not confirmed, or the run's roster moved** (at Step 2) `PRL_PERSONNEL_NOT_CONFIRMED` (BR-PRL-076)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Only for an `ORDINARIA` run or an `ANTICIPO` (BR-PRL-076; a benefit or a complementary run is outside the gate): the control of the run's period and frequency is not confirmed on the roster as it stands, or the roster the run was computed on is no longer the fortnight's. `409`, `params.reason` (`DECLARATION_MISSING`, `DECLARATION_STALE`, `HR_PENDING`, `NOT_CONFIRMED`, or `ROSTER_CHANGED`: the control's roster moved since its confirmation, or the run's stored fingerprint differs from the roster now, however many times HR declared and confirmed in between) and `params.kinds`; nothing written, the run stays `EN_REVISION`. The reviewer returns the run (UC-PRL-023); the preparer has HR confirm the control again, recomputes and submits again |
+
 **E5: Not found, stale, no version** (at Step 2) `RESOURCE_NOT_FOUND`, `VERSION_CONFLICT`, `VERSION_REQUIRED`
 
 | Step | Actor/System | Action |
@@ -69,7 +77,7 @@
 
 `POST /api/v1/payroll/runs/{id}/review`: synchronous, no body. **`If-Match` required.** `Idempotency-Key` not used (the version guards a second call: it finds the run `VALIDADA` and answers E2).
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_APPROVER_IS_VALIDATOR` (403), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_APPROVER_IS_VALIDATOR` (403), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
 #### Test Cases
 
@@ -83,5 +91,6 @@
 | TC-PRL-048-06 | The database refuses | The owner role writes `VALIDADA` on a run whose round has no `VALIDATE` step, and `EN_REVISION` with no `OPEN` round | Write each | Refused with the guard's own text | `payroll_run_guard` | api |
 | TC-PRL-048-07 | On screen | The accountant opens a submitted run | "Revisar" | The run `VALIDADA`; "Autorizar" appears for the approver | | e2e |
 | TC-PRL-048-08 | A maker is barred from the review (RUN-1) | A run whose period holds a pay change proposed by user X | X reviews | `422` | `APR_SEGREGATION_OF_DUTIES` with `params.step` `VALIDATE` and `params.role` `EDITOR`; the run stays `EN_REVISION` | api |
+| TC-PRL-048-09 | The gate at the review, each reason (V338 HR-2 stage 2a) | A submitted run; its roster changed after the submission by a raise, a pending file change and a corrected movement, each in its turn (written by the owner: the API shuts the period once the run leaves its draft) | Review | `409` `PRL_PERSONNEL_NOT_CONFIRMED` with `ROSTER_CHANGED`, `HR_PENDING`, `DECLARATION_STALE` | The run stays `EN_REVISION`; the control cannot be confirmed again while the run is past its draft: the reviewer returns the run | api |
 
 ---
