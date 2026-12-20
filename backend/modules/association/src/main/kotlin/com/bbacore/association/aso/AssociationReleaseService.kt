@@ -96,14 +96,14 @@ internal class AssociationReleaseService(
                 val hash =
                     hasher.copy(link.url, MAX_SIZE, temporary)
                         ?: throw ApiException(GenericErrorCode.FILE_TOO_LARGE, mapOf("part" to PART, "max" to MAX_SIZE))
-                copy = files.put(tenant, PURPOSE, id, session.userId, PART, upload.contentType, temporary)
+                copy = files.put(tenant, PURPOSE, id, session.userId, COPY_PART, upload.contentType, temporary)
                 val stored = copy
                 return tenants.execute(tenant) { file(id, expectedVersion, upload, stored, hash, signedOn, reference, session) }
             } finally {
                 Files.deleteIfExists(temporary)
             }
         } catch (failure: Exception) {
-            releaseQuietly(tenant, listOfNotNull(upload.id, copy?.id))
+            cleanUp(tenant, id, upload.id, copy?.id)
             throw failure
         }
     }
@@ -198,20 +198,36 @@ internal class AssociationReleaseService(
         return answer(id, session)
     }
 
-    /** Best effort, each in its own transaction: a file left attached is harmless (no loan names it) and is never served. */
-    private fun releaseQuietly(
+    /**
+     * What a failed filing leaves: the client's upload is released, and so is the copy unless the loan names it (T2 may have committed
+     * and its acknowledgement been lost: then the copy is the loan's pagaré). A reading that fails keeps the copy. Best effort, each
+     * in its own transaction: a file left attached is harmless (never served unless a loan names it).
+     */
+    internal fun cleanUp(
         tenant: UUID,
-        fileIds: List<UUID>,
+        loanId: UUID,
+        uploadId: UUID,
+        copyId: UUID?,
     ) {
+        val keepCopy =
+            copyId != null &&
+                try {
+                    tenants.execute(tenant) { store.require(loanId).promissoryFileId == copyId }
+                } catch (_: Exception) {
+                    true
+                }
         try {
-            tenants.execute(tenant) { files.release(fileIds) }
-        } catch (failure: RuntimeException) {
+            tenants.execute(tenant) { files.release(listOfNotNull(uploadId, copyId.takeUnless { keepCopy })) }
+        } catch (failure: Exception) {
             log.warn("The filed pagaré's files were not released: {}", failure.javaClass.simpleName)
         }
     }
 
-    /** UC-ASO-050: a seat's signature; the second one authorises the loan. */
-    @Transactional
+    /**
+     * UC-ASO-050: a seat's signature; the second one authorises the loan. The stored pagaré is hashed with no transaction open and no lock
+     * held (a slow store must not hold the loan): a first short transaction runs the checks and names the file, the hash is taken, and
+     * the second transaction locks the loan, finds it as it was (version and file) and compares the hash with the one filed.
+     */
     fun sign(
         id: UUID,
         expectedVersion: Long,
@@ -220,20 +236,47 @@ internal class AssociationReleaseService(
         session: CurrentSession,
     ): AssociationLoanResponse {
         requireSeatHolder(session)
+        val tenant = TenantContext.require()
+        val fileId = tenants.execute(tenant) { signable(id, expectedVersion, requestedSeat, session).second }
+        // The stored pagaré is the one filed (BR-ASO-020): the file is read again before each signature.
+        val hash = tenants.execute(tenant) { files.downloadLinks(listOf(fileId))[fileId] }?.let { hasher.hash(it.url, MAX_SIZE) }
+        return tenants.execute(tenant) { signLocked(id, expectedVersion, requestedSeat, actReference, fileId, hash, session) }
+    }
+
+    /** The checks of a signature that need no lock and no bytes: the seat and the file the loan names. */
+    private fun signable(
+        id: UUID,
+        expectedVersion: Long,
+        requestedSeat: String?,
+        session: CurrentSession,
+        locked: Boolean = false,
+    ): Pair<LoanRow, UUID> {
         gate.require()
-        val row = store.require(id, lock = true)
+        val row = store.require(id, lock = locked)
         checkLoanVersion(row, expectedVersion)
         if (row.status != "EN_LIBERACION") throw loanStatusInvalid(row, "RELEASE_SIGN")
-        store.memberShared(row.memberId) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+        if (locked) store.memberShared(row.memberId) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         val roundId = checkNotNull(row.releaseRoundId) { "a loan in release has its round" }
         val seat = resolveSeat(session, requestedSeat)
         if (seatSigned(roundId, seat)) throw ApiException(AsoErrorCode.ASO_SEAT_ALREADY_SIGNED, mapOf("seat" to seat))
-        // The stored pagaré is the one filed (BR-ASO-020): the file is read again before each signature.
-        if (hashOf(checkNotNull(row.promissoryFileId)) !=
-            row.promissorySha256
-        ) {
-            throw ApiException(AsoErrorCode.ASO_PROMISSORY_HASH_MISMATCH)
-        }
+        return row to checkNotNull(row.promissoryFileId)
+    }
+
+    private fun signLocked(
+        id: UUID,
+        expectedVersion: Long,
+        requestedSeat: String?,
+        actReference: String?,
+        hashedFile: UUID,
+        hash: String?,
+        session: CurrentSession,
+    ): AssociationLoanResponse {
+        val (row, fileId) = signable(id, expectedVersion, requestedSeat, session, locked = true)
+        // The loan is as it was when the file was read (the version is the one asked for, so this holds); otherwise the client retries.
+        if (fileId != hashedFile) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
+        if (hash != row.promissorySha256) throw ApiException(AsoErrorCode.ASO_PROMISSORY_HASH_MISMATCH)
+        val roundId = checkNotNull(row.releaseRoundId)
+        val seat = resolveSeat(session, requestedSeat)
         // The engine's own bars, read before the signature row is written (see the class's KDoc): the first signature is the VALIDATE
         // step, the second the APPROVE step; the engine applies them again at the step.
         val turn =
@@ -408,12 +451,6 @@ internal class AssociationReleaseService(
             .optional()
             .orElse(null)
 
-    /** The file's SHA-256 through its presigned link, or null when the file is no longer attached or is larger than the policy allows. */
-    private fun hashOf(fileId: UUID): String? {
-        val link = files.downloadLinks(listOf(fileId))[fileId] ?: return null
-        return hasher.hash(link.url, MAX_SIZE)
-    }
-
     /** The seat the caller signs as: the one named, which they hold, or the only one they hold (BR-ASO-020). */
     private fun resolveSeat(
         session: CurrentSession,
@@ -466,6 +503,9 @@ internal class AssociationReleaseService(
     companion object {
         const val PURPOSE = "association-promissory-note"
         const val PART = "pagare"
+
+        /** The server's copy's part name: never the upload's, so the database tells the loan's file from a file a client holds a link for. */
+        const val COPY_PART = "pagare-copia"
         const val MAX_SIZE = 8_000_000L
 
         /** BR-ASO-019. */

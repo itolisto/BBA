@@ -407,12 +407,13 @@ BEGIN
     IF NEW.signed_on > today THEN
       RAISE EXCEPTION 'association_loan %: the pagaré is not signed after today (BR-ASO-019)', OLD.folio USING ERRCODE = 'check_violation';
     END IF;
-    -- The file is this loan's, attached, of the pagaré's purpose and of a type the pagaré may be (the size is the policy's, at the attach).
-    SELECT id, purpose, owner_id, status, content_type INTO stored FROM public.stored_file
+    -- The file is this loan's, attached, of the pagaré's purpose and of a type the pagaré may be (the size is the policy's, at the attach), and
+    -- the server's own copy, part `pagare-copia`: the client's upload is part `pagare`, so a link the client holds can never write the loan's file.
+    SELECT id, purpose, owner_id, status, content_type, part INTO stored FROM public.stored_file
      WHERE tenant_id = NEW.tenant_id AND id = NEW.promissory_file_id FOR SHARE;
     IF stored.id IS NULL OR stored.purpose <> 'association-promissory-note' OR stored.owner_id <> OLD.id OR stored.status <> 'ATTACHED'
-       OR stored.content_type NOT IN ('application/pdf', 'image/jpeg', 'image/png') THEN
-      RAISE EXCEPTION 'association_loan %: the file is the loan''s own attached pagaré (PDF, JPEG or PNG) (BR-ASO-019)', OLD.folio
+       OR stored.part <> 'pagare-copia' OR stored.content_type NOT IN ('application/pdf', 'image/jpeg', 'image/png') THEN
+      RAISE EXCEPTION 'association_loan %: the file is the loan''s own attached pagaré copy (PDF, JPEG or PNG) (BR-ASO-019)', OLD.folio
         USING ERRCODE = 'check_violation';
     END IF;
     SELECT subject_type, subject_id, status INTO r FROM public.approval_round

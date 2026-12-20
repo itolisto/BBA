@@ -47,6 +47,8 @@ class AssociationReleaseApiTest : AbstractApiTest() {
 
     @Autowired private lateinit var s3: S3Client
 
+    @Autowired private lateinit var releases: AssociationReleaseService
+
     @Value("\${bba.storage.bucket}")
     private lateinit var bucket: String
 
@@ -951,6 +953,25 @@ class AssociationReleaseApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-ASO-049-12 a failed filing never releases the copy the loan names`() {
+        val org = Org()
+        val id = org.releasing()
+        val loan = UUID.fromString(id)
+        val rows = org.fileRows()
+        val upload = UUID.fromString(rows.single { it["status"] == "RELEASED" }["id"] as String)
+        val copy = UUID.fromString(rows.single { it["status"] == "ATTACHED" }["id"] as String)
+        // The filing committed and its acknowledgement was lost: the cleanup finds the loan naming the copy and keeps it.
+        releases.cleanUp(org.tenant, loan, upload, copy)
+        assertEquals("ATTACHED", org.fileRows().single { it["id"] == copy.toString() }["status"])
+        // A copy no loan names is released with the upload.
+        val unfiled = org.approvedLoan()
+        val other = org.releasing()
+        val strayCopy = UUID.fromString(org.fileRows().single { it["owner"] == other && it["status"] == "ATTACHED" }["id"] as String)
+        releases.cleanUp(org.tenant, UUID.fromString(unfiled), upload, strayCopy)
+        assertEquals("RELEASED", org.fileRows().single { it["id"] == strayCopy.toString() }["status"])
+    }
+
+    @Test
     fun `TC-ASO-049-12 the filed pagare is the server's copy, out of the client's reach`() {
         val org = Org()
         val id = org.approvedLoan()
@@ -964,6 +985,8 @@ class AssociationReleaseApiTest : AbstractApiTest() {
         val upload = org.fileRows().single { it["status"] == "RELEASED" }
         val copy = org.fileRows().single { it["status"] == "ATTACHED" }
         assertTrue(upload["id"] != copy["id"] && upload["object_key"] != copy["object_key"])
+        assertEquals("pagare", upload["part"])
+        assertEquals("pagare-copia", copy["part"], "the copy's part is the one the database requires of the loan's file")
         val other = pdf().copyOf(file.bytes.size)
         assertEquals(200, put(file.url, PDF, other), "the old link still writes the upload's own object")
         val again = org.get(id, org.filer).ok()

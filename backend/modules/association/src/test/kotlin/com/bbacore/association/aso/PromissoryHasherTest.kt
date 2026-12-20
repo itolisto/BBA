@@ -6,15 +6,17 @@ import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.time.Duration
 
 /** The pagaré's SHA-256 through a link (BR-ASO-019, BR-ASO-020), against a local server standing in for the store; invented bytes. */
 class PromissoryHasherTest {
-    private val hasher = PromissoryHasher()
+    private val hasher = PromissoryHasher(Duration.ofSeconds(30))
 
     private fun serve(
         status: Int,
@@ -72,5 +74,41 @@ class PromissoryHasherTest {
         }
         val gone = assertThrows(ApiException::class.java) { hasher.hash("http://127.0.0.1:1/file", 100) }
         assertEquals("SERVICE_UNAVAILABLE", gone.errorCode.code)
+    }
+
+    @Test
+    fun `a body that trickles or stalls is cut at the deadline`() {
+        val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+        server.createContext("/trickle") { exchange ->
+            exchange.sendResponseHeaders(200, 100_000)
+            exchange.responseBody.use { out ->
+                runCatching {
+                    repeat(100_000) {
+                        out.write(1)
+                        out.flush()
+                        Thread.sleep(50)
+                    }
+                }
+            }
+        }
+        server.createContext("/stall") { exchange ->
+            exchange.sendResponseHeaders(200, 100_000)
+            runCatching { Thread.sleep(5_000) }
+            exchange.close()
+        }
+        server.start()
+        try {
+            val quick = PromissoryHasher(Duration.ofMillis(600))
+            for (path in listOf("trickle", "stall")) {
+                val began = System.nanoTime()
+                val refused =
+                    assertThrows(ApiException::class.java) { quick.hash("http://127.0.0.1:${server.address.port}/$path", 8_000_000) }
+                assertEquals("SERVICE_UNAVAILABLE", refused.errorCode.code)
+                assertEquals("5", refused.headers["Retry-After"])
+                assertTrue(Duration.ofNanos(System.nanoTime() - began) < Duration.ofSeconds(3), "$path was cut at the deadline")
+            }
+        } finally {
+            server.stop(0)
+        }
     }
 }

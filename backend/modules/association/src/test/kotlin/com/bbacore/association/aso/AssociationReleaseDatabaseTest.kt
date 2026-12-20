@@ -163,12 +163,13 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
             purpose: String = "association-promissory-note",
             type: String = "application/pdf",
             attached: Boolean = true,
+            part: String = "pagare-copia",
         ): String {
             val id = UUID.randomUUID().toString()
             exec(
                 "INSERT INTO stored_file (id, tenant_id, upload_id, part, purpose, owner_id, object_key, " +
                     "content_type, size, status, expires_at, " +
-                    "created_by) VALUES ('$id', '$tenant', '${UUID.randomUUID()}', 'pagare', '$purpose', '$owner', " +
+                    "created_by) VALUES ('$id', '$tenant', '${UUID.randomUUID()}', '$part', '$purpose', '$owner', " +
                     "'t/$tenant/$purpose/$owner/$id', '$type', 1000, 'PENDING', now() + interval '15 minutes', '$uploader')",
             )
             if (attached) exec("UPDATE stored_file SET status = 'ATTACHED', version = 2, updated_at = now() WHERE id = '$id'")
@@ -304,6 +305,8 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
             org.file(loan, attached = false),
             org.file(loan, type = "image/webp"),
             org.file(other),
+            // The client's upload, whose presigned link it still holds, is never the loan's file (the server's copy is `pagare-copia`).
+            org.file(loan, part = "pagare"),
         )) {
             org.bad("own attached pagaré", org.up(loan, org.filing(bad, round, sha), 5, org.uploader))
         }
