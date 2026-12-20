@@ -10,6 +10,7 @@ import com.bbacore.platform.api.list.ListSpec
 import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
+import com.bbacore.platform.api.xlsx.XlsxWriter
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.enums.ParameterIn
@@ -155,7 +156,7 @@ internal class StoreCreditBatchController(
             ApiResponse(
                 responseCode = "200",
                 description = "The workbook, sheet PLANILLA",
-                content = [Content(mediaType = StoreCreditXlsx.MEDIA_TYPE, schema = Schema(type = "string", format = "binary"))],
+                content = [Content(mediaType = XlsxWriter.MEDIA_TYPE, schema = Schema(type = "string", format = "binary"))],
             ),
         ],
     )
@@ -291,7 +292,7 @@ internal class StoreCreditBatchController(
             ApiResponse(
                 responseCode = "200",
                 description = "The workbook, sheet CEDULA",
-                content = [Content(mediaType = StoreCreditXlsx.MEDIA_TYPE, schema = Schema(type = "string", format = "binary"))],
+                content = [Content(mediaType = XlsxWriter.MEDIA_TYPE, schema = Schema(type = "string", format = "binary"))],
             ),
         ],
     )
@@ -350,7 +351,7 @@ internal class StoreCreditBatchController(
     ): ResponseEntity<ByteArray> =
         ResponseEntity
             .ok()
-            .contentType(MediaType.parseMediaType(StoreCreditXlsx.MEDIA_TYPE))
+            .contentType(MediaType.parseMediaType(XlsxWriter.MEDIA_TYPE))
             .header(
                 HttpHeaders.CONTENT_DISPOSITION,
                 ContentDisposition
