@@ -90,11 +90,13 @@ internal class AssociationDisbursementService(
         if (member.status != ACTIVE) throw ApiException(AsoErrorCode.ASO_MEMBER_NOT_ACTIVE, mapOf("status" to member.status))
         if (fingerprint(member) != store.identityFingerprint(row.id)) throw ApiException(AsoErrorCode.ASO_MEMBER_CHANGED)
         val frozenPayee = checkNotNull(store.frozenPayee(row.id)) { "an authorised loan has its payee's fingerprint" }
-        if (request.method != CHEQUE) checkTransfer(row, request.method, frozenPayee, bank.bankCode)
 
+        // The bank account is locked here: what it says now (its currency, its bank code) is what the checks below use.
         val marked = checkNotNull(bankAccounts.markUsed(bank.id, bank.ledgerAccountId, session.userId)) { "a foreign key" }
         if (!marked.active) throw refuse(BANK_ACCOUNT, FieldErrorCode.REFERENCE_INACTIVE)
         if (marked.ledgerAccountId != bank.ledgerAccountId) throw refuse(BANK_ACCOUNT, FieldErrorCode.REFERENCE_NOT_FOUND)
+        if (marked.currency != CURRENCY) throw refuse(BANK_ACCOUNT, FieldErrorCode.NOT_ALLOWED_VALUE)
+        if (request.method != CHEQUE) checkTransfer(row, request.method, frozenPayee, marked.bankCode)
 
         // E13, BR-TRE-018: the bank reference, claimed as the method's kind.
         val id = UuidV7.generate(clock.instant())

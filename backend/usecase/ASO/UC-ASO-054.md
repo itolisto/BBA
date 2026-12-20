@@ -125,5 +125,6 @@
 | TC-ASO-054-10 | The database refuses a bad void | Disbursements in several shapes | Void by the recorder; a voider other than the loan's updater; a changed frozen column; the loan not coming back; a payment applied; a commit leaving the entry unreversed or the claim kept for a transfer | Each refused; the whole void accepted | The guard's and the agreement's messages; a second live disbursement is possible only after the void (`AssociationDisbursementDatabaseTest`) | db |
 | TC-ASO-054-11 | An administrator holding both codes | An `ADMIN` who recorded a disbursement; another person; a release signer | Void by the recorder; by another; a signer records | Refused; accepted; refused | `association_disbursement_void_author_ck` and the guard; the signer barred from recording whatever profile | db |
 | TC-ASO-054-12 | On screen | The accountant opens a disbursed loan's order | Void with a reason | The order is back in "Desembolso de préstamos" (`aso.disbursements.spec.ts`) | | e2e |
+| TC-ASO-054-13 | The reason is a single line | A disbursement `REGISTRADO` | `POST` void with a reason holding a line feed; a tab; a C1 control character (U+0085) | `400` | `VALIDATION_FAILED` on `reason` with `INVALID_FORMAT`; the disbursement, the entry and the loan unchanged | api |
 
 ---

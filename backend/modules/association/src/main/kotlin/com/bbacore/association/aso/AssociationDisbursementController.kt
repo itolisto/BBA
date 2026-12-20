@@ -188,7 +188,7 @@ internal class AssociationDisbursementController(
         val disbursementId = AsoHttp.uuid(id)
         val version = IfMatch.parse(ifMatch)
         val fields = JsonBody.of(body, REASON)
-        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true, singleLine = true)
         AsoHttp.refuse(fields, emptyList())
         val voided = disbursements.void(disbursementId, version, checkNotNull(reason), session)
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(voided.version)).body(voided)

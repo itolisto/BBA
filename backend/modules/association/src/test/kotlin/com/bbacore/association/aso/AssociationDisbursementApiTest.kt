@@ -1049,6 +1049,19 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-ASO-054-13 the reason is a single line`() {
+        val org = Org()
+        val loan = org.loan()
+        val id = org.record(loan)
+        listOf("uno\\ndos", "uno\\tdos", "uno\\u0085dos", "uno\\rdos").forEach { reason ->
+            fieldCode(org.void(id, org.accountant, reason = reason), "reason", "INVALID_FORMAT")
+        }
+        assertEquals("REGISTRADO", org.text("SELECT status FROM association_disbursement WHERE id = '$id'"))
+        assertEquals("VIGENTE", org.status(loan))
+        assertEquals("POSTED", org.entryOf(id)["status"])
+    }
+
+    @Test
     fun `TC-ASO-054-08 the body, the version and another company's disbursement`() {
         val org = Org()
         val loan = org.loan()
