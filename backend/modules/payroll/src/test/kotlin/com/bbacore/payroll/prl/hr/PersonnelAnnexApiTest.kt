@@ -530,22 +530,29 @@ class PersonnelAnnexApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-126-05 a suspension in force on the cut-off is out of the pay, a guard's is not`() {
+    fun `TC-PRL-126-05 a suspension in force on the cut-off is paid to the day before it, one with no day left is out of the pay`() {
         val c = Company()
         val fixed = c.file("A-1")
         val guard = c.file("G-1", scheme = "TURNOS")
+        val early = c.file("A-2")
         val period = c.fortnight()
+        // V338:Q7-SUSP (HR-2d): a suspension in force at the cut-off pays the days before it, for a fixed salary and for a guard.
         c.suspend(fixed, period, from = "2026-11-25", to = "2026-12-05", adjustment = 150_000)
         c.suspend(guard, period, from = "2026-11-25", to = "2026-12-05", adjustment = 0)
+        // One that began before the period leaves no day to pay: the file stays out as SUSPENSION_VIGENTE.
+        c.suspend(early, period, from = "2026-11-10", to = "2026-12-05", adjustment = 0)
         val run = c.submitted(period)
         val body = c.annex(run).andExpect(status().isOk).body()
         val fixedRecord = records(body, "A-1").single()
-        assertEquals(true, fixedRecord["outOfPay"])
-        assertEquals("SUSPENSION_VIGENTE", fixedRecord["outReason"])
+        assertEquals(false, fixedRecord["outOfPay"])
+        assertNull(fixedRecord["outReason"])
         assertEquals(150_000, fixedRecord["adjustment"])
         val guardRecord = records(body, "G-1").single()
         assertEquals(false, guardRecord["outOfPay"])
         assertNull(guardRecord["outReason"])
+        val earlyRecord = records(body, "A-2").single()
+        assertEquals(true, earlyRecord["outOfPay"])
+        assertEquals("SUSPENSION_VIGENTE", earlyRecord["outReason"])
     }
 
     @Test

@@ -188,10 +188,20 @@ class SalaryAdvanceWindowTest : AbstractApiTest() {
                 )
                 return id
             }
+            // An authorised movement is a suspension: an authorised Baja must move its file too (BR-PRL-071), which would end the file.
+            val suspension = status == "AUTORIZADA"
             owner(
-                "INSERT INTO payroll_personnel_movement ($columns, period_id, frequency, effective_from, reference) " +
-                    "VALUES ('$id', '$tenant', $number, 'BAJA', 'REGISTRADA', $by, '$file', '${period(month, "MES")}', 'MENSUAL', " +
-                    "'$month-10', 'Renuncia demo')",
+                if (suspension) {
+                    "INSERT INTO payroll_personnel_movement ($columns, period_id, frequency, effective_from, effective_to, reference, " +
+                        "salary_adjustment, proof_key, proof_name, proof_mime, proof_size) " +
+                        "VALUES ('$id', '$tenant', $number, 'SUSPENSION', 'REGISTRADA', $by, '$file', " +
+                        "'${period(month, "MES")}', 'MENSUAL', '$month-10', '$month-12', 'Constancia 1', 0, " +
+                        "'k/$id', 'c.pdf', 'application/pdf', 10)"
+                } else {
+                    "INSERT INTO payroll_personnel_movement ($columns, period_id, frequency, effective_from, reference) " +
+                        "VALUES ('$id', '$tenant', $number, 'BAJA', 'REGISTRADA', $by, '$file', '${period(month, "MES")}', 'MENSUAL', " +
+                        "'$month-10', 'Renuncia demo')"
+                },
             )
             when (status) {
                 "RETIRADA" ->
