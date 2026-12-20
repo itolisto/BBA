@@ -184,6 +184,7 @@ internal class PersonnelControlService(
                             it.employeeCode,
                             it.scheme,
                             it.projectedTerminationDate,
+                            it.payEndDate,
                             it.absenceAdjustmentCents,
                         )
                     },

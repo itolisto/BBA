@@ -11,7 +11,9 @@ internal data class DateSpan(
 )
 
 /**
- * A file the fortnight's roster includes: its projected termination (a registered Baja), the absence adjustment of BR-PRL-073 in cents
+ * A file the fortnight's roster includes: its projected termination (a registered Baja; a person leaving), its pay end (the last day the run
+ * pays: the earlier of the Baja's date and the day before a suspension in force on the cut-off begins, BR-PRL-075; null when the whole
+ * period is paid; it is only the run's computation end, never a termination), the absence adjustment of BR-PRL-073 in cents
  * (a `SALARIO_FIJO` file only: the IGSS suspensions' and the adjusted `AUSENCIA_SIN_GOCE` documents' backed adjustment, each prorated to the
  * days inside the period), and, for a guard (`TURNOS`) only, the spans of his live IGSS suspensions that touch the period, whose days are
  * no day worked.
@@ -21,6 +23,7 @@ internal data class RosterEntry(
     val employeeCode: String,
     val scheme: String,
     val projectedTerminationDate: LocalDate?,
+    val payEndDate: LocalDate?,
     val absenceAdjustmentCents: Long,
     val suspensionSpans: List<DateSpan> = emptyList(),
 )

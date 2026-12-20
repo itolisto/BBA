@@ -69,8 +69,14 @@ internal data class ControlRosterIncluded(
     val employeeCode: String,
     @field:Schema(description = "`TURNOS` (a guard) or `SALARIO_FIJO`")
     val scheme: String,
-    @field:Schema(description = "A registered or authorised Baja's date, or the file's own; the run pays up to it")
+    @field:Schema(description = "A registered or authorised Baja's date, or the file's own: the person is leaving; null when not")
     val projectedTerminationDate: LocalDate?,
+    @field:Schema(
+        description =
+            "The last day the run pays: the earlier of the Baja and the day before a suspension in force on the cut-off begins; " +
+                "null when the whole period is paid. Not a termination",
+    )
+    val payEndDate: LocalDate?,
     @field:Schema(description = "Cents deducted for a suspension or an adjusted absence; 0 until the run reads the roster (stage 2)")
     val absenceAdjustmentCents: Long,
 )

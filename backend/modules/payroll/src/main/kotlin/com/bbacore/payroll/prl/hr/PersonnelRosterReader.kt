@@ -39,9 +39,10 @@ internal object ControlFingerprints {
         id: UUID,
         hire: LocalDate,
         projected: LocalDate?,
+        payEnd: LocalDate?,
         salary: Long?,
         reason: String?,
-    ): String = "F|$id|$hire|${field(projected)}|${field(salary)}|${if (reason == null) "I" else "X"}|${field(reason)}"
+    ): String = "F|$id|$hire|${field(projected)}|${field(payEnd)}|${field(salary)}|${if (reason == null) "I" else "X"}|${field(reason)}"
 
     fun sha256(lines: List<String>): String =
         MessageDigest
@@ -61,7 +62,7 @@ internal object ControlFingerprints {
 internal class PersonnelRosterReader(
     private val jdbc: JdbcClient,
 ) {
-    private class Candidate(
+    private data class Candidate(
         val id: UUID,
         val code: String,
         val scheme: String,
@@ -69,6 +70,7 @@ internal class PersonnelRosterReader(
         val projected: LocalDate?,
         val salary: Long?,
         val suspendedFrom: LocalDate?,
+        val payEnd: LocalDate? = null,
     )
 
     /** The roster of [period] and [frequency]; [live] are the control's movements that take effect (they are part of the fingerprint). */
@@ -78,7 +80,7 @@ internal class PersonnelRosterReader(
         live: List<ListedMovement>,
     ): PersonnelRoster {
         val cutoff = period.end
-        val candidates = candidates(period, frequency).map { leaverOf(it, period) }
+        val candidates = candidates(period, frequency).map { paidTo(it, period) }
         val adjustments = adjustments(period, frequency, candidates)
         val spans = suspensionSpans(period, frequency)
         val included = mutableListOf<RosterEntry>()
@@ -88,16 +90,24 @@ internal class PersonnelRosterReader(
             val reason =
                 when {
                     file.hire > cutoff -> ALTA_POSTERIOR
-                    file.suspendedFrom != null && (file.scheme == SALARIO_FIJO || file.projected != null) -> SUSPENSION_VIGENTE
+                    file.suspendedFrom != null -> SUSPENSION_VIGENTE
                     else -> null
                 }
             if (reason == null) {
                 included +=
-                    RosterEntry(file.id, file.code, file.scheme, file.projected, adjustments[file.id] ?: 0L, spans[file.id].orEmpty())
+                    RosterEntry(
+                        file.id,
+                        file.code,
+                        file.scheme,
+                        file.projected,
+                        file.payEnd,
+                        adjustments[file.id] ?: 0L,
+                        spans[file.id].orEmpty(),
+                    )
             } else {
                 excluded += RosterExclusion(file.id, file.code, reason)
             }
-            lines += ControlFingerprints.fileLine(file.id, file.hire, file.projected, file.salary, reason)
+            lines += ControlFingerprints.fileLine(file.id, file.hire, file.projected, file.payEnd, file.salary, reason)
         }
         lines += documents(period, frequency)
         lines += suspensions(period, frequency)
@@ -106,24 +116,20 @@ internal class PersonnelRosterReader(
     }
 
     /**
-     * BR-PRL-075: a file (a guard's too, V338:Q11) with a suspension in force on the cut-off that is also leaving by a Baja of the fortnight stays on the
-     * roster as a leaver, paid up to the earlier of the Baja's date and the day before the suspension begins (its effective end, carried as the
-     * projected termination), so the days it worked before the suspension are paid by this run, the last that takes it. With no day to pay (the
-     * suspension began before the period or the hire, or on its first day) it keeps `SUSPENSION_VIGENTE`; a `SALARIO_FIJO` file not leaving keeps it too, a guard not leaving is never excluded.
+     * BR-PRL-075 (V338:Q7-SUSP, the user's decision of 2026-12-20: pay the worked days): a file of any scheme with a suspension in force on the
+     * cut-off stays on the roster, paid from the period's start (or its hire) to its pay end, the earlier of its Baja's date (if it has one in
+     * the fortnight) and the day before the suspension begins. The suspension's days are not paid. A person who is not leaving is not terminated:
+     * the pay end is only the run's computation end, and he is paid again in the first fortnight where the suspension is no longer in force on
+     * the cut-off. With no day to pay (the suspension began before the period or the hire, or on its first day) the file keeps `SUSPENSION_VIGENTE`.
+     * A file with no suspension in force is paid to its Baja's date, if any.
      */
-    private fun leaverOf(
+    private fun paidTo(
         file: Candidate,
         period: PersonnelControlPeriod,
     ): Candidate {
-        val from = file.suspendedFrom
-        val baja = file.projected
-        if (from == null || baja == null) return file
-        val end = minOf(baja, from.minusDays(1))
-        return if (end >= maxOf(period.start, file.hire)) {
-            Candidate(file.id, file.code, file.scheme, file.hire, end, file.salary, null)
-        } else {
-            file
-        }
+        val from = file.suspendedFrom ?: return file.copy(payEnd = file.projected)
+        val end = listOfNotNull(file.projected, from.minusDays(1)).min()
+        return if (end >= maxOf(period.start, file.hire)) file.copy(suspendedFrom = null, payEnd = end) else file
     }
 
     private fun candidates(
@@ -198,7 +204,7 @@ internal class PersonnelRosterReader(
                 val to = rs.getObject("span_to", LocalDate::class.java)
                 val id = rs.getObject("file_id", UUID::class.java)
                 val file = files[id]
-                val last = listOfNotNull(to, period.end, file?.projected).min()
+                val last = listOfNotNull(to, period.end, file?.payEnd).min()
                 val first = listOfNotNull(from, period.start, file?.hire).max()
                 val inside = maxOf(0L, last.toEpochDay() - first.toEpochDay() + 1)
                 val total = to.toEpochDay() - from.toEpochDay() + 1

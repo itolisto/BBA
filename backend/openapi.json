@@ -11942,8 +11942,13 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "payEndDate" : {
+            "description" : "The last day the run pays: the earlier of the Baja and the day before a suspension in force on the cut-off begins; null when the whole period is paid. Not a termination",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
           "projectedTerminationDate" : {
-            "description" : "A registered or authorised Baja's date, or the file's own; the run pays up to it",
+            "description" : "A registered or authorised Baja's date, or the file's own: the person is leaving; null when not",
             "format" : "date",
             "type" : [ "string", "null" ]
           },
