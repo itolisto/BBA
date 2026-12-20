@@ -80,6 +80,6 @@
 | TC-PRL-023-08 | Not once a case or a payment exists | A run with a case sent to the accountant; a run whose lot was paid | Return each | `409`, `409` | `PRL_CASES_OPEN`; `PRL_LOT_STATUS_INVALID`; nothing changed | api |
 | TC-PRL-023-09 | The database refuses | The owner role: `APROBADA` to `BORRADOR` with a live lot, with an entry, or leaving the round's people | Write each | Refused with the guard's own text | `payroll_run_guard` | api |
 | TC-PRL-023-10 | Returned an approved run, on screen | Gerencia opens an approved run | "Devolver" with a reason | The draft shows the reason; no lot is listed | | e2e |
-| TC-PRL-023-11 | A return leaves no live entry | An approved run with its lot unpaid | Return it (the run's validator, the reviewer and the approver are barred first: `403` `PRL_APPROVER_IS_VALIDATOR`; `422` `APR_SEGREGATION_OF_DUTIES` with `role` `VALIDATOR`, `SUBMITTER`) | `200` | The lot `ANULADO`; no `POSTED` entry of the run, its lots or its payments | api |
+| TC-PRL-023-11 | A return leaves no live entry | An approved run with its lot unpaid | Return it (the period's validator (`validated_by`), the reviewer and the approver are barred first: `403` `PRL_APPROVER_IS_VALIDATOR`; `422` `APR_SEGREGATION_OF_DUTIES` with `role` `VALIDATOR`, `SUBMITTER`) | `200` | The lot `ANULADO`; no `POSTED` entry of the run, its lots or its payments; a paid zero lot is refused (`409` `PRL_LOT_STATUS_INVALID`, and the run's void `PRL_RUN_PAID`) and its PL stays live (TC-PRL-022-23) | api |
 
 ---

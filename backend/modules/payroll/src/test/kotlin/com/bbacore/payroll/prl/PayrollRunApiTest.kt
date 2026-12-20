@@ -3302,6 +3302,17 @@ class PayrollRunApiTest : AbstractApiTest() {
                 ) { it.getLong(1) }
                 .single(),
         )
+        // The void of the run is refused too, a paid zero lot being a paid lot (no half void leaves a live entry).
+        c.act(run, "void", c.voider, """{"reason":"Error"}""").expectError(409, "PRL_RUN_PAID")
+        assertEquals(
+            1L,
+            c
+                .query(
+                    "SELECT count(*) FROM journal_entry WHERE document_type = 'PAYROLL_LOT' AND document_id = '${lot[0]}' " +
+                        "AND status = 'POSTED'",
+                ) { it.getLong(1) }
+                .single(),
+        )
         // The paid zero lot takes no line later (the month's contributions were counted without it).
         val g2 = staff.getValue("G-2").first
         val columns = "tenant_id, lot_id, payroll_employee_id, source, method, bank_name, account_type, account_number, net, created_by"
@@ -3412,7 +3423,7 @@ class PayrollRunApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-022-32 the database refuses a run closed with an entry that is not its own`() {
+    fun `TC-PRL-022-32 the database refuses a run with a paid lot closed, whatever entry it names`() {
         val c = Company()
         val g = c.guarded()
         c.payLot(g.run)
@@ -3422,7 +3433,8 @@ class PayrollRunApiTest : AbstractApiTest() {
                 "UPDATE payroll_run SET status = 'CERRADA', closed_by = approved_by, closed_at = now(), entry_id = '$other', " +
                     "version = version + 1 WHERE id = '${g.run}'",
             )!!
-        assertTrue(closed.contains("payroll_run"), closed)
+        // The legacy clause "closed with its entry" is unreachable from a lot run: the first clause, a net above 0 or a lot, refuses first.
+        assertTrue(closed.contains("only a run whose net is 0"), closed)
         assertEquals("APROBADA", c.hr.get("$runs/${g.run}").read<String>("$.status"))
     }
 

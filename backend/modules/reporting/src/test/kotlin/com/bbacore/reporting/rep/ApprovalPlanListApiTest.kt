@@ -68,6 +68,7 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
                 "payroll",
                 "payroll",
                 "payroll",
+                "payroll",
                 "purchasing",
                 "purchasing",
                 "purchasing",
