@@ -520,9 +520,9 @@ class AssociationReleaseDatabaseTest : AbstractApiTest() {
         org.exec(org.up(loan, org.authorised(1), 6, org.second, at = at2))
         assertEquals("AUTORIZADO", org.text("SELECT status FROM association_loan WHERE id = '$loan'"))
         assertEquals("PR-000001", org.text("SELECT loan_number FROM association_loan WHERE id = '$loan'"))
-        // An authorised loan changes no more here (stage 3 restates the guard for its disbursement).
-        org.bad("a AUTORIZADO loan does not change", org.up(loan, "status = 'VIGENTE'", 7, org.second))
-        org.bad("a AUTORIZADO loan does not change", org.up(loan, "purpose = 'Otro'", 7, org.second))
+        // An authorised loan moves only to VIGENTE, and that only with its live disbursement (stage 3, AssociationDisbursementDatabaseTest).
+        org.bad("VIGENTE follows a live REGISTRADO disbursement", org.up(loan, "status = 'VIGENTE'", 7, org.second))
+        org.bad("a AUTORIZADO loan cannot go AUTORIZADO", org.up(loan, "purpose = 'Otro'", 7, org.second))
         // The numbers are one per loan.
         val (second, secondRound) = org.inRelease(2)
         org.exec(org.signature(second, secondRound, "PRESIDENCIA", org.first, at = at1), org.step(secondRound, "VALIDATE", org.first))

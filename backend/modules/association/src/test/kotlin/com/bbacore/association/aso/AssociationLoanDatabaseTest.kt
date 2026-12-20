@@ -266,6 +266,8 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
         assertTrue(born(", status", ", 'DESCARTADO'").contains("written as a quote"))
         assertTrue(born(", version", ", 2").contains("written as a quote"))
         assertTrue(born(", contract_number", ", 'CT-000001'").contains("no credit, contract or pagaré column"))
+        assertTrue(born(", balance", ", 5").contains("no credit, contract or pagaré column"))
+        assertTrue(born(", payments_applied", ", 1").contains("no credit, contract or pagaré column"))
         assertTrue(born(", request_reference", ", 'SOL-1'").contains("no credit, contract or pagaré column"))
         assertTrue(born(", analyst_id", ", '${org.analyst}'").contains("no credit, contract or pagaré column"))
         assertTrue(born(", promissory_issue_place", ", 'Ciudad'").contains("no credit, contract or pagaré column"))
@@ -413,11 +415,15 @@ class AssociationLoanDatabaseTest : AbstractApiTest() {
         org.exec(org.update(quote, "status = 'DESCARTADO'", 2))
         refused(org.update(quote, "status = 'COTIZACION'", 3), "a DESCARTADO loan does not change")
         refused(org.update(quote, "purpose = 'Otro'", 3), "a DESCARTADO loan does not change")
-        // The statuses of the later stages are out of reach, from every status of this one.
+        // The statuses of the later stages are out of reach from a quote (VIGENTE and back are stage 3's moves of an authorised loan,
+        // AssociationDisbursementDatabaseTest; PAGADO is still S5's).
         val open = org.quote()
         for (status in listOf("EN_LIBERACION", "AUTORIZADO", "VIGENTE", "PAGADO", "APROBADO")) {
             refused(org.update(open, "status = '$status'", 2), "cannot go $status")
         }
+        // A quote has no standing: the loan's balance, interest due, arrears and payments are VIGENTE's.
+        refused(org.update(open, "balance = 1, interest_due = 0, arrears = 0", 2), "touches a column it may not")
+        refused(org.update(open, "payments_applied = 1", 2), "touches a column it may not")
         // An unfavourable analysis ends the quote with no round; a favourable one cannot end it.
         val unfavourable =
             "status = 'RECHAZADO', request_reference = 'SOL-1', " +

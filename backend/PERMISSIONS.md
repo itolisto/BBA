@@ -45,10 +45,13 @@ New with the solidarity association (ADR-0030, V338:Q1, T-ASOC S1 and S2; design
 |---|---|
 | `association_credit.approve` | Approve or reject a credit up to the Gerencia's limit, inclusive: the seat of the Gerencia administrativa (BR-ASO-016, BR-ASO-017, BR-ASO-033; UC-ASO-045, UC-ASO-046, UC-ASO-055 from slice S4; held and listed in the matrix from S1) |
 | `association_credit.approve_unlimited` | Approve or reject a credit above the Gerencia's limit: the Junta's seat; a holder may decide any amount, below the limit too (provisional; BR-ASO-016, BR-ASO-017, BR-ASO-033; UC-ASO-045, UC-ASO-046, UC-ASO-055 from slice S4) |
+| `association_disbursement.create` | Record the disbursement of an authorised loan and post its EG (UC-ASO-053; BR-ASO-021). Held by `TESORERIA` and `ADMIN`, never by a seat profile: the recorder signed neither side of the release. **Provisional** |
+| `association_disbursement.read` | Read the disbursement orders waiting in Treasury and the data of an order's print (UC-ASO-052, UC-ASO-056; BR-ASO-021); the account number is whole only with `association_member.bank_read`. Held by `TESORERIA`, `CONTADOR`, `AUDITOR` and `ADMIN`. **Provisional** |
+| `association_disbursement.void` | Void a disbursement while no payment is applied (UC-ASO-054; BR-ASO-021, BR-APR-007: not its recorder, the administrator included). Held by `CONTADOR` and `ADMIN`. **Provisional** |
 | `association_loan.analyze` | Receive a loan request's signed document and record its analysis; a favourable one submits the credit's approval round (UC-ASO-044; BR-ASO-015, BR-ASO-017). Held by `ASO_OPERACIONES` (V338's Operaciones seat, ASOC338 L42469) and `ADMIN` (provisional: it decides which demo users run the whole flow). Whoever created or changed the quote may not analyse it (`APR_SEGREGATION_OF_DUTIES`, BR-ASO-017), and whoever analyses is barred from deciding the credit (BR-APR-002) |
 | `association_loan.create` | Save, change and discard a loan quote and issue a loan's pagaré and file the signed one (UC-ASO-040, UC-ASO-041, UC-ASO-047, UC-ASO-049, UC-ASO-058, UC-ASO-059; BR-ASO-015, BR-ASO-018, BR-ASO-019). Held by `ASO_OPERACIONES` and `ADMIN`. Whoever creates a request never decides its credit (BR-APR-002) |
-| `association_loan.read` | Read the loans, their plan and history, print their documents and export their plan (UC-ASO-042, UC-ASO-043, UC-ASO-048, UC-ASO-057; BR-ASO-015, BR-ASO-018). Held by every association profile, `CONTADOR`, `AUDITOR` and `ADMIN` |
-| `association_member.bank_read` | Read a member's whole bank account number; `association_member.read` shows it masked to its last four (UC-ASO-004, BR-ASO-004) |
+| `association_loan.read` | Read the loans, their plan and history, print their documents and export their plan (UC-ASO-042, UC-ASO-043, UC-ASO-048, UC-ASO-057; BR-ASO-015, BR-ASO-018). Held by every association profile, `TESORERIA`, `CONTADOR`, `AUDITOR` and `ADMIN` |
+| `association_member.bank_read` | Read a member's whole bank account number; `association_member.read` shows it masked to its last four (UC-ASO-004, BR-ASO-004); the disbursement's order shows it the same way (UC-ASO-052, UC-ASO-056). Held also by `TESORERIA` in the association, so the treasurer sees the account to pay |
 | `association_member.create` | Register a member (UC-ASO-005) |
 | `association_member.read` | Read the association's members, their instructions, the rates table, the settings and the authorisation matrix (UC-ASO-001, 003, 004, 010, 011, 013) |
 | `association_member.update` | Change a member, set or clear its bank details and record its payroll instruction (UC-ASO-006, 007, 009) |
@@ -632,7 +635,7 @@ The store-credit batch's codes (V270 build, track T-AR, slice A2, designed 2026-
 
 ### The association's profiles
 
-Added with the solidarity association (ADR-0030, V338:Q1, T-ASOC S1), seeded **only in the association's tenant** (`db/seeds/025_demo_asoc_profiles.sql`; T-UI's contract, `docs/decisions/lists/v338/T-UI.md` U1 §6): an exception to "defaults created for every new tenant" until onboarding creates an association. No other tenant's profile, `ADMIN` included, holds an `association_*` code. In the association `ADMIN` holds every one of them, the seats included, and is bound by segregation of duties like anyone (BR-APR-002). Slice S1's codes, slice S2's two (`association_saving.create`, `association_saving.void`) and slice S4's first stage's three (`association_loan.read`, `.create`, `.analyze`); each later slice adds its own. **Provisional:** which profile verifies a member's bank details.
+Added with the solidarity association (ADR-0030, V338:Q1, T-ASOC S1), seeded **only in the association's tenant** (`db/seeds/025_demo_asoc_profiles.sql`; T-UI's contract, `docs/decisions/lists/v338/T-UI.md` U1 §6): an exception to "defaults created for every new tenant" until onboarding creates an association. No other tenant's profile, `ADMIN` included, holds an `association_*` code. In the association `ADMIN` holds every one of them, the seats included, and is bound by segregation of duties like anyone (BR-APR-002). Slice S1's codes, slice S2's two (`association_saving.create`, `association_saving.void`) slice S4's first stage's three (`association_loan.read`, `.create`, `.analyze`) and its stage 3's three (`association_disbursement.create`, `.read`, `.void`); each later slice adds its own. **Provisional:** which profile verifies a member's bank details.
 
 | Profile | Permissions |
 |---|---|
@@ -643,7 +646,7 @@ Added with the solidarity association (ADR-0030, V338:Q1, T-ASOC S1), seeded **o
 | `ASO_VICEPRESIDENCIA` | `association_member.read`, `association_release.sign_vice_presidency`, `association_loan.read` |
 | `ASO_TESORERIA_JD` | `association_member.read`, `association_release.sign_treasury`, `association_loan.read` |
 
-In the association, `CONTADOR` gains `association_member.read`, `association_loan.read` and `association_settings.update`, and `AUDITOR` `association_member.read` and `association_loan.read`.
+In the association, `CONTADOR` gains `association_member.read`, `association_loan.read`, `association_settings.update`, `association_disbursement.read` and `association_disbursement.void`; `AUDITOR` `association_member.read`, `association_loan.read` and `association_disbursement.read`; and `TESORERIA` `association_member.read`, `association_member.bank_read`, `association_loan.read`, `association_disbursement.create` and `association_disbursement.read` (S4 stage 3; provisional). No `ASO_*` profile holds a disbursement code: the three seat profiles sign the release and cannot record its disbursement, and none is a treasury or accounting seat.
 
 ## Not ported
 
