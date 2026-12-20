@@ -282,13 +282,13 @@ class SettlementApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PRL-036-02 a stale, missing or unexpected version`() {
+    fun `TC-PRL-036-02 a stale, missing or unexpected version (428 with a draft and no header)`() {
         val c = Company()
         val file = c.file("FQ-2")
         c.save(file, version = 1).expectError(412, "VERSION_CONFLICT").andExpect(jsonPath("$.params.current").value(0))
         c.save(file).andExpect(status().isOk)
         c.save(file, body("basis" to "Segunda versión"), version = 1).andExpect(status().isOk)
-        c.save(file).expectError(412, "VERSION_CONFLICT").andExpect(jsonPath("$.params.current").value(2))
+        c.save(file).expectError(428, "VERSION_REQUIRED")
         c.save(file, version = 1).expectError(412, "VERSION_CONFLICT").andExpect(jsonPath("$.params.current").value(2))
         c.hr.put("$files/$file/settlement-draft", body(), "2").andExpect(status().isBadRequest)
         c.reader.get("$files/$file/settlement-draft").andExpect(jsonPath("$.basis").value("Segunda versión"))

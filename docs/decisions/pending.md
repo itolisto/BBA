@@ -8,10 +8,10 @@ Last reviewed 2026-12-14.
 |---|---|
 | The user | 16 |
 | The accountant | 47 (28 headed items and 19 rows of the card table) |
-| The labour reviewer | 7 |
+| The labour reviewer | 8 |
 | The client | 7 |
 
-Total 77. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
+Total 78. The accountant's minor cards, each with its option already built, are one table at the end of that section; each row counts as one item. Ids: `a-NN`, `b-NN`, `c-NN`, `d-NN` are the question cards of the page "Decisiones BBA CORE" (sources in `docs/decisions/sources/`); `N-`, `R-` are the user's V231 and V270 review answers; `G-` the gaps of the parity plan; `B-` the backlog (`docs/backlog.md`); `conflict #` the table in `backend/rules/README.md`.
 
 ## The user
 
@@ -380,6 +380,13 @@ The reviewer is not named, and every rule of payroll (slice 20) carries "the lab
 - **Provisional, as built.** As V270, built provisional by the T-PRL track; the Confirmed rules' text unchanged until the reviewer answers.
 - **Blocks / if answered otherwise.** A "no" on (1), (3) or (5) closes its conflict for the Confirmed rule and removes the option; (4) revises BR-PRL-026.
 - **Links.** Conflicts #39, #40, #41; BR-PRL-002, BR-PRL-011, BR-PRL-013, BR-PRL-026; R-38, R-43, R-47; the T-PRL list's D-2. Waits on c-15, the reviewer still unnamed.
+
+### BR-PRL-082: a negative net severance on the finiquito (V338, provisional)
+- **Question.** The finiquito draft nets the severance already paid in cash (the benefit account's `PAGADA` `INDEMNIZACION` applications plus what is typed as paid outside the system) from the severance computed. When the decision is `NO`, or `SI` and what was paid exceeds the computed severance, the net is negative. What should the draft do?
+- **Options.** (a) Show the negative net, reduce the total by it and flag the draft for the labour reviewer, as built. (b) Clamp the net at 0 (the excess paid is lost sight of; the total ignores it). (c) Refuse the draft (`PRL_SETTLEMENT_INVALID`) until the figures are corrected.
+- **Provisional, as built.** (a): nothing is clamped or refused; `needsReview` is set and the printed draft says it needs the reviewer's review (HR-5, 2026-12-19; V338:Q7, conflict #41).
+- **Blocks / if answered otherwise.** The computation's severance line and UC-PRL-036's flows; (b) or (c) is a small change plus a test.
+- **Links.** BR-PRL-082, BR-PRL-013, conflict #41; UC-PRL-036; `docs/decisions/lists/v338/T-PRL-HR.md` "HR-5".
 
 ### The six unverified labour-law points
 - **Question.** The labour lawyer verifies (`docs/domain/guatemala.md` "Pending", Labour): (1) whether art. 124(c) of the Código de Trabajo and AG 346-1960 cover private security agencies' guards (overtime); (2) the statutory hourly and daily divisors, and the weekly day-work limit (44 or 45 hours); (3) Bono 14 under IGSS, Decreto 78-89, and AG 417-2013; (4) IGSS: the 2026 minimum base, who is exempt from IVS, Resolución 08-SGF/2026; (5) IRTRA's scope, INTECAP's 1 %, and the work centre that sets a guard's minimum wage at a client's site; (6) the SAT form numbers for the income certificate, the declaration's deadline and Mintrab's contract-registration deadline.

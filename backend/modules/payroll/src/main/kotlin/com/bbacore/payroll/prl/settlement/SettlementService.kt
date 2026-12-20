@@ -86,6 +86,8 @@ internal class SettlementService(
         }
         val existing = draftOf(fileId, lock = true)
         val current = existing?.version ?: 0 // E4
+        // A draft exists: the header is required (428); the first save, with no draft, goes without it.
+        if (existing != null && expectedVersion == null) throw ApiException(GenericErrorCode.VERSION_REQUIRED)
         if ((existing == null && expectedVersion != null) || (existing != null && expectedVersion != existing.version)) {
             throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to current))
         }

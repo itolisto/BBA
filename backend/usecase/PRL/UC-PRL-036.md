@@ -38,6 +38,8 @@ The body (JSON names; cents unless stated; days in thousandths):
 
 **Rules:** BR-PRL-082, BR-PRL-013, BR-PRL-011, BR-PRL-050
 
+**Open question (provisional, V338:Q7):** a negative net severance (what was paid exceeds what is computed, or the decision is `NO` with severance already paid) is shown, reduces the total and flags the draft for the labour reviewer, as built; `docs/decisions/pending.md`, "BR-PRL-082: a negative net severance on the finiquito", asks the reviewer whether to clamp it at 0 or refuse the draft.
+
 **Prototype:** V338's "Proyecto de baja y finiquito" form, "Calcular y guardar proyecto" and its estimate (ASTRA338 L38951-39028), less the three pending-pay fields (V338:Q10). V338 computes in floating point and one draft per employee with a revision number (L39021); ours is exact and versioned by `If-Match`.
 
 **Implementation Status:** Backend built 2026-12-19 (V338 HR-5 stage 1): `SettlementController.save`, `SettlementService.save`, the pure `SettlementComputation`; `SettlementApiTest` and `SettlementComputationTest` (TC-PRL-036-01 to -13). Web built 2026-12-19 (V338 HR-5 stage 2): "Liquidaciones y finiquitos", `/nomina/liquidaciones`, menu `payroll-settlements`; the form (`settlement-form.ts`), the pure mapping to the body (`settlements-rules.ts`), `e2e/payroll.settlements.spec.ts` (TC-PRL-036-14 to -18). The first save sends an empty `If-Match`, which `core`'s interceptor removes (it would send the file's version otherwise).
@@ -74,11 +76,11 @@ The body (JSON names; cents unless stated; days in thousandths):
 |---|---|---|
 | 1 | System | `404` for a file of another company or one that does not exist; nothing written |
 
-**E4: Stale or missing version** (at Step 4) `VERSION_CONFLICT`
+**E4: Stale or missing version** (at Step 4) `VERSION_CONFLICT`, `VERSION_REQUIRED`
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `412`, `params.current` the draft's version (0 when none): a draft exists and the request has no `If-Match` or an older one, or the request has an `If-Match` and no draft exists (a draft saved or lost meanwhile; two first saves at once end so too). An `If-Match` that is not a quoted number is `VALIDATION_FAILED` on `If-Match` |
+| 1 | System | `428 VERSION_REQUIRED` when a draft exists and the request has no `If-Match` (the first save, with no draft, goes without it). `412 VERSION_CONFLICT`, `params.current` the draft's version (0 when none): the request has an older `If-Match`, or an `If-Match` and no draft exists (a draft saved or lost meanwhile; two first saves at once end so too). An `If-Match` that is not a quoted number is `VALIDATION_FAILED` on `If-Match` |
 
 **E5: A draft that cannot be computed** (at Step 5) `PRL_SETTLEMENT_INVALID` (BR-PRL-082)
 
@@ -105,14 +107,14 @@ The body (JSON names; cents unless stated; days in thousandths):
 
 The answer is the draft of UC-PRL-037, `ETag: "<version>"`.
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `VERSION_CONFLICT` (412), `PRL_SETTLEMENT_INVALID` (422).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `PRL_SETTLEMENT_INVALID` (422).
 
 #### Test Cases
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PRL-036-01 | First save, then a replacement | An `ACTIVO` file, no draft | PUT with no `If-Match`; then PUT at `"1"` with other figures | `200`, `200` | `ETag` `"1"` then `"2"`; the second replaces every figure; one `audit_event` `payroll_settlement_draft.save` each, the second with before and after; a GET answers the second | api |
-| TC-PRL-036-02 | Versions | A draft at version 2 | PUT with no `If-Match`; PUT at `"1"`; PUT at `"1"` on a file with no draft | `412` three times | `VERSION_CONFLICT`, `params.current` 2, 2, 0; the draft unchanged | api |
+| TC-PRL-036-02 | Versions | A draft at version 2 | PUT with no `If-Match`; PUT at `"1"`; PUT at `"1"` on a file with no draft | `428`, `412`, `412` | `VERSION_REQUIRED`; `VERSION_CONFLICT` with `params.current` 2, then 0; the draft unchanged | api |
 | TC-PRL-036-03 | Every field error | none | A body with a missing field, `averageMonths` 7, `vacationAnnualDays` 14 000, `cause` `OTRO`, `basis` of 2 characters, `lastDay` before the hire date, a negative base, `foo` | `400 VALIDATION_FAILED` | One field error per field with its code; nothing written | api |
 | TC-PRL-036-04 | Paid above earned | A file hired years ago | `aguinaldoPaid` above the aguinaldo earned in the cycle; the same for Bono 14 | `422 PRL_SETTLEMENT_INVALID` | `params.reason` `APPLIED_EXCEEDS_EARNED`, `params.concept` `AGUINALDO` then `BONO14`; nothing written | api |
 | TC-PRL-036-05 | Vacation below 0 | As above | `vacationUsedDays` above the carried days plus the annual days x the fraction | `422 PRL_SETTLEMENT_INVALID` | `params.reason` `VACATION_NEGATIVE`; nothing written | api |
