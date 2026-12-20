@@ -120,7 +120,13 @@ internal class RunDeductionChecks(
         val held = seam.open(before + after, run.id).filter { it.decision != null }
         if (held.none { it.employeeId in gone }) return
         val kept = held.filter { it.employeeId !in gone }.map { SalaryAdvanceChoice(it.advanceId, checkNotNull(it.decision), it.reason) }
-        seam.decide(run.id, run.number, run.periodMonth.atEndOfMonth(), kept, session.userId)
+        val refusals = seam.decide(run.id, run.number, run.periodMonth.atEndOfMonth(), kept, session.userId)
+        if (refusals.isNotEmpty()) {
+            throw ApiException(
+                PrlErrorCode.PRL_SALARY_ADVANCE_REFUSED,
+                mapOf("advances" to refusals.map { it.advanceId }, "reason" to refusals.first().reason.name),
+            )
+        }
     }
 
     /** The codes of the employees whose lines `ANTICIPO_EXTRAORDINARIO` are not exactly the `DESCONTAR` decisions T-TRE holds in the run now. */

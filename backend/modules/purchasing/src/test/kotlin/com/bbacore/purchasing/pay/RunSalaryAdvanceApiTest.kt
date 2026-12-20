@@ -82,6 +82,8 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
 
         /** Prepares and approves nothing of the run: saves deductions and decisions as a person who may also try to approve and release. */
         val decider: TestClient by lazy { d.person("payroll.read", "payroll.prepare", "payroll.approve") }
+        val judicialSaver: TestClient by lazy { d.person("payroll.read", "payroll.prepare", "payroll.approve") }
+        val isrSaver: TestClient by lazy { d.person("payroll.read", "payroll.prepare", "payroll.approve") }
         private var codes = 0
 
         val month: YearMonth = YearMonth.from(c.today())
@@ -221,6 +223,13 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
             body: String,
             by: TestClient = preparer,
         ): ResultActions = by.put("$RUNS/$run/deductions/$file", body, "\"${by.get("$RUNS/$run").read<Int>("$.version")}\"")
+
+        fun isr(
+            run: String,
+            file: String,
+            body: String,
+            by: TestClient,
+        ): ResultActions = by.put("$RUNS/$run/isr/$file", body, "\"${by.get("$RUNS/$run").read<Int>("$.version")}\"")
 
         fun lines(
             run: String,
@@ -549,10 +558,14 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         val run = a.settlement()
         a.deduct(run, fileA, advances(descontar(advA))).andExpect(status().isOk)
         a.deduct(run, fileB, advances(descontar(advB)), a.decider).andExpect(status().isOk)
+        // The other savers: a judicial amount, and the operator's own ISR of a file that has none by rule.
+        a.deduct(run, fileA, """{"judicialAmount":10000,"courtOrder":"Oficio 14"}""", a.judicialSaver).andExpect(status().isOk)
+        c.owner("UPDATE payroll_employee SET isr_method = 'OPERADOR', version = version + 1 WHERE id = '$fileB'")
+        a.isr(run, fileB, """{"mode":"OPERADOR","amount":0,"reference":"Constancia 14"}""", a.isrSaver).andExpect(status().isOk)
         a.act(run, "recompute").andExpect(status().isOk)
         a.reviewed(run)
-        // BR-PRL-053: whoever saved a decision is a maker of the run, so cannot approve it, nor release a held case of it.
-        a.act(run, "approve", a.decider).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        // BR-PRL-053: whoever saved a decision, a judicial amount or an ISR is a maker of the run, so cannot approve it, nor release a case of it.
+        listOf(a.decider, a.judicialSaver, a.isrSaver).forEach { a.act(run, "approve", it).expectError(422, "APR_SEGREGATION_OF_DUTIES") }
         val case = a.mark(run, fileB).andExpect(status().isCreated).read<String>("$.id")
         a.act(run, "approve", a.payrollApprover).andExpect(status().isOk)
         assertEquals(1, a.lotIds(run).size)
@@ -563,7 +576,9 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         assertEquals(listOf("LIQUIDADA", "VIGENTE"), a.decisions(run).map { it["status"] })
         assertEquals(100_000L, a.balanceOf(account))
         a.caseAct(case, "answer", a.reviewer, """{"outcome":"CONFIRMAR","note":"Confirmado con su documentación"}""").andExpect(status().isOk)
-        a.caseAct(case, "release", a.decider).expectError(422, "PRL_MAKER_NOT_INDEPENDENT").andExpect(jsonPath("$.params.source").value("DEDUCTION"))
+        listOf(a.decider to "DEDUCTION", a.judicialSaver to "DEDUCTION", a.isrSaver to "ISR").forEach { (saver, source) ->
+            a.caseAct(case, "release", saver).expectError(422, "PRL_MAKER_NOT_INDEPENDENT").andExpect(jsonPath("$.params.source").value(source))
+        }
         // A case line whose account is not the advance's is refused by the database's proof of the lot (nothing else proves the accountant's lines).
         val own = c.account(ADVANCES_ACCOUNT)
         val other = c.account("112040102")
@@ -613,6 +628,39 @@ class RunSalaryAdvanceApiTest : AbstractApiTest() {
         val open = a.inTenant { salaryAdvances.open(listOf(partnerA, partnerB), UUID.randomUUID()) }
         assertEquals(listOf(a.runNumber(run), a.runNumber(run)), open.sortedBy { it.number }.map { it.claimedByRunNumber })
         assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+    }
+
+    @Test
+    fun `TC-PRL-088-19 the void of an approved run frees the decisions, before any payment and after its payment is voided`() {
+        // Before any payment: the lot is dropped and the decision released, in one transaction.
+        val a = Desk()
+        val (partner, file) = a.employee("RS-1")
+        val advance = a.paid(partner, 100_000)
+        val run = a.settlement()
+        a.deduct(run, file, advances(descontar(advance))).andExpect(status().isOk)
+        a.act(run, "recompute").andExpect(status().isOk)
+        a.reviewed(run)
+        a.act(run, "approve", a.payrollApprover).andExpect(status().isOk)
+        a.voider.post("$RUNS/$run/void", """{"reason":"Error de monto"}""", a.version(run)).ok()
+        assertEquals(listOf("LIBERADA"), a.decisions(run).map { it["status"] })
+        assertEquals("PAGADO", a.row("advance", advance)["status"])
+        // After its payment is voided: the entry is reversed, the advance opened again, then the run is voided.
+        val b = Desk()
+        val (partnerB, fileB) = b.employee("RS-1")
+        val advanceB = b.paid(partnerB, 100_000)
+        val runB = b.settlement()
+        b.deduct(runB, fileB, advances(descontar(advanceB))).andExpect(status().isOk)
+        b.act(runB, "recompute").andExpect(status().isOk)
+        b.reviewed(runB)
+        b.act(runB, "approve", b.payrollApprover).andExpect(status().isOk)
+        b.pay(runB).andExpect(status().isCreated)
+        assertEquals("LIQUIDADO", b.row("advance", advanceB)["status"])
+        b.voidPayment(runB, b.lotIds(runB)[0]).ok()
+        b.voider.post("$RUNS/$runB/void", """{"reason":"Error de monto"}""", b.version(runB)).ok()
+        assertEquals(listOf("LIBERADA"), b.decisions(runB).map { it["status"] })
+        assertEquals("PAGADO", b.row("advance", advanceB)["status"])
+        assertEquals(100_000L, b.balanceOf(b.c.account(ADVANCES_ACCOUNT)))
+        assertEquals(emptyList<Map<String, Any?>>(), b.c.drift())
     }
 
     @Test
