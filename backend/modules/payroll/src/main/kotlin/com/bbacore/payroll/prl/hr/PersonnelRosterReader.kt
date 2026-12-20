@@ -88,7 +88,7 @@ internal class PersonnelRosterReader(
             val reason =
                 when {
                     file.hire > cutoff -> ALTA_POSTERIOR
-                    file.scheme == SALARIO_FIJO && file.suspendedFrom != null -> SUSPENSION_VIGENTE
+                    file.suspendedFrom != null && (file.scheme == SALARIO_FIJO || file.projected != null) -> SUSPENSION_VIGENTE
                     else -> null
                 }
             if (reason == null) {
@@ -106,10 +106,10 @@ internal class PersonnelRosterReader(
     }
 
     /**
-     * BR-PRL-075: a `SALARIO_FIJO` file with a suspension in force on the cut-off that is also leaving by a Baja of the fortnight stays on the
+     * BR-PRL-075: a file (a guard's too, V338:Q11) with a suspension in force on the cut-off that is also leaving by a Baja of the fortnight stays on the
      * roster as a leaver, paid up to the earlier of the Baja's date and the day before the suspension begins (its effective end, carried as the
      * projected termination), so the days it worked before the suspension are paid by this run, the last that takes it. With no day to pay (the
-     * suspension began before the period or the hire, or on its first day) it keeps `SUSPENSION_VIGENTE`; a file not leaving keeps it too.
+     * suspension began before the period or the hire, or on its first day) it keeps `SUSPENSION_VIGENTE`; a `SALARIO_FIJO` file not leaving keeps it too, a guard not leaving is never excluded.
      */
     private fun leaverOf(
         file: Candidate,
@@ -117,7 +117,7 @@ internal class PersonnelRosterReader(
     ): Candidate {
         val from = file.suspendedFrom
         val baja = file.projected
-        if (file.scheme != SALARIO_FIJO || from == null || baja == null) return file
+        if (from == null || baja == null) return file
         val end = minOf(baja, from.minusDays(1))
         return if (end >= maxOf(period.start, file.hire)) {
             Candidate(file.id, file.code, file.scheme, file.hire, end, file.salary, null)

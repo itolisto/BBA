@@ -1692,6 +1692,93 @@ class PayrollAdvanceApiTest : AbstractApiTest() {
         c.rawSubmit(run).andExpect(status().isOk).andExpect(jsonPath("$.status").value("EN_REVISION"))
     }
 
+    /** A suspension of [code]'s file that an earlier approval authorised (by [run]; a draft stands for it here): registered, then authorised. */
+    private fun Company.authorisedSuspension(
+        file: String,
+        run: String,
+        number: String,
+        from: String,
+        to: String,
+        adjustment: Long,
+        period: String? = null,
+    ) {
+        val id = UUID.randomUUID()
+        val period = period ?: query("SELECT period_id::text FROM payroll_run WHERE id = '$run'") { it.getString(1) }.single()
+        owner(
+            "INSERT INTO payroll_personnel_movement (id, tenant_id, number, kind, status, period_id, frequency, payroll_employee_id, " +
+                "effective_from, effective_to, reference, salary_adjustment, proof_key, proof_name, proof_mime, proof_size, " +
+                "recorded_by, created_by) VALUES ('$id', '$tenant', '$number', 'SUSPENSION', 'REGISTRADA', '$period', " +
+                "'MENSUAL_ANTICIPO', '$file', '$from', '$to', 'Constancia 1', $adjustment, 'k/$id', 'c.pdf', 'application/pdf', 10, " +
+                "'${UUID.randomUUID()}', '${UUID.randomUUID()}')",
+        )
+        val guard = "ALTER TABLE payroll_personnel_movement %s TRIGGER payroll_personnel_movement_guard_tg"
+        owner(guard.format("DISABLE"))
+        try {
+            owner(
+                "UPDATE payroll_personnel_movement SET status = 'AUTORIZADA', run_id = '$run', authorised_by = '${UUID.randomUUID()}', " +
+                    "authorised_at = now(), version = version + 1 WHERE id = '$id'",
+            )
+        } finally {
+            owner(guard.format("ENABLE"))
+        }
+    }
+
+    private fun Company.baja(
+        file: String,
+        date: String,
+        reference: String,
+    ) = hr
+        .post(
+            "/api/v1/payroll/movements/terminations",
+            """{"employeeId":"$file","terminationDate":"$date","reference":"$reference"}""",
+            key(),
+        ).andExpect(status().isCreated)
+
+    @Test
+    fun `TC-PRL-081-13 a leaver of the first half, suspended from the 10th, is out of the advance and paid by the settlement`() {
+        val c = Company()
+        val (run, files) = draft(c, "AD-1" to 400_228, "AD-2" to 400_228)
+        // A Baja of the 13th with a suspension from the 10th to the 30th, in force at the 15th: the Baja is before the cut-off, so the file is out
+        // of the advance as any leaver before it is (TC-PRL-081-10); no ceiling to bound.
+        c.authorisedSuspension(files.getValue("AD-1"), run, "MOV-2026-900501", "2026-11-10", "2026-11-30", 110_000)
+        c.baja(files.getValue("AD-1"), "2026-11-13", "Carta 91")
+        c.confirmRunControl(run)
+        c.setCut(run, rules = rule(files.getValue("AD-1"), "MONTO", ""","amount":100000""")).expectError(422, "PRL_ADVANCE_RULE_INVALID")
+        c.setCut(run).andExpect(status().isOk)
+        assertEquals(listOf("AD-2"), c.hr.get("$runs/$run").read<List<String>>("$.advance.employees[*].employeeCode"))
+        c.cutReadyLoad(run)
+        c.approve(run)
+        c.close(run)
+        // The settlement keeps the leaver (BR-PRL-075): the 1st to the 9th, 400 228 x 9 / 30 = 120 068.4, 120 068, nothing deducted, no advance.
+        val settlement = c.prepare(c.month()).andExpect(status().isCreated).read<String>("$.id")
+        val lines = c.concepts(settlement, "AD-1")
+        assertEquals(120_068, lines["SALARIO"])
+        assertEquals(null, lines["AUSENCIA"])
+        assertEquals(null, lines["ANTICIPO_APLICADO"])
+    }
+
+    @Test
+    fun `TC-PRL-081-14 an advance paid to a person who then leaves suspended is netted by the settlement, whose net stays above 0`() {
+        val c = Company()
+        val (run, files) = draft(c, "AD-1" to 400_228)
+        c.setCut(run).andExpect(status().isOk) // the half: 200 114
+        c.cutReadyLoad(run)
+        c.approve(run)
+        c.close(run)
+        // After the advance: a suspension of the 16th to the 30th and a Baja of the 20th. The settlement pays the 1st to the 15th only, the days
+        // before the suspension: 400 228 x 15 / 30 = 200 114, with the 12 500 bonus and the 9 666 IGSS, 202 948 available: the advance of 200 114 is
+        // netted whole (the file earned 200 114 in the month) and the net is 2 834, not below 0.
+        val month = c.month()
+        c.authorisedSuspension(files.getValue("AD-1"), run, "MOV-2026-900502", "2026-11-16", "2026-11-30", 110_000, month)
+        c.baja(files.getValue("AD-1"), "2026-11-20", "Carta 92")
+        val settlement = c.prepare(month).andExpect(status().isCreated).read<String>("$.id")
+        val lines = c.concepts(settlement, "AD-1")
+        assertEquals(200_114, lines["SALARIO"])
+        assertEquals(null, lines["AUSENCIA"])
+        assertEquals(200_114, lines["ANTICIPO_APLICADO"])
+        assertEquals(2_834, c.hr.get("$runs/$settlement").read<Int>("$.net"))
+    }
+
     @Test
     fun `TC-PRL-081-11 saving the cut waits for a movement write holding the period, so the two are ordered`() {
         val c = Company()
