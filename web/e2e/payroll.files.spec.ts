@@ -65,6 +65,9 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       await dialog.getByLabel('Puesto').fill('Agente e2e');
       await dialog.getByLabel('Fecha de ingreso').fill('01/06/2026');
       await pick(page, dialog, 'Sucursal', '0101');
+      // V338 HR-1: no spec ends a file any more, so what a spec leaves open carries the pair a later run needs (BR-PRL-041).
+      await pick(page, dialog, 'Línea de negocio', 'Corporativo');
+      await pick(page, dialog, 'Centro de costo', 'Administración');
       await dialog.getByLabel('Salario mensual').fill('4100.00');
       // T-PRL P1 (UC-PRL-003): the file says how the employee is paid; the default is the transfer, here a cheque is chosen.
       await expect(dialog.getByTestId('file-payment-method')).toContainText('Transferencia');
@@ -101,6 +104,9 @@ test.describe('UC-PRL-003..009 Labour files', () => {
       await dialog.getByLabel('Puesto').fill('Analista e2e');
       await dialog.getByLabel('Fecha de ingreso').fill('01/06/2026');
       await pick(page, dialog, 'Sucursal', '0101');
+      // V338 HR-1: no spec ends a file any more, so what a spec leaves open carries the pair a later run needs (BR-PRL-041).
+      await pick(page, dialog, 'Línea de negocio', 'Corporativo');
+      await pick(page, dialog, 'Centro de costo', 'Administración');
       await dialog.getByLabel('Salario mensual').fill('6000.00');
       // A guard's file (the form opens on "Turnos") is never offered the advance mode.
       await dialog.getByTestId('file-frequency').locator('mat-form-field').click();
