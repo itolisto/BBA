@@ -449,6 +449,21 @@ class PersonnelAnnexApiTest : AbstractApiTest() {
         val (text, fingerprint) = c.frozen(run)
         val tree = mapper.readTree(text)
         assertEquals(fingerprint, PersonnelAnnexLines.fingerprint(tree))
+        // The line format is pinned by hand too, apart from the production helper: the header and the three declarations, and the digest.
+        val lines = PersonnelAnnexLines.of(tree)
+        val declared =
+            tree["declarations"].map {
+                "D|${it["kind"].asString()}|${if (it["answer"].asBoolean()) "Y" else "N"}|${it["by"].asString()}"
+            }
+        assertEquals(listOf("ANNEX1|${tree["periodId"].asString()}|QUINCENAL|ORDINARIA") + declared, lines.take(4))
+        assertTrue(lines.drop(4).all { it.startsWith("R|") || it.startsWith("C|") })
+        assertEquals(
+            java.security.MessageDigest
+                .getInstance("SHA-256")
+                .digest(lines.joinToString("\n").toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) },
+            fingerprint,
+        )
         // Reviewed and approved: the movements are AUTORIZADA now, and the annex rebuilt is still the frozen one.
         c.act(run, "review", c.reviewer).andExpect(status().isOk)
         c.act(run, "approve", c.approver).andExpect(status().isOk)

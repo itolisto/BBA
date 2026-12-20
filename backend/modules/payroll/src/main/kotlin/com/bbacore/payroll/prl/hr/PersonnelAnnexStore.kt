@@ -79,7 +79,8 @@ internal class PersonnelAnnexStore(
     fun run(id: UUID): AnnexRun? =
         jdbc
             .sql(
-                "SELECT id, number, kind, frequency, period_id, status, prepared_by, submitted_by, reviewed_by, approved_by FROM payroll_run " +
+                "SELECT id, number, kind, frequency, period_id, status, prepared_by, submitted_by, reviewed_by, approved_by " +
+                    "FROM payroll_run " +
                     "WHERE tenant_id = :tenant AND id = :id",
             ).param("tenant", TenantContext.require())
             .param("id", id)
@@ -161,7 +162,8 @@ internal class PersonnelAnnexStore(
         } else {
             jdbc
                 .sql(
-                    "SELECT id, recorded_by, salary_adjustment FROM payroll_personnel_movement WHERE tenant_id = :tenant AND id = ANY(:ids) " +
+                    "SELECT id, recorded_by, salary_adjustment FROM payroll_personnel_movement " +
+                        "WHERE tenant_id = :tenant AND id = ANY(:ids) " +
                         "ORDER BY id",
                 ).param("tenant", TenantContext.require())
                 .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
