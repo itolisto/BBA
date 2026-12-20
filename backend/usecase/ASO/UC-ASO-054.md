@@ -131,5 +131,7 @@
 | TC-ASO-054-12 | On screen | The accountant opens a disbursed loan's order | Void with a reason | The order is back in "Desembolso de préstamos" (`aso.disbursements.spec.ts`) | | e2e |
 | TC-ASO-054-13 | The reason is a single line | A disbursement `REGISTRADO` | `POST` void with a reason holding a line feed; a tab; a C1 control character (U+0085) | `400` | `VALIDATION_FAILED` on `reason` with `INVALID_FORMAT`; the disbursement, the entry and the loan unchanged | api |
 | TC-ASO-054-14 | Disburse, void, disburse again | A loan `AUTORIZADO` | Record, void as another person, record again; a third `POST` | `201`; `200`; `201`; `409` | One `REGISTRADO` and one `ANULADO` disbursement, the first entry reversed once, one live `POSTED` entry, the loan `VIGENTE`; the third is `ASO_LOAN_STATUS_INVALID` and posts nothing | api |
+| TC-ASO-054-15 | A manual payment stops the void | A loan `VIGENTE` with a payment recorded through `POST /association/loans/{id}/payments` (UC-ASO-069); the voider is another person than the treasurer | `POST` void | `409` | `ASO_DISBURSEMENT_HAS_PAYMENTS` (not the segregation bar); the disbursement, the loan and the entries unchanged | api |
+| TC-ASO-054-16 | A lot applied stops the void | A loan whose lot was issued, sent, returned and applied through the lot endpoints (UC-ASO-066); the voider is another person than the treasurer | `POST` void | `409` | `ASO_DISBURSEMENT_HAS_PAYMENTS`; the disbursement, the loan and the entries unchanged | api |
 
 ---

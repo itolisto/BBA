@@ -68,6 +68,9 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
         val treasurer by lazy {
             person(AsoPermissions.DISBURSEMENT_CREATE, AsoPermissions.DISBURSEMENT_READ, AsoPermissions.MEMBER_BANK_READ)
         }
+
+        /** Voids a disbursement: another person than the treasurer who recorded it. */
+        val voider by lazy { person(AsoPermissions.DISBURSEMENT_VOID, AsoPermissions.DISBURSEMENT_READ) }
         val s1 by lazy { person(AsoPermissions.RELEASE_SIGN_PRESIDENCY) }
         val s2 by lazy { person(AsoPermissions.RELEASE_SIGN_TREASURY) }
 
@@ -371,6 +374,35 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
             val response = answer.andReturn().response
             assertEquals(201, response.status, response.contentAsString)
             return Loan(id, number, amount, plan, planned, member, JsonPath.read(response.contentAsString, "$.id"), cheque)
+        }
+
+        /** The loan's disbursement voided by [by] with its current version. */
+        fun voidDisbursement(
+            loan: Loan,
+            by: Person = voider,
+        ): ResultActions {
+            val version =
+                query(
+                    "SELECT version FROM association_disbursement WHERE id = ?::uuid",
+                    loan.disbursement,
+                ).single()["version"] as Long
+            return by.client.post(
+                "$base/disbursements/${loan.disbursement}/void",
+                """{"reason":"Error de captura"}""",
+                mapOf(
+                    "If-Match" to "\"$version\"",
+                ),
+            )
+        }
+
+        /** What a refused void left as it was: the disbursement, the loan and its payments. */
+        fun assertVoidRefused(loan: Loan) {
+            assertEquals(
+                "REGISTRADO",
+                query("SELECT status FROM association_disbursement WHERE id = ?::uuid", loan.disbursement).single()["status"],
+            )
+            assertEquals("VIGENTE", loanRow(loan)["status"])
+            assertEquals(0L, count("SELECT count(*) FROM journal_entry WHERE origin = 'REVERSAL'"))
         }
 
         fun loanRow(loan: Loan): Map<String, Any?> =

@@ -504,4 +504,13 @@ internal class AssociationPaymentApiTest : AssociationCollectionsApiBase() {
         val bare = Org(enabled = false)
         bare.voidPayment(UUID.randomUUID().toString(), bare.accountant, version = 1).code(409, "ASO_NOT_ENABLED")
     }
+
+    @Test
+    fun `TC-ASO-054-15 a manual payment stops the void of the disbursement`() {
+        val org = Org()
+        val loan = org.live()
+        org.record(loan, org.operator, loan.plan[0].payment)
+        org.voidDisbursement(loan).code(409, "ASO_DISBURSEMENT_HAS_PAYMENTS")
+        org.assertVoidRefused(loan)
+    }
 }
