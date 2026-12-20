@@ -373,7 +373,8 @@
         "void": "Planilla anulada",
         "advance_rules": "Corte del anticipo guardado",
         "load_confirm": "Carga del anticipo confirmada",
-        "recall": "Anticipo retirado para editarlo"
+        "recall": "Anticipo retirado para editarlo",
+        "annex_freeze": "Anexo de personal de la planilla congelado al enviarla"
       },
       "attendance_import": {
         "create": "Asistencia importada"
@@ -627,6 +628,7 @@
       "company_export": "Respaldo de datos",
       "store_credit_matrix": "Matriz de cuotas de crédito de tienda",
       "payroll_hr_declaration": "Declaración del control de personal",
+      "payroll_run_annex": "Anexo de personal de la planilla",
       "payroll_hr_control": "Control de personal",
       "payroll_monthly_entry": "Novedades del mes",
       "payroll_movement": "Movimiento de personal",
