@@ -4,7 +4,8 @@
 -- tenant only (...0003), by T-UI's contract (T-UI.md, U1 §6): no other tenant's profile, ADMIN included, holds an `association_*` code,
 -- so ASTRA's menu does not move. `020_demo_profiles.sql` gives ADMIN every code of the registry one by one in the four tenants; the
 -- association's codes are not in it, so ADMIN of ...0003 gets them here. Idempotent. It runs before 030, which names the profiles.
--- Slice S1's codes and the five seat codes of the authorisation matrix (UC-ASO-013); each later slice adds its own in its own statement. PROVISIONAL: which profile verifies a member's bank details
+-- Slice S1's codes and the five seat codes of the authorisation matrix (UC-ASO-013), and slice S2's two (association_saving.create: ASO_OPERACIONES;
+-- association_saving.void: ASO_GERENCIA, so recording and voiding are two people); each later slice adds its own in its own statement. PROVISIONAL: which profile verifies a member's bank details
 -- (ASO_GERENCIA and ADMIN: the person who recorded them cannot), and what the seats read until their own codes exist.
 
 BEGIN;
@@ -32,14 +33,18 @@ INSERT INTO seed_asoc_permission (profile_code, permission) VALUES
   ('ADMIN', 'association_release.sign_presidency'),
   ('ADMIN', 'association_release.sign_vice_presidency'),
   ('ADMIN', 'association_release.sign_treasury'),
+  ('ADMIN', 'association_saving.create'),
+  ('ADMIN', 'association_saving.void'),
   ('ASO_OPERACIONES', 'association_member.read'),
   ('ASO_OPERACIONES', 'association_member.create'),
   ('ASO_OPERACIONES', 'association_member.update'),
   ('ASO_OPERACIONES', 'association_member.bank_read'),
+  ('ASO_OPERACIONES', 'association_saving.create'),
   ('ASO_GERENCIA', 'association_member.read'),
   ('ASO_GERENCIA', 'association_member.verify'),
   ('ASO_GERENCIA', 'association_member.bank_read'),
   ('ASO_GERENCIA', 'association_credit.approve'),
+  ('ASO_GERENCIA', 'association_saving.void'),
   ('ASO_JUNTA', 'association_member.read'),
   ('ASO_JUNTA', 'association_policy.update'),
   ('ASO_JUNTA', 'association_credit.approve'),

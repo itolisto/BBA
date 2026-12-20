@@ -307,7 +307,7 @@ describe('the rail catalogue against the real menu', () => {
         buildRail(MENU, () => true, true),
         'associates'
       )
-    ).toEqual(['asoc-members', 'asoc-rates', 'asoc-matrix']);
+    ).toEqual(['asoc-members', 'asoc-rates', 'asoc-matrix', 'asoc-savings', 'asoc-movements', 'asoc-simulator']);
     const withAssociate: MenuGroup[] = [
       {
         id: 'a',

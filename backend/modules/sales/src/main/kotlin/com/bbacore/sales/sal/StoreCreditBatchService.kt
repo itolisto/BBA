@@ -14,6 +14,9 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.platform.api.xlsx.MoneyCell
+import com.bbacore.platform.api.xlsx.XlsxSheet
+import com.bbacore.platform.api.xlsx.XlsxWriter
 import com.bbacore.sales.rec.ApplicationCommand
 import com.bbacore.sales.rec.ReceiptCommand
 import com.bbacore.sales.rec.ReceiptForm
@@ -324,7 +327,7 @@ internal class StoreCreditBatchService(
             sheet.set("I$row", MoneyCell(associate.sentSouvenirs))
             sheet.set("J$row", MoneyCell(associate.sentGroceries + associate.sentSouvenirs))
         }
-        return "planilla-descuentos-$month.xlsx" to StoreCreditXlsx.write(sheet)
+        return "planilla-descuentos-$month.xlsx" to XlsxWriter.write(sheet)
     }
 
     // ---- UC-SAL-055 ---------------------------------------------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-package com.bbacore.sales.sal
+package com.bbacore.platform.api.xlsx
 
 import java.io.ByteArrayOutputStream
 import java.util.TreeMap
@@ -7,15 +7,15 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /** A money cell: cents, written as a decimal number of quetzales with two places, never through a float. */
-internal data class MoneyCell(
+data class MoneyCell(
     val cents: Long,
 )
 
 /**
  * One worksheet, written cell by cell and kept in row and column order. Texts are inline strings (never a formula); numbers are
- * integers or [MoneyCell]s (BR-SAL-048: our own template, V270's embedded workbook is not copied).
+ * integers or [MoneyCell]s.
  */
-internal class XlsxSheet(
+class XlsxSheet(
     val name: String,
 ) {
     private val rows = TreeMap<Int, TreeMap<Int, Any>>()
@@ -51,8 +51,11 @@ internal class XlsxSheet(
     }
 }
 
-/** A single-sheet .xlsx written with the JDK's `java.util.zip` and no dependency (ADR-0013: the batch's file, UC-SAL-054). */
-internal object StoreCreditXlsx {
+/**
+ * A single-sheet .xlsx written with the JDK's `java.util.zip` and no dependency (ADR-0013). Moved from `sales` (UC-SAL-054's batch
+ * file and the store-credit ledger) into `platform.api.xlsx` unchanged: the same sheet gives the same bytes.
+ */
+object XlsxWriter {
     const val MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
     fun write(sheet: XlsxSheet): ByteArray {

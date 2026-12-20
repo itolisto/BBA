@@ -23,7 +23,7 @@ import { PageHeaderComponent } from './page-header';
           variant="outlined"
           icon="print"
           data-testid="print"
-          [label]="'ui.print.print' | translate"
+          [label]="label() ?? ('ui.print.print' | translate)"
           [loading]="preparing()"
           [disabled]="!printable()"
           (clicked)="print()"
@@ -32,7 +32,7 @@ import { PageHeaderComponent } from './page-header';
     </bba-page-header>
     <header class="print-only" data-testid="print-head">
       <p class="company">{{ session.me()?.tenant?.name }}</p>
-      <p class="document">{{ title() }}</p>
+      <p class="document">{{ printTitle() ?? title() }}</p>
       @if (cut()) {
         <p class="cut">{{ cut() }}</p>
       }
@@ -74,6 +74,10 @@ export class PrintHeaderComponent {
   /** The cut date or the filters in words, for the printed heading. */
   readonly cut = input('');
   readonly printable = input(true);
+  /** The print button's text when the screen names it otherwise ("Imprimir / PDF", the boards' and the loan simulator's); "Imprimir" by default. */
+  readonly label = input<string | null>(null);
+  /** The document's name on paper when it is not the screen's title (the simulator's screen is "Simulador de préstamos", its paper "Simulación de préstamo"). */
+  readonly printTitle = input<string | null>(null);
   /** Runs before the print dialog: a paged screen loads the rest. Answers false when it cannot. */
   readonly prepare = input<(() => Promise<boolean>) | null>(null);
 

@@ -25,6 +25,22 @@ internal fun halfUpBps(
     bps: Int,
 ): Long = (base * bps + 5_000) / 10_000
 
+/**
+ * The extraordinary deduction of a payroll instruction (BR-ASO-005): a percentage of [base] half-up, a fixed amount, or none. The one
+ * place both the instruction's projection and the savings' flags (BR-ASO-007) read it.
+ */
+internal fun extraAmountOf(
+    mode: String,
+    base: Long,
+    extraBps: Int?,
+    extraAmount: Long?,
+): Long =
+    when (mode) {
+        "PORCENTAJE" -> halfUpBps(base, checkNotNull(extraBps))
+        "MONTO_FIJO" -> checkNotNull(extraAmount)
+        else -> 0L
+    }
+
 /** BR-ASO-001: the company is an association when it has association settings; every endpoint but UC-ASO-001 checks it first. */
 @Component
 internal class AssociationGate(

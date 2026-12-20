@@ -1,6 +1,8 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
 import { toApiError } from '../errors/api-error';
-import { fileNameOf, withTextBody } from './file-download';
+import { FileDownload, fileNameOf, withTextBody } from './file-download';
 
 describe('fileNameOf', () => {
   it('reads the quoted and the bare form', () => {
@@ -34,5 +36,31 @@ describe('withTextBody', () => {
     expect(await withTextBody(plain)).toBe(plain);
     const json = new HttpErrorResponse({ error: { code: 'AUTH_FORBIDDEN' }, status: 403 });
     expect(await withTextBody(json)).toBe(json);
+  });
+});
+
+describe('FileDownload.post', () => {
+  it('sends the body with the query and the asked representation, and a refusal arrives as the API error', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const files = TestBed.inject(FileDownload);
+    const backend = TestBed.inject(HttpTestingController);
+    const refused = files.post('/api/v1/x/export', { format: 'xlsx' }, { amount: 1 }, 'application/octet-stream', 'x.xlsx');
+    const request = backend.expectOne('/api/v1/x/export?format=xlsx');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ amount: 1 });
+    expect(request.request.headers.get('Accept')).toBe('application/octet-stream');
+    request.flush(new Blob([JSON.stringify({ code: 'ASO_RATE_UNDEFINED', params: {}, traceId: 't-2' })], { type: 'application/json' }), {
+      status: 422,
+      statusText: 'Unprocessable'
+    });
+    const error = toApiError(
+      await refused.then(
+        () => null,
+        (failure: unknown) => failure
+      )
+    );
+    expect(error.status).toBe(422);
+    expect(error.code).toBe('ASO_RATE_UNDEFINED');
+    backend.verify();
   });
 });

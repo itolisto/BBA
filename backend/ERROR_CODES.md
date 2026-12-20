@@ -45,22 +45,35 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 
 ### ASO
 
-The codes of the solidarity association's member services (ADR-0030, T-ASOC S1, UC-ASO-001..014; the module's one enum, `AsoErrorCode`). A company without association settings answers `ASO_NOT_ENABLED` on every endpoint but UC-ASO-001.
+The codes of the solidarity association's member services (ADR-0030, T-ASOC S1 and S2, UC-ASO-001..014 and 020..026; S3's loan simulator, UC-ASO-030 and UC-ASO-032 built in S3 stage 2, UC-ASO-031 designed; the module's one enum, `AsoErrorCode`). A company without association settings answers `ASO_NOT_ENABLED` on every endpoint but UC-ASO-001.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
+| `ASO_AMOUNT_BELOW_TERM` | 422 | The loan's amount is under one cent for each instalment | `amount`, `instalments` | BR-ASO-014 | UC-ASO-030 (E8), UC-ASO-031 (E4) |
 | `ASO_BANK_ALREADY_VERIFIED` | 409 | The member's bank details are verified already | none | BR-ASO-004 | UC-ASO-008 (E4) |
 | `ASO_BANK_MISSING` | 422 | The member has no bank details to verify (nor to be paid by transfer) | none | BR-ASO-004 | UC-ASO-008 (E3) |
 | `ASO_BANK_VERIFIER_NOT_INDEPENDENT` | 422 | Whoever last set the bank details does not verify them, the administrator included | `reason` `setBy`, `setBy` | BR-ASO-004, BR-APR-002 | UC-ASO-008 (E5) |
 | `ASO_EMPLOYER_CODE_DUPLICATE` | 409 | The employer's code or the legacy code is another member's | `field` `employerCode` or `legacyCode` | BR-ASO-003 | UC-ASO-005 (E4), UC-ASO-006 (E4) |
+| `ASO_EMPLOYER_OVER_LIMIT` | 422 | A payroll savings record's employer contribution is over 300 bps of the month's salary, half-up | `max` (cents) | BR-ASO-007 | UC-ASO-020 (E6) |
+| `ASO_INSTALMENT_BELOW_INTEREST` | 422 | An instalment (a given fee or an override) pays less than its period's interest | `instalment` (its number), `interest` (cents) | BR-ASO-014 | UC-ASO-030 (E9), UC-ASO-031 (E4) |
 | `ASO_INSTRUCTION_LIMITS` | 422 | A limit of the payroll instruction is broken | `limit`: `ORDINARY_MIN`, `EXTRA_CAP`, `TOTAL_OVER_SALARY` or `OTHER_LABEL` | BR-ASO-005 | UC-ASO-009 (E4) |
 | `ASO_INSTRUCTION_MONTH_BACKWARDS` | 422 | The instruction's month is before the member's last one | `last` (`YYYY-MM`) | BR-ASO-005 | UC-ASO-009 (E5) |
-| `ASO_MEMBER_DATES_INVALID` | 422 | The member's status and dates do not agree, or an instruction starts before the affiliation | `rule`: `AFFILIATION_REQUIRED`, `AFFILIATION_RANGE`, `LEAVING_REQUIRED`, `LEAVING_RANGE`, `LEAVING_ONLY_INACTIVE` or `MONTH_BEFORE_AFFILIATION` | BR-ASO-003, BR-ASO-005 | UC-ASO-005 (E3), UC-ASO-006 (E3), UC-ASO-009 (E6) |
-| `ASO_MEMBER_NOT_ACTIVE` | 422 | The member is not `ACTIVO` (an enabled instruction, a verification) | `status` | BR-ASO-003, BR-ASO-005 | UC-ASO-008 (E6), UC-ASO-009 (E3) |
-| `ASO_NOT_ENABLED` | 409 | The company has no association settings, so it is not an association; the administrator is refused alike | none | BR-ASO-001 | UC-ASO-002..014 (E2) |
+| `ASO_MEMBER_DATES_INVALID` | 422 | The member's status and dates do not agree, or an instruction starts before the affiliation | `rule`: `AFFILIATION_REQUIRED`, `AFFILIATION_RANGE`, `LEAVING_REQUIRED`, `LEAVING_RANGE`, `LEAVING_ONLY_INACTIVE` `MONTH_BEFORE_AFFILIATION` or `SAVING_BEFORE_AFFILIATION` | BR-ASO-003, BR-ASO-005, BR-ASO-007 | UC-ASO-005 (E3), UC-ASO-006 (E3), UC-ASO-009 (E6), UC-ASO-020 (E4), UC-ASO-021 (E4) |
+| `ASO_MEMBER_NOT_ACTIVE` | 422 | The member is not `ACTIVO` (an enabled instruction, a verification, a savings record) | `status` | BR-ASO-003, BR-ASO-005, BR-ASO-007 | UC-ASO-008 (E6), UC-ASO-009 (E3), UC-ASO-020 (E3), UC-ASO-021 (E3) |
+| `ASO_NOT_ENABLED` | 409 | The company has no association settings, so it is not an association; the administrator is refused alike | none | BR-ASO-001 | UC-ASO-002..014 (E2), UC-ASO-020..026 (E2), UC-ASO-030..032 (E2) |
+| `ASO_PAYROLL_SAVING_DUPLICATE` | 409 | The member has a live payroll savings record for the month | `month` (`YYYY-MM`) | BR-ASO-007 | UC-ASO-020 (E5) |
+| `ASO_PLAN_SETTLES_EARLY` | 422 | An instalment would settle the loan before its term | `instalment` (its number) | BR-ASO-014 | UC-ASO-030 (E10), UC-ASO-031 (E4) |
 | `ASO_RATE_AGREEMENT_DUPLICATE` | 409 | An agreement of the band has this act reference and date | none | BR-ASO-010 | UC-ASO-012 (E4) |
 | `ASO_RATE_LATER_AGREEMENT` | 409 | A later agreement of the band exists | `effectiveOn` | BR-ASO-010 | UC-ASO-012 (E3) |
+| `ASO_RATE_NOT_FORMALISABLE` | 422 | A loan quote is saved with a free rate or a band that has no rate; only a simulation may (declared in S3; raised by the quote's save, UC-ASO-040, slice S4) | none | BR-ASO-012 | UC-ASO-040 (slice S4, not written yet) |
 | `ASO_RATE_UNCHANGED` | 422 | The rate is the one in force at the date | `rateBps` | BR-ASO-010 | UC-ASO-012 (E5) |
+| `ASO_RATE_UNDEFINED` | 422 | The year has no `RENDIMIENTO_AHORRO` agreement and the request gave no scenario rate; or (S3, UC-ASO-030) a loan's tariff band has no rate at the disbursement date, so only a free rate simulates | `year` (the yield), `band` (the loan) | BR-ASO-009, BR-ASO-012 | UC-ASO-023 (E3), UC-ASO-030 (E7), UC-ASO-031 (E4) |
+| `ASO_SAVING_BELOW_ZERO` | 422 | The record, or the void of one, would take the ordinary or the extraordinary running balance below zero at the end of some date | `kind` (`ORDINARY`, `EXTRAORDINARY`), `date` (the first such date) | BR-ASO-008 | UC-ASO-021 (E4), UC-ASO-025 (E6) |
+| `ASO_SAVING_DIFFERENCE_REASON` | 422 | The payroll record differs from what the instruction in force expects and gives no reason | `differences` (`ORDINARY`, `EMPLOYER`, `EXTRAORDINARY_OVER_CAP`, `SALARY`, `EXTRAORDINARY`) | BR-ASO-007 | UC-ASO-020 (E7) |
+| `ASO_SAVING_POSTED` | 409 | The record is posted to the ledger, or already void, so it is not voided | `reason` (`POSTED`, `VOIDED`) | | UC-ASO-025 (E4, E5) |
+| `ASO_SEASON_INVALID` | 422 | A single-payment product is disbursed outside its season | `product`, `month` (1-12) | BR-ASO-011 | UC-ASO-030 (E5), UC-ASO-031 (E4) |
+| `ASO_TERM_OUT_OF_RANGE` | 422 | The term is outside the product's range | `product`, `min`, `max` (months) | BR-ASO-011 | UC-ASO-030 (E4), UC-ASO-031 (E4) |
+| `ASO_VEHICLE_NOTE_REQUIRED` | 422 | A vehicle loan has no documented note | none | BR-ASO-012 | UC-ASO-030 (E6), UC-ASO-031 (E4) |
 
 ### AUD
 

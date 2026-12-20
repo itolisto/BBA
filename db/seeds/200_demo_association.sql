@@ -3,7 +3,8 @@
 -- The demo association's member services (T-ASOC S1, ADR-0030, UC-ASO-001..014), in its tenant only (...0003): the settings that make
 -- the company an association, the initial rates table, two default accounts and eight SYNTHETIC members ("Asociado demo N", codes
 -- ASD-NNN, addresses at example.test) in every status. No name, code, salary or account number of the V338 payload is read or copied.
--- Needs 025, 030, 045 and the association_* tables (aso_core). Idempotent: a company that already has settings is left as it is.
+-- Needs 025, 030, 045 and the association_* tables (aso_core, aso_savings). Idempotent: a company that already has settings is left as it is,
+-- and one that already has savings records keeps them (T-ASOC S2: two months of payroll savings, a deposit and a withdrawal, below).
 --
 -- PROVISIONAL, for the accountant and the Board: the Gerencia's limit (Q50,000.00, "Límite provisional de prueba"), the initial rates
 -- (the first and third loan bands at 1450 and 1350 bps, vehicle at 1200 bps; the Q100,000.01-101,000.00 band and the savings yield undefined = "Por definir", T-ASOC list) and the
@@ -90,6 +91,47 @@ BEGIN
 
   INSERT INTO association_log (tenant_id, actor, event, subject_type, detail)
   VALUES (t, op, 'association_settings.seed', 'SETTINGS', '{"reference":"Límite provisional de prueba"}'::jsonb);
+END
+$$;
+
+-- T-ASOC S2: the demo's savings (UC-ASO-020..026, BR-ASO-007, BR-ASO-008), synthetic and deterministic. Two months of payroll savings
+-- (2026-09 and 2026-10) of the three enabled members 1 to 3, as their instructions expect (the ordinary amount is the base x its bps,
+-- the extraordinary one the instruction's, the employer's 300 bps of the base, half-up), but for member 3's October ordinary amount, which
+-- differs and is flagged with its reason; one deposit and one withdrawal of member 1. All recorded by operaciones3 (the manager voids them:
+-- BR-APR-007). `association_saving_guard` also fires for the seed: the members are ACTIVO and every date is from their affiliation to today.
+DO $$
+DECLARE
+  t constant uuid := '0193a5c2-7d10-7001-8a00-000000000003';
+  op uuid;
+BEGIN
+  PERFORM set_config('app.tenant_id', t::text, true);
+  IF NOT EXISTS (SELECT 1 FROM association_settings WHERE tenant_id = t) OR EXISTS (SELECT 1 FROM association_saving WHERE tenant_id = t) THEN
+    RETURN;
+  END IF;
+  SELECT id INTO op FROM app_user WHERE tenant_id = t AND email = 'operaciones3@example.test';
+  IF op IS NULL THEN
+    RAISE EXCEPTION 'seed 200: run 030_demo_users.sql first';
+  END IF;
+
+  INSERT INTO association_saving (tenant_id, saving_number, member_id, kind, channel, saving_date, month, reference, ordinary,
+                                  extraordinary, employer, salary, flagged, reason, created_by, updated_by)
+  SELECT t, v.number, m.id, v.kind, v.channel, v.day, to_char(v.day::timestamp, 'YYYY-MM'), v.reference, v.ordinary, v.extraordinary,
+         v.employer, v.salary, v.flagged, v.reason, op, op
+  FROM (VALUES
+    ('AH-000001', 'ASO-000001', 'PLANILLA', NULL::text, DATE '2026-09-30', 'Planilla 2026-09', 22500::bigint, 0::bigint, 13500::bigint, 450000::bigint, false, NULL::text),
+    ('AH-000002', 'ASO-000002', 'PLANILLA', NULL, DATE '2026-09-30', 'Planilla 2026-09', 36000, 60000, 18000, 600000, false, NULL),
+    ('AH-000003', 'ASO-000003', 'PLANILLA', NULL, DATE '2026-09-30', 'Planilla 2026-09', 32000, 20000, 24000, 800000, false, NULL),
+    ('AH-000004', 'ASO-000001', 'DEPOSITO', 'CAJA', DATE '2026-10-05', 'Depósito en caja', 100000, 0, 0, NULL, false, NULL),
+    ('AH-000005', 'ASO-000001', 'PLANILLA', NULL, DATE '2026-10-31', 'Planilla 2026-10', 22500, 0, 13500, 450000, false, NULL),
+    ('AH-000006', 'ASO-000002', 'PLANILLA', NULL, DATE '2026-10-31', 'Planilla 2026-10', 36000, 60000, 18000, 600000, false, NULL),
+    ('AH-000007', 'ASO-000003', 'PLANILLA', NULL, DATE '2026-10-31', 'Planilla 2026-10', 40000, 20000, 24000, 800000, true, 'Ajuste de planilla confirmado por Recursos Humanos'),
+    ('AH-000008', 'ASO-000001', 'RETIRO', 'BANCO', DATE '2026-10-20', 'Retiro por transferencia', -50000, 0, 0, NULL, false, NULL)
+  ) AS v (number, member_number, kind, channel, day, reference, ordinary, extraordinary, employer, salary, flagged, reason)
+  JOIN association_member m ON m.tenant_id = t AND m.member_number = v.member_number
+  ORDER BY v.number;
+
+  INSERT INTO association_log (tenant_id, actor, event, subject_type, detail)
+  VALUES (t, op, 'association_saving.seed', 'ASSOCIATION_SAVING', '{"records":8}'::jsonb);
 END
 $$;
 

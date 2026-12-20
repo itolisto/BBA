@@ -466,7 +466,8 @@
         "reject": "Documento de personal rechazado"
       },
       "association_instruction": {
-        "create": "Instrucción de descuento del asociado registrada"
+        "create": "Instrucción de descuento del asociado registrada",
+        "export": "Archivo de descuentos de la planilla descargado"
       },
       "association_member": {
         "create": "Asociado registrado",
@@ -476,6 +477,10 @@
       },
       "association_rate": {
         "create": "Acuerdo de tasa registrado"
+      },
+      "association_saving": {
+        "create": "Ahorro del asociado registrado",
+        "void": "Ahorro del asociado anulado"
       },
       "association_settings": {
         "accounts": "Cuenta predeterminada de la asociación cambiada",
@@ -570,6 +575,7 @@
       "association_instruction": "Instrucción de descuento",
       "association_member": "Asociado",
       "association_rate": "Acuerdo de tasa",
+      "association_saving": "Ahorro del asociado",
       "association_settings": "Configuración de la asociación"
     },
     "record": {

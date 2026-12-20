@@ -27,6 +27,7 @@ import { firstValueFrom } from 'rxjs';
 import { BankDialog, type BankDialogData } from './bank-dialog';
 import { InstructionDialog, type InstructionDialogData } from './instruction-dialog';
 import { MemberDialog, type MemberDialogData } from './member-dialog';
+import { SavingsCard } from '../savings/savings-card';
 import {
   BANK_STATE_TONE,
   INSTRUCTION_STATE_TONE,
@@ -60,6 +61,7 @@ type Load =
     SpinnerComponent,
     ErrorStateComponent,
     TableComponent,
+    SavingsCard,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -223,6 +225,8 @@ type Load =
               </bba-table>
             }
           </bba-card>
+
+          <bba-savings-card [member]="m" />
         }
       }
     }

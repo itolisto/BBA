@@ -39,7 +39,7 @@ New with the approval plans (UC-APR-001, slice 23a, 2026-12-07); the engine's ow
 | `approval_plan.read` | Read the approval plans in force and their segregation of duties (UC-APR-001) |
 ### ASO
 
-New with the solidarity association (ADR-0030, V338:Q1, T-ASOC S1; designed 2026-12-19). The codes exist in every tenant's registry but are seeded only in the association's (`db/seeds/025_demo_asoc_profiles.sql`): no other company's profile holds one, `ADMIN` included, so ASTRA's menu does not move. New verbs: `bank_read` (the whole account number, `read` shows it masked), `sign_presidency`, `sign_vice_presidency` and `sign_treasury` (one seat's signature of a release; the seats are codes, never passwords, BR-ASO-033), `approve_unlimited` (a credit above the Gerencia's limit).
+New with the solidarity association (ADR-0030, V338:Q1, T-ASOC S1 and S2; designed 2026-12-19). The codes exist in every tenant's registry but are seeded only in the association's (`db/seeds/025_demo_asoc_profiles.sql`): no other company's profile holds one, `ADMIN` included, so ASTRA's menu does not move. New verbs: `bank_read` (the whole account number, `read` shows it masked), `sign_presidency`, `sign_vice_presidency` and `sign_treasury` (one seat's signature of a release; the seats are codes, never passwords, BR-ASO-033), `approve_unlimited` (a credit above the Gerencia's limit).
 
 | Code | Meaning |
 |---|---|
@@ -54,6 +54,8 @@ New with the solidarity association (ADR-0030, V338:Q1, T-ASOC S1; designed 2026
 | `association_release.sign_presidency` | The Presidencia's signature of a release (BR-ASO-033; the release comes with slice S4, the code is a seat of the matrix from S1) |
 | `association_release.sign_treasury` | The Tesorería's signature of a release (BR-ASO-033; with S4) |
 | `association_release.sign_vice_presidency` | The Vicepresidencia's signature of a release (BR-ASO-033; with S4) |
+| `association_saving.create` | Record a member's savings: the month's payroll record, a deposit or a withdrawal, and download the contributions file for HR (UC-ASO-020, UC-ASO-021, UC-ASO-024; BR-ASO-007, BR-ASO-008). Held by `ASO_OPERACIONES` and `ADMIN` |
+| `association_saving.void` | Void an unposted savings record, as a person other than whoever recorded it (UC-ASO-025; BR-ASO-008, BR-APR-007). Held by `ASO_GERENCIA` and `ADMIN`, never by `ASO_OPERACIONES`, so the two steps are two people |
 | `association_settings.update` | Set an operation's default account (UC-ASO-002, BR-ASO-002) |
 
 ### AST
@@ -627,12 +629,12 @@ The store-credit batch's codes (V270 build, track T-AR, slice A2, designed 2026-
 
 ### The association's profiles
 
-Added with the solidarity association (ADR-0030, V338:Q1, T-ASOC S1), seeded **only in the association's tenant** (`db/seeds/025_demo_asoc_profiles.sql`; T-UI's contract, `docs/decisions/lists/v338/T-UI.md` U1 §6): an exception to "defaults created for every new tenant" until onboarding creates an association. No other tenant's profile, `ADMIN` included, holds an `association_*` code. In the association `ADMIN` holds every one of them, the seats included, and is bound by segregation of duties like anyone (BR-APR-002). Slice S1's codes; each later slice adds its own. **Provisional:** which profile verifies a member's bank details.
+Added with the solidarity association (ADR-0030, V338:Q1, T-ASOC S1), seeded **only in the association's tenant** (`db/seeds/025_demo_asoc_profiles.sql`; T-UI's contract, `docs/decisions/lists/v338/T-UI.md` U1 §6): an exception to "defaults created for every new tenant" until onboarding creates an association. No other tenant's profile, `ADMIN` included, holds an `association_*` code. In the association `ADMIN` holds every one of them, the seats included, and is bound by segregation of duties like anyone (BR-APR-002). Slice S1's codes and slice S2's two (`association_saving.create`, `association_saving.void`); each later slice adds its own. **Provisional:** which profile verifies a member's bank details.
 
 | Profile | Permissions |
 |---|---|
-| `ASO_OPERACIONES` | `association_member.read`, `association_member.create`, `association_member.update`, `association_member.bank_read` |
-| `ASO_GERENCIA` | `association_member.read`, `association_member.verify`, `association_member.bank_read`, `association_credit.approve` |
+| `ASO_OPERACIONES` | `association_member.read`, `association_member.create`, `association_member.update`, `association_member.bank_read`, `association_saving.create` |
+| `ASO_GERENCIA` | `association_member.read`, `association_member.verify`, `association_member.bank_read`, `association_credit.approve`, `association_saving.void` |
 | `ASO_JUNTA` | `association_member.read`, `association_policy.update`, `association_credit.approve`, `association_credit.approve_unlimited` |
 | `ASO_PRESIDENCIA` | `association_member.read`, `association_release.sign_presidency` |
 | `ASO_VICEPRESIDENCIA` | `association_member.read`, `association_release.sign_vice_presidency` |

@@ -3,7 +3,10 @@
     "menu": {
       "members": "Maestro de socios",
       "rates": "Tabla de tasas",
-      "matrix": "Matriz de autorización"
+      "matrix": "Matriz de autorización",
+      "savings": "Ahorro por planilla",
+      "movements": "Otros aportes y retiros",
+      "simulator": "Simulador de préstamos"
     },
     "members": {
       "list": {
@@ -230,6 +233,329 @@
         "save": "Cambiar límite",
         "saved": "Límite cambiado.",
         "conflict": "La matriz cambió mientras usted editaba. Cierre y revise el límite actual."
+      }
+    },
+    "savings": {
+      "title": "Ahorro por planilla",
+      "subtitle": "Lo que Recursos Humanos confirma que descontó de la planilla de cada asociado y lo que aportó el patrono",
+      "download": "Descargar archivo para RR. HH.",
+      "new": "Registrar ahorro del mes",
+      "month": "Mes",
+      "monthHint": "AAAA-MM",
+      "previousMonth": "Mes anterior",
+      "nextMonth": "Mes siguiente",
+      "allKinds": "Todos los tipos",
+      "futureMonth": "Un mes que no ha empezado todavía no tiene registros.",
+      "loading": "Cargando los ahorros del mes…",
+      "forbidden": {
+        "title": "No puede ver los ahorros de la asociación",
+        "body": "Su perfil no incluye esta consulta. Pida el permiso a quien administra la asociación."
+      },
+      "emptyTitle": "Sin registros en este mes",
+      "emptyBody": "Todavía no hay ahorros de {{month}}. Registre el primero con «Registrar ahorro del mes».",
+      "count": "{{count}} registros de {{month}}",
+      "flagged": "Con diferencia",
+      "voidedBecause": "Anulado: {{reason}}",
+      "totals": {
+        "ordinary": "Ordinario",
+        "extraordinary": "Extraordinario",
+        "employer": "Aporte patronal",
+        "employerNote": "Lo pone el patrono, no se descuenta",
+        "all": "Total del mes",
+        "note": "Solo registros vigentes: los anulados no suman"
+      },
+      "fields": {
+        "member": "Asociado",
+        "number": "Número",
+        "kind": "Tipo",
+        "date": "Fecha",
+        "ordinary": "Ahorro ordinario",
+        "extraordinary": "Ahorro extraordinario",
+        "employer": "Aporte patronal",
+        "salary": "Salario del mes",
+        "reference": "Referencia",
+        "reason": "Motivo de la diferencia",
+        "state": "Estado",
+        "actions": "Acciones"
+      },
+      "kind": {
+        "PLANILLA": "Planilla",
+        "DEPOSITO": "Depósito",
+        "RETIRO": "Retiro"
+      },
+      "status": {
+        "REGISTRADO": "Registrado",
+        "ANULADO": "Anulado"
+      },
+      "difference": {
+        "ORDINARY": "El ahorro ordinario no es el que espera la instrucción vigente.",
+        "EMPLOYER": "El aporte patronal no es 3 % del salario.",
+        "EXTRAORDINARY_OVER_CAP": "El ahorro extraordinario pasa de 27 % del salario.",
+        "SALARY": "El salario no es el de la instrucción vigente.",
+        "EXTRAORDINARY": "El ahorro extraordinario no es el de la instrucción vigente."
+      },
+      "payroll": {
+        "title": "Registrar ahorro de {{month}}",
+        "save": "Registrar",
+        "saved": "Ahorro del mes registrado.",
+        "savedFlagged": "Ahorro registrado con diferencias: queda marcado para revisión.",
+        "referenceHint": "Por ejemplo, el número de la planilla",
+        "employerHint": "Hasta 3 % del salario.",
+        "differs": "Este registro difiere de lo esperado y quedará marcado:",
+        "reasonHint": "Obligatorio: explique la diferencia.",
+        "proposed": "Se propone lo de la instrucción vigente desde {{month}} (salario base Q {{salary}}).",
+        "noInstruction": "El asociado no tiene instrucción para este mes: escriba el salario y se propone 3 % para el ahorro ordinario.",
+        "notEnabled": "La instrucción vigente (desde {{month}}) no está habilitada: escriba el salario y se propone 3 % para el ahorro ordinario."
+      },
+      "errors": {
+        "differenceReason": "Hay diferencias con lo esperado: escriba el motivo para guardar el registro.",
+        "employerOver": "El aporte patronal pasa de 3 % del salario: el máximo es Q {{max}}.",
+        "duplicate": "El asociado ya tiene un ahorro por planilla de {{month}}. Anule el anterior para registrar otro.",
+        "beforeAffiliation": "La fecha no puede ser anterior a la afiliación del asociado.",
+        "belowZero": {
+          "ORDINARY": "Esto dejaría el ahorro ordinario por debajo de cero el {{date}}.",
+          "EXTRAORDINARY": "Esto dejaría el ahorro extraordinario por debajo de cero el {{date}}."
+        },
+        "dateOutsideMonth": "La fecha debe estar dentro de {{month}} y no ser futura."
+      },
+      "void": {
+        "action": "Anular",
+        "title": "¿Anular el registro {{number}}?",
+        "message": "Se anula el registro {{number}} de {{name}} del {{date}}. Queda en el historial como anulado y su número no se vuelve a usar.",
+        "reason": "Motivo",
+        "confirm": "Anular registro",
+        "done": "Registro anulado.",
+        "barred": {
+          "AUTHOR": "Usted lo registró: debe anularlo otra persona.",
+          "POSTED": "Ya está contabilizado: no se anula."
+        }
+      },
+      "balances": {
+        "ordinary": "Ahorro ordinario",
+        "extraordinary": "Ahorro extraordinario",
+        "employer": "Aporte patronal",
+        "own": "Ahorro propio",
+        "ownNote": "Ordinario + extraordinario",
+        "total": "Total con el patrono",
+        "totalNote": "Propio + aporte patronal"
+      },
+      "card": {
+        "title": "Ahorros",
+        "loading": "Cargando los ahorros…",
+        "toPayroll": "Ahorro por planilla",
+        "toMovements": "Otros aportes y retiros",
+        "needsActive": "Solo un asociado activo registra ahorros.",
+        "empty": "El asociado todavía no tiene ahorros registrados.",
+        "ledger": "Movimientos de ahorro",
+        "balanceAfter": "Saldo propio",
+        "showAll": "Mostrar todos ({{count}})",
+        "showRecent": "Mostrar solo los últimos"
+      },
+      "simulation": {
+        "title": "Simular rendimiento del año",
+        "note": "Es una simulación: no se guarda ni se contabiliza nada.",
+        "year": "Año",
+        "scenarioRate": "Tasa de escenario (%)",
+        "scenarioHint": "Cuenta solo mientras el año no tenga un acuerdo de rendimiento.",
+        "run": "Simular",
+        "nothingStored": "Simulación: no se guardó nada.",
+        "undefinedRate": "El año {{year}} todavía no tiene una tasa de rendimiento acordada: escriba una tasa de escenario para simular.",
+        "rate": "Tasa",
+        "source": {
+          "AGREEMENT": "Acuerdo",
+          "SCENARIO": "Escenario"
+        },
+        "through": "Hasta",
+        "days": "Días contados",
+        "sum": "Suma de saldos diarios (Q por día)",
+        "average": "Saldo promedio",
+        "yield": "Rendimiento",
+        "reserve": "Reserva (10 %)",
+        "share": "Parte del asociado"
+      }
+    },
+    "movements": {
+      "title": "Otros aportes y retiros",
+      "subtitle": "El dinero que el asociado entrega o retira de su ahorro fuera de la planilla",
+      "forbidden": {
+        "title": "No puede registrar aportes ni retiros",
+        "body": "Su perfil no incluye registrar ahorros. Pida el permiso a quien administra la asociación."
+      },
+      "form": "Nuevo registro",
+      "channel": "Medio",
+      "channelName": {
+        "CAJA": "Caja",
+        "BANCO": "Banco",
+        "TRANSFERENCIA": "Transferencia"
+      },
+      "kind": {
+        "DEPOSITO": "Aporte (depósito)",
+        "RETIRO": "Retiro"
+      },
+      "referenceHint": "La boleta, el recibo o el número de transferencia",
+      "save": "Registrar",
+      "needAmount": "Escriba un monto ordinario o extraordinario mayor que cero.",
+      "saved": {
+        "DEPOSITO": "Aporte {{number}} registrado.",
+        "RETIRO": "Retiro {{number}} registrado."
+      },
+      "balances": "Saldos del asociado",
+      "openMember": "Ver los ahorros del asociado"
+    },
+    "simulator": {
+      "title": "Simulador de préstamos",
+      "subtitle": "El plan que tendría un préstamo: cada cuota con su fecha, interés, capital y saldo. Es solo una simulación: no se guarda nada.",
+      "loading": "Cargando los productos…",
+      "form": {
+        "heading": "Datos del préstamo",
+        "product": "Producto",
+        "amount": "Monto",
+        "disbursedOn": "Fecha de desembolso",
+        "term": "Plazo (meses)",
+        "termHint": "De {{min}} a {{max}} meses",
+        "method": "Método",
+        "fee": "Cuota del plan",
+        "feeHint": "Importe de cada cuota del plan de pagos; la última absorbe la diferencia.",
+        "policy": "Tasa",
+        "vehicleNote": "Nota del vehículo",
+        "vehicleHint": "Documente el vehículo: es una excepción a la tabla de tasas.",
+        "freeRate": "Tasa libre (%)",
+        "freeRateHint": "Solo para simular: un préstamo no se formaliza con ella.",
+        "maturity": "Vencimiento",
+        "maturityHint": "Si lo deja vacío: el {{day}}",
+        "seasonHint": "Se entrega en: {{months}}",
+        "dayBase": "Base de días"
+      },
+      "product": {
+        "FINANCIAMIENTO": "Financiamiento",
+        "EXTRAFINANCIAMIENTO": "Extrafinanciamiento",
+        "BONO14": "Bono 14",
+        "AGUINALDO": "Aguinaldo"
+      },
+      "productNote": {
+        "INSTALMENTS": "Cuotas mensuales, de {{min}} a {{max}} meses.",
+        "SINGLE_PAYMENT": "Pago único. Se entrega en {{months}}; vence por defecto el {{maturity}}. Bases de días: {{bases}}."
+      },
+      "month": {
+        "1": "enero",
+        "2": "febrero",
+        "3": "marzo",
+        "4": "abril",
+        "5": "mayo",
+        "6": "junio",
+        "7": "julio",
+        "8": "agosto",
+        "9": "septiembre",
+        "10": "octubre",
+        "11": "noviembre",
+        "12": "diciembre"
+      },
+      "method": {
+        "ANTICIPADA": "Cuota nivelada anticipada",
+        "VENCIDA": "Cuota nivelada",
+        "CAPITAL_UNIFORME": "Capital uniforme",
+        "PLAN_VARIABLE": "Plan de pagos",
+        "UNICO": "Al vencimiento"
+      },
+      "policy": {
+        "TARIFARIO": "Tarifario",
+        "VEHICULO": "Vehículo (excepción documentada)",
+        "LIBRE": "Tasa libre (solo simular)"
+      },
+      "dayBase": {
+        "365": "365 días",
+        "360": "360 días"
+      },
+      "hint": {
+        "free": "Tasa libre: solo para simular",
+        "freeValue": "Tasa libre: {{rate}} %, solo para simular",
+        "rate": "Tasa vigente de «{{band}}» al {{date}}: {{rate}} %",
+        "undefined": "Tasa por definir: solo simulación. Elija «Tasa libre» para simular este monto."
+      },
+      "run": "Simular",
+      "xlsx": "Descargar XLSX",
+      "print": "Imprimir / PDF",
+      "stale": "Los datos cambiaron: pulse «Simular» para actualizar el plan.",
+      "emptyTitle": "Todavía no hay un plan",
+      "emptyBody": "Complete los datos y pulse «Simular».",
+      "result": {
+        "heading": "Plan de pagos",
+        "product": "Producto",
+        "amount": "Monto",
+        "rate": "Tasa anual",
+        "method": "Método",
+        "policy": "Tasa elegida",
+        "disbursedOn": "Desembolso",
+        "term": "Plazo",
+        "termValue": "{{count}} meses",
+        "maturity": "Vencimiento",
+        "dayBase": "Base de días",
+        "formalisable": "Formalizable",
+        "notFormalisable": "No formalizable",
+        "source": "Origen de la tasa",
+        "AGREEMENT": "Acuerdo de la Junta",
+        "FREE": "Tasa libre"
+      },
+      "plan": {
+        "label": "Plan de pagos",
+        "number": "N.º",
+        "dueOn": "Fecha",
+        "opening": "Saldo inicial",
+        "payment": "Cuota",
+        "interest": "Interés",
+        "capital": "Abono a capital",
+        "closing": "Saldo final",
+        "totals": "Totales",
+        "paymentOf": "Cuota {{number}} de {{count}}",
+        "editNote": "Puede cambiar la cuota de cualquier fila menos la última: el sistema recalcula y la última absorbe la diferencia. Deje la cuota vacía para volver a la calculada."
+      },
+      "printTitle": "Simulación de préstamo",
+      "errors": {
+        "ASO_RATE_UNDEFINED": "No hay una tasa acordada para este cálculo: simule con «Tasa libre», que sirve solo para simular.",
+        "ASO_SEASON_INVALID": "{{product}} no se entrega en {{month}}: elija una fecha dentro de la temporada del producto.",
+        "ASO_INSTALMENT_BELOW_INTEREST": "La cuota {{instalment}} debe cubrir al menos el interés del período, Q {{interest}}.",
+        "ASO_AMOUNT_BELOW_TERM": "El monto no alcanza para {{instalments}} cuotas: debe ser de al menos un centavo por cuota."
+      },
+      "glossary": {
+        "title": "¿Qué significan estos términos?",
+        "term": "Término",
+        "meaning": "Significado",
+        "capital": {
+          "term": "Capital",
+          "meaning": "Es el dinero prestado. Cada abono a capital reduce la deuda."
+        },
+        "interest": {
+          "term": "Interés",
+          "meaning": "Es lo que cuesta usar ese dinero durante un período."
+        },
+        "annuity": {
+          "term": "Anualidad",
+          "meaning": "Es una serie de pagos iguales espaciados regularmente. Pueden ser mensuales."
+        },
+        "ordinary": {
+          "term": "Vencida u ordinaria",
+          "meaning": "El primer pago se hace cuando termina el primer período."
+        },
+        "advance": {
+          "term": "Anticipada",
+          "meaning": "El primer pago se hace al inicio, al recibir el dinero."
+        },
+        "pv": {
+          "term": "Valor presente (VP)",
+          "meaning": "Es lo que valen hoy los pagos futuros al descontarlos a la tasa acordada."
+        },
+        "fv": {
+          "term": "Valor futuro (VF)",
+          "meaning": "Es el equivalente de los pagos en una fecha posterior al acumularlos a esa tasa."
+        },
+        "variable": {
+          "term": "Plan variable",
+          "meaning": "Los importes pueden cambiar. Cada cuota se valora según su fecha."
+        },
+        "single": {
+          "term": "Pago único",
+          "meaning": "Se devuelve el capital junto con el interés en la fecha pactada."
+        }
       }
     }
   }

@@ -39,6 +39,13 @@ internal class AssociationRateService(
         return RatesResponse(date, bands, history.sortedWith(order.reversed()))
     }
 
+    /** The rate of [band] in force at [date] (BR-ASO-010): null while the band has no agreement by then or its latest says "Por definir". */
+    @Transactional(readOnly = true)
+    fun rateOn(
+        band: String,
+        date: LocalDate,
+    ): Int? = agreements().filter { it.band == band && !it.effectiveOn.isAfter(date) }.maxWithOrNull(order)?.rateBps
+
     /** UC-ASO-012. */
     @Transactional
     fun record(
