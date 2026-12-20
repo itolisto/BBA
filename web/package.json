@@ -1,6 +1,6 @@
 {
   "name": "bba-core-web",
-  "version": "0.270.12",
+  "version": "0.270.13",
   "private": true,
   "engines": {
     "node": ">=26.13.1",
