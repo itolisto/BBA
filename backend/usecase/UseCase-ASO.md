@@ -146,16 +146,16 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-012 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
 | UC-ASO-013 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
 | UC-ASO-014 | Implemented (backend and web, slice T-ASOC S1, 2026-12-19) |
-| UC-ASO-020 | Backend implemented 2026-12-19 (T-ASOC S2 stage 1: `AssociationSavingService`/`AssociationSavingController`, migration `aso_savings`, `AssociationSavingApiTest`); web with stage 2 |
-| UC-ASO-021 | Backend implemented 2026-12-19 (T-ASOC S2 stage 1: `AssociationSavingService`/`AssociationSavingController`, migration `aso_savings`, `AssociationSavingApiTest`); web with stage 2 |
-| UC-ASO-022 | Backend implemented 2026-12-19 (T-ASOC S2 stage 1: `AssociationSavingService`/`AssociationSavingController`, migration `aso_savings`, `AssociationSavingApiTest`); web with stage 2 |
-| UC-ASO-023 | Backend implemented 2026-12-19 (T-ASOC S2 stage 1: `AssociationSavingService`/`AssociationSavingController`, migration `aso_savings`, `AssociationSavingApiTest`); web with stage 2 |
-| UC-ASO-024 | Backend implemented 2026-12-19 (T-ASOC S2 stage 1: `AssociationSavingService`/`AssociationSavingController`, migration `aso_savings`, `AssociationSavingApiTest`); web with stage 2 |
-| UC-ASO-025 | Backend implemented 2026-12-19 (T-ASOC S2 stage 1: `AssociationSavingService`/`AssociationSavingController`, migration `aso_savings`, `AssociationSavingApiTest`); web with stage 2 |
-| UC-ASO-026 | Backend implemented 2026-12-19 (T-ASOC S2 stage 1: `AssociationSavingService`/`AssociationSavingController`, migration `aso_savings`, `AssociationSavingApiTest`); web with stage 2 |
-| UC-ASO-030 | Designed (endpoint built in S3 stage 2); engine built: `association.loan.Amortisation` (commit 4a040aaa), its tests TC-ASO-030-01..08 |
+| UC-ASO-020 | Backend implemented 2026-12-19 (T-ASOC S2 stage 1: `AssociationSavingService`/`AssociationSavingController`, migration `aso_savings`, `AssociationSavingApiTest`); web pending (stage 2) |
+| UC-ASO-021 | Backend implemented 2026-12-19 (T-ASOC S2 stage 1: `AssociationSavingService`/`AssociationSavingController`, migration `aso_savings`, `AssociationSavingApiTest`); web pending (stage 2) |
+| UC-ASO-022 | Backend implemented 2026-12-19 (T-ASOC S2 stage 1: `AssociationSavingService`/`AssociationSavingController`, migration `aso_savings`, `AssociationSavingApiTest`); web pending (stage 2) |
+| UC-ASO-023 | Backend implemented 2026-12-19 (T-ASOC S2 stage 1: `AssociationSavingService`/`AssociationSavingController`, migration `aso_savings`, `AssociationSavingApiTest`); web pending (stage 2) |
+| UC-ASO-024 | Backend implemented 2026-12-19 (T-ASOC S2 stage 1: `AssociationSavingService`/`AssociationSavingController`, migration `aso_savings`, `AssociationSavingApiTest`); web pending (stage 2) |
+| UC-ASO-025 | Backend implemented 2026-12-19 (T-ASOC S2 stage 1: `AssociationSavingService`/`AssociationSavingController`, migration `aso_savings`, `AssociationSavingApiTest`); web pending (stage 2) |
+| UC-ASO-026 | Backend implemented 2026-12-19 (T-ASOC S2 stage 1: `AssociationSavingService`/`AssociationSavingController`, migration `aso_savings`, `AssociationSavingApiTest`); web pending (stage 2) |
+| UC-ASO-030 | Backend implemented 2026-12-19 (T-ASOC S3 stage 2: `AssociationLoanSimulationService`/`AssociationLoanController`, `LoanProducts`, `AssociationLoanApiTest`; the engine `association.loan.Amortisation`, commit 4a040aaa, tests TC-ASO-030-01..08); web pending (stage 3) |
 | UC-ASO-031 | Designed (endpoint built in S3 stage 2); narrowed 2026-12-19 to the simulation's export, the loan plan's export is a new use case written with S4 |
-| UC-ASO-032 | Designed (endpoint built in S3 stage 2) |
+| UC-ASO-032 | Backend implemented 2026-12-19 (T-ASOC S3 stage 2: `AssociationLoanProductsService`/`AssociationLoanController`, `LoanProducts`, `AssociationLoanApiTest`); web pending (stage 3) |
 
 Built 2026-12-19: backend module `association` (package `com.bbacore.association.aso`), migration `aso_core`, the demo association's seeds `db/seeds/025_demo_asoc_profiles.sql`, `045_demo_asoc_chart.sql`, `075_demo_asoc_system_accounts.sql`, `105_demo_asoc_bank_accounts.sql` and `200_demo_association.sql`. Member numbering is one more than the highest, with no year (Open conflict #55 against BR-NUM-002). The member card's savings and loan totals join with their slices. Slice S2 stage 1 (2026-12-19, backend): migration `aso_savings` (`V20261219048500`), the savings records `AH-NNNNNN` (UC-ASO-020..026), the codes `association_saving.create` (`ASO_OPERACIONES`) and `association_saving.void` (`ASO_GERENCIA`), the demo's savings in `200_demo_association.sql`; savings numbers follow the same yearless exception as the members' (#55).
 

@@ -21,6 +21,27 @@ internal enum class AsoErrorCode(
     /** BR-ASO-003: the employer's code or the legacy code is another member's; `params.field`. */
     ASO_EMPLOYER_CODE_DUPLICATE(409),
 
+    /** BR-ASO-014: the loan's amount is under one cent for each instalment; `params.amount`, `params.instalments`. */
+    ASO_AMOUNT_BELOW_TERM(422),
+
+    /** BR-ASO-012: a loan quote is saved with a free rate or a band that has no rate; only a simulation may. Raised by S4's quote save (UC-ASO-040). */
+    ASO_RATE_NOT_FORMALISABLE(422),
+
+    /** BR-ASO-014: an instalment (a given fee or an override) pays less than its interest; `params.instalment`, `params.interest` (cents). */
+    ASO_INSTALMENT_BELOW_INTEREST(422),
+
+    /** BR-ASO-014: an instalment would settle the loan before its term; `params.instalment`. */
+    ASO_PLAN_SETTLES_EARLY(422),
+
+    /** BR-ASO-011: a single payment is disbursed outside its season; `params.product`, `params.month` (1-12). */
+    ASO_SEASON_INVALID(422),
+
+    /** BR-ASO-011: the term is outside the product's range; `params.product`, `params.min`, `params.max` (months). */
+    ASO_TERM_OUT_OF_RANGE(422),
+
+    /** BR-ASO-012: a vehicle loan has no documented note. */
+    ASO_VEHICLE_NOTE_REQUIRED(422),
+
     /** BR-ASO-007: the employer's contribution is over 300 bps of the month's salary; `params.max` (cents). */
     ASO_EMPLOYER_OVER_LIMIT(422),
 
@@ -42,7 +63,7 @@ internal enum class AsoErrorCode(
     /** BR-ASO-001: the company has no association settings, so it is not an association. */
     ASO_NOT_ENABLED(409),
 
-    /** BR-ASO-009: the year has no `RENDIMIENTO_AHORRO` agreement and the request gave no scenario rate; `params.year`. */
+    /** BR-ASO-009: the year has no `RENDIMIENTO_AHORRO` agreement and the request gave no scenario rate (`params.year`); BR-ASO-012: a loan's tariff band has no rate at the disbursement date (`params.band`). */
     ASO_RATE_UNDEFINED(422),
 
     /** BR-ASO-010: an agreement of the band has this act reference and date already. */
