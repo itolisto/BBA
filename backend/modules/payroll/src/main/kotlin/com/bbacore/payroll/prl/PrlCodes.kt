@@ -262,6 +262,15 @@ internal enum class PrlErrorCode(
 
     /** BR-PRL-072 (V338 HR-1): the employer IGSS number the Alta carries is not the company's, or not the one the pending Altas propose; `params.expected`. */
     PRL_EMPLOYER_IGSS_MISMATCH(422),
+
+    /** BR-PRL-076 (V338 HR-2): the answer does not match the fortnight's movements of the kind; `params.reason` (`NONE_TO_DECLARE`, `MOVEMENTS_EXIST`, `DRAFTS_EXIST`), `params.kind`. */
+    PRL_DECLARATION_INVALID(409),
+
+    /** BR-PRL-076 (V338 HR-2): the fingerprint the client saw is not the current one; `params.kind` for a declaration. */
+    PRL_CONTROL_CHANGED(409),
+
+    /** BR-PRL-076 (V338 HR-2): the control is not confirmed or its roster changed; `params.reason`, `params.kinds`. */
+    PRL_PERSONNEL_NOT_CONFIRMED(409),
     ;
 
     override val code: String get() = name
