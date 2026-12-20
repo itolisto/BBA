@@ -364,6 +364,15 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Weekly balance check | `FAILED` | danger | La verificación no pudo completarse (UC-REP-006) |
 | Weekly balance check | never ran (`balanceCheck` null) | neutral | Aún no se ha ejecutado (UC-REP-006) |
 | Weekly balance check | `stale` (the last run more than eight days ago): a warning `bba-banner` under the status, not a second tag | warning | — (UC-REP-006) |
+| Association member (T-ASOC S1, `MEMBER_STATUS_TONE`) | `POR_CONFIRMAR` | warning | Por confirmar (UC-ASO-003) |
+| Association member | `ACTIVO` | success | Activo (UC-ASO-003) |
+| Association member | `INACTIVO` | neutral | Inactivo (UC-ASO-003) |
+| Member's bank details (`BANK_STATE_TONE`) | none / `POR_VERIFICAR` / `VERIFICADA` | neutral / warning / success | Sin datos / Por verificar / Verificados (UC-ASO-004, UC-ASO-008) |
+| Payroll instruction (`INSTRUCTION_STATE_TONE`) | `PENDIENTE` / `HABILITADA` / `SUSPENDIDA` | warning / success / neutral | Pendiente / Habilitada / Suspendida (UC-ASO-009, UC-ASO-010) |
+| Association savings record (T-ASOC S2, `SAVING_STATUS_TONE`) | `REGISTRADO` | success | Registrado (UC-ASO-022, UC-ASO-026) |
+| Association savings record | `ANULADO` (its number stays, UC-ASO-025) | neutral | Anulado (UC-ASO-022, UC-ASO-026) |
+| Association savings record | `flagged` (a payroll record that differs from what the instruction expects), beside its status, with its reason in words | warning | Con diferencia (UC-ASO-020, UC-ASO-026) |
+| Savings yield simulation | `rateSource` `AGREEMENT` / `SCENARIO` (a rate typed for the simulation) | success / warning | Acuerdo / Escenario (UC-ASO-023) |
 | Job | running | info | En proceso |
 | Job | failed | danger | Falló |
 | Selection | selected | accent | — (the row's own text) |
