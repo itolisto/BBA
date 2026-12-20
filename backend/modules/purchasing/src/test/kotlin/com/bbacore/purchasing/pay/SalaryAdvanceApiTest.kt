@@ -12,6 +12,7 @@ import com.bbacore.purchasing.pur.read
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestDimensions
+import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -878,12 +879,38 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
                 key(),
             )
 
+        // BR-PRL-076: a run is prepared on a confirmed "Control de personal" of its fortnight, each kind answered truthfully, then confirmed.
+        fun confirmControl(
+            period: String,
+            frequency: String,
+        ) {
+            val path = "$periods/$period/personnel-control"
+
+            fun view(): String =
+                preparer
+                    .get(path, "frequency" to frequency)
+                    .andExpect(status().isOk)
+                    .andReturn()
+                    .response.contentAsString
+            for (kind in listOf("ALTA", "BAJA", "SUSPENSION")) {
+                val seen = JsonPath.read<List<String>>(view(), "$.declarations[?(@.kind=='$kind')].seen").single()
+                val answer = JsonPath.read<List<Any>>(view(), "$.movements[?(@.kind=='$kind')]").isNotEmpty()
+                preparer
+                    .put("$path/declarations/$kind", """{"frequency":"$frequency","answer":$answer,"seen":"$seen"}""")
+                    .andExpect(status().isOk)
+            }
+            val roster = JsonPath.read<String>(view(), "$.rosterFingerprint")
+            preparer.post("$path/confirm", """{"frequency":"$frequency","seen":"$roster"}""").andExpect(status().isOk)
+        }
+
         val verified = verifier.get("/api/v1/employees/$partner").read<Int>("$.version")
         verifier.post("/api/v1/employees/$partner/verify-bank", null, mapOf("If-Match" to "\"$verified\"")).andExpect(status().isOk)
         // The run's advance of the fortnight, its cut on the account the salary advance debited too.
+        val q1 = period("Q1")
+        confirmControl(q1, "MENSUAL_ANTICIPO")
         val advance =
             preparer
-                .post(runs, """{"periodId":"${period("Q1")}","kind":"ANTICIPO","frequency":"MENSUAL_ANTICIPO"}""", key())
+                .post(runs, """{"periodId":"$q1","kind":"ANTICIPO","frequency":"MENSUAL_ANTICIPO"}""", key())
                 .andExpect(status().isCreated)
                 .read<String>("$.id")
         preparer
@@ -902,6 +929,7 @@ class SalaryAdvanceApiTest : AbstractApiTest() {
         val month = period("MES")
         val validations = preparer.get("$periods/$month/attendance").read<Int>("$.period.version")
         validator.post("$periods/$month/validate", null, mapOf("If-Match" to "\"$validations\"")).andExpect(status().isOk)
+        confirmControl(month, "MENSUAL_ANTICIPO")
         val settlement =
             preparer
                 .post(runs, """{"periodId":"$month","kind":"ORDINARIA","frequency":"MENSUAL_ANTICIPO"}""", key())
