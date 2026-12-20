@@ -771,6 +771,19 @@ class AssociationDisbursementDatabaseTest : AbstractApiTest() {
             "association_disbursement_void_reason_ck",
             "status = 'ANULADO', void_reason = '${"x".repeat(201)}', voided_at = now(), voided_by = '${UUID.randomUUID()}'",
         )
+        checked(
+            "association_disbursement_void_reason_ck",
+            "status = 'ANULADO', void_reason = '', voided_at = now(), voided_by = '${UUID.randomUUID()}'",
+        )
+        // Exactly 200 characters is within the cap: whatever else refuses this update, it is not the reason's check.
+        assertTrue(
+            org
+                .refused(
+                    off,
+                    "UPDATE association_disbursement SET status = 'ANULADO', void_reason = '${"x".repeat(200)}', voided_at = now(), " +
+                        "voided_by = '${UUID.randomUUID()}' WHERE id = '$id'",
+                )?.contains("association_disbursement_void_reason_ck") != true,
+        )
         checked("association_disbursement_status_ck", "status = 'PENDIENTE'")
         // No row leaves the tenant: the foreign keys are composite.
         assertNotNull(org.refused(off, "UPDATE association_disbursement SET loan_id = '${UUID.randomUUID()}' WHERE id = '$id'"))
