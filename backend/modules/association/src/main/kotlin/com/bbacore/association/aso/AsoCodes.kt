@@ -24,7 +24,7 @@ internal enum class AsoErrorCode(
     /** BR-ASO-014: the loan's amount is under one cent for each instalment; `params.amount`, `params.instalments`. */
     ASO_AMOUNT_BELOW_TERM(422),
 
-    /** BR-ASO-012: a loan quote is saved with a free rate or a band that has no rate; only a simulation may. Raised by S4's quote save (UC-ASO-040). */
+    /** BR-ASO-012: a loan quote is saved with a free rate or a band that has no rate; only a simulation may. Raised by the quote's save and change (UC-ASO-040, UC-ASO-041). */
     ASO_RATE_NOT_FORMALISABLE(422),
 
     /** BR-ASO-014: an instalment (a given fee or an override) pays less than its interest; `params.instalment`, `params.interest` (cents). */
@@ -83,6 +83,45 @@ internal enum class AsoErrorCode(
 
     /** UC-ASO-025: the record is posted to the ledger or already void, so it is not voided here; `params.reason` `POSTED` or `VOIDED`. */
     ASO_SAVING_POSTED(409),
+
+    /** BR-ASO-015, BR-ASO-017: the planned disbursement date is before today (at the reception, or at the approval); `params.date`, `params.today`. Raised by S4 stage 1c-B. */
+    ASO_DATE_PASSED(422),
+
+    /** BR-ASO-015: the loan's status does not allow the action; `params.status`, `params.action` (`UPDATE`, `DISCARD`, `PROMISSORY_ISSUE`, `DOCUMENT`, ...), `params.kind` with a document. */
+    ASO_LOAN_STATUS_INVALID(409),
+
+    /** BR-ASO-017: the member's identity is not what it was at the reception. Raised by S4 stage 1c-B (UC-ASO-045). */
+    ASO_MEMBER_CHANGED(409),
+
+    /** BR-ASO-018: the loan's pagaré is issued already; `params.number` (`PG-NNNNNN`). */
+    ASO_PROMISSORY_ALREADY_ISSUED(409),
+
+    /** BR-ASO-015: another loan of the company holds the request reference. Raised by S4 stage 1c-B (UC-ASO-044). */
+    ASO_REQUEST_REFERENCE_DUPLICATE(409),
+
+    /** BR-ASO-015, BR-ASO-017: the terms are no longer the ones quoted; `params.reason` `RATE` or `DATE`. Raised by S4 stage 1c-B (UC-ASO-044, UC-ASO-045). */
+    ASO_TERMS_CHANGED(409),
+
+    /** BR-ASO-019: the contract's signed reference is the loan's own request reference or another loan's; `params.reason` `REQUEST` or `LOAN`, `params.folio` with `LOAN`. UC-ASO-049. */
+    ASO_CONTRACT_REFERENCE_DUPLICATE(409),
+
+    /** BR-ASO-019: the loan holds its signed pagaré already (it is filed once). UC-ASO-049, UC-ASO-059. */
+    ASO_PROMISSORY_ALREADY_FILED(409),
+
+    /** BR-ASO-019: the signed pagaré's SHA-256 is another live loan's; `params.folio`. UC-ASO-049. */
+    ASO_PROMISSORY_DUPLICATE(409),
+
+    /** BR-ASO-020: the stored signed pagaré's SHA-256 is no longer the one filed. UC-ASO-050. */
+    ASO_PROMISSORY_HASH_MISMATCH(409),
+
+    /** BR-ASO-020: the seat signed this release already; `params.seat`. UC-ASO-050. */
+    ASO_SEAT_ALREADY_SIGNED(409),
+
+    /** BR-ASO-020: the caller holds several seat codes and named none; `params.seats`. UC-ASO-050. */
+    ASO_SEAT_AMBIGUOUS(422),
+
+    /** BR-ASO-019: the signing date is before the pagaré's issue, after the planned disbursement or after today; `params.reason`, `params.min` or `params.max`. UC-ASO-049. */
+    ASO_SIGNING_DATE_INVALID(422),
     ;
 
     override val code: String get() = name
@@ -94,6 +133,9 @@ internal enum class AsoPermission(
 ) : PermissionCode {
     CREDIT_APPROVE(AsoPermissions.CREDIT_APPROVE),
     CREDIT_APPROVE_UNLIMITED(AsoPermissions.CREDIT_APPROVE_UNLIMITED),
+    LOAN_ANALYZE(AsoPermissions.LOAN_ANALYZE),
+    LOAN_CREATE(AsoPermissions.LOAN_CREATE),
+    LOAN_READ(AsoPermissions.LOAN_READ),
     MEMBER_BANK_READ(AsoPermissions.MEMBER_BANK_READ),
     MEMBER_CREATE(AsoPermissions.MEMBER_CREATE),
     MEMBER_READ(AsoPermissions.MEMBER_READ),
@@ -111,6 +153,9 @@ internal enum class AsoPermission(
 internal object AsoPermissions {
     const val CREDIT_APPROVE = "association_credit.approve"
     const val CREDIT_APPROVE_UNLIMITED = "association_credit.approve_unlimited"
+    const val LOAN_ANALYZE = "association_loan.analyze"
+    const val LOAN_CREATE = "association_loan.create"
+    const val LOAN_READ = "association_loan.read"
     const val MEMBER_BANK_READ = "association_member.bank_read"
     const val MEMBER_CREATE = "association_member.create"
     const val MEMBER_READ = "association_member.read"

@@ -122,6 +122,8 @@ describe('the control centre and the tiles', () => {
     expect(approvalLink('PAYROLL_CHANGE')).toEqual({ route: '/nomina/autorizaciones', query: {} });
     expect(approvalLink('PAYROLL_HELD_CASE')).toEqual({ route: '/nomina/casos', query: {} });
     expect(approvalLink('PAYROLL_FILE_CHANGE')).toEqual({ route: '/nomina/cambios', query: { estado: 'PENDIENTE' } });
+    expect(approvalLink('ASOC_CREDIT')).toEqual({ route: '/asociacion', query: {} });
+    expect(approvalLink('ASOC_RELEASE')).toEqual({ route: '/asociacion', query: {} });
     expect(openStatementsLink()).toEqual({ route: '/tesoreria/conciliacion', query: { estado: 'ABIERTO' } });
     expect(periodsLink(2026)).toEqual({ route: '/contabilidad/periodos', query: { anio: '2026' } });
   });

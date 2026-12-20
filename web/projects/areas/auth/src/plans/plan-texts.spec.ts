@@ -33,6 +33,8 @@ describe('plan texts (UC-APR-001)', () => {
     expect(subjectText('BUDGET_SEGMENT').key).toBe('auth.plans.subject.BUDGET_SEGMENT');
     expect(subjectText('PAYROLL_FILE_CHANGE').key).toBe('auth.plans.subject.PAYROLL_FILE_CHANGE');
     expect(subjectText('STORE_CREDIT_MATRIX').key).toBe('auth.plans.subject.STORE_CREDIT_MATRIX');
+    expect(subjectText('ASOC_CREDIT').key).toBe('auth.plans.subject.ASOC_CREDIT');
+    expect(subjectText('ASOC_RELEASE').key).toBe('auth.plans.subject.ASOC_RELEASE');
     expect(subjectText('NEW_SUBJECT').key).toBe('NEW_SUBJECT');
     expect(barText('VALIDATOR_NOT_APPROVE').key).toBe('auth.plans.bar.VALIDATOR_NOT_APPROVE');
     expect(barText('NEW_BAR').key).toBe('NEW_BAR');

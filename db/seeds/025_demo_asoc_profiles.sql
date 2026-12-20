@@ -5,7 +5,7 @@
 -- so ASTRA's menu does not move. `020_demo_profiles.sql` gives ADMIN every code of the registry one by one in the four tenants; the
 -- association's codes are not in it, so ADMIN of ...0003 gets them here. Idempotent. It runs before 030, which names the profiles.
 -- Slice S1's codes and the five seat codes of the authorisation matrix (UC-ASO-013), and slice S2's two (association_saving.create: ASO_OPERACIONES;
--- association_saving.void: ASO_GERENCIA, so recording and voiding are two people); each later slice adds its own in its own statement. PROVISIONAL: which profile verifies a member's bank details
+-- association_saving.void: ASO_GERENCIA, so recording and voiding are two people) and slice S4's three (below); each later slice adds its own in its own statement. PROVISIONAL: which profile verifies a member's bank details
 -- (ASO_GERENCIA and ADMIN: the person who recorded them cannot), and what the seats read until their own codes exist.
 
 BEGIN;
@@ -58,6 +58,24 @@ INSERT INTO seed_asoc_permission (profile_code, permission) VALUES
   ('CONTADOR', 'association_member.read'),
   ('CONTADOR', 'association_settings.update'),
   ('AUDITOR', 'association_member.read');
+-- Slice S4's three (T-ASOC): association_loan.create and association_loan.analyze: ASO_OPERACIONES (V338 gives the analysis to the Operaciones
+-- seat, ASOC338 L42469; the quote's creator and its analyst are two different people of that profile, BR-ASO-017, so the demo has operaciones3
+-- and analista3), the approval staying with ASO_GERENCIA and ASO_JUNTA (association_credit.approve); association_loan.read: the association's
+-- profiles that read the book, CONTADOR and AUDITOR. ADMIN holds all three and is bound by segregation of duties like anyone (BR-APR-002).
+INSERT INTO seed_asoc_permission (profile_code, permission) VALUES
+  ('ADMIN', 'association_loan.read'),
+  ('ADMIN', 'association_loan.create'),
+  ('ADMIN', 'association_loan.analyze'),
+  ('ASO_OPERACIONES', 'association_loan.read'),
+  ('ASO_OPERACIONES', 'association_loan.create'),
+  ('ASO_OPERACIONES', 'association_loan.analyze'),
+  ('ASO_GERENCIA', 'association_loan.read'),
+  ('ASO_JUNTA', 'association_loan.read'),
+  ('ASO_PRESIDENCIA', 'association_loan.read'),
+  ('ASO_VICEPRESIDENCIA', 'association_loan.read'),
+  ('ASO_TESORERIA_JD', 'association_loan.read'),
+  ('CONTADOR', 'association_loan.read'),
+  ('AUDITOR', 'association_loan.read');
 
 DO $$
 DECLARE

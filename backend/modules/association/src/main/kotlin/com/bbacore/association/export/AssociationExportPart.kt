@@ -11,10 +11,13 @@ internal class AssociationExportPart : ExportPart {
     override val tables =
         setOf(
             "association_account_default",
+            "association_loan",
+            "association_loan_instalment",
             "association_log",
             "association_member",
             "association_payroll_instruction",
             "association_rate_agreement",
+            "association_release_signature",
             "association_saving",
             "association_settings",
         )

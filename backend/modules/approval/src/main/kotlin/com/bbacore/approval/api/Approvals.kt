@@ -146,6 +146,22 @@ enum class SubjectType(
      * decides it (BR-PRL-052, BR-PRL-053; ADR-0017 amendment 23; registered by `V20261219000000`).
      */
     PAYROLL_HELD_CASE(setOf(1)),
+
+    /**
+     * The credit of a loan request of the solidarity association: submitted by its analyst at the reception of the signed request,
+     * with its creator noted as an editor, and approved or rejected in one step by another holder of `association_credit.approve` or
+     * `association_credit.approve_unlimited` by the route of the Gerencia's limit, which is the module's own check (BR-ASO-016,
+     * BR-ASO-017, ADR-0017 amendment 25, T-ASOC S4; registered by `reg_v338_codes`). Never withdrawn.
+     */
+    ASOC_CREDIT(setOf(1)),
+
+    /**
+     * The release of an approved credit of the solidarity association: submitted by whoever files the signed pagaré, with the credit's
+     * people (the quote's authors, its analyst and its approver) noted as editors; the first signature of a seat holder is the
+     * `VALIDATE` step, the second signature of another person the `APPROVE` step (BR-ASO-020, ADR-0017 amendment 26, T-ASOC S4
+     * stage 2; registered by `reg_v338_codes`). One round per loan, never withdrawn.
+     */
+    ASOC_RELEASE(setOf(2)),
 }
 
 /** One object under approval. */
