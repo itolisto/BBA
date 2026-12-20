@@ -652,7 +652,14 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Ahorro ordinario / extraordinario | `ordinary` / `extraordinary` (on `association_saving`) | The two savings of a member, each with its own running balance that never goes below zero (BR-ASO-008); the employer's contribution is `employer`, a payroll record's alone |
 | Ahorro por planilla / Otros aportes y retiros | `PLANILLA` / `DEPOSITO`, `RETIRO` | The screens of S2 (stage 2): the month's payroll record, and the other deposits and withdrawals |
 | Rendimiento del ahorro | `yield-simulation` (UC-ASO-023, BR-ASO-009) | The year's yield on the average daily balance at the `RENDIMIENTO_AHORRO` rate: 10 % `reserve` (reserva), 90 % `memberShare`; a simulation, never stored |
-| Pagaré | `promissoryNote` | T-ASOC (S3): the loan's document; not built in S1 |
+| Pagaré | `promissoryNote` (`promissory` on the loan; `PG-NNNNNN`) | T-ASOC S4 stage 1 (UC-ASO-047, BR-ASO-018): the loan's promissory note, issued once with its places of issue and of payment (`issuePlace`, `paymentPlace`), numbered `PG-NNNNNN` with no year; its print is the web's, from UC-ASO-048's data |
+| Solicitud de préstamo (cotización, solicitud, préstamo) | `loan` (table `association_loan`; `/api/v1/association/loans`) | T-ASOC S4 stage 1 (UC-ASO-040..048, BR-ASO-015): one loan request from its quote (`COTIZACION`) through the analysis (`EN_APROBACION`) to its approval (`APROBADO`); `RECHAZADO` and `DESCARTADO` end it; the later statuses `EN_LIBERACION`, `AUTORIZADO`, `VIGENTE` and `PAGADO` come with later stages |
+| Folio (de una solicitud) | `folio` (`SC-NNNNNN`) | The quote's number, one more than the company's highest, no year (BR-ASO-015, Open conflict #55) |
+| Contrato de préstamo | `contractNumber` (`CT-NNNNNN`) | Given at the credit's approval, no year (BR-ASO-018) |
+| Análisis (de una solicitud) | `analysisResult` `FAVORABLE` or `DESFAVORABLE`, `analysisText`, `analystId` | The analyst's conclusion at the reception of the signed request (UC-ASO-044, BR-ASO-015); a favourable one opens the credit's approval round |
+| Ruta de aprobación (de un crédito) | `route`, `approvalRoute`: `GERENCIA` or `JUNTA` | Who decides a credit: the Gerencia up to the limit, inclusive, the Junta above it (BR-ASO-016, BR-ASO-017) |
+| Autorizaciones de crédito | `GET /api/v1/association/approvals` | The credits a caller may decide, each with `mayDecide` and `barredAs` (UC-ASO-055) |
+| Vista de impresión (de un documento del préstamo) | `GET /api/v1/association/loans/{id}/documents/{kind}`, `kind` `SOLICITUD`, `CONTRATO`, `PAGARE`; `termsHash` | The data the browser prints with "Imprimir / PDF" (no PDF on the server, ADR-0024); `termsHash` is the SHA-256 of the approved terms (UC-ASO-048, BR-ASO-018) |
 | Desembolso | `disbursement` | T-ASOC (S3, S4): the paying out of a granted credit; not built in S1 |
 | Lote de descuentos | `deductionBatch` | T-ASOC (S4 and later): a month's deductions sent to the employer; not built in S1 |
 | Excepción de cuota | `installmentException` | T-ASOC (S3): a loan's agreed change of one instalment; not built in S1 |

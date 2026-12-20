@@ -6,6 +6,8 @@ The solidarity association's member services (ADR-0030, user decision V338:Q1, 2
 
 Written 2026-12-19 for slice T-ASOC S1 under the user's V338 build gates. **Provisional, pending the accountant and the Board:** the Gerencia's limit, the default accounts, the rates and which profile verifies a member's bank details. Not written here, with where each belongs: savings and the rate's use in a loan (S2), credit and the approval of a request (S3), releases and the lots of discounts (S4 and later).
 
+Slice T-ASOC S4, stage 1 (designed 2026-12-19, UC-ASO-040..048, 055, 057 and 058): the credit workflow up to the approval and the pagaré's issue. A quote is saved for an active member (a folio `SC-NNNNNN`), received with the signed request's reference and the analysis (a favourable one opens the `ASOC_CREDIT` approval round, ADR-0017 amendment 25), approved or rejected by the holder of the route's permission (the Gerencia up to the limit, the Junta above it; three distinct people: the creator, the analyst and the decider, BR-ASO-017), which stores the plan and numbers the contract `CT-NNNNNN`, and the pagaré `PG-NNNNNN` is issued with its places. The printed request, contract and pagaré are the browser's print of data the server answers (UC-ASO-048; ADR-0024: no PDF on the server). Not here, with where each belongs: the signed pagaré's file, the release's two signatures and the loan's number (S4 stage 2, UC-ASO-049..051), the disbursement and its entry (S4 stage 3, UC-ASO-052..054 and 056) and the loan's payments (S5). **Provisional:** who holds `association_loan.analyze` (`ASO_GERENCIA`), that a holder of `association_credit.approve_unlimited` may decide any amount, the print view instead of a PDF and the lengths of the free texts.
+
 ## Entities
 
 | Entity | Table | Owner | Notes |
@@ -17,13 +19,18 @@ Written 2026-12-19 for slice T-ASOC S1 under the user's V338 build gates. **Prov
 | Rate agreement | `association_rate_agreement` | `association` | Append-only, one per Board act (BR-ASO-010) |
 | Association log | `association_log` | `association` | Append-only record of what the association's screens show as "Registro" |
 | Savings record | `association_saving` | `association` | A member's payroll savings, deposit or withdrawal, numbered `AH-NNNNNN`, voidable while unposted (BR-ASO-007, BR-ASO-008; slice S2) |
+| Loan | `association_loan` | `association` | A loan request from its quote to its approval: the frozen terms, the analysis, the credit's round, the contract and the pagaré (BR-ASO-015, BR-ASO-017, BR-ASO-018; slice S4 stage 1); its folio `SC-`, contract `CT-` and pagaré `PG-` numbers are series of the company with no year (Open conflict #55) |
+| Loan instalment | `association_loan_instalment` | `association` | The approved plan, one row per instalment, written at the approval and never changed (BR-ASO-018) |
 
 ## Actors
 
 - **Association operator** (`ASO_OPERACIONES`): registers members, their bank details and instructions, and their savings (payroll records, deposits, withdrawals) and downloads the contributions file for HR.
 - **Association manager** (`ASO_GERENCIA`): verifies bank details (provisional) and voids a savings record someone else recorded.
 - **The Board** (`ASO_JUNTA`): decides the rates and the limit.
-- **Any association user:** reads (`association_member.read`).
+- **Association operator, loans** (`association_loan.create`, `ASO_OPERACIONES`): saves, changes and discards a quote and issues the pagaré.
+- **Association manager, analysis** (`association_loan.analyze`, `ASO_GERENCIA`, provisional): receives the signed request and records the analysis, which submits the credit's round.
+- **Credit approver** (`association_credit.approve` up to the Gerencia's limit, `association_credit.approve_unlimited` for any amount: `ASO_GERENCIA`, `ASO_JUNTA`): approves or rejects a credit; never the person who created the request nor the analyst.
+- **Any association user:** reads (`association_member.read`, and `association_loan.read` for the loans).
 
 ## Use Cases by Actor
 
@@ -43,6 +50,10 @@ Written 2026-12-19 for slice T-ASOC S1 under the user's V338 build gates. **Prov
 | UC-ASO-030 | Simulate a loan: product, amount, date, term, method, policy (`TARIFARIO`, `VEHICULO`, `LIBRE`), custom instalments | `POST /api/v1/association/loan-simulations` | `association_member.read` | BR-ASO-010, BR-ASO-011, BR-ASO-012, BR-ASO-013, BR-ASO-014 |
 | UC-ASO-031 | Export a simulated plan as XLSX (its PDF is the simulator's print view) | `POST /api/v1/association/loan-simulations/export` | `association_member.read` | BR-ASO-013 |
 | UC-ASO-032 | The loan products, with their terms, seasons and bases | `GET /api/v1/association/loan-products` | `association_member.read` | BR-ASO-011 |
+| UC-ASO-042 | "Solicitudes y cobros": list loans by member, status and product (newest folio first) | `GET /api/v1/association/loans` | `association_loan.read` | BR-ASO-015 |
+| UC-ASO-043 | Get a loan: terms, the plan, history | `GET /api/v1/association/loans/{id}` | `association_loan.read` | BR-ASO-013, BR-ASO-015, BR-ASO-018 |
+| UC-ASO-048 | The data of a loan's request, contract or pagaré, for the browser's print view | `GET /api/v1/association/loans/{id}/documents/{kind}` | `association_loan.read` | BR-ASO-015, BR-ASO-018 |
+| UC-ASO-057 | Export a loan's plan as XLSX | `GET /api/v1/association/loans/{id}/plan` | `association_loan.read` | BR-ASO-013, BR-ASO-015 |
 
 ### Accountant Use Cases
 
@@ -61,6 +72,10 @@ Written 2026-12-19 for slice T-ASOC S1 under the user's V338 build gates. **Prov
 | UC-ASO-020 | Record the month's payroll savings confirmed by HR (salary, ordinary, extraordinary, employer) | `POST /api/v1/association/members/{id}/savings/payroll` | `association_saving.create` | BR-ASO-007, BR-ASO-006 |
 | UC-ASO-021 | Record a deposit or withdrawal of ordinary or extraordinary savings | `POST /api/v1/association/members/{id}/savings/movements` | `association_saving.create` | BR-ASO-008, BR-ASO-007 |
 | UC-ASO-024 | The contributions file for HR: the month's enabled instructions (CSV) | `GET /api/v1/association/payroll-instructions/export` | `association_saving.create` | BR-ASO-005, BR-ASO-006 |
+| UC-ASO-040 | Save a quote for an active member | `POST /api/v1/association/loans` | `association_loan.create` | BR-ASO-003, BR-ASO-011, BR-ASO-012, BR-ASO-013, BR-ASO-014, BR-ASO-015 |
+| UC-ASO-041 | Change a quote | `PATCH /api/v1/association/loans/{id}` | `association_loan.create` | BR-ASO-003, BR-ASO-011, BR-ASO-012, BR-ASO-013, BR-ASO-014, BR-ASO-015 |
+| UC-ASO-047 | Issue the pagaré (places of issue and payment) | `POST /api/v1/association/loans/{id}/promissory-note` | `association_loan.create` | BR-ASO-015, BR-ASO-018 |
+| UC-ASO-058 | Discard a quote | `POST /api/v1/association/loans/{id}/discard` | `association_loan.create` | BR-ASO-015 |
 
 ### Association manager Use Cases
 
@@ -68,6 +83,15 @@ Written 2026-12-19 for slice T-ASOC S1 under the user's V338 build gates. **Prov
 |---|---|---|---|---|
 | UC-ASO-008 | Verify a member's bank details (another person) | `POST /api/v1/association/members/{id}/bank/verify` | `association_member.verify` | BR-ASO-004 |
 | UC-ASO-025 | Void an unposted savings record (another person) | `POST /api/v1/association/savings/{id}/void` | `association_saving.void` | BR-ASO-008, BR-APR-007 |
+| UC-ASO-044 | Receive the signed request and record the analysis; a favourable one submits the credit's round | `POST /api/v1/association/loans/{id}/receive` | `association_loan.analyze` | BR-ASO-003, BR-ASO-010, BR-ASO-011, BR-ASO-015, BR-ASO-017, BR-APR-002 |
+
+### Credit approver Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-ASO-045 | Approve the credit: the plan is frozen, the contract numbered, the pagaré issued when its places are given | `POST /api/v1/association/loans/{id}/approve` | `association_credit.approve`, `association_credit.approve_unlimited` | BR-ASO-013, BR-ASO-015, BR-ASO-016, BR-ASO-017, BR-ASO-018, BR-APR-002 |
+| UC-ASO-046 | Reject the credit, with a reason | `POST /api/v1/association/loans/{id}/reject` | `association_credit.approve`, `association_credit.approve_unlimited` | BR-ASO-015, BR-ASO-016, BR-ASO-017, BR-APR-002 |
+| UC-ASO-055 | "Autorizaciones de crédito": the credits the caller may decide | `GET /api/v1/association/approvals` | `association_credit.approve`, `association_credit.approve_unlimited` | BR-ASO-016, BR-ASO-017, BR-APR-002 |
 
 ### The Board Use Cases
 
@@ -128,6 +152,30 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 - [UC-ASO-032: The loan products, with their terms, seasons and bases](ASO/UC-ASO-032.md)
 
+- [UC-ASO-040: Save a quote for an active member](ASO/UC-ASO-040.md)
+
+- [UC-ASO-041: Change a quote](ASO/UC-ASO-041.md)
+
+- [UC-ASO-042: "Solicitudes y cobros": list loans](ASO/UC-ASO-042.md)
+
+- [UC-ASO-043: Get a loan: terms, the plan, history](ASO/UC-ASO-043.md)
+
+- [UC-ASO-044: Receive the signed request and record the analysis](ASO/UC-ASO-044.md)
+
+- [UC-ASO-045: Approve the credit](ASO/UC-ASO-045.md)
+
+- [UC-ASO-046: Reject the credit](ASO/UC-ASO-046.md)
+
+- [UC-ASO-047: Issue the pagaré](ASO/UC-ASO-047.md)
+
+- [UC-ASO-048: The data of a loan's printable document](ASO/UC-ASO-048.md)
+
+- [UC-ASO-055: "Autorizaciones de crédito": the credits the caller may decide](ASO/UC-ASO-055.md)
+
+- [UC-ASO-057: Export a loan's plan as XLSX](ASO/UC-ASO-057.md)
+
+- [UC-ASO-058: Discard a quote](ASO/UC-ASO-058.md)
+
 ## Implementation Status
 
 | UC | Status |
@@ -156,6 +204,20 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-030 | Implemented (backend and web, slice T-ASOC S3, 2026-12-19) |
 | UC-ASO-031 | Implemented (backend and web, slice T-ASOC S3, 2026-12-19) |
 | UC-ASO-032 | Implemented (backend and web, slice T-ASOC S3, 2026-12-19) |
+| UC-ASO-040 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-041 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-042 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-043 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-044 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-045 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-046 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-047 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-048 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-055 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-057 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+| UC-ASO-058 | Designed (slice T-ASOC S4 stage 1, 2026-12-19) |
+
+Designed 2026-12-19 (slice T-ASOC S4, stage 1; the migration `aso_loans`, ADR-0017 amendment 25 and the code follow): the use cases above. Nothing is built yet.
 
 Built 2026-12-19: backend module `association` (package `com.bbacore.association.aso`), migration `aso_core`, the demo association's seeds `db/seeds/025_demo_asoc_profiles.sql`, `045_demo_asoc_chart.sql`, `075_demo_asoc_system_accounts.sql`, `105_demo_asoc_bank_accounts.sql` and `200_demo_association.sql`. Member numbering is one more than the highest, with no year (Open conflict #55 against BR-NUM-002). The member card's savings and loan totals join with their slices. Slice S2 stage 1 (2026-12-19, backend): migration `aso_savings` (`V20261219048500`), the savings records `AH-NNNNNN` (UC-ASO-020..026), the codes `association_saving.create` (`ASO_OPERACIONES`) and `association_saving.void` (`ASO_GERENCIA`), the demo's savings in `200_demo_association.sql`; savings numbers follow the same yearless exception as the members' (#55). Slice S2 stage 2 (2026-12-19, web): the screens "Ahorro por planilla" (`/asociacion/ahorro`, with the record dialog, HR's file and the void) and "Otros aportes y retiros" (`/asociacion/movimientos`), the member page's "Ahorros" card with the yield simulation, `web/e2e/aso.savings.spec.ts`.
 
@@ -163,9 +225,9 @@ Built 2026-12-19: backend module `association` (package `com.bbacore.association
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-ASO-001..014, UC-ASO-020..026, UC-ASO-030..032 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-ASO-001..014, UC-ASO-020..026, UC-ASO-030..032 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-ASO-002, UC-ASO-005..009, UC-ASO-012, UC-ASO-014, UC-ASO-020, UC-ASO-021, UC-ASO-023, UC-ASO-025, UC-ASO-030, UC-ASO-031 |
+| `AUTH_FORBIDDEN` | 403 | UC-ASO-001..014, UC-ASO-020..026, UC-ASO-030..032, UC-ASO-040..048, UC-ASO-055, UC-ASO-057, UC-ASO-058 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-ASO-001..014, UC-ASO-020..026, UC-ASO-030..032, UC-ASO-040..048, UC-ASO-055, UC-ASO-057, UC-ASO-058 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-ASO-002, UC-ASO-005..009, UC-ASO-012, UC-ASO-014, UC-ASO-020, UC-ASO-021, UC-ASO-023, UC-ASO-025, UC-ASO-030, UC-ASO-031, UC-ASO-040, UC-ASO-041, UC-ASO-044..047, UC-ASO-058 |
 | `ASO_BANK_ALREADY_VERIFIED` | 409 | UC-ASO-008 |
 | `ASO_BANK_MISSING` | 422 | UC-ASO-008 |
 | `ASO_BANK_VERIFIER_NOT_INDEPENDENT` | 422 | UC-ASO-008 |
@@ -174,32 +236,39 @@ Built 2026-12-19: backend module `association` (package `com.bbacore.association
 | `ASO_INSTRUCTION_LIMITS` | 422 | UC-ASO-009 |
 | `ASO_INSTRUCTION_MONTH_BACKWARDS` | 422 | UC-ASO-009 |
 | `ASO_MEMBER_DATES_INVALID` | 422 | UC-ASO-005, UC-ASO-006, UC-ASO-009, UC-ASO-020, UC-ASO-021 |
-| `ASO_MEMBER_NOT_ACTIVE` | 422 | UC-ASO-008, UC-ASO-009, UC-ASO-020, UC-ASO-021 |
-| `ASO_NOT_ENABLED` | 409 | UC-ASO-002, UC-ASO-003, UC-ASO-004, UC-ASO-005, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-009, UC-ASO-010, UC-ASO-011, UC-ASO-012, UC-ASO-013, UC-ASO-014, UC-ASO-020..026, UC-ASO-030..032 |
+| `ASO_MEMBER_NOT_ACTIVE` | 422 | UC-ASO-008, UC-ASO-009, UC-ASO-020, UC-ASO-021, UC-ASO-040, UC-ASO-041, UC-ASO-044 |
+| `ASO_NOT_ENABLED` | 409 | UC-ASO-002, UC-ASO-003, UC-ASO-004, UC-ASO-005, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-009, UC-ASO-010, UC-ASO-011, UC-ASO-012, UC-ASO-013, UC-ASO-014, UC-ASO-020..026, UC-ASO-030..032, UC-ASO-040..048, UC-ASO-055, UC-ASO-057, UC-ASO-058 |
 | `ASO_PAYROLL_SAVING_DUPLICATE` | 409 | UC-ASO-020 |
 | `ASO_RATE_AGREEMENT_DUPLICATE` | 409 | UC-ASO-012 |
 | `ASO_RATE_LATER_AGREEMENT` | 409 | UC-ASO-012 |
 | `ASO_RATE_UNCHANGED` | 422 | UC-ASO-012 |
 | `ASO_RATE_UNDEFINED` | 422 | UC-ASO-023, UC-ASO-030, UC-ASO-031 |
-| `ASO_TERM_OUT_OF_RANGE` | 422 | UC-ASO-030, UC-ASO-031 |
-| `ASO_SEASON_INVALID` | 422 | UC-ASO-030, UC-ASO-031 |
+| `ASO_TERM_OUT_OF_RANGE` | 422 | UC-ASO-030, UC-ASO-031, UC-ASO-040, UC-ASO-041 |
+| `ASO_SEASON_INVALID` | 422 | UC-ASO-030, UC-ASO-031, UC-ASO-040, UC-ASO-041, UC-ASO-044 |
 | `ASO_RATE_NOT_FORMALISABLE` | 422 | UC-ASO-040 (slice S4; declared in S3) |
-| `ASO_VEHICLE_NOTE_REQUIRED` | 422 | UC-ASO-030, UC-ASO-031 |
-| `ASO_INSTALMENT_BELOW_INTEREST` | 422 | UC-ASO-030, UC-ASO-031 |
-| `ASO_PLAN_SETTLES_EARLY` | 422 | UC-ASO-030, UC-ASO-031 |
-| `ASO_AMOUNT_BELOW_TERM` | 422 | UC-ASO-030, UC-ASO-031 |
+| `ASO_VEHICLE_NOTE_REQUIRED` | 422 | UC-ASO-030, UC-ASO-031, UC-ASO-040, UC-ASO-041 |
+| `ASO_INSTALMENT_BELOW_INTEREST` | 422 | UC-ASO-030, UC-ASO-031, UC-ASO-040, UC-ASO-041 |
+| `ASO_PLAN_SETTLES_EARLY` | 422 | UC-ASO-030, UC-ASO-031, UC-ASO-040, UC-ASO-041 |
+| `ASO_AMOUNT_BELOW_TERM` | 422 | UC-ASO-030, UC-ASO-031, UC-ASO-040, UC-ASO-041 |
 | `ASO_SAVING_BELOW_ZERO` | 422 | UC-ASO-021, UC-ASO-025 |
 | `ASO_SAVING_DIFFERENCE_REASON` | 422 | UC-ASO-020 |
 | `ASO_SAVING_POSTED` | 409 | UC-ASO-025 |
 | `JRN_VOID_BY_AUTHOR` | 422 | UC-ASO-025 |
-| `QUERY_PARAM_INVALID` | 400 | UC-ASO-003, UC-ASO-011, UC-ASO-022, UC-ASO-024, UC-ASO-026, UC-ASO-031 |
-| `PAGE_SIZE_INVALID` | 400 | UC-ASO-026 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-ASO-002, UC-ASO-004, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-009, UC-ASO-010, UC-ASO-020..023, UC-ASO-025 |
-| `SORT_FIELD_INVALID` | 400 | UC-ASO-003, UC-ASO-026 |
-| `VALIDATION_FAILED` | 400 | UC-ASO-002, UC-ASO-005, UC-ASO-006, UC-ASO-007, UC-ASO-009, UC-ASO-012, UC-ASO-014, UC-ASO-020, UC-ASO-021, UC-ASO-023, UC-ASO-025, UC-ASO-030, UC-ASO-031 |
-| `VERSION_CONFLICT` | 412 | UC-ASO-002, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-014, UC-ASO-025 |
-| `VERSION_REQUIRED` | 428 | UC-ASO-002, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-014, UC-ASO-025 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-ASO-020, UC-ASO-021 |
+| `ASO_DATE_PASSED` | 422 | UC-ASO-044, UC-ASO-045 |
+| `ASO_LOAN_STATUS_INVALID` | 409 | UC-ASO-041, UC-ASO-044..048, UC-ASO-058 |
+| `ASO_MEMBER_CHANGED` | 409 | UC-ASO-045 |
+| `ASO_PROMISSORY_ALREADY_ISSUED` | 409 | UC-ASO-047 |
+| `ASO_REQUEST_REFERENCE_DUPLICATE` | 409 | UC-ASO-044 |
+| `ASO_TERMS_CHANGED` | 409 | UC-ASO-044, UC-ASO-045 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-ASO-045, UC-ASO-046 |
+| `QUERY_PARAM_INVALID` | 400 | UC-ASO-003, UC-ASO-011, UC-ASO-022, UC-ASO-024, UC-ASO-026, UC-ASO-031, UC-ASO-042, UC-ASO-055, UC-ASO-057 |
+| `PAGE_SIZE_INVALID` | 400 | UC-ASO-026, UC-ASO-042, UC-ASO-055 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-ASO-002, UC-ASO-004, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-009, UC-ASO-010, UC-ASO-020..023, UC-ASO-025, UC-ASO-040, UC-ASO-041, UC-ASO-043..048, UC-ASO-057, UC-ASO-058 |
+| `SORT_FIELD_INVALID` | 400 | UC-ASO-003, UC-ASO-026, UC-ASO-042, UC-ASO-055 |
+| `VALIDATION_FAILED` | 400 | UC-ASO-002, UC-ASO-005, UC-ASO-006, UC-ASO-007, UC-ASO-009, UC-ASO-012, UC-ASO-014, UC-ASO-020, UC-ASO-021, UC-ASO-023, UC-ASO-025, UC-ASO-030, UC-ASO-031, UC-ASO-040, UC-ASO-041, UC-ASO-044..048 |
+| `VERSION_CONFLICT` | 412 | UC-ASO-002, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-014, UC-ASO-025, UC-ASO-041, UC-ASO-044..047, UC-ASO-058 |
+| `VERSION_REQUIRED` | 428 | UC-ASO-002, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-014, UC-ASO-025, UC-ASO-041, UC-ASO-044..047, UC-ASO-058 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-ASO-020, UC-ASO-021, UC-ASO-040 |
 
 ## Permissions Summary
 
@@ -212,7 +281,12 @@ Built 2026-12-19: backend module `association` (package `com.bbacore.association
 | `association_member.bank_read` | UC-ASO-004 (the whole number) | `ASO_OPERACIONES`, `ASO_GERENCIA`, `ADMIN` |
 | `association_saving.create` | UC-ASO-020, 021, 024 | `ASO_OPERACIONES`, `ADMIN` |
 | `association_saving.void` | UC-ASO-025 | `ASO_GERENCIA`, `ADMIN` (not `ASO_OPERACIONES`: recording and voiding are two people) |
+| `association_loan.read` | UC-ASO-042, 043, 048, 057 | every association profile, `CONTADOR`, `AUDITOR`, `ADMIN` |
+| `association_loan.create` | UC-ASO-040, 041, 047, 058 | `ASO_OPERACIONES`, `ADMIN` |
+| `association_loan.analyze` | UC-ASO-044 | `ASO_GERENCIA`, `ADMIN` (provisional) |
+| `association_credit.approve` | UC-ASO-045, 046, 055 (the route up to the limit; any one of the two codes opens UC-ASO-055) | `ASO_GERENCIA`, `ASO_JUNTA`, `ADMIN` |
+| `association_credit.approve_unlimited` | UC-ASO-045, 046, 055 (the route above the limit; a holder may decide any amount) | `ASO_JUNTA`, `ADMIN` |
 | `association_settings.update` | UC-ASO-002 | `CONTADOR`, `ADMIN` |
 | `association_policy.update` | UC-ASO-012, UC-ASO-014 | `ASO_JUNTA`, `ADMIN` |
 
-The seat codes `association_credit.approve`, `association_credit.approve_unlimited` and `association_release.sign_*` are listed in the matrix (UC-ASO-013); their endpoints come in slices S3 and S4. Association profiles exist only in the association's tenant (`PERMISSIONS.md`).
+The seat codes `association_release.sign_*` are listed in the matrix (UC-ASO-013); their endpoints come with S4's second stage. Association profiles exist only in the association's tenant (`PERMISSIONS.md`).

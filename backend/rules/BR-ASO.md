@@ -1,6 +1,6 @@
 # BR-ASO: The solidarity association's member services
 
-The association's own business (ADR-0030, V338:Q1): members, payroll deduction instructions, the Board's rates, the authorisation matrix; later slices add savings, credit and releases. Written for slice T-ASOC S1 (2026-12-19), extended for S2 (savings, BR-ASO-007..009) and S3 (the loan simulator, BR-ASO-011..014); every rule is **Draft** but BR-ASO-013, which the user decided (V338:Q9); **the accountant and the Board: pendiente** (the limit, the default accounts and the rates are provisional). The association's chart is BR-COA-001's `OWN` scheme.
+The association's own business (ADR-0030, V338:Q1): members, payroll deduction instructions, the Board's rates, the authorisation matrix; later slices add savings, credit and releases. Written for slice T-ASOC S1 (2026-12-19), extended for S2 (savings, BR-ASO-007..009), S3 (the loan simulator, BR-ASO-011..014) and S4's first stage (the credit workflow up to the approval and the pagaré's issue, BR-ASO-015, BR-ASO-017, BR-ASO-018; the release's and the disbursement's rules come with its later stages); every rule is **Draft** but BR-ASO-013, which the user decided (V338:Q9); **the accountant and the Board: pendiente** (the limit, the default accounts and the rates are provisional). The association's chart is BR-COA-001's `OWN` scheme.
 
 ### BR-ASO-001: A company is an association when it has settings
 | Field | Value |
@@ -28,7 +28,7 @@ The association's own business (ADR-0030, V338:Q1): members, payroll deduction i
 | Statement | The employer's code is unique in the company, and so is the legacy code when given. `ACTIVO` needs an affiliation date between the hire date and today; `INACTIVO` needs a leaving date from the affiliation date to today; a leaving date only on an `INACTIVO` member. A member is numbered `ASO-NNNNNN`, one more than the company's highest (the number has no year: Open conflict #55 against BR-NUM-002, decided provisionally under V338:Q6). Quotes and requests need an `ACTIVO` member. |
 | Source | ASOC338 L40658-40666, L41030; V338:Q6 |
 | Status | Draft |
-| Enforced by | UC-ASO-003, UC-ASO-004, UC-ASO-005, UC-ASO-006 |
+| Enforced by | UC-ASO-003, UC-ASO-004, UC-ASO-005, UC-ASO-006, UC-ASO-040, UC-ASO-041, UC-ASO-044 |
 | Related / Conflicts | BR-NUM-002 (Confirmed; conflict #55: the association's numbers have no year) |
 | Last reviewed | 2026-12-19 |
 
@@ -98,7 +98,7 @@ The association's own business (ADR-0030, V338:Q1): members, payroll deduction i
 | Statement | There are five bands: loans up to Q100,000.00, from Q100,000.01 to Q101,000.00, above Q101,000.00, vehicle (a documented exception) and the savings yield. A Board agreement names its band, a rate in basis points (1 to 10 000), an effective date not before today, an act reference and a reason; its rate must differ from the rate in force and no later agreement of its band may exist. The rate in force at a date is the latest agreement dated on or before it; a band with no rate shows "Por definir" and cannot be formalised. A formalised loan keeps its rate. |
 | Source | ASOC338 L41987-42046, L40848 |
 | Status | Draft |
-| Enforced by | UC-ASO-011, UC-ASO-012, UC-ASO-030 |
+| Enforced by | UC-ASO-011, UC-ASO-012, UC-ASO-030, UC-ASO-044 |
 | Related / Conflicts | BR-ASO-012, BR-ASO-033 |
 | Last reviewed | 2026-12-19 |
 
@@ -108,7 +108,7 @@ The association's own business (ADR-0030, V338:Q1): members, payroll deduction i
 | Statement | There are four products, a code enum and not data: `FINANCIAMIENTO` (13 to 60 monthly instalments) and `EXTRAFINANCIAMIENTO` (1 to 12), repaid in instalments (`ASO_TERM_OUT_OF_RANGE`), and the single-payment `BONO14` and `AGUINALDO`, repaid once at maturity with simple interest on days over a day base of 365 or 360 (365 by default). `BONO14` is disbursed in December or in January to June and its default maturity is the next 14 July; `AGUINALDO` in July to November and its default maturity is 15 December of the same year (`ASO_SEASON_INVALID` for a disbursement outside the season). A given maturity is after the disbursement date. An instalment product takes a term, no maturity and no day base; a single-payment product takes no term. **Provisional**: the products as code, not data, and the seasons, for the Board. |
 | Source | ASOC338 L40634, L40845, L41170-41174, L42438; T-ASOC list S3 |
 | Status | Draft |
-| Enforced by | UC-ASO-030, UC-ASO-032 |
+| Enforced by | UC-ASO-030, UC-ASO-032, UC-ASO-040, UC-ASO-041, UC-ASO-044 |
 | Related / Conflicts | BR-ASO-013, BR-ASO-014 |
 | Last reviewed | 2026-12-19 |
 
@@ -118,7 +118,7 @@ The association's own business (ADR-0030, V338:Q1): members, payroll deduction i
 | Statement | The band follows the amount: up to Q100,000.00 (`HASTA_100K`), Q100,000.01 to Q101,000.00 (`TRAMO_100K_101K`), above Q101,000.00 (`MAYOR_101K`). Policy `TARIFARIO` takes the amount's band; `VEHICULO` takes the vehicle band and needs a documented note of 1 to 300 characters (`ASO_VEHICLE_NOTE_REQUIRED`). The rate is the band's at the disbursement date (BR-ASO-010); a band with no rate cannot be simulated at the tariff (`ASO_RATE_UNDEFINED`) and cannot be formalised (`ASO_RATE_NOT_FORMALISABLE`, raised from the quote's save, slice S4). Policy `LIBRE` takes a free rate in basis points (0 to 10 000) for simulation only: it is never formalised. A formalised loan keeps its rate. **Provisional**: the middle band's rate is undefined until the Board agrees one. |
 | Source | ASOC338 L41989, L41993-41996, L40848; T-ASOC list S3 |
 | Status | Draft |
-| Enforced by | UC-ASO-030 |
+| Enforced by | UC-ASO-030, UC-ASO-040, UC-ASO-041 |
 | Related / Conflicts | BR-ASO-010 |
 | Last reviewed | 2026-12-19 |
 
@@ -128,7 +128,7 @@ The association's own business (ADR-0030, V338:Q1): members, payroll deduction i
 | Statement | A plan is computed in exact integer arithmetic (rates in basis points; interest of a period half-up(balance x bps / 120 000), of a single payment half-up(capital x bps x days / (base x 10 000)); each figure rounded half-up to the cent once, never floating point) in five methods: `ANTICIPADA` (a level instalment, the first at disbursement with no interest), `VENCIDA` (a level instalment, the first one month after), `CAPITAL_UNIFORME` (half-up(P / n) of capital plus the period's interest), `PLAN_VARIABLE` (a given instalment) and `UNICO` (one payment at maturity). In every method any instalment but the last may be overridden, and the last is the balance plus its interest, so it absorbs what rounding left. Instalments fall monthly on the disbursement's day; a start on a month-end stays on month-ends. The capital of a plan sums to its principal. A plan may differ from V338's floating-point one by a cent. |
 | Source | V338:Q9 (user, 2026-12-19, exact over V338's floating point; register); ADR-0030 "Loan math"; ASOC338 L40828-40842, L40851 |
 | Status | Confirmed |
-| Enforced by | UC-ASO-030, UC-ASO-031 |
+| Enforced by | UC-ASO-030, UC-ASO-031, UC-ASO-040, UC-ASO-041, UC-ASO-043, UC-ASO-045, UC-ASO-057 |
 | Related / Conflicts | ADR-0005 (money is integer cents), BR-ASO-014 |
 | Last reviewed | 2026-12-19 |
 
@@ -138,8 +138,18 @@ The association's own business (ADR-0030, V338:Q1): members, payroll deduction i
 | Statement | Every instalment covers its interest (`ASO_INSTALMENT_BELOW_INTEREST`, with the instalment's number and its interest); no plan settles the loan before its term (`ASO_PLAN_SETTLES_EARLY`, with the instalment's number); the amount is at least one cent for each instalment (`ASO_AMOUNT_BELOW_TERM`); the disbursement year is plausible, 2000 to 2100 (`VALIDATION_FAILED`). Nothing is computed past a refusal. |
 | Source | ASOC338 L40836, L40838, L40845-40850; T-ASOC list S3 (the plausible years are the build's choice, as UC-ASO-023's) |
 | Status | Draft |
-| Enforced by | UC-ASO-030 |
+| Enforced by | UC-ASO-030, UC-ASO-040, UC-ASO-041 |
 | Related / Conflicts | BR-ASO-013 |
+| Last reviewed | 2026-12-19 |
+
+### BR-ASO-015: A loan request: its statuses, the quote and the reception
+| Field | Value |
+|---|---|
+| Statement | A loan request is one row with a status of the final design: `COTIZACION` (a quote), `EN_APROBACION`, `APROBADO`, `EN_LIBERACION`, `AUTORIZADO`, `VIGENTE`, `PAGADO`, `RECHAZADO` and `DESCARTADO` (a dropped quote). The path is `COTIZACION` to `EN_APROBACION` to `APROBADO` to `EN_LIBERACION` to `AUTORIZADO` to `VIGENTE` to `PAGADO`; `RECHAZADO` is reached from `COTIZACION` by an unfavourable analysis (no approval round) or from `EN_APROBACION` by the credit's rejection (and, in slice S4's later stages, from `EN_LIBERACION`). **Slice S4's first stage handles `COTIZACION`, `EN_APROBACION`, `APROBADO`, `RECHAZADO` and `DESCARTADO` only; the database refuses the rows of the other four** until their stage restates the guard. **The quote:** the member is `ACTIVO` (`ASO_MEMBER_NOT_ACTIVE`; BR-ASO-003); the policy is `TARIFARIO` or `VEHICULO` over a band with a rate, never `LIBRE` and never a band without one (`ASO_RATE_NOT_FORMALISABLE`; BR-ASO-012); the purpose is 1 to 200 characters; the plan is the one BR-ASO-013 computes. The quote stores the terms (product, amount, rate, band, policy, vehicle note, method, term, fee, overrides, disbursement and maturity dates, day base, purpose), never the plan; its terms change, or the quote is discarded, only while it is `COTIZACION`. It is numbered `SC-NNNNNN` (the folio): one more than the company's highest, no year, under one advisory lock per company (Open conflict #55 against BR-NUM-002). **The reception** of the signed request records the analysis and is the only way out of `COTIZACION` but a discard. Its request reference (1 to 40 characters) is unique among the company's loans (`ASO_REQUEST_REFERENCE_DUPLICATE`); the planned disbursement date is not before today (`ASO_DATE_PASSED`); a single-payment product's season still holds (`ASO_SEASON_INVALID`); the rate is still the table's at that date (`ASO_TERMS_CHANGED`, `RATE`); and the member is still `ACTIVO`. An unfavourable analysis (`DESFAVORABLE`) ends the request `RECHAZADO`, flagged in the log, with no round; a favourable one (`FAVORABLE`) moves it to `EN_APROBACION`, opens the credit's approval round (BR-ASO-017) and freezes a hash of the member's identity (`ASO_MEMBER_CHANGED` at the approval, BR-ASO-017). From `EN_APROBACION` the terms are immutable: a changed need is a new request. Whoever analyses is the caller; the analysis, the purpose and the reasons are free text that never enters the audit event nor the log (their detail carries codes, numbers, dates and amounts only). **Provisional**: who holds `association_loan.analyze` (`ASO_GERENCIA`) and the lengths of the free texts. |
+| Source | ASOC338 L42359-42410 (the stage), L42406 (terms fixed once received), L42129-42133, L42232 (the numbers), L41993-41996 (the rate at the date); T-ASOC list S4; the S2 review (nothing sensitive in the audit or the log) |
+| Status | Draft |
+| Enforced by | UC-ASO-040, UC-ASO-041, UC-ASO-042, UC-ASO-043, UC-ASO-044, UC-ASO-045, UC-ASO-046, UC-ASO-047, UC-ASO-048, UC-ASO-057, UC-ASO-058 |
+| Related / Conflicts | BR-ASO-003, BR-ASO-010, BR-ASO-011, BR-ASO-012, BR-ASO-013, BR-ASO-017, BR-NUM-002 (Confirmed; conflict #55: the folio has no year) |
 | Last reviewed | 2026-12-19 |
 
 ### BR-ASO-016: Who approves a credit
@@ -148,8 +158,28 @@ The association's own business (ADR-0030, V338:Q1): members, payroll deduction i
 | Statement | A credit up to the Gerencia's limit, inclusive, is approved by a holder of `association_credit.approve`; above it, by a holder of `association_credit.approve_unlimited` (the Junta). A limit of 0 sends every credit to the Junta. The route is computed at the decision from the limit then in force, so lowering the limit re-routes the open requests. Changing the limit takes an act reference and a holder of `association_policy.update`. (The credit's approval comes with slice S3; the limit and the matrix are slice S1's.) |
 | Source | ASOC338 L42059-42093, L42091 |
 | Status | Draft |
-| Enforced by | UC-ASO-013, UC-ASO-014 |
+| Enforced by | UC-ASO-013, UC-ASO-014, UC-ASO-045, UC-ASO-046, UC-ASO-055 |
 | Related / Conflicts | BR-ASO-033, BR-APR-002 |
+| Last reviewed | 2026-12-19 |
+
+### BR-ASO-017: Who decides a credit, and independence
+| Field | Value |
+|---|---|
+| Statement | The credit of a loan in `EN_APROBACION` is decided (approved or rejected) by the holder of the permission of its route, computed at the decision from the Gerencia's limit then in force (BR-ASO-016): up to the limit, inclusive, `GERENCIA`, a holder of `association_credit.approve`; above it (and always when the limit is 0), `JUNTA`, a holder of `association_credit.approve_unlimited`. **A holder of `association_credit.approve_unlimited` may decide any amount, below the limit too** (provisional, widening BR-ASO-016, which names the Gerencia for the credits up to the limit). A caller without the route's permission is refused `AUTH_FORBIDDEN` with `params.permission` of the route. **Three people:** the request's creator (noted on the round as its editor), its analyst (the round's submitter) and the decider are three different people; the approval engine bars the first two from approving and from rejecting (BR-APR-002; `APR_SEGREGATION_OF_DUTIES`, `params.role` `EDITOR` or `SUBMITTER`), the administrator included even when the profile holds every code. The creator may analyse their own request (the engine then holds two people); that is not barred. **At the approval** the planned disbursement date is confirmed: it equals the loan's (`ASO_TERMS_CHANGED`, `DATE`) and is not before today (`ASO_DATE_PASSED`); and the member's identity (a hash of their name and employer code) is unchanged since the reception (`ASO_MEMBER_CHANGED`). A rejection takes a reason of 1 to 500 characters. The list of the credits a caller may decide (UC-ASO-055) says per credit whether the engine bars the caller and whether the caller holds the route's permission. |
+| Source | ASOC338 L42276-42281 (the approver is neither the creator nor the analyst), L42375 (the member's identity), L42059-42093 (the route); T-ASOC list S4 and its "Taken provisionally" (the Junta may approve below the limit); V338:Q6 (permission codes, no passwords) |
+| Status | Draft |
+| Enforced by | UC-ASO-044, UC-ASO-045, UC-ASO-046, UC-ASO-055 |
+| Related / Conflicts | BR-ASO-015, BR-ASO-016 (its text is not edited; the Junta below the limit widens it, provisionally), BR-ASO-033, BR-APR-002 (Confirmed) |
+| Last reviewed | 2026-12-19 |
+
+### BR-ASO-018: The approved plan, the contract, the pagaré and their documents
+| Field | Value |
+|---|---|
+| Statement | The approval of the credit stores the plan (one row per instalment, computed by BR-ASO-013 from the stored terms exactly as the quote showed it, and never changed afterwards), the contract number `CT-NNNNNN` and the decision's person, time and route; the loan is `APROBADO`. The pagaré is issued once, after the approval or in its own transaction, with a place of issue and a place of payment (1 to 100 characters each, both or neither at the approval) and its number `PG-NNNNNN`; a second issue is refused (`ASO_PROMISSORY_ALREADY_ISSUED`). The contract and the pagaré numbers are one more than the company's highest of each series, no year, never reused, each under the company's one advisory lock taken after the loan's own lock (Open conflict #55). **The documents** (the request, the contract, the pagaré with its plan annex) are printed by the browser from the server's data (ADR-0024: no server PDF): the answer carries the approved terms, the parties by name as the books hold them, the plan, the numbers, the places, the date and a `termsHash`, the lowercase hexadecimal SHA-256 of the canonical approved terms, which the print view shows in its footer; the request is available from `EN_APROBACION`, the contract from `APROBADO`, the pagaré only once issued, and a document of any other status is refused (`ASO_LOAN_STATUS_INVALID`), so a printed document cannot differ from the approved terms. The contract's and the pagaré's wording are V338's texts, marked "Modelo de prueba · pendiente de revisión legal" until the client answers; the server sends codes and data, never the wording. **Provisional**: the print view instead of a server PDF, the lengths of the places and the terms hash's content. |
+| Source | ASOC338 L42377-42380, L42161-42189 (the documents), L42129-42133 (the numbers); T-ASOC list S4; ADR-0024 (no server PDF); the coordinator's ruling of 2026-12-19 |
+| Status | Draft |
+| Enforced by | UC-ASO-043, UC-ASO-045, UC-ASO-047, UC-ASO-048 |
+| Related / Conflicts | BR-ASO-013, BR-ASO-015, BR-ASO-017, BR-NUM-002 (Confirmed; conflict #55) |
 | Last reviewed | 2026-12-19 |
 
 ### BR-ASO-033: Seats are permission codes

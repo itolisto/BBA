@@ -11,6 +11,8 @@ internal class AssociationExportPart : ExportPart {
     override val tables =
         setOf(
             "association_account_default",
+            "association_loan",
+            "association_loan_instalment",
             "association_log",
             "association_member",
             "association_payroll_instruction",

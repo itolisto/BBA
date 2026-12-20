@@ -1,0 +1,83 @@
+### UC-ASO-043: Get a loan: terms, the plan, history
+
+**Goal:** Read one loan with everything the loan screen shows: its terms, its plan, its decision and its history.
+
+**Description:** The answer is `LoanResponse` (`id`, `folio`, `status`, `memberId`, `memberNumber`, `memberName`, `product`, `amount`, `rateBps`, `band`, `policy`, `vehicleNote`, `method`, `termMonths`, `fee`, `customInstalments`, `disbursedOn`, `maturityOn`, `dayBase`, `purpose`, `requestReference`, `analysisResult`, `analystId`, `approvedBy`, `approvedAt`, `approvalRoute`, `contractNumber`, `promissory` (`number`, `issuePlace`, `paymentPlace`, `issuedOn`; null while not issued), `creditRoundId`, `createdBy`, `createdAt`, `version`) plus `analysisText` (null before the reception), `route` (`GERENCIA` or `JUNTA`, computed from the limit in force now while the loan is `EN_APROBACION`, else null), `plan` (`source`, `instalments` as UC-ASO-030's rows and `totals`), `round` (the credit round: `id`, `status`, and its `steps` with `kind`, `actorId`, `at`; null before the reception) and `history` (the loan's rows of the association's log, newest first: `action`, `at`, `actorId`, `flagged` and `detail`, codes, numbers, dates and amounts only). **The plan is the stored one from `APROBADO` on** (`source` `STORED`: the rows written at the approval, never changed); before that, and in `RECHAZADO` and `DESCARTADO`, it is computed from the stored terms exactly as UC-ASO-030 would (`source` `COMPUTED`). `ETag` is the `version`. The member's identity hash, bank details and every other personal datum of the member stay out of the answer. Payments, the release's signatures and the disbursement join the answer with their stages (S5, S4 stage 2 and 3).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Any association user with `association_loan.read` |
+| Trigger | Opening a loan from "Solicitudes y cobros" |
+
+**Preconditions:** Permission `association_loan.read`.
+
+**Postconditions (Success):** Nothing is written.
+
+**Rules:** BR-ASO-013, BR-ASO-015, BR-ASO-018
+
+**Prototype:** V338's association layer (`ASOC338` L42359-42410, the loan's stages and its header; the list `docs/decisions/lists/v338/T-ASOC.md`, "S4: The credit workflow and the disbursement"): ported with the deliberate changes of the list's notes.
+
+**Counts:** none (one loan; its instalments are read whole).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Web sends `GET /api/v1/association/loans/{id}` |
+| 2 | System | System runs the checks of "Every authenticated request" |
+| 3 | System | System reads the loan with its member's number and name, its round and its log rows |
+| 4 | System | System reads the stored instalments, or computes the plan from the terms (BR-ASO-013) |
+| 5 | System | System answers `200` with the loan and its `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `association_loan.read` |
+
+**E2: Not an association** (at Step 2) `ASO_NOT_ENABLED` (BR-ASO-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` (the administrator is refused alike) |
+
+**E3: Loan not found** (at Step 3) `RESOURCE_NOT_FOUND` (BR-ASO-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404` (no such loan, or another company's) |
+
+#### Alternative Flows
+
+**A1: An approved loan** (at Step 4) (BR-ASO-018)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `APROBADO` and later: the plan is the stored one; its rows equal the computed plan the loan showed before its approval |
+
+**A2: A request in approval** (at Step 3) (BR-ASO-017)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `EN_APROBACION`: `route` is computed now from the limit, so it follows a lowered limit (BR-ASO-016) |
+
+
+#### API Endpoint
+
+`GET /api/v1/association/loans/{id}`: synchronous. Answers `200` with `ETag` (the version) and the loan. No `Idempotency-Key`, no `If-Match`, no list. The same answer serves the print and export views (UC-ASO-048, UC-ASO-057).
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-ASO-043-01 | A quote shows its computed plan | A `COTIZACION` loan | `GET` | `200` | `plan.source` `COMPUTED`; the instalments equal UC-ASO-030's answer for the same terms; `route` is null; `round` is null; `history` has the `association_loan.quote` row | api |
+| TC-ASO-043-02 | An approved loan shows its stored plan | A loan taken to `APROBADO` | `GET` | `200` | `plan.source` `STORED`; the instalments equal what the loan showed as `COMPUTED` before its approval; `approvalRoute`, `contractNumber`, `approvedBy` set; `round.status` `APPROVED` with its steps (`SUBMIT` by the analyst, `EDIT` by the creator, `APPROVE`) | api |
+| TC-ASO-043-03 | The route follows the limit while in approval | A loan `EN_APROBACION` of Q50,000.00; the limit Q100,000.00, then lowered to Q40,000.00 (UC-ASO-014) | `GET` before and after | `200` | `route` `GERENCIA`, then `JUNTA` | api |
+| TC-ASO-043-04 | The answer holds no personal datum beyond the member's number and name | A loan whose member has bank details and an identity hash | `GET` | `200` | No bank field, no identity hash, no work e-mail nor phone in the body | api |
+| TC-ASO-043-05 | Permission, gate and tenant | Another company's loan; a user without `association_loan.read`; a company without settings | `GET` as each | `404`; `403`; `409` | `RESOURCE_NOT_FOUND`; `AUTH_FORBIDDEN` with `params.permission` `association_loan.read`; `ASO_NOT_ENABLED` | api |
+
+---
