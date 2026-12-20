@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { headers } from './support/api';
-import { type LabourFileJson, branch0101, createEmployee, freshEmployeeCode, retire } from './support/payroll';
+import { type LabourFileJson, branch0101, createEmployee, filePair, freshEmployeeCode, retire } from './support/payroll';
 import { pick } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 
@@ -25,6 +25,7 @@ test('TC-PRL-008-04 A post assigned on screen', async ({ page, browser }) => {
         workCentre: 'CE1',
         activity: 'NO_AGRICOLA',
         branchId: await branch0101(page),
+        ...(await filePair(page)),
         monthlySalary: 400228
       }
     });
