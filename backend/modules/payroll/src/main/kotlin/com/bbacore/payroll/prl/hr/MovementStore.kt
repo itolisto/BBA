@@ -270,7 +270,12 @@ internal class MovementStore(
             .query { rs, _ -> rowOf(rs) }
             .list()
 
-    /** `PersonnelMovements.changedSince`: the numbers of the fortnight's `REGISTRADA` and `RETIRADA` movements last changed after [since]. */
+    /**
+     * `PersonnelMovements.changedSince`: the numbers of the fortnight's movements changed after [since], oldest number first. Two ways in,
+     * each movement counted once: a `REGISTRADA` or `RETIRADA` movement now in the fortnight whose last change is later; and a movement
+     * corrected after [since] OUT of it (moved to another fortnight, or another frequency), which the kept revision shows: its snapshot
+     * (written by the Alta's, the Baja's and the suspension's corrections alike) holds the `periodId` and `frequency` the correction left.
+     */
     fun changedSince(
         periodId: UUID,
         frequency: PayFrequency,
@@ -280,9 +285,13 @@ internal class MovementStore(
             .sql(
                 "SELECT m.number FROM payroll_personnel_movement m WHERE m.tenant_id = :tenant AND m.period_id = :period " +
                     "AND m.frequency = :frequency AND m.status IN ('REGISTRADA', 'RETIRADA') AND m.updated_at > :since " +
-                    "ORDER BY m.number, m.id",
+                    "UNION SELECT m.number FROM payroll_request_revision r JOIN payroll_personnel_movement m " +
+                    "ON m.tenant_id = r.tenant_id AND m.id = r.subject_id WHERE r.tenant_id = :tenant AND r.subject_kind = 'MOVEMENT' " +
+                    "AND r.snapshot ->> 'periodId' = :periodText AND r.snapshot ->> 'frequency' = :frequency AND r.recorded_at > :since " +
+                    "ORDER BY 1",
             ).param("tenant", TenantContext.require())
             .param("period", periodId)
+            .param("periodText", periodId.toString())
             .param("frequency", frequency.name)
             .param("since", since.toSqlTimestamp())
             .query(String::class.java)

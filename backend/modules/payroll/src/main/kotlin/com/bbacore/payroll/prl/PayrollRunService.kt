@@ -185,10 +185,10 @@ internal class PayrollRunService(
             .sql(
                 "INSERT INTO payroll_run (id, tenant_id, number, period_id, period_end, kind, aguinaldo_part, frequency, status, " +
                     "prepared_by, validated_by, validated_at, advance_run_id, gross, deductions, net, employer_cost, provisions, " +
-                    "employee_count, line_count, pending_keys, created_at, created_by, updated_at, updated_by, computed_at) VALUES (:id, :tenant, " +
-                    ":number, :period, :end, :kind, :part, :frequency, 'BORRADOR', :user, :validatedBy, :validatedAt, :advance, " +
-                    ":gross, :deductions, :net, :employer, :provisions, :employees, :lines, :pending, :now, :user, :now, :user, " +
-                    ":computedAt)",
+                    "employee_count, line_count, pending_keys, created_at, created_by, updated_at, updated_by, computed_at) " +
+                    "VALUES (:id, :tenant, :number, :period, :end, :kind, :part, :frequency, 'BORRADOR', :user, :validatedBy, " +
+                    ":validatedAt, :advance, :gross, :deductions, :net, :employer, :provisions, :employees, :lines, :pending, " +
+                    ":now, :user, :now, :user, :computedAt)",
             ).param("id", id)
             .param("tenant", TenantContext.require())
             .param("number", number)
@@ -1529,7 +1529,9 @@ internal class PayrollRunService(
      * (`PRL_RUN_MOVEMENTS_CHANGED`, UC-PRL-021 E7, UC-PRL-022 E11). A draft takes no effect and an authorised movement was settled by a
      * run's approval, so neither counts. The comparison is each movement's `updated_at` (every change of one goes through
      * `MovementStore.update`, which sets it from the clock) against `payroll_run.computed_at` (set by the preparation and every
-     * recomputation; the run's own `updated_at` moves with each review and approval step, so it cannot serve).
+     * recomputation; the run's own `updated_at` moves with each review and approval step, so it cannot serve). A movement corrected OUT
+     * of the fortnight after the computation (to another fortnight or frequency) no longer sits in it, so the kept revision it left
+     * (`payroll_request_revision`, whose snapshot holds the `periodId` and `frequency` the correction left) is read as well.
      */
     private fun requireMovementsUnchanged(run: Run) {
         if (run.kind != RunKind.ORDINARIA && run.kind != RunKind.ANTICIPO) return

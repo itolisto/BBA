@@ -4382,7 +4382,8 @@ class PayrollRunApiTest : AbstractApiTest() {
         owner(
             "INSERT INTO payroll_personnel_movement (id, tenant_id, number, kind, status, period_id, frequency, payroll_employee_id, " +
                 "effective_from, effective_to, reference, salary_adjustment, proof_key, proof_name, proof_mime, proof_size, " +
-                "recorded_by, created_by, updated_at) VALUES ('$id', '$tenant', '$number', 'SUSPENSION', 'REGISTRADA', '$period', '$frequency', " +
+                "recorded_by, created_by, updated_at) VALUES ('$id', '$tenant', '$number', 'SUSPENSION', 'REGISTRADA', '$period', " +
+                "'$frequency', " +
                 "'$file', '2026-11-18', '2026-11-19', 'Constancia 1', 0, 'k/$id', 'c.pdf', 'application/pdf', 10, " +
                 "'${UUID.randomUUID()}', '${UUID.randomUUID()}', '$updatedAt')",
         )
@@ -5014,6 +5015,64 @@ class PayrollRunApiTest : AbstractApiTest() {
         // A registered movement of the fortnight changed after the benefit run was computed (written by the owner: the window shuts the
         // API once the ordinary run is past its draft): the benefit run is not refused.
         c.suspend(file, "MOV-2026-900002", period = period, frequency = "MENSUAL", updatedAt = clock.instant().plusSeconds(60))
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-021-14 a Baja corrected out of the fortnight after the computation trips the check, a recomputation clears it`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.open("MES", "2026-11")
+        c.open("MES", "2026-12")
+        c.validate(period).andExpect(status().isOk)
+        val baja = c.recordBaja(file, "2026-11-12", "Carta 73").andExpect(status().isCreated).read<String>("$.id")
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(160_091, c.hr.get("$runs/$run").concepts("A-1")["SALARIO"])
+        // The Baja is corrected to a date of December: it no longer sits in the run's fortnight, which still holds the cut.
+        c.hr
+            .put(
+                "$movementsPath/$baja",
+                """{"terminationDate":"2026-12-10","reference":"Carta 73"}""",
+                "\"1\"",
+            ).andExpect(status().isOk)
+        assertEquals(
+            0,
+            c.query("SELECT count(*) FROM payroll_personnel_movement WHERE period_id = '$period'") { it.getInt(1) }.single(),
+            "the movement now sits in another period",
+        )
+        c
+            .act(run, "submit", c.hr)
+            .expectError(409, "PRL_RUN_MOVEMENTS_CHANGED")
+            .andExpect(jsonPath("$.params.movements.length()").value(1))
+            .andExpect(jsonPath("$.params.movements[0]").value(c.movementNumber(baja)))
+        // The recomputation pays the whole month and clears the condition.
+        val whole = c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        assertEquals(400_228, whole.concepts("A-1")["SALARIO"])
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-021-15 an Alta corrected to another frequency trips the check of the fortnight it left`() {
+        val c = Company()
+        val run = c.mixedRun(approve = false)
+        c.verifyBanks()
+        c.verifyOnSubmit = false // the hire is paid by cheque and has no bank details to verify
+        c.open("MES", "2026-11")
+        val body = c.hireBody()
+        val alta = c.recordHire(body).andExpect(status().isCreated).read<String>("$.id")
+        // Recorded after the preparation: the first refusal; the recomputation puts the hire in the run.
+        c.act(run, "submit", c.hr).expectError(409, "PRL_RUN_MOVEMENTS_CHANGED")
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        // The hire is corrected to the monthly frequency: it leaves the fortnightly run, which holds its line.
+        c.hr
+            .put("$movementsPath/$alta", body.dropLast(1) + ""","frequency":"MENSUAL"}""", "\"1\"")
+            .andExpect(status().isOk)
+        c
+            .act(run, "submit", c.hr)
+            .expectError(409, "PRL_RUN_MOVEMENTS_CHANGED")
+            .andExpect(jsonPath("$.params.movements.length()").value(1))
+            .andExpect(jsonPath("$.params.movements[0]").value(c.movementNumber(alta)))
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
         c.act(run, "submit", c.hr).andExpect(status().isOk)
     }
 

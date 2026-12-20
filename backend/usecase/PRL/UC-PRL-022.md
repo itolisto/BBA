@@ -90,7 +90,7 @@ The entry's errors of slice 20d (`PRL_SYSTEM_ACCOUNT_MISSING`, `PRL_ENTRY_TOO_LA
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | As UC-PRL-021 E7, for an `ORDINARIA` run or an `ANTICIPO`: a movement of the period and frequency recorded, corrected or withdrawn after the run's last computation (a movement recorded between the submission and the approval): `409`, `params.movements` (at most 10); nothing written, the run stays `VALIDADA`. The check runs before the approval's own authorisation, so the movements this approval authorises never trip it. The run is returned (UC-PRL-023), recomputed (UC-PRL-020) and submitted again. **Stopgap**, retired by HR-2's "Control de personal" gate |
+| 1 | System | As UC-PRL-021 E7 (a movement corrected out of the fortnight included), for an `ORDINARIA` run or an `ANTICIPO`: a movement of the period and frequency recorded, corrected or withdrawn after the run's last computation (a movement recorded between the submission and the approval): `409`, `params.movements` (at most 10); nothing written, the run stays `VALIDADA`. The check runs before the approval's own authorisation, so the movements this approval authorises never trip it. The run is returned (UC-PRL-023), recomputed (UC-PRL-020) and submitted again. **Stopgap**, retired by HR-2's "Control de personal" gate |
 
 #### API Endpoint
 

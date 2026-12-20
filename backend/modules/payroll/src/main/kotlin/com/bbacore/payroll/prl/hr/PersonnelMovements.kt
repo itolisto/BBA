@@ -51,7 +51,8 @@ internal interface PersonnelMovements {
 
     /**
      * The numbers of the fortnight's movements recorded, corrected or withdrawn after [since] (a run's last computation), oldest first:
-     * `REGISTRADA` or `RETIRADA` ones whose last change is later than [since]. A draft takes no effect and an authorised movement was
+     * `REGISTRADA` or `RETIRADA` ones whose last change is later than [since], and the ones corrected out of the fortnight (to another
+     * fortnight or frequency) after it, found by their kept revisions. A draft takes no effect and an authorised movement was
      * settled by a run's approval, so neither counts. Stopgap behind `PRL_RUN_MOVEMENTS_CHANGED`, retired by HR-2's "Control de personal".
      */
     fun changedSince(
