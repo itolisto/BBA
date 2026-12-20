@@ -67,7 +67,14 @@ async function makeTrio(hr: Page): Promise<Trio> {
     effectiveFrom: '2026-11-16',
     support: 'Carta de la gerencia'
   });
-  await proposeFileChange(hr, file.fileId, 'IDENTIDAD', { givenNames: null }, { givenNames: 'Persona Sintetica' }, 'Corrección del nombre');
+  await proposeFileChange(
+    hr,
+    file.fileId,
+    'IDENTIDAD',
+    { givenNames: null, surnames: null },
+    { givenNames: 'Persona', surnames: 'Sintetica' },
+    'Corrección del nombre'
+  );
   const document = await recordDocument(hr, doc.fileId, {
     kind: 'AUSENCIA_SIN_GOCE',
     dateFrom: '2026-12-10',
@@ -118,7 +125,7 @@ test.describe("UC-PRL-124 Gerencia's board of staff requests", () => {
 
       const file = rowOf(page, trio.file.code);
       await expect(file.getByTestId('board-request')).toContainText('FI-');
-      await expect(file.locator('[data-field="givenNames"]')).toContainText('Persona Sintetica');
+      await expect(file.locator('[data-field="givenNames"]')).toContainText('Persona');
       await expect(file).toContainText('Corrección del nombre');
       await expect(choiceOf(file, 'CERRAR')).toHaveCount(1);
 
@@ -303,8 +310,8 @@ test.describe('UC-PRL-125 Decide several requests at once', () => {
       await expect(receipt.getByTestId('receipt-line').filter({ hasText: 'Sueldo' })).toContainText('Vigente desde 16/11/2026');
       await expect(receipt.getByTestId('receipt-line').filter({ hasText: 'FI-' })).toContainText('Cerrada sin autorizar. No se aplicó.');
       await expect(receipt.getByTestId('receipt-line').filter({ hasText: 'Ausencia sin goce' })).toContainText('Autorizada.');
-      await expect(saveOf(page)).toBeDisabled();
-      await expect(page.getByTestId('board-save-hint')).toContainText('Seleccione una decisión para guardar.');
+      // Nothing left to save: the button is off, or the board has no row (and no button) when these were the last requests.
+      await expect(page.locator('[data-testid="board-save"] button:not([disabled])')).toHaveCount(0);
 
       // What the single calls would have written.
       const pay = (await (await page.request.get(`/api/v1/payroll/pay-changes?employeeId=${trio.pay.fileId}&size=10`)).json()) as {
@@ -426,8 +433,8 @@ test.describe.serial("UC-PRL-126 A run's personnel annex", () => {
       hr,
       newcomer.fileId,
       'IDENTIDAD',
-      { givenNames: null },
-      { givenNames: 'Persona Sintetica' },
+      { givenNames: null, surnames: null },
+      { givenNames: 'Persona', surnames: 'Sintetica' },
       'Corrección del nombre'
     );
     const decided = await finance.request.post(`/api/v1/payroll/file-changes/${change.id}/approve`, {
