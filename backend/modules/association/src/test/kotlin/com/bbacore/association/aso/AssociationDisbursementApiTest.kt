@@ -944,7 +944,9 @@ class AssociationDisbursementApiTest : AbstractApiTest() {
         val id = org.record(loan, method = "ACH", reference = "ACH-5401")
         org.exec(
             "ALTER TABLE association_loan DISABLE TRIGGER association_loan_guard_tg",
+            "ALTER TABLE association_loan DISABLE TRIGGER association_loan_standing_check_tg",
             "UPDATE association_loan SET payments_applied = 1 WHERE id = '${loan.id}'",
+            "ALTER TABLE association_loan ENABLE TRIGGER association_loan_standing_check_tg",
             "ALTER TABLE association_loan ENABLE TRIGGER association_loan_guard_tg",
         )
         org.void(id, org.accountant).code(409, "ASO_DISBURSEMENT_HAS_PAYMENTS")

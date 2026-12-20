@@ -2,7 +2,7 @@
 
 **Goal:** Undo a disbursement recorded by mistake, while no payment has been applied to the loan, so that the entry is reversed and the order waits again.
 
-**Description:** `POST /api/v1/association/disbursements/{id}/void` with `If-Match` (the disbursement's `ETag`) and the body `{reason}` (1 to 200 characters). The permission is `association_disbursement.void`, held in the demo association by `CONTADOR` and `ADMIN` (provisional; T-ASOC build log). **The voider is not the recorder**: `voided_by <> created_by`, the administrator included, even when the one profile holds both `.create` and `.void` (`JRN_VOID_BY_AUTHOR`, 422, `params.document` `ASSOCIATION_DISBURSEMENT`; BR-APR-007, user decision 2026-11-25; the check is `ledger.api.refuseVoidByAuthor` and the database refuses it too). The disbursement must be `REGISTRADO` (a voided one is `ANULADO` and answers `ASO_LOAN_STATUS_INVALID`, E5) and **the loan must still be `VIGENTE` with `payments_applied` 0**: once a payment is applied (S5) the disbursement stays (`ASO_DISBURSEMENT_HAS_PAYMENTS`, 409). `Postings.voidFor` reverses the EG (origin `REVERSAL`, type `RV`; BR-JRN-005, BR-JRN-014) and raises its own refusals: the entry sits in a closed bank reconciliation (`TRE_ENTRY_RECONCILED`, BR-TRE-013) or its period cannot take the reversal (`JRN_PERIOD_CLOSED` cannot occur across a closed month, which BR-JRN-019 dates today; `JRN_PERIOD_MISSING` when today's month does not exist, BR-JRN-004). **The reference:** a voided transfer's (`ACH`, `ELECTRONICO`) is released (`BankReferences.release`, BR-TRE-018), so its number can be used again; **a voided cheque keeps its number** (BR-PAY-016, c-82 c: a cheque number is never reused on its account, the precedent of UC-PRL-029 and UC-PRL-072). The loan goes back to `AUTORIZADO` with no balance, no interest due and no arrears, and its order waits in UC-ASO-052; a new disbursement may then be recorded (the number `DS-` of the voided one is never reused). Lock order: the loan `FOR NO KEY UPDATE`, the disbursement, `Postings.voidFor` (the entry and its period), `BankReferences.release`, then the loan's update. Audit `association_disbursement.void` (WARN) and a flagged `association_log` row, with codes, numbers and amounts, never the account number or the reason's text.
+**Description:** `POST /api/v1/association/disbursements/{id}/void` with `If-Match` (the disbursement's `ETag`) and the body `{reason}` (1 to 200 characters). The permission is `association_disbursement.void`, held in the demo association by `CONTADOR` and `ADMIN` (provisional; T-ASOC build log). **The voider is not the recorder**: `voided_by <> created_by`, the administrator included, even when the one profile holds both `.create` and `.void` (`JRN_VOID_BY_AUTHOR`, 422, `params.document` `ASSOCIATION_DISBURSEMENT`; BR-APR-007, user decision 2026-11-25; the check is `ledger.api.refuseVoidByAuthor` and the database refuses it too). The disbursement must be `REGISTRADO` (a voided one is `ANULADO` and answers `ASO_LOAN_STATUS_INVALID`, E5) and **the loan must still be `VIGENTE` with `payments_applied` 0 and its standing as the disbursement left it, and in no open lot** (S5, BR-ASO-022): once a payment is applied the disbursement stays (`ASO_DISBURSEMENT_HAS_PAYMENTS`, 409; the payments are voided first, UC-ASO-070), and an open lot holding the loan is `ASO_LOAN_IN_OPEN_LOT` (409). `Postings.voidFor` reverses the EG (origin `REVERSAL`, type `RV`; BR-JRN-005, BR-JRN-014) and raises its own refusals: the entry sits in a closed bank reconciliation (`TRE_ENTRY_RECONCILED`, BR-TRE-013) or its period cannot take the reversal (`JRN_PERIOD_CLOSED` cannot occur across a closed month, which BR-JRN-019 dates today; `JRN_PERIOD_MISSING` when today's month does not exist, BR-JRN-004). **The reference:** a voided transfer's (`ACH`, `ELECTRONICO`) is released (`BankReferences.release`, BR-TRE-018), so its number can be used again; **a voided cheque keeps its number** (BR-PAY-016, c-82 c: a cheque number is never reused on its account, the precedent of UC-PRL-029 and UC-PRL-072). The loan goes back to `AUTORIZADO` with no balance, no interest due and no arrears, and its order waits in UC-ASO-052; a new disbursement may then be recorded (the number `DS-` of the voided one is never reused). Lock order: the loan `FOR NO KEY UPDATE`, the disbursement, `Postings.voidFor` (the entry and its period), `BankReferences.release`, then the loan's update. Audit `association_disbursement.void` (WARN) and a flagged `association_log` row, with codes, numbers and amounts, never the account number or the reason's text.
 
 | Field | Value |
 |---|---|
@@ -13,15 +13,13 @@
 
 **Postconditions (Success):** The disbursement `ANULADO` (`voidReason`, `voidedAt`, `voidedBy`, version one higher); the EG reversed; a transfer's reference released (a cheque's kept); the loan `AUTORIZADO` (its version one higher); `association_disbursement.void` in the audit and the log.
 
-**Rules:** BR-ASO-021 (the other modules' rules it relies on are cited in its flows and in BR-ASO-021's Related)
+**Rules:** BR-ASO-021, BR-ASO-022 (the other modules' rules it relies on are cited in its flows and in BR-ASO-021's Related)
 
 **Prototype:** V338's association layer (no void: V338's disbursement cannot be undone): a deliberate addition of the list ("S4: The credit workflow and the disbursement") that the books need.
 
 **Counts:** none.
 
-**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementService.void`, `POST /api/v1/association/disbursements/{id}/void`, `AssociationDisbursementApiTest` (TC-ASO-054-01..09); web pending (stage 4).
-
-#### Main Success Scenario (Basic Flow)
+**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementService.void`, `POST /api/v1/association/disbursements/{id}/void`, `AssociationDisbursementApiTest` (TC-ASO-054-01..09); web pending (stage 4). **Revised in S5 stage 1 (2026-12-20):** the void also needs the loan's standing as the disbursement left it and no open lot holding the loan (E7, E10); the database refuses both already (`AssociationCollectionsDatabaseTest`, TC-ASO-070-11), the service's check and its api test cases follow in S5 stage 2. Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
@@ -75,7 +73,7 @@
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `409`: the loan has `payments_applied` above 0 (S5); the disbursement stays and the loan's payments are reversed first |
+| 1 | System | `409`: the loan has `payments_applied` above 0, or its standing is no longer the one the disbursement gave it (S5: a payment applied by UC-ASO-069 or UC-ASO-066 moves it); the disbursement stays and the loan's payments are voided first (UC-ASO-070) |
 
 **E8: The entry is in a closed reconciliation** (at Step 4) `TRE_ENTRY_RECONCILED` (BR-TRE-013)
 
@@ -88,6 +86,12 @@
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | The ledger refuses the reversal's date as it does every void: `409`, `params.year` and `params.month`; across a closed month the reversal is dated today and only today's month missing refuses it; nothing is written |
+
+**E10: An open lot holds the loan** (at Step 3) `ASO_LOAN_IN_OPEN_LOT` (BR-ASO-022)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.lotId` and `params.number` (S5 stage 1, specified 2026-12-20; the service's part follows in S5 stage 2): the loan is in a lot that is `EMITIDO` or `ENVIADO`, which holds its standing as it froze it; the database refuses the void alike (TC-ASO-070-11); cancel the lot first (UC-ASO-068); nothing is written |
 
 #### Alternative Flows
 
@@ -107,7 +111,7 @@
 
 `POST /api/v1/association/disbursements/{id}/void`: synchronous. `If-Match` required (the disbursement's version); no `Idempotency-Key` (a second call finds the disbursement `ANULADO`). Body `{ "reason": "text" }`. Answers `200` with `DisbursementResponse` (UC-ASO-053's) and the new `ETag`. It writes an `audit_event` (`association_disbursement.void`, WARN).
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `VERSION_REQUIRED` (428), `VERSION_CONFLICT` (412), `ASO_LOAN_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `ASO_DISBURSEMENT_HAS_PAYMENTS` (409), `TRE_ENTRY_RECONCILED` (409), `JRN_PERIOD_CLOSED` (409), `JRN_PERIOD_MISSING` (409).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `ASO_NOT_ENABLED` (409), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `VERSION_REQUIRED` (428), `VERSION_CONFLICT` (412), `ASO_LOAN_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `ASO_DISBURSEMENT_HAS_PAYMENTS` (409), `TRE_ENTRY_RECONCILED` (409), `JRN_PERIOD_CLOSED` (409), `JRN_PERIOD_MISSING` (409), `ASO_LOAN_IN_OPEN_LOT` (409, S5 stage 2).
 
 #### Test Cases
 
@@ -116,7 +120,7 @@
 | TC-ASO-054-01 | A transfer's void | A loan `VIGENTE` by an `ACH` recorded by T; an accountant C who is not T | `POST` void as C with `If-Match` | `200` | The disbursement `ANULADO` with reason, time and voider; the EG reversed (a `REVERSAL` entry, the original `VOIDED`); the reference released (claimable again); the loan `AUTORIZADO` with no balance, interest due or arrears; the order is in UC-ASO-052 again; audit WARN and a flagged log row with no account number | api |
 | TC-ASO-054-02 | A cheque keeps its number | A loan `VIGENTE` by a cheque | Void; then record a cheque with the same number on the same account | `200`; `409` | The cheque's claim stays; `TRE_REFERENCE_DUPLICATE` on the second use; a transfer reference of another voided disbursement is usable again | api |
 | TC-ASO-054-03 | The recorder cannot void | T holds `.create` and `.void` (an `ADMIN`) and recorded a disbursement; another administrator A | `POST` void as T; as A | `422`; `200` | `JRN_VOID_BY_AUTHOR` with `params.document` `ASSOCIATION_DISBURSEMENT`; nothing changed by the refusal; the database refuses the same void written by the recorder (TC-ASO-054-10, 054-11) | api |
-| TC-ASO-054-04 | A payment stops the void | A loan `VIGENTE` with a payment applied (a fixture while S5 is not built) | `POST` void | `409` | `ASO_DISBURSEMENT_HAS_PAYMENTS`; the disbursement, the entry and the loan unchanged: no reversal entry, a transfer's reference still claimed, no log row or audit event | api |
+| TC-ASO-054-04 | A payment stops the void | A loan `VIGENTE` with a payment applied (a fixture: the guard the payment's writer, UC-ASO-069, shares is the same) | `POST` void | `409` | `ASO_DISBURSEMENT_HAS_PAYMENTS`; the disbursement, the entry and the loan unchanged: no reversal entry, a transfer's reference still claimed, no log row or audit event | api |
 | TC-ASO-054-05 | Already voided, or not the loan's state | A voided disbursement; a loan not `VIGENTE` | `POST` void on each | `409` | `ASO_LOAN_STATUS_INVALID` with `params.status` and `params.action` `VOID_DISBURSEMENT`; nothing written | api |
 | TC-ASO-054-06 | A reconciled entry | The disbursement's bank line matched in a closed reconciliation | `POST` void | `409` | `TRE_ENTRY_RECONCILED`; nothing written | api |
 | TC-ASO-054-07 | Across a closed month | The EG's month closed; today's month open; another case with today's month missing | `POST` void | `200`; `409` | The reversal is dated today and the original keeps its date (BR-JRN-019); `JRN_PERIOD_MISSING` with `params.year` and `params.month` for the second | api |

@@ -94,6 +94,45 @@ INSERT INTO seed_asoc_permission (profile_code, permission) VALUES
   ('CONTADOR', 'association_disbursement.read'),
   ('CONTADOR', 'association_disbursement.void'),
   ('AUDITOR', 'association_disbursement.read');
+-- Slice S5 stage 1's nine (T-ASOC; BR-ASO-022..028), PROVISIONAL (the client and the accountant confirm the profiles):
+--   association_lot.read: every profile that reads the book (the six ASO_* profiles, TESORERIA, CONTADOR, AUDITOR, ADMIN);
+--   association_lot.create (issue, send, return, apply): ASO_OPERACIONES, ADMIN;  association_lot.cancel (request a cancellation): ASO_OPERACIONES, ADMIN;
+--   association_lot.approve (approve or reject it, another person): ASO_GERENCIA, ADMIN;
+--   association_payment.create: ASO_OPERACIONES, TESORERIA, ADMIN;  association_payment.void: CONTADOR, ADMIN (the voider is never the recorder);
+--   association_exception.create: ASO_OPERACIONES, ADMIN;  .approve (a loan up to the Gerencia's limit): ASO_GERENCIA, ADMIN;
+--   .approve_unlimited (any amount): ASO_JUNTA, ADMIN.
+-- The three seat profiles (ASO_PRESIDENCIA, ASO_VICEPRESIDENCIA, ASO_TESORERIA_JD) read lots and hold no creating or approving code. ADMIN holds all
+-- nine and is bound by segregation of duties like anyone (BR-APR-002, BR-APR-007). The queue of exceptions and the live plan need only
+-- association_loan.read (UC-ASO-073, UC-ASO-078). Demo users: operaciones3 requests, gerencia3 and junta3 decide, contador3 voids.
+INSERT INTO seed_asoc_permission (profile_code, permission) VALUES
+  ('ADMIN', 'association_lot.read'),
+  ('ADMIN', 'association_lot.create'),
+  ('ADMIN', 'association_lot.cancel'),
+  ('ADMIN', 'association_lot.approve'),
+  ('ADMIN', 'association_payment.create'),
+  ('ADMIN', 'association_payment.void'),
+  ('ADMIN', 'association_exception.create'),
+  ('ADMIN', 'association_exception.approve'),
+  ('ADMIN', 'association_exception.approve_unlimited'),
+  ('ASO_OPERACIONES', 'association_lot.read'),
+  ('ASO_OPERACIONES', 'association_lot.create'),
+  ('ASO_OPERACIONES', 'association_lot.cancel'),
+  ('ASO_OPERACIONES', 'association_payment.create'),
+  ('ASO_OPERACIONES', 'association_exception.create'),
+  ('ASO_GERENCIA', 'association_lot.read'),
+  ('ASO_GERENCIA', 'association_lot.approve'),
+  ('ASO_GERENCIA', 'association_exception.approve'),
+  ('ASO_JUNTA', 'association_lot.read'),
+  ('ASO_JUNTA', 'association_exception.approve'),
+  ('ASO_JUNTA', 'association_exception.approve_unlimited'),
+  ('ASO_PRESIDENCIA', 'association_lot.read'),
+  ('ASO_VICEPRESIDENCIA', 'association_lot.read'),
+  ('ASO_TESORERIA_JD', 'association_lot.read'),
+  ('TESORERIA', 'association_lot.read'),
+  ('TESORERIA', 'association_payment.create'),
+  ('CONTADOR', 'association_lot.read'),
+  ('CONTADOR', 'association_payment.void'),
+  ('AUDITOR', 'association_lot.read');
 
 DO $$
 DECLARE

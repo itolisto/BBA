@@ -11,6 +11,8 @@ Slice T-ASOC S4, stage 1 (designed 2026-12-19, UC-ASO-040..048, 055, 057 and 058
 Slice T-ASOC S4, stage 2 (designed 2026-12-19, UC-ASO-049, 050, 051 and 059, UC-ASO-043 and 055 revised): the release of an approved credit. The operator asks for a link and files the signed pagaré once (UC-ASO-059, UC-ASO-049): the service hashes the file (SHA-256, unique among the company's live loans), checks the signing date and the contract's signed reference, and submits the loan's `ASOC_RELEASE` approval round (ADR-0017 amendment 26), the loan going `EN_LIBERACION`; two seat holders (Presidencia, Vicepresidencia, Tesorería, BR-ASO-033) sign it, each as one seat and two different people, the stored hash rechecked before each signature (UC-ASO-050); the second signature authorises the loan (`AUTORIZADO`), numbers it `PR-NNNNNN` and its disbursement order `SD-NNNNNN` and freezes the member's payee fingerprint; a signer may reject instead (UC-ASO-051, provisional). "Autorizaciones de crédito" lists the releases to sign beside the credits (UC-ASO-055). Not here: the disbursement and its entry (S4 stage 3, UC-ASO-052..054, 056) and the payments (S5). **Provisional:** the signer's rejection, the 8 MB limit, the payee fingerprint's content (the bank code, the type and the number) and that the ask has its own id (059) because a use case has one endpoint. The migration is `V20261219060100__aso_release`.
 
 Slice T-ASOC S4, stage 3 (designed 2026-12-20, UC-ASO-052..054 and 056, UC-ASO-043 revised): the disbursement of an authorised loan, in Treasury. The treasurer sees the orders waiting, the loans `AUTORIZADO` (UC-ASO-052; the member's account number whole for a holder of `association_member.bank_read`, masked for the others) and prints an order from its data (UC-ASO-056: JSON, never a PDF, ADR-0024). Recording the disbursement (UC-ASO-053) re-checks the member (active, same identity, for a transfer verified bank details whose payee is the one frozen at the release, and BR-PAY-042's destination-bank check copied here), refuses a recorder who signed the release, claims the bank reference, numbers `DS-NNNNNN`, posts the EG (debit the receivable account, credit the bank account's ledger account) and moves the loan to `VIGENTE`. The void (UC-ASO-054) reverses the entry, frees a transfer's reference (a cheque keeps its number), returns the loan to `AUTORIZADO` and is refused once a payment is applied; its voider is never the recorder, the administrator included. Rule BR-ASO-021 (Draft); the database side is the migration `V20261219060200__aso_disbursement` (the table `association_disbursement`, its document-pattern pair, the loan's standing columns). The permissions are new: `association_disbursement.create`, `.read` and `.void`.
+Slice T-ASOC S5, stage 1 (specified 2026-12-20, UC-ASO-060..078, UC-ASO-043 and UC-ASO-054 revised; backend and web follow in the next stages): the association's collections. **HR's lot of discounts**: the month's due instalments are previewed (UC-ASO-060, exceptions applied, blockers shown), issued as one lot `RH-YYYYMM-NNN` with its frozen rows and its XLSX (UC-ASO-061, one live lot per month), listed and read (UC-ASO-062, UC-ASO-075), downloaded (UC-ASO-063) and recorded as sent to HR (UC-ASO-064); HR's return is asked as an upload (UC-ASO-074) and confirmed (UC-ASO-065: the server's own copy and its SHA-256, read cell by cell, the payroll entry's reference, date and total checked), and the last clean return is applied once (UC-ASO-066): one payment per loan, interest first, oldest instalment first, the unpaid carried as arrears with no penalty. A lot is cancelled by a request (UC-ASO-067) that another person approves or rejects (UC-ASO-068, UC-ASO-076; the `ASOC_LOT_CANCEL` round, ADR-0017 amendment 27). **Manual payments** (UC-ASO-069: an instalment, a recovery of arrears or an extra capital payment that keeps the instalment and shortens the plan, the original instalments never changed) are voided by another person than the recorder while they are the loan's last and unposted (UC-ASO-070); the loan's live plan is read in UC-ASO-078. **Exceptions to an instalment** are requested (UC-ASO-071), decided by the credit's route by another person (UC-ASO-072), revoked (UC-ASO-077) and queued (UC-ASO-073). A loan in an open lot or with an open exception takes payments from the lot only. Nothing posts in S5: the payments' and the lot's `entry_id` stay empty until S6. **Provisional, pending the accountant and the client:** which profiles record, apply, void, request and decide (the build log of `docs/decisions/lists/v338/T-ASOC.md`).
+
 
 ## Entities
 
@@ -26,6 +28,11 @@ Slice T-ASOC S4, stage 3 (designed 2026-12-20, UC-ASO-052..054 and 056, UC-ASO-0
 | Loan | `association_loan` | `association` | A loan request from its quote to its approval: the frozen terms, the analysis, the credit's round, the contract and the pagaré (BR-ASO-015, BR-ASO-017, BR-ASO-018; slice S4 stage 1), the signed pagaré's file and hash and the release (BR-ASO-019, BR-ASO-020; stage 2); its folio `SC-`, contract `CT-`, pagaré `PG-`, loan `PR-` and order `SD-` numbers are series of the company with no year (Open conflict #55) |
 | Loan instalment | `association_loan_instalment` | `association` | The approved plan, one row per instalment, written at the approval and never changed (BR-ASO-018) |
 | Release signature | `association_release_signature` | `association` | One row per signature of a loan's release, as one seat; append-only, two per release (BR-ASO-020; slice S4 stage 2) |
+| HR deduction lot | `association_lot` | `association` | The month's lot for HR (`RH-YYYYMM-NNN`): its frozen rows, `EMITIDO`, `ENVIADO`, `APLICADO` or `ANULADO`, the cancellation request, the applied return (BR-ASO-024, BR-ASO-026, BR-ASO-027) |
+| HR return | `association_lot_return` | `association` | Every upload of HR's return, kept whole with the server's copy of the file and its SHA-256; insert-only (BR-ASO-025) |
+| Loan payment | `association_loan_payment` | `association` | A payment applied to a loan (`CB-NNNNNN`): an instalment, a recovery, an extra capital payment or a lot's row; freezes the standing before and after and the split (BR-ASO-022, BR-ASO-023) |
+| Plan revision | `association_loan_plan_revision` | `association` | The instalments still to come after an extra capital payment, keyed to that payment; insert-only; the original instalments never change (BR-ASO-023) |
+| Instalment exception | `association_instalment_exception` | `association` | A request to collect less than the next instalment (`EX-NNNNNN`), decided by the credit's route (BR-ASO-028) |
 
 ## Actors
 
@@ -36,6 +43,10 @@ Slice T-ASOC S4, stage 3 (designed 2026-12-20, UC-ASO-052..054 and 056, UC-ASO-0
 - **Association manager, analysis** (`association_loan.analyze`, `ASO_GERENCIA`, provisional): receives the signed request and records the analysis, which submits the credit's round.
 - **Credit approver** (`association_credit.approve` up to the Gerencia's limit, `association_credit.approve_unlimited` for any amount: `ASO_GERENCIA`, `ASO_JUNTA`): approves or rejects a credit; never the person who created the request nor the analyst.
 - **Release signer** (`association_release.sign_presidency`, `.sign_vice_presidency`, `.sign_treasury`: Presidencia, Vicepresidencia and Tesorería de la Junta, `ASO_PRESIDENCIA`, `ASO_VICEPRESIDENCIA`, `ASO_TESORERIA_JD`, `ADMIN`): signs a loan's release as one seat, or rejects it; never the request's creator, an author of the quote, the analyst, the approver nor whoever filed the signed pagaré.
+- **Association operator, collections** (`association_lot.create`, `association_lot.cancel`, `association_exception.create`: `ASO_OPERACIONES`; `association_payment.create` also `TESORERIA`; provisional): issues, sends, returns and applies the HR lots, requests a lot's cancellation, records manual payments and requests exceptions.
+- **Lot approver** (`association_lot.approve`: `ASO_GERENCIA`; provisional): approves or rejects another person's request to cancel a lot.
+- **Exception approver** (`association_exception.approve` up to the Gerencia's limit, `association_exception.approve_unlimited` for any amount: `ASO_GERENCIA`, `ASO_JUNTA`; provisional): decides or revokes an exception, never the one they requested.
+- **Accountant, collections** (`association_payment.void`: `CONTADOR`; provisional): voids a manual payment someone else recorded.
 - **Any association user:** reads (`association_member.read`, and `association_loan.read` for the loans).
 
 ## Use Cases by Actor
@@ -121,6 +132,45 @@ Slice T-ASOC S4, stage 3 (designed 2026-12-20, UC-ASO-052..054 and 056, UC-ASO-0
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-ASO-054 | Void a disbursement: reverse its EG, the loan returns to `AUTORIZADO` | `POST /api/v1/association/disbursements/{id}/void` | `association_disbursement.void` | BR-ASO-021, BR-APR-007, BR-TRE-018 |
+
+### Collections: readers Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-ASO-060 | The month's due instalments for HR: a preview, exceptions applied, blockers shown | `GET /api/v1/association/deduction-lots/preview?month=` | `association_lot.read` | BR-ASO-024, BR-ASO-028 |
+| UC-ASO-062 | List the lots of discounts for HR | `GET /api/v1/association/deduction-lots` | `association_lot.read` | BR-ASO-024, BR-ASO-025, BR-ASO-026, BR-ASO-027 |
+| UC-ASO-075 | Get a lot: its frozen rows, returns, cancellation and events | `GET /api/v1/association/deduction-lots/{id}` | `association_lot.read` | BR-ASO-024, BR-ASO-025, BR-ASO-026, BR-ASO-027 |
+| UC-ASO-063 | Download the lot's XLSX | `GET /api/v1/association/deduction-lots/{id}/file` | `association_lot.read` | BR-ASO-024 |
+| UC-ASO-073 | The exceptions queue, pending first | `GET /api/v1/association/exceptions` | `association_loan.read` | BR-ASO-028 |
+| UC-ASO-078 | Get a loan's live plan: the instalments still to come and what is owed | `GET /api/v1/association/loans/{id}/remaining-plan` | `association_loan.read` | BR-ASO-022, BR-ASO-023 |
+
+### Collections: operator Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-ASO-061 | Issue the month's lot and its XLSX | `POST /api/v1/association/deduction-lots` | `association_lot.create` | BR-ASO-024 |
+| UC-ASO-064 | Record the sending of the lot to HR | `POST /api/v1/association/deduction-lots/{id}/send` | `association_lot.create` | BR-ASO-024 |
+| UC-ASO-074 | Ask to upload HR's return | `POST /api/v1/association/deduction-lots/{id}/returns/upload` | `association_lot.create` | BR-ASO-025 |
+| UC-ASO-065 | Confirm HR's return: copy, hash and validate it cell by cell | `POST /api/v1/association/deduction-lots/{id}/returns` | `association_lot.create` | BR-ASO-025 |
+| UC-ASO-066 | Apply the lot's last clean return, once: interest first, then the oldest instalment | `POST /api/v1/association/deduction-lots/{id}/apply` | `association_lot.create` | BR-ASO-023, BR-ASO-026 |
+| UC-ASO-067 | Request a lot's cancellation | `POST /api/v1/association/deduction-lots/{id}/cancel` | `association_lot.cancel` | BR-ASO-027 |
+| UC-ASO-069 | Record a manual payment: an instalment, a recovery of arrears or an extra capital payment | `POST /api/v1/association/loans/{id}/payments` | `association_payment.create` | BR-ASO-022, BR-ASO-023 |
+| UC-ASO-071 | Request an exception for the loan's next instalment | `POST /api/v1/association/loans/{id}/exceptions` | `association_exception.create` | BR-ASO-028 |
+
+### Collections: approvers Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-ASO-068 | Approve a lot's cancellation (another person) | `POST /api/v1/association/deduction-lots/{id}/cancel/approve` | `association_lot.approve` | BR-ASO-027, BR-APR-002, BR-APR-007 |
+| UC-ASO-076 | Reject a lot's cancellation (another person) | `POST /api/v1/association/deduction-lots/{id}/cancel/reject` | `association_lot.approve` | BR-ASO-027, BR-APR-002 |
+| UC-ASO-072 | Decide an exception: authorise or reject it, by the credit's route | `POST /api/v1/association/exceptions/{id}/decide` | `association_exception.approve`, `association_exception.approve_unlimited` | BR-ASO-028, BR-ASO-016, BR-APR-002, BR-APR-007 |
+| UC-ASO-077 | Revoke an authorised exception (another person than its requester) | `POST /api/v1/association/exceptions/{id}/revoke` | `association_exception.approve`, `association_exception.approve_unlimited` | BR-ASO-028, BR-ASO-016, BR-APR-002, BR-APR-007 |
+
+### Collections: accountant Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-ASO-070 | Void a manual payment (another person than its recorder) | `POST /api/v1/association/payments/{id}/void` | `association_payment.void` | BR-ASO-022, BR-ASO-023, BR-APR-007 |
 
 ### The Board Use Cases
 
@@ -220,6 +270,25 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 - [UC-ASO-058: Discard a quote](ASO/UC-ASO-058.md)
 
 - [UC-ASO-059: Ask to upload the signed pagaré](ASO/UC-ASO-059.md)
+- [UC-ASO-060: Preview the month's lot for HR: the due instalments, exceptions applied, blockers shown](ASO/UC-ASO-060.md)
+- [UC-ASO-061: Issue the month's lot and its XLSX](ASO/UC-ASO-061.md)
+- [UC-ASO-062: List the lots of discounts for HR](ASO/UC-ASO-062.md)
+- [UC-ASO-063: Download the lot's XLSX](ASO/UC-ASO-063.md)
+- [UC-ASO-064: Record the sending of the lot to HR](ASO/UC-ASO-064.md)
+- [UC-ASO-065: Confirm HR's return: copy, hash and validate it cell by cell](ASO/UC-ASO-065.md)
+- [UC-ASO-066: Apply the lot's last clean return, once: interest first, then the oldest instalment](ASO/UC-ASO-066.md)
+- [UC-ASO-067: Request a lot's cancellation](ASO/UC-ASO-067.md)
+- [UC-ASO-068: Approve a lot's cancellation (another person)](ASO/UC-ASO-068.md)
+- [UC-ASO-069: Record a manual payment: an instalment, a recovery of arrears or an extra capital payment](ASO/UC-ASO-069.md)
+- [UC-ASO-070: Void a manual payment (another person than its recorder)](ASO/UC-ASO-070.md)
+- [UC-ASO-071: Request an exception for the loan's next instalment](ASO/UC-ASO-071.md)
+- [UC-ASO-072: Decide an exception: authorise or reject it, by the credit's route](ASO/UC-ASO-072.md)
+- [UC-ASO-073: The exceptions queue, pending first](ASO/UC-ASO-073.md)
+- [UC-ASO-074: Ask to upload HR's return](ASO/UC-ASO-074.md)
+- [UC-ASO-075: Get a lot: its frozen rows, returns, cancellation and events](ASO/UC-ASO-075.md)
+- [UC-ASO-076: Reject a lot's cancellation (another person)](ASO/UC-ASO-076.md)
+- [UC-ASO-077: Revoke an authorised exception (another person than its requester)](ASO/UC-ASO-077.md)
+- [UC-ASO-078: Get a loan's live plan: the instalments still to come and what is owed](ASO/UC-ASO-078.md)
 
 ## Implementation Status
 
@@ -269,6 +338,27 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-ASO-057 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-058 | Backend implemented (S4 stage 1); web pending (stage 4) |
 | UC-ASO-059 | Backend implemented (S4 stage 2); web pending (stage 4) |
+| UC-ASO-060 | Specified (S5 stage 1); backend pending |
+| UC-ASO-061 | Specified (S5 stage 1); backend pending |
+| UC-ASO-062 | Specified (S5 stage 1); backend pending |
+| UC-ASO-063 | Specified (S5 stage 1); backend pending |
+| UC-ASO-064 | Specified (S5 stage 1); backend pending |
+| UC-ASO-065 | Specified (S5 stage 1); backend pending |
+| UC-ASO-066 | Specified (S5 stage 1); backend pending |
+| UC-ASO-067 | Specified (S5 stage 1); backend pending |
+| UC-ASO-068 | Specified (S5 stage 1); backend pending |
+| UC-ASO-069 | Specified (S5 stage 1); backend pending |
+| UC-ASO-070 | Specified (S5 stage 1); backend pending |
+| UC-ASO-071 | Specified (S5 stage 1); backend pending |
+| UC-ASO-072 | Specified (S5 stage 1); backend pending |
+| UC-ASO-073 | Specified (S5 stage 1); backend pending |
+| UC-ASO-074 | Specified (S5 stage 1); backend pending |
+| UC-ASO-075 | Specified (S5 stage 1); backend pending |
+| UC-ASO-076 | Specified (S5 stage 1); backend pending |
+| UC-ASO-077 | Specified (S5 stage 1); backend pending |
+| UC-ASO-078 | Specified (S5 stage 1); backend pending |
+
+Specified 2026-12-20 (slice T-ASOC S5, stage 1): UC-ASO-060..078, the migration `aso_collections` with its database test (`AssociationCollectionsDatabaseTest`), BR-ASO-022..028, ADR-0017 amendment 27, the permissions and error codes, and the demo association's seeds. UC-ASO-043 and UC-ASO-054 are revised (the loan's payments, standing and exceptions; the disbursement's void). The Kotlin code (enums, services, controllers, the `LoanNumbers` series `RH-`, `CB-` and `EX-`, `Amortisation.remaining`, `AssociationExportPart`'s claims for the five new tables, the approval plan `AssociationLotCancelApprovalPlans`) and the web follow in the next stages; nothing of them is built.
 
 Designed 2026-12-19 (slice T-ASOC S4, stage 1; the migration `aso_loans`, ADR-0017 amendment 25 and the code follow): the use cases above. Nothing is built yet.
 
@@ -278,9 +368,9 @@ Built 2026-12-19: backend module `association` (package `com.bbacore.association
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-ASO-001..014, UC-ASO-020..026, UC-ASO-030..032, UC-ASO-040..051, UC-ASO-055, UC-ASO-057, UC-ASO-058 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-ASO-001..014, UC-ASO-020..026, UC-ASO-030..032, UC-ASO-040..048, UC-ASO-055, UC-ASO-057, UC-ASO-058 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-ASO-002, UC-ASO-005..009, UC-ASO-012, UC-ASO-014, UC-ASO-020, UC-ASO-021, UC-ASO-023, UC-ASO-025, UC-ASO-030, UC-ASO-031, UC-ASO-040, UC-ASO-041, UC-ASO-044..047, UC-ASO-049..051, UC-ASO-058, UC-ASO-059 |
+| `AUTH_FORBIDDEN` | 403 | UC-ASO-001..014, UC-ASO-020..026, UC-ASO-030..032, UC-ASO-040..051, UC-ASO-055, UC-ASO-057, UC-ASO-058, UC-ASO-060..078 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-ASO-001..014, UC-ASO-020..026, UC-ASO-030..032, UC-ASO-040..048, UC-ASO-055, UC-ASO-057, UC-ASO-058, UC-ASO-060..078 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-ASO-002, UC-ASO-005..009, UC-ASO-012, UC-ASO-014, UC-ASO-020, UC-ASO-021, UC-ASO-023, UC-ASO-025, UC-ASO-030, UC-ASO-031, UC-ASO-040, UC-ASO-041, UC-ASO-044..047, UC-ASO-049..051, UC-ASO-058, UC-ASO-059, UC-ASO-061, UC-ASO-064, UC-ASO-065, UC-ASO-066, UC-ASO-067, UC-ASO-068, UC-ASO-069, UC-ASO-070, UC-ASO-071, UC-ASO-072, UC-ASO-074, UC-ASO-076, UC-ASO-077 |
 | `ASO_BANK_ALREADY_VERIFIED` | 409 | UC-ASO-008 |
 | `ASO_BANK_MISSING` | 422 | UC-ASO-008 |
 | `ASO_BANK_VERIFIER_NOT_INDEPENDENT` | 422 | UC-ASO-008 |
@@ -290,7 +380,7 @@ Built 2026-12-19: backend module `association` (package `com.bbacore.association
 | `ASO_INSTRUCTION_MONTH_BACKWARDS` | 422 | UC-ASO-009 |
 | `ASO_MEMBER_DATES_INVALID` | 422 | UC-ASO-005, UC-ASO-006, UC-ASO-009, UC-ASO-020, UC-ASO-021 |
 | `ASO_MEMBER_NOT_ACTIVE` | 422 | UC-ASO-008, UC-ASO-009, UC-ASO-020, UC-ASO-021, UC-ASO-040, UC-ASO-041, UC-ASO-044, UC-ASO-050, UC-ASO-053 |
-| `ASO_NOT_ENABLED` | 409 | UC-ASO-002, UC-ASO-003, UC-ASO-004, UC-ASO-005, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-009, UC-ASO-010, UC-ASO-011, UC-ASO-012, UC-ASO-013, UC-ASO-014, UC-ASO-020..026, UC-ASO-030..032, UC-ASO-040..048, UC-ASO-055, UC-ASO-057, UC-ASO-058 |
+| `ASO_NOT_ENABLED` | 409 | UC-ASO-002, UC-ASO-003, UC-ASO-004, UC-ASO-005, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-009, UC-ASO-010, UC-ASO-011, UC-ASO-012, UC-ASO-013, UC-ASO-014, UC-ASO-020..026, UC-ASO-030..032, UC-ASO-040..048, UC-ASO-055, UC-ASO-057, UC-ASO-058, UC-ASO-060..078 |
 | `ASO_PAYROLL_SAVING_DUPLICATE` | 409 | UC-ASO-020 |
 | `ASO_RATE_AGREEMENT_DUPLICATE` | 409 | UC-ASO-012 |
 | `ASO_RATE_LATER_AGREEMENT` | 409 | UC-ASO-012 |
@@ -306,9 +396,9 @@ Built 2026-12-19: backend module `association` (package `com.bbacore.association
 | `ASO_SAVING_BELOW_ZERO` | 422 | UC-ASO-021, UC-ASO-025 |
 | `ASO_SAVING_DIFFERENCE_REASON` | 422 | UC-ASO-020 |
 | `ASO_SAVING_POSTED` | 409 | UC-ASO-025 |
-| `JRN_VOID_BY_AUTHOR` | 422 | UC-ASO-025, UC-ASO-054 |
+| `JRN_VOID_BY_AUTHOR` | 422 | UC-ASO-025, UC-ASO-054, UC-ASO-070 |
 | `ASO_DATE_PASSED` | 422 | UC-ASO-044, UC-ASO-045 |
-| `ASO_LOAN_STATUS_INVALID` | 409 | UC-ASO-041, UC-ASO-044..051, UC-ASO-053, UC-ASO-054, UC-ASO-056, UC-ASO-058, UC-ASO-059 |
+| `ASO_LOAN_STATUS_INVALID` | 409 | UC-ASO-041, UC-ASO-044..051, UC-ASO-053, UC-ASO-054, UC-ASO-056, UC-ASO-058, UC-ASO-059, UC-ASO-069, UC-ASO-071, UC-ASO-072, UC-ASO-078 |
 | `ASO_MEMBER_CHANGED` | 409 | UC-ASO-045, UC-ASO-053 |
 | `ASO_PROMISSORY_ALREADY_ISSUED` | 409 | UC-ASO-047 |
 | `ASO_PROMISSORY_ALREADY_FILED` | 409 | UC-ASO-049, UC-ASO-059 |
@@ -318,11 +408,11 @@ Built 2026-12-19: backend module `association` (package `com.bbacore.association
 | `ASO_CONTRACT_REFERENCE_DUPLICATE` | 409 | UC-ASO-049 |
 | `ASO_SEAT_AMBIGUOUS` | 422 | UC-ASO-050 |
 | `ASO_SEAT_ALREADY_SIGNED` | 409 | UC-ASO-050 |
-| `FILE_UPLOAD_NOT_FOUND` | 422 | UC-ASO-049 |
-| `FILE_NOT_UPLOADED` | 422 | UC-ASO-049 |
-| `FILE_TYPE_NOT_ALLOWED` | 422 | UC-ASO-049, UC-ASO-059 |
-| `FILE_TOO_LARGE` | 422 | UC-ASO-049, UC-ASO-059 |
-| `SERVICE_UNAVAILABLE` | 503 | UC-ASO-049, UC-ASO-050 |
+| `FILE_UPLOAD_NOT_FOUND` | 422 | UC-ASO-049, UC-ASO-065 |
+| `FILE_NOT_UPLOADED` | 422 | UC-ASO-049, UC-ASO-065 |
+| `FILE_TYPE_NOT_ALLOWED` | 422 | UC-ASO-049, UC-ASO-059, UC-ASO-065, UC-ASO-074 |
+| `FILE_TOO_LARGE` | 422 | UC-ASO-049, UC-ASO-059, UC-ASO-065, UC-ASO-074 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-ASO-049, UC-ASO-050, UC-ASO-061, UC-ASO-063, UC-ASO-065 |
 | `ASO_DISBURSEMENT_MISMATCH` | 422 | UC-ASO-053 |
 | `ASO_DISBURSER_NOT_INDEPENDENT` | 422 | UC-ASO-053 |
 | `ASO_BANK_MISSING` | 422 | UC-ASO-008, UC-ASO-053 |
@@ -337,15 +427,35 @@ Built 2026-12-19: backend module `association` (package `com.bbacore.association
 | `JRN_PERIOD_FUTURE` | 409 | UC-ASO-053 |
 | `ASO_REQUEST_REFERENCE_DUPLICATE` | 409 | UC-ASO-044 |
 | `ASO_TERMS_CHANGED` | 409 | UC-ASO-044, UC-ASO-045 |
-| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-ASO-044, UC-ASO-045, UC-ASO-046, UC-ASO-050, UC-ASO-051 |
-| `QUERY_PARAM_INVALID` | 400 | UC-ASO-003, UC-ASO-011, UC-ASO-022, UC-ASO-024, UC-ASO-026, UC-ASO-031, UC-ASO-042, UC-ASO-052, UC-ASO-055, UC-ASO-057 |
-| `PAGE_SIZE_INVALID` | 400 | UC-ASO-026, UC-ASO-042, UC-ASO-052, UC-ASO-055 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-ASO-002, UC-ASO-004, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-009, UC-ASO-010, UC-ASO-020..023, UC-ASO-025, UC-ASO-040, UC-ASO-041, UC-ASO-043..051, UC-ASO-057, UC-ASO-058, UC-ASO-059 |
-| `SORT_FIELD_INVALID` | 400 | UC-ASO-003, UC-ASO-026, UC-ASO-042, UC-ASO-052, UC-ASO-055 |
-| `VALIDATION_FAILED` | 400 | UC-ASO-002, UC-ASO-005, UC-ASO-006, UC-ASO-007, UC-ASO-009, UC-ASO-012, UC-ASO-014, UC-ASO-020, UC-ASO-021, UC-ASO-023, UC-ASO-025, UC-ASO-030, UC-ASO-031, UC-ASO-040, UC-ASO-041, UC-ASO-044..051, UC-ASO-059 |
-| `VERSION_CONFLICT` | 412 | UC-ASO-002, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-014, UC-ASO-025, UC-ASO-041, UC-ASO-044..047, UC-ASO-049..051, UC-ASO-058 |
-| `VERSION_REQUIRED` | 428 | UC-ASO-002, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-014, UC-ASO-025, UC-ASO-041, UC-ASO-044..047, UC-ASO-049..051, UC-ASO-058 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-ASO-020, UC-ASO-021, UC-ASO-040, UC-ASO-053 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-ASO-044, UC-ASO-045, UC-ASO-046, UC-ASO-050, UC-ASO-051, UC-ASO-068, UC-ASO-076 |
+| `QUERY_PARAM_INVALID` | 400 | UC-ASO-003, UC-ASO-011, UC-ASO-022, UC-ASO-024, UC-ASO-026, UC-ASO-031, UC-ASO-042, UC-ASO-052, UC-ASO-055, UC-ASO-057, UC-ASO-060, UC-ASO-062, UC-ASO-073 |
+| `PAGE_SIZE_INVALID` | 400 | UC-ASO-026, UC-ASO-042, UC-ASO-052, UC-ASO-055, UC-ASO-062, UC-ASO-073 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-ASO-002, UC-ASO-004, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-009, UC-ASO-010, UC-ASO-020..023, UC-ASO-025, UC-ASO-040, UC-ASO-041, UC-ASO-043..051, UC-ASO-057, UC-ASO-058, UC-ASO-059, UC-ASO-063, UC-ASO-064, UC-ASO-065, UC-ASO-066, UC-ASO-067, UC-ASO-068, UC-ASO-069, UC-ASO-070, UC-ASO-071, UC-ASO-072, UC-ASO-074, UC-ASO-075, UC-ASO-076, UC-ASO-077, UC-ASO-078 |
+| `SORT_FIELD_INVALID` | 400 | UC-ASO-003, UC-ASO-026, UC-ASO-042, UC-ASO-052, UC-ASO-055, UC-ASO-062, UC-ASO-073 |
+| `VALIDATION_FAILED` | 400 | UC-ASO-002, UC-ASO-005, UC-ASO-006, UC-ASO-007, UC-ASO-009, UC-ASO-012, UC-ASO-014, UC-ASO-020, UC-ASO-021, UC-ASO-023, UC-ASO-025, UC-ASO-030, UC-ASO-031, UC-ASO-040, UC-ASO-041, UC-ASO-044..051, UC-ASO-059, UC-ASO-060, UC-ASO-061, UC-ASO-064, UC-ASO-065, UC-ASO-066, UC-ASO-067, UC-ASO-068, UC-ASO-069, UC-ASO-070, UC-ASO-071, UC-ASO-072, UC-ASO-074, UC-ASO-076, UC-ASO-077 |
+| `VERSION_CONFLICT` | 412 | UC-ASO-002, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-014, UC-ASO-025, UC-ASO-041, UC-ASO-044..047, UC-ASO-049..051, UC-ASO-058, UC-ASO-064, UC-ASO-066, UC-ASO-067, UC-ASO-068, UC-ASO-070, UC-ASO-072, UC-ASO-076, UC-ASO-077 |
+| `VERSION_REQUIRED` | 428 | UC-ASO-002, UC-ASO-006, UC-ASO-007, UC-ASO-008, UC-ASO-014, UC-ASO-025, UC-ASO-041, UC-ASO-044..047, UC-ASO-049..051, UC-ASO-058, UC-ASO-064, UC-ASO-066, UC-ASO-067, UC-ASO-068, UC-ASO-070, UC-ASO-072, UC-ASO-076, UC-ASO-077 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-ASO-020, UC-ASO-021, UC-ASO-040, UC-ASO-053, UC-ASO-061, UC-ASO-065, UC-ASO-066, UC-ASO-069, UC-ASO-071 |
+| `ASO_LOT_OPEN_FOR_MONTH` | 409 | UC-ASO-061 |
+| `ASO_LOT_PENDING_EXCEPTIONS` | 409 | UC-ASO-061 |
+| `ASO_LOT_LOANS_CHANGED` | 409 | UC-ASO-061, UC-ASO-066 |
+| `ASO_LOT_NOT_SENT` | 409 | UC-ASO-065, UC-ASO-066, UC-ASO-074 |
+| `ASO_LOT_RETURN_INVALID` | 422 | UC-ASO-065, UC-ASO-066 |
+| `ASO_LOT_TOTAL_MISMATCH` | 422 | UC-ASO-065, UC-ASO-066 |
+| `ASO_LOT_FILE_ALREADY_APPLIED` | 409 | UC-ASO-065, UC-ASO-066 |
+| `ASO_LOT_STATUS_INVALID` | 409 | UC-ASO-064, UC-ASO-065, UC-ASO-066, UC-ASO-067, UC-ASO-068, UC-ASO-074, UC-ASO-076 |
+| `ASO_LOAN_IN_OPEN_LOT` | 409 | UC-ASO-054, UC-ASO-069, UC-ASO-070, UC-ASO-071, UC-ASO-072, UC-ASO-077 |
+| `ASO_PAYMENT_OVER_PLANNED` | 422 | UC-ASO-069 |
+| `ASO_PAYMENT_DATE_BACKWARDS` | 422 | UC-ASO-065, UC-ASO-066, UC-ASO-069 |
+| `ASO_PAYMENT_DIFFERENCE_REASON` | 422 | UC-ASO-069 |
+| `ASO_INTEREST_DUE_FIRST` | 422 | UC-ASO-069 |
+| `ASO_PAYMENT_KIND_INVALID` | 422 | UC-ASO-069 |
+| `ASO_PAYMENT_VOID_REFUSED` | 409 | UC-ASO-070 |
+| `ASO_PAYMENT_REFERENCE_DUPLICATE` | 409 | UC-ASO-065, UC-ASO-066, UC-ASO-069 |
+| `ASO_EXCEPTION_OPEN` | 409 | UC-ASO-069, UC-ASO-071 |
+| `ASO_EXCEPTION_REFERENCE_DUPLICATE` | 409 | UC-ASO-071 |
+| `ASO_EXCEPTION_STATUS_INVALID` | 409 | UC-ASO-072, UC-ASO-077 |
+| `ASO_EXCEPTION_DECIDER_NOT_INDEPENDENT` | 422 | UC-ASO-072, UC-ASO-077 |
 
 ## Permissions Summary
 
@@ -358,7 +468,7 @@ Built 2026-12-19: backend module `association` (package `com.bbacore.association
 | `association_member.bank_read` | UC-ASO-004 (the whole number), UC-ASO-052, UC-ASO-056 (the number whole instead of masked) | `ASO_OPERACIONES`, `ASO_GERENCIA`, `TESORERIA`, `ADMIN` |
 | `association_saving.create` | UC-ASO-020, 021, 024 | `ASO_OPERACIONES`, `ADMIN` |
 | `association_saving.void` | UC-ASO-025 | `ASO_GERENCIA`, `ADMIN` (not `ASO_OPERACIONES`: recording and voiding are two people) |
-| `association_loan.read` | UC-ASO-042, 043, 048, 057 | every association profile, `TESORERIA`, `CONTADOR`, `AUDITOR`, `ADMIN` |
+| `association_loan.read` | UC-ASO-042, 043, 048, 057, 073, 078 | every association profile, `TESORERIA`, `CONTADOR`, `AUDITOR`, `ADMIN` |
 | `association_loan.create` | UC-ASO-040, 041, 047, 049, 058, 059 | `ASO_OPERACIONES`, `ADMIN` |
 | `association_loan.analyze` | UC-ASO-044 | `ASO_GERENCIA`, `ADMIN` (provisional) |
 | `association_credit.approve` | UC-ASO-045, 046, 055 (the route up to the limit; any one of the five deciding codes opens UC-ASO-055) | `ASO_GERENCIA`, `ASO_JUNTA`, `ADMIN` |
@@ -371,5 +481,14 @@ Built 2026-12-19: backend module `association` (package `com.bbacore.association
 | `association_disbursement.read` | UC-ASO-052, 056 | `TESORERIA`, `CONTADOR`, `AUDITOR`, `ADMIN` |
 | `association_disbursement.create` | UC-ASO-053 | `TESORERIA`, `ADMIN` (never a seat profile: the recorder signed neither side of the release) |
 | `association_disbursement.void` | UC-ASO-054 | `CONTADOR`, `ADMIN` (provisional; the voider is never the recorder) |
+| `association_lot.read` | UC-ASO-060, 062, 063, 075 | every association profile, `TESORERIA`, `CONTADOR`, `AUDITOR`, `ADMIN` |
+| `association_lot.create` | UC-ASO-061, 064, 065, 066, 074 | `ASO_OPERACIONES`, `ADMIN` (provisional; never a seat profile) |
+| `association_lot.cancel` | UC-ASO-067 | `ASO_OPERACIONES`, `ADMIN` (provisional) |
+| `association_lot.approve` | UC-ASO-068, 076 | `ASO_GERENCIA`, `ADMIN` (provisional; never the requester) |
+| `association_payment.create` | UC-ASO-069 | `ASO_OPERACIONES`, `TESORERIA`, `ADMIN` (provisional) |
+| `association_payment.void` | UC-ASO-070 | `CONTADOR`, `ADMIN` (provisional; the voider is never the recorder) |
+| `association_exception.create` | UC-ASO-071 | `ASO_OPERACIONES`, `ADMIN` (provisional) |
+| `association_exception.approve` | UC-ASO-072, 077 (a loan up to the Gerencia's limit) | `ASO_GERENCIA`, `ADMIN` (provisional; never the requester) |
+| `association_exception.approve_unlimited` | UC-ASO-072, 077 (a loan above the limit; a holder may decide any amount) | `ASO_JUNTA`, `ADMIN` (provisional; never the requester) |
 
 The seat codes `association_release.sign_*` are listed in the matrix (UC-ASO-013); the endpoints are UC-ASO-050 and UC-ASO-051 (S4 stage 2). The permission of UC-ASO-055 is any of five codes. Association profiles exist only in the association's tenant (`PERMISSIONS.md`).
