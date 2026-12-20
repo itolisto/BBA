@@ -19,7 +19,7 @@
 
 **Counts:** none (one loan).
 
-**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementOrderService.document`, `GET /api/v1/association/disbursement-orders/{loanId}/document`, `AssociationDisbursementApiTest` (TC-ASO-056-01..06); web pending (stage 4).
+**Implementation Status:** Backend implemented (S4 stage 3, 2026-12-20): `AssociationDisbursementOrderService.document`, `GET /api/v1/association/disbursement-orders/{loanId}/document`, `AssociationDisbursementApiTest` (TC-ASO-056-01..06); web pending (stage 4: the screen is built, 2026-12-20, and its e2e cases are written, not yet run).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -81,5 +81,6 @@
 | TC-ASO-056-04 | A reprint after the payment | The loan disbursed (`VIGENTE`) | `GET` | `200` | `disbursement` holds `number` `DS-NNNNNN`, the method, the date and the status `REGISTRADO`; the payee and the signatures as at the release | api |
 | TC-ASO-056-05 | Status gates | Loans `APROBADO`, `EN_LIBERACION`, `RECHAZADO` | `GET` each | `409` | `ASO_LOAN_STATUS_INVALID` with `params.status` and `params.action` `DOCUMENT` | api |
 | TC-ASO-056-06 | Permission, gate, tenant | A user without `association_disbursement.read`; a company without settings; another company's loan; a loan id that is no UUID | `GET` as each | `403`; `409`; `404`; `404` | `AUTH_FORBIDDEN` with `params.permission` `association_disbursement.read`; `ASO_NOT_ENABLED`; `RESOURCE_NOT_FOUND`; no audit event is written by any read | api |
+| TC-ASO-056-07 | On screen: the order prints from the API's data | A loan `AUTORIZADO` with verified details; then disbursed | The treasurer opens the order and prints; the accountant opens it; the treasurer reloads after the payment | The numbers, the test-model notice, the two signatures and the hash show; the print runs once; the number is whole for the treasurer and masked for the accountant; after the payment the order shows the `DS-` number (`aso.disbursements.spec.ts`) | | e2e |
 
 ---

@@ -180,7 +180,9 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
 
         /**
          * A loan written as the owner up to `AUTORIZADO`, planned [daysAgo] days ago, with the stored plan of the exact engine for
-         * [amount], [term] instalments and [method]. Answers its id and plan; [live] disburses it.
+         * [amount], [term] instalments and [method]. Answers its id and plan; [live] disburses it. A [stage] before `AUTORIZADO` stops
+         * the statements earlier: `EN_APROBACION` (the credit's round open), `EN_LIBERACION` (the release's round open, no seat signed)
+         * or `EN_LIBERACION_FIRMADA` (the Presidencia's signature and its `VALIDATE` step in).
          */
         private fun authorised(
             amount: Long,
@@ -188,6 +190,7 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
             method: LoanMethod,
             daysAgo: Long,
             member: Member,
+            stage: String = "AUTORIZADO",
         ): Triple<String, String, List<Instalment>> {
             loans++
             val planned = today.minusDays(daysAgo)
@@ -281,8 +284,25 @@ internal abstract class AssociationCollectionsApiBase : AbstractApiTest() {
                         at = secondAt,
                     ),
                 )
-            exec(*statements.toTypedArray())
+            val cut =
+                when (stage) {
+                    "EN_APROBACION" -> statements.indexOfFirst { it.contains("status = 'EN_APROBACION'") } + 1
+                    "EN_LIBERACION" -> statements.indexOfFirst { it.contains("status = 'EN_LIBERACION'") } + 1
+                    "EN_LIBERACION_FIRMADA" -> statements.indexOfFirst { it.startsWith("INSERT INTO association_release_signature") } + 2
+                    else -> statements.size
+                }
+            exec(*statements.take(cut).toTypedArray())
             return Triple(loan, "PR-$num", plan)
+        }
+
+        /** A loan left at [stage] (see `authorised`), whose round of that stage is open; no disbursement. */
+        fun loanAt(
+            stage: String,
+            amount: Long = 1_200_000,
+        ): Loan {
+            val member = member()
+            val (id, number, plan) = authorised(amount, 12, LoanMethod.CAPITAL_UNIFORME, 40, member, stage)
+            return Loan(id, number, amount, plan, today.minusDays(40), member, "")
         }
 
         /** A loan left `AUTORIZADO` (not disbursed). */
