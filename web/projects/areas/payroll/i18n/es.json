@@ -894,6 +894,51 @@
           "unsealed": "Para enviar el anticipo, guarde el corte y confirme la carga usted mismo.",
           "dirty": "Guarde los cambios del corte y confirme la carga para poder enviar el anticipo."
         }
+      },
+      "entries": {
+        "title": "Novedades del mes",
+        "loading": "Cargando las novedades del mes",
+        "intro": "Las horas extra, el bono extra y la productividad de cada empleado de salario fijo. Lo que se guarda aquí sustituye, para este mes, al valor vigente del expediente. Después de guardar, recalcule la planilla.",
+        "readonly": "La planilla ya salió del borrador: las novedades del mes quedan fijas con ella.",
+        "empty": "Ningún expediente de salario fijo cierra mes en este período.",
+        "hours": "Horas extra",
+        "bonus": "Bono extra",
+        "productivity": "Productividad",
+        "agreement": "Convenio de productividad",
+        "indicator": "Indicador de productividad",
+        "support": "Sustento",
+        "status": "Novedad",
+        "standing": "Valor vigente",
+        "actions": "Acciones",
+        "edit": "Editar",
+        "discard": "Descartar",
+        "discardTitle": "¿Descartar las novedades del mes de {{code}}?",
+        "discardMessage": "Se vuelve a pagar el valor vigente del expediente. La novedad queda descartada y no se puede recuperar.",
+        "saved": "Novedades del mes guardadas.",
+        "discarded": "Novedades del mes descartadas.",
+        "statuses": {
+          "BORRADOR": "Borrador",
+          "EN_PLANILLA": "En planilla",
+          "INTEGRADA": "Integrada",
+          "DESCARTADA": "Descartada"
+        },
+        "dialog": {
+          "title": "Novedades del mes de {{code}}",
+          "intro": "Valor vigente del expediente: bono extra {{bonus}}, productividad {{productivity}}.",
+          "hoursHint": "Hasta 100 horas, con dos decimales.",
+          "noOvertime": "El expediente no tiene permiso de horas extra.",
+          "noProductivity": "El expediente no tiene permiso de productividad.",
+          "supportHint": "Obligatorio con horas extra o con un valor distinto del vigente.",
+          "save": "Guardar novedades",
+          "problem": {
+            "hoursInvalid": "Escriba las horas con hasta dos decimales, entre 0 y 100.",
+            "moneyInvalid": "El monto debe estar entre 0 y 1,000,000.00.",
+            "supportRequired": "Escriba el sustento: hay horas extra o un valor distinto del vigente.",
+            "textLength": "El texto lleva de 3 a 160 caracteres.",
+            "pairRequired": "El convenio y el indicador van juntos.",
+            "productivityPaper": "Una productividad distinta de la vigente lleva su convenio y su indicador."
+          }
+        }
       }
     },
     "payslips": {

@@ -265,6 +265,16 @@ internal class PayrollLotService(
             .filterNotNull()
             .forEach { found.add(it to "PAY_CHANGE") }
         control.makers(run.periodId, run.frequency).forEach { found.add(it.userId to it.source) }
+        // RUN-3 (BR-PRL-057): who saved a monthly entry the run holds (frozen into it by this submission).
+        jdbc
+            .sql(
+                "SELECT DISTINCT saved_by FROM payroll_monthly_entry WHERE tenant_id = :tenant AND run_id = :run AND status = 'EN_PLANILLA' ORDER BY 1",
+            ).param("tenant", TenantContext.require())
+            .param("run", run.id)
+            .query(UUID::class.java)
+            .list()
+            .filterNotNull()
+            .forEach { found.add(it to "MONTHLY_ENTRY") }
         found.forEach { (user, source) ->
             jdbc
                 .sql(

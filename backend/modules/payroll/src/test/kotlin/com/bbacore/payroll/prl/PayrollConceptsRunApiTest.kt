@@ -125,7 +125,7 @@ class PayrollConceptsRunApiTest : AbstractApiTest() {
                     """{"employeeId":"$partner","employeeCode":"$code","scheme":"SALARIO_FIJO",""" +
                         """"frequency":"$frequency","restWeekday":7,""" +
                         """"position":"Puesto demo","hireDate":"$hire","workCentre":"CE1","activity":"NO_AGRICOLA",""" +
-                        """"branchId":"$branch","costCentreId":"$costCentre","businessLineId":"$businessLine","monthlySalary":$salary}""",
+                        """"branchId":"$branch","costCentreId":"$costCentre","businessLineId":"$businessLine","productivityAllowed":true,"monthlySalary":$salary}""",
                     key(),
                 ).andExpect(status().isCreated)
                 .read<String>("$.id")

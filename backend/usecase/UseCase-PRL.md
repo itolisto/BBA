@@ -243,6 +243,12 @@ From T-PRL P1 (built 2026-12-14).
 | UC-PRL-083 | Recall a submitted advance to edit it | `POST /api/v1/payroll/runs/{id}/recall` | `payroll.prepare` | BR-PRL-054, BR-PRL-030 |
 | UC-PRL-084 | The advance ledger of a month, with its reconciliation with the books | `GET /api/v1/payroll/advances` | `payroll.read` | BR-PRL-056, BR-PRL-021, BR-PRL-026 |
 | UC-PRL-085 | The accounts and banks an advance's cut may name | `GET /api/v1/payroll/advance-options` | `payroll.prepare` | BR-PRL-055 |
+| UC-PRL-086 | List a period's monthly entries with the values they replace (RUN-3) | `GET /api/v1/payroll/periods/{id}/monthly-entries` | `payroll.read` | BR-PRL-057, BR-PRL-043 |
+| UC-PRL-087 | Discard a draft monthly entry (RUN-3) | `POST /api/v1/payroll/monthly-entries/{id}/discard` | `payroll.prepare` | BR-PRL-057 |
+| UC-PRL-088 | Record an employee's deductions in a settlement: judicial, loan and fee overrides, salary advances (RUN-4) | `PUT /api/v1/payroll/runs/{id}/deductions/{employeeId}` | `payroll.prepare` | BR-PRL-058, BR-PRL-059, BR-PRL-060 |
+| UC-PRL-089 | Record an employee's ISR for the month: the rule's figure or the operator's amount (RUN-4) | `PUT /api/v1/payroll/runs/{id}/isr/{employeeId}` | `payroll.prepare` | BR-PRL-061 |
+| UC-PRL-090 | The salary advances open for a settlement (RUN-4) | `GET /api/v1/payroll/runs/{id}/salary-advances` | `payroll.read` | BR-PRL-059 |
+| UC-PRL-095 | Save an employee's monthly entry of a period: hours, extra bonus, productivity (RUN-3) | `PUT /api/v1/payroll/periods/{id}/monthly-entries/{employeeId}` | `payroll.prepare` | BR-PRL-057, BR-PRL-043, BR-PRL-070 |
 
 ### Reader Use Cases
 
@@ -447,6 +453,12 @@ The run without the month-end close (V338:Q5): payment lots and the recipients' 
 - [UC-PRL-083: Recall a submitted advance to edit it](PRL/UC-PRL-083.md)
 - [UC-PRL-084: The advance ledger of a month, with its reconciliation with the books](PRL/UC-PRL-084.md)
 - [UC-PRL-085: The accounts and banks an advance's cut may name](PRL/UC-PRL-085.md)
+- [UC-PRL-086: List a period's monthly entries with the values they replace](PRL/UC-PRL-086.md)
+- [UC-PRL-087: Discard a draft monthly entry](PRL/UC-PRL-087.md)
+- [UC-PRL-088: Record an employee's deductions in a settlement](PRL/UC-PRL-088.md)
+- [UC-PRL-089: Record an employee's ISR for the month](PRL/UC-PRL-089.md)
+- [UC-PRL-090: The salary advances open for a settlement](PRL/UC-PRL-090.md)
+- [UC-PRL-095: Save an employee's monthly entry of a period](PRL/UC-PRL-095.md)
 
 ## Use cases of V338 HR-3 (stages A and B, backend built 2026-12-19)
 
@@ -600,6 +612,12 @@ The finiquito: a draft of the benefits owed at termination (aguinaldo, Bono 14, 
 | UC-PRL-083 | Built 2026-12-19 (T-PRL-RUN RUN-2, backend and web) |
 | UC-PRL-084 | Built 2026-12-19 (T-PRL-RUN RUN-2, backend and web) |
 | UC-PRL-085 | Built 2026-12-19 (T-PRL-RUN RUN-2, backend and web) |
+| UC-PRL-086 | Implemented (backend and web, T-PRL-RUN RUN-3, 2026-12-20) |
+| UC-PRL-087 | Implemented (backend and web, T-PRL-RUN RUN-3, 2026-12-20) |
+| UC-PRL-088 | Not built (designed 2026-12-20, T-PRL-RUN RUN-4) |
+| UC-PRL-089 | Not built (designed 2026-12-20, T-PRL-RUN RUN-4) |
+| UC-PRL-090 | Not built (designed 2026-12-20, T-PRL-RUN RUN-4) |
+| UC-PRL-095 | Implemented (backend and web, T-PRL-RUN RUN-3, 2026-12-20) |
 | UC-PRL-112 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-113 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |
 | UC-PRL-114 | Backend implemented 2026-12-19 (V338 HR-3 stage A; web pending) |

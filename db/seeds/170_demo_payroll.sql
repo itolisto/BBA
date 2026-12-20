@@ -7,6 +7,8 @@
 -- the branch 0101 and hired in 2026. Written by human resources (rrhh@). The settings keep their defaults (no row). The guard is paid by cheque (T-PRL P1, UC-PRL-026) and the administrator by transfer, so a payment shows both. Since T-PRL P4 (BR-PRL-019 rev.) every file also carries
 -- the extra fields (address, phone, department, section, licence, birth date, gender, nationality), all invented, and the first
 -- administrator one approved opening balance of aguinaldo (BR-PRL-048; recorded by rrhh@, approved by finanzas@, another person).
+-- The permissions to pay overtime and productivity (BR-PRL-070) are on for every file but A-0002's, which has both off (RUN-3: the
+-- monthly entry refuses hours and productivity above 0 for it).
 -- Idempotent: an employee that already has a file is left as it is (a file seeded before P4 only gets the fields it lacks).
 
 BEGIN;
@@ -79,8 +81,8 @@ BEGIN
       licence_number, birth_date, gender, nationality, overtime_allowed, productivity_allowed, status, created_at, created_by, updated_at,
       updated_by)
     VALUES (fid, t, emp, f.code, f.scheme, f.frequency, f.position, f.hire, 'CE1', 'NO_AGRICOLA', f.rest, branch_id, cc, bl, f.method,
-      f.address, f.phone, f.department, f.section, f.licence, f.birth_date, f.gender, f.nationality, true, true,
-      'ACTIVO', now() - interval '3 days', hr, now() - interval '3 days', hr);
+      f.address, f.phone, f.department, f.section, f.licence, f.birth_date, f.gender, f.nationality, f.code <> 'A-0002',
+      f.code <> 'A-0002', 'ACTIVO', now() - interval '3 days', hr, now() - interval '3 days', hr);
     INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, valid_from, monthly_salary, kind, created_at, created_by)
     VALUES (uuidv7(), t, fid, f.hire, f.salary, 'INGRESO', now() - interval '3 days', hr);
   END LOOP;

@@ -13,7 +13,9 @@
 
 **Postconditions (Success):** The run `DESCARTADA`; an `audit_event` `payroll_run.discard`.
 
-**Rules:** BR-PRL-030
+**Rules:** BR-PRL-030, BR-PRL-059
+
+**Revised by T-PRL-RUN RUN-4 (designed 2026-12-20, not built):** a discard of the draft calls `SalaryAdvances.release(runId, actor)`: the decisions of the run are dropped.
 
 #### Main Success Scenario (Basic Flow)
 

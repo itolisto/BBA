@@ -31,6 +31,7 @@ import { HeldCaseActions } from '../cases/case-actions';
 import { HeldCasesPanel } from '../cases/cases-panel';
 import { employeesText } from '../changes/changes-rules';
 import { AdvanceCutPanel } from './advance-cut';
+import { MonthlyEntriesPanel } from './monthly-entries';
 import { PayRunDialog } from './pay-dialog';
 import {
   LOT_STATUS_TONE,
@@ -81,6 +82,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     StatusTagComponent,
     HeldCasesPanel,
     AdvanceCutPanel,
+    MonthlyEntriesPanel,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -276,6 +278,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           @if (r.advance) {
             <bba-advance-cut-panel [run]="r" (changed)="reload()" (dirtyChange)="cutDirty.set($event)" />
           }
+
+          <bba-monthly-entries-panel [run]="r" (changed)="reload()" />
 
           @if (liveLots(r).length > 0) {
             <section class="section" data-testid="run-lots-section">

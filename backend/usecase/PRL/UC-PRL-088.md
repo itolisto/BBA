@@ -1,0 +1,114 @@
+### UC-PRL-088: Record an employee's deductions in a settlement (judicial, loan and fee overrides, salary advances)
+
+**Goal:** The preparer states, for one employee of the month's closing run, the judicial amount with its court order, the month's override of the loan's instalment and of the association fee, and which salary advance is discounted or deferred.
+
+**Description:** T-PRL-RUN RUN-4 (2026-12-20; V338:Q7, V3-C6, C7, C8; V338 L35152-L35219; BR-PRL-058, BR-PRL-059, BR-PRL-060). The *settlement* is the `ORDINARIA` run of a `Q2` or `MES` period. One row per run and file (`payroll_run_deduction`) holds the judicial amount and its court order, the loan's instalment and its document reference, and the fee's mode (`TASA`, `MONTO`, `NINGUNA` or none) with its amount and authorisation. The salary advances are not stored by payroll: their decisions (`DESCONTAR` or `DIFERIR` with a reason) are T-TRE's rows, written through `SalaryAdvances.decide`, which replaces the run's whole set; this use case therefore **locks the run `FOR NO KEY UPDATE` before `decide`, reads the run's current decisions through `open(the run's employees, runId)`, replaces only this employee's, and sends exactly what `open` returned** (an advance id `open` did not return for the employee is refused). A change after the computation leaves the run stale: the submission and the approval refuse it (`PRL_DEDUCTION_CHANGED`) until it is recomputed. Designed 2026-12-20; the use case is built in two stages: without the advances, then with them once T-TRE's seam is merged.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Human resources (`payroll.prepare`) |
+| Trigger | "Descuentos" on an employee of the draft settlement |
+
+**Preconditions:** Permission `payroll.prepare`; the run is an `ORDINARIA` run of a `Q2` or `MES` period, `BORRADOR`; the employee is one of the run's.
+
+**Postconditions (Success):** The employee's row is stored; the decisions of the advances are T-TRE's; an `audit_event` `payroll_run.deductions`.
+
+**Rules:** BR-PRL-058, BR-PRL-059, BR-PRL-060, BR-PRL-026
+
+**Prototype:** V338 `PayrollGT` L35152, L35198-L35219, L35255-L35259 (judicial, loan, fee, advance).
+
+**Implementation Status:** Not built (designed 2026-12-20, T-PRL-RUN RUN-4).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `PUT /api/v1/payroll/runs/{id}/deductions/{employeeId}` with `{judicialAmount, courtOrder?, loanAmount?, loanReference?, feeMode?, feeAmount?, feeReference?, advances: [{advanceId, decision, reason?}]}` and the run's `If-Match` |
+| 2 | System | Holds the period and the run `FOR NO KEY UPDATE` (RUN-1's order), checks the run is a `BORRADOR` settlement and the version (E2, E3) |
+| 3 | System | Checks the amounts and the references (E4); a loan amount above the loan's balance is refused (E5) |
+| 4 | System | Replaces the employee's row; moves the row's `saved_at` after the lock (the run is stale against it) |
+| 5 | System | With advances sent: reads `open(the run's employees, runId)`, replaces this employee's decisions with the ones sent (each id must be one `open` returned for the employee, E6) and calls `decide(runId, runNumber, monthEnd, the whole set, actor)`; a refusal answers E7 and rolls back |
+| 6 | System | Writes the audit event; answers `200` with the run's deductions of the employee and the version of the run |
+
+#### Error Flows
+
+**E1: No permission** (at Step 1) `AUTH_FORBIDDEN`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` |
+
+**E2: The run is not a draft settlement** (at Step 2) `PRL_RUN_STATUS_INVALID` (BR-PRL-030)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409`; nothing written |
+
+**E3: Stale, unknown** (at Step 2) `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412`, `428`, `404` (a run of another company, an employee that is not in the run) |
+
+**E4: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-PRL-058, BR-PRL-060)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400` field errors: an amount out of 0 to Q1,000,000.00; a court order, loan reference or fee reference outside 3 to 120 characters when an amount or an override is set; `feeMode` unknown; `feeAmount` with a mode other than `MONTO`; a reason outside 3 to 200 characters on a `DIFERIR` |
+
+**E5: A loan amount above the balance** (at Step 3) `PRL_LOAN_OVERRIDE_INVALID` (BR-PRL-060)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422`, `params.balance`; nothing written |
+
+**E6: An advance that is not open for the employee** (at Step 5) `PRL_SALARY_ADVANCE_REFUSED` (BR-PRL-059)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422`, `params.advances` (the ids), `params.reason` `NOT_OPEN`; nothing written |
+
+**E7: T-TRE refuses a decision** (at Step 5) `PRL_SALARY_ADVANCE_REFUSED` (BR-PRL-059)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422`, `params.advances`, `params.reason` one of `NOT_OPEN`, `NOT_CONFIRMED`, `NOT_DUE`, `CLAIMED`; the transaction rolls back, so no row of this call stays |
+
+#### Alternative Flows
+
+**A1: The default** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A row with no judicial amount, no override and no advance is not stored (it removes the employee's row): the standing loan and fee and the due advances' absent decisions apply |
+
+**A2: Without the salary-advance seam** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | With no implementation of `SalaryAdvances` wired payroll sees no advances: `advances` must be empty (E6 otherwise) |
+
+#### API Endpoint
+
+`PUT /api/v1/payroll/runs/{id}/deductions/{employeeId}`: synchronous, `If-Match` the run's version.
+
+**Error codes:** `VALIDATION_FAILED` (400), `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `PRL_LOAN_OVERRIDE_INVALID` (422), `PRL_SALARY_ADVANCE_REFUSED` (422), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PRL-088-01 | A judicial deduction on its own role | A draft `MES` settlement, a file with a net of Q4,000 | Q500.00 with its court order; recompute; approve and pay | `200`; the run's line `RETENCION_JUDICIAL` of 50 000, after the advance | The NOM credits `JUDICIAL_WITHHOLDINGS_PAYABLE`, not `ISR_SALARIES_WITHHELD` or IRTRA's account; the net is lowered by it; one audit event | api |
+| TC-PRL-088-02 | The fee at 3 % and as an amount | A file with a standing fee | `TASA`; `MONTO` Q75.00; `NINGUNA`, each with its reference | `200` | The fee line is 300 bp of the salary after absences, half up; the amount; none; the standing fee unchanged | api |
+| TC-PRL-088-03 | A loan override | A file with a loan of balance Q1,000.00 | An instalment of the whole balance; then 0; then Q1,000.01 | `200`; `200`; `422` `PRL_LOAN_OVERRIDE_INVALID` | The loan is lowered by the paid lot only (BR-PRL-046); `params.balance` | api |
+| TC-PRL-088-04 | The body | The same | A judicial amount with no court order; a court order of 2 characters; a negative amount | `400` with the field errors | Nothing written | api |
+| TC-PRL-088-05 | The run is not a draft | A submitted run | A save | `409` `PRL_RUN_STATUS_INVALID` | The row unchanged | api |
+| TC-PRL-088-06 | A change after the computation | A computed run; a deduction saved afterwards | Submit; recompute; submit | `409` `PRL_DEDUCTION_CHANGED`; `200` | The second submission passes | api |
+| TC-PRL-088-07 | A net that goes negative | A judicial amount above what is left of the pay | Recompute | `422` `PRL_NET_NEGATIVE` | Nothing written by the recomputation | api |
+| TC-PRL-088-08 | The first recovering run does not trip the book check | A paid salary advance of Q1,000.00 on `ADVANCES`, discounted whole; a fortnight advance of the same month | Approve and pay the lot | `200`; the lot posts | No `PRL_ADVANCE_UNRECONCILED`; the NOM credits the advance's stored account with `ANTICIPO_EXTRAORDINARIO`, which the reconciliation (UC-PRL-084) subtracts per account | api |
+| TC-PRL-088-09 | Discounted, deferred, refused | An advance due; another not due; one claimed by another live run | `DESCONTAR`; `DIFERIR` with a reason; the others | `200`; `200`; `422` `PRL_SALARY_ADVANCE_REFUSED` | The decisions are T-TRE's rows; `decide` got exactly what `open` returned with this employee's replaced; the refusal's `reason` and ids | api |
+| TC-PRL-088-10 | Two employees save at once | Two employees of one run | Two saves in parallel | Both `200` in turn | The second waits for the run's lock; neither loses the other's decision | api |
+| TC-PRL-088-11 | Another company's run or employee; no permission | Two companies | Each | `404`; `403` | Nothing written | api |
+| TC-PRL-088-12 | On screen | A draft settlement | "Descuentos" of an employee: a judicial amount and its order, a fee override | The row shows the deductions; the totals change after "Recalcular" | | e2e |
+
+---

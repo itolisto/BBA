@@ -208,6 +208,7 @@ class PayrollRunApiTest : AbstractApiTest() {
             method: String? = null,
             hire: String = "2026-02-01",
             frequency: String = "MENSUAL",
+            allowed: Boolean = true,
         ): String {
             val partner =
                 hr
@@ -227,6 +228,7 @@ class PayrollRunApiTest : AbstractApiTest() {
                         """{"employeeId":"$partner","employeeCode":"$code","scheme":$scheme,"position":"Puesto demo",""" +
                             """"hireDate":"$hire","workCentre":"CE1","activity":"NO_AGRICOLA",""" +
                             """"branchId":"$branch","costCentreId":"$costCentre","businessLineId":"$businessLine",""" +
+                            """"overtimeAllowed":$allowed,"productivityAllowed":$allowed,""" +
                             """"monthlySalary":$salary${method?.let { ""","paymentMethod":"$it"""" }.orEmpty()}}""",
                         key(),
                     ).andExpect(status().isCreated)
@@ -5793,6 +5795,649 @@ class PayrollRunApiTest : AbstractApiTest() {
                 .andExpect(jsonPath("$.params.source").value("DECLARATION"))
         }
         c.caseAct(case, "release", c.manager).andExpect(status().isOk)
+    }
+
+    // ---- RUN-3 (UC-PRL-095, UC-PRL-086, UC-PRL-087; BR-PRL-057): the month's entries ------------------------------------------------
+
+    private val monthlyEntries = "/api/v1/payroll/monthly-entries"
+
+    /** UC-PRL-095: [file]'s entry of [period]; the support is "Acta 1" unless given, the agreement and the indicator only when asked. */
+    private fun Company.saveEntry(
+        period: String,
+        file: String,
+        hours: Long = 0,
+        bonus: Long = 0,
+        productivity: Long = 0,
+        support: String? = "Acta 1",
+        agreement: String? = null,
+        indicator: String? = null,
+        version: Int? = null,
+        client: TestClient = hr,
+    ): ResultActions {
+        fun text(
+            name: String,
+            value: String?,
+        ) = value?.let { ""","$name":"$it"""" }.orEmpty()
+        return client.put(
+            "$periods/$period/monthly-entries/$file",
+            """{"overtimeHours":$hours,"extraBonus":$bonus,"productivity":$productivity${text("support", support)}""" +
+                """${text("agreement", agreement)}${text("indicator", indicator)}}""",
+            version?.let { "\"$it\"" },
+        )
+    }
+
+    private fun Company.entryStatus(
+        period: String,
+        file: String,
+    ): List<String> =
+        query(
+            "SELECT status FROM payroll_monthly_entry WHERE period_id = '$period' AND payroll_employee_id = '$file' ORDER BY created_at",
+        ) {
+            it.getString(1)
+        }
+
+    private fun Company.monthPeriod(month: String = "2026-11"): String = open("MES", month).also { validate(it).andExpect(status().isOk) }
+
+    @Test
+    fun `TC-PRL-095-01 a first entry names its saver and carries the values it replaces`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        c.changeBy(c.proposer(), file) // a standing bonus of Q300.00 from the 16th: Q150.00 in the month, split
+        val saved =
+            c
+                .saveEntry(
+                    period,
+                    file,
+                    hours = 8_500,
+                    bonus = 30_000,
+                    productivity = 50_000,
+                    agreement = "Convenio 7",
+                    indicator = "Metas",
+                ).andExpect(status().isCreated)
+        assertEquals("BORRADOR", saved.read<String>("$.entry.status"))
+        assertEquals(8_500, saved.read<Int>("$.entry.overtimeHours"))
+        assertEquals(15_000, saved.read<Int>("$.standing.extraBonus"))
+        assertEquals(0, saved.read<Int>("$.standing.productivity"))
+        assertEquals("A-1", saved.read<String>("$.code"))
+        assertEquals(1, saved.read<Int>("$.entry.version"))
+        assertEquals(1, auditEvents(c.tenant, "payroll_monthly_entry.save").size)
+        val grid = c.hr.get("$periods/$period/monthly-entries").andExpect(status().isOk)
+        assertEquals("BORRADOR", grid.read<String>("$.items[0].entry.status"))
+    }
+
+    @Test
+    fun `TC-PRL-095-02 a second save replaces the first at its version`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        c.saveEntry(period, file, bonus = 10_000).andExpect(status().isCreated)
+        c.saveEntry(period, file, bonus = 20_000).expectError(428, "VERSION_REQUIRED")
+        c.saveEntry(period, file, bonus = 20_000, version = 1).andExpect(status().isOk).andExpect(jsonPath("$.entry.version").value(2))
+        c.saveEntry(period, file, bonus = 30_000, version = 1).expectError(412, "VERSION_CONFLICT")
+        assertEquals(listOf("BORRADOR"), c.entryStatus(period, file))
+        assertEquals(
+            20_000L,
+            c.query("SELECT extra_bonus FROM payroll_monthly_entry WHERE period_id = '$period'") { it.getLong(1) }.single(),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-095-03 the body is checked field by field and nothing is written`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        val oneCharacter = c.saveEntry(period, file, hours = 8_500, support = "a").andExpect(status().isBadRequest)
+        assertTrue(
+            oneCharacter
+                .andReturn()
+                .response.contentAsString
+                .contains("support"),
+        )
+        c.saveEntry(period, file, hours = 100_010).andExpect(status().isBadRequest)
+        c.saveEntry(period, file, hours = 8_505).andExpect(status().isBadRequest)
+        c.saveEntry(period, file, bonus = 100_000_001).andExpect(status().isBadRequest)
+        // A bonus that differs from the standing one has no support; a productivity has no agreement or no indicator.
+        c.saveEntry(period, file, bonus = 5_000, support = null).andExpect(status().isBadRequest)
+        c.saveEntry(period, file, productivity = 5_000, agreement = "Convenio 7").andExpect(status().isBadRequest)
+        c.saveEntry(period, file, productivity = 5_000).andExpect(status().isBadRequest)
+        assertEquals(emptyList<String>(), c.entryStatus(period, file))
+        // An entry equal to the standing values and with no hours needs no support (A1).
+        c.saveEntry(period, file, support = null).andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `TC-PRL-095-04 a file's permissions and scheme bound its entry`() {
+        val c = Company()
+        val noOvertime = c.file("A-1", admin = true)
+        val noProductivity = c.file("A-2", admin = true)
+        val guard = c.file("G-1")
+        c.owner("UPDATE payroll_employee SET overtime_allowed = false, version = version + 1 WHERE id = '$noOvertime'")
+        c.owner("UPDATE payroll_employee SET productivity_allowed = false, version = version + 1 WHERE id = '$noProductivity'")
+        val month = c.monthPeriod()
+        c
+            .saveEntry(month, noOvertime, hours = 1_000)
+            .expectError(422, "PRL_CONCEPT_NOT_ALLOWED")
+            .andExpect(jsonPath("$.params.concept").value("HORAS_EXTRA"))
+            .andExpect(jsonPath("$.params.employees[0]").value("A-1"))
+        c.saveEntry(month, noOvertime, hours = 0, bonus = 1_000).andExpect(status().isCreated)
+        c
+            .saveEntry(month, noProductivity, productivity = 1_000, agreement = "Convenio 7", indicator = "Metas")
+            .expectError(422, "PRL_CONCEPT_NOT_ALLOWED")
+            .andExpect(jsonPath("$.params.concept").value("INCENTIVO_PRODUCTIVIDAD"))
+        val fortnight = c.open("Q2", "2026-11")
+        c
+            .saveEntry(fortnight, guard)
+            .expectError(422, "PRL_CONCEPT_NOT_ALLOWED")
+            .andExpect(jsonPath("$.params.concept").value("MONTHLY_ENTRY"))
+        assertEquals(listOf("BORRADOR"), c.entryStatus(month, noOvertime))
+        assertEquals(emptyList<String>(), c.entryStatus(month, noProductivity))
+    }
+
+    @Test
+    fun `TC-PRL-095-05 the period must close a month the file's frequency pays in`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val first = c.open("Q1", "2026-11")
+        c.saveEntry(first, file).expectError(422, "PRL_MONTHLY_ENTRY_PERIOD_INVALID").andExpect(jsonPath("$.params.periodKind").value("Q1"))
+        val second = c.open("Q2", "2026-11")
+        c
+            .saveEntry(second, file)
+            .expectError(422, "PRL_MONTHLY_ENTRY_PERIOD_INVALID")
+            .andExpect(jsonPath("$.params.frequency").value("MENSUAL"))
+        c.hr.get("$periods/$first/monthly-entries").expectError(422, "PRL_MONTHLY_ENTRY_PERIOD_INVALID")
+        assertEquals(emptyList<String>(), c.entryStatus(second, file))
+    }
+
+    @Test
+    fun `TC-PRL-095-06 once the run leaves its draft the entry cannot be written, by the API or by the database`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val other = c.file("A-2", admin = true)
+        val period = c.monthPeriod()
+        c.saveEntry(period, file, bonus = 10_000).andExpect(status().isCreated)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        assertEquals(listOf("EN_PLANILLA"), c.entryStatus(period, file))
+        val number = c.hr.get("$runs/$run").read<String>("$.number")
+        c.saveEntry(period, file, bonus = 20_000, version = 2).expectError(409, "PRL_MONTHLY_ENTRY_FROZEN").andExpect(
+            jsonPath("$.params.runNumber").value(number),
+        )
+        c.saveEntry(period, other, bonus = 20_000).expectError(409, "PRL_MONTHLY_ENTRY_FROZEN")
+        val entry = c.query("SELECT id::text FROM payroll_monthly_entry WHERE period_id = '$period'") { it.getString(1) }.single()
+        // The same write as the owner: refused by the guard (a value of a frozen entry, a new entry of a run past its draft).
+        assertEquals("23514", c.refused("UPDATE payroll_monthly_entry SET extra_bonus = 5, version = version + 1 WHERE id = '$entry'"))
+        assertEquals(
+            "23514",
+            c.refused(
+                "INSERT INTO payroll_monthly_entry (id, tenant_id, period_id, payroll_employee_id, status, saved_by, saved_at, " +
+                    "created_by) " +
+                    "VALUES ('${UUID.randomUUID()}', '${c.tenant}', '$period', '$other', 'BORRADOR', '${UUID.randomUUID()}', now(), '${UUID.randomUUID()}')",
+            ),
+        )
+        assertEquals(10_000L, c.query("SELECT extra_bonus FROM payroll_monthly_entry WHERE id = '$entry'") { it.getLong(1) }.single())
+    }
+
+    @Test
+    fun `TC-PRL-095-07 a save and a discard take the period lock, so they are ordered with a preparation`() {
+        val c = Company()
+        val saved = c.file("A-1", admin = true)
+        val discarded = c.file("A-2", admin = true)
+        val period = c.monthPeriod()
+        c.saveEntry(period, discarded, bonus = 10_000).andExpect(status().isCreated)
+        val entry = c.query("SELECT id::text FROM payroll_monthly_entry WHERE period_id = '$period'") { it.getString(1) }.single()
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+
+        fun thread(work: () -> Int): Pair<Thread, java.util.concurrent.atomic.AtomicInteger> {
+            val result =
+                java.util.concurrent.atomic
+                    .AtomicInteger(0)
+            return Thread { result.set(work()) }.also { it.start() } to result
+        }
+        lateinit var save: Pair<Thread, java.util.concurrent.atomic.AtomicInteger>
+        lateinit var discard: Pair<Thread, java.util.concurrent.atomic.AtomicInteger>
+        // A preparation holds the period FOR NO KEY UPDATE until it commits, and moves the run's computed_at as it commits: each write
+        // answers only after it, so its saved_at (read after the lock) is later than the run's computed_at and the run is stale (E9).
+        TestTenants.asOwner(c.tenant) { connection ->
+            connection.createStatement().use {
+                it
+                    .executeQuery(
+                        "SELECT id FROM payroll_period WHERE id = '$period' FOR NO KEY UPDATE",
+                    ).close()
+            }
+            save =
+                thread {
+                    c
+                        .saveEntry(period, saved, bonus = 20_000)
+                        .andReturn()
+                        .response.status
+                }
+            discard =
+                thread {
+                    c.hr
+                        .post("$monthlyEntries/$entry/discard", null, mapOf("If-Match" to "\"1\""))
+                        .andReturn()
+                        .response.status
+                }
+            Thread.sleep(1_500)
+            assertTrue(save.first.isAlive, "the save waits for the preparation's period lock")
+            assertTrue(discard.first.isAlive, "the discard waits for the preparation's period lock")
+            connection.createStatement().use {
+                it.executeUpdate(
+                    "UPDATE payroll_run SET computed_at = '${clock.instant()}', version = version + 1 WHERE id = '$run'",
+                )
+            }
+        }
+        save.first.join(30_000)
+        discard.first.join(30_000)
+        assertEquals(201, save.second.get())
+        assertEquals(200, discard.second.get())
+        c
+            .act(run, "submit", c.hr)
+            .expectError(409, "PRL_RUN_ENTRIES_CHANGED")
+            .andExpect(jsonPath("$.params.employees.length()").value(2))
+    }
+
+    @Test
+    fun `TC-PRL-095-08 another company's period or file, and no permission`() {
+        val c = Company()
+        val other = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        val foreign = other.monthPeriod()
+        c.saveEntry(foreign, file).expectError(404, "RESOURCE_NOT_FOUND")
+        val foreignFile = other.file("A-9", admin = true)
+        c.saveEntry(period, foreignFile).expectError(404, "RESOURCE_NOT_FOUND")
+        c.saveEntry(period, file, client = c.reviewer).expectError(403, "AUTH_FORBIDDEN")
+        assertEquals(emptyList<String>(), c.entryStatus(period, file))
+    }
+
+    @Test
+    fun `TC-PRL-095-09 the database refuses what the service refuses`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val noOvertime = c.file("A-2", admin = true)
+        val noProductivity = c.file("A-3", admin = true)
+        val guard = c.file("G-1")
+        c.owner("UPDATE payroll_employee SET overtime_allowed = false, version = version + 1 WHERE id = '$noOvertime'")
+        c.owner("UPDATE payroll_employee SET productivity_allowed = false, version = version + 1 WHERE id = '$noProductivity'")
+        val month = c.monthPeriod()
+        val first = c.open("Q1", "2026-11")
+        val user = UUID.randomUUID()
+
+        fun insert(
+            period: String,
+            employee: String,
+            set: String = "",
+        ) = c.refused(
+            "INSERT INTO payroll_monthly_entry (id, tenant_id, period_id, payroll_employee_id, status, saved_by, saved_at, created_by" +
+                (if (set.isEmpty()) "" else ", " + set.substringBefore("=")) +
+                ") VALUES ('${UUID.randomUUID()}', '${c.tenant}', '$period', '$employee', 'BORRADOR', '$user', now(), '$user'" +
+                (if (set.isEmpty()) "" else ", " + set.substringAfter("=")) +
+                ")",
+        )
+        assertEquals("23514", insert(month, guard))
+        assertEquals("23514", insert(first, file))
+        assertEquals("23514", insert(month, noOvertime, "overtime_hours=1000"))
+        assertEquals("23514", insert(month, noProductivity, "productivity=1000"))
+        c.saveEntry(month, file, bonus = 1_000).andExpect(status().isCreated)
+        val entry = c.query("SELECT id::text FROM payroll_monthly_entry WHERE period_id = '$month'") { it.getString(1) }.single()
+        // Hours need their support, in the database too (the application knows the standing value, the database only the hours).
+        assertEquals("23514", insert(month, file, "overtime_hours=1000"))
+        // A save moves saved_at forward (the staleness mark of a run): a write of a draft that keeps it is refused.
+        assertEquals("23514", c.refused("UPDATE payroll_monthly_entry SET extra_bonus = 2000, version = version + 1 WHERE id = '$entry'"))
+        // The freeze names a run being submitted and moves nothing else, saved_at included.
+        val run = c.prepare(month, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        val freeze = "status = 'EN_PLANILLA', run_id = '$run', version = version + 1"
+        assertEquals(
+            "23514",
+            c.refused("UPDATE payroll_monthly_entry SET $freeze, saved_at = saved_at + interval '1 minute' WHERE id = '$entry'"),
+        )
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        assertEquals(listOf("EN_PLANILLA"), c.entryStatus(month, file))
+        // The integration is the approval's: the run is still in review, and it is the run the entry was frozen into.
+        assertEquals("23514", c.refused("UPDATE payroll_monthly_entry SET status = 'INTEGRADA', version = version + 1 WHERE id = '$entry'"))
+        assertEquals(
+            "23514",
+            c.refused(
+                "UPDATE payroll_monthly_entry SET status = 'INTEGRADA', run_id = '${UUID.randomUUID()}', version = version + 1 WHERE id = '$entry'",
+            ),
+        )
+        assertEquals(
+            "23514",
+            c.refused(
+                "UPDATE payroll_monthly_entry SET saved_at = saved_at + interval '1 minute', version = version + 1 WHERE id = '$entry'",
+            ),
+        )
+        assertNotNull(c.refused("DELETE FROM payroll_monthly_entry WHERE id = '$entry'"))
+        assertEquals(1_000L, c.query("SELECT extra_bonus FROM payroll_monthly_entry WHERE id = '$entry'") { it.getLong(1) }.single())
+    }
+
+    @Test
+    fun `TC-PRL-086-01 the grid lists the fixed-salary files the period closes, with their standing values and entries`() {
+        val c = Company()
+        val first = c.file("A-1", admin = true)
+        val second = c.file("A-2", admin = true)
+        val fortnightly = c.file("A-3", admin = true)
+        c.file("G-1")
+        c.owner("UPDATE payroll_employee SET frequency = 'QUINCENAL', version = version + 1 WHERE id = '$fortnightly'")
+        val period = c.monthPeriod()
+        c.changeBy(c.proposer(), first)
+        c.saveEntry(period, second, bonus = 1_000).andExpect(status().isCreated)
+        val grid = c.hr.get("$periods/$period/monthly-entries").andExpect(status().isOk)
+        assertEquals(listOf("A-1", "A-2"), grid.read<List<String>>("$.items[*].code"))
+        assertEquals(15_000, grid.read<Int>("$.items[0].standing.extraBonus"))
+        assertNull(grid.read<Any?>("$.items[0].entry"))
+        assertEquals("BORRADOR", grid.read<String>("$.items[1].entry.status"))
+        assertEquals(true, grid.read<Boolean>("$.items[0].overtimeAllowed"))
+        // The fortnightly file is on the fortnight that closes the month.
+        val closing = c.open("Q2", "2026-11")
+        assertEquals(listOf("A-3"), c.hr.get("$periods/$closing/monthly-entries").read<List<String>>("$.items[*].code"))
+    }
+
+    @Test
+    fun `TC-PRL-086-02 no permission, another company's period`() {
+        val c = Company()
+        val other = Company()
+        c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        val nobody = signedIn(c.tenant)
+        nobody.get("$periods/$period/monthly-entries").expectError(403, "AUTH_FORBIDDEN")
+        c.hr.get("$periods/${other.monthPeriod()}/monthly-entries").expectError(404, "RESOURCE_NOT_FOUND")
+    }
+
+    @Test
+    fun `TC-PRL-086-03 a discarded entry shows none`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        c.saveEntry(period, file, bonus = 1_000).andExpect(status().isCreated)
+        val entry = c.query("SELECT id::text FROM payroll_monthly_entry WHERE period_id = '$period'") { it.getString(1) }.single()
+        c.hr.post("$monthlyEntries/$entry/discard", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isOk)
+        assertNull(c.hr.get("$periods/$period/monthly-entries").read<Any?>("$.items[0].entry"))
+    }
+
+    @Test
+    fun `TC-PRL-087-01 a discarded entry stays as DESCARTADA and the run pays the standing values again`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        c.changeBy(c.proposer(), file)
+        c.saveEntry(period, file, bonus = 30_000).andExpect(status().isCreated)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(30_000, c.hr.get("$runs/$run").concepts("A-1")["BONO_EXTRA"])
+        val entry = c.query("SELECT id::text FROM payroll_monthly_entry WHERE period_id = '$period'") { it.getString(1) }.single()
+        val discarded = c.hr.post("$monthlyEntries/$entry/discard", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isOk)
+        assertEquals("DESCARTADA", discarded.read<String>("$.entry.status"))
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        assertEquals(15_000, c.hr.get("$runs/$run").concepts("A-1")["BONO_EXTRA"])
+        assertEquals(listOf("DESCARTADA"), c.entryStatus(period, file))
+        assertEquals(1, auditEvents(c.tenant, "payroll_monthly_entry.discard").size)
+        // A new entry replaces the discarded one: the row stays, a new one is live.
+        c.saveEntry(period, file, bonus = 40_000).andExpect(status().isCreated)
+        assertEquals(listOf("DESCARTADA", "BORRADOR"), c.entryStatus(period, file))
+    }
+
+    @Test
+    fun `TC-PRL-087-02 a frozen run or entry cannot be discarded, nor a discarded one again`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        c.saveEntry(period, file, bonus = 10_000).andExpect(status().isCreated)
+        val entry = c.query("SELECT id::text FROM payroll_monthly_entry WHERE period_id = '$period'") { it.getString(1) }.single()
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.hr.post("$monthlyEntries/$entry/discard", null, mapOf("If-Match" to "\"2\"")).expectError(409, "PRL_MONTHLY_ENTRY_FROZEN")
+        // Returned to its draft, the entry is a draft again and may be discarded; a second discard names no live entry.
+        c.act(run, "reject", c.reviewer, """{"reason":"Revisar"}""").andExpect(status().isOk)
+        assertEquals(listOf("BORRADOR"), c.entryStatus(period, file))
+        val version = c.query("SELECT version FROM payroll_monthly_entry WHERE id = '$entry'") { it.getLong(1) }.single()
+        c.hr.post("$monthlyEntries/$entry/discard", null, mapOf("If-Match" to "\"$version\"")).andExpect(status().isOk)
+        c.hr.post("$monthlyEntries/$entry/discard", null, mapOf("If-Match" to "\"${version + 1}\"")).expectError(404, "RESOURCE_NOT_FOUND")
+    }
+
+    @Test
+    fun `TC-PRL-087-03 no permission, stale, another company's entry`() {
+        val c = Company()
+        val other = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        c.saveEntry(period, file, bonus = 10_000).andExpect(status().isCreated)
+        val entry = c.query("SELECT id::text FROM payroll_monthly_entry WHERE period_id = '$period'") { it.getString(1) }.single()
+        c.reviewer.post("$monthlyEntries/$entry/discard", null, mapOf("If-Match" to "\"1\"")).expectError(403, "AUTH_FORBIDDEN")
+        c.hr.post("$monthlyEntries/$entry/discard", null, mapOf("If-Match" to "\"9\"")).expectError(412, "VERSION_CONFLICT")
+        c.hr.post("$monthlyEntries/$entry/discard", null, emptyMap()).expectError(428, "VERSION_REQUIRED")
+        other.hr.post("$monthlyEntries/$entry/discard", null, mapOf("If-Match" to "\"1\"")).expectError(404, "RESOURCE_NOT_FOUND")
+        assertEquals(listOf("BORRADOR"), c.entryStatus(period, file))
+    }
+
+    @Test
+    fun `TC-PRL-087-04 a file that no longer fits its entry can still discard it`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        c.saveEntry(period, file, bonus = 10_000).andExpect(status().isCreated)
+        c.owner("UPDATE payroll_employee SET frequency = 'QUINCENAL', version = version + 1 WHERE id = '$file'")
+        val entry = c.query("SELECT id::text FROM payroll_monthly_entry WHERE period_id = '$period'") { it.getString(1) }.single()
+        c.hr.post("$monthlyEntries/$entry/discard", null, mapOf("If-Match" to "\"1\"")).andExpect(status().isOk)
+        assertEquals(listOf("DESCARTADA"), c.entryStatus(period, file))
+    }
+
+    @Test
+    fun `TC-PRL-017-45 an entry replaces the standing values, with no split of the 16th and no overtime without one`() {
+        val c = Company()
+        val first = c.file("A-1", admin = true)
+        val second = c.file("A-2", admin = true)
+        val period = c.monthPeriod()
+        val maker = c.proposer()
+        c.changeBy(maker, first) // Q300.00 from the 16th: Q150.00 of the month by the ÷ 30 split
+        c.changeBy(maker, second)
+        c
+            .saveEntry(period, first, hours = 8_500, bonus = 30_000, productivity = 50_000, agreement = "Convenio 7", indicator = "Metas")
+            .andExpect(status().isCreated)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated)
+        val withEntry = run.concepts("A-1")
+        // 8.5 hours at 150 % of 400 228 / 240 (21 262.11 -> 21 262); the bonus and the productivity as entered, whole.
+        assertEquals(21_262, withEntry["HORAS_EXTRA"])
+        assertEquals(30_000, withEntry["BONO_EXTRA"])
+        assertEquals(50_000, withEntry["INCENTIVO_PRODUCTIVIDAD"])
+        val without = run.concepts("A-2")
+        assertEquals(15_000, without["BONO_EXTRA"])
+        assertNull(without["HORAS_EXTRA"])
+        assertNull(without["INCENTIVO_PRODUCTIVIDAD"])
+    }
+
+    @Test
+    fun `TC-PRL-017-46 a fixed-salary file's legacy overtime novelty is not read, and a guard keeps its attendance hours`() {
+        val c = Company()
+        val admin = c.file("A-1", admin = true)
+        val month = c.open("MES", "2026-11")
+        // A novelty written before RUN-3 (the API refuses a new one): not read.
+        val writer = UUID.randomUUID()
+        c.owner("UPDATE payroll_period SET contributors = contributors || '$writer'::uuid, version = version + 1 WHERE id = '$month'")
+        c.owner(
+            "INSERT INTO payroll_novelty (id, tenant_id, period_id, payroll_employee_id, kind, quantity, reason, " +
+                "last_changed_by, created_by) VALUES ('${UUID.randomUUID()}', '${c.tenant}', '$month', '$admin', 'HORAS_EXTRA', 4000, " +
+                "'x', '$writer', '$writer')",
+        )
+        c.validate(month).andExpect(status().isOk)
+        val run = c.prepare(month, "MENSUAL").andExpect(status().isCreated)
+        assertNull(run.concepts("A-1")["HORAS_EXTRA"])
+        // A guard's overtime is the hours worked past 12, with the permission off: it is paid (BR-PRL-070 binds the entries only).
+        val guardPeriod = c.guardPeriod()
+        c.owner("UPDATE payroll_employee SET overtime_allowed = false, version = version + 1 WHERE employee_code = 'G-1'")
+        val guards = c.prepare(guardPeriod).andExpect(status().isCreated)
+        assertEquals(5_003, guards.concepts("G-1")["HORAS_EXTRA"])
+    }
+
+    @Test
+    fun `TC-PRL-017-47 a hire on the 16th or on the 1st of a 31-day month is paid the days in service`() {
+        val c = Company()
+        c.file("H-16", admin = true, hire = "2026-10-16")
+        c.file("H-01", admin = true, hire = "2026-10-01")
+        val period = c.open("MES", "2026-10").also { c.validate(it).andExpect(status().isOk) }
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated)
+        // Salary Q4,002.28: 16 of 30 days (213 454.93 -> 213 455), and the whole month.
+        assertEquals(213_455, run.concepts("H-16")["SALARIO"])
+        assertEquals(400_228, run.concepts("H-01")["SALARIO"])
+    }
+
+    @Test
+    fun `TC-PRL-020-07 a recomputation reads the entry saved after the preparation`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        assertNull(c.hr.get("$runs/$run").concepts("A-1")["BONO_EXTRA"])
+        val before = c.query("SELECT computed_at FROM payroll_run WHERE id = '$run'") { it.getTimestamp(1).toInstant() }.single()
+        c.saveEntry(period, file, bonus = 12_345).andExpect(status().isCreated)
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        assertEquals(12_345, c.hr.get("$runs/$run").concepts("A-1")["BONO_EXTRA"])
+        assertTrue(
+            c.query("SELECT computed_at FROM payroll_run WHERE id = '$run'") { it.getTimestamp(1).toInstant() }.single().isAfter(before),
+        )
+    }
+
+    @Test
+    fun `TC-PRL-021-24 an entry saved or discarded after the computation trips the submission, a recomputation clears it`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        c.saveEntry(period, file, bonus = 10_000).andExpect(status().isCreated)
+        c
+            .act(run, "submit", c.hr)
+            .expectError(409, "PRL_RUN_ENTRIES_CHANGED")
+            .andExpect(jsonPath("$.params.employees[0]").value("A-1"))
+        assertEquals("BORRADOR", c.hr.get("$runs/$run").read<String>("$.status"))
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        // Returned, the entry is a draft again; discarded, the computation is stale once more.
+        c.act(run, "reject", c.reviewer, """{"reason":"Revisar"}""").andExpect(status().isOk)
+        val entry = c.query("SELECT id::text FROM payroll_monthly_entry WHERE period_id = '$period'") { it.getString(1) }.single()
+        val version = c.query("SELECT version FROM payroll_monthly_entry WHERE id = '$entry'") { it.getLong(1) }.single()
+        c.hr.post("$monthlyEntries/$entry/discard", null, mapOf("If-Match" to "\"$version\"")).andExpect(status().isOk)
+        c.act(run, "submit", c.hr).expectError(409, "PRL_RUN_ENTRIES_CHANGED")
+        c.act(run, "recompute", c.hr).andExpect(status().isOk)
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-021-25 the submission freezes the entries and their savers are makers of the run`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        val saver = signedIn(c.tenant, PrlPermissions.PREPARE, PrlPermissions.REVIEW, PrlPermissions.APPROVE, PrlPermissions.READ)
+        c.saveEntry(period, file, bonus = 10_000, client = saver).andExpect(status().isCreated)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        assertEquals(listOf("EN_PLANILLA"), c.entryStatus(period, file))
+        assertEquals(
+            listOf("MONTHLY_ENTRY", "PREPARER"),
+            c.query("SELECT source FROM payroll_run_maker WHERE run_id = '$run' AND source <> 'DECLARATION' " +
+                "ORDER BY source") { it.getString(1) },
+        )
+        c.saveEntry(period, file, bonus = 20_000, version = 2).expectError(409, "PRL_MONTHLY_ENTRY_FROZEN")
+        c.act(run, "review", saver).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-021-26 a permission withdrawn after the entry refuses the submission`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        c.saveEntry(period, file, hours = 2_000).andExpect(status().isCreated)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        c.owner("UPDATE payroll_employee SET overtime_allowed = false, version = version + 1 WHERE id = '$file'")
+        c
+            .act(run, "submit", c.hr)
+            .expectError(422, "PRL_CONCEPT_NOT_ALLOWED")
+            .andExpect(jsonPath("$.params.concept").value("HORAS_EXTRA"))
+            .andExpect(jsonPath("$.params.employees[0]").value("A-1"))
+        assertEquals("BORRADOR", c.hr.get("$runs/$run").read<String>("$.status"))
+        assertEquals(listOf("BORRADOR"), c.entryStatus(period, file))
+    }
+
+    @Test
+    fun `TC-PRL-022-70 the approval integrates the entries with the run`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        c.saveEntry(period, file, bonus = 10_000).andExpect(status().isCreated)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        c.approve(run)
+        assertEquals(listOf("INTEGRADA"), c.entryStatus(period, file))
+        assertEquals(
+            run,
+            c.query("SELECT run_id::text FROM payroll_monthly_entry WHERE period_id = '$period'") { it.getString(1) }.single(),
+        )
+        assertEquals(10_000, c.hr.get("$runs/$run").concepts("A-1")["BONO_EXTRA"])
+    }
+
+    @Test
+    fun `TC-PRL-022-71 a permission withdrawn between the submission and the approval refuses the approval`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        c.saveEntry(period, file, hours = 2_000).andExpect(status().isCreated)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "review", c.reviewer).andExpect(status().isOk)
+        c.owner("UPDATE payroll_employee SET overtime_allowed = false, version = version + 1 WHERE id = '$file'")
+        c
+            .act(
+                run,
+                "approve",
+                c.approver,
+            ).expectError(422, "PRL_CONCEPT_NOT_ALLOWED")
+            .andExpect(jsonPath("$.params.concept").value("HORAS_EXTRA"))
+        assertEquals("VALIDADA", c.hr.get("$runs/$run").read<String>("$.status"))
+        assertEquals(listOf("EN_PLANILLA"), c.entryStatus(period, file))
+    }
+
+    @Test
+    fun `TC-PRL-023-12 a return thaws the entries, from the review and from the approval`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        c.saveEntry(period, file, bonus = 10_000).andExpect(status().isCreated)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        c.act(run, "submit", c.hr).andExpect(status().isOk)
+        c.act(run, "reject", c.reviewer, """{"reason":"Revisar"}""").andExpect(status().isOk)
+        assertEquals(listOf("BORRADOR"), c.entryStatus(period, file))
+        assertNull(c.query("SELECT run_id::text FROM payroll_monthly_entry WHERE period_id = '$period'") { it.getString(1) }.single())
+        // Sent again and approved, then returned by a person with no part in it: the entry is a draft again, and a save over it passes.
+        c.approve(run)
+        assertEquals(listOf("INTEGRADA"), c.entryStatus(period, file))
+        c.act(run, "reject", c.manager, """{"reason":"Falta un descuento"}""").andExpect(status().isOk)
+        assertEquals(listOf("BORRADOR"), c.entryStatus(period, file))
+        val version = c.query("SELECT version FROM payroll_monthly_entry WHERE period_id = '$period'") { it.getInt(1) }.single()
+        c.saveEntry(period, file, bonus = 20_000, version = version).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PRL-025-10 the void thaws the month's entries for the next run`() {
+        val c = Company()
+        val file = c.file("A-1", admin = true)
+        val period = c.monthPeriod()
+        val saver = signedIn(c.tenant, PrlPermissions.PREPARE, PrlPermissions.READ)
+        c.saveEntry(period, file, bonus = 10_000, client = saver).andExpect(status().isCreated)
+        val run = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        c.approve(run)
+        assertEquals(listOf("INTEGRADA"), c.entryStatus(period, file))
+        c.act(run, "void", c.voider, """{"reason":"Error de monto"}""").andExpect(status().isOk)
+        assertEquals(listOf("BORRADOR"), c.entryStatus(period, file))
+        // The next run reads the entry again, freezes it and records its saver as a maker.
+        val next = c.prepare(period, "MENSUAL").andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(10_000, c.hr.get("$runs/$next").concepts("A-1")["BONO_EXTRA"])
+        c.act(next, "submit", c.hr).andExpect(status().isOk)
+        assertEquals(listOf("EN_PLANILLA"), c.entryStatus(period, file))
+        assertEquals(
+            listOf("MONTHLY_ENTRY", "PREPARER"),
+            c.query("SELECT source FROM payroll_run_maker WHERE run_id = '$next' AND source <> 'DECLARATION' " +
+                "ORDER BY source") { it.getString(1) },
+        )
     }
 
     private companion object {

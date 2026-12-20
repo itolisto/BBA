@@ -80,6 +80,9 @@ export async function openFile(
       workCentre: 'CE1',
       activity: 'NO_AGRICOLA',
       restWeekday: 7,
+      // A file opened through the API starts with both permissions off (BR-PRL-070): these specs pay overtime and productivity.
+      overtimeAllowed: true,
+      productivityAllowed: true,
       branchId: await branch0101(page),
       ...(await filePair(page)),
       monthlySalary,

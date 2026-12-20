@@ -19,9 +19,11 @@
 
 **Postconditions (Success):** The run `EN_REVISION` with its round of two steps; an `audit_event` `payroll_run.submit`.
 
-**Rules:** BR-PRL-030, BR-APR-001, BR-PRL-031, BR-JRN-001, BR-PRL-042, BR-PRL-047, BR-PRL-051, BR-PRL-053, BR-PRL-054, BR-PRL-055, BR-PRL-071, BR-PRL-075, BR-PRL-076
+**Rules:** BR-PRL-030, BR-APR-001, BR-PRL-031, BR-JRN-001, BR-PRL-042, BR-PRL-047, BR-PRL-051, BR-PRL-053, BR-PRL-054, BR-PRL-055, BR-PRL-071, BR-PRL-075, BR-PRL-076, BR-PRL-057, BR-PRL-059, BR-PRL-061
 
-**Implementation Status:** Built (T-PRL-RUN RUN-2, 2026-12-19; backend and web): the advance's cut is checked at the submission (E8; TC-PRL-021-16). Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the recipients' snapshot, the makers; TC-PRL-021-06..10. **V338 HR-1 review (2026-12-20):** E7 (HR-1's stopgap `PRL_RUN_MOVEMENTS_CHANGED`) is retired; no check reads `payroll_run.computed_at` any more, but it is still written (RUN-3 reads it). **V338 HR-2 stage 2a (2026-12-20):** E9, the "Control de personal" gate at the submission (`PayrollRunService.requireRoster`, `PersonnelControl.requireConfirmed`, `payroll_run.roster_fingerprint`, `V20261219061200__prl_run_roster_fingerprint`; TC-PRL-021-11..15, 17..19). Before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: the submit confirmation names the files in `PRL_CHANGES_PENDING`; e2e TC-PRL-021-05 in `payroll.runs.spec.ts`; `PayrollRunService.submit` answers `PRL_CHANGES_PENDING`; TC-PRL-021-03, TC-PRL-021-04 in `PayrollConceptsRunApiTest`). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the round has two steps and the run turns `EN_REVISION`. `PayrollRunService.submit`; TC-PRL-021-01, TC-PRL-017-03. Web built (T-PRL P1 stage 3, 2026-12-15): "Enviar a revisión" for the preparer of a draft; the run shows "En revisión".
+**Revised by T-PRL-RUN RUN-4 (designed 2026-12-20, not built):** the submission also refuses an employee with a salary advance due and no decision (`PRL_SALARY_ADVANCE_UNDECIDED`, `params.employees`), an `OPERADOR` file without its ISR entry (`PRL_ISR_ENTRY_MISSING`), and a deduction or ISR row saved after the computation or an advance changed or voided since (`PRL_DEDUCTION_CHANGED`).
+
+**Implementation Status:** Built (T-PRL-RUN RUN-2, 2026-12-19; backend and web): the advance's cut is checked at the submission (E8; TC-PRL-021-16). Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the recipients' snapshot, the makers; TC-PRL-021-06..10. **V338 HR-1 review (2026-12-20):** E7 (HR-1's stopgap `PRL_RUN_MOVEMENTS_CHANGED`) is retired; `payroll_run.computed_at` is still written, and RUN-3's `PRL_RUN_ENTRIES_CHANGED` (E10) reads it. **V338 HR-2 stage 2a (2026-12-20):** E9, the "Control de personal" gate at the submission (`PayrollRunService.requireRoster`, `PersonnelControl.requireConfirmed`, `payroll_run.roster_fingerprint`, `V20261219061200__prl_run_roster_fingerprint`; TC-PRL-021-11..15, 17..19). Before RUN-1: Revised, backend built 2026-12-15 (T-PRL P3 code stage; web built 2026-12-15, T-PRL P3 web stage: the submit confirmation names the files in `PRL_CHANGES_PENDING`; e2e TC-PRL-021-05 in `payroll.runs.spec.ts`; `PayrollRunService.submit` answers `PRL_CHANGES_PENDING`; TC-PRL-021-03, TC-PRL-021-04 in `PayrollConceptsRunApiTest`). As built before it: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the round has two steps and the run turns `EN_REVISION`. `PayrollRunService.submit`; TC-PRL-021-01, TC-PRL-017-03. Web built (T-PRL P1 stage 3, 2026-12-15): "Enviar a revisión" for the preparer of a draft; the run shows "En revisión". RUN-3 (2026-12-20): the submission refuses a run stale against an entry (`PRL_RUN_ENTRIES_CHANGED`) or a permission withdrawn (`PRL_CONCEPT_NOT_ALLOWED`) and freezes the entries (`MonthlyEntryService.requireCurrent`, `requireAllowed`, `freeze`; the savers are makers); TC-PRL-021-24..26.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -84,11 +86,25 @@
 |---|---|---|
 | 1 | System | An `ANTICIPO` run whose cut fails a check above, in that order: `409` for the load, `422` for the others, `params.employees` or `params.field`; nothing is written and the run stays `BORRADOR` |
 
+**E10: A monthly entry changed after the run was computed** (at Step 2) `PRL_RUN_ENTRIES_CHANGED` (BR-PRL-057)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Only for an `ORDINARIA` run of a `Q2` or `MES` period: a monthly entry of the period for a file of the run's frequency (UC-PRL-095, UC-PRL-087) was saved or discarded after the run's last computation (`payroll_run.computed_at` against the entry's `saved_at`, which only a save or a discard sets: the run's own freeze, integration and thaw never move it): `409`, `params.employees` (the codes, at most 100); the run is recomputed first. Nothing is written |
+
+**E11: An entry or a line the file does not allow** (at Step 2) `PRL_CONCEPT_NOT_ALLOWED` (BR-PRL-057, BR-PRL-070)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Only for an `ORDINARIA` run: a run line `HORAS_EXTRA` of a `SALARIO_FIJO` file with the overtime permission off, or `INCENTIVO_PRODUCTIVIDAD` of a file with the productivity permission off (the permission was withdrawn after the entry or the standing concept): `422`, `params.concept`, `params.employees`. Nothing is written |
+
+**A-entries: The submission freezes the entries** (at Step 5): the monthly entries of the run's period and frequency that are `BORRADOR` become `EN_PLANILLA` with the run's id; their savers are makers of the run (`payroll_run_maker.source` `MONTHLY_ENTRY`, BR-PRL-053).
+
 #### API Endpoint
 
 `POST /api/v1/payroll/runs/{id}/submit`: synchronous, no body. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_ENTRY_TOO_LARGE` (422), `PRL_CHANGES_PENDING` (409), `PRL_BANK_NOT_VERIFIED` (422), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `PRL_ADVANCE_LOAD_UNCONFIRMED` (409), `PRL_ADVANCE_OVER_CEILING` (422), `PRL_ADVANCE_EXCESS_UNCONFIRMED` (422), `PRL_ADVANCE_MONTH_UNCONFIRMED` (422), `PRL_ADVANCE_ZERO_UNCONFIRMED` (422), `PRL_ADVANCE_ACCOUNT_INVALID` (422).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `PRL_ENTRY_TOO_LARGE` (422), `PRL_CHANGES_PENDING` (409), `PRL_BANK_NOT_VERIFIED` (422), `PRL_PERSONNEL_NOT_CONFIRMED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `PRL_ADVANCE_LOAD_UNCONFIRMED` (409), `PRL_ADVANCE_OVER_CEILING` (422), `PRL_ADVANCE_EXCESS_UNCONFIRMED` (422), `PRL_ADVANCE_MONTH_UNCONFIRMED` (422), `PRL_ADVANCE_ZERO_UNCONFIRMED` (422), `PRL_ADVANCE_ACCOUNT_INVALID` (422), `PRL_RUN_ENTRIES_CHANGED` (409), `PRL_CONCEPT_NOT_ALLOWED` (422).
 
 #### Test Cases
 
@@ -117,4 +133,8 @@
 | TC-PRL-021-21 | A suspension's span changed (its revision unchanged) | A prepared monthly draft with a suspension of the 10th to the 20th with an adjustment of 110 000; its end moved to the 25th by the owner | As TC-PRL-021-20 | The same sequence | The suspension's dates are in the fingerprint | api |
 | TC-PRL-021-22 | A suspension's salary adjustment changed (its revision unchanged) | The same draft; the adjustment changed to 55 000 by the owner | As TC-PRL-021-20 | The same sequence; `AUSENCIA` -110 000, then -55 000 | The adjustment is in the fingerprint | api |
 | TC-PRL-021-23 | A suspension's start corrected moves the leaver's pay end (HR-2c) | A monthly draft: a leaver on the 20th with a suspension from the 10th to the 30th (paid the 1st to the 9th, 120 068); the suspension's start moved to the 12th by the owner | Submit; confirm the control again; submit; recompute; submit | `409` `PRL_PERSONNEL_NOT_CONFIRMED`; `409` `ROSTER_CHANGED`; `200` (`SALARIO` 146 750, the 1st to the 11th); `200` | The projected termination (the pay end) and the suspension's line are in the fingerprint | api |
+| TC-PRL-021-24 | A monthly entry saved or discarded after the computation trips the check, and a recomputation clears it | A prepared monthly draft | Save an entry; submit; recompute; discard it; submit; recompute; submit | `409` `PRL_RUN_ENTRIES_CHANGED` with the code; `200`; `409`; `200` | Nothing written by the refused calls; the entries read are the ones at the recomputation | api |
+| TC-PRL-021-25 | The submission freezes the entries and makes their savers makers | A draft with an entry saved by another user | Submit; then a save; then the saver reviews | `200` and the entry `EN_PLANILLA`; `409` `PRL_MONTHLY_ENTRY_FROZEN`; `422` `APR_SEGREGATION_OF_DUTIES` (`EDITOR`) | A `payroll_run_maker` row of source `MONTHLY_ENTRY` | api |
+| TC-PRL-021-26 | A permission withdrawn after the entry refuses the submission | An entry with hours; the file's overtime permission set off by the owner | Submit | `422` `PRL_CONCEPT_NOT_ALLOWED` | `params.concept` `HORAS_EXTRA` | api |
+
 ---

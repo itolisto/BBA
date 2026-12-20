@@ -69,6 +69,7 @@ internal class PayChangeService(
         val frequency: String,
         val workCentre: String,
         val activity: String,
+        val productivityAllowed: Boolean,
         val version: Long,
     )
 
@@ -677,7 +678,7 @@ internal class PayChangeService(
     private fun lockFile(id: UUID): FileRow? =
         jdbc
             .sql(
-                "SELECT id, employee_code, status, hire_date, frequency, work_centre, activity, version FROM payroll_employee " +
+                "SELECT id, employee_code, status, hire_date, frequency, work_centre, activity, productivity_allowed, version FROM payroll_employee " +
                     "WHERE tenant_id = :tenant AND id = :id FOR UPDATE",
             ).param("tenant", TenantContext.require())
             .param("id", id)
@@ -690,6 +691,7 @@ internal class PayChangeService(
                     frequency = rs.getString("frequency"),
                     workCentre = rs.getString("work_centre"),
                     activity = rs.getString("activity"),
+                    productivityAllowed = rs.getBoolean("productivity_allowed"),
                     version = rs.getLong("version"),
                 )
             }.optional()
@@ -842,6 +844,13 @@ internal class PayChangeService(
         input: PayChangeInput,
         date: LocalDate,
     ) {
+        // E10 (RUN-3, BR-PRL-043, BR-PRL-070): a productivity incentive above 0 needs the file's permission (ending one, at 0, never does).
+        if (input.kind == PayChangeKind.INCENTIVO_PRODUCTIVIDAD && input.amount > 0 && !file.productivityAllowed) {
+            throw ApiException(
+                PrlErrorCode.PRL_CONCEPT_NOT_ALLOWED,
+                mapOf("concept" to PayrollCalculator.INCENTIVO_PRODUCTIVIDAD, "employees" to listOf(file.code)),
+            )
+        }
         val errors = mutableListOf<FieldError>()
         when {
             input.kind == PayChangeKind.SUELDO -> checkMinimum(file, date, input.amount)

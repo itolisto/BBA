@@ -207,6 +207,68 @@ test.describe('UC-PRL-017 Prepare an aguinaldo or Bono 14 run (slice 20h, BR-PRL
   });
 });
 
+// RUN-3 (UC-PRL-095, UC-PRL-087, BR-PRL-057): the month's entries of a fixed-salary file on the draft run's page. The month 2026-10 is used by
+// no other monthly period; the file is hired earlier. The run is discarded at the end, which frees the period.
+const ENTRIES_MONTH = '2026-10';
+
+test.describe("UC-PRL-095 The month's entries on the run page (RUN-3)", () => {
+  test('TC-PRL-095-10 TC-PRL-087-05 HR saves, edits and discards the entry of a file on the draft run', async ({ page, browser }) => {
+    await signIn(page, USERS.hr);
+    const employeeId = await createVerifiedEmployee(browser, `Administrador novedades del mes e2e ${Date.now()}`);
+    let fileId: string | null = null;
+    const operations = await personPage(browser, USERS.operations);
+    try {
+      const code = freshEmployeeCode();
+      fileId = (await openFile(page, employeeId, code)).id;
+      const period = await openPeriod(page, ENTRIES_MONTH);
+      await validate(operations, period.id);
+
+      await prepareOnScreen(page, ENTRIES_MONTH, period.id);
+      await expect(page.getByTestId('monthly-entries')).toBeVisible();
+      const row = page.getByTestId('entries-table').locator(`[data-code="${code}"]`);
+      await expect(row).toHaveAttribute('data-status', 'NONE');
+
+      // A first entry: hours, a bonus, and the support that hours need.
+      await row.getByTestId('entry-edit').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByTestId('entry-hours').locator('input').fill('8.5');
+      await dialog.getByTestId('entry-bonus').locator('input').fill('300');
+      await dialog.getByTestId('save-entry').click();
+      // The support is needed (hours above 0): the dialog stays open with its error.
+      await expect(dialog.getByTestId('entry-error')).toBeVisible();
+      await dialog.getByTestId('entry-support').locator('input').fill('Acta 2026-010');
+      await dialog.getByTestId('save-entry').click();
+      await expect(page.getByText('Novedades del mes guardadas.')).toBeVisible();
+      await expect(row).toHaveAttribute('data-status', 'BORRADOR');
+      await expect(row.getByTestId('entry-hours-cell')).toHaveText('8.5');
+      await expect(row.getByTestId('entry-bonus-cell')).toContainText('300.00');
+
+      // A second save replaces the first (the version goes as If-Match).
+      await row.getByTestId('entry-edit').click();
+      await dialog.getByTestId('entry-hours').locator('input').fill('2');
+      await dialog.getByTestId('save-entry').click();
+      await expect(row.getByTestId('entry-hours-cell')).toHaveText('2');
+
+      // The run was computed before the entries: sending it is refused until it is recomputed.
+      await page.getByTestId('recompute-run').click();
+      await confirmDialog(page, 'Recalcular');
+
+      // Discarded, the file is paid its standing values again.
+      await row.getByTestId('entry-discard').click();
+      await confirmDialog(page, 'Descartar');
+      await expect(page.getByText('Novedades del mes descartadas.')).toBeVisible();
+      await expect(row).toHaveAttribute('data-status', 'NONE');
+
+      await page.getByTestId('discard-run').click();
+      await confirmDialog(page, 'Descartar');
+      await expect(page.getByTestId('run-status')).toContainText('Descartada');
+    } finally {
+      await retire(browser, page, fileId, employeeId);
+      await operations.context().close();
+    }
+  });
+});
+
 test.describe('UC-PRL-023 Return a run', () => {
   test('TC-PRL-023-05 the accountant returns a submitted run with a reason, the preparer sees it and discards the draft', async ({
     page,

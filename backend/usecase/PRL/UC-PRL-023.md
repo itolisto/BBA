@@ -15,9 +15,9 @@
 
 **Postconditions (Success):** The run `BORRADOR`; the round rejected with its reason; an `audit_event` `payroll_run.return` carrying the reason and the status it came from.
 
-**Rules:** BR-PRL-030, BR-APR-001, BR-APR-002, BR-PRL-051, BR-PRL-053
+**Rules:** BR-PRL-030, BR-APR-001, BR-APR-002, BR-PRL-051, BR-PRL-053, BR-PRL-057
 
-**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the return from `APROBADA`; TC-PRL-023-06..11 (no live entry left, 11). Before RUN-1: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the path stays `/reject`, the permission is read by status (`payroll.review` from `EN_REVISION`, `payroll.approve` from `VALIDADA`), the audit event is `payroll_run.return` and `reviewed_by` and `reviewed_at` are cleared. `PayrollRunService.reject`; TC-PRL-023-01, TC-PRL-023-03, TC-PRL-023-04. Web built (T-PRL P1 stage 3, 2026-12-15): "Devolver" with a reason (a confirmation dialog), offered to `payroll.review` on an `EN_REVISION` run and to `payroll.approve` on a `VALIDADA` one; the draft shows the reason in a banner; TC-PRL-023-05.
+**Implementation Status:** Built (T-PRL-RUN RUN-1, 2026-12-19; backend and web): the return from `APROBADA`; TC-PRL-023-06..11 (no live entry left, 11). Before RUN-1: Built (slice 20d, revised by T-PRL P1 on 2026-12-14): the path stays `/reject`, the permission is read by status (`payroll.review` from `EN_REVISION`, `payroll.approve` from `VALIDADA`), the audit event is `payroll_run.return` and `reviewed_by` and `reviewed_at` are cleared. `PayrollRunService.reject`; TC-PRL-023-01, TC-PRL-023-03, TC-PRL-023-04. Web built (T-PRL P1 stage 3, 2026-12-15): "Devolver" with a reason (a confirmation dialog), offered to `payroll.review` on an `EN_REVISION` run and to `payroll.approve` on a `VALIDADA` one; the draft shows the reason in a banner; TC-PRL-023-05. RUN-3 (2026-12-20): a return thaws the entries (`MonthlyEntryService.thaw`); TC-PRL-023-12.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -60,6 +60,8 @@
 |---|---|---|
 | 1 | System | From `APROBADA`, a held case of the run is open or released: `409` `PRL_CASES_OPEN`, `params.cases`; the first lot is paid or a second lot exists: `409` `PRL_LOT_STATUS_INVALID`, `params.status` |
 
+**A-entries: A return thaws the entries** (at Step 4): the entries of the run (`EN_PLANILLA`, or `INTEGRADA` for a run returned from `APROBADA`) become `BORRADOR` again with no run, to be edited and read by the next preparation; the returned run is stale against them only if they change.
+
 #### API Endpoint
 
 `POST /api/v1/payroll/runs/{id}/reject`: synchronous. **`If-Match` required.** Body `{ "reason": "…" }`.
@@ -81,5 +83,6 @@
 | TC-PRL-023-09 | The database refuses | The owner role: `APROBADA` to `BORRADOR` with a live lot, with an entry, or leaving the round's people | Write each | Refused with the guard's own text | `payroll_run_guard` | api |
 | TC-PRL-023-10 | Returned an approved run, on screen | Gerencia opens an approved run | "Devolver" with a reason | The draft shows the reason; no lot is listed | | e2e |
 | TC-PRL-023-11 | A return leaves no live entry | An approved run with its lot unpaid | Return it (the period's validator (`validated_by`), the reviewer and the approver are barred first: `403` `PRL_APPROVER_IS_VALIDATOR`; `422` `APR_SEGREGATION_OF_DUTIES` with `role` `VALIDATOR`, `SUBMITTER`) | `200` | The lot `ANULADO`; no `POSTED` entry of the run, its lots or its payments; a paid zero lot is refused (`409` `PRL_LOT_STATUS_INVALID`, and the run's void `PRL_RUN_PAID`) and its PL stays live (TC-PRL-022-23) | api |
+| TC-PRL-023-12 | A return thaws the entries | A submitted run with an entry; an approved run with an entry | Return each | `200`; the entry `BORRADOR` with no run | A save over it succeeds | api |
 
 ---
