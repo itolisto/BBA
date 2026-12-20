@@ -13,6 +13,7 @@ import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
 import com.bbacore.partners.api.Employees
+import com.bbacore.payroll.prl.hr.MovementViews
 import com.bbacore.payroll.prl.hr.PersonnelMovements
 import com.bbacore.payroll.prl.hr.RegisteredMovement
 import com.bbacore.platform.api.error.AccessErrorCode
@@ -390,7 +391,10 @@ internal class PayrollHeldCaseService(
         when (outcome) {
             CaseOutcome.RETIRAR_ALTA, CaseOutcome.RETIRAR_BAJA ->
                 movement?.let { movements.withdrawForCase(it.id, case.answerNote.orEmpty(), session.userId) }
-            CaseOutcome.CONFIRMAR -> movement?.let { movements.authoriseForCase(it.id, run.id, session.userId) }
+            CaseOutcome.CONFIRMAR ->
+                movement?.let {
+                    movements.authoriseForCase(it.id, run.id, session.userId, MovementViews.EMPLOYEE_VERIFY in session.permissions)
+                }
             CaseOutcome.SUELDO_ANTERIOR -> writeCaseSalary(case, period, session)
         }
         // (4) the case is RESUELTA with its final net.

@@ -25,6 +25,7 @@ import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.partners.api.Employees
 import com.bbacore.payroll.api.SalaryAdvances
+import com.bbacore.payroll.prl.hr.MovementViews
 import com.bbacore.payroll.prl.hr.PersonnelMovements
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
@@ -1037,7 +1038,14 @@ internal class PayrollRunService(
             if (lot.amount == 0L && run.kind != RunKind.ANTICIPO) lots.postZeroLot(approved, lot, session.userId)
             settleIfDone(run.id, session)
         }
-        movements.authoriseWithRun(run.id, run.periodId, run.frequency, session.userId, held)
+        movements.authoriseWithRun(
+            run.id,
+            run.periodId,
+            run.frequency,
+            session.userId,
+            held,
+            MovementViews.EMPLOYEE_VERIFY in session.permissions,
+        )
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),

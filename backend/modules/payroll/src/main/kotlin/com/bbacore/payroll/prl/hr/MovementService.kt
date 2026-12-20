@@ -368,7 +368,8 @@ internal class MovementService(
         frequency: PayFrequency,
         approver: UUID,
         heldEmployeeIds: Collection<UUID>,
-    ) = authorisation.authoriseWithRun(runId, periodId, frequency, approver, heldEmployeeIds)
+        mayVerify: Boolean,
+    ) = authorisation.authoriseWithRun(runId, periodId, frequency, approver, heldEmployeeIds, mayVerify)
 
     /** UC-PRL-022: a held case's `RETIRAR_*` withdraws the movement. */
     override fun withdrawForCase(
@@ -382,7 +383,8 @@ internal class MovementService(
         movementId: UUID,
         runId: UUID,
         actor: UUID,
-    ) = authorisation.authoriseForCase(movementId, runId, actor)
+        mayVerify: Boolean,
+    ) = authorisation.authoriseForCase(movementId, runId, actor, mayVerify)
 
     // ---- shared -------------------------------------------------------------------------------------------------------------
 

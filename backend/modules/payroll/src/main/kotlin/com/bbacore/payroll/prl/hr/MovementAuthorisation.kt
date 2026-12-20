@@ -11,7 +11,6 @@ import com.bbacore.payroll.prl.PayrollSettingsService
 import com.bbacore.payroll.prl.PrlErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.persistence.toSqlTimestamp
-import com.bbacore.platform.api.security.RequestSessions
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.util.UUID
@@ -41,12 +40,13 @@ internal class MovementAuthorisation(
         frequency: PayFrequency,
         approver: UUID,
         heldEmployeeIds: Collection<UUID>,
+        mayVerify: Boolean,
     ) {
         val run = requireLive(runId)
         // The database authorises only an ordinary run's or an advance's: the other kinds (complementary, benefits) own no fortnight.
         if (run.kind !in AUTHORISING_KINDS || run.periodId != periodId || run.frequency != frequency) return
         val seen = store.registered(periodId, frequency).filter { it.employeeId !in heldEmployeeIds }
-        authorise(runId, seen.map { it.id to checkNotNull(it.employeeId) }, approver)
+        authorise(runId, seen.map { it.id to checkNotNull(it.employeeId) }, approver, mayVerify)
     }
 
     /** A held case's `CONFIRMAR`: the one movement [movementId] is authorised with the run [runId]. */
@@ -54,13 +54,14 @@ internal class MovementAuthorisation(
         movementId: UUID,
         runId: UUID,
         actor: UUID,
+        mayVerify: Boolean,
     ) {
         val run = requireLive(runId)
         val seen = store.find(movementId, lock = false) ?: throw MovementChecks.notFound()
         if (run.kind !in AUTHORISING_KINDS || seen.periodId != run.periodId || seen.frequency != run.frequency) {
             throw ApiException(PrlErrorCode.PRL_RUN_STATUS_INVALID, mapOf("status" to run.status))
         }
-        authorise(runId, listOf(seen.id to checkNotNull(seen.employeeId)), actor)
+        authorise(runId, listOf(seen.id to checkNotNull(seen.employeeId)), actor, mayVerify)
     }
 
     /** A held case's `RETIRAR_ALTA` or `RETIRAR_BAJA`: the movement is withdrawn with the case's note; an Alta's file turns `ALTA_RETIRADA`. */
@@ -102,6 +103,7 @@ internal class MovementAuthorisation(
         runId: UUID,
         targets: List<Pair<UUID, UUID>>,
         approver: UUID,
+        mayVerify: Boolean,
     ) {
         if (targets.isEmpty()) return
         // The files first, in id order; the movements next, in id order, each re-read under its lock.
@@ -117,13 +119,6 @@ internal class MovementAuthorisation(
                 .sorted()
                 .mapNotNull { store.find(it, lock = true) }
                 .filter { it.status == MovementStatus.REGISTRADA }
-        val permissions =
-            RequestSessions
-                .current()
-                ?.takeIf { it.userId == approver }
-                ?.permissions
-                .orEmpty()
-        val mayVerify = MovementViews.EMPLOYEE_VERIFY in permissions
         val employerNumber = mutableListOf<String>()
         for (row in rows) {
             val file = checkNotNull(locked[row.employeeId]) { "an authorised movement's file is the company's" }

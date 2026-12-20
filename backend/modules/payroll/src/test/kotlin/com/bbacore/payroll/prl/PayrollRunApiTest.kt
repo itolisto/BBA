@@ -4613,7 +4613,7 @@ class PayrollRunApiTest : AbstractApiTest() {
         assertThrows<ApiException> {
             tenantTx.execute(
                 c.tenant,
-            ) { personnelMovements.authoriseForCase(UUID.fromString(baja), UUID.fromString(run), UUID.randomUUID()) }
+            ) { personnelMovements.authoriseForCase(UUID.fromString(baja), UUID.fromString(run), UUID.randomUUID(), false) }
         }.also { assertEquals(PrlErrorCode.PRL_RUN_STATUS_INVALID, it.errorCode) }
         assertEquals("REGISTRADA", c.movementStatus(baja))
     }
@@ -4653,6 +4653,60 @@ class PayrollRunApiTest : AbstractApiTest() {
             val event = auditEvents(c.tenant, "payroll_movement.authorise").single()
             assertTrue(JsonPath.read<Boolean>(checkNotNull(event.after), "$.bankVerified") == mayVerify)
             assertFalse(checkNotNull(event.after).contains(account), "no whole account number in the audit")
+        }
+    }
+
+    @Test
+    fun `TC-PRL-022-60 the right to verify travels with the seam call, a held hire's confirmation verifies only when it is carried`() {
+        for (mayVerify in listOf(false, true)) {
+            val c = Company()
+            c.file("G-1")
+            val period = c.open("Q2", "2026-11")
+            val account = "00" + (cuis++).toString().takeLast(8)
+            val alta =
+                c
+                    .recordHire(
+                        c.hireBody(hire = "2026-11-17", bank = account, scheme = "TURNOS"),
+                    ).andExpect(status().isCreated)
+                    .read<String>("$.id")
+            val altaFile = c.query("SELECT id::text FROM payroll_employee WHERE status = 'ALTA_REGISTRADA'") { it.getString(1) }.single()
+            val code = c.query("SELECT employee_code FROM payroll_employee WHERE id = '$altaFile'") { it.getString(1) }.single()
+            c.hr
+                .post(
+                    "/api/v1/payroll/employees/$altaFile/post-assignments",
+                    """{"contractLineId":"${c.posts[0]}","validFrom":"2026-11-17"}""",
+                    mapOf("If-Match" to "\"${c.hr.get("/api/v1/payroll/employees/$altaFile").read<Int>("$.version")}\""),
+                ).andExpect(status().isCreated)
+            c.import(period, row("G-1", "2026-11-17", hours = 14_000), row(code, "2026-11-18", hours = 8_000)).andExpect(status().isCreated)
+            c.validate(period).andExpect(status().isOk)
+            val run = c.prepare(period).andExpect(status().isCreated).read<String>("$.id")
+            c.verifyBanks()
+            c.sentAndReviewed(run)
+            // The hire's file is held: the approval leaves its movement registered, for the case's release to confirm.
+            c.mark(run, altaFile).andExpect(status().isCreated)
+            c.act(run, "approve", c.approver).andExpect(status().isOk)
+            assertEquals("REGISTRADA", c.movementStatus(alta))
+            // The test's own bank verification of the whole company reached the hire: a change of the account clears it, so that the
+            // confirmation is what may verify the new one.
+            val changed = "99" + account.takeLast(8)
+            c.owner(
+                "UPDATE employee SET bank_account_number = '$changed', bank_verified = false, bank_verified_by = NULL, " +
+                    "bank_verified_at = NULL, version = version + 1 WHERE bank_account_number = '$account'",
+            )
+            val actor = c.userOf("approved_by", run)
+            tenantTx.execute(c.tenant) {
+                personnelMovements.authoriseForCase(UUID.fromString(alta), UUID.fromString(run), actor, mayVerify)
+            }
+            assertEquals("AUTORIZADA", c.movementStatus(alta))
+            val verified =
+                c
+                    .query(
+                        "SELECT bank_verified FROM employee WHERE bank_account_number = '$changed'",
+                    ) { it.getBoolean(1) }
+                    .single()
+            assertEquals(mayVerify, verified)
+            val event = auditEvents(c.tenant, "payroll_movement.authorise").single()
+            assertTrue(JsonPath.read<Boolean>(checkNotNull(event.after), "$.bankVerified") == mayVerify)
         }
     }
 

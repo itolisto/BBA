@@ -19,13 +19,18 @@ internal data class RegisteredMovement(
  * Users are `UUID`s of the session (the approvals' own convention).
  */
 internal interface PersonnelMovements {
-    /** The run's `APPROVE` step authorises every registered movement of the fortnight, but the files in [heldEmployeeIds] (held cases). */
+    /**
+     * The run's `APPROVE` step authorises every registered movement of the fortnight, but the files in [heldEmployeeIds] (held cases).
+     * [mayVerify] is the approver's right to verify an employee's bank details (`employee.verify`, BR-SUP-023), carried explicitly by the
+     * caller from the approver's session: an Alta's bank details are verified only when it is true and the bars of BR-SUP-023 allow it.
+     */
     fun authoriseWithRun(
         runId: UUID,
         periodId: UUID,
         frequency: PayFrequency,
         approver: UUID,
         heldEmployeeIds: Collection<UUID>,
+        mayVerify: Boolean,
     )
 
     /** A held case's outcome `RETIRAR_*`: the movement is withdrawn with its [reason]. */
@@ -35,11 +40,12 @@ internal interface PersonnelMovements {
         actor: UUID,
     )
 
-    /** A held case's outcome `CONFIRMAR`: the movement is authorised with the run [runId]. */
+    /** A held case's outcome `CONFIRMAR`: the movement is authorised with the run [runId]; [mayVerify] is the actor's `employee.verify`, as above. */
     fun authoriseForCase(
         movementId: UUID,
         runId: UUID,
         actor: UUID,
+        mayVerify: Boolean,
     )
 
     /** The movements registered for the fortnight, for the run's annex and the makers bar. */
