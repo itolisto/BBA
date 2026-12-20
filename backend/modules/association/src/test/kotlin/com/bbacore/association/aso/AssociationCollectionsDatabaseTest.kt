@@ -600,7 +600,7 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
         // The shape of each kind and the split.
         org.bad("association_payment_kind_shape_ck", org.payRow(loan, p1.copy(amount = 103_001)))
         org.bad("association_payment_kind_shape_ck", org.payRow(loan, p1.copy(lot = UUID.randomUUID().toString())))
-        org.bad("what is owed after is what was owed", org.payRow(loan, p1.copy(instalment = null)))
+        org.bad("it takes the loan's next instalment", org.payRow(loan, p1.copy(instalment = null)))
         org.bad("association_payment_reason_shape_ck", org.payRow(loan, p1.copy(reason = "Sin motivo real")))
         org.bad("association_payment_reason_shape_ck", org.payRow(loan, partialFirst.copy(reason = null)))
         org.bad("association_payment_reason_ck", org.payRow(loan, partialFirst.copy(reason = "no")))
@@ -1638,6 +1638,58 @@ class AssociationCollectionsDatabaseTest : AbstractApiTest() {
             ),
         )
         assertEquals(43_000L, fresh.count("SELECT arrears FROM association_loan WHERE id = '$fourth'"))
+    }
+
+    @Test
+    fun `TC-ASO-066-12 the database refuses a lot's payment for a loan that is not in the lot's rows`() {
+        val org = Org()
+        val loan = org.live(1)
+        val absent = org.live(2)
+        val (lot, stmts) = org.lot(listOf(org.lotRow(loan)), 103_000)
+        org.exec(*stmts.toTypedArray())
+        org.exec(send(lot, org.recorder))
+        val (ret, retStmts) = org.returnRow(lot, loan)
+        org.exec(*retStmts.toTypedArray())
+        val pay = org.lotePay(loan, lot)
+        // The accepted case: the loan of the lot's row, applied whole.
+        val whole = listOf(applyLot(lot, ret, by = org.recorder)) + org.whole(loan, pay, 1)
+        assertNull(org.committed(*whole.toTypedArray()))
+        // A loan the lot never held: a path that matches nothing is NULL, and it is refused, not passed.
+        org.bad("the loan is not in the lot's rows", org.payRow(absent, org.lotePay(absent, lot, number = 32)))
+        assertEquals(1L, org.count("SELECT count(*) FROM association_loan_payment WHERE lot_id = '$lot'"))
+    }
+
+    @Test
+    fun `TC-ASO-066-13 the database refuses a lot's payment the applied return does not state`() {
+        // The guards that keep such a lot from being written are off, so the payment's own guard is the one tested; LOAN stands for the loan.
+        fun attempt(
+            text: String,
+            deductions: String,
+            cut: Pair<String, String> = "" to "",
+        ) {
+            val org = Org()
+            val loan = org.live(1)
+            val (lot, stmts) = org.lot(listOf(org.lotRow(loan).replace(cut.first, cut.second)), 103_000)
+            val (ret, retStmts) = org.returnRow(lot, loan, deductions = deductions.replace("LOAN", loan))
+            org.bad(
+                text,
+                "ALTER TABLE association_lot DISABLE TRIGGER association_lot_guard_tg",
+                "ALTER TABLE association_lot_return DISABLE TRIGGER association_lot_return_guard_tg",
+                *stmts.toTypedArray(),
+                send(lot, org.recorder),
+                *retStmts.toTypedArray(),
+                applyLot(lot, ret, by = org.recorder),
+                org.payRow(loan, org.lotePay(loan, lot)),
+            )
+        }
+        val stated = """[{"loanId":"LOAN","deducted":103000,"reason":null}]"""
+        val other = """[{"loanId":"${UUID.randomUUID()}","deducted":103000,"reason":null}]"""
+        // The accepted case is the whole apply of TC-ASO-066-10; here each statement the return or the row leaves out is refused.
+        attempt("the loan is not in the applied return's deductions", other)
+        attempt("it is what the applied return says", """[{"loanId":"LOAN","reason":null}]""")
+        attempt("it is what the applied return says", """[{"loanId":"LOAN","deducted":103000,"reason":"Otro"}]""")
+        attempt("it is the lot's row of this loan", stated, """"instalment":1,""" to "")
+        attempt("it is the lot's row of this loan", stated, """"expected":103000""" to """"expected":102000""")
     }
 
     private fun Org.cancelRound(

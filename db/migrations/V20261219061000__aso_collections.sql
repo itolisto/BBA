@@ -139,7 +139,7 @@ CREATE TABLE association_lot (
     AND (status <> 'ANULADO' OR cancel_round_id IS NOT NULL)
     AND (status <> 'APLICADO' OR cancel_round_id IS NULL)),
   -- BR-ASO-027, BR-APR-002, BR-APR-007: whoever asks for a cancellation neither approves nor rejects it, the administrator included.
-  CONSTRAINT association_lot_cancel_author_ck CHECK (cancelled_by IS NULL OR cancelled_by <> cancel_requested_by),
+  CONSTRAINT association_lot_cancel_author_ck CHECK (cancelled_by IS NULL OR cancelled_by IS DISTINCT FROM cancel_requested_by),
   -- BR-ASO-026: the applied return, its hash and who applied it, whole, exactly when APLICADO.
   CONSTRAINT association_lot_applied_ck CHECK (
     (status = 'APLICADO') = (num_nonnulls(applied_return_id, applied_sha256, applied_by, applied_at) = 4)
@@ -431,7 +431,7 @@ DECLARE
   a_n   integer;
   d_n   integer;
 BEGIN
-  IF jsonb_typeof(p.lines) <> 'array' OR jsonb_typeof(p.carry_after) <> 'array' THEN
+  IF jsonb_typeof(p.lines) IS DISTINCT FROM 'array' OR jsonb_typeof(p.carry_after) IS DISTINCT FROM 'array' THEN
     RAISE EXCEPTION 'association_loan_payment %: the split and the owed instalments are arrays', p.number USING ERRCODE = 'check_violation';
   END IF;
   SELECT count(*) INTO bad FROM jsonb_array_elements(p.lines) x
@@ -452,10 +452,10 @@ BEGIN
   END IF;
   SELECT coalesce(sum(t.interest), 0), coalesce(sum(t.capital), 0), count(*) FILTER (WHERE t.instalment IS NULL) INTO si, sc, bad
     FROM jsonb_to_recordset(p.lines) AS t(instalment integer, interest bigint, capital bigint);
-  IF si <> p.interest OR sc <> p.capital THEN
+  IF si IS DISTINCT FROM p.interest OR sc IS DISTINCT FROM p.capital THEN
     RAISE EXCEPTION 'association_loan_payment %: the lines add up to the interest and the capital paid (BR-ASO-023)', p.number USING ERRCODE = 'check_violation';
   END IF;
-  IF bad > 1 OR (bad = 1 AND p.kind <> 'ABONO_CAPITAL') THEN
+  IF bad > 1 OR (bad = 1 AND p.kind IS DISTINCT FROM 'ABONO_CAPITAL') THEN
     RAISE EXCEPTION 'association_loan_payment %: only an extra capital payment has a line with no instalment, and one (BR-ASO-023)', p.number
       USING ERRCODE = 'check_violation';
   END IF;
@@ -485,7 +485,7 @@ BEGIN
   END IF;
   SELECT coalesce(sum(t.interest), 0), coalesce(sum(t.interest + t.capital), 0) INTO si, sc
     FROM jsonb_to_recordset(p.carry_after) AS t(instalment integer, interest bigint, capital bigint);
-  IF si <> p.interest_due_after OR sc <> p.arrears_after THEN
+  IF si IS DISTINCT FROM p.interest_due_after OR sc IS DISTINCT FROM p.arrears_after THEN
     RAISE EXCEPTION 'association_loan_payment %: the interest due and the arrears are the owed instalments'' sums (BR-ASO-023)', p.number
       USING ERRCODE = 'check_violation';
   END IF;
@@ -525,7 +525,7 @@ DECLARE
   own     text[] := ARRAY['updated_at', 'updated_by', 'version'];
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    IF NEW.status <> 'EMITIDO' OR NEW.version <> 1 THEN
+    IF NEW.status IS DISTINCT FROM 'EMITIDO' OR NEW.version IS DISTINCT FROM 1 THEN
       RAISE EXCEPTION 'association_lot %: a lot is written EMITIDO at version 1 (BR-ASO-024)', NEW.number USING ERRCODE = 'check_violation';
     END IF;
     IF num_nonnulls(NEW.sent_reference, NEW.sent_by, NEW.sent_at, NEW.cancel_round_id, NEW.cancel_reason, NEW.cancel_requested_by,
@@ -536,21 +536,22 @@ BEGIN
     END IF;
     -- Every row is an object holding every key, and its loanId is the canonical lower-case text (the open-lot reads compare the jsonb as text).
     IF EXISTS (SELECT 1 FROM jsonb_array_elements(NEW.rows) AS e
-                WHERE jsonb_typeof(e) <> 'object'
+                WHERE jsonb_typeof(e) IS DISTINCT FROM 'object'
                    OR NOT (e ?& ARRAY['loanId', 'loanNumber', 'memberCode', 'memberName', 'product', 'instalment', 'dueOn', 'planned', 'expected',
                                       'exceptionId', 'opening', 'interest', 'loanVersion'])
-                   OR jsonb_typeof(e -> 'loanId') <> 'string' OR (e ->> 'loanId') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-                   OR jsonb_typeof(e -> 'instalment') <> 'number' OR jsonb_typeof(e -> 'planned') <> 'number'
-                   OR jsonb_typeof(e -> 'expected') <> 'number' OR jsonb_typeof(e -> 'opening') <> 'number'
-                   OR jsonb_typeof(e -> 'interest') <> 'number' OR jsonb_typeof(e -> 'loanVersion') <> 'number'
-                   OR jsonb_typeof(e -> 'dueOn') <> 'string') THEN
+                   OR jsonb_typeof(e -> 'loanId') IS DISTINCT FROM 'string' OR (e ->> 'loanId') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                   OR jsonb_typeof(e -> 'instalment') IS DISTINCT FROM 'number' OR jsonb_typeof(e -> 'planned') IS DISTINCT FROM 'number'
+                   OR jsonb_typeof(e -> 'expected') IS DISTINCT FROM 'number' OR jsonb_typeof(e -> 'opening') IS DISTINCT FROM 'number'
+                   OR jsonb_typeof(e -> 'interest') IS DISTINCT FROM 'number' OR jsonb_typeof(e -> 'loanVersion') IS DISTINCT FROM 'number'
+                   OR jsonb_typeof(e -> 'dueOn') IS DISTINCT FROM 'string') THEN
       RAISE EXCEPTION 'association_lot %: every row holds its loan, instalment, due date, amounts and version, the loan''s id in lower case (BR-ASO-024)', NEW.number
         USING ERRCODE = 'check_violation';
     END IF;
     SELECT count(*) AS n_rows, count(DISTINCT t."loanId") AS n_loans, coalesce(sum(t.expected), 0) AS total INTO f
       FROM jsonb_to_recordset(NEW.rows) AS t("loanId" uuid, instalment integer, "dueOn" date, planned bigint, expected bigint, "exceptionId" uuid,
                                               opening bigint, interest bigint, "loanVersion" bigint);
-    IF f.n_rows <> NEW.row_count OR f.n_rows <> jsonb_array_length(NEW.rows) OR f.n_rows <> f.n_loans OR f.total <> NEW.expected_total THEN
+    IF f.n_rows IS DISTINCT FROM NEW.row_count OR f.n_rows IS DISTINCT FROM jsonb_array_length(NEW.rows) OR f.n_rows IS DISTINCT FROM f.n_loans
+       OR f.total IS DISTINCT FROM NEW.expected_total THEN
       RAISE EXCEPTION 'association_lot %: its rows are one per loan and add up to the expected total (BR-ASO-024)', NEW.number
         USING ERRCODE = 'check_violation';
     END IF;
@@ -606,7 +607,8 @@ BEGIN
     -- The lot's file is the server's own XLSX, owned by the lot (the part `lote`), attached.
     SELECT s.purpose, s.owner_id, s.status, s.part, s.content_type INTO stored FROM public.stored_file s
      WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.file_id FOR SHARE;
-    IF NOT FOUND OR stored.purpose <> 'association-lot-file' OR stored.owner_id <> NEW.id OR stored.status <> 'ATTACHED' OR stored.part <> 'lote' THEN
+    IF NOT FOUND OR stored.purpose IS DISTINCT FROM 'association-lot-file' OR stored.owner_id IS DISTINCT FROM NEW.id
+       OR stored.status IS DISTINCT FROM 'ATTACHED' OR stored.part IS DISTINCT FROM 'lote' THEN
       RAISE EXCEPTION 'association_lot %: the file is the lot''s own attached XLSX (BR-ASO-024)', NEW.number USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
@@ -616,7 +618,7 @@ BEGIN
   IF OLD.status NOT IN ('EMITIDO', 'ENVIADO') THEN
     RAISE EXCEPTION 'association_lot %: a % lot does not change', OLD.number, OLD.status USING ERRCODE = 'check_violation';
   END IF;
-  IF NEW.version <> OLD.version + 1 OR NEW.updated_by IS NULL THEN
+  IF NEW.version IS DISTINCT FROM OLD.version + 1 OR NEW.updated_by IS NULL THEN
     RAISE EXCEPTION 'association_lot %: every change raises the version by one and names who makes it', OLD.number USING ERRCODE = 'check_violation';
   END IF;
 
@@ -645,7 +647,7 @@ BEGIN
   ELSIF NEW.status = OLD.status AND OLD.cancel_round_id IS NOT NULL AND NEW.cancel_round_id IS NULL THEN
     -- A rejection leaves the lot as it was: the request's columns are cleared, by someone who is not the requester (BR-APR-002).
     own := own || ARRAY['cancel_round_id', 'cancel_reason', 'cancel_requested_by', 'cancel_requested_at'];
-    IF NEW.updated_by = OLD.cancel_requested_by THEN
+    IF NEW.updated_by IS NOT DISTINCT FROM OLD.cancel_requested_by THEN
       RAISE EXCEPTION 'association_lot %: whoever asked for the cancellation does not reject it (BR-ASO-027, BR-APR-002)', OLD.number
         USING ERRCODE = 'check_violation';
     END IF;
@@ -660,7 +662,7 @@ BEGIN
   ELSIF NEW.status = 'ANULADO' THEN
     -- The cancellation is approved: another person than the requester, the round APPROVED by them (BR-ASO-027, BR-APR-002, BR-APR-007).
     own := own || ARRAY['status', 'cancelled_by', 'cancelled_at'];
-    IF OLD.cancel_round_id IS NULL OR NEW.cancelled_by IS DISTINCT FROM NEW.updated_by OR NEW.cancelled_by = OLD.cancel_requested_by THEN
+    IF OLD.cancel_round_id IS NULL OR NEW.cancelled_by IS DISTINCT FROM NEW.updated_by OR NEW.cancelled_by IS NOT DISTINCT FROM OLD.cancel_requested_by THEN
       RAISE EXCEPTION 'association_lot %: ANULADO follows a request, approved by the person who updates, who is not the requester (BR-ASO-027, BR-APR-007)', OLD.number
         USING ERRCODE = 'check_violation';
     END IF;
@@ -683,8 +685,8 @@ BEGIN
     SELECT * INTO ret FROM public.association_lot_return
      WHERE tenant_id = NEW.tenant_id AND lot_id = OLD.id ORDER BY created_at DESC, id DESC LIMIT 1;
     IF NOT FOUND OR ret.id IS DISTINCT FROM NEW.applied_return_id OR ret.sha256 IS DISTINCT FROM NEW.applied_sha256
-       OR jsonb_array_length(ret.errors) <> 0 OR ret.actual_total IS DISTINCT FROM ret.payroll_entry_total
-       OR to_char(ret.payroll_entry_date, 'YYYY-MM') < OLD.month THEN
+       OR jsonb_array_length(ret.errors) IS DISTINCT FROM 0 OR ret.actual_total IS DISTINCT FROM ret.payroll_entry_total
+       OR (to_char(ret.payroll_entry_date, 'YYYY-MM') >= OLD.month) IS NOT TRUE THEN
       RAISE EXCEPTION 'association_lot %: only the last return is applied, and it is clean, of the payroll entry''s total and dated in the month or later (BR-ASO-025, BR-ASO-026)',
         OLD.number USING ERRCODE = 'check_violation';
     END IF;
@@ -725,20 +727,20 @@ BEGIN
     RAISE EXCEPTION 'association_lot_return: a return is never changed or removed (BR-ASO-025)' USING ERRCODE = 'check_violation';
   END IF;
   SELECT l.status, l.rows, l.cancel_round_id INTO lot FROM public.association_lot l WHERE l.tenant_id = NEW.tenant_id AND l.id = NEW.lot_id FOR SHARE;
-  IF NOT FOUND OR lot.status <> 'ENVIADO' OR lot.cancel_round_id IS NOT NULL THEN
+  IF NOT FOUND OR lot.status IS DISTINCT FROM 'ENVIADO' OR lot.cancel_round_id IS NOT NULL THEN
     RAISE EXCEPTION 'association_lot_return: a return is accepted for a sent lot with no cancellation waiting (BR-ASO-024, BR-ASO-025)'
       USING ERRCODE = 'check_violation';
   END IF;
   SELECT s.purpose, s.owner_id, s.status, s.part, s.content_type INTO stored FROM public.stored_file s
    WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.file_id FOR SHARE;
-  IF NOT FOUND OR stored.purpose <> 'association-lot-return' OR stored.owner_id <> NEW.lot_id OR stored.status <> 'ATTACHED'
-     OR stored.part <> 'retorno-copia' THEN
+  IF NOT FOUND OR stored.purpose IS DISTINCT FROM 'association-lot-return' OR stored.owner_id IS DISTINCT FROM NEW.lot_id
+     OR stored.status IS DISTINCT FROM 'ATTACHED' OR stored.part IS DISTINCT FROM 'retorno-copia' THEN
     RAISE EXCEPTION 'association_lot_return: the file is the lot''s own attached copy of the upload, part retorno-copia (BR-ASO-025)'
       USING ERRCODE = 'check_violation';
   END IF;
   IF jsonb_array_length(NEW.errors) = 0 THEN
     SELECT count(*) INTO n FROM jsonb_to_recordset(NEW.deductions) AS d("loanId" uuid, deducted bigint, reason text);
-    IF n <> jsonb_array_length(lot.rows) OR NEW.actual_total IS DISTINCT FROM (SELECT sum(d.deducted) FROM jsonb_to_recordset(NEW.deductions) AS d("loanId" uuid, deducted bigint, reason text))
+    IF n IS DISTINCT FROM jsonb_array_length(lot.rows) OR NEW.actual_total IS DISTINCT FROM (SELECT sum(d.deducted) FROM jsonb_to_recordset(NEW.deductions) AS d("loanId" uuid, deducted bigint, reason text))
        OR EXISTS (SELECT 1 FROM jsonb_to_recordset(lot.rows) AS t("loanId" uuid, expected bigint)
                    WHERE NOT EXISTS (SELECT 1 FROM jsonb_to_recordset(NEW.deductions) AS d("loanId" uuid, deducted bigint, reason text)
                                       WHERE d."loanId" = t."loanId" AND d.deducted BETWEEN 0 AND t.expected
@@ -774,7 +776,7 @@ BEGIN
     RAISE EXCEPTION 'association_instalment_exception %: its loan does not exist', NEW.number USING ERRCODE = 'check_violation';
   END IF;
   IF TG_OP = 'INSERT' THEN
-    IF NEW.status <> 'PENDIENTE' OR NEW.version <> 1 THEN
+    IF NEW.status IS DISTINCT FROM 'PENDIENTE' OR NEW.version IS DISTINCT FROM 1 THEN
       RAISE EXCEPTION 'association_instalment_exception %: inserted PENDIENTE at version 1 (BR-ASO-028)', NEW.number USING ERRCODE = 'check_violation';
     END IF;
   ELSE
@@ -782,7 +784,7 @@ BEGIN
       RAISE EXCEPTION 'association_instalment_exception %: only the decision and the revocation change an exception (BR-ASO-028)', OLD.number
         USING ERRCODE = 'check_violation';
     END IF;
-    IF NEW.version <> OLD.version + 1 OR NEW.updated_by IS NULL THEN
+    IF NEW.version IS DISTINCT FROM OLD.version + 1 OR NEW.updated_by IS NULL THEN
       RAISE EXCEPTION 'association_instalment_exception %: every change raises the version by one and names who makes it', OLD.number
         USING ERRCODE = 'check_violation';
     END IF;
@@ -791,7 +793,7 @@ BEGIN
         USING ERRCODE = 'check_violation';
     END IF;
     -- A decision leaves the revocation columns empty; a revocation keeps the decision as it was.
-    IF OLD.status = 'PENDIENTE' AND num_nonnulls(NEW.revoked_by, NEW.revoked_at, NEW.revoke_reason) <> 0 THEN
+    IF OLD.status = 'PENDIENTE' AND num_nonnulls(NEW.revoked_by, NEW.revoked_at, NEW.revoke_reason) IS DISTINCT FROM 0 THEN
       RAISE EXCEPTION 'association_instalment_exception %: a decision carries no revocation (BR-ASO-028)', OLD.number USING ERRCODE = 'check_violation';
     END IF;
     IF OLD.status = 'AUTORIZADA' AND (NEW.decided_by IS DISTINCT FROM OLD.decided_by OR NEW.decided_at IS DISTINCT FROM OLD.decided_at
@@ -799,31 +801,31 @@ BEGIN
       RAISE EXCEPTION 'association_instalment_exception %: a revocation keeps the decision as it was (BR-ASO-028)', OLD.number USING ERRCODE = 'check_violation';
     END IF;
     -- BR-ASO-028, BR-APR-007: the decider (or the revoker) is the person who updates, and is not the requester, the administrator included.
-    IF OLD.status = 'PENDIENTE' AND (NEW.decided_by IS DISTINCT FROM NEW.updated_by OR NEW.decided_by = OLD.created_by) THEN
+    IF OLD.status = 'PENDIENTE' AND (NEW.decided_by IS DISTINCT FROM NEW.updated_by OR NEW.decided_by IS NOT DISTINCT FROM OLD.created_by) THEN
       RAISE EXCEPTION 'association_instalment_exception %: decided by the person who updates, who did not request it (BR-ASO-028)', OLD.number
         USING ERRCODE = 'check_violation';
     END IF;
-    IF OLD.status = 'AUTORIZADA' AND (NEW.revoked_by IS DISTINCT FROM NEW.updated_by OR NEW.revoked_by = OLD.created_by) THEN
+    IF OLD.status = 'AUTORIZADA' AND (NEW.revoked_by IS DISTINCT FROM NEW.updated_by OR NEW.revoked_by IS NOT DISTINCT FROM OLD.created_by) THEN
       RAISE EXCEPTION 'association_instalment_exception %: revoked by the person who updates, who did not request it (BR-ASO-028)', OLD.number
         USING ERRCODE = 'check_violation';
     END IF;
     -- The route: the Gerencia's permission only for a loan up to the limit in force (a limit of 0 sends every credit to the Junta).
     IF OLD.status = 'PENDIENTE' THEN
       SELECT approval_limit INTO lim FROM public.association_settings WHERE tenant_id = NEW.tenant_id;
-      IF NEW.decided_with = 'APPROVE' AND (lim IS NULL OR lim = 0 OR l.amount > lim) THEN
+      IF NEW.decided_with IS NOT DISTINCT FROM 'APPROVE' AND (lim IS NULL OR lim = 0 OR l.amount IS NULL OR l.amount > lim) THEN
         RAISE EXCEPTION 'association_instalment_exception %: above the Gerencia''s limit the Junta decides (BR-ASO-016, BR-ASO-028)', OLD.number
           USING ERRCODE = 'check_violation';
       END IF;
     END IF;
   END IF;
-  IF l.status IS DISTINCT FROM 'VIGENTE' OR NEW.instalment <> l.instalments_taken + 1 THEN
+  IF l.status IS DISTINCT FROM 'VIGENTE' OR NEW.instalment IS DISTINCT FROM l.instalments_taken + 1 THEN
     RAISE EXCEPTION 'association_instalment_exception %: for the next instalment of a VIGENTE loan (BR-ASO-028)', NEW.number USING ERRCODE = 'check_violation';
   END IF;
   IF public.association_lot_holds(NEW.tenant_id, NEW.loan_id) THEN
     RAISE EXCEPTION 'association_instalment_exception %: the loan is in an open lot (BR-ASO-022, BR-ASO-028)', NEW.number USING ERRCODE = 'check_violation';
   END IF;
   SELECT * INTO f FROM public.association_plan_row(NEW.tenant_id, NEW.loan_id, NEW.instalment);
-  IF NOT FOUND OR f.due <> NEW.due_on OR f.pay_amt <> NEW.planned THEN
+  IF NOT FOUND OR f.due IS DISTINCT FROM NEW.due_on OR f.pay_amt IS DISTINCT FROM NEW.planned THEN
     RAISE EXCEPTION 'association_instalment_exception %: the instalment and its amount are the live plan''s (BR-ASO-028)', NEW.number
       USING ERRCODE = 'check_violation';
   END IF;
@@ -848,6 +850,8 @@ DECLARE
   ret    public.association_lot_return%ROWTYPE;
   rw     record;
   dd     record;
+  lot_row jsonb;
+  ret_row jsonb;
   disb   text;
   today  date;
   moved  date;
@@ -861,22 +865,23 @@ BEGIN
 
   IF TG_OP = 'INSERT' THEN
     today := (NEW.created_at AT TIME ZONE 'America/Guatemala')::date;
-    IF NEW.status <> 'REGISTRADO' OR NEW.version <> 1 OR NEW.entry_id IS NOT NULL THEN
+    IF NEW.status IS DISTINCT FROM 'REGISTRADO' OR NEW.version IS DISTINCT FROM 1 OR NEW.entry_id IS NOT NULL THEN
       RAISE EXCEPTION 'association_loan_payment %: inserted REGISTRADO at version 1, unposted (BR-ASO-022)', NEW.number USING ERRCODE = 'check_violation';
     END IF;
     IF l.status IS DISTINCT FROM 'VIGENTE' THEN
       RAISE EXCEPTION 'association_loan_payment %: a payment is applied to a VIGENTE loan (BR-ASO-022)', NEW.number USING ERRCODE = 'check_violation';
     END IF;
     SELECT * INTO e FROM public.association_loan_expected_standing(NEW.tenant_id, NEW.loan_id);
-    IF NEW.seq <> (SELECT coalesce(max(p.seq), 0) + 1 FROM public.association_loan_payment p WHERE p.tenant_id = NEW.tenant_id AND p.loan_id = NEW.loan_id)
-       OR NEW.balance_before <> e.bal OR NEW.interest_due_before <> e.int_due OR NEW.arrears_before <> e.arr OR NEW.taken_before <> e.taken THEN
+    IF NEW.seq IS DISTINCT FROM (SELECT coalesce(max(p.seq), 0) + 1 FROM public.association_loan_payment p WHERE p.tenant_id = NEW.tenant_id AND p.loan_id = NEW.loan_id)
+       OR NEW.balance_before IS DISTINCT FROM e.bal OR NEW.interest_due_before IS DISTINCT FROM e.int_due OR NEW.arrears_before IS DISTINCT FROM e.arr
+       OR NEW.taken_before IS DISTINCT FROM e.taken THEN
       RAISE EXCEPTION 'association_loan_payment %: it follows the loan''s last live payment, from the standing that payment left (BR-ASO-023)', NEW.number
         USING ERRCODE = 'check_violation';
     END IF;
     -- BR-ASO-022: the date is not before the loan's last movement, and not after today.
     SELECT greatest(l.disbursement_date, max(p.paid_on)) INTO moved FROM public.association_loan_payment p
      WHERE p.tenant_id = NEW.tenant_id AND p.loan_id = NEW.loan_id AND p.status = 'REGISTRADO';
-    IF NEW.paid_on < coalesce(moved, l.disbursement_date) OR NEW.paid_on > today THEN
+    IF (NEW.paid_on >= coalesce(moved, l.disbursement_date) AND NEW.paid_on <= today) IS NOT TRUE THEN
       RAISE EXCEPTION 'association_loan_payment %: dated from the loan''s last movement to today (BR-ASO-022)', NEW.number USING ERRCODE = 'check_violation';
     END IF;
     SELECT d.reference INTO disb FROM public.association_disbursement d WHERE d.tenant_id = NEW.tenant_id AND d.loan_id = NEW.loan_id AND d.status = 'REGISTRADO';
@@ -885,7 +890,7 @@ BEGIN
         USING ERRCODE = 'check_violation';
     END IF;
 
-    IF NEW.kind <> 'LOTE' THEN
+    IF NEW.kind IS DISTINCT FROM 'LOTE' THEN
       -- A loan in an open lot, or with an open exception on its next instalment, takes payments from the lot only (BR-ASO-022).
       IF public.association_lot_holds(NEW.tenant_id, NEW.loan_id) THEN
         RAISE EXCEPTION 'association_loan_payment %: the loan is in an open lot (BR-ASO-022)', NEW.number USING ERRCODE = 'check_violation';
@@ -900,17 +905,18 @@ BEGIN
     IF NEW.kind IN ('CUOTA', 'LOTE') THEN
       -- The instalment taken is the next one, as the live plan has it.
       SELECT * INTO f FROM public.association_plan_row(NEW.tenant_id, NEW.loan_id, NEW.taken_before + 1);
-      IF NOT FOUND OR NEW.instalment <> NEW.taken_before + 1 OR f.int_amt <> NEW.taken_interest OR f.cap_amt <> NEW.taken_capital THEN
+      IF NOT FOUND OR NEW.instalment IS DISTINCT FROM NEW.taken_before + 1 OR f.int_amt IS DISTINCT FROM NEW.taken_interest
+         OR f.cap_amt IS DISTINCT FROM NEW.taken_capital THEN
         RAISE EXCEPTION 'association_loan_payment %: it takes the loan''s next instalment, as the live plan has it (BR-ASO-023)', NEW.number
           USING ERRCODE = 'check_violation';
       END IF;
     ELSIF NEW.kind = 'RECUPERACION' THEN
-      IF NEW.arrears_before = 0 THEN
+      IF NEW.arrears_before IS NOT DISTINCT FROM 0 THEN
         RAISE EXCEPTION 'association_loan_payment %: a recovery needs arrears (BR-ASO-022)', NEW.number USING ERRCODE = 'check_violation';
       END IF;
     ELSE
       -- An extra payment: at most the balance, and the whole balance only with no interest due (BR-ASO-022).
-      IF NEW.amount > NEW.balance_before OR (NEW.amount = NEW.balance_before AND NEW.interest_due_before > 0) THEN
+      IF (NEW.amount <= NEW.balance_before AND NOT (NEW.amount = NEW.balance_before AND NEW.interest_due_before > 0)) IS NOT TRUE THEN
         RAISE EXCEPTION 'association_loan_payment %: an extra payment is less than the balance while interest is due, never more (BR-ASO-022)', NEW.number
           USING ERRCODE = 'check_violation';
       END IF;
@@ -921,24 +927,34 @@ BEGIN
       -- One row of the applied lot: the lot's own frozen row and the applied return's deduction (the lot is read, never locked here: the
       -- application holds it already).
       SELECT * INTO lot FROM public.association_lot WHERE tenant_id = NEW.tenant_id AND id = NEW.lot_id;
-      IF NOT FOUND OR lot.status <> 'APLICADO' OR NEW.created_by IS DISTINCT FROM lot.applied_by OR to_char(NEW.paid_on, 'YYYY-MM') < lot.month THEN
+      IF NOT FOUND OR lot.status IS DISTINCT FROM 'APLICADO' OR NEW.created_by IS DISTINCT FROM lot.applied_by
+         OR (to_char(NEW.paid_on, 'YYYY-MM') >= lot.month) IS NOT TRUE THEN
         RAISE EXCEPTION 'association_loan_payment %: a lot''s payment is written by whoever applied the lot, once it is APLICADO, dated in its month or later (BR-ASO-026)',
           NEW.number USING ERRCODE = 'check_violation';
       END IF;
       SELECT * INTO ret FROM public.association_lot_return WHERE tenant_id = NEW.tenant_id AND id = lot.applied_return_id;
-      SELECT t.* INTO rw FROM jsonb_to_record(
-               jsonb_path_query_first(lot.rows, '$[*] ? (@.loanId == $id)', jsonb_build_object('id', NEW.loan_id::text)))
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'association_loan_payment %: the applied lot has no applied return (BR-ASO-026)', NEW.number USING ERRCODE = 'check_violation';
+      END IF;
+      -- A path that matches nothing is NULL, and jsonb_to_record(NULL) still gives one all-NULL row (NOT FOUND is then false): test the match first.
+      lot_row := jsonb_path_query_first(lot.rows, '$[*] ? (@.loanId == $id)', jsonb_build_object('id', NEW.loan_id::text));
+      IF lot_row IS NULL THEN
+        RAISE EXCEPTION 'association_loan_payment %: the loan is not in the lot''s rows (BR-ASO-026)', NEW.number USING ERRCODE = 'check_violation';
+      END IF;
+      SELECT t.* INTO rw FROM jsonb_to_record(lot_row)
              AS t("loanId" uuid, instalment integer, planned bigint, expected bigint, "exceptionId" uuid);
-      IF NOT FOUND OR NEW.instalment <> rw.instalment OR NEW.planned <> rw.planned OR NEW.requested <> rw.expected
-         OR NEW.exception_id IS DISTINCT FROM rw."exceptionId" THEN
+      IF rw."loanId" IS DISTINCT FROM NEW.loan_id OR NEW.instalment IS DISTINCT FROM rw.instalment OR NEW.planned IS DISTINCT FROM rw.planned
+         OR NEW.requested IS DISTINCT FROM rw.expected OR NEW.exception_id IS DISTINCT FROM rw."exceptionId" THEN
         RAISE EXCEPTION 'association_loan_payment %: it is the lot''s row of this loan: the instalment, the planned amount, the amount asked and the exception (BR-ASO-026)',
           NEW.number USING ERRCODE = 'check_violation';
       END IF;
-      SELECT d.* INTO dd FROM jsonb_to_record(
-               jsonb_path_query_first(ret.deductions, '$[*] ? (@.loanId == $id)', jsonb_build_object('id', NEW.loan_id::text)))
-             AS d("loanId" uuid, deducted bigint, reason text);
-      IF NOT FOUND OR NEW.amount <> dd.deducted OR NEW.reason IS DISTINCT FROM dd.reason OR NEW.paid_on <> ret.payroll_entry_date
-         OR NEW.reference <> ret.payroll_entry_reference THEN
+      ret_row := jsonb_path_query_first(ret.deductions, '$[*] ? (@.loanId == $id)', jsonb_build_object('id', NEW.loan_id::text));
+      IF ret_row IS NULL THEN
+        RAISE EXCEPTION 'association_loan_payment %: the loan is not in the applied return''s deductions (BR-ASO-025, BR-ASO-026)', NEW.number USING ERRCODE = 'check_violation';
+      END IF;
+      SELECT d.* INTO dd FROM jsonb_to_record(ret_row) AS d("loanId" uuid, deducted bigint, reason text);
+      IF dd."loanId" IS DISTINCT FROM NEW.loan_id OR NEW.amount IS DISTINCT FROM dd.deducted OR NEW.reason IS DISTINCT FROM dd.reason
+         OR NEW.paid_on IS DISTINCT FROM ret.payroll_entry_date OR NEW.reference IS DISTINCT FROM ret.payroll_entry_reference THEN
         RAISE EXCEPTION 'association_loan_payment %: it is what the applied return says: the deduction, its reason, the payroll entry''s date and reference (BR-ASO-025, BR-ASO-026)',
           NEW.number USING ERRCODE = 'check_violation';
       END IF;
@@ -950,7 +966,7 @@ BEGIN
   IF (to_jsonb(NEW) - kept) IS DISTINCT FROM (to_jsonb(OLD) - kept) THEN
     RAISE EXCEPTION 'association_loan_payment %: only the void changes a payment (BR-ASO-023)', OLD.number USING ERRCODE = 'check_violation';
   END IF;
-  IF NEW.version <> OLD.version + 1 OR OLD.status <> 'REGISTRADO' OR NEW.status <> 'ANULADO' THEN
+  IF NEW.version IS DISTINCT FROM OLD.version + 1 OR OLD.status IS DISTINCT FROM 'REGISTRADO' OR NEW.status IS DISTINCT FROM 'ANULADO' THEN
     RAISE EXCEPTION 'association_loan_payment %: its only change is the void, REGISTRADO to ANULADO, one version higher (BR-ASO-023)', OLD.number
       USING ERRCODE = 'check_violation';
   END IF;
@@ -960,7 +976,7 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
   -- Only a manual payment, unposted, its loan's last live one, while the loan is VIGENTE (a payment that settled it is final).
-  IF OLD.kind = 'LOTE' OR OLD.entry_id IS NOT NULL THEN
+  IF OLD.kind IS NOT DISTINCT FROM 'LOTE' OR OLD.entry_id IS NOT NULL THEN
     RAISE EXCEPTION 'association_loan_payment %: a lot''s payment, or a posted one, is not voided (BR-ASO-023)', OLD.number USING ERRCODE = 'check_violation';
   END IF;
   IF l.status IS DISTINCT FROM 'VIGENTE' THEN
@@ -1006,7 +1022,7 @@ BEGIN
   END IF;
   SELECT * INTO l FROM public.association_loan WHERE tenant_id = NEW.tenant_id AND id = NEW.loan_id FOR NO KEY UPDATE;
   SELECT * INTO p FROM public.association_loan_payment WHERE tenant_id = NEW.tenant_id AND id = NEW.payment_id FOR SHARE;
-  IF NOT FOUND OR p.loan_id <> NEW.loan_id OR p.kind <> 'ABONO_CAPITAL' OR p.status <> 'REGISTRADO'
+  IF NOT FOUND OR p.loan_id IS DISTINCT FROM NEW.loan_id OR p.kind IS DISTINCT FROM 'ABONO_CAPITAL' OR p.status IS DISTINCT FROM 'REGISTRADO'
      OR NOT EXISTS (SELECT 1 FROM jsonb_to_recordset(p.lines) AS t(instalment integer, capital bigint) WHERE t.instalment IS NULL) THEN
     RAISE EXCEPTION 'association_loan_plan_revision: a revision belongs to a live extra capital payment that paid down the plan (BR-ASO-023)'
       USING ERRCODE = 'check_violation';
@@ -1017,17 +1033,17 @@ BEGIN
   SELECT r.number, r.closing INTO prev FROM public.association_loan_plan_revision r
    WHERE r.tenant_id = NEW.tenant_id AND r.payment_id = NEW.payment_id ORDER BY r.number DESC LIMIT 1;
   IF NOT FOUND THEN
-    IF NEW.number <> p.taken_after + 1 OR NEW.opening <> rem THEN
+    IF NEW.number IS DISTINCT FROM p.taken_after + 1 OR NEW.opening IS DISTINCT FROM rem THEN
       RAISE EXCEPTION 'association_loan_plan_revision: the first row is the next instalment, opening at the capital not yet due (BR-ASO-023)'
         USING ERRCODE = 'check_violation';
     END IF;
-  ELSIF prev.closing = 0 OR NEW.number <> prev.number + 1 OR NEW.opening <> prev.closing THEN
+  ELSIF prev.closing IS NOT DISTINCT FROM 0 OR NEW.number IS DISTINCT FROM prev.number + 1 OR NEW.opening IS DISTINCT FROM prev.closing THEN
     RAISE EXCEPTION 'association_loan_plan_revision: each row follows the previous one, which did not close the plan (BR-ASO-023)'
       USING ERRCODE = 'check_violation';
   END IF;
   SELECT i.due_on, i.payment, i.capital INTO orig FROM public.association_loan_instalment i
    WHERE i.tenant_id = NEW.tenant_id AND i.loan_id = NEW.loan_id AND i.number = NEW.number;
-  IF NOT FOUND OR orig.due_on <> NEW.due_on THEN
+  IF NOT FOUND OR orig.due_on IS DISTINCT FROM NEW.due_on THEN
     RAISE EXCEPTION 'association_loan_plan_revision: an instalment keeps its number and its date (BR-ASO-023)' USING ERRCODE = 'check_violation';
   END IF;
   -- The interest of the period: half-up on the opening balance (an anticipated plan's first instalment has none; a single payment's is simple
@@ -1049,7 +1065,7 @@ BEGIN
     target := CASE WHEN l.method = 'CAPITAL_UNIFORME' AND NOT ovr THEN orig.capital + intr ELSE orig.payment END;
     expect := least(NEW.opening + intr, target);
   END IF;
-  IF NEW.interest <> intr OR NEW.payment <> expect THEN
+  IF NEW.interest IS DISTINCT FROM intr OR NEW.payment IS DISTINCT FROM expect THEN
     RAISE EXCEPTION 'association_loan_plan_revision: the row % has the interest of its period and the instalment kept (BR-ASO-023)', NEW.number
       USING ERRCODE = 'check_violation';
   END IF;
@@ -1077,16 +1093,16 @@ BEGIN
   SELECT * INTO l FROM public.association_loan WHERE tenant_id = p_tenant AND id = p_loan;
   SELECT * INTO e FROM public.association_loan_expected_standing(p_tenant, p_loan);
   IF l.status IN ('VIGENTE', 'PAGADO') THEN
-    IF l.payments_applied <> e.n OR l.balance IS DISTINCT FROM e.bal OR l.interest_due IS DISTINCT FROM e.int_due OR l.arrears IS DISTINCT FROM e.arr
-       OR l.instalments_taken <> e.taken THEN
+    IF l.payments_applied IS DISTINCT FROM e.n OR l.balance IS DISTINCT FROM e.bal OR l.interest_due IS DISTINCT FROM e.int_due
+       OR l.arrears IS DISTINCT FROM e.arr OR l.instalments_taken IS DISTINCT FROM e.taken THEN
       RAISE EXCEPTION 'association_loan %: its standing is what its live payments imply: the last one''s balance, interest due, arrears and instalments taken, and their count (BR-ASO-023)',
         l.folio USING ERRCODE = 'check_violation';
     END IF;
-    IF (l.status = 'PAGADO') <> (e.bal = 0 AND e.int_due = 0) THEN
+    IF (l.status = 'PAGADO') IS DISTINCT FROM (e.bal = 0 AND e.int_due = 0) THEN
       RAISE EXCEPTION 'association_loan %: PAGADO exactly when the balance and the interest due are both zero (BR-ASO-022)', l.folio
         USING ERRCODE = 'check_violation';
     END IF;
-  ELSIF e.n <> 0 THEN
+  ELSIF e.n IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'association_loan %: a loan that is not VIGENTE has no live payment (BR-ASO-022)', l.folio USING ERRCODE = 'check_violation';
   END IF;
   -- An extra payment that paid the plan down has its revision, whole, closing at zero; every other payment has none.
@@ -1098,11 +1114,12 @@ BEGIN
            (SELECT r3.closing FROM public.association_loan_plan_revision r3 WHERE r3.tenant_id = p_tenant AND r3.payment_id = p.id ORDER BY r3.number DESC LIMIT 1) AS last_close
       INTO rc FROM public.association_loan_plan_revision r WHERE r.tenant_id = p_tenant AND r.payment_id = p.id;
     IF EXISTS (SELECT 1 FROM jsonb_to_recordset(p.lines) AS t(instalment integer, capital bigint) WHERE t.instalment IS NULL) AND rem > 0 THEN
-      IF rc.n = 0 OR rc.first_no <> p.taken_after + 1 OR rc.first_open <> rem OR rc.last_close <> 0 OR rc.last_no - rc.first_no + 1 <> rc.n THEN
+      IF rc.n = 0 OR rc.first_no IS DISTINCT FROM p.taken_after + 1 OR rc.first_open IS DISTINCT FROM rem OR rc.last_close IS DISTINCT FROM 0
+         OR rc.last_no - rc.first_no + 1 IS DISTINCT FROM rc.n THEN
         RAISE EXCEPTION 'association_loan_payment %: an extra payment that paid the plan down has its revised plan, from the next instalment to the last, closing at zero (BR-ASO-023)',
           p.number USING ERRCODE = 'check_violation';
       END IF;
-    ELSIF rc.n <> 0 THEN
+    ELSIF rc.n IS DISTINCT FROM 0 THEN
       RAISE EXCEPTION 'association_loan_payment %: only an extra payment that paid the plan down has a revised plan (BR-ASO-023)', p.number
         USING ERRCODE = 'check_violation';
     END IF;
@@ -1127,11 +1144,11 @@ BEGIN
    WHERE p.tenant_id = p_tenant AND p.lot_id = p_lot AND p.kind = 'LOTE' AND p.status = 'REGISTRADO';
   IF lot.status = 'APLICADO' THEN
     SELECT * INTO ret FROM public.association_lot_return WHERE tenant_id = p_tenant AND id = lot.applied_return_id;
-    IF s.n <> lot.row_count OR s.total <> ret.actual_total OR ret.actual_total <> ret.payroll_entry_total THEN
+    IF s.n IS DISTINCT FROM lot.row_count OR s.total IS DISTINCT FROM ret.actual_total OR ret.actual_total IS DISTINCT FROM ret.payroll_entry_total THEN
       RAISE EXCEPTION 'association_lot %: an applied lot has one payment per loan, adding up to the payroll entry''s total (BR-ASO-026)', lot.number
         USING ERRCODE = 'check_violation';
     END IF;
-  ELSIF s.n <> 0 THEN
+  ELSIF s.n IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'association_lot %: a lot that is not applied has no payment (BR-ASO-026)', lot.number USING ERRCODE = 'check_violation';
   END IF;
 END
@@ -1513,7 +1530,7 @@ BEGIN
     -- voided by the person who updates, and the standing cleared.
     own := own || ARRAY['status', 'balance', 'interest_due', 'arrears'];
     IF OLD.payments_applied <> 0 OR OLD.balance IS DISTINCT FROM OLD.amount OR OLD.interest_due IS DISTINCT FROM 0 OR OLD.arrears IS DISTINCT FROM 0
-       OR OLD.instalments_taken <> 0 THEN
+       OR OLD.instalments_taken IS DISTINCT FROM 0 THEN
       RAISE EXCEPTION 'association_loan %: a loan with a payment applied, or a standing other than its disbursement''s, is not sent back to AUTORIZADO (BR-ASO-021)', OLD.folio
         USING ERRCODE = 'check_violation';
     END IF;
@@ -1534,12 +1551,12 @@ BEGIN
     -- both zero, and the person who updates is the one who recorded the newest live payment (or voided the newest voided one).
     own := own || ARRAY['status', 'balance', 'interest_due', 'arrears', 'payments_applied', 'instalments_taken'];
     SELECT * INTO e FROM public.association_loan_expected_standing(NEW.tenant_id, OLD.id);
-    IF NEW.payments_applied <> e.n OR NEW.balance IS DISTINCT FROM e.bal OR NEW.interest_due IS DISTINCT FROM e.int_due
-       OR NEW.arrears IS DISTINCT FROM e.arr OR NEW.instalments_taken <> e.taken THEN
+    IF NEW.payments_applied IS DISTINCT FROM e.n OR NEW.balance IS DISTINCT FROM e.bal OR NEW.interest_due IS DISTINCT FROM e.int_due
+       OR NEW.arrears IS DISTINCT FROM e.arr OR NEW.instalments_taken IS DISTINCT FROM e.taken THEN
       RAISE EXCEPTION 'association_loan %: the standing is what the live payments imply: the last one''s balance, interest due, arrears and instalments taken (BR-ASO-023)',
         OLD.folio USING ERRCODE = 'check_violation';
     END IF;
-    IF (NEW.status = 'PAGADO') <> (NEW.balance = 0 AND NEW.interest_due = 0) THEN
+    IF (NEW.status = 'PAGADO') IS DISTINCT FROM (NEW.balance = 0 AND NEW.interest_due = 0) THEN
       RAISE EXCEPTION 'association_loan %: PAGADO exactly when the balance and the interest due are both zero (BR-ASO-022)', OLD.folio
         USING ERRCODE = 'check_violation';
     END IF;
@@ -1550,7 +1567,7 @@ BEGIN
         RAISE EXCEPTION 'association_loan %: a payment is applied by the person who recorded it (BR-ASO-023)', OLD.folio USING ERRCODE = 'check_violation';
       END IF;
     ELSE
-      IF NEW.status <> 'VIGENTE' THEN
+      IF NEW.status IS DISTINCT FROM 'VIGENTE' THEN
         RAISE EXCEPTION 'association_loan %: a void never settles a loan (BR-ASO-022)', OLD.folio USING ERRCODE = 'check_violation';
       END IF;
       SELECT p.voided_by, p.seq INTO pay FROM public.association_loan_payment p
